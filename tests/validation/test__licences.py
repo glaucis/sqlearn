@@ -256,9 +256,11 @@ def test_no_build_names_the_fix(tmp_path):
     assert "Fix: uv sync --locked" in found[0]
 
 
-def test_a_foreign_archive_linked_into_duckdb_fails(tmp_path):
+def test_a_foreign_archive_linked_into_duckdb_fails(tmp_path, monkeypatch):
     """A link input not built in the build directory is named; the system's
-    libraries and frameworks pass."""
+    libraries and frameworks pass. The link line is macOS's, so the check
+    reads it as macOS's wherever the test runs."""
+    monkeypatch.setattr(_licences.sys, "platform", "darwin")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     build = repo / _groups.WHEEL_BUILD
     write_link(
