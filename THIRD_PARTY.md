@@ -48,6 +48,7 @@ repository, such as the build environment's `site-packages`.
 | FSST | DuckDB 2.0.1's | MIT | [LICENSE](engine/duckdb-python/external/duckdb/third_party/fsst/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/fsst` | 20e9c14ff437a73a6e2b105f1b5aaf9ef24a84d962741c0ab01d04b4910294ab |
 | cpp-httplib | 0.53.1 | MIT | [LICENSE](engine/duckdb-python/external/duckdb/third_party/httplib/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/httplib` | 4b45cbe16d7b71b89ae6127e26e0d90a029198ca5e958ad8e3d0b8bbed364d8b |
 | HyperLogLog, with Redis's sds | DuckDB 2.0.1's | MIT AND BSD-3-Clause | [LICENSE](engine/duckdb-python/external/duckdb/third_party/hyperloglog/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/hyperloglog` | 3a3fcdbaecbeb1e7dea97843961100c637766e59de4674fed809760283b716e1 |
+| jemalloc | DuckDB 2.0.1's (5.3.0-196, `a25b9b8`) | BSD-2-Clause | [LICENSE](engine/duckdb-python/external/duckdb/third_party/jemalloc/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/jemalloc` | 94aa2caa98c25d942f58b956c71dba6a99ff98fc3a31cbc669fe2a4cd0268b53 |
 | jaro_winkler | DuckDB 2.0.1's | MIT | [LICENSE](engine/duckdb-python/external/duckdb/third_party/jaro_winkler/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/jaro_winkler` | 077815ffd10f0677d060e9d5c0059592d28c41d1e9985c848435e0ea17ea06c3 |
 | LZ4 | 1.9.4 | BSD-2-Clause | [LICENSE](engine/duckdb-python/external/duckdb/third_party/lz4/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/lz4` | 99b8d2d8011d1ce548c5aaf3270c6bee014507fa821c4f9a7e300a9e11015db7 |
 | Mbed TLS | 3.6.7 | Apache-2.0 OR GPL-2.0-or-later | [LICENSE](engine/duckdb-python/external/duckdb/third_party/mbedtls/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/mbedtls` | 9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b |
@@ -90,10 +91,11 @@ Notes:
   libdwarf, is LGPL-2.1 and would be fetched at configure time with zstd;
   neither is configured, fetched or compiled. Of cpptrace's own files, those
   for libdwarf compile to nothing without it.
+- **jemalloc** is compiled into the Linux wheels alone: DuckDB makes it
+  its memory allocator on Linux by default (`ENABLE_JEMALLOC`), as in the
+  official DuckDB wheels, and never on macOS (Tomas, 2026-11-28).
 - **Not compiled in:** DuckDB's `third_party/catch` and `third_party/imdb`
-  (its tests), `third_party/jemalloc` (a Linux extension the wheel does not
-  build) and its other extensions. A Linux build that compiles jemalloc
-  would fail the check until a row is added.
+  (its tests) and its other extensions.
 - `engine/duckdb-python/external/duckdb/third_party` itself is on
   duckdb-python's include path, as the parent of the libraries above; no
   file includes through it, so it is no library of its own.
