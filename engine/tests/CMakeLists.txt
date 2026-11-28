@@ -13,13 +13,15 @@ set(sq_must_not_compile "conversion|-Wno-conversion" "fallthrough|-Wno-implicit-
 # [[clang::lifetimebound]] on Buffer::span() (raw/buffer.hpp) is Clang's alone
 # too, so is the -Wdangling it gives. LLVM 23's -Wlifetime-safety refuses the
 # same dangling span (Apple clang 21 accepts the flag and finds nothing), so
-# the control turns off both.
+# the control turns off both, where the compiler took -Wlifetime-safety
+# (SQ_TAKES_LIFETIME_SAFETY, warnings.cmake): an earlier Apple clang 21
+# build refuses the flag, and its -Wno- form too.
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  list(
-    APPEND sq_must_not_compile
-    "buffer|-Wno-unsafe-buffer-usage"
-    "dangling|-Wno-dangling|-Wno-lifetime-safety"
-  )
+  set(sq_dangling_off "-Wno-dangling")
+  if(SQ_TAKES_LIFETIME_SAFETY)
+    string(APPEND sq_dangling_off "|-Wno-lifetime-safety")
+  endif()
+  list(APPEND sq_must_not_compile "buffer|-Wno-unsafe-buffer-usage" "dangling|${sq_dangling_off}")
 endif()
 
 foreach(entry IN LISTS sq_must_not_compile)
