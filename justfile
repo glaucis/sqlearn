@@ -946,6 +946,6 @@ ci-tools-linux:
     curl --fail --location --silent --show-error https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor --yes -o /usr/share/keyrings/apt.llvm.org.gpg
     echo "deb [signed-by=/usr/share/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/$codename/ llvm-toolchain-$codename-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list > /dev/null
     sudo apt-get update
-    sudo apt-get install --yes --no-install-recommends gcc-14 g++-14 ccache binutils clang-23 clang-tidy-23 lld-23 llvm-23 libc++-23-dev libc++abi-23-dev libclang-rt-23-dev
+    sudo apt-get install --yes --no-install-recommends gcc-14 g++-14 ccache binutils clang-23 clang-tidy-23 clang-format-23 lld-23 llvm-23 libc++-23-dev libc++abi-23-dev libclang-rt-23-dev
     uv tool install cmake
     uv tool install ninja
