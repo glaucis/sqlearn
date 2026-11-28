@@ -14,6 +14,8 @@ from typing import Any
 
 import pytest
 
+from validation import _groups
+
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "engine"
 PRESETS = ENGINE / "CMakePresets.json"
@@ -106,6 +108,16 @@ def test_our_sources_never_contract_to_fma() -> None:
     assert "${SQ_FP_OPTIONS}" in function.split("endfunction()")[0]
 
 
+def _wheel_build(name: str) -> list[Path]:
+    """The file `name` of the wheel's build, in a list, or an empty list.
+
+    That build's folder alone: `just audit-groups` leaves a coverage build
+    beside it in build/, whose name sorts first.
+    """
+    found = REPO / _groups.WHEEL_BUILD / name
+    return [found] if found.is_file() else []
+
+
 def _sq_warnings(build: Path) -> list[str]:
     """Return the flags of SQ_WARNINGS in warnings.cmake that `build` takes:
     every compiler's, then Clang's additions when its compiler is Clang
@@ -142,7 +154,7 @@ def test_the_wheel_compiles_our_sources_with_the_strict_flags() -> None:
     """The wheel's build gives the groups, bindings and extension the strict flags
     its compiler has, with Clang's -Wunsafe-buffer-usage off in the raw layer
     alone (ADR 0065), and its standard library's hardening."""
-    builds = sorted((REPO / "build").glob("*/compile_commands.json"))
+    builds = _wheel_build("compile_commands.json")
     if not builds:
         pytest.skip("no wheel build here yet: uv sync makes one")
     commands = json.loads(builds[0].read_text())
@@ -185,7 +197,7 @@ def test_the_wheel_compiles_our_sources_with_the_strict_flags() -> None:
 def test_the_wheel_compiles_our_sources_with_the_release_hardening() -> None:
     """The wheel's build gives our sources OpenSSF's release hardening: fortified
     libc calls, the stack protector, and on arm64 branch protection."""
-    builds = sorted((REPO / "build").glob("*/compile_commands.json"))
+    builds = _wheel_build("compile_commands.json")
     if not builds:
         pytest.skip("no wheel build here yet: uv sync makes one")
     wanted = ["-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=3", "-fstack-protector-strong"]
@@ -274,7 +286,7 @@ def test_the_wheel_build_has_nothing_of_the_test_builds() -> None:
     """No compile command of the wheel's build sanitizes, turns on the crash
     group's test hooks, or reads a test-only library's headers: those never
     ship."""
-    builds = sorted((REPO / "build").glob("*/compile_commands.json"))
+    builds = _wheel_build("compile_commands.json")
     if not builds:
         pytest.skip("no wheel build here yet: uv sync makes one")
     for build in builds:
@@ -413,7 +425,7 @@ def test_the_bindings_headers_alone_see_what_the_wheel_gives_them() -> None:
     the definitions the wheel's build gives the same unit, so the two cannot
     drift apart."""
     llvm = _bindings_units(ENGINE / "build" / "llvm-dev" / "compile_commands.json")
-    wheels = sorted((REPO / "build").glob("*/compile_commands.json"))
+    wheels = _wheel_build("compile_commands.json")
     if not llvm or not wheels:
         pytest.skip("needs an llvm-dev build and a wheel build here")
     wheel = _bindings_units(wheels[0])

@@ -33,6 +33,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from validation import _groups
+
 MODULE = "_duckdb.abi3.so"
 """The image sqlearn's and DuckDB's code is in."""
 
@@ -544,9 +546,13 @@ def _installed_build() -> str:
 
 
 def _the_map(repo: Path) -> Path | None:
-    """The module's map in the wheel's build directory, or None."""
-    found = sorted((repo / "build").glob(f"*/{MAP_NAME}"))
-    return found[0] if found else None
+    """The module's map in the wheel's build directory, or None.
+
+    That directory alone: `just audit-groups` leaves a coverage build beside
+    it, whose map is another link's.
+    """
+    found = repo / _groups.WHEEL_BUILD / MAP_NAME
+    return found if found.is_file() else None
 
 
 def main(argv: list[str]) -> int:

@@ -18,6 +18,8 @@ from typing import Any
 
 import pytest
 
+from validation import _groups
+
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "engine"
 CMAKE = ENGINE / "cmake"
@@ -261,7 +263,8 @@ def test_a_presets_build_checks_the_compiler_by_version(
 
 def test_the_wheels_build_checks_the_compiler_by_version() -> None:
     """The wheel's build, as configured here, launches ccache the same way."""
-    caches = sorted((REPO / "build").glob("*/CMakeCache.txt"))
+    cache = REPO / _groups.WHEEL_BUILD / "CMakeCache.txt"
+    caches = [cache] if cache.is_file() else []
     if not caches:
         pytest.skip("no wheel build here yet: uv sync makes one")
     for cache in caches:

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from validation import _crash_report as cr
+from validation import _groups
 
 REPO = Path(__file__).resolve().parents[2]
 BUILD = "sqlearn 0.1, DuckDB 2.0.1 (8d78114e90), AppleClang 21, Release"
@@ -203,7 +204,7 @@ def test_a_real_crash_is_read_with_sqlearns_frames_named(tmp_path, capsys):
     """A crash after import sqlearn: its report's handler frame is sqlearn's,
     named from the map, and the crash (ctypes reading address 0) is neither
     sqlearn's nor DuckDB's."""
-    if not list((REPO / "build").glob(f"*/{cr.MAP_NAME}")):
+    if cr._the_map(REPO) is None:
         pytest.skip("no map here yet: uv sync links the module with it")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONFAULTHANDLER",)}
     env["HOME"] = str(tmp_path)
@@ -413,3 +414,16 @@ def test_a_gnu_maps_local_function_is_named_from_its_section():
         (0x1010, 0x30, "_ZN2sq5crash12_GLOBAL__N_19on_signalEi", "sqlearn"),
         (0x1040, 0x20, "_ZN2sq4core8describeERKNS0_13BuildIdentityE", "sqlearn"),
     ]
+
+
+def test_the_local_map_is_the_wheel_builds_not_the_audits(tmp_path):
+    """After `just audit-groups`, build/ also holds the coverage build, whose
+    name sorts first: the map read is still the wheel build's."""
+    wheel = tmp_path / _groups.WHEEL_BUILD / cr.MAP_NAME
+    audit = (
+        tmp_path / "build" / f"coverage-{sys.implementation.cache_tag}" / cr.MAP_NAME
+    )
+    for path in (wheel, audit):
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+    assert cr._the_map(tmp_path) == wheel
