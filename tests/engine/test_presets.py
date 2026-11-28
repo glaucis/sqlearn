@@ -106,22 +106,42 @@ def test_our_sources_never_contract_to_fma() -> None:
     assert "${SQ_FP_OPTIONS}" in function.split("endfunction()")[0]
 
 
-def _sq_warnings() -> list[str]:
-    """Return the flags of SQ_WARNINGS in warnings.cmake, the Clang additions
-    too."""
+def _sq_warnings(build: Path) -> list[str]:
+    """Return the flags of SQ_WARNINGS in warnings.cmake that `build` takes:
+    every compiler's, then Clang's additions when its compiler is Clang
+    (-Wlifetime-safety only where the compiler took it, the cache says)."""
     code = _code((ENGINE / "cmake" / "warnings.cmake").read_text())
     flags = re.search(r"set\(\s*SQ_WARNINGS\s+(.*?)\)", code, re.S)
     assert flags
     found: list[str] = flags.group(1).split()
+    assert "-Wconversion" in found and "-Werror" in found
+    if not _is_clang(build):
+        return found
     for added in re.findall(r"list\(APPEND SQ_WARNINGS ([^)]*)\)", code):
         found += added.split()
-    assert "-Wconversion" in found and "-Werror" in found
+    if _cached(build, "SQ_TAKES_LIFETIME_SAFETY") != "1":
+        found.remove("-Wlifetime-safety")
     return found
 
 
+def _cached(build: Path, name: str) -> str:
+    """Return the value `build`'s CMake cache holds for `name`, or ""."""
+    text = (build / "CMakeCache.txt").read_text()
+    match = re.search(rf"^{name}:\w+=(.*)$", text, re.M)
+    return str(match.group(1)) if match else ""
+
+
+def _is_clang(build: Path) -> bool:
+    """Return whether `build`'s C++ compiler is Clang (Apple's or LLVM's)."""
+    found = sorted(build.glob("CMakeFiles/*/CMakeCXXCompiler.cmake"))
+    assert found, build
+    return bool(re.search(r'CMAKE_CXX_COMPILER_ID "\w*Clang"', found[0].read_text()))
+
+
 def test_the_wheel_compiles_our_sources_with_the_strict_flags() -> None:
-    """The wheel's build gives the groups, bindings and extension the strict flags,
-    with -Wunsafe-buffer-usage off in the raw layer alone (ADR 0065)."""
+    """The wheel's build gives the groups, bindings and extension the strict flags
+    its compiler has, with Clang's -Wunsafe-buffer-usage off in the raw layer
+    alone (ADR 0065), and its standard library's hardening."""
     builds = sorted((REPO / "build").glob("*/compile_commands.json"))
     if not builds:
         pytest.skip("no wheel build here yet: uv sync makes one")
@@ -142,17 +162,24 @@ def test_the_wheel_compiles_our_sources_with_the_strict_flags() -> None:
         "connection.cpp",
         "sqlearn_extension.cpp",
     } <= files
+    build = builds[0].parent
     raw = str(ENGINE / "src" / "raw")
-    warnings = _sq_warnings()
+    warnings = _sq_warnings(build)
+    clang = _is_clang(build)
+    # The standard library's own checks: libc++'s fast mode, or libstdc++'s
+    # assertions (hardening.cmake).
+    if _cached(build, "SQ_STDLIB_IS_LIBCXX") == "1":
+        hardening = "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"
+    else:
+        hardening = "-D_GLIBCXX_ASSERTIONS"
     for command in ours:
         flags = command["command"].split()
         for flag in (*warnings, "-ffp-contract=off"):
             assert flag in flags, (command["file"], flag)
-        in_raw = command["file"].startswith(raw)
-        assert ("-Wunsafe-buffer-usage" in flags) != in_raw, command["file"]
-        assert "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST" in flags, command[
-            "file"
-        ]
+        if clang:
+            in_raw = command["file"].startswith(raw)
+            assert ("-Wunsafe-buffer-usage" in flags) != in_raw, command["file"]
+        assert hardening in flags, command["file"]
 
 
 def test_the_wheel_compiles_our_sources_with_the_release_hardening() -> None:
