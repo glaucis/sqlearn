@@ -81,18 +81,18 @@ def test_the_version_substitution_refuses_a_changed_file(tmp_path):
 @pytest.mark.skipif(
     sys.platform != "darwin" or shutil.which("otool") is None, reason="macOS only"
 )
-def test_the_module_and_the_wheel_target_macos_15():
-    """The floor is macOS 15 (ADR 0062): the module's minos and the wheel tag."""
+def test_the_module_and_the_wheel_target_macos_27():
+    """The floor is macOS 27 (ADR 0062): the module's minos and the wheel tag."""
     done = subprocess.run(
         ["otool", "-l", _duckdb.__file__], capture_output=True, text=True, check=True
     )
     assert "cmd LC_BUILD_VERSION" in done.stdout, done.stdout[:500]
     build = done.stdout.split("cmd LC_BUILD_VERSION", 1)[1]
-    assert re.search(r"^\s*minos 15\.0$", build, re.M), build[:200]
+    assert re.search(r"^\s*minos 27\.0$", build, re.M), build[:200]
     wheel = importlib.metadata.distribution("sqlearn").read_text("WHEEL") or ""
     tags = re.findall(r"^Tag: (\S+)$", wheel, re.M)
     assert tags, wheel
-    assert all(t.endswith("-macosx_15_0_arm64") for t in tags), tags
+    assert all(t.endswith("-macosx_27_0_arm64") for t in tags), tags
 
 
 STAMP = "engine/.compiler-stamp"

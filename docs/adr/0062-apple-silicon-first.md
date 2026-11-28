@@ -1,7 +1,7 @@
 ---
 type: adr
 tags: [platforms, apple-silicon, macos, gpu, ci, github-pages, architecture-decision]
-summary: "Records that macOS 15 or later on Apple silicon gets the tuned build, Linux and Windows get the safe CPU build, Intel Macs and musl get none, and the public repository serves the site from GitHub Pages; amends ADR 0009."
+summary: "Records that macOS 27 or later (amended from 15) on Apple silicon gets the tuned build, Linux and Windows get the safe CPU build, Intel Macs and musl get none, and the public repository serves the site from GitHub Pages; amends ADR 0009."
 related: [docs/adr/0009-sphinx-documentation-site.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/specs/native-engine.md]
 ---
 # 0062: Apple silicon first, a safe CPU build elsewhere
@@ -9,6 +9,16 @@ related: [docs/adr/0009-sphinx-documentation-site.md, docs/adr/0060-a-native-eng
 Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 [native engine spec](../specs/native-engine.md) (§3.3). Amends
 [ADR 0009](0009-sphinx-documentation-site.md).
+Amended by Tomas on 2026-11-28: the floor is **macOS 27**, not 15. Built
+with OpenSSF's branch protection (ADR 0065), sqlearn's module could not
+unwind a C++ exception on macOS 26.7.2: macOS 26's unwinder cannot step
+through a return address signed by `-mbranch-protection`, so every DuckDB
+or sqlearn error ended the process. A ten-line program on GitHub's
+macos-26 runner aborted with the flag and caught without it, with compact
+unwind info or without; macOS 27 unwinds it. Rather than drop the
+hardening on macOS, the floor rises: macOS 27 is out, and sqlearn ships
+well after it. The wheel is tagged `macosx_27_0_arm64`, and the release
+workflow's macOS jobs run on GitHub's `xcode-27` image (macOS 27).
 
 ## Context
 

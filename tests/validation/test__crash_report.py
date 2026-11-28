@@ -300,7 +300,7 @@ def test_a_gnu_map_names_the_same_frames_as_an_ld64_map():
 
 def _release_map(tmp_path: Path, build: str) -> Path:
     """A downloaded release map and its build line beside it."""
-    path = tmp_path / "sqlearn-0.1-macosx_15_0_arm64.map"
+    path = tmp_path / "sqlearn-0.1-macosx_27_0_arm64.map"
     path.write_text(MAP)
     (tmp_path / f"{path.name}.build").write_text(f"{build}\n")
     return path

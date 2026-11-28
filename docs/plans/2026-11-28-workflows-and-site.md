@@ -246,7 +246,7 @@ issue.
   project root (`test-sources`).
 - Produces: `just check-wheel <wheel>` → `validation/_wheel.py`, exit 0 when
   the wheel is sound:
-  - its tag is `cp312-abi3-<platform>`, with `macosx_15_0_arm64` on macOS;
+  - its tag is `cp312-abi3-<platform>`, with `macosx_27_0_arm64` on macOS;
   - it holds `sqlearn/`, `duckdb/` and one `_duckdb` binary;
   - `abi3audit` finds nothing;
   - a fresh venv installing it answers `sq.version()` with the wheel's
@@ -305,13 +305,13 @@ issue.
 - Produces, in `release-tier.yml`:
   - `on: workflow_dispatch` with one input `tag` (string, optional);
   - `concurrency: release-tier-${{ github.ref }}`;
-  - jobs `macos-checks`, `macos-engine`, `macos-mutate` (`macos-26`, each
+  - jobs `macos-checks`, `macos-engine`, `macos-mutate` (`xcode-27`, each
     `timeout-minutes: 360`);
   - `linux` (matrix `ubuntu-24.04`, `ubuntu-24.04-arm`; LLVM 23 from
     apt.llvm.org's signed repository, `SQ_LLVM_ROOT=/usr/lib/llvm-23`);
   - `codeql` (`ubuntu-24.04`, `languages: c-cpp`, `build-mode: manual`,
     building `just build-engine release`; `security-events: write`);
-  - `wheels` (matrix: `macos-26` runs `just build-package`; the two Linux
+  - `wheels` (matrix: `xcode-27` runs `just build-package`; the two Linux
     runners run cibuildwheel), each running `just check-wheel` and uploading
     the wheel and `sqlearn-<version>-<platform>.map` as artifacts;
   - `release`: `needs` all the above, `if: inputs.tag != ''`; it refuses a

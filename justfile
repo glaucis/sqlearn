@@ -201,7 +201,7 @@ check-docstring-args *files:
 build-package:
     uv build --wheel --no-config
 
-# Check a release wheel: its cp312-abi3 tag for macOS 15 arm64 or manylinux_2_28, one _duckdb module, abi3audit, and sq.version() and DuckDB's extensions in an environment of its own (validation/_wheel.py)
+# Check a release wheel: its cp312-abi3 tag for macOS 27 arm64 or manylinux_2_28, one _duckdb module, abi3audit, and sq.version() and DuckDB's extensions in an environment of its own (validation/_wheel.py)
 [group('build')]
 check-wheel wheel:
     uv run --locked --only-group test python -m validation._wheel {{ wheel }}
@@ -932,7 +932,7 @@ check-release-assets tag assets:
 release-assets wheel map out:
     uv run --no-project python -m validation._wheel --assets {{ wheel }} {{ map }} {{ out }}
 
-# Install the release workflow's macOS tools (GitHub's macos-26 runner: Apple clang 21, as the spec's, an earlier build than the Macs' (engine/cmake/warnings.cmake); macos-15's Xcode 16.4 has Apple clang 17): the brew line of just doctor
+# Install the release workflow's macOS tools (GitHub's xcode-27 runner, macOS 27, the floor: ADR 0062): the brew line of just doctor
 [group('release')]
 ci-tools-macos:
     brew install llvm cmake ninja ccache include-what-you-use gitleaks

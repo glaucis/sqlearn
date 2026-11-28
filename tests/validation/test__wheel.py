@@ -49,7 +49,7 @@ def test_check_wheel_refuses_a_wheel_without_the_module(tmp_path, capsys):
     """No _duckdb binary: no sqlearn to run."""
     wheel = _wheel_file(
         tmp_path,
-        "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl",
         tuple(m for m in GOOD if not m.startswith("_duckdb")),
     )
     assert _wheel.main([str(wheel)]) == 1
@@ -62,7 +62,7 @@ def test_check_wheel_refuses_two_modules(tmp_path, capsys):
     """Two _duckdb binaries: which one loads depends on the platform."""
     wheel = _wheel_file(
         tmp_path,
-        "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl",
         (*GOOD, "_duckdb.cpython-312-darwin.so"),
     )
     assert _wheel.main([str(wheel)]) == 1
@@ -72,14 +72,15 @@ def test_check_wheel_refuses_two_modules(tmp_path, capsys):
 @pytest.mark.parametrize(
     "name",
     [
-        "sqlearn-0.1.dev9-cp313-cp313-macosx_15_0_arm64.whl",
+        "sqlearn-0.1.dev9-cp313-cp313-macosx_27_0_arm64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-macosx_14_0_arm64.whl",
-        "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_x86_64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_x86_64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-linux_x86_64.whl",
     ],
 )
 def test_check_wheel_refuses_a_wheel_not_tagged_for_release(tmp_path, capsys, name):
-    """Not cp312-abi3 on macOS 15 arm64 or manylinux: refused, naming the tag."""
+    """Not cp312-abi3 on macOS 27 arm64 or manylinux: refused, naming the tag."""
     wheel = _wheel_file(tmp_path, name, GOOD)
     assert _wheel.main([str(wheel)]) == 1
     out = capsys.readouterr().out
@@ -90,7 +91,7 @@ def test_check_wheel_refuses_a_wheel_not_tagged_for_release(tmp_path, capsys, na
 @pytest.mark.parametrize(
     "name",
     [
-        "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-manylinux_2_28_aarch64.whl",
     ],
@@ -104,8 +105,8 @@ def test_a_release_tag_passes_the_static_checks(name):
     ("name", "stem"),
     [
         (
-            "sqlearn-1.0.0-cp312-abi3-macosx_15_0_arm64.whl",
-            "sqlearn-1.0.0-macosx_15_0_arm64",
+            "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl",
+            "sqlearn-1.0.0-macosx_27_0_arm64",
         ),
         (
             "sqlearn-1.0.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
@@ -123,7 +124,7 @@ def test_release_assets_copy_the_map_and_write_its_build_line(tmp_path, monkeypa
     """The map is copied under its release name, and its build line, the
     wheel's sq.version() installed, is written beside it."""
     wheel = _wheel_file(
-        tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_15_0_arm64.whl", GOOD
+        tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl", GOOD
     )
     linker_map = tmp_path / "_duckdb.map"
     linker_map.write_text("# Path: _duckdb.abi3.so\n")
@@ -132,7 +133,7 @@ def test_release_assets_copy_the_map_and_write_its_build_line(tmp_path, monkeypa
         _wheel, "_build_line", lambda path: "sqlearn 1.0.0, DuckDB 2.0.1"
     )
     assert _wheel.main(["--assets", str(wheel), str(linker_map), str(out)]) == 0
-    stem = "sqlearn-1.0.0-macosx_15_0_arm64"
+    stem = "sqlearn-1.0.0-macosx_27_0_arm64"
     assert (out / f"{stem}.map").read_text() == "# Path: _duckdb.abi3.so\n"
     assert (out / f"{stem}.map.build").read_text() == "sqlearn 1.0.0, DuckDB 2.0.1\n"
 
@@ -166,7 +167,7 @@ def test_the_check_wheel_recipe_reaches_the_check(tmp_path):
     without the module, not uv refusing the recipe's own arguments."""
     wheel = _wheel_file(
         tmp_path,
-        "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl",
         tuple(m for m in GOOD if not m.startswith("_duckdb")),
     )
     done = _recipe("check-wheel", str(wheel))
@@ -179,7 +180,7 @@ def test_the_release_assets_recipe_reaches_the_copy(tmp_path):
     """`just release-assets` runs validation._wheel, which copies the map:
     a map that is not there stops it there, not in uv's argument parsing."""
     wheel = _wheel_file(
-        tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_15_0_arm64.whl", GOOD
+        tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl", GOOD
     )
     done = _recipe(
         "release-assets",

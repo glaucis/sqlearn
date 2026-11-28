@@ -82,7 +82,7 @@ each release attaches `sqlearn-<version>-<platform>.map` and its build line,
 into one folder, then
 
 ```sh
-just crash-report ~/sqlearn-crash-20261128-101500-4242.txt --map ~/sqlearn-1.0.0-macosx_15_0_arm64.map
+just crash-report ~/sqlearn-crash-20261128-101500-4242.txt --map ~/sqlearn-1.0.0-macosx_27_0_arm64.map
 ```
 
 The reader checks the report's build line against the `.build` file and

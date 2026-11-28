@@ -218,7 +218,7 @@ def _assets(tmp_path: Path, *names: str) -> Path:
     return folder
 
 
-WHEEL_100 = "sqlearn-1.0.0-cp312-abi3-macosx_15_0_arm64.whl"
+WHEEL_100 = "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl"
 
 
 def test_a_release_attaches_the_wheels_of_its_tags_commit(tmp_path):
@@ -251,7 +251,7 @@ def test_a_release_run_on_another_commit_is_refused(tmp_path):
 @pytest.mark.parametrize(
     "names",
     [
-        ("sqlearn-1.0.1.dev3+gabc-cp312-abi3-macosx_15_0_arm64.whl",),
+        ("sqlearn-1.0.1.dev3+gabc-cp312-abi3-macosx_27_0_arm64.whl",),
         (WHEEL_100, "sqlearn-1.0.0.dev1-cp312-abi3-manylinux_2_28_x86_64.whl"),
         (),
     ],

@@ -94,7 +94,7 @@ Rules from the ADRs:
 - Nothing needs the network: no telemetry, no cloud, data never leaves the
   machine. sqlearn's DuckDB never downloads an extension by itself; one the
   user installs works (0006, 0061).
-- Apple silicon first: macOS 15 or later gets the tuned build (CPU, matrix
+- Apple silicon first: macOS 27 or later gets the tuned build (CPU, matrix
   units, GPU); Linux and Windows get the safe CPU build, with general
   optimisations; no Intel Macs, and no musl for now (0062).
 - float64 runs on the CPU: Accelerate on macOS, OpenBLAS elsewhere. No MLX. GPU

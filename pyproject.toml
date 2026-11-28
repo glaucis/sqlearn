@@ -147,12 +147,12 @@ BUILD_EXTENSIONS = "core_functions;json;parquet;icu"
 # (engine/extension/).
 LINK_EXTENSIONS = "core_functions;json;parquet;icu;sqlearn"
 
-# macOS 15 is the floor (ADR 0062): the module is built for it, and
-# scikit-build-core tags the wheel macosx_15_0 from this define.
+# macOS 27 is the floor (ADR 0062): the module is built for it, and
+# scikit-build-core tags the wheel macosx_27_0 from this define.
 [[tool.scikit-build.overrides]]
 if.platform-system = "^darwin$"
 inherit.cmake.define = "append"
-cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "15.0"
+cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "27.0"
 
 # The coverage wheel of the audit of the groups' claims (just audit-groups,
 # validation/_audit.py): sqlearn's C++ with Clang's source-based coverage

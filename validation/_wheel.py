@@ -1,7 +1,7 @@
 """Check a release wheel (``just check-wheel <wheel>``).
 
 A release has one wheel per platform of ADR 0062 that the workflow builds
-(macOS 15 on arm64, manylinux_2_28 on x86_64 and aarch64), each CPython
+(macOS 27 on arm64, manylinux_2_28 on x86_64 and aarch64), each CPython
 3.12's stable ABI (``cp312-abi3``), serving every Python from 3.12. A sound
 wheel holds ``sqlearn/``, ``duckdb/`` and one ``_duckdb`` module; abi3audit
 finds no call outside the stable ABI in it; and installed in an environment
@@ -62,7 +62,7 @@ if missing:
 
 def _platform_ok(platform: str) -> bool:
     """Whether `platform` is one a release ships."""
-    if platform == "macosx_15_0_arm64":
+    if platform == "macosx_27_0_arm64":
         return True
     found = [MANYLINUX.match(part) for part in platform.split(".")]
     if not all(found):
@@ -95,7 +95,7 @@ def static_findings(name: str, members: tuple[str, ...]) -> list[str]:
         tags["platform"]
     ):
         findings.append(
-            f"{name} is not tagged cp312-abi3 for macosx_15_0_arm64 or "
+            f"{name} is not tagged cp312-abi3 for macosx_27_0_arm64 or "
             f"manylinux_2_{GLIBC_FLOOR} (x86_64, aarch64)"
         )
     modules = [m for m in members if re.fullmatch(r"_duckdb\.[^/]*(so|pyd)", m)]

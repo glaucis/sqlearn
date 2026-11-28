@@ -65,6 +65,9 @@ cmake_pop_check_state()
 if(SQ_TAKES_STACK_CLASH_PROTECTION)
   list(APPEND SQ_RELEASE_HARDENING -fstack-clash-protection)
 endif()
+# Branch protection signs return addresses. On macOS it holds the floor at
+# macOS 27: macOS 26's unwinder cannot step through a signed return address,
+# so every C++ exception ended the process there (ADR 0062's amendment).
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
   list(APPEND SQ_RELEASE_HARDENING -mbranch-protection=standard)
 endif()

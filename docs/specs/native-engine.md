@@ -242,7 +242,8 @@ what was weighed and why it lost.
 
 ### 3.3 Platforms (ADR 0062)
 
-- **Apple silicon first:** macOS 15 or later on Apple silicon (M1 onwards)
+- **Apple silicon first:** macOS 27 or later (ADR 0062's amendment; 15 at
+  first) on Apple silicon (M1 onwards)
   gets the tuned build. Apple-only, granular optimisations are welcome
   wherever a benchmark proves the gain and the tests prove the same answers:
   compiler settings for Apple's chips, link-time and profile-guided
