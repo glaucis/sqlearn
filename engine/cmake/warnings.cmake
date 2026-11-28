@@ -33,7 +33,20 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   # finding, true or false, under LLVM 23. It misses a returned span of a
   # local Buffer and a view of a local Version's `pre`, so it is a net, not
   # a proof.
-  list(APPEND SQ_WARNINGS -Wlifetime-safety)
+  #
+  # Added only where the compiler knows it: GitHub's macos-26 runner has an
+  # earlier Apple clang 21 build (21.0.0.21000101) that refuses it, and on
+  # Apple clang it reports nothing anyway. Clang takes an unknown warning
+  # option with a warning, so the check makes that an error.
+  include(CheckCXXCompilerFlag)
+  include(CMakePushCheckState)
+  cmake_push_check_state()
+  set(CMAKE_REQUIRED_FLAGS -Werror=unknown-warning-option)
+  check_cxx_compiler_flag(-Wlifetime-safety SQ_TAKES_LIFETIME_SAFETY)
+  cmake_pop_check_state()
+  if(SQ_TAKES_LIFETIME_SAFETY)
+    list(APPEND SQ_WARNINGS -Wlifetime-safety)
+  endif()
 endif()
 
 # Never -ffast-math (ADR 0063). FMA contraction off, so every compiler and
