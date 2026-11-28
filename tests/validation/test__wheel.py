@@ -1,6 +1,7 @@
 """The release wheel: one abi3 wheel per platform, built in isolation, holding
 sqlearn, its DuckDB and the one module."""
 
+import subprocess
 import tomllib
 import zipfile
 from pathlib import Path
@@ -147,3 +148,44 @@ def test_linuxs_map_leaves_the_container_with_the_wheel():
     assert command.startswith("auditwheel repair -w {dest_dir} {wheel} && ")
     assert command.endswith("cp /project/build/*/_duckdb.map /output/")
     assert "{dest_dir}/" not in command.split("&&", 1)[1]
+
+
+def _recipe(*args: str) -> subprocess.CompletedProcess[str]:
+    """`just <args>`, run from the repository."""
+    return subprocess.run(
+        ["just", "--justfile", str(REPO / "justfile"), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=REPO,
+    )
+
+
+def test_the_check_wheel_recipe_reaches_the_check(tmp_path):
+    """`just check-wheel` runs validation._wheel, which refuses a wheel
+    without the module, not uv refusing the recipe's own arguments."""
+    wheel = _wheel_file(
+        tmp_path,
+        "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl",
+        tuple(m for m in GOOD if not m.startswith("_duckdb")),
+    )
+    done = _recipe("check-wheel", str(wheel))
+    assert done.returncode == 1, done.stderr
+    assert "_duckdb" in done.stdout
+    assert "Fix:" in done.stdout
+
+
+def test_the_release_assets_recipe_reaches_the_copy(tmp_path):
+    """`just release-assets` runs validation._wheel, which copies the map:
+    a map that is not there stops it there, not in uv's argument parsing."""
+    wheel = _wheel_file(
+        tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_15_0_arm64.whl", GOOD
+    )
+    done = _recipe(
+        "release-assets",
+        str(wheel),
+        str(tmp_path / "absent.map"),
+        str(tmp_path / "out"),
+    )
+    assert done.returncode != 0
+    assert "FileNotFoundError" in done.stderr, done.stderr

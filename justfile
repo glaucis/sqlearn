@@ -204,7 +204,7 @@ build-package:
 # Check a release wheel: its cp312-abi3 tag for macOS 15 arm64 or manylinux_2_28, one _duckdb module, abi3audit, and sq.version() and DuckDB's extensions in an environment of its own (validation/_wheel.py)
 [group('build')]
 check-wheel wheel:
-    uv run --locked --no-install-project python -m validation._wheel {{ wheel }}
+    uv run --locked --only-group test python -m validation._wheel {{ wheel }}
 
 # Configure and build sqlearn's C++ groups and their test programs with a preset (dev, debug, release, profile, llvm-dev) into engine/build/<preset>
 [group('build')]
@@ -930,7 +930,7 @@ check-release-assets tag assets:
 # Copy the module's linker map beside a release wheel as sqlearn-<version>-<platform>.map, with its build line in .map.build, for just crash-report --map (validation/_wheel.py)
 [group('release')]
 release-assets wheel map out:
-    uv run --locked --no-install-project python -m validation._wheel --assets {{ wheel }} {{ map }} {{ out }}
+    uv run --no-project python -m validation._wheel --assets {{ wheel }} {{ map }} {{ out }}
 
 # Install the release workflow's macOS tools (GitHub's macos-26 runner: Apple clang 21, as the spec's, an earlier build than the Macs' (engine/cmake/warnings.cmake); macos-15's Xcode 16.4 has Apple clang 17): the brew line of just doctor
 [group('release')]
