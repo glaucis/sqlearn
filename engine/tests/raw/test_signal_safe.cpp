@@ -37,6 +37,7 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+#include <version> // IWYU pragma: keep (for _LIBCPP_VERSION, a macro)
 
 namespace {
 
@@ -282,11 +283,17 @@ TEST_CASE("the loaded images hold this program's code, with its path", "[raw]") 
     CHECK(magic == mh_magic_64);
 #endif
     // Every image is listed, not the first alone: the program and the
-    // system's libraries it loads.
+    // system's libraries it loads, among them the C++ standard library it was
+    // built with (libc++, or GCC's libstdc++ on Linux).
+#if defined(_LIBCPP_VERSION)
+    constexpr std::string_view standard_library = "libc++";
+#else
+    constexpr std::string_view standard_library = "libstdc++";
+#endif
     CHECK(count > 1);
-    CHECK(std::ranges::any_of(loaded, [](const sq::raw::Image &other) {
+    CHECK(std::ranges::any_of(loaded, [&](const sq::raw::Image &other) {
         return other.path != nullptr &&
-               std::string_view(other.path).find("libc++") != std::string_view::npos;
+               std::string_view(other.path).find(standard_library) != std::string_view::npos;
     }));
     CHECK(in_this_program() == 1);
 }
