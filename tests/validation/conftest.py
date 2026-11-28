@@ -116,6 +116,9 @@ def scratch(tmp_path, monkeypatch):
     root = tmp_path / "repo"
     root.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    # As the real repository does: a run that imports the scratch's Python
+    # writes bytecode beside it unless PYTHONDONTWRITEBYTECODE is set.
+    (root / ".gitignore").write_text("__pycache__/\n")
     (root / "pyproject.toml").write_text(PYPROJECT)
     made = Scratch(root, compiler)
     made.build.mkdir(parents=True)
