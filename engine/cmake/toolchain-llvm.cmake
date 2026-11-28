@@ -46,6 +46,10 @@ else()
   # On Linux clang takes libstdc++ unless told: libc++ is asked for here.
   set(CMAKE_CXX_FLAGS_INIT "-stdlib=libc++")
   set(SQ_LLVM_LIBCXX_DIR "${SQ_LLVM_ROOT}/lib")
+  # GNU ld does not reach a library through another's DT_NEEDED: an object
+  # that uses a symbol libc++abi defines (std::length_error's destructor, in
+  # the lsan flavour's fuzz replayer) must name it, at the end of the link.
+  set(CMAKE_CXX_STANDARD_LIBRARIES_INIT "-lc++abi")
 endif()
 set(SQ_LLVM_LIBCXX_FLAGS "-L${SQ_LLVM_LIBCXX_DIR} -Wl,-rpath,${SQ_LLVM_LIBCXX_DIR}")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "${SQ_LLVM_LIBCXX_FLAGS}")
