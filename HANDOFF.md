@@ -3,13 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: add the caches'
-findings for discussion (#90)`, pushed with the final review's fixes before
-it (`1b9d226` to `49a8ec3`) · Checks: `just fmt`, `just check`, `just links`,
-`just docs` and `just test` passed on the fixes' tree; the whole "Release
-tier" run `46306507204` on `b858a25` is green; a whole run on the review's
-fixes (the setup and save-cache actions changed) is started after this push
-and not yet read; the final `just done` has not run on this Mac (below)
+Updated: 2026-11-29 · Branch: `main` · Last commit:
+`docs: add the last run to the caches' findings (#90)`, pushed; everything
+of #90 is on `main` · Checks: `just fmt`, `just check`, `just links`,
+`just docs` and `just test` passed on the fixes' tree; the whole "Release tier"
+run `46306507204` on `b858a25` is green; the whole run `46313866243` on
+`44f90aa`, the review's fixes among it, is green too (25.9 minutes; the
+statistics' reset and the skipped statistics step ran as written); the final
+`just done` has not run on this Mac (below)
 
 Verify with: `just done` (`just verify` is the release tier)
 

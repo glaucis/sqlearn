@@ -311,8 +311,10 @@ Minutes, each job from its start to its end.
 | `codeql` | 5 | 5.9 | 4.9 |
 | The whole run | 43 | 23 | 65 |
 
-Before: run 11. After, warm: run `46306507204`. After, cold: run
-`46300063853`. Remember §5.5 when reading a small difference.
+Before: run 11. After, warm: run `46306507204` (21). After, cold: run
+`46300063853` (19). The last run, 22 (`46313866243`), warm on the final
+code, took 25.9 minutes with `macos-checks` at 25.5: the same, within a
+runner's spread. Remember §5.5 when reading a small difference.
 
 Where `macos-checks` went from 41 to 23:
 
@@ -358,7 +360,7 @@ Each with what I would do, and why.
 
 ## Appendix A. Every run of the release tier
 
-All 21 runs the workflow has ever had, read from GitHub on 2026-11-29. Times
+All 22 runs the workflow has ever had, read from GitHub on 2026-11-29. Times
 are UTC. Each cell is the job's minutes from its start to its end; `F`
 failed, `C` cancelled, `-` not in that run. "Whole" is the run from its
 creation to its last update. The run's page is
@@ -389,6 +391,7 @@ creation to its last update. The run's page is
 | 19 | `46300063853` | `d13517d` | 11-29 19:17 | 65.5 | 65.1 | 17.9 | 19.8 | 22.6F | 21.8F | 19.9 | 24.9 | 15.9 | 4.9 | 0.3 | failure |
 | 20 | `46305764593` | `b858a25` | 11-29 20:18 | 7.1 | - | - | - | 5.7 | 6.5 | - | - | - | - | 0.3 | success |
 | 21 | `46306507204` | `b858a25` | 11-29 20:26 | 23.2 | 22.9 | 4.7 | 5.6 | 7.0 | 6.9 | 3.9 | 16.3 | 16.7 | 5.9 | 0.1 | success |
+| 22 | `46313866243` | `44f90aa` | 11-29 21:44 | 25.9 | 25.5 | 5.0 | 4.8 | 6.2 | 6.4 | 4.2 | 16.8 | 16.6 | 4.9 | 0.3 | success |
 
 <!-- markdownlint-enable MD013 -->
 
@@ -413,7 +416,8 @@ What each run was, and what it showed:
 | 18 | `linux` alone | without uv's cache the setup is no slower; the cleaning job deleted uv's 6 caches and left 2.3 GB |
 | 19 | the whole tier on the fixes; cold, since the key gained the presets | `macos-checks` cold in 65.1; 13 ccache hits of 1,642 (§5.2); the `linux` legs failed on a test of this work that found the runner's own ccache, and saved partial caches |
 | 20 | `linux` alone, on the test's fix | restored the partial cache, passed in 5.7 and 6.5, saved the full one; the cleaning job deleted the partial one |
-| 21 | the whole tier, warm: the final run | the "after" column: 23 minutes |
+| 21 | the whole tier, warm | the "after" column: 23 minutes |
+| 22 | the whole tier, warm, on the final review's fixes: the last run | 26 minutes, so the same as run 21 within a runner's spread; each job's ccache statistics are now that run's own (Appendix F) |
 
 ## Appendix B. Every run of the site workflow
 
@@ -592,22 +596,48 @@ job's setup.
 
 ## Appendix F. ccache's statistics, as the jobs printed them
 
-Run 21, the last step of each job. These counters were then still carried
-inside the restored cache, so each line is the cold run that saved the
-cache plus this warm run, added together (§5.3 says how that was found;
-they are reset after each restore from the next commit on).
+The last step of each job that keeps a cache prints `ccache --show-stats`,
+in the log and in the job's summary.
+
+**Run 22, warm: each job's own run.** From this run on the counters are
+reset right after the cache is restored, so a line is what that one run
+compiled.
+
+| Job | Cacheable calls | Hits | Misses |
+| --- | --- | --- | --- |
+| `macos-checks` | 1,641 | 1,637 (99.76 %) | 4 |
+| `macos-engine` | 1,991 | 1,989 (99.90 %) | 2 |
+| `macos-mutate` | 521 | 519 (99.62 %) | 2 |
+| `wheels` macOS | 521 | 465 (89.25 %) | 56 |
+| `linux` x64 | 1,344 | 1,343 (99.93 %) | 1 |
+| `linux` arm64 | 1,344 | 1,343 (99.93 %) | 1 |
+
+So on a warm run all but a handful of compiles come from the cache. The
+macOS wheel misses 56: it is built in an isolated environment, whose path
+is new each time, so the files that read nanobind's and numpy's headers
+compile again (`pyproject.toml`'s comment on `no-build-isolation-package`
+says the same of an isolated build). The misses column is the number to
+watch through the rewrite: it is where §5.3's growing cost will show.
+
+**Run 21, warm: two runs added together.** Before the reset, the counters
+travelled inside the restored cache, so each line was the cold run that
+saved the cache plus the warm run, in one. This is how the mistake looked.
 
 | Job | Cacheable calls | Hits | Read as |
 | --- | --- | --- | --- |
 | `macos-checks` | 3,283 | 1,650 (50.3 %) | run 19's 13 of 1,642, then run 21's 1,637 of 1,641 |
-| `macos-engine` | 3,982 | 1,990 (50.0 %) | the same pattern: all misses cold, all hits warm |
+| `macos-engine` | 3,982 | 1,990 (50.0 %) | all misses cold, all hits warm |
 | `macos-mutate` | 1,042 | 519 (49.8 %) | the same |
 | `wheels` macOS | 1,042 | 465 (44.6 %) | the same |
-| `linux` x64 | 4,032 | 2,702 (67.0 %) | a failed cold run, the rerun from its partial cache, then this warm run |
+| `linux` x64 | 4,032 | 2,702 (67.0 %) | a failed cold run, the rerun from its partial cache, then the warm run |
 | `linux` arm64 | 4,032 | 2,702 (67.0 %) | the same |
 
-The one clean reading is `macos-checks` in run 19, cold, with nothing
-restored: 13 hits of 1,642. That is the number of §5.2.
+**Run 19, cold: nothing restored.** `macos-checks`: 13 hits of 1,642. That
+is the number of §5.2: the three DuckDB builds of one job share almost
+nothing.
+
+The jobs that keep no cache (`codeql`, the Linux `wheels`) print no
+statistics.
 
 ccache's own versions: 4.14.3 on the macOS runner (Homebrew), 4.9.1 on the
 Ubuntu runners (apt), 3.7.7 in `manylinux_2_28` (EPEL 8), which is the one
