@@ -195,7 +195,10 @@ Work is on the laptop for now. No CI runs by itself before `1.0.0`: the
 release workflow (`.github/workflows/release-tier.yml`) is started by hand
 from the Actions tab, and runs the release tier on macOS arm64 and on Linux
 x86_64 and arm64 ([the Phase 1 spec](../specs/native-engine-phase-1.md),
-§3.5; [ADR 0062](../adr/0062-apple-silicon-first.md)). Its tools are the
+§3.5; [ADR 0062](../adr/0062-apple-silicon-first.md)). A run takes every
+job (`jobs: all`, the default) or one job by name
+(`gh workflow run release-tier.yml -f jobs=macos-mutate`), so a fix to one
+job is tried on that job alone; a release needs `all`. Its tools are the
 `ci-tools-macos` and `ci-tools-linux` recipes; on Linux `SQ_LLVM_ROOT` names
 LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org), and anywhere it moves
 the LLVM the toolchain, the justfile and the checks use. The site's deploy

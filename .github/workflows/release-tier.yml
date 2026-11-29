@@ -4,6 +4,9 @@
 # C++; each platform's wheel is built, checked and kept with its linker map.
 # Given a tag (vX.Y.0, spec §3.4), the release job attaches them to a GitHub
 # Release. Windows joins once it has its own crash handler and raw layer.
+# A run takes every job (`all`, the default) or one job by name, so a fix to
+# one job is tried in minutes, not behind the whole tier; a release needs
+# `all`.
 name: Release tier
 
 on:
@@ -13,12 +16,27 @@ on:
         description: A release tag, vX.Y.0, to attach the wheels and maps to; none for a run without a release
         required: false
         type: string
+      jobs:
+        description: all, or the one job to run; a release needs all
+        required: false
+        type: choice
+        default: all
+        options:
+          - all
+          - macos-checks
+          - macos-engine
+          - macos-mutate
+          - linux
+          - codeql
+          - wheels
 
 permissions:
   contents: read
 
+# One run at a time for each branch and choice: a run of one job starts
+# beside a whole run still going.
 concurrency:
-  group: release-tier-${{ github.ref }}
+  group: release-tier-${{ github.ref }}-${{ inputs.jobs }}
   cancel-in-progress: false
 
 defaults:
@@ -32,6 +50,7 @@ env:
 
 jobs:
   macos-checks:
+    if: inputs.jobs == 'all' || inputs.jobs == 'macos-checks'
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
@@ -46,6 +65,7 @@ jobs:
         run: grep -h '^SKIPPED' verify.log >> "$GITHUB_STEP_SUMMARY" || true
 
   macos-engine:
+    if: inputs.jobs == 'all' || inputs.jobs == 'macos-engine'
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
@@ -56,6 +76,7 @@ jobs:
       - run: just verify-engine
 
   macos-mutate:
+    if: inputs.jobs == 'all' || inputs.jobs == 'macos-mutate'
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
@@ -66,6 +87,7 @@ jobs:
       - run: just verify-mutate
 
   linux:
+    if: inputs.jobs == 'all' || inputs.jobs == 'linux'
     strategy:
       fail-fast: false
       matrix:
@@ -88,6 +110,7 @@ jobs:
         run: grep -h '^SKIPPED' verify.log >> "$GITHUB_STEP_SUMMARY" || true
 
   codeql:
+    if: inputs.jobs == 'all' || inputs.jobs == 'codeql'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -117,6 +140,7 @@ jobs:
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
 
   wheels:
+    if: inputs.jobs == 'all' || inputs.jobs == 'wheels'
     strategy:
       fail-fast: false
       matrix:
@@ -154,7 +178,7 @@ jobs:
 
   release:
     needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]
-    if: inputs.tag != ''
+    if: inputs.tag != '' && inputs.jobs == 'all'
     runs-on: ubuntu-24.04
     permissions:
       contents: write

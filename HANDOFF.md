@@ -3,10 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `c9de20b fix: clear
-aligned_alloc's types under TypeSanitizer on macOS` (#87); `5f1badf` to
-`c9de20b` are not pushed · Checks: passing (`just check`, `just test`,
-`just sanitize` before the commit; `just done` on `c9de20b`'s tree)
+Updated: 2026-11-29 · Branch: `main` · Last commit:
+`c9de20b fix: clear aligned_alloc's types under TypeSanitizer on macOS` (#87),
+pushed with the handoff update after it (`196eb83`); after it, not pushed:
+`fix: give each mutant run ten seconds before it times out` and
+`ci: run one job of the release tier alone` · Checks: passing (`just check`,
+`just test`, `just done` before those commits; `just verify-engine` and
+`just verify-checks` on `196eb83`); "Release tier" run 8 on `196eb83` is red
+on `macos-mutate`
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -14,15 +18,21 @@ Verify with: `just done` (`just verify` is the release tier)
 
 - [verified] **Phase 1 step 3, the workflows and the site** (plan
   `docs/plans/2026-11-28-workflows-and-site.md`, #79). Seven "Release tier"
-  runs; every cause found but #87 is fixed on `main`, one commit each
-  (`git log 6581c61^..9c5f03d`). Run 7 (`46241092931`): green but for
-  `macos-engine` (#87, fixed since, not yet run on GitHub);
-  `wheels (ubuntu-24.04)` passed, `macos-checks` was still running
-  [assumed: it passes; `gh run view 46241092931`].
-  **Next, in order:** one run with every job green, each
-  platform's wheel and `.map`/`.map.build` its artifacts; then `git mv` the
-  plan to `docs/plans/archived/`, "Just finished" here (next: step 4), #79
-  updated, `just done`.
+  runs; every cause found is fixed on `main`, one commit each
+  (`git log 6581c61^..9c5f03d`, and #87 in `c9de20b`). Run 7 (`46241092931`):
+  `macos-engine` failed (#87, fixed since in `c9de20b`, not yet run on GitHub);
+  Tomas cancelled the run at 09:11 UTC with `macos-checks` 44 minutes into
+  `just verify-checks`, past where runs 4 to 6 failed, so whether it passes on
+  GitHub is not known; every other job passed. Run 8 (`46249270362`,
+  `196eb83`, started 09:49 UTC): `macos-engine` passed, so #87's fix holds
+  on GitHub; both `linux` jobs, `codeql` and the three wheels passed;
+  `macos-mutate` failed on a timing flake of the mutation check (fixed
+  since, below, not yet run on GitHub); `macos-checks` was still running at
+  10:26 UTC [assumed: read it with `gh run view 46249270362`]. **Next, in
+  order:** one run with
+  every job green, each platform's wheel and `.map`/`.map.build` its artifacts;
+  then `git mv` the plan to `docs/plans/archived/`, "Just finished" here (next:
+  step 4), #79 updated, `just done`.
 - [verified] **Step 3's minor review findings** left: `restore-keys` can
   restore old build folders after a compiler change (exact key only); the
   tag is checked only in the last job; `brew install llvm` unpinned
@@ -45,16 +55,11 @@ Verify with: `just done` (`just verify` is the release tier)
   its profile, seconds each, one core; it measures only on an idle machine.
   Awaits your go-ahead. It replaces running `just bench <name>` one at a
   time.
-- The audit's first real run here, `just audit-groups` (builds a second,
-  coverage-instrumented wheel with DuckDB): awaits your go-ahead. It has run
-  on GitHub, in `macos-checks` (runs 4 to 7), and passed there. Nothing
-  claims Python tests or runners since ADR 0073, so it is due before the
-  first group claims `PYTHON_TESTS` or `VALIDATION`; that plan carries the
-  step. (since 2026-11-27)
 
 ## Next up
 
-- **Faster CI rounds** (Tomas asked, 2026-11-28; after step 3): save the
+- **Faster CI rounds** (Tomas asked, 2026-11-28; after step 3): one job
+  alone is done (the `jobs` input, 2026-11-29). Left: save the
   build cache when a job fails too (`actions/cache/restore` and `save`
   apart; with the exact-key fix above), so a failing round is not cold
   again; a short hand-started workflow building and testing the engine
@@ -75,8 +80,11 @@ Verify with: `just done` (`just verify` is the release tier)
   2. ~~The benchmark and profiling queue~~: merged
      (`docs/plans/archived/2026-11-28-benchmark-queue.md`, #88).
   3. **Now:** Phase 1 step 3 (in progress, above), then step 4 (below).
-  4. The audit's first run, on Tomas's go-ahead (above), before the first
-     group claims Python tests or runners.
+  4. ~~The audit's first run here~~: ran and passed inside
+     `just verify-checks` (2026-11-29, below). Nothing claims Python tests
+     or runners since ADR 0073, so the first group that claims
+     `PYTHON_TESTS` or `VALIDATION` runs it again; that plan carries the
+     step.
   5. Then the rewrite's first group, its plan first.
 - `validate` is in neither `just affected` nor `just sweep`: add it when the
   first runner lands.
@@ -111,6 +119,13 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Dead ends and traps
 
+- The mutation flake (2026-11-29): Mull ends a mutant run after ten baseline
+  runs (about 0.4 s here) and counts a timeout as killed, so a stall after
+  the baseline turns a survivor into a "stale" `mull.yml` entry. Steady CPU
+  load does not reproduce it (the baseline slows too): start the load after
+  Mull prints its baseline. GitHub keeps no Mull report, so a run's mutant
+  statuses cannot be read afterwards. A load test of 64 busy processes for
+  minutes took this Mac's load average to 95: keep such tests short.
 - #87's diagnosis (2026-11-29): macOS strips `DYLD_INSERT_LIBRARIES` when a
   protected program (`bash`, a script) starts the test, so set it on the
   command that runs the program itself. dyld ignores an `__interpose` section
@@ -293,6 +308,27 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Just finished
 
+- **One job of the release tier alone** (2026-11-29, Tomas asked): the
+  workflow takes `jobs`, `all` (the default) or one job's name
+  (`gh workflow run release-tier.yml -f jobs=macos-mutate`); a run of one
+  job does not wait for a whole run, and the release job needs `all`.
+  Not yet run on GitHub, and `actionlint` is not installed here, so only
+  the YAML tests have read it.
+- **The mutation check's timeout** (2026-11-29): run 8's `macos-mutate`
+  failed because `src/raw/demangle.cpp:21:9:cxx_remove_void_call`, kept in
+  `mull.yml` as a survivor, "no longer survives". Same code, image and LLVM
+  as run 7, which passed. Reproduced here with a CPU burst after Mull's
+  baseline: a survivor lost in 4 of 32 runs, that mutant in 2.
+  `validation/_mutate.py` now passes `--minimum-timeout 10000`: 10 burst
+  runs all matched the quiet machine, and `just mutate-engine` passes in 22
+  seconds. Not read: that mutant's status in run 8 itself.
+- **The macOS jobs' recipes, run here on `196eb83`** (2026-11-29; Tomas
+  chose `verify-checks` here before another GitHub run): `just verify-engine`
+  passed, and `just verify-checks` passed in 31 minutes (load 4 to 5 at the
+  start): every check in full, `just audit-groups` for the first time on
+  this machine, the licences, `test-all` (732 passed) and Python 3.12 to
+  3.14 (675 passed each). This shows nothing about GitHub's runners or
+  Linux.
 - **#87, TypeSanitizer's false report in `test_core`** (2026-11-29, #87):
   on macOS its runtime does not hook `aligned_alloc`, which allocates every
   exception. The `tysan` flavour now links a hook into each of its programs

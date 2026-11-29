@@ -512,6 +512,18 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_run_of_one_job_does_not_wait_for_a_whole_run",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_run_takes_every_job_or_one",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_tag_cannot_run_its_own_code",
       "outcome": "passed",
       "tier": "fast"
@@ -549,6 +561,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_codeql_builds_without_the_build_cache",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_each_job_runs_when_every_job_or_itself_is_chosen",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -3399,6 +3417,12 @@
     {
       "area": "validation/_mutate",
       "name": "tests/validation/test__mutate.py::test_a_mutant_outside_the_engine_is_refused_with_a_fix",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_mutate",
+      "name": "tests/validation/test__mutate.py::test_a_mutant_run_gets_ten_seconds_before_it_times_out",
       "outcome": "passed",
       "tier": "fast"
     },

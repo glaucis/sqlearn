@@ -88,7 +88,7 @@ def test_every_run_step_is_one_line():
 
 def test_the_release_job_waits_for_every_other_job():
     """A release attaches nothing until every platform and check passed, and
-    runs only when a tag was given."""
+    runs only when a tag was given and every job was chosen."""
     jobs = _load(RELEASE_TIER)["jobs"]
     assert set(jobs) == {
         "macos-checks",
@@ -100,7 +100,36 @@ def test_the_release_job_waits_for_every_other_job():
         "release",
     }
     assert set(jobs["release"]["needs"]) == set(jobs) - {"release"}
-    assert jobs["release"]["if"] == "inputs.tag != ''"
+    assert jobs["release"]["if"] == "inputs.tag != '' && inputs.jobs == 'all'"
+
+
+def test_a_run_takes_every_job_or_one():
+    """A fix to one job is tried on that job alone, in minutes, not behind
+    the whole tier: the run is started with `all`, the default, or with one
+    job's name."""
+    workflow = _load(RELEASE_TIER)
+    choice = _on(workflow)["workflow_dispatch"]["inputs"].get("jobs", {})
+    assert choice.get("type") == "choice"
+    assert choice["default"] == "all"
+    assert choice["required"] is False
+    others = [name for name in workflow["jobs"] if name != "release"]
+    assert choice["options"] == ["all", *others]
+
+
+def test_each_job_runs_when_every_job_or_itself_is_chosen():
+    """`all` runs every job; a job's own name runs it and skips the rest."""
+    jobs = _load(RELEASE_TIER)["jobs"]
+    for name, job in jobs.items():
+        if name != "release":
+            assert job.get("if") == f"inputs.jobs == 'all' || inputs.jobs == '{name}'"
+
+
+def test_a_run_of_one_job_does_not_wait_for_a_whole_run():
+    """Runs of the same choice on one branch go one at a time; a run of one
+    job starts beside a whole run still going."""
+    concurrency = _load(RELEASE_TIER)["concurrency"]
+    assert concurrency["group"] == "release-tier-${{ github.ref }}-${{ inputs.jobs }}"
+    assert concurrency["cancel-in-progress"] is False
 
 
 def _release_tag(tag: str) -> subprocess.CompletedProcess[str]:
