@@ -488,6 +488,18 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_part_of_the_cache_hash_that_fails_prints_no_hash[.gitmodules]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_part_of_the_cache_hash_that_fails_prints_no_hash[pyproject.toml]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_passed_job_saves_the_full_cache_and_a_failed_one_the_partial",
       "outcome": "passed",
       "tier": "fast"
@@ -554,7 +566,19 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_tag_in_a_submodule_leaves_the_cache_hash",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_translated_process_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_an_edit_of_a_build_settings_override_changes_the_cache_hash",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -656,7 +680,19 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_homebrews_llvm_is_in_the_cache_hash_without_its_variable",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_linux_on_arm64_is_named_aarch64",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_no_llvm_is_a_hash_too",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -699,6 +735,30 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_cache_key_has_the_form_the_cleaning_knows",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_hash_step_fails_when_the_hash_does[echo 'error: no recipe']",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_hash_step_fails_when_the_hash_does[echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; exit 1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_hash_step_fails_when_the_hash_does[exit 1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_hash_step_writes_the_hash",
       "outcome": "passed",
       "tier": "fast"
     },

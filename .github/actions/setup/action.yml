@@ -64,7 +64,9 @@ runs:
       id: hash
       if: inputs.cache == 'true'
       shell: bash
-      run: echo "hash=$(just cache-hash)" >> "$GITHUB_OUTPUT"
+      # Fails, writing nothing, unless the recipe passed and printed 40 hex:
+      # an empty hash would prefix-match every hash's cache of the job.
+      run: h=$(just cache-hash) && [[ $h =~ ^[0-9a-f]{40}$ ]] && echo "hash=$h" >> "$GITHUB_OUTPUT"
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: restore
       if: inputs.cache == 'true'

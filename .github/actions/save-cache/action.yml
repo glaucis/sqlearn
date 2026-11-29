@@ -4,8 +4,9 @@
 # and only on main: a tag's or a branch's run reads main's caches. A passed
 # job saves the full cache unless it restored it; a failed one saves the
 # partial only when it restored nothing, so a partial never stands beside a
-# cache it could replace, and a failing round is not cold again. The
-# clean-caches job removes a partial once the full one exists.
+# cache it could replace, and a failing round is not cold again. A cancelled
+# job saves the partial cache as a failed one does: its status is not
+# success. The clean-caches job removes a partial once the full one exists.
 name: Save the build cache
 description: ccache's statistics in the summary, then the full or the partial build cache, on main
 

@@ -4,6 +4,7 @@ deploy; each step a `just` recipe, each action pinned to a commit."""
 import os
 import platform
 import re
+import shutil
 import subprocess
 import tomllib
 from pathlib import Path
@@ -551,6 +552,9 @@ def _scratch_repo(tmp_path: Path) -> Path:
         '[project]\nname = "x"\nversion = "1"\n\n'
         '[tool.scikit-build]\nbuild-dir = "build"\n\n'
         '[tool.scikit-build.cmake.define]\nBUILD_EXTENSIONS = "json"\n\n'
+        "[[tool.scikit-build.overrides]]\n"
+        'if.platform-system = "^darwin$"\n'
+        'cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "27.0"\n\n'
         "[tool.ruff]\nline-length = 88\n"
     )
     _git(
@@ -575,11 +579,11 @@ def _compiler(tools: Path, name: str, version: str) -> Path:
     return compiler
 
 
-def _cache_hash(repo: Path, cxx: Path, llvm: Path) -> str:
-    """`just cache-hash` in `repo`, with `cxx` as the compiler and `llvm` as
-    LLVM's prefix; its output, which must be one line."""
-    env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(llvm)}
-    done = subprocess.run(
+def _run_cache_hash(
+    repo: Path, env: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """`just cache-hash` in `repo`, under `env`."""
+    return subprocess.run(
         [
             "just",
             "--justfile",
@@ -593,8 +597,39 @@ def _cache_hash(repo: Path, cxx: Path, llvm: Path) -> str:
         check=False,
         env=env,
     )
+
+
+def _cache_hash(repo: Path, cxx: Path, llvm: Path) -> str:
+    """`just cache-hash` in `repo`, with `cxx` as the compiler and `llvm` as
+    LLVM's prefix; its output, which must be one line."""
+    env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(llvm)}
+    done = _run_cache_hash(repo, env)
     assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout.strip()
+
+
+def _bare_path(tmp_path: Path) -> str:
+    """A PATH with `just` and `git` and the system's directories alone: no
+    Homebrew, so no `brew`."""
+    tools = tmp_path / "bare"
+    tools.mkdir()
+    for name in ("just", "git"):
+        found = shutil.which(name)
+        assert found, name
+        (tools / name).symlink_to(found)
+    return os.pathsep.join([str(tools), "/usr/bin", "/bin"])
+
+
+def _brew(tools: Path, prefix: Path) -> None:
+    """A fake `brew` in `tools` whose `--prefix llvm` is `prefix`."""
+    tools.mkdir(parents=True, exist_ok=True)
+    brew = tools / "brew"
+    brew.write_text(
+        "#!/bin/sh\n"
+        f'[ "$*" = "--prefix llvm" ] && echo \'{prefix}\' && exit 0\n'
+        "exit 1\n"
+    )
+    brew.chmod(0o755)
 
 
 def test_the_cache_hash_changes_with_the_compiler_and_the_pins(tmp_path):
@@ -648,6 +683,127 @@ def test_the_cache_hash_changes_with_the_build_settings(tmp_path):
     assert _cache_hash(repo, cxx, llvm) == first
     pyproject.write_text(text.replace('BUILD_EXTENSIONS = "json"\n', ""))
     assert _cache_hash(repo, cxx, llvm) != first
+
+
+def test_an_edit_of_a_build_settings_override_changes_the_cache_hash(tmp_path):
+    """The [[tool.scikit-build.overrides]] tables are build settings too: the
+    macOS deployment target is one."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
+    first = _cache_hash(repo, cxx, llvm)
+    pyproject = repo / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text().replace('"27.0"', '"27.1"'))
+    assert _cache_hash(repo, cxx, llvm) != first
+
+
+def test_a_tag_in_a_submodule_leaves_the_cache_hash(tmp_path):
+    """git names a submodule's commit by `describe`, which upstream's tags and
+    branches change at clone time: the hash takes the state, the commit and
+    the path alone, so only another commit changes it."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
+    first = _cache_hash(repo, cxx, llvm)
+    _git(repo / "engine" / "sub", "tag", "v9.9.9")
+    assert _cache_hash(repo, cxx, llvm) == first
+    _git(repo / "engine" / "sub", "checkout", "-q", "HEAD~1")
+    assert _cache_hash(repo, cxx, llvm) != first
+
+
+def test_homebrews_llvm_is_in_the_cache_hash_without_its_variable(tmp_path):
+    """With SQ_LLVM_ROOT unset, LLVM is Homebrew's: its clang++'s version is in
+    the hash."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    prefix = tmp_path / "brew-llvm"
+    _brew(tmp_path / "brew", prefix)
+    env = {
+        **{k: v for k, v in os.environ.items() if k != "SQ_LLVM_ROOT"},
+        "CXX": str(cxx),
+        "PATH": os.pathsep.join([str(tmp_path / "brew"), _bare_path(tmp_path)]),
+    }
+    hashes = []
+    for version in ("clang 22.1", "clang 23.1"):
+        _compiler(prefix / "bin", "clang++", version)
+        done = _run_cache_hash(repo, env)
+        assert done.returncode == 0, done.stdout + done.stderr
+        hashes.append(done.stdout.strip())
+    assert re.fullmatch(r"[0-9a-f]{40}", hashes[0])
+    assert hashes[0] != hashes[1]
+
+
+def test_no_llvm_is_a_hash_too(tmp_path):
+    """Neither SQ_LLVM_ROOT nor Homebrew: the hash takes the words `no llvm`
+    and the recipe passes."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    env = {
+        **{k: v for k, v in os.environ.items() if k != "SQ_LLVM_ROOT"},
+        "CXX": str(cxx),
+        "PATH": _bare_path(tmp_path),
+    }
+    done = _run_cache_hash(repo, env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert re.fullmatch(r"[0-9a-f]{40}", done.stdout.strip())
+
+
+@pytest.mark.parametrize("missing", [".gitmodules", "pyproject.toml"])
+def test_a_part_of_the_cache_hash_that_fails_prints_no_hash(tmp_path, missing):
+    """A hash of part of its input would key a cache on less than it says:
+    when a part fails, the recipe fails and prints nothing."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    (repo / missing).unlink()
+    env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(tmp_path / "llvm")}
+    done = _run_cache_hash(repo, env)
+    assert done.returncode != 0
+    assert done.stdout == ""
+
+
+def _hash_step(tmp_path: Path, just: str) -> tuple[int, str]:
+    """The setup action's hash step, run with a fake `just` whose body is
+    `just`; its exit status and what it wrote to GITHUB_OUTPUT."""
+    [step] = [s for s in _steps(_load(SETUP)) if s.get("id") == "hash"]
+    tools = tmp_path / "fake-just"
+    tools.mkdir()
+    fake = tools / "just"
+    fake.write_text(f"#!/bin/sh\n{just}\n")
+    fake.chmod(0o755)
+    output = tmp_path / "output"
+    done = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+        env={
+            "PATH": os.pathsep.join([str(tools), "/usr/bin", "/bin"]),
+            "GITHUB_OUTPUT": str(output),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode, output.read_text() if output.exists() else ""
+
+
+@pytest.mark.parametrize(
+    "just",
+    ["exit 1", "echo 'error: no recipe'", "echo " + "a" * 40 + "; exit 1"],
+)
+def test_the_hash_step_fails_when_the_hash_does(tmp_path, just):
+    """An empty key would prefix-match every hash's cache of the job: the
+    step fails, writing nothing, when `just cache-hash` fails or prints
+    anything but 40 hex."""
+    status, written = _hash_step(tmp_path, just)
+    assert status != 0
+    assert written == ""
+
+
+def test_the_hash_step_writes_the_hash(tmp_path):
+    """The same step passes on a hash of 40 hex, and writes it."""
+    status, written = _hash_step(tmp_path, "echo " + "a" * 40)
+    assert status == 0
+    assert written == "hash=" + "a" * 40 + "\n"
 
 
 def test_the_build_cache_is_restored_by_its_hash_alone():

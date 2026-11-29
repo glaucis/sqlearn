@@ -35,16 +35,23 @@ A build cache holds ccache's directory and the build folders (`build/`,
 `engine/build/`). Its hash, `just cache-hash`, is `git hash-object` over what
 the build tools cannot see change: the compiler stamp
 (`engine/.compiler-stamp`), LLVM's `clang++ --version` (`SQ_LLVM_ROOT`, else
-Homebrew's `llvm`, else the words `no llvm`), `.gitmodules`, the output of
-`git submodule status --recursive`, and the `[tool.scikit-build]` tables of
+Homebrew's `llvm`, else the words `no llvm`), `.gitmodules`, each
+submodule's state, commit and path from `git submodule status --recursive`
+(not the `describe` name git prints after them, which upstream's tags and
+branches change at clone time), and the `[tool.scikit-build]` tables of
 `pyproject.toml` without their comment and blank lines. The rest of
-`pyproject.toml` is left out. The setup action restores the cache of its own
+`pyproject.toml` is left out. The text is gathered first and hashed only when
+every part succeeded, and the setup action's step fails, writing nothing,
+unless the recipe passed and printed 40 hex: an empty hash would make a key
+that prefix-matches every hash's cache of the job. The setup action restores
+the cache of its own
 hash, else that hash's `-partial` one, and nothing of another hash
 (`actions/cache/restore`: the key, and the key with `-partial` as the one
 restore key); it says which (`full`, `partial` or `none`). The `save-cache`
 action, each restoring job's last step with `if: always()`, saves only on
 `main`: the full cache after a passed job that did not restore it, the
-partial one after a failed job that restored nothing. Restore and save name
+partial one after a failed job that restored nothing; a cancelled job saves
+the partial one as a failed one does. Restore and save name
 the same paths in the same order, since `actions/cache` versions a cache by
 its path list.
 

@@ -1015,13 +1015,23 @@ cache-hash: compiler-stamp
     elif command -v brew > /dev/null && [ -x "$(brew --prefix llvm)/bin/clang++" ]; then
         llvm="$(brew --prefix llvm)/bin/clang++"
     fi
+    # The text is gathered first and hashed only when every part succeeded: a
+    # hash of part of it would name a cache it does not describe.
+    input=$(mktemp)
+    trap 'rm -f "$input"' EXIT
     {
         cat engine/.compiler-stamp
         if [ -n "$llvm" ]; then "$llvm" --version 2>&1 || echo "no llvm: $llvm"; else echo "no llvm"; fi
         cat .gitmodules
-        git submodule status --recursive
+        # The state, the commit and the path: git's describe name after them
+        # changes with upstream's tags and branches at clone time.
+        git submodule status --recursive | awk '{ print $1, $2 }'
+        # The [tool.scikit-build*] tables without comment or blank lines. Its
+        # limit: a line starting with `[` inside a multi-line array or string
+        # of such a table ends the selection early.
         awk '/^[[:space:]]*\[/ { on = ($0 ~ /^[[:space:]]*\[\[?tool\.scikit-build[].]/) } on && !/^[[:space:]]*(#|$)/' pyproject.toml
-    } | git hash-object --stdin
+    } > "$input"
+    git hash-object --stdin < "$input"
 
 # Install the release workflow's macOS tools (GitHub's xcode-27 runner, macOS 27, the floor: ADR 0062): the brew line of just doctor
 [group('release')]
