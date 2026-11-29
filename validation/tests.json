@@ -770,6 +770,18 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_linux_wheels_build_with_ccache_from_the_runner",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_linux_wheels_install_no_tools_they_do_not_use",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_release_job_checks_its_assets_before_it_publishes",
       "outcome": "passed",
       "tier": "fast"

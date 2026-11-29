@@ -55,6 +55,14 @@ the partial one as a failed one does. Restore and save name
 the same paths in the same order, since `actions/cache` versions a cache by
 its path list.
 
+The Linux wheels' cache holds ccache's objects from inside cibuildwheel's
+container: the runner's `ccache` folder is the container's `CCACHE_DIR`
+(`/host`, the runner's disk, which cibuildwheel mounts in the container), and
+`ccache` comes from EPEL in the `manylinux_2_28` image. Those jobs install no
+C++ tools on the runner (the setup action's `tools` input is off), so the
+save action's summary has no statistics for them; read them in the
+cibuildwheel step's log, printed before the wheel's test.
+
 Why the build settings stay in the hash (read in scikit-build-core 1.1.2, the
 locked version: `scikit_build_core/cmake.py`, `builder/builder.py`,
 `build/wheel.py` and `build/common_wheel_helpers.py`, and its configuration

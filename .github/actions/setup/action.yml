@@ -9,6 +9,9 @@ name: Set up sqlearn
 description: uv, just, the C++ tools, the submodules, the build cache and the environment
 
 inputs:
+  tools:
+    description: Install the platform's C++ tools on the runner; off where a container builds
+    default: "true"
   sync:
     description: Build the locked environment (uv sync), the module with it
     default: "true"
@@ -37,11 +40,11 @@ runs:
       shell: bash
       run: just check-platform "${{ runner.os }}" "${{ runner.arch }}"
     - name: The C++ tools (macOS)
-      if: runner.os == 'macOS'
+      if: runner.os == 'macOS' && inputs.tools == 'true'
       shell: bash
       run: just ci-tools-macos
     - name: The C++ tools (Linux)
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && inputs.tools == 'true'
       shell: bash
       run: just ci-tools-linux
     - name: The submodules, as just setup fetches them

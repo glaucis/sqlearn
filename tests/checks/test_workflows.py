@@ -966,3 +966,57 @@ def test_the_cache_is_saved_under_the_paths_it_is_restored_from():
     assert _restore()["with"]["path"].splitlines() == CACHE_PATHS
     for step in _saves().values():
         assert step["with"]["path"] == _restore()["with"]["path"]
+
+
+def _wheels_steps() -> list[dict[str, Any]]:
+    """The steps of the release tier's `wheels` job."""
+    return _load(RELEASE_TIER)["jobs"]["wheels"]["steps"]
+
+
+def _cibuildwheel_env() -> dict[str, str]:
+    """The `env` of the wheels job's cibuildwheel step."""
+    step = next(s for s in _wheels_steps() if "cibuildwheel" in s.get("uses", ""))
+    env: dict[str, str] = step["env"]
+    return env
+
+
+def test_the_linux_wheels_install_no_tools_they_do_not_use():
+    """cibuildwheel builds in its container: the runner needs none of the C++
+    tools, so the setup skips them there; macOS builds on the runner."""
+    setup = next(s for s in _wheels_steps() if s.get("id") == "setup")
+    assert setup["with"]["tools"] == "${{ runner.os == 'macOS' }}"
+    steps = {step["run"]: step for step in _steps(_load(SETUP)) if "run" in step}
+    for recipe, system in (
+        ("just ci-tools-macos", "macOS"),
+        ("just ci-tools-linux", "Linux"),
+    ):
+        condition = steps[recipe]["if"]
+        assert f"runner.os == '{system}'" in condition
+        assert "inputs.tools == 'true'" in condition
+    assert _load(SETUP)["inputs"]["tools"]["default"] == "true"
+
+
+def test_the_linux_wheels_build_with_ccache_from_the_runner():
+    """The container sees the runner's disk under /host (cibuildwheel's
+    platforms page), so ccache's directory is the one the job's cache step
+    restores and saves; ccache comes from EPEL, which the manylinux_2_28
+    image enables, and the statistics print in the job's log."""
+    env = _cibuildwheel_env()
+    assert env["CIBW_ENVIRONMENT_LINUX"] == (
+        "CCACHE_DIR=/host${{ runner.temp }}/ccache"
+    )
+    assert "CIBW_CONTAINER_ENGINE" not in env
+    assert env["CIBW_BEFORE_ALL_LINUX"] == "dnf install -y ccache"
+    assert env["CIBW_BEFORE_TEST_LINUX"] == "ccache --show-stats"
+    # The folder exists on the runner before the container starts.
+    steps = _wheels_steps()
+    names = [s.get("uses", s.get("run", "")) for s in steps]
+    make = next(i for i, n in enumerate(names) if n.startswith("mkdir -p"))
+    build = next(i for i, n in enumerate(names) if "cibuildwheel" in n)
+    assert steps[make]["run"] == 'mkdir -p "${{ runner.temp }}/ccache"'
+    assert make < build
+    # pyproject.toml's Linux settings stay: no key the variables override.
+    linux = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"][
+        "cibuildwheel"
+    ]["linux"]
+    assert set(linux) == {"repair-wheel-command"}
