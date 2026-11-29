@@ -3,10 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: record what the
-real clean-stale and just done showed (#90)`, not pushed; it and
-`9f8286c fix: stop clean-stale calling uv from inside uv (#93)` follow
-`f464135`, the last pushed · Checks: `just done` passed on `f464135` (tree
+Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: say exactly what
+clean-stale does with uv (#93)`, not pushed; it, `f26635e docs: record what
+the real clean-stale and just done showed (#90)` and `9f8286c fix: stop
+clean-stale calling uv from inside uv (#93)` follow `f464135`, the last
+pushed · Checks: `just done` passed on `f464135` (tree
 `72da00c…`); `just fmt`, `just check`, `just test`, `just links` and
 `just docs` passed on this commit's tree; the whole "Release tier" run
 `46313866243` on `44f90aa`, the review's fixes among it, is green (25.9
@@ -388,7 +389,9 @@ Verify with: `just done` (`just verify` is the release tier)
   waited for the cache lock that `uv run` holds and failed after 300
   seconds; run on its own, `uv cache clean sqlearn` removed 151 files
   (107.7 MiB) and left the 581 cached `sqlearn-*.whl` (7.3 GB) where they
-  were. `clean-stale` now runs no uv command (`9f8286c`, #93). The final
+  were. `clean-stale` now runs no `uv cache` command that changes the
+  cache or waits for its lock; it only asks uv where the cache is
+  (`9f8286c`, #93). The final
   `just done` passed on `f464135` (387 seconds; the `sqllogic` program
   rebuilt, its tests passed). #90 is closed by the controller once this is
   pushed.

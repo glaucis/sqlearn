@@ -641,7 +641,7 @@ build-site out: build-docs
 stores:
     @uv run --locked python -m validation._stores
 
-# Remove the stale folders (another Python's wheel build under build/; an engine/build folder or an environment in .venvs/ unused for more than 14 days), then print the folder, count and size of uv's cached sqlearn builds, which it does not remove: no recipe does (#93), and it runs no uv command, since one would wait for the lock this uv run holds; each folder removed is rebuilt by its recipe (docs/architecture/stores.md)
+# Remove the stale folders (another Python's wheel build under build/; an engine/build folder or an environment in .venvs/ unused for more than 14 days), then print the folder, count and size of uv's cached sqlearn builds, which it does not remove: no recipe does (#93), and it runs no uv cache command that changes the cache or waits for its lock, since one would wait for the lock this uv run holds (it only asks uv cache dir where the cache is); each folder removed is rebuilt by its recipe (docs/architecture/stores.md)
 [group('maintain')]
 clean-stale:
     @uv run --locked python -m validation._stores --clean-stale

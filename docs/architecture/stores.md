@@ -184,9 +184,12 @@ clean sqlearn` removed 151 files (107.7 MiB) in under a second and did not
 reach the builds: before and after, `sdists-v11/` held 581
 `sqlearn-*.whl`, 7.3 GB, under `sdists-v11/editable/<a folder for each
 project path>/<a folder for each cache key>/`, about 19 MB a wheel, each
-with a link into `archive-v0`; 15 project folders (this checkout, old
-worktrees, tests' scratch repositories), the largest 4.2 GB with 279
-builds. Whether `uv cache prune` removes them is not known: it was not run,
-since it works on the whole shared cache. So `clean-stale` runs no uv
-command: after the stale folders, it prints the builds' folder, their count
-and their size, and that no recipe removes them.
+with a link into `archive-v0`; 15 project folders, 13 holding sqlearn's
+wheels of different versions and 2 holding wheels named `demo-…`, which the
+tests' scratch repositories build (which checkout or worktree each of the 13
+belongs to was not looked up), the largest 4.2 GB with 279 builds. Whether
+`uv cache prune` removes them is not known: it was not run, since it works
+on the whole shared cache. So `clean-stale` runs no `uv cache` command that
+changes the cache or waits for its lock; it only asks uv where the cache is
+(`uv cache dir`). After the stale folders, it prints the builds' folder,
+their count and their size, and that no recipe removes them.

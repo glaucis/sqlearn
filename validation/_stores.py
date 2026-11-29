@@ -346,9 +346,11 @@ def clean_stale(
 ) -> list[Path]:
     """Remove what ``stale`` lists, then name uv's cached sqlearn builds.
 
-    No ``uv`` command runs: a ``uv cache`` command waits for the cache lock
-    that the ``uv run`` starting the recipe holds, and ``uv cache clean
-    sqlearn`` does not reach these builds (issue #93).
+    No ``uv cache`` command that changes the cache or waits for its lock
+    runs: one waits for the lock that the ``uv run`` starting the recipe
+    holds, and ``uv cache clean sqlearn`` does not reach these builds (issue
+    #93). It only asks ``uv cache dir`` where the cache is, when `uv_cache`
+    is omitted.
 
     Parameters
     ----------
@@ -381,8 +383,10 @@ def clean_stale(
         print(f"removed {folder.relative_to(root)}  {_human(nbytes)}")  # noqa: T201
     print(f"freed {_human(freed)}")  # noqa: T201
     wheels = _wheels(uv_cache or _uv_cache())
+    count = _wheel_count(wheels)
+    noun = "wheel" if count == 1 else "wheels"
     print(  # noqa: T201
-        f"uv's cached sqlearn builds, {wheels}: {_wheel_count(wheels)} wheels, "
+        f"uv's cached sqlearn builds, {wheels}: {count} {noun}, "
         f"{_human(size(wheels))}; no recipe removes them (#93)"
     )
     return removed

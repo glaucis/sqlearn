@@ -296,8 +296,9 @@ This is the finding with the longest reach.
   cache key>/`, about 19 MB a wheel; 15 project folders, the largest
   4.2 GB with 279 builds. Whether `uv cache prune` removes them is not
   known: it was not run, since it works on the whole shared cache.
-  `clean-stale` now runs no uv command and names the builds' folder, count
-  and size; no recipe removes them (#93).
+  `clean-stale` now runs no `uv cache` command that changes the cache or
+  waits for its lock (it only asks uv where the cache is), and names the
+  builds' folder, count and size; no recipe removes them (#93).
 - **What the final review caught:** from 2026-12-11 the stale rule would
   have named Mull's downloaded tools and two folders clang-tidy uses, and
   `clean-stale` would have deleted and re-fetched them every two weeks.
@@ -348,11 +349,11 @@ Each with what I would do, and why.
 | 3 | A cache that refreshes itself when it has gone stale (§5.3, #94)? | not yet: watch the per-run misses through the rewrite's first group, then design it if they grow |
 | 4 | The two empty caches of dead slots, and a rule for dead slots (§5.4, #95)? | delete the two by hand; add the rule with #89, which adds and renames jobs |
 | 5 | The Linux wheels: a pinned newer ccache, or cold on purpose (§5.1, #96)? | cold on purpose, and say so as a rule: a release wheel is built from nothing |
-| 10 | uv's cached sqlearn builds, 7.3 GB with no cleaner (§6, #93): `uv cache prune` (not known to remove them; it works on the whole shared cache), the recipe deleting the old sub-folders itself (it reaches into uv's own layout, which changes with uv's versions), building fewer (the commit out of uv's cache key; the installed version would lag the commit), or leaving them (about 1 GB a day of work)? | to discuss |
 | 6 | The 50 GB limit with a $0 budget (§5.7)? | leave both: 2.3 GB is far from 10 GB, and the cleaning job fails at 8 |
 | 7 | The shared DuckDB build, #91: when? | after the rewrite's first group; it helps cold runs only |
 | 8 | The review of the two tooling proposals, #92: before or after #89? | before: it decides how #89's recipes and jobs are named |
 | 9 | Should anything run by itself (a push, a schedule)? The rule today is that nothing does before `1.0.0` | not decided here; the proposals of #92 ask it, and warm runs of 23 minutes make it cheaper than it was |
+| 10 | uv's cached sqlearn builds, 7.3 GB with no cleaner (§6, #93): `uv cache prune` (not known to remove them; it works on the whole shared cache), the recipe deleting the old sub-folders itself (it reaches into uv's own layout, which changes with uv's versions), building fewer (the commit out of uv's cache key; the installed version would lag the commit), or leaving them (6.7 GB that morning and 7.8 GB that evening of 2026-11-29: the size of `sdists-v11`, then `just stores`)? | to discuss |
 
 ## 9. Where things are
 

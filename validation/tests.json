@@ -4820,6 +4820,18 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_cached_builds_line_counts_one_wheel_and_none[0-0 wheels,]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_cached_builds_line_counts_one_wheel_and_none[1-1 wheel,]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_the_command_line_refuses_without_a_cache_tag[--clean-stale-1]",
       "outcome": "passed",
       "tier": "fast"

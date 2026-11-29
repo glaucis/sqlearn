@@ -409,3 +409,26 @@ def test_clean_stale_runs_no_uv_and_names_uvs_cached_builds(
     assert "#93" in out
     assert "Fix:" not in out
     assert len(list(cache.rglob("sqlearn-*.whl"))) == 3
+
+
+@pytest.mark.parametrize(("wheels", "said"), [(1, "1 wheel,"), (0, "0 wheels,")])
+def test_the_cached_builds_line_counts_one_wheel_and_none(
+    wheels: int,
+    said: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """One wheel is "1 wheel"; a machine with no such folder prints 0 and the
+    recipe still exits 0."""
+    root = tmp_path / "root"
+    root.mkdir()
+    cache = tmp_path / "uvc"
+    if wheels:
+        folder = cache / "sdists-v11" / "editable" / "a" / "k"
+        folder.mkdir(parents=True)
+        (folder / "sqlearn-1.whl").write_bytes(b"w" * 4096)
+    monkeypatch.setattr(sys.implementation, "cache_tag", TAG)
+    monkeypatch.setattr(_stores, "_uv_cache", lambda: cache)
+    assert _stores.cli(["--clean-stale"], root) == 0
+    assert said in capsys.readouterr().out
