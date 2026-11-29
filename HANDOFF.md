@@ -16,8 +16,10 @@ Verify with: `just done` (`just verify` is the release tier)
 - [verified] **#90, Actions and caches** (Tomas chose it before step 4,
   2026-11-29): the design is approved,
   `docs/specs/actions-and-caches.md`, approach A (the same jobs, each made
-  fast). Next: its plan (`superpowers:writing-plans`, into `docs/plans/`),
-  then the six pieces in the spec's order, each measured on GitHub. Tomas's
+  fast). Its plan is written,
+  `docs/plans/2026-11-29-actions-and-caches.md`, ten tasks on `main`; none
+  is started. Waiting on Tomas: how to execute it, and his go-ahead to push
+  and to start runs on GitHub. Each piece is measured on GitHub. Tomas's
   rulings: Python 3.12 tested once a run, not three times; `just clean`
   takes `build/` and `engine/build/`, with `just clean-stale` for every
   day; the shared DuckDB build is #91, not this work. He set the
