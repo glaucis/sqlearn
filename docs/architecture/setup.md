@@ -207,7 +207,7 @@ refuses a process Rosetta translates. No job is emulated: each platform's
 wheel is built on a runner of that platform. The setup action restores the
 build cache by its exact hash (`just cache-hash`), and each job that restores
 it saves it in its last step, however the job ended, by the `save-cache`
-action ([the stores](stores.md#the-build-caches)). Its tools are the
+action ([the stores](stores.md), "The build caches"). Its tools are the
 `ci-tools-macos` and `ci-tools-linux` recipes; on Linux `SQ_LLVM_ROOT` names
 LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org), and anywhere it moves
 the LLVM the toolchain, the justfile and the checks use. The site's deploy
