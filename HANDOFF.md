@@ -3,10 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `fix: clear
-aligned_alloc's types under TypeSanitizer on macOS` (#87), not pushed ·
-Checks: passing before that commit (`just check`, `just test`,
-`just sanitize`, `just done`); `just done` not run on the committed tree
+Updated: 2026-11-29 · Branch: `main` · Last commit: `c9de20b fix: clear
+aligned_alloc's types under TypeSanitizer on macOS` (#87); `5f1badf` to
+`c9de20b` are not pushed · Checks: passing (`just check`, `just test`,
+`just sanitize` before the commit; `just done` on `c9de20b`'s tree)
 
 Verify with: `just done` (`just verify` is the release tier)
 
