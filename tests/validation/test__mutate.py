@@ -117,3 +117,32 @@ def test_a_mutant_outside_the_engine_is_refused_with_a_fix():
     report = {"files": {other: {"mutants": [_mutant(other, 1, 1, "m", "Survived")]}}}
     with pytest.raises(ValueError, match="Fix:"):
         _mutate.survivors(report, ENGINE)
+
+
+def _tool(path: Path, body: str) -> None:
+    """Write `body` as the shell program `path`, a stand-in for one of Mull's."""
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+
+
+def test_a_mutant_run_gets_ten_seconds_before_it_times_out(tmp_path, monkeypatch):
+    """Mull's own limit is ten baseline runs, under half a second for our
+    programs, so a stall on a busy machine timed out a mutant that can only
+    survive and its mull.yml entry was called stale. Each program's run asks
+    for a floor of ten seconds."""
+    engine = tmp_path / "engine"
+    (engine / "build" / "mutate").mkdir(parents=True)
+    (engine / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    calls = tmp_path / "calls.txt"
+    _tool(tools / "mull-runner", f'echo "$@" >> "{calls}"')
+    report = engine / "build" / "mutate" / "mull" / "engine.json"
+    _tool(tools / "mull-reporter", f'echo \'{{"files": {{}}}}\' > "{report}"')
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    assert _mutate.run(engine, tools) == 0
+    runs = [line.split() for line in calls.read_text().splitlines()]
+    assert [Path(run[-1]).name for run in runs] == ["test_core", "test_raw"]
+    for run in runs:
+        assert "--minimum-timeout" in run
+        assert run[run.index("--minimum-timeout") + 1] == "10000"

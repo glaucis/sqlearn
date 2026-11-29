@@ -461,7 +461,14 @@ SHA-256, into `engine/build/mull/`; `just fetch-mull` alone), builds the
 the plugin reads `engine/mull.yml` while it compiles) and runs Mull on
 `test_core` and `test_raw` (`validation/_mutate.py`). Both runs go into one
 report, so a mutant counts as killed when either program kills it; mutants on
-lines no test reaches count, and nothing is cached. `engine/mull.yml` takes
+lines no test reaches count, and nothing is cached. A mutant run that takes
+too long is ended as timed out, which counts as killed: that is how a mutant
+that loops for ever dies. Mull's own limit is ten times a baseline run, under
+half a second for our programs, and a stall on a busy machine exceeds it, so a
+mutant that can only survive was timed out on GitHub and its `mull.yml` entry
+called stale. Each run therefore asks for a floor of ten seconds
+(`--minimum-timeout`, `MINIMUM_TIMEOUT`); only the mutants that loop wait that
+long, about half a minute a run in all. `engine/mull.yml` takes
 `engine/src/` outside the bindings, and keeps a `survivors` list, each entry
 a mutant (`<path under engine/>:<line>:<column>:<mutator>`) and its reason.
 The recipe fails on a survivor the list does not name, and on an entry whose

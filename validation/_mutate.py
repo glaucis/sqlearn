@@ -8,7 +8,8 @@ lines no test reaches included, into one SQLite report, then mull-reporter
 over it, so a mutant counts as killed when any program kills it (a core
 mutant the raw group's tests never reach is killed by core's). Results are
 never cached: Mull's cache keeps a killed mutant killed after the tests
-change.
+change. A mutant run times out after ``MINIMUM_TIMEOUT``, not Mull's own
+ten baseline runs.
 
 A survivor (``Survived``, or ``NoCoverage``: no test reached it) fails the
 run unless ``engine/mull.yml``'s ``survivors`` list names it with a reason;
@@ -35,6 +36,13 @@ PROGRAMS = ("test_core", "test_raw")
 
 PRESET = "mutate"
 """The preset whose programs carry the mutants."""
+
+MINIMUM_TIMEOUT = 10_000
+"""How long one mutant run may take, in milliseconds, before Mull ends it as
+timed out, which counts as killed. Mull's own limit is ten times a baseline
+run: under half a second for our programs, which a stall on a busy machine
+exceeds, so a mutant that can only survive was timed out and its
+``mull.yml`` entry called stale. Only a mutant that loops waits this long."""
 
 SURVIVING = frozenset({"Survived", "NoCoverage"})
 """The statuses of a mutant no test killed, in Mull's Elements report."""
@@ -188,6 +196,8 @@ def run(engine: Path, tools: Path) -> int:
                 "--include-not-covered",
                 "--no-cache",
                 "--no-output",
+                "--minimum-timeout",
+                str(MINIMUM_TIMEOUT),
                 # LLVM's libc++, which the programs load through their rpath
                 "--ld-search-path",
                 str(_llvm.root() / "lib" / "c++"),
