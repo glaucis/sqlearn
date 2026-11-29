@@ -428,3 +428,22 @@ def test_the_command_line_refuses_without_a_cache_tag(
     assert "cache tag" in out.out + out.err
     assert "Fix:" in out.out + out.err
     assert own.exists()
+
+
+@pytest.mark.parametrize(("uv_code", "code"), [(0, 0), (2, 1)])
+def test_clean_stale_fails_when_uv_does(
+    uv_code: int,
+    code: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The recipe's exit says whether uv cleaned: non-zero when it failed,
+    after the folders are removed and the ``Fix:`` line is printed."""
+    gone = _folder(tmp_path, "build", "cpython-313")
+    monkeypatch.setattr(sys.implementation, "cache_tag", TAG)
+    monkeypatch.setattr(_stores, "_real_uv", lambda args: uv_code)
+    monkeypatch.setattr(_stores, "_uv_cache", lambda: tmp_path / "uvc")
+    assert _stores.cli(["--clean-stale"], tmp_path) == code
+    assert not gone.exists()
+    assert ("Fix:" in capsys.readouterr().out) == (uv_code != 0)

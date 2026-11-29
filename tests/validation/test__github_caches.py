@@ -232,6 +232,7 @@ def test_run_deletes_by_id_and_prints_each_deletion_and_the_storage(
     assert gc.run("o/r", gh=gh) == 0
     assert gh.deleted() == [1]
     assert gh.calls[0][:3] == ["api", "--paginate", "repos/o/r/actions/caches"]
+    assert gh.calls[1] == ["cache", "delete", "1", "--repo", "o/r"]
     out = capsys.readouterr().out
     assert "codeql-trap-x" in out
     assert "0.5 GB" in out

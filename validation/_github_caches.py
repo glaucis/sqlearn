@@ -194,7 +194,7 @@ def run(repo: str, *, gh: Gh = _real_gh) -> int:
     delete, unowned = plan(caches)
     failed: list[Cache] = []
     for cache in delete:
-        done = gh(["cache", "delete", str(cache.id)])
+        done = gh(["cache", "delete", str(cache.id), "--repo", repo])
         if done.returncode == 0:
             print(f"deleted {cache.key} ({cache.ref}, {_gb(cache.size)})", flush=True)  # noqa: T201
         else:

@@ -4748,6 +4748,18 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_clean_stale_fails_when_uv_does[0-0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_clean_stale_fails_when_uv_does[2-1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_clean_stale_removes_what_stale_lists_and_nothing_else",
       "outcome": "passed",
       "tier": "fast"

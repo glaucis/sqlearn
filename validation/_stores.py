@@ -484,7 +484,9 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     Returns
     -------
     int
-        The exit code: 0, or 2 for an argument not taken.
+        The exit code: 0; 1 when ``--clean-stale`` finds no cache tag or uv
+        fails (after the folders are removed and the ``Fix:`` line is
+        printed); 2 for an argument not taken.
     """
     root = root or Path(__file__).resolve().parents[1]
     today = datetime.date.today()
@@ -504,8 +506,14 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
             print(text, flush=True)  # noqa: T201
         return 0
     if list(argv) == ["--clean-stale"]:
-        clean_stale(root, today, tag)
-        return 0
+        codes: list[int] = []
+
+        def uv(args: Sequence[str]) -> int:
+            codes.append(_real_uv(args))
+            return codes[-1]
+
+        clean_stale(root, today, tag, uv=uv)
+        return 1 if any(codes) else 0
     if argv:
         print(  # noqa: T201
             "usage: python -m validation._stores [--stale | --clean-stale]",
