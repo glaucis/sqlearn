@@ -77,7 +77,7 @@ system's OpenMP library; uv cannot provide it. uv is the only package tool
 | test | `audit-groups`, `bench`, `bench-engine`, `bench-queue`, `benchmarks-due`, `coverage-engine`, `fuzz`, `leaks-engine`, `mutate-engine`, `profile`, `sanitize`, `sql`, `test`, `test-all`, `test-engine`, `test-engine-changed`, `test-hooks`, `test-python-versions`, `test-sql`, `validate`, `validate-all` |
 | docs | `build-docs`, `docs`, `fetch-inventories`, `fetch-mathjax` |
 | build | `api-snapshot`, `build-engine`, `build-package`, `check-wheel`, `stubs` |
-| release | `check-platform`, `check-release-tag`, `ci-tools-linux`, `ci-tools-macos`, `release-assets` |
+| release | `check-platform`, `check-release-tag`, `clean-github-caches`, `ci-tools-linux`, `ci-tools-macos`, `release-assets` |
 | maintain | `clean`, `clean-stale`, `crash-report`, `probe-cxx26`, `stores`, `stores-stale`, `upgrade-dependencies` |
 
 The C++ builds run under `just` (ADR 0008): `just build-engine <preset>`

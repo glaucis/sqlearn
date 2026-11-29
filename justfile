@@ -909,6 +909,11 @@ verify-linux: compiler-stamp check-lockfile
     run uv run --locked pytest -m ""
     exit "$first"
 
+# Delete the GitHub Actions caches no rule keeps (an earlier hash, a partial beside a full one, another ref's, a retired kind), print the unowned ones, and fail above 8 GB left (spec §4.2); needs `gh`
+[group('release')]
+clean-github-caches:
+    @uv run --no-project python -m validation._github_caches
+
 # Refuse a tag that is not a release: a release is a major or minor version tag, vX.Y.0, and a patch runs no release tier (spec §3.4)
 # The tag is the script's argument ($1), never pasted into its text: a tag is the workflow's input.
 [group('release')]

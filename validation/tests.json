@@ -2965,6 +2965,102 @@
       "tier": "fast"
     },
     {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_build_cache_of_the_old_key_form_is_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_cache_nobody_owns_is_left_and_reported",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_failed_deletion_fails_and_the_others_still_happen",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_job_name_with_dashes_is_one_slot",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_partial_cache_alone_is_kept",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_retired_kind_is_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_an_earlier_hash_of_a_slot_is_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_an_unowned_key_is_printed_and_not_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_another_refs_cache_is_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_gh_failing_deletes_nothing_and_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_gh_returning_no_list_deletes_nothing_and_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_run_deletes_by_id_and_prints_each_deletion_and_the_storage",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_storage_above_the_limit_after_cleaning_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_cli_fails_when_gh_cannot_name_the_repository",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_cli_names_the_repository_from_gh",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_partial_cache_goes_once_the_full_one_exists",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_a_code_change_in_b_leaves_a_alone",
       "outcome": "passed",
