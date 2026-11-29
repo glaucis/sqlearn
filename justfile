@@ -171,7 +171,13 @@ test-python-versions:
     #!/usr/bin/env bash
     set -euo pipefail
     for v in {{ matrix }}; do
-        UV_PROJECT_ENVIRONMENT=.venvs/py$v uv run --locked --python $v pytest -m "" --ignore=tests/githooks
+        # UV_PYTHON too, for the uv a test starts: without it that uv takes
+        # .python-version's 3.12 and remakes this environment mid-run.
+        export UV_PROJECT_ENVIRONMENT=.venvs/py$v UV_PYTHON=$v
+        # Exactly the lock first: uv run leaves a package the lock no longer
+        # has, such as an official duckdb over sqlearn's.
+        uv sync --locked
+        uv run --locked pytest -m "" --ignore=tests/githooks
     done
 
 # Validate the docstrings under src/ with numpydoc
