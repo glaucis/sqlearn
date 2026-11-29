@@ -3,13 +3,51 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `7f92b5b docs: say
-exactly what clean-stale does with uv (#93)`, pushed; this handoff update
-follows it · Checks: passing (`just done` on `7f92b5b`, tree `cc28d53…`,
-in 121 seconds; the whole "Release tier" run `46313866243` on `44f90aa` is
-green, 25.9 minutes; nothing after it changed a workflow) · #90 is closed
+Updated: 2026-11-29, late evening · Branch: `main` · Last commit: `a920a7e
+docs: update the handoff`, pushed; this handoff update follows it · Checks:
+passing (`just done` on `7f92b5b`, tree `cc28d53…`, in 121 seconds; the whole
+"Release tier" run 22, `46313866243` on `44f90aa`, is green in 25.9 minutes;
+no commit after it changed a workflow or an action) · #90 is closed
 
 Verify with: `just done` (`just verify` is the release tier)
+
+## Start here
+
+**Where things stand.** Nothing is half done. Issue #90 (Actions and caches)
+was designed, planned, built, measured on GitHub and closed in one day,
+2026-11-29. The tree is clean, everything is pushed, the board matches the
+repository. What waits is Tomas reading one document and ruling on its
+decisions, then choosing what comes next.
+
+**Read first, in this order:**
+
+1. This file's "Waiting on the user": the decisions Tomas has not ruled on.
+2. `docs/questions/caches-what-works-and-what-fails.md`: what #90 found, what
+   works, what fails and why, each platform, all 22 runs of the release tier
+   with every job's minutes, the caches' sizes, and ten decisions (§8), two
+   answered, with the agent's recommendation for all but one. Tomas asked for it
+   on 2026-11-29 to read and discuss the next day.
+3. `docs/architecture/stores.md`: the reference for every cache and build
+   folder, its owner, its bound and what cleans it.
+
+**The day in numbers** (each with its run in the document's appendices):
+
+| | Before | After |
+| --- | --- | --- |
+| The whole release tier, warm | 43 min (run 11) | 23.2 and 25.9 min (runs 21 and 22) |
+| `macos-checks`, warm | 41 min | 22.9 and 25.5 min |
+| pytest's own time inside it | 29.1 min, five runs | 11.5 min, three runs |
+| `macos-checks`, cold | 99 min (run 10) | 56.9 and 65.1 min (runs 14 and 19): the runner, not this work |
+| Cache storage on GitHub | 6.88 GB in 26 caches | 2.3 GB in 9 |
+
+Runner speed varies about twofold from run to run, so a difference of a
+minute or two means nothing.
+
+**What the next session most likely does.** Tomas discusses the document.
+Then one of: Phase 1 step 4 (the review and the measurements, the last
+piece of the preparation before the rewrite), or #92 (the review of the two
+tooling proposals), or #89 (Windows). The order of #92 and #89 is not
+settled: Tomas said #92 after #89; the agent recommended before (below).
 
 ## In progress
 
@@ -22,27 +60,54 @@ Verify with: `just done` (`just verify` is the release tier)
   nor cuts the network; an empty `SQ_LLVM_ROOT` gives `/bin`; apt.llvm.org's key
   has no pinned fingerprint.
 
+Nothing else is in progress.
+
 ## Waiting on the user
 
-- **To read and discuss (Tomas asked, 2026-11-29):**
-  `docs/questions/caches-what-works-and-what-fails.md`: what #90 found
-  about the caches, what works and what fails and why, on each platform,
-  every run with its times, the caches' sizes, and its decisions (§8). What
-  waits is those decisions and issues #93 to #96: #93 (uv's cached sqlearn
-  builds have no cleaner), #94 (a build cache is saved once and never
-  refreshed), #95 (the last cache of a slot whose job is gone), #96 (the
-  Linux release wheels build cold every run).
-- **Asked on 2026-11-29, not answered yet:**
+### From #90: the decisions of the findings document (§8)
+
+Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
+"Yes to both"). The other eight wait. The recommendation is the agent's.
+
+| Decision | The agent would | Issue |
+| --- | --- | --- |
+| A cache that refreshes itself when it has gone stale | not yet: watch each run's ccache misses through the rewrite's first group, design it if they grow | #94 |
+| The two empty caches of dead slots, and a rule for dead slots | delete the two by hand (`gh cache delete <id>`); add the rule with #89, which adds and renames jobs | #95 |
+| The Linux wheels: a pinned newer ccache, or cold on purpose | cold on purpose, said as a rule: a release wheel is built from nothing | #96 |
+| The 50 GB cache limit with a $0 Actions budget | leave both: 2.3 GB is far from 10 GB, and the cleaning job fails above 8 GB | none |
+| The shared DuckDB build: when | after the rewrite's first group; it helps cold runs only | #91 |
+| The review of the two tooling proposals: before or after #89 | before: it decides how #89's recipes and jobs are named. Tomas said after (2026-11-29) | #92 |
+| Should anything run by itself (a push, a schedule) | not decided here; the proposals of #92 ask it, and a 23-minute warm run makes it cheaper than it was | #92 |
+| uv's cached sqlearn builds, 7.9 GB and growing with every commit built: who cleans them | to discuss: `uv cache prune` (untested; it works on the whole shared cache, which is Tomas's), the recipe deleting old builds itself, fewer builds, or leave it | #93 |
+
+### From this session, small
+
+- **`.DS_Store`:** Finder wrote 19 of them into the checkout while Tomas
+  browsed it; they were deleted at his word, and `.DS_Store` was added to
+  `.git/info/exclude`, which ignores them in this clone only. `.gitignore`
+  was not touched: he asked for the removal alone. Add the line to
+  `.gitignore` (one commit) if it should travel with the repository; a
+  global ignore is his git configuration.
+- **Not verified, for when it matters:** whether a GitHub cache here really
+  lives 365 days (one GitHub page gives 90 as the most a public repository
+  can set; the API took 365); whether `uv cache prune` removes the cached
+  sqlearn builds; the partial cache's whole path was seen on real runners,
+  but only for the `linux` job.
+
+### Older, still open
+
+- **Asked on 2026-11-29 (morning), not answered yet:**
   - Six tests still read `build/<this Python's tag>` and skip without it
     on 3.13 and 3.14 (`tests/engine/test_presets.py`, `test_sanitizers.py`,
     `tests/validation/test__crash_report.py`). Switch them to
     `validation._groups.installed_build`, as the manifest tests were? They
     compare build paths, so a switch may bring new failures.
   - This Mac's stale `build/cpython-313` and `build/cpython-314` are parked
-    in that session's scratchpad (`stale-builds/`), which a reboot may
+    in an earlier session's scratchpad (`stale-builds/`), which a reboot may
     clear. Delete them, or move them back? They hid the Python 3.13 failure.
+    `just clean-stale` would remove such folders now, were they in `build/`.
   - A scheduled "Release tier" run would change the rule that nothing runs
-    by itself before `1.0.0`.
+    by itself before `1.0.0` (the same question as the table's row above).
   - An LLVM issue for TypeSanitizer's missing `aligned_alloc` hook on macOS
     (#87): first find which LLVM release has it.
 - **Yours to set, only if storage is ever wanted past 10 GB:** the
@@ -54,7 +119,9 @@ Verify with: `just done` (`just verify` is the release tier)
   flavour, release included (the agent's call, 2026-11-28; libc++ gets
   `fast` there).
 - Optional: `brew install actionlint`, so the workflows can be linted here
-  (`just doctor` lists it as optional); not installed without your yes.
+  (`just doctor` lists it as optional); not installed without your yes. It
+  would have been useful all through #90: every workflow change was proven
+  by a run on GitHub alone.
 - The first `just bench-queue` (ADR 0081): today it runs `bench_buffer` and
   its profile, seconds each, one core; it measures only on an idle machine.
   Awaits your go-ahead. It replaces running `just bench <name>` one at a
@@ -62,40 +129,61 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Next up
 
+- **Phase 1 step 4: the review and the measurements** (spec §3.7 of
+  `docs/specs/native-engine-phase-1.md`), the last piece of the preparation
+  before the rewrite. Three parts, with their own plan first: the libraries
+  sqlearn and its tools use, each kept or replaced with its reason; sqlearn's
+  DuckDB build measured against the official one on sqlearn's benchmarks;
+  the hardened standard library's cost measured, for Tomas's ruling (ADR
+  0065, and the `_GLIBCXX_ASSERTIONS` ruling above). The second and third
+  are benchmarks: each needs Tomas's go-ahead (ADR 0072).
+- **The review of the complete-setup brief and the justfile guide: #92**
+  (Tomas, 2026-11-29: after #89; blocked by #89 on GitHub). The two files
+  are `docs/questions/sqlearn-complete-setup.md` (1,913 lines) and
+  `docs/questions/justfile-restructuring-guide.md` (1,054 lines), proposals
+  by an assistant that read the repository and ran nothing in it; Tomas has
+  ruled on none of their decisions. The agent read both whole before they
+  went into the repository. What has moved since they were written is on the
+  issue: #90 built the brief's step 3 (the cache's gaps) and the
+  `build-cache` actions of its A9; the cache's rules changed (365 days,
+  50 GB); Docker and Parallels left the plan (ADR 0083), which replaces the
+  brief's step 7; the justfile has new recipes (`stores`, `stores-stale`,
+  `clean-stale`, `clean-github-caches`, `cache-hash`); and the brief's
+  research item 7 is answered (ccache through `/host` fails with EPEL's
+  ccache, #96). The agent's note: reading it before #89 would save renaming
+  #89's recipes and jobs afterwards.
+- **Windows: #89** (ADR 0069, ADR 0083): its own crash handler, the raw
+  layer's Windows side, the MSVC build, two runner jobs, the wheels.
+  Developed and proven on GitHub's runners alone; Tomas has nothing to
+  install. The agent's proposals on the issue, not ruled on: its first task
+  is a fast job on each runner that builds and tests sqlearn's own C++
+  groups without DuckDB (the CodeQL job builds them in under 2 minutes on
+  Linux), so a round is minutes; the Windows jobs live on `main`, started by
+  hand and outside `all`, while they are red, since only `main` saves
+  caches. Not established: a cold DuckDB build's time with MSVC, how well
+  ccache works with MSVC, which recipes need a Windows form (the justfile's
+  shell is bash). Its place after the rewrite's preparation is unchanged.
 - **A short hand-started workflow for GCC** (Tomas asked for faster CI
-  rounds, 2026-11-28; #90 did the rest of that, "Just finished"): building
-  and testing the engine alone with GCC on Linux x86_64 and arm64, in
-  minutes; it would have found the GCC batch at once. Not in #90's design.
-  Today `-f jobs=linux` runs the whole Linux job, 7.0 minutes warm on x64 in
-  run `46306507204`.
-- **What #90 left unsolved:** #93 (uv's cached sqlearn builds have no
-  cleaner, and `clean-stale` hung on them), #94 (a build cache is saved once
-  and never refreshed, so sqlearn's own sources compile again each run; one
-  way out, not designed: save a fresh cache when a job's ccache misses pass
-  a threshold, the statistics being each run's own since `7c3a043`), #95
-  (the cleaning job keeps the last cache of a slot whose job is gone; two
-  empty `…-wheels-…-partial` caches today), #96 (the Linux release wheels
-  build cold every run).
-- **One DuckDB build shared by the wheel and the SQL tests' program: #91**
-  (split from #90, Tomas's ruling of 2026-11-29): it saves about 17 minutes
+  rounds, 2026-11-28): building and testing the engine alone with GCC on
+  Linux x86_64 and arm64, in minutes; it would have found the GCC batch at
+  once. Not in #90's design; it is the same job as #89's proposed first
+  task, for Linux. Today `-f jobs=linux` runs the whole Linux job, 6 to 7
+  minutes warm, 22 cold.
+- **What #90 left unsolved, each with its issue:** #91 (one DuckDB build
+  shared by the wheel and the SQL tests' program: it saves 13 to 17 minutes
   on a cold run only, and needs a build folder moved or DuckDB built as a
-  library.
+  library; ccache alone gave 13 hits of 1,642), #93 (uv's cached sqlearn
+  builds have no cleaner), #94 (a build cache is saved once and never
+  refreshed, so sqlearn's own sources compile again each run), #95 (the
+  cleaning job keeps the last cache of a slot whose job is gone), #96 (the
+  Linux release wheels build cold every run).
 - **Where each platform is developed and proven** (Tomas, 2026-11-29, ADR
   0083): this Mac builds and tests macOS only; Linux and Windows, x64 and
   arm64, on GitHub's runners alone, started by hand, one job where one is
   enough (`-f jobs=<job>`), the whole tier before a release. Docker and
   Parallels left the plan: a fallback for a bug that needs a debugger. For
   a public repository the standard runners are free with no cap on minutes
-  (GitHub's runner and billing pages, read 2026-11-29). A scheduled run
-  would change the rule that nothing runs by itself before `1.0.0`: not
-  decided.
-- **The review of the complete-setup brief and the justfile guide: #92**
-  (Tomas, 2026-11-29: after #89). The two files are
-  `docs/questions/sqlearn-complete-setup.md` and
-  `docs/questions/justfile-restructuring-guide.md`, proposals by an
-  assistant that read the repository and ran nothing in it; Tomas has ruled
-  on none of their decisions. The agent's note on the issue: reading it
-  before #89 would save renaming #89's recipes and jobs afterwards.
+  (GitHub's runner and billing pages, read 2026-11-29).
 - **The preparation before the rewrite, in this order** (Tomas, 2026-11-28:
   he prepares everything before starting, for a clear path):
   1. ~~The small tooling fixes~~: done
@@ -146,22 +234,150 @@ Verify with: `just done` (`just verify` is the release tier)
   C++, not in Python (Tomas, 2026-11-21): the scan carries each row's
   position, so the copy goes a column group at a time.
 
+
+## The release tier and its caches, as they work now
+
+A reference for the next session. The whole account is
+`docs/architecture/stores.md` and the findings document.
+
+**Starting and reading a run.**
+
+- The whole tier: `gh workflow run release-tier.yml --ref main`. One job:
+  `-f jobs=<job>` (`macos-checks`, `macos-engine`, `macos-mutate`, `linux`,
+  `codeql`, `wheels`). Runs of different `jobs` values go side by side.
+- To be told when it ends, start `gh run watch <id> --interval 120
+  --exit-status` as a background command: it exits with the run. Never a
+  hand-written wait loop.
+- Each job's minutes: `gh run view <id> --json jobs`. A finished job's log:
+  `gh api --allow-escape-sequences
+  repos/glaucis/sqlearn/actions/jobs/<job id>/logs`. Right after a run ends
+  it can come back empty: ask again.
+- Each push to `main` runs the site workflow: about 2 minutes warm, 15 to
+  21 cold (when the cache key changed).
+- A warm whole run is 23 to 26 minutes; a cold one about 65, `macos-checks`
+  being the longest either way.
+
+**The cache.**
+
+- One cache for each system, processor and job (the slot), named
+  `build-<os>-<arch>-<job>-<hash>`. It holds ccache's directory, `build/`
+  and `engine/build/`.
+- The hash is `just cache-hash`: the compiler stamp (the compiler's and the
+  macOS SDK's versions), LLVM's `clang++ --version`, the
+  `[tool.scikit-build*]` tables of `pyproject.toml`, `engine/CMakePresets.json`,
+  `.gitmodules` and each submodule's commit. Editing any of those makes every
+  job cold once. Nothing else does: not the rest of `pyproject.toml`, not
+  sqlearn's own sources.
+- Restored by the exact key, else `<key>-partial`; never another hash.
+  Saved once: full by a job that passed and had none, partial by a job that
+  failed with nothing restored. Only a run on `main` saves.
+- `codeql` and the Linux `wheels` keep no cache, on purpose.
+- The tier's last job, `clean-caches`, deletes what is not the newest hash
+  of its slot, retired kinds (CodeQL's, uv's) and other refs' caches, prints
+  what it does not know, and fails above 8 GB. By hand: `just
+  clean-github-caches`.
+- The last step of each caching job prints that run's own `ccache
+  --show-stats`. On a warm run the misses are 1 to 4 (56 for the macOS
+  wheel, which builds in isolation). Watch them grow through the rewrite
+  (#94).
+- Sizes today: `macos-checks` 470 MB, `macos-engine` 560, `macos-mutate`
+  156, `wheels` macOS 116, `linux` x64 424, `linux` arm64 415, the site 151;
+  2.29 GB in all.
+
+**On this Mac.**
+
+- `just stores` lists every store with its size. `just clean-stale` removes
+  a wheel build of another Python under `build/`, and any folder under
+  `engine/build/` or `.venvs/` not used for 14 days (each recipe that uses
+  one marks it with `.sq-last-used`); it then says how much uv holds of
+  sqlearn's builds, which nothing removes (#93). `just clean` also removes
+  `build/` and `engine/build/`: one cold DuckDB build to come back from.
+- `just done` prints a warning when something is stale. Today nothing is.
+- Sizes on 2026-11-29: `build/` 0.7 GB, `engine/build/` 2.2 GB, `.venvs/`
+  4.4 GB, `.venv/` 1.2 GB, ccache 3.2 of 5 GB, uv's sqlearn builds 7.9 GB,
+  the rest of uv's shared cache about 40 GB.
+
+**Tomas's settings on GitHub** (2026-11-29): cache retention 365 days, size
+limit 50 GB, Actions budget $0. With that budget the cache turns read-only
+past 10 GB; storage is 2.3 GB.
+
 ## Dead ends and traps
 
-- Actions and caches (2026-11-29): GitHub's dependency-caching documentation
-  (read 2026-11-29) says the cache prefix-matches the primary key when there is
-  no exact hit, so an empty or short key would restore another key's cache: the
-  setup action's empty-hash guard is for that. A cache restored full is never
-  saved again, so anything that rebuilds much must be in the key. EPEL 8's
-  ccache 3.7.7 fails with GCC 14 in `manylinux_2_28`
-  (`cc1plus: error: to generate dependencies you must specify either '-M' or '-MM'`).
-  A failed command substitution inside an argument does not fail a GitHub `run:`
-  line. `git submodule status` prints describe names that change with upstream
-  refs. A test that stands for "a machine without a tool" must give the step a
-  PATH with no system directory (`/usr/bin/ccache` exists on the Linux runner).
-  A link to `page.md#anchor` needs a declared target here, and `just links`
-  checks paths only. The cache usage API lags behind the cache list by minutes.
-  Runner speed varies twofold between runs.
+- Actions and caches, GitHub's side (2026-11-29): GitHub's dependency-caching
+  documentation (read 2026-11-29) says the cache prefix-matches the primary key
+  when there is no exact hit, so an empty or short key would restore another
+  key's cache: the setup action's empty-hash guard is for that. A cache cannot
+  be overwritten, so a cache restored full is never saved again, and anything
+  that rebuilds much must be in the key (a preset change cost 14.3 minutes a run
+  until the presets joined it). `actions/cache/restore` and `save` must name the
+  same paths in the same order, or the save is never found. A run reads the
+  caches of its own ref and of `main` only. The cache usage API lags behind the
+  cache list by minutes: read the list. A failed command substitution inside an
+  argument (`echo "x=$(cmd)"`) does not fail a GitHub `run:` line. In a
+  composite action called with `if: always()`, the inner steps do run after a
+  failed job (read in the runner's source, then seen in run `46295206013`); a
+  skipped step leaves its outputs empty; `job.status` is passed in by the
+  caller. ccache's counters travel inside the restored cache: reset them after
+  the restore, or a warm run shows half hits. A job's log can come back empty
+  right after its run ends: ask again. Runner speed varies twofold between runs:
+  the same cold build took 6.4, 12.5 and 14.3 minutes in one day.
+- Actions and caches, the builds (2026-11-29): EPEL 8's ccache 3.7.7 fails with
+  GCC 14 in `manylinux_2_28`
+  (`cc1plus: error: to generate dependencies you must specify either '-M' or '-MM'`);
+  cibuildwheel does mount the runner's disk at `/host`, and
+  `dnf install -y ccache` does work there, so only the version is in the way.
+  scikit-build-core passes every current define to CMake on each build, but a
+  define that is removed stays in the restored `CMakeCache.txt`, and so does a
+  changed default of an `option()`: hence the build-settings tables in the key.
+  ccache does not share between two build folders of DuckDB: its unity sources
+  are generated into each folder with includes relative to it, and even the
+  plain sources missed (13 hits of 1,642 in a cold `macos-checks`, run
+  `46300063853`); a ccache base directory would make it worse.
+  `git submodule status` prints describe names that change with upstream refs:
+  hash the commit and the path alone. The macOS wheel job misses 56 of 521
+  compiles warm: its build is isolated, so the files reading nanobind's and
+  numpy's headers compile again.
+- uv's cache (2026-11-29): uv builds sqlearn once for each cache key, and
+  the key holds the commit, so every commit built leaves a wheel of about
+  19 MB under `~/.cache/uv/sdists-v11/editable/<project>/<key>/` and its
+  unpacked copy in `archive-v0`: 584 wheels, 7.9 GB, in 15 project folders.
+  `uv cache clean sqlearn` does not reach them (it removed 151 files,
+  107.7 MiB). A `uv cache` command that needs the cache lock cannot run
+  from under `uv run`, which holds it: it waits 300 seconds and fails.
+  `uv cache dir` works there. `uv cache prune` was not tried (#93).
+- Tests that pretend (2026-11-29): a test that stands for "a machine
+  without a tool" must give the step a PATH with no system directory:
+  `/usr/bin/ccache` exists on the Linux runner, so a test that passed here
+  failed there. A test that sizes a store must be given its folders: one
+  walked the real 40 GB uv cache for 15 seconds on every run. A guard that
+  fails any test starting the real `uv`, `gh` or `ccache` is worth its three
+  lines (`tests/validation/test__stores.py`, `test__github_caches.py`).
+- Docs (2026-11-29): a link to `page.md#anchor` needs a declared target
+  here (heading anchors are off), and `just links` checks paths only: the
+  docs build, with warnings as errors, is what finds it, and `just check`
+  and `just test` do not run it. `docs/questions/`, `docs/specs/` and
+  `docs/plans/` are outside the site, so a code fence the site's
+  highlighter does not know (`just`) is fine there. Finder writes
+  `.DS_Store` into every folder it opens; `just done` sees an untracked file
+  as an uncommitted tree. This clone ignores them through
+  `.git/info/exclude`.
+- Running a plan with subagents on `main` (2026-11-29): a commit made while an
+  implementer's tests run rebuilds the module under them (the version holds the
+  commit): wait for its report before committing anything, a handoff edit
+  included. An implementer ran `cmake --preset sqllogic --fresh`, which wipes
+  that folder's CMake cache: say "configure, never `--fresh`". Per-task checks
+  did not build the docs until told to: a task that edits `docs/` runs
+  `just docs`. The reviews earned their cost on workflow code, where a mistake
+  costs a run to find: one found a hash step that swallowed its failure, one
+  that the stale rule would delete Mull's download from 2026-12-11, and an
+  implementer found that the plan's own key pattern matched the old keys. A
+  reviewer's "out of scope, minor" note about a test's PATH was the next run's
+  failure: read those notes. The controller's own numbers were twice wrong when
+  written from memory (11.9 for 11.5 minutes; 1,159 wheels for 581): compute a
+  number from the log before writing it down. The plan's workspace
+  (`.superpowers/sdd/…`, git-ignored) held the ledger and was deleted when the
+  work closed; the record is the git history, the issues and the findings
+  document.
 
 - Stale build folders (2026-11-29): the wheel is abi3, so uv builds it once
   and installs that wheel for every Python; a clean machine has
@@ -358,37 +574,73 @@ Verify with: `just done` (`just verify` is the release tier)
 - Benchmarks: record `uptime` before and after; write large data as Parquet
   with `COPY`, one probe per subprocess. (2026-11-12)
 
+
 ## Just finished
 
-- **#90, Actions and caches** (2026-11-29; spec
-  `docs/specs/archived/actions-and-caches.md`, plan
-  `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADRs 0082 and 0083,
-  the page `docs/architecture/stores.md`): `git log --oneline 435619c..HEAD`,
-  from `3262558` (the design) to `b858a25`, among them the cleaning recipes
-  (`c475cd9`), the cleaning job (`aeb1f66`), the cache key and its save after
-  a failure (`debe46b`), Python 3.12 once (`7b3c582`), uv's caches off
-  (`ac4aba9`) and the presets in the key (`d13517d`). The last whole run,
-  warm, every job green: `46306507204` on `b858a25`, 23 minutes (run 11: 43);
-  `macos-checks` 41 to 22.9 minutes, so the 28-minute aim is met, and the
-  Python tests 29 to 11.5. Cold, on the final key (`46300063853`):
-  `macos-checks` 65.1. Storage 6.88 GB in 26 caches to 2.3 GB in 9. Proven on
-  real runners: a cold job saves a full cache, a warm one saves nothing, a
-  failed job with nothing restored saves a partial one, the next run restores
-  it and the cleaning job removes it (`46305764593`). Against the spec: the
-  Linux wheels keep no cache (EPEL 8's ccache fails with GCC 14); the presets
-  are in the key; the `[tool.scikit-build*]` tables stay in the key; the
-  deployment target bought no ccache hits (13 of 1,642, #91). Not solved:
-  #93 to #96 and #91. The two runs on this Mac, with Tomas's go-ahead: the
-  first real `just clean-stale` removed nothing (no folder was stale), and
-  its `uv cache clean sqlearn`, run from inside the recipe's `uv run`,
-  waited for the cache lock that `uv run` holds and failed after 300
-  seconds; run on its own, `uv cache clean sqlearn` removed 151 files
-  (107.7 MiB) and left the 581 cached `sqlearn-*.whl` (7.3 GB) where they
-  were. `clean-stale` now runs no `uv cache` command that changes the
-  cache or waits for its lock; it only asks uv where the cache is
-  (`9f8286c`, #93). The final
-  `just done` passed on `f464135` (387 seconds; the `sqllogic` program
-  rebuilt, its tests passed). #90 is closed (2026-11-29).
+- **#90, Actions and caches** (2026-11-29, opened, designed, built and closed
+  that day; spec `docs/specs/archived/actions-and-caches.md`, plan
+  `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADR 0082, the page
+  `docs/architecture/stores.md`, the findings
+  `docs/questions/caches-what-works-and-what-fails.md`). 38 commits,
+  `435619c..a920a7e`.
+  - **How it ran:** Tomas chose it before step 4, approved approach A (the
+    same jobs, each made fast), ruled three points (Python 3.12 tested once;
+    `just clean` takes the build folders, `just clean-stale` for every day;
+    the shared DuckDB build is its own issue, #91), set the repository's
+    cache to 365 days and 50 GB during the design, and gave one go-ahead for
+    pushes and runs. Ten tasks, each by an implementer and a reviewer, then
+    a review of the whole change, one fix round and its re-review.
+  - **Built:** `validation/_stores.py` and `just stores`, `stores-stale`,
+    `clean-stale` (`c90b249`, `c475cd9`, `f396dbd`, `9f8286c`);
+    `validation/_github_caches.py` and `just clean-github-caches`
+    (`0b27763`); the `clean-caches` job, CodeQL's caches off, artifacts kept
+    7 days (`aeb1f66`); `just cache-hash`, the restore by exact key and the
+    `save-cache` action (`debe46b`, `a2e7fc5`, `d13517d`, `7c3a043`); uv's
+    caches off (`ac4aba9`); `suite` in `validation/_pytest_sets.py`, Python
+    3.12 once and each Python in three passes (`7b3c582`, `aec6541`); the
+    Linux wheels' `tools` input, their compiler cache tried and removed
+    (`bbb2afb`, `d13517d`); the SQL tests' deployment target (`1ab1597`).
+  - **Measured:** 22 runs of the release tier in all, 9 of them for this
+    work (14 to 22), every one in the findings' appendix A. Warm: 43 minutes
+    to 23.2 and 25.9; `macos-checks` 41 to 22.9 and 25.5, so the 28-minute
+    aim is met; pytest 29.1 to 11.5 minutes. Cold, `macos-checks`: 56.9 and
+    65.1. Storage 6.88 GB in 26 caches to 2.3 GB in 9.
+  - **Proven on real runners:** a cold job saves a full cache; a warm one
+    restores by exact key and saves nothing; a job that fails with nothing
+    restored saves a partial cache (`46295206013`, `46300063853`); the next
+    run restores it, passes, saves the full one, and the cleaning job
+    removes the partial one (`46305764593`); the cleaning job's token is
+    enough; each job prints its own run's ccache statistics (`46313866243`).
+  - **Against the spec, after the runs:** the Linux wheels keep no cache
+    (EPEL 8's ccache fails with GCC 14); the presets are in the key; the
+    `[tool.scikit-build*]` tables stay in the key; the deployment target
+    bought no ccache hits (13 of 1,642).
+  - **The two runs on this Mac, with Tomas's go-ahead:** the first real
+    `just clean-stale` removed nothing (no folder was stale), and its `uv
+    cache clean sqlearn`, run from inside the recipe's `uv run`, waited for
+    the cache lock that `uv run` holds and failed after 300 seconds; run on
+    its own, `uv cache clean sqlearn` removed 151 files (107.7 MiB) and left
+    the 581 cached `sqlearn-*.whl` (7.3 GB) where they were. `clean-stale`
+    now runs no `uv cache` command that changes the cache or waits for its
+    lock; it only asks uv where the cache is, and says what it leaves
+    (`9f8286c`, #93). The final `just done` passed on `f464135` (387
+    seconds; the `sqllogic` program rebuilt, its tests passed) and on
+    `7f92b5b` (121 seconds).
+  - **Left unsolved, each filed:** #91, #93, #94, #95, #96 ("Next up").
+- **Linux and Windows on GitHub alone** (2026-11-29, Tomas; ADR 0083,
+  `60d53af`, #89's note): the Mac builds and tests macOS only. Docker and
+  Parallels left the plan.
+- **The two tooling proposals are in the repository** (2026-11-29, Tomas
+  asked; `3f9ce4c`): `docs/questions/sqlearn-complete-setup.md` and
+  `docs/questions/justfile-restructuring-guide.md`, unchanged from the files
+  he gave. #92 is their review, blocked by #89.
+- **Issues opened on 2026-11-29:** #91 (the shared DuckDB build), #92 (the
+  review of the two proposals), #93 to #96 (what #90 leaves unsolved; Tomas
+  asked for one issue for the cache cleaning and for all such issues to be
+  documented). All in the "Native engine" milestone, on the board.
+- **The board matches the repository** (2026-11-29): `gh-board audit --fix`,
+  with Tomas's yes, set five older closed issues to Done (#4, #6, #86, #87,
+  #88); #90 is Done.
 - **Each job checks the machine it runs on** (2026-11-29, Tomas asked; #90):
   `just check-platform`, the setup action's first step after `just`, compares
   GitHub's names for the runner (`runner.os`, `runner.arch`) with `uname`
