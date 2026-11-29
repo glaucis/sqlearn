@@ -698,6 +698,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_no_job_keeps_uvs_download_cache",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_no_llvm_is_a_hash_too",
       "outcome": "passed",
       "tier": "fast"
@@ -3273,6 +3279,12 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_todays_partial_cache_beside_an_older_full_one_is_kept",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_uvs_caches_are_retired",
       "outcome": "passed",
       "tier": "fast"
     },

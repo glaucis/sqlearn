@@ -23,8 +23,12 @@ LIMIT_GB = 8
 KEY = re.compile(r"^build-(?P<slot>.+)-(?P<hash>[0-9a-f]{40})(?P<partial>-partial)?$")
 """A build cache's key: a slot (platform and job), a hash, maybe ``-partial``."""
 
-RETIRED: tuple[str, ...] = ("codeql-trap-",)
-"""Key prefixes of kinds no longer created."""
+RETIRED: tuple[str, ...] = ("codeql-trap-", "setup-uv-")
+"""Key prefixes of kinds no longer created.
+
+``setup-uv-`` is uv's download cache, kept by ``setup-uv`` until the setup
+action turned it off (restoring it took about what the downloads take).
+"""
 
 _OLD_SLOT = re.compile(r"-[0-9a-f]{64}$")
 """A slot ending in a 64-hex hash is the old key form: ``KEY`` also matches it."""

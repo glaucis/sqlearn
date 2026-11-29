@@ -139,11 +139,19 @@ def test_another_refs_cache_is_deleted() -> None:
 
 def test_a_cache_nobody_owns_is_left_and_reported() -> None:
     """An unknown key is never deleted; it is returned."""
-    key = f"setup-uv-2-aarch64-apple-darwin-macos-18-3.12.10-{OLD}"
-    cache = _cache(1, key)
+    cache = _cache(1, "some-other-tool-123")
     delete, unowned = gc.plan([cache])
     assert delete == []
     assert unowned == [cache]
+
+
+def test_uvs_caches_are_retired() -> None:
+    """The setup action no longer keeps uv's download cache: an old one goes."""
+    key = f"setup-uv-2-aarch64-apple-darwin-macos-18-3.12.10-{OLD}"
+    cache = _cache(1, key)
+    delete, unowned = gc.plan([cache])
+    assert delete == [cache]
+    assert unowned == []
 
 
 class _Gh:

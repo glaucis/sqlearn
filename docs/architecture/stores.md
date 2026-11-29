@@ -25,7 +25,7 @@ true; until then, the row says what removes it today.
 | --- | --- | --- | --- | --- | --- |
 | Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | two per platform, job and hash | GitHub: 365 days unused, or 50 GB; the `clean-caches` job of the release tier deletes the stale ones (`just clean-github-caches`) |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`) |
-| uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | GitHub: 365 days; planned: not created, if no slower |
+| uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the `clean-caches` job |
 | Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
 

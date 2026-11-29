@@ -18,6 +18,7 @@ from validation import _github_caches
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO / ".github" / "workflows"
 RELEASE_TIER = WORKFLOWS / "release-tier.yml"
+ACTIONS = REPO / ".github" / "actions"
 SETUP = REPO / ".github" / "actions" / "setup" / "action.yml"
 SAVE_CACHE = REPO / ".github" / "actions" / "save-cache" / "action.yml"
 
@@ -174,6 +175,19 @@ def test_every_pytest_run_reports_its_skips():
         "pytest"
     ]["ini_options"]
     assert "-rfEs" in pytest_options["addopts"]
+
+
+def test_no_job_keeps_uvs_download_cache():
+    """Restoring uv's cache took about what the downloads take (run 11), so
+    every `setup-uv` step, in a workflow or an action, turns it off."""
+    paths = [*sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.glob("*/action.yml"))]
+    found = 0
+    for path in paths:
+        for step in _steps(_load(path)):
+            if step.get("uses", "").startswith("astral-sh/setup-uv@"):
+                found += 1
+                assert step.get("with", {}).get("enable-cache") is False, path
+    assert found >= 2
 
 
 def test_codeql_builds_without_the_build_cache():
