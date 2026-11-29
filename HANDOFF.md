@@ -3,71 +3,47 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` (pushed, `9c5f03d`) · Checks: `just
-check` and `just test` pass on `9c5f03d`, and `just test-python-versions`
-passes here on 3.12, 3.13 and 3.14; `just done` not run since `b6d0984`
+Updated: 2026-11-29 · Branch: `main` · Last commit: `2ca638d docs: hand over
+step 3's runs and #87 to a fresh session` · Checks: passing (`just check`,
+`just test`, `just test-python-versions` on 3.12 to 3.14; `just done` not
+run since `b6d0984`)
 
 Verify with: `just done` (`just verify` is the release tier)
 
 ## In progress
 
-- **Phase 1 step 3, the workflows and the site** (plan
-  `docs/plans/2026-11-28-workflows-and-site.md`, #79, #4, #6). Tasks 1 to 6 are
-  built; the first runs and their fixes (Task 5 step 6) are nearly done. The
-  site is live at https://glaucis.github.io/sqlearn/dev/ (Pages on, 2026-11-28;
-  Task 6 step 6 done). Seven "Release tier" runs so far (2026-11-28/29, the
-  first `46185998290`, the last `46241092931`); every failure they found but #87
-  is fixed on `main`, one commit per cause, from `6581c61` to `9c5f03d`
-  (`git log 1ff19f0..9c5f03d`). By kind: GCC and glibc (`-g1`, pragmas and
-  attributes, signal constants, `-lc++abi`, a GCC false positive); the runners'
-  tools (`clang-format-23`, the wheel recipes' `uv` flags, Apple clang's
-  `-Wlifetime-safety`); tests that assumed macOS, clang, libc++, a set
-  `PYTHONDONTWRITEBYTECODE` or one build in `build/`; jemalloc listed (Tomas:
-  keep it); the macOS floor raised to 27 (below); coverage (the two start-up
-  refusals had no test); and `test-python-versions` (each Python's environment
-  kept its own). **Run 7's state at 08:22 UTC, 2026-11-29:** green:
-  `macos-mutate`, both `linux` jobs, `codeql`, `wheels (xcode-27)` (artifact
-  `release-xcode-27`). Failed: `macos-engine`, on #87 alone (below). Still
-  running then: `macos-checks` and both Linux `wheels` [assumed: they pass;
-  check with `gh run view 46241092931`]. Run 6 passed every job but
-  `macos-checks`, which failed only in `test-python-versions`, since fixed and
-  run here on all three Pythons; runs 5 and 6 had every platform's wheel and
-  `.map`/ `.map.build` as artifacts. **Left, in order:** (1) #87; (2) one run
-  with every job green; (3) `git mv` the plan to `docs/plans/archived/`, this
-  file's "Just finished" (next: step 4), #79 updated, `just done`.
-- **#87, why `macos-engine` failed in run 7** (Tomas, 2026-11-29: a fresh
-  session takes it). What is known: `just sanitize`'s `tysan` preset aborts
-  `test_core`'s test "a failed precondition names its condition and where it
-  was checked" (`engine/tests/core/test_error.cpp:36`) with TypeSanitizer's
-  `type-aliasing-violation`: a WRITE of a vtable pointer in
-  `sq::core::Error::Error` (from `PreconditionError::PreconditionError`,
-  `error.cpp:28`) to memory TypeSanitizer still types as RapidCheck's
-  `rc::Shrinkable<char>::IShrinkableImpl`, at offset 0. Run 7's report
-  matches #87's first one (2026-11-28) frame for frame. It is intermittent:
-  the same job passed in runs 4, 5 and 6, and #87 records the failing seeds
-  (`engine/build/tysan/test_core --rng-seed 3050439216` with
-  `RC_PARAMS="seed=16260925346717000560"`) failing 1 run in 3. What is NOT
-  known: why. The leading theory, unproven, is TypeSanitizer's blind spot:
-  heap memory keeps its old type after a `delete`, so a `Shrinkable` freed
-  and its memory reused for the exception object reads as aliasing. The
-  other possibility is a real aliasing problem in `core` or in how the test
-  uses RapidCheck. To decide: reproduce at a high rate (loop the seeds,
-  say), then find whether the address was freed before the write (an
-  allocation trace, or ASan's free history on the same seeds); then fix the
-  code, or write a TypeSanitizer suppression with the reason. Until then,
-  rerunning the failed job alone (`gh run rerun 46241092931 --failed`) shows
-  only that the flake is intermittent, not that `core` is sound.
-- **The minor review findings** of step 3's branch: fixed, the local reader
-  taking `build/coverage-*`'s map after `audit-groups` (`8a4d3b0`). Left:
-  the build cache's `restore-keys` can restore old build folders after a
-  compiler change (restore them on an exact key only); the tag is checked
-  only in the last job (check it first); `brew install llvm` is unpinned
-  (`llvm@23`, as Mull needs); on Linux `dev` and `tsan` build with GCC, not
-  LLVM as the recipe's comment says; `--map` names a report's other images
-  (libc, libpython) from the reader's own files; `_platform_ok` refuses a
-  legacy manylinux alias and `asset_stem` takes the last tag part;
-  `check-wheel` neither installs the official `duckdb` beside it nor cuts
-  the network; an empty `SQ_LLVM_ROOT` gives `/bin` in the justfile;
+- [verified] **Phase 1 step 3, the workflows and the site** (plan
+  `docs/plans/2026-11-28-workflows-and-site.md`, #79). Seven "Release tier"
+  runs; every cause found but #87 is fixed on `main`, one commit each
+  (`git log 6581c61^..9c5f03d`). Run 7 (`46241092931`): green but for
+  `macos-engine` (#87); `macos-checks` and `wheels (ubuntu-24.04)` were still
+  running at 08:30 UTC [assumed: they pass; `gh run view 46241092931`].
+  **Next, in order:** #87 (below); one run with every job green, each
+  platform's wheel and `.map`/`.map.build` its artifacts; then `git mv` the
+  plan to `docs/plans/archived/`, "Just finished" here (next: step 4), #79
+  updated, `just done`.
+- [verified] **#87, why `macos-engine` failed** (Tomas, 2026-11-29: a fresh
+  session takes it). Known: `tysan` aborts `test_core`'s "a failed
+  precondition names its condition…" (`engine/tests/core/test_error.cpp:36`):
+  `type-aliasing-violation`, a vtable write in `sq::core::Error::Error` (from
+  `PreconditionError`, `error.cpp:28`) to memory typed as RapidCheck's
+  `rc::Shrinkable<char>::IShrinkableImpl`, offset 0; run 7's report matches
+  #87's frame for frame; intermittent (passed in runs 4 to 6; #87's seeds fail
+  1 run in 3). Not known: why. Theory, unproven: TypeSanitizer keeps a freed
+  `Shrinkable`'s type on memory reused for the exception. Or a real aliasing
+  problem in `core` or the test. To decide: raise the reproduction rate
+  (loop #87's seeds), check whether the address was freed before the write
+  (ASan's free history on the same seeds), then fix or write a suppression
+  with its reason. Rerunning the job (`gh run rerun 46241092931 --failed`)
+  shows only that it is intermittent.
+- [verified] **Step 3's minor review findings** left: `restore-keys` can
+  restore old build folders after a compiler change (exact key only); the
+  tag is checked only in the last job; `brew install llvm` unpinned
+  (`llvm@23`); on Linux `dev` and `tsan` build with GCC, not LLVM as the
+  recipe says; `--map` names other images from the reader's own files;
+  `_platform_ok` refuses a legacy manylinux alias, `asset_stem` takes the
+  last tag part; `check-wheel` neither installs the official `duckdb` beside
+  it nor cuts the network; an empty `SQ_LLVM_ROOT` gives `/bin`;
   apt.llvm.org's key has no pinned fingerprint.
 
 ## Waiting on the user
@@ -117,10 +93,6 @@ Verify with: `just done` (`just verify` is the release tier)
   5. Then the rewrite's first group, its plan first.
 - `validate` is in neither `just affected` nor `just sweep`: add it when the
   first runner lands.
-- #87: TypeSanitizer's intermittent report on `test_core` (needs-triage):
-  decide whether it is TypeSanitizer's reading of reused heap memory or a
-  real aliasing problem, then fix it or write a suppression. Until then a
-  failing `just sanitize` on `tysan`'s `test_core` alone is that.
 - When `pyright-lsp` is installed globally (not yet), turn it off here in
   `.claude/settings.json`: `"enabledPlugins":
   {"pyright-lsp@claude-plugins-official": false}`; ty and mypy are this
@@ -325,11 +297,9 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Just finished
 
-- **The benchmark and profiling queue** (2026-11-28, issue #88, plan
-  `docs/plans/archived/2026-11-28-benchmark-queue.md`, spec
-  `docs/specs/archived/benchmark-queue.md`, ADR 0081): merged into `main`
-  (fast-forward), `93d69e9..35d42bd`. A benchmark run under load is
-  recorded as loaded; profiles join `just benchmarks-due`; samply profiles
-  are summarised and compared; `just bench-queue` runs every due item on one
-  go-ahead, on an idle machine only. Not run yet (above). Pushed
-  (`8984fdb`).
+- **Step 3's first runs and their fixes** (2026-11-28/29): runs 1 to 7, 23
+  commits on `main` (`6581c61` to `9c5f03d`, pushed), among them jemalloc
+  listed (Tomas: keep it), the macOS floor at 27 (`073f762`, ADR 0062's
+  amendment), and the local map reader fixed (`8a4d3b0`). The site is live at
+  https://glaucis.github.io/sqlearn/dev/ (Pages on, Task 6 step 6). The
+  `workflows-and-site` branch is deleted on GitHub. #4 and #6 are closed.
