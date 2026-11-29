@@ -3,14 +3,13 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: make the stores
-page and the handoff say what is so (#90)`, not pushed; `b858a25` is the last
-pushed, and the seven commits after it (from `1b9d226`, the final review's
-fixes among them) are not · Checks: `just fmt`, `just check`, `just links`,
-`just docs` and `just test` passed on this commit's tree; the whole "Release
-tier" run `46306507204` on `b858a25` is green, and none has run on the review's
-fixes (the setup and save-cache actions changed); the final `just done` has not
-run on this Mac (below)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: add the caches'
+findings for discussion (#90)`, pushed with the final review's fixes before
+it (`1b9d226` to `49a8ec3`) · Checks: `just fmt`, `just check`, `just links`,
+`just docs` and `just test` passed on the fixes' tree; the whole "Release
+tier" run `46306507204` on `b858a25` is green; a whole run on the review's
+fixes (the setup and save-cache actions changed) is started after this push
+and not yet read; the final `just done` has not run on this Mac (below)
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -27,6 +26,11 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Waiting on the user
 
+- **To read and discuss (Tomas asked, 2026-11-29):**
+  `docs/questions/caches-what-works-and-what-fails.md`: what #90 found
+  about the caches, what works and what fails and why, on each platform,
+  every run with its times, the caches' sizes, and nine decisions with the
+  agent's recommendation for each.
 - **Your go-ahead for the final `just done` on this Mac (#90):** the
   `sqllogic` preset's change (the wheel's deployment target) makes it
   rebuild DuckDB's test program here, which takes minutes. Every other check
