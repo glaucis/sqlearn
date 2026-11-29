@@ -12,10 +12,13 @@ from typing import Any
 import pytest
 import yaml
 
+from validation import _github_caches
+
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO / ".github" / "workflows"
 RELEASE_TIER = WORKFLOWS / "release-tier.yml"
 SETUP = REPO / ".github" / "actions" / "setup" / "action.yml"
+SAVE_CACHE = REPO / ".github" / "actions" / "save-cache" / "action.yml"
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -36,8 +39,8 @@ def _steps(document: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _documents() -> list[tuple[Path, dict[str, Any]]]:
-    """Each workflow and the composite action."""
-    paths = [*sorted(WORKFLOWS.glob("*.yml")), SETUP]
+    """Each workflow and the composite actions."""
+    paths = [*sorted(WORKFLOWS.glob("*.yml")), SETUP, SAVE_CACHE]
     return [(path, _load(path)) for path in paths]
 
 
@@ -180,12 +183,18 @@ def test_codeql_builds_without_the_build_cache():
     setup = next(s for s in job["steps"] if s.get("uses") == "./.github/actions/setup")
     assert setup["with"]["cache"] == "false"
     assert job["env"]["CCACHE_DISABLE"] == "1"
-    cache = next(
+    restore = next(
         s
         for s in _load(SETUP)["runs"]["steps"]
-        if s.get("uses", "").startswith("actions/cache@")
+        if s.get("uses", "").startswith("actions/cache/restore@")
     )
-    assert cache["if"] == "inputs.cache == 'true'"
+    assert restore["if"] == "inputs.cache == 'true'"
+    # The key comes from the skipped restore, so it is empty and the save
+    # action saves nothing.
+    outputs = _load(SETUP)["outputs"]
+    assert outputs["cache-key"]["value"] == (
+        "${{ steps.restore.outputs.cache-primary-key }}"
+    )
 
 
 def test_a_tag_cannot_run_its_own_code():
@@ -481,3 +490,323 @@ def test_only_the_cleaning_job_may_delete_caches():
         "just clean-github-caches"
     ]
     assert "clean-caches" not in jobs["release"]["needs"]
+
+
+ACTIONS_CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+"""The commit `actions/cache` is pinned to: its restore and save halves."""
+
+CACHE_KEY = (
+    "build-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-"
+    "${{ steps.hash.outputs.hash }}"
+)
+"""The build cache's key, as the setup action restores it."""
+
+CACHE_PATHS = ["${{ runner.temp }}/ccache", "build", "engine/build"]
+"""What the build cache holds: ccache's directory and the build folders."""
+
+
+def _uses(document: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
+    """The steps of `document` whose `uses:` starts with `prefix`."""
+    return [s for s in _steps(document) if s.get("uses", "").startswith(prefix)]
+
+
+def _restore() -> dict[str, Any]:
+    """The setup action's restore of the build cache."""
+    [restore] = _uses(_load(SETUP), "actions/cache/restore@")
+    return restore
+
+
+def _saves() -> dict[str, dict[str, Any]]:
+    """The save-cache action's two saves, by the key each saves under."""
+    return {
+        step["with"]["key"]: step
+        for step in _uses(_load(SAVE_CACHE), "actions/cache/save@")
+    }
+
+
+def _scratch_repo(tmp_path: Path) -> Path:
+    """A repository with this justfile, a .gitmodules, a pyproject.toml with
+    build settings, and one submodule, a local repository of one commit."""
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    _git(sub, "init", "-q")
+    for message in ("one", "two"):
+        _git(
+            sub,
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            message,
+        )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    (repo / "justfile").write_text((REPO / "justfile").read_text())
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "x"\nversion = "1"\n\n'
+        '[tool.scikit-build]\nbuild-dir = "build"\n\n'
+        '[tool.scikit-build.cmake.define]\nBUILD_EXTENSIONS = "json"\n\n'
+        "[tool.ruff]\nline-length = 88\n"
+    )
+    _git(
+        repo,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        str(sub),
+        "engine/sub",
+    )
+    return repo
+
+
+def _compiler(tools: Path, name: str, version: str) -> Path:
+    """A fake compiler at `tools/name` whose --version prints `version`."""
+    tools.mkdir(parents=True, exist_ok=True)
+    compiler = tools / name
+    compiler.write_text(f"#!/bin/sh\necho '{version}'\n")
+    compiler.chmod(0o755)
+    return compiler
+
+
+def _cache_hash(repo: Path, cxx: Path, llvm: Path) -> str:
+    """`just cache-hash` in `repo`, with `cxx` as the compiler and `llvm` as
+    LLVM's prefix; its output, which must be one line."""
+    env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(llvm)}
+    done = subprocess.run(
+        [
+            "just",
+            "--justfile",
+            str(repo / "justfile"),
+            "--working-directory",
+            str(repo),
+            "cache-hash",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout.strip()
+
+
+def test_the_cache_hash_changes_with_the_compiler_and_the_pins(tmp_path):
+    """The hash holds what the build tools cannot see change: the compiler,
+    LLVM, .gitmodules and the submodules' commits (spec §4.3). It is 40 hex,
+    the same twice, and an edit of pyproject.toml outside its build settings
+    leaves it as it was."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
+    first = _cache_hash(repo, cxx, llvm)
+    assert re.fullmatch(r"[0-9a-f]{40}", first)
+    assert _cache_hash(repo, cxx, llvm) == first
+
+    pyproject = repo / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text().replace("88", "100"))
+    assert _cache_hash(repo, cxx, llvm) == first
+
+    _compiler(tmp_path / "bin", "cxx", "gcc 14.3")
+    second = _cache_hash(repo, cxx, llvm)
+    assert second != first
+
+    _compiler(llvm / "bin", "clang++", "clang 23.2")
+    third = _cache_hash(repo, cxx, llvm)
+    assert third != second
+
+    _git(repo / "engine" / "sub", "checkout", "-q", "HEAD~1")
+    fourth = _cache_hash(repo, cxx, llvm)
+    assert fourth != third
+
+    gitmodules = repo / ".gitmodules"
+    gitmodules.write_text(gitmodules.read_text() + "\tbranch = main\n")
+    assert _cache_hash(repo, cxx, llvm) != fourth
+
+
+def test_the_cache_hash_changes_with_the_build_settings(tmp_path):
+    """A define removed from [tool.scikit-build] stays in CMakeCache.txt, so
+    CMake never sees it go: the build settings' text is in the hash, their
+    comments not (docs/architecture/stores.md)."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
+    first = _cache_hash(repo, cxx, llvm)
+    pyproject = repo / "pyproject.toml"
+    text = pyproject.read_text()
+    pyproject.write_text(
+        text.replace("[tool.scikit-build]\n", "[tool.scikit-build]\n# A note.\n")
+    )
+    assert _cache_hash(repo, cxx, llvm) == first
+    pyproject.write_text(text.replace('BUILD_EXTENSIONS = "json"\n', ""))
+    assert _cache_hash(repo, cxx, llvm) != first
+
+
+def test_the_build_cache_is_restored_by_its_hash_alone():
+    """A job restores its own hash's full cache, else its partial one, and
+    nothing of another hash: the one restore key is the key with -partial
+    (spec §4.3). Nothing uses actions/cache, which saves only after a pass."""
+    restore = _restore()
+    assert restore["uses"] == f"actions/cache/restore@{ACTIONS_CACHE}"
+    assert restore["id"] == "restore"
+    assert restore["with"]["key"] == CACHE_KEY
+    assert restore["with"]["restore-keys"].strip() == f"{CACHE_KEY}-partial"
+    assert [
+        (path.name, step["uses"])
+        for path, document in _documents()
+        for step in _uses(document, "actions/cache@")
+    ] == []
+
+
+def test_the_cache_key_has_the_form_the_cleaning_knows():
+    """The cleaning job reads a key's slot, hash and -partial by
+    `_github_caches.KEY`: the key the setup action writes is of that form."""
+    key = (
+        CACHE_KEY.replace("${{ runner.os }}", "macOS")
+        .replace("${{ runner.arch }}", "ARM64")
+        .replace("${{ github.job }}", "macos-checks")
+        .replace("${{ steps.hash.outputs.hash }}", "a" * 40)
+    )
+    assert "${{" not in key
+    full = _github_caches.KEY.match(key)
+    assert full
+    assert (full["slot"], full["hash"], full["partial"]) == (
+        "macOS-ARM64-macos-checks",
+        "a" * 40,
+        None,
+    )
+    partial = _github_caches.KEY.match(f"{key}-partial")
+    assert partial
+    assert partial["partial"] == "-partial"
+    assert set(_saves()) == {"${{ inputs.key }}", "${{ inputs.key }}-partial"}
+
+
+@pytest.mark.parametrize(
+    ("matched", "restored"),
+    [("KEY", "full"), ("KEY-partial", "partial"), ("", "none"), ("OTHER", "none")],
+)
+def test_the_restored_cache_is_named_by_its_matched_key(tmp_path, matched, restored):
+    """The setup action says what it restored: the full cache, the partial
+    one, or none, by the key actions/cache/restore matched."""
+    [step] = [s for s in _steps(_load(SETUP)) if s.get("id") == "restored"]
+    assert step["env"] == {
+        "KEY": "${{ steps.restore.outputs.cache-primary-key }}",
+        "MATCHED": "${{ steps.restore.outputs.cache-matched-key }}",
+    }
+    assert step["if"] == "inputs.cache == 'true'"
+    output = tmp_path / "output"
+    key = "build-macOS-ARM64-macos-checks-" + "a" * 40
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step["run"]],
+        env={
+            "PATH": os.environ["PATH"],
+            "KEY": key,
+            "MATCHED": matched.replace("KEY", key).replace("OTHER", "b" * 40),
+            "GITHUB_OUTPUT": str(output),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert output.read_text() == f"restored={restored}\n"
+    outputs = _load(SETUP)["outputs"]
+    assert outputs["cache-restored"]["value"] == (
+        "${{ steps.restored.outputs.restored }}"
+    )
+
+
+SAVING_JOBS = {
+    ("release-tier.yml", "macos-checks"),
+    ("release-tier.yml", "macos-engine"),
+    ("release-tier.yml", "macos-mutate"),
+    ("release-tier.yml", "linux"),
+    ("release-tier.yml", "wheels"),
+    ("site.yml", "build"),
+}
+"""The jobs that restore the build cache, so save it."""
+
+
+def test_every_job_that_restores_the_cache_saves_it_last():
+    """Each job whose setup restores the cache saves it in its last step,
+    however the job ended, with the setup's key and what it restored; a job
+    that restores nothing saves nothing."""
+    saving = set()
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in _load(path)["jobs"].items():
+            steps = job.get("steps", [])
+            setups = [s for s in steps if s.get("uses") == "./.github/actions/setup"]
+            saves = [
+                s for s in steps if s.get("uses") == "./.github/actions/save-cache"
+            ]
+            if not setups or setups[0].get("with", {}).get("cache") == "false":
+                assert saves == [], (path.name, name)
+                continue
+            saving.add((path.name, name))
+            assert setups[0].get("id") == "setup", (path.name, name)
+            assert saves == [steps[-1]], (path.name, name)
+            assert steps[-1]["if"] == "always()"
+            assert steps[-1]["with"] == {
+                "key": "${{ steps.setup.outputs.cache-key }}",
+                "restored": "${{ steps.setup.outputs.cache-restored }}",
+                "status": "${{ job.status }}",
+            }
+    assert saving == SAVING_JOBS
+
+
+def test_the_save_action_takes_the_key_what_was_restored_and_the_status():
+    """Its three inputs are required, and it first puts ccache's statistics
+    in the job's summary, where the hit rate is read (spec §4.6), without
+    failing a job that has no ccache."""
+    action = _load(SAVE_CACHE)
+    assert action["runs"]["using"] == "composite"
+    assert {name: spec["required"] for name, spec in action["inputs"].items()} == {
+        "key": True,
+        "restored": True,
+        "status": True,
+    }
+    assert action["runs"]["steps"][0]["run"] == (
+        'ccache --show-stats >> "$GITHUB_STEP_SUMMARY" || true'
+    )
+    for step in _saves().values():
+        assert step["uses"] == f"actions/cache/save@{ACTIONS_CACHE}"
+
+
+def test_only_a_run_on_main_saves():
+    """A tag's or a branch's run reads main's caches and saves none (spec
+    §4.3), and a job whose setup restored nothing has no key to save."""
+    saves = _saves()
+    assert len(saves) == 2
+    for step in saves.values():
+        assert "github.ref == 'refs/heads/main'" in step["if"]
+        assert "inputs.key != ''" in step["if"]
+
+
+def test_a_passed_job_saves_the_full_cache_and_a_failed_one_the_partial():
+    """A passed job saves the full cache unless it restored it; a failed one
+    saves the partial only when it restored nothing, so a failing round is
+    not cold again and a partial never replaces a full one (spec §4.3)."""
+    saves = _saves()
+    on_main = "inputs.key != '' && github.ref == 'refs/heads/main'"
+    assert saves["${{ inputs.key }}"]["if"] == (
+        f"{on_main} && inputs.status == 'success' && inputs.restored != 'full'"
+    )
+    assert saves["${{ inputs.key }}-partial"]["if"] == (
+        f"{on_main} && inputs.status != 'success' && inputs.restored == 'none'"
+    )
+
+
+def test_the_cache_is_saved_under_the_paths_it_is_restored_from():
+    """actions/cache versions a cache by its path list: a save under another
+    list, or the same in another order, is never found by the restore."""
+    assert _restore()["with"]["path"].splitlines() == CACHE_PATHS
+    for step in _saves().values():
+        assert step["with"]["path"] == _restore()["with"]["path"]

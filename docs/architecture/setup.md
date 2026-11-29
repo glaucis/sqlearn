@@ -77,7 +77,7 @@ system's OpenMP library; uv cannot provide it. uv is the only package tool
 | test | `audit-groups`, `bench`, `bench-engine`, `bench-queue`, `benchmarks-due`, `coverage-engine`, `fuzz`, `leaks-engine`, `mutate-engine`, `profile`, `sanitize`, `sql`, `test`, `test-all`, `test-engine`, `test-engine-changed`, `test-hooks`, `test-python-versions`, `test-sql`, `validate`, `validate-all` |
 | docs | `build-docs`, `docs`, `fetch-inventories`, `fetch-mathjax` |
 | build | `api-snapshot`, `build-engine`, `build-package`, `check-wheel`, `stubs` |
-| release | `check-platform`, `check-release-tag`, `ci-tools-linux`, `ci-tools-macos`, `clean-github-caches`, `release-assets` |
+| release | `cache-hash`, `check-platform`, `check-release-tag`, `ci-tools-linux`, `ci-tools-macos`, `clean-github-caches`, `release-assets` |
 | maintain | `clean`, `clean-stale`, `crash-report`, `probe-cxx26`, `stores`, `stores-stale`, `upgrade-dependencies` |
 
 The C++ builds run under `just` (ADR 0008): `just build-engine <preset>`
@@ -204,7 +204,10 @@ names for the runner (`runner.os`, `runner.arch`): it compares them with what
 `uname` says on the machine and stops the job when they differ, so another
 processor served under a runner's name builds nothing, and on macOS it
 refuses a process Rosetta translates. No job is emulated: each platform's
-wheel is built on a runner of that platform. Its tools are the
+wheel is built on a runner of that platform. The setup action restores the
+build cache by its exact hash (`just cache-hash`), and each job that restores
+it saves it in its last step, however the job ended, by the `save-cache`
+action ([the stores](stores.md#the-build-caches)). Its tools are the
 `ci-tools-macos` and `ci-tools-linux` recipes; on Linux `SQ_LLVM_ROOT` names
 LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org), and anywhere it moves
 the LLVM the toolchain, the justfile and the checks use. The site's deploy

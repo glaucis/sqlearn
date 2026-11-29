@@ -23,11 +23,47 @@ true; until then, the row says what removes it today.
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches | Actions cache | the setup action | platform, job, hash | two per platform, job and hash (planned) | GitHub: 365 days unused, or 50 GB; the `clean-caches` job of the release tier deletes the stale ones (`just clean-github-caches`) |
+| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | two per platform, job and hash | GitHub: 365 days unused, or 50 GB; the `clean-caches` job of the release tier deletes the stale ones (`just clean-github-caches`) |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`) |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | GitHub: 365 days; planned: not created, if no slower |
 | Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
+
+### The build caches
+
+A build cache holds ccache's directory and the build folders (`build/`,
+`engine/build/`). Its hash, `just cache-hash`, is `git hash-object` over what
+the build tools cannot see change: the compiler stamp
+(`engine/.compiler-stamp`), LLVM's `clang++ --version` (`SQ_LLVM_ROOT`, else
+Homebrew's `llvm`, else the words `no llvm`), `.gitmodules`, the output of
+`git submodule status --recursive`, and the `[tool.scikit-build]` tables of
+`pyproject.toml` without their comment and blank lines. The rest of
+`pyproject.toml` is left out. The setup action restores the cache of its own
+hash, else that hash's `-partial` one, and nothing of another hash
+(`actions/cache/restore`: the key, and the key with `-partial` as the one
+restore key); it says which (`full`, `partial` or `none`). The `save-cache`
+action, each restoring job's last step with `if: always()`, saves only on
+`main`: the full cache after a passed job that did not restore it, the
+partial one after a failed job that restored nothing. Restore and save name
+the same paths in the same order, since `actions/cache` versions a cache by
+its path list.
+
+Why the build settings stay in the hash (read in scikit-build-core 1.1.2, the
+locked version: `scikit_build_core/cmake.py`, `builder/builder.py`,
+`build/wheel.py` and `build/common_wheel_helpers.py`, and its configuration
+docs for `build-dir` and `cmake.fresh`). Every wheel build configures again:
+`configure_wheel` calls `Builder.configure`, which writes `CMakeInit.txt`
+afresh and runs `cmake -S -B -C CMakeInit.txt -D<key>=<value>…` with every
+`cmake.define` of the settings and their overrides, on a folder that already
+has a `CMakeCache.txt` too. So a define that is added or changed reaches
+CMake, which regenerates `build.ninja`, and ninja reruns a command whose line
+changed; ccache keys on the command as well. The cache is cleared only when
+the recorded source folder or scikit-build-core's own path differs
+(`.skbuild-info.json`), or with `cmake.fresh`. A define that is removed,
+though, is never passed again, and CMake keeps its old value in
+`CMakeCache.txt`: a restored folder would build with a setting the
+configuration no longer has, where a cold one would not. Hence the tables'
+text is in the hash.
 
 ## The Mac
 

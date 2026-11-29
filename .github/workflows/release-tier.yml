@@ -7,7 +7,9 @@
 # A run takes every job (`all`, the default) or one job by name, so a fix to
 # one job is tried in minutes, not behind the whole tier; a release needs
 # `all`. The last job, clean-caches, runs whichever jobs were chosen and
-# however they ended: it deletes the stale Actions caches (spec §4.2). CodeQL
+# however they ended: it deletes the stale Actions caches (spec §4.2). Each
+# job whose setup restores the build cache saves it in its last step,
+# however it ended (.github/actions/save-cache, spec §4.3). CodeQL
 # keeps no cache of its own, and a run's artifacts are kept 7 days.
 name: Release tier
 
@@ -60,11 +62,19 @@ jobs:
         with:
           # The version comes from git's history and tags.
           fetch-depth: 0
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
       - run: just verify-checks 2>&1 | tee verify.log
       - name: The skipped tests, in the run's summary
         if: always()
         run: grep -h '^SKIPPED' verify.log >> "$GITHUB_STEP_SUMMARY" || true
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
 
   macos-engine:
     if: inputs.jobs == 'all' || inputs.jobs == 'macos-engine'
@@ -74,8 +84,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
       - run: just verify-engine
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
 
   macos-mutate:
     if: inputs.jobs == 'all' || inputs.jobs == 'macos-mutate'
@@ -85,8 +103,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
       - run: just verify-mutate
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
 
   linux:
     if: inputs.jobs == 'all' || inputs.jobs == 'linux'
@@ -105,11 +131,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
       - run: just verify-linux 2>&1 | tee verify.log
       - name: The skipped tests, in the run's summary
         if: always()
         run: grep -h '^SKIPPED' verify.log >> "$GITHUB_STEP_SUMMARY" || true
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
 
   codeql:
     if: inputs.jobs == 'all' || inputs.jobs == 'codeql'
@@ -155,7 +189,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
         with:
           sync: "false"
       # macOS: the wheel as `just build-package` builds it, in isolation.
@@ -180,6 +215,13 @@ jobs:
           path: assets/
           if-no-files-found: error
           retention-days: 7
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
 
   release:
     needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]

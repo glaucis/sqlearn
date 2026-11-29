@@ -488,6 +488,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_passed_job_saves_the_full_cache_and_a_failed_one_the_partial",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_release_attaches_the_wheels_of_its_tags_commit",
       "outcome": "passed",
       "tier": "fast"
@@ -632,6 +638,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_every_job_that_restores_the_cache_saves_it_last",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_every_pytest_run_reports_its_skips",
       "outcome": "passed",
       "tier": "fast"
@@ -650,7 +662,43 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_only_a_run_on_main_saves",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_only_the_cleaning_job_may_delete_caches",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_build_cache_is_restored_by_its_hash_alone",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_cache_hash_changes_with_the_build_settings",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_cache_hash_changes_with_the_compiler_and_the_pins",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_cache_is_saved_under_the_paths_it_is_restored_from",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_cache_key_has_the_form_the_cleaning_knows",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -669,6 +717,36 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_release_tier_starts_only_by_hand",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_restored_cache_is_named_by_its_matched_key[-none]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_restored_cache_is_named_by_its_matched_key[KEY-full]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_restored_cache_is_named_by_its_matched_key[KEY-partial-partial]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_restored_cache_is_named_by_its_matched_key[OTHER-none]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_save_action_takes_the_key_what_was_restored_and_the_status",
       "outcome": "passed",
       "tier": "fast"
     },

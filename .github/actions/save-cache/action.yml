@@ -1,0 +1,48 @@
+# The build cache's save (spec §4.3), the last step of each job whose setup
+# restored it, run with `if: always()` so a failed job saves too. It puts
+# ccache's statistics in the job's summary, then saves at most one cache,
+# and only on main: a tag's or a branch's run reads main's caches. A passed
+# job saves the full cache unless it restored it; a failed one saves the
+# partial only when it restored nothing, so a partial never stands beside a
+# cache it could replace, and a failing round is not cold again. The
+# clean-caches job removes a partial once the full one exists.
+name: Save the build cache
+description: ccache's statistics in the summary, then the full or the partial build cache, on main
+
+inputs:
+  key:
+    description: The setup action's cache-key; empty when it restored nothing, and then nothing is saved
+    required: true
+  restored:
+    description: The setup action's cache-restored, full, partial or none
+    required: true
+  status:
+    description: The job's status so far, job.status
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: ccache's statistics, in the job's summary
+      shell: bash
+      run: ccache --show-stats >> "$GITHUB_STEP_SUMMARY" || true
+    # The same paths, in the same order, as the setup action's restore:
+    # actions/cache versions a cache by its path list.
+    - name: The full cache, after a passed job
+      if: inputs.key != '' && github.ref == 'refs/heads/main' && inputs.status == 'success' && inputs.restored != 'full'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/ccache
+          build
+          engine/build
+        key: ${{ inputs.key }}
+    - name: The partial cache, after a failed job that restored nothing
+      if: inputs.key != '' && github.ref == 'refs/heads/main' && inputs.status != 'success' && inputs.restored == 'none'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/ccache
+          build
+          engine/build
+        key: ${{ inputs.key }}-partial

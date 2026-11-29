@@ -1004,6 +1004,25 @@ check-platform os arch:
     fi
     echo "check-platform: $here, the $1 $2 runner"
 
+# Print the build cache's hash (40 hex, spec §4.3): git hash-object over what the build tools cannot see change, the compiler stamp, LLVM's clang++ --version (SQ_LLVM_ROOT, else Homebrew's llvm, else "no llvm"), .gitmodules, the submodules' commits, and pyproject.toml's [tool.scikit-build] tables without their comments, since a define removed there stays in CMakeCache.txt (docs/architecture/stores.md). Pure shell: the setup action runs it before the environment exists
+[group('release')]
+cache-hash: compiler-stamp
+    #!/usr/bin/env bash
+    set -euo pipefail
+    llvm=""
+    if [ -n "${SQ_LLVM_ROOT:-}" ]; then
+        llvm="$SQ_LLVM_ROOT/bin/clang++"
+    elif command -v brew > /dev/null && [ -x "$(brew --prefix llvm)/bin/clang++" ]; then
+        llvm="$(brew --prefix llvm)/bin/clang++"
+    fi
+    {
+        cat engine/.compiler-stamp
+        if [ -n "$llvm" ]; then "$llvm" --version 2>&1 || echo "no llvm: $llvm"; else echo "no llvm"; fi
+        cat .gitmodules
+        git submodule status --recursive
+        awk '/^[[:space:]]*\[/ { on = ($0 ~ /^[[:space:]]*\[\[?tool\.scikit-build[].]/) } on && !/^[[:space:]]*(#|$)/' pyproject.toml
+    } | git hash-object --stdin
+
 # Install the release workflow's macOS tools (GitHub's xcode-27 runner, macOS 27, the floor: ADR 0062): the brew line of just doctor
 [group('release')]
 ci-tools-macos:
