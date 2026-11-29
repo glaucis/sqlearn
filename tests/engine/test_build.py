@@ -194,3 +194,34 @@ def test_the_compiler_is_stamped_before_anything_builds(recipe):
     skipped = ("#", "set ", "j=(")
     commands = [x for x in lines if x and not x.startswith(skipped)]
     assert "compiler-stamp" in commands[0], commands[:2]
+
+
+def test_without_the_module_import_sqlearn_says_why_and_how_to_fix(monkeypatch):
+    """No _duckdb module (the official duckdb installed over sqlearn's, then
+    uninstalled): importing sqlearn fails with Why: and Fix:, not a bare
+    ModuleNotFoundError."""
+    for name in [n for n in sys.modules if n == "sqlearn" or n.startswith("sqlearn.")]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "_duckdb", None)
+    with pytest.raises(ImportError) as raised:
+        import sqlearn  # noqa: F401
+    text = str(raised.value)
+    assert "the _duckdb module, is missing" in text
+    assert "Why:" in text
+    assert "Fix:" in text
+    assert isinstance(raised.value.__cause__, ImportError)
+
+
+def test_a_module_that_is_not_sqlearns_build_is_refused(tmp_path):
+    """A _duckdb that is not sqlearn's build (the official one, say) holds no
+    engine: loading it is refused with Why:, naming its path, and Fix:."""
+    from sqlearn import _native
+
+    other = tmp_path / "_duckdb.abi3.so"
+    other.write_bytes(b"not sqlearn's engine")
+    with pytest.raises(ImportError) as raised:
+        _native.load(str(other))
+    text = str(raised.value)
+    assert "its engine is not in the duckdb module" in text
+    assert str(other) in text
+    assert "Fix:" in text
