@@ -3,6 +3,7 @@
 import datetime
 import os
 import shutil
+import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -294,3 +295,29 @@ def test_a_failing_uv_is_reported_and_does_not_stop_the_folders(
     out = capsys.readouterr().out
     assert "Fix:" in out
     assert "uv cache prune" in out
+
+
+def test_without_a_tag_this_pythons_own_build_is_not_stale(tmp_path: Path) -> None:
+    """An empty tag lists nothing under ``build/``; the other rules still hold."""
+    _folder(tmp_path, "build", "cpython-312")
+    _folder(tmp_path, "build", "coverage-cpython-312")
+    old = _folder(tmp_path, "engine", "build", "dev", days=20)
+    assert _stores.stale(tmp_path, TODAY, "") == [old]
+
+
+@pytest.mark.parametrize(("flag", "code"), [("--stale", 0), ("--clean-stale", 1)])
+def test_the_command_line_refuses_without_a_cache_tag(
+    flag: str,
+    code: int,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """No cache tag: a ``Fix:`` message, nothing removed; exit 0 for the warning."""
+    own = _folder(tmp_path, "build", "cpython-312")
+    monkeypatch.setattr(sys.implementation, "cache_tag", None)
+    assert _stores.cli([flag], tmp_path) == code
+    out = capsys.readouterr()
+    assert "cache tag" in out.out + out.err
+    assert "Fix:" in out.out + out.err
+    assert own.exists()

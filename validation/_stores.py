@@ -277,16 +277,20 @@ def stale(root: Path, today: datetime.date, tag: str) -> list[Path]:
     -------
     list of Path
         Under ``build/``, a ``cpython-*`` or ``coverage-cpython-*`` folder of
-        another Python; under ``engine/build/`` and ``.venvs/``, a folder last
-        used more than ``STALE_DAYS`` before `today`. Symlinks are never
-        listed.
+        another Python (none when `tag` is empty); under ``engine/build/``
+        and ``.venvs/``, a folder last used more than ``STALE_DAYS`` before
+        `today`. Symlinks are never listed.
     """
-    found = [
-        folder
-        for folder in _children(root / "build")
-        if folder.name.startswith(("cpython-", "coverage-cpython-"))
-        and folder.name.split("cpython-", 1)[1] != tag.removeprefix("cpython-")
-    ]
+    found = (
+        [
+            folder
+            for folder in _children(root / "build")
+            if folder.name.startswith(("cpython-", "coverage-cpython-"))
+            and folder.name.split("cpython-", 1)[1] != tag.removeprefix("cpython-")
+        ]
+        if tag
+        else []  # without a tag, no folder of build/ can be called another's
+    )
     cutoff = datetime.datetime.combine(
         today - datetime.timedelta(days=STALE_DAYS), datetime.time.min
     ).timestamp()
@@ -437,7 +441,7 @@ def report(root: Path, today: datetime.date) -> str:
     return "\n".join(lines)
 
 
-def cli(argv: Sequence[str]) -> int:
+def cli(argv: Sequence[str], root: Path | None = None) -> int:
     """Print the report, or the stale warning, or remove what is stale.
 
     Parameters
@@ -445,15 +449,26 @@ def cli(argv: Sequence[str]) -> int:
     argv : sequence of str
         Nothing for the report; ``--stale`` prints the warning, if any, and
         returns 0; ``--clean-stale`` removes the stale folders.
+    root : Path, optional
+        The checkout; the one holding this file when omitted.
 
     Returns
     -------
     int
         The exit code: 0, or 2 for an argument not taken.
     """
-    root = Path(__file__).resolve().parents[1]
+    root = root or Path(__file__).resolve().parents[1]
     today = datetime.date.today()
     tag = sys.implementation.cache_tag or ""
+    if list(argv) in (["--stale"], ["--clean-stale"]) and not tag:
+        print(
+            "This Python has no cache tag, so no build folder can be called "
+            "another Python's.\nFix: run with CPython (sys.implementation."
+            "cache_tag)",
+            file=sys.stderr if argv == ["--clean-stale"] else sys.stdout,
+            flush=True,
+        )
+        return 1 if argv == ["--clean-stale"] else 0
     if list(argv) == ["--stale"]:
         text = warning(root, today, tag)
         if text:
