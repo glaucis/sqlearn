@@ -460,12 +460,21 @@ def test_only_the_cleaning_job_may_delete_caches():
     but the release, runs however they ended, and runs the one recipe."""
     jobs = _load(RELEASE_TIER)["jobs"]
     writers = [
-        name
-        for name, job in jobs.items()
+        (path.name, name)
+        for path in sorted(WORKFLOWS.glob("*.yml"))
+        for name, job in _load(path)["jobs"].items()
         if job.get("permissions", {}).get("actions") == "write"
     ]
-    assert writers == ["clean-caches"]
+    assert writers == [("release-tier.yml", "clean-caches")]
     cleaning = jobs["clean-caches"]
+    assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
+    assert cleaning["runs-on"] == "ubuntu-24.04"
+    uv = next(
+        s
+        for s in cleaning["steps"]
+        if s.get("uses", "").startswith("astral-sh/setup-uv@")
+    )
+    assert uv["with"]["enable-cache"] is False
     assert set(cleaning["needs"]) == set(jobs) - {"release", "clean-caches"}
     assert cleaning["if"] == "always()"
     assert [s["run"] for s in cleaning["steps"] if "run" in s] == [
