@@ -177,6 +177,7 @@ test-python-versions:
         # Exactly the lock first: uv run leaves a package the lock no longer
         # has, such as an official duckdb over sqlearn's.
         uv sync --locked
+        touch "$UV_PROJECT_ENVIRONMENT/.sq-last-used"
         uv run --locked pytest -m "" --ignore=tests/githooks
     done
 
@@ -217,6 +218,7 @@ check-wheel wheel:
 build-engine preset="dev":
     cd engine && cmake --preset {{ preset }}
     cd engine && cmake --build --preset {{ preset }} --parallel
+    touch engine/build/{{ preset }}/.sq-last-used
 
 # Build a preset's C++ groups, then run their tests and the must-not-compile tests with CTest
 [group('test')]
@@ -241,6 +243,7 @@ fuzz seconds="60":
     cd engine
     cmake --preset fuzzing
     cmake --build --preset fuzzing
+    touch build/fuzzing/.sq-last-used
     scratch="$(mktemp -d)"
     trap 'rm -rf "$scratch"' EXIT
     kinds=(-name 'crash-*' -o -name 'leak-*' -o -name 'oom-*' -o -name 'timeout-*')
@@ -349,6 +352,7 @@ audit-groups:
     set -euo pipefail
     export UV_PROJECT_ENVIRONMENT=.venvs/coverage SQLEARN_AUDIT_COVERAGE=1
     uv sync --locked --reinstall-package sqlearn
+    touch .venvs/coverage/.sq-last-used
     # The audit's own process loads the module too: its profile goes apart,
     # never measured.
     rm -rf build/audit-self && mkdir -p build/audit-self
@@ -629,10 +633,20 @@ build-site out: build-docs
 stores:
     @uv run --locked python -m validation._stores
 
-# Remove build output, the matrix environments and tool caches
+# Remove the stale folders (another Python's wheel build under build/; an engine/build folder or an environment in .venvs/ unused for more than 14 days) and run uv cache clean sqlearn; each is rebuilt by its recipe (docs/architecture/stores.md)
+[group('maintain')]
+clean-stale:
+    @uv run --locked python -m validation._stores --clean-stale
+
+# Print the stale folders and the fix when there are any; removes nothing
+[group('maintain')]
+stores-stale:
+    @uv run --locked python -m validation._stores --stale
+
+# Remove the build folders, build output, the matrix environments and tool caches (the next build is a cold one: minutes for DuckDB)
 [group('maintain')]
 clean:
-    rm -rf dist docs/_build docs/_static/mathjax
+    rm -rf build engine/build dist docs/_build docs/_static/mathjax
     rm -rf .venvs .ruff_cache .mypy_cache .rumdl_cache .coverage .coverage.* htmlcov
 
 # Refuse "devdata" in any module of the package (ADR 0053), on every commit
@@ -814,6 +828,8 @@ done:
     if [ "$code" -ne 0 ]; then exit "$code"; fi
     # The sweep's cadence: a warning only, which changes neither what runs nor the exit.
     "${j[@]}" sweep-stale || true
+    # The stale build folders: a warning only, too.
+    "${j[@]}" stores-stale || true
     tree="$("${j[@]}" checkable-tree)"
     place="$("${j[@]}" place)"
     if [ -n "$tree" ] && grep -qx "$tree $place" "$(git rev-parse --git-common-dir)/sqlearn-passed" 2>/dev/null; then

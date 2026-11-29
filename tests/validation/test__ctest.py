@@ -264,3 +264,12 @@ def test_corrupt_ctest_output_is_refused_with_a_fix(
     commands.write_text("[{broken")
     assert _ctest.run("dev", scratch.root) != 0
     assert "Fix:" in capsys.readouterr().out
+
+
+def test_a_preset_that_was_built_is_marked_used(engine_scratch):
+    """A build leaves ``.sq-last-used`` in its folder, for ``clean-stale``."""
+    scratch = engine_scratch
+    marker = scratch.root / "engine" / "build" / "dev" / ".sq-last-used"
+    assert not marker.exists()
+    _passes(scratch)
+    assert marker.exists()

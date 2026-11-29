@@ -65,6 +65,7 @@ OVERRIDES = (
     + "\ncompiler-stamp:\n    @true\n"
     # The sweep's warning, on stdout only: calls.log stays what runs.
     + "\nsweep-stale:\n    @echo sweep-warning\n"
+    + "\nstores-stale:\n    @echo stores-warning\n"
     + "\nfull task:\n    @echo full-{{ task }} >> calls.log\n"
     + "\nfuzz seconds:\n    @echo fuzz-{{ seconds }} >> calls.log\n"
     + "".join(
@@ -324,7 +325,8 @@ def test_done_warns_of_an_old_sweep_first_even_on_a_passed_tree(tmp_path):
     assert just(repo, "done", env=env).startswith("sweep-warning")
     again = just(repo, "done", env=env).splitlines()
     assert again[0] == "sweep-warning"
-    assert "already passed" in again[1]
+    assert again[1] == "stores-warning"
+    assert "already passed" in again[2]
 
 
 def test_a_failing_sweep_warning_changes_nothing_done_runs(tmp_path):
@@ -340,6 +342,21 @@ def test_a_failing_sweep_warning_changes_nothing_done_runs(tmp_path):
     assert done.returncode == 0
     assert calls(repo) == list(RUNS)
     assert len(passed(repo, env)) == 1
+
+
+def test_a_failing_stores_warning_changes_nothing_done_runs(tmp_path):
+    """The stale folders' warning after the sweep's is a warning only too."""
+    repo, env = make_repo(tmp_path)
+    (repo / "justfile").write_text(
+        OVERRIDES.replace("@echo stores-warning", "@echo stores-warning\n    @exit 5")
+    )
+    git(repo, "commit", "-qam", "chore: failing stores warning", env=env)
+    done = subprocess.run(
+        ["just", "done"], cwd=repo, env=env, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0
+    assert done.stdout.splitlines()[:2] == ["sweep-warning", "stores-warning"]
+    assert calls(repo) == list(RUNS)
 
 
 def test_the_lockfile_is_checked_before_anything_uv_runs(tmp_path):

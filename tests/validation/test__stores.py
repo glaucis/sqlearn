@@ -2,7 +2,12 @@
 
 import datetime
 import os
+import shutil
+import time
+from collections.abc import Sequence
 from pathlib import Path
+
+import pytest
 
 from validation import _stores
 
@@ -100,3 +105,192 @@ def test_the_two_uv_rows_add_up_to_the_cache(tmp_path: Path) -> None:
     rest = _store(tmp_path, "uv's cache, the rest", uv_cache=cache)
     assert _stores.store_size(own) + _stores.store_size(rest) == _stores.size(cache)
     assert _stores.store_size(rest) < _stores.size(cache)
+
+
+TODAY = datetime.date(2026, 11, 29)
+TAG = "cpython-312"
+
+
+@pytest.fixture(autouse=True)
+def _never_the_real_uv(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that would run the real ``uv`` (it cleans a shared cache)."""
+
+    def refuse(args: Sequence[str]) -> int:
+        raise AssertionError(f"the real uv would run: {list(args)}")
+
+    monkeypatch.setattr(_stores, "_real_uv", refuse)
+
+
+def _quiet_uv(args: Sequence[str]) -> int:
+    """Stand in for uv: do nothing, succeed."""
+    return 0
+
+
+def _folder(tmp_path: Path, *parts: str, days: int | None = None) -> Path:
+    """Make a folder under `tmp_path`, marked used `days` days before TODAY."""
+    folder = tmp_path.joinpath(*parts)
+    folder.mkdir(parents=True)
+    (folder / "file").write_bytes(b"f" * 4096)
+    if days is not None:
+        marker = folder / _stores.MARKER
+        marker.write_text("")
+        when = datetime.datetime.combine(
+            TODAY - datetime.timedelta(days=days), datetime.time(12)
+        ).timestamp()
+        os.utime(marker, (when, when))
+    return folder
+
+
+def test_a_wheel_build_of_another_python_is_stale(tmp_path: Path) -> None:
+    """Only ``cpython-*`` and ``coverage-cpython-*`` of another tag go."""
+    other = _folder(tmp_path, "build", "cpython-313")
+    other_coverage = _folder(tmp_path, "build", "coverage-cpython-313")
+    _folder(tmp_path, "build", "cpython-312")
+    _folder(tmp_path, "build", "coverage-cpython-312")
+    _folder(tmp_path, "build", "audit")
+    _folder(tmp_path, "build", "profiles")
+    assert sorted(_stores.stale(tmp_path, TODAY, TAG)) == sorted(
+        [other, other_coverage]
+    )
+
+
+def test_a_preset_folder_unused_for_fifteen_days_is_stale(tmp_path: Path) -> None:
+    """An ``engine/build`` folder past the limit is listed."""
+    old = _folder(tmp_path, "engine", "build", "llvm-dev", days=15)
+    assert _stores.stale(tmp_path, TODAY, TAG) == [old]
+
+
+def test_one_used_fourteen_days_ago_is_not(tmp_path: Path) -> None:
+    """The limit is more than 14 days."""
+    _folder(tmp_path, "engine", "build", "dev", days=14)
+    assert _stores.stale(tmp_path, TODAY, TAG) == []
+
+
+def test_a_folder_without_a_marker_is_aged_by_its_newest_child(
+    tmp_path: Path,
+) -> None:
+    """No marker: the newest direct child says when it was last used."""
+    folder = _folder(tmp_path, "engine", "build", "dev")
+    old = datetime.datetime(2026, 11, 1).timestamp()
+    new = datetime.datetime(2026, 11, 28).timestamp()
+    (folder / "second").write_bytes(b"s")
+    os.utime(folder / "file", (old, old))
+    os.utime(folder / "second", (new, new))
+    assert _stores.last_used(folder) == new
+    assert _stores.stale(tmp_path, TODAY, TAG) == []
+    os.utime(folder / "second", (old, old))
+    assert _stores.stale(tmp_path, TODAY, TAG) == [folder]
+
+
+def test_an_environment_unused_for_fifteen_days_is_stale(tmp_path: Path) -> None:
+    """``.venvs`` follow the same rule as the preset folders."""
+    old = _folder(tmp_path, ".venvs", "py3.13", days=15)
+    _folder(tmp_path, ".venvs", "py3.12", days=1)
+    assert _stores.stale(tmp_path, TODAY, TAG) == [old]
+
+
+def test_mark_used_creates_and_touches_the_marker(tmp_path: Path) -> None:
+    """A marker appears, and an old one is refreshed; an absent folder is left."""
+    folder = _folder(tmp_path, "engine", "build", "dev", days=30)
+    _stores.mark_used(folder)
+    assert time.time() - _stores.last_used(folder) < 60
+    _stores.mark_used(tmp_path / "absent")
+    assert not (tmp_path / "absent").exists()
+
+
+def test_a_symlink_is_never_followed_or_removed(tmp_path: Path) -> None:
+    """A link named like a stale folder is neither listed nor its target cut."""
+    root = tmp_path / "root"
+    (root / "build").mkdir(parents=True)
+    outside = _folder(tmp_path, "outside")
+    os.symlink(outside, root / "build" / "cpython-313")
+    assert _stores.stale(root, TODAY, TAG) == []
+    assert (
+        _stores.clean_stale(root, TODAY, TAG, uv=_quiet_uv, uv_cache=tmp_path / "uvc")
+        == []
+    )
+    assert (outside / "file").exists()
+    assert (root / "build" / "cpython-313").is_symlink()
+
+
+def test_clean_stale_removes_what_stale_lists_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    """The stale folders go, the rest stays."""
+    gone = _folder(tmp_path, "build", "cpython-313")
+    old = _folder(tmp_path, "engine", "build", "dev", days=20)
+    kept = _folder(tmp_path, "build", "cpython-312")
+    fresh = _folder(tmp_path, ".venvs", "py3.12", days=1)
+    audit = _folder(tmp_path, "build", "audit")
+    listed = _stores.stale(tmp_path, TODAY, TAG)
+    assert sorted(
+        _stores.clean_stale(
+            tmp_path, TODAY, TAG, uv=_quiet_uv, uv_cache=tmp_path / "uvc"
+        )
+    ) == sorted(listed)
+    assert not gone.exists()
+    assert not old.exists()
+    assert kept.exists()
+    assert fresh.exists()
+    assert audit.exists()
+
+
+def test_the_warning_names_each_stale_folder_and_its_fix(tmp_path: Path) -> None:
+    """One line a folder, then the fix; None when nothing is stale."""
+    assert _stores.warning(tmp_path, TODAY, TAG) is None
+    _folder(tmp_path, "build", "cpython-313")
+    _folder(tmp_path, ".venvs", "py3.13", days=15)
+    text = _stores.warning(tmp_path, TODAY, TAG)
+    assert text is not None
+    assert "build/cpython-313" in text
+    assert ".venvs/py3.13" in text
+    assert text.endswith("Fix: just clean-stale")
+
+
+def _uv_cache(tmp_path: Path) -> Path:
+    """Make a uv cache holding two sqlearn wheels and one other file."""
+    cache = tmp_path / "uvcache"
+    wheels = cache / "sdists-v11" / "editable"
+    wheels.mkdir(parents=True)
+    (wheels / "sqlearn-1.whl").write_bytes(b"w" * 40_960)
+    (wheels / "sqlearn-2.whl").write_bytes(b"w" * 40_960)
+    (cache / "other").write_bytes(b"o" * 40_960)
+    return cache
+
+
+def test_clean_stale_asks_uv_to_drop_its_sqlearn_wheels(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """After the folders, ``uv cache clean sqlearn`` runs; its bytes are reported."""
+    root = tmp_path / "root"
+    root.mkdir()
+    cache = _uv_cache(tmp_path)
+    asked: list[Sequence[str]] = []
+
+    def uv(args: Sequence[str]) -> int:
+        asked.append(args)
+        shutil.rmtree(cache / "sdists-v11" / "editable")
+        return 0
+
+    removed = _stores.clean_stale(root, TODAY, TAG, uv=uv, uv_cache=cache)
+    assert removed == []
+    assert asked == [["cache", "clean", "sqlearn"]]
+    assert (cache / "other").exists()
+    out = capsys.readouterr().out
+    assert "uv's sqlearn wheels" in out
+    assert "freed" in out
+
+
+def test_a_failing_uv_is_reported_and_does_not_stop_the_folders(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A non-zero uv names ``uv cache prune`` and the folders still go."""
+    root = tmp_path / "root"
+    gone = _folder(root, "build", "cpython-313")
+    cache = _uv_cache(tmp_path)
+    removed = _stores.clean_stale(root, TODAY, TAG, uv=lambda args: 2, uv_cache=cache)
+    assert removed == [gone]
+    assert not gone.exists()
+    out = capsys.readouterr().out
+    assert "Fix:" in out
+    assert "uv cache prune" in out

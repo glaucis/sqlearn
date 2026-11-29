@@ -59,6 +59,7 @@ from pathlib import Path
 from typing import Any
 
 from validation import _checks
+from validation._stores import mark_used
 
 TOOLS = ("cmake", "ctest", "ninja")
 """The programs a run needs on ``PATH``."""
@@ -508,6 +509,7 @@ def _prepared(
     if code != 0:
         _say(f"C++ tests: the {preset} build failed; no test ran, none recorded")
         return code, build, {}, ""
+    mark_used(build)
     try:
         units, loose = _units(_tests(build))
         _compile_entries(build)

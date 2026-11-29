@@ -56,6 +56,12 @@
     },
     {
       "area": "checks/passed_tree",
+      "name": "tests/checks/test_passed_tree.py::test_a_failing_stores_warning_changes_nothing_done_runs",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/passed_tree",
       "name": "tests/checks/test_passed_tree.py::test_a_failing_sweep_warning_changes_nothing_done_runs",
       "outcome": "passed",
       "tier": "fast"
@@ -2870,6 +2876,12 @@
     },
     {
       "area": "validation/_ctest",
+      "name": "tests/validation/test__ctest.py::test_a_preset_that_was_built_is_marked_used",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_ctest",
       "name": "tests/validation/test__ctest.py::test_a_relinked_program_of_the_same_objects_is_not_rerun",
       "outcome": "passed",
       "tier": "fast"
@@ -4220,7 +4232,25 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_a_failing_uv_is_reported_and_does_not_stop_the_folders",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_a_folder_without_a_marker_is_aged_by_its_newest_child",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_a_missing_store_has_size_zero",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_a_preset_folder_unused_for_fifteen_days_is_stale",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -4232,7 +4262,49 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_a_symlink_is_never_followed_or_removed",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_a_wheel_build_of_another_python_is_stale",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_an_environment_unused_for_fifteen_days_is_stale",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_clean_stale_asks_uv_to_drop_its_sqlearn_wheels",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_clean_stale_removes_what_stale_lists_and_nothing_else",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_every_store_of_the_page_is_listed",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_mark_used_creates_and_touches_the_marker",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_one_used_fourteen_days_ago_is_not",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -4251,6 +4323,12 @@
     {
       "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_the_two_uv_rows_add_up_to_the_cache",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_warning_names_each_stale_folder_and_its_fix",
       "outcome": "passed",
       "tier": "fast"
     },

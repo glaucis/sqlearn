@@ -8,11 +8,18 @@ imports the standard library only.
 
 import datetime
 import os
+import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+STALE_DAYS = 14
+"""A preset folder or an environment unused for more than this is stale."""
+
+MARKER = ".sq-last-used"
+"""The file whose modification time says when a folder was last used."""
 
 _BLOCK = 512
 """The unit of ``st_blocks``, whatever the file system's block size."""
@@ -102,22 +109,22 @@ def stores(root: Path, uv_cache: Path | None = None) -> list[Store]:
             "build/",
             root / "build",
             "uv sync, audit-groups",
-            "this Python's two folders and the audit's (planned)",
-            "nothing (planned: clean-stale, clean)",
+            "this Python's two folders and the audit's",
+            "clean-stale (another Python's), clean",
         ),
         Store(
             "engine/build/",
             root / "engine" / "build",
             "build-engine, the presets",
             "one folder a preset",
-            "nothing (planned: clean-stale, clean)",
+            "clean-stale (14 days), clean",
         ),
         Store(
             ".venvs/",
             root / ".venvs",
             "test-python-versions, audit-groups",
             "one a Python, one for coverage",
-            "clean (planned: clean-stale)",
+            "clean-stale (14 days), clean",
         ),
         Store(
             ".venv/",
@@ -138,7 +145,7 @@ def stores(root: Path, uv_cache: Path | None = None) -> list[Store]:
             wheels,
             "uv sync, one a commit",
             "none",
-            "nothing (planned: clean-stale)",
+            "clean-stale (uv cache clean sqlearn)",
         ),
         Store(
             "uv's cache, the rest",
@@ -205,6 +212,191 @@ def store_size(store: Store) -> int:
     return total - sum(size(p) for p in store.exclude)
 
 
+def mark_used(folder: Path) -> None:
+    """Record that `folder` is in use now.
+
+    Parameters
+    ----------
+    folder : Path
+        A build folder or an environment. Nothing happens when it is absent.
+    """
+    if folder.is_dir() and not folder.is_symlink():
+        (folder / MARKER).touch()
+
+
+def last_used(folder: Path) -> float:
+    """Return when `folder` was last used, as a timestamp.
+
+    Parameters
+    ----------
+    folder : Path
+        A build folder or an environment.
+
+    Returns
+    -------
+    float
+        The marker's modification time; without a marker, the newest of the
+        folder's direct children's, else the folder's own.
+    """
+    try:
+        return (folder / MARKER).lstat().st_mtime
+    except OSError:
+        pass
+    try:
+        with os.scandir(folder) as entries:
+            times = [entry.stat(follow_symlinks=False).st_mtime for entry in entries]
+        return max(times) if times else folder.lstat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def _children(folder: Path) -> list[Path]:
+    """Return the real directories directly under `folder`, sorted."""
+    try:
+        with os.scandir(folder) as entries:
+            found = [Path(e.path) for e in entries if e.is_dir(follow_symlinks=False)]
+    except OSError:
+        return []
+    return sorted(found)
+
+
+def stale(root: Path, today: datetime.date, tag: str) -> list[Path]:
+    """Return the folders of the checkout at `root` that are stale.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout.
+    today : datetime.date
+        The day the ages count to.
+    tag : str
+        This Python's ``sys.implementation.cache_tag``, such as
+        ``cpython-312``.
+
+    Returns
+    -------
+    list of Path
+        Under ``build/``, a ``cpython-*`` or ``coverage-cpython-*`` folder of
+        another Python; under ``engine/build/`` and ``.venvs/``, a folder last
+        used more than ``STALE_DAYS`` before `today`. Symlinks are never
+        listed.
+    """
+    found = [
+        folder
+        for folder in _children(root / "build")
+        if folder.name.startswith(("cpython-", "coverage-cpython-"))
+        and folder.name.split("cpython-", 1)[1] != tag.removeprefix("cpython-")
+    ]
+    cutoff = datetime.datetime.combine(
+        today - datetime.timedelta(days=STALE_DAYS), datetime.time.min
+    ).timestamp()
+    for base in (root / "engine" / "build", root / ".venvs"):
+        found += [f for f in _children(base) if last_used(f) < cutoff]
+    return found
+
+
+def _removable(folder: Path, root: Path) -> bool:
+    """Return whether `folder` is a real directory directly in a store's base."""
+    if folder.is_symlink() or not folder.is_dir():
+        return False
+    for base in (root / "build", root / "engine" / "build", root / ".venvs"):
+        if folder.parent == base and not base.is_symlink():
+            return base.resolve().is_relative_to(root.resolve())
+    return False
+
+
+def _real_uv(args: Sequence[str]) -> int:
+    """Run ``uv`` with `args`; return its exit code."""
+    try:
+        return subprocess.run(["uv", *args], check=False).returncode
+    except OSError:
+        return 127
+
+
+def clean_stale(
+    root: Path,
+    today: datetime.date,
+    tag: str,
+    uv: Callable[[Sequence[str]], int] | None = None,
+    uv_cache: Path | None = None,
+) -> list[Path]:
+    """Remove what ``stale`` lists, then ask uv to drop its sqlearn wheels.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout.
+    today : datetime.date
+        The day the ages count to.
+    tag : str
+        This Python's ``sys.implementation.cache_tag``.
+    uv : callable, optional
+        Runs ``uv`` with the arguments it is given and returns its exit code;
+        the real ``uv`` when omitted.
+    uv_cache : Path, optional
+        uv's cache folder, for the size of its sqlearn wheels; ``uv cache dir``
+        names it when omitted.
+
+    Returns
+    -------
+    list of Path
+        The folders removed. Each is printed with its size, then what
+        ``uv cache clean sqlearn`` freed; when uv fails the message carries a
+        ``Fix:`` line and the folders stay removed.
+    """
+    removed = []
+    freed = 0
+    for folder in stale(root, today, tag):
+        if not _removable(folder, root):
+            continue
+        nbytes = size(folder)
+        shutil.rmtree(folder)
+        removed.append(folder)
+        freed += nbytes
+        print(f"removed {folder.relative_to(root)}  {_human(nbytes)}")  # noqa: T201
+    run = uv or _real_uv
+    wheels = next(s for s in stores(root, uv_cache) if s.name == "uv's sqlearn wheels")
+    before = store_size(wheels)
+    code = run(["cache", "clean", "sqlearn"])
+    if code == 0:
+        gained = max(before - store_size(wheels), 0)
+        freed += gained
+        print(f"removed uv's sqlearn wheels  {_human(gained)}")  # noqa: T201
+    else:
+        print(  # noqa: T201
+            f"uv cache clean sqlearn failed (exit {code}).\n"
+            "Fix: run uv cache prune yourself"
+        )
+    print(f"freed {_human(freed)}")  # noqa: T201
+    return removed
+
+
+def warning(root: Path, today: datetime.date, tag: str) -> str | None:
+    """Return the warning naming the stale folders, or None when there are none.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout.
+    today : datetime.date
+        The day the ages count to.
+    tag : str
+        This Python's ``sys.implementation.cache_tag``.
+
+    Returns
+    -------
+    str or None
+        One line a stale folder with its size, then ``Fix: just clean-stale``.
+    """
+    folders = stale(root, today, tag)
+    if not folders:
+        return None
+    lines = [
+        f"Stale on this Mac: {f.relative_to(root)} ({_human(size(f))})" for f in folders
+    ]
+    return "\n".join([*lines, "Fix: just clean-stale"])
+
+
 def _human(nbytes: int) -> str:
     """Return `nbytes` as a short size, such as ``1.5 GB``."""
     value = float(nbytes)
@@ -246,23 +438,37 @@ def report(root: Path, today: datetime.date) -> str:
 
 
 def cli(argv: Sequence[str]) -> int:
-    """Print the report for the checkout holding this file.
+    """Print the report, or the stale warning, or remove what is stale.
 
     Parameters
     ----------
     argv : sequence of str
-        The arguments; none are taken.
+        Nothing for the report; ``--stale`` prints the warning, if any, and
+        returns 0; ``--clean-stale`` removes the stale folders.
 
     Returns
     -------
     int
-        The exit code, 0.
+        The exit code: 0, or 2 for an argument not taken.
     """
-    if argv:
-        print("usage: python -m validation._stores", file=sys.stderr)  # noqa: T201
-        return 2
     root = Path(__file__).resolve().parents[1]
-    print(report(root, datetime.date.today()), flush=True)  # noqa: T201
+    today = datetime.date.today()
+    tag = sys.implementation.cache_tag or ""
+    if list(argv) == ["--stale"]:
+        text = warning(root, today, tag)
+        if text:
+            print(text, flush=True)  # noqa: T201
+        return 0
+    if list(argv) == ["--clean-stale"]:
+        clean_stale(root, today, tag)
+        return 0
+    if argv:
+        print(  # noqa: T201
+            "usage: python -m validation._stores [--stale | --clean-stale]",
+            file=sys.stderr,
+        )
+        return 2
+    print(report(root, today), flush=True)  # noqa: T201
     return 0
 
 
