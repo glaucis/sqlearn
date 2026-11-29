@@ -13,9 +13,10 @@ built; `docs/architecture/stores.md` has the truth: the Linux wheels keep no
 cache (EPEL 8's ccache fails with the image's GCC 14);
 `engine/CMakePresets.json` is in the cache key; the `[tool.scikit-build*]`
 tables stay in the key; and building the SQL tests' program for the wheel's
-deployment target bought no ccache hits. The first real `just clean-stale` on
-this Mac has not run (§4.1's question of what `uv cache clean sqlearn` removes
-is open). Where this spec makes a call of its own, it says "(spec's call)".
+deployment target bought no ccache hits. The first real `just clean-stale` ran
+on 2026-11-29 and showed that `uv cache clean sqlearn` neither runs under
+`uv run` nor reaches the cached sqlearn builds (#93). Where this spec makes a
+call of its own, it says "(spec's call)".
 
 ## 1. Why
 

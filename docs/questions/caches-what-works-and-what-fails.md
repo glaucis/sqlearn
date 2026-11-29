@@ -32,8 +32,11 @@ thing was not measured or not checked, it says so.
 - **Three things the design expected did not work**: a compiler cache for
   the Linux wheels (§5.1), ccache sharing files between two DuckDB builds
   (§5.2), and leaving all of `pyproject.toml` out of the cache key (§5.3).
-- **Two things are waiting for you**: the final `just done` on the Mac, and
-  the first real `just clean-stale` (§8).
+- **Both runs on the Mac are done.** The final `just done` passed on
+  `f464135`. The first real `just clean-stale` found that the `uv cache
+  clean sqlearn` it ran cannot run under the recipe's own `uv run`, and that
+  run on its own it does not reach the cached sqlearn builds (§6, #93).
+  Nothing waits but the decisions of §8.
 
 ## 2. How the cache works, in plain words
 
@@ -275,17 +278,26 @@ This is the finding with the longest reach.
 | `.venvs/` | 4.4 GB | the same |
 | `.venv/` | 1.2 GB | nothing; `uv sync` remakes it |
 | ccache | 3.2 GB of 5 | ccache itself |
-| uv's cached sqlearn wheels | 7.7 GB | `just clean-stale`, **not yet proven** |
+| uv's cached sqlearn wheels | 7.7 GB (by `just stores`, earlier that day) | nothing (#93) |
 | uv's cache, the rest | 39.4 GB | yours: `uv cache prune` |
 
 - **What works:** the listing; the stale rule on test folders; `just done`
   printing a warning with a `Fix:` line when something is stale. Today
   nothing is.
-- **What is not proven:** `just clean-stale` has never run on this Mac. It
-  would remove no build folder today, but it also runs `uv cache clean
-  sqlearn`. Whether that reaches the 549 cached wheels (one for each
-  commit built), and whether it waits on a lock held by the `uv run` that
-  starts it, is not known.
+- **What the first real `just clean-stale` found** (22:18 UTC, Tomas's
+  go-ahead): no folder was stale, so none was removed. The `uv cache clean
+  sqlearn` it then ran, from inside the recipe's `uv run`, waited for uv's
+  cache lock, which that `uv run` holds, and failed after 300 seconds; the
+  recipe exited 1, and nothing was deleted. Run on its own, outside `uv
+  run` (uv 0.13.10), `uv cache clean sqlearn` removed 151 files (107.7 MiB)
+  in under a second, and did not reach the builds: before and after,
+  `sdists-v11/` held 581 `sqlearn-*.whl`, 7.3 GB, under
+  `sdists-v11/editable/<a folder for each project path>/<a folder for each
+  cache key>/`, about 19 MB a wheel; 15 project folders, the largest
+  4.2 GB with 279 builds. Whether `uv cache prune` removes them is not
+  known: it was not run, since it works on the whole shared cache.
+  `clean-stale` now runs no uv command and names the builds' folder, count
+  and size; no recipe removes them (#93).
 - **What the final review caught:** from 2026-12-11 the stale rule would
   have named Mull's downloaded tools and two folders clang-tidy uses, and
   `clean-stale` would have deleted and re-fetched them every two weeks.
@@ -331,11 +343,12 @@ Each with what I would do, and why.
 
 | # | Question | What I would do |
 | --- | --- | --- |
-| 1 | Run the final `just done` on the Mac? It rebuilds DuckDB's test program once, minutes on every core. #90 stays open until it passes | yes, at a time the Mac is free |
-| 2 | Run the first real `just clean-stale`? It settles what `uv cache clean sqlearn` removes (7.7 GB at stake, all rebuilt by `uv sync`) | yes, once, watching it |
-| 3 | A cache that refreshes itself when it has gone stale (§5.3)? | not yet: watch the per-run misses through the rewrite's first group, then design it if they grow |
-| 4 | The two empty caches of dead slots, and a rule for dead slots (§5.4)? | delete the two by hand; add the rule with #89, which adds and renames jobs |
-| 5 | The Linux wheels: a pinned newer ccache, or cold on purpose (§5.1)? | cold on purpose, and say so as a rule: a release wheel is built from nothing |
+| 1 | Run the final `just done` on the Mac? It rebuilds DuckDB's test program once, minutes on every core. #90 stays open until it passes | answered: it ran on 2026-11-29 and passed on `f464135` (387 seconds; the `sqllogic` program rebuilt, its tests passed) |
+| 2 | Run the first real `just clean-stale`? It settles what `uv cache clean sqlearn` removes (7.7 GB at stake, all rebuilt by `uv sync`) | answered: it ran on 2026-11-29; `uv cache clean sqlearn` cannot run under the recipe's `uv run`, and on its own it does not reach the builds (§6); now #93 |
+| 3 | A cache that refreshes itself when it has gone stale (§5.3, #94)? | not yet: watch the per-run misses through the rewrite's first group, then design it if they grow |
+| 4 | The two empty caches of dead slots, and a rule for dead slots (§5.4, #95)? | delete the two by hand; add the rule with #89, which adds and renames jobs |
+| 5 | The Linux wheels: a pinned newer ccache, or cold on purpose (§5.1, #96)? | cold on purpose, and say so as a rule: a release wheel is built from nothing |
+| 10 | uv's cached sqlearn builds, 7.3 GB with no cleaner (§6, #93): `uv cache prune` (not known to remove them; it works on the whole shared cache), the recipe deleting the old sub-folders itself (it reaches into uv's own layout, which changes with uv's versions), building fewer (the commit out of uv's cache key; the installed version would lag the commit), or leaving them (about 1 GB a day of work)? | to discuss |
 | 6 | The 50 GB limit with a $0 budget (§5.7)? | leave both: 2.3 GB is far from 10 GB, and the cleaning job fails at 8 |
 | 7 | The shared DuckDB build, #91: when? | after the rewrite's first group; it helps cold runs only |
 | 8 | The review of the two tooling proposals, #92: before or after #89? | before: it decides how #89's recipes and jobs are named |
@@ -357,6 +370,12 @@ Each with what I would do, and why.
   `clean-github-caches`, `stores`, `clean-stale`.
 - **The measurements, run by run:** issue #90's comments. The shared
   DuckDB build: #91. Windows: #89. The tooling proposals: #92.
+- **What #90 leaves unsolved:** #93 (uv's cached sqlearn builds have no
+  cleaner), #94 (a build cache is saved once and never refreshed, so
+  sqlearn's own sources compile again each run), #95 (the cleaning job
+  keeps the last cache of a slot whose job is gone), #96 (the Linux release
+  wheels build cold every run; the image's ccache 3.7.7 fails with its
+  GCC 14).
 
 ## Appendix A. Every run of the release tier
 

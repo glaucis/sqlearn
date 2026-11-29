@@ -3,14 +3,15 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit:
-`docs: add the last run to the caches' findings (#90)`, pushed; everything
-of #90 is on `main` · Checks: `just fmt`, `just check`, `just links`,
-`just docs` and `just test` passed on the fixes' tree; the whole "Release tier"
-run `46306507204` on `b858a25` is green; the whole run `46313866243` on
-`44f90aa`, the review's fixes among it, is green too (25.9 minutes; the
-statistics' reset and the skipped statistics step ran as written); the final
-`just done` has not run on this Mac (below)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: record what the
+real clean-stale and just done showed (#90)`, not pushed; it and
+`9f8286c fix: stop clean-stale calling uv from inside uv (#93)` follow
+`f464135`, the last pushed · Checks: `just done` passed on `f464135` (tree
+`72da00c…`); `just fmt`, `just check`, `just test`, `just links` and
+`just docs` passed on this commit's tree; the whole "Release tier" run
+`46313866243` on `44f90aa`, the review's fixes among it, is green (25.9
+minutes; the statistics' reset and the skipped statistics step ran as
+written)
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -30,21 +31,11 @@ Verify with: `just done` (`just verify` is the release tier)
 - **To read and discuss (Tomas asked, 2026-11-29):**
   `docs/questions/caches-what-works-and-what-fails.md`: what #90 found
   about the caches, what works and what fails and why, on each platform,
-  every run with its times, the caches' sizes, and nine decisions with the
-  agent's recommendation for each.
-- **Your go-ahead for the final `just done` on this Mac (#90):** the
-  `sqllogic` preset's change (the wheel's deployment target) makes it
-  rebuild DuckDB's test program here, which takes minutes. Every other check
-  of `just done` passed locally before the pushes, and the SQL tests passed
-  on GitHub in every `macos-checks` run. #90 stays open until it passes.
-- **Your go-ahead for the first real `just clean-stale` on this Mac (#90):**
-  it has run on scratch folders only. It will settle what `uv cache clean
-  sqlearn` removes of the `sqlearn-*.whl` files under uv's
-  `sdists-v11/editable/` (7.7 GB on 2026-11-29, by `just stores`), and
-  whether it blocks on a cache lock under the `uv run` that starts it (the
-  recipe is `uv run --locked python -m validation._stores --clean-stale`).
-  The stores page's row and the recipe's message are corrected from what it
-  shows.
+  every run with its times, the caches' sizes, and its decisions (§8). What
+  waits is those decisions and issues #93 to #96: #93 (uv's cached sqlearn
+  builds have no cleaner), #94 (a build cache is saved once and never
+  refreshed), #95 (the last cache of a slot whose job is gone), #96 (the
+  Linux release wheels build cold every run).
 - **Asked on 2026-11-29, not answered yet:**
   - Six tests still read `build/<this Python's tag>` and skip without it
     on 3.13 and 3.14 (`tests/engine/test_presets.py`, `test_sanitizers.py`,
@@ -81,13 +72,14 @@ Verify with: `just done` (`just verify` is the release tier)
   minutes; it would have found the GCC batch at once. Not in #90's design.
   Today `-f jobs=linux` runs the whole Linux job, 7.0 minutes warm on x64 in
   run `46306507204`.
-- **What #90 left unsolved in the build caches** (on #90's last comment):
-  sqlearn's own sources are not in the cache key, so each run compiles what
-  changed since the cache was saved, and that grows with the engine until a
-  compiler or a pin changes the key; one way out, not designed: save a
-  fresh cache when a job's ccache misses pass a threshold (the statistics
-  are each run's own since `7c3a043`). And a slot whose job is gone keeps
-  its last cache (two empty `…-wheels-…-partial` caches today).
+- **What #90 left unsolved:** #93 (uv's cached sqlearn builds have no
+  cleaner, and `clean-stale` hung on them), #94 (a build cache is saved once
+  and never refreshed, so sqlearn's own sources compile again each run; one
+  way out, not designed: save a fresh cache when a job's ccache misses pass
+  a threshold, the statistics being each run's own since `7c3a043`), #95
+  (the cleaning job keeps the last cache of a slot whose job is gone; two
+  empty `…-wheels-…-partial` caches today), #96 (the Linux release wheels
+  build cold every run).
 - **One DuckDB build shared by the wheel and the SQL tests' program: #91**
   (split from #90, Tomas's ruling of 2026-11-29): it saves about 17 minutes
   on a cold run only, and needs a build folder moved or DuckDB built as a
@@ -390,11 +382,16 @@ Verify with: `just done` (`just verify` is the release tier)
   Linux wheels keep no cache (EPEL 8's ccache fails with GCC 14); the presets
   are in the key; the `[tool.scikit-build*]` tables stay in the key; the
   deployment target bought no ccache hits (13 of 1,642, #91). Not solved:
-  sqlearn's own sources are not in the key; a slot whose job is gone keeps
-  its last cache until GitHub's retention; a cold `macos-checks` is still
-  about an hour (#91). Not done: the final `just done` on this Mac, the
-  first real `just clean-stale` here ("Waiting on the user"), and closing
-  #90.
+  #93 to #96 and #91. The two runs on this Mac, with Tomas's go-ahead: the
+  first real `just clean-stale` removed nothing (no folder was stale), and
+  its `uv cache clean sqlearn`, run from inside the recipe's `uv run`,
+  waited for the cache lock that `uv run` holds and failed after 300
+  seconds; run on its own, `uv cache clean sqlearn` removed 151 files
+  (107.7 MiB) and left the 581 cached `sqlearn-*.whl` (7.3 GB) where they
+  were. `clean-stale` now runs no uv command (`9f8286c`, #93). The final
+  `just done` passed on `f464135` (387 seconds; the `sqllogic` program
+  rebuilt, its tests passed). #90 is closed by the controller once this is
+  pushed.
 - **Each job checks the machine it runs on** (2026-11-29, Tomas asked; #90):
   `just check-platform`, the setup action's first step after `just`, compares
   GitHub's names for the runner (`runner.os`, `runner.arch`) with `uname`

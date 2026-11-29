@@ -88,7 +88,8 @@ compilers and the pins: in run 46295199223, `macos-checks` restored its full
 cache, rebuilt DuckDB's test program for 14.3 minutes after a preset gained a
 cache variable, and saved nothing. sqlearn's own sources are not in the key,
 so they compile again each run from the cached state. That is small today,
-and it is a cost that grows with the engine; this work does not fix it.
+and it is a cost that grows with the engine; this work does not fix it
+(#94).
 
 The Linux wheels are built cold: their legs of the `wheels` job neither restore
 nor save a cache (the setup action's `cache` input is off there), and
@@ -97,10 +98,10 @@ image's ccache, 3.7.7 from EPEL 8, failed with the image's GCC 14
 (`cc1plus: error: to generate dependencies you must specify either '-M' or '-MM'`),
 and [the spec](../specs/archived/actions-and-caches.md) (§4.5) drops that piece
 when it does not pay. A newer ccache in the image would need a pinned download,
-which this work does not do. ccache's statistics print in the save action's
-step, in the job's log and its summary, for a job that keeps a cache. They are
-that run's alone: the counters travel inside the cache, so the setup action
-zeroes them right after the restore (`ccache --zero-stats`).
+which this work does not do (#96). ccache's statistics print in the save
+action's step, in the job's log and its summary, for a job that keeps a cache.
+They are that run's alone: the counters travel inside the cache, so the setup
+action zeroes them right after the restore (`ccache --zero-stats`).
 
 Why the build settings stay in the hash (read in scikit-build-core 1.1.2, the
 locked version: `scikit_build_core/cmake.py`, `builder/builder.py`,
@@ -149,11 +150,14 @@ in 26 caches to 2.3 GB in 9 after a whole run (the cleaning job printed
 Not solved:
 
 - sqlearn's own sources are not in the key, so each run compiles what changed
-  since the cache was saved, which grows with the engine.
+  since the cache was saved, which grows with the engine (#94).
 - A slot whose job is gone keeps its last cache until GitHub's retention (two
-  empty `build-Linux-…-wheels-…-partial` caches are there now).
+  empty `build-Linux-…-wheels-…-partial` caches are there now; #95).
+- The Linux release wheels build cold every run: the image's ccache 3.7.7
+  fails with its GCC 14 (#96).
 - A cold `macos-checks` is still about an hour; sharing one DuckDB build
   between jobs is issue #91.
+- uv's cached sqlearn builds on the Mac have no cleaner (#93, below).
 
 ## The Mac
 
@@ -164,9 +168,25 @@ Not solved:
 | `.venvs/` | the checkout | `test-python-versions`, `audit-groups` | one a Python, one for coverage | one a Python, one for coverage | `clean-stale` (14 days unused), `clean` |
 | `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
 | ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |
-| uv's sqlearn wheels | shared, in `uv cache dir` (`sdists-v11/editable/`, the bucket of this uv version: after a uv upgrade this row reads 0 and "the rest" takes it; it counts every project's editable builds) | `uv sync`, one a commit | the commit | none | `clean-stale`, which runs `uv cache clean sqlearn` (what that removes is not yet established, nor whether it waits on a cache lock held by the `uv run` that starts it; the first real `just clean-stale` settles both) |
+| uv's sqlearn wheels | shared, in `uv cache dir` (`sdists-v11/editable/`, the bucket of this uv version: after a uv upgrade this row reads 0 and "the rest" takes it; it counts every project's editable builds) | `uv sync`, one a commit | the commit | none | nothing (#93); `clean-stale` prints the folder, its wheels' count and its size |
 | uv's cache, the rest | shared, `uv cache dir`, less the sqlearn wheels | every project | uv's | none | nothing; Tomas runs `uv cache prune` |
 | the checks' records | `sqlearn-checks` in git's common directory (`sqlearn-passed` and `sqlearn-validation` sit beside it) | each check | each check's | each keeps its newest few | the checks |
 
 The Mac's table names each store as `stores()` in `validation/_stores.py`
 does: its first column is that name.
+
+uv's cached sqlearn builds have no cleaner today (#93). The first real
+`just clean-stale`, on 2026-11-29, ran `uv cache clean sqlearn` from inside
+the recipe's `uv run --locked python -m validation._stores --clean-stale`:
+it waited for uv's cache lock, which that `uv run` holds, and failed after
+300 seconds; nothing was deleted. Run on its own (uv 0.13.10), `uv cache
+clean sqlearn` removed 151 files (107.7 MiB) in under a second and did not
+reach the builds: before and after, `sdists-v11/` held 581
+`sqlearn-*.whl`, 7.3 GB, under `sdists-v11/editable/<a folder for each
+project path>/<a folder for each cache key>/`, about 19 MB a wheel, each
+with a link into `archive-v0`; 15 project folders (this checkout, old
+worktrees, tests' scratch repositories), the largest 4.2 GB with 279
+builds. Whether `uv cache prune` removes them is not known: it was not run,
+since it works on the whole shared cache. So `clean-stale` runs no uv
+command: after the stale folders, it prints the builds' folder, their count
+and their size, and that no recipe removes them.
