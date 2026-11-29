@@ -1,9 +1,9 @@
 ---
 type: task
-tags: [ci, release, linux, macos, github-actions, documentation-site]
-summary: "Implementation plan for step 3 of the native engine: GitHub release-tier workflows on macOS and Linux, plus the GitHub Pages documentation site."
+tags: [ci, release, linux, macos, github-actions, pages]
+summary: "Implementation plan for step 3 of the native engine: release-tier and site GitHub workflows, plus Linux/LLVM/linker-map/crash-report changes."
 related: [docs/specs/native-engine-phase-1.md, HANDOFF.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
-mdindex: [type=0ebb42, tags=42c6c6, summary=98a63c, related=f8bc99]
+mdindex: [type=0ebb42, tags=197870, summary=5bdd32]
 ---
 # The workflows and the site: implementation plan
 

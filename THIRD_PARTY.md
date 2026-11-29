@@ -1,9 +1,9 @@
 ---
 type: note
 tags: [licences, third-party, compliance, dependencies, duckdb]
-summary: "Lists every third-party library compiled into sqlearn's wheel with version, SPDX licence, licence text and SHA-256 pin, plus the check procedure."
+summary: "Lists the third-party libraries compiled into sqlearn's wheel with versions, SPDX licences, licence texts and SHA-256 pins, and how they are checked."
 related: [docs/adr/0066-permissive-licences-never-copyleft.md, NOTICE, validation/_licences.py, uv.lock, engine/CMakeLists.txt, engine/cmake/cpptrace.cmake, engine/duckdb-python/external/duckdb/extension/icu/README.md]
-mdindex: [type=edb465, tags=bc06ed, summary=87bd21]
+mdindex: [type=edb465, tags=bc06ed, summary=c6ee1a]
 ---
 # Third-party code
 
