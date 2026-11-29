@@ -656,6 +656,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_ccache_works_in_the_directory_the_cache_holds",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_ccaches_statistics_reach_the_log_and_the_summary",
       "outcome": "passed",
       "tier": "fast"
@@ -681,6 +687,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_every_action_is_pinned_to_a_commit",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_every_action_is_read_by_the_checks",
       "outcome": "passed",
       "tier": "fast"
     },

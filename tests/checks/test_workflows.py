@@ -6,6 +6,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -41,9 +42,19 @@ def _steps(document: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _documents() -> list[tuple[Path, dict[str, Any]]]:
-    """Each workflow and the composite actions."""
-    paths = [*sorted(WORKFLOWS.glob("*.yml")), SETUP, SAVE_CACHE]
+    """Each workflow and each composite action."""
+    paths = [*sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.glob("*/action.yml"))]
     return [(path, _load(path)) for path in paths]
+
+
+def test_every_action_is_read_by_the_checks(tmp_path, monkeypatch):
+    """A new action's `uses:` and `run:` lines are checked as the others':
+    the checks read every `.github/actions/*/action.yml`, none named by hand."""
+    third = tmp_path / "actions" / "third" / "action.yml"
+    third.parent.mkdir(parents=True)
+    third.write_text("runs:\n  using: composite\n  steps: []\n")
+    monkeypatch.setattr(sys.modules[__name__], "ACTIONS", tmp_path / "actions")
+    assert third in [path for path, _ in _documents()]
 
 
 def test_the_release_tier_starts_only_by_hand():
@@ -180,10 +191,9 @@ def test_every_pytest_run_reports_its_skips():
 def test_no_job_keeps_uvs_download_cache():
     """Restoring uv's cache took about what the downloads take (run 11), so
     every `setup-uv` step, in a workflow or an action, turns it off."""
-    paths = [*sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.glob("*/action.yml"))]
     found = 0
-    for path in paths:
-        for step in _steps(_load(path)):
+    for path, document in _documents():
+        for step in _steps(document):
             if step.get("uses", "").startswith("astral-sh/setup-uv@"):
                 found += 1
                 assert step.get("with", {}).get("enable-cache") is False, path
@@ -1112,6 +1122,29 @@ def test_the_cache_is_saved_under_the_paths_it_is_restored_from():
     assert _restore()["with"]["path"].splitlines() == CACHE_PATHS
     for step in _saves().values():
         assert step["with"]["path"] == _restore()["with"]["path"]
+
+
+def test_ccache_works_in_the_directory_the_cache_holds(tmp_path):
+    """The directory the setup action gives ccache (`CCACHE_DIR`) is the
+    first path the restore and both saves name: else the cache would hold
+    an empty directory and ccache would start cold each run."""
+    [step] = [s for s in _steps(_load(SETUP)) if "CCACHE_DIR=" in s.get("run", "")]
+    env_file = tmp_path / "env"
+    done = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+        env={"RUNNER_TEMP": "/runner/temp", "GITHUB_ENV": str(env_file)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    exported = env_file.read_text().strip().removeprefix("CCACHE_DIR=")
+    for paths in [
+        _restore()["with"]["path"],
+        *(s["with"]["path"] for s in _saves().values()),
+    ]:
+        first = paths.splitlines()[0].replace("${{ runner.temp }}", "/runner/temp")
+        assert first == exported
 
 
 def _wheels_steps() -> list[dict[str, Any]]:
