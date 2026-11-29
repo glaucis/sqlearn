@@ -1,9 +1,9 @@
 ---
 type: architecture
-tags: [python, versions, support-policy, duckdb, matrix]
-summary: "Defines sqlearn's Python version support policy, the floor of 3.12, and where supported versions are declared and tested."
-related: [docs/adr/0007-python-3-12-floor.md, pyproject.toml, justfile, ".python-version"]
-mdindex: [type=4ca303, tags=2d7385, summary=6a2b30, related=910dcd]
+tags: [python-versions, support-policy, wheel, testing, matrix]
+summary: "Describes sqlearn's Python version support policy, where versions are declared, and how the test matrix and wheel build directories work."
+related: [docs/adr/0007-python-3-12-floor.md, pyproject.toml, justfile, validation/_groups.py]
+mdindex: [type=4ca303, tags=a9947c, summary=34f01e, related=422b04]
 ---
 # Python versions
 
