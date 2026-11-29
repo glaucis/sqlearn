@@ -563,3 +563,55 @@ def test_the_fingerprints_carry_the_manifest_they_read(scratch):
     """The callers read the manifest from the fingerprints, not a second load."""
     build = scratch.build
     assert scratch.prints().manifest == _groups.load(build)[0]
+
+
+class ScikitBuildRedirectingFinder:
+    """A stand-in for scikit-build-core's editable hook, by its class name:
+    the two things of it ``installed_build`` reads."""
+
+    def __init__(self, path, packages=("sqlearn",)):
+        self.path = str(path)
+        self.known_source_files = {name: f"/src/{name}" for name in packages}
+
+
+def test_the_installed_build_is_the_one_the_editable_hook_names(tmp_path, monkeypatch):
+    """One stable-ABI wheel serves every Python, so the environment of
+    another Python can hold a wheel built under the floor: the hook
+    installed with it names the directory that built it, whatever this
+    Python's own tag is."""
+    import sys
+
+    built = tmp_path / "build" / "cpython-399"
+    monkeypatch.setattr(sys, "meta_path", [ScikitBuildRedirectingFinder(built)])
+    assert _groups.installed_build(tmp_path) == built
+
+
+def test_without_a_hook_the_installed_build_follows_this_pythons_tag(
+    tmp_path, monkeypatch
+):
+    """No editable sqlearn here: the build is where this Python would make it."""
+    import sys
+
+    monkeypatch.setattr(sys, "meta_path", [])
+    assert _groups.installed_build(tmp_path) == tmp_path / _groups.WHEEL_BUILD
+
+
+def test_a_hook_of_another_checkout_is_not_this_ones_build(tmp_path, monkeypatch):
+    """The sqlearn installed here was built in another working tree: this
+    tree's build is still its own."""
+    import sys
+
+    other = tmp_path / "elsewhere" / "build" / "cpython-399"
+    repo = tmp_path / "repo"
+    monkeypatch.setattr(sys, "meta_path", [ScikitBuildRedirectingFinder(other)])
+    assert _groups.installed_build(repo) == repo / _groups.WHEEL_BUILD
+
+
+def test_another_packages_hook_is_not_sqlearns_build(tmp_path, monkeypatch):
+    """Another package installed editable by scikit-build-core has a hook
+    too: only the one that holds sqlearn names sqlearn's build."""
+    import sys
+
+    theirs = ScikitBuildRedirectingFinder(tmp_path / "build" / "theirs", ("other",))
+    monkeypatch.setattr(sys, "meta_path", [theirs])
+    assert _groups.installed_build(tmp_path) == tmp_path / _groups.WHEEL_BUILD

@@ -441,7 +441,7 @@ def test_every_cache_key_under_engine_reaches_a_fingerprint():
         if "file" in k and k["file"].startswith("engine/")
     }
     paths.discard("engine/.compiler-stamp")
-    groups, shared = _groups.load(REPO / _groups.WHEEL_BUILD)
+    groups, shared = _groups.load(_groups.installed_build(REPO))
     held = {g.dir for g in groups.values()} | set(shared)
     cmake = {"engine/CMakeLists.txt", "engine/cmake"}
 

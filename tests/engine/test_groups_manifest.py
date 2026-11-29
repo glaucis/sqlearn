@@ -1,8 +1,9 @@
 """The groups' manifest the wheel's build writes at configure.
 
-`build/<tag>/sq_groups.json` names each C++ group, its directory, the groups
-it depends on and what it claims (Python tests, validation runners,
-benchmarks), so the checks rerun only what a change to a group affects.
+`sq_groups.json`, in the wheel's build directory, names each C++ group, its
+directory, the groups it depends on and what it claims (Python tests,
+validation runners, benchmarks), so the checks rerun only what a change to a
+group affects.
 """
 
 import json
@@ -16,7 +17,10 @@ import pytest
 from validation import _groups
 
 REPO = Path(__file__).resolve().parents[2]
-MANIFEST = REPO / _groups.WHEEL_BUILD / "sq_groups.json"
+MANIFEST = _groups.installed_build(REPO) / "sq_groups.json"
+"""The manifest of the build that made the sqlearn installed here: under
+another Python it is the floor's build, which uv reuses (one stable-ABI
+wheel), not a build of this Python's own."""
 
 
 def _manifest() -> dict[str, Any]:

@@ -34,3 +34,14 @@ both in one commit.
 `just test-python-versions` runs the tests, the slow tier included, on each
 version in an environment of its own, `.venvs/py<version>`, and `.venv` stays
 on 3.12. uv fetches an interpreter it lacks on first use.
+
+The wheel is one stable-ABI build for every version (`wheel.py-api`), so uv
+builds it once and installs that same wheel into the other environments: on a
+clean machine `build/cpython-313` and `build/cpython-314` never exist, only the
+directory of the Python that built (`build/cpython-312`). A test that reads
+the wheel's build, such as the groups' manifest `sq_groups.json`, asks
+`validation._groups.installed_build` for it, which reads the directory from
+the editable hook scikit-build-core installs with the package; it never
+assumes `build/<this Python's tag>`. A `build/cpython-313` left by an earlier
+build on this Mac hides such a mistake: three tests passed here and failed on
+GitHub's runner that way (2026-11-29).

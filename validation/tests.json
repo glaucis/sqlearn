@@ -3008,6 +3008,12 @@
     },
     {
       "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_a_hook_of_another_checkout_is_not_this_ones_build",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_a_missing_manifest_or_compile_database_is_unreadable",
       "outcome": "passed",
       "tier": "fast"
@@ -3080,6 +3086,12 @@
     },
     {
       "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_another_packages_hook_is_not_sqlearns_build",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_closure_follows_depends",
       "outcome": "passed",
       "tier": "fast"
@@ -3110,6 +3122,12 @@
     },
     {
       "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_the_installed_build_is_the_one_the_editable_hook_names",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_the_link_command_changes_the_shared_part",
       "outcome": "passed",
       "tier": "fast"
@@ -3123,6 +3141,12 @@
     {
       "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_the_shared_groups_are_the_closure_of_those_shared_entries_read",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_without_a_hook_the_installed_build_follows_this_pythons_tag",
       "outcome": "passed",
       "tier": "fast"
     },

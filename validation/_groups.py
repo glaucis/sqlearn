@@ -72,6 +72,44 @@ WHEEL_BUILD = Path("build") / sys.implementation.cache_tag
 """The wheel's build directory, relative to the repository's root: this
 Python's, as pyproject's ``build-dir = "build/{cache_tag}"`` names it."""
 
+
+EDITABLE_HOOK = "ScikitBuildRedirectingFinder"
+"""The class of scikit-build-core's editable hook, on ``sys.meta_path``: its
+``path`` is the build directory, its ``known_source_files`` the modules."""
+
+
+def installed_build(root: Path) -> Path:
+    """Return the directory of the build that made the sqlearn installed here.
+
+    One stable-ABI wheel serves every Python (pyproject's ``wheel.py-api``),
+    so the environment of another Python can hold a wheel uv built under the
+    floor and kept: ``build/<this Python's tag>`` then does not exist.
+    scikit-build-core's editable hook, loaded with the environment, holds the
+    directory that built what is installed.
+
+    Parameters
+    ----------
+    root : Path
+        The repository's working tree.
+
+    Returns
+    -------
+    Path
+        The hook's directory when the hook holds sqlearn and built under
+        `root`; else ``root / WHEEL_BUILD``, where this Python would build
+        (no editable sqlearn here, or one built in another working tree).
+    """
+    for finder in sys.meta_path:
+        if type(finder).__name__ != EDITABLE_HOOK:
+            continue
+        if "sqlearn" not in getattr(finder, "known_source_files", ()):
+            continue
+        built = getattr(finder, "path", None)
+        if built and Path(built).is_relative_to(root):
+            return Path(built)
+    return root / WHEEL_BUILD
+
+
 AUDIT_ENV = "SQLEARN_AUDIT_COVERAGE"
 """The variable that selects the coverage wheel's override of ``pyproject.toml``
 (``just audit-groups``): an override taken only under it is no setting of the

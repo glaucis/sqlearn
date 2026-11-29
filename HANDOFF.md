@@ -3,14 +3,12 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit:
-`c9de20b fix: clear aligned_alloc's types under TypeSanitizer on macOS` (#87),
-pushed with the handoff update after it (`196eb83`); after it, not pushed:
-`fix: give each mutant run ten seconds before it times out` and
-`ci: run one job of the release tier alone` · Checks: passing (`just check`,
-`just test`, `just done` before those commits; `just verify-engine` and
-`just verify-checks` on `196eb83`); "Release tier" run 8 on `196eb83` is red
-on `macos-mutate`
+Updated: 2026-11-29 · Branch: `main` · Last commit: `fix: read the manifest
+of the build that made the installed wheel`, after `75d8af1 ci: run one job
+of the release tier alone` · Checks: passing before that commit (`just check`,
+`just test`, `just done`, and `just test-python-versions` with no stale build
+folders); "Release tier" run 8 on `196eb83` is red on `macos-mutate` and
+`macos-checks`, both fixed since; run 9 passed `macos-mutate` alone
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -23,16 +21,36 @@ Verify with: `just done` (`just verify` is the release tier)
   `macos-engine` failed (#87, fixed since in `c9de20b`, not yet run on GitHub);
   Tomas cancelled the run at 09:11 UTC with `macos-checks` 44 minutes into
   `just verify-checks`, past where runs 4 to 6 failed, so whether it passes on
-  GitHub is not known; every other job passed. Run 8 (`46249270362`,
-  `196eb83`, started 09:49 UTC): `macos-engine` passed, so #87's fix holds
-  on GitHub; both `linux` jobs, `codeql` and the three wheels passed;
-  `macos-mutate` failed on a timing flake of the mutation check (fixed
-  since, below, not yet run on GitHub); `macos-checks` was still running at
-  10:26 UTC [assumed: read it with `gh run view 46249270362`]. **Next, in
-  order:** one run with
-  every job green, each platform's wheel and `.map`/`.map.build` its artifacts;
-  then `git mv` the plan to `docs/plans/archived/`, "Just finished" here (next:
-  step 4), #79 updated, `just done`.
+  GitHub is not known; every other job passed. Run 8 (`46249270362`, `196eb83`,
+  started 09:49 UTC): `macos-engine` passed, so #87's fix holds on GitHub; both
+  `linux` jobs, `codeql` and the three wheels passed; `macos-mutate` failed on a
+  timing flake of the mutation check (fixed in `6dd4d64`; run 9, `46254674061`,
+  the mutation job alone on `75d8af1`, passed); `macos-checks` failed after 70
+  minutes of `just verify-checks`, in `test-python-versions` on Python 3.13
+  (below, fixed here, not yet run on GitHub). **Next, in order:** a
+  `macos-checks` run alone; one run with every job green, each platform's wheel
+  and `.map`/`.map.build` its artifacts; then `git mv` the plan to
+  `docs/plans/archived/`, "Just finished" here (next: step 4), #79 updated,
+  `just done`.
+- [verified] **`macos-checks` failed on Python 3.13: fixed here, not yet
+  run on GitHub** (2026-11-29, run 8). Three tests read
+  `build/cpython-313/sq_groups.json`, which a clean machine never has: the
+  wheel is abi3, so uv builds it once (under 3.12) and reuses it for 3.13
+  and 3.14. Tomas chose that they read the build that made the installed
+  wheel: `validation._groups.installed_build` takes it from scikit-build-core's
+  editable hook, and the two tests of `tests/engine/test_groups_manifest.py`
+  and `test_every_cache_key_under_engine_reaches_a_fingerprint` use it.
+  `just test-python-versions` passes here with the stale folders gone (683
+  passed on 3.12; 677 passed, 6 skipped on 3.13 and 3.14). Those six skips
+  are the tests that still read `build/<this Python's tag>` and skip without
+  it (`tests/engine/test_presets.py`, `test_sanitizers.py`,
+  `tests/validation/test__crash_report.py`): not changed, Tomas has not been
+  asked. This Mac's stale `build/cpython-313` and `build/cpython-314` are
+  moved out of `build/`, into the session's scratchpad (`stale-builds/`),
+  not deleted: they made `just verify-checks` pass here when it could not on
+  GitHub. **Next:** a `macos-checks` run alone
+  (`gh workflow run release-tier.yml -f jobs=macos-checks`, about 90
+  minutes), then one run with every job green.
 - [verified] **Step 3's minor review findings** left: `restore-keys` can
   restore old build folders after a compiler change (exact key only); the
   tag is checked only in the last job; `brew install llvm` unpinned
