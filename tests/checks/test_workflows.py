@@ -978,9 +978,16 @@ def test_the_save_action_takes_the_key_what_was_restored_and_the_status():
 
 def _statistics_step(tmp_path: Path, ccache: str | None) -> tuple[int, str, str]:
     """The save action's first step under the runner's shell, with a fake
-    `ccache` printing `ccache`, or none; its status, log and summary."""
+    `ccache` printing `ccache`, or none; its status, log and summary.
+
+    Its PATH is one directory holding `tee` and the fake alone: a system
+    directory may hold a real ccache (apt puts one in /usr/bin)."""
     tools = tmp_path / "stats-bin"
     tools.mkdir()
+    tee = shutil.which("tee")
+    bash = shutil.which("bash")
+    assert tee and bash
+    (tools / "tee").symlink_to(tee)
     if ccache is not None:
         fake = tools / "ccache"
         fake.write_text(f"#!/bin/sh\necho '{ccache}'\n")
@@ -989,7 +996,7 @@ def _statistics_step(tmp_path: Path, ccache: str | None) -> tuple[int, str, str]
     summary.write_text("before\n")
     done = subprocess.run(
         [
-            "bash",
+            bash,
             "--noprofile",
             "--norc",
             "-eo",
@@ -997,10 +1004,7 @@ def _statistics_step(tmp_path: Path, ccache: str | None) -> tuple[int, str, str]
             "-c",
             _load(SAVE_CACHE)["runs"]["steps"][0]["run"],
         ],
-        env={
-            "PATH": os.pathsep.join([str(tools), "/usr/bin", "/bin"]),
-            "GITHUB_STEP_SUMMARY": str(summary),
-        },
+        env={"PATH": str(tools), "GITHUB_STEP_SUMMARY": str(summary)},
         capture_output=True,
         text=True,
         check=False,
