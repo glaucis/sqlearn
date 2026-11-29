@@ -51,6 +51,12 @@ before work is done, and `just verify` is the release tier.
 | Work is done | `just done`: `check-lockfile` (first: a stale lock exits at once, even for a passed tree), `check-no-devdata`, then each check on what changed (`format`, `lint`, `links`, `docstrings`, `types`, `tidy`, `test`, `sql`, `validate`, `docs`), then the tree is remembered |
 | A release | `just verify` on this Mac: the same two, each check with `just full` (`validate` as `validate-all`), `audit-groups`, `check-licences` and `test-python-versions` (`verify-checks`: `test` is the C++ groups' tests there, `just test-engine-changed dev --all`, since the Python tests run once, in the floor's run of `test-python-versions`, with the hook tests and coverage), then the C++ tools in full (`sanitize`, `leaks-engine`, `fuzz 60`, `coverage-engine`: `verify-engine`) and `mutate-engine` (`verify-mutate`), by hand before `1.0.0`. The release workflow, `.github/workflows/release-tier.yml`, started by hand from the Actions tab, runs those three parts as macOS jobs, `just verify-linux` on Linux x86_64 and arm64, CodeQL, and builds each platform's wheel and linker map; given a `vX.Y.0` tag, it attaches them to a GitHub Release. Its jobs restore the build cache by its exact hash (`just cache-hash`) and save it last, a failed job's too (`.github/actions/save-cache`; [the stores](stores.md), "The build caches"); `tests/checks/test_workflows.py` holds the key's form, the paths and the save rule |
 
+`just verify` writes no record of the `test` task or of the Python sets (its
+`test` is the C++ groups' tests, and the Python tests run in
+`test-python-versions`), so the first `just done` after a verify and a commit
+runs the `test` task against the records of the last `just test`, not the
+verify's.
+
 `just done` remembers each tree that passed in `sqlearn-passed`, in the git
 common directory (the 50 newest, shared by worktrees), with the place it passed
 in: `just place`, a hash of the Python, the platform and the machine, as each
@@ -747,8 +753,9 @@ repositories that carry a copy of the hook. The pre-commit and pre-merge-commit
 tests put a stand-in `just` first on `PATH`, which notes its arguments and
 exits as it is told. The commit-message tests run the real
 commitlint and are skipped, with a reason, where it is not installed.
-`just test` runs them as its last pass, and so do `just done` and `just
-verify`; `just test-hooks` runs them alone.
+`just test` runs them as its last pass, and so does `just done`; `just
+verify` runs them in the floor's suite (`test-python-versions`, Python 3.12);
+`just test-hooks` runs them alone.
 
 ## Coverage
 

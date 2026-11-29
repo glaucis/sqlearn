@@ -31,7 +31,12 @@ action turned it off (restoring it took about what the downloads take).
 """
 
 _OLD_SLOT = re.compile(r"-[0-9a-f]{64}$")
-"""A slot ending in a 64-hex hash is the old key form: ``KEY`` also matches it."""
+"""A slot ending in a 64-hex hash is the old key form: ``KEY`` also matches it.
+
+Still reachable: "Re-run jobs" on a run from before the current key form
+saves a key of the old form on `MAIN`, which without this guard would be a
+slot of its own, never cleaned.
+"""
 
 Gh = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 

@@ -7,10 +7,11 @@
 # A run takes every job (`all`, the default) or one job by name, so a fix to
 # one job is tried in minutes, not behind the whole tier; a release needs
 # `all`. The last job, clean-caches, runs whichever jobs were chosen and
-# however they ended: it deletes the stale Actions caches (spec §4.2). Each
-# job whose setup restores the build cache saves it in its last step,
-# however it ended (.github/actions/save-cache, spec §4.3). CodeQL
-# keeps no cache of its own, and a run's artifacts are kept 7 days.
+# however they ended: it deletes the stale Actions caches
+# (docs/specs/archived/actions-and-caches.md §4.2). Each job whose setup
+# restores the build cache saves it in its last step, however it ended
+# (.github/actions/save-cache, the same spec's §4.3). CodeQL keeps no cache
+# of its own, and a run's artifacts are kept 7 days.
 name: Release tier
 
 on:

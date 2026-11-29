@@ -32,8 +32,9 @@ outputs:
 runs:
   using: composite
   steps:
-    # uv's own download cache is not kept: restoring 288 MB took 26 seconds in
-    # run 11, about what the downloads take (the measurement is on issue #90).
+    # uv's own download cache is not kept: with it, the setup-uv step took 5
+    # to 20 seconds; without it the step takes 1 to 2 and `uv sync` prepares
+    # its packages in 3 to 6 (the measurement is on issue #90).
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         enable-cache: false
@@ -63,10 +64,12 @@ runs:
     # ccache's objects and the build folders: a cold DuckDB build is the
     # longest part of every job. The hash is what the build tools cannot see
     # change (`just cache-hash`: the compilers, the submodules' pins, the
-    # build settings' text); ninja, CMake and ccache see the rest. This
-    # hash's full cache, else its partial one, never another hash's; never a
-    # passed-tree record, which lives in .git. The save-cache action, each
-    # job's last step, saves them (spec §4.3).
+    # build settings' text); ninja, CMake and ccache see most of the rest (a
+    # changed option() default stays in a restored CMakeCache.txt, as a
+    # removed define does). This hash's full cache, else its partial one,
+    # never another hash's; never a passed-tree record, which lives in .git.
+    # The save-cache action, each job's last step, saves them
+    # (docs/specs/archived/actions-and-caches.md §4.3).
     - name: The build cache's hash
       id: hash
       if: inputs.cache == 'true'

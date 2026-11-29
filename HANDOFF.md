@@ -3,12 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `b858a25 test: keep the
-no-ccache test off the machine's own ccache (#90)`, pushed; the commit `docs:
-close the Actions and caches work (#90)` follows it, not pushed · Checks: `just
-fmt`, `just check`, `just links`, `just docs` and `just test` passed on this
-commit's tree; the whole "Release tier" run `46306507204` on `b858a25` is
-green; the final `just done` has not run on this Mac (below)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: make the stores
+page and the handoff say what is so (#90)`, not pushed; `b858a25` is the last
+pushed, and the seven commits after it (from `1b9d226`, the final review's
+fixes among them) are not · Checks: `just fmt`, `just check`, `just links`,
+`just docs` and `just test` passed on this commit's tree; the whole "Release
+tier" run `46306507204` on `b858a25` is green, and none has run on the review's
+fixes (the setup and save-cache actions changed); the final `just done` has not
+run on this Mac (below)
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -30,6 +32,14 @@ Verify with: `just done` (`just verify` is the release tier)
   rebuild DuckDB's test program here, which takes minutes. Every other check
   of `just done` passed locally before the pushes, and the SQL tests passed
   on GitHub in every `macos-checks` run. #90 stays open until it passes.
+- **Your go-ahead for the first real `just clean-stale` on this Mac (#90):**
+  it has run on scratch folders only. It will settle what `uv cache clean
+  sqlearn` removes of the `sqlearn-*.whl` files under uv's
+  `sdists-v11/editable/` (7.7 GB on 2026-11-29, by `just stores`), and
+  whether it blocks on a cache lock under the `uv run` that starts it (the
+  recipe is `uv run --locked python -m validation._stores --clean-stale`).
+  The stores page's row and the recipe's message are corrected from what it
+  shows.
 - **Asked on 2026-11-29, not answered yet:**
   - Six tests still read `build/<this Python's tag>` and skip without it
     on 3.13 and 3.14 (`tests/engine/test_presets.py`, `test_sanitizers.py`,
@@ -61,10 +71,18 @@ Verify with: `just done` (`just verify` is the release tier)
 ## Next up
 
 - **A short hand-started workflow for GCC** (Tomas asked for faster CI
-  rounds, 2026-11-28; the rest of that is #90, "In progress"): building and
-  testing the engine alone with GCC on Linux x86_64 and arm64, in minutes;
-  it would have found the GCC batch at once. Not in #90's design. Today
-  `-f jobs=linux` runs the whole Linux job, 5 to 6 minutes warm.
+  rounds, 2026-11-28; #90 did the rest of that, "Just finished"): building
+  and testing the engine alone with GCC on Linux x86_64 and arm64, in
+  minutes; it would have found the GCC batch at once. Not in #90's design.
+  Today `-f jobs=linux` runs the whole Linux job, 7.0 minutes warm on x64 in
+  run `46306507204`.
+- **What #90 left unsolved in the build caches** (on #90's last comment):
+  sqlearn's own sources are not in the cache key, so each run compiles what
+  changed since the cache was saved, and that grows with the engine until a
+  compiler or a pin changes the key; one way out, not designed: save a
+  fresh cache when a job's ccache misses pass a threshold (the statistics
+  are each run's own since `7c3a043`). And a slot whose job is gone keeps
+  its last cache (two empty `…-wheels-…-partial` caches today).
 - **One DuckDB build shared by the wheel and the SQL tests' program: #91**
   (split from #90, Tomas's ruling of 2026-11-29): it saves about 17 minutes
   on a cold run only, and needs a build folder moved or DuckDB built as a
@@ -137,19 +155,20 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Dead ends and traps
 
-- Actions and caches (2026-11-29): GitHub's cache prefix-matches the primary
-  key when there is no exact hit, so an empty or short key restores another
-  key's cache. A cache restored full is never saved again, so anything that
-  rebuilds much must be in the key. EPEL 8's ccache 3.7.7 fails with GCC 14
-  in `manylinux_2_28` (`cc1plus: error: to generate dependencies you must
-  specify either '-M' or '-MM'`). A failed command substitution inside an
-  argument does not fail a GitHub `run:` line. `git submodule status` prints
-  describe names that change with upstream refs. A test that stands for "a
-  machine without a tool" must give the step a PATH with no system directory
-  (`/usr/bin/ccache` exists on the Linux runner). A link to `page.md#anchor`
-  needs a declared target here, and `just links` checks paths only. The cache
-  usage API lags behind the cache list by minutes. Runner speed varies
-  twofold between runs.
+- Actions and caches (2026-11-29): GitHub's dependency-caching documentation
+  (read 2026-11-29) says the cache prefix-matches the primary key when there is
+  no exact hit, so an empty or short key would restore another key's cache: the
+  setup action's empty-hash guard is for that. A cache restored full is never
+  saved again, so anything that rebuilds much must be in the key. EPEL 8's
+  ccache 3.7.7 fails with GCC 14 in `manylinux_2_28`
+  (`cc1plus: error: to generate dependencies you must specify either '-M' or '-MM'`).
+  A failed command substitution inside an argument does not fail a GitHub `run:`
+  line. `git submodule status` prints describe names that change with upstream
+  refs. A test that stands for "a machine without a tool" must give the step a
+  PATH with no system directory (`/usr/bin/ccache` exists on the Linux runner).
+  A link to `page.md#anchor` needs a declared target here, and `just links`
+  checks paths only. The cache usage API lags behind the cache list by minutes.
+  Runner speed varies twofold between runs.
 
 - Stale build folders (2026-11-29): the wheel is abi3, so uv builds it once
   and installs that wheel for every Python; a clean machine has
@@ -358,7 +377,7 @@ Verify with: `just done` (`just verify` is the release tier)
   (`ac4aba9`) and the presets in the key (`d13517d`). The last whole run,
   warm, every job green: `46306507204` on `b858a25`, 23 minutes (run 11: 43);
   `macos-checks` 41 to 22.9 minutes, so the 28-minute aim is met, and the
-  Python tests 29 to 11.9. Cold, on the final key (`46300063853`):
+  Python tests 29 to 11.5. Cold, on the final key (`46300063853`):
   `macos-checks` 65.1. Storage 6.88 GB in 26 caches to 2.3 GB in 9. Proven on
   real runners: a cold job saves a full cache, a warm one saves nothing, a
   failed job with nothing restored saves a partial one, the next run restores
@@ -368,8 +387,9 @@ Verify with: `just done` (`just verify` is the release tier)
   deployment target bought no ccache hits (13 of 1,642, #91). Not solved:
   sqlearn's own sources are not in the key; a slot whose job is gone keeps
   its last cache until GitHub's retention; a cold `macos-checks` is still
-  about an hour (#91). Not done: the final `just done` on this Mac, and
-  closing #90.
+  about an hour (#91). Not done: the final `just done` on this Mac, the
+  first real `just clean-stale` here ("Waiting on the user"), and closing
+  #90.
 - **Each job checks the machine it runs on** (2026-11-29, Tomas asked; #90):
   `just check-platform`, the setup action's first step after `just`, compares
   GitHub's names for the runner (`runner.os`, `runner.arch`) with `uname`

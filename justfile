@@ -922,7 +922,7 @@ verify-linux: compiler-stamp check-lockfile
     run uv run --locked pytest -m ""
     exit "$first"
 
-# Delete the GitHub Actions caches no rule keeps (an earlier hash, a partial beside a full one, another ref's, a retired kind), print the unowned ones, and fail above 8 GB left (spec §4.2); needs `gh`
+# Delete the GitHub Actions caches no rule keeps (an earlier hash, a partial beside a full one, another ref's, a retired kind), print the unowned ones, and fail above 8 GB left (docs/specs/archived/actions-and-caches.md §4.2); needs `gh`
 [group('release')]
 clean-github-caches:
     @uv run --no-project python -m validation._github_caches
@@ -1017,7 +1017,7 @@ check-platform os arch:
     fi
     echo "check-platform: $here, the $1 $2 runner"
 
-# Print the build cache's hash (40 hex, spec §4.3): git hash-object over what the build tools cannot see change, the compiler stamp, LLVM's clang++ --version (SQ_LLVM_ROOT, else Homebrew's llvm, else "no llvm"), .gitmodules, the submodules' commits, and pyproject.toml's [tool.scikit-build] tables without their comments, since a define removed there stays in CMakeCache.txt, and engine/CMakePresets.json, since a full cache is saved once for its key and never refreshed, so a preset that rebuilds its folder needs a new key (docs/architecture/stores.md). Pure shell: the setup action runs it before the environment exists
+# Print the build cache's hash (40 hex, docs/specs/archived/actions-and-caches.md §4.3): git hash-object over what the build tools cannot see change, the compiler stamp, LLVM's clang++ --version (SQ_LLVM_ROOT, else Homebrew's llvm, else "no llvm"), .gitmodules, the submodules' commits, and pyproject.toml's [tool.scikit-build] tables without their comments, since a define removed there stays in CMakeCache.txt, and engine/CMakePresets.json, since a full cache is saved once for its key and never refreshed, so a preset that rebuilds its folder needs a new key (docs/architecture/stores.md). Pure shell: the setup action runs it before the environment exists
 [group('release')]
 cache-hash: compiler-stamp
     #!/usr/bin/env bash

@@ -89,7 +89,9 @@ def _wheel_defines() -> str:
 
 def test_the_sql_tests_program_is_built_for_the_wheels_macos() -> None:
     """The sqllogic preset's macOS deployment target is the wheel's, so the SQL
-    tests run what ships and ccache can serve files both builds compile alike."""
+    tests run what ships. It was expected to let ccache serve files both
+    builds compile alike; measured, it does not (13 hits of 1,642 in run
+    46300063853, issue #91)."""
     pyproject = tomllib.loads((REPO / "pyproject.toml").read_text())
     overrides = pyproject["tool"]["scikit-build"]["overrides"]
     wheel = next(

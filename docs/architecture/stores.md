@@ -24,11 +24,23 @@ days old. The marker is touched by what builds or uses the folder:
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | GitHub: 365 days unused, or 50 GB; the `clean-caches` job of the release tier deletes any other hash, a partial beside a full cache, those of another ref and the old key forms (`just clean-github-caches`) |
+| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the `clean-caches` job of the release tier (`just clean-github-caches`) deletes any other hash of a slot, a partial beside a full cache, every cache of another ref and any `build-` key not of today's form; GitHub, after 365 days unused, and past the 50 GB limit (below) |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the `clean-caches` job |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the `clean-caches` job |
 | Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
+| The site's Pages artifact | the run | `site.yml` (`upload-pages-artifact`) | the run | one a run | that action's or GitHub's retention (`retention-days` not set) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
+
+A slot is a key's platform and job. Its "today's" hash is that of its most
+recently accessed cache, the greater id on a tie. The `clean-caches` job prints
+the storage left and fails when more than 8 GB is left (`LIMIT_GB`,
+`validation/_github_caches.py`). The repository's settings keep a cache 365 days
+unused and allow 50 GB: Tomas set both on 2026-11-29. Whether a public
+repository's cache outlives 90 days is not established (one of GitHub's pages,
+read that day, gives 90 days as the most a public repository can set; the API
+took 365; issue #90). With the organisation's Actions budget at $0, the cache
+turns read-only once storage passes 10 GB: runs still restore, and save nothing.
+GitHub evicts the least recently used caches only past the 50 GB limit.
 
 ### The build caches
 
@@ -41,7 +53,10 @@ state, commit and path from `git submodule status --recursive` (not the
 `describe` name git prints after them, which upstream's tags and branches change
 at clone time), and the `[tool.scikit-build]` tables of `pyproject.toml` without
 their comment and blank lines, and the text of `engine/CMakePresets.json`. The
-rest of `pyproject.toml` is left out. The text is gathered first and hashed only
+rest of `pyproject.toml` is left out. The build tools see most of the rest, not
+all: a changed default of an `option()` in `engine/CMakeLists.txt` stays in a
+restored `CMakeCache.txt`, as a removed define does (so it was before this
+work). The text is gathered first and hashed only
 when every part succeeded, and the setup action's step fails, writing nothing,
 unless the recipe passed and printed 40 hex: an empty hash would make a key that
 prefix-matches every hash's cache of the job. The setup action restores the
@@ -71,17 +86,17 @@ cache variable, and saved nothing. sqlearn's own sources are not in the key,
 so they compile again each run from the cached state. That is small today,
 and it is a cost that grows with the engine; this work does not fix it.
 
-The Linux wheels are built cold: their legs of the `wheels` job neither
-restore nor save a cache (the setup action's `cache` input is off there), and
-cibuildwheel's container has no ccache. In run 46295206013 the
-`manylinux_2_28` image's ccache, 3.7.7 from EPEL 8, failed with the image's
-GCC 14 (`cc1plus: error: to generate dependencies you must specify either
-'-M' or '-MM'`), and the spec (§4.5) drops that piece when it does not pay. A
-newer ccache in the image would need a pinned download, which this work does
-not do. ccache's statistics print in the save action's step, in the job's
-log and its summary, for a job that keeps a cache. They are that run's alone:
-the counters travel inside the cache, so the setup action zeroes them right
-after the restore (`ccache --zero-stats`).
+The Linux wheels are built cold: their legs of the `wheels` job neither restore
+nor save a cache (the setup action's `cache` input is off there), and
+cibuildwheel's container has no ccache. In run 46295206013 the `manylinux_2_28`
+image's ccache, 3.7.7 from EPEL 8, failed with the image's GCC 14
+(`cc1plus: error: to generate dependencies you must specify either '-M' or '-MM'`),
+and [the spec](../specs/archived/actions-and-caches.md) (§4.5) drops that piece
+when it does not pay. A newer ccache in the image would need a pinned download,
+which this work does not do. ccache's statistics print in the save action's
+step, in the job's log and its summary, for a job that keeps a cache. They are
+that run's alone: the counters travel inside the cache, so the setup action
+zeroes them right after the restore (`ccache --zero-stats`).
 
 Why the build settings stay in the hash (read in scikit-build-core 1.1.2, the
 locked version: `scikit_build_core/cmake.py`, `builder/builder.py`,
@@ -119,8 +134,9 @@ Minutes per job, warm, before (run 11) and after:
 | `codeql` | 5 | 5.9 |
 
 The aim, a warm `macos-checks` at or under 28 minutes, is met; the Python
-tests went from 29 minutes in five runs to 11.9. Cold, on the final key (run
-`46300063853`), `macos-checks` took 65.1 minutes and the other jobs 16 to 25.
+tests went from 29 minutes in five runs to 11.5. Cold, on the final key (run
+`46300063853`), `macos-checks` took 65.1 minutes, the other jobs 16 to 25, and
+`codeql`, which builds without the cache, 4.9.
 Runner speed varies about twofold between runs. The storage went from 6.88 GB
 in 26 caches to 2.3 GB in 9 after a whole run (the cleaning job printed
 `storage left: 2.3 GB of 8 GB`). The rest of the numbers are on
@@ -144,7 +160,7 @@ Not solved:
 | `.venvs/` | the checkout | `test-python-versions`, `audit-groups` | one a Python, one for coverage | one a Python, one for coverage | `clean-stale` (14 days unused), `clean` |
 | `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
 | ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |
-| uv's sqlearn wheels | shared, in `uv cache dir` | `uv sync`, one a commit | the commit | none | `clean-stale`, which runs `uv cache clean sqlearn` (what that removes is not yet established) |
+| uv's sqlearn wheels | shared, in `uv cache dir` (`sdists-v11/editable/`, the bucket of this uv version: after a uv upgrade this row reads 0 and "the rest" takes it; it counts every project's editable builds) | `uv sync`, one a commit | the commit | none | `clean-stale`, which runs `uv cache clean sqlearn` (what that removes is not yet established, nor whether it waits on a cache lock held by the `uv run` that starts it; the first real `just clean-stale` settles both) |
 | uv's cache, the rest | shared, `uv cache dir`, less the sqlearn wheels | every project | uv's | none | nothing; Tomas runs `uv cache prune` |
 | the checks' records | `sqlearn-checks` in git's common directory (`sqlearn-passed` and `sqlearn-validation` sit beside it) | each check | each check's | each keeps its newest few | the checks |
 

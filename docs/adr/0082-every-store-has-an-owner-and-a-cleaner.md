@@ -23,8 +23,8 @@ folders hid the failure of `54a0bba`. Nothing removed either.
   is a cache or a build folder, on GitHub or on a machine. They are listed
   on [the stores page](../architecture/stores.md).
 - **A new store joins the page in the commit that creates it.**
-- **Cleaning runs by a recipe or a workflow step**, never by hand-picked
-  commands: a check says a store is stale, and a recipe removes it.
+- **Cleaning runs by a recipe or a workflow step**, not by memory: a check
+  says a store is stale, and a recipe removes it.
 
 ## Consequences
 
