@@ -6,7 +6,9 @@
 # Release. Windows joins once it has its own crash handler and raw layer.
 # A run takes every job (`all`, the default) or one job by name, so a fix to
 # one job is tried in minutes, not behind the whole tier; a release needs
-# `all`.
+# `all`. The last job, clean-caches, runs whichever jobs were chosen and
+# however they ended: it deletes the stale Actions caches (spec §4.2). CodeQL
+# keeps no cache of its own, and a run's artifacts are kept 7 days.
 name: Release tier
 
 on:
@@ -135,6 +137,8 @@ jobs:
         with:
           languages: c-cpp
           build-mode: manual
+          # Each scan would leave 219 MB in the Actions cache.
+          trap-caching: false
       # sqlearn's own C++ groups (SQ_ENGINE_ONLY): ours to scan, not DuckDB's.
       - run: just build-engine release
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
@@ -175,6 +179,7 @@ jobs:
           name: release-${{ matrix.runner }}
           path: assets/
           if-no-files-found: error
+          retention-days: 7
 
   release:
     needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]
@@ -198,3 +203,24 @@ jobs:
           merge-multiple: true
       - run: just check-release-assets "$TAG" assets
       - run: gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*
+
+  # Deletes the stale Actions caches by `just clean-github-caches`: the one job
+  # with `actions: write`. It needs uv and just alone, no setup action.
+  clean-caches:
+    needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # No cache of its own: this job exists to keep the caches few.
+          enable-cache: false
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+      - run: just clean-github-caches

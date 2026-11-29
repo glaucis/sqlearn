@@ -23,10 +23,10 @@ true; until then, the row says what removes it today.
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches | Actions cache | the setup action | platform, job, hash | two per platform, job and hash (planned) | GitHub: 365 days unused, or 50 GB; planned: the cleaning job keeps today's hash |
-| CodeQL's caches | Actions cache | `codeql-action` | the commit | none | GitHub: 365 days; planned: not created |
+| Build caches | Actions cache | the setup action | platform, job, hash | two per platform, job and hash (planned) | GitHub: 365 days unused, or 50 GB; the `clean-caches` job of the release tier deletes the stale ones (`just clean-github-caches`) |
+| CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`) |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | GitHub: 365 days; planned: not created, if no slower |
-| Artifacts | the run | the `wheels` job | the run | three a run | GitHub: 90 days; planned: 7 days |
+| Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
 
 ## The Mac

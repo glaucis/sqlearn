@@ -68,7 +68,7 @@ def test_every_job_names_its_permissions():
     """The workflows read the repository and nothing more, but where a job
     says what else it needs: CodeQL's findings, the release, the Pages
     deploy."""
-    wider = {"codeql", "release", "deploy"}
+    wider = {"codeql", "release", "deploy", "clean-caches"}
     for path in sorted(WORKFLOWS.glob("*.yml")):
         workflow = _load(path)
         assert workflow["permissions"] == {"contents": "read"}, path.name
@@ -100,8 +100,9 @@ def test_the_release_job_waits_for_every_other_job():
         "codeql",
         "wheels",
         "release",
+        "clean-caches",
     }
-    assert set(jobs["release"]["needs"]) == set(jobs) - {"release"}
+    assert set(jobs["release"]["needs"]) == set(jobs) - {"release", "clean-caches"}
     assert jobs["release"]["if"] == "inputs.tag != '' && inputs.jobs == 'all'"
 
 
@@ -114,15 +115,19 @@ def test_a_run_takes_every_job_or_one():
     assert choice.get("type") == "choice"
     assert choice["default"] == "all"
     assert choice["required"] is False
-    others = [name for name in workflow["jobs"] if name != "release"]
+    others = [
+        name for name in workflow["jobs"] if name not in {"release", "clean-caches"}
+    ]
     assert choice["options"] == ["all", *others]
 
 
 def test_each_job_runs_when_every_job_or_itself_is_chosen():
-    """`all` runs every job; a job's own name runs it and skips the rest."""
+    """`all` runs every job; a job's own name runs it and skips the rest. The
+    cleaning job runs whichever was chosen."""
     jobs = _load(RELEASE_TIER)["jobs"]
+    assert jobs["clean-caches"]["if"] == "always()"
     for name, job in jobs.items():
-        if name != "release":
+        if name not in {"release", "clean-caches"}:
             assert job.get("if") == f"inputs.jobs == 'all' || inputs.jobs == '{name}'"
 
 
@@ -413,7 +418,57 @@ def test_every_job_checks_its_machine_before_it_builds():
     assert runs.index(check) == just + 1
     jobs = _load(RELEASE_TIER)["jobs"]
     for name, job in jobs.items():
-        if name != "release":
+        if name not in {"release", "clean-caches"}:
             assert "./.github/actions/setup" in [
                 step.get("uses") for step in job["steps"]
             ], name
+    # The cleaning job builds nothing: no setup action, one recipe.
+    cleaning = jobs["clean-caches"]["steps"]
+    assert "./.github/actions/setup" not in [step.get("uses") for step in cleaning]
+    assert [step["run"] for step in cleaning if "run" in step] == [
+        "just clean-github-caches"
+    ]
+
+
+def test_codeql_keeps_no_cache_of_its_own():
+    """Each scan would leave 219 MB in the Actions cache; the job builds
+    sqlearn's own C++ alone, in minutes (spec §4.2)."""
+    steps = _load(RELEASE_TIER)["jobs"]["codeql"]["steps"]
+    init = next(
+        s for s in steps if s.get("uses", "").startswith("github/codeql-action/init@")
+    )
+    assert init["with"]["trap-caching"] is False
+
+
+def test_a_runs_artifacts_are_kept_seven_days():
+    """A release's wheels live on the GitHub Release; a run's own are read
+    within days or never (spec §4.2)."""
+    uploads = [
+        step
+        for path, document in _documents()
+        for step in _steps(document)
+        if step.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert uploads
+    assert [step["with"].get("retention-days") for step in uploads] == [7] * len(
+        uploads
+    )
+
+
+def test_only_the_cleaning_job_may_delete_caches():
+    """`actions: write` is the cleaning job's alone; it waits for every job
+    but the release, runs however they ended, and runs the one recipe."""
+    jobs = _load(RELEASE_TIER)["jobs"]
+    writers = [
+        name
+        for name, job in jobs.items()
+        if job.get("permissions", {}).get("actions") == "write"
+    ]
+    assert writers == ["clean-caches"]
+    cleaning = jobs["clean-caches"]
+    assert set(cleaning["needs"]) == set(jobs) - {"release", "clean-caches"}
+    assert cleaning["if"] == "always()"
+    assert [s["run"] for s in cleaning["steps"] if "run" in s] == [
+        "just clean-github-caches"
+    ]
+    assert "clean-caches" not in jobs["release"]["needs"]

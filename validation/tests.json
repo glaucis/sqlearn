@@ -536,6 +536,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_runs_artifacts_are_kept_seven_days",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_tag_cannot_run_its_own_code",
       "outcome": "passed",
       "tier": "fast"
@@ -596,6 +602,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_codeql_keeps_no_cache_of_its_own",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_each_job_runs_when_every_job_or_itself_is_chosen",
       "outcome": "passed",
       "tier": "fast"
@@ -633,6 +645,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_linux_on_arm64_is_named_aarch64",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_only_the_cleaning_job_may_delete_caches",
       "outcome": "passed",
       "tier": "fast"
     },
