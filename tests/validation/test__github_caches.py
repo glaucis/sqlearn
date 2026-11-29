@@ -39,6 +39,45 @@ def test_an_earlier_hash_of_a_slot_is_deleted() -> None:
     delete, unowned = gc.plan([old, new])
     assert _ids(delete) == [1]
     assert unowned == []
+    assert _ids(gc.plan([new, old])[0]) == [1]
+
+
+def test_today_is_the_latest_accessed_not_the_last_listed_nor_highest_id() -> None:
+    """The newer-accessed cache has the lower id and is listed first."""
+    new = _cache(1, f"build-{SLOT}-{H2}", accessed="2026-11-28T00:00:00Z")
+    old = _cache(2, f"build-{SLOT}-{H1}", accessed="2026-11-20T00:00:00Z")
+    for order in ([new, old], [old, new]):
+        assert _ids(gc.plan(order)[0]) == [2]
+
+
+def test_equal_access_times_pick_the_greater_id() -> None:
+    """A tie is broken the same way whatever the order listed."""
+    a = _cache(1, f"build-{SLOT}-{H1}")
+    b = _cache(2, f"build-{SLOT}-{H2}")
+    for order in ([a, b], [b, a]):
+        assert _ids(gc.plan(order)[0]) == [1]
+
+
+def test_todays_partial_cache_beside_an_older_full_one_is_kept() -> None:
+    """Another hash's full cache goes; today's partial one stays."""
+    old = _cache(1, f"build-{SLOT}-{H1}", accessed="2026-11-20T00:00:00Z")
+    partial = _cache(2, f"build-{SLOT}-{H2}-partial")
+    delete, _ = gc.plan([old, partial])
+    assert _ids(delete) == [1]
+
+
+def test_a_partial_cache_of_another_slot_does_not_pair_with_a_full_one() -> None:
+    """A full cache in one slot does not delete another slot's partial."""
+    full = _cache(1, f"build-{SLOT}-{H1}")
+    partial = _cache(2, f"build-Linux-ARM64-build-{H1}-partial")
+    assert gc.plan([full, partial])[0] == []
+
+
+def test_a_build_key_that_is_not_the_form_is_deleted() -> None:
+    """``build-zzz`` is neither the form nor an owned one."""
+    delete, unowned = gc.plan([_cache(1, "build-zzz")])
+    assert _ids(delete) == [1]
+    assert unowned == []
 
 
 def test_the_partial_cache_goes_once_the_full_one_exists() -> None:
@@ -216,7 +255,15 @@ def test_a_failed_deletion_fails_and_the_others_still_happen(
     assert gh.deleted() == [1, 2]
     captured = capsys.readouterr()
     assert "codeql-trap-a" in captured.err
-    assert "1.0 GB" in captured.out
+    assert "storage left: 1.0 GB of 8 GB" in captured.out.splitlines()
+
+
+def test_exactly_the_limit_passes_and_one_byte_more_fails() -> None:
+    """The limit itself is allowed."""
+    limit = gc.LIMIT_GB * 10**9
+    assert gc.run("o/r", gh=_Gh([_record(1, f"build-{SLOT}-{H1}", size=limit)])) == 0
+    over = _Gh([_record(1, f"build-{SLOT}-{H1}", size=limit + 1)])
+    assert gc.run("o/r", gh=over) != 0
 
 
 def test_storage_above_the_limit_after_cleaning_fails(

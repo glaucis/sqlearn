@@ -2972,6 +2972,12 @@
     },
     {
       "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_build_key_that_is_not_the_form_is_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_a_cache_nobody_owns_is_left_and_reported",
       "outcome": "passed",
       "tier": "fast"
@@ -2996,6 +3002,12 @@
     },
     {
       "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_partial_cache_of_another_slot_does_not_pair_with_a_full_one",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_a_retired_kind_is_deleted",
       "outcome": "passed",
       "tier": "fast"
@@ -3015,6 +3027,18 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_another_refs_cache_is_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_equal_access_times_pick_the_greater_id",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_exactly_the_limit_passes_and_one_byte_more_fails",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -3057,6 +3081,18 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_the_partial_cache_goes_once_the_full_one_exists",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_today_is_the_latest_accessed_not_the_last_listed_nor_highest_id",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_todays_partial_cache_beside_an_older_full_one_is_kept",
       "outcome": "passed",
       "tier": "fast"
     },

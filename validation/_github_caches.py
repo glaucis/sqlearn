@@ -69,7 +69,8 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
     -------
     tuple of (list of Cache, list of Cache)
         What to delete, and what no rule owns (left alone). On `MAIN`, in
-        each slot the hash of the most recently accessed cache is today's;
+        each slot the hash of the most recently accessed cache (the greater id on a
+        tie) is today's;
         another hash goes, and today's partial cache goes beside a full one.
         A ``build-`` key of the old form, a key with a `RETIRED` prefix and
         every cache of another ref go.
@@ -88,11 +89,12 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
         else:
             unowned.append(cache)
     today: dict[str, str] = {}
-    newest: dict[str, str] = {}
+    newest: dict[str, tuple[str, int]] = {}
     for cache, match in current:
         slot = match["slot"]
-        if slot not in newest or cache.accessed > newest[slot]:
-            newest[slot] = cache.accessed
+        order = (cache.accessed, cache.id)
+        if slot not in newest or order > newest[slot]:
+            newest[slot] = order
             today[slot] = match["hash"]
     full = {(m["slot"], m["hash"]) for _, m in current if not m["partial"]}
     for cache, match in current:
