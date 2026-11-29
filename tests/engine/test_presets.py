@@ -401,9 +401,26 @@ def _bindings_units(database: Path) -> dict[str, list[str]]:
     }
 
 
+SITE_PACKAGES = re.compile(r"^.*/lib/python3\.\d+/site-packages/")
+"""An environment's site-packages: `just test-python-versions` builds the wheel
+from .venvs/py3.X while llvm-dev reads .venv's, the same locked packages."""
+
+PYTHON_HEADERS = re.compile(r"^.*/include/python3\.\d+$")
+"""CPython's headers, which that recipe's wheel build takes from the Python it
+runs: the stable ABI they are read for is Py_LIMITED_API, compared apart."""
+
+
 def _what_a_unit_sees(arguments: list[str]) -> tuple[set[str], set[str]]:
-    """A unit's system include directories and its bindings' definitions."""
-    systems = {arguments[i + 1] for i, a in enumerate(arguments) if a == "-isystem"}
+    """A unit's system include directories and its bindings' definitions, a
+    directory in an environment's site-packages named by its package alone,
+    and CPython's headers by what they are."""
+    systems = {
+        PYTHON_HEADERS.sub(
+            "<python-headers>", SITE_PACKAGES.sub("<site-packages>/", arguments[i + 1])
+        )
+        for i, a in enumerate(arguments)
+        if a == "-isystem"
+    }
     return systems, {a for a in arguments if BINDINGS_DEFINES.fullmatch(a)}
 
 
