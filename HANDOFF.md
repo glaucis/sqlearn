@@ -14,19 +14,19 @@ Verify with: `just done` (`just verify` is the release tier)
 ## In progress
 
 - [verified] **#90, Actions and caches** (Tomas chose it before step 4,
-  2026-11-29): the design is approved,
-  `docs/specs/actions-and-caches.md`, approach A (the same jobs, each made
-  fast). Its plan is written,
-  `docs/plans/2026-11-29-actions-and-caches.md`, ten tasks on `main`; none
-  is started. Waiting on Tomas: how to execute it, and his go-ahead to push
-  and to start runs on GitHub. Each piece is measured on GitHub. Tomas's
-  rulings: Python 3.12 tested once a run, not three times; `just clean`
-  takes `build/` and `engine/build/`, with `just clean-stale` for every
-  day; the shared DuckDB build is #91, not this work. He set the
-  repository's cache to 365 days and 50 GB, so a warm run is the usual one;
-  storage is to stay under 10 GB by cleaning. The measurements and GitHub's
-  rules are in the issue's comments. Not in the design: the short
-  hand-started GCC workflow of "Next up".
+  2026-11-29): the design is approved, `docs/specs/actions-and-caches.md`,
+  approach A (the same jobs, each made fast). Its plan is written,
+  `docs/plans/2026-11-29-actions-and-caches.md`, ten tasks on `main`; none is
+  finished yet. Tomas's go-ahead (2026-11-29, "Yes, start"): run it
+  subagent-driven, with pushes to `main` and runs on GitHub allowed for this
+  plan. Each piece is measured on GitHub. Its ledger is
+  `.superpowers/sdd/2026-11-29-actions-and-caches/progress.md` (git-ignored).
+  Tomas's rulings: Python 3.12 tested once a run, not three times; `just clean`
+  takes `build/` and `engine/build/`, with `just clean-stale` for every day; the
+  shared DuckDB build is #91, not this work. He set the repository's cache to
+  365 days and 50 GB, so a warm run is the usual one; storage is to stay under
+  10 GB by cleaning. The measurements and GitHub's rules are in the issue's
+  comments. Not in the design: the short hand-started GCC workflow of "Next up".
 - [verified] **Step 3's minor review findings** left: `restore-keys` can
   restore old build folders after a compiler change (exact key only); the
   tag is checked only in the last job; `brew install llvm` unpinned
