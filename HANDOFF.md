@@ -3,54 +3,23 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `fix: read the manifest
-of the build that made the installed wheel`, after `75d8af1 ci: run one job
-of the release tier alone` · Checks: passing before that commit (`just check`,
-`just test`, `just done`, and `just test-python-versions` with no stale build
-folders); "Release tier" run 8 on `196eb83` is red on `macos-mutate` and
-`macos-checks`, both fixed since; run 9 passed `macos-mutate` alone
+Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: archive step 3's
+plan and record its green run`, after `54a0bba fix: read the manifest of the
+build that made the installed wheel` · Checks: passing (`just done` before
+that commit; "Release tier" run 11 on `54a0bba`, every job green)
 
 Verify with: `just done` (`just verify` is the release tier)
 
 ## In progress
 
-- [verified] **Phase 1 step 3, the workflows and the site** (plan
-  `docs/plans/2026-11-28-workflows-and-site.md`, #79). Seven "Release tier"
-  runs; every cause found is fixed on `main`, one commit each
-  (`git log 6581c61^..9c5f03d`, and #87 in `c9de20b`). Run 7 (`46241092931`):
-  `macos-engine` failed (#87, fixed since in `c9de20b`, not yet run on GitHub);
-  Tomas cancelled the run at 09:11 UTC with `macos-checks` 44 minutes into
-  `just verify-checks`, past where runs 4 to 6 failed, so whether it passes on
-  GitHub is not known; every other job passed. Run 8 (`46249270362`, `196eb83`,
-  started 09:49 UTC): `macos-engine` passed, so #87's fix holds on GitHub; both
-  `linux` jobs, `codeql` and the three wheels passed; `macos-mutate` failed on a
-  timing flake of the mutation check (fixed in `6dd4d64`; run 9, `46254674061`,
-  the mutation job alone on `75d8af1`, passed); `macos-checks` failed after 70
-  minutes of `just verify-checks`, in `test-python-versions` on Python 3.13
-  (below, fixed here, not yet run on GitHub). **Next, in order:** a
-  `macos-checks` run alone; one run with every job green, each platform's wheel
-  and `.map`/`.map.build` its artifacts; then `git mv` the plan to
-  `docs/plans/archived/`, "Just finished" here (next: step 4), #79 updated,
-  `just done`.
-- [verified] **`macos-checks` failed on Python 3.13: fixed here, not yet
-  run on GitHub** (2026-11-29, run 8). Three tests read
-  `build/cpython-313/sq_groups.json`, which a clean machine never has: the
-  wheel is abi3, so uv builds it once (under 3.12) and reuses it for 3.13
-  and 3.14. Tomas chose that they read the build that made the installed
-  wheel: `validation._groups.installed_build` takes it from scikit-build-core's
-  editable hook, and the two tests of `tests/engine/test_groups_manifest.py`
-  and `test_every_cache_key_under_engine_reaches_a_fingerprint` use it.
-  `just test-python-versions` passes here with the stale folders gone (683
-  passed on 3.12; 677 passed, 6 skipped on 3.13 and 3.14). Those six skips
-  are the tests that still read `build/<this Python's tag>` and skip without
-  it (`tests/engine/test_presets.py`, `test_sanitizers.py`,
-  `tests/validation/test__crash_report.py`): not changed, Tomas has not been
-  asked. This Mac's stale `build/cpython-313` and `build/cpython-314` are
-  moved out of `build/`, into the session's scratchpad (`stale-builds/`),
-  not deleted: they made `just verify-checks` pass here when it could not on
-  GitHub. **Next:** a `macos-checks` run alone
-  (`gh workflow run release-tier.yml -f jobs=macos-checks`, about 90
-  minutes), then one run with every job green.
+- [verified] **Left open by step 3, Tomas not asked** (2026-11-29): six
+  tests still read `build/<this Python's tag>` and skip without it on 3.13
+  and 3.14 (`tests/engine/test_presets.py`, `test_sanitizers.py`,
+  `tests/validation/test__crash_report.py`); they could use
+  `validation._groups.installed_build` as the manifest tests now do. This
+  Mac's stale `build/cpython-313` and `build/cpython-314` were moved to the
+  session's scratchpad (`stale-builds/`), not deleted; a reboot may clear
+  them.
 - [verified] **Step 3's minor review findings** left: `restore-keys` can
   restore old build folders after a compiler change (exact key only); the
   tag is checked only in the last job; `brew install llvm` unpinned
@@ -76,8 +45,12 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Next up
 
-- **Faster CI rounds** (Tomas asked, 2026-11-28; after step 3): one job
-  alone is done (the `jobs` input, 2026-11-29). Left: save the
+- **Faster CI rounds: #90** (Tomas asked, 2026-11-28 and 2026-11-29; after
+  step 3): an investigation first, per platform, with run 10's timings,
+  the cache's rules and its storage (6.41 GB of 10 GB; more can be bought
+  at $0.07 per GB a month, once the $0 Actions budget is raised, Tomas's
+  setting). One job alone is done (the `jobs` input, 2026-11-29). Left:
+  save the
   build cache when a job fails too (`actions/cache/restore` and `save`
   apart; with the exact-key fix above), so a failing round is not cold
   again; a short hand-started workflow building and testing the engine
@@ -90,6 +63,20 @@ Verify with: `just done` (`just verify` is the release tier)
   Docker Desktop (installed, 29.9.3); x86_64 through Rosetta for builds and
   tests only. Parallels (`prlctl`) is the fallback. Homebrew's GCC on macOS
   is no Linux test: it misses glibc's and GNU ld's differences.
+- **Where each platform is developed and where it is proven** (Tomas,
+  2026-11-29): arm64 here, x64 on GitHub. Here: macOS arm64; Linux arm64
+  in Docker (the loop above); Windows arm64 in Parallels, once Tomas has
+  installed Windows 11 for Arm and the Visual Studio build tools there.
+  On GitHub's standard runners: Linux x64 and Windows x64, which this Mac
+  cannot run at speed, and the arm64 platforms again on a clean machine.
+  For a public repository those runners are free with no cap on minutes
+  (GitHub's runner and billing pages, read 2026-11-29; larger runners are
+  billed), and the organisation's $0 budgets stop paid usage, not bill it.
+  x64 is checked by hand: one job when a change touches code for a
+  platform (`-f jobs=<job>`), the whole tier before a release. A scheduled
+  run would change the rule that nothing runs by itself before `1.0.0`:
+  not decided. Docker for Linux and Parallels for Windows are the agent's
+  choice, which Tomas left to it.
 - **The preparation before the rewrite, in this order** (Tomas, 2026-11-28:
   he prepares everything before starting, for a clear path):
   1. ~~The small tooling fixes~~: done
@@ -97,7 +84,8 @@ Verify with: `just done` (`just verify` is the release tier)
      steps 3 and 4).
   2. ~~The benchmark and profiling queue~~: merged
      (`docs/plans/archived/2026-11-28-benchmark-queue.md`, #88).
-  3. **Now:** Phase 1 step 3 (in progress, above), then step 4 (below).
+  3. ~~Phase 1 step 3~~: done (2026-11-29, "Just finished"). **Now:** step 4
+     (below).
   4. ~~The audit's first run here~~: ran and passed inside
      `just verify-checks` (2026-11-29, below). Nothing claims Python tests
      or runners since ADR 0073, so the first group that claims
@@ -124,7 +112,11 @@ Verify with: `just done` (`just verify` is the release tier)
   `docs/validation/index.md` is a placeholder.
 - Windows needs its own crash handler, raw layer and MSVC build before it
   joins the release workflow: #89 (ADR 0069; Tomas, 2026-11-26 and
-  2026-11-28).
+  2026-11-28). Tomas, 2026-11-29: he had held Windows back because this Mac
+  cannot run Windows x64 at speed; with x64 proven on GitHub's free runner
+  and arm64 developed in Parallels that reason is gone (the item above,
+  and #89's note). The work and its place after the rewrite's preparation
+  are unchanged.
 - Open question: free-threaded Python,
   `docs/questions/free-threaded-python.md` (nanobind's stable ABI excludes
   it).
@@ -326,6 +318,18 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Just finished
 
+- **Phase 1 step 3, the workflows and the site** (2026-11-29, #79; plan
+  `docs/plans/archived/2026-11-28-workflows-and-site.md`). "Release tier"
+  run 11 (`46268731862`, every job, on `54a0bba`) is green: `macos-checks`,
+  `macos-engine`, `macos-mutate`, `linux` on x86_64 and arm64, `codeql`, and
+  the three wheels, each kept with its `.map` and `.map.build`
+  (`macosx_27_0_arm64`, `manylinux_2_28_x86_64`, `manylinux_2_28_aarch64`).
+  It took 43 minutes; `macos-checks` 41, against 99 in run 10, the build
+  cache found for the first time. The site is live
+  (https://glaucis.github.io/sqlearn/dev/). Eleven runs in all; the last
+  four fixes are `c9de20b` (#87), `6dd4d64` (the mutation timeout),
+  `75d8af1` (one job alone) and `54a0bba` (the installed wheel's build).
+  Runs 9 and 10 were one job each. Next: step 4.
 - **One job of the release tier alone** (2026-11-29, Tomas asked): the
   workflow takes `jobs`, `all` (the default) or one job's name
   (`gh workflow run release-tier.yml -f jobs=macos-mutate`); a run of one

@@ -53,13 +53,13 @@ built.
   The native engine (part 3.10: sqlearn as a C++ library embedding DuckDB,
   Python its bindings): spec `docs/specs/native-engine.md`, ADRs 0060–0072, the
   rewrite's inventory `docs/architecture/engine-inventory.md`, milestone "Native
-  engine" (#78 to #84). Phase 0 is done; Phase 1's steps 1 (the checks) and 2
-  (the build) are merged. The library is rewritten in C++ (ADR 0070, superseding
-  0067), from scratch: the old Python, its tests and runners are in
-  `old_python/`, never run (ADR 0073), and the rewrite comes before any new
-  area. sqlearn's own models are a goal, built in the engine; outside models
-  stay supported (ADR 0017, 0068). **Next:** chosen from `HANDOFF.md`'s "Next
-  up".
+  engine" (#78 to #84). Phase 0 is done; Phase 1's steps 1 (the checks), 2 (the
+  build) and 3 (the workflows and the site) are merged. The library is rewritten
+  in C++ (ADR 0070, superseding 0067), from scratch: the old Python, its tests
+  and runners are in `old_python/`, never run (ADR 0073), and the rewrite comes
+  before any new area. sqlearn's own models are a goal, built in the engine;
+  outside models stay supported (ADR 0017, 0068). **Next:** chosen from
+  `HANDOFF.md`'s "Next up".
 
 Rules from the ADRs:
 
