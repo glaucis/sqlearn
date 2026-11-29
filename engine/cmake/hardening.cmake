@@ -120,6 +120,18 @@ elseif(SQ_FLAVOR STREQUAL "tysan")
   set(SQ_HARDENING ${SQ_HARDENING_EXTENSIVE})
   set(SQ_SANITIZERS -fsanitize=type -fno-sanitize-recover=all)
   set(SQ_TEST_ENVIRONMENT TYSAN_OPTIONS=halt_on_error=1)
+  # On macOS TypeSanitizer's runtime (Homebrew LLVM 23.1.6) clears a block's
+  # types when malloc, calloc, realloc, valloc or posix_memalign hands it
+  # out, but does not hook aligned_alloc, which libc++abi takes every
+  # exception's memory from. A thrown object built where a freed object of
+  # another type was is then reported as an aliasing violation, which it is
+  # not (#87: test_core failed 1 run in 6). SQ_TYSAN_HOOK names the library
+  # that hooks aligned_alloc (engine/tests/tysan/aligned_alloc_hook.cpp);
+  # sq_target_flavor links it into every program of this flavour. Its tests
+  # (engine/tests/CMakeLists.txt) say when LLVM closes the gap.
+  if(APPLE AND SQ_BUILD_TESTS)
+    set(SQ_TYSAN_HOOK sq_tysan_hook)
+  endif()
 elseif(SQ_FLAVOR STREQUAL "fuzzing")
   # libFuzzer's target (engine/fuzz): dev's sanitizers, the coverage
   # instrumentation on every object (fuzzer-no-link: the target alone links
@@ -271,9 +283,12 @@ macro(sq_flavor_levels_only)
 endmacro()
 
 # Give `target` the flavour: its compile options, the hardening mode and,
-# for a program, the sanitizers' runtime at the link, and the coverage
-# runtime in the coverage flavour.
+# for a program, the sanitizers' runtime at the link, the coverage runtime
+# in the coverage flavour, and TypeSanitizer's hook where the flavour has
+# one (SQ_TYSAN_HOOK). UNHOOKED leaves the hook out: the one program that
+# shows what TypeSanitizer reports without it.
 function(sq_target_flavor target)
+  cmake_parse_arguments(PARSE_ARGV 1 arg "UNHOOKED" "" "")
   target_compile_options(${target} PRIVATE ${SQ_FLAVOR_OPTIONS} ${SQ_SANITIZERS})
   # On Linux each function in its own section: GNU ld's map, which names a
   # crash report's frames (validation/_crash_report.py), lists no function of
@@ -288,6 +303,9 @@ function(sq_target_flavor target)
   get_target_property(type ${target} TYPE)
   if(type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
     target_link_options(${target} PRIVATE ${SQ_SANITIZERS} ${SQ_FLAVOR_LINK_OPTIONS})
+  endif()
+  if(SQ_TYSAN_HOOK AND type STREQUAL "EXECUTABLE" AND NOT arg_UNHOOKED)
+    target_link_libraries(${target} PRIVATE ${SQ_TYSAN_HOOK})
   endif()
 endfunction()
 

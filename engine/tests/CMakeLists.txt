@@ -98,3 +98,34 @@ elseif(SQ_FLAVOR STREQUAL "lsan")
 elseif(SQ_FLAVOR STREQUAL "tysan")
   sq_add_canary(tysan "ERROR: TypeSanitizer: type-aliasing-violation")
 endif()
+
+# TypeSanitizer's hook for aligned_alloc on macOS (SQ_TYSAN_HOOK,
+# engine/cmake/hardening.cmake, which says why): the library every program of
+# the tysan flavour loads, and its two tests on one program that throws one
+# exception type after another. With the hook the program must pass; without
+# it TypeSanitizer must still fail it (tysan/expect_gap.cmake), and the day
+# it does not, that test says to delete the hook.
+if(SQ_TYSAN_HOOK)
+  add_library(${SQ_TYSAN_HOOK} SHARED tysan/aligned_alloc_hook.cpp)
+  sq_target_options(${SQ_TYSAN_HOOK})
+
+  foreach(program tysan_exception_reuse tysan_exception_reuse_unhooked)
+    add_executable(${program} tysan/exception_reuse.cpp)
+    sq_stable_link(${program})
+  endforeach()
+  sq_target_options(tysan_exception_reuse)
+  sq_target_options(tysan_exception_reuse_unhooked UNHOOKED)
+
+  add_test(NAME tysan_hook.exceptions COMMAND tysan_exception_reuse)
+  add_test(
+    NAME tysan_hook.needed
+    COMMAND
+      "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tysan/expect_gap.cmake"
+      $<TARGET_FILE:tysan_exception_reuse_unhooked>
+  )
+  foreach(test tysan_hook.exceptions tysan_hook.needed)
+    set_tests_properties(${test} PROPERTIES LABELS tysan_hook)
+    sq_test_timeout(${test})
+    sq_test_environment(${test})
+  endforeach()
+endif()

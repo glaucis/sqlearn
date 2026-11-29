@@ -110,6 +110,24 @@
     },
     {
       "area": "checks/passed_tree",
+      "name": "tests/checks/test_passed_tree.py::test_each_part_of_verify_runs_alone_and_remembers_nothing[verify-checks-runs0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/passed_tree",
+      "name": "tests/checks/test_passed_tree.py::test_each_part_of_verify_runs_alone_and_remembers_nothing[verify-engine-runs1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/passed_tree",
+      "name": "tests/checks/test_passed_tree.py::test_each_part_of_verify_runs_alone_and_remembers_nothing[verify-mutate-runs2]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/passed_tree",
       "name": "tests/checks/test_passed_tree.py::test_the_lockfile_is_checked_before_anything_uv_runs",
       "outcome": "passed",
       "tier": "fast"
@@ -141,6 +159,12 @@
     {
       "area": "checks/pins_check",
       "name": "tests/checks/test_pins_check.py::test_a_configure_without_submodules_names_the_fix",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/pins_check",
+      "name": "tests/checks/test_pins_check.py::test_an_edit_inside_duckdb_is_named_at_duckdb_not_duckdb_python",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -439,6 +463,138 @@
       "tier": "fast"
     },
     {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_major_or_minor_tag_is_a_release[v1.0.0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_major_or_minor_tag_is_a_release[v1.2.0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_major_or_minor_tag_is_a_release[v10.11.0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_release_attaches_the_wheels_of_its_tags_commit",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_release_run_on_another_commit_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_release_without_its_versions_wheels_is_refused[names0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_release_without_its_versions_wheels_is_refused[names1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_release_without_its_versions_wheels_is_refused[names2]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_tag_cannot_run_its_own_code",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_any_other_tag_is_refused[1.0.0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_any_other_tag_is_refused[]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_any_other_tag_is_refused[v1.0.0-rc1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_any_other_tag_is_refused[v1.0.1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_any_other_tag_is_refused[v1.0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_codeql_builds_without_the_build_cache",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_every_action_is_pinned_to_a_commit",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_every_job_names_its_permissions",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_every_pytest_run_reports_its_skips",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_every_run_step_is_one_line",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_release_job_checks_its_assets_before_it_publishes",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_release_job_waits_for_every_other_job",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_release_tier_starts_only_by_hand",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "docs/conf",
       "name": "tests/docs/test_conf.py::test_the_duckdb_intersphinx_url_names_the_floors_major_version",
       "outcome": "passed",
@@ -475,6 +631,42 @@
       "tier": "fast"
     },
     {
+      "area": "docs/site",
+      "name": "tests/docs/test_site.py::test_the_deploy_job_alone_writes_to_pages",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "docs/site",
+      "name": "tests/docs/test_site.py::test_the_readme_holds_no_relative_link",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "docs/site",
+      "name": "tests/docs/test_site.py::test_the_site_deploys_from_main_and_runs_no_library_tests",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "docs/site",
+      "name": "tests/docs/test_site.py::test_the_site_knows_its_base",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "docs/site",
+      "name": "tests/docs/test_site.py::test_the_site_root_sends_readers_to_dev",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "docs/site",
+      "name": "tests/docs/test_site.py::test_the_switcher_points_at_the_dev_site",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "engine/bindings",
       "name": "tests/engine/test_bindings.py::test_a_busy_connection_never_crashes",
       "outcome": "passed",
@@ -505,6 +697,12 @@
       "tier": "fast"
     },
     {
+      "area": "engine/bindings",
+      "name": "tests/engine/test_bindings.py::test_the_stubs_match_the_engines_module",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "engine/bound_types",
       "name": "tests/engine/test_bound_types.py::test_the_bindings_bind_no_type_of_their_own",
       "outcome": "passed",
@@ -518,7 +716,31 @@
     },
     {
       "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_a_module_that_is_not_sqlearns_build_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_a_recipe_that_locks_installs_the_build_tools_first[check-lockfile]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_a_recipe_that_locks_installs_the_build_tools_first[upgrade-dependencies]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/build",
       "name": "tests/engine/test_build.py::test_duckdb_is_sqlearns_build",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_sqlearn_builds_in_the_project_environment_with_its_exact_build_pins",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -542,7 +764,7 @@
     },
     {
       "area": "engine/build",
-      "name": "tests/engine/test_build.py::test_the_module_and_the_wheel_target_macos_15",
+      "name": "tests/engine/test_build.py::test_the_module_and_the_wheel_target_macos_27",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -555,6 +777,18 @@
     {
       "area": "engine/build",
       "name": "tests/engine/test_build.py::test_the_version_substitution_refuses_a_changed_file",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_the_wheel_is_built_in_isolation",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_without_the_module_import_sqlearn_says_why_and_how_to_fix",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -638,6 +872,18 @@
     },
     {
       "area": "engine/extension",
+      "name": "tests/engine/test_extension.py::test_an_extension_the_user_installs_loads",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/extension",
+      "name": "tests/engine/test_extension.py::test_an_unsigned_extension_is_refused_unless_the_user_allows_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/extension",
       "name": "tests/engine/test_extension.py::test_every_database_has_the_sqlearn_extension",
       "outcome": "passed",
       "tier": "fast"
@@ -686,6 +932,12 @@
     },
     {
       "area": "engine/pins",
+      "name": "tests/engine/test_pins.py::test_a_clean_submodule_at_its_pin_passes",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/pins",
       "name": "tests/engine/test_pins.py::test_a_pin_is_a_full_commit_hash[SQ_CATCH2_COMMIT]",
       "outcome": "passed",
       "tier": "fast"
@@ -716,6 +968,18 @@
     },
     {
       "area": "engine/pins",
+      "name": "tests/engine/test_pins.py::test_a_submodule_with_local_edits_fails_the_configure[tracked]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/pins",
+      "name": "tests/engine/test_pins.py::test_a_submodule_with_local_edits_fails_the_configure[untracked]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/pins",
       "name": "tests/engine/test_pins.py::test_duckdb_python_pins_duckdb_v2_0_1",
       "outcome": "passed",
       "tier": "fast"
@@ -728,7 +992,37 @@
     },
     {
       "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_assert_is_off_exactly_where_the_build_type_turns_it_off",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_clangd_reads_the_llvm_dev_compile_database",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_flavour_hardens_whichever_standard_library_it_gets[c++-dev-_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_flavour_hardens_whichever_standard_library_it_gets[c++-release-_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_flavour_hardens_whichever_standard_library_it_gets[g++-16-dev-_GLIBCXX_ASSERTIONS]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_flavour_hardens_whichever_standard_library_it_gets[g++-16-release-_GLIBCXX_ASSERTIONS]",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -746,6 +1040,18 @@
     },
     {
       "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_headers_alone_builds_the_bindings_headers",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_just_names_one_llvm_prefix",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_link_options_go_only_on_targets_that_link",
       "outcome": "passed",
       "tier": "fast"
@@ -758,7 +1064,37 @@
     },
     {
       "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_our_compile_lines_carry_one_optimisation_level",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_our_linux_code_gives_each_function_its_own_section",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_our_sources_never_contract_to_fma",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_the_bindings_headers_alone_see_what_the_wheel_gives_them",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_the_llvm_toolchain_asks_xcrun_only_on_macos",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_the_llvm_toolchain_reads_its_prefix_from_the_environment",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -807,6 +1143,12 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_canary_passes_only_when_its_sanitizer_failed_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_closed_gap_says_to_delete_the_hook",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -902,6 +1244,12 @@
     },
     {
       "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_every_program_of_tysan_loads_the_hook_but_the_unhooked_one",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_just_sanitize_runs_every_sanitizer_preset",
       "outcome": "passed",
       "tier": "fast"
@@ -927,6 +1275,24 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_only_the_crash_group_is_left_out_of_tysan",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_the_gap_check_fails_a_program_that_failed_without_the_report",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_the_gap_check_passes_while_typesanitizer_fails_the_unhooked_program",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_the_tysan_preset_tests_its_hook_with_it_and_without",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -1616,6 +1982,12 @@
     },
     {
       "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_clean_profile_record_clears_the_profile",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
       "name": "tests/validation/test__bench.py::test_a_helper_edit_makes_a_recorded_script_due",
       "outcome": "passed",
       "tier": "fast"
@@ -1628,7 +2000,37 @@
     },
     {
       "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_loaded_profile_record_leaves_the_profile_due",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_loaded_record_leaves_the_benchmark_due",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_loaded_record_newer_than_a_clean_one_gives_the_clean_numbers",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
       "name": "tests/validation/test__bench.py::test_a_missing_bench_build_is_refused_with_the_same_fix",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_profile_is_due_again_when_its_binary_changes",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_profile_is_due_while_its_benchmark_is_not",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -1646,7 +2048,31 @@
     },
     {
       "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_program_never_profiled_has_its_profile_due",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
       "name": "tests/validation/test__bench.py::test_a_recorded_benchmark_is_not_due_until_its_group_changes",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_run_that_started_on_a_busy_machine_is_loaded",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_run_under_load_is_recorded_as_loaded",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_script_has_no_profile_due",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -2155,6 +2581,192 @@
       "tier": "fast"
     },
     {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_fault_in_duckdb_is_duckdbs",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_fault_in_the_system_called_from_sqlearn_is_sqlearns",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_fault_with_neither_on_the_stack_is_outside_both",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_gnu_map_names_the_same_frames_as_an_ld64_map",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_gnu_maps_local_function_is_named_from_its_section",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_map_without_its_build_line_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_real_crash_is_read_with_sqlearns_frames_named",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_release_map_reads_a_report_of_its_build",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_report_from_another_build_than_the_map_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_report_gives_its_signal_build_and_frames",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_a_report_of_another_build_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_images_owner[/Library/Frameworks/Python.framework/Versions/3.12/Python-Python]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_images_owner[/u/python/cpython-3.12.13-macos-aarch64-none/lib/libpython3.12.dylib-Python]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_images_owner[/usr/lib/libc++.1.dylib-system]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_images_owner[/usr/lib/system/libsystem_platform.dylib-system]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_images_owner[/x/.venv/bin/python3-Python]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_images_owner[/x/site-packages/_ctypes.cpython-312-darwin.so-Python]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[CMakeFiles/sq_bindings.dir/src/bindings/module.cpp.o-sqlearn]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[CMakeFiles/sq_core.dir/src/core/version.cpp.o-sqlearn]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[duckdb-python/CMakeFiles/_duckdb.dir/_duckdb_static_extension_loader.cpp.o-DuckDB]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[duckdb-python/duckdb/extension/json/libjson_extension.a(x.o)-DuckDB]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[duckdb-python/duckdb/extension/sqlearn/libsqlearn_extension.a(x.o)-sqlearn]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[duckdb-python/duckdb/src/libduckdb_static.a(ub_duckdb_main.cpp.o)-DuckDB]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[duckdb-python/libnanobind-static-abi3.a(common.cpp.o)-nanobind]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[duckdb-python/src/CMakeFiles/python_src.dir/dataframe.cpp.o-DuckDB]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[linker synthesized-unknown]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_an_object_files_owner[third_party/cpptrace/libcpptrace.a(unwind.cpp.o)-cpptrace]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_linux_frames_outside_the_module_go_to_addr2line",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_no_map_names_the_rebuild_that_writes_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_the_local_map_is_the_wheel_builds_not_the_audits",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_the_map_finds_the_symbol_holding_an_offset",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "validation/_ctest",
       "name": "tests/validation/test__ctest.py::test_a_build_failure_runs_and_records_nothing",
       "outcome": "passed",
@@ -2241,6 +2853,42 @@
     {
       "area": "validation/_ctest",
       "name": "tests/validation/test__ctest.py::test_the_sanitizers_options_rerun_every_group",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_a_corpus_at_the_cap_keeps_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_main_fails_naming_each_corpus_over_the_cap",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_one_byte_over_the_cap_breaks_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_one_file_over_the_cap_breaks_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_the_committed_corpus_keeps_the_cap",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_the_fuzz_recipe_passes_max_len_and_checks_the_cap",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -2582,6 +3230,24 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_licence_file_without_a_digest_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_licence_link_needs_no_digest",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_licence_text_changed_since_its_row_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_a_missing_library_fails",
       "outcome": "passed",
       "tier": "fast"
@@ -2671,6 +3337,66 @@
       "tier": "fast"
     },
     {
+      "area": "validation/_llvm",
+      "name": "tests/validation/test__llvm.py::test_no_check_names_homebrews_llvm_but_this_module",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_llvm",
+      "name": "tests/validation/test__llvm.py::test_the_llvm_prefix_is_taken_from_the_environment",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_llvm",
+      "name": "tests/validation/test__llvm.py::test_without_the_variable_the_prefix_is_homebrews_for_the_host[darwin-/opt/homebrew/opt/llvm]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_llvm",
+      "name": "tests/validation/test__llvm.py::test_without_the_variable_the_prefix_is_homebrews_for_the_host[linux-/home/linuxbrew/.linuxbrew/opt/llvm]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_load",
+      "name": "tests/validation/test__load.py::test_a_long_run_is_discounted_by_most_of_its_cores",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_load",
+      "name": "tests/validation/test__load.py::test_a_short_run_is_discounted_by_the_share_of_the_minute_it_filled",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_load",
+      "name": "tests/validation/test__load.py::test_idle_is_a_load_below_a_quarter_of_the_cores",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_load",
+      "name": "tests/validation/test__load.py::test_wait_for_idle_defaults_to_thirty_minutes_every_thirty_seconds",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_load",
+      "name": "tests/validation/test__load.py::test_wait_for_idle_gives_up_at_its_limit",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_load",
+      "name": "tests/validation/test__load.py::test_wait_for_idle_returns_once_the_load_drops",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "validation/_mutate",
       "name": "tests/validation/test__mutate.py::test_a_mutant_outside_the_engine_is_refused_with_a_fix",
       "outcome": "passed",
@@ -2727,6 +3453,252 @@
     {
       "area": "validation/_mutate",
       "name": "tests/validation/test__mutate.py::test_the_verdict_names_unrecorded_survivors_and_stale_entries",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_comparison_names_a_function_new_in_the_top_thirty",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_comparison_names_a_function_that_left_the_top_thirty",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_comparison_names_a_function_that_moved_over_two_points",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_comparison_states_both_loads",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_corrupt_previous_summary_is_skipped",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_directory_this_module_did_not_make_is_never_deleted",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_failed_sampler_saves_no_record",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_frame_in_the_programs_own_image_is_the_benchmark_program",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_function_below_a_full_top_thirty_is_shown_as_below_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_gzipped_profile_reads_its_sidecar_beside_it",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_name_that_is_no_program_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_name_the_profile_holds_is_used_without_a_sidecar",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_profile_without_samples_is_refused_by_the_summary",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_profile_writes_its_summary_comparison_and_record",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_stale_profile_build_is_refused_with_a_fix",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_summary_names_each_function_with_its_owner",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_a_summary_round_trips_through_json",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_an_address_without_a_symbol_counts_under_its_image",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_an_unreadable_profile_removes_its_directory_and_saves_no_record[error0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_an_unreadable_profile_removes_its_directory_and_saves_no_record[error1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_an_unreadable_profile_removes_its_directory_and_saves_no_record[error2]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_each_ranking_keeps_the_top_thirty",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_only_five_recordings_are_kept",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[_PyEval_EvalFrameDefault-/x/Python.framework/Python-Python]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[__cxa_throw-/usr/lib/libc++abi.dylib-standard library]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[_platform_memmove-/usr/lib/system/libsystem_platform.dylib-system]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[_platform_memmove-/x/libsystem_platform.dylib-system]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[ankerl::nanobench::Bench::run()-/x/build/bench_thing-benchmark program]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[duckdb::Executor::Run()-/x/_duckdb.abi3.so-DuckDB]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[main-/x/build/bench_thing-benchmark program]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[operator new(unsigned long)-/usr/lib/libc++.1.dylib-standard library]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[sq::run()-/x/_duckdb.abi3.so-sqlearn]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[sq::run()-/x/build/bench_thing-sqlearn]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[std::__1::__introsort<double*>()-/x/loop-standard library]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_owner_reads_the_namespace_then_the_image[std::__1::sort<int*>()-/x/build/bench_thing-standard library]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_the_comparison_uses_the_last_clean_profile",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_the_newest_clean_recording_is_kept_beyond_five",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_the_program_is_not_owned_without_its_path",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_two_runs_in_one_second_get_distinct_directories",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_with_no_previous_summary_the_comparison_says_so",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_profile",
+      "name": "tests/validation/test__profile.py::test_without_samply_nothing_runs_and_the_fix_is_named",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -2943,6 +3915,84 @@
     {
       "area": "validation/_pytest_sets",
       "name": "tests/validation/test__pytest_sets.py::test_unreadable_fingerprints_run_every_set_and_record_none",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_a_due_profile_without_samply_runs_nothing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_a_failed_item_is_reported_and_the_queue_goes_on",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_a_machine_never_idle_runs_nothing_and_says_the_load",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_a_page_script_needs_no_preset",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_an_item_due_alone_runs_alone",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_an_unreadable_item_is_reported_and_the_queue_goes_on",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_an_unreadable_manifest_stops_the_presets_on_stderr",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_nothing_due_runs_nothing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_the_cli_runs_the_queue",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_the_presets_are_what_the_due_items_need",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_the_presets_stop_when_a_profile_is_due_and_samply_is_missing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_the_queue_runs_a_benchmark_then_its_profile",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_queue",
+      "name": "tests/validation/test__queue.py::test_the_queue_waits_before_each_later_item_and_stops_when_the_load_stays_up",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -3231,6 +4281,114 @@
     {
       "area": "validation/_tidy",
       "name": "tests/validation/test__tidy.py::test_the_sources_are_ours_alone",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_tidy",
+      "name": "tests/validation/test__tidy.py::test_the_sources_leave_out_what_only_the_tysan_flavour_compiles",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_map_is_named_after_its_wheel[sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl-sqlearn-1.0.0-macosx_27_0_arm64]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_map_is_named_after_its_wheel[sqlearn-1.0.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl-sqlearn-1.0.0-manylinux_2_28_x86_64]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-manylinux_2_28_aarch64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp312-abi3-linux_x86_64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp312-abi3-macosx_14_0_arm64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_x86_64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp313-cp313-macosx_27_0_arm64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_without_the_module",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_two_modules",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_cibuildwheel_builds_one_abi3_wheel_in_isolation",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_linuxs_map_leaves_the_container_with_the_wheel",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_release_assets_copy_the_map_and_write_its_build_line",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_the_check_wheel_recipe_reaches_the_check",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_the_release_assets_recipe_reaches_the_copy",
       "outcome": "passed",
       "tier": "fast"
     }

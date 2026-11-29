@@ -52,3 +52,12 @@ def test_the_sources_are_ours_alone():
         for n in names
         if n.startswith(("engine/duckdb-python/", "engine/third_party/"))
     ]
+
+
+def test_the_sources_leave_out_what_only_the_tysan_flavour_compiles():
+    """TypeSanitizer's hook and its test program are compiled by the tysan
+    flavour alone, so the builds clang-tidy reads have no command for them."""
+    root = Path(__file__).resolve().parents[2]
+    assert (root / "engine/tests/tysan/aligned_alloc_hook.cpp").is_file()
+    names = _tidy.sources(root)
+    assert not [n for n in names if n.startswith("engine/tests/tysan/")]

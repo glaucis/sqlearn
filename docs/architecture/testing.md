@@ -384,6 +384,28 @@ passes only when the program failed and its output holds the sanitizer's report
 crash of another kind fails it. The canaries break the rules on purpose, so
 clang-tidy leaves them out.
 
+**TypeSanitizer's hook on macOS.** TypeSanitizer keeps the type last stored at
+each address and forgets a block's types when an allocation function it hooks
+hands the block out. On macOS its runtime (Homebrew LLVM 23.1.6) hooks `malloc`,
+`calloc`, `realloc`, `valloc` and `posix_memalign` but not `aligned_alloc`,
+which libc++abi takes every exception's memory from. So a thrown object built
+where a freed object of another type was is reported as an aliasing violation,
+which it is not: `test_core` failed about 1 run in 6 that way (#87). On macOS
+the `tysan` flavour therefore builds a small library,
+`engine/tests/tysan/aligned_alloc_hook.cpp`, that hooks `aligned_alloc` as the
+runtime hooks the others (the real `aligned_alloc`, then
+`__tysan_set_type_unknown`), and `sq_target_flavor` links it into every program
+of the flavour (`SQ_TYSAN_HOOK`, `engine/cmake/hardening.cmake`). It has to be
+a library: dyld ignores the interposing table of the program itself. No other
+flavour and no wheel has it. Two tests under the label `tysan_hook` run one
+program that throws one exception type after another of the same size:
+`tysan_hook.exceptions` passes when the program, with the hook, gives no
+report; `tysan_hook.needed` passes only while the same program without the hook
+is still failed by TypeSanitizer (`expect_gap.cmake`). The day LLVM hooks
+`aligned_alloc` itself, `tysan_hook.needed` fails and says to delete the hook.
+Only the `tysan` flavour compiles `engine/tests/tysan/`, so clang-tidy, which
+reads other builds, leaves it out.
+
 **The leak check of the release build.** `just leaks-engine` builds the
 `release` preset (Apple clang) and runs each group's test program alone, then
 under macOS's `leaks --atExit`, which reports memory no pointer reaches when

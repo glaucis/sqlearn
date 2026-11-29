@@ -24,6 +24,7 @@ REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "engine"
 CMAKE = ENGINE / "cmake"
 EXPECT = ENGINE / "tests" / "canary" / "expect_finding.cmake"
+GAP = ENGINE / "tests" / "tysan" / "expect_gap.cmake"
 SANITIZERS = {"tsan": False, "lsan": True, "tysan": True}
 """Each sanitizer preset beside dev, and whether it needs Homebrew LLVM."""
 
@@ -119,6 +120,54 @@ def test_a_canary_passes_only_when_its_sanitizer_failed_it(tmp_path: Path) -> No
     assert "Fix:" in other.stderr
 
 
+def _gap(tmp_path: Path, script: str) -> subprocess.CompletedProcess[str]:
+    """Run the hook's gap check on a shell program `script`."""
+    program = tmp_path / "unhooked.sh"
+    program.write_text(f"#!/bin/sh\n{script}\n")
+    program.chmod(0o755)
+    return subprocess.run(
+        ["cmake", "-P", str(GAP), str(program)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+TYSAN_REPORT = "echo '==1==ERROR: TypeSanitizer: type-aliasing-violation' >&2"
+"""A shell line printing TypeSanitizer's report, as the unhooked program does."""
+
+
+@needs_cmake
+def test_the_gap_check_passes_while_typesanitizer_fails_the_unhooked_program(
+    tmp_path: Path,
+) -> None:
+    """Failed with TypeSanitizer's report: the gap is there, the hook is needed."""
+    assert _gap(tmp_path, f"{TYSAN_REPORT}\nexit 1").returncode == 0
+
+
+@needs_cmake
+def test_a_closed_gap_says_to_delete_the_hook(tmp_path: Path) -> None:
+    """The unhooked program passed: TypeSanitizer hooks aligned_alloc itself
+    now, and the check fails naming what to delete."""
+    closed = _gap(tmp_path, "exit 0")
+    assert closed.returncode != 0
+    text = " ".join(closed.stderr.split())
+    assert "TypeSanitizer no longer reports" in text
+    assert "Fix: delete the hook (engine/tests/tysan/" in text
+
+
+@needs_cmake
+def test_the_gap_check_fails_a_program_that_failed_without_the_report(
+    tmp_path: Path,
+) -> None:
+    """A failure for another reason says nothing about the gap."""
+    other = _gap(tmp_path, "echo 'Segmentation fault' >&2\nexit 139")
+    assert other.returncode != 0
+    text = " ".join(other.stderr.split())
+    assert "without TypeSanitizer's report" in text
+    assert "Fix:" in text
+
+
 def _listed(preset: str) -> dict[str, dict[str, Any]]:
     """Return the CTest tests of a configured preset, by name; skip without it."""
     build = ENGINE / "build" / preset
@@ -149,6 +198,50 @@ def test_each_sanitizer_preset_has_its_canaries_alone(
     tests = _listed(preset)
     assert {n for n in tests if n.startswith("canary.")} == canaries
     assert {"test_core", "test_raw"} <= set(tests)
+
+
+needs_macos = pytest.mark.skipif(
+    sys.platform != "darwin", reason="TypeSanitizer's hook is for macOS alone"
+)
+
+
+@needs_macos
+def test_the_tysan_preset_tests_its_hook_with_it_and_without() -> None:
+    """With the hook an exception that reuses freed memory passes; without it
+    TypeSanitizer must still report it, or the hook is to be deleted."""
+    tests = _listed("tysan")
+    assert {n for n in tests if n.startswith("tysan_hook.")} == {
+        "tysan_hook.exceptions",
+        "tysan_hook.needed",
+    }
+    assert not [n for n in _listed("dev") if n.startswith("tysan_hook.")]
+
+
+@needs_macos
+def test_every_program_of_tysan_loads_the_hook_but_the_unhooked_one() -> None:
+    """A program without the hook can be reported for an exception that
+    reuses freed memory (#87), so each one a tysan test runs loads it; the
+    one that shows what TypeSanitizer reports without it does not."""
+    build = ENGINE / "build" / "tysan"
+    hooked: dict[str, bool] = {}
+    for test in _listed("tysan").values():
+        for argument in test["command"]:
+            program = Path(argument)
+            if build not in program.parents or not program.is_file():
+                continue
+            if not os.access(program, os.X_OK):
+                continue
+            loaded = subprocess.run(
+                ["otool", "-L", str(program)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            hooked[program.name] = "libsq_tysan_hook.dylib" in loaded
+    assert {"test_core", "test_raw", "replay_parse_version"} <= set(hooked)
+    assert [name for name, has in sorted(hooked.items()) if not has] == [
+        "tysan_exception_reuse_unhooked"
+    ]
 
 
 def _group_programs(tests: dict[str, dict[str, Any]]) -> set[str]:

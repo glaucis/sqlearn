@@ -3,10 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `2ca638d docs: hand over
-step 3's runs and #87 to a fresh session` · Checks: passing (`just check`,
-`just test`, `just test-python-versions` on 3.12 to 3.14; `just done` not
-run since `b6d0984`)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `fix: clear
+aligned_alloc's types under TypeSanitizer on macOS` (#87), not pushed ·
+Checks: passing before that commit (`just check`, `just test`,
+`just sanitize`, `just done`); `just done` not run on the committed tree
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -16,26 +16,13 @@ Verify with: `just done` (`just verify` is the release tier)
   `docs/plans/2026-11-28-workflows-and-site.md`, #79). Seven "Release tier"
   runs; every cause found but #87 is fixed on `main`, one commit each
   (`git log 6581c61^..9c5f03d`). Run 7 (`46241092931`): green but for
-  `macos-engine` (#87); `macos-checks` and `wheels (ubuntu-24.04)` were still
-  running at 08:30 UTC [assumed: they pass; `gh run view 46241092931`].
-  **Next, in order:** #87 (below); one run with every job green, each
+  `macos-engine` (#87, fixed since, not yet run on GitHub);
+  `wheels (ubuntu-24.04)` passed, `macos-checks` was still running
+  [assumed: it passes; `gh run view 46241092931`].
+  **Next, in order:** one run with every job green, each
   platform's wheel and `.map`/`.map.build` its artifacts; then `git mv` the
   plan to `docs/plans/archived/`, "Just finished" here (next: step 4), #79
   updated, `just done`.
-- [verified] **#87, why `macos-engine` failed** (Tomas, 2026-11-29: a fresh
-  session takes it). Known: `tysan` aborts `test_core`'s "a failed
-  precondition names its condition…" (`engine/tests/core/test_error.cpp:36`):
-  `type-aliasing-violation`, a vtable write in `sq::core::Error::Error` (from
-  `PreconditionError`, `error.cpp:28`) to memory typed as RapidCheck's
-  `rc::Shrinkable<char>::IShrinkableImpl`, offset 0; run 7's report matches
-  #87's frame for frame; intermittent (passed in runs 4 to 6; #87's seeds fail
-  1 run in 3). Not known: why. Theory, unproven: TypeSanitizer keeps a freed
-  `Shrinkable`'s type on memory reused for the exception. Or a real aliasing
-  problem in `core` or the test. To decide: raise the reproduction rate
-  (loop #87's seeds), check whether the address was freed before the write
-  (ASan's free history on the same seeds), then fix or write a suppression
-  with its reason. Rerunning the job (`gh run rerun 46241092931 --failed`)
-  shows only that it is intermittent.
 - [verified] **Step 3's minor review findings** left: `restore-keys` can
   restore old build folders after a compiler change (exact key only); the
   tag is checked only in the last job; `brew install llvm` unpinned
@@ -123,6 +110,15 @@ Verify with: `just done` (`just verify` is the release tier)
   position, so the copy goes a column group at a time.
 
 ## Dead ends and traps
+
+- #87's diagnosis (2026-11-29): macOS strips `DYLD_INSERT_LIBRARIES` when a
+  protected program (`bash`, a script) starts the test, so set it on the
+  command that runs the program itself. dyld ignores an `__interpose` section
+  in the main program; a library's works. macOS's allocator puts `malloc` and
+  `aligned_alloc` blocks in the same bucket in about 1 process in 4, so a
+  reproduction that frees `malloc` blocks reports 1 run in 4; one exception
+  type thrown after another of the same size reports every run. ASan's free
+  history cannot show such reuse: its allocator quarantines freed blocks.
 
 - Step 3's first runs (2026-11-28/29): macOS 26 cannot unwind a C++
   exception through a return address signed by `-mbranch-protection`, so
@@ -296,6 +292,15 @@ Verify with: `just done` (`just verify` is the release tier)
   with `COPY`, one probe per subprocess. (2026-11-12)
 
 ## Just finished
+
+- **#87, TypeSanitizer's false report in `test_core`** (2026-11-29, #87):
+  on macOS its runtime does not hook `aligned_alloc`, which allocates every
+  exception. The `tysan` flavour now links a hook into each of its programs
+  (`engine/tests/tysan/`, `SQ_TYSAN_HOOK`); `test_core` gave 0 reports in 200
+  runs, 40 in 250 before. `tysan_hook.needed` fails, saying to delete the
+  hook, the day LLVM hooks it itself. Not done: no LLVM issue is filed, and
+  which LLVM release hooks `aligned_alloc` on macOS is not established
+  (its main branch's source reads as if it does).
 
 - **Step 3's first runs and their fixes** (2026-11-28/29): runs 1 to 7, 23
   commits on `main` (`6581c61` to `9c5f03d`, pushed), among them jemalloc

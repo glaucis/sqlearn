@@ -48,8 +48,11 @@ SOURCES = (
     ":(exclude)engine/tests/must_not_compile",
     ":(exclude)engine/tests/must_not_pass_tidy",
     ":(exclude)engine/tests/canary",
+    ":(exclude)engine/tests/tysan",
 )
-"""Our C++ sources, as git pathspecs; a header is checked through them."""
+"""Our C++ sources, as git pathspecs; a header is checked through them. The
+cases and canaries hold a fault on purpose; ``engine/tests/tysan`` is
+compiled by the tysan flavour alone, which no build read here is."""
 
 WHEEL = ("engine/src/bindings/", "engine/extension/")
 """The sources only the wheel's build compiles."""

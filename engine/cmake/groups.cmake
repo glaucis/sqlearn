@@ -4,9 +4,10 @@
 
 # Give `target`, one of ours, the C++ standard, hidden symbols (the module
 # exports DuckDB's), engine/src as its include root, the warnings and the
-# flavour. RAW marks the raw memory layer (warnings.cmake).
+# flavour. RAW marks the raw memory layer (warnings.cmake); UNHOOKED is
+# sq_target_flavor's (hardening.cmake).
 function(sq_target_options target)
-  cmake_parse_arguments(PARSE_ARGV 1 arg "RAW" "" "")
+  cmake_parse_arguments(PARSE_ARGV 1 arg "RAW;UNHOOKED" "" "")
   set_target_properties(
     ${target}
     PROPERTIES
@@ -23,7 +24,11 @@ function(sq_target_options target)
   else()
     sq_target_warnings(${target})
   endif()
-  sq_target_flavor(${target})
+  if(arg_UNHOOKED)
+    sq_target_flavor(${target} UNHOOKED)
+  else()
+    sq_target_flavor(${target})
+  endif()
 endfunction()
 
 # Link `target`, a program, so that relinking the same objects gives the
