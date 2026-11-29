@@ -4700,12 +4700,6 @@
     },
     {
       "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_a_failing_uv_is_reported_and_does_not_stop_the_folders",
-      "outcome": "passed",
-      "tier": "fast"
-    },
-    {
-      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_a_folder_without_a_marker_is_aged_by_its_newest_child",
       "outcome": "passed",
       "tier": "fast"
@@ -4754,25 +4748,13 @@
     },
     {
       "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_clean_stale_asks_uv_to_drop_its_sqlearn_wheels",
-      "outcome": "passed",
-      "tier": "fast"
-    },
-    {
-      "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_clean_stale_fails_when_uv_does[0-0]",
-      "outcome": "passed",
-      "tier": "fast"
-    },
-    {
-      "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_clean_stale_fails_when_uv_does[2-1]",
-      "outcome": "passed",
-      "tier": "fast"
-    },
-    {
-      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_clean_stale_removes_what_stale_lists_and_nothing_else",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_clean_stale_runs_no_uv_and_names_uvs_cached_builds",
       "outcome": "passed",
       "tier": "fast"
     },

@@ -11,7 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -166,7 +166,7 @@ def stores(
             wheels,
             "uv sync, one a commit",
             "none",
-            "clean-stale (uv cache clean sqlearn)",
+            "none (#93)",
         ),
         Store(
             "uv's cache, the rest",
@@ -327,22 +327,28 @@ def _removable(folder: Path, root: Path) -> bool:
     return False
 
 
-def _real_uv(args: Sequence[str]) -> int:
-    """Run ``uv`` with `args`; return its exit code."""
-    try:
-        return subprocess.run(["uv", *args], check=False).returncode
-    except OSError:
-        return 127
+def _wheel_count(folder: Path) -> int:
+    """Return how many ``sqlearn-*.whl`` files are under `folder`, links not
+    followed."""
+    return sum(
+        1
+        for _, _, files in os.walk(folder)
+        for name in files
+        if name.startswith("sqlearn-") and name.endswith(".whl")
+    )
 
 
 def clean_stale(
     root: Path,
     today: datetime.date,
     tag: str,
-    uv: Callable[[Sequence[str]], int] | None = None,
     uv_cache: Path | None = None,
 ) -> list[Path]:
-    """Remove what ``stale`` lists, then ask uv to drop its sqlearn wheels.
+    """Remove what ``stale`` lists, then name uv's cached sqlearn builds.
+
+    No ``uv`` command runs: a ``uv cache`` command waits for the cache lock
+    that the ``uv run`` starting the recipe holds, and ``uv cache clean
+    sqlearn`` does not reach these builds (issue #93).
 
     Parameters
     ----------
@@ -352,19 +358,16 @@ def clean_stale(
         The day the ages count to.
     tag : str
         This Python's ``sys.implementation.cache_tag``.
-    uv : callable, optional
-        Runs ``uv`` with the arguments it is given and returns its exit code;
-        the real ``uv`` when omitted.
     uv_cache : Path, optional
-        uv's cache folder, for the size of its sqlearn wheels; ``uv cache dir``
-        names it when omitted.
+        uv's cache folder, for the count and size of its sqlearn builds;
+        ``uv cache dir`` names it when omitted.
 
     Returns
     -------
     list of Path
-        The folders removed. Each is printed with its size, then what
-        ``uv cache clean sqlearn`` freed; when uv fails the message carries a
-        ``Fix:`` line and the folders stay removed.
+        The folders removed. Each is printed with its size, then what was
+        freed, then the folder of uv's cached sqlearn builds with their
+        count and size, which no recipe removes.
     """
     removed = []
     freed = 0
@@ -376,20 +379,12 @@ def clean_stale(
         removed.append(folder)
         freed += nbytes
         print(f"removed {folder.relative_to(root)}  {_human(nbytes)}")  # noqa: T201
-    run = uv or _real_uv
-    wheels = _wheels(uv_cache or _uv_cache())
-    before = size(wheels)
-    code = run(["cache", "clean", "sqlearn"])
-    if code == 0:
-        gained = max(before - size(wheels), 0)
-        freed += gained
-        print(f"removed uv's sqlearn wheels  {_human(gained)}")  # noqa: T201
-    else:
-        print(  # noqa: T201
-            f"uv cache clean sqlearn failed (exit {code}).\n"
-            "Fix: run uv cache prune yourself"
-        )
     print(f"freed {_human(freed)}")  # noqa: T201
+    wheels = _wheels(uv_cache or _uv_cache())
+    print(  # noqa: T201
+        f"uv's cached sqlearn builds, {wheels}: {_wheel_count(wheels)} wheels, "
+        f"{_human(size(wheels))}; no recipe removes them (#93)"
+    )
     return removed
 
 
@@ -484,9 +479,8 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     Returns
     -------
     int
-        The exit code: 0; 1 when ``--clean-stale`` finds no cache tag or uv
-        fails (after the folders are removed and the ``Fix:`` line is
-        printed); 2 for an argument not taken.
+        The exit code: 0; 1 when ``--clean-stale`` finds no cache tag; 2 for
+        an argument not taken.
     """
     root = root or Path(__file__).resolve().parents[1]
     today = datetime.date.today()
@@ -506,14 +500,8 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
             print(text, flush=True)  # noqa: T201
         return 0
     if list(argv) == ["--clean-stale"]:
-        codes: list[int] = []
-
-        def uv(args: Sequence[str]) -> int:
-            codes.append(_real_uv(args))
-            return codes[-1]
-
-        clean_stale(root, today, tag, uv=uv)
-        return 1 if any(codes) else 0
+        clean_stale(root, today, tag)
+        return 0
     if argv:
         print(  # noqa: T201
             "usage: python -m validation._stores [--stale | --clean-stale]",

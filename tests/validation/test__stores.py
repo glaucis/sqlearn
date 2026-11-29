@@ -2,12 +2,12 @@
 
 import datetime
 import os
-import shutil
 import subprocess
 import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -117,12 +117,16 @@ TAG = "cpython-312"
 
 @pytest.fixture(autouse=True)
 def _never_the_real_uv(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail any test that would run the real ``uv`` (it cleans a shared cache)."""
+    """Fail any test that would run the real ``uv`` (it works on a shared
+    cache); every other program runs as it would."""
+    real: Any = subprocess.run
 
-    def refuse(args: Sequence[str]) -> int:
-        raise AssertionError(f"the real uv would run: {list(args)}")
+    def refuse(args: Sequence[str], *rest: Any, **kwargs: Any) -> Any:
+        if list(args)[:1] == ["uv"]:
+            raise AssertionError(f"the real uv would run: {list(args)}")
+        return real(args, *rest, **kwargs)
 
-    monkeypatch.setattr(_stores, "_real_uv", refuse)
+    monkeypatch.setattr(_stores.subprocess, "run", refuse)
 
 
 @pytest.fixture(autouse=True)
@@ -140,11 +144,6 @@ def _never_the_real_caches(monkeypatch: pytest.MonkeyPatch) -> None:
 def _caches(tmp_path: Path) -> dict[str, Path]:
     """Return stand-in folders for uv's cache and ccache's, under `tmp_path`."""
     return {"uv_cache": tmp_path / "uv-cache", "ccache": tmp_path / "ccache"}
-
-
-def _quiet_uv(args: Sequence[str]) -> int:
-    """Stand in for uv: do nothing, succeed."""
-    return 0
 
 
 def _days_ago(days: int) -> float:
@@ -313,10 +312,7 @@ def test_a_symlink_is_never_followed_or_removed(tmp_path: Path) -> None:
     outside = _folder(tmp_path, "outside")
     os.symlink(outside, root / "build" / "cpython-313")
     assert _stores.stale(root, TODAY, TAG) == []
-    assert (
-        _stores.clean_stale(root, TODAY, TAG, uv=_quiet_uv, uv_cache=tmp_path / "uvc")
-        == []
-    )
+    assert _stores.clean_stale(root, TODAY, TAG, uv_cache=tmp_path / "uvc") == []
     assert (outside / "file").exists()
     assert (root / "build" / "cpython-313").is_symlink()
 
@@ -332,9 +328,7 @@ def test_clean_stale_removes_what_stale_lists_and_nothing_else(
     audit = _folder(tmp_path, "build", "audit")
     listed = _stores.stale(tmp_path, TODAY, TAG)
     assert sorted(
-        _stores.clean_stale(
-            tmp_path, TODAY, TAG, uv=_quiet_uv, uv_cache=tmp_path / "uvc"
-        )
+        _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc")
     ) == sorted(listed)
     assert not gone.exists()
     assert not old.exists()
@@ -353,55 +347,6 @@ def test_the_warning_names_each_stale_folder_and_its_fix(tmp_path: Path) -> None
     assert "build/cpython-313" in text
     assert ".venvs/py3.13" in text
     assert text.endswith("Fix: just clean-stale")
-
-
-def _uv_cache(tmp_path: Path) -> Path:
-    """Make a uv cache holding two sqlearn wheels and one other file."""
-    cache = tmp_path / "uvcache"
-    wheels = cache / "sdists-v11" / "editable"
-    wheels.mkdir(parents=True)
-    (wheels / "sqlearn-1.whl").write_bytes(b"w" * 40_960)
-    (wheels / "sqlearn-2.whl").write_bytes(b"w" * 40_960)
-    (cache / "other").write_bytes(b"o" * 40_960)
-    return cache
-
-
-def test_clean_stale_asks_uv_to_drop_its_sqlearn_wheels(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """After the folders, ``uv cache clean sqlearn`` runs; its bytes are reported."""
-    root = tmp_path / "root"
-    root.mkdir()
-    cache = _uv_cache(tmp_path)
-    asked: list[Sequence[str]] = []
-
-    def uv(args: Sequence[str]) -> int:
-        asked.append(args)
-        shutil.rmtree(cache / "sdists-v11" / "editable")
-        return 0
-
-    removed = _stores.clean_stale(root, TODAY, TAG, uv=uv, uv_cache=cache)
-    assert removed == []
-    assert asked == [["cache", "clean", "sqlearn"]]
-    assert (cache / "other").exists()
-    out = capsys.readouterr().out
-    assert "uv's sqlearn wheels" in out
-    assert "freed" in out
-
-
-def test_a_failing_uv_is_reported_and_does_not_stop_the_folders(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A non-zero uv names ``uv cache prune`` and the folders still go."""
-    root = tmp_path / "root"
-    gone = _folder(root, "build", "cpython-313")
-    cache = _uv_cache(tmp_path)
-    removed = _stores.clean_stale(root, TODAY, TAG, uv=lambda args: 2, uv_cache=cache)
-    assert removed == [gone]
-    assert not gone.exists()
-    out = capsys.readouterr().out
-    assert "Fix:" in out
-    assert "uv cache prune" in out
 
 
 def test_without_a_tag_this_pythons_own_build_is_not_stale(tmp_path: Path) -> None:
@@ -430,20 +375,37 @@ def test_the_command_line_refuses_without_a_cache_tag(
     assert own.exists()
 
 
-@pytest.mark.parametrize(("uv_code", "code"), [(0, 0), (2, 1)])
-def test_clean_stale_fails_when_uv_does(
-    uv_code: int,
-    code: int,
+def _cached_builds(tmp_path: Path) -> Path:
+    """Make a uv cache holding three sqlearn wheels under ``sdists-v11/editable``,
+    two project folders deep, and one other file."""
+    cache = tmp_path / "uvc"
+    editable = cache / "sdists-v11" / "editable"
+    for project, key in (("a", "k1"), ("a", "k2"), ("b", "k1")):
+        folder = editable / project / key
+        folder.mkdir(parents=True)
+        (folder / f"sqlearn-{project}{key}.whl").write_bytes(b"w" * 40_960)
+    (cache / "other").write_bytes(b"o" * 40_960)
+    return cache
+
+
+def test_clean_stale_runs_no_uv_and_names_uvs_cached_builds(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The recipe's exit says whether uv cleaned: non-zero when it failed,
-    after the folders are removed and the ``Fix:`` line is printed."""
-    gone = _folder(tmp_path, "build", "cpython-313")
+    """A ``uv cache`` command cannot run under the ``uv run`` that starts the
+    recipe, and ``uv cache clean sqlearn`` does not reach these builds: the
+    recipe starts no uv, and names the builds' folder, their count and #93."""
+    root = tmp_path / "root"
+    gone = _folder(root, "build", "cpython-313")
+    cache = _cached_builds(tmp_path)
     monkeypatch.setattr(sys.implementation, "cache_tag", TAG)
-    monkeypatch.setattr(_stores, "_real_uv", lambda args: uv_code)
-    monkeypatch.setattr(_stores, "_uv_cache", lambda: tmp_path / "uvc")
-    assert _stores.cli(["--clean-stale"], tmp_path) == code
+    monkeypatch.setattr(_stores, "_uv_cache", lambda: cache)
+    assert _stores.cli(["--clean-stale"], root) == 0
     assert not gone.exists()
-    assert ("Fix:" in capsys.readouterr().out) == (uv_code != 0)
+    out = capsys.readouterr().out
+    assert str(cache / "sdists-v11" / "editable") in out
+    assert "3 wheels" in out
+    assert "#93" in out
+    assert "Fix:" not in out
+    assert len(list(cache.rglob("sqlearn-*.whl"))) == 3
