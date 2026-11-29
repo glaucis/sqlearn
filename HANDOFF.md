@@ -3,16 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: say exactly what
-clean-stale does with uv (#93)`, not pushed; it, `f26635e docs: record what
-the real clean-stale and just done showed (#90)` and `9f8286c fix: stop
-clean-stale calling uv from inside uv (#93)` follow `f464135`, the last
-pushed · Checks: `just done` passed on `f464135` (tree
-`72da00c…`); `just fmt`, `just check`, `just test`, `just links` and
-`just docs` passed on this commit's tree; the whole "Release tier" run
-`46313866243` on `44f90aa`, the review's fixes among it, is green (25.9
-minutes; the statistics' reset and the skipped statistics step ran as
-written)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `7f92b5b docs: say
+exactly what clean-stale does with uv (#93)`, pushed; this handoff update
+follows it · Checks: passing (`just done` on `7f92b5b`, tree `cc28d53…`,
+in 121 seconds; the whole "Release tier" run `46313866243` on `44f90aa` is
+green, 25.9 minutes; nothing after it changed a workflow) · #90 is closed
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -393,8 +388,7 @@ Verify with: `just done` (`just verify` is the release tier)
   cache or waits for its lock; it only asks uv where the cache is
   (`9f8286c`, #93). The final
   `just done` passed on `f464135` (387 seconds; the `sqllogic` program
-  rebuilt, its tests passed). #90 is closed by the controller once this is
-  pushed.
+  rebuilt, its tests passed). #90 is closed (2026-11-29).
 - **Each job checks the machine it runs on** (2026-11-29, Tomas asked; #90):
   `just check-platform`, the setup action's first step after `just`, compares
   GitHub's names for the runner (`runner.os`, `runner.arch`) with `uname`
