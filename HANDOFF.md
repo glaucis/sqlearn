@@ -3,61 +3,75 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-28 · Branch: `main` (pushed; `workflows-and-site`
-fast-forwarded into it, Tomas's choice, so the hand-started workflow can be
-started) · Checks: passing (`just done`, on `b6d0984`; later commits touch
-only this file)
+Updated: 2026-11-29 · Branch: `main` (pushed, `9c5f03d`) · Checks: `just
+check` and `just test` pass on `9c5f03d`, and `just test-python-versions`
+passes here on 3.12, 3.13 and 3.14; `just done` not run since `b6d0984`
 
 Verify with: `just done` (`just verify` is the release tier)
 
 ## In progress
 
 - **Phase 1 step 3, the workflows and the site** (plan
-  `docs/plans/2026-11-28-workflows-and-site.md`, #79, #4, #6), merged into
-  `main` before its first run: GitHub starts a hand-run workflow only once its
-  file is on the default branch. Tasks 1 to 6 are done: `SQ_LLVM_ROOT` (LLVM's
-  prefix on macOS and Linux, `validation/_llvm.py`); libstdc++ builds take
-  `_GLIBCXX_ASSERTIONS`; GNU ld's map and `addr2line` for crash reports, and
-  `just crash-report <report> --map <release map>`; `just check-wheel` and
-  `[tool.cibuildwheel]`; `.github/workflows/release-tier.yml` (by hand only)
-  with `verify` split into `verify-checks`, `verify-engine`, `verify-mutate`,
-  and `verify-linux`; `.github/workflows/site.yml`. Left: the first workflow run
-  and its fixes (Task 5 step 6), Pages turned on (Task 6 step 6), each fix on
-  `main`, then the plan archived. The spec now says step 3 is macOS and Linux;
-  Windows is #89. A fresh review of the whole branch found five important
-  problems, fixed (`c90d129`, `b6d0984`); its minor findings, for the first run
-  or after: the build cache's `restore-keys` can restore old build folders after
-  a compiler change (restore them on an exact key only); the tag is checked only
-  in the last job (check it first); `brew install llvm` is unpinned (`llvm@23`,
-  as Mull needs); on Linux `dev` and `tsan` build with GCC, not LLVM as the
-  recipe's comment says; `--map` names a report's other images (libc, libpython)
-  from the reader's own files; `_platform_ok` refuses a legacy manylinux alias
-  and `asset_stem` takes the last tag part; `check-wheel` neither installs the
-  official `duckdb` beside it nor cuts the network; an empty `SQ_LLVM_ROOT`
-  gives `/bin` in the justfile; the local reader can take `build/coverage-*`'s
-  map after `audit-groups`; apt.llvm.org's key has no pinned fingerprint.
+  `docs/plans/2026-11-28-workflows-and-site.md`, #79, #4, #6). Tasks 1 to 6 are
+  built; the first runs and their fixes (Task 5 step 6) are nearly done. The
+  site is live at https://glaucis.github.io/sqlearn/dev/ (Pages on, 2026-11-28;
+  Task 6 step 6 done). Seven "Release tier" runs so far (2026-11-28/29, the
+  first `46185998290`, the last `46241092931`); every failure they found but #87
+  is fixed on `main`, one commit per cause, from `6581c61` to `9c5f03d`
+  (`git log 1ff19f0..9c5f03d`). By kind: GCC and glibc (`-g1`, pragmas and
+  attributes, signal constants, `-lc++abi`, a GCC false positive); the runners'
+  tools (`clang-format-23`, the wheel recipes' `uv` flags, Apple clang's
+  `-Wlifetime-safety`); tests that assumed macOS, clang, libc++, a set
+  `PYTHONDONTWRITEBYTECODE` or one build in `build/`; jemalloc listed (Tomas:
+  keep it); the macOS floor raised to 27 (below); coverage (the two start-up
+  refusals had no test); and `test-python-versions` (each Python's environment
+  kept its own). **Run 7's state at 08:22 UTC, 2026-11-29:** green:
+  `macos-mutate`, both `linux` jobs, `codeql`, `wheels (xcode-27)` (artifact
+  `release-xcode-27`). Failed: `macos-engine`, on #87 alone (below). Still
+  running then: `macos-checks` and both Linux `wheels` [assumed: they pass;
+  check with `gh run view 46241092931`]. Run 6 passed every job but
+  `macos-checks`, which failed only in `test-python-versions`, since fixed and
+  run here on all three Pythons; runs 5 and 6 had every platform's wheel and
+  `.map`/ `.map.build` as artifacts. **Left, in order:** (1) #87; (2) one run
+  with every job green; (3) `git mv` the plan to `docs/plans/archived/`, this
+  file's "Just finished" (next: step 4), #79 updated, `just done`.
+- **#87, why `macos-engine` failed in run 7** (Tomas, 2026-11-29: a fresh
+  session takes it). What is known: `just sanitize`'s `tysan` preset aborts
+  `test_core`'s test "a failed precondition names its condition and where it
+  was checked" (`engine/tests/core/test_error.cpp:36`) with TypeSanitizer's
+  `type-aliasing-violation`: a WRITE of a vtable pointer in
+  `sq::core::Error::Error` (from `PreconditionError::PreconditionError`,
+  `error.cpp:28`) to memory TypeSanitizer still types as RapidCheck's
+  `rc::Shrinkable<char>::IShrinkableImpl`, at offset 0. Run 7's report
+  matches #87's first one (2026-11-28) frame for frame. It is intermittent:
+  the same job passed in runs 4, 5 and 6, and #87 records the failing seeds
+  (`engine/build/tysan/test_core --rng-seed 3050439216` with
+  `RC_PARAMS="seed=16260925346717000560"`) failing 1 run in 3. What is NOT
+  known: why. The leading theory, unproven, is TypeSanitizer's blind spot:
+  heap memory keeps its old type after a `delete`, so a `Shrinkable` freed
+  and its memory reused for the exception object reads as aliasing. The
+  other possibility is a real aliasing problem in `core` or in how the test
+  uses RapidCheck. To decide: reproduce at a high rate (loop the seeds,
+  say), then find whether the address was freed before the write (an
+  allocation trace, or ASan's free history on the same seeds); then fix the
+  code, or write a TypeSanitizer suppression with the reason. Until then,
+  rerunning the failed job alone (`gh run rerun 46241092931 --failed`) shows
+  only that the flake is intermittent, not that `core` is sound.
+- **The minor review findings** of step 3's branch: fixed, the local reader
+  taking `build/coverage-*`'s map after `audit-groups` (`8a4d3b0`). Left:
+  the build cache's `restore-keys` can restore old build folders after a
+  compiler change (restore them on an exact key only); the tag is checked
+  only in the last job (check it first); `brew install llvm` is unpinned
+  (`llvm@23`, as Mull needs); on Linux `dev` and `tsan` build with GCC, not
+  LLVM as the recipe's comment says; `--map` names a report's other images
+  (libc, libpython) from the reader's own files; `_platform_ok` refuses a
+  legacy manylinux alias and `asset_stem` takes the last tag part;
+  `check-wheel` neither installs the official `duckdb` beside it nor cuts
+  the network; an empty `SQ_LLVM_ROOT` gives `/bin` in the justfile;
+  apt.llvm.org's key has no pinned fingerprint.
 
 ## Waiting on the user
 
-- **Step 3's first run** (since 2026-11-28): start "Release tier" from the
-  Actions tab on `main` (or approve `gh workflow run release-tier.yml`).
-  Hours of
-  runner time; the first Linux and GCC build will fail somewhere, as §3.5
-  expects. Nothing has run on GitHub yet: the workflows are untested
-  [assumed: the LLVM apt packages' names, libc++'s path under
-  `/usr/lib/llvm-23/lib`, cibuildwheel copying `/project/build/*/_duckdb.map`,
-  the GNU map parser on a real bfd map].
-- **GitHub Pages on** (since 2026-11-28): Settings → Pages → Source "GitHub
-  Actions", or your yes to
-  `gh api -X POST repos/glaucis/sqlearn/pages -f build_type=workflow`. Until
-  then the site workflow's deploy job fails on each push to `main`; rerun it
-  (or push) once Pages is on. The Site workflow's first run (run
-  46184972585, on the push of `1ff19f0`) failed before deploy: its build
-  step's GCC refused clang's `-gline-tables-only` (fixed in the release
-  flavour, GCC gets `-g1`; not pushed yet).
-- **Delete the `workflows-and-site` branch on GitHub** (since 2026-11-28):
-  fully merged into `main` (`777df60`); awaits your yes to
-  `git push origin --delete workflows-and-site`.
 - **A ruling, with step 4's measurement of the hardened library** (ADR
   0065): Linux's libstdc++ builds define `_GLIBCXX_ASSERTIONS` in every
   flavour, release included (the agent's call, 2026-11-28; libc++ gets
@@ -68,14 +82,28 @@ Verify with: `just done` (`just verify` is the release tier)
   its profile, seconds each, one core; it measures only on an idle machine.
   Awaits your go-ahead. It replaces running `just bench <name>` one at a
   time.
-- The audit's first real run, `just audit-groups` (builds a second,
-  coverage-instrumented wheel with DuckDB): awaits your go-ahead. Nothing
+- The audit's first real run here, `just audit-groups` (builds a second,
+  coverage-instrumented wheel with DuckDB): awaits your go-ahead. It has run
+  on GitHub, in `macos-checks` (runs 4 to 7), and passed there. Nothing
   claims Python tests or runners since ADR 0073, so it is due before the
   first group claims `PYTHON_TESTS` or `VALIDATION`; that plan carries the
   step. (since 2026-11-27)
 
 ## Next up
 
+- **Faster CI rounds** (Tomas asked, 2026-11-28; after step 3): save the
+  build cache when a job fails too (`actions/cache/restore` and `save`
+  apart; with the exact-key fix above), so a failing round is not cold
+  again; a short hand-started workflow building and testing the engine
+  alone with GCC on Linux x86_64 and arm64 (minutes; it would have found
+  the GCC batch at once); one DuckDB build shared by jobs of the same
+  compiler and flavour.
+- **A local Linux loop** (Tomas, 2026-11-28; after step 3): a `just` recipe
+  running `ci-tools-linux` and the Linux checks in an `ubuntu:24.04` arm64
+  container, and the wheel in cibuildwheel's `manylinux_2_28` image, on
+  Docker Desktop (installed, 29.9.3); x86_64 through Rosetta for builds and
+  tests only. Parallels (`prlctl`) is the fallback. Homebrew's GCC on macOS
+  is no Linux test: it misses glibc's and GNU ld's differences.
 - **The preparation before the rewrite, in this order** (Tomas, 2026-11-28:
   he prepares everything before starting, for a clear path):
   1. ~~The small tooling fixes~~: done
@@ -124,6 +152,24 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Dead ends and traps
 
+- Step 3's first runs (2026-11-28/29): macOS 26 cannot unwind a C++
+  exception through a return address signed by `-mbranch-protection`, so
+  every error aborted Python there; macOS 27 can, hence the floor (ADR
+  0062's amendment; the wheel is `macosx_27_0_arm64`, macOS jobs on GitHub's
+  `xcode-27` image). GitHub's `macos-26` image has an earlier Apple clang 21
+  (`21000101`) that refuses `-Wlifetime-safety` and its `-Wno-` form.
+  Runners do not set `PYTHONDONTWRITEBYTECODE` as Tomas's shell does: a
+  test running Python in a scratch repository writes `__pycache__` there.
+  A `uv` started by a test under `test-python-versions` needs `UV_PYTHON`
+  or it remakes the environment with `.python-version`'s 3.12 mid-run.
+  `uv run` never removes a package the lock dropped; uninstalling the
+  official `duckdb` removes sqlearn's `_duckdb` too (`uv sync
+  --reinstall-package sqlearn`). A job cannot download another run's
+  artifacts (`contents: read` only): a probe went on `main` as a hand-run
+  workflow, removed after (`133465b`, `12506be`). `gh run view --log-failed`
+  waits for the whole run: read a finished job with `gh api
+  --allow-escape-sequences repos/glaucis/sqlearn/actions/jobs/<id>/logs`.
+  DuckDB builds jemalloc into Linux by default (`ENABLE_JEMALLOC`).
 - pytest's `-r` option replaces its default `fE`: `addopts` carries
   `-rfEs`, never a bare `-rs`, which hides the failures from the summary.
   commitlint's `site` is a scope: `ci(site): …`, never `site: …`. A new test
