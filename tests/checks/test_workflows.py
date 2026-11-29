@@ -1022,12 +1022,64 @@ def test_ccaches_statistics_reach_the_log_and_the_summary(tmp_path):
 
 
 def test_a_job_without_ccache_passes_the_statistics_step(tmp_path):
-    """A runner with no ccache (the Linux wheels' build in their container)
-    passes the step, its summary as it was."""
+    """A runner with no ccache passes the step, its summary as it was."""
     status, log, summary = _statistics_step(tmp_path, None)
     assert status == 0
     assert log == ""
     assert summary == "before\n"
+
+
+def test_a_job_without_a_cache_prints_no_statistics():
+    """A job that keeps no cache (the Linux wheels) has nothing to report:
+    the step is skipped, so the runner's unused ccache prints no zeros."""
+    assert _load(SAVE_CACHE)["runs"]["steps"][0]["if"] == "inputs.key != ''"
+
+
+ZERO_STATS = "ccache --zero-stats || true"
+"""The setup action's step that starts this run's ccache statistics."""
+
+
+def test_the_statistics_are_this_runs_own():
+    """ccache's counters travel in the restored cache: the setup zeroes them
+    right after the restore, where the cache is on, before anything builds."""
+    steps = _steps(_load(SETUP))
+    restore = steps.index(_restore())
+    [zero] = [s for s in steps if s.get("run") == ZERO_STATS]
+    sync = next(s for s in steps if s.get("run") == "uv sync --locked")
+    assert steps.index(zero) == restore + 1
+    assert steps.index(zero) < steps.index(sync)
+    assert zero["if"] == "inputs.cache == 'true'"
+    assert zero["shell"] == "bash"
+
+
+@pytest.mark.parametrize("present", [True, False])
+def test_the_zeroing_step_passes_with_or_without_ccache(tmp_path, present):
+    """Under the runner's shell, with a ccache it zeroes, and with none on
+    PATH (no system directory: apt puts one in /usr/bin) the step passes."""
+    tools = tmp_path / "zero-bin"
+    tools.mkdir()
+    called = tmp_path / "called"
+    if present:
+        fake = tools / "ccache"
+        fake.write_text(f"#!/bin/sh\necho \"$@\" > '{called}'\n")
+        fake.chmod(0o755)
+    bash = shutil.which("bash")
+    assert bash
+    [zero] = [
+        s["run"] for s in _steps(_load(SETUP)) if "--zero-stats" in s.get("run", "")
+    ]
+    done = subprocess.run(
+        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", zero],
+        env={"PATH": str(tools)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    if present:
+        assert called.read_text() == "--zero-stats\n"
+    else:
+        assert not called.exists()
 
 
 def test_only_a_run_on_main_saves():

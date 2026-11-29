@@ -476,6 +476,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_job_without_a_cache_prints_no_statistics",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_job_without_ccache_passes_the_statistics_step",
       "outcome": "passed",
       "tier": "fast"
@@ -855,6 +861,24 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_save_action_takes_the_key_what_was_restored_and_the_status",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_statistics_are_this_runs_own",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_zeroing_step_passes_with_or_without_ccache[False]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_zeroing_step_passes_with_or_without_ccache[True]",
       "outcome": "passed",
       "tier": "fast"
     },

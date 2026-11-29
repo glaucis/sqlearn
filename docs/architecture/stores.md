@@ -78,8 +78,10 @@ cibuildwheel's container has no ccache. In run 46295206013 the
 GCC 14 (`cc1plus: error: to generate dependencies you must specify either
 '-M' or '-MM'`), and the spec (§4.5) drops that piece when it does not pay. A
 newer ccache in the image would need a pinned download, which this work does
-not do. ccache's statistics, where there is a ccache, print in the save
-action's step, in the job's log and its summary.
+not do. ccache's statistics print in the save action's step, in the job's
+log and its summary, for a job that keeps a cache. They are that run's alone:
+the counters travel inside the cache, so the setup action zeroes them right
+after the restore (`ccache --zero-stats`).
 
 Why the build settings stay in the hash (read in scikit-build-core 1.1.2, the
 locked version: `scikit_build_core/cmake.py`, `builder/builder.py`,

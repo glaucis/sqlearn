@@ -1,18 +1,19 @@
-# The build cache's save (spec §4.3), the last step of each job whose setup
-# restored it, run with `if: always()` so a failed job saves too. It prints
-# ccache's statistics in the job's log and summary, then saves at most one
-# cache, and only on main: a tag's or a branch's run reads main's caches. A
-# passed job saves the full cache unless it restored it; a failed one saves
-# the partial only when it restored nothing, so a partial never stands beside a
-# cache it could replace, and a failing round is not cold again. A cancelled
-# job saves the partial cache as a failed one does: its status is not
-# success. The clean-caches job removes a partial once the full one exists.
+# The build cache's save (docs/specs/archived/actions-and-caches.md §4.3),
+# the last step of each job whose setup restored it, run with `if: always()`
+# so a failed job saves too. It prints this run's ccache statistics in the
+# job's log and summary, then saves at most one cache, and only on main: a
+# tag's or a branch's run reads main's caches. A passed job saves the full
+# cache unless it restored it; a failed one saves the partial only when it
+# restored nothing, so a partial never stands beside a cache it could
+# replace, and a failing round is not cold again. A cancelled job saves the
+# partial cache as a failed one does: its status is not success. The
+# clean-caches job removes a partial once the full one exists.
 name: Save the build cache
 description: ccache's statistics in the log and the summary, then the full or the partial build cache, on main
 
 inputs:
   key:
-    description: The setup action's cache-key; empty when it restored nothing, and then nothing is saved
+    description: The setup action's cache-key; empty when the job keeps no cache, and then nothing is printed or saved
     required: true
   restored:
     description: The setup action's cache-restored, full, partial or none
@@ -24,9 +25,13 @@ inputs:
 runs:
   using: composite
   steps:
-    # In the log too, which gh reads back; the summary it cannot. With no
-    # ccache, pipefail fails the pipe and `|| true` passes the step.
+    # This run's statistics: the setup action zeroes the counters the
+    # restored cache brings. In the log too, which gh reads back; the summary
+    # it cannot. Skipped when the job keeps no cache (the Linux wheels), whose
+    # runner's unused ccache would print zeros. With no ccache, pipefail fails
+    # the pipe and `|| true` passes the step.
     - name: ccache's statistics, in the job's log and summary
+      if: inputs.key != ''
       shell: bash
       run: ccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY" || true
     # The same paths, in the same order, as the setup action's restore:

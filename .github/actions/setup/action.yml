@@ -87,6 +87,13 @@ runs:
         key: build-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ steps.hash.outputs.hash }}
         restore-keys: |
           build-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ steps.hash.outputs.hash }}-partial
+    # ccache's counters travel inside the restored cache: zeroed here, the
+    # statistics the save-cache action prints are this run's alone. With no
+    # ccache, `|| true` passes the step.
+    - name: ccache's statistics, this run's from here
+      if: inputs.cache == 'true'
+      shell: bash
+      run: ccache --zero-stats || true
     - name: What was restored, full, partial or none
       id: restored
       if: inputs.cache == 'true'
