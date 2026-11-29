@@ -52,8 +52,6 @@ Verify with: `just done` (`just verify` is the release tier)
     by itself before `1.0.0`.
   - An LLVM issue for TypeSanitizer's missing `aligned_alloc` hook on macOS
     (#87): first find which LLVM release has it.
-- **Yours to do, for #89:** install Windows 11 for Arm and the Visual Studio
-  build tools in Parallels.
 - **Yours to set, only if storage is ever wanted past 10 GB:** the
   organisation's Actions budget above $0 (about $3 a month covers the
   50 GB limit you set). With the budget at $0, the cache turns read-only
@@ -80,26 +78,22 @@ Verify with: `just done` (`just verify` is the release tier)
   (split from #90, Tomas's ruling of 2026-11-29): it saves about 17 minutes
   on a cold run only, and needs a build folder moved or DuckDB built as a
   library.
-- **A local Linux loop** (Tomas, 2026-11-28; after step 3): a `just` recipe
-  running `ci-tools-linux` and the Linux checks in an `ubuntu:24.04` arm64
-  container, and the wheel in cibuildwheel's `manylinux_2_28` image, on
-  Docker Desktop (installed, 29.9.3); x86_64 through Rosetta for builds and
-  tests only. Parallels (`prlctl`) is the fallback. Homebrew's GCC on macOS
-  is no Linux test: it misses glibc's and GNU ld's differences.
-- **Where each platform is developed and where it is proven** (Tomas,
-  2026-11-29): arm64 here, x64 on GitHub. Here: macOS arm64; Linux arm64
-  in Docker (the loop above); Windows arm64 in Parallels, once Tomas has
-  installed Windows 11 for Arm and the Visual Studio build tools there.
-  On GitHub's standard runners: Linux x64 and Windows x64, which this Mac
-  cannot run at speed, and the arm64 platforms again on a clean machine.
-  For a public repository those runners are free with no cap on minutes
-  (GitHub's runner and billing pages, read 2026-11-29; larger runners are
-  billed), and the organisation's $0 budgets stop paid usage, not bill it.
-  x64 is checked by hand: one job when a change touches code for a
-  platform (`-f jobs=<job>`), the whole tier before a release. A scheduled
-  run would change the rule that nothing runs by itself before `1.0.0`:
-  not decided. Docker for Linux and Parallels for Windows are the agent's
-  choice, which Tomas left to it.
+- **Where each platform is developed and proven** (Tomas, 2026-11-29, ADR
+  0083): this Mac builds and tests macOS only; Linux and Windows, x64 and
+  arm64, on GitHub's runners alone, started by hand, one job where one is
+  enough (`-f jobs=<job>`), the whole tier before a release. Docker and
+  Parallels left the plan: a fallback for a bug that needs a debugger. For
+  a public repository the standard runners are free with no cap on minutes
+  (GitHub's runner and billing pages, read 2026-11-29). A scheduled run
+  would change the rule that nothing runs by itself before `1.0.0`: not
+  decided.
+- **The review of the complete-setup brief and the justfile guide: #92**
+  (Tomas, 2026-11-29: after #89). The two files are
+  `docs/questions/sqlearn-complete-setup.md` and
+  `docs/questions/justfile-restructuring-guide.md`, proposals by an
+  assistant that read the repository and ran nothing in it; Tomas has ruled
+  on none of their decisions. The agent's note on the issue: reading it
+  before #89 would save renaming #89's recipes and jobs afterwards.
 - **The preparation before the rewrite, in this order** (Tomas, 2026-11-28:
   he prepares everything before starting, for a clear path):
   1. ~~The small tooling fixes~~: done
@@ -135,11 +129,11 @@ Verify with: `just done` (`just verify` is the release tier)
   `docs/validation/index.md` is a placeholder.
 - Windows needs its own crash handler, raw layer and MSVC build before it
   joins the release workflow: #89 (ADR 0069; Tomas, 2026-11-26 and
-  2026-11-28). Tomas, 2026-11-29: he had held Windows back because this Mac
-  cannot run Windows x64 at speed; with x64 proven on GitHub's free runner
-  and arm64 developed in Parallels that reason is gone (the item above,
-  and #89's note). The work and its place after the rewrite's preparation
-  are unchanged.
+  2026-11-28). Tomas, 2026-11-29: Windows is developed and proven on
+  GitHub's runners alone (ADR 0083, #89's note); its first task there is a
+  fast job that builds and tests sqlearn's own C++ groups without DuckDB
+  (the agent's proposal). The work's place after the rewrite's preparation
+  is unchanged.
 - Open question: free-threaded Python,
   `docs/questions/free-threaded-python.md` (nanobind's stable ABI excludes
   it).
