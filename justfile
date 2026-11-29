@@ -363,13 +363,14 @@ audit-groups:
     rm -rf build/audit-self && mkdir -p build/audit-self
     LLVM_PROFILE_FILE="$PWD/build/audit-self/%p.profraw" uv run --locked python -m validation._audit
 
-# Fetch Mull's runner and its LLVM 23 plugin into engine/build/mull/<version>/, checking their digests; skipped when they are there
+# Fetch Mull's runner and its LLVM 23 plugin into engine/build/mull/<version>/, checking their digests; skipped when they are there; marks engine/build/mull used either way
 [group('setup')]
 fetch-mull:
     #!/usr/bin/env bash
     set -euo pipefail
     dest="engine/build/mull/{{ mull_version }}"
     if [ -x "$dest/bin/mull-runner" ] && [ -f "$dest/lib/mull-ir-frontend-23" ]; then
+        touch engine/build/mull/.sq-last-used
         exit 0
     fi
     if [ "$(uname -s)-$(uname -m)" != Darwin-arm64 ]; then
@@ -393,6 +394,7 @@ fetch-mull:
     fetch "Mull-{{ mull_version }}-macOS-aarch64-26.7.2.zip" "{{ mull_runner_sha256 }}"
     fetch "Mull-23-{{ mull_version }}-LLVM-23.1.4-macOS-aarch64-26.7.2.zip" "{{ mull_plugin_sha256 }}"
     rm -rf "$dest" && mv "$tmp/out" "$dest"
+    touch engine/build/mull/.sq-last-used
 
 # Build the mutate preset (Mull's mutants compiled into our groups), run Mull on test_core and test_raw, and fail on a surviving mutant engine/mull.yml gives no reason for (validation/_mutate.py)
 [group('test')]
@@ -414,6 +416,7 @@ iwyu-engine:
 headers-alone:
     cd engine && cmake --preset llvm-dev
     cd engine && cmake --build --preset llvm-dev --target sq_headers_alone sq_headers_alone_bindings
+    touch engine/build/llvm-dev/.sq-last-used
 
 # Build the release preset and run the C++ benchmarks (nanobench), each printing its table
 [group('test')]

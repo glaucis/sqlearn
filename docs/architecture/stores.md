@@ -9,11 +9,16 @@ related: [docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/ar
 Every cache and build folder ("store") has an owner, a bound and a rule that
 removes it ([ADR 0082](../adr/0082-every-store-has-an-owner-and-a-cleaner.md)).
 A new store joins this page in the commit that creates it. `just stores`
-prints the Mac's rows with their sizes and ages; `just stores-stale` prints
-the folders `just clean-stale` would remove, and `just done` shows that
-warning. A folder's age is its `.sq-last-used` marker's, which the recipes
-that use it touch (`build-engine`, `fuzz`, `test-python-versions`,
-`audit-groups`, the C++ test runner); without one, its newest direct child's.
+prints the Mac's rows with their sizes and ages, a row's age being its
+folder's own modification time; `just stores-stale` prints the folders
+`just clean-stale` would remove, and `just done` shows that warning. Staleness
+is another time: a folder of `engine/build/` or `.venvs/` is stale when its
+newest direct child, its `.sq-last-used` marker among them, is more than 14
+days old. The marker is touched by what builds or uses the folder:
+`build-engine`, `fuzz`, `headers-alone` (`llvm-dev`), `fetch-mull` (`mull`),
+`test-python-versions`, `audit-groups`, the C++ test runner
+(`validation/_ctest.py`) and the tidy task (`validation/_tidy.py`: the
+`llvm-dev` and `release` presets it configures, and its own `tidy`).
 
 ## GitHub
 
@@ -133,7 +138,7 @@ Not solved:
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
 | `build/` | the checkout | `uv sync`, `audit-groups` | one folder a Python and a flavour | this Python's two folders and the audit's | `clean-stale` (another Python's), `clean` |
-| `engine/build/` | the checkout | `build-engine`, the presets | one folder a preset | one folder a preset | `clean-stale` (14 days unused), `clean` |
+| `engine/build/` | the checkout | `build-engine`, the presets; `fetch-mull` (`mull/`, Mull's pinned download); the tidy task (`tidy/`, its compile database) | one folder a preset | one folder a preset, `mull/` and `tidy/` | `clean-stale` (14 days unused), `clean` |
 | `.venvs/` | the checkout | `test-python-versions`, `audit-groups` | one a Python, one for coverage | one a Python, one for coverage | `clean-stale` (14 days unused), `clean` |
 | `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
 | ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |

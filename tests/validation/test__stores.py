@@ -3,6 +3,7 @@
 import datetime
 import os
 import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Sequence
@@ -127,18 +128,25 @@ def _quiet_uv(args: Sequence[str]) -> int:
     return 0
 
 
+def _days_ago(days: int) -> float:
+    """Return noon `days` days before TODAY, as a timestamp."""
+    return datetime.datetime.combine(
+        TODAY - datetime.timedelta(days=days), datetime.time(12)
+    ).timestamp()
+
+
 def _folder(tmp_path: Path, *parts: str, days: int | None = None) -> Path:
-    """Make a folder under `tmp_path`, marked used `days` days before TODAY."""
+    """Make a folder under `tmp_path`, marked and written `days` days before
+    TODAY."""
     folder = tmp_path.joinpath(*parts)
     folder.mkdir(parents=True)
     (folder / "file").write_bytes(b"f" * 4096)
     if days is not None:
         marker = folder / _stores.MARKER
         marker.write_text("")
-        when = datetime.datetime.combine(
-            TODAY - datetime.timedelta(days=days), datetime.time(12)
-        ).timestamp()
+        when = _days_ago(days)
         os.utime(marker, (when, when))
+        os.utime(folder / "file", (when, when))
     return folder
 
 
@@ -181,6 +189,86 @@ def test_a_folder_without_a_marker_is_aged_by_its_newest_child(
     assert _stores.stale(tmp_path, TODAY, TAG) == []
     os.utime(folder / "second", (old, old))
     assert _stores.stale(tmp_path, TODAY, TAG) == [folder]
+
+
+def test_a_child_newer_than_the_marker_says_when_it_was_used(
+    tmp_path: Path,
+) -> None:
+    """A folder used without its marker being touched is aged by its newest
+    child: the later of the two counts."""
+    folder = _folder(tmp_path, "engine", "build", "release", days=30)
+    newer = _days_ago(2)
+    os.utime(folder / "file", (newer, newer))
+    assert _stores.last_used(folder) == newer
+    assert _stores.stale(tmp_path, TODAY, TAG) == []
+
+
+def test_a_fresh_marker_keeps_a_folder_of_old_children(tmp_path: Path) -> None:
+    """A download unpacked with its old dates, then marked, is in use."""
+    folder = _folder(tmp_path, "engine", "build", "mull", days=1)
+    old = _days_ago(40)
+    os.utime(folder / "file", (old, old))
+    assert _stores.stale(tmp_path, TODAY, TAG) == []
+
+
+def _recipe(name: str) -> str:
+    """Return the recipe `name` as ``just`` prints it."""
+    return subprocess.run(
+        ["just", "--justfile", str(REPO / "justfile"), "--show", name],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+@pytest.mark.parametrize(
+    ("recipe", "marker"),
+    [
+        ("build-engine", "engine/build/{{ preset }}/.sq-last-used"),
+        ("fuzz", "build/fuzzing/.sq-last-used"),
+        ("headers-alone", "engine/build/llvm-dev/.sq-last-used"),
+        ("fetch-mull", "engine/build/mull/.sq-last-used"),
+        ("test-python-versions", '"$UV_PROJECT_ENVIRONMENT/.sq-last-used"'),
+        ("audit-groups", ".venvs/coverage/.sq-last-used"),
+    ],
+)
+def test_each_recipe_marks_the_folder_it_uses(recipe: str, marker: str) -> None:
+    """A recipe that builds or uses a folder of ``engine/build`` or
+    ``.venvs`` touches its marker, so ``clean-stale`` leaves it."""
+    assert f"touch {marker}" in _recipe(recipe)
+
+
+def test_fetch_mull_marks_mulls_folder_when_it_is_there_already(
+    tmp_path: Path,
+) -> None:
+    """The fetch is skipped when Mull is there, and the folder is marked."""
+    version = subprocess.run(
+        ["just", "--justfile", str(REPO / "justfile"), "--evaluate", "mull_version"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    dest = tmp_path / "engine" / "build" / "mull" / version
+    (dest / "bin").mkdir(parents=True)
+    (dest / "lib").mkdir()
+    runner = dest / "bin" / "mull-runner"
+    runner.write_text("#!/bin/sh\n")
+    runner.chmod(0o755)
+    (dest / "lib" / "mull-ir-frontend-23").write_text("")
+    subprocess.run(
+        [
+            "just",
+            "--justfile",
+            str(REPO / "justfile"),
+            "--working-directory",
+            str(tmp_path),
+            "fetch-mull",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert (tmp_path / "engine" / "build" / "mull" / _stores.MARKER).exists()
 
 
 def test_an_environment_unused_for_fifteen_days_is_stale(tmp_path: Path) -> None:

@@ -16,10 +16,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 STALE_DAYS = 14
-"""A preset folder or an environment unused for more than this is stale."""
+"""A folder of ``engine/build`` or ``.venvs`` unused for more than this is
+stale."""
 
 MARKER = ".sq-last-used"
-"""The file whose modification time says when a folder was last used."""
+"""The file the recipes that use a folder touch; ``last_used`` reads it beside
+the folder's other direct children."""
 
 _BLOCK = 512
 """The unit of ``st_blocks``, whatever the file system's block size."""
@@ -115,8 +117,8 @@ def stores(root: Path, uv_cache: Path | None = None) -> list[Store]:
         Store(
             "engine/build/",
             root / "engine" / "build",
-            "build-engine, the presets",
-            "one folder a preset",
+            "build-engine, the presets, fetch-mull, tidy",
+            "one folder a preset, Mull's download and tidy's database",
             "clean-stale (14 days), clean",
         ),
         Store(
@@ -235,13 +237,10 @@ def last_used(folder: Path) -> float:
     Returns
     -------
     float
-        The marker's modification time; without a marker, the newest of the
-        folder's direct children's, else the folder's own.
+        The newest modification time of the folder's direct children, the
+        marker among them, so a folder used without its marker being touched
+        counts as used; the folder's own time when it is empty.
     """
-    try:
-        return (folder / MARKER).lstat().st_mtime
-    except OSError:
-        pass
     try:
         with os.scandir(folder) as entries:
             times = [entry.stat(follow_symlinks=False).st_mtime for entry in entries]

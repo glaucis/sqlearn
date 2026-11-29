@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from validation import _llvm
+from validation._stores import mark_used
 
 LLVM = _llvm.bin_dir()
 """LLVM's tools, from ``_llvm`` (Homebrew's formula is keg-only, off ``PATH``)."""
@@ -104,8 +105,8 @@ def _build(name: str) -> str:
 
 
 def _configure(root: Path, preset: str) -> None:
-    """Configure `preset` (its compile database comes with it), or exit with
-    CMake's own message."""
+    """Configure `preset` (its compile database comes with it) and mark its
+    folder used (``_stores.mark_used``), or exit with CMake's own message."""
     done = subprocess.run(
         ["cmake", "--preset", preset],
         cwd=root / "engine",
@@ -116,6 +117,7 @@ def _configure(root: Path, preset: str) -> None:
     if done.returncode != 0:
         print(done.stdout + done.stderr, file=sys.stderr)  # noqa: T201
         raise SystemExit(done.returncode)
+    mark_used(root / "engine" / "build" / preset)
 
 
 def _sdk() -> list[str]:
@@ -177,7 +179,8 @@ def database(root: Path) -> Path:
     Returns
     -------
     Path
-        ``engine/build/tidy``, holding ``compile_commands.json``.
+        ``engine/build/tidy``, holding ``compile_commands.json``, marked used
+        (``_stores.mark_used``).
     """
     names = sources(root)
     builds = {_build(n) for n in names}
@@ -226,6 +229,7 @@ def database(root: Path) -> Path:
     out = root / "engine" / "build" / "tidy"
     out.mkdir(parents=True, exist_ok=True)
     (out / "compile_commands.json").write_text(json.dumps(entries, indent=1) + "\n")
+    mark_used(out)
     return out
 
 

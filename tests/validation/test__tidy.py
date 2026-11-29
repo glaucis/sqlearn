@@ -1,9 +1,11 @@
 """The tidy task's compile database: each source from the build that compiles
 it, with commands the tools can run outside that build."""
 
+import json
+import subprocess
 from pathlib import Path
 
-from validation import _tidy
+from validation import _stores, _tidy
 
 
 def test_each_source_comes_from_the_build_that_compiles_it():
@@ -36,6 +38,43 @@ def test_a_command_runs_outside_its_build(monkeypatch, tmp_path):
     ]
     named = ["c++", "-isysroot", "/other", "-c", "a.cpp"]
     assert _tidy._fixed(named, ["-isysroot", "/sdk"]) == named
+
+
+def test_configuring_a_preset_marks_its_folder(monkeypatch, tmp_path):
+    """Each preset tidy configures is in use, so ``clean-stale`` leaves it."""
+    build = tmp_path / "engine" / "build" / "release"
+
+    def cmake(argv, **kwargs):
+        build.mkdir(parents=True, exist_ok=True)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(_tidy.subprocess, "run", cmake)
+    _tidy._configure(tmp_path, "release")
+    assert (build / _stores.MARKER).exists()
+
+
+def test_the_database_marks_tidys_own_folder(monkeypatch, tmp_path):
+    """``engine/build/tidy``, where the database is written, is in use too."""
+    source = "engine/src/core/error.cpp"
+    (tmp_path / source).parent.mkdir(parents=True)
+    (tmp_path / source).write_text("")
+
+    def configure(root, preset):
+        build = root / "engine" / "build" / preset
+        build.mkdir(parents=True, exist_ok=True)
+        entry = {
+            "directory": str(build),
+            "file": str((root / source).resolve()),
+            "arguments": ["c++", "-c", source],
+        }
+        (build / "compile_commands.json").write_text(json.dumps([entry]))
+
+    monkeypatch.setattr(_tidy, "sources", lambda root: [source])
+    monkeypatch.setattr(_tidy, "_configure", configure)
+    monkeypatch.setattr(_tidy, "_sdk", list)
+    out = _tidy.database(tmp_path)
+    assert out == tmp_path / "engine" / "build" / "tidy"
+    assert (out / _stores.MARKER).exists()
 
 
 def test_the_sources_are_ours_alone():
