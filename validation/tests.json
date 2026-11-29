@@ -524,7 +524,31 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_runner_the_check_does_not_know_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_tag_cannot_run_its_own_code",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_translated_process_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_an_untranslated_process_of_the_same_names_passes",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_another_processor_under_a_runners_name_is_refused",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -578,6 +602,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_every_job_checks_its_machine_before_it_builds",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_every_job_names_its_permissions",
       "outcome": "passed",
       "tier": "fast"
@@ -596,6 +626,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_linux_on_arm64_is_named_aarch64",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_release_job_checks_its_assets_before_it_publishes",
       "outcome": "passed",
       "tier": "fast"
@@ -609,6 +645,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_release_tier_starts_only_by_hand",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_this_machine_is_the_runner_its_names_say",
       "outcome": "passed",
       "tier": "fast"
     },

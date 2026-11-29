@@ -3,10 +3,11 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `docs: archive step 3's
-plan and record its green run`, after `54a0bba fix: read the manifest of the
-build that made the installed wheel` · Checks: passing (`just done` before
-that commit; "Release tier" run 11 on `54a0bba`, every job green)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `ci: check each job's
+machine against the runner it asked for`, after `109dcfa docs: archive step
+3's plan and record its green run` · Checks: passing (`just check`,
+`just test`, `just done` before that commit; "Release tier" run 11 on
+`54a0bba`, every job green)
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -318,6 +319,12 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Just finished
 
+- **Each job checks the machine it runs on** (2026-11-29, Tomas asked; #90):
+  `just check-platform`, the setup action's first step after `just`, compares
+  GitHub's names for the runner (`runner.os`, `runner.arch`) with `uname`
+  and refuses a process Rosetta translates. Run 11's logs and wheels already
+  showed every job native (#90's note): macOS arm64 by Apple clang, Linux
+  x86_64 and aarch64 by GCC 14, no emulation set up anywhere.
 - **Phase 1 step 3, the workflows and the site** (2026-11-29, #79; plan
   `docs/plans/archived/2026-11-28-workflows-and-site.md`). "Release tier"
   run 11 (`46268731862`, every job, on `54a0bba`) is green: `macos-checks`,

@@ -938,6 +938,46 @@ check-release-assets tag assets:
 release-assets wheel map out:
     uv run --no-project python -m validation._wheel --assets {{ wheel }} {{ map }} {{ out }}
 
+# Refuse to go on unless this machine is the runner a job asked for: `os` and `arch` are GitHub's names for it (runner.os, runner.arch), compared with what uname says here, so another processor served under a runner's name stops the job before it builds; on macOS a process Rosetta translates is refused too, since its build would not be the processor's own. The setup action runs it in every job
+[group('release')]
+[positional-arguments]
+check-platform os arch:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$1" in
+        macOS) system=Darwin ;;
+        Linux) system=Linux ;;
+        *)
+            printf '%s\n' "check-platform knows the runners macOS and Linux, not '$1'."
+            echo "Fix: add its row here when the release workflow gains the runner (Windows: #89)"
+            exit 1
+            ;;
+    esac
+    case "$2-$system" in
+        X64-*) processor=x86_64 ;;
+        ARM64-Darwin) processor=arm64 ;;
+        ARM64-Linux) processor=aarch64 ;;
+        *)
+            printf '%s\n' "check-platform knows the processors X64 and ARM64, not '$2'."
+            echo "Fix: add its row here when the release workflow gains the runner"
+            exit 1
+            ;;
+    esac
+    here="$(uname -s) $(uname -m)"
+    if [ "$here" != "$system $processor" ]; then
+        printf '%s\n' "This machine is $here, but the $1 $2 runner is $system $processor."
+        echo "Why: a build here would be another platform's under this runner's name."
+        echo "Fix: start the job again; if it repeats, GitHub serves another machine under this label: name a runner of the right platform in the workflow's runs-on"
+        exit 1
+    fi
+    if [ "$system" = Darwin ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
+        echo "This process is translated by Rosetta: it runs as $processor on another processor."
+        echo "Why: what it builds and tests would not be this machine's own."
+        echo "Fix: run it natively (no arch -x86_64, an arm64 shell and tools)"
+        exit 1
+    fi
+    echo "check-platform: $here, the $1 $2 runner"
+
 # Install the release workflow's macOS tools (GitHub's xcode-27 runner, macOS 27, the floor: ADR 0062): the brew line of just doctor
 [group('release')]
 ci-tools-macos:

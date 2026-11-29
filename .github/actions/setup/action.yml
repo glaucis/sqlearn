@@ -19,6 +19,11 @@ runs:
   steps:
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
     - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+    # Before any tool or build: the machine is the runner the job asked for,
+    # not another processor under its name, and nothing translates it.
+    - name: The machine is the runner the job asked for
+      shell: bash
+      run: just check-platform "${{ runner.os }}" "${{ runner.arch }}"
     - name: The C++ tools (macOS)
       if: runner.os == 'macOS'
       shell: bash

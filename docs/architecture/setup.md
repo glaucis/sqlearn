@@ -77,7 +77,7 @@ system's OpenMP library; uv cannot provide it. uv is the only package tool
 | test | `audit-groups`, `bench`, `bench-engine`, `bench-queue`, `benchmarks-due`, `coverage-engine`, `fuzz`, `leaks-engine`, `mutate-engine`, `profile`, `sanitize`, `sql`, `test`, `test-all`, `test-engine`, `test-engine-changed`, `test-hooks`, `test-python-versions`, `test-sql`, `validate`, `validate-all` |
 | docs | `build-docs`, `docs`, `fetch-inventories`, `fetch-mathjax` |
 | build | `api-snapshot`, `build-engine`, `build-package`, `check-wheel`, `stubs` |
-| release | `check-release-tag`, `ci-tools-linux`, `ci-tools-macos`, `release-assets` |
+| release | `check-platform`, `check-release-tag`, `ci-tools-linux`, `ci-tools-macos`, `release-assets` |
 | maintain | `clean`, `crash-report`, `probe-cxx26`, `upgrade-dependencies` |
 
 The C++ builds run under `just` (ADR 0008): `just build-engine <preset>`
@@ -198,7 +198,13 @@ x86_64 and arm64 ([the Phase 1 spec](../specs/native-engine-phase-1.md),
 §3.5; [ADR 0062](../adr/0062-apple-silicon-first.md)). A run takes every
 job (`jobs: all`, the default) or one job by name
 (`gh workflow run release-tier.yml -f jobs=macos-mutate`), so a fix to one
-job is tried on that job alone; a release needs `all`. Its tools are the
+job is tried on that job alone; a release needs `all`. Every job's first
+step after `just` is installed is `just check-platform`, given GitHub's own
+names for the runner (`runner.os`, `runner.arch`): it compares them with what
+`uname` says on the machine and stops the job when they differ, so another
+processor served under a runner's name builds nothing, and on macOS it
+refuses a process Rosetta translates. No job is emulated: each platform's
+wheel is built on a runner of that platform. Its tools are the
 `ci-tools-macos` and `ci-tools-linux` recipes; on Linux `SQ_LLVM_ROOT` names
 LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org), and anywhere it moves
 the LLVM the toolchain, the justfile and the checks use. The site's deploy

@@ -1,6 +1,8 @@
 """The GitHub workflows: the release tier, started by hand, and the site's
 deploy; each step a `just` recipe, each action pinned to a commit."""
 
+import os
+import platform
 import re
 import subprocess
 import tomllib
@@ -303,3 +305,115 @@ def test_the_release_job_checks_its_assets_before_it_publishes():
         'gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*',
     ]
     assert steps[0]["with"]["fetch-depth"] == 0
+
+
+RUNNERS = {
+    ("Darwin", "arm64"): ("macOS", "ARM64"),
+    ("Linux", "x86_64"): ("Linux", "X64"),
+    ("Linux", "aarch64"): ("Linux", "ARM64"),
+}
+"""GitHub's names (`runner.os`, `runner.arch`) for the machines the release
+tier runs on, by what `uname` says on each."""
+
+
+def _check_platform(
+    os_name: str, arch: str, tools: Path | None = None
+) -> subprocess.CompletedProcess[str]:
+    """`just check-platform <os> <arch>`, with `tools` first on PATH."""
+    env = dict(os.environ)
+    if tools is not None:
+        env["PATH"] = f"{tools}{os.pathsep}{env['PATH']}"
+    return subprocess.run(
+        ["just", "--justfile", str(REPO / "justfile"), "check-platform", os_name, arch],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+
+
+def _machine(tmp_path: Path, system: str, processor: str, translated: str) -> Path:
+    """A directory whose `uname` and `sysctl` describe another machine: the
+    system, the processor, and `sysctl.proc_translated`'s answer."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    uname = tools / "uname"
+    uname.write_text(
+        f'#!/bin/sh\ncase "$1" in -s) echo {system};; -m) echo {processor};; esac\n'
+    )
+    sysctl = tools / "sysctl"
+    sysctl.write_text(f"#!/bin/sh\necho {translated}\n")
+    for tool in (uname, sysctl):
+        tool.chmod(0o755)
+    return tools
+
+
+def test_this_machine_is_the_runner_its_names_say():
+    """On a machine the release tier runs on, the check passes for its own
+    names."""
+    names = RUNNERS.get((platform.system(), platform.machine()))
+    if names is None:
+        pytest.skip("not a machine the release tier runs on")
+    done = _check_platform(*names)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_another_processor_under_a_runners_name_is_refused(tmp_path):
+    """A job asked for macOS on arm64 and got another machine: it stops
+    before anything builds, naming both."""
+    done = _check_platform("macOS", "ARM64", _machine(tmp_path, "Linux", "x86_64", "0"))
+    assert done.returncode != 0
+    text = " ".join((done.stdout + done.stderr).split())
+    assert "This machine is Linux x86_64" in text
+    assert "the macOS ARM64 runner is Darwin arm64" in text
+    assert "Fix:" in text
+
+
+def test_linux_on_arm64_is_named_aarch64(tmp_path):
+    """GitHub's ARM64 is `arm64` on macOS and `aarch64` on Linux."""
+    linux = _machine(tmp_path, "Linux", "aarch64", "0")
+    assert _check_platform("Linux", "ARM64", linux).returncode == 0
+    assert _check_platform("Linux", "X64", linux).returncode != 0
+
+
+def test_a_translated_process_is_refused(tmp_path):
+    """Rosetta runs an x86_64 process on Apple silicon: the names match and
+    the build would still not be the processor's own."""
+    done = _check_platform("macOS", "X64", _machine(tmp_path, "Darwin", "x86_64", "1"))
+    assert done.returncode != 0
+    text = " ".join((done.stdout + done.stderr).split())
+    assert "translated" in text
+    assert "Fix:" in text
+
+
+def test_an_untranslated_process_of_the_same_names_passes(tmp_path):
+    """The same names with no translation pass: the refusal above is the
+    translation's."""
+    native = _machine(tmp_path, "Darwin", "x86_64", "0")
+    assert _check_platform("macOS", "X64", native).returncode == 0
+
+
+def test_a_runner_the_check_does_not_know_is_refused():
+    """A system with no row here (Windows, until #89) is refused, not passed
+    unchecked."""
+    done = _check_platform("Windows", "X64")
+    assert done.returncode != 0
+    assert "Fix:" in done.stdout + done.stderr
+
+
+def test_every_job_checks_its_machine_before_it_builds():
+    """The shared setup, which every job runs, checks the machine against the
+    runner's own names right after `just` is there, before any tool or build."""
+    steps = _steps(_load(SETUP))
+    runs = [step.get("run", "") for step in steps]
+    check = 'just check-platform "${{ runner.os }}" "${{ runner.arch }}"'
+    assert check in runs
+    uses = [step.get("uses", "") for step in steps]
+    just = next(i for i, name in enumerate(uses) if "setup-just" in name)
+    assert runs.index(check) == just + 1
+    jobs = _load(RELEASE_TIER)["jobs"]
+    for name, job in jobs.items():
+        if name != "release":
+            assert "./.github/actions/setup" in [
+                step.get("uses") for step in job["steps"]
+            ], name
