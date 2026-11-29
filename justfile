@@ -624,6 +624,11 @@ build-site out: build-docs
     cp -R docs/_build/html/. {{ out }}/dev/
     cp docs/_redirect/index.html {{ out }}/index.html
 
+# Print the Mac's stores (caches and build folders) with their sizes, ages and cleaners (docs/architecture/stores.md)
+[group('maintain')]
+stores:
+    @uv run --locked python -m validation._stores
+
 # Remove build output, the matrix environments and tool caches
 [group('maintain')]
 clean:

@@ -714,6 +714,10 @@ READ_AS_OUTPUT = {
     "build",
     # The environment the validation's records look into.
     ".venv",
+    # Stores ``validation._stores`` only measures: the matrix environments
+    # and the checks' records in ``.git``.
+    ".venvs",
+    ".git",
     # ``validation.__main__`` writes it at ``root``, which is validation/.
     "environment.json",
 }

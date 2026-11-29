@@ -1,0 +1,42 @@
+---
+type: architecture
+tags: [caches, build-folders, cleaning, github-actions, stores]
+summary: "Every cache and build folder of sqlearn, on GitHub and on the Mac, with where it is, what creates it, its key, its bound and what removes it."
+related: [docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/actions-and-caches.md, docs/architecture/setup.md]
+---
+# The stores
+
+Every cache and build folder ("store") has an owner, a bound and a rule that
+removes it ([ADR 0082](../adr/0082-every-store-has-an-owner-and-a-cleaner.md)).
+A new store joins this page in the commit that creates it. `just stores`
+prints the Mac's rows with their sizes and ages.
+
+A row marked "planned" describes what a task of the
+[actions and caches spec](../specs/actions-and-caches.md) (§4) will make
+true; until then, the row says what removes it today.
+
+## GitHub
+
+| Store | Where | Created by | Key | Bound | Removed by |
+| --- | --- | --- | --- | --- | --- |
+| Build caches | Actions cache | the setup action | platform, job, hash | two per platform, job and hash (planned) | GitHub: 365 days unused, or 50 GB; planned: the cleaning job keeps today's hash |
+| CodeQL's caches | Actions cache | `codeql-action` | the commit | none | GitHub: 365 days; planned: not created |
+| uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | GitHub: 365 days; planned: not created, if no slower |
+| Artifacts | the run | the `wheels` job | the run | three a run | GitHub: 90 days; planned: 7 days |
+| Runs and logs | the run | each run | the run | none | GitHub: 90 days |
+
+## The Mac
+
+| Store | Where | Created by | Key | Bound | Removed by |
+| --- | --- | --- | --- | --- | --- |
+| `build/` | the checkout | `uv sync`, `audit-groups` | one folder a Python and a flavour | this Python's two folders and the audit's (planned) | nothing today; planned: `clean-stale`, `clean` |
+| `engine/build/` | the checkout | `build-engine`, the presets | one folder a preset | one folder a preset | nothing today; planned: `clean-stale` (14 days), `clean` |
+| `.venvs/` | the checkout | `test-python-versions`, `audit-groups` | one a Python, one for coverage | one a Python, one for coverage | `clean`; planned: `clean-stale` (14 days) |
+| `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
+| ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |
+| uv's sqlearn wheels | shared, in `uv cache dir` | `uv sync`, one a commit | the commit | none | nothing today; planned: `clean-stale` |
+| uv's cache, the rest | shared, `uv cache dir` | every project | uv's | none | nothing; Tomas runs `uv cache prune` |
+| the checks' records | `.git/` | each check | each check's | each keeps its newest few | the checks |
+
+The Mac's table names each store as `stores()` in `validation/_stores.py`
+does: its first column is that name.

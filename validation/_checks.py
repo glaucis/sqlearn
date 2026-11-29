@@ -227,6 +227,8 @@ TOOLING_INPUTS = (
     # reads THIRD_PARTY.md and NOTICE.
     "THIRD_PARTY.md",
     "NOTICE",
+    # The stores page, which the stores test reads.
+    "docs/architecture/stores.md",
     # The package: the engine's tests import it.
     "src/sqlearn",
     # The whole engine as text: its build files and other files (presets,

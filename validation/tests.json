@@ -4219,6 +4219,30 @@
       "tier": "fast"
     },
     {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_a_missing_store_has_size_zero",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_a_size_does_not_follow_a_symlink_out_of_the_store",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_every_store_of_the_page_is_listed",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_report_names_each_store_its_size_and_its_cleaner",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "validation/_sweep",
       "name": "tests/validation/test__sweep.py::test_a_check_called_unchanged_that_fails_is_a_missed_rerun",
       "outcome": "passed",

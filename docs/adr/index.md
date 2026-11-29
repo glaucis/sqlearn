@@ -25,6 +25,7 @@ How sqlearn is built, licensed and checked.
 - [0080: The engine stays on CMake for now](0080-the-engine-stays-on-cmake-for-now.md)
 - [0010: British prose, American identifiers](0010-british-prose-american-identifiers.md)
 - [0025: Results stored as data, in folders that mirror the package](0025-results-stored-as-data-in-mirrored-folders.md)
+- [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)
 
 ## Documentation and learning
 
