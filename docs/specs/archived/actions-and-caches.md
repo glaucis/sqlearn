@@ -6,9 +6,15 @@ related: [docs/specs/native-engine-phase-1.md, docs/architecture/testing.md, doc
 ---
 # Actions and caches: speed at no cost, and who cleans what
 
-Status: approved by Tomas on 2026-11-29, from the design talk of that day
-([issue #90](https://github.com/glaucis/sqlearn/issues/90)). Where this spec
-makes a call of its own, it says "(spec's call)".
+Status: built (2026-11-29,
+[issue #90](https://github.com/glaucis/sqlearn/issues/90)), approved by Tomas on
+2026-11-29, from the design talk of that day. Four points differ from it as
+built; `docs/architecture/stores.md` has the truth: the Linux wheels keep no
+cache (EPEL 8's ccache fails with the image's GCC 14);
+`engine/CMakePresets.json` is in the cache key; the `[tool.scikit-build*]`
+tables stay in the key; and building the SQL tests' program for the wheel's
+deployment target bought no ccache hits. Where this spec makes a call of its
+own, it says "(spec's call)".
 
 ## 1. Why
 
@@ -97,7 +103,7 @@ What was measured (2026-11-29, runs 10 and 11, the issue's comments):
 - A cleaning step that removes something a build still needs, or anything
   that is not rebuilt by a recipe.
 - The release tier checking less than spec §3.5 of
-  [the Phase 1 spec](native-engine-phase-1.md) asks: the whole suite on
+  [the Phase 1 spec](../native-engine-phase-1.md) asks: the whole suite on
   Python 3.12, 3.13 and 3.14 on macOS. Every test that runs today still
   runs, the hooks' tests included.
 - The cache storage passing 10 GB by neglect: with the $0 budget that

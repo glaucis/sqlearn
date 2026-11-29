@@ -2,7 +2,7 @@
 type: architecture
 tags: [caches, build-folders, cleaning, github-actions, stores]
 summary: "Every cache and build folder of sqlearn, on GitHub and on the Mac, with where it is, what creates it, its key, its bound and what removes it."
-related: [docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/actions-and-caches.md, docs/architecture/setup.md]
+related: [docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/archived/actions-and-caches.md, docs/architecture/setup.md]
 ---
 # The stores
 
@@ -15,16 +15,12 @@ warning. A folder's age is its `.sq-last-used` marker's, which the recipes
 that use it touch (`build-engine`, `fuzz`, `test-python-versions`,
 `audit-groups`, the C++ test runner); without one, its newest direct child's.
 
-A row marked "planned" describes what a task of the
-[actions and caches spec](../specs/actions-and-caches.md) (§4) will make
-true; until then, the row says what removes it today.
-
 ## GitHub
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | two per platform, job and hash | GitHub: 365 days unused, or 50 GB; the `clean-caches` job of the release tier deletes the stale ones (`just clean-github-caches`) |
-| CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`) |
+| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | GitHub: 365 days unused, or 50 GB; the `clean-caches` job of the release tier deletes any other hash, a partial beside a full cache, those of another ref and the old key forms (`just clean-github-caches`) |
+| CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the `clean-caches` job |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the `clean-caches` job |
 | Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
@@ -55,10 +51,10 @@ order, since `actions/cache` versions a cache by its path list.
 
 The SQL tests' program (the `sqllogic` preset) is built for the wheel's
 macOS deployment target (`CMAKE_OSX_DEPLOYMENT_TARGET`, `27.0`, as in
-`pyproject.toml`), so that it tests what ships and ccache can serve the files
-the two builds compile alike. What ccache can then share between them is the
-sources compiled from DuckDB's tree as they are, not the generated unity
-sources (spec `docs/specs/actions-and-caches.md` §4.6, issue #91).
+`pyproject.toml`), so that it tests what ships. The spec expected ccache to
+then serve the two builds the files they compile alike; it did not: a cold
+`macos-checks` (run 46300063853) had 13 ccache hits in 1,642 compiles. That
+sharing is left to issue #91, which holds the number.
 
 A full cache is saved once for its key and never refreshed: a job that
 restored it saves nothing. So whatever makes a restored folder rebuild much
@@ -96,6 +92,41 @@ though, is never passed again, and CMake keeps its old value in
 `CMakeCache.txt`: a restored folder would build with a setting the
 configuration no longer has, where a cold one would not. Hence the tables'
 text is in the hash.
+
+### What it came to
+
+Measured on 2026-11-29. The last whole run, `46306507204` on `b858a25`, warm
+with every job green, took 23 minutes from start to end (run 11, before: 43).
+Minutes per job, warm, before (run 11) and after:
+
+| Job | Before | After |
+| --- | --- | --- |
+| `macos-checks` | 41 | 22.9 |
+| `macos-engine` | 7 | 4.7 |
+| `macos-mutate` | 6 | 5.6 |
+| `linux`, x64 | 5 | 7.0 |
+| `linux`, arm64 | 6 | 6.9 |
+| `wheels`, macOS | 4 | 3.9 |
+| `wheels`, Linux x64 | 20 | 16.3 |
+| `wheels`, Linux arm64 | 16 | 16.7 |
+| `codeql` | 5 | 5.9 |
+
+The aim, a warm `macos-checks` at or under 28 minutes, is met; the Python
+tests went from 29 minutes in five runs to 11.9. Cold, on the final key (run
+`46300063853`), `macos-checks` took 65.1 minutes and the other jobs 16 to 25.
+Runner speed varies about twofold between runs. The storage went from 6.88 GB
+in 26 caches to 2.3 GB in 9 after a whole run (the cleaning job printed
+`storage left: 2.3 GB of 8 GB`). The rest of the numbers are on
+[issue #90](https://github.com/glaucis/sqlearn/issues/90).
+
+Not solved:
+
+- sqlearn's own sources are not in the key, so each run compiles what changed
+  since the cache was saved, which grows with the engine.
+- A slot whose job is gone keeps its last cache until GitHub's retention (two
+  empty `build-Linux-…-wheels-…-partial` caches are there now).
+- A cold `macos-checks` is still about an hour; sharing one DuckDB build
+  between jobs is issue #91.
 
 ## The Mac
 

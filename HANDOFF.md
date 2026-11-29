@@ -3,42 +3,33 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `435619c docs: update the
-handoff`, pushed; #90's design and this handoff update follow it, not
-pushed · Checks: passing (`just done` on `cf0f555`; "Release tier" run 11
-on `54a0bba`, every job green; runs `46274312910` and `46274315845` on
-`cf0f555`, `linux` and `macos-mutate` alone, green)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `b858a25 test: keep the
+no-ccache test off the machine's own ccache (#90)`, pushed; the commit `docs:
+close the Actions and caches work (#90)` follows it, not pushed · Checks: `just
+fmt`, `just check`, `just links`, `just docs` and `just test` passed on this
+commit's tree; the whole "Release tier" run `46306507204` on `b858a25` is
+green; the final `just done` has not run on this Mac (below)
 
 Verify with: `just done` (`just verify` is the release tier)
 
 ## In progress
 
-- [verified] **#90, Actions and caches** (Tomas chose it before step 4,
-  2026-11-29): the design is approved, `docs/specs/actions-and-caches.md`,
-  approach A (the same jobs, each made fast). Its plan is written,
-  `docs/plans/2026-11-29-actions-and-caches.md`, ten tasks on `main`; none is
-  finished yet. Tomas's go-ahead (2026-11-29, "Yes, start"): run it
-  subagent-driven, with pushes to `main` and runs on GitHub allowed for this
-  plan. Each piece is measured on GitHub. Its ledger is
-  `.superpowers/sdd/2026-11-29-actions-and-caches/progress.md` (git-ignored).
-  Tomas's rulings: Python 3.12 tested once a run, not three times; `just clean`
-  takes `build/` and `engine/build/`, with `just clean-stale` for every day; the
-  shared DuckDB build is #91, not this work. He set the repository's cache to
-  365 days and 50 GB, so a warm run is the usual one; storage is to stay under
-  10 GB by cleaning. The measurements and GitHub's rules are in the issue's
-  comments. Not in the design: the short hand-started GCC workflow of "Next up".
-- [verified] **Step 3's minor review findings** left: `restore-keys` can
-  restore old build folders after a compiler change (exact key only); the
-  tag is checked only in the last job; `brew install llvm` unpinned
-  (`llvm@23`); on Linux `dev` and `tsan` build with GCC, not LLVM as the
-  recipe says; `--map` names other images from the reader's own files;
-  `_platform_ok` refuses a legacy manylinux alias, `asset_stem` takes the
-  last tag part; `check-wheel` neither installs the official `duckdb` beside
-  it nor cuts the network; an empty `SQ_LLVM_ROOT` gives `/bin`;
-  apt.llvm.org's key has no pinned fingerprint.
+- [verified] **Step 3's minor review findings** left: the tag is checked only in
+  the last job; `brew install llvm` itself is unpinned (`llvm@23`; its version
+  is now in the build cache's key); on Linux `dev` and `tsan` build with GCC,
+  not LLVM as the recipe says; `--map` names other images from the reader's own
+  files; `_platform_ok` refuses a legacy manylinux alias, `asset_stem` takes the
+  last tag part; `check-wheel` neither installs the official `duckdb` beside it
+  nor cuts the network; an empty `SQ_LLVM_ROOT` gives `/bin`; apt.llvm.org's key
+  has no pinned fingerprint.
 
 ## Waiting on the user
 
+- **Your go-ahead for the final `just done` on this Mac (#90):** the
+  `sqllogic` preset's change (the wheel's deployment target) makes it
+  rebuild DuckDB's test program here, which takes minutes. Every other check
+  of `just done` passed locally before the pushes, and the SQL tests passed
+  on GitHub in every `macos-checks` run. #90 stays open until it passes.
 - **Asked on 2026-11-29, not answered yet:**
   - Six tests still read `build/<this Python's tag>` and skip without it
     on 3.13 and 3.14 (`tests/engine/test_presets.py`, `test_sanitizers.py`,
@@ -145,6 +136,20 @@ Verify with: `just done` (`just verify` is the release tier)
   position, so the copy goes a column group at a time.
 
 ## Dead ends and traps
+
+- Actions and caches (2026-11-29): GitHub's cache prefix-matches the primary
+  key when there is no exact hit, so an empty or short key restores another
+  key's cache. A cache restored full is never saved again, so anything that
+  rebuilds much must be in the key. EPEL 8's ccache 3.7.7 fails with GCC 14
+  in `manylinux_2_28` (`cc1plus: error: to generate dependencies you must
+  specify either '-M' or '-MM'`). A failed command substitution inside an
+  argument does not fail a GitHub `run:` line. `git submodule status` prints
+  describe names that change with upstream refs. A test that stands for "a
+  machine without a tool" must give the step a PATH with no system directory
+  (`/usr/bin/ccache` exists on the Linux runner). A link to `page.md#anchor`
+  needs a declared target here, and `just links` checks paths only. The cache
+  usage API lags behind the cache list by minutes. Runner speed varies
+  twofold between runs.
 
 - Stale build folders (2026-11-29): the wheel is abi3, so uv builds it once
   and installs that wheel for every Python; a clean machine has
@@ -343,6 +348,28 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Just finished
 
+- **#90, Actions and caches** (2026-11-29; spec
+  `docs/specs/archived/actions-and-caches.md`, plan
+  `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADRs 0082 and 0083,
+  the page `docs/architecture/stores.md`): `git log --oneline 435619c..HEAD`,
+  from `3262558` (the design) to `b858a25`, among them the cleaning recipes
+  (`c475cd9`), the cleaning job (`aeb1f66`), the cache key and its save after
+  a failure (`debe46b`), Python 3.12 once (`7b3c582`), uv's caches off
+  (`ac4aba9`) and the presets in the key (`d13517d`). The last whole run,
+  warm, every job green: `46306507204` on `b858a25`, 23 minutes (run 11: 43);
+  `macos-checks` 41 to 22.9 minutes, so the 28-minute aim is met, and the
+  Python tests 29 to 11.9. Cold, on the final key (`46300063853`):
+  `macos-checks` 65.1. Storage 6.88 GB in 26 caches to 2.3 GB in 9. Proven on
+  real runners: a cold job saves a full cache, a warm one saves nothing, a
+  failed job with nothing restored saves a partial one, the next run restores
+  it and the cleaning job removes it (`46305764593`). Against the spec: the
+  Linux wheels keep no cache (EPEL 8's ccache fails with GCC 14); the presets
+  are in the key; the `[tool.scikit-build*]` tables stay in the key; the
+  deployment target bought no ccache hits (13 of 1,642, #91). Not solved:
+  sqlearn's own sources are not in the key; a slot whose job is gone keeps
+  its last cache until GitHub's retention; a cold `macos-checks` is still
+  about an hour (#91). Not done: the final `just done` on this Mac, and
+  closing #90.
 - **Each job checks the machine it runs on** (2026-11-29, Tomas asked; #90):
   `just check-platform`, the setup action's first step after `just`, compares
   GitHub's names for the runner (`runner.os`, `runner.arch`) with `uname`

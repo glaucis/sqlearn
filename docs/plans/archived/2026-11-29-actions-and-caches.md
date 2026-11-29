@@ -2,7 +2,7 @@
 type: plan
 tags: [github-actions, caches, ccache, release-tier, cleaning, implementation-plan]
 summary: "Implementation plan for issue #90: the stores page and the cleaning recipes, the cleaning job and the cache key on GitHub, Python 3.12 tested once and in parallel, a cache for the Linux wheels, and the SQL tests' deployment target."
-related: [docs/specs/actions-and-caches.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/workflow.md, .github/workflows/release-tier.yml, .github/workflows/site.yml, .github/actions/setup/action.yml, justfile]
+related: [docs/specs/archived/actions-and-caches.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/workflow.md, .github/workflows/release-tier.yml, .github/workflows/site.yml, .github/actions/setup/action.yml, justfile]
 ---
 # Actions and caches: implementation plan
 

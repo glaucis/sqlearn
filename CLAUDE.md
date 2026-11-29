@@ -58,8 +58,12 @@ built.
   in C++ (ADR 0070, superseding 0067), from scratch: the old Python, its tests
   and runners are in `old_python/`, never run (ADR 0073), and the rewrite comes
   before any new area. sqlearn's own models are a goal, built in the engine;
-  outside models stay supported (ADR 0017, 0068). **Next:** chosen from
-  `HANDOFF.md`'s "Next up".
+  outside models stay supported (ADR 0017, 0068). The Actions and caches work
+  is built: spec `docs/specs/archived/actions-and-caches.md`, plan
+  `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADR 0082, the page
+  `docs/architecture/stores.md`, issue #90; Linux and Windows are developed and
+  proven on GitHub alone (ADR 0083). **Next:** chosen from `HANDOFF.md`'s "Next
+  up".
 
 Rules from the ADRs:
 
@@ -127,6 +131,11 @@ Rules from the ADRs:
   and profile, measuring only on an idle machine; otherwise one page or
   group at a time, only those the change touches. Pages measured under
   load are rerun when their group is rewritten (0072, 0081).
+- Every cache and build folder has an owner, a bound and a cleaner, listed
+  on `docs/architecture/stores.md`; a new one joins the page in the commit
+  that creates it (0082).
+- The Mac builds and tests macOS only; Linux and Windows are built and tested
+  on GitHub's runners (0083).
 - Python 3.12 is the floor (0007). Every task runs through `just` (0008).
 - British English in prose, American spelling in identifiers (0010).
 - sqlearn ships, generates and fetches no datasets: the user brings their
