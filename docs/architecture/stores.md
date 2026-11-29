@@ -35,8 +35,8 @@ true; until then, the row says what removes it today.
 | `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
 | ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |
 | uv's sqlearn wheels | shared, in `uv cache dir` | `uv sync`, one a commit | the commit | none | nothing today; planned: `clean-stale` |
-| uv's cache, the rest | shared, `uv cache dir` | every project | uv's | none | nothing; Tomas runs `uv cache prune` |
-| the checks' records | `.git/` | each check | each check's | each keeps its newest few | the checks |
+| uv's cache, the rest | shared, `uv cache dir`, less the sqlearn wheels | every project | uv's | none | nothing; Tomas runs `uv cache prune` |
+| the checks' records | `sqlearn-checks` in git's common directory (`sqlearn-passed` and `sqlearn-validation` sit beside it) | each check | each check's | each keeps its newest few | the checks |
 
 The Mac's table names each store as `stores()` in `validation/_stores.py`
 does: its first column is that name.

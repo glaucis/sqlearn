@@ -34,6 +34,10 @@ class Store:
         What limits its size.
     cleaned_by : str
         What removes it, today.
+    also : tuple of Path
+        Other paths that count in its size, beside `path`.
+    exclude : tuple of Path
+        Paths under `path` that another store counts.
     """
 
     name: str
@@ -41,6 +45,23 @@ class Store:
     created_by: str
     bound: str
     cleaned_by: str
+    also: tuple[Path, ...] = ()
+    exclude: tuple[Path, ...] = ()
+
+
+def _git_dir(root: Path) -> Path:
+    """Return git's common directory for `root`, or ``root/.git``."""
+    fallback = root / ".git"
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--git-common-dir"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return fallback
+    return (root / out) if out else fallback
 
 
 def _tool_path(command: Sequence[str], fallback: Path) -> Path:
@@ -54,13 +75,15 @@ def _tool_path(command: Sequence[str], fallback: Path) -> Path:
     return Path(out) if out else fallback
 
 
-def stores(root: Path) -> list[Store]:
+def stores(root: Path, uv_cache: Path | None = None) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
     Parameters
     ----------
     root : Path
         The checkout.
+    uv_cache : Path, optional
+        uv's cache folder; ``uv cache dir`` names it when omitted.
 
     Returns
     -------
@@ -71,7 +94,9 @@ def stores(root: Path) -> list[Store]:
     ccache = _tool_path(
         ["ccache", "--get-config", "cache_dir"], Path.home() / ".cache" / "ccache"
     )
-    uv = _tool_path(["uv", "cache", "dir"], Path.home() / ".cache" / "uv")
+    uv = uv_cache or _tool_path(["uv", "cache", "dir"], Path.home() / ".cache" / "uv")
+    wheels = uv / "sdists-v11" / "editable"
+    git = _git_dir(root)
     return [
         Store(
             "build/",
@@ -110,7 +135,7 @@ def stores(root: Path) -> list[Store]:
         ),
         Store(
             "uv's sqlearn wheels",
-            uv / "sdists-v11" / "editable",
+            wheels,
             "uv sync, one a commit",
             "none",
             "nothing (planned: clean-stale)",
@@ -121,13 +146,15 @@ def stores(root: Path) -> list[Store]:
             "every project",
             "none",
             "nothing (Tomas: uv cache prune)",
+            exclude=(wheels,),
         ),
         Store(
             "the checks' records",
-            root / ".git",
+            git / "sqlearn-checks",
             "each check",
             "each keeps its newest few",
             "the checks",
+            also=(git / "sqlearn-passed", git / "sqlearn-validation"),
         ),
     ]
 
@@ -158,6 +185,24 @@ def size(path: Path) -> int:
     except OSError:
         return total
     return total + sum(size(child) for child in children)
+
+
+def store_size(store: Store) -> int:
+    """Return the bytes `store` takes: its paths, less what it excludes.
+
+    Parameters
+    ----------
+    store : Store
+        The store to measure.
+
+    Returns
+    -------
+    int
+        ``size`` of `path` and of each of `also`, less ``size`` of each of
+        `exclude`.
+    """
+    total = sum(size(p) for p in (store.path, *store.also))
+    return total - sum(size(p) for p in store.exclude)
 
 
 def _human(nbytes: int) -> str:
@@ -194,7 +239,7 @@ def report(root: Path, today: datetime.date) -> str:
         except OSError:
             age = "absent"
         lines.append(
-            f"{store.name:<22} {_human(size(store.path)):>10}  {age:>8}  "
+            f"{store.name:<22} {_human(store_size(store)):>10}  {age:>8}  "
             f"{store.cleaned_by}"
         )
     return "\n".join(lines)

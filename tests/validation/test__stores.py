@@ -62,3 +62,41 @@ def test_the_report_names_each_store_its_size_and_its_cleaner(
     assert "absent" in next(line for line in lines if line.startswith("engine/build/"))
     for store in _stores.stores(tmp_path):
         assert store.cleaned_by in report
+
+
+def _store(tmp_path: Path, name: str, **kwargs: Path) -> _stores.Store:
+    """Return the store called `name` of the checkout at `tmp_path`."""
+    return next(s for s in _stores.stores(tmp_path, **kwargs) if s.name == name)
+
+
+def test_the_records_row_ignores_the_rest_of_the_git_directory(
+    tmp_path: Path,
+) -> None:
+    """Only ``sqlearn-checks``, ``sqlearn-passed`` and ``sqlearn-validation``."""
+    git = tmp_path / ".git"
+    git.mkdir()
+    (git / "objects").mkdir()
+    (git / "objects" / "pack").write_bytes(b"p" * 200_000)
+    records = git / "sqlearn-checks"
+    records.mkdir()
+    (records / "a").write_bytes(b"a" * 8192)
+    (git / "sqlearn-passed").write_bytes(b"b" * 8192)
+    (git / "sqlearn-validation").write_bytes(b"c" * 8192)
+    store = _store(tmp_path, "the checks' records")
+    assert store.path == records
+    expected = sum(_stores.size(p) for p in (records, *store.also))
+    assert _stores.store_size(store) == expected
+    assert _stores.store_size(store) < 100_000
+
+
+def test_the_two_uv_rows_add_up_to_the_cache(tmp_path: Path) -> None:
+    """The wheels are not counted again in the rest of the cache."""
+    cache = tmp_path / "uv"
+    wheels = cache / "sdists-v11" / "editable"
+    wheels.mkdir(parents=True)
+    (wheels / "w").write_bytes(b"w" * 40_960)
+    (cache / "other").write_bytes(b"o" * 40_960)
+    own = _store(tmp_path, "uv's sqlearn wheels", uv_cache=cache)
+    rest = _store(tmp_path, "uv's cache, the rest", uv_cache=cache)
+    assert _stores.store_size(own) + _stores.store_size(rest) == _stores.size(cache)
+    assert _stores.store_size(rest) < _stores.size(cache)

@@ -4238,7 +4238,19 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_records_row_ignores_the_rest_of_the_git_directory",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_the_report_names_each_store_its_size_and_its_cleaner",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_two_uv_rows_add_up_to_the_cache",
       "outcome": "passed",
       "tier": "fast"
     },
