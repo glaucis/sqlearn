@@ -259,8 +259,8 @@ commit both of these into it, without being asked:
   numbers and file names never change; an archived file is not edited, except
   its status line and any link a move broke. `just links` checks every link.
 - **Docs index:** docs are tagged automatically (frontmatter `type`, `tags`,
-  `summary`, `related`) and searchable with `qmd query "<question>" -c sqlearn`.
-  Search here before grepping docs. Status: `mdindex status`. Off: delete
+  `summary`, `related`) and indexed in the qmd collection `sqlearn`. Search
+  it before grepping docs. Status: `mdindex status`. Off: delete
   `.mdindex/` and run `qmd collection remove sqlearn`. The tagger's
   frontmatter edits are committed, never left in the tree: check that every
   `related:` path exists, then commit them on their own as `docs: refresh
