@@ -3,24 +3,16 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `ci: check each job's
-machine against the runner it asked for`, after `109dcfa docs: archive step
-3's plan and record its green run` · Checks: passing (`just check`,
-`just test`, `just done` before that commit; "Release tier" run 11 on
-`54a0bba`, every job green)
+Updated: 2026-11-29 · Branch: `main` · Last commit: `cf0f555 ci: check each
+job's machine against the runner it asked for`, pushed; this handoff update
+follows it · Checks: passing (`just done` on `cf0f555`; "Release tier" run 11
+on `54a0bba`, every job green; runs `46274312910` and `46274315845` on
+`cf0f555`, `linux` and `macos-mutate` alone, green)
 
 Verify with: `just done` (`just verify` is the release tier)
 
 ## In progress
 
-- [verified] **Left open by step 3, Tomas not asked** (2026-11-29): six
-  tests still read `build/<this Python's tag>` and skip without it on 3.13
-  and 3.14 (`tests/engine/test_presets.py`, `test_sanitizers.py`,
-  `tests/validation/test__crash_report.py`); they could use
-  `validation._groups.installed_build` as the manifest tests now do. This
-  Mac's stale `build/cpython-313` and `build/cpython-314` were moved to the
-  session's scratchpad (`stale-builds/`), not deleted; a reboot may clear
-  them.
 - [verified] **Step 3's minor review findings** left: `restore-keys` can
   restore old build folders after a compiler change (exact key only); the
   tag is checked only in the last job; `brew install llvm` unpinned
@@ -33,6 +25,23 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Waiting on the user
 
+- **Asked on 2026-11-29, not answered yet:**
+  - Six tests still read `build/<this Python's tag>` and skip without it
+    on 3.13 and 3.14 (`tests/engine/test_presets.py`, `test_sanitizers.py`,
+    `tests/validation/test__crash_report.py`). Switch them to
+    `validation._groups.installed_build`, as the manifest tests were? They
+    compare build paths, so a switch may bring new failures.
+  - This Mac's stale `build/cpython-313` and `build/cpython-314` are parked
+    in that session's scratchpad (`stale-builds/`), which a reboot may
+    clear. Delete them, or move them back? They hid the Python 3.13 failure.
+  - A scheduled "Release tier" run would change the rule that nothing runs
+    by itself before `1.0.0`.
+  - An LLVM issue for TypeSanitizer's missing `aligned_alloc` hook on macOS
+    (#87): first find which LLVM release has it.
+- **Yours to do, for #89:** install Windows 11 for Arm and the Visual Studio
+  build tools in Parallels.
+- **Yours to set, only if #90 shows the need:** the Actions cache limit
+  above 10 GB and the $0 Actions budget, which blocks it.
 - **A ruling, with step 4's measurement of the hardened library** (ADR
   0065): Linux's libstdc++ builds define `_GLIBCXX_ASSERTIONS` in every
   flavour, release included (the agent's call, 2026-11-28; libc++ gets
@@ -50,8 +59,13 @@ Verify with: `just done` (`just verify` is the release tier)
   step 3): an investigation first, per platform, with run 10's timings,
   the cache's rules and its storage (6.41 GB of 10 GB; more can be bought
   at $0.07 per GB a month, once the $0 Actions budget is raised, Tomas's
-  setting). One job alone is done (the `jobs` input, 2026-11-29). Left:
-  save the
+  setting). Its scope, in Tomas's words on the issue: speed on GitHub and
+  here at no extra cost, an owner and a clean-up rule for every cache and
+  build folder ("we clean as we go"), each platform on its own line. The
+  issue holds an inventory with sizes: on this Mac `.venvs/` 4.1 GB,
+  `engine/build/` 2.0 GB, uv's shared cache 43 GB; nothing removes an old
+  build folder. Done of it: one job alone (the `jobs` input) and the
+  platform check (`just check-platform`). Left: save the
   build cache when a job fails too (`actions/cache/restore` and `save`
   apart; with the exact-key fix above), so a failing round is not cold
   again; a short hand-started workflow building and testing the engine
@@ -130,6 +144,14 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Dead ends and traps
 
+- Stale build folders (2026-11-29): the wheel is abi3, so uv builds it once
+  and installs that wheel for every Python; a clean machine has
+  `build/cpython-312` alone. An old `build/cpython-313` here made three
+  tests pass that failed on GitHub, and made `just verify-checks` pass when
+  it could not there. To see what a runner sees, move such folders out of
+  `build/` altogether: the licence check reads every folder under `build/`,
+  so one renamed in place fails it. A local pass of `test-python-versions`
+  counts only without them.
 - The mutation flake (2026-11-29): Mull ends a mutant run after ten baseline
   runs (about 0.4 s here) and counts a timeout as killed, so a stall after
   the baseline turns a survivor into a "stale" `mull.yml` entry. Steady CPU
@@ -324,7 +346,10 @@ Verify with: `just done` (`just verify` is the release tier)
   GitHub's names for the runner (`runner.os`, `runner.arch`) with `uname`
   and refuses a process Rosetta translates. Run 11's logs and wheels already
   showed every job native (#90's note): macOS arm64 by Apple clang, Linux
-  x86_64 and aarch64 by GCC 14, no emulation set up anywhere.
+  x86_64 and aarch64 by GCC 14, no emulation set up anywhere. On real
+  runners (`46274312910`, `46274315845`) it printed `Linux x86_64`,
+  `Linux aarch64` and `Darwin arm64`, each the runner asked for. Not yet
+  run with it: `macos-checks`, `macos-engine`, `codeql`, the wheels.
 - **Phase 1 step 3, the workflows and the site** (2026-11-29, #79; plan
   `docs/plans/archived/2026-11-28-workflows-and-site.md`). "Release tier"
   run 11 (`46268731862`, every job, on `54a0bba`) is green: `macos-checks`,
@@ -341,8 +366,8 @@ Verify with: `just done` (`just verify` is the release tier)
   workflow takes `jobs`, `all` (the default) or one job's name
   (`gh workflow run release-tier.yml -f jobs=macos-mutate`); a run of one
   job does not wait for a whole run, and the release job needs `all`.
-  Not yet run on GitHub, and `actionlint` is not installed here, so only
-  the YAML tests have read it.
+  Used by runs 9 and 10 and by the two runs on `cf0f555`: the other jobs
+  were skipped each time. `actionlint` is not installed here.
 - **The mutation check's timeout** (2026-11-29): run 8's `macos-mutate`
   failed because `src/raw/demangle.cpp:21:9:cxx_remove_void_call`, kept in
   `mull.yml` as a survivor, "no longer survives". Same code, image and LLVM
@@ -350,20 +375,24 @@ Verify with: `just done` (`just verify` is the release tier)
   baseline: a survivor lost in 4 of 32 runs, that mutant in 2.
   `validation/_mutate.py` now passes `--minimum-timeout 10000`: 10 burst
   runs all matched the quiet machine, and `just mutate-engine` passes in 22
-  seconds. Not read: that mutant's status in run 8 itself.
+  seconds. `macos-mutate` has passed on GitHub in every run since (9, 11
+  and `46274315845`). Not read: that mutant's status in run 8 itself.
 - **The macOS jobs' recipes, run here on `196eb83`** (2026-11-29; Tomas
   chose `verify-checks` here before another GitHub run): `just verify-engine`
   passed, and `just verify-checks` passed in 31 minutes (load 4 to 5 at the
   start): every check in full, `just audit-groups` for the first time on
   this machine, the licences, `test-all` (732 passed) and Python 3.12 to
   3.14 (675 passed each). This shows nothing about GitHub's runners or
-  Linux.
+  Linux, and the pass on 3.13 and 3.14 leaned on stale build folders (the
+  trap above): on GitHub the same recipe failed until `54a0bba`.
 - **#87, TypeSanitizer's false report in `test_core`** (2026-11-29, #87):
   on macOS its runtime does not hook `aligned_alloc`, which allocates every
   exception. The `tysan` flavour now links a hook into each of its programs
   (`engine/tests/tysan/`, `SQ_TYSAN_HOOK`); `test_core` gave 0 reports in 200
   runs, 40 in 250 before. `tysan_hook.needed` fails, saying to delete the
-  hook, the day LLVM hooks it itself. Not done: no LLVM issue is filed, and
+  hook, the day LLVM hooks it itself. `macos-engine` passed with it on
+  GitHub in runs 8 and 11, and #87 is closed. Not done: no LLVM issue is
+  filed, and
   which LLVM release hooks `aligned_alloc` on macOS is not established
   (its main branch's source reads as if it does).
 
