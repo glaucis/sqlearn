@@ -3,9 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29 · Branch: `main` · Last commit: `cf0f555 ci: check each
-job's machine against the runner it asked for`, pushed; this handoff update
-follows it · Checks: passing (`just done` on `cf0f555`; "Release tier" run 11
+Updated: 2026-11-29 · Branch: `main` · Last commit: `435619c docs: update the
+handoff`, pushed; #90's design and this handoff update follow it, not
+pushed · Checks: passing (`just done` on `cf0f555`; "Release tier" run 11
 on `54a0bba`, every job green; runs `46274312910` and `46274315845` on
 `cf0f555`, `linux` and `macos-mutate` alone, green)
 
@@ -13,6 +13,18 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## In progress
 
+- [verified] **#90, Actions and caches** (Tomas chose it before step 4,
+  2026-11-29): the design is approved,
+  `docs/specs/actions-and-caches.md`, approach A (the same jobs, each made
+  fast). Next: its plan (`superpowers:writing-plans`, into `docs/plans/`),
+  then the six pieces in the spec's order, each measured on GitHub. Tomas's
+  rulings: Python 3.12 tested once a run, not three times; `just clean`
+  takes `build/` and `engine/build/`, with `just clean-stale` for every
+  day; the shared DuckDB build is #91, not this work. He set the
+  repository's cache to 365 days and 50 GB, so a warm run is the usual one;
+  storage is to stay under 10 GB by cleaning. The measurements and GitHub's
+  rules are in the issue's comments. Not in the design: the short
+  hand-started GCC workflow of "Next up".
 - [verified] **Step 3's minor review findings** left: `restore-keys` can
   restore old build folders after a compiler change (exact key only); the
   tag is checked only in the last job; `brew install llvm` unpinned
@@ -40,8 +52,10 @@ Verify with: `just done` (`just verify` is the release tier)
     (#87): first find which LLVM release has it.
 - **Yours to do, for #89:** install Windows 11 for Arm and the Visual Studio
   build tools in Parallels.
-- **Yours to set, only if #90 shows the need:** the Actions cache limit
-  above 10 GB and the $0 Actions budget, which blocks it.
+- **Yours to set, only if storage is ever wanted past 10 GB:** the
+  organisation's Actions budget above $0 (about $3 a month covers the
+  50 GB limit you set). With the budget at $0, the cache turns read-only
+  once storage passes 10 GB.
 - **A ruling, with step 4's measurement of the hardened library** (ADR
   0065): Linux's libstdc++ builds define `_GLIBCXX_ASSERTIONS` in every
   flavour, release included (the agent's call, 2026-11-28; libc++ gets
@@ -55,23 +69,15 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Next up
 
-- **Faster CI rounds: #90** (Tomas asked, 2026-11-28 and 2026-11-29; after
-  step 3): an investigation first, per platform, with run 10's timings,
-  the cache's rules and its storage (6.41 GB of 10 GB; more can be bought
-  at $0.07 per GB a month, once the $0 Actions budget is raised, Tomas's
-  setting). Its scope, in Tomas's words on the issue: speed on GitHub and
-  here at no extra cost, an owner and a clean-up rule for every cache and
-  build folder ("we clean as we go"), each platform on its own line. The
-  issue holds an inventory with sizes: on this Mac `.venvs/` 4.1 GB,
-  `engine/build/` 2.0 GB, uv's shared cache 43 GB; nothing removes an old
-  build folder. Done of it: one job alone (the `jobs` input) and the
-  platform check (`just check-platform`). Left: save the
-  build cache when a job fails too (`actions/cache/restore` and `save`
-  apart; with the exact-key fix above), so a failing round is not cold
-  again; a short hand-started workflow building and testing the engine
-  alone with GCC on Linux x86_64 and arm64 (minutes; it would have found
-  the GCC batch at once); one DuckDB build shared by jobs of the same
-  compiler and flavour.
+- **A short hand-started workflow for GCC** (Tomas asked for faster CI
+  rounds, 2026-11-28; the rest of that is #90, "In progress"): building and
+  testing the engine alone with GCC on Linux x86_64 and arm64, in minutes;
+  it would have found the GCC batch at once. Not in #90's design. Today
+  `-f jobs=linux` runs the whole Linux job, 5 to 6 minutes warm.
+- **One DuckDB build shared by the wheel and the SQL tests' program: #91**
+  (split from #90, Tomas's ruling of 2026-11-29): it saves about 17 minutes
+  on a cold run only, and needs a build folder moved or DuckDB built as a
+  library.
 - **A local Linux loop** (Tomas, 2026-11-28; after step 3): a `just` recipe
   running `ci-tools-linux` and the Linux checks in an `ubuntu:24.04` arm64
   container, and the wheel in cibuildwheel's `manylinux_2_28` image, on
