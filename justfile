@@ -1014,7 +1014,7 @@ check-platform os arch:
     fi
     echo "check-platform: $here, the $1 $2 runner"
 
-# Print the build cache's hash (40 hex, spec §4.3): git hash-object over what the build tools cannot see change, the compiler stamp, LLVM's clang++ --version (SQ_LLVM_ROOT, else Homebrew's llvm, else "no llvm"), .gitmodules, the submodules' commits, and pyproject.toml's [tool.scikit-build] tables without their comments, since a define removed there stays in CMakeCache.txt (docs/architecture/stores.md). Pure shell: the setup action runs it before the environment exists
+# Print the build cache's hash (40 hex, spec §4.3): git hash-object over what the build tools cannot see change, the compiler stamp, LLVM's clang++ --version (SQ_LLVM_ROOT, else Homebrew's llvm, else "no llvm"), .gitmodules, the submodules' commits, and pyproject.toml's [tool.scikit-build] tables without their comments, since a define removed there stays in CMakeCache.txt, and engine/CMakePresets.json, since a full cache is saved once for its key and never refreshed, so a preset that rebuilds its folder needs a new key (docs/architecture/stores.md). Pure shell: the setup action runs it before the environment exists
 [group('release')]
 cache-hash: compiler-stamp
     #!/usr/bin/env bash
@@ -1040,6 +1040,9 @@ cache-hash: compiler-stamp
         # limit: a line starting with `[` inside a multi-line array or string
         # of such a table ends the selection early.
         awk '/^[[:space:]]*\[/ { on = ($0 ~ /^[[:space:]]*\[\[?tool\.scikit-build[].]/) } on && !/^[[:space:]]*(#|$)/' pyproject.toml
+        # The presets: a full cache is never saved again, so a preset that
+        # rebuilds its folder must change the key for the rebuild to be kept.
+        cat engine/CMakePresets.json
     } > "$input"
     git hash-object --stdin < "$input"
 

@@ -196,6 +196,9 @@ jobs:
           # The Linux wheel builds in cibuildwheel's container, which needs
           # none of the runner's C++ tools; macOS builds on the runner.
           tools: ${{ runner.os == 'macOS' }}
+          # The Linux wheels are built cold (docs/architecture/stores.md):
+          # no cache to restore or save there.
+          cache: ${{ runner.os == 'macOS' }}
       # macOS: the wheel as `just build-package` builds it, in isolation.
       - if: runner.os == 'macOS'
         run: just build-package
@@ -204,24 +207,13 @@ jobs:
       - if: runner.os == 'macOS'
         run: just release-assets dist/*.whl build/*/_duckdb.map assets
       # Linux: manylinux_2_28 with its GCC, by cibuildwheel ([tool.cibuildwheel]),
-      # which checks each wheel where it installed it. ccache runs in the
-      # container with its directory on the runner (/host is the runner's
-      # disk, cibuildwheel's platforms page), the folder the cache step
-      # restores and saves; EPEL, enabled in manylinux_2_28, has ccache for
-      # both processors. Its statistics print in this step's log, before
-      # the test; the save action's summary has none, with no ccache on the
-      # runner. These variables replace the same-named pyproject.toml keys,
-      # which are unset; `repair-wheel-command` stays.
-      - if: runner.os == 'Linux'
-        run: mkdir -p "${{ runner.temp }}/ccache"
+      # which checks each wheel where it installed it. Built cold, with no
+      # ccache: the image's, 3.7.7 from EPEL 8, fails with its GCC 14 (run
+      # 46295206013; docs/architecture/stores.md).
       - if: runner.os == 'Linux'
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         with:
           output-dir: dist
-        env:
-          CIBW_BEFORE_ALL_LINUX: dnf install -y ccache
-          CIBW_ENVIRONMENT_LINUX: CCACHE_DIR=/host${{ runner.temp }}/ccache
-          CIBW_BEFORE_TEST_LINUX: ccache --show-stats
       - if: runner.os == 'Linux'
         run: just release-assets dist/*.whl dist/_duckdb.map assets
       - run: cp dist/*.whl assets/

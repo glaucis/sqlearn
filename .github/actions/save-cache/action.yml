@@ -1,14 +1,14 @@
 # The build cache's save (spec §4.3), the last step of each job whose setup
-# restored it, run with `if: always()` so a failed job saves too. It puts
-# ccache's statistics in the job's summary, then saves at most one cache,
-# and only on main: a tag's or a branch's run reads main's caches. A passed
-# job saves the full cache unless it restored it; a failed one saves the
-# partial only when it restored nothing, so a partial never stands beside a
+# restored it, run with `if: always()` so a failed job saves too. It prints
+# ccache's statistics in the job's log and summary, then saves at most one
+# cache, and only on main: a tag's or a branch's run reads main's caches. A
+# passed job saves the full cache unless it restored it; a failed one saves
+# the partial only when it restored nothing, so a partial never stands beside a
 # cache it could replace, and a failing round is not cold again. A cancelled
 # job saves the partial cache as a failed one does: its status is not
 # success. The clean-caches job removes a partial once the full one exists.
 name: Save the build cache
-description: ccache's statistics in the summary, then the full or the partial build cache, on main
+description: ccache's statistics in the log and the summary, then the full or the partial build cache, on main
 
 inputs:
   key:
@@ -24,9 +24,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: ccache's statistics, in the job's summary
+    # In the log too, which gh reads back; the summary it cannot. With no
+    # ccache, pipefail fails the pipe and `|| true` passes the step.
+    - name: ccache's statistics, in the job's log and summary
       shell: bash
-      run: ccache --show-stats >> "$GITHUB_STEP_SUMMARY" || true
+      run: ccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY" || true
     # The same paths, in the same order, as the setup action's restore:
     # actions/cache versions a cache by its path list.
     - name: The full cache, after a passed job

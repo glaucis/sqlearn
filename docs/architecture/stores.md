@@ -35,25 +35,23 @@ A build cache holds ccache's directory and the build folders (`build/`,
 `engine/build/`). Its hash, `just cache-hash`, is `git hash-object` over what
 the build tools cannot see change: the compiler stamp
 (`engine/.compiler-stamp`), LLVM's `clang++ --version` (`SQ_LLVM_ROOT`, else
-Homebrew's `llvm`, else the words `no llvm`), `.gitmodules`, each
-submodule's state, commit and path from `git submodule status --recursive`
-(not the `describe` name git prints after them, which upstream's tags and
-branches change at clone time), and the `[tool.scikit-build]` tables of
-`pyproject.toml` without their comment and blank lines. The rest of
-`pyproject.toml` is left out. The text is gathered first and hashed only when
-every part succeeded, and the setup action's step fails, writing nothing,
-unless the recipe passed and printed 40 hex: an empty hash would make a key
-that prefix-matches every hash's cache of the job. The setup action restores
-the cache of its own
-hash, else that hash's `-partial` one, and nothing of another hash
-(`actions/cache/restore`: the key, and the key with `-partial` as the one
+Homebrew's `llvm`, else the words `no llvm`), `.gitmodules`, each submodule's
+state, commit and path from `git submodule status --recursive` (not the
+`describe` name git prints after them, which upstream's tags and branches change
+at clone time), and the `[tool.scikit-build]` tables of `pyproject.toml` without
+their comment and blank lines, and the text of `engine/CMakePresets.json`. The
+rest of `pyproject.toml` is left out. The text is gathered first and hashed only
+when every part succeeded, and the setup action's step fails, writing nothing,
+unless the recipe passed and printed 40 hex: an empty hash would make a key that
+prefix-matches every hash's cache of the job. The setup action restores the
+cache of its own hash, else that hash's `-partial` one, and nothing of another
+hash (`actions/cache/restore`: the key, and the key with `-partial` as the one
 restore key); it says which (`full`, `partial` or `none`). The `save-cache`
 action, each restoring job's last step with `if: always()`, saves only on
-`main`: the full cache after a passed job that did not restore it, the
-partial one after a failed job that restored nothing; a cancelled job saves
-the partial one as a failed one does. Restore and save name
-the same paths in the same order, since `actions/cache` versions a cache by
-its path list.
+`main`: the full cache after a passed job that did not restore it, the partial
+one after a failed job that restored nothing; a cancelled job saves the partial
+one as a failed one does. Restore and save name the same paths in the same
+order, since `actions/cache` versions a cache by its path list.
 
 The SQL tests' program (the `sqllogic` preset) is built for the wheel's
 macOS deployment target (`CMAKE_OSX_DEPLOYMENT_TARGET`, `27.0`, as in
@@ -62,13 +60,25 @@ the two builds compile alike. What ccache can then share between them is the
 sources compiled from DuckDB's tree as they are, not the generated unity
 sources (spec `docs/specs/actions-and-caches.md` §4.6, issue #91).
 
-The Linux wheels' cache holds ccache's objects from inside cibuildwheel's
-container: the runner's `ccache` folder is the container's `CCACHE_DIR`
-(`/host`, the runner's disk, which cibuildwheel mounts in the container), and
-`ccache` comes from EPEL in the `manylinux_2_28` image. Those jobs install no
-C++ tools on the runner (the setup action's `tools` input is off), so the
-save action's summary has no statistics for them; read them in the
-cibuildwheel step's log, printed before the wheel's test.
+A full cache is saved once for its key and never refreshed: a job that
+restored it saves nothing. So whatever makes a restored folder rebuild much
+must be in the key, or every later run pays that rebuild. That is why the key
+holds the build-settings tables and `engine/CMakePresets.json` as well as the
+compilers and the pins: in run 46295199223, `macos-checks` restored its full
+cache, rebuilt DuckDB's test program for 14.3 minutes after a preset gained a
+cache variable, and saved nothing. sqlearn's own sources are not in the key,
+so they compile again each run from the cached state. That is small today,
+and it is a cost that grows with the engine; this work does not fix it.
+
+The Linux wheels are built cold: their legs of the `wheels` job neither
+restore nor save a cache (the setup action's `cache` input is off there), and
+cibuildwheel's container has no ccache. In run 46295206013 the
+`manylinux_2_28` image's ccache, 3.7.7 from EPEL 8, failed with the image's
+GCC 14 (`cc1plus: error: to generate dependencies you must specify either
+'-M' or '-MM'`), and the spec (§4.5) drops that piece when it does not pay. A
+newer ccache in the image would need a pinned download, which this work does
+not do. ccache's statistics, where there is a ccache, print in the save
+action's step, in the job's log and its summary.
 
 Why the build settings stay in the hash (read in scikit-build-core 1.1.2, the
 locked version: `scikit_build_core/cmake.py`, `builder/builder.py`,

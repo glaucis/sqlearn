@@ -476,6 +476,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_job_without_ccache_passes_the_statistics_step",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_major_or_minor_tag_is_a_release[v1.0.0]",
       "outcome": "passed",
       "tier": "fast"
@@ -495,6 +501,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_part_of_the_cache_hash_that_fails_prints_no_hash[.gitmodules]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_part_of_the_cache_hash_that_fails_prints_no_hash[engine/CMakePresets.json]",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -590,6 +602,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_an_edit_of_the_presets_changes_the_cache_hash",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_an_untranslated_process_of_the_same_names_passes",
       "outcome": "passed",
       "tier": "fast"
@@ -627,6 +645,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_any_other_tag_is_refused[v1.0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_ccaches_statistics_reach_the_log_and_the_summary",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -776,7 +800,7 @@
     },
     {
       "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_the_linux_wheels_build_with_ccache_from_the_runner",
+      "name": "tests/checks/test_workflows.py::test_the_linux_wheels_are_built_cold",
       "outcome": "passed",
       "tier": "fast"
     },

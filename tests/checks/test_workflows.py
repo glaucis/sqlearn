@@ -571,6 +571,11 @@ def _scratch_repo(tmp_path: Path) -> Path:
         'cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "27.0"\n\n'
         "[tool.ruff]\nline-length = 88\n"
     )
+    (repo / "engine").mkdir()
+    (repo / "engine" / "CMakePresets.json").write_text(
+        '{"configurePresets": [{"name": "sqllogic", "cacheVariables": '
+        '{"CMAKE_BUILD_TYPE": "Release"}}]}\n'
+    )
     _git(
         repo,
         "-c",
@@ -712,6 +717,25 @@ def test_an_edit_of_a_build_settings_override_changes_the_cache_hash(tmp_path):
     assert _cache_hash(repo, cxx, llvm) != first
 
 
+def test_an_edit_of_the_presets_changes_the_cache_hash(tmp_path):
+    """A full cache is saved once for its key and never refreshed: a preset's
+    new cache variable rebuilds its folder, so the presets are in the key and
+    the rebuilt folder is saved under a new one (run 46295199223 rebuilt
+    DuckDB's test program from a full cache and saved nothing)."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
+    llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
+    first = _cache_hash(repo, cxx, llvm)
+    presets = repo / "engine" / "CMakePresets.json"
+    presets.write_text(
+        presets.read_text().replace(
+            '"Release"', '"Release", "CMAKE_OSX_DEPLOYMENT_TARGET": "27.0"'
+        )
+    )
+    assert _cache_hash(repo, cxx, llvm) != first
+
+
 def test_a_tag_in_a_submodule_leaves_the_cache_hash(tmp_path):
     """git names a submodule's commit by `describe`, which upstream's tags and
     branches change at clone time: the hash takes the state, the commit and
@@ -764,7 +788,9 @@ def test_no_llvm_is_a_hash_too(tmp_path):
     assert re.fullmatch(r"[0-9a-f]{40}", done.stdout.strip())
 
 
-@pytest.mark.parametrize("missing", [".gitmodules", "pyproject.toml"])
+@pytest.mark.parametrize(
+    "missing", [".gitmodules", "pyproject.toml", "engine/CMakePresets.json"]
+)
 def test_a_part_of_the_cache_hash_that_fails_prints_no_hash(tmp_path, missing):
     """A hash of part of its input would key a cache on less than it says:
     when a part fails, the recipe fails and prints nothing."""
@@ -944,10 +970,60 @@ def test_the_save_action_takes_the_key_what_was_restored_and_the_status():
         "status": True,
     }
     assert action["runs"]["steps"][0]["run"] == (
-        'ccache --show-stats >> "$GITHUB_STEP_SUMMARY" || true'
+        'ccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY" || true'
     )
     for step in _saves().values():
         assert step["uses"] == f"actions/cache/save@{ACTIONS_CACHE}"
+
+
+def _statistics_step(tmp_path: Path, ccache: str | None) -> tuple[int, str, str]:
+    """The save action's first step under the runner's shell, with a fake
+    `ccache` printing `ccache`, or none; its status, log and summary."""
+    tools = tmp_path / "stats-bin"
+    tools.mkdir()
+    if ccache is not None:
+        fake = tools / "ccache"
+        fake.write_text(f"#!/bin/sh\necho '{ccache}'\n")
+        fake.chmod(0o755)
+    summary = tmp_path / "summary"
+    summary.write_text("before\n")
+    done = subprocess.run(
+        [
+            "bash",
+            "--noprofile",
+            "--norc",
+            "-eo",
+            "pipefail",
+            "-c",
+            _load(SAVE_CACHE)["runs"]["steps"][0]["run"],
+        ],
+        env={
+            "PATH": os.pathsep.join([str(tools), "/usr/bin", "/bin"]),
+            "GITHUB_STEP_SUMMARY": str(summary),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode, done.stdout, summary.read_text()
+
+
+def test_ccaches_statistics_reach_the_log_and_the_summary(tmp_path):
+    """`gh` reads a job's log, not its summary: the statistics go to both,
+    the summary appended to."""
+    status, log, summary = _statistics_step(tmp_path, "Hits: 99")
+    assert status == 0
+    assert log == "Hits: 99\n"
+    assert summary == "before\nHits: 99\n"
+
+
+def test_a_job_without_ccache_passes_the_statistics_step(tmp_path):
+    """A runner with no ccache (the Linux wheels' build in their container)
+    passes the step, its summary as it was."""
+    status, log, summary = _statistics_step(tmp_path, None)
+    assert status == 0
+    assert log == ""
+    assert summary == "before\n"
 
 
 def test_only_a_run_on_main_saves():
@@ -987,13 +1063,6 @@ def _wheels_steps() -> list[dict[str, Any]]:
     return _load(RELEASE_TIER)["jobs"]["wheels"]["steps"]
 
 
-def _cibuildwheel_env() -> dict[str, str]:
-    """The `env` of the wheels job's cibuildwheel step."""
-    step = next(s for s in _wheels_steps() if "cibuildwheel" in s.get("uses", ""))
-    env: dict[str, str] = step["env"]
-    return env
-
-
 def test_the_linux_wheels_install_no_tools_they_do_not_use():
     """cibuildwheel builds in its container: the runner needs none of the C++
     tools, so the setup skips them there; macOS builds on the runner."""
@@ -1010,27 +1079,20 @@ def test_the_linux_wheels_install_no_tools_they_do_not_use():
     assert _load(SETUP)["inputs"]["tools"]["default"] == "true"
 
 
-def test_the_linux_wheels_build_with_ccache_from_the_runner():
-    """The container sees the runner's disk under /host (cibuildwheel's
-    platforms page), so ccache's directory is the one the job's cache step
-    restores and saves; ccache comes from EPEL, which the manylinux_2_28
-    image enables, and the statistics print in the job's log."""
-    env = _cibuildwheel_env()
-    assert env["CIBW_ENVIRONMENT_LINUX"] == (
-        "CCACHE_DIR=/host${{ runner.temp }}/ccache"
-    )
-    assert "CIBW_CONTAINER_ENGINE" not in env
-    assert env["CIBW_BEFORE_ALL_LINUX"] == "dnf install -y ccache"
-    assert env["CIBW_BEFORE_TEST_LINUX"] == "ccache --show-stats"
-    # The folder exists on the runner before the container starts.
-    steps = _wheels_steps()
-    names = [s.get("uses", s.get("run", "")) for s in steps]
-    make = next(i for i, n in enumerate(names) if n.startswith("mkdir -p"))
-    build = next(i for i, n in enumerate(names) if "cibuildwheel" in n)
-    assert steps[make]["run"] == 'mkdir -p "${{ runner.temp }}/ccache"'
-    assert make < build
-    # pyproject.toml's Linux settings stay: no key the variables override.
-    linux = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"][
-        "cibuildwheel"
-    ]["linux"]
-    assert set(linux) == {"repair-wheel-command"}
+def test_the_linux_wheels_are_built_cold():
+    """The manylinux_2_28 image's ccache, 3.7.7 from EPEL 8, fails with its
+    GCC 14 (`cc1plus: error: to generate dependencies you must specify
+    either '-M' or '-MM'`, run 46295206013), and spec §4.5 drops the piece
+    that does not pay: cibuildwheel gets no ccache, and the Linux legs
+    neither restore nor save a cache, which would hold nothing."""
+    step = next(s for s in _wheels_steps() if "cibuildwheel" in s.get("uses", ""))
+    env = step.get("env", {})
+    for name in (
+        "CIBW_ENVIRONMENT_LINUX",
+        "CIBW_BEFORE_ALL_LINUX",
+        "CIBW_BEFORE_TEST_LINUX",
+    ):
+        assert name not in env
+    assert not any(s.get("run", "").startswith("mkdir -p") for s in _wheels_steps())
+    setup = next(s for s in _wheels_steps() if s.get("id") == "setup")
+    assert setup["with"]["cache"] == "${{ runner.os == 'macOS' }}"
