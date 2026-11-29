@@ -34,7 +34,8 @@ def _page_names() -> list[str]:
 
 def test_every_store_of_the_page_is_listed(tmp_path: Path) -> None:
     """The names ``stores`` lists are the page's Mac rows, in order."""
-    assert [s.name for s in _stores.stores(tmp_path)] == _page_names()
+    names = [s.name for s in _stores.stores(tmp_path, **_caches(tmp_path))]
+    assert names == _page_names()
 
 
 def test_a_missing_store_has_size_zero(tmp_path: Path) -> None:
@@ -61,19 +62,20 @@ def test_the_report_names_each_store_its_size_and_its_cleaner(
     (tmp_path / "build").mkdir()
     (tmp_path / "build" / "f").write_bytes(b"z" * 8192)
     today = datetime.date.fromtimestamp((tmp_path / "build").stat().st_mtime)
-    report = _stores.report(tmp_path, today)
+    report = _stores.report(tmp_path, today, **_caches(tmp_path))
     lines = report.splitlines()
-    assert len(lines) == len(_stores.stores(tmp_path))
+    assert len(lines) == len(_stores.stores(tmp_path, **_caches(tmp_path)))
     build = next(line for line in lines if line.startswith("build/"))
     assert "0 days" in build
     assert "absent" in next(line for line in lines if line.startswith("engine/build/"))
-    for store in _stores.stores(tmp_path):
+    for store in _stores.stores(tmp_path, **_caches(tmp_path)):
         assert store.cleaned_by in report
 
 
 def _store(tmp_path: Path, name: str, **kwargs: Path) -> _stores.Store:
     """Return the store called `name` of the checkout at `tmp_path`."""
-    return next(s for s in _stores.stores(tmp_path, **kwargs) if s.name == name)
+    found = _stores.stores(tmp_path, **{**_caches(tmp_path), **kwargs})
+    return next(s for s in found if s.name == name)
 
 
 def test_the_records_row_ignores_the_rest_of_the_git_directory(
@@ -121,6 +123,23 @@ def _never_the_real_uv(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError(f"the real uv would run: {list(args)}")
 
     monkeypatch.setattr(_stores, "_real_uv", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _never_the_real_caches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that would ask the real ``uv`` or ``ccache`` for its
+    folder: sizing the machine's shared caches is slow and differs by
+    machine."""
+
+    def refuse(command: Sequence[str], fallback: Path) -> Path:
+        raise AssertionError(f"the real tool would be asked: {list(command)}")
+
+    monkeypatch.setattr(_stores, "_tool_path", refuse)
+
+
+def _caches(tmp_path: Path) -> dict[str, Path]:
+    """Return stand-in folders for uv's cache and ccache's, under `tmp_path`."""
+    return {"uv_cache": tmp_path / "uv-cache", "ccache": tmp_path / "ccache"}
 
 
 def _quiet_uv(args: Sequence[str]) -> int:

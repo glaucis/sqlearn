@@ -84,7 +84,26 @@ def _tool_path(command: Sequence[str], fallback: Path) -> Path:
     return Path(out) if out else fallback
 
 
-def stores(root: Path, uv_cache: Path | None = None) -> list[Store]:
+def _uv_cache() -> Path:
+    """Return uv's cache folder, as ``uv cache dir`` names it."""
+    return _tool_path(["uv", "cache", "dir"], Path.home() / ".cache" / "uv")
+
+
+def _ccache() -> Path:
+    """Return ccache's folder, as ``ccache --get-config cache_dir`` names it."""
+    return _tool_path(
+        ["ccache", "--get-config", "cache_dir"], Path.home() / ".cache" / "ccache"
+    )
+
+
+def _wheels(uv_cache: Path) -> Path:
+    """Return the folder of uv's cache holding sqlearn's editable wheels."""
+    return uv_cache / "sdists-v11" / "editable"
+
+
+def stores(
+    root: Path, uv_cache: Path | None = None, ccache: Path | None = None
+) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
     Parameters
@@ -93,18 +112,18 @@ def stores(root: Path, uv_cache: Path | None = None) -> list[Store]:
         The checkout.
     uv_cache : Path, optional
         uv's cache folder; ``uv cache dir`` names it when omitted.
+    ccache : Path, optional
+        ccache's folder; ``ccache --get-config cache_dir`` names it when
+        omitted.
 
     Returns
     -------
     list of Store
-        One per row of the page's Mac table. The shared ones are found by
-        ``ccache --get-config cache_dir`` and ``uv cache dir``.
+        One per row of the page's Mac table.
     """
-    ccache = _tool_path(
-        ["ccache", "--get-config", "cache_dir"], Path.home() / ".cache" / "ccache"
-    )
-    uv = uv_cache or _tool_path(["uv", "cache", "dir"], Path.home() / ".cache" / "uv")
-    wheels = uv / "sdists-v11" / "editable"
+    ccache = ccache or _ccache()
+    uv = uv_cache or _uv_cache()
+    wheels = _wheels(uv)
     git = _git_dir(root)
     return [
         Store(
@@ -358,11 +377,11 @@ def clean_stale(
         freed += nbytes
         print(f"removed {folder.relative_to(root)}  {_human(nbytes)}")  # noqa: T201
     run = uv or _real_uv
-    wheels = next(s for s in stores(root, uv_cache) if s.name == "uv's sqlearn wheels")
-    before = store_size(wheels)
+    wheels = _wheels(uv_cache or _uv_cache())
+    before = size(wheels)
     code = run(["cache", "clean", "sqlearn"])
     if code == 0:
-        gained = max(before - store_size(wheels), 0)
+        gained = max(before - size(wheels), 0)
         freed += gained
         print(f"removed uv's sqlearn wheels  {_human(gained)}")  # noqa: T201
     else:
@@ -410,7 +429,13 @@ def _human(nbytes: int) -> str:
     return f"{value:.1f} GB"  # pragma: no cover
 
 
-def report(root: Path, today: datetime.date) -> str:
+def report(
+    root: Path,
+    today: datetime.date,
+    *,
+    uv_cache: Path | None = None,
+    ccache: Path | None = None,
+) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
     Parameters
@@ -419,15 +444,20 @@ def report(root: Path, today: datetime.date) -> str:
         The checkout.
     today : datetime.date
         The day the age counts to.
+    uv_cache : Path, optional
+        uv's cache folder; ``uv cache dir`` names it when omitted.
+    ccache : Path, optional
+        ccache's folder; ``ccache --get-config cache_dir`` names it when
+        omitted.
 
     Returns
     -------
     str
-        The lines, joined by newlines. A missing store reads ``absent``, size
-        0.
+        The lines, joined by newlines. A store's age is its folder's own
+        modification time; a missing store reads ``absent``, size 0.
     """
     lines = []
-    for store in stores(root):
+    for store in stores(root, uv_cache, ccache):
         try:
             modified = datetime.date.fromtimestamp(store.path.lstat().st_mtime)
             age = f"{(today - modified).days} days"
