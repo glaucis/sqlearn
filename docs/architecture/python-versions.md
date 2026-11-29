@@ -38,8 +38,9 @@ goes in three passes (`python -m validation._pytest_sets --suite`: the fast
 tests in parallel, the serial ones, the slow tier). The first version of the
 matrix, the floor, is the release tier's one run of the whole suite: it adds
 the hook tests (`tests/githooks`, which run under that environment as under
-`.venv`), measures coverage and applies its gate (`fail_under`); the others
-leave the hook tests out and measure nothing.
+`.venv`), measures coverage and applies its gate (`fail_under`) and writes the
+outcomes to `validation/tests.json`; the others leave the hook tests out and
+measure and write nothing.
 
 The wheel is one stable-ABI build for every version (`wheel.py-api`), so uv
 builds it once and installs that same wheel into the other environments: on a

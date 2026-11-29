@@ -428,6 +428,12 @@
     },
     {
       "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_only_the_floors_run_of_the_python_versions_writes_the_tests_report",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/tasks",
       "name": "tests/checks/test_tasks.py::test_only_the_test_task_is_left_unexplained",
       "outcome": "passed",
       "tier": "fast"
@@ -4371,6 +4377,12 @@
     {
       "area": "validation/_pytest_sets",
       "name": "tests/validation/test__pytest_sets.py::test_the_suite_runs_its_three_passes_over_every_test",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_suite_writes_the_tests_report_only_when_asked",
       "outcome": "passed",
       "tier": "fast"
     },

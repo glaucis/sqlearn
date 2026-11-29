@@ -165,7 +165,7 @@ test-hooks:
 test-all:
     uv run --locked pytest --cov -m "" -p validation._tests_report
 
-# Run the package's tests on every Python in the matrix, each in the three passes (fast in parallel, serial, slow): the first (the floor) with coverage and its gate and the hook tests, the others without the hook tests
+# Run the package's tests on every Python in the matrix, each in the three passes (fast in parallel, serial, slow): the first (the floor) with coverage and its gate, the hook tests and the report in validation/tests.json, the others with none of these
 [group('test')]
 test-python-versions:
     #!/usr/bin/env bash
@@ -180,7 +180,7 @@ test-python-versions:
         uv sync --locked
         touch "$UV_PROJECT_ENVIRONMENT/.sq-last-used"
         if [ "$v" = "${matrix[0]}" ]; then
-            uv run --locked python -m validation._pytest_sets --suite --coverage
+            uv run --locked python -m validation._pytest_sets --suite --coverage --report
         else
             uv run --locked python -m validation._pytest_sets --suite --ignore tests/githooks
         fi

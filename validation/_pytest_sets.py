@@ -261,10 +261,19 @@ def _run_set(paths: Sequence[str], root: Path) -> int:
 
 
 def _pass(
-    options: Sequence[str], paths: Sequence[str], root: Path, flags: Sequence[str] = ()
+    options: Sequence[str],
+    paths: Sequence[str],
+    root: Path,
+    flags: Sequence[str] = (),
+    *,
+    report: bool = True,
 ) -> int:
-    """Run pytest with `options`, then `flags`, on `paths`; return its exit code."""
-    argv = ["pytest", "-p", "validation._tests_report", *options, *flags, *paths]
+    """Run pytest with `options`, then `flags`, on `paths`; return its exit code.
+
+    The ``validation._tests_report`` plugin is loaded when `report` is true.
+    """
+    plugin = ["-p", "validation._tests_report"] if report else []
+    argv = ["pytest", *plugin, *options, *flags, *paths]
     return subprocess.run(argv, cwd=root, check=False).returncode
 
 
@@ -275,7 +284,13 @@ def _verdict(codes: Sequence[int]) -> int:
     return next((c for c in codes if c not in {0, NO_TESTS}), 0)
 
 
-def suite(root: Path, *, coverage: bool = False, ignore: Sequence[str] = ()) -> int:
+def suite(
+    root: Path,
+    *,
+    coverage: bool = False,
+    ignore: Sequence[str] = (),
+    report: bool = False,
+) -> int:
     """Run every test under ``tests`` in the passes of ``PASSES``; record nothing.
 
     With `coverage` the passes share one coverage data file: each adds
@@ -292,6 +307,9 @@ def suite(root: Path, *, coverage: bool = False, ignore: Sequence[str] = ()) -> 
         Measure coverage and apply its gate.
     ignore : sequence of str, default ()
         Paths each pass leaves out (``--ignore``).
+    report : bool, default False
+        Load ``validation._tests_report`` in each pass, which merges the
+        outcomes into ``validation/tests.json``.
 
     Returns
     -------
@@ -307,7 +325,7 @@ def suite(root: Path, *, coverage: bool = False, ignore: Sequence[str] = ()) -> 
                 flags.append("--cov-append")
             if number < len(PASSES) - 1:
                 flags.append("--cov-fail-under=0")
-        codes.append(_pass(options, ["tests"], root, flags))
+        codes.append(_pass(options, ["tests"], root, flags, report=report))
     verdict = _verdict(codes)
     if coverage and codes[-1] == NO_TESTS and verdict != NO_TESTS:
         gate = subprocess.run(["coverage", "report"], cwd=root, check=False)
@@ -495,6 +513,11 @@ def cli(argv: Sequence[str]) -> int:
         help="with --suite: measure and gate coverage",
     )
     parser.add_argument(
+        "--report",
+        action="store_true",
+        help="with --suite: write the outcomes to validation/tests.json",
+    )
+    parser.add_argument(
         "--ignore",
         action="append",
         default=[],
@@ -503,7 +526,9 @@ def cli(argv: Sequence[str]) -> int:
     )
     args = parser.parse_args(argv)
     if args.suite:
-        return suite(_root(), coverage=args.coverage, ignore=args.ignore)
+        return suite(
+            _root(), coverage=args.coverage, ignore=args.ignore, report=args.report
+        )
     return run(_root(), everything=args.all)
 
 

@@ -105,7 +105,8 @@ memory.
 
 ### `validation/tests.json`
 
-The `validation._tests_report` plugin, loaded by every pass, writes
+The `validation._tests_report` plugin, loaded by every pass of the sets and by
+the floor's run of `just test-python-versions` (`--suite --report`), writes
 `validation/tests.json` and merges rather than rewrites. A file collected in
 the run has its entries rebuilt from its collected tests: a test that ran
 takes its new outcome, a test collected but deselected (`-k`, `-m`)
@@ -577,9 +578,10 @@ produce.
 
 ### The Python sets
 
-`python -m validation._pytest_sets --suite [--coverage] [--ignore PATH]...`
-(`suite`) is the other use of the same three passes: every test under `tests`
-at once, recorded nowhere. `test-python-versions` runs it on each Python.
+`python -m validation._pytest_sets --suite [--coverage] [--report] [--ignore PATH]...`
+(`suite`) is the other use of the same three passes: every test under `tests` at
+once, recorded nowhere. Only with `--report` does it load the tests' report
+plugin; `test-python-versions` does so on the floor alone.
 
 The `test` task runs the C++ groups first, then the Python tests in **sets**
 (`validation/_pytest_sets.py`), each with its own identity and record:
@@ -752,9 +754,8 @@ verify`; `just test-hooks` runs them alone.
 
 Coverage is reported, with missing lines shown and branches measured over
 `sqlearn`. The floor, `fail_under = 95` in `pyproject.toml`, is enforced by the
-full run, `just test-all`, and by the floor's run of `just
-test-python-versions` (`python -m validation._pytest_sets --suite
---coverage`): its three passes share one coverage file, the first two with
-`--cov-fail-under=0`, so the gate judges the three together; when the last
-pass finds no test, `coverage report` applies it. `just test` measures no
-coverage.
+full run, `just test-all`, and by the floor's run of `just test-python-versions`
+(`python -m validation._pytest_sets --suite --coverage --report`): its three
+passes share one coverage file, the first two with `--cov-fail-under=0`, so the
+gate judges the three together; when the last pass finds no test,
+`coverage report` applies it. `just test` measures no coverage.

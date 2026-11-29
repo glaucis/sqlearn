@@ -402,12 +402,22 @@ def _suite_calls(repo):
 def test_the_suite_runs_its_three_passes_over_every_test(repo):
     """The three passes of ``PASSES`` on ``tests``, as a set's passes run."""
     assert _pytest_sets.suite(repo.root) == 0
-    report = ["-p", "validation._tests_report"]
     assert _suite_calls(repo) == [
-        [*report, "-n", "auto", "-m", "not slow and not serial", "tests"],
-        [*report, "-p", "no:xdist", "-m", "serial and not slow", "tests"],
-        [*report, "-p", "no:xdist", "-m", "slow", "tests"],
+        ["-n", "auto", "-m", "not slow and not serial", "tests"],
+        ["-p", "no:xdist", "-m", "serial and not slow", "tests"],
+        ["-p", "no:xdist", "-m", "slow", "tests"],
     ]
+
+
+def test_the_suite_writes_the_tests_report_only_when_asked(repo):
+    """The ``-p validation._tests_report`` plugin is in every pass with `report`."""
+    assert _pytest_sets.suite(repo.root) == 0
+    assert not any("validation._tests_report" in c for c in _suite_calls(repo))
+    repo.calls.unlink()
+    assert _pytest_sets.suite(repo.root, report=True) == 0
+    calls = _suite_calls(repo)
+    assert len(calls) == 3
+    assert all(c[:2] == ["-p", "validation._tests_report"] for c in calls)
 
 
 def test_the_suite_records_nothing(repo):
@@ -488,8 +498,10 @@ def test_the_gate_is_left_to_the_last_pass_when_it_ran_tests(repo):
 def test_the_cli_runs_the_suite_with_its_options(repo, monkeypatch):
     """``--suite --coverage --ignore PATH`` reaches ``suite``."""
     monkeypatch.chdir(repo.root)
-    code = _pytest_sets.cli(["--suite", "--coverage", "--ignore", "tests/githooks"])
+    argv = ["--suite", "--coverage", "--report", "--ignore", "tests/githooks"]
+    code = _pytest_sets.cli(argv)
     assert code == 0
     calls = _suite_calls(repo)
     assert len(calls) == 3
     assert all("--ignore=tests/githooks" in c and "--cov" in c for c in calls)
+    assert all("validation._tests_report" in c for c in calls)

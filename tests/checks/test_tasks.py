@@ -571,3 +571,15 @@ def test_setup_fetches_no_nested_submodule_but_duckdbs():
     body = _recipe_text("setup")
     assert "--recursive" not in body
     assert SETUP_FETCH in "\n".join(line.strip() for line in body.splitlines())
+
+
+def test_only_the_floors_run_of_the_python_versions_writes_the_tests_report():
+    """The floor's suite has ``--report`` and ``--coverage``; the others' neither."""
+    lines = _recipe_text("test-python-versions").splitlines()
+    suites = [line.strip() for line in lines if "--suite" in line]
+    assert len(suites) == 2
+    floor, others = suites
+    assert "--coverage" in floor
+    assert "--report" in floor
+    assert "--report" not in others
+    assert "--coverage" not in others
