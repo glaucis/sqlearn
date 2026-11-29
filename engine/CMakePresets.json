@@ -96,7 +96,8 @@
       "cacheVariables": {
         "SQ_SQLLOGIC": "ON",
         "SQ_FLAVOR": "release",
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "27.0"
       }
     }
   ],

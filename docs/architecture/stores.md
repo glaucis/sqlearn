@@ -55,6 +55,13 @@ the partial one as a failed one does. Restore and save name
 the same paths in the same order, since `actions/cache` versions a cache by
 its path list.
 
+The SQL tests' program (the `sqllogic` preset) is built for the wheel's
+macOS deployment target (`CMAKE_OSX_DEPLOYMENT_TARGET`, `27.0`, as in
+`pyproject.toml`), so that it tests what ships and ccache can serve the files
+the two builds compile alike. What ccache can then share between them is the
+sources compiled from DuckDB's tree as they are, not the generated unity
+sources (spec `docs/specs/actions-and-caches.md` §4.6, issue #91).
+
 The Linux wheels' cache holds ccache's objects from inside cibuildwheel's
 container: the runner's `ccache` folder is the container's `CCACHE_DIR`
 (`/host`, the runner's disk, which cibuildwheel mounts in the container), and

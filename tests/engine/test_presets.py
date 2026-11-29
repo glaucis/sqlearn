@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +85,20 @@ def _wheel_defines() -> str:
     start = text.index("[tool.scikit-build.cmake.define]")
     end = text.find("\n[", start + 1)
     return text[start : end if end != -1 else len(text)]
+
+
+def test_the_sql_tests_program_is_built_for_the_wheels_macos() -> None:
+    """The sqllogic preset's macOS deployment target is the wheel's, so the SQL
+    tests run what ships and ccache can serve files both builds compile alike."""
+    pyproject = tomllib.loads((REPO / "pyproject.toml").read_text())
+    overrides = pyproject["tool"]["scikit-build"]["overrides"]
+    wheel = next(
+        o["cmake"]["define"]["CMAKE_OSX_DEPLOYMENT_TARGET"]
+        for o in overrides
+        if o["if"].get("platform-system") == "^darwin$"
+    )
+    cache = _configure_presets()["sqllogic"]["cacheVariables"]
+    assert cache.get("CMAKE_OSX_DEPLOYMENT_TARGET") == wheel == "27.0"
 
 
 def test_no_preset_sets_fast_math() -> None:

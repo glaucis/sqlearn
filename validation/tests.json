@@ -1346,6 +1346,12 @@
     },
     {
       "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_the_sql_tests_program_is_built_for_the_wheels_macos",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_the_stack_clash_probe_asks_each_compiler_its_own_way[c++-False]",
       "outcome": "passed",
       "tier": "fast"
