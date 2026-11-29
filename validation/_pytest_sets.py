@@ -256,13 +256,63 @@ def _run_set(paths: Sequence[str], root: Path) -> int:
     A pass that collects nothing (``NO_TESTS``) passes, unless every pass
     does: then the set fails with ``NO_TESTS``.
     """
-    codes = []
-    for options in PASSES:
-        argv = ["pytest", "-p", "validation._tests_report", *options, *paths]
-        codes.append(subprocess.run(argv, cwd=root, check=False).returncode)
+    codes = [_pass(options, paths, root) for options in PASSES]
+    return _verdict(codes)
+
+
+def _pass(
+    options: Sequence[str], paths: Sequence[str], root: Path, flags: Sequence[str] = ()
+) -> int:
+    """Run pytest with `options`, then `flags`, on `paths`; return its exit code."""
+    argv = ["pytest", "-p", "validation._tests_report", *options, *flags, *paths]
+    return subprocess.run(argv, cwd=root, check=False).returncode
+
+
+def _verdict(codes: Sequence[int]) -> int:
+    """Return ``NO_TESTS`` when every code is, else the first failing code, else 0."""
     if all(code == NO_TESTS for code in codes):
         return NO_TESTS
     return next((c for c in codes if c not in {0, NO_TESTS}), 0)
+
+
+def suite(root: Path, *, coverage: bool = False, ignore: Sequence[str] = ()) -> int:
+    """Run every test under ``tests`` in the passes of ``PASSES``; record nothing.
+
+    With `coverage` the passes share one coverage data file: each adds
+    ``--cov``, the second and third ``--cov-append``, and every pass but the
+    last ``--cov-fail-under=0``, so the gate of ``[tool.coverage.report]``
+    judges the three together. When the last pass collects nothing pytest-cov
+    judges nothing, and ``coverage report`` applies the gate instead.
+
+    Parameters
+    ----------
+    root : Path
+        The working tree; pytest runs there.
+    coverage : bool, default False
+        Measure coverage and apply its gate.
+    ignore : sequence of str, default ()
+        Paths each pass leaves out (``--ignore``).
+
+    Returns
+    -------
+    int
+        The first failing code; ``NO_TESTS`` when every pass found no test.
+    """
+    codes = []
+    for number, options in enumerate(PASSES):
+        flags = [f"--ignore={path}" for path in ignore]
+        if coverage:
+            flags.append("--cov")
+            if number:
+                flags.append("--cov-append")
+            if number < len(PASSES) - 1:
+                flags.append("--cov-fail-under=0")
+        codes.append(_pass(options, ["tests"], root, flags))
+    verdict = _verdict(codes)
+    if coverage and codes[-1] == NO_TESTS and verdict != NO_TESTS:
+        gate = subprocess.run(["coverage", "report"], cwd=root, check=False)
+        return verdict or gate.returncode
+    return verdict
 
 
 def _manifest(
@@ -418,7 +468,7 @@ def _root() -> Path:
 
 
 def cli(argv: Sequence[str]) -> int:
-    """Parse ``[--all]`` and run the sets of the current working tree.
+    """Parse ``[--all]`` or ``--suite`` and run the current working tree's tests.
 
     Parameters
     ----------
@@ -434,7 +484,26 @@ def cli(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--all", action="store_true", help="run every set, recorded or not"
     )
+    parser.add_argument(
+        "--suite",
+        action="store_true",
+        help="run every test in the three passes at once, recording nothing",
+    )
+    parser.add_argument(
+        "--coverage",
+        action="store_true",
+        help="with --suite: measure and gate coverage",
+    )
+    parser.add_argument(
+        "--ignore",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="with --suite: leave PATH out of every pass (repeatable)",
+    )
     args = parser.parse_args(argv)
+    if args.suite:
+        return suite(_root(), coverage=args.coverage, ignore=args.ignore)
     return run(_root(), everything=args.all)
 
 

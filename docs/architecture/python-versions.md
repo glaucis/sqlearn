@@ -33,7 +33,13 @@ both in one commit.
 
 `just test-python-versions` runs the tests, the slow tier included, on each
 version in an environment of its own, `.venvs/py<version>`, and `.venv` stays
-on 3.12. uv fetches an interpreter it lacks on first use.
+on 3.12. uv fetches an interpreter it lacks on first use. Each version's run
+goes in three passes (`python -m validation._pytest_sets --suite`: the fast
+tests in parallel, the serial ones, the slow tier). The first version of the
+matrix, the floor, is the release tier's one run of the whole suite: it adds
+the hook tests (`tests/githooks`, which run under that environment as under
+`.venv`), measures coverage and applies its gate (`fail_under`); the others
+leave the hook tests out and measure nothing.
 
 The wheel is one stable-ABI build for every version (`wheel.py-api`), so uv
 builds it once and installs that same wheel into the other environments: on a

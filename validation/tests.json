@@ -4232,6 +4232,24 @@
     },
     {
       "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_a_suite_pass_may_collect_nothing[-m slow]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_a_suite_pass_may_collect_nothing[not slow and not serial]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_a_suite_whose_passes_all_collect_nothing_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
       "name": "tests/validation/test__pytest_sets.py::test_a_test_file_in_no_set_is_refused_with_a_fix",
       "outcome": "passed",
       "tier": "fast"
@@ -4274,6 +4292,12 @@
     },
     {
       "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_an_ignored_path_is_ignored_in_every_pass",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
       "name": "tests/validation/test__pytest_sets.py::test_an_unchanged_tree_runs_no_set",
       "outcome": "passed",
       "tier": "fast"
@@ -4281,6 +4305,12 @@
     {
       "area": "validation/_pytest_sets",
       "name": "tests/validation/test__pytest_sets.py::test_an_unreadable_manifest_is_named_before_any_fix",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_coverage_is_gated_once_by_the_last_pass",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -4299,6 +4329,48 @@
     {
       "area": "validation/_pytest_sets",
       "name": "tests/validation/test__pytest_sets.py::test_each_set_runs_the_three_passes_on_its_paths",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_cli_runs_the_suite_with_its_options",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_first_failing_pass_is_the_exit_and_every_pass_runs",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_gate_is_judged_even_when_the_last_pass_collects_nothing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_gate_is_left_to_the_last_pass_when_it_ran_tests",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_suite_asks_for_no_coverage_unless_told",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_suite_records_nothing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_pytest_sets",
+      "name": "tests/validation/test__pytest_sets.py::test_the_suite_runs_its_three_passes_over_every_test",
       "outcome": "passed",
       "tier": "fast"
     },

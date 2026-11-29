@@ -165,12 +165,13 @@ test-hooks:
 test-all:
     uv run --locked pytest --cov -m "" -p validation._tests_report
 
-# Run the package's tests on every Python in the matrix
+# Run the package's tests on every Python in the matrix, each in the three passes (fast in parallel, serial, slow): the first (the floor) with coverage and its gate and the hook tests, the others without the hook tests
 [group('test')]
 test-python-versions:
     #!/usr/bin/env bash
     set -euo pipefail
-    for v in {{ matrix }}; do
+    matrix=({{ matrix }})
+    for v in "${matrix[@]}"; do
         # UV_PYTHON too, for the uv a test starts: without it that uv takes
         # .python-version's 3.12 and remakes this environment mid-run.
         export UV_PROJECT_ENVIRONMENT=.venvs/py$v UV_PYTHON=$v
@@ -178,7 +179,11 @@ test-python-versions:
         # has, such as an official duckdb over sqlearn's.
         uv sync --locked
         touch "$UV_PROJECT_ENVIRONMENT/.sq-last-used"
-        uv run --locked pytest -m "" --ignore=tests/githooks
+        if [ "$v" = "${matrix[0]}" ]; then
+            uv run --locked python -m validation._pytest_sets --suite --coverage
+        else
+            uv run --locked python -m validation._pytest_sets --suite --ignore tests/githooks
+        fi
     done
 
 # Validate the docstrings under src/ with numpydoc
@@ -846,7 +851,7 @@ done:
     if [ "$first" -ne 0 ]; then exit "$first"; fi
     "${j[@]}" remember-tree "$tree" "$place"
 
-# Run every check all through, whatever the records say (the steady-memory test in full test's slow tier), then the audit of the groups' claims, the licence check, the tests with coverage and on every Python, the sanitizers, the leak check of the release build, a minute of fuzzing, the C++ coverage gate and mutation testing: the release tier on this Mac, by hand before 1.0.0. Its three parts (verify-checks, verify-engine, verify-mutate) are the release workflow's macOS jobs; only verify remembers the tree
+# Run every check all through, whatever the records say (the steady-memory test in the floor's slow pass), then the audit of the groups' claims, the licence check, the Python tests on every Python (the floor's run with coverage and the hook tests), the sanitizers, the leak check of the release build, a minute of fuzzing, the C++ coverage gate and mutation testing: the release tier on this Mac, by hand before 1.0.0. Its three parts (verify-checks, verify-engine, verify-mutate) are the release workflow's macOS jobs; only verify remembers the tree
 [group('check')]
 verify:
     #!/usr/bin/env bash
@@ -862,7 +867,7 @@ verify:
     "${j[@]}" verify-engine verify-mutate
     "${j[@]}" remember-tree "$tree" "$place"
 
-# The release tier's checks: the lockfile, every task in full, the audit of the groups' claims, the licence check, and the tests with coverage and on every Python (the release workflow's macos-checks job)
+# The release tier's checks: the lockfile, every task in full (the C++ groups' tests for `test`), the audit of the groups' claims, the licence check, and the Python tests once on each Python, the floor's run with coverage and the hook tests (the release workflow's macos-checks job)
 [group('check')]
 verify-checks: compiler-stamp check-lockfile _verify-checks
 
@@ -874,11 +879,16 @@ _verify-checks:
     j=(just --justfile '{{ justfile() }}')
     "${j[@]}" check-no-devdata
     for task in format lint links docstrings types tidy test sql validate docs; do
-        "${j[@]}" full "$task"
+        # The Python tests run once, on the floor, in test-python-versions.
+        if [ "$task" = test ]; then
+            "${j[@]}" test-engine-changed dev --all
+        else
+            "${j[@]}" full "$task"
+        fi
     done
     # After validate-all (full validate): the groups' claims, by coverage.
     "${j[@]}" audit-groups check-licences
-    "${j[@]}" test-all test-python-versions
+    "${j[@]}" test-python-versions
 
 # The release tier's C++ tools: the sanitizers, the leak check of the release build, a minute of fuzzing, the C++ coverage gate (the release workflow's macos-engine job)
 [group('check')]

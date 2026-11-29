@@ -25,8 +25,10 @@ RUNS = (
     "docs",
 )
 
-# What verify runs after the instant checks: every task in full, then the
-# C++ tools of the release tier and the tests on every Python.
+# What verify runs after the instant checks: every task in full (the C++
+# tests for `test`, since the Python ones run once, in test-python-versions),
+# then the C++ tools of the release tier and the tests on the floor Python
+# and the others.
 TASKS = (
     "format",
     "lint",
@@ -41,7 +43,12 @@ TASKS = (
 )
 # verify's three parts, each a job of the release workflow: the checks, the
 # C++ tools, mutation testing.
-CHECKS_PART = ("audit-groups", "check-licences", "test-all", "test-python-versions")
+CHECKS_PART = ("audit-groups", "check-licences", "test-python-versions")
+# What verify-checks runs for each task: `full <task>`, but for `test` the
+# C++ groups alone.
+RUN_FOR = {task: f"full-{task}" for task in TASKS} | {
+    "test": "test-engine-changed dev --all"
+}
 ENGINE_PART = ("sanitize", "leaks-engine", "fuzz-60", "coverage-engine")
 MUTATE_PART = ("mutate-engine",)
 RELEASE = (*CHECKS_PART, *ENGINE_PART, *MUTATE_PART)
@@ -66,6 +73,8 @@ OVERRIDES = (
     # The sweep's warning, on stdout only: calls.log stays what runs.
     + "\nsweep-stale:\n    @echo sweep-warning\n"
     + "\nstores-stale:\n    @echo stores-warning\n"
+    + "\ntest-engine-changed preset *flags:\n"
+    + "    @echo test-engine-changed {{ preset }} {{ flags }} >> calls.log\n"
     + "\nfull task:\n    @echo full-{{ task }} >> calls.log\n"
     + "\nfuzz seconds:\n    @echo fuzz-{{ seconds }} >> calls.log\n"
     + "".join(
@@ -282,13 +291,14 @@ def test_verify_runs_every_task_in_full_and_the_release_tools(tmp_path):
     them), then the audit of the groups' claims, the sanitizers, the leak
     check of the release build, a minute of fuzzing, coverage, mutation
     testing, the licence check and the tests on every Python, and remembers.
-    The steady-memory test runs in ``full test``'s slow tier."""
+    The C++ tests run in place of ``full test``: the Python tests run once, in
+    ``test-python-versions``, the floor's run with coverage."""
     repo, env = make_repo(tmp_path)
     just(repo, "verify", env=env)
     assert calls(repo) == [
         "check-lockfile",
         "check-no-devdata",
-        *(f"full-{task}" for task in TASKS),
+        *(word for task in TASKS for word in RUN_FOR[task].split()),
         *RELEASE,
     ]
     assert passed(repo, env) == [git(repo, "rev-parse", "HEAD^{tree}", env=env)]
@@ -302,7 +312,7 @@ def test_verify_runs_every_task_in_full_and_the_release_tools(tmp_path):
             [
                 "check-lockfile",
                 "check-no-devdata",
-                *(f"full-{task}" for task in TASKS),
+                *(word for task in TASKS for word in RUN_FOR[task].split()),
                 *CHECKS_PART,
             ],
         ),

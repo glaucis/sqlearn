@@ -28,6 +28,14 @@ for word, code, edit in json.loads(rules.read_text()) if rules.exists() else []:
         sys.exit(code)
 """
 
+COVERAGE = """#!{python}
+import json, os, pathlib, sys
+with open(os.environ["CALLS"], "a") as log:
+    log.write(json.dumps(["coverage", *sys.argv[1:]]) + "\\n")
+code = pathlib.Path(os.environ["CALLS"] + ".coverage")
+sys.exit(int(code.read_text()) if code.exists() else 0)
+"""
+
 FILES = {
     "tests/conftest.py": "",
     "tests/checks/test_tool.py": "def test_tool():\n    pass\n",
@@ -60,6 +68,10 @@ class Repo:
         found = json.loads(rules.read_text()) if rules.exists() else []
         found.append([word, code, str(self.root / edit) if edit else None])
         rules.write_text(json.dumps(found))
+
+    def coverage_says(self, code):
+        """Make the stand-in for ``coverage`` exit `code`."""
+        Path(f"{self.calls}.coverage").write_text(str(code))
 
     def sets(self):
         """Return the sets of the scratch repository."""
@@ -99,6 +111,9 @@ def repo(scratch, tmp_path, monkeypatch):
     stand_in = bin_dir / "pytest"
     stand_in.write_text(PYTEST.format(python=sys.executable))
     stand_in.chmod(0o755)
+    coverage = bin_dir / "coverage"
+    coverage.write_text(COVERAGE.format(python=sys.executable))
+    coverage.chmod(0o755)
     calls = tmp_path / "calls.log"
     monkeypatch.setenv("CALLS", str(calls))
     made = Repo(scratch, calls)
@@ -376,3 +391,105 @@ def test_an_unreadable_manifest_is_named_before_any_fix(repo, capsys):
     assert "build-engine" not in out
     assert "move them under tests/src/" in out
     assert "add their directory to TOOLING" in out
+
+
+def _suite_calls(repo):
+    """Return the stand-in's calls, each pass of the whole suite as its argv."""
+    lines = repo.calls.read_text().splitlines()
+    return [c for c in map(json.loads, lines) if c[0] != "coverage"]
+
+
+def test_the_suite_runs_its_three_passes_over_every_test(repo):
+    """The three passes of ``PASSES`` on ``tests``, as a set's passes run."""
+    assert _pytest_sets.suite(repo.root) == 0
+    report = ["-p", "validation._tests_report"]
+    assert _suite_calls(repo) == [
+        [*report, "-n", "auto", "-m", "not slow and not serial", "tests"],
+        [*report, "-p", "no:xdist", "-m", "serial and not slow", "tests"],
+        [*report, "-p", "no:xdist", "-m", "slow", "tests"],
+    ]
+
+
+def test_the_suite_records_nothing(repo):
+    """It leaves the records of the sets as they were, and writes none."""
+    before = _records(repo.root)
+    assert _pytest_sets.suite(repo.root) == 0
+    assert _records(repo.root) == before
+
+
+def test_coverage_is_gated_once_by_the_last_pass(repo):
+    """Passes 1 and 2 gate nothing; 2 and 3 append; the last judges all."""
+    assert _pytest_sets.suite(repo.root, coverage=True) == 0
+    first, second, third = _suite_calls(repo)
+    assert "--cov" in first
+    assert "--cov-append" not in first
+    assert "--cov-fail-under=0" in first
+    assert {"--cov", "--cov-append", "--cov-fail-under=0"} <= set(second)
+    assert {"--cov", "--cov-append"} <= set(third)
+    assert not any(a.startswith("--cov-fail-under") for a in third)
+
+
+def test_the_suite_asks_for_no_coverage_unless_told(repo):
+    """Without ``coverage`` no pass carries a ``--cov`` option."""
+    assert _pytest_sets.suite(repo.root) == 0
+    assert not any(a.startswith("--cov") for c in _suite_calls(repo) for a in c)
+
+
+def test_an_ignored_path_is_ignored_in_every_pass(repo):
+    """Each pass carries an ``--ignore=`` for each path."""
+    ignore = ["tests/githooks", "tests/checks"]
+    assert _pytest_sets.suite(repo.root, ignore=ignore) == 0
+    for call in _suite_calls(repo):
+        assert "--ignore=tests/githooks" in call
+        assert "--ignore=tests/checks" in call
+
+
+def test_the_first_failing_pass_is_the_exit_and_every_pass_runs(repo):
+    """A failing pass does not stop the later ones; the first failure is the exit."""
+    repo.rule("serial and not slow", 3)
+    repo.rule("-m slow", 1)
+    assert _pytest_sets.suite(repo.root) == 3
+    assert len(_suite_calls(repo)) == 3
+
+
+@pytest.mark.parametrize("empty", ["not slow and not serial", "-m slow"])
+def test_a_suite_pass_may_collect_nothing(repo, empty):
+    """A pass that finds no test passes, and the later passes still append."""
+    repo.rule(empty, 5)
+    assert _pytest_sets.suite(repo.root, coverage=True) == 0
+    assert len(_suite_calls(repo)) == 3
+    assert "--cov-append" in _suite_calls(repo)[2]
+
+
+def test_a_suite_whose_passes_all_collect_nothing_fails(repo):
+    """Every pass finding nothing means a path is broken: the exit is 5."""
+    repo.rule("tests", 5)
+    assert _pytest_sets.suite(repo.root) == _pytest_sets.NO_TESTS
+
+
+def test_the_gate_is_judged_even_when_the_last_pass_collects_nothing(repo):
+    """pytest-cov judges nothing then: the suite runs ``coverage report``."""
+    repo.rule("-m slow", 5)
+    assert _pytest_sets.suite(repo.root, coverage=True) == 0
+    lines = repo.calls.read_text().splitlines()
+    assert json.loads(lines[-1]) == ["coverage", "report"]
+    repo.calls.unlink()
+    repo.coverage_says(2)
+    assert _pytest_sets.suite(repo.root, coverage=True) == 2
+
+
+def test_the_gate_is_left_to_the_last_pass_when_it_ran_tests(repo):
+    """With tests in the last pass pytest-cov judged: no ``coverage report``."""
+    assert _pytest_sets.suite(repo.root, coverage=True) == 0
+    lines = repo.calls.read_text().splitlines()
+    assert not any(json.loads(line)[0] == "coverage" for line in lines)
+
+
+def test_the_cli_runs_the_suite_with_its_options(repo, monkeypatch):
+    """``--suite --coverage --ignore PATH`` reaches ``suite``."""
+    monkeypatch.chdir(repo.root)
+    code = _pytest_sets.cli(["--suite", "--coverage", "--ignore", "tests/githooks"])
+    assert code == 0
+    calls = _suite_calls(repo)
+    assert len(calls) == 3
+    assert all("--ignore=tests/githooks" in c and "--cov" in c for c in calls)

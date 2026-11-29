@@ -36,8 +36,8 @@ not declared.
 | Recipe | What it runs |
 |---|---|
 | `just test` | the tests, when what they read changed since a passed run: a parallel pass, the `serial` ones alone, the slow tier alone, then the hook tests in parallel; without coverage |
-| `just test-all` | every test, the slow ones included, with coverage and the floor |
-| `just test-python-versions` | the tests, slow ones included, on each Python in the matrix |
+| `just test-all` | every test, the slow ones included, with coverage and the floor, on one core |
+| `just test-python-versions` | the tests, slow ones included, in three passes on each Python in the matrix; the floor's run adds the hook tests, coverage and the floor's gate |
 | `just test-hooks` | the hook tests alone |
 
 `just test` is every agent's to run before a commit; `just done` is the check
@@ -49,7 +49,7 @@ before work is done, and `just verify` is the release tier.
 | A push | none: a push runs no suite |
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just done` on `main` runs nothing for a tree that passed |
 | Work is done | `just done`: `check-lockfile` (first: a stale lock exits at once, even for a passed tree), `check-no-devdata`, then each check on what changed (`format`, `lint`, `links`, `docstrings`, `types`, `tidy`, `test`, `sql`, `validate`, `docs`), then the tree is remembered |
-| A release | `just verify` on this Mac: the same two, each check with `just full` (`validate` as `validate-all`), `audit-groups`, `check-licences`, `test-all` (coverage) and `test-python-versions` (`verify-checks`), then the C++ tools in full (`sanitize`, `leaks-engine`, `fuzz 60`, `coverage-engine`: `verify-engine`) and `mutate-engine` (`verify-mutate`), by hand before `1.0.0`. The release workflow, `.github/workflows/release-tier.yml`, started by hand from the Actions tab, runs those three parts as macOS jobs, `just verify-linux` on Linux x86_64 and arm64, CodeQL, and builds each platform's wheel and linker map; given a `vX.Y.0` tag, it attaches them to a GitHub Release. Its jobs restore the build cache by its exact hash (`just cache-hash`) and save it last, a failed job's too (`.github/actions/save-cache`; [the stores](stores.md), "The build caches"); `tests/checks/test_workflows.py` holds the key's form, the paths and the save rule |
+| A release | `just verify` on this Mac: the same two, each check with `just full` (`validate` as `validate-all`), `audit-groups`, `check-licences` and `test-python-versions` (`verify-checks`: `test` is the C++ groups' tests there, `just test-engine-changed dev --all`, since the Python tests run once, in the floor's run of `test-python-versions`, with the hook tests and coverage), then the C++ tools in full (`sanitize`, `leaks-engine`, `fuzz 60`, `coverage-engine`: `verify-engine`) and `mutate-engine` (`verify-mutate`), by hand before `1.0.0`. The release workflow, `.github/workflows/release-tier.yml`, started by hand from the Actions tab, runs those three parts as macOS jobs, `just verify-linux` on Linux x86_64 and arm64, CodeQL, and builds each platform's wheel and linker map; given a `vX.Y.0` tag, it attaches them to a GitHub Release. Its jobs restore the build cache by its exact hash (`just cache-hash`) and save it last, a failed job's too (`.github/actions/save-cache`; [the stores](stores.md), "The build caches"); `tests/checks/test_workflows.py` holds the key's form, the paths and the save rule |
 
 `just done` remembers each tree that passed in `sqlearn-passed`, in the git
 common directory (the 50 newest, shared by worktrees), with the place it passed
@@ -487,7 +487,7 @@ quoted definition with a space in it, so the build identity reaches
 reading its resident set from `ps` twice after each: round 10's must be at
 most 5 % above round 2's (a set that shrinks is no leak). It runs in the slow
 tier, so `just full test` and `just test-all` run it, and `just verify` with
-them.
+`test-python-versions`' floor run.
 
 **The licence check.** `just check-licences` (`validation/_licences.py`)
 checks `THIRD_PARTY.md` and `NOTICE` against the wheel's last build: every
@@ -576,6 +576,10 @@ through the compile entries, the link graph and the generated files they
 produce.
 
 ### The Python sets
+
+`python -m validation._pytest_sets --suite [--coverage] [--ignore PATH]...`
+(`suite`) is the other use of the same three passes: every test under `tests`
+at once, recorded nowhere. `test-python-versions` runs it on each Python.
 
 The `test` task runs the C++ groups first, then the Python tests in **sets**
 (`validation/_pytest_sets.py`), each with its own identity and record:
@@ -748,4 +752,9 @@ verify`; `just test-hooks` runs them alone.
 
 Coverage is reported, with missing lines shown and branches measured over
 `sqlearn`. The floor, `fail_under = 95` in `pyproject.toml`, is enforced by the
-full run, `just test-all`. `just test` measures no coverage.
+full run, `just test-all`, and by the floor's run of `just
+test-python-versions` (`python -m validation._pytest_sets --suite
+--coverage`): its three passes share one coverage file, the first two with
+`--cov-fail-under=0`, so the gate judges the three together; when the last
+pass finds no test, `coverage report` applies it. `just test` measures no
+coverage.
