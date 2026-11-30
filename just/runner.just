@@ -6,14 +6,15 @@
 #   just runner cache-hash            print the build cache's hash
 #   just runner env <place>           write the place's environment for the job
 #   just runner run <rows>            run what SQ_PLACE and the rest ask for
+#   just runner matrix <places>       the machines and wheels of an assembly
 #   just runner row <rows>            write the row of a job that is no command
 #   just runner stores <env|container|trim>   the build cache's two stores
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
-# the machine. All but env, run, row and stores (just/run.just) are shell alone, since the
+# the machine. All but those in just/run.just are shell alone, since the
 # setup runs them before uv's environment exists. They remember nothing and read no option.
 
-# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run, row, stores
+# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run, matrix, row, stores
 [group('runner')]
 [positional-arguments]
 runner what *args:
@@ -29,7 +30,7 @@ _runner-tools arch="":
 # `arch` are GitHub's names for it (runner.os, runner.arch), compared with what
 # uname says here, so another processor served under a runner's name stops the
 # job before it builds; on macOS a process Rosetta translates is refused too,
-# since its build would not be the processor's own. The setup action runs it in
+# since its build would not be the processor's own. The prepare action runs it in
 # every job
 # Refuse to go on unless this machine is the runner a job asked for
 [private]
@@ -116,7 +117,7 @@ _runner-check os arch:
 # their comments, since a define removed there stays in CMakeCache.txt, and
 # engine/CMakePresets.json, since a full cache is saved once for its key and
 # never refreshed, so a preset that rebuilds its folder needs a new key
-# (docs/architecture/stores.md). Pure shell: the setup action runs it before the
+# (docs/architecture/stores.md). Pure shell: the cache-restore action runs it before the
 # environment exists
 # Print the build cache's hash
 [private]

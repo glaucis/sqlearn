@@ -71,9 +71,11 @@ def test_the_site_deploys_from_main_and_runs_no_library_tests():
 
 
 def test_the_deploy_job_alone_writes_to_pages():
-    """Building reads the repository; only the deploy may publish."""
+    """Building reads the repository; only the deploy may publish, and the
+    cleaning of the caches writes to none."""
     jobs = _site_workflow()["jobs"]
-    assert set(jobs) == {"build", "deploy"}
+    assert set(jobs) == {"build", "clean", "deploy"}
+    assert "pages" not in jobs["clean"]["permissions"]
     assert "permissions" not in jobs["build"]
     assert jobs["deploy"]["permissions"] == {"pages": "write", "id-token": "write"}
     assert jobs["deploy"]["needs"] == "build"

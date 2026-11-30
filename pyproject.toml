@@ -170,8 +170,7 @@ build-dir = "build/coverage-{cache_tag}"
 cmake.define.SQ_FLAVOR = "coverage"
 cmake.define.CMAKE_TOOLCHAIN_FILE = "cmake/toolchain-llvm.cmake"
 
-# Linux's release wheels, built by the release workflow (.github/workflows/
-# release-tier.yml) in manylinux_2_28 with its GCC (spec §3.8). One wheel:
+# Linux's release wheels, built by .github/workflows/wheels.yml in manylinux_2_28 with its GCC (spec §3.8). One wheel:
 # CPython 3.12's stable ABI serves every later Python. pypa/build builds it
 # in isolation; it reads no [tool.uv], so no-build-isolation-package, which
 # is for the everyday build, stays out, as `just build local package`'s

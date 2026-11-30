@@ -234,3 +234,41 @@ def test_a_job_that_is_no_command_has_a_row_too(tmp_path, status, said, code):
             "seconds": None,
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("places", "machines", "wheels"),
+    [
+        (
+            "everywhere",
+            [
+                *("macos-arm64 proof", "macos-arm64 slow"),
+                *("linux-x64 proof", "linux-arm64 proof"),
+            ],
+            ["macos-arm64", "linux-x64", "linux-arm64"],
+        ),
+        ("windows-x64", ["windows-x64 proof"], ["windows-x64"]),
+        (
+            "linux-x64 windows-arm64",
+            ["linux-x64 proof", "windows-arm64 proof"],
+            ["linux-x64", "windows-arm64"],
+        ),
+    ],
+)
+def test_the_machines_of_the_places_named(tmp_path, places, machines, wheels):
+    """What an assembly's matrix is made of: GitHub reads no Python. A place
+    named is run, staged or not; everywhere leaves the staged out."""
+    out = tmp_path / "out"
+    assert _runner.cli(["matrix", places], {"GITHUB_OUTPUT": str(out)}) == 0
+    said = dict(line.split("=", 1) for line in out.read_text().splitlines())
+    found = [f"{m['place']} {m['machine']}" for m in json.loads(said["machines"])]
+    assert found == machines
+    assert json.loads(said["wheels"]) == wheels
+
+
+@pytest.mark.parametrize("places", ["", "mars-x64", "linux-x64 mars-x64", "linux"])
+def test_a_matrix_of_no_place_is_refused(tmp_path, places):
+    """An assembly of nothing would pass."""
+    out = tmp_path / "out"
+    assert _runner.cli(["matrix", places], {"GITHUB_OUTPUT": str(out)}) == 2
+    assert not out.exists()

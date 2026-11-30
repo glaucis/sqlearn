@@ -638,3 +638,240 @@ def test_nothing_else_starts_by_itself():
         "weekly": {"schedule"},
     }
     assert on(load("site"))["push"] == {"branches": ["main"]}
+
+
+def jobs(name: str) -> dict[str, Any]:
+    """A workflow's jobs."""
+    return load(name)["jobs"]
+
+
+def test_the_scan_sees_each_compile():
+    """CodeQL reads what the compiler compiles: a cached object is unseen, so
+    the scan restores no layer, ccache is off, and it keeps no cache of its own
+    (219 MB a scan)."""
+    scan = job("scan")
+    assert list(on(load("scan"))) == ["workflow_dispatch", "workflow_call"]
+    assert scan["permissions"] == {"contents": "read", "security-events": "write"}
+    assert scan["env"] == {"CCACHE_DISABLE": "1"}
+    found = runs(scan["steps"])
+    assert not [r for r in found if "cache-" in r]
+    (init,) = [s for s in scan["steps"] if "codeql-action/init@" in s.get("uses", "")]
+    assert init["with"]["trap-caching"] is False
+    assert init["with"]["build-mode"] == "manual"
+    order = ["init@", "just preset=release build local engine", "analyze@"]
+    at = [next(i for i, r in enumerate(found) if o in r) for o in order]
+    assert at == sorted(at)
+
+
+def test_the_site_takes_the_two_layers():
+    """Built as the Linux release is, its own layer saved; it never fills
+    DuckDB's, which the proof does."""
+    found = dict(
+        zip(
+            runs(jobs("site")["build"]["steps"]),
+            jobs("site")["build"]["steps"],
+            strict=True,
+        )
+    )
+    assert found["./.github/actions/prepare"]["with"] == {"place": "linux-x64"}
+    assert found["./.github/actions/cache-restore"]["with"] == {
+        "place": "linux-x64",
+        "slot": "site",
+    }
+    save = jobs("site")["build"]["steps"][-1]
+    assert save["uses"] == "./.github/actions/cache-save"
+    assert save["if"] == "always()"
+    assert (save["with"]["slot"], save["with"]["fills"]) == ("site", "false")
+
+
+def test_the_site_is_built_then_deployed():
+    """By a push to main or by hand."""
+    assert on(load("site")) == {
+        "push": {"branches": ["main"]},
+        "workflow_dispatch": None,
+    }
+    assert jobs("site")["deploy"]["needs"] == "build"
+    assert jobs("site")["deploy"]["permissions"] == {
+        "pages": "write",
+        "id-token": "write",
+    }
+
+
+@pytest.mark.parametrize(
+    ("name", "needs"),
+    [("verify", ["matrix", "machines", "wheels"]), ("site", ["build"])],
+)
+def test_what_saves_ends_with_the_cleaning(name, needs):
+    """However it ended; it alone is given the right to delete."""
+    cleaning = jobs(name)["clean"]
+    assert cleaning["uses"] == "./.github/workflows/clean.yml"
+    assert cleaning["needs"] == needs
+    assert cleaning["if"] == "always()"
+    assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
+
+
+def test_a_right_is_given_to_the_one_job_that_needs_it():
+    """A called workflow can be given no more than its caller's job has, so a
+    call is named here with what it passes on."""
+    wider = {
+        (path.stem, name): given
+        for path in WORKFLOWS.glob("*.yml")
+        for name, one in jobs(path.stem).items()
+        if (given := one.get("permissions")) is not None
+    }
+    clean = {"contents": "read", "actions": "write"}
+    scan = {"contents": "read", "security-events": "write"}
+    assert wider == {
+        ("clean", "clean"): clean,
+        ("verify", "clean"): clean,
+        ("site", "clean"): clean,
+        ("site", "deploy"): {"pages": "write", "id-token": "write"},
+        ("scan", "scan"): scan,
+        ("release", "verify"): clean,
+        ("release", "scan"): scan,
+        ("release", "release"): {"contents": "write"},
+    }
+    for path in WORKFLOWS.glob("*.yml"):
+        assert load(path.stem)["permissions"] == {"contents": "read"}
+
+
+def test_verify_takes_its_places():
+    """By hand, or called by the release, which builds its wheels cold."""
+    triggers = on(load("verify"))
+    assert list(triggers) == ["workflow_dispatch", "workflow_call"]
+    for trigger in triggers.values():
+        assert list(trigger["inputs"]) == ["places", "depth", "cold"]
+        assert trigger["inputs"]["cold"]["type"] == "boolean"
+        assert trigger["inputs"]["cold"]["default"] is False
+
+
+def test_verify_has_no_logic_of_its_own():
+    """The table says what runs; one machine failing stops no other, and no
+    wheel is built of what failed (§3.5)."""
+    verify = jobs("verify")
+    matrix = verify["matrix"]
+    (step,) = [s for s in matrix["steps"] if s.get("id") == "matrix"]
+    assert step["run"] == 'just runner matrix "$PLACES"'
+    assert step["env"] == {"PLACES": "${{ inputs.places }}"}
+    machines = verify["machines"]
+    assert machines["uses"] == "./.github/workflows/run.yml"
+    assert machines["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"include": "${{ fromJSON(needs.matrix.outputs.machines) }}"},
+    }
+    assert machines["with"] == {
+        "place": "${{ matrix.place }}",
+        "task": "verify",
+        "types": "${{ matrix.machine }}",
+        "depth": "${{ inputs.depth || 'fast' }}",
+    }
+    wheels = verify["wheels"]
+    assert wheels["uses"] == "./.github/workflows/wheels.yml"
+    assert wheels["needs"] == ["matrix", "machines"]
+    assert "if" not in wheels
+    assert wheels["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"place": "${{ fromJSON(needs.matrix.outputs.wheels) }}"},
+    }
+    assert wheels["with"] == {
+        "place": "${{ matrix.place }}",
+        "cold": "${{ inputs.cold }}",
+    }
+
+
+def test_what_the_mac_gives_a_run_is_what_the_run_takes():
+    """Each input `_remote` starts a workflow with is one it has."""
+    given = {
+        "run": ["place", "task", "types", "depth", "options"],
+        "verify": ["places", "depth"],
+        "wheels": ["place"],
+    }
+    for name, inputs in given.items():
+        takes = on(load(name))["workflow_dispatch"]["inputs"]
+        assert set(inputs) <= set(takes)
+        needed = {k for k, v in takes.items() if v["required"]}
+        assert needed <= set(inputs)
+
+
+def test_a_release_needs_everything():
+    """A tag, checked first; everywhere at sweep with its wheels compiled from
+    source alone; the scan; then the release."""
+    triggers = on(load("release"))
+    assert list(triggers) == ["workflow_dispatch"]
+    tag = triggers["workflow_dispatch"]["inputs"]["tag"]
+    assert (tag["required"], tag["type"]) == (True, "string")
+    release = jobs("release")
+    assert list(release) == ["tag", "verify", "scan", "release"]
+    assert runs(release["tag"]["steps"])[-1] == 'just release check-tag "$TAG"'
+    assert release["tag"]["env"] == {"TAG": "${{ inputs.tag }}"}
+    assert release["verify"]["needs"] == release["scan"]["needs"] == "tag"
+    assert release["verify"]["uses"] == "./.github/workflows/verify.yml"
+    assert release["verify"]["with"] == {
+        "places": "everywhere",
+        "depth": "sweep",
+        "cold": True,
+    }
+    assert release["scan"]["uses"] == "./.github/workflows/scan.yml"
+    assert release["release"]["needs"] == ["tag", "verify", "scan"]
+    assert "if" not in release["release"]
+
+
+def test_the_assets_are_checked_before_they_are_published():
+    """The wheels are the tag's commit's and version's."""
+    found = runs(jobs("release")["release"]["steps"])
+    check = found.index('just release check-assets "$TAG" assets')
+    publish = found.index(
+        'gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*'
+    )
+    assert check < publish
+    (take,) = [
+        s
+        for s in jobs("release")["release"]["steps"]
+        if "download-artifact" in s.get("uses", "")
+    ]
+    assert take["with"]["pattern"] == "release-*"
+    (checkout,) = [
+        s
+        for s in jobs("release")["release"]["steps"]
+        if "actions/checkout@" in s.get("uses", "")
+    ]
+    assert checkout["with"]["fetch-depth"] == 0
+
+
+def test_every_checkout_keeps_no_token():
+    """zizmor's medium finding (§9.4)."""
+    for path in WORKFLOWS.glob("*.yml"):
+        for one in jobs(path.stem).values():
+            for step in one.get("steps", []):
+                if "actions/checkout@" in step.get("uses", ""):
+                    assert step["with"]["persist-credentials"] is False, path.stem
+
+
+def test_every_just_has_its_version_named():
+    """A runner takes the newest otherwise (§9.4)."""
+    found = [
+        step
+        for path in [*WORKFLOWS.glob("*.yml"), *ACTIONS.glob("*/action.yml")]
+        for document in [yaml.safe_load(path.read_text())]
+        for step in (
+            document["runs"]["steps"]
+            if "runs" in document
+            else [s for j in document["jobs"].values() for s in j.get("steps", [])]
+        )
+        if "setup-just@" in step.get("uses", "")
+    ]
+    assert found
+    assert {s["with"]["just-version"] for s in found} == {"1.59.0"}
+
+
+def test_the_files_are_those_of_the_plan():
+    """Few files for many names (§3.3)."""
+    assert {p.stem for p in WORKFLOWS.glob("*.yml")} == {
+        *("run", "verify", "wheels", "scan", "release", "clean"),
+        *("site", "checks", "weekly"),
+    }
+    assert {p.parent.name for p in ACTIONS.glob("*/action.yml")} == {
+        "prepare",
+        "cache-restore",
+        "cache-save",
+    }

@@ -1,5 +1,5 @@
-"""The GitHub workflows: the release tier, started by hand, and the site's
-deploy; each step a `just` recipe, each action pinned to a commit."""
+"""The GitHub workflows: each step a `just` recipe, each action pinned to a
+commit, the release's checks, the machine's and the cache's hash."""
 
 import os
 import platform
@@ -15,19 +15,10 @@ import pytest
 import yaml
 
 from tests import _justfile
-from validation import _github_caches
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO / ".github" / "workflows"
-RELEASE_TIER = WORKFLOWS / "release-tier.yml"
 ACTIONS = REPO / ".github" / "actions"
-SETUP = REPO / ".github" / "actions" / "setup" / "action.yml"
-SAVE_CACHE = REPO / ".github" / "actions" / "save-cache" / "action.yml"
-
-STAGED = {"windows-engine", "windows", "windows-wheels"}
-"""Jobs still being brought up (docs/specs/windows.md §4.2): started by their
-own name alone, outside `all` and outside what a release waits for, until
-their stage is green. Emptied at the Windows port's stage 4."""
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -63,25 +54,6 @@ def test_every_action_is_read_by_the_checks(tmp_path, monkeypatch):
     assert third in [path for path, _ in _documents()]
 
 
-def test_the_release_tier_starts_only_by_hand():
-    """No CI runs by itself before 1.0.0 (spec §3.5): workflow_dispatch only,
-    with an optional tag to release."""
-    on = _on(_load(RELEASE_TIER))
-    assert list(on) == ["workflow_dispatch"]
-    tag = on["workflow_dispatch"]["inputs"]["tag"]
-    assert tag["required"] is False
-    assert tag["type"] == "string"
-
-
-@pytest.mark.parametrize("name", ["verify", "scan", "release"])
-def test_a_new_workflow_starts_by_hand_alone(name):
-    """The builds, `verify` and what is made of them start by a person alone
-    (docs/specs/github-actions.md §5.1)."""
-    path = WORKFLOWS / f"{name}.yml"
-    started = list(_on(_load(path))) if path.exists() else None
-    assert started == ["workflow_dispatch"]
-
-
 def test_every_action_is_pinned_to_a_commit():
     """A tag can be moved; a commit cannot. Each `uses:` names a full SHA."""
     unpinned = [
@@ -95,19 +67,6 @@ def test_every_action_is_pinned_to_a_commit():
     assert unpinned == []
 
 
-def test_every_job_names_its_permissions():
-    """The workflows read the repository and nothing more, but where a job
-    says what else it needs: CodeQL's findings, the release, the Pages
-    deploy."""
-    wider = {"codeql", "release", "deploy", "clean-caches", "clean"}
-    for path in sorted(WORKFLOWS.glob("*.yml")):
-        workflow = _load(path)
-        assert workflow["permissions"] == {"contents": "read"}, path.name
-        for name, job in workflow["jobs"].items():
-            if name not in wider:
-                assert "permissions" not in job, (path.name, name)
-
-
 def test_every_run_step_is_one_line():
     """A step longer than one line is a `just` recipe, which runs here too."""
     long = [
@@ -117,74 +76,6 @@ def test_every_run_step_is_one_line():
         if "run" in step and "\n" in step["run"].strip()
     ]
     assert long == []
-
-
-def test_the_release_job_waits_for_every_other_job():
-    """A release attaches nothing until every platform and check passed, and
-    runs only when a tag was given and every job was chosen."""
-    jobs = _load(RELEASE_TIER)["jobs"]
-    assert set(jobs) == {
-        "macos-checks",
-        "macos-engine",
-        "macos-mutate",
-        "linux",
-        "codeql",
-        "wheels",
-        "windows-engine",
-        "windows",
-        "windows-wheels",
-        "release",
-        "clean-caches",
-    }
-    assert set(jobs["release"]["needs"]) == set(jobs) - {
-        "release",
-        "clean-caches",
-        *STAGED,
-    }
-    assert jobs["release"]["if"] == "inputs.tag != '' && inputs.jobs == 'all'"
-
-
-def test_a_run_takes_every_job_or_one():
-    """A fix to one job is tried on that job alone, in minutes, not behind
-    the whole tier: the run is started with `all`, the default, or with one
-    job's name."""
-    workflow = _load(RELEASE_TIER)
-    choice = _on(workflow)["workflow_dispatch"]["inputs"].get("jobs", {})
-    assert choice.get("type") == "choice"
-    assert choice["default"] == "all"
-    assert choice["required"] is False
-    others = [
-        name for name in workflow["jobs"] if name not in {"release", "clean-caches"}
-    ]
-    assert choice["options"] == ["all", *others]
-
-
-def test_each_job_runs_when_every_job_or_itself_is_chosen():
-    """`all` runs every job; a job's own name runs it and skips the rest. The
-    cleaning job runs whichever was chosen."""
-    jobs = _load(RELEASE_TIER)["jobs"]
-    assert jobs["clean-caches"]["if"] == "always()"
-    for name, job in jobs.items():
-        if name not in {"release", "clean-caches", *STAGED}:
-            assert job.get("if") == f"inputs.jobs == 'all' || inputs.jobs == '{name}'"
-
-
-def test_a_staged_job_runs_only_by_its_own_name():
-    """A job being brought up runs when it alone is chosen: `all` leaves it
-    out, so a whole run is not red for it, and a release does not wait for
-    it."""
-    jobs = _load(RELEASE_TIER)["jobs"]
-    for name in STAGED:
-        assert jobs[name]["if"] == f"inputs.jobs == '{name}'"
-        assert name not in jobs["release"]["needs"]
-
-
-def test_a_run_of_one_job_does_not_wait_for_a_whole_run():
-    """Runs of the same choice on one branch go one at a time; a run of one
-    job starts beside a whole run still going."""
-    concurrency = _load(RELEASE_TIER)["concurrency"]
-    assert concurrency["group"] == "release-tier-${{ github.ref }}-${{ inputs.jobs }}"
-    assert concurrency["cancel-in-progress"] is False
 
 
 def _release_tag(tag: str) -> subprocess.CompletedProcess[str]:
@@ -230,28 +121,6 @@ def test_no_job_keeps_uvs_download_cache():
                 found += 1
                 assert step.get("with", {}).get("enable-cache") is False, path
     assert found >= 2
-
-
-def test_codeql_builds_without_the_build_cache():
-    """CodeQL reads what the compiler compiles: a restored engine/build makes
-    the build a no-op and CodeQL sees nothing, so its job restores no build
-    folders and ccache is off."""
-    job = _load(RELEASE_TIER)["jobs"]["codeql"]
-    setup = next(s for s in job["steps"] if s.get("uses") == "./.github/actions/setup")
-    assert setup["with"]["cache"] == "false"
-    assert job["env"]["CCACHE_DISABLE"] == "1"
-    restore = next(
-        s
-        for s in _load(SETUP)["runs"]["steps"]
-        if s.get("uses", "").startswith("actions/cache/restore@")
-    )
-    assert restore["if"] == "inputs.cache == 'true'"
-    # The key comes from the skipped restore, so it is empty and the save
-    # action saves nothing.
-    outputs = _load(SETUP)["outputs"]
-    assert outputs["cache-key"]["value"] == (
-        "${{ steps.restore.outputs.cache-primary-key }}"
-    )
 
 
 def test_a_tag_cannot_run_its_own_code():
@@ -367,18 +236,6 @@ def test_a_release_without_its_versions_wheels_is_refused(tmp_path, names):
     assert "Fix:" in done.stdout + done.stderr
 
 
-def test_the_release_job_checks_its_assets_before_it_publishes():
-    """The release job checks the tag's commit and the wheels' versions, then
-    creates the release; it checks out the history, where the tag is."""
-    steps = _load(RELEASE_TIER)["jobs"]["release"]["steps"]
-    runs = [s["run"] for s in steps if "run" in s]
-    assert runs == [
-        'just release check-assets "$TAG" assets',
-        'gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*',
-    ]
-    assert steps[0]["with"]["fetch-depth"] == 0
-
-
 RUNNERS = {
     ("Darwin", "arm64"): ("macOS", "ARM64"),
     ("Linux", "x86_64"): ("Linux", "X64"),
@@ -436,11 +293,11 @@ def _machine(tmp_path: Path, system: str, processor: str, translated: str) -> Pa
 
 
 def test_this_machine_is_the_runner_its_names_say():
-    """On a machine the release tier runs on, the check passes for its own
+    """On a machine the workflows run on, the check passes for its own
     names."""
     names = RUNNERS.get((platform.system(), platform.machine()))
     if names is None:
-        pytest.skip("not a machine the release tier runs on")
+        pytest.skip("not a machine the workflows run on")
     done = _check_platform(*names)
     assert done.returncode == 0, done.stdout + done.stderr
 
@@ -545,40 +402,6 @@ def test_a_runner_the_check_does_not_know_is_refused():
     assert "Fix:" in done.stdout + done.stderr
 
 
-def test_every_job_checks_its_machine_before_it_builds():
-    """The shared setup, which every job runs, checks the machine against the
-    runner's own names right after `just` is there, before any tool or build."""
-    steps = _steps(_load(SETUP))
-    runs = [step.get("run", "") for step in steps]
-    check = 'just runner check "${{ runner.os }}" "${{ runner.arch }}"'
-    assert check in runs
-    uses = [step.get("uses", "") for step in steps]
-    just = next(i for i, name in enumerate(uses) if "setup-just" in name)
-    assert runs.index(check) == just + 1
-    jobs = _load(RELEASE_TIER)["jobs"]
-    for name, job in jobs.items():
-        if name not in {"release", "clean-caches"}:
-            assert "./.github/actions/setup" in [
-                step.get("uses") for step in job["steps"]
-            ], name
-    # The cleaning job builds nothing: no setup action, one recipe.
-    cleaning = jobs["clean-caches"]["steps"]
-    assert "./.github/actions/setup" not in [step.get("uses") for step in cleaning]
-    assert [step["run"] for step in cleaning if "run" in step] == [
-        "just clean local caches"
-    ]
-
-
-def test_codeql_keeps_no_cache_of_its_own():
-    """Each scan would leave 219 MB in the Actions cache; the job builds
-    sqlearn's own C++ alone, in minutes (spec §4.2)."""
-    steps = _load(RELEASE_TIER)["jobs"]["codeql"]["steps"]
-    init = next(
-        s for s in steps if s.get("uses", "").startswith("github/codeql-action/init@")
-    )
-    assert init["with"]["trap-caching"] is False
-
-
 def test_a_runs_artifacts_are_kept_seven_days():
     """A release's wheels live on the GitHub Release; a run's own are read
     within days or never (spec §4.2)."""
@@ -592,66 +415,6 @@ def test_a_runs_artifacts_are_kept_seven_days():
     assert [step["with"].get("retention-days") for step in uploads] == [7] * len(
         uploads
     )
-
-
-def test_only_the_cleaning_job_may_delete_caches():
-    """`actions: write` is the cleaning job's alone; it waits for every job
-    but the release, runs however they ended, and runs the one recipe."""
-    jobs = _load(RELEASE_TIER)["jobs"]
-    writers = [
-        (path.name, name)
-        for path in sorted(WORKFLOWS.glob("*.yml"))
-        for name, job in _load(path)["jobs"].items()
-        if job.get("permissions", {}).get("actions") == "write"
-    ]
-    assert writers == [("clean.yml", "clean"), ("release-tier.yml", "clean-caches")]
-    cleaning = jobs["clean-caches"]
-    assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
-    assert cleaning["runs-on"] == "ubuntu-24.04"
-    uv = next(
-        s
-        for s in cleaning["steps"]
-        if s.get("uses", "").startswith("astral-sh/setup-uv@")
-    )
-    assert uv["with"]["enable-cache"] is False
-    assert set(cleaning["needs"]) == set(jobs) - {"release", "clean-caches"}
-    assert cleaning["if"] == "always()"
-    assert [s["run"] for s in cleaning["steps"] if "run" in s] == [
-        "just clean local caches"
-    ]
-    assert "clean-caches" not in jobs["release"]["needs"]
-
-
-ACTIONS_CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-"""The commit `actions/cache` is pinned to: its restore and save halves."""
-
-CACHE_KEY = (
-    "build-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-"
-    "${{ steps.hash.outputs.hash }}"
-)
-"""The build cache's key, as the setup action restores it."""
-
-CACHE_PATHS = ["${{ runner.temp }}/ccache", "build", "engine/build"]
-"""What the build cache holds: ccache's directory and the build folders."""
-
-
-def _uses(document: dict[str, Any], prefix: str) -> list[dict[str, Any]]:
-    """The steps of `document` whose `uses:` starts with `prefix`."""
-    return [s for s in _steps(document) if s.get("uses", "").startswith(prefix)]
-
-
-def _restore() -> dict[str, Any]:
-    """The setup action's restore of the build cache."""
-    [restore] = _uses(_load(SETUP), "actions/cache/restore@")
-    return restore
-
-
-def _saves() -> dict[str, dict[str, Any]]:
-    """The save-cache action's two saves, by the key each saves under."""
-    return {
-        step["with"]["key"]: step
-        for step in _uses(_load(SAVE_CACHE), "actions/cache/save@")
-    }
 
 
 def _scratch_repo(tmp_path: Path) -> Path:
@@ -961,370 +724,3 @@ def test_a_part_of_the_cache_hash_that_fails_prints_no_hash(tmp_path, missing):
     done = _run_cache_hash(repo, env)
     assert done.returncode != 0
     assert done.stdout == ""
-
-
-def _hash_step(tmp_path: Path, just: str) -> tuple[int, str]:
-    """The setup action's hash step, run with a fake `just` whose body is
-    `just`; its exit status and what it wrote to GITHUB_OUTPUT."""
-    [step] = [s for s in _steps(_load(SETUP)) if s.get("id") == "hash"]
-    tools = tmp_path / "fake-just"
-    tools.mkdir()
-    fake = tools / "just"
-    fake.write_text(f"#!/bin/sh\n{just}\n")
-    fake.chmod(0o755)
-    output = tmp_path / "output"
-    done = subprocess.run(
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
-        env={
-            "PATH": os.pathsep.join([str(tools), "/usr/bin", "/bin"]),
-            "GITHUB_OUTPUT": str(output),
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return done.returncode, output.read_text() if output.exists() else ""
-
-
-@pytest.mark.parametrize(
-    "just",
-    ["exit 1", "echo 'error: no recipe'", "echo " + "a" * 40 + "; exit 1"],
-)
-def test_the_hash_step_fails_when_the_hash_does(tmp_path, just):
-    """An empty key would prefix-match every hash's cache of the job: the
-    step fails, writing nothing, when `just runner cache-hash` fails or prints
-    anything but 40 hex."""
-    status, written = _hash_step(tmp_path, just)
-    assert status != 0
-    assert written == ""
-
-
-def test_the_hash_step_writes_the_hash(tmp_path):
-    """The same step passes on a hash of 40 hex, and writes it."""
-    status, written = _hash_step(tmp_path, "echo " + "a" * 40)
-    assert status == 0
-    assert written == "hash=" + "a" * 40 + "\n"
-
-
-def test_the_build_cache_is_restored_by_its_hash_alone():
-    """A job restores its own hash's full cache, else its partial one, and
-    nothing of another hash: the one restore key is the key with -partial
-    (spec §4.3). Nothing uses actions/cache, which saves only after a pass."""
-    restore = _restore()
-    assert restore["uses"] == f"actions/cache/restore@{ACTIONS_CACHE}"
-    assert restore["id"] == "restore"
-    assert restore["with"]["key"] == CACHE_KEY
-    assert restore["with"]["restore-keys"].strip() == f"{CACHE_KEY}-partial"
-    assert [
-        (path.name, step["uses"])
-        for path, document in _documents()
-        for step in _uses(document, "actions/cache@")
-    ] == []
-
-
-def test_the_cache_key_has_the_form_the_cleaning_knows():
-    """The cleaning knows the caches of these workflows by
-    `_github_caches.LEGACY`: the key the setup action writes is of that form."""
-    key = (
-        CACHE_KEY.replace("${{ runner.os }}", "macOS")
-        .replace("${{ runner.arch }}", "ARM64")
-        .replace("${{ github.job }}", "macos-checks")
-        .replace("${{ steps.hash.outputs.hash }}", "a" * 40)
-    )
-    assert "${{" not in key
-    for name in (key, f"{key}-partial"):
-        found = _github_caches.LEGACY.match(name)
-        assert found
-        assert found["place"] == "macOS-ARM64"
-    assert set(_saves()) == {"${{ inputs.key }}", "${{ inputs.key }}-partial"}
-
-
-@pytest.mark.parametrize(
-    ("matched", "restored"),
-    [("KEY", "full"), ("KEY-partial", "partial"), ("", "none"), ("OTHER", "none")],
-)
-def test_the_restored_cache_is_named_by_its_matched_key(tmp_path, matched, restored):
-    """The setup action says what it restored: the full cache, the partial
-    one, or none, by the key actions/cache/restore matched."""
-    [step] = [s for s in _steps(_load(SETUP)) if s.get("id") == "restored"]
-    assert step["env"] == {
-        "KEY": "${{ steps.restore.outputs.cache-primary-key }}",
-        "MATCHED": "${{ steps.restore.outputs.cache-matched-key }}",
-    }
-    assert step["if"] == "inputs.cache == 'true'"
-    output = tmp_path / "output"
-    key = "build-macOS-ARM64-macos-checks-" + "a" * 40
-    done = subprocess.run(
-        ["bash", "-eo", "pipefail", "-c", step["run"]],
-        env={
-            "PATH": os.environ["PATH"],
-            "KEY": key,
-            "MATCHED": matched.replace("KEY", key).replace("OTHER", "b" * 40),
-            "GITHUB_OUTPUT": str(output),
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    assert output.read_text() == f"restored={restored}\n"
-    outputs = _load(SETUP)["outputs"]
-    assert outputs["cache-restored"]["value"] == (
-        "${{ steps.restored.outputs.restored }}"
-    )
-
-
-SAVING_JOBS = {
-    ("release-tier.yml", "macos-checks"),
-    ("release-tier.yml", "macos-engine"),
-    ("release-tier.yml", "macos-mutate"),
-    ("release-tier.yml", "linux"),
-    ("release-tier.yml", "wheels"),
-    ("release-tier.yml", "windows-engine"),
-    ("release-tier.yml", "windows"),
-    ("release-tier.yml", "windows-wheels"),
-    ("site.yml", "build"),
-}
-"""The jobs that restore the build cache, so save it."""
-
-
-def test_every_job_that_restores_the_cache_saves_it_last():
-    """Each job whose setup restores the cache saves it in its last step,
-    however the job ended, with the setup's key and what it restored; a job
-    that restores nothing saves nothing."""
-    saving = set()
-    for path in sorted(WORKFLOWS.glob("*.yml")):
-        for name, job in _load(path)["jobs"].items():
-            steps = job.get("steps", [])
-            setups = [s for s in steps if s.get("uses") == "./.github/actions/setup"]
-            saves = [
-                s for s in steps if s.get("uses") == "./.github/actions/save-cache"
-            ]
-            if not setups or setups[0].get("with", {}).get("cache") == "false":
-                assert saves == [], (path.name, name)
-                continue
-            saving.add((path.name, name))
-            assert setups[0].get("id") == "setup", (path.name, name)
-            assert saves == [steps[-1]], (path.name, name)
-            assert steps[-1]["if"] == "always()"
-            assert steps[-1]["with"] == {
-                "key": "${{ steps.setup.outputs.cache-key }}",
-                "restored": "${{ steps.setup.outputs.cache-restored }}",
-                "status": "${{ job.status }}",
-            }
-    assert saving == SAVING_JOBS
-
-
-def test_the_save_action_takes_the_key_what_was_restored_and_the_status():
-    """Its three inputs are required, and it first puts ccache's statistics
-    in the job's summary, where the hit rate is read (spec §4.6), without
-    failing a job that has no ccache."""
-    action = _load(SAVE_CACHE)
-    assert action["runs"]["using"] == "composite"
-    assert {name: spec["required"] for name, spec in action["inputs"].items()} == {
-        "key": True,
-        "restored": True,
-        "status": True,
-    }
-    assert action["runs"]["steps"][0]["run"] == (
-        'ccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY" || true'
-    )
-    for step in _saves().values():
-        assert step["uses"] == f"actions/cache/save@{ACTIONS_CACHE}"
-
-
-def _statistics_step(tmp_path: Path, ccache: str | None) -> tuple[int, str, str]:
-    """The save action's first step under the runner's shell, with a fake
-    `ccache` printing `ccache`, or none; its status, log and summary.
-
-    Its PATH is one directory holding `tee` and the fake alone: a system
-    directory may hold a real ccache (apt puts one in /usr/bin)."""
-    tools = tmp_path / "stats-bin"
-    tools.mkdir()
-    tee = shutil.which("tee")
-    bash = shutil.which("bash")
-    assert tee and bash
-    (tools / "tee").symlink_to(tee)
-    if ccache is not None:
-        fake = tools / "ccache"
-        fake.write_text(f"#!/bin/sh\necho '{ccache}'\n")
-        fake.chmod(0o755)
-    summary = tmp_path / "summary"
-    summary.write_text("before\n")
-    done = subprocess.run(
-        [
-            bash,
-            "--noprofile",
-            "--norc",
-            "-eo",
-            "pipefail",
-            "-c",
-            _load(SAVE_CACHE)["runs"]["steps"][0]["run"],
-        ],
-        env={"PATH": str(tools), "GITHUB_STEP_SUMMARY": str(summary)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return done.returncode, done.stdout, summary.read_text()
-
-
-def test_ccaches_statistics_reach_the_log_and_the_summary(tmp_path):
-    """`gh` reads a job's log, not its summary: the statistics go to both,
-    the summary appended to."""
-    status, log, summary = _statistics_step(tmp_path, "Hits: 99")
-    assert status == 0
-    assert log == "Hits: 99\n"
-    assert summary == "before\nHits: 99\n"
-
-
-def test_a_job_without_ccache_passes_the_statistics_step(tmp_path):
-    """A runner with no ccache passes the step, its summary as it was."""
-    status, log, summary = _statistics_step(tmp_path, None)
-    assert status == 0
-    assert log == ""
-    assert summary == "before\n"
-
-
-def test_a_job_without_a_cache_prints_no_statistics():
-    """A job that keeps no cache (the Linux wheels) has nothing to report:
-    the step is skipped, so the runner's unused ccache prints no zeros."""
-    assert _load(SAVE_CACHE)["runs"]["steps"][0]["if"] == "inputs.key != ''"
-
-
-ZERO_STATS = "ccache --zero-stats || true"
-"""The setup action's step that starts this run's ccache statistics."""
-
-
-def test_the_statistics_are_this_runs_own():
-    """ccache's counters travel in the restored cache: the setup zeroes them
-    right after the restore, where the cache is on, before anything builds."""
-    steps = _steps(_load(SETUP))
-    restore = steps.index(_restore())
-    [zero] = [s for s in steps if s.get("run") == ZERO_STATS]
-    sync = next(s for s in steps if s.get("run") == "uv sync --locked")
-    assert steps.index(zero) == restore + 1
-    assert steps.index(zero) < steps.index(sync)
-    assert zero["if"] == "inputs.cache == 'true'"
-    assert zero["shell"] == "bash"
-
-
-@pytest.mark.parametrize("present", [True, False])
-def test_the_zeroing_step_passes_with_or_without_ccache(tmp_path, present):
-    """Under the runner's shell, with a ccache it zeroes, and with none on
-    PATH (no system directory: apt puts one in /usr/bin) the step passes."""
-    tools = tmp_path / "zero-bin"
-    tools.mkdir()
-    called = tmp_path / "called"
-    if present:
-        fake = tools / "ccache"
-        fake.write_text(f"#!/bin/sh\necho \"$@\" > '{called}'\n")
-        fake.chmod(0o755)
-    bash = shutil.which("bash")
-    assert bash
-    [zero] = [
-        s["run"] for s in _steps(_load(SETUP)) if "--zero-stats" in s.get("run", "")
-    ]
-    done = subprocess.run(
-        [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", zero],
-        env={"PATH": str(tools)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    if present:
-        assert called.read_text() == "--zero-stats\n"
-    else:
-        assert not called.exists()
-
-
-def test_only_a_run_on_main_saves():
-    """A tag's or a branch's run reads main's caches and saves none (spec
-    §4.3), and a job whose setup restored nothing has no key to save."""
-    saves = _saves()
-    assert len(saves) == 2
-    for step in saves.values():
-        assert "github.ref == 'refs/heads/main'" in step["if"]
-        assert "inputs.key != ''" in step["if"]
-
-
-def test_a_passed_job_saves_the_full_cache_and_a_failed_one_the_partial():
-    """A passed job saves the full cache unless it restored it; a failed one
-    saves the partial only when it restored nothing, so a failing round is
-    not cold again and a partial never replaces a full one (spec §4.3)."""
-    saves = _saves()
-    on_main = "inputs.key != '' && github.ref == 'refs/heads/main'"
-    assert saves["${{ inputs.key }}"]["if"] == (
-        f"{on_main} && inputs.status == 'success' && inputs.restored != 'full'"
-    )
-    assert saves["${{ inputs.key }}-partial"]["if"] == (
-        f"{on_main} && inputs.status != 'success' && inputs.restored == 'none'"
-    )
-
-
-def test_the_cache_is_saved_under_the_paths_it_is_restored_from():
-    """actions/cache versions a cache by its path list: a save under another
-    list, or the same in another order, is never found by the restore."""
-    assert _restore()["with"]["path"].splitlines() == CACHE_PATHS
-    for step in _saves().values():
-        assert step["with"]["path"] == _restore()["with"]["path"]
-
-
-def test_ccache_works_in_the_directory_the_cache_holds(tmp_path):
-    """The directory the setup action gives ccache (`CCACHE_DIR`) is the
-    first path the restore and both saves name: else the cache would hold
-    an empty directory and ccache would start cold each run."""
-    [step] = [s for s in _steps(_load(SETUP)) if "CCACHE_DIR=" in s.get("run", "")]
-    env_file = tmp_path / "env"
-    done = subprocess.run(
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
-        env={"RUNNER_TEMP": "/runner/temp", "GITHUB_ENV": str(env_file)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    exported = env_file.read_text().strip().removeprefix("CCACHE_DIR=")
-    for paths in [
-        _restore()["with"]["path"],
-        *(s["with"]["path"] for s in _saves().values()),
-    ]:
-        first = paths.splitlines()[0].replace("${{ runner.temp }}", "/runner/temp")
-        assert first == exported
-
-
-def _wheels_steps() -> list[dict[str, Any]]:
-    """The steps of the release tier's `wheels` job."""
-    return _load(RELEASE_TIER)["jobs"]["wheels"]["steps"]
-
-
-def test_the_linux_wheels_install_no_tools_they_do_not_use():
-    """cibuildwheel builds in its container: the runner needs none of the C++
-    tools, so the setup skips them there; macOS builds on the runner."""
-    setup = next(s for s in _wheels_steps() if s.get("id") == "setup")
-    assert setup["with"]["tools"] == "${{ runner.os == 'macOS' }}"
-    steps = {step["run"]: step for step in _steps(_load(SETUP)) if "run" in step}
-    tools = [run for run in steps if run.startswith("just runner tools")]
-    assert tools == ['just runner tools "${{ runner.arch }}"']
-    assert steps[tools[0]]["if"] == "inputs.tools == 'true'"
-    assert _load(SETUP)["inputs"]["tools"]["default"] == "true"
-
-
-def test_the_linux_wheels_are_built_cold():
-    """The manylinux_2_28 image's ccache, 3.7.7 from EPEL 8, fails with its
-    GCC 14 (`cc1plus: error: to generate dependencies you must specify
-    either '-M' or '-MM'`, run 46295206013), and spec §4.5 drops the piece
-    that does not pay: cibuildwheel gets no ccache, and the Linux legs
-    neither restore nor save a cache, which would hold nothing."""
-    step = next(s for s in _wheels_steps() if "cibuildwheel" in s.get("uses", ""))
-    env = step.get("env", {})
-    for name in (
-        "CIBW_ENVIRONMENT_LINUX",
-        "CIBW_BEFORE_ALL_LINUX",
-        "CIBW_BEFORE_TEST_LINUX",
-    ):
-        assert name not in env
-    assert not any(s.get("run", "").startswith("mkdir -p") for s in _wheels_steps())
-    setup = next(s for s in _wheels_steps() if s.get("id") == "setup")
-    assert setup["with"]["cache"] == "${{ runner.os == 'macOS' }}"

@@ -1,17 +1,41 @@
-# CodeQL reads the C++
-# (docs/specs/github-actions.md). Not built yet: GitHub starts a workflow by
-# hand only when main has its file, and then runs the branch's version of it.
+# CodeQL reads sqlearn's C++ and reports to GitHub (docs/specs/github-actions.md
+# §7). It must see each compile, so no layer of the cache is restored and ccache
+# is off. By hand, or called by the release.
 name: Scan
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  stub:
+  scan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      CCACHE_DISABLE: "1"
+    defaults:
+      run:
+        shell: bash
     steps:
-      - run: echo "not built yet"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/prepare
+        with:
+          place: linux-x64
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: c-cpp
+          build-mode: manual
+          # Each scan would leave 219 MB in the Actions cache.
+          trap-caching: false
+      # sqlearn's own C++ groups (SQ_ENGINE_ONLY): ours to scan, not DuckDB's.
+      - run: just preset=release build local engine
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

@@ -19,7 +19,8 @@ subagents.
 
 ## The release tier and its caches, as they worked on 2026-11-29
 
-A reference for the next session. The whole account is
+The workflows before the actions' redesign (#92), which deleted them:
+`docs/architecture/stores.md` has today's. The whole account is
 `docs/architecture/stores.md` and the findings document.
 
 **Starting and reading a run.**

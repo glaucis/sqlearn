@@ -1,7 +1,7 @@
 # The documentation site (spec §3.6): on each push to main, build the Sphinx
 # site with its doctests and publish it on GitHub Pages, at
-# https://glaucis.github.io/sqlearn/dev/. It runs no library tests: the
-# release tier does (release-tier.yml, started by hand).
+# https://glaucis.github.io/sqlearn/dev/. It runs no library tests: verify
+# does (verify.yml, started by hand).
 name: Site
 
 on:
@@ -28,31 +28,44 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env:
-      # The module the docs import is built as the Linux release's is.
-      CC: gcc-14
-      CXX: g++-14
-      SQ_LLVM_ROOT: /usr/lib/llvm-23
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The version comes from git's history and tags.
           fetch-depth: 0
-      - id: setup
-        uses: ./.github/actions/setup
+      # The module the docs import is built as the Linux release's is.
+      - uses: ./.github/actions/prepare
+        with:
+          place: linux-x64
+      - id: cache
+        uses: ./.github/actions/cache-restore
+        with:
+          place: linux-x64
+          slot: site
       - run: just check local links
       - run: just build local site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
-      - name: The build cache, saved however the job ended
+      - name: The build cache, saved after a build that passed
         if: always()
-        uses: ./.github/actions/save-cache
+        uses: ./.github/actions/cache-save
         with:
-          key: ${{ steps.setup.outputs.cache-key }}
-          restored: ${{ steps.setup.outputs.cache-restored }}
+          place: linux-x64
+          slot: site
+          fills: "false"
+          duckdb-key: ${{ steps.cache.outputs.duckdb-key }}
+          duckdb-restored: ${{ steps.cache.outputs.duckdb-restored }}
           status: ${{ job.status }}
+
+  clean:
+    needs: [build]
+    if: always()
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/clean.yml
 
   deploy:
     needs: build

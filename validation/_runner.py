@@ -167,13 +167,13 @@ def _write(rows: Path, found: Sequence[Row]) -> None:
 
 
 def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
-    """Run what the environment asks for, or write a place's environment or row.
+    """Run what the environment asks for, or write what a workflow asks of the table.
 
     Parameters
     ----------
     argv : sequence of str
-        ``run <rows>``, ``env <place>``, or ``row <rows>`` for a job that is
-        no command.
+        ``run <rows>``, ``env <place>``, ``matrix <places>``, or
+        ``row <rows>`` for a job that is no command.
     env : mapping of str to str
         The environment.
 
@@ -185,6 +185,22 @@ def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
     what, value = argv
     if what == "run":
         return run(env, HOME, Path(value))
+    if what == "matrix":
+        named = value.split()
+        if value == "everywhere":
+            named = _places.chosen(list(_places.PLACES))[0]
+        if not named or not set(named) <= set(_places.PLACES):
+            print(f"'{value}' is not places", file=sys.stderr)  # noqa: T201
+            return _command.REFUSED
+        places = [_places.PLACES[name] for name in named]
+        machines = [
+            {"place": p.name, "machine": m.name} for p in places for m in p.machines
+        ]
+        wheels = [p.name for p in places if p.wheel]
+        with Path(env["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+            out.write(f"machines={json.dumps(machines)}\n")
+            out.write(f"wheels={json.dumps(wheels)}\n")
+        return 0
     if what == "row":
         passed = env["SQ_STATUS"] == "success"
         name = f"{env['SQ_PLACE']}_build_package"

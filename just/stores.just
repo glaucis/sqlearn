@@ -37,8 +37,8 @@ _clean-builds depth="fast":
     rm -rf build engine/build dist docs/_build docs/_static/mathjax
     rm -rf .venvs .ruff_cache .mypy_cache .rumdl_cache .coverage .coverage.* htmlcov
 
-# An earlier hash, a partial beside a full one, another ref's, a retired kind
-# (docs/specs/archived/actions-and-caches.md §4.2). It prints the caches no rule
+# What a newer one replaced, another ref's, a retired kind
+# (docs/specs/github-actions.md §6.5). It prints the caches no rule
 # knows, and fails above 8 GB left.
 # Delete the GitHub Actions caches no rule keeps
 [private]

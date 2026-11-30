@@ -1,17 +1,86 @@
-# Verify and scan, then the release
-# (docs/specs/github-actions.md). Not built yet: GitHub starts a workflow by
-# hand only when main has its file, and then runs the branch's version of it.
+# A release (docs/specs/github-actions.md §3.4): the tag checked first, vX.Y.0;
+# everything verified everywhere at sweep, its wheels compiled from source alone
+# (§6.6), and the scan; then the wheels and their maps attached to a GitHub
+# Release. Started by hand, on the tag itself.
 name: Release
+
+run-name: release ${{ inputs.tag }}
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, vX.Y.0; start the run on that tag
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  stub:
+  tag:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag }}
     steps:
-      - run: echo "not built yet"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+      - run: just release check-tag "$TAG"
+
+  verify:
+    needs: tag
+    # What its cleaning needs; its other jobs read alone.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/verify.yml
+    with:
+      places: everywhere
+      depth: sweep
+      cold: true
+
+  scan:
+    needs: tag
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/scan.yml
+
+  release:
+    needs: [tag, verify, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The tags, so the tag's commit can be compared with this run's.
+          fetch-depth: 0
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - run: just release check-assets "$TAG" assets
+      - run: gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*

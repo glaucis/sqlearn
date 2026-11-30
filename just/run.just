@@ -14,6 +14,12 @@ _runner-env place:
 _runner-run rows:
     @uv run --no-project python -m validation._runner run "$1"
 
+# Write the machines and the wheels of the places named, an assembly's matrix
+[private]
+[positional-arguments]
+_runner-matrix places:
+    @uv run --no-project python -m validation._runner matrix "$1"
+
 # Write the row of a job that is no command, the wheel's
 [private]
 [positional-arguments]

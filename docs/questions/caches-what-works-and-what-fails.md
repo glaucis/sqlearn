@@ -2,7 +2,7 @@
 type: question
 tags: [caches, github-actions, ccache, release-tier, findings, platforms]
 summary: "What issue #90 found about caching on GitHub and on the Mac: what works, what fails and why, on each platform, with the numbers, and the decisions left for Tomas."
-related: [docs/architecture/stores.md, docs/specs/archived/actions-and-caches.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0083-linux-and-windows-on-github-alone.md, .github/workflows/release-tier.yml, .github/actions/setup/action.yml, .github/actions/save-cache/action.yml]
+related: [docs/architecture/stores.md, docs/specs/archived/actions-and-caches.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0083-linux-and-windows-on-github-alone.md, .github/workflows/verify.yml, .github/actions/prepare/action.yml, .github/actions/cache-save/action.yml]
 ---
 # The caches: what works, what fails, and why
 

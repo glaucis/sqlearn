@@ -194,27 +194,28 @@ CodeGraph indexes sqlearn's own code,
 
 ## Where work runs
 
-Work is on the laptop for now. No CI runs by itself before `1.0.0`: the release
-workflow (`.github/workflows/release-tier.yml`) is started by hand from the
-Actions tab, and runs the release tier on macOS arm64 and on Linux x86_64 and
-arm64 ([the Phase 1 spec](../specs/native-engine-phase-1.md), §3.5;
-[ADR 0062](../adr/0062-apple-silicon-first.md)). A run takes every job
-(`jobs: all`, the default) or one job by name
-(`gh workflow run release-tier.yml -f jobs=macos-mutate`), so a fix to one job
-is tried on that job alone; a release needs `all`. Every job's first step after
-`just` is installed is `just runner check`, given GitHub's own names for the
-runner (`runner.os`, `runner.arch`): it compares them with what `uname` says on
-the machine and stops the job when they differ, so another processor served
-under a runner's name builds nothing, and on macOS it refuses a process Rosetta
-translates. No job is emulated: each platform's wheel is built on a runner of
-that platform. The setup action restores the build cache by its exact hash
-(`just runner cache-hash`), and each job that restores it saves it in its last
-step, however the job ended, by the `save-cache` action
-([the stores](stores.md), "The build caches"). Its tools are the
-`just runner tools` recipes; on Linux `SQ_LLVM_ROOT` names LLVM's prefix
-(`/usr/lib/llvm-23` from apt.llvm.org), and anywhere it moves the LLVM the
-toolchain, the justfile and the checks use. The site's deploy runs on each push
-to `main`. There is no bootstrap for Claude Code web sessions; the hooks, the
+Work is on the laptop for now. On GitHub, what needs no build runs by itself on
+each push (`checks.yml`), the vulnerabilities are looked up weekly, and the
+site's deploy runs on each push to `main`; every build and `verify` starts by
+hand alone ([the actions' spec](../specs/github-actions.md), §5.1). A place
+other than `local` is started from here, on the branch checked out, once it is
+pushed: `just test linux x64 python`, `just verify everywhere`; it needs `gh`,
+signed in, prints each run's address, waits, and ends with the run's table.
+What a place is and what runs there on which machine is one table,
+`validation/_places.py`. Windows is in it and outside `everywhere` until its
+port resumes.
+
+Every job's first step after `just` is installed is `just runner check`, given
+GitHub's own names for the runner (`runner.os`, `runner.arch`): it compares them
+with what `uname` says on the machine and stops the job when they differ, so
+another processor served under a runner's name builds nothing, and on macOS it
+refuses a process Rosetta translates. No job is emulated: each platform's wheel
+is built on a runner of that platform. The `prepare` action then installs the
+place's tools (the `just runner tools` recipes) and writes its environment; on
+Linux `SQ_LLVM_ROOT` names LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org),
+and anywhere it moves the LLVM the toolchain, the justfile and the checks use.
+The build cache is two layers ([the stores](stores.md), "The two layers").
+There is no bootstrap for Claude Code web sessions; the hooks, the
 reviewer and `just verify local deep` are the net, and Windows is a known gap
 until it has its own crash handler. See
 [the spec's out-of-scope list](../specs/foundation.md).

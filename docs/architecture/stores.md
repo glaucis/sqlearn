@@ -29,12 +29,12 @@ sweep's audit, the C++ test runner
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the cleaning, once its system and processor have a layer of sqlearn's; every cache of another ref; GitHub, after 365 days unused, and past the 50 GB limit (below) |
+| Build caches of the workflows before | Actions cache | no longer | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the cleaning, once its system and processor have a layer of sqlearn's; every cache of another ref; GitHub, after 365 days unused, and past the 50 GB limit (below) |
 | DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none (the Linux wheels, theirs) | `duckdb-<place or manylinux-x64, manylinux-arm64>-<hash>` | one a toolchain: the last read | the cleaning (`clean.yml`, `just clean local caches`) |
 | sqlearn's layer | Actions cache | `cache-save`, by each passed run of a whole machine on `main` | `sqlearn-<place>-<slot>-<run>-<attempt>` | one a place and slot: the newest saved | the cleaning; a machine's that the table no longer has goes |
-| CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the `clean-caches` job |
-| uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the `clean-caches` job |
-| Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
+| CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the cleaning |
+| uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the cleaning |
+| Artifacts | the run | `run.yml` (its rows, and a failed Windows run's dumps), `wheels.yml` (the wheel, its rows) | the run | one or two a job | 7 days (`retention-days`) |
 | The site's Pages artifact | the run | `site.yml` (`upload-pages-artifact`) | the run | one a run | that action's or GitHub's retention (`retention-days` not set) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
 
@@ -50,91 +50,44 @@ GitHub evicts the least recently used caches only past the 50 GB limit.
 
 ### The two layers
 
-What replaces the build caches below (docs/specs/github-actions.md, §6.5). Both
-are ccache's: no build folder is kept. DuckDB's layer is ccache's second store,
-read-only once restored; `<hash>` is `just runner cache-hash`. ccache copies
-each hit of it into the first store, so `just runner stores trim` drops the
-copies before the first is saved. The slots are the machines' names
-(`validation/_places.py`), `wheel` and `site`. A failed run saves nothing, a
-branch saves nothing, and neither does a run of one piece.
+Both are ccache's, and no build folder is kept
+([the actions' spec](../specs/github-actions.md), §6.5). DuckDB's layer is
+ccache's second store, read-only once restored, and holds both of DuckDB's
+builds, the module's and the SQL tests' program's, which share nothing
+(issue #91). Only a passed `proof` on `main` that found none fills it, and the
+Linux wheels theirs, whose compiler is cibuildwheel's container's
+(`SQ_TOOLCHAIN` puts its pin in the hash). sqlearn's layer is restored as the
+newest of its place and slot and saved again by each passed run of a whole
+machine on `main`; the cleaning deletes the one replaced, after. The slots are
+the machines' names (`validation/_places.py`), `wheel` and `site`. A failed run
+saves nothing, a branch saves nothing, and neither does a run of one piece.
 
-### The build caches
+ccache copies each hit of DuckDB's layer into sqlearn's store, under the same
+name, so `just runner stores trim` (`validation/_build_cache.py`) drops the
+copies before that store is saved. A run that found no DuckDB layer keeps its
+objects in sqlearn's that once, and the next trim takes them out. ccache's
+statistics print in the save action's step, in the log and the summary, and are
+that run's alone: the restore zeroes the counters, which travel with the store.
 
-A build cache holds ccache's directory and the build folders (`build/`,
-`engine/build/`). Its hash, `just runner cache-hash`, is `git hash-object` over
-what the build tools cannot see change: the compiler stamp
-(`engine/.compiler-stamp`), LLVM's `clang++ --version` (`SQ_LLVM_ROOT`, else
-Homebrew's `llvm`, else the words `no llvm`), `.gitmodules`, each submodule's
-state, commit and path from `git submodule status --recursive` (not the
-`describe` name git prints after them, which upstream's tags and branches change
-at clone time), and the `[tool.scikit-build]` tables of `pyproject.toml` without
-their comment and blank lines, and the text of `engine/CMakePresets.json`. The
-rest of `pyproject.toml` is left out. The build tools see most of the rest, not
-all: a changed default of an `option()` in `engine/CMakeLists.txt` stays in a
-restored `CMakeCache.txt`, as a removed define does (so it was before this
-work). The text is gathered first and hashed only when every part succeeded, and
-the setup action's step fails, writing nothing, unless the recipe passed and
-printed 40 hex: an empty hash would make a key that prefix-matches every hash's
-cache of the job. The setup action restores the cache of its own hash, else that
-hash's `-partial` one, and nothing of another hash (`actions/cache/restore`: the
-key, and the key with `-partial` as the one restore key); it says which (`full`,
-`partial` or `none`). The `save-cache` action, each restoring job's last step
-with `if: always()`, saves only on `main`: the full cache after a passed job
-that did not restore it, the partial one after a failed job that restored
-nothing; a cancelled job saves the partial one as a failed one does. Restore and
-save name the same paths in the same order, since `actions/cache` versions a
-cache by its path list.
+DuckDB's hash, `just runner cache-hash`, is `git hash-object` over what ccache's
+answers depend on, and what would leave the layer full of objects no build asks
+for: the compiler stamp (`engine/.compiler-stamp`), LLVM's `clang++ --version`
+(`SQ_LLVM_ROOT`, else Homebrew's `llvm`, else the words `no llvm`),
+`.gitmodules`, each submodule's state, commit and path from
+`git submodule status --recursive` (not the `describe` name git prints after
+them, which upstream's tags and branches change at clone time), the
+`[tool.scikit-build]` tables of `pyproject.toml` without their comment and blank
+lines, and `engine/CMakePresets.json`. The text is gathered first and hashed
+only when every part succeeded, and the restore's step fails, writing nothing,
+unless the recipe printed 40 hex. Restore and save name the same paths, since
+`actions/cache` versions a cache by its path list.
 
-The SQL tests' program (the `sqllogic` preset) is built for the wheel's
-macOS deployment target (`CMAKE_OSX_DEPLOYMENT_TARGET`, `27.0`, as in
-`pyproject.toml`), so that it tests what ships. The spec expected ccache to
-then serve the two builds the files they compile alike; it did not: a cold
-`macos-checks` (run 46300063853) had 13 ccache hits in 1,642 compiles. That
-sharing is left to issue #91, which holds the number.
+A release's wheels are compiled with no cache, on every system (spec §6.6). The
+everyday Linux wheels run ccache 4.14.3, the pinned static build, the runner's
+own through `/host`: the image's, 3.7.7 from EPEL 8, fails with its GCC 14 (run
+46295206013). Nothing here has run on GitHub yet: the numbers below are the
+workflows' before.
 
-A full cache is saved once for its key and never refreshed: a job that
-restored it saves nothing. So whatever makes a restored folder rebuild much
-must be in the key, or every later run pays that rebuild. That is why the key
-holds the build-settings tables and `engine/CMakePresets.json` as well as the
-compilers and the pins: in run 46295199223, `macos-checks` restored its full
-cache, rebuilt DuckDB's test program for 14.3 minutes after a preset gained a
-cache variable, and saved nothing. sqlearn's own sources are not in the key,
-so they compile again each run from the cached state. That is small today,
-and it is a cost that grows with the engine; this work does not fix it
-(#94).
-
-The Linux wheels are built cold: their legs of the `wheels` job neither restore
-nor save a cache (the setup action's `cache` input is off there), and
-cibuildwheel's container has no ccache. In run 46295206013 the `manylinux_2_28`
-image's ccache, 3.7.7 from EPEL 8, failed with the image's GCC 14
-(`cc1plus: error: to generate dependencies you must specify either '-M' or '-MM'`),
-and [the spec](../specs/archived/actions-and-caches.md) (§4.5) drops that piece
-when it does not pay. A newer ccache in the image would need a pinned download,
-which this work does not do (#96). ccache's statistics print in the save
-action's step, in the job's log and its summary, for a job that keeps a cache.
-They are that run's alone: the counters travel inside the cache, so the setup
-action zeroes them right after the restore (`ccache --zero-stats`).
-
-Why the build settings stay in the hash (read in scikit-build-core 1.1.2, the
-locked version: `scikit_build_core/cmake.py`, `builder/builder.py`,
-`build/wheel.py` and `build/common_wheel_helpers.py`, and its configuration
-docs for `build-dir` and `cmake.fresh`). Every wheel build configures again:
-`configure_wheel` calls `Builder.configure`, which writes `CMakeInit.txt`
-afresh and runs `cmake -S -B -C CMakeInit.txt -D<key>=<value>…` with every
-`cmake.define` of the settings and their overrides, on a folder that already
-has a `CMakeCache.txt` too. So a define that is added or changed reaches
-CMake, which regenerates `build.ninja`, and ninja reruns a command whose line
-changed; ccache keys on the command as well. The cache is cleared only when
-the recorded source folder or scikit-build-core's own path differs
-(`.skbuild-info.json`), or with `cmake.fresh`. A define that is removed,
-though, is never passed again, and CMake keeps its old value in
-`CMakeCache.txt`: a restored folder would build with a setting the
-configuration no longer has, where a cold one would not. Hence the tables'
-text is in the hash.
-
-The Windows jobs (`windows-engine`, being brought up: `docs/specs/windows.md`)
-keep a cache each, `build-Windows-X64-windows-engine-<hash>` and
-`build-Windows-ARM64-windows-engine-<hash>`, with the same paths and rules.
 MSVC's objects are cached because the debug information is inside each object
 (`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`
 by its content. ccache is ccache's official zip for the runner's processor,
@@ -173,12 +126,8 @@ Not solved:
 
 - sqlearn's own sources are not in the key, so each run compiles what changed
   since the cache was saved, which grows with the engine (#94).
-- A slot whose job is gone keeps its last cache until GitHub's retention (two
-  empty `build-Linux-…-wheels-…-partial` caches are there now; #95).
-- The Linux release wheels build cold every run: the image's ccache 3.7.7
-  fails with its GCC 14 (#96).
-- A cold `macos-checks` is still about an hour; sharing one DuckDB build
-  between jobs is issue #91.
+- How warm a run of the new workflows is, and what keeping no build folder
+  costs, is measured by their first runs on `main` (#91, #94, #95, #96).
 
 ## The Mac
 
