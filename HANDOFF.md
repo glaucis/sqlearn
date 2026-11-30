@@ -3,11 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-29, late evening · Branch: `main` · Last commit: `a920a7e
-docs: update the handoff`, pushed; this handoff update follows it · Checks:
-passing (`just done` on `7f92b5b`, tree `cc28d53…`, in 121 seconds; the whole
-"Release tier" run 22, `46313866243` on `44f90aa`, is green in 25.9 minutes;
-no commit after it changed a workflow or an action) · #90 is closed
+Updated: 2026-11-30, early morning · Branch: `main` · Last commit: `2b2580d`,
+pushed; this handoff update follows it · Checks: passing (`just done` on
+`2b2580d`, tree `8ccd06a…`) · #89, Windows, paused after stage 2 (below)
 
 Verify with: `just done` (`just verify` is the release tier)
 
