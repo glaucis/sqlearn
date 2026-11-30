@@ -1,9 +1,9 @@
 ---
 type: question
-tags: [windows, msvc, ci, platform, arm64]
-summary: "Running log of Windows support for sqlearn: what works, what fails, and open decisions for Tomas, tracked from issue #89."
+tags: [windows, msvc, ci, portability, decisions]
+summary: "Running log of what works and fails on Windows (MSVC, arm64 runners, DuckDB stage) and the decisions left for Tomas."
 related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/native-engine-phase-1.md, engine/cmake/ccache.cmake, engine/cmake/warnings.cmake, engine/cmake/hardening.cmake]
-mdindex: [type=1f5087, tags=99f4b3, summary=1980dd, related=a7d91e]
+mdindex: [type=1f5087, tags=bb2189, summary=6ebe7a]
 ---
 # Windows: what works, what fails, and why
 
