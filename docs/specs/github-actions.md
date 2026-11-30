@@ -659,9 +659,9 @@ compiled ahead of time, can be built here. To know for the builds:
 - Xcode's compiler is the version the command line tools had (Apple clang
   21.0.0, clang-2100.4.1.1) in another folder, which the compiler stamp
   records, so uv rebuilt sqlearn's install: 9 seconds, and `import sqlearn`
-  runs. Nothing was compiled again, because each build folder keeps the
-  compiler and SDK it was configured with. A folder made from now on takes
-  Xcode's SDK (27.2).
+  runs. Nothing was compiled again: the build folders name the compiler as
+  `/usr/bin/c++`, which now leads to Xcode's, and no source changed. What is
+  compiled from now on takes Xcode's SDK (27.2).
 - The first use of `metal` in a build is new work: a CMake rule for the
   kernels, on macOS alone, and the same toolchain on GitHub's macOS runner,
   which is not yet checked.
