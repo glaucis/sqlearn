@@ -2,13 +2,13 @@
 
 import datetime
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from tests import _justfile
 from validation import _affected, _checks, _ctest, _pytest_sets, _sweep
 from validation._affected import Verdict
 
@@ -215,7 +215,7 @@ def test_the_tree_is_the_checkable_one_else_heads(tmp_path):
     """A committed tree is the checkable one; an edited one gives HEAD's tree."""
     root = tmp_path / "repo"
     root.mkdir()
-    shutil.copy(REPO / "justfile", root / "justfile")
+    _justfile.copy(root)
     (root / "a.py").write_text("a = 1\n")
     _git(root, "init", "--quiet")
     _git(root, "add", ".")

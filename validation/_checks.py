@@ -150,6 +150,7 @@ SETTINGS = (
     "uv.lock",
     ".python-version",
     "justfile",
+    ":(glob)just/*.just",
     # The tools' own configuration files, at the root or deeper: one added
     # governs every file it reaches, so it reruns all of each task. An absent
     # one hashes as absent.
@@ -222,6 +223,8 @@ TOOLING = (
 
 TOOLING_INPUTS = (
     *TOOLING,
+    # The justfile as the tooling tests read it.
+    "tests/_justfile.py",
     "validation",
     # Files the tests read as data: the licence check's real-file test
     # reads THIRD_PARTY.md and NOTICE.

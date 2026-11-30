@@ -490,7 +490,13 @@ def test_a_new_place_to_run_reruns_every_task(scratch, monkeypatch, owner, name,
     ]
 
 
-SETTINGS = {"pyproject.toml", "uv.lock", ".python-version", "justfile"}
+SETTINGS = {
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    "justfile",
+    ":(glob)just/*.just",
+}
 
 
 def test_the_task_table_names_every_check():

@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from tests import _justfile
 from validation import _groups
 
 REPO = Path(__file__).resolve().parents[2]
@@ -80,7 +81,7 @@ def test_each_sanitizer_has_a_preset_of_its_flavour() -> None:
 
 def test_just_sanitize_runs_every_sanitizer_preset() -> None:
     """The recipe runs dev (ASan, UBSan) and each sanitizer preset, every group."""
-    justfile = (REPO / "justfile").read_text()
+    justfile = _justfile.text()
     recipe = justfile.split("\nsanitize:\n", 1)[1].split("\n\n", 1)[0]
     assert "for preset in dev tsan lsan tysan" in recipe
     assert "validation._ctest" in recipe
@@ -442,7 +443,7 @@ def test_a_users_option_wins_over_the_flavours() -> None:
 def test_only_the_crash_group_is_left_out_of_leaks_engine() -> None:
     """just leaks-engine runs every group's program under leaks --atExit but
     test_crash, whose forked children hang under it."""
-    justfile = (ENGINE.parent / "justfile").read_text()
+    justfile = _justfile.text()
     recipe = justfile[justfile.index("\nleaks-engine:") :]
     recipe = recipe[: recipe.index("\n\n")]
     assert re.findall(r"^\s*skip=\((.*)\)$", recipe, re.MULTILINE) == ["test_crash"]
@@ -472,7 +473,7 @@ def _leaks_engine(
     )
     for tool in ("ctest", "uv"):
         (bin_dir / tool).chmod(0o755)
-    shutil.copy(REPO / "justfile", tmp_path / "real.just")
+    _justfile.copy(tmp_path, "real.just")
     (tmp_path / "justfile").write_text(
         "set allow-duplicate-recipes\nimport 'real.just'\n\n"
         'build-engine preset="dev":\n    @true\n'

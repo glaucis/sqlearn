@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests import _justfile
 from validation import _github_caches
 
 REPO = Path(__file__).resolve().parents[2]
@@ -657,7 +658,7 @@ def _scratch_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q")
-    (repo / "justfile").write_text((REPO / "justfile").read_text())
+    _justfile.copy(repo)
     (repo / "pyproject.toml").write_text(
         '[project]\nname = "x"\nversion = "1"\n\n'
         '[tool.scikit-build]\nbuild-dir = "build"\n\n'

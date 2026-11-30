@@ -12,6 +12,8 @@ import _duckdb
 import duckdb
 import pytest
 
+from tests import _justfile
+
 REPO = Path(__file__).resolve().parents[2]
 PACKAGE = REPO / "engine" / "cmake" / "duckdb_package.cmake"
 LINE = '__version__: str = _dist_version("duckdb")'
@@ -105,7 +107,7 @@ def _stamp(tmp_path, version):
     bin_dir.mkdir(exist_ok=True)
     (bin_dir / "c++").write_text(f"#!/bin/sh\necho '{version}'\n")
     (bin_dir / "c++").chmod(0o755)
-    shutil.copy(REPO / "justfile", tmp_path / "justfile")
+    _justfile.copy(tmp_path)
     env = {
         **{k: v for k, v in os.environ.items() if k != "CXX"},
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -153,7 +155,7 @@ def test_the_stamp_names_msvc_by_its_banner(tmp_path):
         "exit 2\n"
     )
     (bin_dir / "cl").chmod(0o755)
-    shutil.copy(REPO / "justfile", tmp_path / "justfile")
+    _justfile.copy(tmp_path)
     env = {
         **os.environ,
         "CXX": "cl",
@@ -167,7 +169,7 @@ def test_the_stamp_names_msvc_by_its_banner(tmp_path):
 
 def _recipe(name: str) -> tuple[str, list[str]]:
     """Return a justfile recipe's header line and its body's lines, stripped."""
-    justfile = (REPO / "justfile").read_text()
+    justfile = _justfile.text()
     body = justfile[justfile.index(f"\n{name}:") + 1 :]
     end = body.find("\n\n")
     lines = body[: end if end >= 0 else None].splitlines()
@@ -212,7 +214,7 @@ def test_the_wheel_is_built_in_isolation():
 def test_the_compiler_is_stamped_before_anything_builds(recipe):
     """setup, done and verify write the stamp first, so the build they start
     sees a compiler change."""
-    justfile = (REPO / "justfile").read_text()
+    justfile = _justfile.text()
     body = justfile[justfile.index(f"\n{recipe}:") + 1 :]
     end = body.find("\n\n")
     lines = [x.strip() for x in body[: end if end >= 0 else None].splitlines()[1:]]

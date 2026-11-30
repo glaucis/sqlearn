@@ -4,6 +4,8 @@ import re
 import runpy
 from pathlib import Path
 
+from tests import _justfile
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -43,7 +45,7 @@ def test_the_justfile_fetches_the_same_duckdb_inventory():
     """`just fetch-inventories` must fetch from the URL conf.py links to."""
     conf = runpy.run_path(str(REPO / "docs" / "conf.py"))
     url = conf["intersphinx_mapping"]["duckdb"][0]
-    justfile = (REPO / "justfile").read_text()
+    justfile = _justfile.text()
     fetched = re.findall(r"https://duckdb\.org/docs/\S+", justfile)
     assert fetched, "the justfile fetches no duckdb inventory"
     assert all(f == f"{url}objects.inv" for f in fetched), (

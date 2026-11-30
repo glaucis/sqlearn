@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import _justfile
 from validation import _checks, _groups
 
 REPO = Path(__file__).resolve().parents[2]
@@ -122,7 +123,7 @@ def scratch(tmp_path):
     for name, text in FILES.items():
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(text)
-    shutil.copy(REPO / "justfile", repo / "real.just")
+    _justfile.copy(repo, "real.just")
     (repo / "justfile").write_text(OVERRIDES)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -215,6 +216,19 @@ def test_a_change_to_one_python_file_lints_only_that_file(scratch):
         ["typos", "--force-exclude", "src/sqlearn/a.py"],
         ["ruff", "format", "--check", "--force-exclude", "src/sqlearn/a.py"],
     ]
+
+
+def test_an_edit_of_an_imported_recipe_file_lints_every_file_again(scratch):
+    """The recipes under ``just/`` are settings, as the root justfile is."""
+    repo, env = scratch
+    just(repo, env, "lint")
+    calls(env)
+    recipes = repo / "just" / "check.just"
+    recipes.write_text(recipes.read_text() + "\n# a comment\n")
+    just(repo, env, "lint")
+    ruff = next(c for c in calls(env) if c[0] == "ruff")
+    assert "src/sqlearn/a.py" in ruff
+    assert "src/sqlearn/b.py" in ruff
 
 
 def test_the_test_task_is_the_cxx_groups_then_the_python_sets():

@@ -1,11 +1,12 @@
 """Tests of the recipes that remember the tree that passed, in scratch repositories."""
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests import _justfile
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -111,7 +112,7 @@ def make_repo(tmp_path):
     git(repo, "config", "user.name", "Test", env=env)
     git(repo, "config", "user.email", "test@example.com", env=env)
     git(repo, "config", "commit.gpgsign", "false", env=env)
-    shutil.copy(REPO / "justfile", repo / "real.just")
+    _justfile.copy(repo, "real.just")
     (repo / "justfile").write_text(OVERRIDES)
     (repo / ".gitignore").write_text("calls.log\norder.log\nplace\n")
     (repo / "a.py").write_text("a = 1\n")

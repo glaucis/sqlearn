@@ -31,6 +31,18 @@
       "tier": "fast"
     },
     {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_every_file_under_just_is_imported",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_no_file_of_recipes_passes_four_hundred_lines",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "checks/passed_tree",
       "name": "tests/checks/test_passed_tree.py::test_a_clean_tree_that_passed_is_remembered",
       "outcome": "passed",
@@ -369,6 +381,12 @@
     {
       "area": "checks/tasks",
       "name": "tests/checks/test_tasks.py::test_a_duckdb_bump_reruns_what_runs_on_the_engine[types-ty]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_an_edit_of_an_imported_recipe_file_lints_every_file_again",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -1509,13 +1527,13 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_flavours_options_go_before_the_users[tsan-ours0]",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_flavours_options_go_before_the_users[tysan-ours1]",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
@@ -1539,7 +1557,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_users_option_wins_over_the_flavours",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
@@ -1569,19 +1587,19 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_each_sanitizer_preset_has_its_canaries_alone[lsan-canaries2]",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_each_sanitizer_preset_has_its_canaries_alone[tsan-canaries1]",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_each_sanitizer_preset_has_its_canaries_alone[tysan-canaries3]",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
@@ -1593,7 +1611,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_every_program_of_tysan_loads_the_hook_but_the_unhooked_one",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
@@ -1623,7 +1641,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_only_the_crash_group_is_left_out_of_tysan",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
@@ -1641,7 +1659,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_the_tysan_preset_tests_its_hook_with_it_and_without",
-      "outcome": "passed",
+      "outcome": "skipped",
       "tier": "fast"
     },
     {
