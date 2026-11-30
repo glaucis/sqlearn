@@ -1127,6 +1127,16 @@ ci-tools-windows arch:
     cygpath -w "$bin" >> "$GITHUB_PATH"
     "$bin/ccache.exe" --version | head -n 1
     echo "bash: $(command -v bash), $(bash --version | head -n 1)"
+    # A program that crashes leaves a minidump in the runner's scratch space
+    # (Windows Error Reporting's LocalDumps), which a failed job keeps with
+    # the programs and their symbols, to debug afterwards.
+    dumps="$(cygpath -w "$RUNNER_TEMP")\\dumps"
+    mkdir -p "$(cygpath -u "$dumps")"
+    key='HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+    reg add "$key" //v DumpFolder //t REG_EXPAND_SZ //d "$dumps" //f > /dev/null
+    reg add "$key" //v DumpType //t REG_DWORD //d 1 //f > /dev/null
+    reg add "$key" //v DumpCount //t REG_DWORD //d 100 //f > /dev/null
+    echo "crash dumps: $dumps"
 
 # Put MSVC's environment for this runner's processor (`arch`, GitHub's X64 or ARM64) into the job's (docs/specs/windows.md §4.1): run Visual Studio's vcvarsall.bat, found by vswhere, under cmd, and append to $GITHUB_ENV each variable it set or changed, so the later steps' just, CMake and uv find cl.exe
 [group('release')]

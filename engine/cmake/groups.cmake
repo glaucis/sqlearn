@@ -209,6 +209,11 @@ function(sq_add_group name)
     if(MSVC)
       target_compile_options(${program} PRIVATE /wd4702)
     endif()
+    # MSVC's debug flavour: the debug heap's leak check in every test
+    # program (tests/msvc/leak_check.cpp).
+    if(MSVC AND SQ_FLAVOR STREQUAL "debug")
+      target_sources(${program} PRIVATE "${SQ_ENGINE_DIR}/tests/msvc/leak_check.cpp")
+    endif()
     target_link_libraries(
       ${program}
       PRIVATE ${target} ${depends} Catch2::Catch2WithMain sq_rapidcheck_catch

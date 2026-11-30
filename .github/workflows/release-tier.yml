@@ -259,6 +259,23 @@ jobs:
         with:
           sync: "false"
       - run: just verify-windows-engine 2>&1 | tee verify.log
+      # A failed Windows job keeps what debugging it needs: the crash dumps
+      # Windows wrote (just ci-tools-windows), and the programs, the module
+      # and their symbols and maps.
+      - name: The crash dumps and symbols, when the job failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-${{ github.job }}-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/dumps
+            engine/build/*/*.exe
+            engine/build/*/*.pdb
+            build/*/*.pyd
+            build/*/*.pdb
+            build/*/*.map
+          if-no-files-found: warn
+          retention-days: 7
       - name: The build cache, saved however the job ended
         if: always()
         uses: ./.github/actions/save-cache
@@ -288,6 +305,23 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
       - run: just verify-windows 2>&1 | tee verify.log
+      # A failed Windows job keeps what debugging it needs: the crash dumps
+      # Windows wrote (just ci-tools-windows), and the programs, the module
+      # and their symbols and maps.
+      - name: The crash dumps and symbols, when the job failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-${{ github.job }}-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/dumps
+            engine/build/*/*.exe
+            engine/build/*/*.pdb
+            build/*/*.pyd
+            build/*/*.pdb
+            build/*/*.map
+          if-no-files-found: warn
+          retention-days: 7
       - name: The skipped tests, in the run's summary
         if: always()
         run: grep -h '^SKIPPED' verify.log >> "$GITHUB_STEP_SUMMARY" || true

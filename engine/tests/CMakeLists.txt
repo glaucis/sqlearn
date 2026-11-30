@@ -103,6 +103,20 @@ elseif(SQ_FLAVOR STREQUAL "dev")
   if(SQ_TEST_ENVIRONMENT MATCHES "detect_leaks=1")
     sq_add_canary(lsan "ERROR: LeakSanitizer: detected memory leaks")
   endif()
+elseif(SQ_FLAVOR STREQUAL "debug" AND MSVC)
+  # The debug heap's leak check (tests/msvc/leak_check.cpp) must fail a
+  # program that leaks, with its report.
+  add_executable(canary_msvc_leak msvc/leak_canary.cpp msvc/leak_check.cpp)
+  sq_target_options(canary_msvc_leak)
+  target_link_libraries(canary_msvc_leak PRIVATE Catch2::Catch2WithMain)
+  add_test(
+    NAME canary.msvc_leak
+    COMMAND
+      "${CMAKE_COMMAND}" "-DREPORT=sqlearn: the tests leaked 1 blocks" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/canary/expect_finding.cmake" $<TARGET_FILE:canary_msvc_leak>
+  )
+  set_tests_properties(canary.msvc_leak PROPERTIES LABELS canary)
+  sq_test_timeout(canary.msvc_leak)
 elseif(SQ_FLAVOR STREQUAL "tsan")
   sq_add_canary(tsan "WARNING: ThreadSanitizer: data race")
 elseif(SQ_FLAVOR STREQUAL "lsan")

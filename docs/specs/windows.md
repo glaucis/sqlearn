@@ -201,6 +201,25 @@ skipped to hide a failure of sqlearn (spec's call).
 The wheel's module is linked with `/MAP`, and `just crash-report` reads a
 Windows report with that map, as it reads the others (stage 3).
 
+### 4.10 Debugging a Windows failure
+
+Tomas, 2026-11-30: "would like debugs also on windows. Things might happen".
+Since no one debugs at a Windows desk (ADR 0083), a failure on a runner
+leaves what debugging it needs (spec's calls for the how):
+
+- **Crash dumps:** Windows Error Reporting writes a minidump of any program
+  that crashes on the runner (its `LocalDumps` key, set by `just
+  ci-tools-windows`, into the runner's scratch space).
+- **Kept when a job fails:** the dumps, the test programs, the module, and
+  their `.pdb` symbols and maps, as an artifact of the run
+  (`debug-<job>-<runner>`, 7 days). A dump opens with the matching `.pdb` in
+  WinDbg or Visual Studio on any Windows machine.
+- **The debug flavour's leak report:** in MSVC's `debug` preset every test
+  program checks the debug heap between the run's start and end, and fails
+  when blocks allocated in it are left (`engine/tests/msvc/leak_check.cpp`),
+  with a canary that must fail on a known leak. Tomas said yes to it on
+  2026-11-30.
+
 ## 5. Not in scope
 
 - Developing on Windows locally: no Parallels, no Windows recipes for a desk

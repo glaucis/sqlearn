@@ -16,7 +16,13 @@ when the problem is met, not at the end.
 
 ## 1. Decisions left for Tomas
 
-None yet.
+- Answered 2026-11-30, Tomas: "Yes. And would like debugs also on windows.
+  Things might happen." Read as yes to the debug heap's leak report (§3.6),
+  and as asking for what a Windows failure needs to be debugged afterwards:
+  crash dumps, programs and symbols kept by a failed job (spec §4.10). The
+  other two points of that message, the emulated bash on arm64 (§3.2) and
+  the crash handler untested under AddressSanitizer (§3.4), are taken as
+  accepted; **to confirm**.
 
 ## 2. Known before the first run
 
