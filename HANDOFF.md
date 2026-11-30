@@ -36,9 +36,14 @@ actions (#92's second half) are built by
    Ubuntu's own Python and put its scripts folder, `/usr/local/bin`, first on
    the `PATH`, with the image's CMake 3.31; that writes a compile command's
    output relative, which `_target_parts` did not match. Runners now take uv's
-   own Python alone, and the match takes both. Not yet seen green on a runner.
-4. The merge of both branches; a run on `main` saves the caches, a second
-   measures them.
+   own Python alone, and the match takes both.
+4. **Green: `just verify everywhere deep`, run 46498221613 on `de904d1`, 86
+   minutes cold**: all 43 pieces on the four machines, and the three wheels; the
+   cleaning kept all nine caches.
+5. Next, on Tomas's word: the merge. `main` has one commit this branch has not,
+   the stubs (`40052db`); the branch holds the whole files.
+6. After it: a run on `main` saves the caches, a second measures them. Never run
+   in the new workflows: the scan, the site's new file, Windows, the release.
 
 The justfile is **built**: the root `justfile`'s comment is its manual, and
 `docs/specs/justfile.md` §7.2 lists what the build decided on its own.
