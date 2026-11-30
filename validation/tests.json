@@ -92,6 +92,12 @@
     },
     {
       "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_runner_uses_uvs_own_python_alone",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_a_wheel_is_kept_with_its_map",
       "outcome": "passed",
       "tier": "quick"
@@ -4383,6 +4389,18 @@
     {
       "area": "validation/_ctest",
       "name": "tests/validation/test__ctest.py::test_a_relinked_program_of_the_same_objects_is_not_rerun",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_ctest",
+      "name": "tests/validation/test__ctest.py::test_a_target_is_found_by_a_relative_or_an_absolute_output[/b/engine/build/dev/]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_ctest",
+      "name": "tests/validation/test__ctest.py::test_a_target_is_found_by_a_relative_or_an_absolute_output[]",
       "outcome": "passed",
       "tier": "quick"
     },

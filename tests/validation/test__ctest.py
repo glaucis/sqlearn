@@ -5,6 +5,8 @@ On the scratch engine of the tests' conftest (``engine_scratch``).
 
 import os
 
+import pytest
+
 from validation import _checks, _ctest
 
 
@@ -47,6 +49,25 @@ def test_a_must_not_compile_test_reruns_when_a_header_changes(engine_scratch, ca
         out = capsys.readouterr().out
         assert "must_not_compile: unchanged" not in out
         assert "core: unchanged since a passed run" in out
+
+
+@pytest.mark.parametrize("build", ["", "/b/engine/build/dev/"])
+def test_a_target_is_found_by_a_relative_or_an_absolute_output(tmp_path, build):
+    """CMake 3.31 writes a compile command's output relative to the build, 4.4
+    in full; a target not found is an identity of its own each time, so its
+    tests would run every time."""
+    source = tmp_path / "bad.cpp"
+    source.write_text("int a;\n")
+    entry = {
+        "directory": str(tmp_path),
+        "arguments": ["c++", "-c", str(source)],
+        "output": f"{build}CMakeFiles/bad.dir/bad.cpp.o",
+    }
+    once = _ctest._target_parts("bad", [entry])
+    assert _ctest._target_parts("bad", [entry]) == once
+    assert any(str(source) in part for part in once)
+    other = {**entry, "output": f"{build}CMakeFiles/notbad.dir/bad.cpp.o"}
+    assert "unknown" in _ctest._target_parts("bad", [other])[0]
 
 
 def test_an_unreadable_record_counts_as_absent(engine_scratch):

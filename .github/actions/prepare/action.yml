@@ -17,6 +17,11 @@ inputs:
 runs:
   using: composite
   steps:
+    # `uv run` puts its Python's scripts folder first on the PATH. Ubuntu's own
+    # Python's is /usr/local/bin, with a CMake older than the one installed here.
+    - name: uv's own Python alone
+      shell: bash
+      run: echo "UV_PYTHON_PREFERENCE=only-managed" >> "$GITHUB_ENV"
     # uv's download cache is not kept: restoring it takes what downloading does.
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:

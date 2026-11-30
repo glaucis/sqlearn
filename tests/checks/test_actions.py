@@ -934,3 +934,15 @@ def test_a_release_started_on_another_ref_stops_at_once(ref, code):
     )
     assert bool(done.returncode) == bool(code)
     assert ("Use workflow from: v1.0.0" in done.stdout) == bool(code)
+
+
+def test_a_runner_uses_uvs_own_python_alone():
+    """`uv run` puts its Python's scripts folder first on the PATH, and Ubuntu's
+    own Python's is /usr/local/bin, whose CMake is older than the installed one
+    (run 46472431496). Said before anything runs uv."""
+    found = runs(steps("prepare"))
+    told = 'echo "UV_PYTHON_PREFERENCE=only-managed" >> "$GITHUB_ENV"'
+    assert told in found
+    assert found.index(told) < found.index(
+        'just runner check "${{ runner.os }}" "${{ runner.arch }}"'
+    )

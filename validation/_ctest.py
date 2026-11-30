@@ -285,7 +285,8 @@ def _target_parts(target: str, entries: list[Entry]) -> list[str]:
     parts = []
     marker = f"/CMakeFiles/{target}.dir/"
     for entry in entries:
-        if marker not in str(entry.get("output", "")):
+        # Relative to the build before CMake 4: its start is a folder's too.
+        if marker not in f"/{entry.get('output', '')}":
             continue
         argv = _arguments(entry)
         parts.append(shlex.join(argv))
