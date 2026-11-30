@@ -224,7 +224,7 @@ sq_add_group(
 # has no signals (docs/specs/windows.md §4.5).
 set(sq_raw_platform_sources src/raw/signal_stack.cpp)
 if(WIN32)
-  set(sq_raw_platform_sources "")
+  set(sq_raw_platform_sources src/raw/stack_walk.cpp)
 endif()
 sq_add_group(
   raw
@@ -259,13 +259,21 @@ endif()
 # They run under dev, tsan (without [signals]), lsan, llvm-dev and the
 # other presets (tests/engine/test_sanitizers.py pins that crash alone is
 # left out).
+# Windows has its own handler and tests (docs/specs/windows.md §4.5): an
+# unhandled exception filter and SIGABRT, each crash a child process the
+# test program starts again, since Windows has no fork.
+set(sq_crash_handler src/crash/handler.cpp)
 set(sq_crash_tests tests/crash/test_report_directory.cpp tests/crash/test_handler.cpp)
+if(WIN32)
+  set(sq_crash_handler src/crash/handler_windows.cpp)
+  set(sq_crash_tests tests/crash/test_report_directory.cpp tests/crash/test_handler_windows.cpp)
+endif()
 if(SQ_FLAVOR STREQUAL "tysan")
   set(sq_crash_tests "")
 endif()
 sq_add_group(
   crash
-  SOURCES src/crash/report_directory.cpp src/crash/handler.cpp
+  SOURCES src/crash/report_directory.cpp ${sq_crash_handler}
   DEPENDS core raw
   TESTS ${sq_crash_tests}
   ARGS ${sq_crash_args}

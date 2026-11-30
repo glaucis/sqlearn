@@ -91,13 +91,15 @@ endif()
 # CMake's, the release runtime, which Python's own build uses.
 macro(sq_msvc_flavor)
   set(SQ_SANITIZERS "")
+  # /DEBUG writes the program's .pdb, which names a crash's frames; /OPT:REF
+  # and /OPT:ICF keep the release's link as it is without it.
   if(SQ_FLAVOR STREQUAL "release")
     set(SQ_FLAVOR_OPTIONS /O2 /GS /guard:cf)
-    set(SQ_FLAVOR_LINK_OPTIONS /guard:cf)
+    set(SQ_FLAVOR_LINK_OPTIONS /guard:cf /DEBUG /OPT:REF /OPT:ICF)
     set(sq_runtime MultiThreadedDLL)
   elseif(SQ_FLAVOR STREQUAL "profile")
     set(SQ_FLAVOR_OPTIONS /O2 /Oy- /GS /guard:cf)
-    set(SQ_FLAVOR_LINK_OPTIONS /guard:cf)
+    set(SQ_FLAVOR_LINK_OPTIONS /guard:cf /DEBUG /OPT:REF /OPT:ICF)
     set(sq_runtime MultiThreadedDLL)
   elseif(SQ_FLAVOR STREQUAL "debug")
     set(SQ_FLAVOR_OPTIONS /Od /RTC1)
