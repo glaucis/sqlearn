@@ -3566,6 +3566,12 @@
     },
     {
       "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_a_windows_source_is_read_as_its_text_on_another_platform",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_another_packages_dev_version_is_kept",
       "outcome": "passed",
       "tier": "fast"
@@ -5091,6 +5097,12 @@
     {
       "area": "validation/_tidy",
       "name": "tests/validation/test__tidy.py::test_the_sources_leave_out_what_only_the_tysan_flavour_compiles",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_tidy",
+      "name": "tests/validation/test__tidy.py::test_the_sources_leave_out_windows_alone_off_windows",
       "outcome": "passed",
       "tier": "fast"
     },
