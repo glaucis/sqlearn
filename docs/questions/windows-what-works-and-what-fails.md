@@ -2,7 +2,7 @@
 type: question
 tags: [windows, msvc, ci, platform, arm64]
 summary: "Running log of Windows support for sqlearn: what works, what fails, and open decisions for Tomas, tracked from issue #89."
-related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/native-engine-phase-1.md, engine/cmake/ccache.cmake, engine/cmake/warnings.cmake, engine/cmake/hardening.cmake, "https://github.com/glaucis/sqlearn/issues/89"]
+related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/native-engine-phase-1.md, engine/cmake/ccache.cmake, engine/cmake/warnings.cmake, engine/cmake/hardening.cmake]
 mdindex: [type=1f5087, tags=99f4b3, summary=1980dd, related=a7d91e]
 ---
 # Windows: what works, what fails, and why
@@ -184,9 +184,45 @@ Run 46336844337, on `355d67f`.
   is wanted, given that LeakSanitizer and `leaks` cover the same code on the
   Mac and Linux.
 
+### 3.7 The leak check's first form listed the test libraries' blocks
+
+Run 46341343574 (`7180954`). The first leak check compared the debug heap
+between the test run's start and end: every program "leaked" 36 to 60
+blocks, and the canary 15 where it leaks 1. Those are Catch2's and
+RapidCheck's own blocks, made once during the run and freed at exit. The
+check now arms the C runtime's check at exit (`_CRTDBG_LEAK_CHECK_DF`), which
+runs after the static objects are destroyed, and fails the program from the
+runtime's report hook when its list is not empty. The crash dumps' folder was
+set on both runners (`D:\a\_temp\dumps`, `C:\a\_temp\dumps`).
+
 ## 4. Stage 2: DuckDB, the module and the Python tests
 
-Nothing yet.
+### 4.1 Run 1: Visual Studio's generator, a DuckDB deprecation, no arm64 builds
+
+Run 46338800539 (`063183d`), cold.
+
+- **x64:** DuckDB, duckdb-python and sqlearn built with MSVC for 26 minutes,
+  then sqlearn's bindings failed: DuckDB's headers call `std::atomic_load`
+  and `std::atomic_store` on `shared_ptr`, which MSVC's STL deprecates under
+  C++20 (STL4029, warning C4996), reported inside `<memory>`, where the
+  system-header rule does not reach; our warnings are errors. It is
+  DuckDB's use, so the deprecation is silenced for the bindings alone
+  (`_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING`).
+- **scikit-build-core built with Visual Studio's generator** ("Building for:
+  Visual Studio 18 2026"), not Ninja: its default on Windows. ccache runs
+  only through a compiler launcher, which that generator ignores, so the
+  build was not cached. The Windows jobs set `CMAKE_GENERATOR=Ninja`.
+- **arm64:** `uv sync` failed before any build: `typos` has no build for
+  Windows on arm64, so uv tried to build it from source. Five locked
+  packages have none (read from `uv.lock`): `catboost`, `lightgbm` and
+  `pyarrow`, used only by the old Python, and `rumdl` and `typos`, lint
+  tools. Each now has a marker leaving it out on Windows arm64, rather than
+  being dropped: trimming the old Python's dependencies is HANDOFF's own
+  item. **For Tomas:** the Windows arm64 environment has no `rumdl` or
+  `typos`, so `just check` cannot run there; nothing asks it to.
+- DuckDB's own sources raise MSVC warnings of their own (C4146, C4573,
+  C4804, C4805); they build with DuckDB's flags, not ours, so they are only
+  printed.
 
 ## 5. Stage 3: the wheels
 
@@ -206,3 +242,5 @@ Nothing yet.
 | 46336844337 | `355d67f` | `windows-engine` | failed | 5 (x64), 6 (arm64) | `test_raw` link (Catch2 and `string_view`); C4189 in release |
 | 46337537636 | `cb7185b` | `windows-engine` | **passed** | 7.2 (x64), 6.0 (arm64) | cold; every test of release, debug, dev |
 | 46338377901 | `cb7185b` | `windows-engine` | **passed** | 1.9 (x64), 3.1 (arm64) | warm; ccache 629 of 629 hits on each |
+| 46338800539 | `063183d` | `windows` | failed | 27 (x64), 2 (arm64) | x64: bindings vs DuckDB's deprecated atomics, VS generator; arm64: no `typos` build |
+| 46341343574 | `7180954` | `windows-engine` | failed | 4 (x64), 5 (arm64) | the first leak check listed Catch2's and RapidCheck's blocks |

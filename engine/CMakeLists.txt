@@ -312,6 +312,16 @@ if(NOT SQ_ENGINE_ONLY)
   add_library(sq_bindings OBJECT src/bindings/module.cpp src/bindings/connection.cpp)
   sq_target_options(sq_bindings)
   target_link_libraries(sq_bindings PRIVATE _duckdb_dependencies)
+  # DuckDB's headers call std::atomic_load and atomic_store on shared_ptr,
+  # which MSVC's STL deprecates under C++20 (STL4029, C4996) from inside
+  # <memory>, where the system-header rule does not reach: its warning,
+  # not ours, so it is silenced for the bindings alone (run 46338800539).
+  if(MSVC)
+    target_compile_definitions(
+      sq_bindings
+      PRIVATE _SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING
+    )
+  endif()
   sq_add_to_module(sq_bindings)
 
   sq_install_duckdb_package("${CMAKE_CURRENT_SOURCE_DIR}/duckdb-python")

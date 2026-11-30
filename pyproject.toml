@@ -40,17 +40,20 @@ dependencies = [
 ]
 
 [dependency-groups]
+# The packages with a marker have no build for Windows on arm64 (run
+# 46338800539): catboost, lightgbm and pyarrow are the old Python's
+# (old_python/, never run), rumdl and typos lint tools no Windows job runs.
 test = [
     "abi3audit>=0.0.26",
-    "catboost>=1.2.10",
+    "catboost>=1.2.10; sys_platform != 'win32' or platform_machine != 'ARM64'",
     "hypothesis>=6.170.15",
-    "lightgbm>=4.7.0",
+    "lightgbm>=4.7.0; sys_platform != 'win32' or platform_machine != 'ARM64'",
     "mpmath>=1.4.1",
     "numpy>=2.5.4",
     "optuna>=5.0.0",
     "pandas>=3.1.0",
     "polars>=2.1.0",
-    "pyarrow>=26.0.1",
+    "pyarrow>=26.0.1; sys_platform != 'win32' or platform_machine != 'ARM64'",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "pytest-xdist>=3.8.0",
@@ -65,9 +68,9 @@ lint = [
     "nanobind==3.1.0",
     "pydoclint>=0.12.0",
     "ruff>=0.17.3",
-    "rumdl>=0.3.2",
+    "rumdl>=0.3.2; sys_platform != 'win32' or platform_machine != 'ARM64'",
     "ty>=0.0.96",
-    "typos>=1.51.1",
+    "typos>=1.51.1; sys_platform != 'win32' or platform_machine != 'ARM64'",
 ]
 docs = [
     "ipykernel>=7.4.0",

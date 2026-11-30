@@ -112,7 +112,7 @@ elseif(SQ_FLAVOR STREQUAL "debug" AND MSVC)
   add_test(
     NAME canary.msvc_leak
     COMMAND
-      "${CMAKE_COMMAND}" "-DREPORT=sqlearn: the tests leaked 1 blocks" -P
+      "${CMAKE_COMMAND}" "-DREPORT=sqlearn: the debug heap found blocks never freed" -P
       "${CMAKE_CURRENT_SOURCE_DIR}/canary/expect_finding.cmake" $<TARGET_FILE:canary_msvc_leak>
   )
   set_tests_properties(canary.msvc_leak PROPERTIES LABELS canary)

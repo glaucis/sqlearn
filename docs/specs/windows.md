@@ -2,7 +2,7 @@
 type: spec
 tags: [windows, msvc, ci, github-actions, crash-handler, packaging]
 summary: "Spec for building, testing and packaging sqlearn on Windows x64 and arm64 with MSVC, including CI jobs, caching, crash handler and flags."
-related: [docs/adr/0062, ADR 0083, ADR 0069, ADR 0082, ADR 0066, ADR 0071, ADR 0063, docs/specs/native-engine-phase-1.md]
+related: [docs/adr/0062-apple-silicon-first.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0069-the-crash-handler-hands-the-fault-on.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0063-the-engines-compute-libraries.md, docs/specs/native-engine-phase-1.md]
 mdindex: [type=d4f02e, tags=88fec2, summary=7682d5, related=7a8822]
 ---
 # Windows: sqlearn built, tested and packaged with MSVC on GitHub
@@ -215,9 +215,10 @@ leaves what debugging it needs (spec's calls for the how):
   (`debug-<job>-<runner>`, 7 days). A dump opens with the matching `.pdb` in
   WinDbg or Visual Studio on any Windows machine.
 - **The debug flavour's leak report:** in MSVC's `debug` preset every test
-  program checks the debug heap between the run's start and end, and fails
-  when blocks allocated in it are left (`engine/tests/msvc/leak_check.cpp`),
-  with a canary that must fail on a known leak. Tomas said yes to it on
+  program arms the debug heap's own check at exit, which lists every block
+  still allocated after the static objects are gone, and fails the program
+  when it lists one (`engine/tests/msvc/leak_check.cpp`), with a canary that
+  must fail on a known leak. Tomas said yes to it on
   2026-11-30.
 
 ## 5. Not in scope

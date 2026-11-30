@@ -298,6 +298,10 @@ jobs:
     env:
       CC: cl
       CXX: cl
+      # scikit-build-core takes Visual Studio's generator on Windows unless
+      # told otherwise, and ccache works only through a launcher, which
+      # Ninja runs (run 46338800539).
+      CMAKE_GENERATOR: Ninja
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
