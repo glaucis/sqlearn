@@ -116,8 +116,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Next up
 
-## Next up
-
 - **The plan for the actions** (above), recommended first. Then the runs of §9,
   points 2, 4 and 6, the build, one whole run, the merge.
 - **The module's fingerprint, taken once a command**: it costs 6 to 13 seconds
