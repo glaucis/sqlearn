@@ -17,9 +17,8 @@ tier)
 actions (#92's second half) are built by
 `docs/plans/2026-11-30-github-actions.md`, Tasks 1 to 10, and reviewed once.
 
-1. Done: `.idea/` is not tracked (Tomas, 2026-11-30). Until the merge, switching
-   to `main` or `justfile-rewrite`, which track it, would overwrite CLion's
-   files, and back would delete them: use a worktree.
+1. Done: `.idea/` is not tracked and is deleted (Tomas, 2026-11-30; it is in the
+   Trash). Until the merge, `main` and `justfile-rewrite` still track it.
 2. The stubs on `main`: cherry-pick `edc2cfb` alone (its workflows and test) and
    push it; it starts the site's workflow.
 3. Push `actions-redesign`: it starts `checks.yml`, the first run of all.
