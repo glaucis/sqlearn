@@ -266,6 +266,12 @@ def test_the_table_is_the_runs(repo, gh, capsys):
     assert "linux-x64_test_python  passed  1.5 s" in out
 
 
+def test_the_tables_title_is_the_command(repo, gh, capsys):
+    """With its types and its depth, as a local one's is."""
+    run(repo, gh)
+    assert "\njust test linux-x64 python fast\n" in capsys.readouterr().out
+
+
 def test_a_failed_row_is_the_commands_code(repo, gh, capsys):
     """The first failure's code, as here."""
     gh.conclusion[1] = "failure"

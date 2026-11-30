@@ -704,6 +704,18 @@
     },
     {
       "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_the_cpp_tests_build_no_module[_test-engine]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_the_cpp_tests_build_no_module[_test-sanitize]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_the_roots_comment_names_every_task_and_plain_command",
       "outcome": "passed",
       "tier": "quick"
@@ -6843,6 +6855,12 @@
     {
       "area": "validation/_remote",
       "name": "tests/validation/test__remote.py::test_the_tables_of_several_types_are_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_the_tables_title_is_the_command",
       "outcome": "passed",
       "tier": "quick"
     },

@@ -302,3 +302,30 @@ def test_the_site_is_laid_out_in_a_folder_of_its_own(work, out):
         assert done.returncode == 0, done.stderr
     assert (root / out / "dev" / "index.html").exists()
     assert (root / out / "index.html").exists()
+
+
+@pytest.mark.parametrize("recipe", ["_test-engine", "_test-sanitize"])
+def test_the_cpp_tests_build_no_module(tmp_path, recipe):
+    """They are sqlearn's own C++, with no DuckDB: a `uv run` that installs the
+    project would compile it first (928 of 996 seconds, run 46461583835). The
+    recipe is run with a stand-in `uv` that keeps its arguments."""
+    if os.name == "nt":
+        pytest.skip("the recipe runs cmake itself on Windows")
+    uv = tmp_path / "uv"
+    uv.write_text(f'#!/bin/sh\necho "$@" >> "{tmp_path}/calls"\n')
+    uv.chmod(0o755)
+    _justfile.copy(tmp_path)
+    (tmp_path / "engine").mkdir()
+    done = subprocess.run(
+        ["just", "--justfile", str(tmp_path / "justfile"), recipe, "fast"],
+        cwd=tmp_path,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert calls
+    started = "run --no-project python -m validation._ctest "
+    assert all(call.startswith(started) for call in calls)

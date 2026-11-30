@@ -362,5 +362,6 @@ def run(
     except KeyboardInterrupt:
         _say(f"\n{_going(runs)}")
         return _command.STOPPED
-    _say(f"\n{_command.table(f'{task} {" ".join(words.places)}', rows)}")
+    title = " ".join([task, *words.places, *words.types, words.depth])
+    _say(f"\n{_command.table(title, rows)}")
     return next((row.code for row in rows if row.code), 0)

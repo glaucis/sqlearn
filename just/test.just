@@ -90,6 +90,7 @@ _test-python depth="fast":
     done
     exit "$first"
 
+# With no project (--no-project): these tests need no DuckDB, and uv would build it.
 # Each group whose program changed since it passed (validation/_ctest.py), and
 # the must-not-compile tests. On Windows the preset is built and tested by CMake
 # alone, going on past a failed file, so one run names every file MSVC refuses.
@@ -101,7 +102,7 @@ _test-engine depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ "{{ os() }}" != windows ]; then
-        exec uv run --locked python -m validation._ctest "$SQ_PRESET" {{ if depth == "fast" { "" } else { "--all" } }}
+        exec uv run --no-project python -m validation._ctest "$SQ_PRESET" {{ if depth == "fast" { "" } else { "--all" } }}
     fi
     head -n 1 engine/.compiler-stamp
     first=0
@@ -127,7 +128,7 @@ _test-sql depth="fast":
 [metadata('memory')]
 [metadata('systems=macos linux')]
 _test-sanitize depth="fast":
-    uv run --locked python -m validation._ctest dev tsan lsan {{ if os() == "macos" { "tysan" } else { "" } }} {{ if depth == "fast" { "" } else { "--all" } }}
+    uv run --no-project python -m validation._ctest dev tsan lsan {{ if os() == "macos" { "tysan" } else { "" } }} {{ if depth == "fast" { "" } else { "--all" } }}
 
 # Each group's test program of the release build runs alone, then again under
 # leaks --atExit, which looks for memory no pointer reaches at the end. A

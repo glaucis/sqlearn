@@ -4,7 +4,7 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
 Updated: 2026-11-30 · Branch: `actions-redesign` (#92), cut from
-`justfile-rewrite` at `6131678` · pushed up to `f2b8aa3` · Checks: passing on
+`justfile-rewrite` at `6131678` · pushed · Checks: passing on
 the Mac (`just verify local`, every piece) and on the push
 
 Verify with: `just verify local` (`just verify local deep` is the release
@@ -21,9 +21,9 @@ actions (#92's second half) are built by
    (run 46460482240, 4.3 minutes, 3 of them `prepare`); `just test linux x64
    engine` started, waited and printed its table, green (run 46461583835).
    Until the merge, `main` and `justfile-rewrite` still track `.idea/`.
-2. Found by that run: 928 of its 996 seconds built DuckDB, which those tests do
-   not use. The `dev` path of `_test-engine` runs `uv run --locked`, which
-   builds the project first. Also: the table's title names no types.
+2. That run built DuckDB for 928 of its 996 seconds, which those tests do not
+   use: fixed (`_test-engine` and `_test-sanitize` start with `--no-project`),
+   not yet measured on a runner.
 3. Next, each on Tomas's word: `just build linux package`, then `just verify
    everywhere`. Neither cache layer has been saved or restored yet.
 4. The merge of both branches; a run on `main` saves the caches, a second
