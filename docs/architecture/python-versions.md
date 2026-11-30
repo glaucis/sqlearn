@@ -1,9 +1,9 @@
 ---
 type: architecture
-tags: [python-versions, support-policy, testing-matrix, build-wheel, ci]
-summary: "Defines sqlearn's Python version support policy, the 3.12 floor, the test matrix, and how the stable-ABI wheel is built once and reused."
+tags: [python-versions, support-policy, testing, build, wheel]
+summary: "Defines sqlearn's Python version support policy, the version matrix locations, and how tests and wheel builds run across versions."
 related: [docs/adr/0007-python-3-12-floor.md, pyproject.toml, justfile, validation/_groups.py]
-mdindex: [type=4ca303, tags=6cc116, summary=03a13d]
+mdindex: [type=4ca303, tags=d94e51, summary=8c386d]
 ---
 # Python versions
 
