@@ -8,7 +8,9 @@
 #
 # They remember nothing and read no option.
 
-# Print which C++26 features each compiler on this machine has, by its __cpp_* macros (spec §3.8's table); rerun after each Xcode or compiler update
+# Print which C++26 features each compiler on this machine has, by its __cpp_*
+# macros (spec §3.8's table); rerun after each Xcode or compiler update
+# Print which C++26 features each compiler on this machine has
 [group('plain')]
 compilers:
     #!/usr/bin/env bash
@@ -79,7 +81,13 @@ compilers:
     row "Contracts" 3
     row "std::linalg" 4
 
-# Read a crash report (~/Library/Logs/sqlearn/ on macOS, ~/.local/state/sqlearn/ on Linux): each frame named, from the module's linker map for sqlearn's and DuckDB's and atos (macOS) or addr2line (Linux) for the rest, with whose code it is, and which code most likely crashed (validation/_crash_report.py); with the build that wrote it, or --map <the release's map> (its .build file beside it)
+# Read a crash report (~/Library/Logs/sqlearn/ on macOS, ~/.local/state/sqlearn/
+# on Linux): each frame named, from the module's linker map for sqlearn's and
+# DuckDB's and atos (macOS) or addr2line (Linux) for the rest, with whose code
+# it is, and which code most likely crashed (validation/_crash_report.py); with
+# the build that wrote it, or --map <the release's map> (its .build file beside
+# it)
+# Read a crash report, naming each frame and the code that most likely crashed
 [group('plain')]
 crash-report file *flags:
     uv run --locked python -m validation._crash_report {{ file }} {{ flags }}

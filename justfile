@@ -1,21 +1,95 @@
+# sqlearn's commands. One grammar for every task:
+#
+#   just [options] <task> <where> <what ...> [fast | deep | sweep]
+#
+#   just test local python engine        two types of test, skipping what passed
+#   just test local mutate deep          mutation testing, rerun
+#   just check local format lint         two checks, on the files that changed
+#   just preset=tsan test local engine   the C++ tests on another build
+#   just dry=yes verify local            what everything would run; runs nothing
+#
+# <task>, what kind of work, each explained at the top of its file under just/:
+#
+#   check     reads files and changes none        (just/check.just)
+#   test      runs the code                       (just/test.just)
+#   validate  whether the numbers are right       (just/validate.just)
+#   build     what produces output                (just/build.just)
+#   fmt       formatting: it changes files        (just/fmt.just)
+#   fetch     the pinned downloads                (just/fetch.just)
+#   bench     benchmarks, with Tomas's go-ahead   (just/bench.just)
+#   clean     removes caches and build folders    (just/stores.just)
+#   verify    everything: it takes no <what>      (just/verify.just)
+#
+# <where>, on which machine. A system may be narrowed by a processor, arm64 or
+# x64: linux arm64. Only local runs today: the others come with the actions'
+# redesign (docs/specs/github-actions.md), and refuse until then.
+#
+#   local       this machine
+#   macos       GitHub's macOS runner
+#   linux       GitHub's Linux runners
+#   windows     GitHub's Windows runners
+#   everywhere  every system on GitHub
+#
+# <what>, which pieces: one type of the task, several, or all. With none, the
+# command runs nothing and lists them: just test local.
+#
+# The last word, how far earlier passes are trusted:
+#
+#   fast   skip what passed when nothing it reads has changed; the default
+#   deep   run everything named, whatever happened before
+#   sweep  as deep, and fail when a piece that fast would have skipped fails
+#
+# How the words are read: the first is the place, the last is the depth when it
+# is one of the three, and every word between is a type. Anything else runs
+# nothing and says what to type.
+#
+# Options stand before the task, name=value, any number; a name that is not here
+# stops the command:
+#
+#   dry=      no       yes shows what would run, and runs nothing
+#   preset=   dev      the C++ build: build and test engine
+#   python=   3.12     test python: one version, a list (3.12,3.14) or all
+#   seconds=  60       test fuzz: for how long
+#   profile=  no       bench: yes records where the time goes
+#   out=      _site    build site: the folder it goes to
+#
+# The plain commands do one fixed thing, so they have no place, type or depth:
+#
+#   setup         makes a fresh checkout ready
+#   doctor        checks this machine's tools
+#   stores        prints every cache and build folder with its size
+#   upgrade       upgrades the locked dependencies, then verifies
+#   compilers     which C++26 features each compiler here has
+#   crash-report  reads a crash report
+#   pre-commit    what the commit hook runs
+#   runner        what only a GitHub runner needs
+#   release       what only a release needs
+#
+# A recipe named _<task>-<type> is that type, and no one types it: its [metadata]
+# says which options it reads, on which systems it exists and whether it
+# remembers a pass. Any other name that starts with _ is a step of one.
+
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# LLVM's tools (clang-tidy, clang-format): SQ_LLVM_ROOT, else Homebrew's prefix for the host (keg-only, so off PATH), as engine/cmake/toolchain-llvm.cmake finds it
+# LLVM's tools: SQ_LLVM_ROOT, else Homebrew's prefix for the host (keg-only, so
+# off PATH), as engine/cmake/toolchain-llvm.cmake finds it
 llvm_root := env("SQ_LLVM_ROOT", if os() == "macos" { "/opt/homebrew/opt/llvm" } else { "/home/linuxbrew/.linuxbrew/opt/llvm" })
 llvm := llvm_root + "/bin"
 
 import 'just/bench.just'
 import 'just/build.just'
 import 'just/check.just'
-import 'just/ci.just'
 import 'just/fetch.just'
 import 'just/fmt.just'
 import 'just/general.just'
+import 'just/parts.just'
 import 'just/release.just'
+import 'just/runner.just'
 import 'just/setup.just'
+import 'just/slow.just'
 import 'just/stores.just'
 import 'just/test.just'
-import 'just/parts.just'
+import 'just/tools.just'
 import 'just/validate.just'
 import 'just/verify.just'
 

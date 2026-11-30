@@ -28,6 +28,21 @@ _site-pages:
 
 _docstring-args *files:
     @echo '["_docstring-args"]' >> "$CALLS"
+
+_leaks-run:
+    @echo '["_leaks-run"]' >> "$CALLS"; exit "${FAIL:-0}"
+
+_fuzz-run:
+    @echo '["_fuzz-run"]' >> "$CALLS"; exit "${FAIL:-0}"
+
+_mutate-run:
+    @echo '["_mutate-run"]' >> "$CALLS"; exit "${FAIL:-0}"
+
+_coverage-run:
+    @echo '["_coverage-run"]' >> "$CALLS"; exit "${FAIL:-0}"
+
+_package-run:
+    @echo '["_package-run"]' >> "$CALLS"; mkdir -p dist; touch dist/a.whl
 """
 
 TOOL = """#!{python}
@@ -44,7 +59,7 @@ cat "$2/link.txt"
 """
 
 FILES = {
-    ".gitignore": "calls.log\nbuild/\n",
+    ".gitignore": "calls.log\nbuild/\ndist/\n",
     ".python-version": "3.12\n",
     "pyproject.toml": "[project]\nname = 'scratch'\n",
     "uv.lock": "lock\n",
@@ -59,6 +74,7 @@ FILES = {
     "engine/extension/src/sqlearn_extension.cpp": "// the extension\n",
     "engine/extension/test/sql/sqlearn_version.test": "require sqlearn\n",
     "engine/src/core/version.cpp": "// core\n",
+    "engine/src/raw/buffer.hpp": "// raw\n",
     "engine/sqllogic/CMakeLists.txt": "# the runner's build\n",
     "engine/cmake/sql_tests.cmake": "# a helper\n",
 }
@@ -79,13 +95,14 @@ def build(repo):
     manifest = {
         "groups": [
             {
-                "name": "core",
-                "dir": "engine/src/core",
+                "name": name,
+                "dir": f"engine/src/{name}",
                 "depends": [],
                 "python_tests": [],
                 "validation": [],
                 "bench": [],
             }
+            for name in ("core", "raw")
         ],
         "shared": ["engine/extension"],
     }
@@ -141,7 +158,8 @@ def scratch(tmp_path):
     return repo, env
 
 
-WHERE = {"sql": "test", "docs": "build"}
+SLOW = ("leaks", "fuzz", "mutate", "coverage")
+WHERE = {"docs": "build", "package": "build"} | dict.fromkeys(("sql", *SLOW), "test")
 """The task a type is of, when it is not ``check``."""
 
 
@@ -470,6 +488,121 @@ def test_deep_sql_runs_every_sql_test(scratch, depth):
     assert calls(env) == [SQL, [*SQL, "--all"]]
 
 
+@pytest.mark.parametrize("name", SLOW)
+def test_a_slow_tool_runs_once_then_is_skipped(scratch, name):
+    """Tens of minutes together, they run only for a change they can see."""
+    repo, env = scratch
+    just(repo, env, name)
+    assert calls(env) == [[f"_{name}-run"]]
+    assert f"{name}: unchanged since a passed run" in just(repo, env, name)
+    assert calls(env) == []
+    just(repo, env, name, "deep")
+    assert calls(env) == [[f"_{name}-run"]]
+
+
+@pytest.mark.parametrize("name", ["leaks", "fuzz", "mutate"])
+@pytest.mark.parametrize(
+    "changed", ["src/sqlearn/a.py", "tests/test_a.py", "docs/guide/notes.md"]
+)
+def test_a_python_or_docs_change_runs_no_slow_cxx_tool(scratch, name, changed):
+    """None of them reads it."""
+    repo, env = scratch
+    just(repo, env, name)
+    calls(env)
+    (repo / changed).write_text("a = 10\n")
+    just(repo, env, name)
+    assert calls(env) == []
+
+
+@pytest.mark.parametrize("changed", ["src/sqlearn/a.py", "tests/test_a.py"])
+def test_a_python_change_runs_the_coverage_gates(scratch, changed):
+    """One of the two gates is the Python's."""
+    repo, env = scratch
+    just(repo, env, "coverage")
+    calls(env)
+    (repo / changed).write_text("a = 10\n")
+    just(repo, env, "coverage")
+    assert calls(env) == [["_coverage-run"]]
+
+
+@pytest.mark.parametrize("name", SLOW)
+def test_a_code_change_in_a_group_runs_its_slow_tools(scratch, name):
+    """Its fingerprint is not that of the last pass."""
+    repo, env = scratch
+    just(repo, env, name)
+    calls(env)
+    path = repo / "engine" / "src" / "core" / "version.cpp"
+    path.write_text(path.read_text() + "int changed;\n")
+    just(repo, env, name)
+    assert calls(env) == [[f"_{name}-run"]]
+
+
+@pytest.mark.parametrize("name", ["leaks", "fuzz", "mutate"])
+def test_a_comment_in_a_group_runs_no_slow_cxx_tool(scratch, name):
+    """A fingerprint leaves comments out."""
+    repo, env = scratch
+    just(repo, env, name)
+    calls(env)
+    path = repo / "engine" / "src" / "core" / "version.cpp"
+    path.write_text(path.read_text().replace("//", "// edited"))
+    just(repo, env, name)
+    assert calls(env) == []
+
+
+@pytest.mark.parametrize("name", SLOW)
+def test_a_slow_tool_that_failed_is_not_remembered(scratch, name):
+    """A failure just seen is never skipped."""
+    repo, env = scratch
+    recipe = ["just", "--set", "checks", f"{sys.executable} -m validation._checks"]
+    done = subprocess.run(
+        [*recipe, f"_test-{name}", "fast"],
+        cwd=repo,
+        env={**env, "FAIL": "3"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode != 0
+    calls(env)
+    just(repo, env, name)
+    assert calls(env) == [[f"_{name}-run"]]
+
+
+def test_fuzzing_for_a_time_of_its_own_fuzzes(scratch):
+    """seconds= asks for a run: it is never skipped."""
+    repo, env = scratch
+    just(repo, env, "fuzz")
+    calls(env)
+    just(repo, {**env, "SQ_SECONDS": "120"}, "fuzz")
+    assert calls(env) == [["_fuzz-run"]]
+
+
+def test_a_new_fuzz_input_is_no_change_of_the_fuzzed_code(scratch):
+    """Each run adds to the corpus: it is the run's output."""
+    repo, env = scratch
+    just(repo, env, "fuzz")
+    calls(env)
+    corpus = repo / "engine" / "fuzz" / "corpus" / "parse_version"
+    corpus.mkdir(parents=True)
+    (corpus / "new").write_text("1.2")
+    just(repo, env, "fuzz")
+    assert calls(env) == []
+
+
+def test_the_wheel_is_built_again_only_for_a_change_or_when_it_is_gone(scratch):
+    """A skip must leave a wheel to use."""
+    repo, env = scratch
+    just(repo, env, "package")
+    just(repo, env, "package")
+    assert calls(env) == [["_package-run"]]
+    (repo / "dist" / "a.whl").unlink()
+    just(repo, env, "package")
+    assert calls(env) == [["_package-run"]]
+    (repo / "src" / "sqlearn" / "a.py").write_text("a = 10\n")
+    just(repo, env, "package")
+    assert calls(env) == [["_package-run"]]
+
+
 def test_a_cpp_code_edit_while_a_check_runs_is_not_recorded(
     scratch, monkeypatch, capsys
 ):
@@ -535,7 +668,7 @@ def test_setup_fetches_no_nested_submodule_but_duckdbs():
 
 def test_only_the_coverage_gate_writes_the_tests_report():
     """The floor's whole run, with coverage; a version's own run has neither."""
-    gate = [x for x in _recipe_text("_test-coverage").splitlines() if "--suite" in x]
+    gate = [x for x in _recipe_text("_coverage-run").splitlines() if "--suite" in x]
     others = [x for x in _recipe_text("_test-python").splitlines() if "--suite" in x]
     assert len(gate) == len(others) == 1
     assert "--coverage --report" in gate[0]

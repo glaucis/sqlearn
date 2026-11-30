@@ -1,4 +1,14 @@
+# setup and doctor: this machine, made ready and checked; and the two steps that
+# other recipes start with. Neither takes a word or an option, and neither
+# remembers anything.
+#
+#   setup   the git hooks, the tools, the submodules, the locked environment
+#   doctor  each tool with its version, and the brew line for a missing one
+#
+# What differs by system is what Homebrew has; a compiler is asked through CXX.
+
 # Check the C++ toolchain: each tool, its version, and the brew line for a missing one
+# Check this machine's tools: each version, and the brew line for a missing one
 [group('setup')]
 doctor:
     #!/usr/bin/env bash
@@ -29,7 +39,7 @@ doctor:
     check actionlint actionlint --version
     check zizmor zizmor --version
     check commitlint commitlint --version
-    # samply profiles the benchmarks (just profile): optional, never failing
+    # samply profiles the benchmarks (just profile=yes bench): optional, never failing
     if command -v samply > /dev/null; then
         echo "samply: $(samply --version 2>&1 | head -n 1)"
     else
@@ -38,7 +48,11 @@ doctor:
     fi
     exit "$missing"
 
-# Write engine/.compiler-stamp, the C++ compiler's --version (CXX, else c++) and the SDK's, when it changed: one of uv's cache keys (pyproject.toml), so the next uv run rebuilds the module after a compiler update; rewritten only on a change, since uv keys a file on its modification time
+# Write engine/.compiler-stamp, the C++ compiler's --version (CXX, else c++) and
+# the SDK's, when it changed: one of uv's cache keys (pyproject.toml), so the
+# next uv run rebuilds the module after a compiler update; rewritten only on a
+# change, since uv keys a file on its modification time
+# Write the compiler's identity, one of uv's cache keys, when it changed
 [private]
 _compiler-stamp:
     #!/usr/bin/env bash
@@ -63,7 +77,10 @@ _compiler-stamp:
         mv "$new" "$stamp"
     fi
 
-# Point git at .githooks, check the toolchain (a missing tool is reported, and the rest still runs), fetch the submodules and build the locked environment; exits 1 when a tool is missing
+# Point git at .githooks, check the toolchain (a missing tool is reported, and
+# the rest still runs), fetch the submodules and build the locked environment;
+# exits 1 when a tool is missing
+# Make a fresh checkout ready: the hooks, the tools, the submodules, the environment
 [group('setup')]
 setup:
     #!/usr/bin/env bash
@@ -77,7 +94,10 @@ setup:
     uv sync --locked
     exit "$doctor"
 
-# Install the build group into the project's environment from uv.lock, keeping everything else: locking reads sqlearn's version from its build backend, which builds there, not in isolation
+# Install the build group into the project's environment from uv.lock, keeping
+# everything else: locking reads sqlearn's version from its build backend, which
+# builds there, not in isolation
+# Install the build group into the project's environment
 [private]
 _tools-build:
     uv sync --frozen --inexact --only-group build

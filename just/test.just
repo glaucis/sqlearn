@@ -12,8 +12,11 @@
 #   mutate    mutation testing of the C++ with Mull
 #   coverage  both coverage gates: the C++ lines and the Python's
 #
-# python, engine, sql and sanitize remember what passed, by what each test
-# reads; the rest run whole each time. Coverage is which share of the lines the
+# Every type remembers what passed. python, engine, sql and sanitize do by what
+# each test reads; leaks, fuzz, mutate and coverage by the fingerprints of the
+# groups they work on, so a change to Python runs none of the first three, and a
+# comment in the C++ neither. fuzz with a seconds= of its own always fuzzes.
+# Coverage is which share of the lines the
 # tests execute, failing below 95 %: nothing is skipped by it.
 #
 # Options: preset= (engine: the build, dev by default), python= (python: one
@@ -124,50 +127,10 @@ _test-sanitize depth="fast":
 # failing program, any leak, or no program found fails.
 # Look for leaks in the C++ tests of the release build
 [private]
+[metadata('memory')]
 [metadata('systems=macos')]
-_test-leaks depth="fast": (_engine-build "release")
-    #!/usr/bin/env bash
-    set -euo pipefail
-    build=engine/build/release
-    # test_crash forks a child for each case, and under leaks --atExit those
-    # children hang until their alarm ends them, so its cases fail for the
-    # tool's sake; its leaks are LeakSanitizer's (the lsan preset, just
-    # sanitize). tests/engine/test_sanitizers.py pins that it alone is out.
-    skip=(test_crash)
-    programs=$(ctest --test-dir "$build" --show-only=json-v1 |
-        uv run --locked python -c 'import json, sys; [print(t["command"][0]) for t in json.load(sys.stdin)["tests"] if t["name"].startswith("test_")]')
-    if [ -z "$programs" ]; then
-        echo "leaks: no test_* program in $build: nothing was checked" >&2
-        echo "Fix: configure $build with SQ_BUILD_TESTS on (cmake --preset release -DSQ_BUILD_TESTS=ON in engine/), then just test local leaks" >&2
-        exit 1
-    fi
-    out=$(mktemp)
-    trap 'rm -f "$out"' EXIT
-    first=0
-    for program in $programs; do
-        name=$(basename "$program")
-        if printf '%s\n' "${skip[@]}" | grep -qx "$name"; then
-            echo "leaks: $name left out (its forked children hang under leaks)"
-            continue
-        fi
-        code=0
-        # leaks' exit says whether it found a leak, not whether the tests
-        # passed: the program runs alone first.
-        "$program" > "$out" 2>&1 || code=$?
-        if [ "$code" -ne 0 ]; then
-            cat "$out" >&2
-        else
-            /usr/bin/leaks --atExit -- "$program" || code=$?
-        fi
-        if [ "$code" -ne 0 ]; then
-            echo "leaks: $name failed or leaked (exit $code)" >&2
-            if [ "$first" -eq 0 ]; then first=$code; fi
-        fi
-    done
-    if [ "$first" -ne 0 ]; then
-        echo "Fix: the failing tests, or free what the report names (RAII, ADR 0065), then just test local leaks" >&2
-    fi
-    exit "$first"
+_test-leaks depth="fast":
+    {{ checks }} leaks {{ depth }}
 
 # libFuzzer on the fuzzing preset, on a scratch copy of each target's corpus,
 # then the new inputs (each at most 4,096 bytes) merged into
@@ -176,60 +139,21 @@ _test-leaks depth="fast": (_engine-build "release")
 # time is kept there, named, and fails.
 # Fuzz each target
 [private]
+[metadata('memory')]
 [metadata('options=seconds')]
 [metadata('systems=macos')]
 _test-fuzz depth="fast":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd engine
-    cmake --preset fuzzing
-    cmake --build --preset fuzzing
-    touch build/fuzzing/.sq-last-used
-    scratch="$(mktemp -d)"
-    trap 'rm -rf "$scratch"' EXIT
-    kinds=(-name 'crash-*' -o -name 'leak-*' -o -name 'oom-*' -o -name 'timeout-*')
-    for target in parse_version; do
-        corpus="fuzz/corpus/$target"
-        binary="build/fuzzing/fuzz/fuzz_$target"
-        work="$scratch/$target/corpus"
-        found="$scratch/$target/found"
-        mkdir -p "$work" "$found"
-        # the corpus's inputs, not the failures kept from an earlier run
-        find "$corpus" -maxdepth 1 -type f ! \( "${kinds[@]}" \) -exec cp {} "$work"/ \;
-        code=0
-        # -max_len: no input longer than validation/_fuzz.py's MAX_LEN
-        "$binary" -max_len=4096 -max_total_time="$SQ_SECONDS" -timeout=10 -detect_leaks=0 \
-            -artifact_prefix="$found/" "$work" || code=$?
-        # libFuzzer writes each failing input under the prefix: this run's alone
-        inputs="$(find "$found" -maxdepth 1 -type f \( "${kinds[@]}" \))"
-        if [ "$code" -ne 0 ] && [ -z "$inputs" ]; then
-            echo "fuzz_$target failed (exit $code) without writing an input: libFuzzer itself failed (its output is above)" >&2
-            echo "Fix: run engine/$binary on engine/$corpus by hand to see why" >&2
-            exit 1
-        fi
-        if [ -n "$inputs" ]; then
-            echo "fuzz_$target failed (exit $code); its input is kept in engine/$corpus:" >&2
-            while IFS= read -r input; do
-                [ -n "$input" ] || continue
-                cp "$input" "$corpus/"
-                echo "  engine/$corpus/$(basename "$input")" >&2
-            done <<<"$inputs"
-            echo "Fix: the parser, then just test local engine runs it again" >&2
-            exit 1
-        fi
-        "$binary" -max_len=4096 -merge=1 "$corpus" "$work"
-        # the merged corpus keeps the cap: at most 500 files and 1 MiB
-        (cd .. && uv run --locked python -m validation._fuzz "engine/$corpus")
-    done
+    {{ checks }} fuzz {{ if seconds == "60" { depth } else { "deep" } }}
 
 # Mull's mutants are compiled into our groups (the mutate preset) and run on
 # test_core and test_raw. A surviving mutant engine/mull.yml gives no reason for
 # fails (validation/_mutate.py).
 # Run mutation testing on the C++
 [private]
+[metadata('memory')]
 [metadata('systems=macos')]
-_test-mutate depth="fast": _fetch-mull (_engine-build "mutate")
-    uv run --locked python -m validation._mutate "engine/build/mull/{{ mull_version }}/bin"
+_test-mutate depth="fast":
+    {{ checks }} mutate {{ depth }}
 
 # The C++ gate: the coverage preset (LLVM's source-based coverage), the lines of
 # engine/src outside bindings/ (validation/_coverage.py). The Python gate: every
@@ -237,18 +161,18 @@ _test-mutate depth="fast": _fetch-mull (_engine-build "mutate")
 # written to validation/tests.json. Both run, a failing one included.
 # Hold the C++ and the Python to their coverage gates
 [private]
+[metadata('memory')]
 [metadata('systems=macos')]
-_test-coverage depth="fast": (_engine-build "coverage")
-    #!/usr/bin/env bash
-    set -euo pipefail
-    first=0
-    uv run --locked python -m validation._coverage || first=$?
-    uv run --locked python -m validation._pytest_sets --suite --coverage --report || { code=$?; [ "$first" -ne 0 ] || first=$code; }
-    exit "$first"
+_test-coverage depth="fast":
+    {{ checks }} coverage {{ depth }}
 
 # A sweep ends with it: the skipping relies on these claims. It builds DuckDB a
 # second time, then takes up to an hour on every core.
-# Audit the C++ groups' claims (validation/_audit.py): build the coverage wheel (sqlearn's C++ with source-based coverage, DuckDB not) into .venvs/coverage, measure a bare import, then each Python test set and validation runner a group claims, and fail when one ran a group outside its declared groups
+# Audit the C++ groups' claims (validation/_audit.py): build the coverage wheel
+# (sqlearn's C++ with source-based coverage, DuckDB not) into .venvs/coverage,
+# measure a bare import, then each Python test set and validation runner a group
+# claims, and fail when one ran a group outside its declared groups
+# Audit the C++ groups' claims by coverage
 [private]
 _audit-groups:
     #!/usr/bin/env bash

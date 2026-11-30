@@ -14,7 +14,7 @@ hooks do.
 
 ```sh
 brew install uv just commitlint libomp
-brew install llvm cmake ninja ccache include-what-you-use gitleaks
+brew install llvm cmake ninja ccache include-what-you-use gitleaks actionlint zizmor commitlint
 just setup
 ```
 
@@ -31,9 +31,10 @@ exits 1.
 Line Tools) builds the wheel and the everyday presets; Homebrew LLVM, which is
 keg-only and stays off `PATH`, runs clang-tidy, clang-format, clangd, the
 sanitizers Apple clang lacks, fuzzing, coverage and Mull. gitleaks is the
-pre-commit hook's secret check. samply, which `just profile` records with, is
-optional: it is listed with its version, or `samply (optional): missing` and
-`Fix: brew install samply`, and never changes the exit code.
+pre-commit hook's secret check. samply, which `just profile=yes bench` records
+with, is optional: it is listed with its version, or
+`samply (optional): missing` and `Fix: brew install samply`, and never changes
+the exit code.
 
 `uv sync` builds the package from source: DuckDB, its Python module and
 sqlearn's C++ in one binary, from the submodules under `engine/`. The first
@@ -48,11 +49,11 @@ ccache, 56 of 68 after each commit (about 24 s). Now only what changed compiles.
 uv installs the `build` group, exactly `[build-system].requires`, before it
 builds sqlearn. Locking reads sqlearn's version from its build backend, so it
 needs that group installed: `just check local lockfile` and `just upgrade` run
-`just _build-tools` first. Before a bare `uv lock` or `uv add` in an empty
-environment, run `just _build-tools`. The wheel `just build local package` makes
+`just _tools-build` first. Before a bare `uv lock` or `uv add` in an empty
+environment, run `just _tools-build`. The wheel `just build local package` makes
 is still built in isolation (`--no-config`). A compiler update rebuilds the
-module too: `just setup`, `just test`, `just full`, `just verify local` and
-`just verify` first run `just _compiler-stamp`, which writes the compiler's and
+module too: `just setup` and every task that builds or tests first run
+`just _compiler-stamp`, which writes the compiler's and
 the SDK's versions to `engine/.compiler-stamp` (git-ignored, one of the cache
 keys) when they changed, and only then, since uv keys a file on its modification
 time. A build without the submodules, with one at a commit other than its pin,
@@ -210,10 +211,10 @@ that platform. The setup action restores the build cache by its exact hash
 (`just runner cache-hash`), and each job that restores it saves it in its last
 step, however the job ended, by the `save-cache` action
 ([the stores](stores.md), "The build caches"). Its tools are the
-`ci-tools-macos` and `ci-tools-linux` recipes; on Linux `SQ_LLVM_ROOT` names
-LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org), and anywhere it moves the
-LLVM the toolchain, the justfile and the checks use. The site's deploy runs on
-each push to `main`. There is no bootstrap for Claude Code web sessions; the
-hooks, the reviewer and `just verify` are the net, and Windows is a known gap
+`just runner tools` recipes; on Linux `SQ_LLVM_ROOT` names LLVM's prefix
+(`/usr/lib/llvm-23` from apt.llvm.org), and anywhere it moves the LLVM the
+toolchain, the justfile and the checks use. The site's deploy runs on each push
+to `main`. There is no bootstrap for Claude Code web sessions; the hooks, the
+reviewer and `just verify local deep` are the net, and Windows is a known gap
 until it has its own crash handler. See
 [the spec's out-of-scope list](../specs/foundation.md).

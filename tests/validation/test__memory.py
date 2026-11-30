@@ -103,4 +103,5 @@ def test_every_task_of_the_selection_is_a_type():
     assert set(_checks.TASKS) == {
         *("format", "lint", "spelling", "links", "docstrings", "typing"),
         *("analysis", "includes", "headers", "sql", "docs"),
+        *("leaks", "fuzz", "mutate", "coverage", "package"),
     }

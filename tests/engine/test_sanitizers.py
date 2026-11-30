@@ -447,7 +447,7 @@ def test_only_the_crash_group_is_left_out_of_leaks_engine() -> None:
     """just test local leaks runs every group's program under leaks --atExit but
     test_crash, whose forked children hang under it."""
     justfile = _justfile.text()
-    recipe = justfile[justfile.index("\n_test-leaks ") :]
+    recipe = justfile[justfile.index("\n_leaks-run:") :]
     recipe = recipe[: recipe.index("\n\n")]
     assert re.findall(r"^\s*skip=\((.*)\)$", recipe, re.MULTILINE) == ["test_crash"]
 
@@ -483,7 +483,7 @@ def _leaks_engine(
     )
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     return subprocess.run(
-        ["just", "_test-leaks"],
+        ["just", "_leaks-run"],
         cwd=tmp_path,
         env=env,
         capture_output=True,

@@ -19,11 +19,11 @@ def test_every_file_under_just_is_imported():
     assert sorted(imported) == present
 
 
-def test_no_file_of_recipes_passes_four_hundred_lines():
+def test_no_file_of_recipes_passes_two_hundred_and_twenty_lines():
     """A file that grows past reading is cut by subject."""
     for path in _justfile.files():
         lines = len(path.read_text(encoding="utf-8").splitlines())
-        assert lines <= 400, f"{path.name} has {lines} lines"
+        assert lines <= 220, f"{path.name} has {lines} lines"
 
 
 TYPES = {
@@ -244,3 +244,100 @@ def test_fast_skips_a_download_that_is_there_and_deep_takes_it_again(
     assert asked == (depth == "deep"), done.stdout + done.stderr
     assert (done.returncode == 0) == (depth == "fast")
     assert report.exists() == (depth == "fast")
+
+
+def _opening(path):
+    """Return the comment a file opens with, without its ``#``."""
+    lines = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("#"):
+            break
+        lines.append(line.removeprefix("#").removeprefix(" "))
+    return "\n".join(lines)
+
+
+@pytest.mark.parametrize("task", [t for t in TYPES if TYPES[t]])
+def test_a_files_opening_comment_names_every_type_its_task_takes(task):
+    """Each with a line on what it runs, so the files are the manual."""
+    files = [p for p in _justfile.files() if f"\n{task} *words" in p.read_text()]
+    assert len(files) == 1
+    opening = _opening(files[0])
+    for name in TYPES[task]:
+        line = rf"^ +{re.escape(name)} {{2,}}\S"
+        assert re.search(line, opening, re.MULTILINE), f"{task} {name}"
+
+
+def test_every_file_opens_with_what_it_holds():
+    """Someone who opens one file can use it."""
+    for path in _justfile.files():
+        assert len(_opening(path).splitlines()) >= 3, path.name
+
+
+def test_a_files_comment_names_every_option_its_types_read():
+    """With what each is for."""
+    for task in TYPES:
+        for kind in _command.types(_justfile.REPO, task).values():
+            path = next(
+                p for p in _justfile.files() if f"\n{kind.recipe} " in p.read_text()
+            )
+            for option in kind.options:
+                assert f"{option}=" in _opening(path), f"{task} {kind.name}"
+
+
+def test_the_roots_comment_names_every_task_and_plain_command():
+    """Someone who reads only that comment can type any command."""
+    opening = _opening(_justfile.REPO / "justfile")
+    public = {
+        name
+        for name, recipe in _justfile.dump()["recipes"].items()
+        if not recipe["private"] and name != "default"
+    }
+    for name in public:
+        assert re.search(rf"^ +{re.escape(name)}\b", opening, re.MULTILINE), name
+    for option in _command.OPTIONS:
+        assert f"{option}=" in opening, option
+    for word in (*_words.DEPTHS, *_words.PLACES):
+        assert re.search(rf"^ +{word}\b", opening, re.MULTILINE), word
+
+
+def test_every_recipe_says_what_it_does():
+    """Its comment's last line is what `just --list` and the help show."""
+    for name, recipe in _justfile.dump()["recipes"].items():
+        assert recipe["doc"], name
+        assert len(recipe["doc"]) <= 130, f"{name}: the last line is long"
+
+
+CURRENT = (
+    "CLAUDE.md",
+    "README.md",
+    "THIRD_PARTY.md",
+    "docs/architecture/*.md",
+    ".github/**/*.yml",
+    ".githooks/*",
+    "engine/CMakeLists.txt",
+    "engine/cmake/*.cmake",
+    "pyproject.toml",
+    "validation/*.py",
+    "just/*.just",
+)
+"""What describes the commands as they are; a spec or a plan is history."""
+
+
+def test_nothing_that_is_current_names_a_command_that_is_gone():
+    """``just <word>`` is a public recipe, and no old name stands in backticks;
+    and a task is never named as a whole command, which says no place."""
+    recipes = _justfile.dump()["recipes"]
+    dashed = [name for name in OLD if "-" in name]
+    gone = re.compile(rf"`(?:{'|'.join(map(re.escape, dashed))})`")
+    typed = re.compile(r"[`'\"(]just ((?:[a-z]+=\S+ )*)([a-z_][a-z0-9_-]*)")
+    bare = re.compile(rf"`just (?:{'|'.join((*TYPES, 'verify'))})`")
+    wrong = []
+    for spec in CURRENT:
+        for path in sorted(_justfile.REPO.glob(spec)):
+            text = path.read_text(encoding="utf-8")
+            for match in typed.finditer(text):
+                if match.group(2) not in recipes:
+                    wrong.append(f"{path.name}: {match.group(0)}")
+            for other in (gone, bare):
+                wrong += [f"{path.name}: {m.group(0)}" for m in other.finditer(text)]
+    assert not wrong, "\n".join(wrong)

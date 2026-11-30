@@ -127,6 +127,11 @@ skips what a passed run already checked.
 | `includes` | the same | the whole engine: include-what-you-use |
 | `headers` | the same | each header under `engine/src/` compiled alone with Homebrew LLVM, the bindings' too, against the include directories and definitions the wheel gives them |
 | `docs` | `docs/`, `src/`, the module's shared fingerprint and every group's | the whole site, and its examples run as tests |
+| `leaks` | the module's shared fingerprint and every group's; the engine's tests and build settings, the submodules' commits; the compiler's and the SDK's versions | the leak check of the release build (below) |
+| `fuzz` | the same, with `core`'s fingerprint alone, and `engine/fuzz/` but its corpus, which is the runs' output; clang's version | each fuzz target (below); with a `seconds=` of its own it always runs |
+| `mutate` | the same, with `core`'s and `raw`'s fingerprints, `engine/mull.yml` and `validation/_mutate.py` | Mull (below) |
+| `coverage` | what the tooling tests read, `tests/` and `src/`, every group's fingerprint; clang's version | both coverage gates (below) |
+| `package` | `src/`, every group's fingerprint, the engine's build settings, the licence files, the two checks of a wheel | the wheel and its checks; built all the same when `dist/` holds none |
 
 Every task also reads the settings: `pyproject.toml`, `uv.lock`,
 `.python-version`, the `justfile` and the files under `just/`, and each tool's
@@ -153,9 +158,10 @@ SDK), counts by its version: an upgrade reruns all of the tasks that use it.
   added or removed reruns both `lint` steps on every file, the Markdown
   included.
 - **Whole** (`links`, `typing`, `analysis`, `includes`, `headers`, `sql`,
-  `docs`): the task runs all of it when its
-  digest matches no kept record, and nothing otherwise. Its record also keeps
-  each input file's digest, which only `just dry=yes verify local` reads.
+  `leaks`, `fuzz`, `mutate`, `coverage`, `docs`, `package`): the task runs all
+  of it when its digest matches no kept record, and nothing otherwise. Its
+  record also keeps each input file's digest, which only
+  `just dry=yes verify local` reads.
 - **By group** (`python`, `engine`, `sanitize`, `validate`): each C++ group,
   Python set and runner has its own identity and record, and only those whose
   identity has no passed record run (see "Selecting by group").
@@ -180,7 +186,7 @@ which costs a rerun, never a skip; a file that cannot be read counts as
 absent. Deleting the directory makes the next run of each task check
 everything.
 
-**`just dry=yes <command>`** (`validation/_memory.py`) prints, for each piece,
+**`dry=yes`** (`validation/_memory.py`) prints, for each piece,
 whether the command would run it or skip it, then each reason indented; it runs
 no piece and writes no record. The reasons of a task of the table: `never passed
 here` (no record of the task), `its settings, tools or the C++ module changed`
@@ -308,7 +314,8 @@ an extension DuckDB signed (its repository's files), since getting one needs
 a download; a C++ extension, which links DuckDB's symbols, hidden inside
 `_duckdb`.
 
-**Fuzzing.** `just test local fuzz [seconds]` (60 by default) builds the
+**Fuzzing.** `just test local fuzz` (60 seconds a target,
+`seconds=` before the task for another time) builds the
 `fuzzing` preset (Homebrew LLVM, since Apple clang has no libFuzzer runtime;
 libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer) and runs each
 target (`engine/fuzz/`; today the version parser's) for that long on a scratch
@@ -333,8 +340,8 @@ fails with the fix, a merge into an empty directory that keeps only the inputs
 adding coverage. The repository keeps every corpus file in its history, each
 `dev` run replays them all, and the replay takes each on its command line.
 
-**The sanitizers.** `just test local sanitize` runs `validation._ctest` with
-`--all` on each sanitizer preset: `dev` (AddressSanitizer and
+**The sanitizers.** `just test local sanitize` runs `validation._ctest` on
+each sanitizer preset: `dev` (AddressSanitizer and
 UndefinedBehaviorSanitizer, Apple clang), `tsan` (ThreadSanitizer, Apple clang),
 `lsan` (LeakSanitizer) and `tysan` (TypeSanitizer), the last two with Homebrew
 LLVM, since Apple clang has neither on Apple silicon. Each builds our groups
@@ -397,7 +404,7 @@ the program ends; a failing program (its output shown), any leak, or a build
 that lists no `test_*` program fails it. `test_crash` is left
 out: its forked children hang under `leaks` until their alarm ends them, so
 its leaks are LeakSanitizer's (`lsan`). A test pins that it alone is out.
-`just verify` runs it after `just test local sanitize`.
+`just verify local` runs it when what it reads changed.
 
 **nanobind's leak report.** nanobind reports, at exit, the instances of the
 types it binds that are still alive. `engine/src/bindings` binds no type of
@@ -470,8 +477,7 @@ quoted definition with a space in it, so the build identity reaches
 `count_rows` and `build_identity` in a process of its own, in 10 rounds, reading
 its resident set from `ps` twice after each: round 10's must be at most 5 %
 above round 2's (a set that shrinks is no leak). It runs in the slow tier, so
-`just full test` and `just test local coverage` run it, and `just verify` with
-`test-python-versions`' floor run.
+`just test local python deep` and `just test local coverage` run it.
 
 **The licence check.** `just build local package` (`validation/_licences.py`)
 checks `THIRD_PARTY.md` and `NOTICE` against the wheel's last build: every
@@ -506,8 +512,8 @@ A group's `DEPENDS` decides what a change to it reruns, and the link does not
 keep it honest: each group is a static archive linking its `DEPENDS`, so linking
 is transitive. The `tidy` task runs `validation/_layering.py` after
 `just check local analysis`, on the `llvm-dev` build's manifest, which
-`tidy-engine` configures. It reads the manifest and the files, with no list of
-allowed layers of its own, and refuses, each with a `Fix:` line:
+`just check local analysis` configures. It reads the manifest and the files,
+with no list of allowed layers of its own, and refuses, each with a `Fix:` line:
 
 1. an include, in a group's files (`engine/src/<name>/`) or its tests
    (`engine/tests/<name>/`), of a group that is neither its own nor in its
@@ -564,7 +570,7 @@ produce.
 `python -m validation._pytest_sets --suite [--coverage] [--report] [--ignore PATH]...`
 (`suite`) is the other use of the same three passes: every test under `tests` at
 once, recorded nowhere. Only with `--report` does it load the tests' report
-plugin; `test-python-versions` does so on the floor alone.
+plugin; only `just test local coverage` does so.
 
 The `test` task runs the C++ groups first, then the Python tests in **sets**
 (`validation/_pytest_sets.py`), each with its own identity and record:
@@ -607,7 +613,7 @@ nothing. `-n auto` and the slow tier work as in "The passes".
 
 ### The audit
 
-`just test local python sweep` (run by `just verify` after `validate-all`)
+`just test local python sweep` (and any sweep with the Python tests in it)
 builds a wheel whose C++ is instrumented with source-based coverage
 (`SQLEARN_AUDIT_COVERAGE`; DuckDB is not instrumented; the build has its own uv
 cache key), runs each declared test set and runner on it, and fails when one ran
@@ -730,16 +736,14 @@ repositories that carry a copy of the hook. The pre-commit and pre-merge-commit
 tests put a stand-in `just` first on `PATH`, which notes its arguments and
 exits as it is told. The commit-message tests run the real
 commitlint and are skipped, with a reason, where it is not installed.
-`just test` runs them as its last pass, and so does `just verify local`; `just
-verify` runs them in the floor's suite (`test-python-versions`, Python 3.12);
-`just test local python` runs them alone.
+They are part of the tooling set, so `just test local python` runs them on
+3.12; a later Python's run leaves them out.
 
 ## Coverage
 
 Coverage is reported, with missing lines shown and branches measured over
 `sqlearn`. The floor, `fail_under = 95` in `pyproject.toml`, is enforced by the
-full run, `just test local coverage`, and by the floor's run of
-`just python=all test local python`
+run of `just test local coverage`
 (`python -m validation._pytest_sets --suite --coverage --report`): its three
 passes share one coverage file, the first two with `--cov-fail-under=0`, so the
 gate judges the three together; when the last pass finds no test,

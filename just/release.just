@@ -14,8 +14,11 @@
 release what *args:
     @what=$1; shift; just --justfile '{{ justfile() }}' --working-directory "$PWD" "_release-$what" "$@"
 
-# Refuse a tag that is not a release: a release is a major or minor version tag, vX.Y.0, and a patch runs no release tier (spec §3.4)
-# The tag is the script's argument ($1), never pasted into its text: a tag is the workflow's input.
+# Refuse a tag that is not a release: a release is a major or minor version tag,
+# vX.Y.0, and a patch runs no release tier (spec §3.4)
+# The tag is the script's argument ($1), never pasted into its text: a tag is
+# the workflow's input.
+# Refuse a tag that is not a release
 [private]
 [positional-arguments]
 _release-check-tag tag:
@@ -27,7 +30,10 @@ _release-check-tag tag:
         exit 1
     fi
 
-# Refuse to attach `assets` to the release `tag` unless the tag is a release, this checkout is the tag's own commit, and every wheel there (at least one) is the tag's version: the release workflow builds whatever ref it was started on
+# Refuse to attach `assets` to the release `tag` unless the tag is a release,
+# this checkout is the tag's own commit, and every wheel there (at least one) is
+# the tag's version: the release workflow builds whatever ref it was started on
+# Refuse wheels that do not match the tag
 [private]
 [positional-arguments]
 _release-check-assets tag assets:
@@ -59,7 +65,10 @@ _release-check-assets tag assets:
         exit 1
     fi
 
-# Copy the module's linker map beside a release wheel as sqlearn-<version>-<platform>.map, with its build line in .map.build, for just crash-report --map (validation/_wheel.py)
+# Copy the module's linker map beside a release wheel as
+# sqlearn-<version>-<platform>.map, with its build line in .map.build, for just
+# crash-report --map (validation/_wheel.py)
+# Copy the module's linker map beside a release wheel
 [private]
 _release-assets wheel map out:
     uv run --no-project python -m validation._wheel --assets {{ wheel }} {{ map }} {{ out }}

@@ -243,7 +243,7 @@ def _recipe(name: str) -> str:
     ("recipe", "marker"),
     [
         ("_engine-build", "engine/build/{{ preset }}/.sq-last-used"),
-        ("_test-fuzz", "build/fuzzing/.sq-last-used"),
+        ("_fuzz-run", "build/fuzzing/.sq-last-used"),
         ("_headers-alone", "engine/build/llvm-dev/.sq-last-used"),
         ("_fetch-mull", "engine/build/mull/.sq-last-used"),
         ("_test-python", '"$UV_PROJECT_ENVIRONMENT/.sq-last-used"'),

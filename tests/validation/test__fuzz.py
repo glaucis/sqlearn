@@ -59,7 +59,7 @@ def test_the_fuzz_recipe_passes_max_len_and_checks_the_cap():
     """The fuzz type gives libFuzzer -max_len=MAX_LEN, on the fuzzing run and on
     the merge, and checks each target's corpus after its merge."""
     shown = subprocess.run(
-        ["just", "--justfile", str(REPO / "justfile"), "--show", "_test-fuzz"],
+        ["just", "--justfile", str(REPO / "justfile"), "--show", "_fuzz-run"],
         check=True,
         capture_output=True,
         text=True,

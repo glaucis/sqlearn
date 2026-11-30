@@ -19,8 +19,9 @@ modification time; `just dry=yes clean local stale` prints the folders
 warning. Staleness is another time: a folder of `engine/build/` or `.venvs/` is
 stale when its newest direct child, its `.sq-last-used` marker among them, is
 more than 14 days old. The marker is touched by what builds or uses the folder:
-`build-engine`, `fuzz`, `headers-alone` (`llvm-dev`), `fetch local mull`
-(`mull`), `test-python-versions`, `audit-groups`, the C++ test runner
+`build local engine`, `test local fuzz`, `check local headers` (`llvm-dev`),
+`fetch local mull` (`mull`), `test local python` of a version past 3.12, a
+sweep's audit, the C++ test runner
 (`validation/_ctest.py`) and the tidy task (`validation/_tidy.py`: the
 `llvm-dev` and `release` presets it configures, and its own `tidy`).
 
@@ -167,39 +168,32 @@ Not solved:
   fails with its GCC 14 (#96).
 - A cold `macos-checks` is still about an hour; sharing one DuckDB build
   between jobs is issue #91.
-- uv's cached sqlearn builds on the Mac have no cleaner (#93, below).
 
 ## The Mac
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| `build/` | the checkout | `uv sync`, `audit-groups` | one folder a Python and a flavour | this Python's two folders and the audit's | `clean-stale` (another Python's), `clean` |
-| `engine/build/` | the checkout | `build-engine`, the presets; `fetch local mull` (`mull/`, Mull's pinned download); the tidy task (`tidy/`, its compile database) | one folder a preset | one folder a preset, `mull/` and `tidy/` | `clean-stale` (14 days unused), `clean` |
-| `.venvs/` | the checkout | `test-python-versions`, `audit-groups` | one a Python, one for coverage | one a Python, one for coverage | `clean-stale` (14 days unused), `clean` |
+| `build/` | the checkout | `uv sync`, a sweep's audit | one folder a Python and a flavour | this Python's two folders and the audit's | `clean local stale` (another Python's), `clean local builds` |
+| `engine/build/` | the checkout | `build local engine`, the presets; `fetch local mull` (`mull/`, Mull's pinned download); the tidy task (`tidy/`, its compile database) | one folder a preset | one folder a preset, `mull/` and `tidy/` | `clean local stale` (14 days unused), `clean local builds` |
+| `.venvs/` | the checkout | `test local python`, a sweep's audit | one a Python, one for coverage | one a Python, one for coverage | `clean local stale` (14 days unused), `clean local builds` |
 | `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
 | ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |
-| uv's sqlearn wheels | shared, in `uv cache dir` (`sdists-v11/editable/`, the bucket of this uv version: after a uv upgrade this row reads 0 and "the rest" takes it; it counts every project's editable builds) | `uv sync`, one a commit | the commit | none | nothing (#93); `clean-stale` prints the folder, its wheels' count and its size |
+| uv's sqlearn wheels | shared, in `uv cache dir` (`sdists-v11/editable/`, the bucket of this uv version: after a uv upgrade this row reads 0 and "the rest" takes it; it counts every project's editable builds) | `uv sync`, one a commit | the commit | ten a checkout, the newest alone after a green `verify` | every command, `verify local` when it passes, `clean local stale` |
 | uv's cache, the rest | shared, `uv cache dir`, less the sqlearn wheels | every project | uv's | none | nothing; Tomas runs `uv cache prune` |
 | the checks' records | `sqlearn-checks` in git's common directory (`sqlearn-passed` and `sqlearn-validation` sit beside it) | each check | each check's | each keeps its newest few | the checks |
 
 The Mac's table names each store as `stores()` in `validation/_stores.py`
 does: its first column is that name.
 
-uv's cached sqlearn builds have no cleaner today (#93). The first real
-`just clean local stale`, on 2026-11-29, ran `uv cache clean sqlearn` from
-inside the recipe's
-`uv run --locked python -m validation._stores --clean-stale`: it waited for uv's
-cache lock, which that `uv run` holds, and failed after 300 seconds; nothing was
-deleted. Run on its own (uv 0.13.10), `uv cache clean sqlearn` removed 151 files
-(107.7 MiB) in under a second and did not reach the builds: before and after,
-`sdists-v11/` held 581 `sqlearn-*.whl`, 7.3 GB, under
-`sdists-v11/editable/<a folder for each project path>/<a folder for each cache key>/`,
-about 19 MB a wheel, each with a link into `archive-v0`; 15 project folders, 13
-holding sqlearn's wheels of different versions and 2 holding wheels named
-`demo-…`, which the tests' scratch repositories build (which checkout or
-worktree each of the 13 belongs to was not looked up), the largest 4.2 GB with
-279 builds. Whether `uv cache prune` removes them is not known: it was not run,
-since it works on the whole shared cache. So `clean-stale` runs no `uv cache`
-command that changes the cache or waits for its lock; it only asks uv where the
-cache is (`uv cache dir`). After the stale folders, it prints the builds'
-folder, their count and their size, and that no recipe removes them.
+uv keeps one built copy of sqlearn for every commit built, under
+`sdists-v11/editable/<a folder for each project path>/<a folder for each copy>/`,
+and removes none: 630 of them, 8.2 GB, on 2026-11-30 (#93). `trim`
+(`validation/_stores.py`) removes the oldest: a passed `verify` leaves the
+newest alone, since the builds before it are of no more use; between two green
+runs at most ten stay, the failed ones being those that are being fixed. The
+cache is every project's, so only a real folder that holds a wheel of sqlearn
+goes, and never the one uv's own record (`revision.rev`) names. No `uv cache`
+command is run that changes the cache or waits for its lock: the first real
+cleaning, on 2026-11-29, ran `uv cache clean sqlearn` inside a `uv run`, which
+holds that lock, and failed after 300 seconds; run on its own it did not reach
+the builds. It only asks uv where the cache is (`uv cache dir`).

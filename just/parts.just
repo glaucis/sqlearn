@@ -32,7 +32,10 @@ _spelling:
 _lockfile: _tools-build
     uv lock --check
 
-# Compare each docstring under src/, or in the files named, with its signature (pydoclint); DOC111, types written in the docstring, is numpydoc's own style and is not a finding
+# Compare each docstring under src/, or in the files named, with its signature
+# (pydoclint); DOC111, types written in the docstring, is numpydoc's own style
+# and is not a finding
+# Compare each docstring with its function's signature
 [private]
 [positional-arguments]
 _docstring-args *files:

@@ -269,7 +269,7 @@ elseif(SQ_FLAVOR STREQUAL "debug")
 elseif(SQ_FLAVOR STREQUAL "release")
   # ThinLTO is left out: our objects link into _duckdb with DuckDB's, which
   # are built without it, and no build with it has been measured; spec
-  # §3.9's `just tune` tries LTO.
+  # §3.9's tune recipe tries LTO.
   set(
     SQ_FLAVOR_OPTIONS
     -O2

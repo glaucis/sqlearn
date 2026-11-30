@@ -15,7 +15,8 @@
 # proof changes none of your files, and `check local stubs` and the API's test
 # say when one is out of date.
 #
-# docs remembers a pass; the rest decide for themselves what to build again
+# docs and package remember a pass (package is built again when dist/ holds no
+# wheel); the rest decide for themselves what to build again
 # (Ninja, uv). deep builds from source: for the module that is DuckDB, minutes.
 # Options: preset= (engine: dev by default), out= (site: _site by default).
 # package and site are not proven on Windows (#89); every system has the rest.
@@ -46,15 +47,14 @@ _build-module depth="fast":
 # and allowed (validation/_licences.py). dist/ holds this wheel alone.
 # Build the wheel, then check it and its licences
 [private]
+[metadata('memory')]
 _build-package depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail
-    rm -f dist/*.whl
-    uv build --wheel --no-config
-    first=0
-    uv run --locked --only-group test python -m validation._wheel dist/*.whl || first=$?
-    uv run --locked --only-group test python -m validation._licences || { code=$?; [ "$first" -ne 0 ] || first=$code; }
-    exit "$first"
+    # A skip must leave a wheel to use: with none there, it is built.
+    depth={{ depth }}
+    ls dist/*.whl > /dev/null 2>&1 || depth=deep
+    {{ checks }} package "$depth"
 
 # Build the documentation site and run its examples
 [private]
@@ -110,3 +110,15 @@ _engine-build preset *flags:
 _site-pages: _fetch-mathjax
     uv run --locked sphinx-build -W --keep-going --fresh-env -b html docs docs/_build/html
     uv run --locked sphinx-build -W --keep-going --fresh-env -b doctest docs docs/_build/doctest
+
+# Build the wheel, then run both its checks
+[private]
+_package-run:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    rm -f dist/*.whl
+    uv build --wheel --no-config
+    first=0
+    uv run --locked --only-group test python -m validation._wheel dist/*.whl || first=$?
+    uv run --locked --only-group test python -m validation._licences || { code=$?; [ "$first" -ne 0 ] || first=$code; }
+    exit "$first"

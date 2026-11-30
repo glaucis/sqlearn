@@ -32,6 +32,54 @@
     },
     {
       "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_comment_names_every_option_its_types_read",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[bench]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[build]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[check]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[clean]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[fetch]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[fmt]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[test]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_a_task_has_the_types_the_spec_gives_it[bench]",
       "outcome": "passed",
       "tier": "quick"
@@ -86,6 +134,12 @@
     },
     {
       "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_every_file_opens_with_what_it_holds",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_every_file_under_just_is_imported",
       "outcome": "passed",
       "tier": "quick"
@@ -93,6 +147,12 @@
     {
       "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_every_option_and_system_a_type_names_exists",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_every_recipe_says_what_it_does",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -128,7 +188,7 @@
     },
     {
       "area": "checks/justfile",
-      "name": "tests/checks/test_justfile.py::test_no_file_of_recipes_passes_four_hundred_lines",
+      "name": "tests/checks/test_justfile.py::test_no_file_of_recipes_passes_two_hundred_and_twenty_lines",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -140,7 +200,19 @@
     },
     {
       "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_nothing_that_is_current_names_a_command_that_is_gone",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_the_benchmarks_are_the_programs_there_are",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_the_roots_comment_names_every_task_and_plain_command",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -243,6 +315,48 @@
     {
       "area": "checks/tasks",
       "name": "tests/checks/test_tasks.py::test_a_cmake_text_edit_keeps_what_runs_on_the_module[typing]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_code_change_in_a_group_runs_its_slow_tools[coverage]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_code_change_in_a_group_runs_its_slow_tools[fuzz]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_code_change_in_a_group_runs_its_slow_tools[leaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_code_change_in_a_group_runs_its_slow_tools[mutate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_comment_in_a_group_runs_no_slow_cxx_tool[fuzz]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_comment_in_a_group_runs_no_slow_cxx_tool[leaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_comment_in_a_group_runs_no_slow_cxx_tool[mutate]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -374,6 +488,126 @@
     },
     {
       "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_new_fuzz_input_is_no_change_of_the_fuzzed_code",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_change_runs_the_coverage_gates[src/sqlearn/a.py]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_change_runs_the_coverage_gates[tests/test_a.py]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[docs/guide/notes.md-fuzz]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[docs/guide/notes.md-leaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[docs/guide/notes.md-mutate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[src/sqlearn/a.py-fuzz]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[src/sqlearn/a.py-leaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[src/sqlearn/a.py-mutate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[tests/test_a.py-fuzz]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[tests/test_a.py-leaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_python_or_docs_change_runs_no_slow_cxx_tool[tests/test_a.py-mutate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_runs_once_then_is_skipped[coverage]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_runs_once_then_is_skipped[fuzz]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_runs_once_then_is_skipped[leaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_runs_once_then_is_skipped[mutate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_that_failed_is_not_remembered[coverage]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_that_failed_is_not_remembered[fuzz]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_that_failed_is_not_remembered[leaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_a_slow_tool_that_failed_is_not_remembered[mutate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
       "name": "tests/checks/test_tasks.py::test_an_edit_of_an_imported_recipe_file_lints_every_file_again",
       "outcome": "passed",
       "tier": "quick"
@@ -434,6 +668,12 @@
     },
     {
       "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_fuzzing_for_a_time_of_its_own_fuzzes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
       "name": "tests/checks/test_tasks.py::test_only_the_coverage_gate_writes_the_tests_report",
       "outcome": "passed",
       "tier": "quick"
@@ -441,6 +681,12 @@
     {
       "area": "checks/tasks",
       "name": "tests/checks/test_tasks.py::test_setup_fetches_no_nested_submodule_but_duckdbs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tasks",
+      "name": "tests/checks/test_tasks.py::test_the_wheel_is_built_again_only_for_a_change_or_when_it_is_gone",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1491,13 +1737,13 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_flavours_options_go_before_the_users[tsan-ours0]",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_flavours_options_go_before_the_users[tysan-ours1]",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
@@ -1521,7 +1767,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_users_option_wins_over_the_flavours",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
@@ -1551,19 +1797,19 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_each_sanitizer_preset_has_its_canaries_alone[lsan-canaries2]",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_each_sanitizer_preset_has_its_canaries_alone[tsan-canaries1]",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_each_sanitizer_preset_has_its_canaries_alone[tysan-canaries3]",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
@@ -1575,7 +1821,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_every_program_of_tysan_loads_the_hook_but_the_unhooked_one",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
@@ -1599,7 +1845,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_only_the_crash_group_is_left_out_of_tysan",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
@@ -1623,7 +1869,7 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_the_tysan_preset_tests_its_hook_with_it_and_without",
-      "outcome": "skipped",
+      "outcome": "passed",
       "tier": "quick"
     },
     {
@@ -2894,6 +3140,12 @@
     },
     {
       "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_piece_is_not_stopped_by_another_platforms_signal_number",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_command",
       "name": "tests/validation/test__command.py::test_a_piece_that_failed_is_never_called_skipped",
       "outcome": "passed",
       "tier": "quick"
@@ -3091,8 +3343,32 @@
       "tier": "quick"
     },
     {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_verify_warns_of_stale_folders_under_its_table",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "validation/_coverage",
       "name": "tests/validation/test__coverage.py::test_a_source_no_program_compiles_is_unmeasured",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_source_of_another_platform_is_not_unmeasured[darwin-named0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_source_of_another_platform_is_not_unmeasured[linux-named1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_source_of_another_platform_is_not_unmeasured[win32-named2]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5372,13 +5648,13 @@
     },
     {
       "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[_headers-alone-engine/build/llvm-dev/.sq-last-used]",
+      "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[_fuzz-run-build/fuzzing/.sq-last-used]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[_test-fuzz-build/fuzzing/.sq-last-used]",
+      "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[_headers-alone-engine/build/llvm-dev/.sq-last-used]",
       "outcome": "passed",
       "tier": "quick"
     },

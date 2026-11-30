@@ -78,8 +78,7 @@ libraries, Python, the OS and its release, the machine and numpy's BLAS.
   passed (below), each in a process of its own.
 - `just validate local all deep` reruns every runner whatever its records say:
   at a release, so its results come from one full run.
-- `just verify local` and `just verify` run it with the other checks (`validate`
-  and `validate-all`).
+- `just verify local` runs it with the other tasks, at its own depth.
 - One runner alone: `uv run --locked python -c "from validation.__main__
   import main, ROOT; main(['validation.sqlearn.decomposition.validate_pca'],
   ROOT)"` (`main` takes `validation/` as its root, never `.`).

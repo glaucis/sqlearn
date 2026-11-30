@@ -406,6 +406,10 @@ def _verify(words: _words.Words, root: Path) -> int:
         if root.resolve() == HOME:
             _stores.trim(1)
     _close(f"verify local {words.depth}", done, root)
+    tag = sys.implementation.cache_tag or ""
+    stale = _stores.warning(root, datetime.date.today(), tag)
+    if stale:
+        _say(f"\n{stale}")
     return code
 
 

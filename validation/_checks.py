@@ -272,6 +272,17 @@ SQL_INPUTS = (
 """What DuckDB's unittest with the sqlearn extension, and its SQL tests, come from."""
 
 
+CXX_BUILD = (
+    "engine/tests",
+    "engine/cmake",
+    "engine/CMakeLists.txt",
+    "engine/CMakePresets.json",
+    "engine/third_party",
+    "engine/duckdb-python",
+)
+"""What a build of the engine reads beside the groups: the tests, its settings."""
+
+
 def _table() -> dict[str, Task]:
     """Return the checks by name; the tools are those of the environment.
 
@@ -279,6 +290,8 @@ def _table() -> dict[str, Task]:
     them: they keep records of their own (``validation._ctest``,
     ``validation._pytest_sets``, ``python -m validation``).
     """
+    # The compiler behind the builds (an Xcode or Command Line Tools update).
+    compiler = (os.environ.get("CXX") or "c++", "--version")
     tasks = (
         Task(
             name="format",
@@ -384,9 +397,7 @@ def _table() -> dict[str, Task]:
             # identity holds; ``core`` is what it links (core::describe).
             module=("core",),
             tools=(
-                # The compiler behind the build (an Xcode or Command Line
-                # Tools update), and the SDK it compiles against.
-                (os.environ.get("CXX") or "c++", "--version"),
+                compiler,
                 SDK,
             ),
         ),
@@ -430,6 +441,67 @@ def _table() -> dict[str, Task]:
             steps=(Step(("just", "_site-pages")),),
             per_file=False,
             module=None,
+        ),
+        # The slow tools: each reads the groups it works on by their
+        # fingerprints (``module``), so a comment in them runs nothing, and
+        # the tests and the build's settings as text.
+        Task(
+            name="leaks",
+            inputs=CXX_BUILD,
+            config=SETTINGS,
+            steps=(Step(("just", "_leaks-run")),),
+            per_file=False,
+            module=None,
+            tools=(compiler, SDK),
+        ),
+        Task(
+            name="fuzz",
+            # The corpus is each run's output: what a run adds is no change.
+            inputs=(*CXX_BUILD, "engine/fuzz", ":(exclude)engine/fuzz/corpus"),
+            config=SETTINGS,
+            steps=(Step(("just", "_fuzz-run")),),
+            per_file=False,
+            # The one target, parse_version, is core's.
+            module=("core",),
+            tools=((f"{LLVM}/clang", "--version"), SDK),
+        ),
+        Task(
+            name="mutate",
+            inputs=(*CXX_BUILD, "engine/mull.yml", "validation/_mutate.py"),
+            config=SETTINGS,
+            steps=(Step(("just", "_mutate-run")),),
+            per_file=False,
+            # The groups whose programs Mull runs (_mutate.PROGRAMS).
+            module=("core", "raw"),
+            tools=((f"{LLVM}/clang", "--version"), SDK),
+        ),
+        Task(
+            name="coverage",
+            # The Python gate runs every Python test, so what they read.
+            inputs=(*TOOLING_INPUTS, "tests", "src"),
+            config=SETTINGS,
+            steps=(Step(("just", "_coverage-run")),),
+            per_file=False,
+            module=None,
+            tools=((f"{LLVM}/clang", "--version"), SDK),
+        ),
+        Task(
+            name="package",
+            inputs=(
+                "src",
+                *CXX_BUILD,
+                "README.md",
+                "LICENSE",
+                "THIRD_PARTY.md",
+                "NOTICE",
+                "validation/_wheel.py",
+                "validation/_licences.py",
+            ),
+            config=SETTINGS,
+            steps=(Step(("just", "_package-run")),),
+            per_file=False,
+            module=None,
+            tools=(compiler, SDK),
         ),
     )
     return {t.name: t for t in tasks}

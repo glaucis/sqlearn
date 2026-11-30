@@ -194,7 +194,7 @@ def test_the_package_type_checks_the_wheel_it_builds(tmp_path):
     (work / "dist" / "old.whl").write_text("an earlier wheel")
     _justfile.copy(work)
     done = subprocess.run(
-        ["just", "_build-package"],
+        ["just", "_package-run"],
         cwd=work,
         env={
             **os.environ,

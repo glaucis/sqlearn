@@ -142,7 +142,7 @@ def test_a_piece_that_failed_is_never_called_skipped(repo, capfd, monkeypatch):
     assert "failed (exit 4)" in row(capfd.readouterr().out, "python")
 
 
-def test_a_dry_run_runs_nothing(repo, capfd, monkeypatch):
+def test_a_dry_run_runs_nothing(repo, capfd, monkeypatch, memory):
     """Each piece is named, and none is run."""
     monkeypatch.setenv("SQ_DRY", "yes")
     assert _command.run("test", ["local", "engine", "fuzz"], repo) == 0
@@ -506,3 +506,19 @@ def test_a_reader_that_goes_away_is_no_traceback(repo):
     )
     assert "Traceback" not in done.stderr
     assert "BrokenPipe" not in done.stderr
+
+
+def test_verify_warns_of_stale_folders_under_its_table(whole, capfd, monkeypatch):
+    """A warning only: the code and what ran are the same."""
+    monkeypatch.setattr(_command._stores, "warning", lambda *args: "Stale: build/x")
+    assert _command.run("verify", ["local"], whole) == 0
+    out = capfd.readouterr().out
+    assert out.index("Stale: build/x") > out.index("check format")
+    assert ran(whole) == [f"{p} fast" for p in PIECES]
+
+
+def test_a_piece_is_not_stopped_by_another_platforms_signal_number(repo, capfd):
+    """just gives 130 for Control-C, and a piece may too: both end the command."""
+    (repo / "engine-fails").write_text("130")
+    assert _command.run("test", ["local", "engine", "fuzz"], repo) == 130
+    assert "stopped" in row(capfd.readouterr().out, "engine")

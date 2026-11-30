@@ -491,6 +491,7 @@ def test_the_task_table_names_every_check():
     assert set(_checks.TASKS) == {
         *("format", "lint", "spelling", "links", "docstrings", "typing"),
         *("analysis", "includes", "headers", "sql", "docs"),
+        *("leaks", "fuzz", "mutate", "coverage", "package"),
     }
     assert all(name == task.name for name, task in _checks.TASKS.items())
 

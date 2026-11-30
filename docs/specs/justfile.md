@@ -738,6 +738,27 @@ it is done `just verify local` runs the five whole each time, and the narrower
 commands (`just check local all`, `just test local python engine sql`) are the
 everyday ones.
 
+### 7.2 What the build decided
+
+Built on 2026-11-30. Points the text left open or that its letter would have
+got wrong, each the agent's and **proposed**: Tomas has not been asked.
+
+- **`verify` leaves out three types of `build`**: `stubs` and `api` write files
+  that are committed, and §7 says a proof changes none; `site` repeats `docs`.
+  `check local stubs` and the API's own test say when one is out of date.
+- **`package` remembers a pass**, which §6.5 does not say. Without it every
+  `verify local` would build a wheel, minutes. With no wheel in `dist/` it
+  always builds.
+- **`fuzz` with a `seconds=` of its own always fuzzes**: it asks for a run.
+- **A sweep that has the Python tests in it ends with the audit** of the groups'
+  claims (§6.1), narrowed or whole.
+- **The versions past 3.12 remember nothing**: they run every test each time, as
+  today.
+- **`runner` and `release` take a word each** and stand apart from the grammar
+  (the actions' §8).
+- **A private recipe is a step**, and one named `_<task>-<type>` is that type.
+  `[metadata]` holds its options, its systems and whether it remembers.
+
 ## 8. Open
 
 1. **What exists where.** §6.1 has the table for `test`. The other tasks'
