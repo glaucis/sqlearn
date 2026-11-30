@@ -3,9 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-30 · Branch: `actions-redesign` (#92), cut from
-`justfile-rewrite` at `6131678` · pushed · Checks: passing on
-the Mac (`just verify local`, every piece) and on the push
+Updated: 2026-11-30 · Branch: `main`, which holds `justfile-rewrite` and
+`actions-redesign` (#92) · Checks: passing (`just verify local`; on GitHub `just
+verify everywhere deep`, run 46498221613)
 
 Verify with: `just verify local` (`just verify local deep` is the release
 tier)
@@ -20,7 +20,6 @@ actions (#92's second half) are built by
    `main` (`40052db`); `actions-redesign` is pushed; the push's checks are green
    (run 46460482240, 4.3 minutes, 3 of them `prepare`); `just test linux x64
    engine` started, waited and printed its table, green (run 46461583835).
-   Until the merge, `main` and `justfile-rewrite` still track `.idea/`.
 2. The C++ tests' start without the module is measured: 71 s, from 996 (run
    46467358433). Both Linux wheels are green (runs 46468469085, 46468475361), 17
    minutes cold, ccache working in the container, its files read back.
@@ -38,11 +37,10 @@ actions (#92's second half) are built by
    output relative, which `_target_parts` did not match. Runners now take uv's
    own Python alone, and the match takes both.
 4. **Green: `just verify everywhere deep`, run 46498221613 on `de904d1`, 86
-   minutes cold**: all 43 pieces on the four machines, and the three wheels; the
+   minutes cold**: all 41 pieces on the four machines, and the three wheels; the
    cleaning kept all nine caches.
-5. Next, on Tomas's word: the merge. `main` has one commit this branch has not,
-   the stubs (`40052db`); the branch holds the whole files.
-6. After it: a run on `main` saves the caches, a second measures them. Never run
+5. Merged into `main` on 2026-11-30, on Tomas's word, Windows left for #89.
+6. Next: a run on `main` saves the caches, a second measures them. Never run
    in the new workflows: the scan, the site's new file, Windows, the release.
 
 The justfile is **built**: the root `justfile`'s comment is its manual, and
@@ -57,8 +55,8 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-- [verified] **#92, the actions: built, reviewed, pushed; two runs green.** The
-  review found two faults that would have broken the first run and six more;
+- [verified] **#92, the actions: built, reviewed, merged; the whole run green.**
+  The review found two faults that would have broken the first run and six more;
   fixed, each with a test seen failing, and the fixes have had no second review.
   Deferred, its minors: a race that can delete a new DuckDB layer (one cold
   run); the runner's compilers in the manylinux key; `Machine.minutes` read by
@@ -69,7 +67,7 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   source alone, and the module its tests run on is not; Linux's `sweep` is
   `deep`, the audit being macOS's; a place's wheel waits for every place.
 
-- [verified] **#92, the justfile: built, reviewed, pushed, not merged.** Plan
+- [verified] **#92, the justfile: built, reviewed, merged.** Plan
   `docs/plans/archived/2026-11-30-justfile.md`; code: `just/*.just`,
   `validation/_words.py`, `_command.py`, `_memory.py`, `_tree.py`, `_sweep.py`,
   `_hygiene.py`. A second `just verify local` skipped all 18 pieces that
@@ -106,14 +104,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Waiting on the user
 
-- **Windows before or after the merge?** He ruled that #89 resumes after it,
-  and the actions' spec §10 wants a whole `verify everywhere` before it, which
-  includes Windows. Recommended: merge on macOS and Linux green, Windows started
-  by its own name, #89 after; the plan is written on that. (since 2026-11-30)
-- **How a new workflow file is tried.** GitHub starts one by hand only once it
-  is on `main` (§9.3). Recommended, and the plan's Task 1: stub files on `main`
-  early, with the by-hand trigger alone; GitHub then runs the branch's version
-  of them. (since 2026-11-30)
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
 - **Four decisions of the brief** (the actions' spec, §9, point 11): that Bazel
