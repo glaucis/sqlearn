@@ -621,6 +621,25 @@ python` took 0.05 s, and 5.1 s the first time after a commit, when uv
 rebuilds sqlearn's install because the version holds the commit. So the
 module costs a command nothing that is felt.
 
+The whole inventory, taken on 2026-11-30 at Tomas's asking, so that nothing
+the work needs is found missing half way:
+
+| What the work needs | On this Mac |
+| --- | --- |
+| the project itself, after that day's clean-up | `import sqlearn` runs; DuckDB 2.0.1; every submodule is in step |
+| the C++ tools of `just doctor` | all present: CMake 4.5.1, Ninja 1.13.2, ccache 4.14.3, LLVM 23.1.6, include-what-you-use, gitleaks, samply |
+| Pythons for the three versions tested | 3.12.13, 3.13.11 and 3.14.10, in uv's own store |
+| just | 1.59.0, the newest Homebrew has; the number to name on the runners |
+| commitlint | 21.2.4, from Homebrew; `docs/architecture/setup.md` names it and `just doctor` does not: to add, with the `commits` check |
+| `gh`, signed in | its token may change workflow files and start runs (the `workflow` scope) |
+| the C++ language server for the agent | clangd 23.1.6 through the clangd plugin: tried, and it answers on the engine's sources |
+| a Python language server for the agent | none: the tool looks for `pyright-langserver`, which is not installed. Left so: Tomas ruled on 2026-11-27 that ty and mypy are this project's type checkers, and CodeGraph finds symbols and callers in the Python |
+| C++ libraries for tests and measurements | Catch2, rapidcheck (tests over generated inputs), nanobench, cpptrace, as submodules |
+| the tools for the two specs' new checks | actionlint, zizmor, shellcheck, `uv audit`, commitlint: all present |
+
+So nothing the two specs need is missing on this Mac. What is missing is
+needed later, and is below.
+
 What the agent could not get:
 
 - **Xcode.** This Mac has Apple's command line tools alone
@@ -632,6 +651,15 @@ What the agent could not get:
 - **CLion's connection.** Its tools for the agent are set up and the
   connection was refused all session: CLion was not running, or its server
   was off.
+
+Small tools not installed, since nothing agreed needs one yet (each a
+`brew install` when it does): minisign, to check ccache's own signature on
+the two pinned files when the Linux cache is wired; lychee, for the check of
+links that leave the site; mise, if it is chosen for pinning tool versions.
+
+Installed and perhaps no longer needed, Tomas's to say: bazelisk, from the
+Bazel prototype, whose worktree was removed that day; Docker, which ADR 0083
+took out of the plan.
 
 Looked at and not taken now, each for a decision or a measurement:
 

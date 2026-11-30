@@ -4,7 +4,8 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
 Updated: 2026-11-30 · Branch: `justfile-rewrite` (#92), cut from `main` at
-`4e16954`, pushed · Checks on `main`: passing (`just done` on `2b2580d`, tree
+`4e16954`, pushed · Last commit: `4183ebc`, pushed; this handoff update
+follows it · Checks on `main`: passing (`just done` on `2b2580d`, tree
 `8ccd06a…`); on this branch only docs have changed, and the Markdown checks
 pass · #89, Windows, paused after stage 2 (below)
 
@@ -138,6 +139,10 @@ Nothing else is in progress.
   versions are pinned; update pull requests by a bot.
 - **CLion's connection for the agent** was refused all session (not running,
   or its server off), if you want its tools used.
+- **The inventory of 2026-11-30** (`docs/specs/github-actions.md`, §6.7):
+  nothing the two specs need is missing on this Mac. clangd answers the
+  agent; there is no Python language server, by your ruling of 2026-11-27.
+  Yours to say when you like: whether bazelisk and Docker still have a use.
 
 ### From #90: the decisions of the findings document (§8)
 
