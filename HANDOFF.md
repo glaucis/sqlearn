@@ -294,7 +294,10 @@ Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
 - pyright stays on for the agent in this project (Tomas, 2026-11-30: "leave
   pyright"), which replaces his note of 2026-11-27 to turn it off in
   `.claude/settings.json`. It is for finding things; ty and mypy are still
-  the project's type checkers, and pyright's own complaints are no finding.
+  the project's type checkers, and pyright's own complaints are no finding. The
+  project's `.claude/settings.json` switches the plugin on by name, so it does
+  not hang on any one machine's own settings; the program itself
+  (`pyright-langserver`) is installed with `brew install pyright`.
 - #86's item 13 (a runner's claims match a module's last name part) waits for
   the first runner, beside `validate` joining `affected` and `sweep`.
 - Phase 1 step 4, after step 3 merges: the review and the measurements
