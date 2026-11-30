@@ -17,8 +17,9 @@ tier)
 actions (#92's second half) are built by
 `docs/plans/2026-11-30-github-actions.md`, Tasks 1 to 10, and reviewed once.
 
-1. `.idea/` first: a remote command refuses a tree with changes, so CLion's two
-   edits block every one from this Mac (the question below).
+1. Done: `.idea/` is not tracked (Tomas, 2026-11-30). Until the merge, switching
+   to `main` or `justfile-rewrite`, which track it, would overwrite CLion's
+   files, and back would delete them: use a worktree.
 2. The stubs on `main`: cherry-pick `edc2cfb` alone (its workflows and test) and
    push it; it starts the site's workflow.
 3. Push `actions-redesign`: it starts `checks.yml`, the first run of all.
@@ -74,9 +75,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   would not; an explicit `python=3.12` cannot be told from the default, so
   `verify local deep` then tests every Python; a skipped `package` keeps the
   version of the commit it was built at.
-- [verified] **A passed `verify` is not remembered while `.idea/` differs from
-  the last commit**: CLion rewrote `.idea/sqlearn.iml` and `.idea/vcs.xml`. They
-  are Tomas's, left as they are: commit by explicit path, never `git add -A`.
 - [assumed] **#89, Windows: paused by Tomas after stage 2 of four.** Stages 1
   and 2 are green on both Windows runners; stage 3 (the wheels, `f96ebfe`) is
   written and not run green; stage 4 is untouched. Its jobs call the new names.
@@ -101,9 +99,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   of them. (since 2026-11-30)
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
-- **`.idea/`**: commit CLion's two edits, or stop tracking the folder? It now
-  blocks every remote command, and a passed `verify` is not remembered.
-  Recommended: stop tracking it. (since 2026-11-30)
 - **Four decisions of the brief** (the actions' spec, §9, point 11): that Bazel
   is not adopted now, put to him on 2026-11-30 and not answered in words (he
   said to start the justfile, which rests on it); DuckDB's version as a list;
