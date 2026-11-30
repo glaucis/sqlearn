@@ -74,7 +74,15 @@ compiler-stamp:
     mkdir -p engine
     new=$(mktemp)
     trap 'rm -f "$new"' EXIT
-    ${CXX:-c++} --version > "$new" 2>&1 || echo "no compiler: ${CXX:-c++}" > "$new"
+    case "${CXX:-c++}" in
+        # MSVC's cl takes no --version: alone, it prints its banner (version
+        # and target) to standard error and exits with an error.
+        cl|cl.exe|*/cl|*/cl.exe|*\\cl.exe)
+            { "${CXX}" 2>&1 >/dev/null || true; } | head -n 1 > "$new"
+            [ -s "$new" ] || echo "no compiler: ${CXX}" > "$new"
+            ;;
+        *) ${CXX:-c++} --version > "$new" 2>&1 || echo "no compiler: ${CXX:-c++}" > "$new" ;;
+    esac
     if command -v xcrun > /dev/null; then
         echo "sdk $(xcrun --show-sdk-version 2>/dev/null || echo none)" >> "$new"
     fi

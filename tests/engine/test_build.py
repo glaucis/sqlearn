@@ -140,6 +140,31 @@ def test_a_compiler_change_is_a_cache_key_of_the_build(tmp_path):
     assert "clang version 22.0.0" in stamp.read_text()
 
 
+def test_the_stamp_names_msvc_by_its_banner(tmp_path):
+    """MSVC's cl takes no --version: run alone it prints its banner, the
+    compiler's version and target, to standard error, and exits with an
+    error. The stamp holds that banner, so the cache key changes with MSVC."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    banner = "Microsoft (R) C/C++ Optimizing Compiler Version 19.50.35717 for x64"
+    (bin_dir / "cl").write_text(
+        f"#!/bin/sh\n[ $# -eq 0 ] || exit 3\necho '{banner}' >&2\n"
+        "echo 'usage: cl [ option... ] filename... [ /link linkoption... ]' >&2\n"
+        "exit 2\n"
+    )
+    (bin_dir / "cl").chmod(0o755)
+    shutil.copy(REPO / "justfile", tmp_path / "justfile")
+    env = {
+        **os.environ,
+        "CXX": "cl",
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+    }
+    subprocess.run(
+        ["just", "compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
+    )
+    assert (tmp_path / STAMP).read_text().splitlines()[0] == banner
+
+
 def _recipe(name: str) -> tuple[str, list[str]]:
     """Return a justfile recipe's header line and its body's lines, stripped."""
     justfile = (REPO / "justfile").read_text()
