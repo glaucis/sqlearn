@@ -6,13 +6,14 @@
 #   just runner cache-hash            print the build cache's hash
 #   just runner env <place>           write the place's environment for the job
 #   just runner run <rows>            run what SQ_PLACE and the rest ask for
-#   just runner stores <env|trim>     the build cache's two stores of ccache
+#   just runner row <rows>            write the row of a job that is no command
+#   just runner stores <env|container|trim>   the build cache's two stores
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
-# the machine. All but env, run and stores (just/run.just) are shell alone, since the
+# the machine. All but env, run, row and stores (just/run.just) are shell alone, since the
 # setup runs them before uv's environment exists. They remember nothing and read no option.
 
-# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run, stores
+# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run, row, stores
 [group('runner')]
 [positional-arguments]
 runner what *args:

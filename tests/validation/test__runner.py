@@ -215,3 +215,22 @@ def test_a_place_that_is_not_there_has_no_environment(repo):
     out = repo / "github.env"
     assert _runner.cli(["env", "mars-x64"], {"GITHUB_ENV": str(out)}) == 2
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("status", "said", "code"),
+    [("success", "passed", 0), ("failure", "failed", 1), ("cancelled", "failed", 1)],
+)
+def test_a_job_that_is_no_command_has_a_row_too(tmp_path, status, said, code):
+    """The Linux wheel is cibuildwheel's, and the Mac reads its table."""
+    rows = tmp_path / "table" / "rows.json"
+    given = {"SQ_PLACE": "linux-x64", "SQ_STATUS": status}
+    assert _runner.cli(["row", str(rows)], given) == 0
+    assert json.loads(rows.read_text()) == [
+        {
+            "name": "linux-x64_build_package",
+            "said": said,
+            "code": code,
+            "seconds": None,
+        }
+    ]

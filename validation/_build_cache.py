@@ -82,13 +82,34 @@ def environment(temp: str, restored: str) -> dict[str, str]:
     return {"CCACHE_DIR": str(path / OURS), "CCACHE_REMOTE_STORAGE": url + readonly}
 
 
+def container(temp: str, restored: str) -> str:
+    """Return what the Linux wheels' container is told of ccache.
+
+    Parameters
+    ----------
+    temp : str
+        The runner's scratch folder, which the container sees under ``/host``.
+    restored : str
+        As ``environment``'s.
+
+    Returns
+    -------
+    str
+        cibuildwheel's ``environment``: the runner's own ccache, a static build,
+        and the runner's two stores.
+    """
+    told = environment(f"/host{temp}", restored)
+    given = " ".join(f"{name}='{value}'" for name, value in told.items())
+    return f'PATH="/host{temp}/ccache-bin:$PATH" {given}'
+
+
 def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
-    """Write ccache's environment for the job, or trim sqlearn's store.
+    """Write ccache's environment for the job or the container, or trim sqlearn's store.
 
     Parameters
     ----------
     argv : sequence of str
-        ``env`` or ``trim``.
+        ``env``, ``container`` or ``trim``.
     env : mapping of str to str
         The environment.
 
@@ -102,12 +123,21 @@ def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
         with Path(env["GITHUB_ENV"]).open("a", encoding="utf-8") as out:
             out.writelines(f"{name}={value}\n" for name, value in found.items())
         return 0
+    if argv == ["container"]:
+        temp = env["RUNNER_TEMP"]
+        for store in (OURS, DUCKDB):
+            (Path(temp) / store).mkdir(exist_ok=True)
+        said = container(temp, env.get("RESTORED", ""))
+        with Path(env["GITHUB_ENV"]).open("a", encoding="utf-8") as out:
+            out.write(f"CIBW_ENVIRONMENT_LINUX={said}\n")
+        return 0
     if argv == ["trim"]:
         temp = Path(env["RUNNER_TEMP"])
         count = trim(temp / OURS, temp / DUCKDB)
         print(f"{count} copies of DuckDB's objects dropped")  # noqa: T201
         return 0
-    print("usage: python -m validation._build_cache env|trim", file=sys.stderr)  # noqa: T201
+    usage = "usage: python -m validation._build_cache env|container|trim"
+    print(usage, file=sys.stderr)  # noqa: T201
     return 2
 
 

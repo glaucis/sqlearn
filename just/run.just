@@ -14,6 +14,12 @@ _runner-env place:
 _runner-run rows:
     @uv run --no-project python -m validation._runner run "$1"
 
+# Write the row of a job that is no command, the wheel's
+[private]
+[positional-arguments]
+_runner-row rows:
+    @uv run --no-project python -m validation._runner row "$1"
+
 # Tell ccache its two stores, or trim sqlearn's (validation/_build_cache.py)
 [private]
 [positional-arguments]

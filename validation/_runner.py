@@ -156,18 +156,24 @@ def run(env: Mapping[str, str], root: Path, rows: Path) -> int:
         print(refused, file=sys.stderr, flush=True)  # noqa: T201
         code = _command.REFUSED
         found = [_row(f"{place}_{task}", f"refused: {refused}", code)]
-    rows.parent.mkdir(parents=True, exist_ok=True)
-    rows.write_text(json.dumps(found, indent=1), encoding="utf-8")
+    _write(rows, found)
     return code
 
 
+def _write(rows: Path, found: Sequence[Row]) -> None:
+    """Write the rows to the file the run keeps."""
+    rows.parent.mkdir(parents=True, exist_ok=True)
+    rows.write_text(json.dumps(found, indent=1), encoding="utf-8")
+
+
 def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
-    """Run what the environment asks for, or write a place's environment.
+    """Run what the environment asks for, or write a place's environment or row.
 
     Parameters
     ----------
     argv : sequence of str
-        ``run <rows>``, or ``env <place>``.
+        ``run <rows>``, ``env <place>``, or ``row <rows>`` for a job that is
+        no command.
     env : mapping of str to str
         The environment.
 
@@ -179,6 +185,12 @@ def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
     what, value = argv
     if what == "run":
         return run(env, HOME, Path(value))
+    if what == "row":
+        passed = env["SQ_STATUS"] == "success"
+        name = f"{env['SQ_PLACE']}_build_package"
+        row = _row(name, "passed" if passed else "failed", 0 if passed else 1)
+        _write(Path(value), [row])
+        return 0
     if value not in _places.PLACES:
         print(f"{value} is not a place", file=sys.stderr)  # noqa: T201
         return _command.REFUSED
