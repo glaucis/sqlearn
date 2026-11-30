@@ -120,7 +120,7 @@ Run 46335434047, on `412a51d`, the first with the Windows code.
 
 ### 3.4 Run 3: the handler works; GCC and Clang spellings in the tests
 
-Run 46335977014, on `c4e2ce0`, with `ninja -k 0`.
+Run 46335977014, on `2dbda94`, with `ninja -k 0`.
 
 - **The Windows crash handler works.** In the debug build every child wrote
   its report (an access violation, a stack overflow, an abort) and the
@@ -145,6 +145,20 @@ Run 46335977014, on `c4e2ce0`, with `ninja -k 0`.
   report-directory test now builds its absolute path on the system it runs
   on.
 
+### 3.5 Run 4: two slips in the new tests; why ccache hit so little
+
+Run 46336844337, on `a8e1e66`.
+
+- `test_raw` did not link: the new Windows check compared two
+  `std::string_view`s, which Catch2 here cannot print (the same limit is in
+  HANDOFF's traps for the Mac); it compares `std::string`s now. In the release
+  runtime `_CrtSetReportMode` is a macro of nothing, so the loop variable it
+  takes was unused (C4189).
+- **ccache hit 15 and 30 of 628 compiles.** That is #90's rule, not MSVC: a
+  cache is saved once a key, and run 2 saved a partial one after stopping at
+  its first error, which runs 3 and 4 restored. Whether ccache serves MSVC's
+  objects is shown by the first warm run after a green one (§3.6, to come).
+
 ## 4. Stage 2: DuckDB, the module and the Python tests
 
 Nothing yet.
@@ -163,4 +177,5 @@ Nothing yet.
 | --- | --- | --- | --- | --- | --- |
 | 46334192127 | `f666e53` | `windows-engine` | failed, as expected | 2 (x64), 1 (arm64) | x64: setup works, POSIX code fails to compile; arm64: `check-platform` refused the emulated bash's AMD64 |
 | 46335434047 | `412a51d` | `windows-engine` | failed | 3 (x64), 3 (arm64) | both: `std::from_chars` given `string_view` iterators |
-| 46335977014 | `c4e2ce0` | `windows-engine` | failed | 5 (x64), 6 (arm64) | most of the C++ builds; GCC spellings in tests; crash cases under ASan; the handler works in debug |
+| 46335977014 | `2dbda94` | `windows-engine` | failed | 5 (x64), 6 (arm64) | most of the C++ builds; GCC spellings in tests; crash cases under ASan; the handler works in debug |
+| 46336844337 | `a8e1e66` | `windows-engine` | failed | 5 (x64), 6 (arm64) | `test_raw` link (Catch2 and `string_view`); C4189 in release |

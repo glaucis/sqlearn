@@ -340,7 +340,8 @@ TEST_CASE("the loaded images hold this program's code, with its path", "[raw]") 
     // Its load address is its PE image's header, which starts "MZ".
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
     const auto *header = reinterpret_cast<const char *>(image->load);
-    CHECK(std::string_view(header, 2) == "MZ");
+    // A std::string: Catch2 here cannot print a string_view comparison.
+    CHECK(std::string(header, 2) == "MZ");
 #elif defined(__APPLE__)
     REQUIRE(image->path != nullptr);
     CHECK(std::string_view(image->path).ends_with("test_raw"));

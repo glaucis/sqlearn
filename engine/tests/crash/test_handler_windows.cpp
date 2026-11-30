@@ -80,6 +80,7 @@ void quiet() {
     // macros of nothing, so they are named without the global scope.
     (void)_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     for (const int kind : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
+        (void)kind; // read by nothing in the release runtime
         (void)_CrtSetReportMode(kind, _CRTDBG_MODE_FILE);
         (void)_CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
     }
