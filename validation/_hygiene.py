@@ -8,6 +8,7 @@ could not look (no tool, no ``origin/main``) fails with a ``Fix:`` line: it
 never passes unlooked.
 """
 
+import os
 import re
 import shutil
 import subprocess
@@ -67,13 +68,28 @@ def _listed(root: Path) -> list[str]:
     return [name for name in names if (root / name).is_file()]
 
 
+def _base(root: Path) -> str:
+    """Return the commit what is new comes after: the one before a push, or main's.
+
+    GitHub names the commit before a push (``SQ_BASE``): on main there is no
+    other way to know what it brought. It is taken only when it is here and
+    before HEAD, which a new or a rewritten branch's is not.
+    """
+    given = os.environ.get("SQ_BASE", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", given):
+        return BASE
+    before = _git(root, "merge-base", "--is-ancestor", given, "HEAD") is not None
+    itself = (_git(root, "rev-parse", "HEAD") or "").strip() == given
+    return given if before and not itself else BASE
+
+
 def _messages(root: Path, *options: str) -> list[tuple[str, str]] | None:
     """Return each new commit, one line naming it and its message.
 
     None, said, when ``origin/main`` is not there: which commits are new is
     then not known.
     """
-    log = ("log", *options, "--format=%h %s%x1f%B%x1e", f"{BASE}..HEAD")
+    log = ("log", *options, "--format=%h %s%x1f%B%x1e", f"{_base(root)}..HEAD")
     found = _git(root, *log)
     if found is None:
         _say("Which commits are new is not known: origin/main is not here.")
@@ -223,11 +239,12 @@ def files(root: Path) -> int:
                 found.append(f"{name}:{number}: a merge-conflict marker")
             if name not in spaced and SPACES.search(line):
                 found.append(f"{name}:{number}: whitespace at the end of the line")
+    base = _base(root)
     for name in _listed(root):
         if Path(name).name == ".DS_Store":
             found.append(f"{name}: the Finder's, never committed")
         size = (root / name).stat().st_size
-        if size > LARGE and _git(root, "cat-file", "-e", f"{BASE}:{name}") is None:
+        if size > LARGE and _git(root, "cat-file", "-e", f"{base}:{name}") is None:
             found.append(f"{name}: {size / LARGE:.1f} MB, over the 1 MB a file may be")
     for line in found:
         _say(line)

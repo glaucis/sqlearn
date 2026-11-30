@@ -18,8 +18,9 @@ def git(root, *args):
 
 
 @pytest.fixture
-def repo(tmp_path):
+def repo(tmp_path, monkeypatch):
     """A repository whose ``origin/main`` is its first commit."""
+    monkeypatch.delenv("SQ_BASE", raising=False)
     root = tmp_path / "repo"
     root.mkdir()
     (root / "a.py").write_text("a = 1\n")
@@ -266,3 +267,64 @@ def test_the_checks_outputs_are_files_of_a_commit_too(repo, name):
     (repo / "validation" / name).write_text(f"{OURS}\n{TAG}\n")
     assert _hygiene.files(repo) == 1
     assert _hygiene.leftovers(repo) == 1
+
+
+def head(root):
+    """The commit checked out."""
+    done = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True
+    )
+    return done.stdout.decode().strip()
+
+
+@pytest.fixture
+def pushed(repo, monkeypatch):
+    """A push of one bad commit to main: ``origin/main`` is HEAD already."""
+    before = head(repo)
+    commit(repo, "Bad\n\nCo-authored-by: x <x@x>")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    monkeypatch.setenv("SQ_BASE", before)
+    return repo
+
+
+@pytest.mark.parametrize("check", [COMMITS, "attribution"])
+def test_a_push_to_main_is_read_from_the_commit_before_it(pushed, check):
+    """On main, origin/main is the push itself: without the commit before it,
+    nothing would be looked at."""
+    assert _hygiene.CHECKS[check](pushed) == 1
+
+
+def test_a_large_file_of_a_push_to_main_is_found(repo, monkeypatch, capsys):
+    """Its size is new since the commit before the push."""
+    monkeypatch.setenv("SQ_BASE", head(repo))
+    (repo / "big.bin").write_bytes(b"\0" * (_hygiene.LARGE + 1))
+    git(repo, "add", "-A")
+    commit(repo, "feat: big")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert _hygiene.CHECKS["files"](repo) == 1
+    assert "big.bin" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("base", ["0" * 40, "1" * 40, "", "--all", "aside"])
+def test_a_commit_that_is_not_before_this_one_is_no_base(
+    repo, monkeypatch, capsys, base
+):
+    """A new branch has none, a rewritten one has one that is gone or beside
+    it: origin/main is the base then, and the bad commit is found."""
+    commit(repo, "feat: good\n\nCo-authored-by: x <x@x>")
+    if base == "aside":
+        git(repo, "checkout", "-qb", "aside")
+        commit(repo, "chore: aside")
+        base = head(repo)
+        git(repo, "checkout", "-q", "main")
+        commit(repo, "chore: after")
+    monkeypatch.setenv("SQ_BASE", base)
+    assert _hygiene.CHECKS["attribution"](repo) == 1
+    assert "Co-authored-by: x" in capsys.readouterr().out
+
+
+def test_this_very_commit_is_no_base(repo, monkeypatch):
+    """Nothing is between a commit and itself."""
+    commit(repo, "feat: good\n\nCo-authored-by: x <x@x>")
+    monkeypatch.setenv("SQ_BASE", head(repo))
+    assert _hygiene.CHECKS["attribution"](repo) == 1

@@ -1,0 +1,46 @@
+# The checks on each push (docs/specs/github-actions.md §5.2): those that need no
+# build, the second look after the commit hook's. The same Homebrew tools as the
+# hook's, so on macOS. They keep the code tidy and catch slips: a floor, and
+# `verify`, started by hand, is the proof. What a push brought is read from the
+# commit before it.
+name: Checks
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PYTHON: "3.12"
+
+jobs:
+  checks:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The commits before the push, and the tags the version comes from.
+          fetch-depth: 0
+      # The submodules too: the links lead into DuckDB's sources.
+      - uses: ./.github/actions/prepare
+        with:
+          place: macos-arm64
+      # The tools without the project, whose install would build DuckDB; and no
+      # `uv run` after it installs it.
+      - run: uv sync --locked --only-group lint --only-group docs --only-group test --only-group build
+      - run: echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
+      - env:
+          SQ_BASE: ${{ github.event.before }}
+        run: just check local format lint spelling links lockfile secrets devdata docstrings commits attribution workflows leftovers files deep

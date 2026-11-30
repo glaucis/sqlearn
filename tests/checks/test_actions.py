@@ -570,3 +570,71 @@ def test_a_wheels_row_is_written_however_it_ended():
     ]
     assert table["if"] == "always()"
     assert table["with"]["name"] == "table-${{ inputs.place }}-build-package"
+
+
+PUSH = (
+    "format lint spelling links lockfile secrets devdata docstrings "
+    "commits attribution workflows leftovers files"
+)
+"""The checks on each push (§5.2): those that need no build."""
+
+
+def test_the_checks_start_on_a_push_to_any_branch():
+    """And in no other way; a new push ends the one before it."""
+    workflow = load("checks")
+    assert on(workflow) == {"push": {"branches": ["**"]}}
+    assert workflow["concurrency"] == {
+        "group": "checks-${{ github.ref }}",
+        "cancel-in-progress": True,
+    }
+
+
+def test_a_push_is_checked_by_what_needs_no_build():
+    """The floor: the proof is verify, started by hand (§5.2)."""
+    (step,) = [
+        s
+        for s in job("checks")["steps"]
+        if s.get("run", "").startswith("just check local")
+    ]
+    assert step["run"] == f"just check local {PUSH} deep"
+    assert step["env"] == {"SQ_BASE": "${{ github.event.before }}"}
+
+
+def test_a_push_builds_nothing():
+    """The tools' groups alone are installed, and no `uv run` installs the
+    project, which would build DuckDB; no cache is kept."""
+    found = runs(job("checks")["steps"])
+    sync = (
+        "uv sync --locked --only-group lint --only-group docs "
+        "--only-group test --only-group build"
+    )
+    quiet = 'echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"'
+    order = [sync, quiet, f"just check local {PUSH} deep"]
+    assert [r for r in found if r in order] == order
+    assert not [r for r in found if "cache" in r or "build local" in r]
+    assert job("checks")["runs-on"] == _places.PLACES["macos-arm64"].runner
+    (checkout,) = [s for s in job("checks")["steps"] if "checkout" in s.get("uses", "")]
+    assert checkout["with"]["fetch-depth"] == 0
+
+
+def test_the_vulnerabilities_are_looked_up_weekly():
+    """What they are changes with the outside world, not with a commit."""
+    workflow = load("weekly")
+    assert list(on(workflow)) == ["schedule"]
+    ((cron,),) = [entry.values() for entry in on(workflow)["schedule"]]
+    assert re.fullmatch(r"\d+ \d+ \* \* 1", cron)
+    assert runs(job("weekly")["steps"])[-1] == "just check local vulnerabilities"
+
+
+def test_nothing_else_starts_by_itself():
+    """The builds and `verify` start by a person alone (§5.1)."""
+    alone = {"workflow_dispatch", "workflow_call"}
+    started = {
+        path.stem: set(on(load(path.stem))) - alone for path in WORKFLOWS.glob("*.yml")
+    }
+    assert {name: how for name, how in started.items() if how} == {
+        "site": {"push"},
+        "checks": {"push"},
+        "weekly": {"schedule"},
+    }
+    assert on(load("site"))["push"] == {"branches": ["main"]}
