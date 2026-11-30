@@ -352,6 +352,8 @@ mape = "mape"
 Fwe = "Fwe"
 # numpy.arange, the range of numbers as an array.
 arange = "arange"
+# Structured exception handling, Windows' own exceptions (docs/specs/windows.md).
+SEH = "SEH"
 
 [tool.pydoclint]
 style = "numpy"
