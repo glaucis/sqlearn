@@ -47,6 +47,9 @@ def rss():
         counters.cb = ctypes.sizeof(Counters)
         kernel32 = ctypes.WinDLL("kernel32")
         kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.K32GetProcessMemoryInfo.argtypes = [
+            wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        kernel32.K32GetProcessMemoryInfo.restype = wintypes.BOOL
         ok = kernel32.K32GetProcessMemoryInfo(
             kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
         assert ok
@@ -72,8 +75,9 @@ def test_memory_levels_off() -> None:
     """After a first round that fills the caches, the resident set stays put:
     round 10's at most 5 % above round 2's, each read twice."""
     done = subprocess.run(
-        [sys.executable, "-c", PROGRAM], capture_output=True, text=True, check=True
+        [sys.executable, "-c", PROGRAM], capture_output=True, text=True, check=False
     )
+    assert done.returncode == 0, done.stderr
     rounds = json.loads(done.stdout.strip().splitlines()[-1])
     assert len(rounds) == ROUNDS
     second = max(rounds[1])

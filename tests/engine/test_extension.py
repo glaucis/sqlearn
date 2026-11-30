@@ -32,7 +32,9 @@ def _user_extension(tmp_path: Path) -> Path:
     source = Path(__file__).parent / "data" / "answer.c"
     include = DUCKDB / "src" / "include"
     if sys.platform == "win32":
-        compile_ = ["cl", "/nologo", "/std:c11", "/W4", "/WX", "/LD"]
+        # C4141: DuckDB's DUCKDB_EXTENSION_ENTRYPOINT writes dllexport twice
+        # under MSVC, its header's warning, not the extension's.
+        compile_ = ["cl", "/nologo", "/std:c11", "/W4", "/WX", "/wd4141", "/LD"]
         compile_ += ["/DDUCKDB_EXTENSION_NAME=sqlearn_test", f"/I{include}"]
         compile_ += [f"/Fo{tmp_path}\\", str(source), "/link", f"/OUT:{built}"]
         subprocess.run(compile_, check=True, cwd=tmp_path)
