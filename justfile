@@ -1181,7 +1181,7 @@ ci-msvc-env arch:
     cat "$work/changed" >> "$GITHUB_ENV"
     echo "ci-msvc-env: $(wc -l < "$work/changed") variables set for $target"
 
-# Build and test sqlearn's C++ groups with MSVC on a Windows runner (docs/specs/windows.md §4.3): the release, debug and dev presets, each one even when another fails, exiting with the first failure's code
+# Build and test sqlearn's C++ groups with MSVC on a Windows runner (docs/specs/windows.md §4.3): the release, debug and dev presets, each one even when another fails, exiting with the first failure's code; each build goes on past a failed file (ninja -k 0), so one run names every file MSVC refuses
 [group('release')]
 verify-windows-engine: compiler-stamp
     #!/usr/bin/env bash
@@ -1190,7 +1190,11 @@ verify-windows-engine: compiler-stamp
     first=0
     run() { local code=0; "$@" || code=$?; if [ "$first" -eq 0 ]; then first=$code; fi; }
     for preset in release debug dev; do
-        run just --justfile '{{ justfile() }}' test-engine "$preset"
+        echo "::group::$preset"
+        run cmake -S engine --preset "$preset"
+        run cmake --build engine/build/"$preset" --parallel -- -k 0
+        run ctest --test-dir engine/build/"$preset" --output-on-failure
+        echo "::endgroup::"
     done
     exit "$first"
 

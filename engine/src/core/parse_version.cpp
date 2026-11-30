@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <expected>
 #include <format>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -98,7 +99,10 @@ public:
         }
         int value = 0;
         // Only digits are left to read, so the one error is overflow.
-        if (std::from_chars(digits.begin(), digits.end(), value).ec != std::errc{}) {
+        // from_chars takes pointers: a string_view's iterators are pointers in
+        // libc++ alone, so they are turned into them (MSVC's are classes).
+        if (std::from_chars(std::to_address(digits.begin()), std::to_address(digits.end()), value)
+                .ec != std::errc{}) {
             return std::unexpected(ParseError{ParseError::Kind::number_too_large, start});
         }
         return value;
