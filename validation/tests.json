@@ -5245,6 +5245,222 @@
       "tier": "quick"
     },
     {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_machine_is_found_by_its_place_and_name",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_machine_that_is_not_there_is_refused[linux-x64-slow]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_machine_that_is_not_there_is_refused[mars-x64-proof]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_has_the_compilers_it_had[linux-x64-env1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_has_the_compilers_it_had[macos-arm64-env0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_has_the_compilers_it_had[windows-arm64-env2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_is_one_of_githubs_runners[linux-arm64-ubuntu-24.04-arm]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_is_one_of_githubs_runners[linux-x64-ubuntu-24.04]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_is_one_of_githubs_runners[macos-arm64-xcode-27]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_is_one_of_githubs_runners[windows-arm64-windows-11-arm]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_place_is_one_of_githubs_runners[windows-x64-windows-2025]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_staged_place_runs_by_its_own_name[named0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_a_staged_place_runs_by_its_own_name[named1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_option_is_one_a_command_takes[linux-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_option_is_one_a_command_takes[linux-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_option_is_one_a_command_takes[macos-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_option_is_one_a_command_takes[windows-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_option_is_one_a_command_takes[windows-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_piece_exists_there[linux-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_piece_exists_there[linux-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_piece_exists_there[macos-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_piece_exists_there[windows-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_every_piece_exists_there[windows-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_everywhere_leaves_out_the_staged_places",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_linux_runs_what_it_ran[linux-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_linux_runs_what_it_ran[linux-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_macos_proves_everything_verify_runs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_no_machines_name_begins_anothers",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_the_module_is_built_before_anything[linux-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_the_module_is_built_before_anything[linux-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_the_module_is_built_before_anything[macos-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_the_module_is_built_before_anything[windows-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_the_module_is_built_before_anything[windows-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_the_places_are_the_words_places",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_windows_runs_its_three_builds_and_the_python[windows-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_places",
+      "name": "tests/validation/test__places.py::test_windows_runs_its_three_builds_and_the_python[windows-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "validation/_profile",
       "name": "tests/validation/test__profile.py::test_a_comparison_names_a_function_new_in_the_top_thirty",
       "outcome": "passed",
