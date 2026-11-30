@@ -11,7 +11,7 @@ import sys
 
 import pytest
 
-from validation import _checks, _command
+from validation import _checks, _command, _remote
 
 JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -250,11 +250,32 @@ def test_a_runner_is_never_given_work_that_is_not_pushed(repo, capfd, words, sta
     assert calls(repo) == []
 
 
-def test_another_place_is_not_there_yet(repo, capfd):
-    """The places on GitHub come with the actions' redesign."""
-    assert _command.run("test", ["linux", "engine"], repo) == 2
+def test_another_place_is_started_on_github(repo, monkeypatch):
+    """The words, the options given and the types go to what starts runs."""
+    given = []
+    monkeypatch.setenv("SQ_PRESET", "tsan")
+    monkeypatch.setattr(
+        _remote, "run", lambda *args, **more: given.append((args, more)) or 7
+    )
+    assert _command.run("test", ["linux", "x64", "engine"], repo) == 7
+    ((task, words, options, kinds, root), more) = given[0]
+    assert (task, words.places, words.types) == ("test", ("linux-x64",), ("engine",))
+    assert options == ["preset=tsan"]
+    assert list(kinds) == ["python", "engine", "fuzz", "leaks"]
+    assert (root, more) == (repo, {"dry": False})
     assert calls(repo) == []
-    assert "docs/specs/github-actions.md" in capfd.readouterr().err
+
+
+def test_verify_elsewhere_has_no_types(repo, monkeypatch):
+    """It means everything, in the places named."""
+    given = []
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.setattr(
+        _remote, "run", lambda *args, **more: given.append((args, more)) or 0
+    )
+    assert _command.run("verify", ["everywhere", "deep"], repo) == 0
+    ((task, words, _, kinds, _), more) = given[0]
+    assert (task, words.depth, kinds, more) == ("verify", "deep", {}, {"dry": True})
 
 
 @pytest.fixture

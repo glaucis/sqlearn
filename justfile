@@ -21,8 +21,8 @@
 #   verify    everything: it takes no <what>      (just/verify.just)
 #
 # <where>, on which machine. A system may be narrowed by a processor, arm64 or
-# x64: linux arm64. Only local runs today: the others come with the actions'
-# redesign (docs/specs/github-actions.md), and refuse until then.
+# x64: linux arm64. A place other than local runs what is pushed, on GitHub
+# (docs/specs/github-actions.md §4): check, test, validate, build and verify do.
 #
 #   local       this machine
 #   macos       GitHub's macOS runner

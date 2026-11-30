@@ -200,38 +200,6 @@ def _say(text: str, *, error: bool = False) -> None:
     print(text, file=sys.stderr if error else sys.stdout, flush=True)
 
 
-def _git(root: Path, *args: str) -> str | None:
-    """Return what git says in `root`, None when it fails."""
-    done = subprocess.run(
-        ["git", *args], cwd=root, check=False, capture_output=True, text=True
-    )
-    return done.stdout.strip() if done.returncode == 0 else None
-
-
-def _elsewhere(words: _words.Words, root: Path) -> int:
-    """Refuse a place on GitHub: work not pushed first, then every one."""
-    dirty = _git(root, "status", "--porcelain") != ""
-    here, there = (
-        _git(root, "rev-parse", "HEAD"),
-        _git(root, "rev-parse", "@{upstream}"),
-    )
-    if dirty or here != there:
-        _say(
-            "A runner runs what is pushed, and this work is not pushed: "
-            f"{'uncommitted changes' if dirty else 'commits origin does not have'}.\n"
-            "Fix: commit and push, then run this again",
-            error=True,
-        )
-        return REFUSED
-    _say(
-        f"{', '.join(words.places)}: not built yet. The places on GitHub come with "
-        "the actions' redesign (docs/specs/github-actions.md §4).\n"
-        "Fix: run it here with local, or start the release tier by hand",
-        error=True,
-    )
-    return REFUSED
-
-
 def _set() -> list[tuple[str, str]]:
     """Return each option's variable whose value is not the default's."""
     return [(f"SQ_{name.upper()}", value) for name, value in _given()]
@@ -507,7 +475,12 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         _say("dry takes yes or no.\nFix: just dry=yes ...", error=True)
         return REFUSED
     if read.places != ("local",):
-        return _elsewhere(read, root)
+        # It needs this module's types and table, so it is imported here.
+        from validation import _remote
+
+        given = [f"{name}={value}" for name, value in _given()]
+        dry = os.environ.get("SQ_DRY") == "yes"
+        return _remote.run(task, read, given, kinds, root, dry=dry)
     if task == "verify":
         return _verify(read, root)
     if not kinds:

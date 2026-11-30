@@ -3650,7 +3650,7 @@
     },
     {
       "area": "validation/_command",
-      "name": "tests/validation/test__command.py::test_another_place_is_not_there_yet",
+      "name": "tests/validation/test__command.py::test_another_place_is_started_on_github",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -3717,6 +3717,12 @@
     {
       "area": "validation/_command",
       "name": "tests/validation/test__command.py::test_verify_deep_tests_every_python",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_verify_elsewhere_has_no_types",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5408,7 +5414,7 @@
     },
     {
       "area": "validation/_places",
-      "name": "tests/validation/test__places.py::test_no_machines_name_begins_anothers",
+      "name": "tests/validation/test__places.py::test_no_machines_name_begins_another",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6207,6 +6213,228 @@
     {
       "area": "validation/_record",
       "name": "tests/validation/test__record.py::test_save_keeps_the_twenty_newest",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_benchmark_never_starts_elsewhere",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_detached_head_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_failed_row_is_the_commands_code",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_failed_run_whose_rows_passed_still_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_piece_of_one_place_is_one_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_piece_that_does_not_exist_there_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_piece_that_exists_in_one_place_alone_is_left_out_of_the_others",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_is_started_on_the_branch_with_its_inputs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_of_another_commit_fails_and_says_so",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_that_cannot_start_is_said[error connecting to api.github.com]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_that_cannot_start_is_said[not logged into any GitHub hosts]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_with_no_table_never_passed[cancelled]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_with_no_table_never_passed[failure]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_with_no_table_never_passed[success]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_run_with_no_table_never_passed[timed_out]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_start_that_fails_after_another_names_the_one_going",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_system_is_a_run_for_each_of_its_processors",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_table_that_cannot_be_read_never_passed",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_task_that_changes_this_machine_is_local_alone[clean linux all]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_task_that_changes_this_machine_is_local_alone[fetch macos all]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_task_that_changes_this_machine_is_local_alone[fmt linux all]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_wait_that_ends_early_is_taken_up_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_wait_the_network_ends_names_the_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_an_option_reaches_the_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_dry_starts_nothing",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_every_address_is_printed_before_the_wait",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_no_gh_is_said",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_the_branch_is_the_one_origin_has",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_the_table_is_the_runs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_the_wheel_alone_starts_no_other_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_the_wheel_has_a_run_of_its_own",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_verify_everywhere_is_one_run_of_the_places_that_are_ready",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_verify_of_a_staged_system_runs_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_verify_takes_no_option_elsewhere",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_work_that_is_not_pushed_is_refused[no upstream]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_work_that_is_not_pushed_is_refused[unpushed]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_work_that_is_not_pushed_is_refused[untracked]",
       "outcome": "passed",
       "tier": "quick"
     },
