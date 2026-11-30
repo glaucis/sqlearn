@@ -601,6 +601,18 @@ local` passes, the builds older than the one it ran on are removed, with
 nothing typed. `clean local stale` does the same on request, keeping the
 newest.
 
+Between two green runs the failed builds stay (**agreed**, Tomas,
+2026-11-30: "we will be keeping each failed copy till we fix it... that way
+we can see what and how was failing"): they are the builds being fixed. On
+GitHub a failed run stores nothing, since its runner is thrown away.
+
+**Proposed**, so that a long stretch with no green run cannot fill the disk
+again (Tomas: "happy to keep some of builds locally, but not 40GB"): at most
+ten copies are kept at any time, the oldest going first; a copy is about 13
+MB, so the bound is about 130 MB. And since a kept build does not hold the
+words of its failure, each command's closing table (§5.7) is also written to
+a small log beside the checks' records, kept by the same rule.
+
 ### 6.9 Every task takes every place
 
 **Agreed** (Tomas, 2026-11-30: "it is easier to type where instead of making
