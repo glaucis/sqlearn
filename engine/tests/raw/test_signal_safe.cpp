@@ -357,10 +357,12 @@ TEST_CASE("the loaded images hold this program's code, with its path", "[raw]") 
 #endif
     // Every image is listed, not the first alone: the program and the
     // system's libraries it loads, among them the C++ standard library it was
-    // built with (libc++, GCC's libstdc++ on Linux, MSVC's msvcp140 on
-    // Windows, whose paths come in any case).
+    // built with (libc++, or GCC's libstdc++ on Linux). On Windows the C++
+    // library is linked in statically, as DuckDB's is (hardening.cmake), so
+    // the system library every program loads stands for it: kernel32,
+    // whose path comes in any case.
 #if defined(_WIN32)
-    constexpr std::string_view standard_library = "msvcp140";
+    constexpr std::string_view standard_library = "kernel32.dll";
 #elif defined(_LIBCPP_VERSION)
     constexpr std::string_view standard_library = "libc++";
 #else

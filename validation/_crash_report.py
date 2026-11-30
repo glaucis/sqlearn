@@ -416,6 +416,8 @@ def _loaded_here(address: int, image: str, load: int) -> bool:
     """Whether `image` is loaded in this process at `load`, with `address`
     in it: a library of the system's shared cache, mapped at the same place
     in every process until the next boot."""
+    if _dladdr is None:
+        return False
     info = _DlInfo()
     if _dladdr(ctypes.c_void_p(address), ctypes.byref(info)) == 0:
         return False
@@ -434,8 +436,11 @@ class _DlInfo(ctypes.Structure):
     ]
 
 
-def _dladdr_function() -> Callable[..., int]:
-    """dladdr(3), from the system's C library."""
+def _dladdr_function() -> Callable[..., int] | None:
+    """dladdr(3), from the system's C library; None on Windows, which has
+    no such function and no C library to open by a null name."""
+    if sys.platform == "win32":
+        return None
     function = ctypes.CDLL(None).dladdr
     function.argtypes = [ctypes.c_void_p, ctypes.POINTER(_DlInfo)]
     function.restype = ctypes.c_int

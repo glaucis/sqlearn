@@ -427,3 +427,17 @@ def test_the_local_map_is_the_wheel_builds_not_the_audits(tmp_path):
         path.parent.mkdir(parents=True)
         path.write_text("")
     assert cr._the_map(tmp_path) == wheel
+
+
+def test_windows_has_no_dladdr_to_load(monkeypatch):
+    """Windows has no dladdr(3): the reader takes none there, so importing it
+    does not fail (run 46345323329)."""
+    monkeypatch.setattr(cr.sys, "platform", "win32")
+    assert cr._dladdr_function() is None
+
+
+def test_without_dladdr_no_image_is_loaded_here(monkeypatch):
+    """Without dladdr the reader cannot ask this process where an image is,
+    so it names the image from its file, never from this process."""
+    monkeypatch.setattr(cr, "_dladdr", None)
+    assert cr._loaded_here(0x1000, "/usr/lib/libsystem_c.dylib", 0) is False

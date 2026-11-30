@@ -584,6 +584,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_staged_job_runs_only_by_its_own_name",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_tag_cannot_run_its_own_code",
       "outcome": "passed",
       "tier": "fast"
@@ -597,6 +603,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_translated_process_is_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_windows_machine_of_another_processor_is_refused",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -901,6 +913,18 @@
       "tier": "fast"
     },
     {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_windows_arm64_is_the_machines_not_its_emulated_bash",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_windows_x64_is_read_from_the_registry",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "docs/conf",
       "name": "tests/docs/test_conf.py::test_the_duckdb_intersphinx_url_names_the_floors_major_version",
       "outcome": "passed",
@@ -927,7 +951,7 @@
     {
       "area": "docs/links",
       "name": "tests/docs/test_links.py::test_every_related_path_exists",
-      "outcome": "passed",
+      "outcome": "failed",
       "tier": "fast"
     },
     {
@@ -1077,6 +1101,12 @@
     {
       "area": "engine/build",
       "name": "tests/engine/test_build.py::test_the_official_extensions_are_compiled_in",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_the_stamp_names_msvc_by_its_banner",
       "outcome": "passed",
       "tier": "fast"
     },

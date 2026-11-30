@@ -248,6 +248,26 @@ Runs 46342324560 (`windows-engine`) and 46342328143 (`windows`), on
   it runs after every static object is gone, and calls `_CrtDumpMemoryLeaks`
   itself.
 
+### 4.3 Run 3: the module builds with MSVC; one test, one tooling import
+
+Runs 46345320126 (`windows-engine`) and 46345323329 (`windows`), on
+`0f74d4d`, cold.
+
+- **The module built with MSVC on both runners**: DuckDB, duckdb-python and
+  sqlearn, with Ninja and the static C runtime ("Built sqlearn", 31 minutes
+  on x64, 29 on arm64). The leak canary now fails as it must, and no test
+  program leaks.
+- **One C++ case failed everywhere:** the loaded images' test looked for
+  `msvcp140.dll`, MSVC's C++ library, which the static runtime no longer
+  loads. It looks for `kernel32.dll` now.
+- **pytest stopped at collection:** `validation/_crash_report.py` opens
+  `dladdr` from `ctypes.CDLL(None)` when it is imported, and Windows has
+  neither, so three tooling test modules could not import it. The reader now
+  takes no `dladdr` on Windows and names an image from its file there. No
+  Python test ran yet on Windows.
+- ccache hit almost nothing (1 of 1,156): the generator joined the key, so
+  this run was cold by design.
+
 ## 5. Stage 3: the wheels
 
 Nothing yet.
@@ -270,3 +290,5 @@ Nothing yet.
 | 46341343574 | `7180954` | `windows-engine` | failed | 4 (x64), 5 (arm64) | the first leak check listed Catch2's and RapidCheck's blocks |
 | 46342324560 | `64ac230` | `windows-engine` | failed | 2 (x64), 4 (arm64) | the leak canary passed: the runtime's exit check never ran |
 | 46342328143 | `64ac230` | `windows` | failed | 3 (x64), 25 (arm64) | arm64: static vs DLL C runtime in one module; x64: a Visual Studio build folder restored |
+| 46345320126 | `0f74d4d` | `windows-engine` | failed | 6 (x64), 8 (arm64) | `test_raw` looked for `msvcp140.dll`; the leak check works |
+| 46345323329 | `0f74d4d` | `windows` | failed | 41 (x64), 31 (arm64) | the module built; pytest stopped at collection (`dladdr`) |
