@@ -138,10 +138,6 @@ Nothing else is in progress.
   (`docs/specs/github-actions.md`, §9, point 11): that Bazel is not adopted
   now, on which both specs rest; DuckDB's version as a list; how tool
   versions are pinned; update pull requests by a bot.
-- **pyright for the agent: on or off here?** It is installed and answers.
-  Your note of 2026-11-27 says to turn it off in this project once it is
-  installed. The agent would keep it for finding things alone, with ty and
-  mypy still the only word on types. No setting was changed.
 - **The inventory of 2026-11-30** (`docs/specs/github-actions.md`, §6.7):
   nothing the two specs need is missing on this Mac. clangd answers the
   agent, and so does pyright.
@@ -295,10 +291,10 @@ Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
   5. Then the rewrite's first group, its plan first.
 - `validate` is in neither `just affected` nor `just sweep`: add it when the
   first runner lands.
-- When `pyright-lsp` is installed globally (not yet), turn it off here in
-  `.claude/settings.json`: `"enabledPlugins":
-  {"pyright-lsp@claude-plugins-official": false}`; ty and mypy are this
-  project's type checkers (Tomas, 2026-11-27).
+- pyright stays on for the agent in this project (Tomas, 2026-11-30: "leave
+  pyright"), which replaces his note of 2026-11-27 to turn it off in
+  `.claude/settings.json`. It is for finding things; ty and mypy are still
+  the project's type checkers, and pyright's own complaints are no finding.
 - #86's item 13 (a runner's claims match a module's last name part) waits for
   the first runner, beside `validate` joining `affected` and `sweep`.
 - Phase 1 step 4, after step 3 merges: the review and the measurements

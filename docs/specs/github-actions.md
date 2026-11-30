@@ -633,7 +633,7 @@ the work needs is found missing half way:
 | commitlint | 21.2.4, from Homebrew; `docs/architecture/setup.md` names it and `just doctor` does not: to add, with the `commits` check |
 | `gh`, signed in | its token may change workflow files and start runs (the `workflow` scope) |
 | the C++ language server for the agent | clangd 23.1.6 through the clangd plugin: tried, and it answers on the engine's sources |
-| a Python language server for the agent | pyright, installed by Tomas later that day: tried, and it answers on the tooling's Python. His ruling of 2026-11-27 stands for what it is used for: ty and mypy alone say whether the types are right, and pyright is for finding things, unless he says otherwise |
+| a Python language server for the agent | pyright, installed by Tomas later that day: tried, and it answers on the tooling's Python. His ruling of 2026-11-27 stands for what it is used for: ty and mypy alone say whether the types are right, and pyright is for finding things (Tomas, 2026-11-30: "leave pyright") |
 | C++ libraries for tests and measurements | Catch2, rapidcheck (tests over generated inputs), nanobench, cpptrace, as submodules |
 | the tools for the two specs' new checks | actionlint, zizmor, shellcheck, `uv audit`, commitlint: all present |
 
