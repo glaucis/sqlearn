@@ -21,11 +21,21 @@ actions (#92's second half) are built by
    (run 46460482240, 4.3 minutes, 3 of them `prepare`); `just test linux x64
    engine` started, waited and printed its table, green (run 46461583835).
    Until the merge, `main` and `justfile-rewrite` still track `.idea/`.
-2. That run built DuckDB for 928 of its 996 seconds, which those tests do not
-   use: fixed (`_test-engine` and `_test-sanitize` start with `--no-project`),
-   not yet measured on a runner.
-3. Next, each on Tomas's word: `just build linux package`, then `just verify
-   everywhere`. Neither cache layer has been saved or restored yet.
+2. The C++ tests' start without the module is measured: 71 s, from 996 (run
+   46467358433). Both Linux wheels are green (runs 46468469085, 46468475361), 17
+   minutes cold, ccache working in the container, its files read back.
+3. **`just verify everywhere deep`, run 46472431496, 57 minutes: red.** Every
+   piece passed on both macOS machines, and on Linux all but `test python`: the
+   same three tests on both processors, `must_not_compile` "not recorded ... not
+   known" in the scratch engine
+   (`test_a_must_not_compile_test_reruns_when_a_header_changes`,
+   `test_a_change_to_one_groups_file_runs_that_group_only`,
+   `test_due_names_the_label_a_change_reruns`). No wheel was built, as ruled;
+   the cleaning ran and kept all nine caches. The cause is **not found**. Ruled
+   out on the Mac: GCC 16 as `c++`, CMake 4.4.5, the two ccache variables. The
+   last green Linux run was `44f90aa`; `_ctest.py` did not change between it and
+   `4e16954`, and the images and the cmake and ninja versions are the same.
+   Next: read, on Linux, what `_target_parts` gets for the target `bad`.
 4. The merge of both branches; a run on `main` saves the caches, a second
    measures them.
 
