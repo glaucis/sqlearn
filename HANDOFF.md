@@ -129,19 +129,22 @@ Nothing else is in progress.
 - **A go-ahead for each run on GitHub** that the research needs (ccache with
   two stores; `docstrings` and `typing` with no build; the Linux wheels'
   ccache).
-- **Xcode, for the Metal compiler.** This Mac has Apple's command line tools
-  alone and `xcrun metal` finds nothing; the GPU kernels are Metal compiled
-  ahead of time (ADR 0063). Yours to install, from the App Store. Not needed
-  until the first GPU kernel.
+- **Xcode's last three steps, yours** (it is installed, 27.2): accept its
+  licence (`sudo xcodebuild -license`), make it the active developer folder
+  (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`), then
+  see whether `xcrun metal --version` answers. Not needed until the first GPU
+  kernel; the switch makes everything build once from nothing.
 - **Four decisions of the brief never put to you**
   (`docs/specs/github-actions.md`, §9, point 11): that Bazel is not adopted
   now, on which both specs rest; DuckDB's version as a list; how tool
   versions are pinned; update pull requests by a bot.
-- **CLion's connection for the agent** was refused all session (not running,
-  or its server off), if you want its tools used.
+- **pyright for the agent: on or off here?** It is installed and answers.
+  Your note of 2026-11-27 says to turn it off in this project once it is
+  installed. The agent would keep it for finding things alone, with ty and
+  mypy still the only word on types. No setting was changed.
 - **The inventory of 2026-11-30** (`docs/specs/github-actions.md`, §6.7):
   nothing the two specs need is missing on this Mac. clangd answers the
-  agent; there is no Python language server, by your ruling of 2026-11-27.
+  agent, and so does pyright.
   Yours to say when you like: whether bazelisk and Docker still have a use.
 
 ### From #90: the decisions of the findings document (§8)

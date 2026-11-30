@@ -633,7 +633,7 @@ the work needs is found missing half way:
 | commitlint | 21.2.4, from Homebrew; `docs/architecture/setup.md` names it and `just doctor` does not: to add, with the `commits` check |
 | `gh`, signed in | its token may change workflow files and start runs (the `workflow` scope) |
 | the C++ language server for the agent | clangd 23.1.6 through the clangd plugin: tried, and it answers on the engine's sources |
-| a Python language server for the agent | none: the tool looks for `pyright-langserver`, which is not installed. Left so: Tomas ruled on 2026-11-27 that ty and mypy are this project's type checkers, and CodeGraph finds symbols and callers in the Python |
+| a Python language server for the agent | pyright, installed by Tomas later that day: tried, and it answers on the tooling's Python. His ruling of 2026-11-27 stands for what it is used for: ty and mypy alone say whether the types are right, and pyright is for finding things, unless he says otherwise |
 | C++ libraries for tests and measurements | Catch2, rapidcheck (tests over generated inputs), nanobench, cpptrace, as submodules |
 | the tools for the two specs' new checks | actionlint, zizmor, shellcheck, `uv audit`, commitlint: all present |
 
@@ -642,15 +642,21 @@ needed later, and is below.
 
 What the agent could not get:
 
-- **Xcode.** This Mac has Apple's command line tools alone
-  (`/Library/Developer/CommandLineTools`), and they hold no Metal compiler:
-  `xcrun metal` finds nothing. ADR 0063 has the GPU kernels as Metal compiled
-  ahead of time, which needs Xcode and its Metal toolchain. Tomas installs it
-  (the App Store, some gigabytes, his password). Not needed until the first
-  GPU kernel.
-- **CLion's connection.** Its tools for the agent are set up and the
-  connection was refused all session: CLion was not running, or its server
-  was off.
+- **Xcode's last steps.** Tomas installed Xcode 27.2 later that day. Three
+  things remain that need his password or his own agreement: Xcode's licence
+  is not accepted (`sudo xcodebuild -license`); the active developer folder
+  is still the command line tools (`sudo xcode-select -s
+  /Applications/Xcode.app/Contents/Developer`); and whether the Metal
+  compiler is there can only be seen after those two (`xcrun metal
+  --version`; if not, `xcodebuild -downloadComponent MetalToolchain`). ADR
+  0063 has the GPU kernels as Metal compiled ahead of time. Not needed until
+  the first GPU kernel. Switching the developer folder changes the compiler
+  the project sees, so everything builds once from nothing after it.
+- **CLion's connection** was refused for most of the session and came up
+  after Tomas reloaded the plugins; its tools are listed and were not tried.
+
+shfmt, the formatter for shell scripts, was installed by Tomas the same day,
+for the step that moves the long recipe bodies into script files.
 
 Small tools not installed, since nothing agreed needs one yet (each a
 `brew install` when it does): minisign, to check ccache's own signature on
