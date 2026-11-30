@@ -299,9 +299,41 @@ served 1,151 of 1,156 compiles.
   proven by the jobs that run them. **For Tomas:** that split, or making the
   tooling run on Windows too, which would be its own piece of work.
 
+### 4.5 Run 5: three slips in the two ported tests
+
+Run 46352459624 (`bec231a`), warm: 5 minutes on x64, 10 on arm64.
+
+- **pytest: 47 passed, 3 failed, 816 skipped.** The skips are the tooling's
+  tests (§4.4); the 47 that ran are every test of what `sq.` does and of the
+  build that makes it.
+- **The user extension did not compile with `cl`:** DuckDB's own
+  `DUCKDB_EXTENSION_ENTRYPOINT` macro writes `__declspec(dllexport)` twice
+  under MSVC (warning C4141), which the test's `/WX` made an error. It is
+  DuckDB's header, so the test turns that one warning off (`/wd4141`).
+  Two tests build that extension, so two failed.
+- **The steady-memory probe failed in its child:** the ported call to
+  `K32GetProcessMemoryInfo` had no declared argument types, so ctypes passed
+  the process's pseudo-handle (-1) as a 32-bit int. It declares them now.
+  pytest showed only `CalledProcessError`, without the child's error; the
+  test now asserts the exit code with the child's standard error as the
+  message, so a failure says why.
+- Fixed in `5c9b84d`; the rerun is run 46353914815.
+
 ## 5. Stage 3: the wheels
 
-Nothing yet.
+### 5.1 The job (`f96ebfe`)
+
+- A staged job, `windows-wheels`, beside the `wheels` matrix rather than in
+  it: `wheels` is part of `all`, and Windows joins `all` only at stage 4
+  (spec §4.2). It builds each wheel on the runner as macOS does (`just
+  build-package`, MSVC and Ninja), checks it (`just check-wheel`), and keeps
+  it with the module's map (`just release-assets`) as the artifact
+  `release-<runner>`, which the release job already collects by that
+  pattern. A failed run keeps its dumps and symbols, as the other Windows
+  jobs do.
+- `validation/_wheel.py` takes `win_amd64` and `win_arm64` with the cp312
+  abi3 tag, and refuses a 32-bit `win32` wheel and any tag but abi3.
+- Its first run, cold, is run 46354250534.
 
 ## 6. Stage 4: Windows in the whole tier
 
@@ -324,3 +356,4 @@ Nothing yet.
 | 46345320126 | `0f74d4d` | `windows-engine` | failed | 6 (x64), 8 (arm64) | `test_raw` looked for `msvcp140.dll`; the leak check works |
 | 46345323329 | `0f74d4d` | `windows` | failed | 41 (x64), 31 (arm64) | the module built; pytest stopped at collection (`dladdr`) |
 | 46350001931 | `ece4d7e` | `windows` | failed | 9 (x64), 16 (arm64) | warm; C++ green; pytest 545 passed, 198 failed, 49 errors (the tooling's tests) |
+| 46352459624 | `bec231a` | `windows` | failed | 5 (x64), 10 (arm64) | pytest 47 passed, 3 failed (the ported tests), 816 skipped |
