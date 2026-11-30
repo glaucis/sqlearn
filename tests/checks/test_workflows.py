@@ -713,13 +713,33 @@ def _run_cache_hash(
     )
 
 
-def _cache_hash(repo: Path, cxx: Path, llvm: Path) -> str:
-    """`just cache-hash` in `repo`, with `cxx` as the compiler and `llvm` as
-    LLVM's prefix; its output, which must be one line."""
+def _cache_hash(repo: Path, cxx: Path, llvm: Path, generator: str | None = None) -> str:
+    """`just cache-hash` in `repo`, with `cxx` as the compiler, `llvm` as
+    LLVM's prefix and CMAKE_GENERATOR `generator` (unset when None); its
+    output, which must be one line."""
     env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(llvm)}
+    env.pop("CMAKE_GENERATOR", None)
+    if generator is not None:
+        env["CMAKE_GENERATOR"] = generator
     done = _run_cache_hash(repo, env)
     assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout.strip()
+
+
+def test_a_generator_in_the_environment_changes_the_cache_hash(tmp_path):
+    """A build folder of one CMake generator cannot be built by another (a
+    Visual Studio folder has no build.ninja), so CMAKE_GENERATOR, when set,
+    is in the hash; unset, the hash is what it was without it, so the jobs
+    that set none keep their caches."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "msvc 19.52")
+    llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
+    unset = _cache_hash(repo, cxx, llvm)
+    ninja = _cache_hash(repo, cxx, llvm, "Ninja")
+    assert ninja != unset
+    assert _cache_hash(repo, cxx, llvm, "Visual Studio 18 2026") not in {unset, ninja}
+    assert _cache_hash(repo, cxx, llvm, "") == unset
 
 
 def _bare_path(tmp_path: Path) -> str:

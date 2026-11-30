@@ -224,6 +224,30 @@ Run 46338800539 (`063183d`), cold.
   C4804, C4805); they build with DuckDB's flags, not ours, so they are only
   printed.
 
+### 4.2 Run 2: the static runtime, a cache of the other generator, the leak check
+
+Runs 46342324560 (`windows-engine`) and 46342328143 (`windows`), on
+`64ac230`.
+
+- **arm64 built DuckDB and sqlearn with Ninja, then the module did not link**
+  (25 minutes): duckdb-python and DuckDB set `CMAKE_MSVC_RUNTIME_LIBRARY` to
+  the static C runtime (`MultiThreaded`, their CMakeLists.txt), sqlearn's
+  targets had CMake's DLL runtime, and one module cannot hold both (LNK2038,
+  then LNK2005 for the STL's symbols). sqlearn now links the static runtime
+  in every build on MSVC, debug or release, as DuckDB's official Windows
+  build does, so the module needs no runtime DLL beside it. The presets'
+  programs match the wheel.
+- **x64 restored the partial cache that the Visual Studio generator's run
+  saved, and Ninja found no `build.ninja`** in it. The generator is now in
+  the cache's hash when the environment names one (`CMAKE_GENERATOR`), and
+  only then, so no other job's cache went cold.
+- **The leak canary passed where it must fail:** the runtime's own check at
+  exit (`_CRTDBG_LEAK_CHECK_DF`) never ran in the DLL runtime, which skips
+  its clean-up when the process ends. The check now registers its own exit
+  handler from an object built before any other (`#pragma init_seg(lib)`), so
+  it runs after every static object is gone, and calls `_CrtDumpMemoryLeaks`
+  itself.
+
 ## 5. Stage 3: the wheels
 
 Nothing yet.
@@ -244,3 +268,5 @@ Nothing yet.
 | 46338377901 | `cb7185b` | `windows-engine` | **passed** | 1.9 (x64), 3.1 (arm64) | warm; ccache 629 of 629 hits on each |
 | 46338800539 | `063183d` | `windows` | failed | 27 (x64), 2 (arm64) | x64: bindings vs DuckDB's deprecated atomics, VS generator; arm64: no `typos` build |
 | 46341343574 | `7180954` | `windows-engine` | failed | 4 (x64), 5 (arm64) | the first leak check listed Catch2's and RapidCheck's blocks |
+| 46342324560 | `64ac230` | `windows-engine` | failed | 2 (x64), 4 (arm64) | the leak canary passed: the runtime's exit check never ran |
+| 46342328143 | `64ac230` | `windows` | failed | 3 (x64), 25 (arm64) | arm64: static vs DLL C runtime in one module; x64: a Visual Studio build folder restored |

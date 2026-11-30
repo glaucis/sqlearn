@@ -93,6 +93,11 @@ Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
 | Should anything run by itself (a push, a schedule) | not decided here; the proposals of #92 ask it, and a 23-minute warm run makes it cheaper than it was | #92 |
 | uv's cached sqlearn builds, 7.9 GB and growing with every commit built: who cleans them | to discuss: `uv cache prune` (untested; it works on the whole shared cache, which is Tomas's), the recipe deleting old builds itself, fewer builds, or leave it | #93 |
 
+- **The caches' handling, reviewed later as one piece** (Tomas,
+  2026-11-30): "Leave cache and cleaning separately" for now; #93 or one of
+  #91, #94 to #96 will review and improve all of it, with ideas he will
+  bring. No scheduled cleaning until then.
+
 ### From this session, small
 
 - **`.DS_Store`:** Finder wrote 19 of them into the checkout while Tomas

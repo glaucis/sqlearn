@@ -1091,6 +1091,11 @@ cache-hash: compiler-stamp
         # The presets: a full cache is never saved again, so a preset that
         # rebuilds its folder must change the key for the rebuild to be kept.
         cat engine/CMakePresets.json
+        # A generator named in the environment (the Windows jobs' Ninja): a
+        # build folder of another generator cannot be built by this one
+        # (run 46342328143). Written only when set, so the other jobs' keys
+        # stay as they were.
+        if [ -n "${CMAKE_GENERATOR:-}" ]; then echo "generator: $CMAKE_GENERATOR"; fi
     } > "$input"
     git hash-object --stdin < "$input"
 

@@ -86,9 +86,10 @@ endif()
 # this processor. MSVC has no UndefinedBehaviorSanitizer, ThreadSanitizer,
 # LeakSanitizer or TypeSanitizer, and no -ftrivial-auto-var-init. Debug
 # information is in each object (CMAKE_MSVC_DEBUG_INFORMATION_FORMAT,
-# engine/CMakeLists.txt). In a preset's build the runtime library is the
-# flavour's for every target, the test libraries included; the wheel keeps
-# CMake's, the release runtime, which Python's own build uses.
+# engine/CMakeLists.txt). The C runtime is linked statically, release or
+# debug, in every build: DuckDB and duckdb-python set that for their
+# targets (their CMakeLists.txt), and one module cannot mix it with the DLL
+# runtime (LNK2038, run 46342328143); the presets' programs match the wheel.
 macro(sq_msvc_flavor)
   set(SQ_SANITIZERS "")
   # /DEBUG writes the program's .pdb, which names a crash's frames; /OPT:REF
@@ -96,17 +97,17 @@ macro(sq_msvc_flavor)
   if(SQ_FLAVOR STREQUAL "release")
     set(SQ_FLAVOR_OPTIONS /O2 /GS /guard:cf)
     set(SQ_FLAVOR_LINK_OPTIONS /guard:cf /DEBUG /OPT:REF /OPT:ICF)
-    set(sq_runtime MultiThreadedDLL)
+    set(sq_runtime MultiThreaded)
   elseif(SQ_FLAVOR STREQUAL "profile")
     set(SQ_FLAVOR_OPTIONS /O2 /Oy- /GS /guard:cf)
     set(SQ_FLAVOR_LINK_OPTIONS /guard:cf /DEBUG /OPT:REF /OPT:ICF)
-    set(sq_runtime MultiThreadedDLL)
+    set(sq_runtime MultiThreaded)
   elseif(SQ_FLAVOR STREQUAL "debug")
     set(SQ_FLAVOR_OPTIONS /Od /RTC1)
-    set(sq_runtime MultiThreadedDebugDLL)
+    set(sq_runtime MultiThreadedDebug)
   elseif(SQ_FLAVOR STREQUAL "dev")
     set(SQ_FLAVOR_OPTIONS /Od)
-    set(sq_runtime MultiThreadedDebugDLL)
+    set(sq_runtime MultiThreadedDebug)
     cmake_push_check_state()
     set(CMAKE_REQUIRED_FLAGS /fsanitize=address)
     check_cxx_source_compiles("int main() { return 0; }" SQ_MSVC_HAS_ASAN)
@@ -139,9 +140,7 @@ macro(sq_msvc_flavor)
       "Fix: cmake --preset release (or dev, debug, profile) on Windows"
     )
   endif()
-  if(SQ_ENGINE_ONLY)
-    set(CMAKE_MSVC_RUNTIME_LIBRARY ${sq_runtime})
-  endif()
+  set(CMAKE_MSVC_RUNTIME_LIBRARY ${sq_runtime})
   # The STL's hardened checks (bounds and preconditions), the MSVC form of
   # libc++'s and libstdc++'s.
   set(SQ_HARDENING _MSVC_STL_HARDENING=1)

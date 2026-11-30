@@ -93,8 +93,9 @@ run of those jobs alone (Tomas's go-ahead, 2026-11-30).
 - **The wheels**: two rows added to the `wheels` matrix, built on the runner
   as macOS's is (`just build-package`, then `just check-wheel` and `just
   release-assets`), not in cibuildwheel (spec's call: the cache then works
-  as on macOS, and Windows needs no container or repair step; the MSVC
-  runtime the module needs ships with Python). Stage 3.
+  as on macOS, and Windows needs no container or repair step; the module
+  links the C runtime statically, as DuckDB's own Windows build does, so it
+  needs no runtime DLL). Stage 3.
 
 ### 4.4 The cache
 
