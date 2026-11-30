@@ -122,6 +122,12 @@
     },
     {
       "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_cleaning_is_one_recipe_by_hand_or_called",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_copies_go_before_the_save",
       "outcome": "passed",
       "tier": "quick"
@@ -1088,12 +1094,6 @@
     },
     {
       "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_a_new_workflow_starts_by_hand_alone[clean]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_new_workflow_starts_by_hand_alone[release]",
       "outcome": "passed",
       "tier": "quick"
@@ -1239,6 +1239,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_an_edit_of_the_presets_changes_the_cache_hash",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_an_llvm_that_is_not_there_gives_one_hash",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4412,19 +4418,13 @@
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_build_cache_of_the_old_key_form_is_deleted",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_build_key_that_is_not_the_form_is_deleted",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_a_cache_nobody_owns_is_left_and_reported",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_containers_duckdb_is_not_the_places",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4436,31 +4436,37 @@
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_job_name_with_dashes_is_one_slot",
+      "name": "tests/validation/test__github_caches.py::test_a_key_of_no_known_form_is_left_and_reported[build-zzz]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_partial_cache_alone_is_kept",
+      "name": "tests/validation/test__github_caches.py::test_a_key_of_no_known_form_is_left_and_reported[duckdb-linux-x64-abc]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_partial_cache_of_another_slot_does_not_pair_with_a_full_one",
+      "name": "tests/validation/test__github_caches.py::test_a_key_of_no_known_form_is_left_and_reported[sqlearn-linux-x64-proof-100]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_key_of_no_known_form_is_left_and_reported[sqlearn-linux-x64-proof]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_key_of_no_known_form_is_left_and_reported[sqlearn-mars-proof-100-1]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_a_retired_kind_is_deleted",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_an_earlier_hash_of_a_slot_is_deleted",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4478,7 +4484,19 @@
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_equal_access_times_pick_the_greater_id",
+      "name": "tests/validation/test__github_caches.py::test_another_refs_new_cache_frees_no_old_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_duckdbs_layer_alone_frees_no_old_cache",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_each_slot_keeps_its_own",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4514,6 +4532,18 @@
     },
     {
       "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_cache_of_a_machine_that_is_gone_goes[linux-x64-slow]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_cache_of_a_machine_that_is_gone_goes[macos-arm64-checks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_the_cli_fails_when_gh_cannot_name_the_repository",
       "outcome": "passed",
       "tier": "quick"
@@ -4526,19 +4556,43 @@
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_the_partial_cache_goes_once_the_full_one_exists",
+      "name": "tests/validation/test__github_caches.py::test_the_keys_are_those_the_actions_write",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_today_is_the_latest_accessed_not_the_last_listed_nor_highest_id",
+      "name": "tests/validation/test__github_caches.py::test_the_last_read_of_a_toolchains_duckdb_is_kept",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_todays_partial_cache_beside_an_older_full_one_is_kept",
+      "name": "tests/validation/test__github_caches.py::test_the_newest_of_sqlearns_slot_is_kept",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_old_caches_of_a_place_go_once_it_has_a_new_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_old_caches_stay_until_new_ones_stand",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_two_runs_that_ended_out_of_order_keep_the_one_saved_last",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_two_saved_at_once_keep_the_greater_id",
       "outcome": "passed",
       "tier": "quick"
     },

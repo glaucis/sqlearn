@@ -29,18 +29,17 @@ sweep's audit, the C++ test runner
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the `clean-caches` job of the release tier (`just clean local caches`) deletes any other hash of a slot, a partial beside a full cache, every cache of another ref and any `build-` key not of today's form; GitHub, after 365 days unused, and past the 50 GB limit (below) |
-| DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none (the Linux wheels, theirs) | `duckdb-<place or manylinux-x64, manylinux-arm64>-<hash>` | one a toolchain | the cleaning (`just clean local caches`) |
-| sqlearn's layer | Actions cache | `cache-save`, by each passed run of a whole machine on `main` | `sqlearn-<place>-<slot>-<run>-<attempt>` | one a place and slot: the newest | the cleaning |
+| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the cleaning, once its system and processor have a layer of sqlearn's; every cache of another ref; GitHub, after 365 days unused, and past the 50 GB limit (below) |
+| DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none (the Linux wheels, theirs) | `duckdb-<place or manylinux-x64, manylinux-arm64>-<hash>` | one a toolchain: the last read | the cleaning (`clean.yml`, `just clean local caches`) |
+| sqlearn's layer | Actions cache | `cache-save`, by each passed run of a whole machine on `main` | `sqlearn-<place>-<slot>-<run>-<attempt>` | one a place and slot: the newest saved | the cleaning; a machine's that the table no longer has goes |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the `clean-caches` job |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the `clean-caches` job |
 | Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
 | The site's Pages artifact | the run | `site.yml` (`upload-pages-artifact`) | the run | one a run | that action's or GitHub's retention (`retention-days` not set) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
 
-A slot is a key's platform and job. Its "today's" hash is that of its most
-recently accessed cache, the greater id on a tie. The `clean-caches` job prints
-the storage left and fails when more than 8 GB is left (`LIMIT_GB`,
+The cleaning keeps and deletes as the table says, a tie going to the greater id.
+It prints the storage left and fails when more than 8 GB is left (`LIMIT_GB`,
 `validation/_github_caches.py`). The repository's settings keep a cache 365 days
 unused and allow 50 GB: Tomas set both on 2026-11-29. Whether a public
 repository's cache outlives 90 days is not established (one of GitHub's pages,

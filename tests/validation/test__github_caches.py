@@ -1,14 +1,17 @@
 """What ``just clean local caches`` decides: which Actions caches go."""
 
 import json
+import re
 import subprocess
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
 from validation import _github_caches as gc
 from validation._github_caches import Cache
 
+REPO = Path(__file__).resolve().parents[2]
 H1 = "a" * 40
 H2 = "b" * 40
 OLD = "5e00ddbb23e84c29df7e8bf129030a94f7a4a82ad33d981dacd8217110b334fe"
@@ -22,9 +25,10 @@ def _cache(
     ref: str = gc.MAIN,
     size: int = 1000,
     accessed: str = "2026-11-28T00:00:00Z",
+    created: str = "2026-11-28T00:00:00Z",
 ) -> Cache:
     """Return a cache with the given fields."""
-    return Cache(id, key, ref, size, accessed)
+    return Cache(id, key, ref, size, accessed, created)
 
 
 def _ids(caches: list[Cache]) -> list[int]:
@@ -32,91 +36,149 @@ def _ids(caches: list[Cache]) -> list[int]:
     return sorted(c.id for c in caches)
 
 
-def test_an_earlier_hash_of_a_slot_is_deleted() -> None:
-    """The hash of the most recently accessed cache is today's."""
-    old = _cache(1, f"build-{SLOT}-{H1}", accessed="2026-11-20T00:00:00Z")
-    new = _cache(2, f"build-{SLOT}-{H2}", accessed="2026-11-28T00:00:00Z")
-    delete, unowned = gc.plan([old, new])
-    assert _ids(delete) == [1]
-    assert unowned == []
-    assert _ids(gc.plan([new, old])[0]) == [1]
+OURS = "sqlearn-linux-x64-proof"
+DUCKDB = "duckdb-linux-x64"
+LEGACY = [
+    f"build-Linux-X64-build-{H1}",
+    f"build-Windows-ARM64-windows-engine-{H1}",
+    f"build-Windows-X64-windows-engine-{H1}",
+    f"build-macOS-ARM64-macos-checks-{H1}",
+    f"build-macOS-ARM64-wheels-{H1}",
+    f"build-macOS-ARM64-macos-mutate-{H1}",
+    f"build-macOS-ARM64-macos-engine-{H1}",
+    f"build-Linux-ARM64-linux-{H1}",
+    f"build-Linux-X64-linux-{H1}",
+]
+"""The nine keys of 2026-11-30, of the workflows before."""
 
 
-def test_today_is_the_latest_accessed_not_the_last_listed_nor_highest_id() -> None:
-    """The newer-accessed cache has the lower id and is listed first."""
-    new = _cache(1, f"build-{SLOT}-{H2}", accessed="2026-11-28T00:00:00Z")
-    old = _cache(2, f"build-{SLOT}-{H1}", accessed="2026-11-20T00:00:00Z")
-    for order in ([new, old], [old, new]):
-        assert _ids(gc.plan(order)[0]) == [2]
+def test_the_newest_of_sqlearns_slot_is_kept() -> None:
+    """A passed run saves its own, and the one it replaces goes (spec §6.5)."""
+    old = _cache(1, f"{OURS}-100-1", created="2026-11-30T10:00:00Z")
+    new = _cache(2, f"{OURS}-200-1", created="2026-11-30T12:00:00Z")
+    for order in ([old, new], [new, old]):
+        assert _ids(gc.plan(order)[0]) == [1]
 
 
-def test_equal_access_times_pick_the_greater_id() -> None:
+def test_two_runs_that_ended_out_of_order_keep_the_one_saved_last() -> None:
+    """The run started first may end last: what was saved last is the newest,
+    which is what GitHub restores, whatever was read since."""
+    late = _cache(
+        1, f"{OURS}-100-1", created="2026-11-30T12:00:00Z", accessed="2026-11-30T12:00Z"
+    )
+    early = _cache(
+        2, f"{OURS}-200-1", created="2026-11-30T10:00:00Z", accessed="2026-11-30T14:00Z"
+    )
+    assert _ids(gc.plan([late, early])[0]) == [2]
+
+
+def test_two_saved_at_once_keep_the_greater_id() -> None:
     """A tie is broken the same way whatever the order listed."""
-    a = _cache(1, f"build-{SLOT}-{H1}")
-    b = _cache(2, f"build-{SLOT}-{H2}")
+    a, b = _cache(1, f"{OURS}-100-1"), _cache(2, f"{OURS}-100-2")
     for order in ([a, b], [b, a]):
         assert _ids(gc.plan(order)[0]) == [1]
 
 
-def test_todays_partial_cache_beside_an_older_full_one_is_kept() -> None:
-    """Another hash's full cache goes; today's partial one stays."""
-    old = _cache(1, f"build-{SLOT}-{H1}", accessed="2026-11-20T00:00:00Z")
-    partial = _cache(2, f"build-{SLOT}-{H2}-partial")
-    delete, _ = gc.plan([old, partial])
-    assert _ids(delete) == [1]
-
-
-def test_a_partial_cache_of_another_slot_does_not_pair_with_a_full_one() -> None:
-    """A full cache in one slot does not delete another slot's partial."""
-    full = _cache(1, f"build-{SLOT}-{H1}")
-    partial = _cache(2, f"build-Linux-ARM64-build-{H1}-partial")
-    assert gc.plan([full, partial])[0] == []
-
-
-def test_a_build_key_that_is_not_the_form_is_deleted() -> None:
-    """``build-zzz`` is neither the form nor an owned one."""
-    delete, unowned = gc.plan([_cache(1, "build-zzz")])
-    assert _ids(delete) == [1]
-    assert unowned == []
-
-
-def test_the_partial_cache_goes_once_the_full_one_exists() -> None:
-    """Of today's hash, the partial one is deleted beside a full one."""
-    full = _cache(1, f"build-{SLOT}-{H1}")
-    partial = _cache(2, f"build-{SLOT}-{H1}-partial")
-    delete, _ = gc.plan([full, partial])
-    assert _ids(delete) == [2]
-
-
-def test_a_partial_cache_alone_is_kept() -> None:
-    """With no full cache of its hash, the partial one stays."""
-    delete, unowned = gc.plan([_cache(1, f"build-{SLOT}-{H1}-partial")])
-    assert delete == []
-    assert unowned == []
-
-
-def test_a_job_name_with_dashes_is_one_slot() -> None:
-    """``macos-checks`` is a job name; its slot keeps the dashes."""
-    slot = "macOS-ARM64-macos-checks"
-    other = "macOS-ARM64-macos-engine"
+def test_each_slot_keeps_its_own() -> None:
+    """Another place's, or another slot's, is not an older one of it."""
     caches = [
-        _cache(1, f"build-{slot}-{H1}", accessed="2026-11-20T00:00:00Z"),
-        _cache(2, f"build-{slot}-{H2}", accessed="2026-11-28T00:00:00Z"),
-        _cache(3, f"build-{other}-{H1}", accessed="2026-11-20T00:00:00Z"),
+        _cache(1, f"{OURS}-100-1"),
+        _cache(2, "sqlearn-linux-x64-site-200-1"),
+        _cache(3, "sqlearn-linux-arm64-proof-300-1"),
     ]
-    delete, _ = gc.plan(caches)
-    assert _ids(delete) == [1]
-    match = gc.KEY.match(f"build-{slot}-{H1}")
-    assert match is not None
-    assert match["slot"] == slot
+    assert gc.plan(caches) == ([], [])
 
 
-def test_a_build_cache_of_the_old_key_form_is_deleted() -> None:
-    """A 64-hex hash then a 40-hex one is the old form."""
-    key = f"build-macOS-ARM64-macos-checks-{OLD}-{H1}"
-    delete, unowned = gc.plan([_cache(1, key)])
-    assert _ids(delete) == [1]
+def test_the_last_read_of_a_toolchains_duckdb_is_kept() -> None:
+    """A hash goes out of use when a compiler, DuckDB or the settings change;
+    going back to it and forth reads each, so the last read is today's."""
+    old = _cache(2, f"{DUCKDB}-{H1}", accessed="2026-11-20T00:00:00Z")
+    new = _cache(1, f"{DUCKDB}-{H2}", accessed="2026-11-28T00:00:00Z")
+    for order in ([old, new], [new, old]):
+        assert _ids(gc.plan(order)[0]) == [2]
+
+
+def test_a_containers_duckdb_is_not_the_places() -> None:
+    """The Linux wheels' compiler is another one."""
+    caches = [
+        _cache(1, f"{DUCKDB}-{H1}"),
+        _cache(2, f"duckdb-manylinux-x64-{H1}"),
+        _cache(3, f"duckdb-manylinux-arm64-{H1}"),
+    ]
+    assert gc.plan(caches) == ([], [])
+
+
+def test_the_old_caches_stay_until_new_ones_stand() -> None:
+    """The old goes only once a newer good one is saved (spec §6.5, §10)."""
+    caches = [_cache(i, key) for i, key in enumerate(LEGACY)]
+    assert gc.plan(caches) == ([], [])
+
+
+def test_duckdbs_layer_alone_frees_no_old_cache() -> None:
+    """It is half of what the old one held."""
+    caches = [_cache(1, LEGACY[-1]), _cache(2, f"{DUCKDB}-{H1}")]
+    assert gc.plan(caches) == ([], [])
+
+
+def test_the_old_caches_of_a_place_go_once_it_has_a_new_one() -> None:
+    """That place's, and no other's."""
+    caches = [_cache(i, key) for i, key in enumerate(LEGACY)]
+    caches.append(_cache(99, f"{OURS}-100-1"))
+    delete, unowned = gc.plan(caches)
+    assert _ids(delete) == [0, 8]
     assert unowned == []
+
+
+def test_another_refs_new_cache_frees_no_old_one() -> None:
+    """Only main's caches are read by every run."""
+    caches = [
+        _cache(1, LEGACY[-1]),
+        _cache(2, f"{OURS}-100-1", ref="refs/heads/actions-redesign"),
+    ]
+    assert _ids(gc.plan(caches)[0]) == [2]
+
+
+@pytest.mark.parametrize("slot", ["linux-x64-slow", "macos-arm64-checks"])
+def test_the_cache_of_a_machine_that_is_gone_goes(slot: str) -> None:
+    """The places' table has no such machine there, and neither wheel nor site
+    is its name: no run would ever read it again (#95)."""
+    assert _ids(gc.plan([_cache(1, f"sqlearn-{slot}-100-1")])[0]) == [1]
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "sqlearn-linux-x64-proof",
+        "sqlearn-linux-x64-proof-100",
+        "sqlearn-mars-proof-100-1",
+        "duckdb-linux-x64-abc",
+        "build-zzz",
+    ],
+)
+def test_a_key_of_no_known_form_is_left_and_reported(key: str) -> None:
+    """Nobody owns it, so nobody deletes it."""
+    cache = _cache(1, key)
+    assert gc.plan([cache]) == ([], [cache])
+
+
+def test_the_keys_are_those_the_actions_write() -> None:
+    """The cleaning reads what cache-restore and cache-save name."""
+    text = (REPO / ".github/actions/cache-restore/action.yml").read_text()
+    keys = re.findall(r"^ +key: (.*)$", text, re.MULTILINE)
+    assert len(keys) == 2
+    values = {
+        "${{ inputs.toolchain || inputs.place }}": "manylinux-arm64",
+        "${{ steps.hash.outputs.hash }}": H1,
+        "${{ inputs.place }}": "macos-arm64",
+        "${{ inputs.slot }}": "slow",
+        "${{ github.run_id }}": "12345",
+        "${{ github.run_attempt }}": "2",
+    }
+    for key in keys:
+        for name, value in values.items():
+            key = key.replace(name, value)
+        assert "${{" not in key
+        assert gc.plan([_cache(1, key)]) == ([], [])
 
 
 def test_a_retired_kind_is_deleted() -> None:

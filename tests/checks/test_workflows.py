@@ -73,7 +73,7 @@ def test_the_release_tier_starts_only_by_hand():
     assert tag["type"] == "string"
 
 
-@pytest.mark.parametrize("name", ["verify", "wheels", "scan", "release", "clean"])
+@pytest.mark.parametrize("name", ["verify", "wheels", "scan", "release"])
 def test_a_new_workflow_starts_by_hand_alone(name):
     """The builds, `verify` and what is made of them start by a person alone
     (docs/specs/github-actions.md §5.1)."""
@@ -99,7 +99,7 @@ def test_every_job_names_its_permissions():
     """The workflows read the repository and nothing more, but where a job
     says what else it needs: CodeQL's findings, the release, the Pages
     deploy."""
-    wider = {"codeql", "release", "deploy", "clean-caches"}
+    wider = {"codeql", "release", "deploy", "clean-caches", "clean"}
     for path in sorted(WORKFLOWS.glob("*.yml")):
         workflow = _load(path)
         assert workflow["permissions"] == {"contents": "read"}, path.name
@@ -604,7 +604,7 @@ def test_only_the_cleaning_job_may_delete_caches():
         for name, job in _load(path)["jobs"].items()
         if job.get("permissions", {}).get("actions") == "write"
     ]
-    assert writers == [("release-tier.yml", "clean-caches")]
+    assert writers == [("clean.yml", "clean"), ("release-tier.yml", "clean-caches")]
     cleaning = jobs["clean-caches"]
     assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
     assert cleaning["runs-on"] == "ubuntu-24.04"
@@ -1023,8 +1023,8 @@ def test_the_build_cache_is_restored_by_its_hash_alone():
 
 
 def test_the_cache_key_has_the_form_the_cleaning_knows():
-    """The cleaning job reads a key's slot, hash and -partial by
-    `_github_caches.KEY`: the key the setup action writes is of that form."""
+    """The cleaning knows the caches of these workflows by
+    `_github_caches.LEGACY`: the key the setup action writes is of that form."""
     key = (
         CACHE_KEY.replace("${{ runner.os }}", "macOS")
         .replace("${{ runner.arch }}", "ARM64")
@@ -1032,16 +1032,10 @@ def test_the_cache_key_has_the_form_the_cleaning_knows():
         .replace("${{ steps.hash.outputs.hash }}", "a" * 40)
     )
     assert "${{" not in key
-    full = _github_caches.KEY.match(key)
-    assert full
-    assert (full["slot"], full["hash"], full["partial"]) == (
-        "macOS-ARM64-macos-checks",
-        "a" * 40,
-        None,
-    )
-    partial = _github_caches.KEY.match(f"{key}-partial")
-    assert partial
-    assert partial["partial"] == "-partial"
+    for name in (key, f"{key}-partial"):
+        found = _github_caches.LEGACY.match(name)
+        assert found
+        assert found["place"] == "macOS-ARM64"
     assert set(_saves()) == {"${{ inputs.key }}", "${{ inputs.key }}-partial"}
 
 

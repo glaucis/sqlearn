@@ -2,7 +2,8 @@
 
 ``plan`` is a pure rule over the list ``gh`` returns; ``run`` lists, deletes
 and checks the storage left (``just clean local caches``). The rule is in
-``docs/specs/archived/actions-and-caches.md`` section 4.2 and the keys' form in 4.3.
+``docs/specs/github-actions.md`` section 6.5, and the keys are those the
+``cache-restore`` action writes.
 This module imports the standard library only: the cleaning job has no
 environment.
 """
@@ -14,28 +15,36 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from validation import _places
+
 MAIN = "refs/heads/main"
 """The one ref whose caches are kept."""
 
 LIMIT_GB = 8
 """The storage left above this many GB (10**9 bytes) fails the run."""
 
-KEY = re.compile(r"^build-(?P<slot>.+)-(?P<hash>[0-9a-f]{40})(?P<partial>-partial)?$")
-"""A build cache's key: a slot (platform and job), a hash, maybe ``-partial``."""
+_PLACE = r"(?P<place>(?:macos|linux|windows)-(?:arm64|x64))"
+
+OURS = re.compile(rf"^sqlearn-{_PLACE}-(?P<slot>[a-z]+)-\d+-\d+$")
+"""sqlearn's layer: its place and slot, then the run that saved it."""
+
+DUCKDB = re.compile(
+    r"^duckdb-(?P<toolchain>(?:macos|linux|windows|manylinux)-(?:arm64|x64))"
+    r"-[0-9a-f]{40}$"
+)
+"""DuckDB's layer: what compiled it, then the hash of it and of its sources."""
+
+LEGACY = re.compile(
+    r"^build-(?P<place>(?:macOS|Linux|Windows)-(?:ARM64|X64))-.+-[0-9a-f]{40}"
+    r"(?:-partial)?$"
+)
+"""A cache of the workflows before: it goes once its place has a new one."""
 
 RETIRED: tuple[str, ...] = ("codeql-trap-", "setup-uv-")
 """Key prefixes of kinds no longer created.
 
 ``setup-uv-`` is uv's download cache, kept by ``setup-uv`` until the setup
 action turned it off (restoring it took about what the downloads take).
-"""
-
-_OLD_SLOT = re.compile(r"-[0-9a-f]{64}$")
-"""A slot ending in a 64-hex hash is the old key form: ``KEY`` also matches it.
-
-Still reachable: "Re-run jobs" on a run from before the current key form
-saves a key of the old form on `MAIN`, which without this guard would be a
-slot of its own, never cleaned.
 """
 
 Gh = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
@@ -57,6 +66,8 @@ class Cache:
         Its size in bytes.
     accessed : str
         When it was last read, an ISO 8601 UTC time (compares as text).
+    created : str
+        When it was saved, in the same form.
     """
 
     id: int
@@ -64,6 +75,7 @@ class Cache:
     ref: str
     size: int
     accessed: str
+    created: str
 
 
 def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
@@ -77,39 +89,44 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
     Returns
     -------
     tuple of (list of Cache, list of Cache)
-        What to delete, and what no rule owns (left alone). On `MAIN`, in
-        each slot the hash of the most recently accessed cache (the greater id on a
-        tie) is today's;
-        another hash goes, and today's partial cache goes beside a full one.
-        A ``build-`` key of the old form, a key with a `RETIRED` prefix and
-        every cache of another ref go.
+        What to delete, and what no rule owns (left alone). On `MAIN`, the
+        newest saved of each place and slot of sqlearn's layer stays, and the
+        last read of each toolchain's DuckDB; a tie goes to the greater id. A
+        cache of the workflows before goes once its place has a layer of
+        sqlearn's, so the old goes only when a newer good one stands. The layer
+        of a machine the places' table no longer has goes. A key
+        with a `RETIRED` prefix goes, and every cache of another ref.
     """
     delete: list[Cache] = []
     unowned: list[Cache] = []
-    current: list[tuple[Cache, re.Match[str]]] = []
+    groups: dict[str, list[Cache]] = {}
+    places: set[str] = set()
+    legacy: list[tuple[str, Cache]] = []
     for cache in caches:
-        match = KEY.match(cache.key)
+        ours, duckdb = OURS.match(cache.key), DUCKDB.match(cache.key)
+        old = LEGACY.match(cache.key)
         if cache.ref != MAIN or cache.key.startswith(RETIRED):
             delete.append(cache)
-        elif match and not _OLD_SLOT.search(match["slot"]):
-            current.append((cache, match))
-        elif cache.key.startswith("build-"):
-            delete.append(cache)
+        elif ours:
+            place, slot = ours["place"], ours["slot"]
+            machines = _places.PLACES[place].machines if place in _places.PLACES else ()
+            if slot not in (*_places.SLOTS, *(m.name for m in machines)):
+                delete.append(cache)
+                continue
+            places.add(place)
+            group = f"sqlearn {place} {slot}"
+            groups.setdefault(group, []).append(cache)
+        elif duckdb:
+            groups.setdefault(f"duckdb {duckdb['toolchain']}", []).append(cache)
+        elif old:
+            legacy.append((old["place"].lower(), cache))
         else:
             unowned.append(cache)
-    today: dict[str, str] = {}
-    newest: dict[str, tuple[str, int]] = {}
-    for cache, match in current:
-        slot = match["slot"]
-        order = (cache.accessed, cache.id)
-        if slot not in newest or order > newest[slot]:
-            newest[slot] = order
-            today[slot] = match["hash"]
-    full = {(m["slot"], m["hash"]) for _, m in current if not m["partial"]}
-    for cache, match in current:
-        slot, digest = match["slot"], match["hash"]
-        if digest != today[slot] or (match["partial"] and (slot, digest) in full):
-            delete.append(cache)
+    for group, members in groups.items():
+        when = "created" if group.startswith("sqlearn") else "accessed"
+        members.sort(key=lambda c: (getattr(c, when), c.id))
+        delete += members[:-1]
+    delete += [cache for place, cache in legacy if place in places]
     return delete, unowned
 
 
@@ -153,6 +170,7 @@ def _list(repo: str, gh: Gh) -> list[Cache] | None:
                 str(r["ref"]),
                 int(r["size_in_bytes"]),
                 str(r["last_accessed_at"]),
+                str(r["created_at"]),
             )
             for r in records
         ]

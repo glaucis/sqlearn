@@ -1,17 +1,37 @@
-# The Actions caches' cleaning
-# (docs/specs/github-actions.md). Not built yet: GitHub starts a workflow by
-# hand only when main has its file, and then runs the branch's version of it.
+# The Actions caches' cleaning (docs/specs/github-actions.md §6.5): deletes what a
+# newer cache replaced and what no rule keeps, prints what it does not know, and
+# fails above 8 GB. Every assembly that saves calls it last, however it ended; by
+# hand too. The one workflow that may delete a cache, so no job that runs the
+# project's builds and tests holds that right.
 name: Clean
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  stub:
+  clean:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - run: echo "not built yet"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.59.0"
+      - run: just clean local caches

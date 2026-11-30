@@ -407,3 +407,22 @@ def test_a_whole_machine_alone_saves_its_slot():
         "duckdb-restored": "${{ steps.cache.outputs.duckdb-restored }}",
         "status": "${{ job.status }}",
     }
+
+
+def test_the_cleaning_is_one_recipe_by_hand_or_called():
+    """The one workflow that may delete a cache; it needs uv and just alone."""
+    workflow = load("clean")
+    assert list(on(workflow)) == ["workflow_dispatch", "workflow_call"]
+    assert workflow["permissions"] == {"contents": "read"}
+    cleaning = job("clean")
+    assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
+    assert cleaning["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    assert [s["run"] for s in cleaning["steps"] if "run" in s] == [
+        "just clean local caches"
+    ]
+    (uv,) = [
+        s
+        for s in cleaning["steps"]
+        if s.get("uses", "").startswith("astral-sh/setup-uv@")
+    ]
+    assert uv["with"] == {"enable-cache": False}
