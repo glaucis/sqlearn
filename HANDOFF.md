@@ -132,9 +132,6 @@ Nothing else is in progress.
   alone and `xcrun metal` finds nothing; the GPU kernels are Metal compiled
   ahead of time (ADR 0063). Yours to install, from the App Store. Not needed
   until the first GPU kernel.
-- **Should a release build every wheel from nothing**, the cache turned off,
-  now that the Linux wheels get a cache (`docs/specs/github-actions.md`,
-  §6.6)? The agent would: yes.
 - **Four decisions of the brief never put to you**
   (`docs/specs/github-actions.md`, §9, point 11): that Bazel is not adopted
   now, on which both specs rest; DuckDB's version as a list; how tool

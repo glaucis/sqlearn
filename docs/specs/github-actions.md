@@ -575,7 +575,8 @@ the runner; how many compiles then come from the cache. Built with the
 actions (§10, step 4), and proven only on `main`, since only a run there
 saves a cache.
 
-**Proposed**, with it: a run that makes a release (one given a tag) builds
+**Agreed** (Tomas, 2026-11-30: "Yes, from nothing"): a run that makes a
+release (one given a tag) builds
 every wheel from nothing, on every system, the cache turned off. The cache
 then speeds the everyday builds of wheels, and what users install is compiled
 from source alone, with nothing an earlier run left. Today the macOS wheel
@@ -696,7 +697,7 @@ just release assets          copy the crash report's map beside each wheel
    `test`; the same for `build`, and the words of the message for a pair that
    does not exist.
 6. **The Linux wheels' cache** (§6.6): the three things to confirm on a
-   runner; and whether a release builds every wheel from nothing.
+   runner.
 7. **The old caches** (§10): when the nine kept are deleted.
 8. **Windows** (#89), paused after stage 2: its three jobs take the new names
    and shapes when it resumes.
