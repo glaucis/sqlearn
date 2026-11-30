@@ -7,7 +7,7 @@ mdindex: [type=d4f02e, tags=74d2cd]
 ---
 # GitHub Actions: small pieces, named as the commands they run
 
-Status: its decisions settled with Tomas on 2026-11-30; six facts are still to
+Status: its decisions settled with Tomas on 2026-11-30; some facts are still to
 find out before it is built (§9), and nothing here is built.
 [Issue #92](https://github.com/glaucis/sqlearn/issues/92). It is the second of
 two specs: `docs/specs/justfile.md` is the first, and the two are reconciled
@@ -726,7 +726,7 @@ just release assets          copy the crash report's map beside each wheel
 
 ## 9. Open
 
-1. **Which pieces share a machine** (§3.2), from #90's minutes for each job.
+1. **Which pieces share a machine** (§3.2): answered, §9.1.
 2. **DuckDB's compiled files in a store of their own** (§6.1, §6.5): confirm
    on a runner that ccache reads from two stores, one read-only, and what
    fills DuckDB's store the first time.
@@ -735,25 +735,14 @@ just release assets          copy the crash report's map beside each wheel
    needs no build, and try `typing` with the dependencies alone. On this Mac
    `uv run` takes `--only-group`, which leaves the project out: to try as the
    way a check runs with no build of sqlearn.
-5. **What each system runs.** The justfile spec's §6.1 has the table for
-   `test`; the same for `build`, and the words of the message for a pair that
-   does not exist.
+5. **What each system runs**: answered, §9.2.
 6. **The Linux wheels' cache** (§6.6): the three things to confirm on a
    runner.
 7. **The old caches** (§10): when the nine kept are deleted.
 8. **Windows** (#89), paused after stage 2: its three jobs take the new names
    and shapes when it resumes.
-9. **GitHub's rules that shape the files**, read on 2026-11-29 for the brief
-   and to be read again before building: a workflow that others call sits
-   directly in `.github/workflows/`; a caller's `env` does not reach the
-   workflow it calls; permissions only narrow on the way down; a run may nest
-   called workflows ten deep and call fifty in all.
-10. **What the tests hold the workflows to** (`tests/checks/test_workflows.py`,
-    60 tests): the rules that stay must read every file, the called ones too:
-    every action pinned to a commit, every job naming its permissions, every
-    `run` one line, every job checking its machine before it builds. zizmor's
-    findings (§6.7) add two: no checkout keeps GitHub's token, and every tool
-    a job installs has its version named.
+9. **GitHub's rules that shape the files**: read again, §9.3.
+10. **What the tests hold the workflows to**: answered, §9.4.
 11. **The brief's decisions not yet put to Tomas**
     (`docs/questions/sqlearn-complete-setup.md`, A4). Both specs are built on
     its decision 2 (just, CMake and the project's own selection stay; Bazel
@@ -762,6 +751,93 @@ just release assets          copy the crash report's map beside each wheel
     tool versions are pinned, on the Mac and on the runners; decision 7,
     update pull requests opened by a bot, for the pins this work adds to
     (ccache's three, actionlint, zizmor, just).
+
+### 9.1 Which pieces share a machine
+
+Found on 2026-11-30 from #90's minutes
+(`docs/questions/caches-what-works-and-what-fails.md`, its §7 and Appendix D).
+The grouping is the agent's, **proposed**. A machine costs about 2.4 minutes
+before any work on macOS (checkout and setup, warm), the price of each split.
+
+| Machine | Pieces | Today, warm | Today, cold |
+| --- | --- | --- | --- |
+| `macos-arm64`, the proof | the checks, the module, `python`, `engine`, `sql`, the docs | 22.9 | 65.1 |
+| `macos-arm64`, the slow tools | `sanitize`, `leaks`, `fuzz`, `coverage`, `mutate` | 4.7 and 5.6 on two machines | 17.9 and 19.8 |
+| `linux-x64`, `linux-arm64` | one machine each, everything | 7.0, 6.9 | 22.6, 21.8 |
+| `windows-x64`, `windows-arm64` | one machine each, until #89 resumes | not measured here | not measured here |
+| each wheel | a machine each, after the tests | 3.9 to 16.7 | 15.9 to 24.9 |
+| the security scan | a machine of its own: it must see each compile, so it takes no cache | 5.9 | 4.9 |
+
+The two macOS machines of the slow tools become one: added, they are about 8
+minutes warm and 35 cold, still far under the proof's 23 and 65, so the run is
+no longer and one setup and one cache fewer are paid. Runners vary about
+twofold, so these are sizes, not predictions.
+
+### 9.2 What each system runs
+
+Read from today's recipes and workflows on 2026-11-30; not a decision.
+
+| Type of `build` | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| `engine` | yes | yes | yes |
+| `module` | yes | yes | yes |
+| `package` | yes | yes, by cibuildwheel in its container | written, not run green (#89) |
+| `docs`, `site` | yes | yes | not tried |
+| `stubs`, `api` | yes | not tried | not tried |
+
+`check` runs on macOS, here and on its runner; `fmt` and `bench` have run on
+this Mac alone, `validate` has no runner yet, and `fetch mull` has macOS's
+files alone. A pair that does not exist says, the agent's
+words: `test leaks does not run on Linux: it exists on macOS.`
+
+### 9.3 GitHub's rules, read on 2026-11-30
+
+From GitHub's documentation (reuse workflows, reusing workflow
+configurations, workflow syntax, limits, events that trigger workflows).
+
+Confirmed in the pages:
+
+- A called workflow sits directly in `.github/workflows/`: no subfolder.
+- The caller's workflow-level `env` does not reach the workflow it calls.
+- The token's permissions can only narrow on the way down.
+- Ten levels in all, the top caller among them; fifty called workflows a file.
+- A job that calls a workflow may use a matrix, and takes only these keys:
+  `name`, `uses`, `with`, `secrets`, `strategy`, `needs`, `if`, `concurrency`,
+  `permissions`, `cache-mode`. So no `runs-on` and no `env` there.
+- `run-name` may read `inputs`.
+- A run by hand takes at most 25 inputs and 65,535 characters, and needs its
+  workflow file on the default branch: the second branch's new workflow files
+  cannot be started by hand until they are on `main`.
+- A called workflow sees its caller's name in `github.workflow`, so a
+  concurrency group built from that name alone would be shared by the two.
+
+Not established by the reading, to find before the actions' plan relies on
+them: whether a job's `name` may read `inputs`; whether starting a run returns
+its id; whether `runs-on` may come from an input (a summary says yes).
+
+The default-branch rule meets §10's step 3: a run on GitHub of a new file needs
+that file on `main` first, or the run goes through `release-tier.yml`, whose
+name `main` already has.
+
+### 9.4 What the tests hold the workflows to
+
+Read on 2026-11-30 from the names of the tests in
+`tests/checks/test_workflows.py` and from the two workflow files; the bodies
+are read when the actions' plan is written.
+
+| Rule | In the new files |
+| --- | --- |
+| every action pinned to a commit; every job names its permissions; every `run` is one line | stays, over every file, the called ones too |
+| every job checks its machine before it builds | stays, on the `prepare` step |
+| no job keeps uv's download cache; the scan keeps no cache and builds without one | stays |
+| a tag cannot run its own code; the assets are checked before publishing; a wheel is the tag's commit's and version's | stays |
+| artifacts are kept seven days; only the cleaning job may delete caches | stays; §6.5 makes a passed job delete the cache it replaces, so the second is rewritten |
+| only a run on `main` saves; saved under the paths restored from; the statistics are the run's own | stays |
+| the cache's key has the form the cleaning knows; restored by its hash alone; a full one saved once, a partial by a failed job | replaced by §6.5's rule |
+| started by hand only | stays for the builds and `verify`; the checks and the site start by themselves |
+| a run takes every job or one; the staged jobs; the release waits for every job | replaced by the assemblies |
+| the Linux wheels are built cold, and install no unused tool | the first replaced by §6.6, the second stays |
+| new, from zizmor | no checkout keeps GitHub's token; every tool a job installs has its version named |
 
 ## 10. What comes next
 
