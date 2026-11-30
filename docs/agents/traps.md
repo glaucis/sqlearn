@@ -365,3 +365,28 @@ past 10 GB; storage is 2.3 GB.
   gh-board audit`). (2026-11-21)
 - Benchmarks: record `uptime` before and after; write large data as Parquet
   with `COPY`, one probe per subprocess. (2026-11-12)
+
+## Dead ends and traps, from the specs of #92 (2026-11-30)
+
+- A text edit that cuts from one marker to the next needs both markers
+  unique in the file: an end marker of `3.` matched `#93.` and removed four
+  points of a spec, found only by reading the result. Read the lines back
+  after such an edit. (2026-11-30)
+- `xcodebuild` answers only once Xcode is the active developer folder:
+  `sudo xcode-select -s` comes before `sudo xcodebuild -license`. The Metal
+  compiler is a download of its own (`xcodebuild -downloadComponent
+  MetalToolchain`, 839 MB); asked for again, it fails with "Failed fetching
+  catalog", which means nothing. (2026-11-30)
+- Making Xcode active changed the compiler stamp (the folder, not the
+  version) and nothing was compiled again: the build folders name the
+  compiler `/usr/bin/c++`. uv rebuilt sqlearn's install in 9 seconds.
+  (2026-11-30)
+- A push to a branch starts no workflow, and only a run on `main` saves a
+  cache: a cache design cannot be proven warm from a branch. (2026-11-30)
+- macOS's `sed` has no `\\|` in a pattern: use two `-e` or `grep -E`.
+  (2026-11-30)
+- The docs tagger wrote non-paths into `related:` of both new specs (`ADR 0083`,
+  `"#92"`); `just check local links` did not refuse them this time. Check a new
+  file's frontmatter by eye. (2026-11-30)
+- commitlint refuses a first line over 72 characters and warns on a
+  capital after the type (`docs: Xcode...`). (2026-11-30)
