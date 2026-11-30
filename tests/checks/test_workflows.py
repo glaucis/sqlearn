@@ -763,6 +763,19 @@ def test_a_generator_in_the_environment_changes_the_cache_hash(tmp_path):
     assert _cache_hash(repo, cxx, llvm, "") == unset
 
 
+def test_a_toolchain_the_machine_cannot_see_is_in_the_cache_hash(tmp_path, monkeypatch):
+    """The Linux wheels' compiler is in a container: what pins it is given as
+    SQ_TOOLCHAIN, and a layer is not kept past a change of it."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
+    llvm = tmp_path / "llvm"
+    found = [_cache_hash(repo, cxx, llvm)]
+    for pin in ("one", "two"):
+        monkeypatch.setenv("SQ_TOOLCHAIN", pin)
+        found.append(_cache_hash(repo, cxx, llvm))
+    assert len(set(found)) == 3
+
+
 def _bare_path(tmp_path: Path) -> str:
     """A PATH with `just` and `git` and the system's directories alone: no
     Homebrew, so no `brew`."""

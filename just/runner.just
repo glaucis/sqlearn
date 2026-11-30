@@ -6,12 +6,13 @@
 #   just runner cache-hash            print the build cache's hash
 #   just runner env <place>           write the place's environment for the job
 #   just runner run <rows>            run what SQ_PLACE and the rest ask for
+#   just runner stores <env|trim>     the build cache's two stores of ccache
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
-# the machine. All but env and run (just/run.just) are shell alone, since the
+# the machine. All but env, run and stores (just/run.just) are shell alone, since the
 # setup runs them before uv's environment exists. They remember nothing and read no option.
 
-# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run
+# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run, stores
 [group('runner')]
 [positional-arguments]
 runner what *args:
@@ -150,6 +151,8 @@ _runner-cache-hash: _compiler-stamp
         # (run 46342328143). Written only when set, so the other jobs' keys
         # stay as they were.
         if [ -n "${CMAKE_GENERATOR:-}" ]; then echo "generator: $CMAKE_GENERATOR"; fi
+        # A compiler this machine cannot see: the Linux wheels' container.
+        if [ -n "${SQ_TOOLCHAIN:-}" ]; then echo "toolchain: $SQ_TOOLCHAIN"; fi
     } > "$input"
     git hash-object --stdin < "$input"
 

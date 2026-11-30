@@ -1,0 +1,59 @@
+# The build cache's two layers, restored (docs/specs/github-actions.md §6.5):
+# DuckDB's compiled files, named after the compiler, DuckDB's commit, the build's
+# settings and the place, and read-only once made; and the newest of sqlearn's of
+# this place and slot, saved again by each run that passed. It needs `prepare`
+# before it, and cache-save, the job's last step, after it.
+name: Restore the build cache
+description: DuckDB's compiled files and sqlearn's, as ccache's two stores
+
+inputs:
+  place:
+    description: The place, as linux-x64
+    required: true
+  slot:
+    description: Whose sqlearn layer, a machine's name, wheel or site
+    required: true
+  toolchain:
+    description: What DuckDB is compiled by, when that is not the place's compiler
+    default: ""
+
+outputs:
+  duckdb-key:
+    description: The key of DuckDB's layer, for cache-save
+    value: ${{ steps.duckdb.outputs.cache-primary-key }}
+  duckdb-restored:
+    description: "'true' when DuckDB's layer was restored"
+    value: ${{ steps.duckdb.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: The hash of what DuckDB is compiled by and from
+      id: hash
+      shell: bash
+      # Fails, writing nothing, unless the recipe passed and printed 40 hex.
+      run: h=$(just runner cache-hash) && [[ $h =~ ^[0-9a-f]{40}$ ]] && echo "hash=$h" >> "$GITHUB_OUTPUT"
+    - name: DuckDB's layer
+      id: duckdb
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ccache-duckdb
+        key: duckdb-${{ inputs.toolchain || inputs.place }}-${{ steps.hash.outputs.hash }}
+    # Its own key is this run's, which nothing has yet: the newest that begins
+    # so is restored.
+    - name: sqlearn's layer
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: sqlearn-${{ inputs.place }}-${{ inputs.slot }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          sqlearn-${{ inputs.place }}-${{ inputs.slot }}-
+    - name: ccache's two stores
+      shell: bash
+      env:
+        RESTORED: ${{ steps.duckdb.outputs.cache-hit }}
+      run: just runner stores env
+    # Its counters travel inside the restored store.
+    - name: ccache's statistics, this run's from here
+      shell: bash
+      run: ccache --zero-stats

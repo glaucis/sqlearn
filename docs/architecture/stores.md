@@ -30,6 +30,8 @@ sweep's audit, the C++ test runner
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
 | Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the `clean-caches` job of the release tier (`just clean local caches`) deletes any other hash of a slot, a partial beside a full cache, every cache of another ref and any `build-` key not of today's form; GitHub, after 365 days unused, and past the 50 GB limit (below) |
+| DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none (the Linux wheels, theirs) | `duckdb-<place or manylinux-x64, manylinux-arm64>-<hash>` | one a toolchain | the cleaning (`just clean local caches`) |
+| sqlearn's layer | Actions cache | `cache-save`, by each passed run of a whole machine on `main` | `sqlearn-<place>-<slot>-<run>-<attempt>` | one a place and slot: the newest | the cleaning |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the `clean-caches` job |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the `clean-caches` job |
 | Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
@@ -46,6 +48,16 @@ read that day, gives 90 days as the most a public repository can set; the API
 took 365; issue #90). With the organisation's Actions budget at $0, the cache
 turns read-only once storage passes 10 GB: runs still restore, and save nothing.
 GitHub evicts the least recently used caches only past the 50 GB limit.
+
+### The two layers
+
+What replaces the build caches below (docs/specs/github-actions.md, §6.5). Both
+are ccache's: no build folder is kept. DuckDB's layer is ccache's second store,
+read-only once restored; `<hash>` is `just runner cache-hash`. ccache copies
+each hit of it into the first store, so `just runner stores trim` drops the
+copies before the first is saved. The slots are the machines' names
+(`validation/_places.py`), `wheel` and `site`. A failed run saves nothing, a
+branch saves nothing, and neither does a run of one piece.
 
 ### The build caches
 

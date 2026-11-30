@@ -265,3 +265,145 @@ def test_linuxs_runners_take_the_pinned_ccache():
     assert "bash validation/linux_ccache.sh" in text
     (apt,) = re.findall(r"apt-get install .*", text)
     assert "ccache" not in apt.split()
+
+
+CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
+"""The commit `actions/cache` is pinned to: its restore and save halves."""
+
+DUCKDB_PATH = "${{ runner.temp }}/ccache-duckdb"
+OURS_PATH = "${{ runner.temp }}/ccache"
+SLOT_KEY = "sqlearn-${{ inputs.place }}-${{ inputs.slot }}-"
+
+
+def steps(name: str) -> list[dict[str, Any]]:
+    """The steps of a composite action."""
+    return load(f"actions/{name}")["runs"]["steps"]
+
+
+def using(name: str, half: str) -> dict[str, dict[str, Any]]:
+    """The `actions/cache/<half>` steps of an action, by the path each keeps."""
+    found = [
+        s for s in steps(name) if s.get("uses", "").startswith(f"actions/cache/{half}@")
+    ]
+    assert [s["uses"] for s in found] == [f"actions/cache/{half}@{CACHE}"] * 2
+    return {s["with"]["path"]: s for s in found}
+
+
+def test_duckdbs_layer_is_restored_by_its_own_key_alone():
+    """Named after the compiler, DuckDB's commit and the place: another's would
+    be of no use, so no key is tried by its beginning."""
+    restore = using("cache-restore", "restore")[DUCKDB_PATH]
+    assert restore["with"]["key"] == (
+        "duckdb-${{ inputs.toolchain || inputs.place }}-${{ steps.hash.outputs.hash }}"
+    )
+    assert "restore-keys" not in restore["with"]
+
+
+def test_sqlearns_layer_is_the_newest_of_its_slot():
+    """GitHub gives the newest that begins so (§6.5)."""
+    restore = using("cache-restore", "restore")[OURS_PATH]
+    assert restore["with"]["restore-keys"].strip() == SLOT_KEY
+    assert restore["with"]["key"] == (
+        SLOT_KEY + "${{ github.run_id }}-${{ github.run_attempt }}"
+    )
+
+
+def test_the_layers_are_saved_under_what_they_are_restored_from():
+    """`actions/cache` versions a cache by its paths."""
+    restored = using("cache-restore", "restore")
+    saved = using("cache-save", "save")
+    assert set(saved) == set(restored) == {DUCKDB_PATH, OURS_PATH}
+    assert saved[OURS_PATH]["with"]["key"] == restored[OURS_PATH]["with"]["key"]
+    assert saved[DUCKDB_PATH]["with"]["key"] == "${{ inputs.duckdb-key }}"
+    outputs = load("actions/cache-restore")["outputs"]
+    assert outputs["duckdb-key"]["value"] == (
+        "${{ steps.duckdb.outputs.cache-primary-key }}"
+    )
+
+
+def test_only_a_passed_run_on_main_saves():
+    """A failed one leaves the good cache as it is (§6.5)."""
+    good = "github.ref == 'refs/heads/main' && inputs.status == 'success'"
+    saved = using("cache-save", "save")
+    assert saved[OURS_PATH]["if"] == good
+    assert saved[DUCKDB_PATH]["if"] == (
+        f"{good} && inputs.fills == 'true' && inputs.duckdb-restored != 'true'"
+    )
+
+
+def test_the_copies_go_before_the_save():
+    """Trimmed, and counted again, or the size it holds would not be true."""
+    found = runs(steps("cache-save"))
+    trim, count = (
+        found.index("just runner stores trim"),
+        found.index("ccache --cleanup"),
+    )
+    saves = [i for i, s in enumerate(found) if s.startswith("actions/cache/save@")]
+    assert trim < count < min(saves)
+
+
+def test_the_statistics_are_this_runs_own_in_the_layers():
+    """The counters travel inside the restored store: zeroed once ccache knows
+    its folder, printed before anything is dropped."""
+    found = runs(steps("cache-restore"))
+    last = max(i for i, s in enumerate(found) if s.startswith("actions/cache/restore@"))
+    told = found.index("just runner stores env")
+    assert last < told < found.index("ccache --zero-stats")
+    saving = runs(steps("cache-save"))
+    stats = 'ccache --show-stats --verbose | tee -a "$GITHUB_STEP_SUMMARY"'
+    assert saving.index(stats) < saving.index("just runner stores trim")
+
+
+@pytest.mark.parametrize(
+    ("just", "code", "written"),
+    [
+        (f"echo {'a' * 40}", 0, f"hash={'a' * 40}\n"),
+        ("exit 1", 1, ""),
+        ("echo", 1, ""),
+        ("echo abc", 1, ""),
+    ],
+)
+def test_no_hash_is_no_key(tmp_path, just, code, written):
+    """An empty or short one would find another hash's cache."""
+    (step,) = [s for s in steps("cache-restore") if s.get("id") == "hash"]
+    fake = tmp_path / "just"
+    fake.write_text(f"#!/bin/sh\n{just}\n")
+    fake.chmod(0o755)
+    out = tmp_path / "out"
+    out.touch()
+    done = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_OUTPUT": str(out),
+        },
+        check=False,
+    )
+    assert bool(done.returncode) == bool(code)
+    assert out.read_text() == written
+
+
+def test_a_run_restores_its_machines_slot():
+    """A piece alone reads the proof's, whose build it shares."""
+    (step,) = [s for s in job("run")["steps"] if s.get("id") == "cache"]
+    assert step["uses"] == "./.github/actions/cache-restore"
+    assert step["with"] == {
+        "place": "${{ inputs.place }}",
+        "slot": "${{ inputs.task == 'verify' && inputs.types || 'proof' }}",
+    }
+
+
+def test_a_whole_machine_alone_saves_its_slot():
+    """One piece's run would replace a good cache by a part of it; and the
+    proof, which builds both of DuckDB's builds, alone fills its layer."""
+    last = job("run")["steps"][-1]
+    assert last["uses"] == "./.github/actions/cache-save"
+    assert last["if"] == "always() && inputs.task == 'verify'"
+    assert last["with"] == {
+        "place": "${{ inputs.place }}",
+        "slot": "${{ inputs.types }}",
+        "fills": "${{ inputs.types == 'proof' }}",
+        "duckdb-key": "${{ steps.cache.outputs.duckdb-key }}",
+        "duckdb-restored": "${{ steps.cache.outputs.duckdb-restored }}",
+        "status": "${{ job.status }}",
+    }

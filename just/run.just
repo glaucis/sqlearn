@@ -1,6 +1,6 @@
-# run: the two of `just runner` that read the places' table
-# (validation/_places.py). They need Python alone (--no-project): a runner has
-# built nothing yet.
+# run: those of `just runner` that are Python, the places' table
+# (validation/_places.py) and the cache's stores. They need Python alone
+# (--no-project): a runner has built nothing yet.
 
 # Write a place's environment into the job's (validation/_places.py)
 [private]
@@ -13,3 +13,9 @@ _runner-env place:
 [positional-arguments]
 _runner-run rows:
     @uv run --no-project python -m validation._runner run "$1"
+
+# Tell ccache its two stores, or trim sqlearn's (validation/_build_cache.py)
+[private]
+[positional-arguments]
+_runner-stores what:
+    @uv run --no-project python -m validation._build_cache "$1"

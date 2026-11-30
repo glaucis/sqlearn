@@ -89,6 +89,11 @@ jobs:
       - uses: ./.github/actions/prepare
         with:
           place: ${{ inputs.place }}
+      - id: cache
+        uses: ./.github/actions/cache-restore
+        with:
+          place: ${{ inputs.place }}
+          slot: ${{ inputs.task == 'verify' && inputs.types || 'proof' }}
       - name: The command, or the machine's stages
         env:
           SQ_PLACE: ${{ inputs.place }}
@@ -123,3 +128,15 @@ jobs:
             build/*/*.map
           if-no-files-found: warn
           retention-days: 7
+      # A whole machine alone: one piece's run would replace a good cache by a
+      # part of it. The proof builds both of DuckDB's builds, so it fills them.
+      - name: The build cache, saved after a run that passed
+        if: always() && inputs.task == 'verify'
+        uses: ./.github/actions/cache-save
+        with:
+          place: ${{ inputs.place }}
+          slot: ${{ inputs.types }}
+          fills: ${{ inputs.types == 'proof' }}
+          duckdb-key: ${{ steps.cache.outputs.duckdb-key }}
+          duckdb-restored: ${{ steps.cache.outputs.duckdb-restored }}
+          status: ${{ job.status }}
