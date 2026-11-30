@@ -51,19 +51,32 @@ settled: Tomas said #92 after #89; the agent recommended before (below).
 
 ## In progress
 
-- [verified] **#89, Windows, in four stages** (Tomas, 2026-11-30: MSVC,
-  every job cached, every problem written down for him). Spec
-  `docs/specs/windows.md`, plan `docs/plans/2026-11-30-windows.md`, findings
-  `docs/questions/windows-what-works-and-what-fails.md` (read it: its §1 and
-  the "For Tomas" lines are his to rule on). **Stage 1 is green:** the
-  `windows-engine` job builds and tests sqlearn's C++ with MSVC on x64 and
-  arm64 (runs 46337537636 cold, 46338377901 warm, ccache 629 of 629 hits).
-  **Now:** stage 2, the `windows` job (DuckDB and the module with MSVC, the
-  Python tests). Both Windows jobs are started by their own name alone
-  (`-f jobs=windows-engine`, `-f jobs=windows`), outside `all`, until stage
-  4. The plan's ledger is `.superpowers/sdd/2026-11-30-windows/progress.md`
-  (git-ignored).
-
+- [verified] **#89, Windows, in four stages: paused by Tomas after stage 2**
+  (2026-11-30, "stop for now with windows"). Spec `docs/specs/windows.md`,
+  plan `docs/plans/2026-11-30-windows.md`, findings
+  `docs/questions/windows-what-works-and-what-fails.md` (Tomas will go
+  through it item by item; its §1 and each "For Tomas" line are his).
+  - **Stage 1 green:** `windows-engine` builds and tests sqlearn's C++ with
+    MSVC on x64 and arm64 (release, debug with the leak check, dev with
+    AddressSanitizer); warm 2 to 3 minutes, ccache 629 of 629.
+  - **Stage 2 green:** `windows` builds DuckDB and the module with MSVC
+    (Ninja, the static C runtime) and runs sqlearn's Python tests, 50 pass;
+    the Mac's and Linux's tooling tests are skipped there
+    (`tests/conftest.py`, `WINDOWS_SKIPPED`). Run 46355408635.
+  - **Why paused:** the `windows` caches were 2 GB each (DuckDB's Release
+    built with debug information, fixed in `45b36a8`), and a cancelled
+    wheels run left partial ones: storage is about 9 GB, so the cleaning job
+    fails its 8 GB check on any run, and past 10 GB the cache turns
+    read-only. Tomas keeps the four caches (6.4 GB) for his cache review
+    (#93 and around). Until then: no Windows runs. The `windows` key does not
+    change with the fix, so the first run after the review must start from a
+    fresh cache of that slot, or it rebuilds DuckDB every run.
+  - **Left:** stage 3, the `windows-wheels` job (written, `f96ebfe`; its one
+    run was cancelled) and `just crash-report` reading a Windows report with
+    MSVC's map; stage 4, Windows into `all` and the release (`STAGED` in
+    `tests/checks/test_workflows.py` emptied), the docs, #89 closed. The
+    plan's ledger: `.superpowers/sdd/2026-11-30-windows/progress.md`
+    (git-ignored; Tasks 1 to 10 complete).
 - [verified] **Step 3's minor review findings** left: the tag is checked only in
   the last job; `brew install llvm` itself is unpinned (`llvm@23`; its version
   is now in the build cache's key); on Linux `dev` and `tsan` build with GCC,
