@@ -884,3 +884,98 @@ def test_the_sql_task_reads_the_compiler_cxx_names(monkeypatch):
     assert ("c++", "--version") in _checks._table()["sql"].tools
     monkeypatch.setenv("CXX", "")
     assert ("c++", "--version") in _checks._table()["sql"].tools
+
+
+@pytest.mark.parametrize("task", ["whole", "allowed", "lint"])
+def test_a_failed_run_of_everything_drops_the_pass_it_contradicts(scratch, task):
+    """The next fast run never skips a failure just seen."""
+    assert run(task, scratch) == 0
+    (scratch.parent / "code").write_text("3")
+    (scratch.parent / "fail").touch()
+    assert run(task, scratch, everything=True) != 0
+    (scratch.parent / "code").unlink()
+    (scratch.parent / "fail").unlink()
+    _calls(scratch)
+    run(task, scratch)
+    assert _calls(scratch) != []
+
+
+def test_a_failure_drops_no_other_inputs_pass(scratch):
+    """An earlier content that passed is still passed."""
+    run("whole", scratch)
+    (scratch / "src" / "a.py").write_text("a = 10\n")
+    (scratch.parent / "fail").touch()
+    run("whole", scratch)
+    (scratch.parent / "fail").unlink()
+    (scratch / "src" / "a.py").write_text("a = 1\n")
+    _calls(scratch)
+    run("whole", scratch)
+    assert _calls(scratch) == []
+
+
+def test_an_unrecorded_run_is_no_pass_and_still_drops_one(scratch):
+    """A fuzz for a second is no minute's pass; its crash is a failure."""
+    run("whole", scratch, everything=True, record=False)
+    _calls(scratch)
+    run("whole", scratch)
+    assert _calls(scratch) == [["whole"]]
+    (scratch.parent / "fail").touch()
+    run("whole", scratch, everything=True, record=False)
+    (scratch.parent / "fail").unlink()
+    _calls(scratch)
+    run("whole", scratch)
+    assert _calls(scratch) == [["whole"]]
+
+
+def test_why_names_what_would_run_a_task_and_runs_nothing(scratch):
+    """Never passed, unchanged, changed, added, removed, the settings; no step
+    runs and no record is written for the answer."""
+    task = _checks.TASKS["whole"]
+    why = _checks.why
+    assert why(task, scratch) == [_checks.NEVER_PASSED]
+    run("whole", scratch)
+    _calls(scratch)
+    path = _checks.record_dir(scratch) / "whole.json"
+    before = path.read_bytes()
+    assert why(task, scratch) == []
+    (scratch / "src" / "a.py").write_text("a = 10\n")
+    (scratch / "src" / "c.py").write_text("c = 3\n")
+    (scratch / "src" / "b.py").unlink()
+    assert why(task, scratch) == [
+        "src/a.py: changed",
+        "src/b.py: removed",
+        "src/c.py: added",
+    ]
+    (scratch / "settings.toml").write_text("line-length = 79\n")
+    assert why(task, scratch) == [_checks.SETTINGS_CHANGED]
+    assert _calls(scratch) == []
+    assert path.read_bytes() == before
+
+
+def test_why_names_the_files_a_per_file_task_would_check(scratch):
+    """The changed and the new one, never the rest."""
+    run("lint", scratch)
+    (scratch / "src" / "a.py").write_text("a = 10\n")
+    (scratch / "more.md").write_text("# More\n")
+    assert _checks.why(_checks.TASKS["lint"], scratch) == [
+        "more.md: added",
+        "src/a.py: changed",
+    ]
+
+
+def test_why_of_a_record_without_files_says_the_inputs_changed(scratch):
+    """A record that names no file cannot say which."""
+    task = _checks.TASKS["whole"]
+    config = _checks._config(task, scratch)
+    record = _checks.Record(digest="another", config=config, files={})
+    _checks.save(_checks.record_dir(scratch), "whole", record)
+    assert _checks.why(task, scratch) == [_checks.INPUTS_CHANGED]
+
+
+def test_the_validation_runners_are_the_types_of_validate():
+    """A runner no recipe runs would never be run, and nothing would say so."""
+    from tests import _justfile
+    from validation import __main__ as main
+    from validation import _command
+
+    assert len(_command.types(_justfile.REPO, "validate")) == len(main.RUNNERS)

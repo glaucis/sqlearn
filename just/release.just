@@ -70,5 +70,6 @@ _release-check-assets tag assets:
 # crash-report --map (validation/_wheel.py)
 # Copy the module's linker map beside a release wheel
 [private]
+[positional-arguments]
 _release-assets wheel map out:
-    uv run --no-project python -m validation._wheel --assets {{ wheel }} {{ map }} {{ out }}
+    uv run --no-project python -m validation._wheel --assets "$@"

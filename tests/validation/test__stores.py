@@ -242,7 +242,7 @@ def _recipe(name: str) -> str:
 @pytest.mark.parametrize(
     ("recipe", "marker"),
     [
-        ("_engine-build", "engine/build/{{ preset }}/.sq-last-used"),
+        ("_engine-build", '"build/$preset/.sq-last-used"'),
         ("_fuzz-run", "build/fuzzing/.sq-last-used"),
         ("_headers-alone", "engine/build/llvm-dev/.sq-last-used"),
         ("_fetch-mull", "engine/build/mull/.sq-last-used"),
@@ -492,3 +492,19 @@ def test_a_link_among_the_copies_is_never_followed(tmp_path):
 def test_no_cache_is_nothing_to_trim(tmp_path):
     """A machine uv never built on."""
     assert _stores.trim(1, tmp_path) == []
+
+
+def test_a_copy_that_cannot_be_removed_stops_nothing(tmp_path, monkeypatch):
+    """The others go, and it is tried again next time."""
+    folder = _copies(tmp_path, 3)
+    real = _stores.shutil.rmtree
+
+    def some(path):
+        if path.name == "copy00":
+            raise PermissionError
+        real(path)
+
+    monkeypatch.setattr(_stores.shutil, "rmtree", some)
+    removed = _stores.trim(1, tmp_path)
+    assert [p.name for p in removed] == ["copy01"]
+    assert _left(folder) == ["copy00", "copy02"]

@@ -15,7 +15,8 @@
 # Every type remembers what passed. python, engine, sql and sanitize do by what
 # each test reads; leaks, fuzz, mutate and coverage by the fingerprints of the
 # groups they work on, so a change to Python runs none of the first three, and a
-# comment in the C++ neither. fuzz with a seconds= of its own always fuzzes.
+# comment in the C++ neither. fuzz with a seconds= of its own always fuzzes, and
+# that is remembered as no pass.
 # Coverage is which share of the lines the
 # tests execute, failing below 95 %: nothing is skipped by it.
 #
@@ -50,24 +51,30 @@ _test-python depth="fast":
     versions="$SQ_PYTHON"
     if [ "$versions" = all ]; then versions="{{ matrix }}"; fi
     versions="${versions//,/ }"
+    # Every version first: a run of no test, or of part of a list, is no pass.
+    known=0
+    for v in $versions; do
+        known=1
+        case " {{ matrix }} " in *" $v "*) ;; *) known=0; break ;; esac
+    done
+    if [ "$known" -eq 0 ]; then
+        echo "python=$SQ_PYTHON is not a version the project supports: {{ matrix }}" >&2
+        echo "Fix: just python=3.13 ..., python=3.12,3.14 or python=all" >&2
+        exit 2
+    fi
     first=0
     run() { local code=0; "$@" || code=$?; if [ "$first" -eq 0 ]; then first=$code; fi; }
     if [ "{{ os() }}" = windows ]; then
+        if [ "$versions" != 3.12 ]; then
+            echo "Windows has its tests on 3.12 alone (#89), not python=$SQ_PYTHON." >&2
+            echo "Fix: leave python= out" >&2
+            exit 2
+        fi
         uv run --locked pytest -m ""
         exit
     fi
     # The skip of one version is not the skip of them all.
     if [ "$versions" != 3.12 ]; then unset SQ_REPORT; fi
-    for v in $versions; do
-        case " {{ matrix }} " in
-            *" $v "*) ;;
-            *)
-                echo "python=$v is not a version the project supports: {{ matrix }}" >&2
-                echo "Fix: just python=3.13 ..., python=3.12,3.14 or python=all" >&2
-                exit 2
-                ;;
-        esac
-    done
     for v in $versions; do
         if [ "$v" = 3.12 ]; then
             run uv run --locked python -m validation._pytest_sets {{ if depth == "fast" { "" } else { "--all" } }}
@@ -143,7 +150,7 @@ _test-leaks depth="fast":
 [metadata('options=seconds')]
 [metadata('systems=macos')]
 _test-fuzz depth="fast":
-    {{ checks }} fuzz {{ if seconds == "60" { depth } else { "deep" } }}
+    {{ checks }} fuzz {{ if seconds == "60" { depth } else { "deep --no-record" } }}
 
 # Mull's mutants are compiled into our groups (the mutate preset) and run on
 # test_core and test_raw. A surviving mutant engine/mull.yml gives no reason for

@@ -614,6 +614,13 @@ def run(
     if code != 0:
         started.append("build")
         return code
+    if not units:
+        started.append("build")
+        _say(
+            f"engine/build/{preset} lists no test: nothing was checked.\n"
+            "Fix: configure it with SQ_BUILD_TESTS on, then run this again"
+        )
+        return 1
     key = f"ctest-{preset}"
     directory = _checks.record_dir(root)
     done = _checks.passed(directory, key)

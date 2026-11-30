@@ -22,7 +22,7 @@ export SQ_SECONDS := env("SQ_SECONDS", "60")
 
 # The Python tests
 [private]
-[metadata('memory')]
+[metadata('memory', 'options=python')]
 _test-python depth:
     @echo python {{ depth }} >> calls.log
     @if [ -e unchanged ]; then echo 'unchanged since a passed run' > "$SQ_REPORT"; fi
@@ -522,3 +522,128 @@ def test_a_piece_is_not_stopped_by_another_platforms_signal_number(repo, capfd):
     (repo / "engine-fails").write_text("130")
     assert _command.run("test", ["local", "engine", "fuzz"], repo) == 130
     assert "stopped" in row(capfd.readouterr().out, "engine")
+
+
+NARROWED = [("PYTHON", "3.13"), ("PYTHON", ""), ("PRESET", "release"), ("SECONDS", "1")]
+
+
+@pytest.mark.parametrize(("name", "value"), NARROWED)
+@pytest.mark.parametrize("depth", ["fast", "deep", "sweep"])
+def test_a_verify_with_an_option_is_no_pass_of_the_tree(
+    whole, monkeypatch, name, value, depth
+):
+    """It tested something else, or less: neither the tree nor the sweep is
+    remembered, and it is never skipped for a tree that passed."""
+    monkeypatch.setenv(f"SQ_{name}", value)
+    assert _command.run("verify", ["local", depth], whole) == 0
+    assert not _command._tree.passed(_command._tree.checkable(whole), whole)
+    assert not saved(whole)
+    monkeypatch.delenv(f"SQ_{name}")
+    _command.run("verify", ["local"], whole)
+    (whole / "calls.log").unlink()
+    monkeypatch.setenv(f"SQ_{name}", value)
+    _command.run("verify", ["local"], whole)
+    assert ran(whole) != []
+
+
+def test_verify_says_an_option_it_does_not_read(whole, capfd, monkeypatch):
+    """As every command does."""
+    monkeypatch.setenv("SQ_OUT", "elsewhere")
+    _command.run("verify", ["local"], whole)
+    assert "out=elsewhere changes nothing here" in capfd.readouterr().out
+
+
+def test_a_tree_that_failed_deep_is_passed_no_more(whole):
+    """The failure just seen is not skipped by the next fast run."""
+    _command.run("verify", ["local"], whole)
+    (whole / "engine-fails").write_text("3")
+    assert _command.run("verify", ["local", "deep"], whole) == 3
+    (whole / "calls.log").unlink()
+    assert _command.run("verify", ["local"], whole) == 3
+    assert ran(whole) != []
+
+
+def test_a_sweep_asks_every_memory_before_anything_runs(repo, monkeypatch):
+    """What one piece records is never taken for what another remembered."""
+    seen = []
+
+    def due(task, name, root):
+        seen.append((name, calls(repo)))
+        return {name: []}
+
+    monkeypatch.setattr(_command._memory, "due", due)
+    _command.run("test", ["local", "engine", "fuzz", "sweep"], repo)
+    assert seen == [("engine", []), ("fuzz", [])]
+
+
+def test_a_verified_tree_still_hears_the_warnings(whole, capfd, monkeypatch):
+    """They are about the machine, whatever is skipped."""
+    _command.run("verify", ["local"], whole)
+    capfd.readouterr()
+    monkeypatch.setattr(_command._stores, "warning", lambda *args: "Stale: build/x")
+    _command.run("verify", ["local"], whole)
+    out = capfd.readouterr().out
+    assert "already passed" in out
+    assert "Stale: build/x" in out
+    assert "No sweep has passed here" in out
+
+
+def test_a_dry_verify_of_a_passed_tree_says_so(whole, capfd, monkeypatch):
+    """It is what the command would do."""
+    _command.run("verify", ["local"], whole)
+    monkeypatch.setenv("SQ_DRY", "yes")
+    capfd.readouterr()
+    _command.run("verify", ["local"], whole)
+    assert "already passed" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("what", ["trim", "warning"])
+def test_housekeeping_that_fails_changes_no_result(whole, capfd, monkeypatch, what):
+    """The pieces passed: a cache that cannot be read is not their failure."""
+
+    def broken(*args):
+        raise PermissionError
+
+    monkeypatch.setattr(_command, "HOME", whole.resolve())
+    monkeypatch.setattr(_command._stores, "trim", lambda *args: [])
+    monkeypatch.setattr(_command._stores, what, broken)
+    assert _command.run("verify", ["local"], whole) == 0
+    assert "check format" in capfd.readouterr().out
+
+
+def test_a_passed_tree_merged_or_fast_forwarded_to_runs_nothing(whole, capfd):
+    """The tree is what passed, whatever commit holds it."""
+    git(whole, "checkout", "-qb", "side")
+    (whole / "b.txt").write_text("b\n")
+    git(whole, "add", "-A")
+    git(whole, "commit", "-qm", "more")
+    _command.run("verify", ["local"], whole)
+    git(whole, "checkout", "-q", "main")
+    git(whole, "merge", "-q", "--no-ff", "--no-edit", "side")
+    (whole / "calls.log").unlink()
+    _command.run("verify", ["local"], whole)
+    assert ran(whole) == []
+
+
+def test_an_output_rewritten_by_a_piece_leaves_the_tree_remembered(whole):
+    """The checks' own outputs are never inputs."""
+    (whole / "validation").mkdir()
+    (whole / "validation" / "tests.json").write_text("{}\n")
+    text = (whole / "justfile").read_text()
+    (whole / "justfile").write_text(
+        text.replace(
+            "@echo format {{ depth }} >> calls.log",
+            "@echo format {{ depth }} >> calls.log; date > validation/tests.json",
+        )
+    )
+    git(whole, "add", "-A")
+    git(whole, "commit", "-qm", "outputs")
+    _command.run("verify", ["local"], whole)
+    assert _command._tree.passed(_command._tree.checkable(whole), whole)
+
+
+def test_a_sweep_of_an_uncommitted_tree_says_so(whole, capfd):
+    """It is remembered as HEAD's."""
+    (whole / "new.txt").write_text("new\n")
+    _command.run("verify", ["local", "sweep"], whole)
+    assert "uncommitted: the sweep is remembered as HEAD's" in capfd.readouterr().out

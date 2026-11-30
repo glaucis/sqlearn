@@ -89,97 +89,7 @@ def test_no_recipe_of_the_old_names_is_left():
     """A deleted name is kept as no alias."""
     found = _justfile.dump()
     assert found["aliases"] == {}
-    assert OLD & set(found["recipes"]) == set()
-
-
-OLD = frozenset(
-    [
-        "affected",
-        "api-snapshot",
-        "audit-groups",
-        "bench-engine",
-        "bench-queue",
-        "benchmarks-due",
-        "build-docs",
-        "build-engine",
-        "build-package",
-        "build-site",
-        "build-tools",
-        "cache-hash",
-        "check-docstring-args",
-        "check-docstrings",
-        "check-licences",
-        "check-lockfile",
-        "check-no-devdata",
-        "check-platform",
-        "check-release-assets",
-        "check-release-tag",
-        "check-secrets",
-        "check-spelling",
-        "check-stubs",
-        "check-types",
-        "check-types-mypy",
-        "check-wheel",
-        "checkable-tree",
-        "ci-msvc-env",
-        "ci-tools-linux",
-        "ci-tools-macos",
-        "ci-tools-windows",
-        "clean-github-caches",
-        "clean-stale",
-        "compiler-stamp",
-        "coverage-engine",
-        "docs",
-        "docstrings",
-        "done",
-        "fetch-inventories",
-        "fetch-mathjax",
-        "fetch-mull",
-        "fmt-engine",
-        "fmt-markdown",
-        "fmt-python",
-        "format",
-        "full",
-        "fuzz",
-        "headers-alone",
-        "iwyu-engine",
-        "leaks-engine",
-        "links",
-        "lint",
-        "lint-markdown",
-        "lint-python",
-        "mutate-engine",
-        "place",
-        "probe-cxx26",
-        "profile",
-        "release-assets",
-        "remember-tree",
-        "sanitize",
-        "sql",
-        "stores-stale",
-        "stubs",
-        "sweep",
-        "sweep-stale",
-        "test-all",
-        "test-engine",
-        "test-engine-changed",
-        "test-hooks",
-        "test-python-versions",
-        "test-sql",
-        "tidy",
-        "tidy-engine",
-        "types",
-        "upgrade-dependencies",
-        "validate-all",
-        "verify-checks",
-        "verify-engine",
-        "verify-linux",
-        "verify-mutate",
-        "verify-windows",
-        "verify-windows-engine",
-    ]
-)
-"""Names the grammar replaced."""
+    assert _justfile.OLD & set(found["recipes"]) == set()
 
 
 def test_each_option_is_a_variable_exported_with_its_default():
@@ -307,37 +217,88 @@ def test_every_recipe_says_what_it_does():
         assert len(recipe["doc"]) <= 130, f"{name}: the last line is long"
 
 
-CURRENT = (
-    "CLAUDE.md",
-    "README.md",
-    "THIRD_PARTY.md",
-    "docs/architecture/*.md",
-    ".github/**/*.yml",
-    ".githooks/*",
-    "engine/CMakeLists.txt",
-    "engine/cmake/*.cmake",
-    "pyproject.toml",
-    "validation/*.py",
-    "just/*.just",
-)
-"""What describes the commands as they are; a spec or a plan is history."""
+@pytest.fixture
+def work(tmp_path):
+    """The justfile in a scratch repository, uv a stand-in that logs its calls."""
+    _justfile.copy(tmp_path)
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "uv").write_text('#!/bin/sh\necho "$*" >> "$CALLS"\n')
+    (tools / "uv").chmod(0o755)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+
+    def run(recipe, *args, **options):
+        env = {
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "CALLS": str(tmp_path / "calls.log"),
+            **{f"SQ_{k.upper()}": v for k, v in options.items()},
+        }
+        return subprocess.run(
+            ["just", recipe, *args],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    return run, tmp_path
 
 
-def test_nothing_that_is_current_names_a_command_that_is_gone():
-    """``just <word>`` is a public recipe, and no old name stands in backticks;
-    and a task is never named as a whole command, which says no place."""
-    recipes = _justfile.dump()["recipes"]
-    dashed = [name for name in OLD if "-" in name]
-    gone = re.compile(rf"`(?:{'|'.join(map(re.escape, dashed))})`")
-    typed = re.compile(r"[`'\"(]just ((?:[a-z]+=\S+ )*)([a-z_][a-z0-9_-]*)")
-    bare = re.compile(rf"`just (?:{'|'.join((*TYPES, 'verify'))})`")
-    wrong = []
-    for spec in CURRENT:
-        for path in sorted(_justfile.REPO.glob(spec)):
-            text = path.read_text(encoding="utf-8")
-            for match in typed.finditer(text):
-                if match.group(2) not in recipes:
-                    wrong.append(f"{path.name}: {match.group(0)}")
-            for other in (gone, bare):
-                wrong += [f"{path.name}: {m.group(0)}" for m in other.finditer(text)]
-    assert not wrong, "\n".join(wrong)
+@pytest.mark.parametrize("python", ["", ",", " ", "3.11", "3.12,3.11", "x; touch y"])
+def test_no_python_or_an_unknown_one_is_refused(work, python):
+    """A run of no test is not a pass, and nothing of a list runs before it."""
+    run, root = work
+    done = run("_test-python", "deep", python=python)
+    assert done.returncode == 2, done.stdout + done.stderr
+    assert "Fix: just python=3.13" in done.stderr
+    assert not (root / "calls.log").exists()
+    assert not (root / "y").exists()
+
+
+@pytest.mark.parametrize("seconds", ["0", "", "-1", "1.5", "a", "5; touch y"])
+def test_a_fuzzing_time_that_is_none_is_refused(work, seconds):
+    """0 would be no limit at all."""
+    run, root = work
+    done = run("_fuzz-run", seconds=seconds)
+    assert done.returncode == 2
+    assert "Fix: just seconds=120" in done.stderr
+    assert not (root / "y").exists()
+
+
+@pytest.mark.parametrize("preset", ["", "x; touch y", "a b", "../x"])
+def test_a_preset_that_is_no_name_is_refused(work, preset):
+    """It reaches a shell and a path."""
+    run, root = work
+    done = run("_build-engine", preset=preset)
+    assert done.returncode != 0
+    assert "Fix: just preset=dev" in done.stderr
+    assert not (root / "y").exists()
+
+
+@pytest.mark.parametrize("out", ["", "docs", ".", "..", "/", "just", "sub/../docs"])
+def test_the_site_is_never_laid_over_what_it_did_not_make(work, out):
+    """The folder is emptied first, so it must be the site's own."""
+    run, root = work
+    (root / "docs").mkdir()
+    (root / "docs" / "mine.md").write_text("mine\n")
+    done = run("_site-lay", out=out)
+    assert done.returncode != 0, done.stdout
+    assert "Fix: just out=_site" in done.stderr
+    assert (root / "docs" / "mine.md").exists()
+    assert (root / "just").exists()
+
+
+@pytest.mark.parametrize("out", ["_site", "new", "sub/new"])
+def test_the_site_is_laid_out_in_a_folder_of_its_own(work, out):
+    """And again over itself."""
+    run, root = work
+    for path in ("docs/_build/html/index.html", "docs/_redirect/index.html"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(path)
+    for _ in range(2):
+        done = run("_site-lay", out=out)
+        assert done.returncode == 0, done.stderr
+    assert (root / out / "dev" / "index.html").exists()
+    assert (root / out / "index.html").exists()

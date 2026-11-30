@@ -60,15 +60,21 @@ def _git(root: Path, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def _messages(root: Path) -> list[tuple[str, str]] | None:
+def _listed(root: Path) -> list[str]:
+    """Return every file git tracks or would, the checks' outputs among them."""
+    out = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    names = sorted({name for name in (out or "").split("\0") if name})
+    return [name for name in names if (root / name).is_file()]
+
+
+def _messages(root: Path, *options: str) -> list[tuple[str, str]] | None:
     """Return each new commit, one line naming it and its message.
 
     None, said, when ``origin/main`` is not there: which commits are new is
     then not known.
     """
-    found = _git(
-        root, "log", "--no-merges", "--format=%h %s%x1f%B%x1e", f"{BASE}..HEAD"
-    )
+    log = ("log", *options, "--format=%h %s%x1f%B%x1e", f"{BASE}..HEAD")
+    found = _git(root, *log)
     if found is None:
         _say("Which commits are new is not known: origin/main is not here.")
         _say("Fix: git fetch origin main")
@@ -99,7 +105,8 @@ def commits(root: Path) -> int:
     int
         1 when commitlint refuses a message or could not look, else 0.
     """
-    messages = _messages(root)
+    # Git wrote a merge's message, and the hook lets it through too.
+    messages = _messages(root, "--no-merges")
     tool = _tool("commitlint")
     if messages is None or tool is None:
         return 1
@@ -143,17 +150,17 @@ def attribution(root: Path) -> int:
         return 1
     code = 0
     for name, message in messages:
-        for line in message.splitlines()[1:]:
+        for line in message.splitlines():
             if ATTRIBUTION.match(line):
                 _say(f"{name}\n  {line}\nFix: reword the commit without the line")
                 code = 1
     return code
 
 
-def _texts(root: Path, specs: Sequence[str]) -> list[tuple[str, list[bytes]]]:
-    """Return each text file under `specs`, with its lines."""
+def _texts(root: Path) -> list[tuple[str, list[bytes]]]:
+    """Return each text file, with its lines."""
     found = []
-    for name in _checks._listed(specs, root):
+    for name in _listed(root):
         data = (root / name).read_bytes()
         if b"\0" not in data:
             found.append((name, data.split(b"\n")))
@@ -176,7 +183,9 @@ def leftovers(root: Path) -> int:
         1 when a line is found, else 0.
     """
     code = 0
-    for name, lines in _texts(root, (".", ":(exclude)*.md")):
+    for name, lines in _texts(root):
+        if name.endswith(".md"):
+            continue
         for number, line in enumerate(lines, 1):
             if DEBUG.search(line):
                 _say(f"{name}:{number}: a debugging session's log line")
@@ -208,13 +217,13 @@ def files(root: Path) -> int:
         for spec in SPACED
         for name in _checks._listed((f":(glob)**/{spec}",), root)
     }
-    for name, lines in _texts(root, (".",)):
+    for name, lines in _texts(root):
         for number, line in enumerate(lines, 1):
             if MARKER.match(line):
                 found.append(f"{name}:{number}: a merge-conflict marker")
             if name not in spaced and SPACES.search(line):
                 found.append(f"{name}:{number}: whitespace at the end of the line")
-    for name in _checks._listed((".",), root):
+    for name in _listed(root):
         if Path(name).name == ".DS_Store":
             found.append(f"{name}: the Finder's, never committed")
         size = (root / name).stat().st_size

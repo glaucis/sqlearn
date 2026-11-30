@@ -6,11 +6,13 @@ Mac's rows of that page, in its order, and ``report`` prints them. This module
 imports the standard library only.
 """
 
+import contextlib
 import datetime
 import os
 import shutil
 import subprocess
 import sys
+import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -343,12 +345,28 @@ COPIES = 10
 failed one stays while it is being fixed, and a copy is about 13 MB."""
 
 
-def trim(keep: int, uv_cache: Path | None = None) -> list[Path]:
-    """Remove uv's oldest built copies of sqlearn, the `keep` newest left.
+def _ours(copy: Path, root: Path) -> bool:
+    """Return whether the built `copy` is of the checkout at `root`: an editable
+    wheel holds a module that names its sources' path."""
+    for wheel in copy.glob("sqlearn-*.whl"):
+        with contextlib.suppress(OSError, zipfile.BadZipFile):
+            with zipfile.ZipFile(wheel) as archive:
+                hooks = [n for n in archive.namelist() if n.startswith("_editable")]
+                text = b"".join(archive.read(n) for n in hooks)
+            if f"{root}/src/sqlearn/".encode() in text:
+                return True
+    return False
+
+
+def oldest(
+    keep: int, uv_cache: Path | None = None, root: Path | None = None
+) -> list[Path]:
+    """Return uv's built copies of sqlearn but the `keep` newest, oldest first.
 
     uv keeps one for every commit built and removes none. The cache is every
-    project's, so a folder goes only when it is a real one that holds a wheel
-    of sqlearn, and never the one uv's own record (``revision.rev``) names.
+    project's, so a folder is listed only when it is a real one that holds a
+    wheel of sqlearn, and never the one uv's own record (``revision.rev``)
+    names.
 
     Parameters
     ----------
@@ -356,14 +374,16 @@ def trim(keep: int, uv_cache: Path | None = None) -> list[Path]:
         How many are kept of each checkout's.
     uv_cache : Path, optional
         uv's cache folder; ``uv cache dir`` names it when omitted.
+    root : Path, optional
+        The one checkout whose copies are listed; every one's when omitted.
 
     Returns
     -------
     list of Path
-        The folders removed.
+        The folders.
     """
     base = _wheels(uv_cache or _uv_cache())
-    removed = []
+    found = []
     for project in sorted(base.iterdir()) if base.is_dir() else []:
         if project.is_symlink() or not project.is_dir():
             continue
@@ -375,12 +395,34 @@ def trim(keep: int, uv_cache: Path | None = None) -> list[Path]:
             ),
             key=lambda p: p.stat().st_mtime,
         )
+        if root is not None and not any(_ours(c, root) for c in copies[-1:]):
+            continue
         record = project / "revision.rev"
         named = record.read_bytes() if record.is_file() else b""
-        for copy in copies[:-keep]:
-            if copy.name.encode() not in named:
-                shutil.rmtree(copy)
-                removed.append(copy)
+        found += [c for c in copies[:-keep] if c.name.encode() not in named]
+    return found
+
+
+def trim(
+    keep: int, uv_cache: Path | None = None, root: Path | None = None
+) -> list[Path]:
+    """Remove what ``oldest`` lists.
+
+    Parameters
+    ----------
+    keep, uv_cache, root
+        As ``oldest`` takes them.
+
+    Returns
+    -------
+    list of Path
+        The folders removed; one that cannot be is left for the next time.
+    """
+    removed = []
+    for copy in oldest(keep, uv_cache, root):
+        with contextlib.suppress(OSError):
+            shutil.rmtree(copy)
+            removed.append(copy)
     return removed
 
 

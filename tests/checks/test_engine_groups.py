@@ -87,3 +87,15 @@ def test_due_names_the_label_a_change_reruns(engine_scratch, capfd):
     assert due["must_not_compile"] == []
     assert scratch.runs() == []
     assert {p.name: p.read_bytes() for p in directory.glob("*")} == before
+
+
+def test_a_build_with_no_test_is_a_failure_not_a_skip(tmp_path, monkeypatch, capsys):
+    """Nothing was checked: neither a pass nor unchanged since one."""
+    report = tmp_path / "report"
+    monkeypatch.setenv("SQ_REPORT", str(report))
+    monkeypatch.setenv("SQ_PIECE", "test-engine")
+    monkeypatch.setattr(_ctest, "_root", lambda: tmp_path)
+    monkeypatch.setattr(_ctest, "_prepared", lambda *args: (0, tmp_path, {}, "here"))
+    assert _ctest.cli(["dev"]) == 1
+    assert not report.exists()
+    assert "Fix:" in capsys.readouterr().out

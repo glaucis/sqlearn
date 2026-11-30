@@ -3,6 +3,7 @@
 # remember nothing and look at every file.
 
 # How a check runs only when what it reads changed (tests set it on a scratch repository)
+bare_checks := "uv run --no-project python -m validation._checks"
 checks := "uv run --locked python -m validation._checks"
 
 # Lint the Python and check its formatting

@@ -36,14 +36,23 @@ def commit(root, message):
     git(root, "commit", "-q", "--allow-empty", "-m", message)
 
 
-@pytest.mark.parametrize("check", _hygiene.CHECKS)
+needs_commitlint = pytest.mark.skipif(
+    shutil.which("commitlint") is None,
+    reason="commitlint is not installed: brew install commitlint",
+)
+COMMITS = pytest.param("commits", marks=needs_commitlint)
+
+
+@pytest.mark.parametrize(
+    "check", [COMMITS, *(c for c in _hygiene.CHECKS if c != "commits")]
+)
 def test_a_clean_tree_passes(repo, check, capsys):
     """Nothing to find is a pass."""
     commit(repo, "feat: add a thing")
     assert _hygiene.CHECKS[check](repo) == 0, capsys.readouterr().out
 
 
-@pytest.mark.parametrize("check", ["commits", "attribution"])
+@pytest.mark.parametrize("check", [COMMITS, "attribution"])
 def test_the_commits_before_origins_main_are_not_read(repo, check):
     """What is on main was accepted when it was written."""
     commit(repo, "Bad\n\nCo-authored-by: x <x@x>")
@@ -59,6 +68,7 @@ def test_without_origins_main_the_commits_cannot_be_read(repo, check, capsys):
     assert "Fix: git fetch origin main" in capsys.readouterr().out
 
 
+@needs_commitlint
 def test_a_commit_message_out_of_form_fails(repo, capsys):
     """The commit is named, with what commitlint says of it."""
     commit(repo, "no type here")
@@ -70,12 +80,14 @@ def test_a_commit_message_out_of_form_fails(repo, capsys):
     assert "add a thing" not in out
 
 
+@needs_commitlint
 def test_a_commitlint_warning_is_a_pass(repo):
     """A capital after the type is a warning, as in the hook."""
     commit(repo, "docs: Xcode and the rest")
     assert _hygiene.commits(repo) == 0
 
 
+@needs_commitlint
 def test_a_merge_commit_is_not_read(repo):
     """Git wrote its message, and the hook lets it through too."""
     git(repo, "checkout", "-qb", "side")
@@ -229,3 +241,28 @@ def test_no_zizmor_is_a_failure(repo, monkeypatch, capsys):
     monkeypatch.setattr(shutil, "which", lambda n: None if n == "zizmor" else real(n))
     assert _hygiene.workflows(repo) == 1
     assert "Fix: brew install zizmor" in capsys.readouterr().out
+
+
+def test_a_merge_commits_message_is_read_for_attribution(repo):
+    """No commit carries such a line, whoever wrote its message."""
+    git(repo, "checkout", "-qb", "side")
+    commit(repo, "feat: add a thing")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge\n\nCo-Authored-By: x", "side")
+    assert _hygiene.attribution(repo) == 1
+
+
+def test_a_subject_is_read_for_attribution(repo):
+    """The first line too."""
+    commit(repo, "Generated with a tool")
+    assert _hygiene.attribution(repo) == 1
+
+
+@pytest.mark.parametrize("name", ["tests.json", "environment.json", "a.results.json"])
+def test_the_checks_outputs_are_files_of_a_commit_too(repo, name):
+    """They are no input of a check, and a conflict in one is committed all
+    the same."""
+    (repo / "validation").mkdir()
+    (repo / "validation" / name).write_text(f"{OURS}\n{TAG}\n")
+    assert _hygiene.files(repo) == 1
+    assert _hygiene.leftovers(repo) == 1

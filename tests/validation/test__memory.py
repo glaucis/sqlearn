@@ -2,7 +2,16 @@
 
 import pytest
 
-from validation import _checks, _ctest, _memory, _pytest_sets
+from tests import _justfile
+from validation import (
+    _bench,
+    _checks,
+    _ctest,
+    _groups,
+    _memory,
+    _pytest_sets,
+    _stores,
+)
 
 
 @pytest.fixture
@@ -60,8 +69,38 @@ def test_the_python_tests_answer_by_set_on_the_floor_alone(
 ):
     """The other versions keep no record, so they always run."""
     assert _memory.due("test", "python", tmp_path) == {"library": []}
-    monkeypatch.setenv("SQ_PYTHON", "3.12,3.13")
-    assert _memory.due("test", "python", tmp_path) is None
+    later = [_memory.NOT_KEPT]
+    for value, units in (
+        ("3.13", {"python 3.13": later}),
+        ("3.12,3.13", {"library": [], "python 3.13": later}),
+        ("all", {"library": [], "python 3.13": later, "python 3.14": later}),
+    ):
+        monkeypatch.setenv("SQ_PYTHON", value)
+        assert _memory.due("test", "python", tmp_path) == units
+
+
+def test_the_versions_known_here_are_the_matrix(monkeypatch):
+    """The recipe's list and this one are the same."""
+    found = _justfile.dump()["assignments"]["matrix"]["value"]
+    assert tuple(found.split()) == _memory.PYTHONS
+
+
+def test_an_unreadable_benchmark_is_a_reason_not_a_traceback(tmp_path, monkeypatch):
+    """A module that was never built has no manifest to read."""
+
+    def broken(root):
+        raise _groups.Unreadable("no manifest")
+
+    monkeypatch.setattr(_bench, "due", broken)
+    assert _memory.due("bench", "bench_x", tmp_path) == {"bench_x": ["no manifest"]}
+
+
+def test_a_dry_clean_names_the_folders_and_uvs_old_copies(tmp_path, monkeypatch):
+    """Everything the command would remove."""
+    monkeypatch.setattr(_stores, "stale", lambda *args: [tmp_path / "build" / "x"])
+    monkeypatch.setattr(_stores, "oldest", lambda keep: [tmp_path / "copy"])
+    units = _memory.due("clean", "stale", tmp_path) or {}
+    assert list(units) == ["build/x", str(tmp_path / "copy")]
 
 
 @pytest.mark.parametrize(

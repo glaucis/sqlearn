@@ -17,6 +17,7 @@ table is printed and kept, the ten newest, in ``sqlearn-checks/logs/`` of git's
 common directory.
 """
 
+import contextlib
 import datetime
 import json
 import os
@@ -231,14 +232,28 @@ def _elsewhere(words: _words.Words, root: Path) -> int:
     return REFUSED
 
 
+def _set() -> list[tuple[str, str]]:
+    """Return each option's variable whose value is not the default's."""
+    return [(f"SQ_{name.upper()}", value) for name, value in _given()]
+
+
+def _given() -> list[tuple[str, str]]:
+    """Return each option with its value, where that is not the default."""
+    found = []
+    for name, default in OPTIONS.items():
+        value = os.environ.get(f"SQ_{name.upper()}", default)
+        if value != default and name != "dry":
+            found.append((name, value))
+    return found
+
+
 def _unused(chosen: Sequence[Type]) -> list[str]:
     """Return each option given that no chosen type reads."""
-    read = {"dry", *(option for kind in chosen for option in kind.options)}
+    read = {option for kind in chosen for option in kind.options}
     return [
         f"{name}={value} changes nothing here: no type named reads it"
-        for name, default in OPTIONS.items()
+        for name, value in _given()
         if name not in read
-        and (value := os.environ.get(f"SQ_{name.upper()}", default)) != default
     ]
 
 
@@ -331,6 +346,18 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
     tests are among the pieces, the audit of the groups' claims ends it.
     """
     here = system()
+    asked: dict[str, _memory.Units | None] = {}
+    if depth == "sweep" and os.environ.get("SQ_DRY") != "yes":
+        # All of them before anything runs: what one piece records is never
+        # taken for what another remembered. The module first, since the
+        # groups' fingerprints are read from its build.
+        if root.resolve() == HOME:
+            subprocess.run(["uv", "sync", "--locked"], cwd=root, check=False)
+        asked = {
+            kind.recipe: _memory.due(kind.task, kind.name, root)
+            for kind in chosen
+            if here in kind.systems
+        }
     done: list[Done] = []
     holes: list[str] = []
     audited = any((k.task, k.name) == ("test", "python") for k in chosen)
@@ -347,13 +374,13 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
         if os.environ.get("SQ_DRY") == "yes":
             done.append(replace(_would(kind, depth, root), name=name))
             continue
-        asked = _memory.due(kind.task, kind.name, root) if depth == "sweep" else None
         done.append(replace(_run(kind, depth, root), name=name))
         if done[-1].code == STOPPED:
             return done, STOPPED
-        if done[-1].code != 0 and asked is not None:
+        before = asked.get(kind.recipe)
+        if done[-1].code != 0 and before is not None:
             after = _memory.due(kind.task, kind.name, root) or {}
-            holes += _memory.missed(asked, after, kind.name)
+            holes += _memory.missed(before, after, kind.name)
     for hole in holes:
         _say(
             f"\n{hole}: a missed rerun: fast would have skipped it, but it fails "
@@ -362,54 +389,93 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
     return done, 1 if holes else next((d.code for d in done if d.code != 0), 0)
 
 
+def _warn(root: Path, *, stores: bool = False) -> None:
+    """Print the sweep's warning if any, and with `stores` the stale folders'.
+
+    A warning that cannot be made changes nothing: the pieces' result stands.
+    """
+    today = datetime.date.today()
+    tag = sys.implementation.cache_tag or ""
+    said: list[str | None] = []
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        said.append(_sweep.stale(root, today))
+    if stores:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            said.append(_stores.warning(root, today, tag))
+    for warning in said:
+        if warning:
+            _say(f"\n{warning}")
+
+
+def _trim(keep: int, root: Path) -> None:
+    """Keep the `keep` newest of uv's copies of this checkout, when it is ours."""
+    if root.resolve() == HOME:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            _stores.trim(keep, None, HOME)
+
+
 def _close(title: str, done: Sequence[Done], root: Path) -> None:
-    """Print the closing table and keep it, then the sweep's warning if any."""
+    """Print the closing table and keep it, then the warnings."""
     text = table(title, done)
     _say(f"\n{text}")
     if os.environ.get("SQ_DRY") == "yes":
         return
     _log(text, root)
-    if root.resolve() == HOME:
-        _stores.trim(_stores.COPIES)
-    warning = _sweep.stale(root, datetime.date.today())
-    if warning:
-        _say(f"\n{warning}")
+    _trim(_stores.COPIES, root)
+    _warn(root, stores=title.startswith("verify"))
 
 
 def _verify(words: _words.Words, root: Path) -> int:
-    """Run every type of every task ``VERIFIED`` names, then remember the tree."""
+    """Run every type of every task ``VERIFIED`` names, then remember the tree.
+
+    With an option that changes what is tested, the run is no pass of the tree:
+    it is never skipped for one, and never remembered as one.
+    """
     dry = os.environ.get("SQ_DRY") == "yes"
+    title = f"verify local {words.depth}"
     tree, place = _tree.checkable(root), _checks.place()
-    if not dry:
-        code = subprocess.run(
-            _just(root, "_lockfile"), cwd=root, check=False
-        ).returncode
-        if code != 0:
-            return code
-        if words.depth == "fast" and _tree.passed(tree, root):
-            _say(f"Tree {tree} already passed: nothing to run.")
-            return 0
-    if words.depth != "fast" and os.environ.get("SQ_PYTHON", "3.12") == "3.12":
-        os.environ["SQ_PYTHON"] = "all"
     chosen = [
         kind
         for task in VERIFIED
         for kind in types(root, task).values()
         if not kind.by_hand
     ]
+    read = {option for kind in chosen for option in kind.options}
+    narrowed = [f"{n}={v}" for n, v in _given() if n in read]
+    for line in _unused(chosen):
+        _say(line)
+    if not dry:
+        code = subprocess.run(
+            _just(root, "_lockfile"), cwd=root, check=False
+        ).returncode
+        if code != 0:
+            _close(title, [Done("lockfile", f"failed (exit {code})", code)], root)
+            return code
+    if words.depth == "fast" and not narrowed and _tree.passed(tree, root):
+        _say(f"Tree {tree} already passed: nothing to run.")
+        if not dry:
+            _warn(root, stores=True)
+        return 0
+    if words.depth != "fast" and "SQ_PYTHON" not in dict(_set()):
+        os.environ["SQ_PYTHON"] = "all"
     done, code = _pieces(chosen, words.depth, root)
-    if code == 0 and not dry:
+    if dry:
+        _close(title, done, root)
+        return code
+    if code != 0:
+        _tree.forget(tree, root)
+    elif narrowed:
+        _say(f"\nNot remembered: run with {' '.join(narrowed)}, it is not the whole.")
+    else:
         if words.depth == "sweep":
             _sweep.save(root, tree)
+            if tree is None:
+                _say("\nThe tree is uncommitted: the sweep is remembered as HEAD's.")
         _say(f"\n{_tree.remember(tree, place, root)}")
+    _close(title, done, root)
+    if code == 0 and not narrowed:
         # The builds before the one that passed are of no more use.
-        if root.resolve() == HOME:
-            _stores.trim(1)
-    _close(f"verify local {words.depth}", done, root)
-    tag = sys.implementation.cache_tag or ""
-    stale = _stores.warning(root, datetime.date.today(), tag)
-    if stale:
-        _say(f"\n{stale}")
+        _trim(1, root)
     return code
 
 

@@ -54,6 +54,11 @@ _leaks-run: (_engine-build "release")
 _fuzz-run:
     #!/usr/bin/env bash
     set -euo pipefail
+    if [[ ! "$SQ_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+        echo "seconds=$SQ_SECONDS is not a number of seconds." >&2
+        echo "Fix: just seconds=120 test local fuzz" >&2
+        exit 2
+    fi
     cd engine
     cmake --preset fuzzing
     cmake --build --preset fuzzing

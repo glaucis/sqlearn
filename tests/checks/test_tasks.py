@@ -42,7 +42,8 @@ _coverage-run:
     @echo '["_coverage-run"]' >> "$CALLS"; exit "${FAIL:-0}"
 
 _package-run:
-    @echo '["_package-run"]' >> "$CALLS"; mkdir -p dist; touch dist/a.whl
+    @echo '["_package-run"]' >> "$CALLS"; mkdir -p dist; echo checked > dist/a.whl
+    @git hash-object dist/*.whl > dist/.checked
 """
 
 TOOL = """#!{python}
@@ -168,7 +169,17 @@ def just(repo, env, name, depth="fast"):
     checks = f"{sys.executable} -m validation._checks"
     recipe = f"_{WHERE.get(name, 'check')}-{name}"
     done = subprocess.run(
-        ["just", "--set", "checks", checks, recipe, depth],
+        [
+            "just",
+            "--set",
+            "checks",
+            checks,
+            "--set",
+            "bare_checks",
+            checks,
+            recipe,
+            depth,
+        ],
         cwd=repo,
         env=env,
         capture_output=True,
@@ -537,7 +548,18 @@ def test_a_code_change_in_a_group_runs_its_slow_tools(scratch, name):
     assert calls(env) == [[f"_{name}-run"]]
 
 
-@pytest.mark.parametrize("name", ["leaks", "fuzz", "mutate"])
+def test_a_comment_in_a_group_runs_mutation_testing(scratch):
+    """mull.yml names a survivor by line and column, which a comment moves."""
+    repo, env = scratch
+    just(repo, env, "mutate")
+    calls(env)
+    path = repo / "engine" / "src" / "core" / "version.cpp"
+    path.write_text(path.read_text().replace("//", "// edited"))
+    just(repo, env, "mutate")
+    assert calls(env) == [["_mutate-run"]]
+
+
+@pytest.mark.parametrize("name", ["leaks", "fuzz"])
 def test_a_comment_in_a_group_runs_no_slow_cxx_tool(scratch, name):
     """A fingerprint leaves comments out."""
     repo, env = scratch
@@ -577,6 +599,15 @@ def test_fuzzing_for_a_time_of_its_own_fuzzes(scratch):
     assert calls(env) == [["_fuzz-run"]]
 
 
+def test_fuzzing_for_a_time_of_its_own_is_not_remembered(scratch):
+    """A second of fuzzing is no minute's pass."""
+    repo, env = scratch
+    just(repo, {**env, "SQ_SECONDS": "1"}, "fuzz")
+    calls(env)
+    just(repo, env, "fuzz")
+    assert calls(env) == [["_fuzz-run"]]
+
+
 def test_a_new_fuzz_input_is_no_change_of_the_fuzzed_code(scratch):
     """Each run adds to the corpus: it is the run's output."""
     repo, env = scratch
@@ -596,6 +627,9 @@ def test_the_wheel_is_built_again_only_for_a_change_or_when_it_is_gone(scratch):
     just(repo, env, "package")
     assert calls(env) == [["_package-run"]]
     (repo / "dist" / "a.whl").unlink()
+    just(repo, env, "package")
+    assert calls(env) == [["_package-run"]]
+    (repo / "dist" / "a.whl").write_text("another wheel, never checked")
     just(repo, env, "package")
     assert calls(env) == [["_package-run"]]
     (repo / "src" / "sqlearn" / "a.py").write_text("a = 10\n")

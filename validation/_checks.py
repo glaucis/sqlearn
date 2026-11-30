@@ -185,6 +185,9 @@ ENGINE_SOURCES = (
 
 TIDY_INPUTS = (
     *ENGINE_SOURCES,
+    # The fuzz targets; their corpus is the runs' output.
+    "engine/fuzz",
+    ":(exclude)engine/fuzz/corpus",
     "engine/.clang-tidy",
     "engine/src/raw/.clang-tidy",
     "engine/iwyu.imp",
@@ -341,7 +344,14 @@ def _table() -> dict[str, Task]:
             name="links",
             # Every Markdown file, read as data: a link or related: path in
             # one names another, so a move anywhere can break any of them.
-            inputs=(*MARKDOWN, "tests/docs/test_links.py"),
+            # And the commands the docs name, which the justfile and the
+            # other current files are read for.
+            inputs=(
+                *MARKDOWN,
+                "tests/docs/test_links.py",
+                "tests/docs/test_commands.py",
+                "tests/_justfile.py",
+            ),
             config=SETTINGS,
             steps=(
                 Step(
@@ -351,6 +361,7 @@ def _table() -> dict[str, Task]:
                         "-p",
                         "no:cacheprovider",
                         "tests/docs/test_links.py",
+                        "tests/docs/test_commands.py",
                     )
                 ),
             ),
@@ -457,7 +468,12 @@ def _table() -> dict[str, Task]:
         Task(
             name="fuzz",
             # The corpus is each run's output: what a run adds is no change.
-            inputs=(*CXX_BUILD, "engine/fuzz", ":(exclude)engine/fuzz/corpus"),
+            inputs=(
+                *CXX_BUILD,
+                "engine/fuzz",
+                ":(exclude)engine/fuzz/corpus",
+                "validation/_fuzz.py",
+            ),
             config=SETTINGS,
             steps=(Step(("just", "_fuzz-run")),),
             per_file=False,
@@ -467,7 +483,15 @@ def _table() -> dict[str, Task]:
         ),
         Task(
             name="mutate",
-            inputs=(*CXX_BUILD, "engine/mull.yml", "validation/_mutate.py"),
+            # The groups as text too: mull.yml names a survivor by its line
+            # and column, which a comment moves.
+            inputs=(
+                *CXX_BUILD,
+                "engine/src/core",
+                "engine/src/raw",
+                "engine/mull.yml",
+                "validation/_mutate.py",
+            ),
             config=SETTINGS,
             steps=(Step(("just", "_mutate-run")),),
             per_file=False,
@@ -1047,7 +1071,32 @@ def _run_steps(
     return first
 
 
-def run(task_name: str, root: Path, *, everything: bool = False) -> int:
+def _forget(task: Task, root: Path, whole: str, todo: dict[str, str]) -> None:
+    """Drop what a run that failed contradicts: a failure just seen is run again.
+
+    A whole task's records of today's digest; a per-file task's passes of the
+    files this run checked, whichever of them failed.
+    """
+    directory = record_dir(root)
+    records = load(directory, task.name)
+    if task.per_file:
+        kept = [
+            Record(
+                digest=r["digest"],
+                config=r["config"],
+                files={k: v for k, v in r["files"].items() if todo.get(k) != v},
+            )
+            for r in records
+        ]
+    else:
+        kept = [r for r in records if r["digest"] != whole]
+    if kept != records:
+        write(directory, task.name, kept)
+
+
+def run(
+    task_name: str, root: Path, *, everything: bool = False, record: bool = True
+) -> int:
     """Run the task `task_name` unless a passed run checked today's inputs.
 
     Parameters
@@ -1058,6 +1107,10 @@ def run(task_name: str, root: Path, *, everything: bool = False) -> int:
         The repository's working tree.
     everything : bool
         Run every step on every file, recorded or not.
+    record : bool
+        Whether a pass is recorded: a run that did less than the task's own
+        (a fuzz of a second) is none. A failure drops an earlier pass either
+        way.
 
     Returns
     -------
@@ -1093,7 +1146,11 @@ def run(task_name: str, root: Path, *, everything: bool = False) -> int:
         everything=everything,
     )
     if code != 0:
+        checked = {n: files[n] for n in todo} if todo is not None else {}
+        _forget(task, root, whole, checked)
         return code
+    if not record:
+        return 0
     if module.startswith(f"{UNREADABLE}\0"):
         print(  # noqa: T201
             f"{task.name}: not recorded, the C++ groups are unreadable", flush=True
@@ -1160,8 +1217,16 @@ def cli(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="python -m validation._checks")
     parser.add_argument("task", choices=sorted(TASKS), help="the check to run")
     parser.add_argument("depth", nargs="?", choices=_words.DEPTHS, default="fast")
+    parser.add_argument(
+        "--no-record", action="store_true", help="a pass of this run is no pass"
+    )
     args = parser.parse_args(argv)
-    return run(args.task, _root(), everything=args.depth != "fast")
+    return run(
+        args.task,
+        _root(),
+        everything=args.depth != "fast",
+        record=not args.no_record,
+    )
 
 
 if __name__ == "__main__":

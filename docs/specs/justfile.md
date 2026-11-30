@@ -747,9 +747,22 @@ got wrong, each the agent's and **proposed**: Tomas has not been asked.
   that are committed, and §7 says a proof changes none; `site` repeats `docs`.
   `check local stubs` and the API's own test say when one is out of date.
 - **`package` remembers a pass**, which §6.5 does not say. Without it every
-  `verify local` would build a wheel, minutes. With no wheel in `dist/` it
-  always builds.
-- **`fuzz` with a `seconds=` of its own always fuzzes**: it asks for a run.
+  `verify local` would build a wheel, minutes. With no wheel in `dist/`, or
+  another than the one that passed, it always builds.
+- **`fuzz` with a `seconds=` of its own always fuzzes**, and that is remembered
+  as no pass: a second of fuzzing is not a minute's.
+- **A failure drops the pass it contradicts**, at every depth, and a tree that
+  failed is passed no more: the next `fast` never skips a failure just seen.
+- **`verify` with an option that changes what is tested is no pass of the
+  tree**: it is never skipped and never remembered.
+- **`mutate` reads the groups as text**, not by their fingerprints alone (§7.1):
+  `mull.yml` names a survivor by its line and column, which a comment moves.
+- **`links` also checks that each command the docs name exists.**
+- **`out=` takes a folder the site made, a new one or an empty one**, since it
+  is emptied first.
+- **`vulnerabilities` is in `check all`, so in every `verify`**, as §7 says. It
+  asks the network: `verify` fails offline, and on a new advisory with no change
+  of ours. Whether it stays there is **open**, Tomas's.
 - **A sweep that has the Python tests in it ends with the audit** of the groups'
   claims (§6.1), narrowed or whole.
 - **The versions past 3.12 remember nothing**: they run every test each time, as

@@ -17,7 +17,9 @@
 #
 # docs and package remember a pass (package is built again when dist/ holds no
 # wheel); the rest decide for themselves what to build again
-# (Ninja, uv). deep builds from source: for the module that is DuckDB, minutes.
+# (Ninja, uv). deep builds from source: for the module that is DuckDB, minutes
+# (ccache still answers for a file it compiled before); the wheel's build folder
+# is the module's, which a `verify` at deep has built from nothing before it.
 # Options: preset= (engine: dev by default), out= (site: _site by default).
 # package and site are not proven on Windows (#89); every system has the rest.
 
@@ -38,7 +40,15 @@ _build-engine depth="fast":
 # Build the Python module, DuckDB with sqlearn's C++
 [private]
 _build-module depth="fast":
-    uv sync --locked {{ if depth == "fast" { "" } else { "--reinstall-package sqlearn" } }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ {{ depth }} = fast ]; then
+        exec uv sync --locked
+    fi
+    # Its build folder first: with it there, Ninja would find DuckDB built.
+    tag=$(uv run --no-project python -c 'import sys; print(sys.implementation.cache_tag)')
+    rm -rf "build/${tag:?}"
+    uv sync --locked --reinstall-package sqlearn
 
 # In a clean environment of its own, from the git checkout whose submodules
 # sq_check_pins() reads: --no-config leaves out [tool.uv]'s
@@ -51,10 +61,12 @@ _build-module depth="fast":
 _build-package depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail
-    # A skip must leave a wheel to use: with none there, it is built.
+    # A skip must leave the wheel that passed: with none there, or another, it
+    # is built. No environment is needed, so none is built for the answer.
     depth={{ depth }}
+    if [ "$(git hash-object dist/*.whl 2>/dev/null)" != "$(cat dist/.checked 2>/dev/null)" ]; then depth=deep; fi
     ls dist/*.whl > /dev/null 2>&1 || depth=deep
-    {{ checks }} package "$depth"
+    {{ bare_checks }} package "$depth"
 
 # Build the documentation site and run its examples
 [private]
@@ -66,13 +78,7 @@ _build-docs depth="fast":
 # Lay the site out for GitHub Pages
 [private]
 [metadata('by-hand', 'options=out')]
-_build-site depth="fast": _site-pages
-    #!/usr/bin/env bash
-    set -euo pipefail
-    rm -rf "$SQ_OUT"
-    mkdir -p "$SQ_OUT/dev"
-    cp -R docs/_build/html/. "$SQ_OUT/dev/"
-    cp docs/_redirect/index.html "$SQ_OUT/index.html"
+_build-site depth="fast": _site-pages _site-lay
 
 # nanobind's stubgen, signatures only (a docstring stays on its function),
 # formatted as ruff formats the package.
@@ -98,10 +104,21 @@ _build-api depth="fast":
 # Ninja builds what changed; `flags` is --clean-first for everything.
 # Configure and build a preset of the engine
 [private]
+[positional-arguments]
 _engine-build preset *flags:
-    cd engine && cmake --preset {{ preset }}
-    cd engine && cmake --build --preset {{ preset }} --parallel {{ flags }}
-    touch engine/build/{{ preset }}/.sq-last-used
+    #!/usr/bin/env bash
+    set -euo pipefail
+    preset="$1"
+    shift
+    if [[ ! "$preset" =~ ^[a-z][a-z0-9-]*$ ]]; then
+        echo "preset=$preset is not a preset of engine/CMakePresets.json." >&2
+        echo "Fix: just preset=dev ..." >&2
+        exit 2
+    fi
+    cd engine
+    cmake --preset "$preset"
+    cmake --build --preset "$preset" --parallel "$@"
+    touch "build/$preset/.sq-last-used"
 
 # Every page is read again (--fresh-env): an incremental build repeats no warning
 # of a page it did not reread.
@@ -116,9 +133,38 @@ _site-pages: _fetch-mathjax
 _package-run:
     #!/usr/bin/env bash
     set -euo pipefail
-    rm -f dist/*.whl
+    rm -f dist/*.whl dist/.checked
     uv build --wheel --no-config
     first=0
     uv run --locked --only-group test python -m validation._wheel dist/*.whl || first=$?
-    uv run --locked --only-group test python -m validation._licences || { code=$?; [ "$first" -ne 0 ] || first=$code; }
+    if [ "{{ os() }}" = windows ]; then
+        echo "licences: not checked on Windows yet (#89)"
+    else
+        uv run --locked --only-group test python -m validation._licences || { code=$?; [ "$first" -ne 0 ] || first=$code; }
+    fi
+    if [ "$first" -eq 0 ]; then git hash-object dist/*.whl > dist/.checked; fi
     exit "$first"
+
+# The folder is emptied first, so only one the site made, or a new or an empty
+# one inside the checkout, is taken (.sq-site marks it).
+# Copy the built pages to the folder out= names
+[private]
+_site-lay:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ok=1
+    case "/$SQ_OUT/" in */../*|*/./*|//*) ok=0 ;; esac
+    [ -n "$SQ_OUT" ] && [ ! -L "$SQ_OUT" ] || ok=0
+    if [ "$ok" -eq 1 ] && [ -e "$SQ_OUT" ] && [ "$SQ_OUT" != _site ] && [ ! -e "$SQ_OUT/.sq-site" ]; then
+        [ -d "$SQ_OUT" ] && [ -z "$(ls -A "$SQ_OUT")" ] || ok=0
+    fi
+    if [ "$ok" -eq 0 ] || [ -n "$(git ls-files -- "$SQ_OUT" | head -n 1)" ]; then
+        echo "out=$SQ_OUT is not a folder the site may empty." >&2
+        echo "Fix: just out=_site build local site, or a folder that is not there yet" >&2
+        exit 2
+    fi
+    rm -rf "${SQ_OUT:?}"
+    mkdir -p "$SQ_OUT/dev"
+    touch "$SQ_OUT/.sq-site"
+    cp -R docs/_build/html/. "$SQ_OUT/dev/"
+    cp docs/_redirect/index.html "$SQ_OUT/index.html"

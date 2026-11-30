@@ -89,8 +89,9 @@ compilers:
 # it)
 # Read a crash report, naming each frame and the code that most likely crashed
 [group('plain')]
+[positional-arguments]
 crash-report file *flags:
-    uv run --locked python -m validation._crash_report {{ file }} {{ flags }}
+    uv run --locked python -m validation._crash_report "$@"
 
 # Upgrade the locked dependencies, then verify
 [group('plain')]

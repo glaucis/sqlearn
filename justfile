@@ -53,7 +53,8 @@
 #   profile=  no       bench: yes records where the time goes
 #   out=      _site    build site: the folder it goes to
 #
-# The plain commands do one fixed thing, so they have no place, type or depth:
+# The plain commands do one fixed thing, so they have no place, type or depth, and
+# read no option (dry= too is for the tasks and verify alone):
 #
 #   setup         makes a fresh checkout ready
 #   doctor        checks this machine's tools

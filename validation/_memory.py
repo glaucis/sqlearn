@@ -14,13 +14,19 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from validation import _bench, _checks, _ctest, _pytest_sets, _stores
+from validation import _bench, _checks, _ctest, _groups, _pytest_sets, _stores
 
 NOT_BUILT = "its build is not there"
 """Why a preset's tests would run where the preset was never built."""
 
 SANITIZERS = ("dev", "tsan", "lsan", "tysan")
 """The sanitizer presets: address and undefined behaviour, then each its own."""
+
+PYTHONS = ("3.12", "3.13", "3.14")
+"""The Python versions, the recipe's ``matrix``; the first is the floor."""
+
+NOT_KEPT = "its passes are not remembered"
+"""Why a Python past the floor always runs."""
 
 Units = dict[str, list[str]]
 """Each unit with why it would run; no reason is unchanged since a passed run."""
@@ -60,17 +66,25 @@ def due(task: str, name: str, root: Path) -> Units | None:
         found = [_preset(p, root) for p in sanitizers()]
         return {unit: why for units in found for unit, why in units.items()}
     if (task, name) == ("test", "python"):
-        if os.environ.get("SQ_PYTHON", "3.12") != "3.12":
-            return None
-        with contextlib.redirect_stdout(sys.stderr):
-            return _pytest_sets.due(root)
+        chosen = os.environ.get("SQ_PYTHON", PYTHONS[0])
+        versions = PYTHONS if chosen == "all" else chosen.replace(",", " ").split()
+        units: Units = {}
+        if PYTHONS[0] in versions:
+            with contextlib.redirect_stdout(sys.stderr):
+                units = _pytest_sets.due(root)
+        later = [v for v in versions if v != PYTHONS[0]]
+        return units | {f"python {v}": [NOT_KEPT] for v in later}
     if task == "bench":
-        found_due = [d.kind for d in _bench.due(root) if d.name == name]
+        try:
+            found_due = [d.kind for d in _bench.due(root) if d.name == name]
+        except _groups.Unreadable as error:
+            return {name: [str(error)]}
         return {name: [f"its {kind} is out of date" for kind in found_due]}
     if (task, name) == ("clean", "stale"):
         tag = sys.implementation.cache_tag or ""
         folders = _stores.stale(root, datetime.date.today(), tag)
-        return {str(f.relative_to(root)): ["not used"] for f in folders}
+        units = {f.relative_to(root).as_posix(): ["not used"] for f in folders}
+        return units | {str(c): ["an older copy"] for c in _stores.oldest(1)}
     if name in _checks.TASKS and task in ("check", "test", "build"):
         with contextlib.redirect_stdout(sys.stderr):
             return {name: _checks.why(_checks.TASKS[name], root)}

@@ -119,7 +119,7 @@ skips what a passed run already checked.
 | `format` | every `*.py`, `*.pyi`, `*.md`, `*.cpp`, `*.hpp`, `CMakeLists.txt` and `*.cmake` file (none of the submodules') | each changed file: `ruff format --check`, `rumdl fmt --check`, `clang-format --dry-run -Werror` (C++), `gersemi --check` (CMake) |
 | `lint` | every `*.py`, `*.pyi` and `*.md` file | each changed file: `ruff check` (Python), `rumdl check` (Markdown) |
 | `spelling` | every file | each changed file: `typos` |
-| `links` | every `*.md` file and `tests/docs/test_links.py` | the whole tree: `pytest tests/docs/test_links.py`, every relative link and `related:` path names a file |
+| `links` | every `*.md` file and `tests/docs/test_links.py`, `tests/docs/test_commands.py` | the whole tree: both, every relative link and `related:` path names a file, and every command named exists |
 | `docstrings` | the Python files under `src/` | each changed file: `numpydoc lint`, then pydoclint through its filter |
 | `typing` | every `*.py` and `*.pyi` file | the whole program: `ty check`, then `mypy` |
 | `sql` | `engine/extension/test/` whole (the `.test`, `.test_slow` and `.test_coverage` files and any data file beside them), the extension's CMake files and config, `engine/sqllogic/`, `validation/_ctest.py`, the module's shared fingerprint and `core`'s; the compiler's and the SDK's versions | the extension's SQL tests: `just test local sql` (below) |
@@ -128,10 +128,10 @@ skips what a passed run already checked.
 | `headers` | the same | each header under `engine/src/` compiled alone with Homebrew LLVM, the bindings' too, against the include directories and definitions the wheel gives them |
 | `docs` | `docs/`, `src/`, the module's shared fingerprint and every group's | the whole site, and its examples run as tests |
 | `leaks` | the module's shared fingerprint and every group's; the engine's tests and build settings, the submodules' commits; the compiler's and the SDK's versions | the leak check of the release build (below) |
-| `fuzz` | the same, with `core`'s fingerprint alone, and `engine/fuzz/` but its corpus, which is the runs' output; clang's version | each fuzz target (below); with a `seconds=` of its own it always runs |
-| `mutate` | the same, with `core`'s and `raw`'s fingerprints, `engine/mull.yml` and `validation/_mutate.py` | Mull (below) |
+| `fuzz` | the same, with `core`'s fingerprint alone, and `engine/fuzz/` but its corpus, which is the runs' output; clang's version | each fuzz target (below); with a `seconds=` of its own it always runs, and records no pass |
+| `mutate` | the same, with `core`'s and `raw`'s fingerprints and text, `engine/mull.yml` and `validation/_mutate.py` | Mull (below) |
 | `coverage` | what the tooling tests read, `tests/` and `src/`, every group's fingerprint; clang's version | both coverage gates (below) |
-| `package` | `src/`, every group's fingerprint, the engine's build settings, the licence files, the two checks of a wheel | the wheel and its checks; built all the same when `dist/` holds none |
+| `package` | `src/`, every group's fingerprint, the engine's build settings, the licence files, the two checks of a wheel | the wheel and its checks; built all the same when `dist/` holds none, or another than the one that passed |
 
 Every task also reads the settings: `pyproject.toml`, `uv.lock`,
 `.python-version`, the `justfile` and the files under `just/`, and each tool's
@@ -166,8 +166,8 @@ SDK), counts by its version: an upgrade reruns all of the tasks that use it.
   Python set and runner has its own identity and record, and only those whose
   identity has no passed record run (see "Selecting by group").
 - Every step runs even when one before it fails, so one tool's failure hides
-  no other's findings. A run that fails records nothing, so the next run
-  checks the same again.
+  no other's findings. A run that fails records nothing and drops the pass it
+  contradicts, at every depth, so the next run checks the same again.
 
 **What a digest covers.** Each file's path, its executable bit and its bytes,
 for the tracked files and the untracked ones git does not ignore. A deleted

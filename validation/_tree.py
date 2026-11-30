@@ -110,3 +110,22 @@ def remember(tree: str | None, place: str, root: Path) -> str:
         )
     _write(tree, place, root)
     return f"Checked tree {tree}: remembered."
+
+
+def forget(tree: str | None, root: Path) -> None:
+    """Take `tree` out of the passed ones, in every place: it failed.
+
+    Parameters
+    ----------
+    tree : str or None
+        The tree; None names none.
+    root : Path
+        The repository's working tree.
+    """
+    lines = _lines(root)
+    kept = [line for line in lines if line.split(" ", 1)[0] != tree]
+    if kept != lines:
+        path = _file(root)
+        new = path.with_name(f"{path.name}.new")
+        new.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8")
+        new.replace(path)

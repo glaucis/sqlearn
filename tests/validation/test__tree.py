@@ -98,3 +98,16 @@ def test_a_linked_worktree_shares_what_passed(repo, tmp_path):
     other = tmp_path / "other"
     git(repo, "worktree", "add", "-q", str(other), "-b", "other")
     assert _tree.passed(_tree.checkable(other), other)
+
+
+def test_a_forgotten_tree_is_passed_in_no_place(repo, monkeypatch):
+    """What failed in one place is run again in every one."""
+    tree = _tree.checkable(repo)
+    _tree.remember(tree, _checks.place(), repo)
+    assert tree is not None
+    _tree._write(tree, "elsewhere", repo)
+    _tree._write("another", _checks.place(), repo)
+    _tree.forget(tree, repo)
+    assert not _tree.passed(tree, repo)
+    assert _tree._lines(repo) == [f"another {_checks.place()}"]
+    _tree.forget(None, repo)

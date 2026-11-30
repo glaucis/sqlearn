@@ -144,6 +144,7 @@ jobs:
           fetch-depth: 0
       - id: setup
         uses: ./.github/actions/setup
+      - run: just check local lockfile
       - run: just preset=release test local engine sanitize python deep 2>&1 | tee verify.log
       - name: The skipped tests, in the run's summary
         if: always()
@@ -268,9 +269,9 @@ jobs:
         with:
           sync: "false"
       - run: just preset=release test local engine 2>&1 | tee verify.log
-      - if: always()
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just preset=debug test local engine 2>&1 | tee -a verify.log
-      - if: always()
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just preset=dev test local engine 2>&1 | tee -a verify.log
       # A failed Windows job keeps what debugging it needs: the crash dumps
       # Windows wrote (just runner tools), and the programs, the module
@@ -323,11 +324,11 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
       - run: just preset=release test local engine 2>&1 | tee verify.log
-      - if: always()
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just preset=debug test local engine 2>&1 | tee -a verify.log
-      - if: always()
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just preset=dev test local engine 2>&1 | tee -a verify.log
-      - if: always()
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just test local python 2>&1 | tee -a verify.log
       # A failed Windows job keeps what debugging it needs: the crash dumps
       # Windows wrote (just runner tools), and the programs, the module
