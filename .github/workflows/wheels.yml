@@ -1,0 +1,17 @@
+# One place's wheel
+# (docs/specs/github-actions.md). Not built yet: GitHub starts a workflow by
+# hand only when main has its file, and then runs the branch's version of it.
+name: Wheels
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stub:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "not built yet"
