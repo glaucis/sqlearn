@@ -4,8 +4,7 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
 Updated: 2026-11-30 · Branch: `justfile-rewrite` (#92), cut from `main` at
-`4e16954`; its commits after `cefb6ad` are local, not pushed · Last commit: this
-handoff's · Checks: see "In progress"
+`4e16954`, pushed · Last commit: this handoff's · Checks: see "In progress"
 
 Verify with: `just verify local` (`just verify local deep` is the release
 tier)
@@ -31,7 +30,7 @@ of every earlier session, moved out of this file on 2026-11-30.
 
 ## In progress
 
-- [verified] **#92, the justfile: built and reviewed, not pushed, not merged.**
+- [verified] **#92, the justfile: built, reviewed and pushed, not merged.**
   Plan `docs/plans/archived/2026-11-30-justfile.md`. On `a72f372` `just verify
   local` passed every piece and `just build local module deep` built from
   source; what came after is in "Just finished". **Never run:** any of it on
@@ -56,8 +55,6 @@ of every earlier session, moved out of this file on 2026-11-30.
 
 ## Waiting on the user
 
-- **Push `justfile-rewrite`, and a comment on #92?** A push starts no workflow.
-  (since 2026-11-30)
 - **`vulnerabilities` in every `verify`?** It is the one check that asks the
   network: `verify` fails offline, and on a new advisory with no change of ours
   (the justfile spec's §7.2). (since 2026-11-30)
