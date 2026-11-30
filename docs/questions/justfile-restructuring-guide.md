@@ -1,3 +1,10 @@
+---
+type: guide
+tags: [justfile, just, build-commands, refactoring, task-runner]
+summary: "Step-by-step guide to restructuring a 957-line justfile into verbs, targets, axes and tiers that take arguments, without changing what recipes run."
+related: [justfile]
+mdindex: [type=83ca68, tags=f7d4e2, summary=f93827, related=e212eb]
+---
 # Restructuring the justfile: verbs, targets, axes, tiers
 
 How to turn the current `justfile` (87 recipes in one 957-line file) into a

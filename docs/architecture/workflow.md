@@ -1,9 +1,9 @@
 ---
 type: architecture
-tags: [workflow, process, documentation, agents, skills, release]
-summary: "Describes how work flows from spec to merge, the checks run at each stage, where each document kind lives, and the agents and skills used."
-mdindex: [type=4ca303, tags=0d54e7, summary=4dde3d, related=c25794]
-related: [docs/architecture/overview.md, docs/architecture/testing.md, docs/agents/issue-tracker.md, docs/agents/domain.md, GLOSSARY.md, docs/adr/index.md, docs/questions/agents-and-skills.md, docs/agents/]
+tags: [workflow, process, specs, plans, adr, release]
+summary: "Describes how work flows from spec to merge, the checks run at each stage, where each document kind lives, and which agents and skills are used."
+mdindex: [type=4ca303, tags=b5be95, summary=1ce6dd, related=d0b0cd]
+related: [docs/architecture/overview.md, docs/architecture/testing.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md, docs/agents/, docs/questions/agents-and-skills.md, CLAUDE.md]
 ---
 # How work runs
 
