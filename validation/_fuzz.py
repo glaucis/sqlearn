@@ -1,6 +1,6 @@
-"""The fuzz corpus's cap (``just fuzz``).
+"""The fuzz corpus's cap (``just test local fuzz``).
 
-Each ``just fuzz`` merges the inputs it found into the committed corpus,
+Each ``just test local fuzz`` merges the inputs it found into the committed corpus,
 ``engine/fuzz/corpus/<target>/``, which every build replays. A corpus may
 hold at most :data:`MAX_FILES` files and :data:`MAX_BYTES` bytes, so it
 cannot grow without anyone seeing: the repository keeps every file in its

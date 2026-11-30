@@ -14,8 +14,9 @@ import 'just/general.just'
 import 'just/release.just'
 import 'just/setup.just'
 import 'just/stores.just'
-import 'just/tasks.just'
 import 'just/test.just'
+import 'just/parts.just'
+import 'just/validate.just'
 import 'just/verify.just'
 
 # The options, each before the task (just preset=tsan test local engine) and
@@ -44,8 +45,10 @@ out := env("SQ_OUT", "_site")
 
 export SQ_OUT := out
 
-# What reads a command's words and runs its pieces
-command := "uv run --locked python -m validation._command"
+# What reads a command's words and runs its pieces. It needs Python alone
+# (--no-project): a command that builds nothing must not build the module first,
+# on a runner least of all.
+command := "uv run --no-project python -m validation._command"
 
 # List the recipes
 default:

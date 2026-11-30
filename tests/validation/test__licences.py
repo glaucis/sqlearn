@@ -1,4 +1,4 @@
-"""The licence check (``just check-licences``): THIRD_PARTY.md against the
+"""The licence check (``just build local package``): THIRD_PARTY.md against the
 wheel's build, ADR 0066's licences, and numpy's declared licence."""
 
 import hashlib

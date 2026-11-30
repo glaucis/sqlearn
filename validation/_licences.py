@@ -1,4 +1,4 @@
-"""The licence check of what the wheel compiles in (``just check-licences``).
+"""The licence check of what the wheel compiles in (``just build local package``).
 
 ``THIRD_PARTY.md``'s table "Compiled into the wheel" lists each library the
 wheel's binary is compiled from, with its licence as an SPDX expression and

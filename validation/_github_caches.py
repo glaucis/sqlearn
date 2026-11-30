@@ -1,7 +1,7 @@
 """Which of the repository's GitHub Actions caches to delete.
 
 ``plan`` is a pure rule over the list ``gh`` returns; ``run`` lists, deletes
-and checks the storage left (``just clean-github-caches``). The rule is in
+and checks the storage left (``just clean local caches``). The rule is in
 ``docs/specs/archived/actions-and-caches.md`` section 4.2 and the keys' form in 4.3.
 This module imports the standard library only: the cleaning job has no
 environment.

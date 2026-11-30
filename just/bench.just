@@ -1,36 +1,47 @@
-# Build the release preset and run the C++ benchmarks (nanobench), each printing its table
-[group('test')]
-bench-engine: (build-engine "release")
-    engine/build/release/bench/bench_buffer
+# bench: benchmarks and profiles. None runs without Tomas's go-ahead (ADR 0072):
+# the grammar says which would run, not who decides. No check runs one.
+#
+#   just [profile=yes] bench local <name ... | all> [fast | deep]
+#   just dry=yes bench local all      those out of date; runs none
+#
+# A type is a benchmark's name, one recipe each:
+#
+#   bench_buffer  the raw layer's buffer against the standard's
+#
+# fast runs a benchmark, and its profile, only when the script or the C++ it
+# measures changed since its last run, and only while the machine is idle: it
+# waits up to 30 minutes (ADR 0081). deep runs each one named, at once.
+# profile=yes records where the time goes instead, under samply, into
+# build/profiles/<name>/<time>/, the last five kept. Every type remembers what it
+# measured. samply is needed for a profile (just doctor). Apart from the idle
+# queue's load, nothing differs between systems; only this Mac has run them.
 
-# List the benchmarks out of date (script or measured C++ groups changed since the last run) with their last time, cores and memory; runs none (ADR 0072)
-[group('test')]
-benchmarks-due:
-    uv run --locked python -m validation._bench due
+# Run the benchmarks named, only with Tomas's go-ahead: bench_buffer
+[group('tasks')]
+[positional-arguments]
+bench *words: _compiler-stamp
+    @{{ command }} bench "$@"
 
-# Run one benchmark and record its time, cores, memory and load: only after Tomas's go-ahead, which names it, its time and its weight (ADR 0072)
-[group('test')]
-bench name:
+# Measure the raw layer's buffer against the standard's
+[private]
+[metadata('memory', 'options=profile')]
+_bench-bench_buffer depth="fast": (_measure "bench_buffer" depth)
+
+# The presets an item needs are built first, only when it needs one.
+# Run one benchmark, its profile, or whichever is out of date
+[private]
+_measure name depth:
     #!/usr/bin/env bash
     set -euo pipefail
-    case "{{name}}" in bench_*) just build-engine release ;; esac
-    uv run --locked python -m validation._bench run {{name}}
-
-# Run every due benchmark and profile in turn, only while the machine is idle (waits up to 30 minutes, then up to 5 before each later item), and report what ran. One go-ahead from Tomas covers the whole queue (ADR 0081, ADR 0072); builds the release and profile presets first, only when an item needs one
-[group('test')]
-bench-queue:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    presets=$(uv run --locked python -m validation._queue presets)
-    for preset in $presets; do
-        just build-engine "$preset"
-    done
-    uv run --locked python -m validation._queue run
-
-# Profile one C++ benchmark program under samply (profile build) and write build/profiles/<name>/<time>/summary.json and compare.md, keeping the last five; only after Tomas's go-ahead (ADR 0072)
-[group('test')]
-profile name:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    just build-engine profile
-    uv run --locked python -m validation._profile run {{name}}
+    j=(just --justfile '{{ justfile() }}')
+    if [ "$SQ_PROFILE" = yes ]; then
+        "${j[@]}" _engine-build profile
+        exec uv run --locked python -m validation._profile run {{ name }}
+    fi
+    if [ {{ depth }} = fast ]; then
+        presets=$(uv run --locked python -m validation._queue presets {{ name }})
+        for preset in $presets; do "${j[@]}" _engine-build "$preset"; done
+        exec uv run --locked python -m validation._queue run {{ name }}
+    fi
+    "${j[@]}" _engine-build release
+    exec uv run --locked python -m validation._bench run {{ name }}

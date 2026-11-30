@@ -26,13 +26,9 @@ doctor:
     check llvm clang --version
     check include-what-you-use include-what-you-use --version
     check gitleaks gitleaks version
-    # actionlint checks the workflows (.github/workflows): optional, never failing
-    if command -v actionlint > /dev/null; then
-        echo "actionlint: $(actionlint --version 2>&1 | head -n 1)"
-    else
-        echo "actionlint (optional): missing"
-        echo "Fix: brew install actionlint"
-    fi
+    check actionlint actionlint --version
+    check zizmor zizmor --version
+    check commitlint commitlint --version
     # samply profiles the benchmarks (just profile): optional, never failing
     if command -v samply > /dev/null; then
         echo "samply: $(samply --version 2>&1 | head -n 1)"
@@ -43,8 +39,8 @@ doctor:
     exit "$missing"
 
 # Write engine/.compiler-stamp, the C++ compiler's --version (CXX, else c++) and the SDK's, when it changed: one of uv's cache keys (pyproject.toml), so the next uv run rebuilds the module after a compiler update; rewritten only on a change, since uv keys a file on its modification time
-[group('setup')]
-compiler-stamp:
+[private]
+_compiler-stamp:
     #!/usr/bin/env bash
     set -euo pipefail
     stamp=engine/.compiler-stamp
@@ -72,7 +68,7 @@ compiler-stamp:
 setup:
     #!/usr/bin/env bash
     set -euo pipefail
-    "{{ just_executable() }}" --justfile "{{ justfile() }}" compiler-stamp
+    "{{ just_executable() }}" --justfile "{{ justfile() }}" _compiler-stamp
     git config core.hooksPath .githooks
     doctor=0
     "{{ just_executable() }}" --justfile "{{ justfile() }}" doctor || doctor=$?
@@ -82,6 +78,6 @@ setup:
     exit "$doctor"
 
 # Install the build group into the project's environment from uv.lock, keeping everything else: locking reads sqlearn's version from its build backend, which builds there, not in isolation
-[group('setup')]
-build-tools:
+[private]
+_tools-build:
     uv sync --frozen --inexact --only-group build

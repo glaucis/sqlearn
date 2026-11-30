@@ -1,4 +1,4 @@
-"""Check a release wheel (``just check-wheel <wheel>``).
+"""Check a release wheel (``just build local package``).
 
 A release has one wheel per platform of ADR 0062 that the workflow builds
 (macOS 27 on arm64, manylinux_2_28 on x86_64 and aarch64, Windows on x64
@@ -38,7 +38,7 @@ WINDOWS = ("win_amd64", "win_arm64")
 """The Windows tags a release ships: 64-bit, x64 and arm64, never win32."""
 
 FIX = (
-    "Fix: build the wheel with just build-package (macOS, Windows) or the "
+    "Fix: build the wheel with just build local package (macOS, Windows) or the "
     "release workflow's cibuildwheel (Linux), from a clean checkout"
 )
 
@@ -226,7 +226,7 @@ def main(argv: list[str]) -> int:
     if installed:
         argv = argv[1:]
     if len(argv) != 1:
-        print("Fix: just check-wheel <the wheel's path>")  # noqa: T201
+        print("Fix: just build local package, or name a wheel's path")  # noqa: T201
         return 1
     wheel = Path(argv[0])
     with zipfile.ZipFile(wheel) as archive:

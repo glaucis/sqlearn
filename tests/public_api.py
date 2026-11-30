@@ -1,7 +1,7 @@
 """The public API, one name per line, as ``tests/public_api.txt`` records it.
 
 Every name in ``sq.__all__`` and in the ``__all__`` of each submodule it
-lists, with its ``inspect.signature`` (spec §3.9). ``just api-snapshot``
+lists, with its ``inspect.signature`` (spec §3.9). ``just build local api``
 writes the file; ``test_the_public_api_is_the_recorded_one`` compares. A
 change to the public API changes the file, and its commit says why (ADR
 0003, 0067).

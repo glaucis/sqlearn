@@ -6,7 +6,7 @@ The engine's CTest tests carry one label per group (``sq_add_group``,
 rebuilds only what changed), lists the tests and runs each label whose
 identity no kept record passed, printing ``<label>: unchanged since a passed
 run`` for the rest. ``due`` builds the same way and says which labels
-``run`` would run and why, running none (``just affected``).
+``run`` would run and why, running none (``just dry=yes verify local``).
 
 A label's identity is the SHA-256 of the place, the label, and for each of
 its tests:
@@ -579,7 +579,13 @@ def due(preset: str, root: Path) -> dict[str, list[str]]:
     )
 
 
-def run(preset: str, root: Path, *, everything: bool = False) -> int:
+def run(
+    preset: str,
+    root: Path,
+    *,
+    everything: bool = False,
+    started: list[str] | None = None,
+) -> int:
     """Build `preset` and run each label whose identity no record passed.
 
     Parameters
@@ -591,6 +597,9 @@ def run(preset: str, root: Path, *, everything: bool = False) -> int:
         The repository's working tree.
     everything : bool
         Run every label, recorded or not, and record the passes.
+    started : list of str, optional
+        Each label that ran is added to it, and ``build`` when the build or
+        its listing failed.
 
     Returns
     -------
@@ -600,8 +609,10 @@ def run(preset: str, root: Path, *, everything: bool = False) -> int:
         TIMEOUT or a test no label selects; else 0.
     """
     root = root.resolve()
+    started = [] if started is None else started
     code, build, units, place = _prepared(preset, root)
     if code != 0:
+        started.append("build")
         return code
     key = f"ctest-{preset}"
     directory = _checks.record_dir(root)
@@ -616,6 +627,7 @@ def run(preset: str, root: Path, *, everything: bool = False) -> int:
             _say(f"{label}: unchanged since a passed run")
             good[label] = before[label]
             continue
+        started.append(label)
         code = _run_label(build, label)
         if code != 0:
             first = first or code
@@ -657,7 +669,9 @@ def _root() -> Path:
 
 
 def cli(argv: Sequence[str]) -> int:
-    """Parse ``<preset> [--all]`` and run it in the current working tree.
+    """Parse ``<preset> ... [--all]`` and run each in the current working tree.
+
+    When no label of any preset ran, the piece is reported as skipped.
 
     Parameters
     ----------
@@ -667,15 +681,22 @@ def cli(argv: Sequence[str]) -> int:
     Returns
     -------
     int
-        ``run``'s exit code.
+        The first failing exit code of ``run``, else 0; every preset runs.
     """
     parser = argparse.ArgumentParser(prog="python -m validation._ctest")
-    parser.add_argument("preset", help="the preset to build and test, as dev")
+    parser.add_argument("preset", nargs="+", help="the presets to test, as dev")
     parser.add_argument(
         "--all", action="store_true", help="run every group, recorded or not"
     )
     args = parser.parse_args(argv)
-    return run(args.preset, _root(), everything=args.all)
+    parsed: list[str] = args.preset
+    started: list[str] = []
+    root = _root()
+    codes = [run(p, root, everything=args.all, started=started) for p in parsed]
+    if not started:
+        _checks.report("engine", _checks.UNCHANGED)
+        _checks.report("sanitize", _checks.UNCHANGED)
+    return next((code for code in codes if code != 0), 0)
 
 
 if __name__ == "__main__":

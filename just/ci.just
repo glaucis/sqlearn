@@ -1,7 +1,30 @@
-# Refuse to go on unless this machine is the runner a job asked for: `os` and `arch` are GitHub's names for it (runner.os, runner.arch), compared with what uname says here, so another processor served under a runner's name stops the job before it builds; on macOS a process Rosetta translates is refused too, since its build would not be the processor's own. The setup action runs it in every job
-[group('release')]
+# runner: what only a GitHub runner needs, called by the workflows' setup.
+#
+#   just runner tools                 install this runner's C++ tools
+#   just runner check <os> <arch>     refuse unless the machine is the one asked for
+#   just runner msvc <arch>           put MSVC's environment into a Windows job
+#   just runner cache-hash            print the build cache's hash
+#
+# One word says whose they are and none holds a system: `tools` picks its own by
+# the machine. They are shell alone, since the setup runs them before uv's
+# environment exists. They remember nothing and read no option.
+
+# What a GitHub runner needs: tools, check, msvc, cache-hash
+[group('runner')]
 [positional-arguments]
-check-platform os arch:
+runner what *args:
+    @what=$1; shift; just --justfile '{{ justfile() }}' --working-directory "$PWD" "_runner-$what" "$@"
+
+# `arch` is GitHub's word, which Windows alone needs.
+# Install this runner's C++ tools
+[private]
+_runner-tools arch="":
+    @just --justfile '{{ justfile() }}' _tools-{{ os() }} {{ if os() == "windows" { arch } else { "" } }}
+
+# Refuse to go on unless this machine is the runner a job asked for: `os` and `arch` are GitHub's names for it (runner.os, runner.arch), compared with what uname says here, so another processor served under a runner's name stops the job before it builds; on macOS a process Rosetta translates is refused too, since its build would not be the processor's own. The setup action runs it in every job
+[private]
+[positional-arguments]
+_runner-check os arch:
     #!/usr/bin/env bash
     set -euo pipefail
     case "$1" in
@@ -9,7 +32,7 @@ check-platform os arch:
         Linux) system=Linux ;;
         Windows) system=Windows ;;
         *)
-            printf '%s\n' "check-platform knows the runners macOS, Linux and Windows, not '$1'."
+            printf '%s\n' "runner check knows the runners macOS, Linux and Windows, not '$1'."
             echo "Fix: add its row here when the release workflow gains the runner"
             exit 1
             ;;
@@ -18,7 +41,7 @@ check-platform os arch:
     # an x64 program, which Windows emulates on an arm64 machine, so its own
     # uname -m and PROCESSOR_ARCHITECTURE say x64 there: the machine's
     # processor is the registry's. The shell may be emulated (it only starts
-    # the tools); the build is MSVC's for the machine, which ci-msvc-env
+    # the tools); the build is MSVC's for the machine, which runner msvc
     # checks.
     if [ "$system" = Windows ]; then
         case "$(uname -s)" in
@@ -29,7 +52,7 @@ check-platform os arch:
             X64) want=AMD64 ;;
             ARM64) want=ARM64 ;;
             *)
-                printf '%s\n' "check-platform knows the processors X64 and ARM64, not '$2'."
+                printf '%s\n' "runner check knows the processors X64 and ARM64, not '$2'."
                 echo "Fix: add its row here when the release workflow gains the runner"
                 exit 1
                 ;;
@@ -44,9 +67,9 @@ check-platform os arch:
         fi
         shell="${PROCESSOR_ARCHITECTURE:-unknown}"
         if [ "$shell" != "$machine" ]; then
-            echo "check-platform: $here, the $1 $2 runner; the shell runs emulated, as $shell"
+            echo "runner check: $here, the $1 $2 runner; the shell runs emulated, as $shell"
         else
-            echo "check-platform: $here, the $1 $2 runner"
+            echo "runner check: $here, the $1 $2 runner"
         fi
         exit 0
     fi
@@ -55,7 +78,7 @@ check-platform os arch:
         ARM64-Darwin) processor=arm64 ;;
         ARM64-Linux) processor=aarch64 ;;
         *)
-            printf '%s\n' "check-platform knows the processors X64 and ARM64, not '$2'."
+            printf '%s\n' "runner check knows the processors X64 and ARM64, not '$2'."
             echo "Fix: add its row here when the release workflow gains the runner"
             exit 1
             ;;
@@ -73,11 +96,11 @@ check-platform os arch:
         echo "Fix: run it natively (no arch -x86_64, an arm64 shell and tools)"
         exit 1
     fi
-    echo "check-platform: $here, the $1 $2 runner"
+    echo "runner check: $here, the $1 $2 runner"
 
 # Print the build cache's hash (40 hex, docs/specs/archived/actions-and-caches.md §4.3): git hash-object over what the build tools cannot see change, the compiler stamp, LLVM's clang++ --version (SQ_LLVM_ROOT, else Homebrew's llvm, else "no llvm"), .gitmodules, the submodules' commits, and pyproject.toml's [tool.scikit-build] tables without their comments, since a define removed there stays in CMakeCache.txt, and engine/CMakePresets.json, since a full cache is saved once for its key and never refreshed, so a preset that rebuilds its folder needs a new key (docs/architecture/stores.md). Pure shell: the setup action runs it before the environment exists
-[group('release')]
-cache-hash: compiler-stamp
+[private]
+_runner-cache-hash: _compiler-stamp
     #!/usr/bin/env bash
     set -euo pipefail
     llvm=""
@@ -113,14 +136,14 @@ cache-hash: compiler-stamp
     git hash-object --stdin < "$input"
 
 # Install the release workflow's macOS tools (GitHub's xcode-27 runner, macOS 27, the floor: ADR 0062): the brew line of just doctor
-[group('release')]
-ci-tools-macos:
-    brew install llvm cmake ninja ccache include-what-you-use gitleaks
+[private]
+_tools-macos:
+    brew install llvm cmake ninja ccache include-what-you-use gitleaks actionlint zizmor commitlint
 
 # Install what GitHub's Windows runners lack for the release workflow (docs/specs/windows.md §4.4): ccache 4.14.3, the official zip for the runner's processor (`arch`, GitHub's X64 or ARM64), checked against its pinned SHA-256, unpacked into the runner's tool cache and put on the job's PATH; MSVC, CMake and Ninja are on the image
-[group('release')]
+[private]
 [positional-arguments]
-ci-tools-windows arch:
+_tools-windows arch:
     #!/usr/bin/env bash
     set -euo pipefail
     version=4.14.3
@@ -128,7 +151,7 @@ ci-tools-windows arch:
         X64) build=windows-x86_64; sha=c845c3d65be81954c75659145a522a793a27586bf940c5dcfe18af33fa1a67dd ;;
         ARM64) build=windows-aarch64; sha=4c12ee652936c83b7730ff16f93c86e9e905a91aed9549ce1304185f33c8b3e4 ;;
         *)
-            printf '%s\n' "ci-tools-windows knows the processors X64 and ARM64, not '$1'."
+            printf '%s\n' "runner tools knows the processors X64 and ARM64, not '$1'."
             echo "Fix: add its ccache build and checksum here"
             exit 1
             ;;
@@ -157,16 +180,16 @@ ci-tools-windows arch:
     echo "crash dumps: $dumps"
 
 # Put MSVC's environment for this runner's processor (`arch`, GitHub's X64 or ARM64) into the job's (docs/specs/windows.md §4.1): run Visual Studio's vcvarsall.bat, found by vswhere, under cmd, and append to $GITHUB_ENV each variable it set or changed, so the later steps' just, CMake and uv find cl.exe
-[group('release')]
+[private]
 [positional-arguments]
-ci-msvc-env arch:
+_runner-msvc arch:
     #!/usr/bin/env bash
     set -euo pipefail
     case "$1" in
         X64) target=x64 ;;
         ARM64) target=arm64 ;;
         *)
-            printf '%s\n' "ci-msvc-env knows the processors X64 and ARM64, not '$1'."
+            printf '%s\n' "runner msvc knows the processors X64 and ARM64, not '$1'."
             echo "Fix: add vcvarsall's name for it here"
             exit 1
             ;;
@@ -207,11 +230,11 @@ ci-msvc-env arch:
             ;;
     esac
     cat "$work/changed" >> "$GITHUB_ENV"
-    echo "ci-msvc-env: $(wc -l < "$work/changed") variables set for $target"
+    echo "runner msvc: $(wc -l < "$work/changed") variables set for $target"
 
 # Install the release workflow's Linux tools (GitHub's Ubuntu 24.04 runners): GCC 14, ccache, LLVM 23 with its libc++ and runtimes from apt.llvm.org's signed repository (SQ_LLVM_ROOT=/usr/lib/llvm-23), and CMake and Ninja from PyPI, since Ubuntu's CMake is older than 3.29
-[group('release')]
-ci-tools-linux:
+[private]
+_tools-linux:
     #!/usr/bin/env bash
     set -euo pipefail
     codename=$(. /etc/os-release && echo "$VERSION_CODENAME")

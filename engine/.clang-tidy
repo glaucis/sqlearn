@@ -1,6 +1,6 @@
 ---
 # clang-tidy for sqlearn's own C++ (spec §3.2, ADR 0065): engine/src,
-# engine/tests, engine/bench and engine/extension/src, through `just tidy`,
+# engine/tests, engine/bench and engine/extension/src, through `just check local analysis`,
 # with the Clang static analyser (clang-analyzer-*), every finding an error.
 # The submodules are never checked: their headers are system headers to our
 # targets, and HeaderFilterRegex names our directories alone.

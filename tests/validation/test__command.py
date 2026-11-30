@@ -7,6 +7,7 @@ log their runs; nothing real is run.
 import os
 import re
 import subprocess
+import sys
 
 import pytest
 
@@ -254,3 +255,254 @@ def test_another_place_is_not_there_yet(repo, capfd):
     assert _command.run("test", ["linux", "engine"], repo) == 2
     assert calls(repo) == []
     assert "docs/specs/github-actions.md" in capfd.readouterr().err
+
+
+@pytest.fixture
+def memory(monkeypatch):
+    """What each type answers, by its name; None (no memory) by default."""
+    known = {}
+    monkeypatch.setattr(
+        _command._memory, "due", lambda task, name, root: known.get(name)
+    )
+    return known
+
+
+def test_a_dry_run_says_what_would_be_skipped_and_why_the_rest_runs(
+    repo, capfd, monkeypatch, memory
+):
+    """Each piece by its memory, unit by unit."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    memory.update(python={"library": []}, engine={"core": [], "raw": ["raw.hpp: new"]})
+    assert _command.run("test", ["local", "python", "engine"], repo) == 0
+    out = capfd.readouterr().out
+    assert "would be skipped: unchanged since a passed run" in row(out, "python")
+    assert "would run: raw" in row(out, "engine")
+    assert "raw.hpp: new" in out
+    assert calls(repo) == []
+
+
+def test_a_dry_deep_run_would_run_everything(repo, capfd, monkeypatch, memory):
+    """deep asks no memory."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    memory.update(python={"library": []})
+    _command.run("test", ["local", "python", "deep"], repo)
+    assert "would run" in row(capfd.readouterr().out, "python")
+
+
+def test_a_sweep_fails_on_a_failure_fast_would_have_skipped(repo, capfd, memory):
+    """The failure is a hole in the skipping, named with its fix."""
+    memory.update(engine={"engine": []})
+    (repo / "engine-fails").write_text("3")
+    assert _command.run("test", ["local", "engine", "fuzz", "sweep"], repo) == 1
+    assert calls(repo) == ["engine sweep", "fuzz sweep"]
+    out = capfd.readouterr().out
+    assert "engine: a missed rerun" in out
+    assert "Fix:" in out
+
+
+def test_a_sweep_passes_on_a_failures_code_fast_would_have_run(repo, capfd, memory):
+    """An ordinary failure is no hole."""
+    memory.update(engine={"engine": ["changed"]})
+    (repo / "engine-fails").write_text("3")
+    assert _command.run("test", ["local", "engine", "sweep"], repo) == 3
+    assert "missed rerun" not in capfd.readouterr().out
+
+
+def test_an_old_sweep_is_said_under_the_table(repo, capfd):
+    """A warning only: the code is the command's."""
+    assert _command.run("test", ["local", "fuzz"], repo) == 0
+    out = capfd.readouterr().out
+    assert out.index("No sweep has passed here") > out.index("fuzz  passed")
+
+
+WHOLE = (
+    JUSTFILE
+    + """
+# The formatting
+[private]
+[metadata('memory')]
+_check-format depth:
+    @echo format {{ depth }} >> calls.log
+
+# The site's copy
+[private]
+[metadata('by-hand')]
+_build-site depth:
+    @echo site {{ depth }} >> calls.log
+
+# The claims
+[private]
+_audit-groups:
+    @echo audit >> calls.log
+
+_lockfile:
+    @echo lockfile >> calls.log
+    @if [ -e lock-fails ]; then exit 5; fi
+"""
+)
+PIECES = ["format", "python", "engine", "fuzz", "build"]
+
+
+@pytest.fixture
+def whole(repo, on_linux, memory):
+    """The scratch repository with every task ``verify`` runs."""
+    (repo / "justfile").write_text(WHOLE)
+    (repo / ".gitignore").write_text("calls.log\nengine-fails\nunchanged\nlock-fails\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "whole")
+    return repo
+
+
+def ran(repo):
+    """Return the pieces that ran, the lockfile's check left out."""
+    return [x for x in calls(repo) if x != "lockfile"]
+
+
+def test_verify_runs_every_piece_of_every_task(whole, capfd):
+    """check, test, validate, build, in this order; a piece made by hand out."""
+    assert _command.run("verify", ["local"], whole) == 0
+    assert ran(whole) == [f"{p} fast" for p in PIECES]
+    out = capfd.readouterr().out
+    assert "passed" in row(out, "check format")
+    assert "not on Linux" in row(out, "test leaks")
+    assert "build site" not in out
+
+
+def test_verify_checks_the_lockfile_first_and_stops_there(whole):
+    """A stale lock would fail inside uv, with uv's error."""
+    assert _command.run("verify", ["local"], whole) == 0
+    assert calls(whole)[0] == "lockfile"
+    (whole / "calls.log").unlink()
+    (whole / "lock-fails").touch()
+    assert _command.run("verify", ["local", "deep"], whole) == 5
+    assert calls(whole) == ["lockfile"]
+
+
+def test_a_verified_tree_runs_nothing_again(whole, capfd):
+    """The second run says so, and the pass is the tree's."""
+    _command.run("verify", ["local"], whole)
+    (whole / "calls.log").unlink()
+    assert _command.run("verify", ["local"], whole) == 0
+    assert ran(whole) == []
+    assert "already passed" in capfd.readouterr().out
+
+
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_a_verified_tree_is_run_again_when_asked(whole, depth):
+    """deep and sweep run whatever happened before."""
+    _command.run("verify", ["local"], whole)
+    (whole / "calls.log").unlink()
+    assert _command.run("verify", ["local", depth], whole) == 0
+    assert ran(whole)[: len(PIECES)] == [f"{p} {depth}" for p in PIECES]
+
+
+def test_a_failed_verify_remembers_nothing(whole):
+    """Every piece ran, and the next run runs again."""
+    (whole / "engine-fails").write_text("3")
+    assert _command.run("verify", ["local"], whole) == 3
+    assert ran(whole) == [f"{p} fast" for p in PIECES]
+    (whole / "engine-fails").unlink()
+    (whole / "calls.log").unlink()
+    _command.run("verify", ["local"], whole)
+    assert ran(whole) != []
+
+
+def test_verify_deep_tests_every_python(whole, monkeypatch):
+    """Unless a version is named."""
+    seen = whole.parent / "seen"
+    text = (whole / "justfile").read_text()
+    (whole / "justfile").write_text(
+        text.replace(
+            "@echo python {{ depth }}", f'@echo "$SQ_PYTHON" > "{seen}"; echo python'
+        ).replace(
+            "export SQ_DRY",
+            'export SQ_PYTHON := env("SQ_PYTHON", "3.12")\nexport SQ_DRY',
+        )
+    )
+    _command.run("verify", ["local"], whole)
+    assert seen.read_text() == "3.12\n"
+    _command.run("verify", ["local", "deep"], whole)
+    assert seen.read_text() == "all\n"
+    monkeypatch.setenv("SQ_PYTHON", "3.13")
+    _command.run("verify", ["local", "deep"], whole)
+    assert seen.read_text() == "3.13\n"
+
+
+def test_a_dry_verify_runs_nothing_and_remembers_nothing(whole, monkeypatch):
+    """Neither the pieces nor the lockfile, and the tree did not pass."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    assert _command.run("verify", ["local"], whole) == 0
+    assert calls(whole) == []
+    assert not _command._tree.passed(_command._tree.checkable(whole), whole)
+
+
+def saved(repo):
+    """Return whether a passed sweep is remembered."""
+    return (_checks.record_dir(repo) / _command._sweep.SWEEP).exists()
+
+
+def test_a_whole_sweep_audits_the_claims_and_is_remembered(whole):
+    """The skipping relies on the claims, and the date starts the cadence."""
+    assert _command.run("verify", ["local", "sweep"], whole) == 0
+    assert calls(whole)[-1] == "audit"
+    assert saved(whole)
+
+
+@pytest.mark.parametrize(
+    "words", [["local", "all", "sweep"], ["local", "python", "sweep"]]
+)
+def test_a_narrower_sweep_is_not_remembered_as_the_whole(whole, words):
+    """A part proves nothing of the rest."""
+    assert _command.run("test", words, whole) == 0
+    assert "audit" in calls(whole)
+    assert not saved(whole)
+
+
+def test_a_failed_sweep_is_not_remembered(whole):
+    """A hole or a failure, the cadence still runs."""
+    (whole / "engine-fails").write_text("3")
+    assert _command.run("verify", ["local", "sweep"], whole) == 3
+    assert not saved(whole)
+
+
+def test_a_task_with_no_type_runs_nothing_and_says_so(repo, capfd):
+    """``validate`` has no runner until the rewrite's first group."""
+    assert _command.run("validate", ["local", "all"], repo) == 0
+    assert "validate has no type yet: nothing to run" in capfd.readouterr().out
+
+
+def test_the_command_needs_python_alone():
+    """Imported without site-packages: a runner that has built nothing, and a
+    command that builds nothing, must not need the module."""
+    done = subprocess.run(
+        [sys.executable, "-S", "-c", "import validation._command, validation._hygiene"],
+        cwd=_command.HOME,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+
+
+def test_no_task_builds_the_module_to_read_its_words():
+    """The recipe's own Python is the bare one."""
+    text = (_command.HOME / "justfile").read_text(encoding="utf-8")
+    assert 'command := "uv run --no-project python -m validation._command"' in text
+
+
+def test_a_reader_that_goes_away_is_no_traceback(repo):
+    """``just ... | head`` ends quietly."""
+    done = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f"'{sys.executable}' -m validation._command test local fuzz | true",
+        ],
+        cwd=repo,
+        env={**os.environ, "PYTHONPATH": str(_command.HOME)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "Traceback" not in done.stderr
+    assert "BrokenPipe" not in done.stderr

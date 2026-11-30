@@ -28,7 +28,7 @@ fails safe. Includes of the standard library and third parties name no
 group. A group's files are those git lists, untracked ones included and
 ignored ones left out (every file, outside a repository). Run it as
 ``uv run --locked python -m validation._layering``; the ``tidy`` task runs
-it after ``just tidy-engine``, which configures the ``llvm-dev`` build whose
+it after ``just check local analysis``, which configures the ``llvm-dev`` build whose
 manifest it reads.
 """
 
@@ -253,8 +253,8 @@ def cli(argv: Sequence[str]) -> int:
         groups, shared = _groups.load(build)
     except _groups.Unreadable as error:
         _say(
-            f"Layering: {error}.\nFix: run `just tidy-engine`, which configures "
-            "the llvm-dev build"
+            f"Layering: {error}.\nFix: run `just check local analysis`, which "
+            "configures the llvm-dev build"
         )
         return 1
     found = problems(root, groups, shared=shared)

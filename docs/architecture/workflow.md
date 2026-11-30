@@ -31,18 +31,17 @@ What runs at each point:
 |---|---|
 | A commit | the pre-commit hook: `just pre-commit` over the files committed |
 | A push | none: a push runs no suite |
-| A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just done` on `main` runs nothing for a tree that passed |
-| Work is done | `just done`: `check-lockfile` (first: a stale lock exits at once, even for a passed tree), `check-no-devdata`, then each check on what changed (`format`, `lint`, `links`, `docstrings`, `types`, `tidy`, `test`, `sql`, `validate`, `docs`), then the tree is remembered |
-| A release | `just verify` on this Mac: the same two, each check with `just full` (`validate` as `validate-all`), `audit-groups`, `check-licences` and `test-python-versions` (`verify-checks`: the C++ groups' tests for `test`, and the Python tests once, on 3.12 with coverage, then on the other versions), then the C++ tools in full (`sanitize`, `leaks-engine`, `fuzz 60`, `coverage-engine`: `verify-engine`) and `mutate-engine` (`verify-mutate`), by hand before `1.0.0`. The release workflow, `.github/workflows/release-tier.yml`, started by hand from the Actions tab, runs those three parts as macOS jobs, `just verify-linux` on Linux x86_64 and arm64, CodeQL, and builds each platform's wheel and linker map, and ends with a job that deletes the stale Actions caches; given a `vX.Y.0` tag, it attaches them to a GitHub Release |
+| A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just verify local` on `main` runs nothing for a tree that passed |
+| Work is done | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered |
+| A release | `just verify local deep` on this Mac: the same, nothing skipped and every Python, by hand before `1.0.0`. The release workflow, `.github/workflows/release-tier.yml`, started by hand from the Actions tab, runs the same commands in three macOS jobs (the checks with the tests swept, the slow C++ tools, mutation testing), the tests on Linux x86_64 and arm64, CodeQL, and builds each platform's wheel and linker map; given a `vX.Y.0` tag, it attaches them to a GitHub Release. It ends with a job that deletes the stale Actions caches |
 
-`just done` remembers each tree that passed in `sqlearn-passed`, in the git
-common directory (the 50 newest, shared by worktrees), with the place it passed
-in (Python, platform, machine): in a new place it runs again. Only a committed
-tree
-counts, the checks' own outputs aside, so a fast-forward or a `--no-ff` merge of
-a passed tree runs nothing. Each check runs only on what changed since it
-passed, and `just done` runs every one even when one fails:
-[testing](testing.md), "How each check finds what changed".
+`just verify local` remembers each tree that passed in `sqlearn-passed`, in the
+git common directory (the 50 newest, shared by worktrees), with the place it
+passed in (Python, platform, machine): in a new place it runs again. Only a
+committed tree counts, the checks' own outputs aside, so a fast-forward or a
+`--no-ff` merge of a passed tree runs nothing. Each check runs only on what
+changed since it passed, and `just verify local` runs every one even when one
+fails: [testing](testing.md), "How each check finds what changed".
 
 ## Where things go
 

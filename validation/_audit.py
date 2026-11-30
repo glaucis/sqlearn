@@ -1,4 +1,4 @@
-"""The audit of the C++ groups' claims by coverage (``just audit-groups``).
+"""The audit of the C++ groups' claims by coverage (``just test local python sweep``).
 
 Each C++ group declares the Python tests and the validation runners that use
 it (``sq_add_group``'s ``PYTHON_TESTS`` and ``VALIDATION``), and the checks
@@ -300,7 +300,8 @@ def _measure(
     if not raw:
         raise _groups.Unreadable(
             f"{name} wrote no coverage profile, so {module} is not instrumented.\n"
-            "Fix: run it through just audit-groups, which builds the coverage wheel"
+            "Fix: run it through just test local python sweep, which builds the "
+            "coverage wheel"
         )
     merged = profiles / "merged.profdata"
     tools = _coverage.LLVM

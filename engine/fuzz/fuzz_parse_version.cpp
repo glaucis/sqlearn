@@ -1,5 +1,5 @@
 /// @file
-/// libFuzzer's target for the version parser (`just fuzz`): any bytes go in,
+/// libFuzzer's target for the version parser (`just test local fuzz`): any bytes go in,
 /// and a version that does not survive format() and parse_version() stops
 /// the program, which libFuzzer reports with the input.
 #include "parse_version_property.hpp"

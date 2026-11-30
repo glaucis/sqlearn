@@ -16,7 +16,7 @@ def test_an_internal_error_is_a_sqlearn_error():
 def test_the_public_api_is_the_recorded_one():
     """Every public name and signature is tests/public_api.txt.
 
-    A change to the API rewrites it with `just api-snapshot`, committed
+    A change to the API rewrites it with `just build local api`, committed
     with the change.
     """
     from tests import public_api

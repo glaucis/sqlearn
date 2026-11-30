@@ -1,9 +1,8 @@
-"""Tests of the task recipes (``just lint``, ``just test``) in scratch repositories.
+"""Tests of the selection behind the recipes, in scratch repositories.
 
-The real justfile is imported under stand-ins for ``build-docs``,
-``validate-all`` and ``test-engine-changed`` (the C++ groups, tested on a
-scratch engine in ``test_engine_groups.py``); the tools are
-stand-ins on ``PATH`` that log their arguments, so no real check runs.
+The real recipe of a type (``_check-lint``) is run, with stand-ins for the site's
+build and the docstrings' part; the tools are stand-ins on ``PATH`` that log
+their arguments, so no real check runs.
 """
 
 import json
@@ -24,20 +23,11 @@ REPO = Path(__file__).resolve().parents[2]
 OVERRIDES = """set allow-duplicate-recipes
 import 'real.just'
 
-build-docs:
-    @echo '["build-docs"]' >> "$CALLS"
+_site-pages:
+    @echo '["_site-pages"]' >> "$CALLS"
 
-validate-all:
-    @echo '["validate-all"]' >> "$CALLS"
-
-test-engine-changed *args:
-    @echo '["test-engine-changed {{ args }}"]' >> "$CALLS"
-
-test-sql *args:
-    @echo '["test-sql {{ args }}"]' >> "$CALLS"
-
-check-docstring-args *files:
-    @echo '["check-docstring-args"]' >> "$CALLS"
+_docstring-args *files:
+    @echo '["_docstring-args"]' >> "$CALLS"
 """
 
 TOOL = """#!{python}
@@ -151,11 +141,16 @@ def scratch(tmp_path):
     return repo, env
 
 
-def just(repo, env, *args):
-    """Run just in the scratch repository, the helper from this environment."""
+WHERE = {"sql": "test", "docs": "build"}
+"""The task a type is of, when it is not ``check``."""
+
+
+def just(repo, env, name, depth="fast"):
+    """Run the type `name` in the scratch repository, with this environment."""
     checks = f"{sys.executable} -m validation._checks"
+    recipe = f"_{WHERE.get(name, 'check')}-{name}"
     done = subprocess.run(
-        ["just", "--set", "checks", checks, *args],
+        ["just", "--set", "checks", checks, recipe, depth],
         cwd=repo,
         env=env,
         capture_output=True,
@@ -176,41 +171,39 @@ def calls(env):
     return [json.loads(line) for line in lines]
 
 
-SETS = ["uv", "run", "--locked", "python", "-m", "validation._pytest_sets"]
-"""The Python tests' step: it keeps records of each set and decides itself."""
+SQL = ["uv", "run", "--locked", "python", "-m", "validation._ctest", "sqllogic"]
+"""The SQL tests' step: the runner's own records then decide."""
 
 
-def test_a_docs_only_change_runs_no_test(scratch):
-    """An edited guide page rebuilds the docs; the test task is unchanged, and
-    only its two steps that keep records of their own run."""
+def test_a_docs_only_change_rebuilds_the_docs_alone(scratch):
+    """An edited guide page is an input of the docs and of no test."""
     repo, env = scratch
-    just(repo, env, "test")
+    just(repo, env, "sql")
     just(repo, env, "docs")
-    assert calls(env) == [["test-engine-changed dev"], SETS, ["build-docs"]]
+    assert calls(env) == [SQL, ["_site-pages"]]
     (repo / "docs" / "guide" / "notes.md").write_text("# Notes, edited\n")
-    assert "test: unchanged since a passed run" in just(repo, env, "test")
-    assert calls(env) == [["test-engine-changed dev"], SETS]
+    assert "sql: unchanged since a passed run" in just(repo, env, "sql")
     just(repo, env, "docs")
-    assert calls(env) == [["build-docs"]]
+    assert calls(env) == [["_site-pages"]]
 
 
 def test_a_change_to_one_python_file_lints_only_that_file(scratch):
     """One edited module: each lint tool that takes Python checks it alone."""
     repo, env = scratch
-    just(repo, env, "lint")
-    just(repo, env, "format")
+    for name in ("lint", "spelling", "format"):
+        just(repo, env, name)
     first = calls(env)
     assert [c[:3] for c in first] == [
         ["ruff", "check", "--force-exclude"],
-        ["typos", "--force-exclude", ".githooks/pre-commit"],
         ["rumdl", "check", "docs/architecture/engine-inventory.md"],
+        ["typos", "--force-exclude", ".githooks/pre-commit"],
         ["ruff", "format", "--check"],
         ["rumdl", "fmt", "--check"],
     ]
     assert {"src/sqlearn/a.py", "src/sqlearn/b.py"} <= set(first[0])
     (repo / "src" / "sqlearn" / "a.py").write_text("a = 10\n")
-    just(repo, env, "lint")
-    just(repo, env, "format")
+    for name in ("lint", "spelling", "format"):
+        just(repo, env, name)
     assert calls(env) == [
         ["ruff", "check", "--force-exclude", "src/sqlearn/a.py"],
         ["typos", "--force-exclude", "src/sqlearn/a.py"],
@@ -231,16 +224,6 @@ def test_an_edit_of_an_imported_recipe_file_lints_every_file_again(scratch):
     assert "src/sqlearn/b.py" in ruff
 
 
-def test_the_test_task_is_the_cxx_groups_then_the_python_sets():
-    """Both steps keep records of their own, so both run every time."""
-    steps = _checks.TASKS["test"].steps
-    assert [s.command for s in steps] == [
-        ("just", "test-engine-changed", "dev"),
-        tuple(SETS),
-    ]
-    assert all(s.always and s.everything == ("--all",) for s in steps)
-
-
 @pytest.mark.parametrize(
     "changed",
     [
@@ -253,12 +236,12 @@ def test_the_test_task_is_the_cxx_groups_then_the_python_sets():
     ],
 )
 def test_a_change_to_the_extension_reruns_its_sql_tests(scratch, changed):
-    """``just sql`` runs the SQL tests once, skips them on a docs edit, and
+    """the SQL tests runs the SQL tests once, skips them on a docs edit, and
     runs them again when the extension's or our C++ code, a .test file or the
     runner's build changed (a C++ comment alone does not: see below)."""
     repo, env = scratch
     just(repo, env, "sql")
-    assert calls(env) == [["test-sql "]]
+    assert calls(env) == [SQL]
     (repo / "docs" / "guide" / "notes.md").write_text("# Notes, edited\n")
     assert "sql: unchanged since a passed run" in just(repo, env, "sql")
     assert calls(env) == []
@@ -266,7 +249,7 @@ def test_a_change_to_the_extension_reruns_its_sql_tests(scratch, changed):
     added = "int changed;\n" if path.suffix == ".cpp" else "// changed\n"
     path.write_text((path.read_text() if path.exists() else "") + added)
     just(repo, env, "sql")
-    assert calls(env) == [["test-sql "]]
+    assert calls(env) == [SQL]
 
 
 def _pin(repo, env, number):
@@ -312,20 +295,20 @@ def _pin(repo, env, number):
 
 def test_a_duckdb_bump_reruns_the_sql_tests(scratch):
     """A new commit of duckdb-python's gitlink, which pins DuckDB's, reruns
-    ``just sql``."""
+    the SQL tests."""
     repo, env = scratch
     _pin(repo, env, 1)
     just(repo, env, "sql")
-    assert calls(env) == [["test-sql "]]
+    assert calls(env) == [SQL]
     assert "sql: unchanged since a passed run" in just(repo, env, "sql")
     _pin(repo, env, 2)
     just(repo, env, "sql")
-    assert calls(env) == [["test-sql "]]
+    assert calls(env) == [SQL]
 
 
 @pytest.mark.parametrize(
     ("task", "first"),
-    [("docs", "build-docs"), ("types", "ty"), ("docstrings", "numpydoc")],
+    [("docs", "_site-pages"), ("typing", "ty"), ("docstrings", "numpydoc")],
 )
 def test_a_duckdb_bump_reruns_what_runs_on_the_engine(scratch, task, first):
     """The docs build runs its doctests on the built module and ty and mypy
@@ -344,7 +327,7 @@ def test_a_duckdb_bump_reruns_what_runs_on_the_engine(scratch, task, first):
 
 @pytest.mark.parametrize(
     ("task", "first"),
-    [("docs", "build-docs"), ("types", "ty"), ("docstrings", "numpydoc")],
+    [("docs", "_site-pages"), ("typing", "ty"), ("docstrings", "numpydoc")],
 )
 @pytest.mark.parametrize(
     "changed",
@@ -368,10 +351,10 @@ def test_a_core_change_reruns_sql_and_docs(scratch, task, first, changed):
 @pytest.mark.parametrize(
     ("task", "first"),
     [
-        ("docs", "build-docs"),
-        ("types", "ty"),
+        ("docs", "_site-pages"),
+        ("typing", "ty"),
         ("docstrings", "numpydoc"),
-        ("sql", "test-sql "),
+        ("sql", "uv"),
     ],
 )
 @pytest.mark.parametrize(
@@ -394,7 +377,7 @@ def test_a_cpp_comment_edit_keeps_the_docs_record(scratch, task, first, changed)
     assert calls(env) == []
 
 
-@pytest.mark.parametrize("task", ["docs", "types", "docstrings"])
+@pytest.mark.parametrize("task", ["docs", "typing", "docstrings"])
 def test_a_cmake_text_edit_keeps_what_runs_on_the_module(scratch, task):
     """CMake text reaches the module only through what it makes the build do
     (the compile entries, the link command), so a comment there reruns
@@ -421,7 +404,7 @@ def test_a_cpp_comment_under_engine_src_keeps_the_sql_digest(scratch, monkeypatc
     assert _checks.digest(sql, repo) != before
 
 
-@pytest.mark.parametrize("task", ["docs", "types", "docstrings", "sql"])
+@pytest.mark.parametrize("task", ["docs", "typing", "docstrings", "sql"])
 def test_unreadable_fingerprints_rerun_the_task_and_record_nothing_matching(
     scratch, task
 ):
@@ -478,31 +461,13 @@ def test_every_cache_key_under_engine_reaches_a_fingerprint():
     assert links, "the engine pins its submodules"
 
 
-def test_full_sql_runs_every_sql_test(scratch):
-    """``just full sql`` hands ``test-sql`` its ``--all``."""
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_deep_sql_runs_every_sql_test(scratch, depth):
+    """Whatever the record says, and the runner's own records too."""
     repo, env = scratch
-    just(repo, env, "full", "sql")
-    assert calls(env) == [["test-sql --all"]]
-
-
-def test_full_test_runs_every_cxx_group_and_python_set(scratch):
-    """``just full test`` hands both steps ``--all``; ``just test`` does not."""
-    repo, env = scratch
-    just(repo, env, "test")
-    just(repo, env, "full", "test")
-    assert calls(env) == [
-        ["test-engine-changed dev"],
-        SETS,
-        ["test-engine-changed dev --all"],
-        [*SETS, "--all"],
-    ]
-
-
-def test_full_validate_runs_every_runner(scratch):
-    """``just full validate`` is ``validate-all``, outside the task table."""
-    repo, env = scratch
-    just(repo, env, "full", "validate")
-    assert calls(env) == [["validate-all"]]
+    just(repo, env, "sql")
+    just(repo, env, "sql", depth)
+    assert calls(env) == [SQL, [*SQL, "--all"]]
 
 
 def test_a_cpp_code_edit_while_a_check_runs_is_not_recorded(
@@ -532,30 +497,11 @@ def test_a_cpp_code_edit_while_a_check_runs_is_not_recorded(
     assert _checks.load(_checks.record_dir(repo), "moves") == []
 
 
-def test_only_the_test_task_is_left_unexplained():
-    """``why`` is never asked about ``test``: its record keeps no files."""
-    assert {n for n, t in _checks.TASKS.items() if not t.explained} == {"test"}
-
-
-@pytest.mark.parametrize("recipe", ["affected", "sweep", "test", "full"])
-def test_every_recipe_that_runs_checks_writes_the_compiler_stamp_first(recipe):
-    """``affected``, ``sweep``, ``test`` and ``full`` run ``compiler-stamp``
-    first."""
-    dumped = subprocess.run(
-        [
-            "just",
-            "--justfile",
-            str(REPO / "justfile"),
-            "--dump",
-            "--dump-format",
-            "json",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    depends = json.loads(dumped)["recipes"][recipe]["dependencies"]
-    assert [d["recipe"] for d in depends] == ["compiler-stamp"]
+@pytest.mark.parametrize("recipe", ["check", "test", "build", "verify", "bench"])
+def test_every_task_that_builds_writes_the_compiler_stamp_first(recipe):
+    """Before the first uv run, which rebuilds the module when it changed."""
+    depends = _justfile.dump()["recipes"][recipe]["dependencies"]
+    assert [d["recipe"] for d in depends] == ["_compiler-stamp"]
 
 
 def _recipe_text(recipe):
@@ -587,13 +533,11 @@ def test_setup_fetches_no_nested_submodule_but_duckdbs():
     assert SETUP_FETCH in "\n".join(line.strip() for line in body.splitlines())
 
 
-def test_only_the_floors_run_of_the_python_versions_writes_the_tests_report():
-    """The floor's suite has ``--report`` and ``--coverage``; the others' neither."""
-    lines = _recipe_text("test-python-versions").splitlines()
-    suites = [line.strip() for line in lines if "--suite" in line]
-    assert len(suites) == 2
-    floor, others = suites
-    assert "--coverage" in floor
-    assert "--report" in floor
-    assert "--report" not in others
-    assert "--coverage" not in others
+def test_only_the_coverage_gate_writes_the_tests_report():
+    """The floor's whole run, with coverage; a version's own run has neither."""
+    gate = [x for x in _recipe_text("_test-coverage").splitlines() if "--suite" in x]
+    others = [x for x in _recipe_text("_test-python").splitlines() if "--suite" in x]
+    assert len(gate) == len(others) == 1
+    assert "--coverage --report" in gate[0]
+    assert "--report" not in others[0]
+    assert "--coverage" not in others[0]

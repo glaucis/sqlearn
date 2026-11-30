@@ -179,9 +179,9 @@ def test_a_run_of_one_job_does_not_wait_for_a_whole_run():
 
 
 def _release_tag(tag: str) -> subprocess.CompletedProcess[str]:
-    """`just check-release-tag <tag>`."""
+    """`just release check-tag <tag>`."""
     return subprocess.run(
-        ["just", "--justfile", str(REPO / "justfile"), "check-release-tag", tag],
+        ["just", "--justfile", str(REPO / "justfile"), "release", "check-tag", tag],
         capture_output=True,
         text=True,
         check=False,
@@ -284,7 +284,7 @@ def _tagged_repo(tmp_path: Path) -> Path:
 def _release_assets(
     repo: Path, tag: str, assets: Path
 ) -> subprocess.CompletedProcess[str]:
-    """`just check-release-assets <tag> <assets>`, run in `repo`."""
+    """`just release check-assets <tag> <assets>`, run in `repo`."""
     return subprocess.run(
         [
             "just",
@@ -292,7 +292,8 @@ def _release_assets(
             str(REPO / "justfile"),
             "--working-directory",
             str(repo),
-            "check-release-assets",
+            "release",
+            "check-assets",
             tag,
             str(assets),
         ],
@@ -363,7 +364,7 @@ def test_the_release_job_checks_its_assets_before_it_publishes():
     steps = _load(RELEASE_TIER)["jobs"]["release"]["steps"]
     runs = [s["run"] for s in steps if "run" in s]
     assert runs == [
-        'just check-release-assets "$TAG" assets',
+        'just release check-assets "$TAG" assets',
         'gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*',
     ]
     assert steps[0]["with"]["fetch-depth"] == 0
@@ -384,7 +385,7 @@ def _check_platform(
     tools: Path | None = None,
     windows: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """`just check-platform <os> <arch>`, with `tools` first on PATH and
+    """`just runner check <os> <arch>`, with `tools` first on PATH and
     `windows`' processor variables set (the rest of Windows' removed)."""
     env = dict(os.environ)
     for name in ("PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"):
@@ -393,7 +394,15 @@ def _check_platform(
     if tools is not None:
         env["PATH"] = f"{tools}{os.pathsep}{env['PATH']}"
     return subprocess.run(
-        ["just", "--justfile", str(REPO / "justfile"), "check-platform", os_name, arch],
+        [
+            "just",
+            "--justfile",
+            str(REPO / "justfile"),
+            "runner",
+            "check",
+            os_name,
+            arch,
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -488,7 +497,7 @@ def test_windows_x64_is_read_from_the_registry(tmp_path):
         {"PROCESSOR_ARCHITECTURE": "AMD64"},
     )
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "check-platform: Windows AMD64, the Windows X64 runner" in done.stdout
+    assert "runner check: Windows AMD64, the Windows X64 runner" in done.stdout
 
 
 def test_windows_arm64_is_the_machines_not_its_emulated_bash(tmp_path):
@@ -532,7 +541,7 @@ def test_every_job_checks_its_machine_before_it_builds():
     runner's own names right after `just` is there, before any tool or build."""
     steps = _steps(_load(SETUP))
     runs = [step.get("run", "") for step in steps]
-    check = 'just check-platform "${{ runner.os }}" "${{ runner.arch }}"'
+    check = 'just runner check "${{ runner.os }}" "${{ runner.arch }}"'
     assert check in runs
     uses = [step.get("uses", "") for step in steps]
     just = next(i for i, name in enumerate(uses) if "setup-just" in name)
@@ -547,7 +556,7 @@ def test_every_job_checks_its_machine_before_it_builds():
     cleaning = jobs["clean-caches"]["steps"]
     assert "./.github/actions/setup" not in [step.get("uses") for step in cleaning]
     assert [step["run"] for step in cleaning if "run" in step] == [
-        "just clean-github-caches"
+        "just clean local caches"
     ]
 
 
@@ -599,7 +608,7 @@ def test_only_the_cleaning_job_may_delete_caches():
     assert set(cleaning["needs"]) == set(jobs) - {"release", "clean-caches"}
     assert cleaning["if"] == "always()"
     assert [s["run"] for s in cleaning["steps"] if "run" in s] == [
-        "just clean-github-caches"
+        "just clean local caches"
     ]
     assert "clean-caches" not in jobs["release"]["needs"]
 
@@ -698,7 +707,7 @@ def _compiler(tools: Path, name: str, version: str) -> Path:
 def _run_cache_hash(
     repo: Path, env: dict[str, str]
 ) -> subprocess.CompletedProcess[str]:
-    """`just cache-hash` in `repo`, under `env`."""
+    """`just runner cache-hash` in `repo`, under `env`."""
     return subprocess.run(
         [
             "just",
@@ -706,6 +715,7 @@ def _run_cache_hash(
             str(repo / "justfile"),
             "--working-directory",
             str(repo),
+            "runner",
             "cache-hash",
         ],
         capture_output=True,
@@ -716,7 +726,7 @@ def _run_cache_hash(
 
 
 def _cache_hash(repo: Path, cxx: Path, llvm: Path, generator: str | None = None) -> str:
-    """`just cache-hash` in `repo`, with `cxx` as the compiler, `llvm` as
+    """`just runner cache-hash` in `repo`, with `cxx` as the compiler, `llvm` as
     LLVM's prefix and CMAKE_GENERATOR `generator` (unset when None); its
     output, which must be one line."""
     env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(llvm)}
@@ -949,7 +959,7 @@ def _hash_step(tmp_path: Path, just: str) -> tuple[int, str]:
 )
 def test_the_hash_step_fails_when_the_hash_does(tmp_path, just):
     """An empty key would prefix-match every hash's cache of the job: the
-    step fails, writing nothing, when `just cache-hash` fails or prints
+    step fails, writing nothing, when `just runner cache-hash` fails or prints
     anything but 40 hex."""
     status, written = _hash_step(tmp_path, just)
     assert status != 0
@@ -1268,13 +1278,9 @@ def test_the_linux_wheels_install_no_tools_they_do_not_use():
     setup = next(s for s in _wheels_steps() if s.get("id") == "setup")
     assert setup["with"]["tools"] == "${{ runner.os == 'macOS' }}"
     steps = {step["run"]: step for step in _steps(_load(SETUP)) if "run" in step}
-    for recipe, system in (
-        ("just ci-tools-macos", "macOS"),
-        ("just ci-tools-linux", "Linux"),
-    ):
-        condition = steps[recipe]["if"]
-        assert f"runner.os == '{system}'" in condition
-        assert "inputs.tools == 'true'" in condition
+    tools = [run for run in steps if run.startswith("just runner tools")]
+    assert tools == ['just runner tools "${{ runner.arch }}"']
+    assert steps[tools[0]]["if"] == "inputs.tools == 'true'"
     assert _load(SETUP)["inputs"]["tools"]["default"] == "true"
 
 

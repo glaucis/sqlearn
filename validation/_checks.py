@@ -2,15 +2,13 @@
 
 A task names its inputs and its configuration as git pathspecs, the tools
 from outside uv.lock whose versions are configuration too, and the steps
-that check them. A whole task (``types``, ``test``) runs when the
+that check them. A whole task (``typing``, ``docs``) runs when the
 digest of its inputs and configuration has no passed record; a per-file
 task (``format``, ``lint``) gives each step the files whose own digest has
 no passed record under today's configuration, and every file once the
 configuration changed. ``everything`` runs it all regardless, and records.
 Every step runs, a failing one included, so one tool's failure hides no
-other's findings. A step that keeps records of its own (the C++ groups,
-``validation._ctest``) runs even when its task is unchanged, and is told
-when to run everything.
+other's findings.
 
 The digest covers the tracked files and the untracked ones git does not
 ignore; a tracked file deleted from the working tree is absent from it, so
@@ -41,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict
 
-from validation import _llvm
+from validation import _llvm, _words
 
 KEPT = 20
 """How many records of each task are kept, the newest."""
@@ -72,18 +70,12 @@ class Step:
         The arguments appended when the task runs all through
         (``everything``): a step that keeps records of its own, as the C++
         groups do, then runs all of its own too.
-    always : bool
-        Whether it runs when the task is unchanged since a passed run, the
-        other steps skipped: it keeps records of its own and decides what to
-        run, so what its records name and no input of the task does (the
-        compiler, for the C++ groups) still reruns it.
     """
 
     command: tuple[str, ...]
     files: tuple[str, ...] = ()
     ok: tuple[int, ...] = (0,)
     everything: tuple[str, ...] = ()
-    always: bool = False
 
 
 @dataclass(frozen=True)
@@ -93,7 +85,7 @@ class Task:
     Attributes
     ----------
     name : str
-        Its name, ``just <name>``.
+        Its name, the type's.
     inputs : tuple of str
         The pathspecs of the files it checks or reads.
     config : tuple of str
@@ -119,11 +111,6 @@ class Task:
         changes no fingerprint. Unreadable fingerprints print their reason
         and make a digest no record matches, so the task runs and is not
         recorded.
-    explained : bool
-        Whether ``why`` names a whole task's changed files, reading the
-        newest record's ``files``. False for a task ``why`` is never asked
-        about (``test``, answered per C++ label and Python set by
-        ``_affected``): its record keeps no files.
     """
 
     name: str
@@ -134,7 +121,6 @@ class Task:
     layout: tuple[str, ...] = ()
     tools: tuple[tuple[str, ...], ...] = ()
     module: tuple[str, ...] | None = ()
-    explained: bool = True
 
 
 class Record(TypedDict):
@@ -144,6 +130,12 @@ class Record(TypedDict):
     config: str
     files: dict[str, str]
 
+
+PYTHON_M = ("uv", "run", "--locked", "python", "-m")
+"""How a step runs one of this package's modules."""
+
+SDK = ("xcrun", "--show-sdk-version")
+"""What names the SDK whose headers a compile command reads (macOS)."""
 
 SETTINGS = (
     "pyproject.toml",
@@ -283,8 +275,9 @@ SQL_INPUTS = (
 def _table() -> dict[str, Task]:
     """Return the checks by name; the tools are those of the environment.
 
-    ``validate`` is not among them: its runners keep records of their own
-    (``python -m validation``).
+    The C++ tests, the Python tests and ``validate``'s runners are not among
+    them: they keep records of their own (``validation._ctest``,
+    ``validation._pytest_sets``, ``python -m validation``).
     """
     tasks = (
         Task(
@@ -311,20 +304,25 @@ def _table() -> dict[str, Task]:
         ),
         Task(
             name="lint",
-            # typos reads every file; ruff and rumdl their own kinds.
-            inputs=(".",),
+            inputs=(*PYTHON, *MARKDOWN),
             config=SETTINGS,
             steps=(
                 Step(("ruff", "check", "--force-exclude"), PYTHON),
-                Step(("typos", "--force-exclude")),
                 Step(("rumdl", "check"), MARKDOWN),
             ),
             per_file=True,
             # ruff's import sorting classifies by which modules exist. The
             # layout is the whole task's configuration, so a Python file
-            # added or removed reruns every step on every file, the Markdown
-            # and the spelling included.
+            # added or removed reruns both steps on every file.
             layout=PYTHON,
+        ),
+        Task(
+            name="spelling",
+            # typos reads every file.
+            inputs=(".",),
+            config=SETTINGS,
+            steps=(Step(("typos", "--force-exclude")),),
+            per_file=True,
         ),
         Task(
             name="links",
@@ -352,13 +350,13 @@ def _table() -> dict[str, Task]:
             steps=(
                 Step(("numpydoc", "lint")),
                 # pydoclint through its filter, which drops DOC111.
-                Step(("just", "check-docstring-args")),
+                Step(("just", "_docstring-args")),
             ),
             per_file=True,
             module=None,
         ),
         Task(
-            name="types",
+            name="typing",
             inputs=PYTHON,
             # ty and mypy read the module's stubs (_duckdb-stubs): its
             # identity is part of the configuration (``module``).
@@ -368,46 +366,18 @@ def _table() -> dict[str, Task]:
             module=None,
         ),
         Task(
-            name="test",
-            inputs=TOOLING_INPUTS,
-            config=SETTINGS,
-            explained=False,
-            steps=(
-                # Each C++ group whose test program changed since it passed
-                # (validation/_ctest.py), on the sanitized dev build.
-                Step(
-                    ("just", "test-engine-changed", "dev"),
-                    everything=("--all",),
-                    always=True,
-                ),
-                # Each Python test set whose identity changed since it
-                # passed (validation/_pytest_sets.py).
-                Step(
-                    (
-                        "uv",
-                        "run",
-                        "--locked",
-                        "python",
-                        "-m",
-                        "validation._pytest_sets",
-                    ),
-                    everything=("--all",),
-                    always=True,
-                ),
-            ),
-            per_file=False,
-        ),
-        Task(
             name="sql",
             inputs=SQL_INPUTS,
             config=SETTINGS,
             steps=(
                 # The extension's sqllogictest files, on DuckDB's unittest
                 # (the sqllogic preset, validation/_ctest.py, whose records
-                # then decide). Not `always`: it runs when its inputs or the
+                # then decide): it runs when its inputs or the
                 # compiler changed, so a tree that never touches them never
                 # builds DuckDB's tree for it.
-                Step(("just", "test-sql"), everything=("--all",)),
+                Step(
+                    (*PYTHON_M, "validation._ctest", "sqllogic"), everything=("--all",)
+                ),
             ),
             per_file=False,
             # The extension's code is the module's shared part, which every
@@ -417,31 +387,39 @@ def _table() -> dict[str, Task]:
                 # The compiler behind the build (an Xcode or Command Line
                 # Tools update), and the SDK it compiles against.
                 (os.environ.get("CXX") or "c++", "--version"),
-                ("xcrun", "--show-sdk-version"),
+                SDK,
             ),
         ),
         Task(
-            name="tidy",
+            name="analysis",
             inputs=TIDY_INPUTS,
             config=SETTINGS,
             steps=(
-                # clang-tidy, with the static analyser, then the layering
-                # check on the manifest tidy-engine configures
-                # (validation/_layering.py), then include-what-you-use, over
-                # one compile database of our sources (validation/_tidy.py);
-                # then every header alone.
-                Step(("just", "tidy-engine")),
-                Step(("uv", "run", "--locked", "python", "-m", "validation._layering")),
-                Step(("just", "iwyu-engine")),
-                Step(("just", "headers-alone")),
+                # clang-tidy, with the static analyser, over one compile
+                # database of our sources (validation/_tidy.py), then the
+                # layering check on the manifest it configures.
+                Step((*PYTHON_M, "validation._tidy", "tidy")),
+                Step((*PYTHON_M, "validation._layering")),
             ),
             per_file=False,
-            tools=(
-                (f"{LLVM}/clang-tidy", "--version"),
-                ("include-what-you-use", "--version"),
-                # The SDK whose headers the wheel's compile commands read.
-                ("xcrun", "--show-sdk-version"),
-            ),
+            tools=((f"{LLVM}/clang-tidy", "--version"), SDK),
+        ),
+        Task(
+            name="includes",
+            inputs=TIDY_INPUTS,
+            config=SETTINGS,
+            # include-what-you-use, over the same compile database.
+            steps=(Step((*PYTHON_M, "validation._tidy", "iwyu")),),
+            per_file=False,
+            tools=(("include-what-you-use", "--version"), SDK),
+        ),
+        Task(
+            name="headers",
+            inputs=TIDY_INPUTS,
+            config=SETTINGS,
+            steps=(Step(("just", "_headers-alone")),),
+            per_file=False,
+            tools=((f"{LLVM}/clang", "--version"), SDK),
         ),
         Task(
             name="docs",
@@ -449,7 +427,7 @@ def _table() -> dict[str, Task]:
             # The doctests run on the built module: its identity is part of
             # the configuration (``module``).
             config=SETTINGS,
-            steps=(Step(("just", "build-docs")),),
+            steps=(Step(("just", "_site-pages")),),
             per_file=False,
             module=None,
         ),
@@ -458,7 +436,7 @@ def _table() -> dict[str, Task]:
 
 
 TASKS: dict[str, Task] = _table()
-"""The checks by name, ``just <name>`` each."""
+"""The checks by name, each a type of ``check``, ``test`` or ``build``."""
 
 
 def _listed(pathspecs: Sequence[str], root: Path) -> list[str]:
@@ -866,6 +844,30 @@ def unchanged(
     return any(r["digest"] == whole for r in load(record_dir(root), task.name))
 
 
+UNCHANGED = "unchanged since a passed run"
+"""Why a piece is skipped."""
+
+
+def report(name: str, why: str) -> None:
+    """Say that the piece `name` skipped itself, to the command running it.
+
+    A command names the file each piece reports to (``SQ_REPORT``) and the
+    piece it is (``SQ_PIECE``). Run by hand, or as a part of another piece,
+    it says nothing: the skip is not that piece's.
+
+    Parameters
+    ----------
+    name : str
+        The type that skipped itself.
+    why : str
+        Why.
+    """
+    piece = os.environ.get("SQ_PIECE", "").partition("-")[2]
+    path = os.environ.get("SQ_REPORT")
+    if path and piece == name:
+        Path(path).write_text(why + "\n", encoding="utf-8")
+
+
 NEVER_PASSED = "never passed here"
 """Why a task with no record at all would run."""
 
@@ -894,8 +896,7 @@ def _differences(before: dict[str, str], now: dict[str, str]) -> list[str]:
 def why(task: Task, root: Path) -> list[str]:
     """Return why `run` would run `task` now, empty when it would not.
 
-    It runs no step and writes no record. The steps marked ``always`` decide
-    by records of their own, so they are not this one's to answer.
+    It runs no step and writes no record.
 
     Parameters
     ----------
@@ -941,21 +942,16 @@ def _run_steps(
     files: list[Path] | None,
     *,
     everything: bool = False,
-    always_only: bool = False,
 ) -> int:
     """Run every step of `task`, each given its share of `files` when set.
 
     With `everything`, each step is given its ``everything`` arguments too.
-    With `always_only`, only the steps marked ``always`` run.
-
     Returns the first failing step's exit code, else 0: a failure does not
     stop the steps after it, so their findings show too. A step whose
     program cannot be started fails with 127 and a ``Fix:`` line.
     """
     first = 0
     for step in task.steps:
-        if always_only and not step.always:
-            continue
         argv = list(step.command)
         if everything:
             argv += step.everything
@@ -981,8 +977,6 @@ def _run_steps(
 
 def run(task_name: str, root: Path, *, everything: bool = False) -> int:
     """Run the task `task_name` unless a passed run checked today's inputs.
-
-    A step marked ``always`` runs either way: it keeps records of its own.
 
     Parameters
     ----------
@@ -1017,9 +1011,9 @@ def run(task_name: str, root: Path, *, everything: bool = False) -> int:
             else [p.as_posix() for p in _changed(task, root, config, files)]
         )
     if skip:
-        code = _run_steps(task, root, None, always_only=True)
-        print(f"{task.name}: unchanged since a passed run", flush=True)  # noqa: T201
-        return code
+        print(f"{task.name}: {UNCHANGED}", flush=True)  # noqa: T201
+        report(task.name, UNCHANGED)
+        return 0
     code = _run_steps(
         task,
         root,
@@ -1045,7 +1039,7 @@ def run(task_name: str, root: Path, *, everything: bool = False) -> int:
         Record(
             digest=whole,
             config=config,
-            files=files if task.per_file or task.explained else {},
+            files=files,
         ),
     )
     return 0
@@ -1066,7 +1060,7 @@ def place() -> str:
     """Return the SHA-256 of the place the checks run in, as one word.
 
     The same place every task's digest starts with: Python, platform,
-    machine. ``just done`` remembers a passed tree with it.
+    machine. A passed tree is remembered with it (``validation._tree``).
 
     Returns
     -------
@@ -1077,9 +1071,9 @@ def place() -> str:
 
 
 def cli(argv: Sequence[str]) -> int:
-    """Parse ``<task> [--all]`` and run it in the current working tree.
+    """Parse ``<task> [<depth>]`` and run it in the current working tree.
 
-    ``--place`` instead prints ``place()`` and runs nothing.
+    ``fast`` skips what passed; ``deep`` and ``sweep`` run all of it.
 
     Parameters
     ----------
@@ -1092,22 +1086,10 @@ def cli(argv: Sequence[str]) -> int:
         The task's exit code.
     """
     parser = argparse.ArgumentParser(prog="python -m validation._checks")
-    parser.add_argument(
-        "task", nargs="?", choices=sorted(TASKS), help="the check to run"
-    )
-    parser.add_argument(
-        "--all", action="store_true", help="run all of it, recorded or not"
-    )
-    parser.add_argument(
-        "--place", action="store_true", help="print the place the checks run in"
-    )
+    parser.add_argument("task", choices=sorted(TASKS), help="the check to run")
+    parser.add_argument("depth", nargs="?", choices=_words.DEPTHS, default="fast")
     args = parser.parse_args(argv)
-    if args.place:
-        print(place())  # noqa: T201
-        return 0
-    if args.task is None:
-        parser.error("a task is needed, or --place")
-    return run(args.task, _root(), everything=args.all)
+    return run(args.task, _root(), everything=args.depth != "fast")
 
 
 if __name__ == "__main__":

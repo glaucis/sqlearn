@@ -1,4 +1,4 @@
-"""The coverage gate of sqlearn's C++ (``just coverage-engine``).
+"""The coverage gate of sqlearn's C++ (``just test local coverage``).
 
 The ``coverage`` preset builds our groups and their tests with Clang's
 source-based coverage (``-fprofile-instr-generate -fcoverage-mapping``,
@@ -203,8 +203,8 @@ def run(engine: Path) -> int:
     if not binaries or not raw:
         _say(
             "No instrumented program ran, so nothing was measured.\n"
-            "Fix: just build-engine coverage, then check that ctest --preset coverage "
-            "lists the groups' programs",
+            "Fix: just preset=coverage build local engine, then check that ctest "
+            "--preset coverage lists the groups' programs",
             error=True,
         )
         return 1

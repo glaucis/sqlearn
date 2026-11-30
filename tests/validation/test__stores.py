@@ -242,12 +242,12 @@ def _recipe(name: str) -> str:
 @pytest.mark.parametrize(
     ("recipe", "marker"),
     [
-        ("build-engine", "engine/build/{{ preset }}/.sq-last-used"),
-        ("fuzz", "build/fuzzing/.sq-last-used"),
-        ("headers-alone", "engine/build/llvm-dev/.sq-last-used"),
+        ("_engine-build", "engine/build/{{ preset }}/.sq-last-used"),
+        ("_test-fuzz", "build/fuzzing/.sq-last-used"),
+        ("_headers-alone", "engine/build/llvm-dev/.sq-last-used"),
         ("_fetch-mull", "engine/build/mull/.sq-last-used"),
-        ("test-python-versions", '"$UV_PROJECT_ENVIRONMENT/.sq-last-used"'),
-        ("audit-groups", ".venvs/coverage/.sq-last-used"),
+        ("_test-python", '"$UV_PROJECT_ENVIRONMENT/.sq-last-used"'),
+        ("_audit-groups", ".venvs/coverage/.sq-last-used"),
     ],
 )
 def test_each_recipe_marks_the_folder_it_uses(recipe: str, marker: str) -> None:
@@ -346,7 +346,7 @@ def test_the_warning_names_each_stale_folder_and_its_fix(tmp_path: Path) -> None
     assert text is not None
     assert "build/cpython-313" in text
     assert ".venvs/py3.13" in text
-    assert text.endswith("Fix: just clean-stale")
+    assert text.endswith("Fix: just clean local stale")
 
 
 def test_without_a_tag_this_pythons_own_build_is_not_stale(tmp_path: Path) -> None:
@@ -405,13 +405,13 @@ def test_clean_stale_runs_no_uv_and_names_uvs_cached_builds(
     assert not gone.exists()
     out = capsys.readouterr().out
     assert str(cache / "sdists-v11" / "editable") in out
-    assert "3 wheels" in out
-    assert "#93" in out
+    assert "wheels left" in out
     assert "Fix:" not in out
-    assert len(list(cache.rglob("sqlearn-*.whl"))) == 3
 
 
-@pytest.mark.parametrize(("wheels", "said"), [(1, "1 wheel,"), (0, "0 wheels,")])
+@pytest.mark.parametrize(
+    ("wheels", "said"), [(1, "1 wheel left"), (0, "0 wheels left")]
+)
 def test_the_cached_builds_line_counts_one_wheel_and_none(
     wheels: int,
     said: str,
@@ -432,3 +432,63 @@ def test_the_cached_builds_line_counts_one_wheel_and_none(
     monkeypatch.setattr(_stores, "_uv_cache", lambda: cache)
     assert _stores.cli(["--clean-stale"], root) == 0
     assert said in capsys.readouterr().out
+
+
+def _copies(cache: Path, count: int, name: str = "sqlearn", project: str = "p") -> Path:
+    """Lay out `count` of uv's built copies, the last the newest."""
+    folder = cache / "sdists-v11" / "editable" / project
+    for number in range(count):
+        copy = folder / f"copy{number:02}"
+        copy.mkdir(parents=True)
+        (copy / f"{name}-0.1.dev{number}-cp312-abi3-any.whl").write_text("wheel")
+        when = time.time() - 60 * (count - number)
+        os.utime(copy, (when, when))
+    return folder
+
+
+def _left(folder: Path) -> list[str]:
+    """Return the copies left, by name."""
+    return sorted(p.name for p in folder.iterdir() if p.is_dir())
+
+
+@pytest.mark.parametrize(("keep", "left"), [(1, 1), (10, 10), (20, 12)])
+def test_the_newest_copies_of_sqlearn_are_kept(tmp_path, keep, left):
+    """uv keeps one built copy for every commit built; the oldest go first."""
+    folder = _copies(tmp_path, 12)
+    removed = _stores.trim(keep, tmp_path)
+    assert _left(folder) == [f"copy{n:02}" for n in range(12 - left, 12)]
+    assert len(removed) == 12 - left
+
+
+def test_the_copy_uv_points_at_is_never_removed(tmp_path):
+    """uv's own record names it, whatever its age."""
+    folder = _copies(tmp_path, 4)
+    (folder / "revision.rev").write_bytes(b"\x93\xa4copy01\x00")
+    _stores.trim(1, tmp_path)
+    assert _left(folder) == ["copy01", "copy03"]
+
+
+def test_another_packages_copies_are_never_touched(tmp_path):
+    """uv's cache is every project's."""
+    other = _copies(tmp_path, 4, name="other", project="q")
+    mixed = _copies(tmp_path, 3, name="sqlearn_more", project="r")
+    _stores.trim(1, tmp_path)
+    assert len(_left(other)) == 4
+    assert len(_left(mixed)) == 3
+
+
+def test_a_link_among_the_copies_is_never_followed(tmp_path):
+    """Neither the link nor what it names goes."""
+    folder = _copies(tmp_path, 2)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "sqlearn-0.1-cp312-abi3-any.whl").write_text("wheel")
+    os.symlink(outside, folder / "a-link")
+    _stores.trim(1, tmp_path)
+    assert (outside / "sqlearn-0.1-cp312-abi3-any.whl").exists()
+    assert (folder / "a-link").is_symlink()
+
+
+def test_no_cache_is_nothing_to_trim(tmp_path):
+    """A machine uv never built on."""
+    assert _stores.trim(1, tmp_path) == []

@@ -113,7 +113,7 @@ def _stamp(tmp_path, version):
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
     }
     subprocess.run(
-        ["just", "compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
+        ["just", "_compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
     )
     return tmp_path / STAMP
 
@@ -162,7 +162,7 @@ def test_the_stamp_names_msvc_by_its_banner(tmp_path):
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
     }
     subprocess.run(
-        ["just", "compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
+        ["just", "_compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
     )
     assert (tmp_path / STAMP).read_text().splitlines()[0] == banner
 
@@ -191,14 +191,14 @@ def test_sqlearn_builds_in_the_project_environment_with_its_exact_build_pins():
     assert uv.get("no-build-isolation-package") == ["sqlearn"]
 
 
-@pytest.mark.parametrize("recipe", ["check-lockfile", "upgrade-dependencies"])
+@pytest.mark.parametrize("recipe", ["_lockfile", "upgrade"])
 def test_a_recipe_that_locks_installs_the_build_tools_first(recipe):
     """uv reads sqlearn's version from its build backend to lock, and without
     isolation finds the backend only in the project's environment: a recipe
     that locks installs the build group first, so it works in an empty one."""
     header, _ = _recipe(recipe)
-    assert header.split(":", 1)[1].split() == ["build-tools"]
-    _, body = _recipe("build-tools")
+    assert header.split(":", 1)[1].split() == ["_tools-build"]
+    _, body = _recipe("_tools-build")
     assert body == ["uv sync --frozen --inexact --only-group build"]
 
 
@@ -206,21 +206,16 @@ def test_the_wheel_is_built_in_isolation():
     """The wheel is built in a clean environment of its own, never from the
     project's: --no-config leaves out [tool.uv], so its
     no-build-isolation-package too."""
-    _, body = _recipe("build-package")
-    assert body == ["uv build --wheel --no-config"]
+    assert "\n    uv build --wheel --no-config\n" in _justfile.text()
 
 
-@pytest.mark.parametrize("recipe", ["setup", "done", "verify"])
-def test_the_compiler_is_stamped_before_anything_builds(recipe):
-    """setup, done and verify write the stamp first, so the build they start
-    sees a compiler change."""
-    justfile = _justfile.text()
-    body = justfile[justfile.index(f"\n{recipe}:") + 1 :]
-    end = body.find("\n\n")
-    lines = [x.strip() for x in body[: end if end >= 0 else None].splitlines()[1:]]
+def test_setup_stamps_the_compiler_before_anything_builds():
+    """So the build it starts sees a compiler change; the tasks that build do
+    it by a dependency (tests/checks/test_tasks.py)."""
+    _, lines = _recipe("setup")
     skipped = ("#", "set ", "j=(")
     commands = [x for x in lines if x and not x.startswith(skipped)]
-    assert "compiler-stamp" in commands[0], commands[:2]
+    assert "_compiler-stamp" in commands[0], commands[:2]
 
 
 def test_without_the_module_import_sqlearn_says_why_and_how_to_fix(monkeypatch):

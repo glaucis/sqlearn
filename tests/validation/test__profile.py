@@ -526,7 +526,7 @@ def test_a_stale_profile_build_is_refused_with_a_fix(scratch, monkeypatch, capsy
     assert pr.run(scratch.root, "bench_thing") == 1
     out = capsys.readouterr().out
     assert "out of date" in out
-    assert "Fix: just profile bench_thing" in out
+    assert "Fix: just profile=yes bench local bench_thing" in out
     assert not calls
     assert _records(scratch) == []
     (binary.parent.parent / "stale").unlink()

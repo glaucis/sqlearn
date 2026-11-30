@@ -31,7 +31,7 @@ fails takes its identity out of every kept record, and a set whose identity
 moved while it ran (taken again after the run) is not recorded. When the
 fingerprints cannot be read, the reason is printed and every set runs, none
 recorded. ``due`` says which sets ``run`` would run and why, running none
-(``just affected``).
+(``just dry=yes verify local``).
 """
 
 import argparse
@@ -65,7 +65,7 @@ PASSES = (
     ("-p", "no:xdist", "-m", "serial and not slow"),
     ("-p", "no:xdist", "-m", "slow"),
 )
-"""The fast tests in parallel, the serial ones alone, the slow tier."""
+"""The quick tests in parallel, the serial ones alone, the slow tier."""
 
 NO_TESTS = 5
 """pytest's exit code when it collects no test: a pass of a set may find none
@@ -452,6 +452,8 @@ def run(root: Path, *, everything: bool = False) -> int:
                 failed[name] = before[name]
             continue
         ran.append(name)
+    if len(good) == len(chosen) and not ran:
+        _checks.report("python", _checks.UNCHANGED)
     if before is None:
         return first
     if failed:

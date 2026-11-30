@@ -128,7 +128,7 @@ def test_our_sources_never_contract_to_fma() -> None:
 def _wheel_build(name: str) -> list[Path]:
     """The file `name` of the wheel's build, in a list, or an empty list.
 
-    That build's folder alone: `just audit-groups` leaves a coverage build
+    That build's folder alone: `just test local python sweep` leaves a coverage build
     beside it in build/, whose name sorts first.
     """
     found = REPO / _groups.WHEEL_BUILD / name
@@ -271,7 +271,7 @@ def _builds() -> list[tuple[Path, str, list[dict[str, Any]]]]:
         if ours:
             found.append((database.parent, build_type, ours))
     if not found:
-        pytest.skip("no build here yet: uv sync or just build-engine makes one")
+        pytest.skip("no build here yet: uv sync or just build local engine makes one")
     return found
 
 
@@ -419,7 +419,7 @@ def _bindings_units(database: Path) -> dict[str, list[str]]:
 
 
 SITE_PACKAGES = re.compile(r"^.*/lib/python3\.\d+/site-packages/")
-"""An environment's site-packages: `just test-python-versions` builds the wheel
+"""An environment's site-packages: `just python=all test local python` builds the wheel
 from .venvs/py3.X while llvm-dev reads .venv's, the same locked packages."""
 
 PYTHON_HEADERS = re.compile(r"^.*/include/python3\.\d+$")
@@ -442,12 +442,12 @@ def _what_a_unit_sees(arguments: list[str]) -> tuple[set[str], set[str]]:
 
 
 def test_headers_alone_builds_the_bindings_headers() -> None:
-    """llvm-dev, the build `just headers-alone` uses, has a unit for each header
+    """llvm-dev, the build `just check local headers` uses, has a unit for each header
     under engine/src/bindings/, so they build alone with Homebrew LLVM too, not
     only in the wheel's build with Apple clang."""
     database = ENGINE / "build" / "llvm-dev" / "compile_commands.json"
     if not database.exists():
-        pytest.skip("no llvm-dev build here yet: just headers-alone makes one")
+        pytest.skip("no llvm-dev build here yet: just check local headers makes one")
     headers = sorted(p.stem for p in (ENGINE / "src" / "bindings").glob("*.hpp"))
     assert headers
     units = sorted(Path(name).stem for name in _bindings_units(database))

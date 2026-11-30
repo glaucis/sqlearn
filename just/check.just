@@ -1,76 +1,130 @@
-# Lint and check the formatting of the Python
-[group('check')]
-lint-python:
-    uv run --locked ruff check
-    uv run --locked ruff format --check
+# check: what reads files and changes none. It reports, and fails.
+#
+#   just check local <type ...> [fast | deep | sweep]
+#
+# A type is what is checked, not the tool that checks it, since a check like
+# spelling covers every language at once:
+#
+#   format           every file is already formatted (ruff, rumdl, clang-format, gersemi)
+#   lint             the lint rules of the Python and the Markdown (ruff, rumdl)
+#   spelling         the spelling, in every file (typos)
+#   typing           the Python type annotations (ty, then mypy strict)
+#   docstrings       each docstring against its function (numpydoc, pydoclint)
+#   analysis         the C++, for bugs and bad patterns (clang-tidy, the static analyser)
+#   includes         each C++ file includes what it uses (include-what-you-use)
+#   headers          every C++ header builds by itself
+#   links            every link in the Markdown names a file
+#   lockfile         uv.lock matches pyproject.toml
+#   secrets          no key, token or password is in the files of a commit (gitleaks)
+#   devdata          the package never names the development data
+#   stubs            the type stubs match the built engine
+#   commits          each new commit's message has the project's form (commitlint)
+#   attribution      no new commit carries an attribution line
+#   workflows        GitHub's workflow files (actionlint, zizmor)
+#   leftovers        no debugging session's log line was left in
+#   files            no conflict marker, large file, .DS_Store or stray whitespace
+#   vulnerabilities  every locked dependency against the public lists (uv audit)
+#
+# The first nine remember what passed (validation/_checks.py): fast skips them
+# while what they read is byte for byte that of their last pass, and the first
+# five of those with files of their own look at the changed files alone. The
+# rest take a moment and run each time. No option is read. analysis, includes
+# and headers build, and need LLVM and include-what-you-use; every system has
+# the rest. commits and attribution read the commits origin/main does not have.
+# vulnerabilities asks the network, and is the only type that does.
 
-# Type-check with ty
-[group('check')]
-check-types:
-    uv run --locked ty check
+# Check what is named: format, lint, spelling, typing, docstrings, ... (just check local lists them)
+[group('tasks')]
+[positional-arguments]
+check *words: _compiler-stamp
+    @{{ command }} check "$@"
 
-# Type-check src/ with mypy, strict
-[group('check')]
-check-types-mypy:
-    uv run --locked mypy
+# Check that every file is formatted
+[private]
+[metadata('memory')]
+_check-format depth="fast":
+    {{ checks }} format {{ depth }}
 
-# Lint the Markdown
-[group('check')]
-lint-markdown:
-    uv run --locked rumdl check .
+# ruff's rules on the Python, rumdl's on the Markdown.
+# Lint the Python and the Markdown
+[private]
+[metadata('memory')]
+_check-lint depth="fast":
+    {{ checks }} lint {{ depth }}
 
-# Check the spelling
-[group('check')]
-check-spelling:
-    uv run --locked typos
+# Check the spelling, in every file
+[private]
+[metadata('memory')]
+_check-spelling depth="fast":
+    {{ checks }} spelling {{ depth }}
+
+# ty is fast and answers first; mypy, strict, is the second opinion on src/.
+# Check the Python type annotations
+[private]
+[metadata('memory')]
+_check-typing depth="fast":
+    {{ checks }} typing {{ depth }}
+
+# numpydoc reads a docstring's sections; pydoclint compares it with the
+# function's signature (_docstring-args).
+# Check each docstring against its function
+[private]
+[metadata('memory')]
+_check-docstrings depth="fast":
+    {{ checks }} docstrings {{ depth }}
+
+# clang-tidy with Clang's static analyser (engine/.clang-tidy, every finding an
+# error), from one compile database of the llvm-dev, release and wheel builds
+# (validation/_tidy.py), then the layering of the groups.
+# Analyse the C++, for bugs and bad patterns
+[private]
+[metadata('memory')]
+[metadata('systems=macos linux')]
+_check-analysis depth="fast":
+    {{ checks }} analysis {{ depth }}
+
+# The same compile database as the analysis, with engine/iwyu.imp's mappings.
+# Check that each C++ file includes what it uses
+[private]
+[metadata('memory')]
+[metadata('systems=macos')]
+_check-includes depth="fast":
+    {{ checks }} includes {{ depth }}
+
+# Build every C++ header by itself
+[private]
+[metadata('memory')]
+[metadata('systems=macos linux')]
+_check-headers depth="fast":
+    {{ checks }} headers {{ depth }}
+
+# Every relative link and every related: path (tests/docs/test_links.py).
+# Check that every link in the Markdown names a file
+[private]
+[metadata('memory')]
+_check-links depth="fast":
+    {{ checks }} links {{ depth }}
 
 # Check that uv.lock matches pyproject.toml
-[group('check')]
-check-lockfile: build-tools
-    uv lock --check
+[private]
+_check-lockfile depth="fast":
+    @just --justfile '{{ justfile() }}' _lockfile
 
-# Validate the docstrings under src/ with numpydoc
-[group('check')]
-check-docstrings:
-    uv run --locked numpydoc lint $(git ls-files 'src/*.py')
+# Refuse a secret in the files a commit holds
+[private]
+_check-secrets depth="fast":
+    @just --justfile '{{ justfile() }}' _secrets
 
-# Compare each docstring under src/, or in the files named, with its signature (pydoclint); DOC111, types written in the docstring, is numpydoc's own style and is not a finding
-[group('check')]
-[positional-arguments]
-check-docstring-args *files:
-    #!/usr/bin/env bash
-    set -uo pipefail
-    [ $# -gt 0 ] || set -- src
-    out=$(uv run --locked pydoclint "$@" 2>&1)
-    rc=$?
-    # 0 = clean, 1 = findings; anything else is pydoclint itself failing
-    if [ $rc -gt 1 ]; then printf '%s\n' "$out"; exit $rc; fi
-    # every line naming a DOC code other than DOC111 is a finding, printed under its file
-    bad=$(printf '%s\n' "$out" | awk '/^src\// {f=$0} /DOC[0-9]+/ && !/DOC111/ {print f ": " $0}')
-    if [ -n "$bad" ]; then printf '%s\n' "$bad"; exit 1; fi
-    # a failure with no DOC line at all is an error, not a pass
-    if [ $rc -eq 1 ] && ! grep -q 'DOC111' <<<"$out"; then printf '%s\n' "$out"; exit 1; fi
+# Refuse the development data's name in the package (ADR 0053)
+[private]
+_check-devdata depth="fast":
+    @just --justfile '{{ justfile() }}' _devdata
 
-# Run clang-tidy, with the Clang static analyser, over our C++ (engine/.clang-tidy, every finding an error), from one compile database of the llvm-dev, release and wheel builds (validation/_tidy.py)
-[group('check')]
-tidy-engine:
-    uv run --locked python -m validation._tidy tidy
-
-# Run include-what-you-use over our C++ and headers, from the same compile database as tidy-engine, with engine/iwyu.imp's mappings
-[group('check')]
-iwyu-engine:
-    uv run --locked python -m validation._tidy iwyu
-
-# Build every header under engine/src alone (engine/cmake/headers_alone.cmake) on the llvm-dev preset, the bindings' headers included (they build alone in the wheel's build too)
-[group('check')]
-headers-alone:
-    cd engine && cmake --preset llvm-dev
-    cd engine && cmake --build --preset llvm-dev --target sq_headers_alone sq_headers_alone_bindings
-    touch engine/build/llvm-dev/.sq-last-used
-
-# Check that src/sqlearn/_native.pyi is what `just stubs` writes from the built engine
-[group('check')]
-check-stubs:
+# The stubs are written by `just build local stubs` and committed; this writes
+# them afresh beside and compares.
+# Check that the type stubs match the built engine
+[private]
+_check-stubs depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail
     tmp=$(mktemp -d)
@@ -79,48 +133,38 @@ check-stubs:
     uv run --locked ruff format --stdin-filename src/sqlearn/_native.pyi < "$tmp/raw.pyi" > "$tmp/_native.pyi"
     if ! diff -u src/sqlearn/_native.pyi "$tmp/_native.pyi"; then
         echo "src/sqlearn/_native.pyi differs from the engine's stubs."
-        echo "Fix: just stubs"
+        echo "Fix: just build local stubs"
         exit 1
     fi
 
-# Refuse "devdata" in any module of the package (ADR 0053), on every commit
-[group('check')]
-check-no-devdata:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    rc=0
-    found=$(grep -rn --include='*.py' devdata src/sqlearn) || rc=$?
-    # 1 = no line found, the pass; 2 = grep itself failed, which is not a pass
-    if [ $rc -gt 1 ]; then exit $rc; fi
-    if [ $rc -eq 0 ]; then
-        printf '%s\n' "$found"
-        echo "src/ names devdata/, which never ships (ADR 0053): move what uses it out of src/."
-        exit 1
-    fi
+# Check the form of each new commit's message
+[private]
+_check-commits depth="fast":
+    uv run --no-project python -m validation._hygiene commits
 
-# Run the checks that run on every commit
-[group('check')]
-check: lint-python check-types lint-markdown check-spelling check-docstring-args check-no-devdata
+# Check that no new commit carries an attribution line
+[private]
+_check-attribution depth="fast":
+    uv run --no-project python -m validation._hygiene attribution
 
-# Refuse a secret (a key, a token, a password) in the files a commit holds: gitleaks over the directory when it has no .git (the hook's export of the index), else over an export of this checkout's index
-[group('check')]
-check-secrets:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ ! -e .git ]; then
-        gitleaks dir . --no-banner --no-color --redact --verbose --log-level warn
-        exit
-    fi
-    tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
-    git checkout-index -a --prefix="$tmp/tree/"
-    gitleaks dir "$tmp/tree" --no-banner --no-color --redact --verbose --log-level warn
+# Check GitHub's workflow files, for mistakes and weaknesses
+[private]
+_check-workflows depth="fast":
+    uv run --no-project python -m validation._hygiene workflows
 
-# Check THIRD_PARTY.md and NOTICE against the wheel's last build: every library compiled in listed, every licence one ADR 0066 allows, numpy's too (validation/_licences.py); `just test` runs it as a test, since the hook's export has no build
-[group('check')]
-check-licences:
-    uv run --locked python -m validation._licences
+# Check that no debugging session's log line was left in
+[private]
+_check-leftovers depth="fast":
+    uv run --no-project python -m validation._hygiene leftovers
 
-# Run what the pre-commit hook runs
-[group('check')]
-pre-commit: check check-lockfile check-secrets
+# Check for conflict markers, large files and stray whitespace
+[private]
+_check-files depth="fast":
+    uv run --no-project python -m validation._hygiene files
+
+# What it finds changes with the outside world, not with a commit, so GitHub
+# runs it weekly. uv calls the command a preview: its output may change.
+# Look every locked dependency up in the public lists
+[private]
+_check-vulnerabilities depth="fast":
+    uv audit --locked --preview-features audit-command

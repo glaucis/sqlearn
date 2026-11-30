@@ -1,7 +1,7 @@
 """The benchmarks that are out of date, and the one run on request.
 
 No check runs a benchmark (ADR 0072): ``due`` only lists, and ``run`` is what
-``just bench <name>`` calls after Tomas's go-ahead. A benchmark is a page
+``just bench local <name> deep`` calls after Tomas's go-ahead. A benchmark is a page
 script in ``validation/benchmarks`` or a C++ program a group claims
 (``BENCH`` of ``sq_add_group``). Its identity is the bytes of its script (or
 the source of its program), the identity of the C++ groups it measures
@@ -44,7 +44,7 @@ PROGRAM_BUILD = Path("engine/build/release")
 """The release build the programs are built in, relative to the root."""
 
 PROGRAM_BINARIES = PROGRAM_BUILD / "bench"
-"""Where ``just bench-engine`` builds the programs, relative to the root."""
+"""Where ``just bench local <name>`` builds the programs, relative to the root."""
 
 PROFILE_BUILD = Path("engine/build/profile")
 """The profile build the programs are profiled from, relative to the root."""
@@ -491,7 +491,7 @@ def run(root: Path, name: str) -> int:
     groups = prints.manifest
     chosen = [b for b in _benchmarks(root, groups) if b.name == name]
     if not chosen:
-        print(f"no benchmark {name}: `just benchmarks-due` lists them")  # noqa: T201
+        print(f"no benchmark {name}: `just dry=yes bench local all` lists them")  # noqa: T201
         return 2
     item = chosen[0]
     if item.program:
@@ -499,7 +499,7 @@ def run(root: Path, name: str) -> int:
         if stale is not None:
             print(  # noqa: T201
                 f"{name}: not run, {stale}.\n"
-                f"Fix: just bench {name} (it builds the program first)"
+                f"Fix: just bench local {name} deep (it builds the program first)"
             )
             return 1
     identity = _identity(

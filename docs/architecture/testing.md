@@ -14,14 +14,13 @@ How the tests are written and run. The settings are in `pyproject.toml`.
 - **One docstring per test**, one line saying what it checks and why. ruff
   holds every test to one; its form is otherwise free.
 - **No annotations.** ruff's `ANN` rules apply to `src/` only.
-- **No numpydoc validation.** `just check-docstrings` reads `src/`, not
+- **No numpydoc validation.** `just check local docstrings` reads `src/`, not
   `tests/`.
-- **pydoclint checks `src/` only.** `just check-docstring-args` (part of
-  `just check` and `just docstrings`) compares each docstring under `src/` with
-  its signature: every argument written, a Returns section where the function
-  returns. Types are written in the docstring, numpydoc's own style, so the
-  recipe lets code DOC111 pass (no option drops it) and fails on any other. Its
-  options are in `[tool.pydoclint]`.
+- **pydoclint checks `src/` only.** `just check local docstrings` compares each
+  docstring under `src/` with its signature: every argument written, a Returns
+  section where the function returns. Types are written in the docstring,
+  numpydoc's own style, so the recipe lets code DOC111 pass (no option drops it)
+  and fails on any other. Its options are in `[tool.pydoclint]`.
 - Warnings are errors (`filterwarnings = ["error"]`), so a deprecation is found
   the day it appears.
 
@@ -33,68 +32,55 @@ A test marked `slow` is the larger-than-memory tier. A plain `pytest` run
 deselects it (`-m "not slow"`), and `--strict-markers` rejects a marker that is
 not declared.
 
-| Recipe | What it runs |
+| Command | What it runs |
 |---|---|
-| `just test` | the tests, when what they read changed since a passed run: a parallel pass, the `serial` ones alone, the slow tier alone, then the hook tests in parallel; without coverage |
-| `just test-all` | every test, the slow ones included, with coverage and the floor, on one core |
-| `just test-python-versions` | the tests, slow ones included, in three passes on each Python in the matrix; the floor's run adds the hook tests, coverage and the floor's gate |
-| `just test-hooks` | the hook tests alone |
+| `just test local python` | the tests on 3.12, each set when what it reads changed since a passed run: a parallel pass, the `serial` ones alone, the slow tier alone; without coverage |
+| `just python=all test local python` | the same on each Python of the matrix; the versions past 3.12 run every test each time |
+| `just test local coverage` | every test on 3.12, in the same passes, with coverage and the floor's gate; and the C++ coverage gate |
 
-`just test` is every agent's to run before a commit; `just done` is the check
-before work is done, and `just verify` is the release tier.
+`just test local python engine sql` is every agent's to run before a commit;
+`just verify local` is the check before work is done, and `just verify local
+deep` is the release tier.
 
-| When | Recipe |
+| When | Command |
 |---|---|
 | A commit | the pre-commit hook: `just pre-commit` over the files committed |
 | A push | none: a push runs no suite |
-| A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just done` on `main` runs nothing for a tree that passed |
-| Work is done | `just done`: `check-lockfile` (first: a stale lock exits at once, even for a passed tree), `check-no-devdata`, then each check on what changed (`format`, `lint`, `links`, `docstrings`, `types`, `tidy`, `test`, `sql`, `validate`, `docs`), then the tree is remembered |
-| A release | `just verify` on this Mac: the same two, each check with `just full` (`validate` as `validate-all`), `audit-groups`, `check-licences` and `test-python-versions` (`verify-checks`: `test` is the C++ groups' tests there, `just test-engine-changed dev --all`, since the Python tests run once, in the floor's run of `test-python-versions`, with the hook tests and coverage), then the C++ tools in full (`sanitize`, `leaks-engine`, `fuzz 60`, `coverage-engine`: `verify-engine`) and `mutate-engine` (`verify-mutate`), by hand before `1.0.0`. The release workflow, `.github/workflows/release-tier.yml`, started by hand from the Actions tab, runs those three parts as macOS jobs, `just verify-linux` on Linux x86_64 and arm64, CodeQL, and builds each platform's wheel and linker map; given a `vX.Y.0` tag, it attaches them to a GitHub Release. Its jobs restore the build cache by its exact hash (`just cache-hash`) and save it last, a failed job's too (`.github/actions/save-cache`; [the stores](stores.md), "The build caches"); `tests/checks/test_workflows.py` holds the key's form, the paths and the save rule |
+| A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just verify local` on `main` runs nothing for a tree that passed |
+| Work is done | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered |
+| A release | `just verify local deep` on this Mac: the same, nothing skipped and every Python, by hand before `1.0.0`. The release workflow, `.github/workflows/release-tier.yml`, started by hand from the Actions tab, runs the same commands in three macOS jobs (the checks with the tests swept, the slow C++ tools, mutation testing), the tests on Linux x86_64 and arm64, CodeQL, and builds each platform's wheel and linker map; given a `vX.Y.0` tag, it attaches them to a GitHub Release. Its jobs restore the build cache by its exact hash (`just runner cache-hash`) and save it last, a failed job's too (`.github/actions/save-cache`; [the stores](stores.md), "The build caches"); `tests/checks/test_workflows.py` holds the key's form, the paths and the save rule |
 
-`just verify` writes no record of the `test` task or of the Python sets (its
-`test` is the C++ groups' tests, and the Python tests run in
-`test-python-versions`), so the first `just done` after a verify and a commit
-runs the `test` task against the records of the last `just test`, not the
-verify's.
+`just verify local` remembers each tree that passed in `sqlearn-passed`, in the
+git common directory (the 50 newest, shared by worktrees;
+`validation/_tree.py`), with the place it passed in: a hash of the Python, the
+platform and the machine, as each task's digest starts with. The same tree after
+an OS update, on a new Python or on another machine runs again. Only a tree with
+nothing uncommitted counts, so a fast-forward or a `--no-ff` merge of a passed
+tree runs nothing, the lockfile aside: it is checked first even for a passed
+tree. Markdown is an input like any file: edited and not committed, it leaves no
+checkable tree, and `just verify local` runs; each task still skips what its
+records show passed, so that costs seconds. Every piece runs even when one
+fails, as a task runs every step, so one failure hides no other's findings; the
+exit is the first failure's code, and nothing is remembered. `deep` and `sweep`
+run on a passed tree too.
 
-`just done` remembers each tree that passed in `sqlearn-passed`, in the git
-common directory (the 50 newest, shared by worktrees), with the place it passed
-in: `just place`, a hash of the Python, the platform and the machine, as each
-task's digest starts with. The same tree after an OS update, on a new Python or
-on another machine runs again. Only a tree with nothing uncommitted counts, so a
-fast-forward or a `--no-ff` merge of a passed tree runs nothing,
-`check-lockfile` aside: it runs first even for a passed tree, since finding the
-tree reads `just place`, which runs uv. Markdown is an input like any file
-(`format`, `lint` and `docs` read it): edited and not committed, it leaves no
-checkable tree, and `just done` runs; each task still skips what its records
-show passed, so that costs seconds. `just done` runs every check even when one
-fails, as a task runs every step, so one failure hides no other's findings; it
-exits with the first failure's code, and nothing is remembered.
-
-`just checkable-tree` ignores only the files the checks write:
+The checkable tree leaves out only the files the checks write:
 `validation/**/*.results.json`, `validation/tests.json` and
-`validation/environment.json`. They are outputs of `validate` and `test`, not
-inputs, so a run that rewrites them leaves the tree it checked still HEAD's.
-
-### When `just test` runs
-
-`just test` runs the tests when anything they read changed since a passed run,
-and nothing otherwise; `just full test` runs them whatever the record says.
-What they read, and how a change is found, is in
-"How each check finds what changed", below.
+`validation/environment.json`. They are outputs, not inputs, so a run that
+rewrites them leaves the tree it checked still HEAD's.
 
 ### The passes
 
-`just test` runs four passes: every fast test on all cores (`-n auto`), the
-tests marked `serial` alone without xdist (`-p no:xdist`), the slow tier
-alone, and the hook tests in parallel. A test marked `@pytest.mark.serial`
+`just test local python` runs three passes for each set: every quick test on
+all cores (`-n auto`), the tests marked `serial` alone without xdist (`-p
+no:xdist`), and the slow tier alone. A test marked `@pytest.mark.serial`
 fails beside other tests; its docstring says why, in one line (a wall-clock
 ratio, a memory probe). The marker is never a way to hide a bug: a test that
 fails in parallel is first understood, and fixed when its cause is shared
 state (a fixed path becomes `tmp_path`, a learned store is cleared). Only the
 serial pass may select nothing (pytest's exit 5): today no test is marked, so
 the serial pass always collects nothing, and it is kept for a test that must
-run alone; an empty fast, slow or hook pass is a broken marker or path, so it
+run alone; a set with no test at all is a broken marker or path, so it
 fails.
 
 ### The worker count
@@ -112,65 +98,67 @@ memory.
 ### `validation/tests.json`
 
 The `validation._tests_report` plugin, loaded by every pass of the sets and by
-the floor's run of `just test-python-versions` (`--suite --report`), writes
-`validation/tests.json` and merges rather than rewrites. A file collected in
-the run has its entries rebuilt from its collected tests: a test that ran
-takes its new outcome, a test collected but deselected (`-k`, `-m`)
-keeps its old one, and a test no longer in its file is dropped. The entries
-of a file not collected stay unless the file is gone. Under xdist the
-controller writes, from the reports and from the lists the workers sent, so a
-parallel run writes the same bytes as a serial one.
+`just test local coverage`'s run (`--suite --report`),
+writes `validation/tests.json` and merges rather than rewrites. A file collected
+in the run has its entries rebuilt from its collected tests: a test that ran
+takes its new outcome, a test collected but deselected (`-k`, `-m`) keeps its
+old one, and a test no longer in its file is dropped. The entries of a file not
+collected stay unless the file is gone. Under xdist the controller writes, from
+the reports and from the lists the workers sent, so a parallel run writes the
+same bytes as a serial one.
 
 ## How each check finds what changed
 
-Each check is a task in `validation/_checks.py` (`TASKS`), run by
-`just <task>`. Before it runs, the task takes a digest of its inputs and
-settings; when it passes, it records that digest. The next run skips what a
-passed run already checked.
+Each check is a task in `validation/_checks.py` (`TASKS`), each the type of
+`check`, `test` or `build` of its name. Before it runs, the task takes a digest
+of its inputs and settings; when it passes, it records that digest. The next run
+skips what a passed run already checked.
 
 | Task | Its inputs | Runs on |
 |---|---|---|
 | `format` | every `*.py`, `*.pyi`, `*.md`, `*.cpp`, `*.hpp`, `CMakeLists.txt` and `*.cmake` file (none of the submodules') | each changed file: `ruff format --check`, `rumdl fmt --check`, `clang-format --dry-run -Werror` (C++), `gersemi --check` (CMake) |
-| `lint` | every file | each changed file: `ruff check` (Python), `typos` (every file), `rumdl check` (Markdown) |
+| `lint` | every `*.py`, `*.pyi` and `*.md` file | each changed file: `ruff check` (Python), `rumdl check` (Markdown) |
+| `spelling` | every file | each changed file: `typos` |
 | `links` | every `*.md` file and `tests/docs/test_links.py` | the whole tree: `pytest tests/docs/test_links.py`, every relative link and `related:` path names a file |
-| `docstrings` | the Python files under `src/` | each changed file: `numpydoc lint`, `just check-docstring-args` |
-| `types` | every `*.py` and `*.pyi` file | the whole program: `ty check`, then `mypy` |
-| `test` | the C++ groups' own identities, then each Python set's (see "Selecting by group", below) | the C++ groups whose program changed, then each Python set whose identity has no passed record |
-| `sql` | `engine/extension/test/` whole (the `.test`, `.test_slow` and `.test_coverage` files and any data file beside them), the extension's CMake files and config, `engine/sqllogic/`, `validation/_ctest.py`, the module's shared fingerprint and `core`'s; the compiler's and the SDK's versions | the extension's SQL tests: `just test-sql` (below) |
-| `tidy` | our C++ (`engine/src/`, `engine/tests/`, `engine/bench/`, `engine/extension/`), `engine/cmake/`, the CMake files and presets, `engine/.clang-tidy`, `engine/src/raw/.clang-tidy`, `engine/iwyu.imp`, `validation/_tidy.py`, `validation/_layering.py`, `validation/_groups.py`, the submodules' commits | the whole engine: `just tidy-engine` (clang-tidy with the static analyser), the layering check (`validation/_layering.py`, below), `just iwyu-engine` (include-what-you-use), `just headers-alone` (each header under `engine/src/` compiled alone with Homebrew LLVM, the bindings' too, against the include directories and definitions the wheel gives them) |
-| `docs` | `docs/`, `src/`, the module's shared fingerprint and every group's | the whole site: `just build-docs` |
-| `validate` | each runner's imported modules, `uv.lock`, its groups' fingerprints and the shared part | each changed runner, by its own records (below) |
+| `docstrings` | the Python files under `src/` | each changed file: `numpydoc lint`, then pydoclint through its filter |
+| `typing` | every `*.py` and `*.pyi` file | the whole program: `ty check`, then `mypy` |
+| `sql` | `engine/extension/test/` whole (the `.test`, `.test_slow` and `.test_coverage` files and any data file beside them), the extension's CMake files and config, `engine/sqllogic/`, `validation/_ctest.py`, the module's shared fingerprint and `core`'s; the compiler's and the SDK's versions | the extension's SQL tests: `just test local sql` (below) |
+| `analysis` | our C++ (`engine/src/`, `engine/tests/`, `engine/bench/`, `engine/extension/`), `engine/cmake/`, the CMake files and presets, `engine/.clang-tidy`, `engine/src/raw/.clang-tidy`, `engine/iwyu.imp`, `validation/_tidy.py`, `validation/_layering.py`, `validation/_groups.py`, the submodules' commits | the whole engine: clang-tidy with the static analyser, then the layering check (`validation/_layering.py`, below) |
+| `includes` | the same | the whole engine: include-what-you-use |
+| `headers` | the same | each header under `engine/src/` compiled alone with Homebrew LLVM, the bindings' too, against the include directories and definitions the wheel gives them |
+| `docs` | `docs/`, `src/`, the module's shared fingerprint and every group's | the whole site, and its examples run as tests |
 
 Every task also reads the settings: `pyproject.toml`, `uv.lock`,
-`.python-version` and the `justfile`, and each tool's own configuration file at
-any depth (`pyproject.toml`, `ruff.toml`, `.ruff.toml`, `typos.toml`,
-`_typos.toml`, `.typos.toml`, `rumdl.toml`, `.rumdl.toml`, `mypy.ini`,
-`.mypy.ini`, `ty.toml`), so one added reruns every file it governs. `format`
-also reads `engine/.clang-format` and `.gersemirc`. `docs`, `types` and
-`docstrings` read what the built module comes from through its fingerprints
-(next section), not through the text of `engine/`: the doctests run on the
-module and ty and mypy read its stubs, so a change that alters the module reruns
-them, and a comment or a CMake comment does not. `docs`, `types` and
-`docstrings` take the module's whole identity (the shared part and every group);
-`sql` takes the shared part and `core`'s. This is `Task.module` in
+`.python-version`, the `justfile` and the files under `just/`, and each tool's
+own configuration file at any depth (`pyproject.toml`, `ruff.toml`,
+`.ruff.toml`, `typos.toml`, `_typos.toml`, `.typos.toml`, `rumdl.toml`,
+`.rumdl.toml`, `mypy.ini`, `.mypy.ini`, `ty.toml`), so one added reruns every
+file it governs. `format` also reads `engine/.clang-format` and `.gersemirc`.
+`docs`, `typing` and `docstrings` read what the built module comes from through
+its fingerprints (next section), not through the text of `engine/`: the doctests
+run on the module and ty and mypy read its stubs, so a change that alters the
+module reruns them, and a comment or a CMake comment does not. `docs`, `typing`
+and `docstrings` take the module's whole identity (the shared part and every
+group); `sql` takes the shared part and `core`'s. This is `Task.module` in
 `validation/_checks.py`. A check records no pass when the module's fingerprints
 moved while it ran. A check that cannot find a program it runs, or reads a
 corrupt output, names it with a `Fix:` line, not a traceback. A tool from
 Homebrew, not `uv.lock` (clang-format, clang-tidy, include-what-you-use, and the
 SDK), counts by its version: an upgrade reruns all of the tasks that use it.
 
-- **Per file** (`format`, `lint`, `links`, `docstrings`): a file is checked
+- **Per file** (`format`, `lint`, `spelling`, `docstrings`): a file is checked
   again unless a kept record passed it, with the same digest, under today's
   settings. A change to the settings checks every file. `lint` also counts which
   Python files exist, since ruff's import sorting depends on it: a Python file
-  added or removed reruns every `lint` step on every file, the Markdown and the
-  spelling included.
-- **Whole** (`links`, `types`, `tidy`, `docs`): the task runs all of it when its
+  added or removed reruns both `lint` steps on every file, the Markdown
+  included.
+- **Whole** (`links`, `typing`, `analysis`, `includes`, `headers`, `sql`,
+  `docs`): the task runs all of it when its
   digest matches no kept record, and nothing otherwise. Its record also keeps
-  each input file's digest, which only `just affected` reads.
-- **By group** (`test`, `validate`): each C++ group, Python set and runner has
-  its own identity and record, and only those whose identity has no passed
-  record run (see "Selecting by group").
+  each input file's digest, which only `just dry=yes verify local` reads.
+- **By group** (`python`, `engine`, `sanitize`, `validate`): each C++ group,
+  Python set and runner has its own identity and record, and only those whose
+  identity has no passed record run (see "Selecting by group").
 - Every step runs even when one before it fails, so one tool's failure hides
   no other's findings. A run that fails records nothing, so the next run
   checks the same again.
@@ -192,62 +180,52 @@ which costs a rerun, never a skip; a file that cannot be read counts as
 absent. Deleting the directory makes the next run of each task check
 everything.
 
-**`just affected`** (`validation/_affected.py`) prints, for each check,
-whether `just done` would run it (`runs` or `unchanged`), then each reason
-indented, and runs no check and writes no record. The reasons: `never passed
-here` (no record of the task), `its settings, tools or the C++ module
-changed` (no record under today's settings), or one `<path>: added`,
-`changed` or `removed` per file. A per-file task names the files it would
-check; a whole task names the files that differ from its newest record under
-today's settings, or says `its inputs changed` when none does (a record from
-before whole tasks kept their files, or a submodule's commit moved). `test`
-is one line per C++ label and per Python set (`test: core`, `test: tooling`),
-from their own records: it builds the `dev` preset to know each program's
-bytes, but runs no test. `validate` is not covered, and the instant checks
-(`check-lockfile`, `check-no-devdata`), which always run, are not listed.
-`sql: runs` can overreport: `just test-sql`'s own records for sqllogic decide
-afterwards whether its tests run. What the checks print on the way goes to
-standard error, so standard output holds only the verdicts. Like `just done`,
-it runs `just compiler-stamp` first, as `just test` and `just full` do.
+**`just dry=yes <command>`** (`validation/_memory.py`) prints, for each piece,
+whether the command would run it or skip it, then each reason indented; it runs
+no piece and writes no record. The reasons of a task of the table: `never passed
+here` (no record of the task), `its settings, tools or the C++ module changed`
+(no record under today's settings), or one `<path>: added`, `changed` or
+`removed` per file. A per-file task names the files it would check; a whole task
+names the files that differ from its newest record under today's settings, or
+says `its inputs changed` when none does (a submodule's commit moved). `engine`
+and `sanitize` answer by C++ label (`dev core`), and `python` by test set, from
+their own records: a preset that was built before is brought up to date, to know
+each program's bytes, and one that never was is not built for the answer. `sql`
+can overreport: its runner's own records decide afterwards whether its tests
+run. A piece with no memory always would run.
 
-**`just full <task>`** runs one task all through, whatever its records say,
-and records the pass. `just full validate` is `just validate-all`. `just
-verify` runs every task this way.
+**`deep`** runs everything named, whatever the records say, and records the
+pass.
 
-**`just sweep`** (`validation/_sweep.py`) catches a missed rerun: it takes
-`just affected`'s verdicts first, then runs `just full <task>` for every task of
-the table, in its order, every one even when another fails (minutes to an hour;
-no benchmark). `validate`, with no runner today, and the instant checks, which
-always run, are not part of it. A task the verdicts called unchanged that fails
-in full is a missed rerun: the sweep names it and exits 1, its `Fix:` line
-saying to run `just affected`, find the input the check reads but does not
-declare, and add it. `test` is compared unit by unit: when it fails in full,
-the sweep asks the C++ labels' and the Python sets' records again, and each
-`test: <label>` or `test: <set>` the verdicts called unchanged that is now due
-failed in full (a failed unit is forgotten from the records), so it is named
-as a missed rerun, `test: <unit>`, with the same `Fix:` line. When no unit is
-named but the verdicts called every unit unchanged, `test` is the missed rerun;
-with no `test: ...` verdict, `test` counts as running. When only checks the
-verdicts said would run fail, the sweep exits with the first one's code and
-names no missed rerun. Like `just done`, it runs `just compiler-stamp` first.
-A pass is saved as `sweep.json` (`{"tree": ..., "date": ...}`, written to a
-temporary file and moved into place) in `sqlearn-checks/`. Its tree is read
-before the checks run: `just checkable-tree`'s, or HEAD's when the tree is
-uncommitted, which the sweep says. Its cadence is `CADENCE_DAYS`, 7 days
-(Tomas, 2026-11-28). When the last sweep is older, or none passed, `just done`
-prints `just sweep-stale`'s warning, ending `Fix: run just sweep`, before
-anything else, even before the shortcut of an already passed tree. The warning
-changes neither what runs nor the exit code.
+**`sweep`** (`just verify local sweep`, or narrower) catches a missed rerun. It
+asks each piece's memory first, runs it as `deep` does, every one even when
+another fails (minutes to an hour; no benchmark), and compares. A piece the
+memory called unchanged that fails is a missed rerun: the sweep names it and
+exits 1, its `Fix:` line saying to run `just dry=yes verify local`, find the
+input the check reads but does not declare, and add it. A type of several units
+is compared unit by unit: when it fails, its records are asked again, and each
+unit that was unchanged and is now due failed (a failed unit is forgotten from
+the records), so it is the one named. When no unit is named but every one was
+unchanged, the type is. When only pieces `fast` would have run fail, the sweep
+exits with the first one's code and names no missed rerun. A sweep with the
+Python tests in it ends with the audit of the groups' claims (below). A passed
+sweep of everything, and never of a part, is saved as `sweep.json`
+(`validation/_sweep.py`; `{"tree": ..., "date": ...}`) in `sqlearn-checks/`,
+with the tree it read before it ran, or HEAD's when that is no commit's. Its
+cadence is `CADENCE_DAYS`, 7 days (Tomas, 2026-11-28). When the last one is
+older, or none passed, a warning stands under every command's closing table,
+ending `Fix: run just verify local sweep`; it changes neither what runs nor the
+exit code.
 
 **`validate`** is not in the table of `validation/_checks.py`: it keeps a
 record for each runner (the validation runners, below).
 
-**The C++ groups.** The `test` task's first step, `just test-engine-changed
-dev` (`validation/_ctest.py`), builds the `dev` preset (Ninja rebuilds only
-what changed) and runs, with `ctest -L ^<group>$`, each group whose identity
-no kept record passed, printing `<group>: unchanged since a passed run` for
-the rest. Each CTest label is one unit: a group's (its program `test_<group>`)
-or `must_not_compile`, which every must-not-compile test carries.
+**The C++ groups.** `just test local engine` (`validation/_ctest.py`) builds the
+`dev` preset (Ninja rebuilds only what changed) and runs, with
+`ctest -L ^<group>$`, each group whose identity no kept record passed, printing
+`<group>: unchanged since a passed run` for the rest. Each CTest label is one
+unit: a group's (its program `test_<group>`) or `must_not_compile`, which every
+must-not-compile test carries.
 
 A group's identity is the hash of:
 
@@ -295,7 +273,7 @@ so is a test with no `TIMEOUT`: every test gets 300 s (`sq_test_timeout`,
 `engine/cmake/groups.cmake`), so a hang fails in minutes. The
 step runs even when the `test` task is unchanged since a passed run, before it
 prints so: what its records name and no input of the task does (the compiler,
-the environment) still reruns a group. `just full test` passes `--all`, which
+the environment) still reruns a group. `deep` passes `--all`, which
 runs every group.
 
 **The SQL tests.** Each SQL function of the `sqlearn` extension has its
@@ -308,15 +286,15 @@ takes minutes; later ones rebuild what changed. Its one CTest test, `sqllogic`
 with the label `sql`, runs every `.test`, `.test_slow` and `.test_coverage` file
 there, at any depth, and none of DuckDB's suite; `--require sqlearn` fails a
 file whose `require sqlearn` would otherwise skip it, and a pattern matching no
-file fails. `just test-sql` runs it through `validation._ctest`, which reruns
-the label when the `unittest` program, the library it loads or one of those
-files (each a required file, `engine/cmake/sql_tests.cmake`) changed since it
-passed; a file a test reads at run time must be added to the test's required
+file fails. `just test local sql` runs it through `validation._ctest`, which
+reruns the label when the `unittest` program, the library it loads or one of
+those files (each a required file, `engine/cmake/sql_tests.cmake`) changed since
+it passed; a file a test reads at run time must be added to the test's required
 files too. The default of `autoinstall_known_extensions` is not checked there:
 the runner presets it, so it is tested on the wheel
-(`tests/engine/test_extension.py`). The `sql` task runs `just test-sql` when its
-inputs changed, so `just done` reaches it after any change to the extension;
-`just test` does not build it.
+(`tests/engine/test_extension.py`). The `sql` task runs `just test local sql`
+when its inputs changed, so `just verify local` reaches it after any change to
+the extension; no other type builds it.
 
 **An extension the user installs.** sqlearn's DuckDB downloads none, but one
 the user installs from a file works (ADR 0061).
@@ -330,47 +308,46 @@ an extension DuckDB signed (its repository's files), since getting one needs
 a download; a C++ extension, which links DuckDB's symbols, hidden inside
 `_duckdb`.
 
-**Fuzzing.** `just fuzz [seconds]` (60 by default) builds the `fuzzing`
-preset (Homebrew LLVM, since Apple clang has no libFuzzer runtime; libFuzzer
-with AddressSanitizer and UndefinedBehaviorSanitizer) and runs each target
-(`engine/fuzz/`; today the version parser's) for that long on a scratch copy of
-its corpus, then merges the inputs that found new coverage into
+**Fuzzing.** `just test local fuzz [seconds]` (60 by default) builds the
+`fuzzing` preset (Homebrew LLVM, since Apple clang has no libFuzzer runtime;
+libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer) and runs each
+target (`engine/fuzz/`; today the version parser's) for that long on a scratch
+copy of its corpus, then merges the inputs that found new coverage into
 `engine/fuzz/corpus/<target>/` (`-merge=1`). The scratch copy leaves out any
 `crash-*`, `leak-*`, `oom-*` or `timeout-*` file kept there, and libFuzzer
 writes a failing input under a scratch prefix (`-artifact_prefix`), so the
 recipe sees this run's failures alone. A failure copies its input into the
 corpus directory, names it and fails the recipe; the replay then runs it in
-every `dev` run. The leak check is off in the fuzz
-run: libFuzzer's own thread is reported as a leak at exit. The target's
-property is on the version, not the text: a text that parses must parse again
-after `format`, to an equal version. Every `dev` run replays the corpus
-(`replay_parse_version`, label `core`, built in every preset without
-libFuzzer), with each corpus file an argument and a required file of the test,
-so a new file or a change to the parser reruns the `core` group. The target's
-source compiles in every preset, so clang-tidy checks it. The 1 MiB string of
-digits seed is built inside the replay, not kept as a file. The corpus has a
-cap (`validation/_fuzz.py`): libFuzzer makes no input longer than 4,096 bytes
-(`-max_len`, on the run and the merge), and after its merge each target's
-corpus may hold at most 500 files and 1 MiB, or the recipe fails with the
-fix, a merge into an empty directory that keeps only the inputs adding
-coverage. The repository keeps every corpus file in its history, each `dev`
-run replays them all, and the replay takes each on its command line.
+every `dev` run. The leak check is off in the fuzz run: libFuzzer's own thread
+is reported as a leak at exit. The target's property is on the version, not the
+text: a text that parses must parse again after `format`, to an equal version.
+Every `dev` run replays the corpus (`replay_parse_version`, label `core`, built
+in every preset without libFuzzer), with each corpus file an argument and a
+required file of the test, so a new file or a change to the parser reruns the
+`core` group. The target's source compiles in every preset, so clang-tidy checks
+it. The 1 MiB string of digits seed is built inside the replay, not kept as a
+file. The corpus has a cap (`validation/_fuzz.py`): libFuzzer makes no input
+longer than 4,096 bytes (`-max_len`, on the run and the merge), and after its
+merge each target's corpus may hold at most 500 files and 1 MiB, or the recipe
+fails with the fix, a merge into an empty directory that keeps only the inputs
+adding coverage. The repository keeps every corpus file in its history, each
+`dev` run replays them all, and the replay takes each on its command line.
 
-**The sanitizers.** `just sanitize` runs `validation._ctest` with `--all` on
-each sanitizer preset: `dev` (AddressSanitizer and UndefinedBehaviorSanitizer,
-Apple clang), `tsan` (ThreadSanitizer, Apple clang), `lsan` (LeakSanitizer) and
-`tysan` (TypeSanitizer), the last two with Homebrew LLVM, since Apple clang has
-neither on Apple silicon. Each builds our groups alone (`SQ_ENGINE_ONLY`) with
-its sanitizer on every target, the test libraries included, and runs every
-group's tests under it; every preset runs, a failing one included. A finding
-fails the program: `-fno-sanitize-recover=all`, and `halt_on_error=1` in
-`TSAN_OPTIONS` and `TYSAN_OPTIONS` (TypeSanitizer goes on otherwise). Most
-sanitizers stop it at the fault; LeakSanitizer looks at exit and fails it then.
-Under `tsan` the crash group runs with the Catch2 filter `~[signals]`:
-ThreadSanitizer intercepts signals and delivers them late, so the cases tagged
-`[signals]`, which test how the handler chains a signal (delivery, masks,
-`SA_NODEFER`, `SA_RESETHAND`, re-entry), cannot be trusted under it; the rest of
-the group runs. Under `tysan` the crash group is left out: TypeSanitizer
+**The sanitizers.** `just test local sanitize` runs `validation._ctest` with
+`--all` on each sanitizer preset: `dev` (AddressSanitizer and
+UndefinedBehaviorSanitizer, Apple clang), `tsan` (ThreadSanitizer, Apple clang),
+`lsan` (LeakSanitizer) and `tysan` (TypeSanitizer), the last two with Homebrew
+LLVM, since Apple clang has neither on Apple silicon. Each builds our groups
+alone (`SQ_ENGINE_ONLY`) with its sanitizer on every target, the test libraries
+included, and runs every group's tests under it; every preset runs, a failing
+one included. A finding fails the program: `-fno-sanitize-recover=all`, and
+`halt_on_error=1` in `TSAN_OPTIONS` and `TYSAN_OPTIONS` (TypeSanitizer goes on
+otherwise). Most sanitizers stop it at the fault; LeakSanitizer looks at exit
+and fails it then. Under `tsan` the crash group runs with the Catch2 filter
+`~[signals]`: ThreadSanitizer intercepts signals and delivers them late, so the
+cases tagged `[signals]`, which test how the handler chains a signal (delivery,
+masks, `SA_NODEFER`, `SA_RESETHAND`, re-entry), cannot be trusted under it; the
+rest of the group runs. Under `tysan` the crash group is left out: TypeSanitizer
 cannot see the kernel's writes of siginfo and ucontext, and every crash case
 reads them, so its findings there are the tool's limit, not our code's
 (`tests/engine/test_sanitizers.py` pins that no other group is left out). The
@@ -413,14 +390,14 @@ is still failed by TypeSanitizer (`expect_gap.cmake`). The day LLVM hooks
 Only the `tysan` flavour compiles `engine/tests/tysan/`, so clang-tidy, which
 reads other builds, leaves it out.
 
-**The leak check of the release build.** `just leaks-engine` builds the
+**The leak check of the release build.** `just test local leaks` builds the
 `release` preset (Apple clang) and runs each group's test program alone, then
 under macOS's `leaks --atExit`, which reports memory no pointer reaches when
 the program ends; a failing program (its output shown), any leak, or a build
 that lists no `test_*` program fails it. `test_crash` is left
 out: its forked children hang under `leaks` until their alarm ends them, so
 its leaks are LeakSanitizer's (`lsan`). A test pins that it alone is out.
-`just verify` runs it after `just sanitize`.
+`just verify` runs it after `just test local sanitize`.
 
 **nanobind's leak report.** nanobind reports, at exit, the instances of the
 types it binds that are still alive. `engine/src/bindings` binds no type of
@@ -430,7 +407,7 @@ silences the report for the domain they share.
 `tests/engine/test_bound_types.py` fails once a type is bound, with a `Fix:`
 line: add a leak check for it then.
 
-**The C++ coverage.** `just coverage-engine` builds the `coverage` preset
+**The C++ coverage.** `just test local coverage` builds the `coverage` preset
 (Homebrew LLVM, so its `llvm-profdata` and `llvm-cov` read the profiles its
 clang writes; `-O0`, `-fprofile-instr-generate -fcoverage-mapping` on our
 targets), runs every CTest test of it into a fresh profile directory, and
@@ -461,7 +438,7 @@ build compiles (`SQ_CRASH_TEST_HOOKS`), never the wheel's. In the coverage
 flavour (`SQ_COVERAGE`) a child writes its profile before it dies, since the
 coverage runtime writes at exit.
 
-**Mutation testing.** `just mutate-engine` fetches Mull 0.39.1 (its macOS
+**Mutation testing.** `just test local mutate` fetches Mull 0.39.1 (its macOS
 arm64 release: the runner and the plugin for LLVM 23, checked by their
 SHA-256, into `engine/build/mull/`; `just fetch local mull` alone), builds the
 `mutate` preset (Homebrew LLVM with Mull's plugin, `-O0`, no ccache, since
@@ -490,19 +467,19 @@ quoted definition with a space in it, so the build identity reaches
 (`engine/cmake/build_identity.hpp.in`), not as definitions.
 
 `tests/engine/test_steady_memory.py` (`slow`) makes 100,000 calls of
-`count_rows` and `build_identity` in a process of its own, in 10 rounds,
-reading its resident set from `ps` twice after each: round 10's must be at
-most 5 % above round 2's (a set that shrinks is no leak). It runs in the slow
-tier, so `just full test` and `just test-all` run it, and `just verify` with
+`count_rows` and `build_identity` in a process of its own, in 10 rounds, reading
+its resident set from `ps` twice after each: round 10's must be at most 5 %
+above round 2's (a set that shrinks is no leak). It runs in the slow tier, so
+`just full test` and `just test local coverage` run it, and `just verify` with
 `test-python-versions`' floor run.
 
-**The licence check.** `just check-licences` (`validation/_licences.py`)
+**The licence check.** `just build local package` (`validation/_licences.py`)
 checks `THIRD_PARTY.md` and `NOTICE` against the wheel's last build: every
 file compiled in lies in a listed library, every licence is one ADR 0066
 allows, each licence file has the SHA-256 its row pins (a text a submodule
 bump changed is read again before the row passes), and `_duckdb` links
-nothing from outside its build. `just test` runs
-it as a test, and `just verify` runs it on its own.
+nothing from outside its build. `just test local python` runs
+it as a test, and `just build local package` runs it on the wheel it built.
 
 ## Selecting by group
 
@@ -520,17 +497,17 @@ benchmark that no group claims depends on every group: unknown means affected.
 Today only `core`, `raw` and `crash` exist, and the module loads `core` and
 installs `crash`'s handler at import, so every Python test and runner still
 depends on them all. The saving now is comments, docs and CMake text, and it
-grows with each group the port adds. `just audit-groups` (below) checks the
-claims.
+grows with each group the port adds. `just test local python sweep` (below)
+checks the claims.
 
 ### The layering check
 
 A group's `DEPENDS` decides what a change to it reruns, and the link does not
-keep it honest: each group is a static archive linking its `DEPENDS`, so
-linking is transitive. The `tidy` task runs `validation/_layering.py` after
-`just tidy-engine`, on the `llvm-dev` build's manifest, which `tidy-engine`
-configures. It reads the manifest and the files, with no list of allowed
-layers of its own, and refuses, each with a `Fix:` line:
+keep it honest: each group is a static archive linking its `DEPENDS`, so linking
+is transitive. The `tidy` task runs `validation/_layering.py` after
+`just check local analysis`, on the `llvm-dev` build's manifest, which
+`tidy-engine` configures. It reads the manifest and the files, with no list of
+allowed layers of its own, and refuses, each with a `Fix:` line:
 
 1. an include, in a group's files (`engine/src/<name>/`) or its tests
    (`engine/tests/<name>/`), of a group that is neither its own nor in its
@@ -615,7 +592,7 @@ nothing. `-n auto` and the slow tier work as in "The passes".
 
 ### The other checks
 
-`Task.module` names the fingerprints a check reads: `docs`, `types` and
+`Task.module` names the fingerprints a check reads: `docs`, `typing` and
 `docstrings` the whole module's, `sql` the shared part and `core`'s. `tidy`,
 `format` and `lint` read source text, comments included (`NOLINT` is a comment).
 
@@ -630,41 +607,42 @@ nothing. `-n auto` and the slow tier work as in "The passes".
 
 ### The audit
 
-`just audit-groups` (run by `just verify` after `validate-all`) builds a wheel
-whose C++ is instrumented with source-based coverage (`SQLEARN_AUDIT_COVERAGE`;
-DuckDB is not instrumented; the build has its own uv cache key), runs each
-declared test set and runner on it, and fails when one ran code of a group
-outside its declared groups and their links, naming the group to add. Code that
-runs when the module loads belongs to the shared part. It is the check that a
-claim is not too small; its first real run awaits Tomas's go-ahead.
+`just test local python sweep` (run by `just verify` after `validate-all`)
+builds a wheel whose C++ is instrumented with source-based coverage
+(`SQLEARN_AUDIT_COVERAGE`; DuckDB is not instrumented; the build has its own uv
+cache key), runs each declared test set and runner on it, and fails when one ran
+code of a group outside its declared groups and their links, naming the group to
+add. Code that runs when the module loads belongs to the shared part. It is the
+check that a claim is not too small; its first real run awaits Tomas's go-ahead.
 
 ### Benchmarks
 
 `validation/_bench.py` gives each benchmark (an `engine/bench/` program, and a
 page's script under `validation/benchmarks/`, none today: the old Python's are
 in `old_python/validation/benchmarks/`) an identity of its claimed groups, its
-own files and the shared part. `just benchmarks-due` lists the benchmarks whose
-identity has no recorded run, with the time, cores and peak memory of the last
-run, and runs nothing. After the benchmarks it lists one profile for each
-`bench_` program (`profile bench_buffer  never run`, or `last 1.2 s`), due until
-a clean `profile-<name>` record holds the identity of the program's profile
-build (`engine/build/profile/bench`: the same parts as the benchmark's, with
-that binary's bytes). `just bench <name>` runs one after Tomas's go-ahead (ADR
-0072): it builds the release preset first (only for a `bench_` program), and
-records the identity, the numbers and the load. A run is
-recorded as `loaded` when the machine was not idle just before it started (the
-1-minute load at or above a quarter of the cores, `validation/_load.py`), or
-when the load after it, less the run's own share of it (its cores times
-`1 - e^(-wall/60)`, as that is how much of it the average holds), is at or
-above that: it is kept, but only a clean record clears
-"due" or gives the last numbers, so the benchmark stays due. Only
-`python -m validation._bench run`, called directly, refuses a program older than
-its sources (with a `Fix:` line), since nothing has rebuilt it. The page is
-written by hand. The pages `explore-correlations`, `explore-larger-than-memory`
-and `generators-on-many-threads` have no script, so nothing lists them.
+own files and the shared part. `just dry=yes bench local all` lists the
+benchmarks whose identity has no recorded run, with the time, cores and peak
+memory of the last run, and runs nothing. After the benchmarks it lists one
+profile for each `bench_` program (`profile bench_buffer  never run`, or
+`last 1.2 s`), due until a clean `profile-<name>` record holds the identity of
+the program's profile build (`engine/build/profile/bench`: the same parts as the
+benchmark's, with that binary's bytes). `just bench local <name> deep` runs one
+after Tomas's go-ahead (ADR 0072): it builds the release preset first (only for
+a `bench_` program), and records the identity, the numbers and the load. A run
+is recorded as `loaded` when the machine was not idle just before it started
+(the 1-minute load at or above a quarter of the cores, `validation/_load.py`),
+or when the load after it, less the run's own share of it (its cores times
+`1 - e^(-wall/60)`, as that is how much of it the average holds), is at or above
+that: it is kept, but only a clean record clears "due" or gives the last
+numbers, so the benchmark stays due. Only `python -m validation._bench run`,
+called directly, refuses a program older than its sources (with a `Fix:` line),
+since nothing has rebuilt it. The page is written by hand. The pages
+`explore-correlations`, `explore-larger-than-memory` and
+`generators-on-many-threads` have no script, so nothing lists them.
 
-`just profile <name>` (after Tomas's go-ahead, ADR 0072) builds the `profile`
-preset and records one program under samply (`validation/_profile.py`:
+`just profile=yes bench local <name>` (after Tomas's go-ahead, ADR 0072) builds
+the `profile` preset and records one program under samply
+(`validation/_profile.py`:
 `samply record --save-only --unstable-presymbolicate`; `brew install samply`,
 which `just doctor` lists as optional). The recording is in
 `build/profiles/<name>/<YYYYMMDD-HHMMSS>/`: `profile.json.gz` with its
@@ -678,62 +656,61 @@ that is new in the top 30, or left it having fallen more than 2 points, is
 listed; a previous summary that does not read is skipped). The five newest
 directories are kept, and the newest clean one beyond them; only directories of
 that name form (`-2`, `-3` after it when two runs share a second) are ever
-deleted. The record `profile-<name>`
-(identity of the profile build's binary, seconds, cores, `loaded`, both loads,
-the summary's path) clears the profile's "due" when clean, as a benchmark's
-does. A failed samply, a stale profile build, or a recording that cannot be
-summarised saves no record and says why (with a `Fix:` line), and removes the
-directory.
+deleted. The record `profile-<name>` (identity of the profile build's binary,
+seconds, cores, `loaded`, both loads, the summary's path) clears the profile's
+"due" when clean, as a benchmark's does. A failed samply, a stale profile build,
+or a recording that cannot be summarised saves no record and says why (with a
+`Fix:` line), and removes the directory.
 
-`just bench-queue` (`validation/_queue.py`) runs every due item on one go-ahead
-from Tomas (ADR 0081, ADR 0072). It builds the `release` preset when a due
-benchmark is a `bench_` program and the `profile` preset when a profile is due
-(`python -m validation._queue presets` names them), then runs the queue. With
-nothing due it says `nothing is due`. A profile due and samply missing stops it
-before anything is built or run (`Fix: brew install samply`, from `presets`
-already). It waits for an idle machine for at most 30 minutes (the 1-minute load
-below a quarter of the cores, looked at every 30 s); never idle, it runs
-nothing, prints the load and the threshold, and exits 3. The order is each
-name's benchmark and then its profile when both are due; an item due alone runs
-alone. Before each later item it waits for idle again for at most 5 minutes,
-since the previous item's own threads linger in the 1-minute average; still
-busy, it stops, keeps what it recorded and lists what is left (exit 1). A failed
-item (or one whose manifest cannot be read) is reported and the queue goes on
-(exit 1 at the end). The report has one line per item (`ran`, `failed (exit N)`
-or `not run`); a `ran` line has its wall time and the load before and after, and
-a profile its `compare.md` path.
+`just bench local all` (`validation/_queue.py`) runs every due item on one
+go-ahead from Tomas (ADR 0081, ADR 0072). It builds the `release` preset when a
+due benchmark is a `bench_` program and the `profile` preset when a profile is
+due (`python -m validation._queue presets` names them), then runs the queue.
+With nothing due it says `nothing is due`. A profile due and samply missing
+stops it before anything is built or run (`Fix: brew install samply`, from
+`presets` already). It waits for an idle machine for at most 30 minutes (the
+1-minute load below a quarter of the cores, looked at every 30 s); never idle,
+it runs nothing, prints the load and the threshold, and exits 3. The order is
+each name's benchmark and then its profile when both are due; an item due alone
+runs alone. Before each later item it waits for idle again for at most 5
+minutes, since the previous item's own threads linger in the 1-minute average;
+still busy, it stops, keeps what it recorded and lists what is left (exit 1). A
+failed item (or one whose manifest cannot be read) is reported and the queue
+goes on (exit 1 at the end). The report has one line per item (`ran`,
+`failed (exit N)` or `not run`); a `ran` line has its wall time and the load
+before and after, and a profile its `compare.md` path.
 
 ## The validation runners
 
 What the validation checks, its results, runners and data:
 [Validation](validation.md). Here, how a runner is selected.
 
-`just validate` (`python -m validation`) reruns a runner only when a file it
-depends on changed since it last passed. Each runner runs in its own process,
-writes its `*.results.json` as before, and then saves a record: the SHA-256 of
-every module it imported from the repository (outside `.venv`, and leaving out
-the selection modules, `validation/_record.SELECTION`) and of
-`uv.lock`, with the environment (`environment.json`'s
-fields: library versions, Python, the OS and its release, the machine, BLAS) and
-the key `groups`: the fingerprints of the groups the runner claims, or of all
-when no group claims it, and the shared part (an old record keyed `engine`
-reruns once), the count of each result and whether every sqlearn case passed.
-The hashes are taken before the runner is imported: a file it loaded that
-changed while it ran, or was not there before, saves no passed record, printing
-`not recorded` and the files, so results of the old code are never recorded as
-the new code's. A record file that cannot be read or parsed counts as absent.
-The next run skips a runner, printing `unchanged since a passed run` and leaving
-its results file alone, when the newest record with the same environment and
-every file it names present with the same hash passed. A run with a failing case
-reruns every time, and it cancels any earlier pass of the same inputs.
-When the groups cannot be read (no build, or no manifest), every runner runs and
-none is recorded; a check run then records nothing either.
-`environment.json` is written when any runner ran. A runner records no pass if
-its groups' fingerprints moved while it ran: `main` takes the fingerprints once
-after its runners and forgets the passes of a moved group. The code is
-`validation/_record.py`. A change to a comment or to anything the module is not
-built from (a C++ test, a fuzz input, a benchmark, `engine/sqllogic/`,
-`mull.yml`, a tool's settings, the presets, a CMake comment) keeps every record.
+`just validate local all` (`python -m validation`) reruns a runner only when a
+file it depends on changed since it last passed. Each runner runs in its own
+process, writes its `*.results.json` as before, and then saves a record: the
+SHA-256 of every module it imported from the repository (outside `.venv`, and
+leaving out the selection modules, `validation/_record.SELECTION`) and of
+`uv.lock`, with the environment (`environment.json`'s fields: library versions,
+Python, the OS and its release, the machine, BLAS) and the key `groups`: the
+fingerprints of the groups the runner claims, or of all when no group claims it,
+and the shared part (an old record keyed `engine` reruns once), the count of
+each result and whether every sqlearn case passed. The hashes are taken before
+the runner is imported: a file it loaded that changed while it ran, or was not
+there before, saves no passed record, printing `not recorded` and the files, so
+results of the old code are never recorded as the new code's. A record file that
+cannot be read or parsed counts as absent. The next run skips a runner, printing
+`unchanged since a passed run` and leaving its results file alone, when the
+newest record with the same environment and every file it names present with the
+same hash passed. A run with a failing case reruns every time, and it cancels
+any earlier pass of the same inputs. When the groups cannot be read (no build,
+or no manifest), every runner runs and none is recorded; a check run then
+records nothing either. `environment.json` is written when any runner ran. A
+runner records no pass if its groups' fingerprints moved while it ran: `main`
+takes the fingerprints once after its runners and forgets the passes of a moved
+group. The code is `validation/_record.py`. A change to a comment or to anything
+the module is not built from (a C++ test, a fuzz input, a benchmark,
+`engine/sqllogic/`, `mull.yml`, a tool's settings, the presets, a CMake comment)
+keeps every record.
 
 The records live in `sqlearn-validation/` in git's common directory (`git
 rev-parse --git-common-dir`), one JSON file per runner holding its 20 newest.
@@ -741,9 +718,9 @@ Every worktree shares them: a record stands only while its hashes match, so
 one worktree's passed run spares another the hour, and a new worktree starts
 with them. Deleting the directory makes the next run rerun everything.
 
-`just validate-all` (`--all`) reruns every runner whatever its record says. At a
-release, run it, so the release's results come from one full run. ADR 0016
-holds either way: a failing case fails the run and blocks the merge.
+`just validate local all deep` (`--all`) reruns every runner whatever its record
+says. At a release, run it, so the release's results come from one full run. ADR
+0016 holds either way: a failing case fails the run and blocks the merge.
 
 ## The hook tests
 
@@ -753,16 +730,17 @@ repositories that carry a copy of the hook. The pre-commit and pre-merge-commit
 tests put a stand-in `just` first on `PATH`, which notes its arguments and
 exits as it is told. The commit-message tests run the real
 commitlint and are skipped, with a reason, where it is not installed.
-`just test` runs them as its last pass, and so does `just done`; `just
+`just test` runs them as its last pass, and so does `just verify local`; `just
 verify` runs them in the floor's suite (`test-python-versions`, Python 3.12);
-`just test-hooks` runs them alone.
+`just test local python` runs them alone.
 
 ## Coverage
 
 Coverage is reported, with missing lines shown and branches measured over
 `sqlearn`. The floor, `fail_under = 95` in `pyproject.toml`, is enforced by the
-full run, `just test-all`, and by the floor's run of `just test-python-versions`
+full run, `just test local coverage`, and by the floor's run of
+`just python=all test local python`
 (`python -m validation._pytest_sets --suite --coverage --report`): its three
 passes share one coverage file, the first two with `--cov-fail-under=0`, so the
 gate judges the three together; when the last pass finds no test,
-`coverage report` applies it. `just test` measures no coverage.
+`coverage report` applies it. `just test local python` measures no coverage.

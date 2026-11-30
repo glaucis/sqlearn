@@ -553,7 +553,7 @@ def _installed_build() -> str:
 def _the_map(repo: Path) -> Path | None:
     """The module's map in the wheel's build directory, or None.
 
-    That directory alone: `just audit-groups` leaves a coverage build beside
+    That directory alone: `just test local python sweep` leaves a coverage build beside
     it, whose map is another link's.
     """
     found = repo / _groups.WHEEL_BUILD / MAP_NAME

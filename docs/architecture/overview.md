@@ -129,9 +129,9 @@ Each part is a sub-project with its own spec, plan and implementation.
 toolchain with a skeleton site, and the conventions everyone writes to. It
 fixes only what is expensive to change later, and holds no product code.
 
-**Done when:** a fresh clone installs with one command, `just verify` passes
-on it, its docs build, and the conventions are written where every agent reads
-them. CI and the site deploy join when the repository is public.
+**Done when:** a fresh clone installs with one command, `just verify local`
+passes on it, its docs build, and the conventions are written where every agent
+reads them. CI and the site deploy join when the repository is public.
 
 **Depends on:** nothing. It comes first. Draft spec:
 [specs/foundation.md](../specs/foundation.md).
@@ -281,13 +281,13 @@ function (a scaler, a model, a metric), one page holds:
   trusted, numpy included.
 
 The same reference code is imported by the tests, where it guards against a
-wrong SQL expression whenever `just test` reruns the tests a change affects,
-and on every `just test-all`. The pages do not run at build:
-`just validate` computes each function with sqlearn and each library and
-writes the inputs, reference value, each library's value, error and version to
-`validation/results/` as JSON. The results are committed and the pages are
-rendered from them, so a change in sqlearn's error shows as a diff in review.
-It lives in `validation/` at the root, never in the installed package.
+wrong SQL expression whenever `just test local python` reruns the tests a change
+affects, and on every `just test local coverage`. The pages do not run at build:
+`just validate local all` computes each function with sqlearn and each library
+and writes the inputs, reference value, each library's value, error and version
+to `validation/results/` as JSON. The results are committed and the pages are
+rendered from them, so a change in sqlearn's error shows as a diff in review. It
+lives in `validation/` at the root, never in the installed package.
 
 Sources, in order of preference: the original paper (by DOI), a standard
 textbook, a government or standards body (NIST's handbooks above all), a

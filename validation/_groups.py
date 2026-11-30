@@ -112,7 +112,7 @@ def installed_build(root: Path) -> Path:
 
 AUDIT_ENV = "SQLEARN_AUDIT_COVERAGE"
 """The variable that selects the coverage wheel's override of ``pyproject.toml``
-(``just audit-groups``): an override taken only under it is no setting of the
+(``just test local python sweep``): an override taken only under it is no setting of the
 normal wheel, so ``_build_tables`` leaves it out."""
 
 MANIFEST = "sq_groups.json"

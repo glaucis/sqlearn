@@ -32,7 +32,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Two builds read this file. The wheel's (scikit-build-core, pyproject.toml)
 # compiles DuckDB, duckdb-python and our groups into the _duckdb module. A
-# preset's (CMakePresets.json, `just build-engine`) sets SQ_ENGINE_ONLY and
+# preset's (CMakePresets.json, `just build local engine`) sets SQ_ENGINE_ONLY and
 # compiles our groups alone, with their test programs: no group of step 2
 # needs DuckDB, so the sanitizer builds do not rebuild it.
 option(
@@ -137,7 +137,7 @@ else()
   add_subdirectory(duckdb-python)
 
   # The flavour's link options reach the module our objects are compiled
-  # into: in the coverage wheel (just audit-groups), the coverage runtime
+  # into: in the coverage wheel (just test local python sweep), the coverage runtime
   # that writes their counts. The release flavour has none.
   target_link_options(_duckdb PRIVATE ${SQ_FLAVOR_LINK_OPTIONS})
 

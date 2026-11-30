@@ -1,6 +1,6 @@
 """Run the validation runners that changed, write the results, gate on failure.
 
-``python -m validation`` (``just validate``) reruns each runner only when a
+``python -m validation`` (``just validate local all``) reruns each runner only when a
 file it imported changed since a passed run (``_record``); ``--all`` (``just
 validate-all``, at a release) reruns every one. Each runner runs in its own
 process, writes its cases to ``<name>.results.json`` beside it, and saves its

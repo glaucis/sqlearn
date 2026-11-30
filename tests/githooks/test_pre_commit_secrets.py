@@ -1,7 +1,7 @@
 """gitleaks in the commit hook: a staged secret refuses the commit.
 
 The hook runs ``just pre-commit`` on an export of the index. Here a stand-in
-``just`` runs the repository's own ``check-secrets`` recipe for it, with the
+``just`` runs the repository's own ``_secrets`` recipe for it, with the
 real ``just`` and gitleaks, so the commit meets the recipe the hook meets.
 """
 
@@ -23,7 +23,7 @@ FAKE_KEY = "AKIA" + "LALEMEL33243OLIB"
 
 STAND_IN = """#!/usr/bin/env bash
 [ "$1" = pre-commit ] || exit 1
-exec "$REAL_JUST" --justfile "$REAL_JUSTFILE" --working-directory "$PWD" check-secrets
+exec "$REAL_JUST" --justfile "$REAL_JUSTFILE" --working-directory "$PWD" _secrets
 """
 
 pytestmark = pytest.mark.skipif(
@@ -116,19 +116,19 @@ def test_check_secrets_in_a_checkout_reads_its_index(scratch):
     recipe = [str(JUST), "--justfile", str(REPO / "justfile"), "--working-directory"]
     (repo / "loose.txt").write_text(f"aws_access_key_id = {FAKE_KEY}\n")
     clean = subprocess.run(
-        [*recipe, str(repo), "check-secrets"], env=env, capture_output=True, text=True
+        [*recipe, str(repo), "_secrets"], env=env, capture_output=True, text=True
     )
     assert clean.returncode == 0, clean.stderr
     git(repo, "add", "loose.txt", env=env)
     found = subprocess.run(
-        [*recipe, str(repo), "check-secrets"], env=env, capture_output=True, text=True
+        [*recipe, str(repo), "_secrets"], env=env, capture_output=True, text=True
     )
     assert found.returncode != 0
     assert FAKE_KEY not in found.stdout + found.stderr
 
 
 def test_the_pre_commit_recipe_runs_check_secrets():
-    """`just pre-commit`, what the hook runs, depends on check-secrets."""
+    """`just pre-commit`, what the hook runs, depends on _secrets."""
     dump = subprocess.run(
         [
             str(JUST),
@@ -143,4 +143,4 @@ def test_the_pre_commit_recipe_runs_check_secrets():
         text=True,
     )
     recipe = json.loads(dump.stdout)["recipes"]["pre-commit"]
-    assert "check-secrets" in [d["recipe"] for d in recipe["dependencies"]]
+    assert "_secrets" in [d["recipe"] for d in recipe["dependencies"]]

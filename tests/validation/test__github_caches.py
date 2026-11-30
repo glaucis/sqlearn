@@ -1,4 +1,4 @@
-"""What ``just clean-github-caches`` decides: which Actions caches go."""
+"""What ``just clean local caches`` decides: which Actions caches go."""
 
 import json
 import subprocess

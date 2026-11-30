@@ -165,7 +165,7 @@ def test_a_stale_bench_program_is_refused_with_a_fix(scratch, capsys):
     assert _bench.run(scratch.root, "bench_thing") != 0
     out = capsys.readouterr().out
     assert "out of date" in out
-    assert "Fix: just bench bench_thing" in out
+    assert "Fix: just bench local bench_thing" in out
     assert _checks.load(_checks.record_dir(scratch.root), "bench-bench_thing") == []
     (binary.parent.parent / "stale").unlink()
     assert _bench.run(scratch.root, "bench_thing") == 0
@@ -179,7 +179,7 @@ def test_a_missing_bench_build_is_refused_with_the_same_fix(scratch, capsys):
     binary.parent.rmdir()
     binary.parent.parent.rmdir()
     assert _bench.run(scratch.root, "bench_thing") != 0
-    assert "Fix: just bench bench_thing" in capsys.readouterr().out
+    assert "Fix: just bench local bench_thing" in capsys.readouterr().out
 
 
 def test_a_run_under_load_is_recorded_as_loaded(scratch, monkeypatch):

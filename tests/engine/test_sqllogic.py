@@ -53,7 +53,7 @@ def _preset() -> dict[str, Any]:
 def _ctest_entry() -> dict[str, Any]:
     """Return the CTest entry of the sqllogic build, skipping before it exists."""
     if not (BUILD / "CTestTestfile.cmake").exists():
-        pytest.skip("no sqllogic build here yet: just test-sql makes one")
+        pytest.skip("no sqllogic build here yet: just test local sql makes one")
     listing = subprocess.run(
         ["ctest", "--test-dir", str(BUILD), "--show-only=json-v1"],
         check=True,

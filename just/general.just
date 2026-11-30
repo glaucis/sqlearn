@@ -1,6 +1,16 @@
+# The plain commands: each does one fixed thing, so it has no place, type or
+# depth to choose. `setup` and `doctor` are in setup.just, `stores` in
+# stores.just, `pre-commit` in verify.just.
+#
+#   compilers     which C++26 features each compiler on this machine has
+#   crash-report  reads a crash report
+#   upgrade       upgrades the locked dependencies, then verifies
+#
+# They remember nothing and read no option.
+
 # Print which C++26 features each compiler on this machine has, by its __cpp_* macros (spec §3.8's table); rerun after each Xcode or compiler update
-[group('maintain')]
-probe-cxx26:
+[group('plain')]
+compilers:
     #!/usr/bin/env bash
     set -euo pipefail
     tmp=$(mktemp -d)
@@ -70,13 +80,13 @@ probe-cxx26:
     row "std::linalg" 4
 
 # Read a crash report (~/Library/Logs/sqlearn/ on macOS, ~/.local/state/sqlearn/ on Linux): each frame named, from the module's linker map for sqlearn's and DuckDB's and atos (macOS) or addr2line (Linux) for the rest, with whose code it is, and which code most likely crashed (validation/_crash_report.py); with the build that wrote it, or --map <the release's map> (its .build file beside it)
-[group('maintain')]
+[group('plain')]
 crash-report file *flags:
     uv run --locked python -m validation._crash_report {{ file }} {{ flags }}
 
 # Upgrade the locked dependencies, then verify
-[group('maintain')]
-upgrade-dependencies: build-tools
+[group('plain')]
+upgrade: _tools-build
     uv lock --upgrade
     just fetch local inventories deep
-    just verify
+    just verify local

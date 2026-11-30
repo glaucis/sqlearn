@@ -71,7 +71,7 @@ def _read(project: Path) -> list[dict[str, str]]:
 def _seed(project: Path, entries: dict[str, str]) -> None:
     """Write a tests.json holding `entries` (node id to outcome)."""
     tests = [
-        {"area": "a", "name": n, "outcome": o, "tier": "fast"}
+        {"area": "a", "name": n, "outcome": o, "tier": "quick"}
         for n, o in entries.items()
     ]
     (project / "validation").mkdir(exist_ok=True)

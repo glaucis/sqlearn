@@ -1,8 +1,24 @@
+# release: the checks and the files of a release, called by the release job.
+#
+#   just release check-tag <tag>               refuse a tag that is not a release
+#   just release check-assets <tag> <folder>   refuse wheels that do not match it
+#   just release assets <wheel> <map> <out>    the crash report's map, beside a wheel
+#
+# A release is a major or minor version, vX.Y.0. A tag is a workflow's input, so
+# it is passed as an argument and never pasted into a script's text. They
+# remember nothing and read no option.
+
+# What a release needs: check-tag, check-assets, assets
+[group('runner')]
+[positional-arguments]
+release what *args:
+    @what=$1; shift; just --justfile '{{ justfile() }}' --working-directory "$PWD" "_release-$what" "$@"
+
 # Refuse a tag that is not a release: a release is a major or minor version tag, vX.Y.0, and a patch runs no release tier (spec §3.4)
 # The tag is the script's argument ($1), never pasted into its text: a tag is the workflow's input.
-[group('release')]
+[private]
 [positional-arguments]
-check-release-tag tag:
+_release-check-tag tag:
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ ! "$1" =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
@@ -12,12 +28,12 @@ check-release-tag tag:
     fi
 
 # Refuse to attach `assets` to the release `tag` unless the tag is a release, this checkout is the tag's own commit, and every wheel there (at least one) is the tag's version: the release workflow builds whatever ref it was started on
-[group('release')]
+[private]
 [positional-arguments]
-check-release-assets tag assets:
+_release-check-assets tag assets:
     #!/usr/bin/env bash
     set -euo pipefail
-    just --justfile '{{ justfile() }}' check-release-tag "$1"
+    just --justfile '{{ justfile() }}' release check-tag "$1"
     tagged=$(git rev-parse --verify --quiet "$1^{commit}" || true)
     here=$(git rev-parse HEAD)
     if [ "$tagged" != "$here" ]; then
@@ -44,6 +60,6 @@ check-release-assets tag assets:
     fi
 
 # Copy the module's linker map beside a release wheel as sqlearn-<version>-<platform>.map, with its build line in .map.build, for just crash-report --map (validation/_wheel.py)
-[group('release')]
-release-assets wheel map out:
+[private]
+_release-assets wheel map out:
     uv run --no-project python -m validation._wheel --assets {{ wheel }} {{ map }} {{ out }}

@@ -16,7 +16,7 @@ permissive licence the Open Source Initiative approves, never a copyleft one
 (zstd: BSD-3-Clause; mbedtls: Apache-2.0). `NOTICE` holds each one's
 licence text and notices.
 
-`just check-licences` (`validation/_licences.py`) checks this file against
+`just build local package` (`validation/_licences.py`) checks this file against
 the wheel's last build: every source file it compiled and every include
 directory it read lies in a library below, in sqlearn's own code or in the
 system's SDK; every input of `_duckdb`'s link (`build.ninja`) was built in

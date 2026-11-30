@@ -22,7 +22,7 @@ The support policy:
   distributions ship ([ADR 0007](../adr/0007-python-3-12-floor.md)).
 - **Daily work on the floor.** `.python-version` holds `3.12`, so `.venv` runs
   on the floor and what passes at commit time runs on every supported version.
-  The matrix at `just verify` covers the newer ones.
+  `just verify local deep` covers the newer ones.
 
 ## Where the versions are written
 
@@ -31,13 +31,13 @@ The support policy:
 `justfile` and the classifiers in `pyproject.toml`. A version joins or leaves
 both in one commit.
 
-`just test-python-versions` runs the tests, the slow tier included, on each
-version in an environment of its own, `.venvs/py<version>`, and `.venv` stays
-on 3.12. uv fetches an interpreter it lacks on first use. Each version's run
-goes in three passes (`python -m validation._pytest_sets --suite`: the fast
+`just python=all test local python` runs the tests, the slow tier included, on
+each version in an environment of its own, `.venvs/py<version>`, and `.venv`
+stays on 3.12. uv fetches an interpreter it lacks on first use. Each version's
+run goes in three passes (`python -m validation._pytest_sets --suite`: the fast
 tests in parallel, the serial ones, the slow tier). The first version of the
-matrix, the floor, is the release tier's one run of the whole suite: it adds
-the hook tests (`tests/githooks`, which run under that environment as under
+matrix, the floor, is the release tier's one run of the whole suite: it adds the
+hook tests (`tests/githooks`, which run under that environment as under
 `.venv`), measures coverage and applies its gate (`fail_under`) and writes the
 outcomes to `validation/tests.json`; the others leave the hook tests out and
 measure and write nothing.

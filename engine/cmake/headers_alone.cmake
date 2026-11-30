@@ -104,7 +104,7 @@ endfunction()
 # nanobind's and Python's headers: the wheel's build has them
 # (_duckdb_dependencies), where sq_headers_alone_bindings builds with the
 # module. A preset's build (SQ_ENGINE_ONLY) has every other header in
-# sq_headers_alone, built on demand: `just headers-alone`; with
+# sq_headers_alone, built on demand: `just check local headers`; with
 # SQ_HEADERS_ALONE_BINDINGS (llvm-dev) the bindings' headers too, in their
 # own target.
 function(sq_add_headers_alone)

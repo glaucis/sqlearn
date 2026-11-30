@@ -74,17 +74,17 @@ libraries, Python, the OS and its release, the machine and numpy's BLAS.
 
 ## Running it
 
-- `just validate` runs each runner whose inputs changed since it last
+- `just validate local all` runs each runner whose inputs changed since it last
   passed (below), each in a process of its own.
-- `just validate-all` reruns every runner whatever its records say: at a
-  release, so its results come from one full run.
-- `just done` and `just verify` run it with the other checks (`validate` and
-  `validate-all`).
+- `just validate local all deep` reruns every runner whatever its records say:
+  at a release, so its results come from one full run.
+- `just verify local` and `just verify` run it with the other checks (`validate`
+  and `validate-all`).
 - One runner alone: `uv run --locked python -c "from validation.__main__
   import main, ROOT; main(['validation.sqlearn.decomposition.validate_pca'],
   ROOT)"` (`main` takes `validation/` as its root, never `.`).
 
-With no runner, `just validate` prints
+With no runner, `just validate local all` prints
 `no validation runners: nothing to validate` and passes. The old runners' full
 run took about 47 minutes: each case is computed several ways, the exact side in
 Python's `Fraction` and `mpmath`, over every dataset. A rerun's numbers differ

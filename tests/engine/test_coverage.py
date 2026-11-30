@@ -25,7 +25,7 @@ def _presets() -> dict[str, dict[str, Any]]:
 def _recipe(name: str) -> str:
     """Return the body of the justfile's recipe `name`."""
     justfile = _justfile.text()
-    head = next(line for line in justfile.splitlines() if line.startswith(f"{name}"))
+    head = next(line for line in justfile.splitlines() if line.startswith(f"{name} "))
     return justfile.split(f"\n{head}\n", 1)[1].split("\n\n", 1)[0]
 
 
@@ -69,16 +69,17 @@ def test_the_mutate_flavour_loads_mulls_plugin() -> None:
 
 def test_just_coverage_engine_gates_on_the_coverage_preset() -> None:
     """The recipe builds the coverage preset and runs the gate."""
-    recipe = _recipe("coverage-engine")
-    assert '(build-engine "coverage")' in _justfile.text()
+    recipe = _recipe("_test-coverage")
+    assert '_test-coverage depth="fast": (_engine-build "coverage")' in _justfile.text()
     assert "validation._coverage" in recipe
 
 
 def test_just_mutate_engine_runs_mull_on_the_mutate_preset() -> None:
     """The recipe fetches Mull when missing, builds the mutate preset and runs it."""
     justfile = _justfile.text()
-    assert 'mutate-engine: _fetch-mull (build-engine "mutate")' in justfile
-    assert "validation._mutate" in _recipe("mutate-engine")
+    head = '_test-mutate depth="fast": _fetch-mull (_engine-build "mutate")'
+    assert head in justfile
+    assert "validation._mutate" in _recipe("_test-mutate")
 
 
 def test_mull_yml_mutates_our_groups_alone() -> None:

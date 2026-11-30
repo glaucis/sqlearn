@@ -201,7 +201,7 @@ def test_the_real_engine_has_no_problems():
     """The engine's declarations match what its files include."""
     build = REPO / "engine" / "build" / "llvm-dev"
     if not (build / _groups.MANIFEST).is_file():
-        pytest.skip(f"no configured build at {build}: just tidy-engine")
+        pytest.skip(f"no configured build at {build}: just check local analysis")
     groups, shared = _groups.load(build)
     assert _layering.problems(REPO, groups, shared=shared) == []
 

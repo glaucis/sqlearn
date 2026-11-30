@@ -1,25 +1,51 @@
-# Print the Mac's stores (caches and build folders) with their sizes, ages and cleaners (docs/architecture/stores.md)
-[group('maintain')]
-stores:
-    @uv run --locked python -m validation._stores
+# clean: what removes caches and build folders. Every store, with its owner and
+# its bound, is on docs/architecture/stores.md (ADR 0082).
+#
+#   just [dry=yes] clean local <type ...>
+#
+#   stale   the build folders and environments not used for 14 days, another
+#           Python's wheel build, and uv's older built copies of sqlearn
+#   builds  every build folder and tool cache: the next build is a cold one,
+#           minutes for DuckDB
+#   caches  the GitHub Actions caches no rule keeps; needs gh, signed in
+#
+# No type remembers anything and the depth makes no difference. dry=yes shows
+# what stale would remove and removes nothing. caches acts on GitHub, for every
+# system; the rest act here. No option else is read.
+#
+# uv keeps one built copy of sqlearn for every commit built. A `verify` that
+# passes leaves the newest alone; until then at most ten stay, the failed ones
+# being those that are being fixed.
 
-# Remove the stale folders (another Python's wheel build under build/; an engine/build folder or an environment in .venvs/ unused for more than 14 days), then print the folder, count and size of uv's cached sqlearn builds, which it does not remove: no recipe does (#93), and it runs no uv cache command that changes the cache or waits for its lock, since one would wait for the lock this uv run holds (it only asks uv cache dir where the cache is); each folder removed is rebuilt by its recipe (docs/architecture/stores.md)
-[group('maintain')]
-clean-stale:
+# Remove what is named: stale, builds, caches
+[group('tasks')]
+[positional-arguments]
+clean *words:
+    @{{ command }} clean "$@"
+
+# Each folder removed is rebuilt by its recipe, and a recipe that uses one marks
+# it (.sq-last-used). It runs no uv cache command that takes the cache's lock:
+# the uv run around it holds that lock, and it would wait for itself (#93).
+# Remove the folders not used for 14 days and uv's older copies of sqlearn
+[private]
+_clean-stale depth="fast":
     @uv run --locked python -m validation._stores --clean-stale
 
-# Print the stale folders and the fix when there are any; removes nothing
-[group('maintain')]
-stores-stale:
-    @uv run --locked python -m validation._stores --stale
-
-# Remove the build folders, build output, the matrix environments and tool caches (the next build is a cold one: minutes for DuckDB)
-[group('maintain')]
-clean:
+# Remove every build folder and tool cache
+[private]
+_clean-builds depth="fast":
     rm -rf build engine/build dist docs/_build docs/_static/mathjax
     rm -rf .venvs .ruff_cache .mypy_cache .rumdl_cache .coverage .coverage.* htmlcov
 
-# Delete the GitHub Actions caches no rule keeps (an earlier hash, a partial beside a full one, another ref's, a retired kind), print the unowned ones, and fail above 8 GB left (docs/specs/archived/actions-and-caches.md §4.2); needs `gh`
-[group('release')]
-clean-github-caches:
+# An earlier hash, a partial beside a full one, another ref's, a retired kind
+# (docs/specs/archived/actions-and-caches.md §4.2). It prints the caches no rule
+# knows, and fails above 8 GB left.
+# Delete the GitHub Actions caches no rule keeps
+[private]
+_clean-caches depth="fast":
     @uv run --no-project python -m validation._github_caches
+
+# Print every cache and build folder with its size, its age and its cleaner
+[group('plain')]
+stores:
+    @uv run --locked python -m validation._stores

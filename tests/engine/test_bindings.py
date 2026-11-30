@@ -18,7 +18,7 @@ def test_the_stubs_match_the_engines_module(tmp_path):
     """nanobind's stubgen, formatted by ruff, gives the committed _native.pyi,
     so ty, mypy and editors see the module's functions as they are.
 
-    What ``just check-stubs`` runs, here on the running interpreter with no
+    What ``just check local stubs`` runs, here on the running interpreter with no
     uv, so it never syncs or rebuilds the environment the tests run in.
     """
     raw = tmp_path / "raw.pyi"
@@ -33,7 +33,7 @@ def test_the_stubs_match_the_engines_module(tmp_path):
         check=True,
     ).stdout
     committed = (REPO / STUB).read_text(encoding="utf-8")
-    assert formatted == committed, "Fix: just stubs"
+    assert formatted == committed, "Fix: just build local stubs"
 
 
 @pytest.fixture

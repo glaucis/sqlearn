@@ -1,7 +1,7 @@
 # sqlearn's C++ benchmarks, with nanobench (header-only, test-only: it never
 # ships). They are built only in the optimised flavours, release and
 # profile: a timing of the sanitized or -O0 build measures the build, not
-# the code. `just bench-engine` builds release and runs them.
+# the code. `just bench local all deep` builds release and runs them.
 
 if(NOT SQ_FLAVOR MATCHES "^(release|profile)$")
   return()

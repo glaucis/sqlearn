@@ -219,7 +219,7 @@ elseif(SQ_FLAVOR STREQUAL "fuzzing")
   set(SQ_HARDENING ${SQ_HARDENING_EXTENSIVE})
   set(SQ_SANITIZERS -fsanitize=address,undefined,fuzzer-no-link -fno-sanitize-recover=all)
 elseif(SQ_FLAVOR STREQUAL "coverage")
-  # Clang's source-based coverage (`just coverage-engine`,
+  # Clang's source-based coverage (`just test local coverage`,
   # validation/_coverage.py), at -O0 so every line keeps its own counter.
   # A program writes its counts at exit to LLVM_PROFILE_FILE.
   set(
@@ -233,7 +233,7 @@ elseif(SQ_FLAVOR STREQUAL "coverage")
   set(SQ_FLAVOR_LINK_OPTIONS -fprofile-instr-generate)
   set(SQ_HARDENING ${SQ_HARDENING_EXTENSIVE})
 elseif(SQ_FLAVOR STREQUAL "mutate")
-  # Mull's frontend (`just mutate-engine`, validation/_mutate.py) compiles
+  # Mull's frontend (`just test local mutate`, validation/_mutate.py) compiles
   # every mutant of engine/mull.yml's paths into the program, each off until
   # mull-runner turns it on; its junk detection reads the command line from
   # the debug information. `just fetch local mull` puts the plugin where the
@@ -243,7 +243,7 @@ elseif(SQ_FLAVOR STREQUAL "mutate")
     message(
       FATAL_ERROR
       "Mull's plugin is not at \"${SQ_MULL_PLUGIN}\".\n"
-      "Fix: just fetch local mull (or just mutate-engine, which fetches it)"
+      "Fix: just fetch local mull (or just test local mutate, which fetches it)"
     )
   endif()
   # The plugin reads engine/mull.yml while it compiles, which Ninja does not

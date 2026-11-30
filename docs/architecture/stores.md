@@ -14,13 +14,13 @@ Every cache and build folder ("store") has an owner, a bound and a rule that
 removes it ([ADR 0082](../adr/0082-every-store-has-an-owner-and-a-cleaner.md)).
 A new store joins this page in the commit that creates it. `just stores` prints
 the Mac's rows with their sizes and ages, a row's age being its folder's own
-modification time; `just stores-stale` prints the folders `just clean-stale`
-would remove, and `just done` shows that warning. Staleness is another time: a
-folder of `engine/build/` or `.venvs/` is stale when its newest direct child,
-its `.sq-last-used` marker among them, is more than 14 days old. The marker is
-touched by what builds or uses the folder: `build-engine`, `fuzz`,
-`headers-alone` (`llvm-dev`), `fetch local mull` (`mull`),
-`test-python-versions`, `audit-groups`, the C++ test runner
+modification time; `just dry=yes clean local stale` prints the folders
+`just clean local stale` would remove, and `just verify local` shows that
+warning. Staleness is another time: a folder of `engine/build/` or `.venvs/` is
+stale when its newest direct child, its `.sq-last-used` marker among them, is
+more than 14 days old. The marker is touched by what builds or uses the folder:
+`build-engine`, `fuzz`, `headers-alone` (`llvm-dev`), `fetch local mull`
+(`mull`), `test-python-versions`, `audit-groups`, the C++ test runner
 (`validation/_ctest.py`) and the tidy task (`validation/_tidy.py`: the
 `llvm-dev` and `release` presets it configures, and its own `tidy`).
 
@@ -28,7 +28,7 @@ touched by what builds or uses the folder: `build-engine`, `fuzz`,
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the `clean-caches` job of the release tier (`just clean-github-caches`) deletes any other hash of a slot, a partial beside a full cache, every cache of another ref and any `build-` key not of today's form; GitHub, after 365 days unused, and past the 50 GB limit (below) |
+| Build caches | Actions cache | restored by the setup action, saved by the `save-cache` action | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the `clean-caches` job of the release tier (`just clean local caches`) deletes any other hash of a slot, a partial beside a full cache, every cache of another ref and any `build-` key not of today's form; GitHub, after 365 days unused, and past the 50 GB limit (below) |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the `clean-caches` job |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the `clean-caches` job |
 | Artifacts | the run | the `wheels` job | the run | three a run | 7 days (`retention-days`) |
@@ -49,8 +49,8 @@ GitHub evicts the least recently used caches only past the 50 GB limit.
 ### The build caches
 
 A build cache holds ccache's directory and the build folders (`build/`,
-`engine/build/`). Its hash, `just cache-hash`, is `git hash-object` over what
-the build tools cannot see change: the compiler stamp
+`engine/build/`). Its hash, `just runner cache-hash`, is `git hash-object` over
+what the build tools cannot see change: the compiler stamp
 (`engine/.compiler-stamp`), LLVM's `clang++ --version` (`SQ_LLVM_ROOT`, else
 Homebrew's `llvm`, else the words `no llvm`), `.gitmodules`, each submodule's
 state, commit and path from `git submodule status --recursive` (not the
@@ -60,18 +60,18 @@ their comment and blank lines, and the text of `engine/CMakePresets.json`. The
 rest of `pyproject.toml` is left out. The build tools see most of the rest, not
 all: a changed default of an `option()` in `engine/CMakeLists.txt` stays in a
 restored `CMakeCache.txt`, as a removed define does (so it was before this
-work). The text is gathered first and hashed only
-when every part succeeded, and the setup action's step fails, writing nothing,
-unless the recipe passed and printed 40 hex: an empty hash would make a key that
-prefix-matches every hash's cache of the job. The setup action restores the
-cache of its own hash, else that hash's `-partial` one, and nothing of another
-hash (`actions/cache/restore`: the key, and the key with `-partial` as the one
-restore key); it says which (`full`, `partial` or `none`). The `save-cache`
-action, each restoring job's last step with `if: always()`, saves only on
-`main`: the full cache after a passed job that did not restore it, the partial
-one after a failed job that restored nothing; a cancelled job saves the partial
-one as a failed one does. Restore and save name the same paths in the same
-order, since `actions/cache` versions a cache by its path list.
+work). The text is gathered first and hashed only when every part succeeded, and
+the setup action's step fails, writing nothing, unless the recipe passed and
+printed 40 hex: an empty hash would make a key that prefix-matches every hash's
+cache of the job. The setup action restores the cache of its own hash, else that
+hash's `-partial` one, and nothing of another hash (`actions/cache/restore`: the
+key, and the key with `-partial` as the one restore key); it says which (`full`,
+`partial` or `none`). The `save-cache` action, each restoring job's last step
+with `if: always()`, saves only on `main`: the full cache after a passed job
+that did not restore it, the partial one after a failed job that restored
+nothing; a cancelled job saves the partial one as a failed one does. Restore and
+save name the same paths in the same order, since `actions/cache` versions a
+cache by its path list.
 
 The SQL tests' program (the `sqllogic` preset) is built for the wheel's
 macOS deployment target (`CMAKE_OSX_DEPLOYMENT_TARGET`, `27.0`, as in
@@ -126,7 +126,7 @@ keep a cache each, `build-Windows-X64-windows-engine-<hash>` and
 MSVC's objects are cached because the debug information is inside each object
 (`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`
 by its content. ccache is ccache's official zip for the runner's processor,
-pinned by its SHA-256 (`just ci-tools-windows`), in the runner's tool cache,
+pinned by its SHA-256 (`just runner tools`), in the runner's tool cache,
 which the job leaves behind. Sizes on 2026-11-30: `windows-engine` x64 278 MB,
 arm64 271 MB; warm, ccache serves every compile (629 of 629, run 46338377901).
 
@@ -186,20 +186,20 @@ The Mac's table names each store as `stores()` in `validation/_stores.py`
 does: its first column is that name.
 
 uv's cached sqlearn builds have no cleaner today (#93). The first real
-`just clean-stale`, on 2026-11-29, ran `uv cache clean sqlearn` from inside
-the recipe's `uv run --locked python -m validation._stores --clean-stale`:
-it waited for uv's cache lock, which that `uv run` holds, and failed after
-300 seconds; nothing was deleted. Run on its own (uv 0.13.10), `uv cache
-clean sqlearn` removed 151 files (107.7 MiB) in under a second and did not
-reach the builds: before and after, `sdists-v11/` held 581
-`sqlearn-*.whl`, 7.3 GB, under `sdists-v11/editable/<a folder for each
-project path>/<a folder for each cache key>/`, about 19 MB a wheel, each
-with a link into `archive-v0`; 15 project folders, 13 holding sqlearn's
-wheels of different versions and 2 holding wheels named `demo-…`, which the
-tests' scratch repositories build (which checkout or worktree each of the 13
-belongs to was not looked up), the largest 4.2 GB with 279 builds. Whether
-`uv cache prune` removes them is not known: it was not run, since it works
-on the whole shared cache. So `clean-stale` runs no `uv cache` command that
-changes the cache or waits for its lock; it only asks uv where the cache is
-(`uv cache dir`). After the stale folders, it prints the builds' folder,
-their count and their size, and that no recipe removes them.
+`just clean local stale`, on 2026-11-29, ran `uv cache clean sqlearn` from
+inside the recipe's
+`uv run --locked python -m validation._stores --clean-stale`: it waited for uv's
+cache lock, which that `uv run` holds, and failed after 300 seconds; nothing was
+deleted. Run on its own (uv 0.13.10), `uv cache clean sqlearn` removed 151 files
+(107.7 MiB) in under a second and did not reach the builds: before and after,
+`sdists-v11/` held 581 `sqlearn-*.whl`, 7.3 GB, under
+`sdists-v11/editable/<a folder for each project path>/<a folder for each cache key>/`,
+about 19 MB a wheel, each with a link into `archive-v0`; 15 project folders, 13
+holding sqlearn's wheels of different versions and 2 holding wheels named
+`demo-…`, which the tests' scratch repositories build (which checkout or
+worktree each of the 13 belongs to was not looked up), the largest 4.2 GB with
+279 builds. Whether `uv cache prune` removes them is not known: it was not run,
+since it works on the whole shared cache. So `clean-stale` runs no `uv cache`
+command that changes the cache or waits for its lock; it only asks uv where the
+cache is (`uv cache dir`). After the stale folders, it prints the builds'
+folder, their count and their size, and that no recipe removes them.

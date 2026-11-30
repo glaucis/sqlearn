@@ -67,7 +67,7 @@ def test_the_site_deploys_from_main_and_runs_no_library_tests():
         for step in job.get("steps", [])
         if "run" in step
     ]
-    assert runs == ["just links", "just build-site _site"]
+    assert runs == ["just check local links", "just build local site"]
 
 
 def test_the_deploy_job_alone_writes_to_pages():

@@ -1,7 +1,7 @@
 """The sanitizer presets, their canaries, and the build rules beside them.
 
 Each sanitizer has a preset whose canary, a program with the one fault that
-sanitizer finds, must be failed by it with its report (`just sanitize` runs
+sanitizer finds, must be failed by it with its report (`just test local sanitize` runs
 them): most stop it at the fault, LeakSanitizer fails it at exit. Beside
 them: ccache asks the compiler behind a shim for its version, and a test's
 data is files, never a directory.
@@ -79,13 +79,16 @@ def test_each_sanitizer_has_a_preset_of_its_flavour() -> None:
         assert set(SANITIZERS) <= {p["name"] for p in data[kind]}, kind
 
 
-def test_just_sanitize_runs_every_sanitizer_preset() -> None:
-    """The recipe runs dev (ASan, UBSan) and each sanitizer preset, every group."""
-    justfile = _justfile.text()
-    recipe = justfile.split("\nsanitize:\n", 1)[1].split("\n\n", 1)[0]
-    assert "for preset in dev tsan lsan tysan" in recipe
-    assert "validation._ctest" in recipe
+def test_the_sanitize_type_runs_every_sanitizer_preset() -> None:
+    """dev (ASan, UBSan) and each sanitizer preset; what it remembers of them
+    is of the same ones."""
+    from validation import _memory
+
+    recipe = _justfile.text().split("\n_test-sanitize ", 1)[1].split("\n\n", 1)[0]
+    assert "validation._ctest dev tsan lsan" in recipe
+    assert "tysan" in recipe
     assert "--all" in recipe
+    assert _memory.SANITIZERS == ("dev", "tsan", "lsan", "tysan")
 
 
 def _expect(tmp_path: Path, script: str) -> subprocess.CompletedProcess[str]:
@@ -173,7 +176,7 @@ def _listed(preset: str) -> dict[str, dict[str, Any]]:
     """Return the CTest tests of a configured preset, by name; skip without it."""
     build = ENGINE / "build" / preset
     if not (build / "CTestTestfile.cmake").exists():
-        pytest.skip(f"{preset} is not built here: just sanitize")
+        pytest.skip(f"{preset} is not built here: just test local sanitize")
     listing = subprocess.run(
         ["ctest", "--test-dir", str(build), "--show-only=json-v1"],
         capture_output=True,
@@ -441,10 +444,10 @@ def test_a_users_option_wins_over_the_flavours() -> None:
 
 
 def test_only_the_crash_group_is_left_out_of_leaks_engine() -> None:
-    """just leaks-engine runs every group's program under leaks --atExit but
+    """just test local leaks runs every group's program under leaks --atExit but
     test_crash, whose forked children hang under it."""
     justfile = _justfile.text()
-    recipe = justfile[justfile.index("\nleaks-engine:") :]
+    recipe = justfile[justfile.index("\n_test-leaks ") :]
     recipe = recipe[: recipe.index("\n\n")]
     assert re.findall(r"^\s*skip=\((.*)\)$", recipe, re.MULTILINE) == ["test_crash"]
 
@@ -476,11 +479,11 @@ def _leaks_engine(
     _justfile.copy(tmp_path, "real.just")
     (tmp_path / "justfile").write_text(
         "set allow-duplicate-recipes\nimport 'real.just'\n\n"
-        'build-engine preset="dev":\n    @true\n'
+        "_engine-build preset *flags:\n    @true\n"
     )
     env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
     return subprocess.run(
-        ["just", "leaks-engine"],
+        ["just", "_test-leaks"],
         cwd=tmp_path,
         env=env,
         capture_output=True,

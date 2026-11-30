@@ -1,4 +1,4 @@
-# Mull's configuration (`just mutate-engine`, validation/_mutate.py): its
+# Mull's configuration (`just test local mutate`, validation/_mutate.py): its
 # plugin finds this file from the build directory upwards, and mull-runner
 # is given it through MULL_CONFIG.
 
@@ -26,11 +26,11 @@ survivors:
   - mutant: src/core/parse_version.cpp:99:21:cxx_init_const
     reason: from_chars overwrites the 0 whenever the number is read, and the value is never read when it fails; the initialiser is there for clang-tidy's init-variables
   - mutant: src/raw/buffer.cpp:16:5:cxx_remove_void_call
-    reason: without the delete a Buffer's memory leaks, which no test can see in Mull's uninstrumented run; LeakSanitizer finds it (the lsan preset and llvm-dev's leak check, just sanitize)
+    reason: without the delete a Buffer's memory leaks, which no test can see in Mull's uninstrumented run; LeakSanitizer finds it (the lsan preset and llvm-dev's leak check, just test local sanitize)
   - mutant: src/raw/buffer.hpp:53:52:cxx_remove_void_call
-    reason: without the deleter's call a Buffer's memory leaks, which no test can see in Mull's uninstrumented run; LeakSanitizer finds it (the lsan preset and llvm-dev's leak check, just sanitize)
+    reason: without the deleter's call a Buffer's memory leaks, which no test can see in Mull's uninstrumented run; LeakSanitizer finds it (the lsan preset and llvm-dev's leak check, just test local sanitize)
   - mutant: src/raw/demangle.cpp:21:9:cxx_remove_void_call
-    reason: without the free the demangled text leaks, which no test can see in Mull's uninstrumented run; LeakSanitizer finds it (the lsan preset and llvm-dev's leak check, just sanitize)
+    reason: without the free the demangled text leaks, which no test can see in Mull's uninstrumented run; LeakSanitizer finds it (the lsan preset and llvm-dev's leak check, just test local sanitize)
   - mutant: src/raw/fd_writer.cpp:27:19:cxx_lt_to_le
     reason: equivalent under write(2)'s contract; the mutant differs only when write(2) returns 0, and write(2) returns 0 only for a count of 0, which put() never passes (its loop runs while size > 0)
   - mutant: src/raw/fd_writer.cpp:30:19:cxx_le_to_lt

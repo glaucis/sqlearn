@@ -60,7 +60,7 @@ test = [
     "scikit-learn>=1.9.1",
 ]
 lint = [
-    # The CMake formatter (just fmt local engine, just format). Its licence is
+    # The CMake formatter (just fmt local engine, just check local format). Its licence is
     # MPL-2.0: allowed, as it is for development only, never shipped or
     # compiled in (ADR 0066's rule is for runtime code).
     "gersemi>=0.29.2",
@@ -103,8 +103,8 @@ default-groups = ["build", "test", "lint", "docs"]
 # object that reads nanobind's or numpy's headers missed ccache. uv installs
 # the build group first (its two-phase install). Locking reads sqlearn's
 # version from its build backend, so it needs the group installed too: the
-# recipes that lock run `just build-tools` first. The wheel is still built in
-# isolation (`just build-package`).
+# recipes that lock run `just _tools-build` first. The wheel is still built in
+# isolation (`just build local package`).
 no-build-isolation-package = ["sqlearn"]
 # The series that wrote the lockfile; an older uv is refused.
 required-version = ">=0.13"
@@ -119,10 +119,10 @@ cache-keys = [
     { file = "engine/src/**" },
     { file = "engine/extension/**" },
     { file = ".gitmodules" },
-    # The compiler's identity (just compiler-stamp, git-ignored): a compiler
+    # The compiler's identity (just _compiler-stamp, git-ignored): a compiler
     # update rebuilds the module.
     { file = "engine/.compiler-stamp" },
-    # The coverage wheel of just audit-groups (its override in
+    # The coverage wheel of just test local python sweep (its override in
     # [tool.scikit-build]): never taken for the normal build's cache.
     { env = "SQLEARN_AUDIT_COVERAGE" },
 ]
@@ -157,7 +157,7 @@ if.platform-system = "^darwin$"
 inherit.cmake.define = "append"
 cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "27.0"
 
-# The coverage wheel of the audit of the groups' claims (just audit-groups,
+# The coverage wheel of the audit of the groups' claims (just test local python sweep,
 # validation/_audit.py): sqlearn's C++ with Clang's source-based coverage
 # (the coverage flavour, under Homebrew LLVM), DuckDB built as usual and not
 # instrumented, in a build directory of its own. Taken only when
@@ -174,7 +174,7 @@ cmake.define.CMAKE_TOOLCHAIN_FILE = "cmake/toolchain-llvm.cmake"
 # release-tier.yml) in manylinux_2_28 with its GCC (spec §3.8). One wheel:
 # CPython 3.12's stable ABI serves every later Python. pypa/build builds it
 # in isolation; it reads no [tool.uv], so no-build-isolation-package, which
-# is for the everyday build, stays out, as `just build-package`'s
+# is for the everyday build, stays out, as `just build local package`'s
 # --no-config leaves it out on macOS. Each wheel is checked where
 # cibuildwheel installed it (validation/_wheel.py).
 [tool.cibuildwheel]
@@ -191,7 +191,7 @@ test-command = "python -m validation._wheel --installed {wheel}"
 # cibuildwheel copies its /output folder to the host's dist/, and takes only
 # wheels from {dest_dir}; so the map (build/<cache tag>/_duckdb.map,
 # engine/CMakeLists.txt) goes to /output, beside the wheel, for the
-# release's crash-report map (just release-assets).
+# release's crash-report map (just release assets).
 [tool.cibuildwheel.linux]
 repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel} && mkdir -p /output && cp /project/build/*/_duckdb.map /output/"
 

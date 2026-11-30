@@ -1,5 +1,5 @@
 # include-what-you-use's mappings for the libraries sqlearn's C++ includes
-# (`just iwyu-engine`, validation/_tidy.py): which header of each is the one
+# (`just check local includes`, validation/_tidy.py): which header of each is the one
 # to include for a symbol declared in another of its headers.
 [
   # RapidCheck: <rapidcheck.h> is the library, its headers under

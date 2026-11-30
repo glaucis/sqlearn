@@ -537,7 +537,7 @@ def run(root: Path, name: str) -> int:
     ----------
     root : Path
         The repository's working tree, built, with the profile build's
-        program (``just profile`` builds it first).
+        program (``just profile=yes bench`` builds it first).
     name : str
         A C++ benchmark program, ``bench_<name>``.
 
@@ -552,7 +552,7 @@ def run(root: Path, name: str) -> int:
         and the ``profile-<name>`` record names the summary.
     """
     if name not in _bench.programs(root):
-        print(f"no benchmark program {name}: `just benchmarks-due` lists them")  # noqa: T201
+        print(f"no benchmark program {name}: `just dry=yes bench local all` lists them")  # noqa: T201
         return 2
     if shutil.which("samply") is None:
         print("samply is not installed.\nFix: brew install samply")  # noqa: T201
@@ -561,7 +561,7 @@ def run(root: Path, name: str) -> int:
     if stale is not None:
         print(  # noqa: T201
             f"{name}: not profiled, {stale}.\n"
-            f"Fix: just profile {name} (it builds the program first)"
+            f"Fix: just profile=yes bench local {name} (it builds the program first)"
         )
         return 1
     identity = _bench.profile_identity(root, name)

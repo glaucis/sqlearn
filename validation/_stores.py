@@ -338,13 +338,60 @@ def _wheel_count(folder: Path) -> int:
     )
 
 
+COPIES = 10
+"""How many built copies of sqlearn uv may hold between two green runs: a
+failed one stays while it is being fixed, and a copy is about 13 MB."""
+
+
+def trim(keep: int, uv_cache: Path | None = None) -> list[Path]:
+    """Remove uv's oldest built copies of sqlearn, the `keep` newest left.
+
+    uv keeps one for every commit built and removes none. The cache is every
+    project's, so a folder goes only when it is a real one that holds a wheel
+    of sqlearn, and never the one uv's own record (``revision.rev``) names.
+
+    Parameters
+    ----------
+    keep : int
+        How many are kept of each checkout's.
+    uv_cache : Path, optional
+        uv's cache folder; ``uv cache dir`` names it when omitted.
+
+    Returns
+    -------
+    list of Path
+        The folders removed.
+    """
+    base = _wheels(uv_cache or _uv_cache())
+    removed = []
+    for project in sorted(base.iterdir()) if base.is_dir() else []:
+        if project.is_symlink() or not project.is_dir():
+            continue
+        copies = sorted(
+            (
+                p
+                for p in project.iterdir()
+                if p.is_dir() and not p.is_symlink() and any(p.glob("sqlearn-*.whl"))
+            ),
+            key=lambda p: p.stat().st_mtime,
+        )
+        record = project / "revision.rev"
+        named = record.read_bytes() if record.is_file() else b""
+        for copy in copies[:-keep]:
+            if copy.name.encode() not in named:
+                shutil.rmtree(copy)
+                removed.append(copy)
+    return removed
+
+
 def clean_stale(
     root: Path,
     today: datetime.date,
     tag: str,
     uv_cache: Path | None = None,
 ) -> list[Path]:
-    """Remove what ``stale`` lists, then name uv's cached sqlearn builds.
+    """Remove what ``stale`` lists, then all but the newest of uv's
+    cached sqlearn builds (``trim``).
 
     No ``uv cache`` command that changes the cache or waits for its lock
     runs: one waits for the lock that the ``uv run`` starting the recipe
@@ -369,7 +416,7 @@ def clean_stale(
     list of Path
         The folders removed. Each is printed with its size, then what was
         freed, then the folder of uv's cached sqlearn builds with their
-        count and size, which no recipe removes.
+        count and size left.
     """
     removed = []
     freed = 0
@@ -382,12 +429,13 @@ def clean_stale(
         freed += nbytes
         print(f"removed {folder.relative_to(root)}  {_human(nbytes)}")  # noqa: T201
     print(f"freed {_human(freed)}")  # noqa: T201
+    copies = trim(1, uv_cache)
     wheels = _wheels(uv_cache or _uv_cache())
     count = _wheel_count(wheels)
     noun = "wheel" if count == 1 else "wheels"
     print(  # noqa: T201
-        f"uv's cached sqlearn builds, {wheels}: {count} {noun}, "
-        f"{_human(size(wheels))}; no recipe removes them (#93)"
+        f"uv's cached sqlearn builds, {wheels}: {len(copies)} removed, "
+        f"{count} {noun} left, {_human(size(wheels))}"
     )
     return removed
 
@@ -407,7 +455,7 @@ def warning(root: Path, today: datetime.date, tag: str) -> str | None:
     Returns
     -------
     str or None
-        One line a stale folder with its size, then ``Fix: just clean-stale``.
+        One line a stale folder with its size, then ``Fix: just clean local stale``.
     """
     folders = stale(root, today, tag)
     if not folders:
@@ -415,7 +463,7 @@ def warning(root: Path, today: datetime.date, tag: str) -> str | None:
     lines = [
         f"Stale on this Mac: {f.relative_to(root)} ({_human(size(f))})" for f in folders
     ]
-    return "\n".join([*lines, "Fix: just clean-stale"])
+    return "\n".join([*lines, "Fix: just clean local stale"])
 
 
 def _human(nbytes: int) -> str:

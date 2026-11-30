@@ -111,7 +111,7 @@ Rules from the ADRs:
 - The C++ follows the safety rules from its first commit: RAII, no raw
   `new` or `delete`, one thin layer for raw memory, warnings as errors,
   clang-tidy and the static analyser, sanitizers and fuzzing in
-  `just verify` and in workflows started by hand, a hardened standard
+  `just verify local deep` and in workflows started by hand, a hardened standard
   library, and no crash reaching the user (0065).
 - The library is rewritten from scratch in C++ one inventory group at a
   time, with `main` green, each group designed for C++, not translated
@@ -127,7 +127,7 @@ Rules from the ADRs:
   after it; `sq.load`'s security rules hold (0070).
 - No check runs a benchmark. Ask Tomas before any benchmark: which one,
   about how long, how heavy; run it only on his go-ahead, with the load
-  recorded. One go-ahead may run `just bench-queue`, every due benchmark
+  recorded. One go-ahead may run `just bench local all`, every due benchmark
   and profile, measuring only on an idle machine; otherwise one page or
   group at a time, only those the change touches. Pages measured under
   load are rerun when their group is rewritten (0072, 0081).
@@ -202,35 +202,37 @@ commit both of these into it, without being asked:
 ## Checks
 
 - **Once per clone, run `just setup`.** It installs the git hooks, checks the
-  C++ toolchain (`just doctor`; `brew install llvm cmake ninja ccache
-  include-what-you-use gitleaks`), fetches the submodules and syncs the
-  environment, which builds DuckDB with sqlearn's C++ (minutes the first
-  time). `docs/architecture/setup.md` has the details.
-- **Before every commit, `just check` and `just test` pass.** The pre-commit
-  hook runs `just pre-commit` (`just check`, `just check-lockfile` and
-  `just check-secrets`, gitleaks) over the files going into the commit and
-  refuses the commit when it fails; the commit-msg hook runs commitlint.
-  `just test` is yours to run before you commit: it runs the tests when what
-  they read changed since a passed run. Never `--no-verify`. Run
-  `just fmt local all` before you commit: it wraps the Markdown at 80 columns
-  and formats the Python, the C++ and the CMake files, and its three parts are
-  the only recipes that reformat your files.
-- **Before you say any work is done, `just done` passes.** It runs
-  `check-lockfile` and `check-no-devdata`, then each check (`format`, `lint`,
-  `links`, `docstrings`, `types`, `tidy`, `test`, `sql`, `validate`, `docs`) on
-  what changed since it passed (by group: a comment, a CMake comment or a docs
+  C++ toolchain (`just doctor` names each missing tool with its `brew install`
+  line), fetches the submodules and syncs the environment, which builds DuckDB
+  with sqlearn's C++ (minutes the first time). `docs/architecture/setup.md` has
+  the details.
+- **One grammar:** `just [options] <task> <where> <what ...> [fast | deep |
+  sweep]`, as `just test local python engine`. The tasks are `check`, `test`,
+  `validate`, `build`, `fmt`, `fetch`, `bench` and `clean`, and `verify` is
+  everything; `<where>` is `local` until the actions are redesigned; the root
+  `justfile`'s comment explains all of it, and each file under `just/` its own
+  task. `fast`, the default, skips what passed on the same inputs; `deep` skips
+  nothing; `sweep` proves the skipping.
+- **Before every commit, `just check local all` and `just test local python
+  engine sql` pass.** The pre-commit hook runs `just pre-commit` (lint, ty, the
+  spelling, the docstrings' signatures, the lockfile, gitleaks) over the files
+  going into the commit and refuses the commit when it fails; the commit-msg
+  hook runs commitlint. Never `--no-verify`. Run `just fmt local all` before
+  you commit: it wraps the Markdown at 80 columns and formats the Python, the
+  C++ and the CMake files, and nothing else reformats your files.
+- **Before you say any work is done, `just verify local` passes.** It runs every
+  type of `check`, `test`, `validate` and `build`, each piece only when what it
+  reads changed since it passed (by group: a comment, a CMake comment or a docs
   edit reruns almost nothing), every one even when another fails, and remembers
   the tree that passed (nothing uncommitted but the checks' outputs), so a
   passed tree (after a fast-forward or a merge too) runs nothing again in the
-  same place (Python, platform, machine), and everything in a new one.
-  `just full <task>` runs one check all through. `just verify` is the release
-  tier: every check in full, then the sanitizers, the leak check of the release
-  build (`leaks-engine`), a minute of fuzzing, the C++ coverage gate, mutation
-  testing, the licence check, coverage and every Python, run by hand before
-  `1.0.0` (an hour or more). A reviewer's verdict says which ran and passed. How
-  a check finds what changed: `docs/architecture/testing.md`.
-- **`just --list` names every recipe.** When a composite fails, `just` names
-  the recipe that failed: run that one alone.
+  same place (Python, platform, machine), and everything in a new one. `just
+  dry=yes verify local` shows what would run, and runs nothing. `just verify
+  local deep` is the release proof: nothing skipped, every Python, by hand
+  before `1.0.0` (an hour or more). A reviewer's verdict says which ran and
+  passed. How a check finds what changed: `docs/architecture/testing.md`.
+- **`just --list` names every command**, and `just <task> local` its types. Each
+  command ends with a table of what passed, failed or was skipped, and why.
 - **The conventions are in `docs/architecture/`**: the layout, the Python
   versions, how documentation and tests are written. Read the page for the
   work in hand.

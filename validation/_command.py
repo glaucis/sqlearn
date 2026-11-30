@@ -7,7 +7,8 @@ can be typed and what exists are the same list; a type's facts are its recipe's
 
 - ``options=preset seconds``: the options it reads;
 - ``systems=macos linux``: where it exists, every system when absent;
-- ``memory``: it remembers what it passed on, so ``fast`` can skip it.
+- ``memory``: it remembers what it passed on, so ``fast`` can skip it;
+- ``by-hand``: ``verify`` leaves it out.
 
 Each piece is run by ``just`` itself, its output passing through, every one
 even when an earlier one failed; the first failure's code is the command's. A
@@ -25,11 +26,11 @@ import sys
 import tempfile
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from validation import _checks, _words
+from validation import _checks, _memory, _stores, _sweep, _tree, _words
 
 OPTIONS = {
     "dry": "no",
@@ -41,11 +42,20 @@ OPTIONS = {
 }
 """The options a command takes, with their defaults, each ``SQ_<NAME>``."""
 
+HOME = Path(__file__).resolve().parents[1]
+"""This checkout: a scratch repository's command never touches uv's cache."""
+
 LOGS = 10
 """How many closing tables are kept, the newest."""
 
 REFUSED = 2
 """The exit code of a command that ran nothing because of how it was typed."""
+
+VERIFIED = ("check", "test", "validate", "build")
+"""The tasks ``verify`` runs, in order."""
+
+CLOSED = 141
+"""The exit code when nothing reads what is printed any more."""
 
 STOPPED = 130
 """The exit code of a piece the user stopped (Control-C)."""
@@ -67,6 +77,11 @@ class Type:
         The systems it exists on.
     memory : bool
         Whether it remembers what it passed on.
+    by_hand : bool
+        Whether ``verify`` leaves it out: it writes a committed file, or
+        repeats another type.
+    recipe : str
+        The private recipe that runs it.
     """
 
     task: str
@@ -75,6 +90,16 @@ class Type:
     options: tuple[str, ...]
     systems: tuple[str, ...]
     memory: bool
+    by_hand: bool = False
+
+    @property
+    def recipe(self) -> str:
+        """The private recipe that runs it."""
+        return f"_{self.task}-{self.name}"
+
+
+AUDIT = Type("audit", "groups", "", (), ("macos", "linux", "windows"), memory=False)
+"""The audit of the claims the skipping relies on, which a sweep ends with."""
 
 
 @dataclass(frozen=True)
@@ -164,6 +189,7 @@ def types(root: Path, task: str) -> dict[str, Type]:
             options=facts.get("options", ()),
             systems=facts.get("systems", tuple(_words.SYSTEMS)),
             memory="memory" in facts,
+            by_hand="by-hand" in facts,
         )
     return result
 
@@ -225,7 +251,7 @@ def _run(kind: Type, depth: str, root: Path) -> Done:
         report = Path(scratch) / "report"
         try:
             code = subprocess.run(
-                _just(root, f"_{piece}", depth),
+                _just(root, kind.recipe, *([] if kind is AUDIT else [depth])),
                 cwd=root,
                 env={**os.environ, "SQ_REPORT": str(report), "SQ_PIECE": piece},
                 check=False,
@@ -284,13 +310,112 @@ def _help(kinds: dict[str, Type]) -> str:
     return "\n".join(f"  {k.name:<{width}}  {k.doc}" for k in kinds.values())
 
 
+def _would(kind: Type, depth: str, root: Path) -> Done:
+    """Return what a dry run says of one piece."""
+    due = _memory.due(kind.task, kind.name, root) if depth == "fast" else None
+    if due is None:
+        return Done(kind.name, "would run")
+    units = [unit for unit, why in due.items() if why]
+    if not units:
+        nothing = "nothing is stale" if kind.task == "clean" else _checks.UNCHANGED
+        return Done(kind.name, f"would be skipped: {nothing}")
+    reasons = [f"\n      {unit}: {why}" for unit in units for why in due[unit]]
+    return Done(kind.name, f"would run: {', '.join(units)}{''.join(reasons)}")
+
+
+def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done], int]:
+    """Run each piece that exists here, and return what happened and the code.
+
+    At ``sweep`` each piece's memory is asked before it runs: a failure it
+    would have skipped is a hole, and the code is then 1. When the Python
+    tests are among the pieces, the audit of the groups' claims ends it.
+    """
+    here = system()
+    done: list[Done] = []
+    holes: list[str] = []
+    audited = any((k.task, k.name) == ("test", "python") for k in chosen)
+    several = len({kind.task for kind in chosen}) > 1
+    extra = [AUDIT] if depth == "sweep" and audited else []
+    for kind in [*chosen, *extra]:
+        name = (
+            f"{kind.task} {kind.name}" if several and kind is not AUDIT else kind.name
+        )
+        name = "audit" if kind is AUDIT else name
+        if here not in kind.systems:
+            done.append(Done(name, f"left out: not on {_words.NAMES[here]}"))
+            continue
+        if os.environ.get("SQ_DRY") == "yes":
+            done.append(replace(_would(kind, depth, root), name=name))
+            continue
+        asked = _memory.due(kind.task, kind.name, root) if depth == "sweep" else None
+        done.append(replace(_run(kind, depth, root), name=name))
+        if done[-1].code == STOPPED:
+            return done, STOPPED
+        if done[-1].code != 0 and asked is not None:
+            after = _memory.due(kind.task, kind.name, root) or {}
+            holes += _memory.missed(asked, after, kind.name)
+    for hole in holes:
+        _say(
+            f"\n{hole}: a missed rerun: fast would have skipped it, but it fails "
+            f"in full.\n{_sweep.FIX}"
+        )
+    return done, 1 if holes else next((d.code for d in done if d.code != 0), 0)
+
+
+def _close(title: str, done: Sequence[Done], root: Path) -> None:
+    """Print the closing table and keep it, then the sweep's warning if any."""
+    text = table(title, done)
+    _say(f"\n{text}")
+    if os.environ.get("SQ_DRY") == "yes":
+        return
+    _log(text, root)
+    if root.resolve() == HOME:
+        _stores.trim(_stores.COPIES)
+    warning = _sweep.stale(root, datetime.date.today())
+    if warning:
+        _say(f"\n{warning}")
+
+
+def _verify(words: _words.Words, root: Path) -> int:
+    """Run every type of every task ``VERIFIED`` names, then remember the tree."""
+    dry = os.environ.get("SQ_DRY") == "yes"
+    tree, place = _tree.checkable(root), _checks.place()
+    if not dry:
+        code = subprocess.run(
+            _just(root, "_lockfile"), cwd=root, check=False
+        ).returncode
+        if code != 0:
+            return code
+        if words.depth == "fast" and _tree.passed(tree, root):
+            _say(f"Tree {tree} already passed: nothing to run.")
+            return 0
+    if words.depth != "fast" and os.environ.get("SQ_PYTHON", "3.12") == "3.12":
+        os.environ["SQ_PYTHON"] = "all"
+    chosen = [
+        kind
+        for task in VERIFIED
+        for kind in types(root, task).values()
+        if not kind.by_hand
+    ]
+    done, code = _pieces(chosen, words.depth, root)
+    if code == 0 and not dry:
+        if words.depth == "sweep":
+            _sweep.save(root, tree)
+        _say(f"\n{_tree.remember(tree, place, root)}")
+        # The builds before the one that passed are of no more use.
+        if root.resolve() == HOME:
+            _stores.trim(1)
+    _close(f"verify local {words.depth}", done, root)
+    return code
+
+
 def run(task: str, words: Sequence[str], root: Path) -> int:
     """Run the command ``just <task> <words>``.
 
     Parameters
     ----------
     task : str
-        The task.
+        The task, or ``verify``.
     words : sequence of str
         The words typed after it.
     root : Path
@@ -299,20 +424,25 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
     Returns
     -------
     int
-        The first failing piece's code, ``REFUSED`` when the command is not
-        one, else 0.
+        The first failing piece's code, 1 when a sweep finds a hole,
+        ``REFUSED`` when the command is not one, else 0.
     """
-    kinds = types(root, task)
+    kinds = {} if task == "verify" else types(root, task)
     try:
-        read = _words.read(task, words, tuple(kinds))
+        read = _words.read(task, words, None if task == "verify" else tuple(kinds))
     except _words.Refused as refused:
-        _say(f"{refused}\n{_help(kinds)}", error=True)
+        _say(f"{refused}\n{_help(kinds)}".rstrip(), error=True)
         return REFUSED
     if os.environ.get("SQ_DRY", "no") not in ("yes", "no"):
         _say("dry takes yes or no.\nFix: just dry=yes ...", error=True)
         return REFUSED
     if read.places != ("local",):
         return _elsewhere(read, root)
+    if task == "verify":
+        return _verify(read, root)
+    if not kinds:
+        _say(f"{task} has no type yet: nothing to run")
+        return 0
     chosen = [kinds[name] for name in read.types]
     here = system()
     if not any(here in kind.systems for kind in chosen):
@@ -326,21 +456,9 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         return REFUSED
     for line in _unused(chosen):
         _say(line)
-    done: list[Done] = []
-    for kind in chosen:
-        if here not in kind.systems:
-            done.append(Done(kind.name, f"left out: not on {_words.NAMES[here]}"))
-        elif os.environ.get("SQ_DRY") == "yes":
-            done.append(Done(kind.name, "would run"))
-        else:
-            done.append(_run(kind, read.depth, root))
-            if done[-1].code == STOPPED:
-                break
-    text = table(" ".join([task, *words]), done)
-    _say(f"\n{text}")
-    if os.environ.get("SQ_DRY") != "yes":
-        _log(text, root)
-    return next((d.code for d in done if d.code != 0), 0)
+    done, code = _pieces(chosen, read.depth, root)
+    _close(" ".join([task, *words]), done, root)
+    return code
 
 
 def cli(argv: Sequence[str]) -> int:
@@ -357,7 +475,13 @@ def cli(argv: Sequence[str]) -> int:
         ``run``'s exit code.
     """
     task, *words = argv
-    return run(task, words, _checks._root())
+    try:
+        return run(task, words, _checks._root())
+    except BrokenPipeError:
+        # The reader went away (| head). Nothing more can be said, and the
+        # interpreter's own last flush must not say it either.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return CLOSED
 
 
 if __name__ == "__main__":

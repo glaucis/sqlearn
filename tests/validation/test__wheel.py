@@ -1,13 +1,16 @@
 """The release wheel: one abi3 wheel per platform, built in isolation, holding
 sqlearn, its DuckDB and the one module."""
 
+import os
 import subprocess
+import sys
 import tomllib
 import zipfile
 from pathlib import Path
 
 import pytest
 
+from tests import _justfile
 from validation import _wheel
 
 REPO = Path(__file__).resolve().parents[2]
@@ -168,28 +171,56 @@ def _recipe(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_check_wheel_recipe_reaches_the_check(tmp_path):
-    """`just check-wheel` runs validation._wheel, which refuses a wheel
-    without the module, not uv refusing the recipe's own arguments."""
-    wheel = _wheel_file(
-        tmp_path,
-        "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl",
-        tuple(m for m in GOOD if not m.startswith("_duckdb")),
+def test_the_package_type_checks_the_wheel_it_builds(tmp_path):
+    """A stand-in uv builds a wheel without the module: the real checks refuse
+    it, the licences are read all the same, and the type fails."""
+    name = "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl"
+    bad = _wheel_file(
+        tmp_path, name, tuple(m for m in GOOD if not m.startswith("_duckdb"))
     )
-    done = _recipe("check-wheel", str(wheel))
-    assert done.returncode == 1, done.stderr
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "uv").write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> "{tmp_path}/calls"\n'
+        f'if [ "$1" = build ]; then mkdir -p dist; cp "{bad}" dist/; exit; fi\n'
+        'while [ "$1" != python ]; do shift; done; shift\n'
+        'if [ "$2" = validation._licences ]; then exit 0; fi\n'
+        f'exec "{sys.executable}" "$@"\n'
+    )
+    (tools / "uv").chmod(0o755)
+    work = tmp_path / "work"
+    (work / "dist").mkdir(parents=True)
+    (work / "dist" / "old.whl").write_text("an earlier wheel")
+    _justfile.copy(work)
+    done = subprocess.run(
+        ["just", "_build-package"],
+        cwd=work,
+        env={
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "PYTHONPATH": str(REPO),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 1, done.stdout + done.stderr
     assert "_duckdb" in done.stdout
     assert "Fix:" in done.stdout
+    assert "validation._licences" in (tmp_path / "calls").read_text()
+    assert [p.name for p in (work / "dist").iterdir()] == [name]
 
 
 def test_the_release_assets_recipe_reaches_the_copy(tmp_path):
-    """`just release-assets` runs validation._wheel, which copies the map:
+    """`just release assets` runs validation._wheel, which copies the map:
     a map that is not there stops it there, not in uv's argument parsing."""
     wheel = _wheel_file(
         tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl", GOOD
     )
     done = _recipe(
-        "release-assets",
+        "release",
+        "assets",
         str(wheel),
         str(tmp_path / "absent.map"),
         str(tmp_path / "out"),

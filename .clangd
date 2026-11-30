@@ -1,6 +1,6 @@
 # clangd (Homebrew LLVM's, spec §3.8) reads the compile commands of the
 # llvm-dev preset, engine/build/llvm-dev/compile_commands.json, which
-# `just build-engine llvm-dev` writes. The directory is relative to this file.
+# `just preset=llvm-dev build local engine` writes. The directory is relative to this file.
 # Each fragment below applies where its PathMatch does; later ones win.
 CompileFlags:
   CompilationDatabase: engine/build/llvm-dev
@@ -23,7 +23,7 @@ InlayHints:
   Enabled: false
 ---
 # The bindings, the extension and the benchmarks are not in the llvm-dev
-# database: only the one `just tidy-engine` merges has their commands.
+# database: only the one `just check local analysis` merges has their commands.
 If:
   PathMatch: engine/(src/bindings|extension/src|bench)/.*
 CompileFlags:

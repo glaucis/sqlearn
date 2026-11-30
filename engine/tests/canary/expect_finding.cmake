@@ -23,7 +23,7 @@ if("${code}" STREQUAL "0")
   message(
     FATAL_ERROR
     "${program} exited 0: its sanitizer did not fail it.\n"
-    "Fix: build it with the sanitizer's preset (just sanitize), and keep "
+    "Fix: build it with the sanitizer's preset (just test local sanitize), and keep "
     "-fno-sanitize-recover=all or the halt_on_error option (engine/cmake/hardening.cmake)"
   )
 endif()

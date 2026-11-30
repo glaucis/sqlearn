@@ -1,6 +1,6 @@
 """A pytest plugin writing every test's outcome to ``validation/tests.json``.
 
-Loaded with ``-p validation._tests_report`` (``just test``). Each test
+Loaded with ``-p validation._tests_report`` (every pass of the Python tests). Each test
 is recorded with its name (the node id), its area (the module it tests, as
 ``sqlearn/preprocessing/scale``), its tier (fast or slow) and its outcome;
 no durations, so the file changes only when an outcome does (ADR 0025).
@@ -49,7 +49,7 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
         {
             "name": report.nodeid,
             "area": area(report.nodeid),
-            "tier": "slow" if "slow" in report.keywords else "fast",
+            "tier": "slow" if "slow" in report.keywords else "quick",
         },
     )
     if entry.get("outcome") not in {"failed", "error"}:

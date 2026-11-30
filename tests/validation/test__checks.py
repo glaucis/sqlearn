@@ -77,7 +77,7 @@ def _table(tool):
             inputs=("src",),
             config=("settings.toml",),
             steps=(
-                Step((*command, "selective"), everything=("--all",), always=True),
+                Step((*command, "selective"), everything=("--all",)),
                 Step((*command, "rest")),
             ),
             per_file=False,
@@ -369,7 +369,7 @@ def test_the_command_line_runs_a_task(scratch, monkeypatch, capsys):
     monkeypatch.chdir(scratch / "src")
     assert _checks.cli(["whole"]) == 0
     assert _checks.cli(["whole"]) == 0
-    assert _checks.cli(["whole", "--all"]) == 0
+    assert _checks.cli(["whole", "deep"]) == 0
     assert _calls(scratch) == [["whole"], ["whole"]]
     assert "whole: unchanged since a passed run" in capsys.readouterr().out
 
@@ -384,19 +384,6 @@ def test_everything_hands_a_step_its_own_all_arguments(scratch):
         ["selective", "--all"],
         ["rest"],
     ]
-
-
-def test_a_step_that_selects_within_itself_runs_on_an_unchanged_task(scratch, capsys):
-    """It keeps records of its own, so it decides; the other steps are skipped."""
-    assert run("selective", scratch) == 0
-    _calls(scratch)
-    capsys.readouterr()
-    assert run("selective", scratch) == 0
-    assert _calls(scratch) == [["selective"]]
-    assert "selective: unchanged since a passed run" in capsys.readouterr().out
-    (scratch.parent / "code").write_text("3")
-    assert run("selective", scratch) == 3
-    assert _calls(scratch) == [["selective"]]
 
 
 def test_a_failing_step_does_not_hide_the_others(scratch):
@@ -502,15 +489,8 @@ SETTINGS = {
 def test_the_task_table_names_every_check():
     """The table holds each check the helper records; validate keeps its own."""
     assert set(_checks.TASKS) == {
-        "format",
-        "lint",
-        "links",
-        "docstrings",
-        "types",
-        "test",
-        "sql",
-        "docs",
-        "tidy",
+        *("format", "lint", "spelling", "links", "docstrings", "typing"),
+        *("analysis", "includes", "headers", "sql", "docs"),
     }
     assert all(name == task.name for name, task in _checks.TASKS.items())
 
@@ -526,15 +506,29 @@ def test_the_lint_task_keys_its_config_to_the_python_layout():
     assert "*.py" in _checks.TASKS["lint"].layout
 
 
-def test_the_place_is_printed_as_one_word_that_names_python(monkeypatch, capsys):
-    """``--place`` prints one hash, another for another Python; it runs nothing."""
-    assert _checks.cli(["--place"]) == 0
-    here = capsys.readouterr().out.strip()
+def test_the_place_is_one_word_that_names_python(monkeypatch):
+    """One hash, another for another Python."""
+    here = _checks.place()
     assert len(here) == 64
     assert int(here, 16) >= 0
     monkeypatch.setattr(sys, "version", "3.99.0 (another build)")
-    assert _checks.cli(["--place"]) == 0
-    assert capsys.readouterr().out.strip() not in {"", here}
+    assert _checks.place() != here
+
+
+@pytest.mark.parametrize(
+    ("piece", "said"),
+    [("check-whole", True), ("check-other", False), (None, False)],
+)
+def test_a_skip_is_reported_by_the_piece_it_is(scratch, monkeypatch, piece, said):
+    """A part of another piece, or a run by hand, reports nothing."""
+    report = scratch.parent / "report"
+    monkeypatch.setenv("SQ_REPORT", str(report))
+    if piece:
+        monkeypatch.setenv("SQ_PIECE", piece)
+    run("whole", scratch)
+    assert not report.exists(), "it ran"
+    run("whole", scratch)
+    assert report.exists() == said
 
 
 @pytest.mark.parametrize(
@@ -596,13 +590,6 @@ def test_a_submodule_bump_reruns_a_whole_task(scratch, tmp_path):
     assert _calls(scratch) == [["whole"]]
 
 
-def test_the_test_task_runs_the_changed_cxx_groups_before_python():
-    """The C++ groups go first, on dev, and all of them under ``--all``."""
-    first = _checks.TASKS["test"].steps[0]
-    assert first.command == ("just", "test-engine-changed", "dev")
-    assert first.everything == ("--all",)
-
-
 def test_a_tool_upgrade_reruns_a_whole_task(scratch):
     """A tool outside uv.lock is part of the configuration: a new version of it,
     with no input changed, runs the task again."""
@@ -633,19 +620,26 @@ def test_a_missing_tool_is_part_of_the_configuration(scratch):
     assert _checks._config(missing, scratch) != before
 
 
-def test_the_engine_tasks_name_their_homebrew_tools():
-    """clang-tidy, include-what-you-use and clang-format come from Homebrew,
-    not uv.lock: their versions rerun the tasks that use them."""
-    tidy = {t[0].rsplit("/", 1)[-1] for t in _checks.TASKS["tidy"].tools}
-    fmt = {t[0].rsplit("/", 1)[-1] for t in _checks.TASKS["format"].tools}
-    assert {"clang-tidy", "include-what-you-use"} <= tidy
-    assert "clang-format" in fmt
+@pytest.mark.parametrize(
+    ("task", "tool"),
+    [
+        ("format", "clang-format"),
+        ("analysis", "clang-tidy"),
+        ("includes", "include-what-you-use"),
+        ("headers", "clang"),
+    ],
+)
+def test_the_cxx_checks_name_their_homebrew_tools(task, tool):
+    """They come from Homebrew, not uv.lock: a version reruns what uses it."""
+    named = {t[0].rsplit("/", 1)[-1] for t in _checks.TASKS[task].tools}
+    assert tool in named
 
 
-def test_the_tidy_task_reads_our_cxx_and_not_the_submodules():
-    """tidy's inputs are our sources, its settings and the submodules' commits."""
-    tidy = _checks.TASKS["tidy"]
-    assert not tidy.per_file
+@pytest.mark.parametrize("task", ["analysis", "includes", "headers"])
+def test_the_cxx_checks_read_our_cxx_and_not_the_submodules(task):
+    """Our sources, the checks' settings and the submodules' commits."""
+    found = _checks.TASKS[task]
+    assert not found.per_file
     for path in (
         "engine/src",
         "engine/tests",
@@ -660,16 +654,13 @@ def test_the_tidy_task_reads_our_cxx_and_not_the_submodules():
         "validation/_layering.py",
         "validation/_groups.py",
     ):
-        assert path in tidy.inputs, path
+        assert path in found.inputs, path
 
 
-def test_the_tidy_task_checks_the_layering_on_the_build_tidy_configures():
-    """The layering check reads the llvm-dev manifest, so it follows tidy-engine."""
-    commands = [step.command for step in _checks.TASKS["tidy"].steps]
-    layering = commands.index(
-        ("uv", "run", "--locked", "python", "-m", "validation._layering")
-    )
-    assert commands.index(("just", "tidy-engine")) < layering
+def test_the_analysis_checks_the_layering_on_the_build_it_configures():
+    """The layering check reads the llvm-dev manifest, so it follows clang-tidy."""
+    commands = [step.command[-2:] for step in _checks.TASKS["analysis"].steps]
+    assert commands == [("validation._tidy", "tidy"), ("-m", "validation._layering")]
 
 
 @pytest.mark.parametrize(
@@ -844,20 +835,6 @@ def test_a_task_run_while_the_groups_are_unreadable_records_no_pass(
     assert "grouped: not recorded, the C++ groups are unreadable" in out
     assert "changed while it ran" not in out
     assert _checks.load(_checks.record_dir(scratch), "grouped") == []
-
-
-def test_the_test_tasks_record_keeps_no_files(scratch, monkeypatch):
-    """A whole task ``why`` is never asked about keeps no file hashes."""
-    tasks = dict(_checks.TASKS)
-    tasks["quiet"] = dataclasses.replace(tasks["whole"], name="quiet", explained=False)
-    monkeypatch.setattr(_checks, "TASKS", tasks)
-    assert run("quiet", scratch) == 0
-    assert run("whole", scratch) == 0
-    directory = _checks.record_dir(scratch)
-    assert _checks.load(directory, "quiet")[0]["files"] == {}
-    assert _checks.load(directory, "whole")[0]["files"] != {}
-    assert run("quiet", scratch) == 0
-    assert len(_checks.load(directory, "quiet")) == 1
 
 
 def test_passed_and_reasons_read_records_from_checks(tmp_path):

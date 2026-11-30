@@ -1,4 +1,4 @@
-"""Mutation testing of sqlearn's C++ with Mull (``just mutate-engine``).
+"""Mutation testing of sqlearn's C++ with Mull (``just test local mutate``).
 
 The ``mutate`` preset compiles our groups with Mull's plugin for LLVM 23
 (``engine/cmake/hardening.cmake``), which builds every mutant of the paths
@@ -78,7 +78,7 @@ def survivors(report: dict[str, Any], engine: Path) -> set[str]:
         except ValueError:
             raise ValueError(
                 f"Mull's report names {path}, outside {engine}.\n"
-                "Fix: run `just mutate-engine` again from this checkout"
+                "Fix: run `just test local mutate` again from this checkout"
             ) from None
         for mutant in entry["mutants"]:
             if mutant["status"] in SURVIVING:

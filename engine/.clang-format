@@ -1,5 +1,5 @@
 ---
-# How sqlearn's own C++ is laid out: `just fmt-engine` writes it, `just
+# How sqlearn's own C++ is laid out: `just fmt local engine` writes it, `just
 # format` checks it. LLVM's style with four-space indents and 100 columns.
 Language: Cpp
 BasedOnStyle: LLVM

@@ -1,6 +1,6 @@
 """Run every due benchmark and profile in turn, only while the machine is idle.
 
-``just bench-queue`` is covered by one go-ahead (ADR 0081). The queue waits
+``just bench local all`` is covered by one go-ahead (ADR 0081). The queue waits
 for an idle machine (at most 30 minutes), then runs each name ``_bench.due``
 lists: its benchmark, then its profile when both are due. Before each later
 item it waits again, for at most 5 minutes, since the previous item's own
@@ -42,13 +42,15 @@ def _items(root: Path) -> list[_bench.Due]:
     return out
 
 
-def presets(root: Path) -> list[str]:
+def presets(root: Path, only: str | None = None) -> list[str]:
     """Return the engine presets the due items need.
 
     Parameters
     ----------
     root : Path
         The repository's working tree, built.
+    only : str, optional
+        The one benchmark asked about; every due one when omitted.
 
     Returns
     -------
@@ -56,7 +58,7 @@ def presets(root: Path) -> list[str]:
         ``release`` when a due benchmark is a ``bench_`` program, ``profile``
         when a profile is due; empty when nothing needs one.
     """
-    listed = _bench.due(root)
+    listed = [i for i in _bench.due(root) if only in (None, i.name)]
     out: list[str] = []
     if any(i.kind == "bench" and i.name.startswith("bench_") for i in listed):
         out.append("release")
@@ -110,6 +112,7 @@ def run(
     root: Path,
     wait: Callable[[], bool] = _load.wait_for_idle,
     later_wait: Callable[[], bool] = _later,
+    only: str | None = None,
 ) -> int:
     """Run the due benchmarks and profiles, and report what ran.
 
@@ -123,6 +126,8 @@ def run(
         came. Tests pass a fake.
     later_wait : callable
         The same before each later item, for a shorter time.
+    only : str, optional
+        The one benchmark whose items run; every due one when omitted.
 
     Returns
     -------
@@ -131,9 +136,10 @@ def run(
         stopped the queue, or a profile is due and samply is missing; 3 when
         the machine was never idle (nothing ran).
     """
-    items = _items(root)
+    items = [i for i in _items(root) if only in (None, i.name)]
     if not items:
         print("nothing is due")  # noqa: T201
+        _checks.report(only or "", "it is not out of date")
         return 0
     if any(i.kind == "profile" for i in items) and shutil.which("samply") is None:
         print("samply is not installed.\nFix: brew install samply")  # noqa: T201
@@ -177,22 +183,23 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     """Parse ``presets`` or ``run`` and act in `root` (the current directory)."""
     here = root or Path.cwd()
     try:
-        if argv == ["presets"]:
+        only = argv[1] if len(argv) == 2 else None
+        if argv[:1] == ["presets"] and len(argv) <= 2:
             if _profile_needs_samply(here):
                 print(  # noqa: T201
                     "samply is not installed.\nFix: brew install samply",
                     file=sys.stderr,
                 )
                 return 1
-            for preset in presets(here):
+            for preset in presets(here, only):
                 print(preset)  # noqa: T201
             return 0
-        if argv == ["run"]:
-            return run(here)
+        if argv[:1] == ["run"] and len(argv) <= 2:
+            return run(here, only=only)
     except _groups.Unreadable as error:
         print(f"queue: {error}", file=sys.stderr)  # noqa: T201
         return 1
-    print("usage: python -m validation._queue presets | run")  # noqa: T201
+    print("usage: python -m validation._queue presets | run [<name>]")  # noqa: T201
     return 2
 
 

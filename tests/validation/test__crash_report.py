@@ -417,7 +417,7 @@ def test_a_gnu_maps_local_function_is_named_from_its_section():
 
 
 def test_the_local_map_is_the_wheel_builds_not_the_audits(tmp_path):
-    """After `just audit-groups`, build/ also holds the coverage build, whose
+    """After `just test local python sweep`, build/ also holds the coverage build, whose
     name sorts first: the map read is still the wheel build's."""
     wheel = tmp_path / _groups.WHEEL_BUILD / cr.MAP_NAME
     audit = (

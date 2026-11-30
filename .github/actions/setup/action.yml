@@ -1,5 +1,5 @@
 # The release workflows' setup, the CI form of `just setup`: uv and just, the
-# platform's tools (`just ci-tools-macos`, `just ci-tools-linux`), the
+# platform's tools (`just runner tools`), the
 # submodules, ccache's directory and the build folders restored by the build
 # cache's exact hash, then the locked environment, which builds the module.
 # It says what it restored (its outputs); the save-cache action saves, as
@@ -45,26 +45,18 @@ runs:
     # not another processor under its name, and nothing translates it.
     - name: The machine is the runner the job asked for
       shell: bash
-      run: just check-platform "${{ runner.os }}" "${{ runner.arch }}"
-    - name: The C++ tools (macOS)
-      if: runner.os == 'macOS' && inputs.tools == 'true'
+      run: just runner check "${{ runner.os }}" "${{ runner.arch }}"
+    # Windows: ccache, the image lacks it (docs/specs/windows.md §4.4).
+    - name: The C++ tools
+      if: inputs.tools == 'true'
       shell: bash
-      run: just ci-tools-macos
-    - name: The C++ tools (Linux)
-      if: runner.os == 'Linux' && inputs.tools == 'true'
-      shell: bash
-      run: just ci-tools-linux
-    # Windows (docs/specs/windows.md §4.4, §4.1): ccache, the image lacks it;
-    # then MSVC's environment, before the cache's hash, which reads cl's
-    # banner through the compiler stamp.
-    - name: The C++ tools (Windows)
-      if: runner.os == 'Windows' && inputs.tools == 'true'
-      shell: bash
-      run: just ci-tools-windows "${{ runner.arch }}"
+      run: just runner tools "${{ runner.arch }}"
+    # Windows (docs/specs/windows.md §4.1): before the cache's hash, which
+    # reads cl's banner through the compiler stamp.
     - name: MSVC's environment (Windows)
       if: runner.os == 'Windows' && inputs.tools == 'true'
       shell: bash
-      run: just ci-msvc-env "${{ runner.arch }}"
+      run: just runner msvc "${{ runner.arch }}"
     - name: The submodules, as just setup fetches them
       shell: bash
       run: git submodule update --init
@@ -76,7 +68,7 @@ runs:
       run: echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
     # ccache's objects and the build folders: a cold DuckDB build is the
     # longest part of every job. The hash is what the build tools cannot see
-    # change (`just cache-hash`: the compilers, the submodules' pins, the
+    # change (`just runner cache-hash`: the compilers, the submodules' pins, the
     # build settings' text); ninja, CMake and ccache see most of the rest (a
     # changed option() default stays in a restored CMakeCache.txt, as a
     # removed define does). This hash's full cache, else its partial one,
@@ -89,7 +81,7 @@ runs:
       shell: bash
       # Fails, writing nothing, unless the recipe passed and printed 40 hex:
       # an empty hash would prefix-match every hash's cache of the job.
-      run: h=$(just cache-hash) && [[ $h =~ ^[0-9a-f]{40}$ ]] && echo "hash=$h" >> "$GITHUB_OUTPUT"
+      run: h=$(just runner cache-hash) && [[ $h =~ ^[0-9a-f]{40}$ ]] && echo "hash=$h" >> "$GITHUB_OUTPUT"
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: restore
       if: inputs.cache == 'true'

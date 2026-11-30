@@ -50,13 +50,13 @@ misspelling goes once into `[tool.typos.default.extend-words]` in
 Markdown prose wraps at 80 columns. `just fmt local all` does it: `rumdl fmt`
 refills a paragraph or list item that holds a line over the limit, and leaves a
 paragraph of short lines alone. Run `just fmt local all` before every commit;
-`just lint-markdown` reports what is still over.
+`just check local lint` reports what is still over.
 
 The formatter leaves as found:
 
 - fenced code blocks, tables, block quotes and front matter;
 - link reference definitions, a line holding only a URL, and HTML blocks;
-- headings, which `just lint-markdown` reports and `just fmt local all` never
+- headings, which `just check local lint` reports and `just fmt local all` never
   wraps.
 
 A line that cannot wrap, and sits in none of those, gets a comment on the line
