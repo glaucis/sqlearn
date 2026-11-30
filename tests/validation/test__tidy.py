@@ -3,7 +3,10 @@ it, with commands the tools can run outside that build."""
 
 import json
 import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 from validation import _stores, _tidy
 
@@ -100,3 +103,17 @@ def test_the_sources_leave_out_what_only_the_tysan_flavour_compiles():
     assert (root / "engine/tests/tysan/aligned_alloc_hook.cpp").is_file()
     names = _tidy.sources(root)
     assert not [n for n in names if n.startswith("engine/tests/tysan/")]
+
+
+def test_the_sources_leave_out_windows_alone_off_windows():
+    """A source only Windows' build compiles (``*_windows.cpp``,
+    ``engine/tests/msvc/``) has no command in the Mac's or Linux's builds,
+    and clang-tidy there could not read windows.h: it is left out off
+    Windows (docs/specs/windows.md)."""
+    if sys.platform == "win32":
+        pytest.skip("on Windows these are its own sources")
+    root = Path(__file__).resolve().parents[2]
+    assert (root / "engine/src/crash/handler_windows.cpp").is_file()
+    names = _tidy.sources(root)
+    assert not [n for n in names if n.endswith("_windows.cpp") or "/tests/msvc/" in n]
+    assert "engine/src/crash/handler.cpp" in names

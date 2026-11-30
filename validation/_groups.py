@@ -378,6 +378,19 @@ def _normalised(argv: Sequence[str], root: Path) -> str:
     return _normal(shlex.join(argv), root)
 
 
+WINDOWS_ONLY = re.compile(r"(_windows\.cpp$|(^|/)engine/tests/msvc/)")
+"""A source only Windows' build compiles (docs/specs/windows.md): named
+``*_windows.cpp``, or under ``engine/tests/msvc/``."""
+
+
+def other_platform(name: str) -> bool:
+    """Whether the source `name` (a path from the repository's root, with
+    ``/``) is compiled only on another platform than this one: a Windows
+    source on the Mac or Linux, where no compile entry builds it, so its text
+    is read as a file's."""
+    return sys.platform != "win32" and WINDOWS_ONLY.search(name) is not None
+
+
 def _files(directory: Path) -> list[Path]:
     """Return the C++ files under `directory`, which must exist."""
     if not directory.is_dir():
@@ -666,7 +679,9 @@ class _Fingerprinter:
         unbuilt = sorted(
             p
             for p in files - built
-            if p.suffix in SOURCE_SUFFIXES and p.is_relative_to(directory)
+            if p.suffix in SOURCE_SUFFIXES
+            and p.is_relative_to(directory)
+            and not other_platform(self.name(p))
         )
         if unbuilt:
             raise Unreadable(

@@ -34,7 +34,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from validation import _llvm
+from validation import _groups, _llvm
 from validation._stores import mark_used
 
 LLVM = _llvm.bin_dir()
@@ -90,8 +90,16 @@ def sources(root: Path) -> list[str]:
         check=True,
         capture_output=True,
     ).stdout
+    # A Windows source is left out off Windows: no build here has its
+    # command, and clang-tidy here could not read windows.h.
     return sorted(
-        {n.decode() for n in out.split(b"\0") if n and (root / n.decode()).is_file()}
+        {
+            n.decode()
+            for n in out.split(b"\0")
+            if n
+            and (root / n.decode()).is_file()
+            and not _groups.other_platform(n.decode())
+        }
     )
 
 

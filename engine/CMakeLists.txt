@@ -232,7 +232,7 @@ sq_add_group(
 # has no signals (docs/specs/windows.md §4.5).
 set(sq_raw_platform_sources src/raw/signal_stack.cpp)
 if(WIN32)
-  set(sq_raw_platform_sources src/raw/stack_walk.cpp)
+  set(sq_raw_platform_sources src/raw/stack_walk_windows.cpp)
 endif()
 sq_add_group(
   raw

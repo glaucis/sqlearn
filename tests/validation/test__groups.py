@@ -451,6 +451,18 @@ def test_a_source_no_compile_entry_lists_is_unreadable(scratch):
         scratch.prints()
 
 
+def test_a_windows_source_is_read_as_its_text_on_another_platform(scratch):
+    """A source only Windows' build compiles (named ``*_windows.cpp``, or
+    under ``engine/tests/msvc/``) has no compile entry on the Mac or Linux:
+    it is not refused there, and its text is still in its group's
+    fingerprint, so an edit of it reruns the group."""
+    scratch.write("a/three_windows.cpp", "int three() { return 3; }\n")
+    before = scratch.prints()
+    scratch.write("a/three_windows.cpp", "int three() { return 4; }\n")
+    after = scratch.prints()
+    assert before.groups["a"] != after.groups["a"]
+
+
 def test_a_missing_manifest_or_compile_database_is_unreadable(scratch):
     """Without what it reads, the fingerprint says what is missing."""
     (scratch.build / "compile_commands.json").unlink()

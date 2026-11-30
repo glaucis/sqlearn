@@ -365,6 +365,21 @@ Run 46353914815 (`5c9b84d`), warm.
   rebuild DuckDB from them. **For Tomas:** deleting them by hand (the
   cleaning job deletes only an older key's caches).
 
+### 4.8 The Mac's checks refused the Windows-only sources
+
+`just done` on the Mac, 2026-11-30, after the pause: the group fingerprints
+(`validation/_groups.py`) and clang-tidy and include-what-you-use
+(`validation/_tidy.py`) require a compile entry for every C++ source, and
+no Mac build compiles `handler_windows.cpp`, the stack walk,
+`test_handler_windows.cpp` or `engine/tests/msvc/`. `just check` and `just
+test` do not run those checks, so every commit since stage 1 passed them.
+Fixed: a source named `*_windows.cpp`, or under `engine/tests/msvc/`, is
+Windows' (`_groups.WINDOWS_ONLY`); off Windows its text is still hashed into
+its group, it needs no compile entry, and clang-tidy leaves it out (it could
+not read `windows.h`). The stack walk is now `raw/stack_walk_windows.cpp`.
+**For Tomas:** the Windows sources get no clang-tidy anywhere, since no
+Windows job runs it; MSVC's warnings and `/analyze` are the nearest there.
+
 ## 5. Stage 3: the wheels
 
 ### 5.1 The job (`f96ebfe`)

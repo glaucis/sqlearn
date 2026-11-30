@@ -5108,6 +5108,12 @@
     },
     {
       "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_map_is_named_after_its_wheel[sqlearn-1.0.0-cp312-abi3-win_arm64.whl-sqlearn-1.0.0-win_arm64]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl]",
       "outcome": "passed",
       "tier": "fast"
@@ -5121,6 +5127,18 @@
     {
       "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-manylinux_2_28_aarch64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-win_amd64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-win_arm64.whl]",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -5150,7 +5168,19 @@
     },
     {
       "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp312-abi3-win32.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp313-cp313-macosx_27_0_arm64.whl]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_a_wheel_not_tagged_for_release[sqlearn-0.1.dev9-cp313-cp313-win_amd64.whl]",
       "outcome": "passed",
       "tier": "fast"
     },
