@@ -590,6 +590,17 @@ Gone through with Tomas on 2026-11-30; **agreed**. No depth.
 `stores-stale`, which prints what is stale and removes nothing, is `just
 dry=yes clean local stale`.
 
+**Agreed** (Tomas's idea, 2026-11-30: "can we make it also cleanup like cache
+in github actions? keep last build... the one that is green?"): `stale` also
+removes uv's cached builds of sqlearn, which today nothing removes (#93). uv
+keeps one built copy for every commit built, 630 of them and 8.2 GB when
+they were deleted by hand that day. The rule is the caches' rule (the
+actions' spec, §6.5): the newest is kept and the older ones go. uv does not
+know which build was green, so "green" is said by `verify`: when `just verify
+local` passes, the builds older than the one it ran on are removed, with
+nothing typed. `clean local stale` does the same on request, keeping the
+newest.
+
 ### 6.9 Every task takes every place
 
 **Agreed** (Tomas, 2026-11-30: "it is easier to type where instead of making

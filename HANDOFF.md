@@ -169,10 +169,9 @@ Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
     `tests/validation/test__crash_report.py`). Switch them to
     `validation._groups.installed_build`, as the manifest tests were? They
     compare build paths, so a switch may bring new failures.
-  - This Mac's stale `build/cpython-313` and `build/cpython-314` are parked
-    in an earlier session's scratchpad (`stale-builds/`), which a reboot may
-    clear. Delete them, or move them back? They hid the Python 3.13 failure.
-    `just clean-stale` would remove such folders now, were they in `build/`.
+  - ~~This Mac's stale `build/cpython-313` and `build/cpython-314`, parked in
+    an earlier session's scratchpad~~: deleted on 2026-11-30, with the rest
+    of the local clean-up ("In progress", #92).
   - A scheduled "Release tier" run would change the rule that nothing runs
     by itself before `1.0.0` (the same question as the table's row above).
   - An LLVM issue for TypeSanitizer's missing `aligned_alloc` hook on macOS
@@ -368,9 +367,19 @@ A reference for the next session. The whole account is
   sqlearn's builds, which nothing removes (#93). `just clean` also removes
   `build/` and `engine/build/`: one cold DuckDB build to come back from.
 - `just done` prints a warning when something is stale. Today nothing is.
-- Sizes on 2026-11-29: `build/` 0.7 GB, `engine/build/` 2.2 GB, `.venvs/`
-  4.4 GB, `.venv/` 1.2 GB, ccache 3.2 of 5 GB, uv's sqlearn builds 7.9 GB,
-  the rest of uv's shared cache about 40 GB.
+- Sizes after the clean-up of 2026-11-30 (Tomas: "clean up all local
+  things... what we do not need in this project"): `build/` 0.3 GB,
+  `engine/build/` 1.0 GB (`dev`, `llvm-dev`, `release`, `sqllogic`, Mull's
+  download), `.venv/` 1.1 GB, ccache 3.2 of 5 GB, uv's whole cache 2.5 GB. 41
+  GB were freed: uv's cached sqlearn builds (630 wheels, 8.2 GB), then `uv
+  cache prune` (38 GiB of entries nothing used, Tomas's word that his other
+  projects are safe), `.venvs/` (4.1 GB), the six preset folders the release
+  tier alone uses (`tsan`, `lsan`, `tysan`, `coverage`, `mutate`, `fuzzing`)
+  and the coverage wheel's build, the Bazel prototype's worktree (1.9 GB; its
+  branch `claude/bazel-prototype-266e9b` is kept, local only), and the parked
+  stale builds. What was removed comes back by itself: the first `just
+  verify` rebuilds the presets from ccache and remakes the three Python
+  environments, minutes each.
 
 **Tomas's settings on GitHub** (2026-11-29): cache retention 365 days, size
 limit 50 GB, Actions budget $0. With that budget the cache turns read-only
