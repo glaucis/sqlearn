@@ -1198,6 +1198,17 @@ verify-windows-engine: compiler-stamp
     done
     exit "$first"
 
+# Build and test sqlearn on a Windows runner (docs/specs/windows.md §4.3, §4.8): sqlearn's C++ groups with MSVC (verify-windows-engine), then the Python tests against the module uv built with MSVC, every one even when another fails, exiting with the first failure's code
+[group('release')]
+verify-windows: compiler-stamp check-lockfile
+    #!/usr/bin/env bash
+    set -euo pipefail
+    first=0
+    run() { local code=0; "$@" || code=$?; if [ "$first" -eq 0 ]; then first=$code; fi; }
+    run just --justfile '{{ justfile() }}' verify-windows-engine
+    run uv run --locked pytest -m ""
+    exit "$first"
+
 # Install the release workflow's Linux tools (GitHub's Ubuntu 24.04 runners): GCC 14, ccache, LLVM 23 with its libc++ and runtimes from apt.llvm.org's signed repository (SQ_LLVM_ROOT=/usr/lib/llvm-23), and CMake and Ninja from PyPI, since Ubuntu's CMake is older than 3.29
 [group('release')]
 ci-tools-linux:

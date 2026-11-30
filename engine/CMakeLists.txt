@@ -148,6 +148,9 @@ else()
     target_link_options(_duckdb PRIVATE "LINKER:-map,${CMAKE_BINARY_DIR}/_duckdb.map")
   elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(_duckdb PRIVATE "LINKER:-Map=${CMAKE_BINARY_DIR}/_duckdb.map")
+  elseif(MSVC)
+    # MSVC's link.exe writes its own format (docs/specs/windows.md §4.9).
+    target_link_options(_duckdb PRIVATE "/MAP:${CMAKE_BINARY_DIR}/_duckdb.map")
   endif()
 
   # Their headers are system headers to our targets, so our warnings (as

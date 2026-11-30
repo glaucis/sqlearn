@@ -23,7 +23,7 @@ ACTIONS = REPO / ".github" / "actions"
 SETUP = REPO / ".github" / "actions" / "setup" / "action.yml"
 SAVE_CACHE = REPO / ".github" / "actions" / "save-cache" / "action.yml"
 
-STAGED = {"windows-engine"}
+STAGED = {"windows-engine", "windows"}
 """Jobs still being brought up (docs/specs/windows.md §4.2): started by their
 own name alone, outside `all` and outside what a release waits for, until
 their stage is green. Emptied at the Windows port's stage 4."""
@@ -121,6 +121,7 @@ def test_the_release_job_waits_for_every_other_job():
         "codeql",
         "wheels",
         "windows-engine",
+        "windows",
         "release",
         "clean-caches",
     }
@@ -1021,6 +1022,7 @@ SAVING_JOBS = {
     ("release-tier.yml", "linux"),
     ("release-tier.yml", "wheels"),
     ("release-tier.yml", "windows-engine"),
+    ("release-tier.yml", "windows"),
     ("site.yml", "build"),
 }
 """The jobs that restore the build cache, so save it."""

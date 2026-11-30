@@ -35,6 +35,7 @@ on:
           - codeql
           - wheels
           - windows-engine
+          - windows
 
 permissions:
   contents: read
@@ -266,6 +267,38 @@ jobs:
           restored: ${{ steps.setup.outputs.cache-restored }}
           status: ${{ job.status }}
 
+  # The whole of sqlearn on Windows x64 and arm64: DuckDB and the module
+  # built with MSVC by uv, then the C++ groups and the Python tests
+  # (docs/specs/windows.md §4.3). Being brought up: by its own name only.
+  windows:
+    if: inputs.jobs == 'windows'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    env:
+      CC: cl
+      CXX: cl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: setup
+        uses: ./.github/actions/setup
+      - run: just verify-windows 2>&1 | tee verify.log
+      - name: The skipped tests, in the run's summary
+        if: always()
+        run: grep -h '^SKIPPED' verify.log >> "$GITHUB_STEP_SUMMARY" || true
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
+
   release:
     needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]
     if: inputs.tag != '' && inputs.jobs == 'all'
@@ -292,7 +325,8 @@ jobs:
   # Deletes the stale Actions caches by `just clean-github-caches`: the one job
   # with `actions: write`. It needs uv and just alone, no setup action.
   clean-caches:
-    needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels, windows-engine]
+    needs:
+      [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels, windows-engine, windows]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 15
