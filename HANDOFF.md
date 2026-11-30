@@ -3,9 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-30, early morning · Branch: `main` · Last commit: `2b2580d`,
-pushed; this handoff update follows it · Checks: passing (`just done` on
-`2b2580d`, tree `8ccd06a…`) · #89, Windows, paused after stage 2 (below)
+Updated: 2026-11-30 · Branch: `justfile-rewrite` (#92), cut from `main` at
+`4e16954` · Checks on `main`: passing (`just done` on `2b2580d`, tree
+`8ccd06a…`); on this branch only docs have changed, and the Markdown checks
+pass · #89, Windows, paused after stage 2 (below)
 
 Verify with: `just done` (`just verify` is the release tier)
 
@@ -57,6 +58,14 @@ proposals), or the rest of #89.
 
 ## In progress
 
+- [verified] **#92, the justfile: the spec is being written with Tomas**
+  (2026-11-30), on the branch `justfile-rewrite` (local, not pushed).
+  `docs/specs/justfile.md` holds every point, marked agreed, proposed or
+  open: small files by kind of work, and one grammar, `just [options] <task>
+  <where> <what ...> [fast | deep | sweep]`. Nothing is built. The order
+  agreed: finish this spec, write the spec for GitHub Actions and reconcile
+  the two, build the justfile, build the actions. Tomas chose to do #92
+  before #89's rest.
 - [verified] **#89, Windows, in four stages: paused by Tomas after stage 2**
   (2026-11-30, "stop for now with windows"). Spec `docs/specs/windows.md`,
   plan `docs/plans/2026-11-30-windows.md`, findings
@@ -166,6 +175,14 @@ Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
 
 ## Next up
 
+- **Move the tools out of `validation/`** (Tomas, 2026-11-30, "A then C"):
+  the folder holds two things under one word, the validation runners'
+  framework and about 25 tooling scripts (the selection, the test helpers,
+  the cache cleaning, the crash report reader). The tools go to a folder of
+  their own (`tools/` was the working name), with their tests and every place
+  that names them, so that "validation" means only checking the numbers.
+  After the justfile work (`docs/specs/justfile.md`, §8), which for now puts
+  its new module in `validation/` too.
 - **Phase 1 step 4: the review and the measurements** (spec §3.7 of
   `docs/specs/native-engine-phase-1.md`), the last piece of the preparation
   before the rewrite. Three parts, with their own plan first: the libraries

@@ -1,9 +1,9 @@
 ---
 type: spec
-tags: [justfile, recipes, naming, test-grammar, ci, refactor]
-summary: "Draft spec for splitting the 1,238-line justfile into kind-based files with consistent recipe names and a `just test <where> <what>` grammar."
+tags: [justfile, recipes, naming, grammar, ci, refactor]
+summary: "Draft spec for splitting the 1,238-line justfile into kind-based files with one grammar for every task: `just [options] <task> <where> <what ...> [fast | deep | sweep]`."
 related: [docs/questions/sqlearn-complete-setup.md, docs/questions/justfile-restructuring-guide.md, docs/adr/0083-linux-and-windows-on-github-alone.md, validation/_checks.py, tests/checks/test_workflows.py]
-mdindex: [type=d4f02e, tags=e8ae8a, summary=94e4a5, related=90435e]
+mdindex: [type=d4f02e]
 ---
 # The justfile: small files, names that say what is done, one grammar
 
@@ -15,7 +15,8 @@ the date), **proposed** (the agent's, not yet answered) or **open**. A plan in
 
 It draws on two proposals, `docs/questions/sqlearn-complete-setup.md` (its Part
 B) and `docs/questions/justfile-restructuring-guide.md`, and departs from them
-where this file says so.
+where this file says so: their verbs take target names (`just test engine
+sql`), and this grammar adds the place and the depth.
 
 ## 1. Why
 
@@ -29,8 +30,8 @@ by three different things:
 | Which system it runs on | `verify-linux`, `ci-tools-macos`, `verify-windows-engine` |
 
 And several words have two meanings: `fmt` formats files while `format` checks
-formatting of what changed; `verify` is the release tier and also a prefix on
-recipes that are tests (`verify-mutate` is mutation testing). Tomas,
+the formatting of what changed; `verify` is the release tier and also a prefix
+on recipes that are tests (`verify-mutate` is mutation testing). Tomas,
 2026-11-30: "now we have some namings that have double meaning and it is
 complete mix of everything"; "i am happy to spend time, and rewrite all
 justfile into smaller ones".
@@ -44,17 +45,32 @@ the setup action runs `just check-platform`, `just ci-tools-<system>` and
 
 **Agreed** (Tomas, 2026-11-30):
 
-1. A branch for the justfile alone, `justfile-rewrite`, cut from `main`.
-2. From it, a second branch for GitHub Actions.
-3. When all is done, merged to `main`.
+1. Finish this spec.
+2. Write the spec for GitHub Actions, and correct this one where the two
+   disagree. Three things here exist only through the actions: a place other
+   than `local`, `verify everywhere`, and `fast` on a runner, which needs the
+   runner to keep its records between runs.
+3. Build the justfile first. Everything `local` is built and tested on this
+   Mac with no action.
+4. Build the actions, which is when the other places start working.
+
+The branches, **agreed**: `justfile-rewrite` for the justfile, cut from
+`main`; a second from it for GitHub Actions; merged to `main` when all is
+done.
+
+The old names, **agreed** (Tomas: "old names... i suggest delete"): none is
+kept as an alias. Tomas also wants the actions redesigned, in their own spec.
 
 **Proposed**, with it:
 
-- The justfile branch also changes the `just <name>` lines in the workflows
-  and the setup action, and nothing else there, so that everything still runs.
-  The shape of the workflows is the second branch's.
-- Each branch can merge alone: the first ends with `just done` passing and the
-  workflows working.
+- A commit that deletes a name changes what calls it in the same commit: the
+  line of the workflow or the setup action, the tests, the docs. That keeps
+  the call lines true and is not the redesign of the actions. Without it the
+  tests that read the workflows and the justfile together
+  (`tests/checks/test_workflows.py` and others) stay red for the whole branch,
+  and a red test then says nothing.
+- Each branch can merge alone: the first ends with `just verify local` passing
+  and the workflows working.
 - #89 (Windows) stays paused until the merge; its remaining recipes and jobs
   then take the new names from the start.
 - Before the final merge, one whole run of the release tier on the branch,
@@ -70,7 +86,7 @@ testing"; new names where needed):
 2. A name never holds the caller (a CI job) or the system.
 3. A CI job calls the real recipe, so a wrapper that exists for one job
    (`verify-mutate`) goes.
-4. `verify` means one thing: the release tier.
+4. A word has one meaning in the whole justfile.
 
 ## 4. The files
 
@@ -84,51 +100,108 @@ with two copies someone edits the wrong one, and the checks that read the
 justfile must know which is real.
 
 ```text
-justfile              settings, imports, setup, the tiers (pre-commit, done, verify)
+justfile              settings, imports, setup, pre-commit and verify
 just/setup.just       the machine and its tools
 just/fmt.just         formatting: it changes files
 just/check.just       checks that read files and change none
-just/test.just        the tests and the test tools
+just/test.just        the tests
 just/build.just       what produces output: the engine, the wheel, the docs
 just/fetch.just       the pinned downloads
-just/tasks.just       what `done` is made of, and the selection
 just/bench.just       benchmarks and profiles
 just/stores.just      caches and build folders: list, stale, clean
 just/ci.just          what only a GitHub runner needs
 just/release.just     making a release
+just/general.just     plain commands that fit no task: stores, upgrade, compilers, crash-report
 ```
 
 A file that passes about 200 lines is cut again by subject
 (`test-engine.just`, `test-python.just`).
 
-How a file is written, **proposed**: it opens with a comment that explains the
-family. Each recipe has as many comment lines as it needs (what it does, how,
-what it reads, what can go wrong), and the last line, which is the one
-`just --list` shows, is short.
+### 4.1 The documentation in each file
 
-Which recipe goes in which file, with its new name where it has one, is the
-table the agent gave on 2026-11-30; it moves into the plan once the grammar
-below is settled, since the grammar changes which recipes exist.
+**Agreed** (Tomas, 2026-11-30: "in each justfile i want explicit clean
+documentation, what is what and why"; the root explains the syntax, each
+smaller file explains itself).
 
-## 5. The grammar of `test`
+The root `justfile` opens with the grammar: the four parts and the options,
+each with its words, the reading rules of §5.4, the plain commands, and where
+each kind of work lives under `just/`. Someone who reads only that comment can
+type any command.
 
-**Agreed** (Tomas, 2026-11-30: "i like it"), except where marked.
+Each file under `just/` opens with its own comment:
+
+- what kind of work the file holds, and why it is a kind of its own;
+- the types it gives its task, each with one line on what it runs;
+- the options its recipes read, with their defaults;
+- which types remember a pass, so what `fast` skips here;
+- what exists on which system, where they differ.
+
+Each recipe then has its own comment: what it does, how it works, what it
+reads and writes, what can go wrong and the fix. As many lines as it needs;
+the last line, the one `just --list` shows, is short.
+
+**Proposed**:
+
+- A comment says why, not only what: why a check exists, why a step comes
+  before another, why a type is left out on a system.
+- A test holds the documentation to the recipes: every type a task accepts is
+  named in its file's opening comment, and the root's list of tasks is the
+  list that exists. Documentation that can go stale without a test does.
+- `just <task> local` with no type prints the same list of types, read from
+  the recipes, so the help and the files cannot disagree.
+
+## 5. The grammar
+
+**Agreed** (Tomas, 2026-11-30), for `test` first and then for every task:
 
 ```text
-just test <where> <what ...> [complete]
+just  [options ...]  <task>  <where>  <what ...>  [fast | deep | sweep]
 ```
 
-The place is always said: nothing is guessed (Tomas: "local we would know: on
-this laptop").
+| Part | The question it answers | Words |
+| --- | --- | --- |
+| options | with which settings | `name=value`, any number, before the task (§5.5) |
+| `<task>` | what kind of work | `test`, `check`, `validate`, `fmt`, `build`, `fetch`, `bench`, `clean` |
+| `<where>` | on which machine | `local`, a system, a system and a processor, `everywhere` |
+| `<what>` | which pieces of that work | the task's types, one or several, or `all` |
+| `<how deep>` | trust earlier passes or not | `fast` (the default, may be left out), `deep` or `sweep` |
+
+```text
+just test local python engine       two types of test, skipping what passed
+just test local mutate deep         mutation testing, rerun
+just test linux arm64 all           every type, on Linux arm64
+just check local format lint        two checks, on the files that changed
+just fmt local all                  format everything
+just build local all deep           everything from source
+just preset=tsan test local engine  the C++ tests on another build
+```
+
+A command reads as a sentence: `just test local mutate deep` is "test, on this
+laptop, mutation, rerun everything".
+
+"Task" here is the first word of a command. The ten checks that `just done`
+runs today are also called tasks, in the code and the docs (`format`, `lint`,
+`types` and the rest); under this grammar they stop being names (§7), and
+until they are gone this file says "today's ten tasks" for them.
 
 ### 5.1 Where
+
+**Agreed**: the place is always said, so nothing is guessed (Tomas: "local we
+would know: on this laptop"). `local` is not `macos`: `macos` is GitHub's
+macOS runner, and `local` is this machine (Tomas: "we have macos on github
+actions, this is why we have local").
 
 | Word | Means |
 | --- | --- |
 | `local` | this machine |
 | `macos`, `linux`, `windows` | that system on GitHub's runners, every processor it has |
-| a system and `arm64` or `amd64` | that one processor |
+| a system and `arm64` or `x64` | that one processor |
 | `everywhere` | every system on GitHub (**proposed**: the word) |
+
+The processors are `arm64` and `x64` (**agreed**, Tomas, 2026-11-30: our own
+two words, the agent's choice). They are GitHub's names for its runners. One
+table in the tool maps them to what each system says (`aarch64` and `x86_64`
+on Linux, `ARM64` and `AMD64` on Windows); nobody types those.
 
 Place words narrow: `linux arm64` is less than `linux`.
 
@@ -136,92 +209,515 @@ A recipe runs on the machine it is started on, so a place other than `local`
 starts a run on GitHub and waits for it (ADR 0083: Linux and Windows exist
 only there). Three consequences:
 
-- It tests what is pushed, not the working folder.
-- It takes minutes even for a small test: a runner starts and restores its
+- It runs what is pushed, not the working folder.
+- It takes minutes even for a small piece: a runner starts and restores its
   cache.
-- It needs a workflow that takes the runner and the words as its inputs.
-  Today's workflow takes a job's name. That is the second branch's work; the
-  justfile branch builds `local` and the shape of the rest.
+- It needs a workflow that takes the place, the words and the options as its
+  inputs. Today's workflow takes a job's name. That is the second branch's
+  work; the justfile branch builds `local` and the shape of the rest.
 
 ### 5.2 What
 
-Each word names one group of tests. Words add up: `fast mutate` is more than
-`fast`.
+**Agreed**:
 
-| Word | Runs |
+- A task's types are one flat list. No type is set apart as "ordinary" or
+  "heavy": each is a type of test, or of check (Tomas: "all of them is type of
+  test we can run").
+- Several types can be named, and they add up: `python engine` is both, one
+  after the other.
+- `all` is every type of that task.
+- A type is always named: `just fmt local all`, never a bare `just fmt local`
+  that means all.
+
+**Proposed**: with no type named, the command runs nothing and prints the
+types the task knows.
+
+### 5.3 How deep
+
+**Agreed**:
+
+| Word | Means |
 | --- | --- |
-| `fast` | every ordinary test: Python, C++, SQL |
-| `python`, `engine`, `sql` | one of those alone |
-| `mutate` | mutation testing |
-| `sanitize`, `leaks`, `fuzz`, `coverage` | each of the other heavy tools |
-| `all` | everything above |
+| `fast` (the default) | skip what already passed when nothing it reads has changed |
+| `deep` | run the types named, or all of them, whatever happened before |
+
+"What already passed" is decided by the inputs: a test or check is skipped
+when the files it reads are byte for byte those of its last pass. This is the
+selection `just done` already uses, not coverage, which in this project means
+the lines the tests execute.
+
+**Agreed** (Tomas, 2026-11-30): there is no word `complete`. "Everything,
+nothing skipped" is `all deep`, and for the whole project `just verify local
+deep`: one way to say each thing.
+
+**Agreed** (Tomas's idea, 2026-11-30): `sweep` is a third depth, not a command
+of its own.
+
+| Word | Means |
+| --- | --- |
+| `sweep` | run everything named, as `deep` does, and compare with what `fast` would have skipped: a piece `fast` would have skipped that fails is a hole in the skipping, and the command fails |
+
+`fast` is only safe if what it skips could not have failed. `sweep` is the
+proof of that, run now and then: `just verify local sweep` for the whole
+project (today's `just sweep`, minutes to an hour), or narrower, `just check
+local all sweep`. A passed sweep is remembered with its date.
+
+**Proposed**: today's `sweep-stale` is no command and no depth. It only warns
+that the last sweep is older than its cadence, so that warning is a line under
+the closing table (§5.7) of any command, as `done` prints it today.
+
+### 5.4 How the words are read
+
+**Agreed** (Tomas, 2026-11-30: "last word is reserved and where is
+conditional ... simple conditions"). Three checks, written once and used by
+every task:
+
+1. The first word is the place. After `linux` or `windows`, a next word of
+   `arm64` or `x64` belongs to it; without one, both processors are meant.
+2. The last word is the depth when it is `fast`, `deep` or `sweep`. Otherwise
+   the depth is `fast` and the word is a type.
+3. Every word between is a type.
+
+For `local`, each type is run here in turn with the depth. For another place,
+the same words start the run on GitHub.
+
+What it must say plainly, so a slip never runs the wrong thing:
+
+| Typed | It says |
+| --- | --- |
+| `just test local` | nothing runs; the types of `test` |
+| `just test local rust` | `rust` is not a type of test; the types of `test` |
+| `just test macos x64 all` | macOS has arm64 alone |
+
+No type may be named `fast`, `deep` or `sweep`, or a system or a processor: a
+test holds every task's list to that.
+
+### 5.5 Options
+
+**Agreed** (Tomas, 2026-11-30: "anything between just and the task is
+optional parts"; several may be given).
+
+A value that is not a place, a type or a depth is an option, written
+`name=value` straight after `just`:
 
 ```text
-just test local fast            tests only
-just test local fast mutate     tests and mutations
-just test local mutate          mutations only
-just test local all             everything
-just test linux arm64 mutate    mutations only, on Linux arm64
-just test everywhere all        everything, everywhere
+just preset=tsan test local engine
+just seconds=120 test local fuzz
+just preset=tsan python=3.13 test local engine python
 ```
 
-### 5.3 `complete`
+This is just's own way to set a variable of the justfile, so several may be
+given in any order, each has a default, and a name the justfile does not know
+stops the command before anything runs.
 
-By default a test that passed on exactly the same inputs is not run again.
-`complete`, last, turns that off (Tomas, 2026-11-30: "it runs all tests even
-if they have been tested").
-
-```text
-just test local fast              the ordinary tests, skipping those that passed
-just test local fast complete     every one of them
-just test local all complete      every kind, every one: the full proof
-```
-
-What remembers a pass today:
-
-| Kind | Remembers | So `complete` |
+| Option | Default | Used by |
 | --- | --- | --- |
-| Python tests, C++ group tests, SQL tests | yes | makes a difference |
-| Sanitizers, leaks, coverage, mutation | no: they run whole | changes nothing yet |
-| Fuzzing | never: each run tries new inputs | changes nothing |
+| `dry=` | `no` | every task: `yes` shows what would run and runs nothing (§5.7) |
+| `preset=` | `dev` | the C++ build and tests |
+| `python=` | `3.12` | the Python tests: one version, a list (`3.12,3.14`) or `all` |
+| `seconds=` | `60` | fuzzing |
+| `profile=` | `no` | `bench`: `yes` records where the time goes, under samply |
+| `out=` | `_site` | `build <where> site`: the folder the site goes to |
 
-On GitHub a runner starts with no memory of earlier passes, so everything
-there runs whole today. Whether a runner keeps its records is the second
-branch's question (the brief's A10).
+`python=` (**agreed**, Tomas, 2026-11-30: one value, a list, or all):
+`python=3.13`, `python=3.12,3.14` with commas and no spaces, `python=all` for
+every version the project supports. `*` and brackets are left out: the shell
+reads them itself, so each would need quotes. `verify` at `deep` uses `all`.
 
-## 6. Open
+**Proposed**:
 
-1. **A bare `just test`.** Proposed: it runs nothing and prints the words that
-   can be used. The other choice: it means `just test local fast`.
-2. **The other verbs.** Whether `check`, `build` and `fmt` take the same
-   `<where> <what>` shape, and which of their words exist.
-3. **The ten tasks** (`format`, `lint`, `links`, `docstrings`, `types`,
-   `tidy`, `test`, `sql`, `validate`, `docs`): each runs its check only on
-   what changed since it passed, and they are the other half of the double
-   meanings (`fmt` and `format`, `docs` and `build-docs`). Proposed: they stop
-   being bare names and become the words of two verbs, `just changed lint
-   types` and `just full lint types`. With §5.3 the same thing may be better
-   said as `complete`; to settle together.
-4. **`verify`.** Today the Mac's `verify` is the whole release tier, and
-   `verify-linux` and `verify-windows` are a smaller one (this platform builds
-   and its tests pass). With §5 they may all become a place and a list of
-   words; what `verify` then is needs saying.
-5. **What exists where.** Mutation testing and the leak check are set up for
-   macOS alone. A pair that does not exist (`just test linux leaks`) must say
-   so plainly.
-6. **The old names.** Kept as hidden aliases for a time, or removed in the
-   same commits. About 210 lines outside the justfile say an old name (tests,
-   docs, workflows, messages).
-7. **The long shell bodies** (`fuzz`, `leaks-engine`, `doctor`,
+- An option that no named type uses is said in one line, not passed over in
+  silence (`seconds=120` on a run with no fuzzing).
+- Each option is exported to the environment, so that it holds when a recipe
+  starts another, and travels with the words to a run on GitHub.
+
+### 5.6 What is outside the grammar
+
+**Agreed** in substance (Tomas asked what the rule means, 2026-11-30, and did
+not object): the four parts are for a task where something is chosen. A
+command that does one fixed thing keeps its plain one-word name. `just doctor`
+checks this machine's tools: there is no other place, no other piece and
+nothing to skip, so `just doctor local all` would carry two words that say
+nothing.
+
+Of today's 96 recipes, about 50 become a type of a task, today's ten tasks
+become the `fast` depth, the seven `verify-*` and `done` become `verify <where>`
+(§7), and about 30 stay plain commands (§6.10).
+
+How it grows, each by one small addition and no rename:
+
+| To add | What is added |
+| --- | --- |
+| a type of test or check | one recipe and one word in that task's list |
+| a task | one recipe that reads its words as §5.4 says, and its list |
+| a system or a processor | one word of `<where>`, and a runner for it |
+| a memory for a type that has none | nothing in the grammar: `fast` already means it |
+
+### 5.7 Around the grammar
+
+**Agreed** (Tomas, 2026-11-30: "Yes, all four"), proposed by the agent when
+Tomas asked for improvements.
+
+1. **The reading of the words is a small Python module with its own tests**,
+   beside the project's other tools, not bash inside the justfile: logic in a
+   recipe body cannot be tested, and must also run under Git's bash on
+   Windows. Each type stays a recipe in its file with its full comment; the
+   module only decides which to call.
+2. **`dry=yes` shows what a command would do and runs nothing**: each piece,
+   whether it would run or be skipped, and why (`just dry=yes verify local`).
+   It is today's `affected`, which then needs no name of its own.
+3. **Every command ends with a table of what happened**: each piece, passed,
+   failed or skipped with the reason, and its time. Skipping is never
+   invisible. Every piece runs even when an earlier one fails, and the exit
+   code is the first failure's, as `done` does today.
+4. **A place other than `local` refuses to run on work that is not pushed.**
+   It runs what is pushed, so with uncommitted or unpushed changes it stops
+   and says so; when it starts, it prints the run's address on GitHub.
+
+## 6. Each task
+
+The types are **proposed**: each table is the agent's reading of today's
+recipes, to be gone through with Tomas.
+
+### 6.1 `test`
+
+Gone through with Tomas on 2026-11-30.
+
+| Type | What it runs | Today's recipe | Remembers a pass today |
+| --- | --- | --- | --- |
+| `python` | the Python tests with pytest, in three passes: the quick ones in parallel, those that must run alone, then the slow ones | `test`, `test-all`, `test-python-versions` | yes |
+| `engine` | builds the C++ and runs its tests, and the tests that must fail to compile | `test-engine`, `test-engine-changed` | yes |
+| `sql` | builds DuckDB's test program with the sqlearn extension and runs the SQL tests | `test-sql`, `sql` | yes |
+| `sanitize` | the C++ tests under each sanitizer | `sanitize` | no |
+| `leaks` | the C++ test programs of the release build under macOS's leak tool | `leaks-engine` | no |
+| `fuzz` | fuzzes each target for `seconds=` | `fuzz` | never: each run tries new inputs |
+| `mutate` | mutation testing with Mull | `mutate-engine` | no |
+| `coverage` | both coverage gates: the C++ lines (95 %) and the Python's | `coverage-engine`, and the gate inside `test-all` | no |
+
+Three recipes become one type each (`python`, `engine`, `sql`): their variants
+differed only in "what changed" or "everything", which is the depth.
+
+**Agreed** (Tomas, 2026-11-30): `coverage` is one type that means both gates.
+Coverage is a measurement, not a way of skipping: which share of the code's
+lines the tests execute, from a build with counters compiled in, failing below
+the gate. All tests can pass while it fails, when code is added with no test.
+It has nothing to do with `fast`, and takes a depth like any type.
+
+For a type that remembers nothing, `fast` and `deep` do the same thing until
+it is given a memory (§7.1); the grammar does not change when it is.
+
+**Agreed** (Tomas, 2026-11-30: "ok"), so `test` has the eight types above:
+
+- `hooks` (today's `test-hooks`) is no type: the hook tests are pytest tests
+  in one folder, and `python` runs them.
+- `audit` (today's `audit-groups`) is no type: it checks the claims the
+  skipping relies on, which is what the depth `sweep` is for, so `sweep`
+  includes it.
+- Inside the Python tests each test is marked "fast" or "slow", which is
+  another meaning than the depth `fast`, and shows in reports and in
+  `validation/tests.json`. The marks become `quick` and `slow`.
+
+Where each type exists today, as the recipes are and not as a decision:
+
+| Type | This Mac | Linux | Windows |
+| --- | --- | --- | --- |
+| `python`, `engine` | yes | yes | yes |
+| `sql` | yes | yes | no |
+| `sanitize` | four sanitizers | three | one (address) |
+| `leaks`, `mutate`, `fuzz`, `coverage` | yes | no | no |
+
+### 6.2 `check`
+
+Gone through with Tomas on 2026-11-30. It never changes a file: it reports and
+fails.
+
+`check` takes every place, like every task (§6.9). Tomas first ruled it local
+alone, then, the same day, that a rule with exceptions costs more than typing
+the place: nobody has to run `just check linux format`, and nothing forbids
+it.
+
+The names are the agent's to choose (Tomas: "will leave for you to select
+them"). Each says what is checked, not which tool checks it.
+
+| Type | What it checks | Tools | Today's recipe |
+| --- | --- | --- | --- |
+| `format` | that every file is already formatted (Python, Markdown, C++, CMake) | ruff, rumdl, clang-format, gersemi | `format` |
+| `lint` | the lint rules of the Python and the Markdown | ruff, rumdl | `lint-python`, `lint-markdown`, `lint` |
+| `spelling` | the spelling, in every file | typos | `check-spelling` |
+| `typing` | the Python type annotations | ty, then mypy strict | `check-types`, `check-types-mypy`, `types` |
+| `docstrings` | the docstrings, each against its function's signature | numpydoc, pydoclint | `check-docstrings`, `check-docstring-args`, `docstrings` |
+| `analysis` | the C++, for bugs and bad patterns | clang-tidy, the static analyser | `tidy-engine` |
+| `includes` | that each C++ file includes exactly the headers it uses | include-what-you-use | `iwyu-engine` |
+| `headers` | that every C++ header builds by itself | CMake | `headers-alone` |
+| `links` | that every link in the Markdown names a file that exists | the links test | `links` |
+| `lockfile` | that `uv.lock` matches `pyproject.toml` | uv | `check-lockfile` |
+| `secrets` | that no key, token or password is in a commit | gitleaks | `check-secrets` |
+| `devdata` | that the package never mentions the development data | a search | `check-no-devdata` |
+| `stubs` | that the type stubs match the built engine | nanobind's stubgen | `check-stubs` |
+
+Why three names changed: `types` would read "the types of check are format,
+lint, types", one word for two things, so it is `typing`; `iwyu` is a tool's
+initials, so it is `includes`; `tidy` is half a tool's name and sounds like
+formatting, so it is `analysis`.
+
+`fmt` is cut by language and `check` by what is checked: there is one
+formatter for each language, and a check like `spelling` covers every language
+at once. A language word after a check (`check local lint python`) is left out
+until it is wanted.
+
+`pre-commit` stays a plain command, the hook's: `lint`, `typing` with ty
+alone, `spelling`, the docstrings' signatures, `devdata`, `lockfile` and
+`secrets`, on the files going into the commit.
+
+**Agreed** (Tomas, 2026-11-30: "yes... they are build"): the checks of what a
+build made are part of the build (§6.5), not types of `check`. `check-wheel`
+and `check-licences` read a built wheel, and a wheel differs by system: the
+Linux one compiles in a library the Mac's does not (jemalloc).
+
+### 6.3 `validate`
+
+**Agreed** (Tomas, 2026-11-30, choice A): validation is a task of its own, not
+a type of `test`.
+
+A test asks whether the code behaves as written. A validation runner asks
+whether sqlearn's numbers are right: it computes each result with sqlearn and
+compares it with an exact value (exact fractions, or arithmetic of very high
+precision) and with the reference libraries, and writes every case to a
+results file. A failed sqlearn case blocks the merge (ADR 0016).
+
+Its types are the areas of the library, one for each runner (`metrics`,
+`preprocessing` and so on). `fast` reruns a runner when a file it imported
+changed since it passed (today's `validate`), `deep` reruns every one named
+(today's `validate-all`). `verify` includes it.
+
+There are no runners today: the 24 of the old Python library are in
+`old_python/`, never run, and the list in `validation/__main__.py` is empty.
+The first arrives with the rewrite's first group, so until then `just validate
+local all` runs nothing and says so.
+
+### 6.4 `fmt`
+
+Gone through with Tomas on 2026-11-30; **agreed**. It changes files, and the
+depth makes no difference: there is nothing to skip.
+
+| Type | What it formats | Tools |
+| --- | --- | --- |
+| `python` | the Python: ruff's safe fixes, then formatting | ruff |
+| `markdown` | the Markdown prose, wrapped at 80 columns | rumdl |
+| `engine` | the C++ and the CMake files | clang-format, gersemi |
+
+### 6.5 `build`
+
+Gone through with Tomas on 2026-11-30; **agreed** ("agree with all").
+
+`deep` builds from source: for the module that is DuckDB again, minutes.
+
+| Type | What it builds | Where it goes | Today's recipe |
+| --- | --- | --- | --- |
+| `engine` | sqlearn's own C++ and its test programs, with one CMake preset (`preset=`); no DuckDB | `engine/build/<preset>/` | `build-engine` |
+| `module` | the Python module: DuckDB compiled with sqlearn's C++, what `import sqlearn` loads | `build/<tag>/` and the environment | none: uv builds it unasked |
+| `package` | the wheel, then checks it and its licences | `dist/` | `build-package`, `check-wheel`, `check-licences` |
+| `docs` | the documentation site, running the examples written in the docs as tests | `docs/_build/` | `build-docs`, `docs` |
+| `site` | the same site laid out for GitHub Pages: under `dev/`, a redirect at the root | the folder `out=` names, `_site` by default | `build-site` |
+| `stubs` | the type stubs, written from the built engine | `src/sqlearn/_native.pyi` | `stubs` |
+| `api` | the list of public names, one a line | `tests/public_api.txt` | `api-snapshot` |
+
+- `module` is new as a name. Today no recipe builds it: uv builds it the
+  first time a command needs it, minutes with no word of explanation. With
+  the type, "rebuild the project from source" has a command, `just build
+  local module deep`, and `all` means all.
+- A wheel is never built without being checked. `package` builds the wheel,
+  then checks its tags, the one module inside and that it imports, and that
+  every library compiled into it is listed and allowed. It fails when either
+  check does, so no command takes a wheel's path.
+- `stubs` and `api` write a file that is committed, not an output that is
+  thrown away. They stay here: a task of their own for two files is not worth
+  a word. Each has a check that fails when its file is out of date (`check
+  local stubs`; a test for the API list).
+- `docs` runs tests too: the examples written in the documentation are
+  executed, and the build fails when one gives a wrong answer. They need the
+  docs build, so they stay inside it.
+
+### 6.6 `fetch`
+
+Gone through with Tomas on 2026-11-30; **agreed**. `fast` skips a download
+that is there; `deep` downloads it again and checks its digest.
+
+| Type | What it fetches | Used by |
+| --- | --- | --- |
+| `mathjax` | MathJax and its fonts | the docs |
+| `inventories` | Python's and DuckDB's docs indexes | the links in the docs |
+| `mull` | Mull and its LLVM plugin | mutation testing |
+
+### 6.7 `bench`
+
+Gone through with Tomas on 2026-11-30; **agreed**. A type is a benchmark's
+name; there is one today, `bench_buffer`. One task replaces five recipes:
+
+| Today | Under the grammar |
+| --- | --- |
+| `bench <name>` | `just bench local <name>` |
+| `bench-engine`, every C++ benchmark | `just bench local all deep` |
+| `bench-queue`, every benchmark out of date, measured only on an idle machine | `just bench local all`: `fast` is "those out of date" |
+| `benchmarks-due`, which lists those out of date and runs none | `just dry=yes bench local all` |
+| `profile <name>`, which records where the time goes | `just profile=yes bench local <name>` |
+
+Whatever the words, no benchmark runs without Tomas's go-ahead (ADR 0072):
+the grammar says which would run, not who decides.
+
+### 6.8 `clean`
+
+Gone through with Tomas on 2026-11-30; **agreed**. No depth.
+
+| Type | What it removes | Today's recipe |
+| --- | --- | --- |
+| `stale` | the build folders and environments not used for 14 days | `clean-stale` |
+| `builds` | every build folder and tool cache; the next build starts from nothing | `clean` |
+| `caches` | the GitHub caches no rule keeps | `clean-github-caches` |
+
+`stores-stale`, which prints what is stale and removes nothing, is `just
+dry=yes clean local stale`.
+
+### 6.9 Every task takes every place
+
+**Agreed** (Tomas, 2026-11-30: "it is easier to type where instead of making
+20 exclusions").
+
+No task is held to `local` by a rule. `check`, `fmt`, `fetch`, `bench` and
+`clean` take a place like `test` and `build`, so the grammar has no list of
+exceptions to remember or to keep up.
+
+Two things are not exceptions of the grammar, and are said plainly when met:
+
+- A type that is not set up on a system (`just test linux leaks`): a fact
+  about that type today, listed in its table.
+- A command that is allowed and seldom useful (`just fmt linux all` formats a
+  copy on a runner that is then thrown away). The grammar does not judge it.
+
+`verify` is the same list in every place, the checks included.
+
+### 6.10 What stays a plain command
+
+Gone through with Tomas on 2026-11-30; **agreed**.
+
+**A recipe exists only when a person or a workflow types its name.** Anything
+else is a step inside the module that reads the words (§5.7), run by itself
+where it belongs.
+
+| Command | What it does | Today |
+| --- | --- | --- |
+| `setup` | makes a fresh checkout ready | `setup` |
+| `doctor` | checks this machine's tools | `doctor` |
+| `stores` | prints every cache and build folder with its size | `stores` |
+| `upgrade` | upgrades the locked dependencies, then runs `verify local` | `upgrade-dependencies` |
+| `compilers` | prints which C++26 features each compiler here has | `probe-cxx26` |
+| `crash-report <file>` | reads a crash report | `crash-report` |
+| `pre-commit` | what the commit hook runs | `pre-commit` |
+| `verify <where>` | everything, at a depth (§7) | `done`, `verify`, `verify-*` |
+
+Five of today's recipes are steps no one types. In a justfile a step shared by
+two recipes has to be a recipe of its own, so they pile up in the list as if
+they were commands. They stop being recipes (Tomas, 2026-11-30: "they can be
+included in tasks where they belong and executed automatically"):
+
+| Today's recipe | Becomes |
+| --- | --- |
+| `compiler-stamp` | written before any task that builds or tests |
+| `build-tools` | installed before the lockfile check and the upgrade |
+| `checkable-tree`, `place`, `remember-tree` | the start and the end of `verify` |
+
+A test exists today only to hold every recipe that runs checks to calling
+`compiler-stamp` first. When the step runs by itself, that slip cannot be
+made.
+
+The recipes that only a GitHub workflow calls (the runner's tools, the
+platform check, the cache's hash, MSVC's environment, the release checks) are
+named in the actions' spec (§2, step 2).
+
+## 7. `verify`, and what becomes of `done`
+
+**Agreed** (Tomas, 2026-11-30):
+
+- `just done` goes as a word: it says when to run it, not what it does.
+  `just verify local` takes its place.
+- `verify` always means everything: every check, every type of test, the
+  docs. It takes a place and a depth and no `<what>`.
+- No word such as `daily` sets the slow tools apart. Each of them learns to
+  skip instead (§7.1).
+
+```text
+just verify local           everything; each piece runs only if what it reads changed
+just verify local deep      everything, nothing skipped: the release proof
+just verify linux           the same on Linux, both processors
+just verify everywhere      the same on every system
+```
+
+`verify` is a fixed list of the tasks above and holds no logic of its own:
+`check`, `test`, `validate` and `build`, each with `all` and the depth given. It
+keeps today's memory of a passed tree: on a tree that already passed in this
+place it runs nothing and says so.
+
+It replaces `verify-linux` and `verify-windows`, which today are a smaller
+tier under another name: each place runs the parts that exist there and names
+those it leaves out.
+
+**Proposed**:
+
+- `verify` does not run `fmt` (a proof checks the formatting and never changes
+  a file) and does not run `bench` (ADR 0072).
+- `pre-commit` stays a plain command: the fast checks on the files going into
+  a commit, run by the hook.
+- The depth has one default for every task, `fast`. No task chooses its own:
+  `deep` runs only when it is typed.
+
+Today's ten tasks (`format`, `lint`, `links`, `docstrings`, `types`, `tidy`,
+`test`, `sql`, `validate`, `docs`) stop being names: each is a type of `check`,
+`test` or `build`, or the task `validate`, and "only what changed" is the
+default depth.
+
+### 7.1 The slow tools learn to skip
+
+**Agreed** (Tomas, 2026-11-30, choice A).
+
+Today `done` leaves out the sanitizers, the leak check, fuzzing, the coverage
+gate and mutation testing because none remembers a pass: each runs from the
+beginning every time, tens of minutes together. With them in, a one-line
+Python change would take half an hour to verify.
+
+Each gets a record of what it passed on, as the C++ tests have: when the C++
+group it works on has the fingerprint of its last pass, it is skipped. A
+change to Python then skips all five in a moment, and a change to a C++ group
+runs them for that group, which today nothing does before the release tier.
+
+| Tool | `fast` | `deep` |
+| --- | --- | --- |
+| sanitizers, leak check, coverage, mutation | skipped when the group's fingerprint is that of its last pass | runs |
+| fuzzing | skipped when the fuzzed code did not change | fuzzes again: each run tries new inputs |
+
+This is a step of its own in the plan, after the files and the grammar. Until
+it is done `just verify local` runs the five whole each time, and the narrower
+commands (`just check local all`, `just test local python engine sql`) are the
+everyday ones.
+
+## 8. Open
+
+1. **What exists where.** §6.1 has the table for `test`. The other tasks'
+   tables, and the message for a pair that does not exist (`just test linux
+   leaks`), come with the actions' spec, which decides what each system runs.
+2. **The long shell bodies** (`fuzz`, `leaks-engine`, `doctor`,
    `fetch-mathjax` and others): programs of 30 to 60 lines inside the
    justfile. Moved to script files, each recipe is one line and the program
    can be linted and tested. A second piece of work, after the split.
-8. **Where `crash-report` lives**: it fits no kind of work.
-9. **The processors' names.** GitHub says `X64` and `ARM64`, Linux says
-   `x86_64` and `aarch64`, Windows `AMD64`. §5.1 uses `amd64` and `arm64`; one
-   table must map them.
+3. **The actions' spec** (§2, step 2) is not written. It names the recipes
+   only a workflow calls (§6.10).
 
-## 7. What the repository holds the justfile to
+Closed on 2026-11-30 and kept here for the record: the module that reads the
+words goes in `validation/` beside the other tools (Tomas: "A then C").
+Moving every tool out of `validation/` into a folder of its own, so that the
+word means only "checking the numbers", is later work, listed in
+`HANDOFF.md`.
+
+## 9. What the repository holds the justfile to
 
 To carry into the plan; read from the brief's section B5 and the tree, and to
 be made again before the work starts.
@@ -229,6 +725,8 @@ be made again before the work starts.
 - The selection counts `justfile` among the inputs of every task (`SETTINGS`
   in `validation/_checks.py`). `just/*.just` joins it in the commit that makes
   the folder, or a recipe edited there reruns nothing.
+- The selection knows the ten tasks by name (`validation/_checks.py`). Types
+  that replace them change it and its tests, not only the justfile.
 - Five test fixtures copy `justfile` alone into a scratch repository; they
   must copy `just/` too.
 - Several tests find a recipe in the justfile's text, or stand in for recipes
