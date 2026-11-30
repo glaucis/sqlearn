@@ -14,13 +14,14 @@ tier)
 
 ## Start here
 
-**Next: the plan for GitHub Actions** (#92's second half), then its build on a
-second branch cut from this one. Tomas, on 2026-11-30, asked for this handoff
-first and continues in a fresh session.
+**Next: Tomas's review of the plan for GitHub Actions** (#92's second half),
+`docs/plans/2026-11-30-github-actions.md`: above all its "Decided here", ten
+points the spec does not settle. Then its build, on `actions-redesign` cut from
+this branch.
 
 1. Read `docs/specs/github-actions.md` whole. §9.1 to §9.4 hold the facts found
-   that needed no runner; §10 the order; §9.3 ends with three facts to find
-   before the plan relies on them.
+   that needed no runner; §10 the order. The plan's "Facts this rests on" has
+   the rest.
 2. The justfile is **built**: the root `justfile`'s comment is its manual, and
    `docs/specs/justfile.md` §7.2 lists what the build decided on its own.
 3. `just test linux x64 python` and every place but `local` refuse today, in
@@ -75,13 +76,17 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Waiting on the user
 
+- **The plan for the actions: yes, or what to change?** Its ten decisions, and
+  who builds it: one agent in a session, or a fresh one for each task. (since
+  2026-11-30)
 - **Windows before or after the merge?** He ruled that #89 resumes after it,
   and the actions' spec §10 wants a whole `verify everywhere` before it, which
   includes Windows. Recommended: merge on macOS and Linux green, Windows started
-  by its own name, #89 after. (since 2026-11-30)
+  by its own name, #89 after; the plan is written on that. (since 2026-11-30)
 - **How a new workflow file is tried.** GitHub starts one by hand only once it
-  is on `main` (§9.3). Recommended: merge the new files early, with the by-hand
-  trigger alone; else runs go through `release-tier.yml`. (since 2026-11-30)
+  is on `main` (§9.3). Recommended, and the plan's Task 1: stub files on `main`
+  early, with the by-hand trigger alone; GitHub then runs the branch's version
+  of them. (since 2026-11-30)
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
 - **`.idea/`**: commit CLion's two edits, or stop tracking the folder? (since
@@ -116,8 +121,8 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Next up
 
-- **The plan for the actions** (above), recommended first. Then the runs of §9,
-  points 2, 4 and 6, the build, one whole run, the merge.
+- **The build of the actions**, by the plan (above), once reviewed. Its runs on
+  GitHub are marked **[run]**: each needs Tomas's go-ahead.
 - **The module's fingerprint, taken once a command**: it costs 6 to 13 seconds
   and every type that reads it pays it, so a `verify` that skips everything
   takes over a minute.
@@ -173,6 +178,9 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
+- **The plan for the actions, #92**, written, not reviewed. The three facts of
+  §9.3 are found; ccache's two stores work on the Mac, and copy each hit into
+  the first store, which the plan trims. (2026-11-30)
 - **The justfile rewrite, #92**: `4e31b6a` to `ea415bd`. Fixed on the way:
   tornado's open redirect (`757bf1f`); two failures left by #89, six mutants at
   old lines (`09da7e0`) and the Windows sources in the Mac's coverage gate

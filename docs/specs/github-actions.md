@@ -811,9 +811,10 @@ Confirmed in the pages:
 - A called workflow sees its caller's name in `github.workflow`, so a
   concurrency group built from that name alone would be shared by the two.
 
-Not established by the reading, to find before the actions' plan relies on
-them: whether a job's `name` may read `inputs`; whether starting a run returns
-its id; whether `runs-on` may come from an input (a summary says yes).
+Established the same day, from GitHub's contexts and REST pages: a job's `name`
+and `runs-on` may read `inputs`, and starting a run answers with its id and its
+address. The plan's "Facts this rests on" has them, with what was tried of
+ccache's two stores and of the push's checks on the Mac.
 
 The default-branch rule meets §10's step 3: a run on GitHub of a new file needs
 that file on `main` first, or the run goes through `release-tier.yml`, whose
