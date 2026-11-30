@@ -642,21 +642,29 @@ needed later, and is below.
 
 What the agent could not get:
 
-- **Xcode's last steps.** Tomas installed Xcode 27.2 later that day. Three
-  things remain that need his password or his own agreement: Xcode's licence
-  is not accepted (`sudo xcodebuild -license`); the active developer folder
-  is still the command line tools (`sudo xcode-select -s
-  /Applications/Xcode.app/Contents/Developer`); and whether the Metal
-  compiler is there can only be seen after those two (`xcrun metal
-  --version`; if not, `xcodebuild -downloadComponent MetalToolchain`). ADR
-  0063 has the GPU kernels as Metal compiled ahead of time. Not needed until
-  the first GPU kernel. Switching the developer folder changes the compiler
-  the project sees, so everything builds once from nothing after it.
+- Nothing is left of this list: see "Xcode and Metal" below.
 - **CLion's connection** was refused for most of the session and came up
   after Tomas reloaded the plugins; its tools are listed and were not tried.
 
 shfmt, the formatter for shell scripts, was installed by Tomas the same day,
 for the step that moves the long recipe bodies into script files.
+
+Xcode and Metal, done on 2026-11-30. Tomas installed Xcode 27.2, made it the
+active developer folder and accepted its licence; the agent downloaded
+Apple's Metal toolchain with Xcode's own tool (`xcodebuild -downloadComponent
+MetalToolchain`, 839 MB, no password). `xcrun metal --version` answers (Apple
+metal 32023.922) and `metallib` is found, so ADR 0063's kernels, Metal
+compiled ahead of time, can be built here. To know for the builds:
+
+- Xcode's compiler is the version the command line tools had (Apple clang
+  21.0.0, clang-2100.4.1.1) in another folder, which the compiler stamp
+  records, so uv rebuilt sqlearn's install: 9 seconds, and `import sqlearn`
+  runs. Nothing was compiled again, because each build folder keeps the
+  compiler and SDK it was configured with. A folder made from now on takes
+  Xcode's SDK (27.2).
+- The first use of `metal` in a build is new work: a CMake rule for the
+  kernels, on macOS alone, and the same toolchain on GitHub's macOS runner,
+  which is not yet checked.
 
 Small tools not installed, since nothing agreed needs one yet (each a
 `brew install` when it does): minisign, to check ccache's own signature on

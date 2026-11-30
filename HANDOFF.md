@@ -129,11 +129,11 @@ Nothing else is in progress.
 - **A go-ahead for each run on GitHub** that the research needs (ccache with
   two stores; `docstrings` and `typing` with no build; the Linux wheels'
   ccache).
-- **Xcode's last three steps, yours** (it is installed, 27.2): accept its
-  licence (`sudo xcodebuild -license`), make it the active developer folder
-  (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`), then
-  see whether `xcrun metal --version` answers. Not needed until the first GPU
-  kernel; the switch makes everything build once from nothing.
+- ~~Xcode, for the Metal compiler~~: done on 2026-11-30. Xcode 27.2 is the
+  active developer folder, its licence accepted, the Metal toolchain
+  downloaded; `xcrun metal --version` answers. `import sqlearn` runs after
+  it. Whether GitHub's macOS runner has the Metal toolchain is not checked
+  (`docs/specs/github-actions.md`, §6.7).
 - **Four decisions of the brief never put to you**
   (`docs/specs/github-actions.md`, §9, point 11): that Bazel is not adopted
   now, on which both specs rest; DuckDB's version as a list; how tool
