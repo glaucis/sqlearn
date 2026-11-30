@@ -54,11 +54,11 @@ Three were weighed on 2026-11-30:
 - **MSVC** (`cl.exe`), as spec §3.8 of `docs/specs/native-engine-phase-1.md`
   says: Python and DuckDB's official Windows builds use it. clang-cl stays
   the fallback should MSVC's C++23 gaps block (Tomas chose MSVC, 2026-11-30).
-- **The runners:** `windows-2025` (x64) and `windows-11-arm` (arm64). Since
-  2026-11-20 both carry Visual Studio 2027 (runner-images issue #15373); the
-  Visual Studio 2026 labels are deprecated from 2026-12-01. A label naming
-  Visual Studio 2027 itself is used if GitHub offers one (spec's call: check
-  at stage 1, else the plain names).
+- **The runners:** `windows-2025` (x64) and `windows-11-arm` (arm64), which
+  follow GitHub's newest Windows image. Tomas asked for the Visual Studio
+  2027 images if they can be had; none exists yet: run 1 found Visual Studio
+  18.12.1 (2026) and runner-images names no 2027 label (2026-11-30). The plain
+  names take the newer one when GitHub ships it.
 - **MSVC's environment** is set by Microsoft's `vcvarsall.bat` in each job,
   for the processor of the runner (native on both): a step that exports the
   variables it sets into the job's environment, so `just`, CMake and uv's

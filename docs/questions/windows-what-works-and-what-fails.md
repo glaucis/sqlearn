@@ -19,11 +19,15 @@ before anything ran on Windows.
 - **The runners carry MSVC.** `windows-2025` and `windows-11-arm` have Visual
   Studio Enterprise with the native MSVC tools, CMake and Ninja
   (runner-images' image pages). They do not have ccache.
-- **The Visual Studio 2026 labels are deprecated from 2026-12-01**
-  (runner-images issue #15373): the images under `windows-2025` and
-  `windows-11-arm` carry Visual Studio 2027 since 2026-11-20. A comment on the
-  issue reports clang-cl 20 failing with that STL ("expected Clang 22 or
-  newer"): one more reason for MSVC, whose STL and compiler come together.
+- **Visual Studio 2027 is not on the runners.** An announcement on
+  runner-images (issue #15373) was read on 2026-11-30 as saying the images
+  had moved to Visual Studio 2027; run 1 showed otherwise: `windows-2025`
+  has Visual Studio 18.12.1 (2026) with MSVC 19.52.37029, and runner-images'
+  README names no 2027 label (read the same day). The jobs use the plain
+  `windows-2025` and `windows-11-arm`, which follow GitHub's newest image. A
+  comment on that issue reports clang-cl 20 failing with the STL ("expected
+  Clang 22 or newer"): one more reason for MSVC, whose STL and compiler come
+  together.
 - **ccache's Windows arm64 build** is on its GitHub release
   (`ccache-4.14.3-windows-aarch64.zip`), though ccache.dev's download page
   lists only the x86_64 one: each runner gets its own processor's ccache, no
@@ -69,6 +73,28 @@ These are gaps against the Clang and GCC builds, written into
   `_CrtSetDbgFlag` call in each test program's start. Deferred within stage
   1, after the build is green.
 
+### 3.2 Run 1: the setup works on x64; Git's bash is emulated on arm64
+
+Run 46334192127, on `f666e53`, before any Windows code was written.
+
+- **On `windows-2025` the whole setup worked:** `check-platform` passed,
+  ccache 4.14.3 came from its pinned zip, `vcvarsall.bat` set 48 variables,
+  the cache's hash was computed from `cl`'s banner, and CMake found
+  "MSVC 19.52.37029.0" through `CC=cl`. `bash` is Git's
+  (`C:\Program Files\Git\bin\bash.EXE`), not WSL's. The build then failed
+  where it had to, on the POSIX code (`unistd.h`, `cxxabi.h`), 2 minutes in.
+- **On `windows-11-arm`, `check-platform` refused the machine:** "This
+  machine is Windows AMD64, but the Windows ARM64 runner is Windows ARM64".
+  Git for Windows' bash there is an x64 program that Windows emulates, and
+  an emulated x64 process sees `PROCESSOR_ARCHITECTURE=AMD64` and no
+  `PROCESSOR_ARCHITEW6432` (that one is set only for 32-bit x86 programs).
+  Fixed in `053fe09`: the check reads the machine's processor from the
+  registry (`reg query …\Session Manager\Environment`), says when the shell
+  is emulated, and `ci-msvc-env` refuses a `cl` whose banner does not name
+  the runner's processor. The shell being emulated is accepted: it only
+  starts the tools. **For Tomas:** whether that is enough, or the jobs should
+  find a native arm64 bash.
+
 ## 4. Stage 2: DuckDB, the module and the Python tests
 
 Nothing yet.
@@ -85,3 +111,4 @@ Nothing yet.
 
 | Run | Commit | Jobs | Result | Minutes | Note |
 | --- | --- | --- | --- | --- | --- |
+| 46334192127 | `f666e53` | `windows-engine` | failed, as expected | 2 (x64), 1 (arm64) | x64: setup works, POSIX code fails to compile; arm64: `check-platform` refused the emulated bash's AMD64 |
