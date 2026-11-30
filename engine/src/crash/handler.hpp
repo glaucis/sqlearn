@@ -5,6 +5,7 @@
 /// ends the process). The report is never sent anywhere (ADR 0006).
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string_view>
@@ -12,7 +13,7 @@
 namespace sq::crash {
 
 /// The system a report directory is chosen for.
-enum class System {
+enum class System : std::uint8_t {
     macos,   ///< macOS: the user's Library/Logs.
     windows, ///< Windows: the user's local application data.
     other,   ///< Linux and the rest: XDG's state directory.

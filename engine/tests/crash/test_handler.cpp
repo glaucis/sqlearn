@@ -32,7 +32,6 @@
 // std::hex, which include-what-you-use finds through <sstream> and
 // misc-include-cleaner asks for by its own header.
 #include <ios> // IWYU pragma: keep
-#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>

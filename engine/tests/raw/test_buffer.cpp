@@ -35,6 +35,7 @@ bool on_64_bytes(const void *pointer) {
 /// debug, release, profile, coverage and mutate presets).
 /// Clang names a sanitizer through __has_feature; MSVC, which has
 /// AddressSanitizer alone, through __SANITIZE_ADDRESS__.
+// NOLINTBEGIN(cppcoreguidelines-macro-usage): only the preprocessor reads these features
 #if defined(__SANITIZE_ADDRESS__)
 #define SQ_SANITIZED_ALLOCATOR 1
 #elif defined(__has_feature)
@@ -43,6 +44,7 @@ bool on_64_bytes(const void *pointer) {
 #define SQ_SANITIZED_ALLOCATOR 1
 #endif
 #endif
+// NOLINTEND(cppcoreguidelines-macro-usage)
 constexpr bool sanitized_allocator =
 #if defined(SQ_SANITIZED_ALLOCATOR)
     true;
