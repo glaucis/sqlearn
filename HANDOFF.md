@@ -85,14 +85,15 @@ cache and build folder.
     (Ninja, the static C runtime) and runs sqlearn's Python tests, 50 pass;
     the Mac's and Linux's tooling tests are skipped there
     (`tests/conftest.py`, `WINDOWS_SKIPPED`). Run 46355408635.
-  - **Why paused:** the `windows` caches were 2 GB each (DuckDB's Release
-    built with debug information, fixed in `45b36a8`), and a cancelled
-    wheels run left partial ones: storage is about 9 GB, so the cleaning job
-    fails its 8 GB check on any run, and past 10 GB the cache turns
-    read-only. Tomas keeps the four caches (6.4 GB) for his cache review
-    (#93 and around). Until then: no Windows runs. The `windows` key does not
-    change with the fix, so the first run after the review must start from a
-    fresh cache of that slot, or it rebuilds DuckDB every run.
+  - **Why paused:** the `windows` caches were 2 GB each (DuckDB's Release built
+    with debug information, fixed in `45b36a8`), and a cancelled wheels run left
+    partial ones: storage is about 9 GB, so the cleaning job fails its 8 GB
+    check on any run, and past 10 GB the cache turns read-only. The four caches
+    (6.4 GB) were deleted on 2026-11-30, after the caches' review
+    (`docs/specs/github-actions.md`, §6.5), so storage no longer stops a Windows
+    run; Windows stays paused for #92. The `windows` key does not change with
+    the fix, so the first run after the review must start from a fresh cache of
+    that slot, or it rebuilds DuckDB every run.
   - **Left:** stage 3, the `windows-wheels` job (written, `f96ebfe`; its one
     run was cancelled) and `just crash-report` reading a Windows report with
     MSVC's map; stage 4, Windows into `all` and the release (`STAGED` in
@@ -114,13 +115,14 @@ Nothing else is in progress.
 
 ### From #92, 2026-11-30
 
-- **The old GitHub caches.** Tomas asked whether to delete all of them and
-  start clean. The agent's advice (`docs/specs/github-actions.md`, §10):
-  delete now the four Windows caches made with debug information (6.4 GB;
-  they block every Windows run and are of no use), and keep the others until
-  the new workflows have saved their own, since the present workflows run
-  cold without them and the old caches are the test of the new cleaning.
-  Not ruled on; nothing was deleted.
+- **The old GitHub caches: the Windows clutter is deleted** (2026-11-30,
+  Tomas: "remove what is not needed... as you said = windows"). Deleted by
+  hand, six caches: the four made with debug information (`windows` and
+  `windows-wheels`, both processors, 6.4 GB) and the two empty partial caches
+  of the Linux wheels' dead slot (#95). Storage went from 8.94 GB to 2.67 GB
+  in nine caches. Kept, until the new workflows have saved their own
+  (`docs/specs/github-actions.md`, §10): macOS's four, Linux's two, the
+  site's, and the two good `windows-engine` ones (about 275 MB each).
 - **A go-ahead for each run on GitHub** that the research needs (ccache with
   two stores; `docstrings` and `typing` with no build).
 

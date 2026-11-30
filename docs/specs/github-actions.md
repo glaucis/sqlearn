@@ -631,3 +631,8 @@ agent's advice, **proposed**:
   never tried.
 
 Deleting a cache cannot be undone; it costs one cold run to have it again.
+
+Done on 2026-11-30, on Tomas's word ("remove what is not needed... as you
+said = windows"): the four Windows caches and the two empty partial caches of
+the Linux wheels' dead slot (#95) were deleted by hand. Storage went from
+8.94 GB to 2.67 GB, in nine caches, all kept for now.
