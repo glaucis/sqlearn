@@ -50,9 +50,11 @@ std::size_t loaded_images(std::span<Image> out, std::span<char> names) noexcept;
 /// the signal's frame to the faulting function's caller when that function
 /// keeps no frame record (a leaf), so a report takes the instruction from
 /// here. Async-signal-safe.
-/// @param context The third argument of an SA_SIGINFO handler, or null.
+/// @param context The third argument of an SA_SIGINFO handler, or on
+///        Windows an exception's CONTEXT record, or null.
 /// @return The address, or 0 when there is no context or the platform is
-///         not one sqlearn reads it on (macOS and Linux on arm64 and x86-64).
+///         not one sqlearn reads it on (macOS, Linux and Windows on arm64
+///         and x86-64).
 [[nodiscard]] std::uintptr_t context_pc(const void *context) noexcept;
 
 /// Return `pointer`'s address as a number, for a report to print it.

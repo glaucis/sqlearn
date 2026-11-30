@@ -1,8 +1,9 @@
 /// @file
-/// FdWriter: text and numbers written straight to a file descriptor with
-/// write(2), allocating nothing and taking no lock, so a signal handler may
-/// use it (the crash report, engine/src/crash/). It formats into its own
-/// small buffer, hence its place in the raw layer (ADR 0065).
+/// FdWriter: text and numbers written straight to an open file, with
+/// write(2) on POSIX and WriteFile on Windows, allocating nothing and taking
+/// no lock, so a signal handler or an exception filter may use it (the
+/// crash report, engine/src/crash/). It formats into its own small buffer,
+/// hence its place in the raw layer (ADR 0065).
 #pragma once
 
 #include <cstddef>
@@ -11,14 +12,30 @@
 
 namespace sq::raw {
 
-/// Writes to one file descriptor, every call async-signal-safe: write(2)
+#if defined(_WIN32)
+/// An open file as the system knows it: a Windows HANDLE.
+using NativeFile = void *;
+#else
+/// An open file as the system knows it: a file descriptor.
+using NativeFile = int;
+#endif
+
+/// Return the process's standard error.
+/// @return STDERR_FILENO, or the handle GetStdHandle gives.
+[[nodiscard]] NativeFile standard_error() noexcept;
+
+/// Return a file that no write reaches: -1, or INVALID_HANDLE_VALUE.
+/// @return A file every write to fails.
+[[nodiscard]] NativeFile invalid_file() noexcept;
+
+/// Writes to one file, every call async-signal-safe: write(2)
 /// alone, retried on EINTR and on a short write. A failed write stops every
 /// later one; ok() says whether all went through.
 class FdWriter {
 public:
-    /// Write to `fd`, which the caller owns and closes.
-    /// @param fd An open file descriptor.
-    explicit FdWriter(int fd) noexcept : fd_(fd) {}
+    /// Write to `file`, which the caller owns and closes.
+    /// @param file An open file.
+    explicit FdWriter(NativeFile file) noexcept : file_(file) {}
 
     /// Write `text` as it is.
     /// @param text The bytes.
@@ -50,7 +67,7 @@ private:
     /// @param size How many.
     void put(const char *bytes, std::size_t size) noexcept;
 
-    int fd_;
+    NativeFile file_;
     bool ok_ = true;
 };
 

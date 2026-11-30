@@ -19,6 +19,11 @@ function(sq_target_options target)
       POSITION_INDEPENDENT_CODE ON
   )
   target_include_directories(${target} PRIVATE "${SQ_ENGINE_DIR}/src")
+  # windows.h without its min and max macros, which break std::min, and
+  # without the rarely used half of its headers.
+  if(WIN32)
+    target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  endif()
   if(arg_RAW)
     sq_target_warnings(${target} RAW)
   else()

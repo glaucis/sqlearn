@@ -253,7 +253,7 @@ void report(const Previous &signal, const siginfo_t *info, const void *context) 
     write_report(file, signal, info, context);
     ::close(fd);
     if (file.ok()) {
-        raw::FdWriter(STDERR_FILENO)
+        raw::FdWriter(raw::standard_error())
             .text("sqlearn: ")
             .text(signal.name)
             .text(" reached sqlearn's handler; a report is in ")

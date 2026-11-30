@@ -1,5 +1,6 @@
 /// @file
-/// The loaded images, from dyld on macOS and dl_iterate_phdr elsewhere.
+/// The loaded images, from dyld on macOS, the process's modules on Windows
+/// and dl_iterate_phdr elsewhere.
 #include "raw/images.hpp"
 
 #include <algorithm>
@@ -8,7 +9,13 @@
 #include <span>
 #include <string_view>
 
-#if defined(__APPLE__)
+#if defined(_WIN32)
+#include <windows.h>
+// After windows.h, which it needs.
+#include <psapi.h>
+
+#include <array>
+#elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
 #include <mach-o/loader.h>
@@ -53,7 +60,44 @@ const char *keep_name(const char *name, std::span<char> names, std::size_t &used
 
 } // namespace
 
-#if defined(__APPLE__)
+#if defined(_WIN32)
+
+std::size_t loaded_images(std::span<Image> out, std::span<char> names) noexcept {
+    // A Python process with DuckDB loads a few hundred modules; the table
+    // keeps as many as out holds, in the loader's order.
+    constexpr std::size_t most = 1024;
+    std::array<HMODULE, most> modules{};
+    DWORD needed = 0;
+    if (::EnumProcessModules(::GetCurrentProcess(), modules.data(),
+                             static_cast<DWORD>(sizeof(HMODULE) * modules.size()), &needed) == 0) {
+        return 0;
+    }
+    const std::size_t total = std::min<std::size_t>(needed / sizeof(HMODULE), modules.size());
+    std::size_t used = 0;
+    std::size_t count = 0;
+    // A module's path: MAX_PATH is not a limit with long paths on, so more.
+    constexpr std::size_t path_room = 4096;
+    std::array<char, path_room> path{};
+    for (std::size_t i = 0; i < total && count < out.size(); ++i) {
+        MODULEINFO info{};
+        if (::GetModuleInformation(::GetCurrentProcess(), modules.at(i), &info, sizeof(info)) ==
+            0) {
+            continue;
+        }
+        Image &image = out[count];
+        image.load = reinterpret_cast<std::uintptr_t>(info.lpBaseOfDll);
+        image.start = image.load;
+        image.end = image.start + info.SizeOfImage;
+        const DWORD length =
+            ::GetModuleFileNameA(modules.at(i), path.data(), static_cast<DWORD>(path.size()));
+        image.path =
+            length == 0 || length >= path.size() ? nullptr : keep_name(path.data(), names, used);
+        ++count;
+    }
+    return count;
+}
+
+#elif defined(__APPLE__)
 
 std::size_t loaded_images(std::span<Image> out, std::span<char> names) noexcept {
     std::size_t used = 0;
@@ -151,6 +195,14 @@ std::uintptr_t context_pc(const void *context) noexcept {
     if (context == nullptr) {
         return 0;
     }
+#if defined(_WIN32)
+    const auto *record = static_cast<const CONTEXT *>(context);
+#if defined(_M_ARM64)
+    return static_cast<std::uintptr_t>(record->Pc);
+#else
+    return static_cast<std::uintptr_t>(record->Rip);
+#endif
+#else
     const auto *ucontext = static_cast<const ucontext_t *>(context);
 #if defined(__APPLE__) && defined(__aarch64__)
     // NOLINTNEXTLINE(misc-include-cleaner): the SDK's accessor, from <sys/ucontext.h>
@@ -164,6 +216,7 @@ std::uintptr_t context_pc(const void *context) noexcept {
 #else
     (void)ucontext;
     return 0;
+#endif
 #endif
 }
 

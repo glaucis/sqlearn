@@ -4,12 +4,17 @@
 #include "raw/fd_writer.hpp"
 #include "raw/fixed_text.hpp"
 #include "raw/images.hpp"
+#if !defined(_WIN32)
 #include "raw/signal_stack.hpp"
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
 #include <rapidcheck/catch.h>
 
+#if defined(_WIN32)
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <sys/types.h> // IWYU pragma: keep
 #include <unistd.h>
@@ -18,6 +23,7 @@
 #include <mach-o/dyld.h>
 #else
 #include <link.h>
+#endif
 #endif
 
 #include <algorithm>
@@ -52,6 +58,55 @@ constexpr std::size_t table_room = 1024;
 constexpr std::size_t few_room = 8;
 /// A spare signal stack's size in the tests, as the crash handler's.
 constexpr std::size_t spare_room = 262'144;
+
+#if defined(_WIN32)
+
+/// An anonymous pipe, both ends closed at the end.
+class Pipe {
+public:
+    /// Open the pipe.
+    Pipe() { REQUIRE(::CreatePipe(&read_, &write_, nullptr, 0) != 0); }
+    Pipe(const Pipe &) = delete;
+    Pipe &operator=(const Pipe &) = delete;
+    Pipe(Pipe &&) = delete;
+    Pipe &operator=(Pipe &&) = delete;
+    /// Close what is still open.
+    ~Pipe() {
+        close_write();
+        ::CloseHandle(read_);
+    }
+    /// The end to write to.
+    /// @return Its handle.
+    [[nodiscard]] sq::raw::NativeFile write_end() const { return write_; }
+    /// Close the end to write to, so a read sees the end of the data.
+    void close_write() {
+        if (write_ != nullptr) {
+            ::CloseHandle(write_);
+            write_ = nullptr;
+        }
+    }
+    /// Close the write end and read everything written.
+    /// @return The bytes.
+    std::string drain() {
+        close_write();
+        std::string out;
+        constexpr std::size_t chunk_size = 256;
+        std::array<char, chunk_size> chunk{};
+        DWORD got = 0;
+        while (::ReadFile(read_, chunk.data(), static_cast<DWORD>(chunk.size()), &got, nullptr) !=
+                   0 &&
+               got > 0) {
+            out.append(chunk.data(), got);
+        }
+        return out;
+    }
+
+private:
+    HANDLE read_ = nullptr;
+    HANDLE write_ = nullptr;
+};
+
+#else
 
 /// A pipe, both ends closed at the end.
 class Pipe {
@@ -100,6 +155,8 @@ public:
 private:
     std::array<int, 2> ends_{-1, -1};
 };
+
+#endif
 
 /// The function whose own address the images' test looks up.
 /// @return 1.
@@ -173,7 +230,7 @@ TEST_CASE("an fd writer writes text and numbers to its descriptor", "[raw]") {
 }
 
 TEST_CASE("an fd writer stops at the first failed write", "[raw]") {
-    FdWriter out(-1);
+    FdWriter out(sq::raw::invalid_file());
     out.text("lost");
     CHECK_FALSE(out.ok());
     out.text("also lost").hex(1);
@@ -205,6 +262,8 @@ TEST_CASE("fixed text holds exactly its size, and cuts one byte over", "[raw]") 
     CHECK(over.truncated());
 }
 
+// POSIX's write(2) alone: errno, EINTR and a pipe that never blocks.
+#if !defined(_WIN32)
 TEST_CASE("an fd writer reads errno only after a failed write", "[raw]") {
     // An errno left at EINTR by an earlier call says nothing about a write
     // that went through: the text is written once, and the writer is ok.
@@ -239,6 +298,7 @@ TEST_CASE("an fd writer goes on after a short write and fails on a full pipe", "
     CHECK(written.size() < text.size());
     CHECK(text.starts_with(written));
 }
+#endif
 
 TEST_CASE("an image holds its first code address, not its end", "[raw]") {
     constexpr std::uintptr_t start = 0x1000;
@@ -269,7 +329,14 @@ TEST_CASE("the loaded images hold this program's code, with its path", "[raw]") 
     CHECK(image->start <= here);
     CHECK(here < image->end);
     CHECK(image->load <= image->start);
-#if defined(__APPLE__)
+#if defined(_WIN32)
+    REQUIRE(image->path != nullptr);
+    CHECK(std::string_view(image->path).ends_with("test_raw.exe"));
+    // Its load address is its PE image's header, which starts "MZ".
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
+    const auto *header = reinterpret_cast<const char *>(image->load);
+    CHECK(std::string_view(header, 2) == "MZ");
+#elif defined(__APPLE__)
     REQUIRE(image->path != nullptr);
     CHECK(std::string_view(image->path).ends_with("test_raw"));
     // Its load address is its Mach-O header, which starts with the 64-bit
@@ -284,16 +351,25 @@ TEST_CASE("the loaded images hold this program's code, with its path", "[raw]") 
 #endif
     // Every image is listed, not the first alone: the program and the
     // system's libraries it loads, among them the C++ standard library it was
-    // built with (libc++, or GCC's libstdc++ on Linux).
-#if defined(_LIBCPP_VERSION)
+    // built with (libc++, GCC's libstdc++ on Linux, MSVC's msvcp140 on
+    // Windows, whose paths come in any case).
+#if defined(_WIN32)
+    constexpr std::string_view standard_library = "msvcp140";
+#elif defined(_LIBCPP_VERSION)
     constexpr std::string_view standard_library = "libc++";
 #else
     constexpr std::string_view standard_library = "libstdc++";
 #endif
     CHECK(count > 1);
     CHECK(std::ranges::any_of(loaded, [&](const sq::raw::Image &other) {
-        return other.path != nullptr &&
-               std::string_view(other.path).find(standard_library) != std::string_view::npos;
+        if (other.path == nullptr) {
+            return false;
+        }
+        std::string lower(other.path);
+        std::ranges::transform(lower, lower.begin(), [](char c) {
+            return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        });
+        return lower.find(standard_library) != std::string::npos;
     }));
     CHECK(in_this_program() == 1);
 }
@@ -312,7 +388,16 @@ namespace {
 /// @param load An image's load address.
 /// @return The name the loader keeps for it.
 const char *loaders_name(std::uintptr_t load) {
-#if defined(__APPLE__)
+#if defined(_WIN32)
+    // The loader's name, in a buffer of the test's own: GetModuleFileNameA
+    // copies it, so the table's copy is a different address all the same.
+    constexpr std::size_t room = 4096;
+    static std::array<char, room> name{};
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
+    const auto module = reinterpret_cast<HMODULE>(load);
+    const DWORD length = ::GetModuleFileNameA(module, name.data(), static_cast<DWORD>(name.size()));
+    return length == 0 ? nullptr : name.data();
+#elif defined(__APPLE__)
     for (std::uint32_t i = 0; i < _dyld_image_count(); ++i) {
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the header's address
         if (reinterpret_cast<std::uintptr_t>(_dyld_get_image_header(i)) == load) {
@@ -429,6 +514,8 @@ TEST_CASE("a name fits with its NUL exactly, and not one byte less", "[raw]") {
     CHECK(tight.at(named.at(1)).path == std::next(both.data(), std::ssize(one) + 1));
 }
 
+// The alternate signal stack is POSIX's alone (raw/signal_stack.hpp).
+#if !defined(_WIN32)
 namespace {
 
 /// The calling thread's alternate signal stack.
@@ -525,6 +612,7 @@ TEST_CASE("a thread with no signal stack and no spare memory has none", "[raw]")
     CHECK_FALSE(seen.first);
     CHECK_FALSE(enabled(seen.after_first));
 }
+#endif
 
 TEST_CASE("no context has no program counter", "[raw]") {
     CHECK(sq::raw::context_pc(nullptr) == 0);

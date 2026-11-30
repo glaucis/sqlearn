@@ -1,13 +1,21 @@
 /// @file
-/// FdWriter: write(2), retried on EINTR and on a short write.
+/// FdWriter: write(2), retried on EINTR and on a short write; on Windows
+/// WriteFile, retried on a short write.
 #include "raw/fd_writer.hpp"
 
 #include "raw/fixed_text.hpp"
 
+#if defined(_WIN32)
+#include <windows.h>
+
+#include <algorithm>
+#else
 #include <sys/types.h>
 #include <unistd.h>
 
 #include <cerrno>
+#endif
+
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -21,9 +29,44 @@ constexpr std::size_t number_room = 24;
 
 } // namespace
 
+#if defined(_WIN32)
+
+NativeFile standard_error() noexcept {
+    return ::GetStdHandle(STD_ERROR_HANDLE);
+}
+
+NativeFile invalid_file() noexcept {
+    return INVALID_HANDLE_VALUE;
+}
+
+void FdWriter::put(const char *bytes, std::size_t size) noexcept {
+    // WriteFile takes at most a DWORD's count: a larger text goes in parts.
+    constexpr std::size_t most = 1U << 30U;
+    while (ok_ && size > 0) {
+        DWORD wrote = 0;
+        const auto part = static_cast<DWORD>(std::min(size, most));
+        if (::WriteFile(file_, bytes, part, &wrote, nullptr) == 0 || wrote == 0) {
+            ok_ = false;
+            return;
+        }
+        bytes += wrote;
+        size -= wrote;
+    }
+}
+
+#else
+
+NativeFile standard_error() noexcept {
+    return STDERR_FILENO;
+}
+
+NativeFile invalid_file() noexcept {
+    return -1;
+}
+
 void FdWriter::put(const char *bytes, std::size_t size) noexcept {
     while (ok_ && size > 0) {
-        const ssize_t wrote = ::write(fd_, bytes, size);
+        const ssize_t wrote = ::write(file_, bytes, size);
         if (wrote < 0 && errno == EINTR) {
             continue;
         }
@@ -36,6 +79,8 @@ void FdWriter::put(const char *bytes, std::size_t size) noexcept {
         size -= count;
     }
 }
+
+#endif
 
 FdWriter &FdWriter::text(std::string_view text) noexcept {
     put(text.data(), text.size());

@@ -220,7 +220,12 @@ sq_add_group(
   TESTS tests/core/test_version.cpp tests/core/test_parse_version.cpp tests/core/test_error.cpp
 )
 # The one layer allowed raw memory (ADR 0065); its SQ_EXPECTS throws core's
-# PreconditionError.
+# PreconditionError. The alternate signal stack is POSIX's alone: Windows
+# has no signals (docs/specs/windows.md §4.5).
+set(sq_raw_platform_sources src/raw/signal_stack.cpp)
+if(WIN32)
+  set(sq_raw_platform_sources "")
+endif()
 sq_add_group(
   raw
   SOURCES
@@ -229,11 +234,15 @@ sq_add_group(
     src/raw/fd_writer.cpp
     src/raw/fixed_text.cpp
     src/raw/images.cpp
-    src/raw/signal_stack.cpp
+    ${sq_raw_platform_sources}
   DEPENDS core
   TESTS tests/raw/test_buffer.cpp tests/raw/test_demangle.cpp tests/raw/test_signal_safe.cpp
   BENCH buffer
 )
+# The loaded modules' table reads them with psapi on Windows.
+if(WIN32)
+  target_link_libraries(sq_raw PUBLIC psapi)
+endif()
 # The crash report: a handler for the fatal signals, written to a local file
 # with cpptrace's signal-safe stack trace, never sent anywhere (ADR 0006).
 # ThreadSanitizer intercepts signals and delivers them late, so the cases
