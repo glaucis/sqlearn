@@ -134,7 +134,7 @@ _runner-cache-hash: _compiler-stamp
     trap 'rm -f "$input"' EXIT
     {
         cat engine/.compiler-stamp
-        if [ -n "$llvm" ]; then "$llvm" --version 2>&1 || echo "no llvm: $llvm"; else echo "no llvm"; fi
+        if [ -n "$llvm" ]; then "$llvm" --version 2> /dev/null || echo "no llvm: $llvm"; else echo "no llvm"; fi
         cat .gitmodules
         # The state, the commit and the path: git's describe name after them
         # changes with upstream's tags and branches at clone time.

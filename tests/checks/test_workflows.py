@@ -769,11 +769,22 @@ def test_a_toolchain_the_machine_cannot_see_is_in_the_cache_hash(tmp_path, monke
     repo = _scratch_repo(tmp_path)
     cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
     llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
     found = [_cache_hash(repo, cxx, llvm)]
     for pin in ("one", "two"):
         monkeypatch.setenv("SQ_TOOLCHAIN", pin)
         found.append(_cache_hash(repo, cxx, llvm))
     assert len(set(found)) == 3
+
+
+def test_an_llvm_that_is_not_there_gives_one_hash(tmp_path):
+    """The Linux wheels' runner names LLVM's folder and installs none of it: the
+    shell's message, which holds a scratch folder's name, is not in the hash,
+    or every run would have a hash of its own and find no cache."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
+    found = {_cache_hash(repo, cxx, tmp_path / "llvm") for _ in range(2)}
+    assert len(found) == 1
 
 
 def _bare_path(tmp_path: Path) -> str:
