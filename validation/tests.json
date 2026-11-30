@@ -476,6 +476,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_a_generator_in_the_environment_changes_the_cache_hash",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_job_without_a_cache_prints_no_statistics",
       "outcome": "passed",
       "tier": "fast"
@@ -951,7 +957,7 @@
     {
       "area": "docs/links",
       "name": "tests/docs/test_links.py::test_every_related_path_exists",
-      "outcome": "failed",
+      "outcome": "passed",
       "tier": "fast"
     },
     {
@@ -3105,6 +3111,18 @@
     {
       "area": "validation/_crash_report",
       "name": "tests/validation/test__crash_report.py::test_the_map_finds_the_symbol_holding_an_offset",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_windows_has_no_dladdr_to_load",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_crash_report",
+      "name": "tests/validation/test__crash_report.py::test_without_dladdr_no_image_is_loaded_here",
       "outcome": "passed",
       "tier": "fast"
     },

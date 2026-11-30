@@ -77,6 +77,8 @@ def test_check_wheel_refuses_two_modules(tmp_path, capsys):
         "sqlearn-0.1.dev9-cp312-abi3-macosx_15_0_arm64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_x86_64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-linux_x86_64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-win32.whl",
+        "sqlearn-0.1.dev9-cp313-cp313-win_amd64.whl",
     ],
 )
 def test_check_wheel_refuses_a_wheel_not_tagged_for_release(tmp_path, capsys, name):
@@ -94,10 +96,13 @@ def test_check_wheel_refuses_a_wheel_not_tagged_for_release(tmp_path, capsys, na
         "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
         "sqlearn-0.1.dev9-cp312-abi3-manylinux_2_28_aarch64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-win_amd64.whl",
+        "sqlearn-0.1.dev9-cp312-abi3-win_arm64.whl",
     ],
 )
 def test_a_release_tag_passes_the_static_checks(name):
-    """The three platforms' tags, the module and the packages there: no finding."""
+    """The five platforms' tags, the module and the packages there: no
+    finding."""
     assert _wheel.static_findings(name, GOOD) == []
 
 
@@ -112,6 +117,7 @@ def test_a_release_tag_passes_the_static_checks(name):
             "sqlearn-1.0.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
             "sqlearn-1.0.0-manylinux_2_28_x86_64",
         ),
+        ("sqlearn-1.0.0-cp312-abi3-win_arm64.whl", "sqlearn-1.0.0-win_arm64"),
     ],
 )
 def test_a_release_map_is_named_after_its_wheel(name, stem):

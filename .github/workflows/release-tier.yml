@@ -36,6 +36,7 @@ on:
           - wheels
           - windows-engine
           - windows
+          - windows-wheels
 
 permissions:
   contents: read
@@ -337,6 +338,60 @@ jobs:
           restored: ${{ steps.setup.outputs.cache-restored }}
           status: ${{ job.status }}
 
+  # The Windows wheels, x64 and arm64, built on the runner as macOS's is
+  # (docs/specs/windows.md §4.3): `just build-package` with MSVC and Ninja,
+  # checked, and kept with the module's map. Being brought up: by its own
+  # name only, outside `all` and the release, until the port's stage 4.
+  windows-wheels:
+    if: inputs.jobs == 'windows-wheels'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      CC: cl
+      CXX: cl
+      CMAKE_GENERATOR: Ninja
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          sync: "false"
+      - run: just build-package
+      - run: just check-wheel dist/*.whl
+      - run: just release-assets dist/*.whl build/*/_duckdb.map assets
+      - run: cp dist/*.whl assets/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.runner }}
+          path: assets/
+          if-no-files-found: error
+          retention-days: 7
+      - name: The crash dumps and symbols, when the job failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-${{ github.job }}-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/dumps
+            build/*/*.pyd
+            build/*/*.pdb
+            build/*/*.map
+          if-no-files-found: warn
+          retention-days: 7
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
+
   release:
     needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]
     if: inputs.tag != '' && inputs.jobs == 'all'
@@ -364,7 +419,17 @@ jobs:
   # with `actions: write`. It needs uv and just alone, no setup action.
   clean-caches:
     needs:
-      [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels, windows-engine, windows]
+      [
+        macos-checks,
+        macos-engine,
+        macos-mutate,
+        linux,
+        codeql,
+        wheels,
+        windows-engine,
+        windows,
+        windows-wheels,
+      ]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 15

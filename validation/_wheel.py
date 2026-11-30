@@ -1,7 +1,8 @@
 """Check a release wheel (``just check-wheel <wheel>``).
 
 A release has one wheel per platform of ADR 0062 that the workflow builds
-(macOS 27 on arm64, manylinux_2_28 on x86_64 and aarch64), each CPython
+(macOS 27 on arm64, manylinux_2_28 on x86_64 and aarch64, Windows on x64
+and arm64), each CPython
 3.12's stable ABI (``cp312-abi3``), serving every Python from 3.12. A sound
 wheel holds ``sqlearn/``, ``duckdb/`` and one ``_duckdb`` module; abi3audit
 finds no call outside the stable ABI in it; and installed in an environment
@@ -33,9 +34,12 @@ MANYLINUX = re.compile(r"^manylinux_2_(\d+)_(x86_64|aarch64)$")
 GLIBC_FLOOR = 28
 """manylinux_2_28: the oldest glibc the Linux wheels run on."""
 
+WINDOWS = ("win_amd64", "win_arm64")
+"""The Windows tags a release ships: 64-bit, x64 and arm64, never win32."""
+
 FIX = (
-    "Fix: build the wheel with just build-package (macOS) or the release "
-    "workflow's cibuildwheel (Linux), from a clean checkout"
+    "Fix: build the wheel with just build-package (macOS, Windows) or the "
+    "release workflow's cibuildwheel (Linux), from a clean checkout"
 )
 
 SMOKE = """
@@ -62,7 +66,7 @@ if missing:
 
 def _platform_ok(platform: str) -> bool:
     """Whether `platform` is one a release ships."""
-    if platform == "macosx_27_0_arm64":
+    if platform == "macosx_27_0_arm64" or platform in WINDOWS:
         return True
     found = [MANYLINUX.match(part) for part in platform.split(".")]
     if not all(found):
@@ -95,8 +99,8 @@ def static_findings(name: str, members: tuple[str, ...]) -> list[str]:
         tags["platform"]
     ):
         findings.append(
-            f"{name} is not tagged cp312-abi3 for macosx_27_0_arm64 or "
-            f"manylinux_2_{GLIBC_FLOOR} (x86_64, aarch64)"
+            f"{name} is not tagged cp312-abi3 for macosx_27_0_arm64, "
+            f"manylinux_2_{GLIBC_FLOOR} (x86_64, aarch64) or {', '.join(WINDOWS)}"
         )
     modules = [m for m in members if re.fullmatch(r"_duckdb\.[^/]*(so|pyd)", m)]
     if len(modules) != 1:
