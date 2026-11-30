@@ -21,11 +21,36 @@ TOLERANCE = 0.05
 """How far round 10's resident set may grow past round 2's."""
 
 PROGRAM = f"""
-import json, os, subprocess
+import json, os, subprocess, sys
 import duckdb
 from sqlearn._native import build_identity, count_rows
 
 def rss():
+    # Windows has no ps: its working set, the same measure, from its own
+    # API (GetProcessMemoryInfo), in KiB as ps gives it.
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                        ("PeakWorkingSetSize", ctypes.c_size_t),
+                        ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t),
+                        ("PeakPagefileUsage", ctypes.c_size_t)]
+
+        counters = Counters()
+        counters.cb = ctypes.sizeof(Counters)
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        ok = kernel32.K32GetProcessMemoryInfo(
+            kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
+        assert ok
+        return counters.WorkingSetSize // 1024
     out = subprocess.run(["ps", "-o", "rss=", "-p", str(os.getpid())],
                          capture_output=True, text=True, check=True).stdout
     return int(out.strip())

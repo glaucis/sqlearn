@@ -19,12 +19,48 @@ in place. A program fails while the file ``<log>.fail`` exists.
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
+
+WINDOWS_SKIPPED = (
+    "tests/checks/",
+    "tests/docs/",
+    "tests/githooks/",
+    "tests/validation/",
+    "tests/engine/test_coverage.py",
+    "tests/engine/test_presets.py",
+    "tests/engine/test_sanitizers.py",
+    "tests/engine/test_sqllogic.py",
+    "tests/engine/test_tidy.py",
+)
+"""The tests of the Mac's and Linux's tooling, skipped on Windows
+(docs/specs/windows.md §4.8): the checks, the docs build, the git hooks,
+the runners' machinery and the Clang presets, sanitizers, SQL tests and
+clang-tidy, which no Windows job runs. Their tests assume a POSIX shell and
+tools (``/usr/bin``, ``ps``, ``st_blocks``, clang's tokens). The recipes the
+Windows jobs do run are proven by those jobs running them, and these tests
+all run on the Mac and Linux."""
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """On Windows, skip the tooling's tests (WINDOWS_SKIPPED), with the
+    reason in each skip."""
+    if sys.platform != "win32":
+        return
+    skip = pytest.mark.skip(
+        reason="the Mac's and Linux's tooling, which no Windows job runs "
+        "(docs/specs/windows.md §4.8)"
+    )
+    for item in items:
+        where = Path(str(item.path)).resolve().relative_to(REPO).as_posix()
+        if where.startswith(WINDOWS_SKIPPED):
+            item.add_marker(skip)
+
 
 PRESETS = """{
   "version": 6,

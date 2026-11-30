@@ -268,6 +268,37 @@ Runs 46345320126 (`windows-engine`) and 46345323329 (`windows`), on
 - ccache hit almost nothing (1 of 1,156): the generator joined the key, so
   this run was cold by design.
 
+### 4.4 Run 4: the Python tests run; sqlearn passes, the tooling's tests do not
+
+Run 46350001931 (`ece4d7e`), warm: 9 minutes on x64, 16 on arm64; ccache
+served 1,151 of 1,156 compiles.
+
+- **Every C++ test passed**, the leak check's canary included.
+- **pytest: 545 passed, 198 failed, 49 errors, 74 skipped.** Every test of
+  what `sq.` does and of the build that makes it passed: the bindings, the
+  bound types, the package, the build, the crash report's reader. Two of the
+  library's own tests failed for their test harness, not for sqlearn:
+  - `test_steady_memory` read the resident set with `ps`, which Windows lacks;
+    it reads the working set through `GetProcessMemoryInfo` there now.
+  - `test_extension`'s user extension was compiled with `cc`, which on the
+    runner is MinGW's x64 gcc: on arm64 DuckDB refused its DLL ("%1 is not a
+    valid Win32 application"); on x64 it loaded. It is compiled with MSVC's
+    `cl` on Windows now, as a Windows user would build one.
+- **The rest were the tests of the Mac's and Linux's tooling:** the checks,
+  the docs build, the git hooks, the runners' machinery, the Clang presets,
+  sanitizers, SQL tests and clang-tidy. They assume a POSIX shell and tools:
+  a test `PATH` of `/usr/bin` and `/bin` with no Git `cygpath` (which `just`
+  needs for a shebang recipe on Windows), `ps`, `os.stat().st_blocks`,
+  clang's `-dump-raw-tokens`, `/` in CMake paths (`Invalid character escape
+  '\a'`), files read as the locale's code page instead of UTF-8. No Windows
+  job runs that tooling, and every one of those tests runs on the Mac and
+  Linux, so they are skipped on Windows, by whole files and directories,
+  from `tests/conftest.py` (`WINDOWS_SKIPPED`), each skip with its reason
+  (spec §4.8). The recipes the Windows jobs do run (`check-platform`,
+  `ci-tools-windows`, `ci-msvc-env`, `cache-hash`, `verify-windows*`) are
+  proven by the jobs that run them. **For Tomas:** that split, or making the
+  tooling run on Windows too, which would be its own piece of work.
+
 ## 5. Stage 3: the wheels
 
 Nothing yet.
@@ -292,3 +323,4 @@ Nothing yet.
 | 46342328143 | `64ac230` | `windows` | failed | 3 (x64), 25 (arm64) | arm64: static vs DLL C runtime in one module; x64: a Visual Studio build folder restored |
 | 46345320126 | `0f74d4d` | `windows-engine` | failed | 6 (x64), 8 (arm64) | `test_raw` looked for `msvcp140.dll`; the leak check works |
 | 46345323329 | `0f74d4d` | `windows` | failed | 41 (x64), 31 (arm64) | the module built; pytest stopped at collection (`dladdr`) |
+| 46350001931 | `ece4d7e` | `windows` | failed | 9 (x64), 16 (arm64) | warm; C++ green; pytest 545 passed, 198 failed, 49 errors (the tooling's tests) |

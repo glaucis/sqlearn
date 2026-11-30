@@ -357,6 +357,8 @@ Fwe = "Fwe"
 arange = "arange"
 # Structured exception handling, Windows' own exceptions (docs/specs/windows.md).
 SEH = "SEH"
+# MSVC's /Fo, the option naming an object file's path (tests/engine/test_extension.py).
+Fo = "Fo"
 
 [tool.pydoclint]
 style = "numpy"

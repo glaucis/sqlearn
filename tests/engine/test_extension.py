@@ -2,6 +2,7 @@
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import duckdb
@@ -21,14 +22,25 @@ CAPI = "v1.5.6"
 def _user_extension(tmp_path: Path) -> Path:
     """Build tests/engine/data/answer.c as a user would: compiled, then given
     DuckDB's metadata footer (its platform, ABI and API version), unsigned."""
-    if shutil.which("cc") is None or shutil.which("cmake") is None:
-        pytest.skip("no cc or cmake to build the test extension")
+    # On Windows MSVC's cl, as a Windows user builds one: the image's cc is
+    # MinGW's x64 gcc, whose DLL an arm64 DuckDB cannot load (run
+    # 46350001931).
+    compiler = "cl" if sys.platform == "win32" else "cc"
+    if shutil.which(compiler) is None or shutil.which("cmake") is None:
+        pytest.skip(f"no {compiler} or cmake to build the test extension")
     built = tmp_path / "sqlearn_test.duckdb_extension"
-    compile_ = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic"]
-    compile_ += ["-shared", "-fPIC", "-DDUCKDB_EXTENSION_NAME=sqlearn_test"]
-    compile_ += [f"-I{DUCKDB / 'src' / 'include'}"]
     source = Path(__file__).parent / "data" / "answer.c"
-    subprocess.run([*compile_, str(source), "-o", str(built)], check=True)
+    include = DUCKDB / "src" / "include"
+    if sys.platform == "win32":
+        compile_ = ["cl", "/nologo", "/std:c11", "/W4", "/WX", "/LD"]
+        compile_ += ["/DDUCKDB_EXTENSION_NAME=sqlearn_test", f"/I{include}"]
+        compile_ += [f"/Fo{tmp_path}\\", str(source), "/link", f"/OUT:{built}"]
+        subprocess.run(compile_, check=True, cwd=tmp_path)
+    else:
+        compile_ = ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic"]
+        compile_ += ["-shared", "-fPIC", "-DDUCKDB_EXTENSION_NAME=sqlearn_test"]
+        compile_ += [f"-I{include}"]
+        subprocess.run([*compile_, str(source), "-o", str(built)], check=True)
     platform = tmp_path / "platform"
     row = duckdb.connect().execute("PRAGMA platform").fetchone()
     assert row is not None
