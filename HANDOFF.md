@@ -11,21 +11,28 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Start here
 
-**Where things stand.** Nothing is half done. Issue #90 (Actions and caches)
-was designed, planned, built, measured on GitHub and closed in one day,
-2026-11-29. The tree is clean, everything is pushed, the board matches the
-repository. What waits is Tomas reading one document and ruling on its
-decisions, then choosing what comes next.
+**Where things stand.** One piece is paused half done, by Tomas: #89,
+Windows (2026-11-30, "stop for now with windows"). Stages 1 and 2 of its four
+are green on GitHub's Windows x64 and arm64 runners; stage 3 (the wheels) is
+written and not run green; stage 4 is untouched ("In progress" below). It
+waits on Tomas's review of the cache handling (#93 and around), since the
+Windows caches took storage to about 9 GB. Before that, #90 (Actions and
+caches) was built and closed on 2026-11-29. The tree is clean, everything is
+pushed. What waits is Tomas going through two findings documents item by
+item, then choosing what comes next.
 
 **Read first, in this order:**
 
 1. This file's "Waiting on the user": the decisions Tomas has not ruled on.
-2. `docs/questions/caches-what-works-and-what-fails.md`: what #90 found, what
+2. `docs/questions/windows-what-works-and-what-fails.md`: every Windows run
+   and problem of #89, what was done, and the "For Tomas" points (its §1).
+   Tomas will go through it one by one.
+3. `docs/questions/caches-what-works-and-what-fails.md`: what #90 found, what
    works, what fails and why, each platform, all 22 runs of the release tier
    with every job's minutes, the caches' sizes, and ten decisions (§8), two
    answered, with the agent's recommendation for all but one. Tomas asked for it
    on 2026-11-29 to read and discuss the next day.
-3. `docs/architecture/stores.md`: the reference for every cache and build
+4. `docs/architecture/stores.md`: the reference for every cache and build
    folder, its owner, its bound and what cleans it.
 
 **The day in numbers** (each with its run in the document's appendices):
@@ -41,11 +48,12 @@ decisions, then choosing what comes next.
 Runner speed varies about twofold from run to run, so a difference of a
 minute or two means nothing.
 
-**What the next session most likely does.** Tomas discusses the document.
-Then one of: Phase 1 step 4 (the review and the measurements, the last
-piece of the preparation before the rewrite), or #92 (the review of the two
-tooling proposals), or #89 (Windows). The order of #92 and #89 is not
-settled: Tomas said #92 after #89; the agent recommended before (below).
+**What the next session most likely does.** Tomas goes through the
+Windows findings and the caches document, then the cache review (#93 and
+around) with his ideas, which unblocks #89's stages 3 and 4. Then one
+of: Phase 1 step 4 (the review and the measurements, the last piece of the
+preparation before the rewrite), #92 (the review of the two tooling
+proposals), or the rest of #89.
 
 ## In progress
 
