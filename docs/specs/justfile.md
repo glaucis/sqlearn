@@ -7,7 +7,7 @@ mdindex: [type=d4f02e]
 ---
 # The justfile: small files, names that say what is done, one grammar
 
-Status: a draft, in discussion with Tomas since 2026-11-30. Nothing here is
+Status: settled with Tomas on 2026-11-30, point by point; nothing here is
 built. [Issue #92](https://github.com/glaucis/sqlearn/issues/92); the branch is
 `justfile-rewrite`. Each point below is marked **agreed** (Tomas said yes, with
 the date), **proposed** (the agent's, not yet answered) or **open**. A plan in
@@ -61,7 +61,8 @@ done.
 The old names, **agreed** (Tomas: "old names... i suggest delete"): none is
 kept as an alias. Tomas also wants the actions redesigned, in their own spec.
 
-**Proposed**, with it:
+**Agreed** (Tomas, 2026-11-30: "i agree with all", to the proposals still open),
+with it:
 
 - A commit that deletes a name changes what calls it in the same commit: the
   line of the workflow or the setup action, the tests, the docs. That keeps
@@ -94,10 +95,11 @@ testing"; new names where needed):
 small files in a folder, each with full instructions on what its recipes do
 and how.
 
-**Proposed**: the files are joined by just's own `import`, which gives one
-namespace, as if they were one file. No script writes a merged `justfile`:
-with two copies someone edits the wrong one, and the checks that read the
-justfile must know which is real.
+**Agreed** (Tomas, 2026-11-30: "i agree with all", to the proposals still open):
+the files are joined by just's own `import`, which gives one namespace, as if
+they were one file. No script writes a merged `justfile`: with two copies
+someone edits the wrong one, and the checks that read the justfile must know
+which is real.
 
 ```text
 justfile              settings, imports, setup, pre-commit and verify
@@ -140,7 +142,7 @@ Each recipe then has its own comment: what it does, how it works, what it
 reads and writes, what can go wrong and the fix. As many lines as it needs;
 the last line, the one `just --list` shows, is short.
 
-**Proposed**:
+**Agreed** (Tomas, 2026-11-30: "i agree with all", to the proposals still open):
 
 - A comment says why, not only what: why a check exists, why a step comes
   before another, why a type is left out on a system.
@@ -196,7 +198,7 @@ actions, this is why we have local").
 | `local` | this machine |
 | `macos`, `linux`, `windows` | that system on GitHub's runners, every processor it has |
 | a system and `arm64` or `x64` | that one processor |
-| `everywhere` | every system on GitHub (**proposed**: the word) |
+| `everywhere` | every system on GitHub |
 
 The processors are `arm64` and `x64` (**agreed**, Tomas, 2026-11-30: our own
 two words, the agent's choice). They are GitHub's names for its runners. One
@@ -229,8 +231,9 @@ only there). Three consequences:
 - A type is always named: `just fmt local all`, never a bare `just fmt local`
   that means all.
 
-**Proposed**: with no type named, the command runs nothing and prints the
-types the task knows.
+**Agreed** (Tomas, 2026-11-30: "i agree with all", to the proposals still open):
+with no type named, the command runs nothing and prints the types the task
+knows.
 
 ### 5.3 How deep
 
@@ -262,9 +265,10 @@ proof of that, run now and then: `just verify local sweep` for the whole
 project (today's `just sweep`, minutes to an hour), or narrower, `just check
 local all sweep`. A passed sweep is remembered with its date.
 
-**Proposed**: today's `sweep-stale` is no command and no depth. It only warns
-that the last sweep is older than its cadence, so that warning is a line under
-the closing table (§5.7) of any command, as `done` prints it today.
+**Agreed** (Tomas, 2026-11-30: "i agree with all", to the proposals still open):
+today's `sweep-stale` is no command and no depth. It only warns that the last
+sweep is older than its cadence, so that warning is a line under the closing
+table (§5.7) of any command, as `done` prints it today.
 
 ### 5.4 How the words are read
 
@@ -324,7 +328,7 @@ stops the command before anything runs.
 every version the project supports. `*` and brackets are left out: the shell
 reads them itself, so each would need quotes. `verify` at `deep` uses `all`.
 
-**Proposed**:
+**Agreed** (Tomas, 2026-11-30: "i agree with all", to the proposals still open):
 
 - An option that no named type uses is said in one line, not passed over in
   silence (`seconds=120` on a run with no fuzzing).
@@ -376,8 +380,7 @@ Tomas asked for improvements.
 
 ## 6. Each task
 
-The types are **proposed**: each table is the agent's reading of today's
-recipes, to be gone through with Tomas.
+Each table was gone through with Tomas on 2026-11-30.
 
 ### 6.1 `test`
 
@@ -454,6 +457,15 @@ them"). Each says what is checked, not which tool checks it.
 | `secrets` | that no key, token or password is in a commit | gitleaks | `check-secrets` |
 | `devdata` | that the package never mentions the development data | a search | `check-no-devdata` |
 | `stubs` | that the type stubs match the built engine | nanobind's stubgen | `check-stubs` |
+| `commits` | that each commit message has the project's form | commitlint | the commit hook alone |
+| `attribution` | that no commit carries a `Co-Authored-By` or "Generated with" line | a search of the messages | none |
+| `workflows` | the GitHub workflow files, before they run | actionlint | none |
+| `leftovers` | that no `[DEBUG-...]` log line was left in | a search | none |
+| `files` | no merge-conflict marker, very large file, `.DS_Store` or stray whitespace | a search | in part |
+| `vulnerabilities` | every locked dependency against the public lists | to choose | none |
+
+The last six are new (Tomas, 2026-11-30, for the checks on each push:
+`docs/specs/github-actions.md`, §5.2); `vulnerabilities` runs weekly there.
 
 Why three names changed: `types` would read "the types of check are format,
 lint, types", one word for two things, so it is `typing`; `iwyu` is a tool's
@@ -594,7 +606,10 @@ Two things are not exceptions of the grammar, and are said plainly when met:
 - A command that is allowed and seldom useful (`just fmt linux all` formats a
   copy on a runner that is then thrown away). The grammar does not judge it.
 
-`verify` is the same list in every place, the checks included.
+What `verify` runs on a runner is the actions' spec's to say
+(`docs/specs/github-actions.md`, §5.2): Tomas, later the same day, that the
+checks are done here before the commit and need not run again there on an
+ordinary run.
 
 ### 6.10 What stays a plain command
 
@@ -661,7 +676,7 @@ It replaces `verify-linux` and `verify-windows`, which today are a smaller
 tier under another name: each place runs the parts that exist there and names
 those it leaves out.
 
-**Proposed**:
+**Agreed** (Tomas, 2026-11-30: "i agree with all", to the proposals still open):
 
 - `verify` does not run `fmt` (a proof checks the formatting and never changes
   a file) and does not run `bench` (ADR 0072).
@@ -708,8 +723,9 @@ everyday ones.
    `fetch-mathjax` and others): programs of 30 to 60 lines inside the
    justfile. Moved to script files, each recipe is one line and the program
    can be linted and tested. A second piece of work, after the split.
-3. **The actions' spec** (§2, step 2) is not written. It names the recipes
-   only a workflow calls (§6.10).
+3. **The actions' spec** (§2, step 2) is a first draft,
+   `docs/specs/github-actions.md`. It names the recipes only a workflow calls
+   (§6.10), and the two specs are reconciled before anything is built.
 
 Closed on 2026-11-30 and kept here for the record: the module that reads the
 words goes in `validation/` beside the other tools (Tomas: "A then C").

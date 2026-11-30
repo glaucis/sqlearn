@@ -4,7 +4,7 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
 Updated: 2026-11-30 · Branch: `justfile-rewrite` (#92), cut from `main` at
-`4e16954` · Checks on `main`: passing (`just done` on `2b2580d`, tree
+`4e16954`, pushed · Checks on `main`: passing (`just done` on `2b2580d`, tree
 `8ccd06a…`); on this branch only docs have changed, and the Markdown checks
 pass · #89, Windows, paused after stage 2 (below)
 
@@ -12,60 +12,67 @@ Verify with: `just done` (`just verify` is the release tier)
 
 ## Start here
 
-**Where things stand.** One piece is paused half done, by Tomas: #89,
-Windows (2026-11-30, "stop for now with windows"). Stages 1 and 2 of its four
-are green on GitHub's Windows x64 and arm64 runners; stage 3 (the wheels) is
-written and not run green; stage 4 is untouched ("In progress" below). It
-waits on Tomas's review of the cache handling (#93 and around), since the
-Windows caches took storage to about 9 GB. Before that, #90 (Actions and
-caches) was built and closed on 2026-11-29. The tree is clean, everything is
-pushed. What waits is Tomas going through two findings documents item by
-item, then choosing what comes next.
+**Where things stand.** Tomas chose #92 before the rest of #89, and on
+2026-11-30 he and the agent settled two specs in one long talk. Nothing is
+built: the justfile and the workflows are as they were.
+
+- `docs/specs/justfile.md`: the justfile as small files by kind of work, and
+  one grammar for every task, `just [options] <task> <where> <what ...> [fast
+  | deep | sweep]`. Every point is agreed.
+- `docs/specs/github-actions.md`: the workflows as small pieces named as the
+  commands they run. Its decisions are agreed; six facts are still to find
+  out (its §9), two of them by a run on GitHub.
+
+Each point in both carries Tomas's words and the date, or says it is the
+agent's. Tomas did not read the specs back ("i will not read, i trust in
+you"): where a quote does not sound like what he meant, that is a
+misunderstanding to raise, not a ruling to follow.
 
 **Read first, in this order:**
 
-1. This file's "Waiting on the user": the decisions Tomas has not ruled on.
-2. `docs/questions/windows-what-works-and-what-fails.md`: every Windows run
-   and problem of #89, what was done, and the "For Tomas" points (its §1).
-   Tomas will go through it one by one.
-3. `docs/questions/caches-what-works-and-what-fails.md`: what #90 found, what
-   works, what fails and why, each platform, all 22 runs of the release tier
-   with every job's minutes, the caches' sizes, and ten decisions (§8), two
-   answered, with the agent's recommendation for all but one. Tomas asked for it
-   on 2026-11-29 to read and discuss the next day.
-4. `docs/architecture/stores.md`: the reference for every cache and build
-   folder, its owner, its bound and what cleans it.
+1. `docs/specs/justfile.md`, whole.
+2. `docs/specs/github-actions.md`, whole; its §10 is the order of what comes
+   next and the advice on the old caches.
+3. This file's "Waiting on the user".
 
-**The day in numbers** (each with its run in the document's appendices):
+**What the next session does**, in the order agreed (the actions' spec, §10):
 
-| | Before | After |
-| --- | --- | --- |
-| The whole release tier, warm | 43 min (run 11) | 23.2 and 25.9 min (runs 21 and 22) |
-| `macos-checks`, warm | 41 min | 22.9 and 25.5 min |
-| pytest's own time inside it | 29.1 min, five runs | 11.5 min, three runs |
-| `macos-checks`, cold | 99 min (run 10) | 56.9 and 65.1 min (runs 14 and 19): the runner, not this work |
-| Cache storage on GitHub | 6.88 GB in 26 caches | 2.3 GB in 9 |
+1. The facts that need no runner: which pieces share a machine, from the
+   minutes in `docs/questions/caches-what-works-and-what-fails.md`; GitHub's
+   present rules for a workflow that calls another; what the tests hold the
+   workflows to; the candidates for the `vulnerabilities` check.
+2. A plan for the justfile in `docs/plans/`, a test for each step, then the
+   build on this branch. Everything `local` is built and tested on the Mac.
+   What the repository holds the justfile to is the justfile spec's §9: read
+   it before the first edit.
+3. The facts that need a runner (ccache reading from two stores; `docstrings`
+   and `typing` with no build): each a run on GitHub, with Tomas's go-ahead.
+4. A plan for the actions, then the build on a second branch cut from this
+   one.
+5. One whole `verify everywhere` before the merge, with Tomas's go-ahead.
 
-Runner speed varies about twofold from run to run, so a difference of a
-minute or two means nothing.
+Tomas, 2026-11-30, on a fresh session for the building: the agent advised
+it, since everything a session needs is in the two specs and here.
 
-**What the next session most likely does.** Tomas goes through the
-Windows findings and the caches document, then the cache review (#93 and
-around) with his ideas, which unblocks #89's stages 3 and 4. Then one
-of: Phase 1 step 4 (the review and the measurements, the last piece of the
-preparation before the rewrite), #92 (the review of the two tooling
-proposals), or the rest of #89.
+**The earlier state, still true.** #89, Windows, is paused after stage 2
+(2026-11-30, "stop for now with windows"); it resumes after this work
+merges, and its remaining recipes and jobs then take the new names. #90
+(Actions and caches) was built and closed on 2026-11-29; its numbers are in
+`docs/questions/caches-what-works-and-what-fails.md` (a whole run 23 to 26
+minutes warm, about 65 cold; storage 2.3 GB before the Windows caches, about
+9 GB with them). `docs/architecture/stores.md` is the reference for every
+cache and build folder.
 
 ## In progress
 
-- [verified] **#92, the justfile: the spec is being written with Tomas**
-  (2026-11-30), on the branch `justfile-rewrite` (local, not pushed).
-  `docs/specs/justfile.md` holds every point, marked agreed, proposed or
-  open: small files by kind of work, and one grammar, `just [options] <task>
-  <where> <what ...> [fast | deep | sweep]`. Nothing is built. The order
-  agreed: finish this spec, write the spec for GitHub Actions and reconcile
-  the two, build the justfile, build the actions. Tomas chose to do #92
-  before #89's rest.
+- [verified] **#92, the justfile and GitHub Actions: both specs settled,
+  nothing built** (2026-11-30), on the branch `justfile-rewrite`, pushed.
+  `docs/specs/justfile.md` and `docs/specs/github-actions.md`; "Start here"
+  has the order of what comes next. Today's 96 recipes become eight tasks
+  (`test`, `check`, `validate`, `build`, `fmt`, `fetch`, `bench`, `clean`),
+  eight plain commands and the few a workflow calls; `done` and the
+  `verify-*` recipes become `verify <where>`; old names are deleted with no
+  alias, each in the commit that fixes its callers.
 - [verified] **#89, Windows, in four stages: paused by Tomas after stage 2**
   (2026-11-30, "stop for now with windows"). Spec `docs/specs/windows.md`,
   plan `docs/plans/2026-11-30-windows.md`, findings
@@ -104,6 +111,18 @@ proposals), or the rest of #89.
 Nothing else is in progress.
 
 ## Waiting on the user
+
+### From #92, 2026-11-30
+
+- **The old GitHub caches.** Tomas asked whether to delete all of them and
+  start clean. The agent's advice (`docs/specs/github-actions.md`, §10):
+  delete now the four Windows caches made with debug information (6.4 GB;
+  they block every Windows run and are of no use), and keep the others until
+  the new workflows have saved their own, since the present workflows run
+  cold without them and the old caches are the test of the new cleaning.
+  Not ruled on; nothing was deleted.
+- **A go-ahead for each run on GitHub** that the research needs (ccache with
+  two stores; `docstrings` and `typing` with no build).
 
 ### From #90: the decisions of the findings document (§8)
 
