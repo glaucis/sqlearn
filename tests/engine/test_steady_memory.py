@@ -13,7 +13,14 @@ import sys
 
 import pytest
 
-ROUNDS = 10
+BASELINE = 5 if sys.platform == "win32" else 1
+"""The round the set is measured from, counted from 0: the second, once the
+first has filled the caches; on Windows the sixth, since its working set
+settles over five rounds (round by round on x64: +1,376 KiB, +528, +600,
++128, then 40 in all over the rest; run 46353914815)."""
+ROUNDS = BASELINE + 9
+"""The baseline round and eight more after it, as round 2 and round 10:
+10 rounds in all, 14 on Windows."""
 CALLS = 10_000
 """Each round's calls, half of each function: 100,000 calls in all."""
 
@@ -73,14 +80,15 @@ print(json.dumps(rounds))
 @pytest.mark.slow
 def test_memory_levels_off() -> None:
     """After a first round that fills the caches, the resident set stays put:
-    round 10's at most 5 % above round 2's, each read twice."""
+    the last round's at most 5 % above the baseline's (BASELINE), eight
+    rounds before, each read twice."""
     done = subprocess.run(
         [sys.executable, "-c", PROGRAM], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
     rounds = json.loads(done.stdout.strip().splitlines()[-1])
     assert len(rounds) == ROUNDS
-    second = max(rounds[1])
+    settled = max(rounds[BASELINE])
     last = max(rounds[-1])
     # One-sided: a set that shrinks is memory handed back, not a leak.
-    assert last - second <= TOLERANCE * second, rounds
+    assert last - settled <= TOLERANCE * settled, rounds

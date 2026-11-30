@@ -319,6 +319,24 @@ Run 46352459624 (`bec231a`), warm: 5 minutes on x64, 10 on arm64.
   message, so a failure says why.
 - Fixed in `5c9b84d`; the rerun is run 46353914815.
 
+### 4.6 Run 6: arm64 green; x64's working set settles slowly
+
+Run 46353914815 (`5c9b84d`), warm.
+
+- **`windows (windows-11-arm)` passed:** every C++ test, and pytest 50
+  passed, 816 skipped (the tooling's tests). Stage 2 is green on arm64.
+- **On x64 one test failed, `test_steady_memory`:** the working set grew
+  5.27% from round 2 to round 10, past the 5% the test allows. Its shape is
+  a set settling, not a leak: after round 2 it grew by 1,376 KiB, 528, about
+  600, then 4 to 128, then 40 in all over the last rounds; a leak in a call
+  grows it by the same amount every round. Windows' working set (pages
+  touched) settles over about five rounds where `ps`'s resident set on the
+  Mac and Linux settles after one. The test now measures from round 6 on
+  Windows, after 5 settling rounds, still over eight rounds and still within
+  5%; the Mac and Linux keep round 2. **For Tomas:** that change of baseline
+  on Windows; the stricter alternative is a test of the slope over more
+  rounds.
+
 ## 5. Stage 3: the wheels
 
 ### 5.1 The job (`f96ebfe`)
@@ -357,3 +375,4 @@ Nothing yet.
 | 46345323329 | `0f74d4d` | `windows` | failed | 41 (x64), 31 (arm64) | the module built; pytest stopped at collection (`dladdr`) |
 | 46350001931 | `ece4d7e` | `windows` | failed | 9 (x64), 16 (arm64) | warm; C++ green; pytest 545 passed, 198 failed, 49 errors (the tooling's tests) |
 | 46352459624 | `bec231a` | `windows` | failed | 5 (x64), 10 (arm64) | pytest 47 passed, 3 failed (the ported tests), 816 skipped |
+| 46353914815 | `5c9b84d` | `windows` | arm64 **passed**, x64 failed | 5 (x64), 11 (arm64) | x64: the working set settles past 5% (`test_steady_memory`) |
