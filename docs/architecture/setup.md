@@ -71,11 +71,11 @@ system's OpenMP library; uv cannot provide it. uv is the only package tool
 
 | Group | Recipes |
 |---|---|
-| setup | `build-tools`, `compiler-stamp`, `doctor`, `fetch-mull`, `setup` |
-| format | `fmt`, `fmt-engine`, `fmt-markdown`, `fmt-python` |
+| setup | `build-tools`, `compiler-stamp`, `doctor`, `setup` |
+| tasks | `fmt` (`python`, `markdown`, `engine`), `fetch` (`mathjax`, `inventories`, `mull`) |
 | check | `check`, `check-docstring-args`, `check-docstrings`, `check-licences`, `check-lockfile`, `check-no-devdata`, `check-secrets`, `check-spelling`, `check-stubs`, `check-types`, `check-types-mypy`, `checkable-tree`, `docstrings`, `done`, `format`, `full`, `headers-alone`, `iwyu-engine`, `links`, `lint`, `lint-markdown`, `lint-python`, `place`, `pre-commit`, `remember-tree`, `tidy`, `tidy-engine`, `types`, `verify`, `verify-checks`, `verify-engine`, `verify-linux`, `verify-mutate` |
 | test | `audit-groups`, `bench`, `bench-engine`, `bench-queue`, `benchmarks-due`, `coverage-engine`, `fuzz`, `leaks-engine`, `mutate-engine`, `profile`, `sanitize`, `sql`, `test`, `test-all`, `test-engine`, `test-engine-changed`, `test-hooks`, `test-python-versions`, `test-sql`, `validate`, `validate-all` |
-| docs | `build-docs`, `docs`, `fetch-inventories`, `fetch-mathjax` |
+| docs | `build-docs`, `docs` |
 | build | `api-snapshot`, `build-engine`, `build-package`, `check-wheel`, `stubs` |
 | release | `cache-hash`, `check-platform`, `check-release-tag`, `ci-tools-linux`, `ci-tools-macos`, `clean-github-caches`, `release-assets` |
 | maintain | `clean`, `clean-stale`, `crash-report`, `probe-cxx26`, `stores`, `stores-stale`, `upgrade-dependencies` |
@@ -114,8 +114,9 @@ Which recipe runs when (a commit, a merge, work done, a release) is in
 `docstrings`, `types`, `tidy`, `test`, `sql`, `validate`, `docs`) each run on
 what changed since they passed, and `just full <task>` runs one all through:
 [testing](testing.md), "How each check finds what changed". The other `check-*`,
-`lint-*` and `test-*` recipes run on everything, unrecorded. `just fmt` and its
-three parts are the only recipes that reformat your files.
+`lint-*` and `test-*` recipes run on everything, unrecorded.
+`just fmt local all` and its three parts are the only recipes that reformat your
+files.
 
 When a composite recipe fails, `just` names the recipe that failed: run that
 one alone.
@@ -127,12 +128,12 @@ hands it, to a temporary directory, and runs `just pre-commit` there against the
 repository's own `.venv`. That is `just check`, `just check-lockfile` and
 `just check-secrets` (gitleaks: a key, a token or a password in the files
 committed). A failure refuses the commit, and the message names the recipe and
-the cure: `just fmt` for formatting, `uv lock` for the lockfile, `uv sync` for a
-missing tool. It checks the files in the commit, not the files on disk, so
-another agent's unfinished file in the same working tree refuses nothing. It
-runs no tests; `just test` is yours to run before a commit. A failure HEAD
-already carries refuses every commit on its branch but the one that mends it.
-Where `just` is not found, the commit is refused with the cure,
+the cure: `just fmt local all` for formatting, `uv lock` for the lockfile,
+`uv sync` for a missing tool. It checks the files in the commit, not the files
+on disk, so another agent's unfinished file in the same working tree refuses
+nothing. It runs no tests; `just test` is yours to run before a commit. A
+failure HEAD already carries refuses every commit on its branch but the one that
+mends it. Where `just` is not found, the commit is refused with the cure,
 `brew install just uv`. A checkout with no `.venv` is refused too, since the
 hook would have nothing to run the checks with; the cure is `just setup` in that
 checkout.

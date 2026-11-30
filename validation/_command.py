@@ -219,14 +219,15 @@ def _unused(chosen: Sequence[Type]) -> list[str]:
 def _run(kind: Type, depth: str, root: Path) -> Done:
     """Run one piece, and return what happened to it."""
     _say(f"\n== {kind.task} {kind.name} ({depth})")
+    piece = f"{kind.task}-{kind.name}"
     start = time.monotonic()
     with tempfile.TemporaryDirectory() as scratch:
         report = Path(scratch) / "report"
         try:
             code = subprocess.run(
-                _just(root, f"_{kind.task}-{kind.name}", depth),
+                _just(root, f"_{piece}", depth),
                 cwd=root,
-                env={**os.environ, "SQ_REPORT": str(report)},
+                env={**os.environ, "SQ_REPORT": str(report), "SQ_PIECE": piece},
                 check=False,
             ).returncode
         except KeyboardInterrupt:

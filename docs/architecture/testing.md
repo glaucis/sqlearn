@@ -463,7 +463,7 @@ coverage runtime writes at exit.
 
 **Mutation testing.** `just mutate-engine` fetches Mull 0.39.1 (its macOS
 arm64 release: the runner and the plugin for LLVM 23, checked by their
-SHA-256, into `engine/build/mull/`; `just fetch-mull` alone), builds the
+SHA-256, into `engine/build/mull/`; `just fetch local mull` alone), builds the
 `mutate` preset (Homebrew LLVM with Mull's plugin, `-O0`, no ccache, since
 the plugin reads `engine/mull.yml` while it compiles) and runs Mull on
 `test_core` and `test_raw` (`validation/_mutate.py`). Both runs go into one

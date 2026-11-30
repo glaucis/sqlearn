@@ -47,6 +47,19 @@ Windows jobs do run are proven by those jobs running them, and these tests
 all run on the Mac and Linux."""
 
 
+@pytest.fixture(autouse=True)
+def _no_command_around_the_test(monkeypatch):
+    """Keep the running command's words from the recipes a test starts.
+
+    ``just test local python`` exports its options and the file a piece
+    reports to; a recipe or a check under test would read them as its own.
+    """
+    for name in ("DRY", "PRESET", "PYTHON", "SECONDS", "PROFILE", "OUT"):
+        monkeypatch.delenv(f"SQ_{name}", raising=False)
+    for name in ("SQ_REPORT", "SQ_PIECE", "SQ_SWEEP"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """On Windows, skip the tooling's tests (WINDOWS_SKIPPED), with the
     reason in each skip."""

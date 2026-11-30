@@ -236,14 +236,14 @@ elseif(SQ_FLAVOR STREQUAL "mutate")
   # Mull's frontend (`just mutate-engine`, validation/_mutate.py) compiles
   # every mutant of engine/mull.yml's paths into the program, each off until
   # mull-runner turns it on; its junk detection reads the command line from
-  # the debug information. `just fetch-mull` puts the plugin where the
+  # the debug information. `just fetch local mull` puts the plugin where the
   # preset says.
   set(SQ_MULL_PLUGIN "" CACHE FILEPATH "Mull's frontend plugin for LLVM 23 (mull-ir-frontend-23)")
   if(NOT EXISTS "${SQ_MULL_PLUGIN}")
     message(
       FATAL_ERROR
       "Mull's plugin is not at \"${SQ_MULL_PLUGIN}\".\n"
-      "Fix: just fetch-mull (or just mutate-engine, which fetches it)"
+      "Fix: just fetch local mull (or just mutate-engine, which fetches it)"
     )
   endif()
   # The plugin reads engine/mull.yml while it compiles, which Ninja does not

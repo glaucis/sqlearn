@@ -78,5 +78,5 @@ crash-report file *flags:
 [group('maintain')]
 upgrade-dependencies: build-tools
     uv lock --upgrade
-    just fetch-inventories
+    just fetch local inventories deep
     just verify

@@ -172,5 +172,5 @@ audit-groups:
 
 # Build the mutate preset (Mull's mutants compiled into our groups), run Mull on test_core and test_raw, and fail on a surviving mutant engine/mull.yml gives no reason for (validation/_mutate.py)
 [group('test')]
-mutate-engine: fetch-mull (build-engine "mutate")
+mutate-engine: _fetch-mull (build-engine "mutate")
     uv run --locked python -m validation._mutate "engine/build/mull/{{ mull_version }}/bin"

@@ -33,7 +33,7 @@ api-snapshot:
 
 # Build the site, then run the doctests, warnings as errors; every page is read again (--fresh-env), since an incremental build repeats no warning of a page it did not reread
 [group('docs')]
-build-docs: fetch-mathjax
+build-docs: _fetch-mathjax
     uv run --locked sphinx-build -W --keep-going --fresh-env -b html docs docs/_build/html
     uv run --locked sphinx-build -W --keep-going --fresh-env -b doctest docs docs/_build/doctest
 

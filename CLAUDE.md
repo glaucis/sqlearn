@@ -208,13 +208,13 @@ commit both of these into it, without being asked:
   time). `docs/architecture/setup.md` has the details.
 - **Before every commit, `just check` and `just test` pass.** The pre-commit
   hook runs `just pre-commit` (`just check`, `just check-lockfile` and
-  `just check-secrets`, gitleaks) over the
-  files going into the commit and refuses the commit when it fails; the
-  commit-msg hook runs commitlint. `just test` is yours to run before you
-  commit: it runs the tests when what they read changed since a passed run.
-  Never `--no-verify`. Run `just fmt` before you commit: it wraps the Markdown
-  at 80 columns and formats the Python, the C++ and the CMake files, and its
-  three parts are the only recipes that reformat your files.
+  `just check-secrets`, gitleaks) over the files going into the commit and
+  refuses the commit when it fails; the commit-msg hook runs commitlint.
+  `just test` is yours to run before you commit: it runs the tests when what
+  they read changed since a passed run. Never `--no-verify`. Run
+  `just fmt local all` before you commit: it wraps the Markdown at 80 columns
+  and formats the Python, the C++ and the CMake files, and its three parts are
+  the only recipes that reformat your files.
 - **Before you say any work is done, `just done` passes.** It runs
   `check-lockfile` and `check-no-devdata`, then each check (`format`, `lint`,
   `links`, `docstrings`, `types`, `tidy`, `test`, `sql`, `validate`, `docs`) on

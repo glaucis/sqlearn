@@ -112,4 +112,4 @@ and the rest) are in `uv.lock`'s development groups, not here.
 | Catch2 | 3.16.1 | BSL-1.0 | [LICENSE.txt](engine/third_party/catch2/LICENSE.txt) |
 | RapidCheck | commit `2c3c436` (no tags) | BSD-2-Clause | [LICENSE.md](engine/third_party/rapidcheck/LICENSE.md) |
 | nanobench | 4.6.0 | MIT | [LICENSE](engine/third_party/nanobench/LICENSE) |
-| Mull (`just fetch-mull`, not a submodule) | 0.39.1 | Apache-2.0 | [LICENSE](https://github.com/mull-project/mull/blob/0.39.1/LICENSE) |
+| Mull (`just fetch local mull`, not a submodule) | 0.39.1 | Apache-2.0 | [LICENSE](https://github.com/mull-project/mull/blob/0.39.1/LICENSE) |

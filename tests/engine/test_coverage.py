@@ -77,7 +77,7 @@ def test_just_coverage_engine_gates_on_the_coverage_preset() -> None:
 def test_just_mutate_engine_runs_mull_on_the_mutate_preset() -> None:
     """The recipe fetches Mull when missing, builds the mutate preset and runs it."""
     justfile = _justfile.text()
-    assert 'mutate-engine: fetch-mull (build-engine "mutate")' in justfile
+    assert 'mutate-engine: _fetch-mull (build-engine "mutate")' in justfile
     assert "validation._mutate" in _recipe("mutate-engine")
 
 

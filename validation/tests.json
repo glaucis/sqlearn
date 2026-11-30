@@ -32,13 +32,61 @@
     },
     {
       "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_task_has_the_types_the_spec_gives_it[fetch]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_task_has_the_types_the_spec_gives_it[fmt]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_each_option_is_a_variable_exported_with_its_default",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_every_file_under_just_is_imported",
       "outcome": "passed",
       "tier": "fast"
     },
     {
       "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_fast_skips_a_download_that_is_there_and_deep_takes_it_again[deep-inventories]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_fast_skips_a_download_that_is_there_and_deep_takes_it_again[deep-mathjax]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_fast_skips_a_download_that_is_there_and_deep_takes_it_again[fast-inventories]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_fast_skips_a_download_that_is_there_and_deep_takes_it_again[fast-mathjax]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_no_file_of_recipes_passes_four_hundred_lines",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_no_recipe_of_the_old_names_is_left",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -2917,6 +2965,144 @@
       "tier": "fast"
     },
     {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_command_of_types_not_on_this_system_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_dry_run_runs_nothing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_dry_run_takes_yes_or_no_alone",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_failing_piece_hides_no_other_and_gives_the_exit_code",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_piece_that_failed_is_never_called_skipped",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_piece_that_skipped_itself_says_why",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_runner_is_never_given_work_that_is_not_pushed[no upstream-words0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_runner_is_never_given_work_that_is_not_pushed[no upstream-words1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_runner_is_never_given_work_that_is_not_pushed[unpushed-words0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_runner_is_never_given_work_that_is_not_pushed[unpushed-words1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_runner_is_never_given_work_that_is_not_pushed[untracked-words0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_runner_is_never_given_work_that_is_not_pushed[untracked-words1]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_slip_runs_nothing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_tasks_types_are_its_private_recipes_in_the_files_order",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_type_not_on_this_system_is_named_and_left_out",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_an_option_a_named_type_reads_is_not_said",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_an_option_no_named_type_reads_is_said",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_another_place_is_not_there_yet",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_control_c_in_a_piece_stops_the_rest[130]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_control_c_in_a_piece_stops_the_rest[2]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_each_piece_runs_with_the_depth",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_no_type_prints_the_types_and_runs_nothing",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_the_closing_table_is_kept_in_a_log",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "validation/_coverage",
       "name": "tests/validation/test__coverage.py::test_a_source_no_program_compiles_is_unmeasured",
       "outcome": "passed",
@@ -4832,6 +5018,12 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[_fetch-mull-engine/build/mull/.sq-last-used]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[audit-groups-.venvs/coverage/.sq-last-used]",
       "outcome": "passed",
       "tier": "fast"
@@ -4839,12 +5031,6 @@
     {
       "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[build-engine-engine/build/{{ preset }}/.sq-last-used]",
-      "outcome": "passed",
-      "tier": "fast"
-    },
-    {
-      "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_each_recipe_marks_the_folder_it_uses[fetch-mull-engine/build/mull/.sq-last-used]",
       "outcome": "passed",
       "tier": "fast"
     },
@@ -5253,6 +5439,180 @@
     {
       "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_the_release_assets_recipe_reaches_the_copy",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[everywhere sql deep-places7-types7-deep]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[linux arm64 all-places4-types4-fast]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[linux sql-places5-types5-fast]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[local all sweep-places2-types2-sweep]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[local mutate deep-places1-types1-deep]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[local python engine-places0-types0-fast]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[local python fast-places3-types3-fast]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_command_is_its_place_its_types_and_its_depth[macos sql-places6-types6-fast]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_refusal_over_types_lists_them[local rust]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_refusal_over_types_lists_them[local]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_reserved_word_is_no_type",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[-where]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[local arm64 all-arm64 follows a system]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[local deep python-deep is the depth]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[local deep-the types of test]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[local python linux-linux is a place]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[local python preset=tsan-Fix: write it before the task]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[local rust-rust is not a type of test]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[local-the types of test]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[macos x64 all-macOS has arm64 alone]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_slip_is_refused_and_says_what_to_type[python-python is not a place]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_type_named_twice_is_run_once[local all engine]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_a_type_named_twice_is_run_once[local engine engine]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_an_option_after_the_task_is_shown_where_it_goes",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_any_words_are_read_or_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_every_command_the_grammar_allows_reads_back",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_the_words_of_verify_are_read_or_refused",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_types_run_in_the_tasks_order_whatever_was_typed",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_words",
+      "name": "tests/validation/test__words.py::test_verify_takes_no_type",
       "outcome": "passed",
       "tier": "fast"
     }

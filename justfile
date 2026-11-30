@@ -18,6 +18,35 @@ import 'just/tasks.just'
 import 'just/test.just'
 import 'just/verify.just'
 
+# The options, each before the task (just preset=tsan test local engine) and
+# exported, so that it holds when a recipe starts another
+dry := env("SQ_DRY", "no")
+
+export SQ_DRY := dry
+
+preset := env("SQ_PRESET", "dev")
+
+export SQ_PRESET := preset
+
+python := env("SQ_PYTHON", "3.12")
+
+export SQ_PYTHON := python
+
+seconds := env("SQ_SECONDS", "60")
+
+export SQ_SECONDS := seconds
+
+profile := env("SQ_PROFILE", "no")
+
+export SQ_PROFILE := profile
+
+out := env("SQ_OUT", "_site")
+
+export SQ_OUT := out
+
+# What reads a command's words and runs its pieces
+command := "uv run --locked python -m validation._command"
+
 # List the recipes
 default:
     @just --list

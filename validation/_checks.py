@@ -225,6 +225,7 @@ TOOLING_INPUTS = (
     *TOOLING,
     # The justfile as the tooling tests read it.
     "tests/_justfile.py",
+    "just",
     "validation",
     # Files the tests read as data: the licence check's real-file test
     # reads THIRD_PARTY.md and NOTICE.

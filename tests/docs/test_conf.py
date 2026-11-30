@@ -36,13 +36,13 @@ def test_the_duckdb_intersphinx_url_names_the_floors_major_version():
         f"docs/conf.py points intersphinx at {url}, but SQ_DUCKDB_TAG in "
         f"engine/cmake/pins.cmake is major version {floor}: update the URL to "
         f"https://duckdb.org/docs/{floor}.<minor>/clients/python/reference/, "
-        f"and the one in the justfile's fetch-inventories, then run "
-        f"`just fetch-inventories`"
+        f"and the one in the justfile's _fetch-inventories, then run "
+        f"`just fetch local inventories deep`"
     )
 
 
 def test_the_justfile_fetches_the_same_duckdb_inventory():
-    """`just fetch-inventories` must fetch from the URL conf.py links to."""
+    """`just fetch local inventories deep` must fetch from the URL conf.py links to."""
     conf = runpy.run_path(str(REPO / "docs" / "conf.py"))
     url = conf["intersphinx_mapping"]["duckdb"][0]
     justfile = _justfile.text()

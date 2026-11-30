@@ -81,7 +81,7 @@ intersphinx_mapping = {
     ),
 }
 
-# MathJax comes from docs/_static/mathjax (`just fetch-mathjax`), never a CDN.
+# MathJax comes from docs/_static/mathjax (`just fetch local mathjax`), never a CDN.
 # MathJax's own files are found from the script's address, [mathjax]. Its font
 # package is looked up under the loader's "fonts" path, which points at the
 # copy in fonts/. The speech, braille and explorer features would fetch

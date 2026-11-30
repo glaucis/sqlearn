@@ -47,16 +47,17 @@ misspelling goes once into `[tool.typos.default.extend-words]` in
 
 ## Line length
 
-Markdown prose wraps at 80 columns. `just fmt` does it: `rumdl fmt` refills a
-paragraph or list item that holds a line over the limit, and leaves a
-paragraph of short lines alone. Run `just fmt` before every commit; `just
-lint-markdown` reports what is still over.
+Markdown prose wraps at 80 columns. `just fmt local all` does it: `rumdl fmt`
+refills a paragraph or list item that holds a line over the limit, and leaves a
+paragraph of short lines alone. Run `just fmt local all` before every commit;
+`just lint-markdown` reports what is still over.
 
 The formatter leaves as found:
 
 - fenced code blocks, tables, block quotes and front matter;
 - link reference definitions, a line holding only a URL, and HTML blocks;
-- headings, which `just lint-markdown` reports and `just fmt` never wraps.
+- headings, which `just lint-markdown` reports and `just fmt local all` never
+  wraps.
 
 A line that cannot wrap, and sits in none of those, gets a comment on the line
 above it, in the form rumdl and markdownlint both read:
@@ -71,7 +72,7 @@ Only MD013, the line length, is enabled. Another rule joins with its reason.
 
 Write inline math as `$...$` and display math as `$$...$$`, as in MyST. The
 site renders it with MathJax, which the build bundles under
-`docs/_static/mathjax` (`just fetch-mathjax`), so a page reads with no
+`docs/_static/mathjax` (`just fetch local mathjax`), so a page reads with no
 network ([ADR 0006](../adr/0006-local-and-offline.md)). The formula below is
 the page's check that the pipeline works.
 
