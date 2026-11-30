@@ -40,11 +40,13 @@ misunderstanding to raise, not a ruling to follow.
 1. The facts that need no runner: which pieces share a machine, from the
    minutes in `docs/questions/caches-what-works-and-what-fails.md`; GitHub's
    present rules for a workflow that calls another; what the tests hold the
-   workflows to; the candidates for the `vulnerabilities` check.
+   workflows to.
 2. A plan for the justfile in `docs/plans/`, a test for each step, then the
-   build on this branch. Everything `local` is built and tested on the Mac.
-   What the repository holds the justfile to is the justfile spec's §9: read
-   it before the first edit.
+   build on this branch. Its first step bumps tornado to 6.6.1
+   (`uv lock --upgrade-package tornado`: one known vulnerability, in the `docs`
+   group alone, found by `uv audit` on 2026-11-30). Everything `local` is built
+   and tested on the Mac. What the repository holds the justfile to is the
+   justfile spec's §9: read it before the first edit.
 3. The facts that need a runner (ccache reading from two stores; `docstrings`
    and `typing` with no build): each a run on GitHub, with Tomas's go-ahead.
 4. A plan for the actions, then the build on a second branch cut from this
@@ -124,7 +126,21 @@ Nothing else is in progress.
   (`docs/specs/github-actions.md`, §10): macOS's four, Linux's two, the
   site's, and the two good `windows-engine` ones (about 275 MB each).
 - **A go-ahead for each run on GitHub** that the research needs (ccache with
-  two stores; `docstrings` and `typing` with no build).
+  two stores; `docstrings` and `typing` with no build; the Linux wheels'
+  ccache).
+- **Xcode, for the Metal compiler.** This Mac has Apple's command line tools
+  alone and `xcrun metal` finds nothing; the GPU kernels are Metal compiled
+  ahead of time (ADR 0063). Yours to install, from the App Store. Not needed
+  until the first GPU kernel.
+- **Should a release build every wheel from nothing**, the cache turned off,
+  now that the Linux wheels get a cache (`docs/specs/github-actions.md`,
+  §6.6)? The agent would: yes.
+- **Four decisions of the brief never put to you**
+  (`docs/specs/github-actions.md`, §9, point 11): that Bazel is not adopted
+  now, on which both specs rest; DuckDB's version as a list; how tool
+  versions are pinned; update pull requests by a bot.
+- **CLion's connection for the agent** was refused all session (not running,
+  or its server off), if you want its tools used.
 
 ### From #90: the decisions of the findings document (§8)
 
@@ -135,7 +151,7 @@ Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
 | --- | --- | --- |
 | A cache that refreshes itself when it has gone stale | not yet: watch each run's ccache misses through the rewrite's first group, design it if they grow | #94 |
 | The two empty caches of dead slots, and a rule for dead slots | delete the two by hand (`gh cache delete <id>`); add the rule with #89, which adds and renames jobs | #95 |
-| The Linux wheels: a pinned newer ccache, or cold on purpose | cold on purpose, said as a rule: a release wheel is built from nothing | #96 |
+| The Linux wheels: a pinned newer ccache, or cold on purpose | answered by Tomas on 2026-11-30: a pinned newer ccache ("if linux needs one more tool: get it"); `docs/specs/github-actions.md`, §6.6 | #96 |
 | The 50 GB cache limit with a $0 Actions budget | leave both: 2.3 GB is far from 10 GB, and the cleaning job fails above 8 GB | none |
 | The shared DuckDB build: when | after the rewrite's first group; it helps cold runs only | #91 |
 | The review of the two tooling proposals: before or after #89 | before: it decides how #89's recipes and jobs are named. Tomas said after (2026-11-29) | #92 |
@@ -184,10 +200,9 @@ Rows 1 and 2 of its table are answered (both ran on 2026-11-29 with Tomas's
   0065): Linux's libstdc++ builds define `_GLIBCXX_ASSERTIONS` in every
   flavour, release included (the agent's call, 2026-11-28; libc++ gets
   `fast` there).
-- Optional: `brew install actionlint`, so the workflows can be linted here
-  (`just doctor` lists it as optional); not installed without your yes. It
-  would have been useful all through #90: every workflow change was proven
-  by a run on GitHub alone.
+- ~~Optional: `brew install actionlint`~~: installed on 2026-11-30 with
+  zizmor and hyperfine, on Tomas's word ("get it now"); what they found on
+  today's workflows is in `docs/specs/github-actions.md`, §6.7.
 - The first `just bench-queue` (ADR 0081): today it runs `bench_buffer` and
   its profile, seconds each, one core; it measures only on an idle machine.
   Awaits your go-ahead. It replaces running `just bench <name>` one at a

@@ -459,10 +459,10 @@ them"). Each says what is checked, not which tool checks it.
 | `stubs` | that the type stubs match the built engine | nanobind's stubgen | `check-stubs` |
 | `commits` | that each commit message has the project's form | commitlint | the commit hook alone |
 | `attribution` | that no commit carries a `Co-Authored-By` or "Generated with" line | a search of the messages | none |
-| `workflows` | the GitHub workflow files, before they run | actionlint | none |
+| `workflows` | the GitHub workflow files, for mistakes and for security weaknesses, before they run | actionlint, zizmor | none |
 | `leftovers` | that no `[DEBUG-...]` log line was left in | a search | none |
 | `files` | no merge-conflict marker, very large file, `.DS_Store` or stray whitespace | a search | in part |
-| `vulnerabilities` | every locked dependency against the public lists | to choose | none |
+| `vulnerabilities` | every locked dependency against the public lists | `uv audit` | none |
 
 The last six are new (Tomas, 2026-11-30, for the checks on each push:
 `docs/specs/github-actions.md`, §5.2); `vulnerabilities` runs weekly there.
@@ -758,6 +758,14 @@ word means only "checking the numbers", is later work, listed in
 `HANDOFF.md`.
 
 ## 9. What the repository holds the justfile to
+
+How the new tests read the justfile (the actions' spec, §6.7): as data, from
+`just --dump --dump-format json`, which gives every recipe with its
+parameters, attributes and comment whichever file holds it; and the module
+that reads a command's words is tested with hypothesis, already in
+`uv.lock`, over every order and slip of words. `just doctor` names actionlint
+and zizmor as needed, not optional, from the commit that adds the `workflows`
+check.
 
 To carry into the plan; read from the brief's section B5 and the tree, and to
 be made again before the work starts.

@@ -293,7 +293,7 @@ and no build cache.
 | `docstrings` | a missing or wrong docstring, or one that does not match its function | exists; that it runs with no build is to confirm on a runner |
 | `commits` | a commit message that breaks the project's form | in the commit hook alone |
 | `attribution` | a `Co-Authored-By` or "Generated with" line, which the project's rules forbid | nothing checks it |
-| `workflows` | a mistake in a workflow file, before the workflow runs (actionlint) | nothing checks it; missed all through #90 |
+| `workflows` | a mistake or a security weakness in a workflow file, before the workflow runs (actionlint, zizmor) | nothing checks it; missed all through #90 |
 | `leftovers` | a `[DEBUG-...]` log line left in after a debugging session | nothing checks it |
 | `files` | merge-conflict markers, very large files, `.DS_Store`, stray whitespace | in part |
 
@@ -314,8 +314,8 @@ are a floor, and `verify` is the proof.
 
 Once a week, by itself (**agreed**): `vulnerabilities`, which looks up every
 locked dependency in the public lists. It needs no build, and what it finds
-changes with the outside world, not with a commit. The tool is to choose
-(§9).
+changes with the outside world, not with a commit. The tool is uv's own,
+`uv audit` (§6.7): nothing new to install.
 
 Later: a lint of shell scripts, once the long recipe bodies are script files
 (the justfile spec's §8). Not taken, and noted for the day it is wanted:
@@ -521,8 +521,8 @@ caches with their own names and rules; one cache for each job and one DuckDB
 for each place, so the clutter goes as the work goes; and small storage,
 which ends the 9 GB that paused Windows. It answers #91 (DuckDB compiled
 twice), #94 (a cache never refreshed) and #95 (the caches of jobs that are
-gone). #96 (the Linux wheels, built with no cache) and #93 (uv's cached
-builds on the Mac, which nothing removes) stay their own points.
+gone). #96, the Linux wheels built with no cache, is §6.6; #93, uv's
+cached builds on the Mac, is the justfile spec's §6.8.
 
 How layer 1 is made (§6.1): ccache reads from two stores, DuckDB's read-only
 and named after DuckDB's commit, the compiler and the place, sqlearn's the
@@ -531,6 +531,118 @@ a runner (§9, point 2).
 
 The new job names are new cache names: every job is cold once, and the old
 caches are deleted by hand or by the cleaning job taught the new names.
+
+### 6.6 The Linux wheels' cache
+
+**Agreed** (Tomas, 2026-11-30: "if linux needs one more tool: get it. i
+believe that tool will be needed just while building, and it will not go into
+wheel... so get it ASAP").
+
+He is right: ccache only stands in front of the compiler while the wheel is
+built, and nothing of it goes into the wheel.
+
+Today the Linux wheels are built with no cache, 16 to 25 minutes each time
+(#96). They are built inside the `manylinux_2_28` image, so that they run on
+every Linux; the only ccache that image offers is 3.7.7, from EPEL 8, and
+with the image's GCC 14 every compile fails with it. A test holds the job to
+"cold" today (`test_the_linux_wheels_are_built_cold`).
+
+The tool, chosen and pinned (read from the release on GitHub on 2026-11-30,
+nothing downloaded): ccache 4.14.3, the version the Mac and the Windows
+runners already use, as the project's own static builds, which need nothing
+of the image's system libraries:
+
+| Processor | File | SHA-256 |
+| --- | --- | --- |
+| x64 | `ccache-4.14.3-linux-x86_64-musl-static.tar.xz` | `d553fac006ed93a37342cee9228cf4e13dd66690fa1a8075c54c7bace9b72ae6` |
+| arm64 | `ccache-4.14.3-linux-aarch64-musl-static.tar.xz` | `f13e56bdb02f62b6f08f54ac527a0a7674dff22ea607167f33621fe2f2ded37b` |
+
+How it is wired, **proposed**:
+
+- A short script, run once in the container before the build (cibuildwheel's
+  `before-all`), downloads the file for the container's processor, refuses it
+  unless its SHA-256 is the pinned one, and puts `ccache` on the `PATH`, where
+  `engine/cmake/ccache.cmake` finds it.
+- ccache's folder is on the runner's disk, which the container sees under
+  `/host`, so the job restores and saves it as every other job does, in the
+  two layers of §6.5.
+- The test that holds the job to "cold" is replaced first, by one that holds
+  it to the pinned file and its digest.
+
+To confirm on a runner: that the static build runs in the image on both
+processors; that files the container writes as root are saved and restored by
+the runner; how many compiles then come from the cache. Built with the
+actions (§10, step 4), and proven only on `main`, since only a run there
+saves a cache.
+
+**Proposed**, with it: a run that makes a release (one given a tag) builds
+every wheel from nothing, on every system, the cache turned off. The cache
+then speeds the everyday builds of wheels, and what users install is compiled
+from source alone, with nothing an earlier run left. Today the macOS wheel
+takes the cache even for a release.
+
+### 6.7 The tools
+
+**Agreed** (Tomas, 2026-11-30: "if there is any more tools you need or might
+require to assist you or improve performance, accuracy, speed, quality...
+get it now").
+
+Got on the Mac that day, with Homebrew:
+
+| Tool | Version | What it is for |
+| --- | --- | --- |
+| actionlint | 1.7.12 | finds mistakes in workflow files before a run does; `just doctor` listed it as optional, awaiting Tomas's yes |
+| zizmor | 1.33.1 | finds security weaknesses in workflow files |
+| hyperfine | 2.0.0 | times a command, for the plan's measurements of the recipes themselves |
+
+Already there and now with a use: shellcheck 0.11.0 (actionlint runs it over
+each `run:` line; later the shell scripts' own check), yamllint, jq.
+
+Needing no install:
+
+| Already in | What it gives |
+| --- | --- |
+| uv 0.13.10 | `uv audit`, the `vulnerabilities` check; uv calls it experimental, so its output may change with uv's version |
+| just 1.59.0 | `just --dump --dump-format json`, the justfile as data: the tests read that, not the files' text |
+| `uv.lock` | hypothesis, for tests of the module that reads a command's words over every order and slip of words, not a few examples |
+
+What they found on today's files, each an input to the plan:
+
+| Tool | Found | What follows |
+| --- | --- | --- |
+| actionlint | 4 findings, all one: the runner label `xcode-27` is not one it knows | a small config file names the label; nothing else is wrong |
+| zizmor | 56 findings: 12 medium, each a checkout that leaves GitHub's token in the checkout's git settings; 3 medium, `setup-just` with no version, so a runner takes whichever just is newest; 1 high of low confidence, a write to the job's environment file, which writes fixed text; 19 low, of style | the new workflows check out with `persist-credentials: false` and name just's version |
+| `uv audit` | 1 known vulnerability in 148 packages: tornado 6.6, an open redirect, fixed in 6.6.1. It comes with the `docs` group alone (ipykernel, for the notebooks in the docs); the runtime is numpy | `uv lock --upgrade-package tornado`, in the build's first step |
+
+One timing of how a recipe starts Python, since the module that reads the
+words is Python (a single run of each, not a benchmark): `uv run --locked
+python` took 0.05 s, and 5.1 s the first time after a commit, when uv
+rebuilds sqlearn's install because the version holds the commit. So the
+module costs a command nothing that is felt.
+
+What the agent could not get:
+
+- **Xcode.** This Mac has Apple's command line tools alone
+  (`/Library/Developer/CommandLineTools`), and they hold no Metal compiler:
+  `xcrun metal` finds nothing. ADR 0063 has the GPU kernels as Metal compiled
+  ahead of time, which needs Xcode and its Metal toolchain. Tomas installs it
+  (the App Store, some gigabytes, his password). Not needed until the first
+  GPU kernel.
+- **CLion's connection.** Its tools for the agent are set up and the
+  connection was refused all session: CLion was not running, or its server
+  was off.
+
+Looked at and not taken now, each for a decision or a measurement:
+
+- A faster linker on Linux (mold or lld). With §6.5 the link is the one step
+  every run repeats. It changes how the shipped binary is linked, so it is
+  measured first (ADR 0072).
+- A check of the links that leave the site (lychee), weekly, like
+  `vulnerabilities`.
+- British spelling held in the Markdown by typos, which today reads every
+  file as plain English (`locale = "en"`).
+- How tool versions are pinned (§9): Homebrew gives each tool at its newest,
+  the three got today included.
 
 ## 7. GitHub's own work
 
@@ -577,15 +689,15 @@ just release assets          copy the crash report's map beside each wheel
    fills DuckDB's store the first time.
 3. **`fast` on a runner** (§5.3): for the day a build starts by itself.
 4. **The checks on a push** (§5.2): confirm on a runner that `docstrings`
-   needs no build; try `typing` with the dependencies alone; choose the tool
-   for `vulnerabilities`.
+   needs no build, and try `typing` with the dependencies alone. On this Mac
+   `uv run` takes `--only-group`, which leaves the project out: to try as the
+   way a check runs with no build of sqlearn.
 5. **What each system runs.** The justfile spec's §6.1 has the table for
    `test`; the same for `build`, and the words of the message for a pair that
    does not exist.
-6. **The caches** (§6.5): the two layers are agreed. Left: point 2, #96 (the
-   Linux wheels, built with no cache) and #93 (uv's cached builds on the
-   Mac).
-7. **The old caches** (§10): when they are deleted.
+6. **The Linux wheels' cache** (§6.6): the three things to confirm on a
+   runner; and whether a release builds every wheel from nothing.
+7. **The old caches** (§10): when the nine kept are deleted.
 8. **Windows** (#89), paused after stage 2: its three jobs take the new names
    and shapes when it resumes.
 9. **GitHub's rules that shape the files**, read on 2026-11-29 for the brief
@@ -596,20 +708,29 @@ just release assets          copy the crash report's map beside each wheel
 10. **What the tests hold the workflows to** (`tests/checks/test_workflows.py`,
     60 tests): the rules that stay must read every file, the called ones too:
     every action pinned to a commit, every job naming its permissions, every
-    `run` one line, every job checking its machine before it builds.
+    `run` one line, every job checking its machine before it builds. zizmor's
+    findings (§6.7) add two: no checkout keeps GitHub's token, and every tool
+    a job installs has its version named.
+11. **The brief's decisions not yet put to Tomas**
+    (`docs/questions/sqlearn-complete-setup.md`, A4). Both specs are built on
+    its decision 2 (just, CMake and the project's own selection stay; Bazel
+    is not adopted now), which he has not been asked in so many words.
+    Decision 4, DuckDB's version as a list with one default; decision 6, how
+    tool versions are pinned, on the Mac and on the runners; decision 7,
+    update pull requests opened by a bot, for the pins this work adds to
+    (ccache's three, actionlint, zizmor, just).
 
 ## 10. What comes next
 
 **Agreed** (Tomas, 2026-11-30: "i believe we can start implementing all of
 it").
 
-1. The facts of §9 that need no runner: points 1, 5, 9 and 10, and the
-   candidates for `vulnerabilities`.
+1. The facts of §9 that need no runner: points 1, 5, 9 and 10.
 2. A plan for the justfile in `docs/plans/`, step by step, a test for each
    step; then it is built on `justfile-rewrite`. Everything `local` is built
    and tested on the Mac.
-3. The facts of §9 that need a runner (points 2 and 4): each a run on GitHub,
-   with Tomas's go-ahead.
+3. The facts of §9 that need a runner (points 2, 4 and 6): each a run on
+   GitHub, with Tomas's go-ahead.
 4. A plan for the actions; then they are built on a second branch.
 5. One whole `verify everywhere` before the merge, with Tomas's go-ahead.
 
