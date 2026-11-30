@@ -11,17 +11,27 @@
 
 namespace sq::crash {
 
+/// The system a report directory is chosen for.
+enum class System {
+    macos,   ///< macOS: the user's Library/Logs.
+    windows, ///< Windows: the user's local application data.
+    other,   ///< Linux and the rest: XDG's state directory.
+};
+
 /// Return the directory crash reports go to: on macOS
-/// `<home>/Library/Logs/sqlearn`; elsewhere `<xdg_state_home>/sqlearn`
-/// when it is an absolute path (XDG's rule: a relative one is ignored),
-/// else `<home>/.local/state/sqlearn`.
+/// `<home>/Library/Logs/sqlearn`; on Windows
+/// `<local_app_data>/sqlearn/CrashReports` when it is an absolute path;
+/// elsewhere `<xdg_state_home>/sqlearn` when it is an absolute path (XDG's
+/// rule: a relative one is ignored), else `<home>/.local/state/sqlearn`.
 /// @param home The user's home directory ($HOME), or empty.
 /// @param xdg_state_home $XDG_STATE_HOME, or empty.
-/// @param macos True on macOS.
-/// @return The directory, or nothing when there is no home to put it in.
+/// @param local_app_data %LOCALAPPDATA%, or empty.
+/// @param system The system the directory is for.
+/// @return The directory, or nothing when there is no such place.
 /// @throws std::bad_alloc when there is no memory for the path.
 [[nodiscard]] std::optional<std::filesystem::path>
-report_directory(std::string_view home, std::string_view xdg_state_home, bool macos);
+report_directory(std::string_view home, std::string_view xdg_state_home,
+                 const std::filesystem::path &local_app_data, System system);
 
 /// Install the crash handler for SIGSEGV, SIGBUS, SIGILL, SIGFPE and
 /// SIGABRT, writing to `dir`, which is created when missing. On one of

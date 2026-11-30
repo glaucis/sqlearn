@@ -738,16 +738,3 @@ TEST_CASE("install_default installs nothing without a home", "[crash]") {
     });
     CHECK(ending.code == 0);
 }
-
-TEST_CASE("the report directory is the platform's place for logs", "[crash]") {
-    using sq::crash::report_directory;
-    CHECK(report_directory("/home/a", "", true) == fs::path("/home/a/Library/Logs/sqlearn"));
-    CHECK(report_directory("/home/a", "/state", true) == fs::path("/home/a/Library/Logs/sqlearn"));
-    CHECK(report_directory("/home/a", "/state", false) == fs::path("/state/sqlearn"));
-    CHECK(report_directory("/home/a", "", false) == fs::path("/home/a/.local/state/sqlearn"));
-    // XDG's rule: a relative XDG_STATE_HOME is invalid and is ignored.
-    CHECK(report_directory("/home/a", "rel", false) == fs::path("/home/a/.local/state/sqlearn"));
-    CHECK_FALSE(report_directory("", "", true).has_value());
-    CHECK_FALSE(report_directory("", "", false).has_value());
-    CHECK(report_directory("", "/state", false) == fs::path("/state/sqlearn"));
-}

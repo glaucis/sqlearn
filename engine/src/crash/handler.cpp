@@ -429,23 +429,6 @@ void (*detail::while_reporting)() = nullptr;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 #endif
 
-std::optional<fs::path> report_directory(std::string_view home, std::string_view xdg_state_home,
-                                         bool macos) {
-    if (macos) {
-        if (home.empty()) {
-            return std::nullopt;
-        }
-        return fs::path(home) / "Library" / "Logs" / "sqlearn";
-    }
-    if (!xdg_state_home.empty() && fs::path(xdg_state_home).is_absolute()) {
-        return fs::path(xdg_state_home) / "sqlearn";
-    }
-    if (home.empty()) {
-        return std::nullopt;
-    }
-    return fs::path(home) / ".local" / "state" / "sqlearn";
-}
-
 bool install(const fs::path &dir) noexcept {
     try {
         const std::scoped_lock lock(installing);
@@ -471,12 +454,12 @@ bool install_default() noexcept {
         const char *state_home = std::getenv("XDG_STATE_HOME");
         // NOLINTEND(concurrency-mt-unsafe)
 #if defined(__APPLE__)
-        constexpr bool macos = true;
+        constexpr System system = System::macos;
 #else
-        constexpr bool macos = false;
+        constexpr System system = System::other;
 #endif
         const auto dir = report_directory(home != nullptr ? home : "",
-                                          state_home != nullptr ? state_home : "", macos);
+                                          state_home != nullptr ? state_home : "", {}, system);
         return dir.has_value() && install(*dir);
     } catch (...) {
         return false;

@@ -259,13 +259,13 @@ endif()
 # They run under dev, tsan (without [signals]), lsan, llvm-dev and the
 # other presets (tests/engine/test_sanitizers.py pins that crash alone is
 # left out).
-set(sq_crash_tests tests/crash/test_handler.cpp)
+set(sq_crash_tests tests/crash/test_report_directory.cpp tests/crash/test_handler.cpp)
 if(SQ_FLAVOR STREQUAL "tysan")
   set(sq_crash_tests "")
 endif()
 sq_add_group(
   crash
-  SOURCES src/crash/handler.cpp
+  SOURCES src/crash/report_directory.cpp src/crash/handler.cpp
   DEPENDS core raw
   TESTS ${sq_crash_tests}
   ARGS ${sq_crash_args}
