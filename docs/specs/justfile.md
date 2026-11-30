@@ -606,7 +606,8 @@ Between two green runs the failed builds stay (**agreed**, Tomas,
 we can see what and how was failing"): they are the builds being fixed. On
 GitHub a failed run stores nothing, since its runner is thrown away.
 
-**Proposed**, so that a long stretch with no green run cannot fill the disk
+**Agreed** (Tomas, 2026-11-30: "Yes, both"), so that a long stretch with no
+green run cannot fill the disk
 again (Tomas: "happy to keep some of builds locally, but not 40GB"): at most
 ten copies are kept at any time, the oldest going first; a copy is about 13
 MB, so the bound is about 130 MB. And since a kept build does not hold the
