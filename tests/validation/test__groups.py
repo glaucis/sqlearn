@@ -627,3 +627,15 @@ def test_another_packages_hook_is_not_sqlearns_build(tmp_path, monkeypatch):
     theirs = ScikitBuildRedirectingFinder(tmp_path / "build" / "theirs", ("other",))
     monkeypatch.setattr(sys, "meta_path", [theirs])
     assert _groups.installed_build(tmp_path) == tmp_path / _groups.WHEEL_BUILD
+
+
+def test_the_build_environments_place_is_no_part_of_a_fingerprint(tmp_path):
+    """A wheel is built in uv's own environment and an editable install in the
+    project's, into one build folder: what each holds is pinned, and its place
+    must not make every test look changed."""
+    own = f"-I{tmp_path}/.venv/lib/python3.12/site-packages/nanobind/include"
+    uvs = "-I/home/u/.cache/uv/builds-v0/.tmpAbC/lib/python3.12/site-packages/"
+    uvs += "nanobind/include"
+    assert _groups._normal(own, tmp_path) == _groups._normal(uvs, tmp_path)
+    source = f"{tmp_path}/.venvs/x/a.cpp"
+    assert _groups._normal(source, tmp_path) == "<root>/.venvs/x/a.cpp"

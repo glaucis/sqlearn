@@ -494,6 +494,10 @@ def _normal(text: str, root: Path) -> str:
 
     Only sqlearn's own version is cut, to its release (``_versionless``).
     """
+    # The project's own environment is where an editable install is built, and
+    # a wheel in uv's: the same pinned packages, so one name for both.
+    own = rf"[^\s:=@]*{re.escape(str(root))}/\.venv(?=/)"
+    text = re.sub(own, "<build-environment>", text)
     text = text.replace(str(root), "<root>")
     return _versionless(_BUILD_ENVIRONMENT.sub("<build-environment>", text))
 
@@ -609,7 +613,8 @@ class _Fingerprinter:
         """Return `path` relative to the root, or to the build as ``<build>``."""
         if path.is_relative_to(self.build):
             return f"<build>/{path.relative_to(self.build).as_posix()}"
-        if path.is_relative_to(self.root):
+        own = path.is_relative_to(self.root / ".venv")
+        if path.is_relative_to(self.root) and not own:
             return path.relative_to(self.root).as_posix()
         return _normal(path.as_posix(), self.root)
 
@@ -637,12 +642,15 @@ class _Fingerprinter:
         """Return whether `path` is hashed as read: in the tree, no submodule's.
 
         The build directory's files count (generated headers); a
-        submodule's change with its pin; the system's with the compiler.
+        submodule's change with its pin; the system's with the compiler; the
+        build environment's (nanobind's) with ``[build-system]``, whether that
+        is the project's own or uv's, which is gone after the build.
         """
         if path.is_relative_to(self.build):
             return True
+        outside = (*self.submodules, self.root / ".venv")
         return path.is_relative_to(self.root) and not any(
-            path.is_relative_to(s) for s in self.submodules
+            path.is_relative_to(s) for s in outside
         )
 
     def entry(self, compiled: _Compiled) -> str:
