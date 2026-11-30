@@ -1,3 +1,10 @@
+---
+type: note
+tags: [traps, dead-ends, ci, github-actions, caches, release-tier]
+summary: "Archive of past dead ends and traps for the release tier, GitHub Actions caches, uv cache, tests, docs, subagents and macOS builds, moved from HANDOFF.md."
+related: [HANDOFF.md, docs/architecture/stores.md, tests/validation/test__stores.py, tests/validation/test__github_caches.py, engine/mull.yml]
+mdindex: [type=edb465, tags=7ec22c, summary=9e9f24, related=e61612]
+---
 # Traps and dead ends
 
 What earlier sessions tried that failed, what bit, and what to do instead,
