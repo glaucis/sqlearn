@@ -73,6 +73,17 @@ def test_the_release_tier_starts_only_by_hand():
     assert tag["type"] == "string"
 
 
+@pytest.mark.parametrize(
+    "name", ["run", "verify", "wheels", "scan", "release", "clean"]
+)
+def test_a_new_workflow_starts_by_hand_alone(name):
+    """The builds, `verify` and what is made of them start by a person alone
+    (docs/specs/github-actions.md §5.1)."""
+    path = WORKFLOWS / f"{name}.yml"
+    started = list(_on(_load(path))) if path.exists() else None
+    assert started == ["workflow_dispatch"]
+
+
 def test_every_action_is_pinned_to_a_commit():
     """A tag can be moved; a commit cannot. Each `uses:` names a full SHA."""
     unpinned = [
