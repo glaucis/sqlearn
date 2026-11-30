@@ -4,9 +4,8 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
 Updated: 2026-11-30 · Branch: `actions-redesign` (#92), cut from
-`justfile-rewrite` at `6131678`, itself six commits past its origin · nothing of
-either pushed since · Checks: passing on the Mac (`just verify local`, every
-piece); nothing has run on GitHub
+`justfile-rewrite` at `6131678` · pushed up to `f2b8aa3` · Checks: passing on
+the Mac (`just verify local`, every piece) and on the push
 
 Verify with: `just verify local` (`just verify local deep` is the release
 tier)
@@ -17,14 +16,17 @@ tier)
 actions (#92's second half) are built by
 `docs/plans/2026-11-30-github-actions.md`, Tasks 1 to 10, and reviewed once.
 
-1. Done: `.idea/` is not tracked and is deleted (Tomas, 2026-11-30; it is in the
-   Trash). Until the merge, `main` and `justfile-rewrite` still track it.
-2. The stubs on `main`: cherry-pick `edc2cfb` alone (its workflows and test) and
-   push it; it starts the site's workflow.
-3. Push `actions-redesign`: it starts `checks.yml`, the first run of all.
-4. `just test linux x64 engine`, then `just build linux package`, then
-   `just verify everywhere`, one at a time (the plan's **[run]** steps).
-5. The merge of both branches; a run on `main` saves the caches, a second
+1. Done on 2026-11-30: `.idea/` is untracked and in the Trash; the stubs are on
+   `main` (`40052db`); `actions-redesign` is pushed; the push's checks are green
+   (run 46460482240, 4.3 minutes, 3 of them `prepare`); `just test linux x64
+   engine` started, waited and printed its table, green (run 46461583835).
+   Until the merge, `main` and `justfile-rewrite` still track `.idea/`.
+2. Found by that run: 928 of its 996 seconds built DuckDB, which those tests do
+   not use. The `dev` path of `_test-engine` runs `uv run --locked`, which
+   builds the project first. Also: the table's title names no types.
+3. Next, each on Tomas's word: `just build linux package`, then `just verify
+   everywhere`. Neither cache layer has been saved or restored yet.
+4. The merge of both branches; a run on `main` saves the caches, a second
    measures them.
 
 The justfile is **built**: the root `justfile`'s comment is its manual, and
@@ -39,7 +41,7 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-- [verified] **#92, the actions: built, reviewed, not pushed, never run.** The
+- [verified] **#92, the actions: built, reviewed, pushed; two runs green.** The
   review found two faults that would have broken the first run and six more;
   fixed, each with a test seen failing, and the fixes have had no second review.
   Deferred, its minors: a race that can delete a new DuckDB layer (one cold
