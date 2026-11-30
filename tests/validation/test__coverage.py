@@ -3,6 +3,8 @@ reads from llvm-cov, the sources no program compiles, and the floor."""
 
 from pathlib import Path
 
+import pytest
+
 from validation import _coverage
 
 
@@ -83,6 +85,22 @@ def test_a_source_no_program_compiles_is_unmeasured(tmp_path):
         {"lines": (2, 2)},
     )
     assert _coverage.unmeasured(src, export) == [src / "new/c.cpp"]
+
+
+@pytest.mark.parametrize(
+    ("platform", "named"), [("darwin", []), ("linux", []), ("win32", ["c_windows"])]
+)
+def test_a_source_of_another_platform_is_not_unmeasured(
+    tmp_path, monkeypatch, platform, named
+):
+    """No build here compiles a Windows source, so no program here can; on
+    Windows one that no program compiles is named like any other."""
+    monkeypatch.setattr(_coverage._groups.sys, "platform", platform)
+    src = tmp_path / "engine" / "src"
+    (src / "raw").mkdir(parents=True)
+    (src / "raw" / "c_windows.cpp").write_text("")
+    found = _coverage.unmeasured(src, _export({}, {"lines": (2, 2)}))
+    assert [path.stem for path in found] == named
 
 
 def test_the_gate_fails_below_the_floor_of_lines():

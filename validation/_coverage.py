@@ -28,7 +28,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from validation import _llvm
+from validation import _groups, _llvm
 
 LLVM = _llvm.bin_dir()
 """LLVM's tools, from ``_llvm`` (Homebrew's formula is keg-only, off ``PATH``)."""
@@ -100,6 +100,9 @@ def totals(export: dict[str, Any]) -> dict[str, tuple[int, int]]:
 def unmeasured(src: Path, export: dict[str, Any]) -> list[Path]:
     """Return the ``.cpp`` files of `src` outside bindings/ the report lacks.
 
+    A source of another platform (``_groups.other_platform``) is not among
+    them: no build here compiles it.
+
     Parameters
     ----------
     src : Path
@@ -116,7 +119,9 @@ def unmeasured(src: Path, export: dict[str, Any]) -> list[Path]:
     return [
         path
         for path in sorted(src.rglob("*.cpp"))
-        if not path.is_relative_to(src / "bindings") and path not in reported
+        if not path.is_relative_to(src / "bindings")
+        and path not in reported
+        and not _groups.other_platform(path.as_posix())
     ]
 
 
