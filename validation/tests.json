@@ -4424,6 +4424,12 @@
     },
     {
       "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_the_build_environments_place_is_no_part_of_a_fingerprint",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_the_coverage_wheels_override_keeps_the_shared_part",
       "outcome": "passed",
       "tier": "quick"
