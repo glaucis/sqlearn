@@ -23,6 +23,11 @@ ACTIONS = REPO / ".github" / "actions"
 SETUP = REPO / ".github" / "actions" / "setup" / "action.yml"
 SAVE_CACHE = REPO / ".github" / "actions" / "save-cache" / "action.yml"
 
+STAGED = {"windows-engine"}
+"""Jobs still being brought up (docs/specs/windows.md §4.2): started by their
+own name alone, outside `all` and outside what a release waits for, until
+their stage is green. Emptied at the Windows port's stage 4."""
+
 
 def _load(path: Path) -> dict[str, Any]:
     """The YAML file at `path`."""
@@ -115,10 +120,15 @@ def test_the_release_job_waits_for_every_other_job():
         "linux",
         "codeql",
         "wheels",
+        "windows-engine",
         "release",
         "clean-caches",
     }
-    assert set(jobs["release"]["needs"]) == set(jobs) - {"release", "clean-caches"}
+    assert set(jobs["release"]["needs"]) == set(jobs) - {
+        "release",
+        "clean-caches",
+        *STAGED,
+    }
     assert jobs["release"]["if"] == "inputs.tag != '' && inputs.jobs == 'all'"
 
 
@@ -143,8 +153,18 @@ def test_each_job_runs_when_every_job_or_itself_is_chosen():
     jobs = _load(RELEASE_TIER)["jobs"]
     assert jobs["clean-caches"]["if"] == "always()"
     for name, job in jobs.items():
-        if name not in {"release", "clean-caches"}:
+        if name not in {"release", "clean-caches", *STAGED}:
             assert job.get("if") == f"inputs.jobs == 'all' || inputs.jobs == '{name}'"
+
+
+def test_a_staged_job_runs_only_by_its_own_name():
+    """A job being brought up runs when it alone is chosen: `all` leaves it
+    out, so a whole run is not red for it, and a release does not wait for
+    it."""
+    jobs = _load(RELEASE_TIER)["jobs"]
+    for name in STAGED:
+        assert jobs[name]["if"] == f"inputs.jobs == '{name}'"
+        assert name not in jobs["release"]["needs"]
 
 
 def test_a_run_of_one_job_does_not_wait_for_a_whole_run():
@@ -975,6 +995,7 @@ SAVING_JOBS = {
     ("release-tier.yml", "macos-mutate"),
     ("release-tier.yml", "linux"),
     ("release-tier.yml", "wheels"),
+    ("release-tier.yml", "windows-engine"),
     ("site.yml", "build"),
 }
 """The jobs that restore the build cache, so save it."""

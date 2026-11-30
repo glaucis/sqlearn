@@ -92,11 +92,10 @@ run of those jobs alone (Tomas's go-ahead, 2026-11-30).
 ### 4.4 The cache
 
 - **ccache with MSVC.** ccache supports MSVC at its top level
-  (ccache.dev's support page, read 2026-11-30). Its release is a Windows
-  x86_64 build alone; on `windows-11-arm` it runs under Windows's x64
-  emulation, which duckdb-python's own Windows wheels do (choco's ccache on
-  the same runner). If it fails there, the fallback is building ccache from
-  source for arm64, or no cache on that runner, written down in the findings.
+  (ccache.dev's support page, read 2026-11-30). Its GitHub release has a
+  Windows build for each processor, `windows-x86_64` and `windows-aarch64`
+  (ccache.dev's download page lists only the first). If it fails on a runner,
+  the fallback is no cache there, written down in the findings.
 - **Pinned:** ccache's official zip, a pinned version and its SHA-256, kept
   under the runner's tool directory; choco is not used (spec's call: choco
   gives no pin by hash).

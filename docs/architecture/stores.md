@@ -120,6 +120,15 @@ though, is never passed again, and CMake keeps its old value in
 configuration no longer has, where a cold one would not. Hence the tables'
 text is in the hash.
 
+The Windows jobs (`windows-engine`, being brought up: `docs/specs/windows.md`)
+keep a cache each, `build-Windows-X64-windows-engine-<hash>` and
+`build-Windows-ARM64-windows-engine-<hash>`, with the same paths and rules.
+MSVC's objects are cached because the debug information is inside each object
+(`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`
+by its content. ccache is ccache's official zip for the runner's processor,
+pinned by its SHA-256 (`just ci-tools-windows`), in the runner's tool cache,
+which the job leaves behind. Their sizes are written here once measured.
+
 ### What it came to
 
 Measured on 2026-11-29. The last whole run, `46306507204` on `b858a25`, warm

@@ -24,8 +24,10 @@ before anything ran on Windows.
   `windows-11-arm` carry Visual Studio 2027 since 2026-11-20. A comment on the
   issue reports clang-cl 20 failing with that STL ("expected Clang 22 or
   newer"): one more reason for MSVC, whose STL and compiler come together.
-- **ccache publishes no Windows arm64 build** (ccache.dev's download page):
-  on `windows-11-arm` its x64 build runs under emulation.
+- **ccache's Windows arm64 build** is on its GitHub release
+  (`ccache-4.14.3-windows-aarch64.zip`), though ccache.dev's download page
+  lists only the x86_64 one: each runner gets its own processor's ccache, no
+  emulation. Both zips are pinned by the SHA-256 GitHub's release lists.
 - **ccache's compiler check:** `engine/cmake/ccache.cmake` asks the compiler
   for `--version`, which `cl.exe` refuses.
 - **The crash group is POSIX** throughout: signals, `sigaltstack`,

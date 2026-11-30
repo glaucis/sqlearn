@@ -52,6 +52,17 @@ runs:
       if: runner.os == 'Linux' && inputs.tools == 'true'
       shell: bash
       run: just ci-tools-linux
+    # Windows (docs/specs/windows.md §4.4, §4.1): ccache, the image lacks it;
+    # then MSVC's environment, before the cache's hash, which reads cl's
+    # banner through the compiler stamp.
+    - name: The C++ tools (Windows)
+      if: runner.os == 'Windows' && inputs.tools == 'true'
+      shell: bash
+      run: just ci-tools-windows "${{ runner.arch }}"
+    - name: MSVC's environment (Windows)
+      if: runner.os == 'Windows' && inputs.tools == 'true'
+      shell: bash
+      run: just ci-msvc-env "${{ runner.arch }}"
     - name: The submodules, as just setup fetches them
       shell: bash
       run: git submodule update --init

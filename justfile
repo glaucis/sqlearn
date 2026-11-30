@@ -1097,6 +1097,87 @@ cache-hash: compiler-stamp
 ci-tools-macos:
     brew install llvm cmake ninja ccache include-what-you-use gitleaks
 
+# Install what GitHub's Windows runners lack for the release workflow (docs/specs/windows.md §4.4): ccache 4.14.3, the official zip for the runner's processor (`arch`, GitHub's X64 or ARM64), checked against its pinned SHA-256, unpacked into the runner's tool cache and put on the job's PATH; MSVC, CMake and Ninja are on the image
+[group('release')]
+[positional-arguments]
+ci-tools-windows arch:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version=4.14.3
+    case "$1" in
+        X64) build=windows-x86_64; sha=c845c3d65be81954c75659145a522a793a27586bf940c5dcfe18af33fa1a67dd ;;
+        ARM64) build=windows-aarch64; sha=4c12ee652936c83b7730ff16f93c86e9e905a91aed9549ce1304185f33c8b3e4 ;;
+        *)
+            printf '%s\n' "ci-tools-windows knows the processors X64 and ARM64, not '$1'."
+            echo "Fix: add its ccache build and checksum here"
+            exit 1
+            ;;
+    esac
+    name="ccache-$version-$build"
+    dest="$(cygpath -u "$RUNNER_TOOL_CACHE")/ccache/$version-$build"
+    zip="$(cygpath -u "$RUNNER_TEMP")/$name.zip"
+    curl --fail --location --silent --show-error --output "$zip" "https://github.com/ccache/ccache/releases/download/v$version/$name.zip"
+    echo "$sha  $zip" | sha256sum --check --status || { echo "$name.zip is not the pinned ccache $version."; echo "Fix: check the release's checksum and pin it here"; exit 1; }
+    rm -rf "$dest"
+    mkdir -p "$dest"
+    unzip -q "$zip" -d "$dest"
+    bin=$(dirname "$(find "$dest" -name ccache.exe -print -quit)")
+    cygpath -w "$bin" >> "$GITHUB_PATH"
+    "$bin/ccache.exe" --version | head -n 1
+    echo "bash: $(command -v bash), $(bash --version | head -n 1)"
+
+# Put MSVC's environment for this runner's processor (`arch`, GitHub's X64 or ARM64) into the job's (docs/specs/windows.md §4.1): run Visual Studio's vcvarsall.bat, found by vswhere, under cmd, and append to $GITHUB_ENV each variable it set or changed, so the later steps' just, CMake and uv find cl.exe
+[group('release')]
+[positional-arguments]
+ci-msvc-env arch:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$1" in
+        X64) target=x64 ;;
+        ARM64) target=arm64 ;;
+        *)
+            printf '%s\n' "ci-msvc-env knows the processors X64 and ARM64, not '$1'."
+            echo "Fix: add vcvarsall's name for it here"
+            exit 1
+            ;;
+    esac
+    # Its fixed place (Microsoft's vswhere documentation); bash cannot name
+    # the variable ProgramFiles(x86).
+    vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+    install=$("$vswhere" -latest -products '*' -property installationPath | tr -d '\r')
+    if [ -z "$install" ]; then
+        echo "vswhere finds no Visual Studio on this runner."
+        echo "Fix: name a runner image with Visual Studio in the workflow's runs-on"
+        exit 1
+    fi
+    "$vswhere" -latest -products '*' -property catalog_productDisplayVersion | tr -d '\r' | sed 's/^/Visual Studio /'
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    printf '@call "%s\\VC\\Auxiliary\\Build\\vcvarsall.bat" %s > nul\r\n@if errorlevel 1 exit /b 1\r\n@set\r\n' "$install" "$target" > "$work/env.bat"
+    cmd //d //c set | tr -d '\r' | sort > "$work/before"
+    cmd //d //c "$(cygpath -w "$work/env.bat")" | tr -d '\r' | sort > "$work/after"
+    comm -13 "$work/before" "$work/after" > "$work/changed"
+    if ! grep -qi '^INCLUDE=' "$work/changed"; then
+        echo "vcvarsall.bat $target set no INCLUDE: MSVC's environment is not there."
+        echo "Fix: check the image has MSVC's $target tools (runner-images' Visual Studio components)"
+        exit 1
+    fi
+    cat "$work/changed" >> "$GITHUB_ENV"
+    echo "ci-msvc-env: $(wc -l < "$work/changed") variables set for $target"
+
+# Build and test sqlearn's C++ groups with MSVC on a Windows runner (docs/specs/windows.md §4.3): the release, debug and dev presets, each one even when another fails, exiting with the first failure's code
+[group('release')]
+verify-windows-engine: compiler-stamp
+    #!/usr/bin/env bash
+    set -euo pipefail
+    head -n 1 engine/.compiler-stamp
+    first=0
+    run() { local code=0; "$@" || code=$?; if [ "$first" -eq 0 ]; then first=$code; fi; }
+    for preset in release debug dev; do
+        run just --justfile '{{ justfile() }}' test-engine "$preset"
+    done
+    exit "$first"
+
 # Install the release workflow's Linux tools (GitHub's Ubuntu 24.04 runners): GCC 14, ccache, LLVM 23 with its libc++ and runtimes from apt.llvm.org's signed repository (SQ_LLVM_ROOT=/usr/lib/llvm-23), and CMake and Ninja from PyPI, since Ubuntu's CMake is older than 3.29
 [group('release')]
 ci-tools-linux:

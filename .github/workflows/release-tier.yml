@@ -34,6 +34,7 @@ on:
           - linux
           - codeql
           - wheels
+          - windows-engine
 
 permissions:
   contents: read
@@ -232,6 +233,39 @@ jobs:
           restored: ${{ steps.setup.outputs.cache-restored }}
           status: ${{ job.status }}
 
+  # sqlearn's C++ groups alone, built with MSVC and tested on Windows x64 and
+  # arm64 (docs/specs/windows.md §4.3). Being brought up: started by its own
+  # name only, outside `all` and the release, until the port's stage 4.
+  windows-engine:
+    if: inputs.jobs == 'windows-engine'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      # MSVC builds Windows (spec §3.8); the image also has MinGW's gcc,
+      # which CMake must not find.
+      CC: cl
+      CXX: cl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          sync: "false"
+      - run: just verify-windows-engine 2>&1 | tee verify.log
+      - name: The build cache, saved however the job ended
+        if: always()
+        uses: ./.github/actions/save-cache
+        with:
+          key: ${{ steps.setup.outputs.cache-key }}
+          restored: ${{ steps.setup.outputs.cache-restored }}
+          status: ${{ job.status }}
+
   release:
     needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]
     if: inputs.tag != '' && inputs.jobs == 'all'
@@ -258,7 +292,7 @@ jobs:
   # Deletes the stale Actions caches by `just clean-github-caches`: the one job
   # with `actions: write`. It needs uv and just alone, no setup action.
   clean-caches:
-    needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels]
+    needs: [macos-checks, macos-engine, macos-mutate, linux, codeql, wheels, windows-engine]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 15
