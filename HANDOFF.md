@@ -31,11 +31,12 @@ actions (#92's second half) are built by
    (`test_a_must_not_compile_test_reruns_when_a_header_changes`,
    `test_a_change_to_one_groups_file_runs_that_group_only`,
    `test_due_names_the_label_a_change_reruns`). No wheel was built, as ruled;
-   the cleaning ran and kept all nine caches. The cause is **not found**. Ruled
-   out on the Mac: GCC 16 as `c++`, CMake 4.4.5, the two ccache variables. The
-   last green Linux run was `44f90aa`; `_ctest.py` did not change between it and
-   `4e16954`, and the images and the cmake and ninja versions are the same.
-   Next: read, on Linux, what `_target_parts` gets for the target `bad`.
+   the cleaning ran and kept all nine caches.
+   **The cause, found and fixed (`ab16701`):** `uv run --no-project` took
+   Ubuntu's own Python and put its scripts folder, `/usr/local/bin`, first on
+   the `PATH`, with the image's CMake 3.31; that writes a compile command's
+   output relative, which `_target_parts` did not match. Runners now take uv's
+   own Python alone, and the match takes both. Not yet seen green on a runner.
 4. The merge of both branches; a run on `main` saves the caches, a second
    measures them.
 
@@ -172,6 +173,9 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 Earlier ones: `docs/agents/traps.md`.
 
+- `uv run` puts its Python's scripts folder first on the `PATH`: a system Python
+  brings the system's tools with it, ahead of the ones a job installed.
+  (2026-11-30)
 - A private recipe named `_build-<x>` is a type of `build`: a helper needs
   another name (`_tools-build`). (2026-11-30)
 - A nested `just --justfile` runs in the justfile's folder unless given
