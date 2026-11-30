@@ -8,9 +8,14 @@ cmake_minimum_required(VERSION 3.29)
 # that every object of a target shares (/Zi): ccache can cache an object
 # only when it is the compiler's whole output. CMP0141, NEW under 3.29, makes
 # CMake take it from here rather than from its flags. Ignored elsewhere.
+# Every target's debug configurations take it; a Release build of DuckDB
+# and the libraries takes none, as on Linux and macOS: with it, the Windows
+# module's build cache was 2 GB, five times Linux's (run 46355408635).
+# sqlearn's own targets take it in every configuration (sq_target_options,
+# engine/cmake/groups.cmake), for the release's line tables and its .pdb.
 set(
   CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
-  Embedded
+  "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>"
   CACHE STRING
   "MSVC's debug information inside each object, for ccache (engine/CMakeLists.txt)"
 )

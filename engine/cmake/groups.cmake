@@ -17,6 +17,9 @@ function(sq_target_options target)
       CXX_VISIBILITY_PRESET hidden
       VISIBILITY_INLINES_HIDDEN ON
       POSITION_INDEPENDENT_CODE ON
+      # MSVC: sqlearn's debug information in each object, in every
+      # configuration (engine/CMakeLists.txt).
+      MSVC_DEBUG_INFORMATION_FORMAT Embedded
   )
   target_include_directories(${target} PRIVATE "${SQ_ENGINE_DIR}/src")
   # windows.h without its min and max macros, which break std::min, and

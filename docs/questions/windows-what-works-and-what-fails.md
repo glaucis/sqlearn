@@ -337,6 +337,30 @@ Run 46353914815 (`5c9b84d`), warm.
   on Windows; the stricter alternative is a test of the slope over more
   rounds.
 
+### 4.7 Run 7: stage 2 is green; its caches were 2 GB each
+
+- **Run 46355408635 (`a13a8a8`), warm: green on both runners**, 7 minutes on
+  x64 and 9 on arm64; ccache 1,154 and 1,151 of 1,156 compiles; pytest 50
+  passed, 816 skipped (the tooling's tests). **Stage 2 is green.**
+- **The `windows` caches were 2.0 GB each** (`build-Windows-X64-windows-…`
+  2,075 MB, `…-ARM64-…` 2,055 MB), five times Linux's 400 MB. The cause is
+  mine: `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded` for every
+  configuration gave DuckDB's whole Release build full debug information in
+  each object, where on Linux and macOS DuckDB's Release has none. The cache
+  storage went to 6.71 GB; the first Windows wheels run (46354250534) would
+  have saved two more of the same, past the cleaning job's 8 GB limit and the
+  10 GB at which the $0 budget makes the cache read-only. It was cancelled;
+  as a cancelled job does, it saved its partial caches (1,551 MB and 739 MB),
+  so storage is about 9 GB.
+- **Fixed:** debug information in each object for every target's debug
+  configurations, and for sqlearn's own targets in every configuration (the
+  release's line tables and `.pdb`); DuckDB's Release build takes none.
+- **The four bloated caches must go** (`windows` and `windows-wheels`, both
+  processors, 6.4 GB): their key does not change with this fix, a full cache
+  is never saved again under its key, so every run would restore 2 GB and
+  rebuild DuckDB from them. **For Tomas:** deleting them by hand (the
+  cleaning job deletes only an older key's caches).
+
 ## 5. Stage 3: the wheels
 
 ### 5.1 The job (`f96ebfe`)
@@ -376,3 +400,5 @@ Nothing yet.
 | 46350001931 | `ece4d7e` | `windows` | failed | 9 (x64), 16 (arm64) | warm; C++ green; pytest 545 passed, 198 failed, 49 errors (the tooling's tests) |
 | 46352459624 | `bec231a` | `windows` | failed | 5 (x64), 10 (arm64) | pytest 47 passed, 3 failed (the ported tests), 816 skipped |
 | 46353914815 | `5c9b84d` | `windows` | arm64 **passed**, x64 failed | 5 (x64), 11 (arm64) | x64: the working set settles past 5% (`test_steady_memory`) |
+| 46355408635 | `a13a8a8` | `windows` | **passed** | 7 (x64), 9 (arm64) | stage 2 green; caches 2 GB each (DuckDB's Release with debug information) |
+| 46354250534 | `f96ebfe` | `windows-wheels` | cancelled | 27 | cancelled before it saved two more 2 GB caches; saved partial ones (1.5 and 0.7 GB) |
