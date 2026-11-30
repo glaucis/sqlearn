@@ -459,36 +459,61 @@ def test_an_untranslated_process_of_the_same_names_passes(tmp_path):
     assert _check_platform("macOS", "X64", native).returncode == 0
 
 
-def test_windows_x64_is_read_from_windows_own_names(tmp_path):
-    """Git's bash on Windows says MINGW64 to `uname -s`; the processor is
-    Windows' own PROCESSOR_ARCHITECTURE, AMD64 for GitHub's X64."""
-    windows = _machine(tmp_path, "MINGW64_NT-10.0-26100", "x86_64", "0")
+def _windows(tmp_path: Path, machine: str) -> Path:
+    """A Windows runner whose bash is Git's x64 build (`uname` says MINGW64
+    and x86_64 on either processor) and whose registry names the machine's
+    processor `machine`, as `reg query` prints it."""
+    tools = _machine(tmp_path, "MINGW64_NT-10.0-26100", "x86_64", "0")
+    reg = tools / "reg"
+    reg.write_text(
+        "#!/bin/sh\n"
+        "printf '\\r\\nHKEY_LOCAL_MACHINE\\\\SYSTEM\\r\\n'\n"
+        f"printf '    PROCESSOR_ARCHITECTURE    REG_SZ    {machine}\\r\\n\\r\\n'\n"
+    )
+    reg.chmod(0o755)
+    return tools
+
+
+def test_windows_x64_is_read_from_the_registry(tmp_path):
+    """Git's bash on Windows says MINGW64 to `uname -s`; the machine's
+    processor is the registry's PROCESSOR_ARCHITECTURE, AMD64 for GitHub's
+    X64."""
     done = _check_platform(
-        "Windows", "X64", windows, {"PROCESSOR_ARCHITECTURE": "AMD64"}
+        "Windows",
+        "X64",
+        _windows(tmp_path, "AMD64"),
+        {"PROCESSOR_ARCHITECTURE": "AMD64"},
     )
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "the Windows X64 runner" in done.stdout
+    assert "check-platform: Windows AMD64, the Windows X64 runner" in done.stdout
 
 
-def test_windows_arm64_is_read_from_windows_not_uname(tmp_path):
-    """An x64 bash on an arm64 runner says x86_64 to `uname -m`: Windows'
-    own ARM64 is what the check reads, and passes."""
-    windows = _machine(tmp_path, "MINGW64_NT-10.0-26200", "x86_64", "0")
-    arm = {"PROCESSOR_ARCHITECTURE": "ARM64"}
-    assert _check_platform("Windows", "ARM64", windows, arm).returncode == 0
-    assert _check_platform("Windows", "X64", windows, arm).returncode != 0
+def test_windows_arm64_is_the_machines_not_its_emulated_bash(tmp_path):
+    """On GitHub's arm64 runner Git's bash is an x64 program Windows
+    emulates: it sees AMD64 in its own environment, and the registry says
+    the machine is ARM64. The check passes for ARM64, says the shell is
+    emulated, and refuses X64."""
+    tools = _windows(tmp_path, "ARM64")
+    emulated = {"PROCESSOR_ARCHITECTURE": "AMD64"}
+    done = _check_platform("Windows", "ARM64", tools, emulated)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "the shell runs emulated, as AMD64" in done.stdout
+    assert _check_platform("Windows", "X64", tools, emulated).returncode != 0
 
 
-def test_a_process_windows_emulates_is_refused(tmp_path):
-    """An emulated process sees PROCESSOR_ARCHITECTURE as what it emulates and
-    PROCESSOR_ARCHITEW6432 as the machine's own: its build would not be the
-    processor's own, as under Rosetta."""
-    windows = _machine(tmp_path, "MINGW64_NT-10.0-26200", "x86_64", "0")
-    emulated = {"PROCESSOR_ARCHITECTURE": "AMD64", "PROCESSOR_ARCHITEW6432": "ARM64"}
-    done = _check_platform("Windows", "X64", windows, emulated)
+def test_a_windows_machine_of_another_processor_is_refused(tmp_path):
+    """The registry names an x64 machine under GitHub's ARM64 runner: the job
+    stops before it builds, naming both."""
+    done = _check_platform(
+        "Windows",
+        "ARM64",
+        _windows(tmp_path, "AMD64"),
+        {"PROCESSOR_ARCHITECTURE": "AMD64"},
+    )
     assert done.returncode != 0
     text = " ".join((done.stdout + done.stderr).split())
-    assert "emulated" in text
+    assert "This machine is Windows AMD64" in text
+    assert "the Windows ARM64 runner is Windows ARM64" in text
     assert "Fix:" in text
 
 

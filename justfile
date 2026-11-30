@@ -1001,10 +1001,12 @@ check-platform os arch:
             exit 1
             ;;
     esac
-    # Windows: Git's bash names the system MINGW64_NT-… or MSYS_NT-…, and its
-    # uname -m is the bash's own processor, x86_64 under emulation on an arm64
-    # machine. Windows says the machine's own: PROCESSOR_ARCHITEW6432 is set
-    # only in an emulated process, to the processor it runs on.
+    # Windows: Git's bash names the system MINGW64_NT-… or MSYS_NT-…. It is
+    # an x64 program, which Windows emulates on an arm64 machine, so its own
+    # uname -m and PROCESSOR_ARCHITECTURE say x64 there: the machine's
+    # processor is the registry's. The shell may be emulated (it only starts
+    # the tools); the build is MSVC's for the machine, which ci-msvc-env
+    # checks.
     if [ "$system" = Windows ]; then
         case "$(uname -s)" in
             MINGW*|MSYS*) here_system=Windows ;;
@@ -1019,20 +1021,20 @@ check-platform os arch:
                 exit 1
                 ;;
         esac
-        if [ -n "${PROCESSOR_ARCHITEW6432:-}" ]; then
-            echo "This process is emulated by Windows: it runs as ${PROCESSOR_ARCHITECTURE:-?} on ${PROCESSOR_ARCHITEW6432}."
-            echo "Why: what it builds and tests would not be this machine's own."
-            echo "Fix: run the job's shell natively, a bash and tools built for ${PROCESSOR_ARCHITEW6432}"
-            exit 1
-        fi
-        here="$here_system ${PROCESSOR_ARCHITECTURE:-unknown}"
+        machine=$(reg query 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' //v PROCESSOR_ARCHITECTURE 2>/dev/null | tr -d '\r' | awk '$1 == "PROCESSOR_ARCHITECTURE" { print $3 }')
+        here="$here_system ${machine:-unknown}"
         if [ "$here" != "Windows $want" ]; then
             printf '%s\n' "This machine is $here, but the $1 $2 runner is Windows $want."
             echo "Why: a build here would be another platform's under this runner's name."
             echo "Fix: start the job again; if it repeats, GitHub serves another machine under this label: name a runner of the right platform in the workflow's runs-on"
             exit 1
         fi
-        echo "check-platform: $here, the $1 $2 runner"
+        shell="${PROCESSOR_ARCHITECTURE:-unknown}"
+        if [ "$shell" != "$machine" ]; then
+            echo "check-platform: $here, the $1 $2 runner; the shell runs emulated, as $shell"
+        else
+            echo "check-platform: $here, the $1 $2 runner"
+        fi
         exit 0
     fi
     case "$2-$system" in
@@ -1162,6 +1164,20 @@ ci-msvc-env arch:
         echo "Fix: check the image has MSVC's $target tools (runner-images' Visual Studio components)"
         exit 1
     fi
+    # cl's banner names the processor it compiles for: the machine's own, x64
+    # or ARM64, never a cross compiler.
+    printf '@call "%s\\VC\\Auxiliary\\Build\\vcvarsall.bat" %s > nul\r\n@cl\r\n' "$install" "$target" > "$work/cl.bat"
+    banner=$(cmd //d //c "$(cygpath -w "$work/cl.bat")" 2>&1 | tr -d '\r' | grep -m 1 'Compiler Version' || true)
+    echo "$banner"
+    case "$target-$banner" in
+        x64-*" for x64") ;;
+        arm64-*" for ARM64") ;;
+        *)
+            echo "cl does not compile for this runner's $target: '$banner'."
+            echo "Fix: check vcvarsall.bat's argument and the image's MSVC tools for $target"
+            exit 1
+            ;;
+    esac
     cat "$work/changed" >> "$GITHUB_ENV"
     echo "ci-msvc-env: $(wc -l < "$work/changed") variables set for $target"
 
