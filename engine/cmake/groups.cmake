@@ -203,6 +203,12 @@ function(sq_add_group name)
     add_executable(${program} ${arg_TESTS})
     sq_stable_link(${program})
     sq_target_options(${program} ${raw})
+    # MSVC's C4702, unreachable code, fires on the line after a Catch2 FAIL
+    # or a child's ExitProcess, which other compilers need: off in the test
+    # programs alone.
+    if(MSVC)
+      target_compile_options(${program} PRIVATE /wd4702)
+    endif()
     target_link_libraries(
       ${program}
       PRIVATE ${target} ${depends} Catch2::Catch2WithMain sq_rapidcheck_catch

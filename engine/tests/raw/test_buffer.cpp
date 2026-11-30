@@ -33,9 +33,18 @@ bool on_64_bytes(const void *pointer) {
 /// than it can serve it ends the program instead of throwing
 /// std::bad_alloc, so the test of that request is skipped (it runs in the
 /// debug, release, profile, coverage and mutate presets).
-constexpr bool sanitized_allocator =
+/// Clang names a sanitizer through __has_feature; MSVC, which has
+/// AddressSanitizer alone, through __SANITIZE_ADDRESS__.
+#if defined(__SANITIZE_ADDRESS__)
+#define SQ_SANITIZED_ALLOCATOR 1
+#elif defined(__has_feature)
 #if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) ||                         \
     __has_feature(leak_sanitizer) || __has_feature(type_sanitizer)
+#define SQ_SANITIZED_ALLOCATOR 1
+#endif
+#endif
+constexpr bool sanitized_allocator =
+#if defined(SQ_SANITIZED_ALLOCATOR)
     true;
 #else
     false;
@@ -118,11 +127,16 @@ TEST_CASE("moving a buffer into itself leaves it as it was", "[raw]") {
     buffer.span().front() = first;
     const auto *const data = buffer.span().data();
 
-    // GCC's pragma, which clang reads too: both warn of a self-move.
+    // GCC's pragma, which clang reads too: both warn of a self-move. MSVC
+    // has no such warning, nor the pragma.
+#if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wself-move" // the self-move is what is tested
+#endif
     buffer = std::move(buffer);
+#if defined(__GNUC__)
 #pragma GCC diagnostic pop
+#endif
 
     CHECK(buffer.size() == count);
     CHECK(buffer.span().data() == data);

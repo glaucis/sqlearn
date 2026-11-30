@@ -8,6 +8,10 @@
 #include <cstdint>
 #include <string_view>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <cstdlib>
+#endif
+
 extern "C" {
 /// libFuzzer's entry point, called once for each input it tries.
 /// @param data The input's bytes.
@@ -20,7 +24,11 @@ int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     const std::string_view text{reinterpret_cast<const char *>(data), size};
     if (!sq::fuzz::round_trips(text)) {
+#if defined(_MSC_VER) && !defined(__clang__)
+        std::abort();
+#else
         __builtin_trap();
+#endif
     }
     return 0;
 }

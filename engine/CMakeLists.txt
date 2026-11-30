@@ -253,6 +253,12 @@ set(sq_crash_args "")
 if(SQ_FLAVOR STREQUAL "tsan")
   set(sq_crash_args "~[signals]")
 endif()
+# MSVC's AddressSanitizer takes a fault before any exception filter, reports
+# it and ends the process: the cases that crash on purpose ([dies]) would
+# test its runtime, not sqlearn's handler (run 46335977014).
+if(MSVC AND SQ_MSVC_HAS_ASAN AND SQ_FLAVOR STREQUAL "dev")
+  set(sq_crash_args "~[dies]")
+endif()
 # TypeSanitizer cannot see the kernel's writes of siginfo and ucontext, and
 # every crash case reads them, so its findings there are the tool's limit,
 # not our code's: the tysan flavour builds the group without its tests.

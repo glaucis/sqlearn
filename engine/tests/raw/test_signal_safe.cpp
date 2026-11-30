@@ -160,7 +160,12 @@ private:
 
 /// The function whose own address the images' test looks up.
 /// @return 1.
-[[gnu::noinline]] int in_this_program() {
+#if defined(_MSC_VER) && !defined(__clang__)
+__declspec(noinline)
+#else
+[[gnu::noinline]]
+#endif
+int in_this_program() {
     return 1;
 }
 

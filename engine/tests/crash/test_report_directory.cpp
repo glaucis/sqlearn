@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
+#include <string>
 
 namespace {
 
@@ -30,14 +31,17 @@ TEST_CASE("the report directory on macOS is the user's logs", "[crash]") {
 }
 
 TEST_CASE("the report directory elsewhere is XDG's state directory", "[crash]") {
-    CHECK(report_directory("/home/a", "/state", {}, System::other) == fs::path("/state/sqlearn"));
+    // An absolute XDG_STATE_HOME on the system the test runs on: "/state"
+    // has no drive on Windows, so is not absolute there.
+    const std::string state = absolute("state").string();
+    CHECK(report_directory("/home/a", state, {}, System::other) == fs::path(state) / "sqlearn");
     CHECK(report_directory("/home/a", "", {}, System::other) ==
           fs::path("/home/a/.local/state/sqlearn"));
     // XDG's rule: a relative XDG_STATE_HOME is invalid and is ignored.
     CHECK(report_directory("/home/a", "rel", {}, System::other) ==
           fs::path("/home/a/.local/state/sqlearn"));
     CHECK_FALSE(report_directory("", "", {}, System::other).has_value());
-    CHECK(report_directory("", "/state", {}, System::other) == fs::path("/state/sqlearn"));
+    CHECK(report_directory("", state, {}, System::other) == fs::path(state) / "sqlearn");
 }
 
 TEST_CASE("the report directory on Windows is under the local application data", "[crash]") {

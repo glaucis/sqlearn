@@ -1,3 +1,10 @@
+---
+type: spec
+tags: [windows, msvc, ci, github-actions, crash-handler, packaging]
+summary: "Spec for building, testing and packaging sqlearn on Windows x64 and arm64 with MSVC, including CI jobs, caching, crash handler and flags."
+related: [docs/adr/0062, ADR 0083, ADR 0069, ADR 0082, ADR 0066, ADR 0071, ADR 0063, docs/specs/native-engine-phase-1.md]
+mdindex: [type=d4f02e, tags=88fec2, summary=7682d5, related=7a8822]
+---
 # Windows: sqlearn built, tested and packaged with MSVC on GitHub
 
 Status: approved by Tomas on 2026-11-30, in stages ("Do it in stages ... then

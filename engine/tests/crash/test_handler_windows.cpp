@@ -5,7 +5,9 @@
 /// is a child process: the program starts itself again with the case's
 /// name as Catch2's filter and SQ_CRASH_CHILD set, and the case's body runs
 /// at once in the child. The scratch directory goes to the child in
-/// SQ_CRASH_DIR.
+/// SQ_CRASH_DIR. The cases tagged [dies] crash on purpose: under MSVC's
+/// AddressSanitizer, whose runtime takes a fault before any filter, they
+/// are left out (engine/CMakeLists.txt).
 #include "core/version.hpp"
 #include "crash/handler.hpp"
 
@@ -32,10 +34,6 @@
 #include <string_view>
 #include <system_error>
 #include <vector>
-
-// A child's body ends the process (ExitProcess), so the line after it in
-// in_child is unreachable whenever MSVC inlines the body: C4702 says so.
-#pragma warning(disable : 4702)
 
 namespace {
 
@@ -78,10 +76,12 @@ bool is_child() {
 /// runner a dialog waits for ever, and the job with it.
 void quiet() {
     ::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-    (void)::_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+    // The debug runtime's report functions; in the release runtime they are
+    // macros of nothing, so they are named without the global scope.
+    (void)_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     for (const int kind : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
-        (void)::_CrtSetReportMode(kind, _CRTDBG_MODE_FILE);
-        (void)::_CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
+        (void)_CrtSetReportMode(kind, _CRTDBG_MODE_FILE);
+        (void)_CrtSetReportFile(kind, _CRTDBG_FILE_STDERR);
     }
 }
 
@@ -284,7 +284,7 @@ bool any_named(const std::vector<cpptrace::frame_ptr> &frames, std::string_view 
 
 } // namespace
 
-TEST_CASE("a null write leaves a report and ends the process by the exception", "[crash]") {
+TEST_CASE("a null write leaves a report and ends the process by the exception", "[crash][dies]") {
     const ScratchDir dir;
     const auto ending = in_child(dir.path(), [&] {
         if (sq::crash::install(dir.path())) {
@@ -304,7 +304,7 @@ TEST_CASE("a null write leaves a report and ends the process by the exception", 
     CHECK(any_named(stack(text), "write_through_null"));
 }
 
-TEST_CASE("a stack overflow on the installing thread leaves a whole report", "[crash]") {
+TEST_CASE("a stack overflow on the installing thread leaves a whole report", "[crash][dies]") {
     const ScratchDir dir;
     const auto ending = in_child(dir.path(), [&] {
         if (sq::crash::install(dir.path())) {
@@ -319,7 +319,7 @@ TEST_CASE("a stack overflow on the installing thread leaves a whole report", "[c
     CHECK(text.ends_with("end of report\n"));
 }
 
-TEST_CASE("the filter that was there before runs after the report", "[crash]") {
+TEST_CASE("the filter that was there before runs after the report", "[crash][dies]") {
     const ScratchDir dir;
     const auto ending = in_child(dir.path(), [&] {
         (void)::SetUnhandledExceptionFilter(previous_filter);
@@ -332,7 +332,7 @@ TEST_CASE("the filter that was there before runs after the report", "[crash]") {
     CHECK_FALSE(report(dir.path(), ending.pid).empty());
 }
 
-TEST_CASE("an abort leaves a report naming SIGABRT and still aborts", "[crash]") {
+TEST_CASE("an abort leaves a report naming SIGABRT and still aborts", "[crash][dies]") {
     const ScratchDir dir;
     const auto ending = in_child(dir.path(), [&] {
         if (sq::crash::install(dir.path())) {

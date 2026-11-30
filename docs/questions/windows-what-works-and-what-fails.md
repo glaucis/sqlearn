@@ -1,3 +1,10 @@
+---
+type: question
+tags: [windows, msvc, ci, platform, arm64]
+summary: "Running log of Windows support for sqlearn: what works, what fails, and open decisions for Tomas, tracked from issue #89."
+related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/native-engine-phase-1.md, engine/cmake/ccache.cmake, engine/cmake/warnings.cmake, engine/cmake/hardening.cmake, "https://github.com/glaucis/sqlearn/issues/89"]
+mdindex: [type=1f5087, tags=99f4b3, summary=1980dd, related=a7d91e]
+---
 # Windows: what works, what fails, and why
 
 Started on 2026-11-30 with
@@ -95,6 +102,49 @@ Run 46334192127, on `f666e53`, before any Windows code was written.
   starts the tools. **For Tomas:** whether that is enough, or the jobs should
   find a native arm64 bash.
 
+### 3.3 Run 2: the arm64 check passes; MSVC's string_view iterators
+
+Run 46335434047, on `412a51d`, the first with the Windows code.
+
+- `check-platform` passed on arm64 with the registry's ARM64 ("the shell
+  runs emulated, as AMD64"), and `cl` there compiles for ARM64 natively.
+- Both runners stopped at the same file:
+  `core/parse_version.cpp` handed `std::from_chars` a `string_view`'s
+  iterators, which libc++ makes plain pointers and MSVC's STL makes classes
+  (`error C2665`). The standard asks for pointers; the code passed the Mac and
+  Linux by luck. Fixed in the next commit with `std::to_address`, which is
+  right on every compiler. A finding about portability, not about Windows.
+- Ninja stopped at the first failed file, so a run showed one error at a time.
+  `just verify-windows-engine` now builds with `ninja -k 0`, so one run names
+  every file MSVC refuses.
+
+### 3.4 Run 3: the handler works; GCC and Clang spellings in the tests
+
+Run 46335977014, on `c4e2ce0`, with `ninja -k 0`.
+
+- **The Windows crash handler works.** In the debug build every child wrote
+  its report (an access violation, a stack overflow, an abort) and the
+  parent's checks passed. AddressSanitizer's canary passed in `dev`, so MSVC
+  links AddressSanitizer on both x64 and arm64.
+- **MSVC's AddressSanitizer takes a crash before any filter**
+  ("ERROR: AddressSanitizer: access-violation", exit code 1), so under it the
+  cases that crash on purpose test its runtime, not sqlearn's handler. They
+  are tagged `[dies]` and left out of `dev` on MSVC, as the TypeSanitizer
+  build leaves the crash group's tests out. The same cases run in `debug` and
+  `release`. **For Tomas:** the crash handler is untested under
+  AddressSanitizer on Windows; it is tested without it.
+- **The tests used GCC and Clang spellings** MSVC refuses: `__has_feature`
+  (MSVC says `__SANITIZE_ADDRESS__`), `[[gnu::noinline]]`
+  (`__declspec(noinline)`), `#pragma GCC diagnostic`, and `__builtin_trap` in
+  the fuzz target (`std::abort` on MSVC). Each now has its MSVC form.
+- **C4702, unreachable code,** fires on the `return` after a Catch2 `FAIL`
+  that other compilers need. It is off in the test programs on MSVC alone.
+- **Two of the test's own mistakes:** `_CrtSetReportMode` is a macro in the
+  release runtime, so `::_CrtSetReportMode` does not compile there; and
+  `"/state"` is not an absolute path on Windows (no drive), so the
+  report-directory test now builds its absolute path on the system it runs
+  on.
+
 ## 4. Stage 2: DuckDB, the module and the Python tests
 
 Nothing yet.
@@ -112,3 +162,5 @@ Nothing yet.
 | Run | Commit | Jobs | Result | Minutes | Note |
 | --- | --- | --- | --- | --- | --- |
 | 46334192127 | `f666e53` | `windows-engine` | failed, as expected | 2 (x64), 1 (arm64) | x64: setup works, POSIX code fails to compile; arm64: `check-platform` refused the emulated bash's AMD64 |
+| 46335434047 | `412a51d` | `windows-engine` | failed | 3 (x64), 3 (arm64) | both: `std::from_chars` given `string_view` iterators |
+| 46335977014 | `c4e2ce0` | `windows-engine` | failed | 5 (x64), 6 (arm64) | most of the C++ builds; GCC spellings in tests; crash cases under ASan; the handler works in debug |
