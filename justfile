@@ -986,12 +986,47 @@ check-platform os arch:
     case "$1" in
         macOS) system=Darwin ;;
         Linux) system=Linux ;;
+        Windows) system=Windows ;;
         *)
-            printf '%s\n' "check-platform knows the runners macOS and Linux, not '$1'."
-            echo "Fix: add its row here when the release workflow gains the runner (Windows: #89)"
+            printf '%s\n' "check-platform knows the runners macOS, Linux and Windows, not '$1'."
+            echo "Fix: add its row here when the release workflow gains the runner"
             exit 1
             ;;
     esac
+    # Windows: Git's bash names the system MINGW64_NT-… or MSYS_NT-…, and its
+    # uname -m is the bash's own processor, x86_64 under emulation on an arm64
+    # machine. Windows says the machine's own: PROCESSOR_ARCHITEW6432 is set
+    # only in an emulated process, to the processor it runs on.
+    if [ "$system" = Windows ]; then
+        case "$(uname -s)" in
+            MINGW*|MSYS*) here_system=Windows ;;
+            *) here_system=$(uname -s) ;;
+        esac
+        case "$2" in
+            X64) want=AMD64 ;;
+            ARM64) want=ARM64 ;;
+            *)
+                printf '%s\n' "check-platform knows the processors X64 and ARM64, not '$2'."
+                echo "Fix: add its row here when the release workflow gains the runner"
+                exit 1
+                ;;
+        esac
+        if [ -n "${PROCESSOR_ARCHITEW6432:-}" ]; then
+            echo "This process is emulated by Windows: it runs as ${PROCESSOR_ARCHITECTURE:-?} on ${PROCESSOR_ARCHITEW6432}."
+            echo "Why: what it builds and tests would not be this machine's own."
+            echo "Fix: run the job's shell natively, a bash and tools built for ${PROCESSOR_ARCHITEW6432}"
+            exit 1
+        fi
+        here="$here_system ${PROCESSOR_ARCHITECTURE:-unknown}"
+        if [ "$here" != "Windows $want" ]; then
+            printf '%s\n' "This machine is $here, but the $1 $2 runner is Windows $want."
+            echo "Why: a build here would be another platform's under this runner's name."
+            echo "Fix: start the job again; if it repeats, GitHub serves another machine under this label: name a runner of the right platform in the workflow's runs-on"
+            exit 1
+        fi
+        echo "check-platform: $here, the $1 $2 runner"
+        exit 0
+    fi
     case "$2-$system" in
         X64-*) processor=x86_64 ;;
         ARM64-Darwin) processor=arm64 ;;

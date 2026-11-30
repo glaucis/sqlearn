@@ -356,10 +356,17 @@ tier runs on, by what `uname` says on each."""
 
 
 def _check_platform(
-    os_name: str, arch: str, tools: Path | None = None
+    os_name: str,
+    arch: str,
+    tools: Path | None = None,
+    windows: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    """`just check-platform <os> <arch>`, with `tools` first on PATH."""
+    """`just check-platform <os> <arch>`, with `tools` first on PATH and
+    `windows`' processor variables set (the rest of Windows' removed)."""
     env = dict(os.environ)
+    for name in ("PROCESSOR_ARCHITECTURE", "PROCESSOR_ARCHITEW6432"):
+        env.pop(name, None)
+    env.update(windows or {})
     if tools is not None:
         env["PATH"] = f"{tools}{os.pathsep}{env['PATH']}"
     return subprocess.run(
@@ -432,10 +439,42 @@ def test_an_untranslated_process_of_the_same_names_passes(tmp_path):
     assert _check_platform("macOS", "X64", native).returncode == 0
 
 
+def test_windows_x64_is_read_from_windows_own_names(tmp_path):
+    """Git's bash on Windows says MINGW64 to `uname -s`; the processor is
+    Windows' own PROCESSOR_ARCHITECTURE, AMD64 for GitHub's X64."""
+    windows = _machine(tmp_path, "MINGW64_NT-10.0-26100", "x86_64", "0")
+    done = _check_platform(
+        "Windows", "X64", windows, {"PROCESSOR_ARCHITECTURE": "AMD64"}
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "the Windows X64 runner" in done.stdout
+
+
+def test_windows_arm64_is_read_from_windows_not_uname(tmp_path):
+    """An x64 bash on an arm64 runner says x86_64 to `uname -m`: Windows'
+    own ARM64 is what the check reads, and passes."""
+    windows = _machine(tmp_path, "MINGW64_NT-10.0-26200", "x86_64", "0")
+    arm = {"PROCESSOR_ARCHITECTURE": "ARM64"}
+    assert _check_platform("Windows", "ARM64", windows, arm).returncode == 0
+    assert _check_platform("Windows", "X64", windows, arm).returncode != 0
+
+
+def test_a_process_windows_emulates_is_refused(tmp_path):
+    """An emulated process sees PROCESSOR_ARCHITECTURE as what it emulates and
+    PROCESSOR_ARCHITEW6432 as the machine's own: its build would not be the
+    processor's own, as under Rosetta."""
+    windows = _machine(tmp_path, "MINGW64_NT-10.0-26200", "x86_64", "0")
+    emulated = {"PROCESSOR_ARCHITECTURE": "AMD64", "PROCESSOR_ARCHITEW6432": "ARM64"}
+    done = _check_platform("Windows", "X64", windows, emulated)
+    assert done.returncode != 0
+    text = " ".join((done.stdout + done.stderr).split())
+    assert "emulated" in text
+    assert "Fix:" in text
+
+
 def test_a_runner_the_check_does_not_know_is_refused():
-    """A system with no row here (Windows, until #89) is refused, not passed
-    unchecked."""
-    done = _check_platform("Windows", "X64")
+    """A system with no row here is refused, not passed unchecked."""
+    done = _check_platform("Plan9", "X64")
     assert done.returncode != 0
     assert "Fix:" in done.stdout + done.stderr
 
