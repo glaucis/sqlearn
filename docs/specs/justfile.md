@@ -760,9 +760,10 @@ got wrong, each the agent's and **proposed**: Tomas has not been asked.
 - **`links` also checks that each command the docs name exists.**
 - **`out=` takes a folder the site made, a new one or an empty one**, since it
   is emptied first.
-- **`vulnerabilities` is in `check all`, so in every `verify`**, as §7 says. It
-  asks the network: `verify` fails offline, and on a new advisory with no change
-  of ours. Whether it stays there is **open**, Tomas's.
+- **`vulnerabilities` is in `check all`, so in every `verify`**: **agreed**
+  (Tomas, 2026-11-30: "Keep it in verify"). It asks the network, so `verify`
+  fails offline, and on a new advisory with no change of ours; that was put to
+  him. The weekly run on GitHub stays beside it (the actions' spec, §5.2).
 - **A sweep that has the Python tests in it ends with the audit** of the groups'
   claims (§6.1), narrowed or whole.
 - **The versions past 3.12 remember nothing**: they run every test each time, as

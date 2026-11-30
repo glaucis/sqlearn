@@ -55,9 +55,6 @@ of every earlier session, moved out of this file on 2026-11-30.
 
 ## Waiting on the user
 
-- **`vulnerabilities` in every `verify`?** It is the one check that asks the
-  network: `verify` fails offline, and on a new advisory with no change of ours
-  (the justfile spec's §7.2). (since 2026-11-30)
 - **The justfile spec's §7.2**: what the build decided on its own. (since
   2026-11-30)
 - **`.idea/`**: commit CLion's two edits, or stop tracking them? (since
@@ -170,7 +167,8 @@ Earlier ones: `docs/agents/traps.md`.
   fixed: tornado's open redirect (`757bf1f`); two failures left by #89, six
   mutants at old lines (`09da7e0`) and the Windows sources in the Mac's coverage
   gate (`46b9294`); the review's findings (`a72f372`); the fingerprint that a
-  wheel build moved. #93, uv's copies of sqlearn, is bounded. (2026-11-30)
+  wheel build moved. `vulnerabilities` stays in `verify` (Tomas). #93, uv's
+  copies of sqlearn, is bounded. (2026-11-30)
 - **The two specs for #92**, `docs/specs/justfile.md` and
   `docs/specs/github-actions.md`: `c7e0155` to `4183ebc`. (2026-11-30)
 - **Six GitHub caches deleted by hand**, on Tomas's word: the four Windows
