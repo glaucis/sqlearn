@@ -27,7 +27,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -229,6 +229,7 @@ def _run(kind: Type, depth: str, root: Path) -> Done:
     """Run one piece, and return what happened to it."""
     _say(f"\n== {kind.task} {kind.name} ({depth})")
     piece = f"{kind.task}-{kind.name}"
+    kept = {name: value for name, value in os.environ.items() if name != "SQ_ROWS"}
     start = time.monotonic()
     with tempfile.TemporaryDirectory() as scratch:
         report = Path(scratch) / "report"
@@ -236,7 +237,7 @@ def _run(kind: Type, depth: str, root: Path) -> Done:
             code = subprocess.run(
                 _just(root, kind.recipe, *([] if kind is AUDIT else [depth])),
                 cwd=root,
-                env={**os.environ, "SQ_REPORT": str(report), "SQ_PIECE": piece},
+                env={**kept, "SQ_REPORT": str(report), "SQ_PIECE": piece},
                 check=False,
             ).returncode
         except KeyboardInterrupt:
@@ -388,6 +389,9 @@ def _close(title: str, done: Sequence[Done], root: Path) -> None:
     _say(f"\n{text}")
     if os.environ.get("SQ_DRY") == "yes":
         return
+    if rows := os.environ.get("SQ_ROWS"):
+        given = json.dumps([asdict(d) for d in done])
+        Path(rows).write_text(given, encoding="utf-8")
     _log(text, root)
     _trim(_stores.COPIES, root)
     _warn(root, stores=title.startswith("verify"))

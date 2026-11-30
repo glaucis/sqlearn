@@ -55,8 +55,8 @@ _tools-windows arch:
     echo "crash dumps: $dumps"
 
 # Install the release workflow's Linux tools (GitHub's Ubuntu 24.04 runners):
-# GCC 14, ccache, LLVM 23 with its libc++ and runtimes from apt.llvm.org's
-# signed repository (SQ_LLVM_ROOT=/usr/lib/llvm-23), and CMake and Ninja from
+# GCC 14, LLVM 23 with its libc++ and runtimes from apt.llvm.org's
+# signed repository (SQ_LLVM_ROOT=/usr/lib/llvm-23), ccache pinned, and CMake and Ninja from
 # PyPI, since Ubuntu's CMake is older than 3.29
 # Install the Linux runners' C++ tools
 [private]
@@ -67,6 +67,8 @@ _tools-linux:
     curl --fail --location --silent --show-error https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor --yes -o /usr/share/keyrings/apt.llvm.org.gpg
     echo "deb [signed-by=/usr/share/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/$codename/ llvm-toolchain-$codename-23 main" | sudo tee /etc/apt/sources.list.d/llvm-23.list > /dev/null
     sudo apt-get update
-    sudo apt-get install --yes --no-install-recommends gcc-14 g++-14 ccache binutils clang-23 clang-tidy-23 clang-format-23 lld-23 llvm-23 libc++-23-dev libc++abi-23-dev libclang-rt-23-dev
+    sudo apt-get install --yes --no-install-recommends gcc-14 g++-14 binutils clang-23 clang-tidy-23 clang-format-23 lld-23 llvm-23 libc++-23-dev libc++abi-23-dev libclang-rt-23-dev
+    bash validation/linux_ccache.sh "$RUNNER_TEMP/ccache-bin"
+    echo "$RUNNER_TEMP/ccache-bin" >> "$GITHUB_PATH"
     uv tool install cmake
     uv tool install ninja

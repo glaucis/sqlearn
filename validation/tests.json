@@ -1,6 +1,108 @@
 {
   "tests": [
     {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_ccache_that_is_not_the_pinned_one_is_refused[aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_ccache_that_is_not_the_pinned_one_is_refused[x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_failed_windows_run_keeps_what_debugging_it_needs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_place_runs_on_its_own_runner[run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_processor_with_no_ccache_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_linuxs_ccache_is_the_specs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_linuxs_runners_take_the_pinned_ccache",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_no_line_holds_an_input",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_run_hands_the_words_over_as_data",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_run_is_one_job_named_as_its_command",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_run_takes_the_words_as_its_inputs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_machine_is_checked_before_any_tool",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_pinned_ccache_is_unpacked",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_place_is_handed_over_as_data",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_rows_are_kept_however_the_run_ended",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_skipped_tests_are_in_the_summary",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_tools_are_left_out_where_a_container_builds",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "checks/engine_groups",
       "name": "tests/checks/test_engine_groups.py::test_a_build_with_no_test_is_a_failure_not_a_skip",
       "outcome": "passed",
@@ -921,12 +1023,6 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_new_workflow_starts_by_hand_alone[release]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_a_new_workflow_starts_by_hand_alone[run]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -3410,6 +3506,12 @@
     },
     {
       "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_a_piece_does_not_see_the_rows_file",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_command",
       "name": "tests/validation/test__command.py::test_a_piece_is_not_stopped_by_another_platforms_signal_number",
       "outcome": "passed",
       "tier": "quick"
@@ -3705,6 +3807,12 @@
     {
       "area": "validation/_command",
       "name": "tests/validation/test__command.py::test_the_command_needs_python_alone",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_command",
+      "name": "tests/validation/test__command.py::test_the_rows_are_written_where_a_run_asks_for_them",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6435,6 +6543,138 @@
     {
       "area": "validation/_remote",
       "name": "tests/validation/test__remote.py::test_work_that_is_not_pushed_is_refused[untracked]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_failed_build_stops_at_once",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_failed_piece_does_not_stop_its_stage_and_stops_the_next",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_machine_runs_its_stages_in_order",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_piece_does_not_see_what_the_run_was_given",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_piece_runs_by_its_words",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_place_that_is_not_there_has_no_environment",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_places_environment_is_written_for_the_steps_after",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_every_python_is_tested_on_macos_alone[linux-x64-deep--3.12]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_every_python_is_tested_on_macos_alone[macos-arm64-deep--all]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_every_python_is_tested_on_macos_alone[macos-arm64-deep-python=3.14-3.14]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_every_python_is_tested_on_macos_alone[macos-arm64-fast--3.12]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_every_python_is_tested_on_macos_alone[macos-arm64-sweep--all]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words3]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words4]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words5]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words6]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words7]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words8]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_words_that_are_no_command_run_nothing[words9]",
       "outcome": "passed",
       "tier": "quick"
     },

@@ -73,9 +73,7 @@ def test_the_release_tier_starts_only_by_hand():
     assert tag["type"] == "string"
 
 
-@pytest.mark.parametrize(
-    "name", ["run", "verify", "wheels", "scan", "release", "clean"]
-)
+@pytest.mark.parametrize("name", ["verify", "wheels", "scan", "release", "clean"])
 def test_a_new_workflow_starts_by_hand_alone(name):
     """The builds, `verify` and what is made of them start by a person alone
     (docs/specs/github-actions.md §5.1)."""

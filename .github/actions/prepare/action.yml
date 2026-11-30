@@ -1,0 +1,49 @@
+# What every job does first: uv and just, the check that the machine is the one
+# asked for, the place's environment and tools, the submodules. What a place
+# needs of its own is in validation/_places.py and `just runner tools`, so a run
+# of one place installs that place's alone (docs/specs/github-actions.md §3.6).
+# It builds nothing and restores nothing: cache-restore comes after it.
+name: Prepare the runner
+description: uv, just, the machine's check, the place's environment and tools, the submodules
+
+inputs:
+  place:
+    description: The place, as linux-x64
+    required: true
+  tools:
+    description: Install the place's C++ tools; off where a container builds
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    # uv's download cache is not kept: restoring it takes what downloading does.
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        enable-cache: false
+    - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+      with:
+        just-version: "1.59.0"
+    - name: The machine is the runner the job asked for
+      shell: bash
+      run: just runner check "${{ runner.os }}" "${{ runner.arch }}"
+    - name: The place's environment
+      shell: bash
+      env:
+        PLACE: ${{ inputs.place }}
+      run: just runner env "$PLACE"
+    - name: The C++ tools
+      if: inputs.tools == 'true'
+      shell: bash
+      run: just runner tools "${{ runner.arch }}"
+    # Before the cache's hash, which reads cl's banner.
+    - name: MSVC's environment (Windows)
+      if: runner.os == 'Windows' && inputs.tools == 'true'
+      shell: bash
+      run: just runner msvc "${{ runner.arch }}"
+    - name: The submodules, as just setup fetches them
+      shell: bash
+      run: git submodule update --init
+    - name: DuckDB inside duckdb-python
+      shell: bash
+      run: git -C engine/duckdb-python submodule update --init external/duckdb

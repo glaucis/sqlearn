@@ -4,12 +4,14 @@
 #   just runner check <os> <arch>     refuse unless the machine is the one asked for
 #   just runner msvc <arch>           put MSVC's environment into a Windows job
 #   just runner cache-hash            print the build cache's hash
+#   just runner env <place>           write the place's environment for the job
+#   just runner run <rows>            run what SQ_PLACE and the rest ask for
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
-# the machine. They are shell alone, since the setup runs them before uv's
-# environment exists. They remember nothing and read no option.
+# the machine. All but env and run (just/run.just) are shell alone, since the
+# setup runs them before uv's environment exists. They remember nothing and read no option.
 
-# What a GitHub runner needs: tools, check, msvc, cache-hash
+# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run
 [group('runner')]
 [positional-arguments]
 runner what *args:

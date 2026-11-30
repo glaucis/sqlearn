@@ -1,0 +1,217 @@
+"""Tests of what a runner runs (``validation._runner``): on a scratch justfile
+whose types are stand-ins that log their runs."""
+
+import json
+import os
+import subprocess
+
+import pytest
+
+from validation import _places, _runner
+
+JUSTFILE = """
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+preset := env("SQ_PRESET", "dev")
+export SQ_PRESET := preset
+python := env("SQ_PYTHON", "3.12")
+export SQ_PYTHON := python
+
+[positional-arguments]
+test *words:
+    @uv run --no-project python -m validation._command test "$@"
+
+[positional-arguments]
+build *words:
+    @uv run --no-project python -m validation._command build "$@"
+
+# The Python tests
+[private]
+[metadata('options=python')]
+_test-python depth:
+    @echo python {{{{ depth }}}} $SQ_PYTHON >> calls.log
+
+# The C++ tests
+[private]
+[metadata('options=preset')]
+_test-engine depth:
+    @echo engine {{{{ depth }}}} $SQ_PRESET >> calls.log
+    @echo rows=${{SQ_ROWS:-}} place=${{SQ_PLACE:-}} >> seen.log
+    @if [ -e engine-fails ]; then exit 7; fi
+
+# The module
+[private]
+_build-module depth:
+    @echo module {{{{ depth }}}} >> calls.log
+    @if [ -e module-fails ]; then exit 9; fi
+
+# The site
+[private]
+_build-docs depth:
+    @echo docs {{{{ depth }}}} >> calls.log
+"""
+
+HOME = _runner.HOME
+STAGES = (
+    (_places.Stage(("build", "module"), depth="fast"),),
+    (
+        _places.Stage(("test", "engine"), ("preset=release",)),
+        _places.Stage(("test", "python")),
+    ),
+    (_places.Stage(("build", "docs")),),
+)
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A scratch repository, and a place ``macos-arm64`` of three stages."""
+    for name in [n for n in os.environ if n.startswith(("GIT_", "SQ_"))]:
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("PYTHONPATH", str(HOME))
+    (tmp_path / "justfile").write_text(JUSTFILE.format())
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    made = _places.Place(
+        "macos-arm64", "xcode-27", (_places.Machine("proof", STAGES),), {"CC": "cl"}
+    )
+    monkeypatch.setitem(_places.PLACES, "macos-arm64", made)
+    return tmp_path
+
+
+def given(**words):
+    """The environment a workflow gives a run."""
+    known = {
+        "place": "macos-arm64",
+        "task": "test",
+        "types": "engine",
+        "depth": "fast",
+        "options": "",
+    }
+    return {f"SQ_{k.upper()}": v for k, v in {**known, **words}.items()}
+
+
+def run(repo, **words):
+    """Run what `words` say, and return the code and the rows written."""
+    rows = repo / "out" / "rows.json"
+    code = _runner.run({**os.environ, **given(**words)}, repo, rows)
+    return code, json.loads(rows.read_text())
+
+
+def calls(repo):
+    """Return the stand-ins that ran, in order."""
+    log = repo / "calls.log"
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def test_a_piece_runs_by_its_words(repo):
+    """Place, task, type and depth, with a row named as the job is."""
+    code, rows = run(repo, types="engine python", depth="deep", options="preset=tsan")
+    assert code == 0
+    assert calls(repo) == ["python deep all", "engine deep tsan"]
+    assert [(r["name"], r["said"], r["code"]) for r in rows] == [
+        ("macos-arm64_test_python preset=tsan", "passed", 0),
+        ("macos-arm64_test_engine preset=tsan", "passed", 0),
+    ]
+    assert all(r["seconds"] > 0 for r in rows)
+
+
+def test_a_machine_runs_its_stages_in_order(repo):
+    """Its module first, then the stage's commands, each with its options."""
+    code, rows = run(repo, task="verify", types="proof", depth="deep")
+    assert code == 0
+    assert calls(repo) == [
+        "module fast",
+        "engine deep release",
+        "python deep all",
+        "docs deep",
+    ]
+    assert [r["name"] for r in rows] == [
+        "macos-arm64_build_module",
+        "macos-arm64_test_engine preset=release",
+        "macos-arm64_test_python",
+        "macos-arm64_build_docs",
+    ]
+
+
+def test_a_failed_piece_does_not_stop_its_stage_and_stops_the_next(repo):
+    """One run names everything broken (§3.5)."""
+    (repo / "engine-fails").touch()
+    code, rows = run(repo, task="verify", types="proof")
+    assert code == 7
+    assert calls(repo) == ["module fast", "engine fast release", "python fast 3.12"]
+    said = {r["name"]: (r["said"], r["code"]) for r in rows}
+    assert said["macos-arm64_test_engine preset=release"] == ("failed (exit 7)", 7)
+    assert said["macos-arm64_test_python"] == ("passed", 0)
+    assert said["macos-arm64_build_docs"] == (
+        "not run: test engine preset=release failed",
+        0,
+    )
+
+
+def test_a_failed_build_stops_at_once(repo):
+    """Nothing can be tested without it (§3.5)."""
+    (repo / "module-fails").touch()
+    code, rows = run(repo, task="verify", types="proof")
+    assert code == 9
+    assert calls(repo) == ["module fast"]
+    assert [r["said"] for r in rows[1:]] == ["not run: build module failed"] * 3
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        {"types": "python; echo x"},
+        {"types": "$(touch x)"},
+        {"task": "fmt"},
+        {"task": "rm"},
+        {"depth": "--help"},
+        {"options": "justfile=x"},
+        {"options": "--justfile x"},
+        {"place": "mars-x64", "task": "verify", "types": "proof"},
+        {"task": "verify", "types": "slow"},
+        {"types": ""},
+    ],
+)
+def test_words_that_are_no_command_run_nothing(repo, words):
+    """An input is data: it is read as words, never as a shell's text."""
+    code, rows = run(repo, **words)
+    assert code == 2
+    assert calls(repo) == []
+    assert not (repo / "x").exists()
+    assert [r["code"] for r in rows] == [2]
+
+
+@pytest.mark.parametrize(
+    ("place", "depth", "options", "python"),
+    [
+        ("macos-arm64", "deep", "", "all"),
+        ("macos-arm64", "sweep", "", "all"),
+        ("macos-arm64", "fast", "", "3.12"),
+        ("macos-arm64", "deep", "python=3.14", "3.14"),
+        ("linux-x64", "deep", "", "3.12"),
+    ],
+)
+def test_every_python_is_tested_on_macos_alone(repo, place, depth, options, python):
+    """At deep and sweep, unless a version was asked for."""
+    run(repo, place=place, types="python", depth=depth, options=options)
+    assert calls(repo)[0] == f"python {depth} {python}"
+
+
+def test_a_piece_does_not_see_what_the_run_was_given(repo):
+    """A test that runs commands of its own must not write this run's rows."""
+    run(repo, types="engine")
+    assert (repo / "seen.log").read_text() == "rows= place=\n"
+
+
+def test_a_places_environment_is_written_for_the_steps_after(repo):
+    """The names its builds need, once for each place (§3.6)."""
+    out = repo / "github.env"
+    out.write_text("before=1\n")
+    assert _runner.cli(["env", "macos-arm64"], {"GITHUB_ENV": str(out)}) == 0
+    assert out.read_text() == "before=1\nCC=cl\n"
+
+
+def test_a_place_that_is_not_there_has_no_environment(repo):
+    """Refused, and nothing written."""
+    out = repo / "github.env"
+    assert _runner.cli(["env", "mars-x64"], {"GITHUB_ENV": str(out)}) == 2
+    assert not out.exists()

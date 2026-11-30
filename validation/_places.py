@@ -24,10 +24,13 @@ class Stage:
         The task, then its types.
     options : tuple of str
         The options before the task, as ``preset=release``.
+    depth : str
+        Its depth whatever the run's is; none is the run's.
     """
 
     words: tuple[str, ...]
     options: tuple[str, ...] = ()
+    depth: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,7 +80,8 @@ class Place:
     staged: bool = False
 
 
-_MODULE = (Stage(("build", "module")),)
+# At fast: a runner starts empty, and deep would only empty it again.
+_MODULE = (Stage(("build", "module"), depth="fast"),)
 
 _MACOS = (
     Machine(

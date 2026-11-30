@@ -4,6 +4,7 @@ A scratch repository's justfile has the task ``test`` with stand-in types that
 log their runs; nothing real is run.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -232,6 +233,28 @@ def test_the_closing_table_is_kept_in_a_log(repo, capfd):
     text = logs[-1].read_text()
     assert "test local fuzz" in text
     assert "passed" in row(text, "fuzz")
+
+
+def test_the_rows_are_written_where_a_run_asks_for_them(repo, monkeypatch, tmp_path):
+    """A runner's table is read from them; a piece does not see the file, or a
+    command inside a test would write its rows there."""
+    rows = tmp_path / "rows.json"
+    monkeypatch.setenv("SQ_ROWS", str(rows))
+    (repo / "engine-fails").write_text("3")
+    assert _command.run("test", ["local", "engine", "fuzz"], repo) == 3
+    found = [(r["name"], r["said"], r["code"]) for r in json.loads(rows.read_text())]
+    assert found == [("engine", "failed (exit 3)", 3), ("fuzz", "passed", 0)]
+
+
+def test_a_piece_does_not_see_the_rows_file(repo, monkeypatch, tmp_path, capfd):
+    """It belongs to the command a runner started."""
+    monkeypatch.setenv("SQ_ROWS", str(tmp_path / "rows.json"))
+    text = (repo / "justfile").read_text()
+    (repo / "justfile").write_text(
+        text.replace("@echo fuzz", "@echo rows=${SQ_ROWS:-none}; echo fuzz")
+    )
+    _command.run("test", ["local", "fuzz"], repo)
+    assert "rows=none" in capfd.readouterr().out
 
 
 @pytest.mark.parametrize("words", [["linux", "x64", "engine"], ["everywhere", "all"]])
