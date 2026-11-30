@@ -24,6 +24,10 @@ when the problem is met, not at the end.
   the crash handler untested under AddressSanitizer (§3.4), are taken as
   accepted; **to confirm**.
 
+- Answered 2026-11-30, Tomas: "No, keep them", to deleting the four
+  Windows caches built with DuckDB's debug information (§4.7, 6.4 GB). They
+  stay; how the Windows runs go on beside them is the next question (§4.7).
+
 ## 2. Known before the first run
 
 Read from the code and from GitHub's and the tools' own pages on 2026-11-30,
@@ -339,7 +343,7 @@ Run 46353914815 (`5c9b84d`), warm.
 
 ### 4.7 Run 7: stage 2 is green; its caches were 2 GB each
 
-- **Run 46355408635 (`a13a8a8`), warm: green on both runners**, 7 minutes on
+- **Run 46355408635 (`145437a`), warm: green on both runners**, 7 minutes on
   x64 and 9 on arm64; ccache 1,154 and 1,151 of 1,156 compiles; pytest 50
   passed, 816 skipped (the tooling's tests). **Stage 2 is green.**
 - **The `windows` caches were 2.0 GB each** (`build-Windows-X64-windows-…`
@@ -400,5 +404,5 @@ Nothing yet.
 | 46350001931 | `ece4d7e` | `windows` | failed | 9 (x64), 16 (arm64) | warm; C++ green; pytest 545 passed, 198 failed, 49 errors (the tooling's tests) |
 | 46352459624 | `bec231a` | `windows` | failed | 5 (x64), 10 (arm64) | pytest 47 passed, 3 failed (the ported tests), 816 skipped |
 | 46353914815 | `5c9b84d` | `windows` | arm64 **passed**, x64 failed | 5 (x64), 11 (arm64) | x64: the working set settles past 5% (`test_steady_memory`) |
-| 46355408635 | `a13a8a8` | `windows` | **passed** | 7 (x64), 9 (arm64) | stage 2 green; caches 2 GB each (DuckDB's Release with debug information) |
+| 46355408635 | `145437a` | `windows` | **passed** | 7 (x64), 9 (arm64) | stage 2 green; caches 2 GB each (DuckDB's Release with debug information) |
 | 46354250534 | `f96ebfe` | `windows-wheels` | cancelled | 27 | cancelled before it saved two more 2 GB caches; saved partial ones (1.5 and 0.7 GB) |
