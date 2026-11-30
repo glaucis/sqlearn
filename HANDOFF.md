@@ -51,6 +51,19 @@ settled: Tomas said #92 after #89; the agent recommended before (below).
 
 ## In progress
 
+- [verified] **#89, Windows, in four stages** (Tomas, 2026-11-30: MSVC,
+  every job cached, every problem written down for him). Spec
+  `docs/specs/windows.md`, plan `docs/plans/2026-11-30-windows.md`, findings
+  `docs/questions/windows-what-works-and-what-fails.md` (read it: its §1 and
+  the "For Tomas" lines are his to rule on). **Stage 1 is green:** the
+  `windows-engine` job builds and tests sqlearn's C++ with MSVC on x64 and
+  arm64 (runs 46337537636 cold, 46338377901 warm, ccache 629 of 629 hits).
+  **Now:** stage 2, the `windows` job (DuckDB and the module with MSVC, the
+  Python tests). Both Windows jobs are started by their own name alone
+  (`-f jobs=windows-engine`, `-f jobs=windows`), outside `all`, until stage
+  4. The plan's ledger is `.superpowers/sdd/2026-11-30-windows/progress.md`
+  (git-ignored).
+
 - [verified] **Step 3's minor review findings** left: the tag is checked only in
   the last job; `brew install llvm` itself is unpinned (`llvm@23`; its version
   is now in the build cache's key); on Linux `dev` and `tsan` build with GCC,

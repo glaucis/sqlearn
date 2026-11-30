@@ -147,7 +147,7 @@ Run 46335977014, on `2dbda94`, with `ninja -k 0`.
 
 ### 3.5 Run 4: two slips in the new tests; why ccache hit so little
 
-Run 46336844337, on `a8e1e66`.
+Run 46336844337, on `355d67f`.
 
 - `test_raw` did not link: the new Windows check compared two
   `std::string_view`s, which Catch2 here cannot print (the same limit is in
@@ -158,6 +158,25 @@ Run 46336844337, on `a8e1e66`.
   cache is saved once a key, and run 2 saved a partial one after stopping at
   its first error, which runs 3 and 4 restored. Whether ccache serves MSVC's
   objects is shown by the first warm run after a green one (§3.6, to come).
+
+### 3.6 Runs 5 and 6: stage 1 is green, and ccache serves MSVC whole
+
+- **Run 46337537636 (`cb7185b`), cold: green on both runners.** Every test of
+  the three presets passed: `release`, `debug` and `dev` with
+  AddressSanitizer (its canary passed on x64 and arm64). 7.2 minutes on x64,
+  6.0 on arm64. The full cache was saved.
+- **Run 46338377901 (the same commit), warm: green, 1.9 minutes on x64 and
+  3.1 on arm64.** ccache hit 629 of 629 cacheable compiles on each runner
+  (100%), 3 uncacheable (CMake's own compiler checks). So `/Z7` and the
+  `content` compiler check do what they are for: MSVC's objects are cached
+  as Clang's and GCC's are.
+- **The caches:** `build-Windows-X64-windows-engine-…` 278 MB,
+  `build-Windows-ARM64-windows-engine-…` 271 MB.
+- Not done in stage 1: the debug heap's leak report (§3.1), which needs a
+  hook in each test program and would print the C runtime's and Catch2's
+  globals freed at exit as leaks unless filtered. **For Tomas:** whether it
+  is wanted, given that LeakSanitizer and `leaks` cover the same code on the
+  Mac and Linux.
 
 ## 4. Stage 2: DuckDB, the module and the Python tests
 
@@ -178,4 +197,6 @@ Nothing yet.
 | 46334192127 | `f666e53` | `windows-engine` | failed, as expected | 2 (x64), 1 (arm64) | x64: setup works, POSIX code fails to compile; arm64: `check-platform` refused the emulated bash's AMD64 |
 | 46335434047 | `412a51d` | `windows-engine` | failed | 3 (x64), 3 (arm64) | both: `std::from_chars` given `string_view` iterators |
 | 46335977014 | `2dbda94` | `windows-engine` | failed | 5 (x64), 6 (arm64) | most of the C++ builds; GCC spellings in tests; crash cases under ASan; the handler works in debug |
-| 46336844337 | `a8e1e66` | `windows-engine` | failed | 5 (x64), 6 (arm64) | `test_raw` link (Catch2 and `string_view`); C4189 in release |
+| 46336844337 | `355d67f` | `windows-engine` | failed | 5 (x64), 6 (arm64) | `test_raw` link (Catch2 and `string_view`); C4189 in release |
+| 46337537636 | `cb7185b` | `windows-engine` | **passed** | 7.2 (x64), 6.0 (arm64) | cold; every test of release, debug, dev |
+| 46338377901 | `cb7185b` | `windows-engine` | **passed** | 1.9 (x64), 3.1 (arm64) | warm; ccache 629 of 629 hits on each |

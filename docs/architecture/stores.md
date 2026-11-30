@@ -127,7 +127,8 @@ MSVC's objects are cached because the debug information is inside each object
 (`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`
 by its content. ccache is ccache's official zip for the runner's processor,
 pinned by its SHA-256 (`just ci-tools-windows`), in the runner's tool cache,
-which the job leaves behind. Their sizes are written here once measured.
+which the job leaves behind. Sizes on 2026-11-30: `windows-engine` x64 278 MB,
+arm64 271 MB; warm, ccache serves every compile (629 of 629, run 46338377901).
 
 ### What it came to
 
