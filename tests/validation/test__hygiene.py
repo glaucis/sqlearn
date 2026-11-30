@@ -1,0 +1,231 @@
+"""Tests of the checks of the commits and the files (``validation._hygiene``)."""
+
+import shutil
+import subprocess
+
+import pytest
+
+from validation import _hygiene
+
+TAG = "[DEBUG" + "-a1b2]"
+OURS = "<" * 7 + " HEAD"
+
+
+def git(root, *args):
+    """Run git in `root`."""
+    who = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", *who, *args], cwd=root, check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    """A repository whose ``origin/main`` is its first commit."""
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "a.py").write_text("a = 1\n")
+    shutil.copy(_hygiene.RULES, root / "commitlint.config.mjs")
+    git(root, "init", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore: start")
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    return root
+
+
+def commit(root, message):
+    """Commit an empty change with `message`."""
+    git(root, "commit", "-q", "--allow-empty", "-m", message)
+
+
+@pytest.mark.parametrize("check", _hygiene.CHECKS)
+def test_a_clean_tree_passes(repo, check, capsys):
+    """Nothing to find is a pass."""
+    commit(repo, "feat: add a thing")
+    assert _hygiene.CHECKS[check](repo) == 0, capsys.readouterr().out
+
+
+@pytest.mark.parametrize("check", ["commits", "attribution"])
+def test_the_commits_before_origins_main_are_not_read(repo, check):
+    """What is on main was accepted when it was written."""
+    commit(repo, "Bad\n\nCo-authored-by: x <x@x>")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert _hygiene.CHECKS[check](repo) == 0
+
+
+@pytest.mark.parametrize("check", ["commits", "attribution"])
+def test_without_origins_main_the_commits_cannot_be_read(repo, check, capsys):
+    """Not knowing which commits are new is a failure, never a pass."""
+    git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    assert _hygiene.CHECKS[check](repo) == 1
+    assert "Fix: git fetch origin main" in capsys.readouterr().out
+
+
+def test_a_commit_message_out_of_form_fails(repo, capsys):
+    """The commit is named, with what commitlint says of it."""
+    commit(repo, "no type here")
+    commit(repo, "feat: add a thing")
+    assert _hygiene.commits(repo) == 1
+    out = capsys.readouterr().out
+    assert "no type here" in out
+    assert "type-empty" in out
+    assert "add a thing" not in out
+
+
+def test_a_commitlint_warning_is_a_pass(repo):
+    """A capital after the type is a warning, as in the hook."""
+    commit(repo, "docs: Xcode and the rest")
+    assert _hygiene.commits(repo) == 0
+
+
+def test_a_merge_commit_is_not_read(repo):
+    """Git wrote its message, and the hook lets it through too."""
+    git(repo, "checkout", "-qb", "side")
+    commit(repo, "feat: add a thing")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--no-ff", "--no-edit", "side")
+    assert _hygiene.commits(repo) == 0
+
+
+def test_no_commitlint_is_a_failure(repo, monkeypatch, capsys):
+    """A check that could not look has not passed."""
+    commit(repo, "feat: add a thing")
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert _hygiene.commits(repo) == 1
+    assert "Fix: brew install commitlint" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Co-Authored-By: Someone <a@b>",
+        "co-authored-by: someone <a@b>",
+        "Generated with a tool",
+        "🤖 Generated with [a tool](https://example.org)",
+        "Claude-Session: https://example.org",
+    ],
+)
+def test_an_attribution_line_fails(repo, line, capsys):
+    """The commit and the line are named."""
+    commit(repo, f"feat: add a thing\n\n{line}")
+    assert _hygiene.attribution(repo) == 1
+    assert "feat: add a thing" in capsys.readouterr().out
+
+
+def test_prose_about_the_rule_is_no_attribution(repo):
+    """A message may speak of the trailer it does not carry."""
+    commit(repo, "feat: refuse a Co-Authored-By line\n\nIt says what is refused.")
+    assert _hygiene.attribution(repo) == 0
+
+
+@pytest.mark.parametrize("staged", [True, False])
+def test_a_debug_line_left_in_fails(repo, staged, capsys):
+    """The file and the line are named, tracked or not yet."""
+    (repo / "b.py").write_text(f"b = 1\nprint('{TAG} b')\n")
+    if staged:
+        git(repo, "add", "-A")
+    assert _hygiene.leftovers(repo) == 1
+    assert "b.py:2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["notes.md", "b.bin"])
+def test_prose_and_binaries_hold_no_leftovers(repo, name):
+    """The rule is written in Markdown, and a binary has no lines."""
+    data = TAG.encode() + (b"\0" if name.endswith("bin") else b"")
+    (repo / name).write_bytes(data)
+    assert _hygiene.leftovers(repo) == 0
+
+
+def test_an_ignored_file_is_not_read(repo):
+    """What git ignores is not in a commit."""
+    (repo / ".gitignore").write_text("b.py\n")
+    (repo / "b.py").write_text(f"{TAG}\n")
+    assert _hygiene.leftovers(repo) == 0
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "said"),
+    [
+        ("b.py", f"b = 1\n{OURS}\n".encode(), "b.py:2: a merge-conflict marker"),
+        ("b.py", b"b = 1\nc = 2  \n", "b.py:2: whitespace at the end"),
+        ("b.bin", b"\0" * (2**20 + 1), "b.bin: 1.0 MB"),
+        ("sub/.DS_Store", b"x", "sub/.DS_Store"),
+    ],
+)
+def test_a_file_that_should_not_be_there_fails(repo, name, data, said, capsys):
+    """Each mistake is named with its file."""
+    (repo / name).parent.mkdir(exist_ok=True)
+    (repo / name).write_bytes(data)
+    assert _hygiene.files(repo) == 1
+    assert said in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("b.bin", b"\0" * 2**20),
+        ("notes.md", b"a line  \nbroken in two\n"),
+        ("b.patch", b" context \n"),
+        ("fuzz/corpus/x", b"input \n"),
+        ("title.txt", b"Title\n=======\n"),
+    ],
+)
+def test_what_only_looks_like_a_mistake_passes(repo, name, data):
+    """The limit itself, a Markdown break, a patch, a fuzz input, a heading."""
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_bytes(data)
+    assert _hygiene.files(repo) == 0
+
+
+def test_a_large_file_main_already_has_passes(repo):
+    """It was accepted; what is refused is a new one."""
+    (repo / "big.bin").write_bytes(b"\0" * (2**20 + 1))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "chore: add it")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    assert _hygiene.files(repo) == 0
+
+
+def test_a_deleted_file_is_not_read(repo):
+    """Git lists it until the deletion is staged."""
+    (repo / "a.py").unlink()
+    assert _hygiene.files(repo) == 0
+    assert _hygiene.leftovers(repo) == 0
+
+
+WORKFLOW = """name: x
+on: push
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo hi
+"""
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        (("ubuntu-24.04", "ubuntu-99"), "ubuntu-99"),
+        (("- run: echo hi", "- uses: actions/checkout@v4"), "unpinned"),
+    ],
+)
+def test_a_workflow_mistake_or_weakness_fails(repo, change, said):
+    """actionlint finds the first, zizmor the second."""
+    if not (shutil.which("actionlint") and shutil.which("zizmor")):
+        pytest.skip("actionlint and zizmor are needed: just doctor")
+    folder = repo / ".github" / "workflows"
+    folder.mkdir(parents=True)
+    (folder / "x.yml").write_text(WORKFLOW)
+    assert _hygiene.workflows(repo) == 0
+    (folder / "x.yml").write_text(WORKFLOW.replace(*change))
+    assert _hygiene.workflows(repo) == 1
+
+
+def test_no_zizmor_is_a_failure(repo, monkeypatch, capsys):
+    """A check that could not look has not passed."""
+    (repo / ".github" / "workflows").mkdir(parents=True)
+    (repo / ".github" / "workflows" / "x.yml").write_text(WORKFLOW)
+    real = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda n: None if n == "zizmor" else real(n))
+    assert _hygiene.workflows(repo) == 1
+    assert "Fix: brew install zizmor" in capsys.readouterr().out

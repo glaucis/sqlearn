@@ -1,0 +1,5 @@
+# The runner labels actionlint does not know: GitHub serves them to this
+# repository (the macOS 27 image is named after its Xcode).
+self-hosted-runner:
+  labels:
+    - xcode-27

@@ -3847,6 +3847,234 @@
       "tier": "fast"
     },
     {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_clean_tree_passes[attribution]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_clean_tree_passes[commits]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_clean_tree_passes[files]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_clean_tree_passes[leftovers]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_clean_tree_passes[workflows]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_commit_message_out_of_form_fails",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_commitlint_warning_is_a_pass",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_debug_line_left_in_fails[False]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_debug_line_left_in_fails[True]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_deleted_file_is_not_read",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_file_that_should_not_be_there_fails[b.bin-data2-b.bin: 1.0 MB]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_file_that_should_not_be_there_fails[b.py-b = 1\\n<<<<<<< HEAD\\n-b.py:2: a merge-conflict marker]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_file_that_should_not_be_there_fails[b.py-b = 1\\nc = 2  \\n-b.py:2: whitespace at the end]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_file_that_should_not_be_there_fails[sub/.DS_Store-x-sub/.DS_Store]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_large_file_main_already_has_passes",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_merge_commit_is_not_read",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_workflow_mistake_or_weakness_fails[change0-ubuntu-99]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_workflow_mistake_or_weakness_fails[change1-unpinned]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_an_attribution_line_fails[Claude-Session: https://example.org]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_an_attribution_line_fails[Co-Authored-By: Someone <a@b>]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_an_attribution_line_fails[Generated with a tool]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_an_attribution_line_fails[\\U0001f916 Generated with [a tool](https://example.org)]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_an_attribution_line_fails[co-authored-by: someone <a@b>]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_an_ignored_file_is_not_read",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_no_commitlint_is_a_failure",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_no_zizmor_is_a_failure",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_prose_about_the_rule_is_no_attribution",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_prose_and_binaries_hold_no_leftovers[b.bin]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_prose_and_binaries_hold_no_leftovers[notes.md]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_the_commits_before_origins_main_are_not_read[attribution]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_the_commits_before_origins_main_are_not_read[commits]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_what_only_looks_like_a_mistake_passes[b.bin-data0]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_what_only_looks_like_a_mistake_passes[b.patch- context \\n]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_what_only_looks_like_a_mistake_passes[fuzz/corpus/x-input \\n]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_what_only_looks_like_a_mistake_passes[notes.md-a line  \\nbroken in two\\n]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_what_only_looks_like_a_mistake_passes[title.txt-Title\\n=======\\n]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_without_origins_main_the_commits_cannot_be_read[attribution]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_without_origins_main_the_commits_cannot_be_read[commits]",
+      "outcome": "passed",
+      "tier": "fast"
+    },
+    {
       "area": "validation/_layering",
       "name": "tests/validation/test__layering.py::test_a_cycle_is_refused",
       "outcome": "passed",
