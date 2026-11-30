@@ -91,8 +91,9 @@ def given(**words):
 
 def run(repo, **words):
     """Run what `words` say, and return the code and the rows written."""
-    rows = repo / "out" / "rows.json"
-    code = _runner.run({**os.environ, **given(**words)}, repo, rows)
+    out = repo / "out"
+    code = _runner.run({**os.environ, **given(**words)}, repo, out)
+    (rows,) = out.glob("*.json")
     return code, json.loads(rows.read_text())
 
 
@@ -196,6 +197,49 @@ def test_every_python_is_tested_on_macos_alone(repo, place, depth, options, pyth
     assert calls(repo)[0] == f"python {depth} {python}"
 
 
+@pytest.mark.parametrize(
+    ("place", "ran"), [("linux-x64", "deep"), ("macos-arm64", "sweep")]
+)
+def test_the_sweep_is_macos_alone(repo, place, ran):
+    """It ends with the audit, up to an hour on every core, which has run on no
+    other system; elsewhere a sweep is deep, as the Linux job was."""
+    run(repo, place=place, types="engine", depth="sweep")
+    assert calls(repo) == [f"engine {ran} dev"]
+
+
+@pytest.mark.parametrize(
+    ("words", "name"),
+    [
+        ({"types": "engine python"}, "macos-arm64-test-engine+python"),
+        ({"task": "verify", "types": "proof"}, "macos-arm64-verify-proof"),
+    ],
+)
+def test_a_table_is_named_by_its_words(repo, words, name):
+    """So that the Mac knows which one is missing."""
+    run(repo, **words)
+    assert [p.stem for p in (repo / "out").iterdir()] == [name]
+
+
+def test_the_rows_so_far_are_kept_when_a_run_is_cut_short(repo, monkeypatch):
+    """A timeout or a cancellation ends the process where it is."""
+    real = _runner._run
+
+    def cut(one, *args):
+        if one.words == ("build", "docs"):
+            raise KeyboardInterrupt
+        return real(one, *args)
+
+    monkeypatch.setattr(_runner, "_run", cut)
+    with pytest.raises(KeyboardInterrupt):
+        run(repo, task="verify", types="proof")
+    (rows,) = (repo / "out").glob("*.json")
+    assert [r["name"] for r in json.loads(rows.read_text())] == [
+        "macos-arm64_build_module",
+        "macos-arm64_test_engine preset=release",
+        "macos-arm64_test_python",
+    ]
+
+
 def test_a_piece_does_not_see_what_the_run_was_given(repo):
     """A test that runs commands of its own must not write this run's rows."""
     run(repo, types="engine")
@@ -223,9 +267,10 @@ def test_a_place_that_is_not_there_has_no_environment(repo):
 )
 def test_a_job_that_is_no_command_has_a_row_too(tmp_path, status, said, code):
     """The Linux wheel is cibuildwheel's, and the Mac reads its table."""
-    rows = tmp_path / "table" / "rows.json"
+    table = tmp_path / "table"
+    rows = table / "linux-x64-build-package.json"
     given = {"SQ_PLACE": "linux-x64", "SQ_STATUS": status}
-    assert _runner.cli(["row", str(rows)], given) == 0
+    assert _runner.cli(["row", str(table)], given) == 0
     assert json.loads(rows.read_text()) == [
         {
             "name": "linux-x64_build_package",

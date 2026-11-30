@@ -206,10 +206,11 @@ commit both of these into it, without being asked:
   line), fetches the submodules and syncs the environment, which builds DuckDB
   with sqlearn's C++ (minutes the first time). `docs/architecture/setup.md` has
   the details.
-- **One grammar:** `just [options] <task> <where> <what ...> [fast | deep |
-  sweep]`, as `just test local python engine`. The tasks are `check`, `test`,
-  `validate`, `build`, `fmt`, `fetch`, `bench` and `clean`, and `verify` is
-  everything; `<where>` is `local` until the actions are redesigned; the root
+- **One grammar:**
+  `just [options] <task> <where> <what ...> [fast | deep | sweep]`, as
+  `just test local python engine`. The tasks are `check`, `test`, `validate`,
+  `build`, `fmt`, `fetch`, `bench` and `clean`, and `verify` is everything; a
+  `<where>` other than `local` runs what is pushed on GitHub; the root
   `justfile`'s comment explains all of it, and each file under `just/` its own
   task. `fast`, the default, skips what passed on the same inputs; `deep` skips
   nothing; `sweep` proves the skipping.

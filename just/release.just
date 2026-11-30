@@ -2,13 +2,14 @@
 #
 #   just release check-tag <tag>               refuse a tag that is not a release
 #   just release check-assets <tag> <folder>   refuse wheels that do not match it
+#   just release check-ref <tag> <ref>         refuse a run that is not on the tag
 #   just release assets <wheel> <map> <out>    the crash report's map, beside a wheel
 #
 # A release is a major or minor version, vX.Y.0. A tag is a workflow's input, so
 # it is passed as an argument and never pasted into a script's text. They
 # remember nothing and read no option.
 
-# What a release needs: check-tag, check-assets, assets
+# What a release needs: check-tag, check-ref, check-assets, assets
 [group('runner')]
 [positional-arguments]
 release what *args:
@@ -27,6 +28,18 @@ _release-check-tag tag:
     if [[ ! "$1" =~ ^v[0-9]+\.[0-9]+\.0$ ]]; then
         printf '%s\n' "'$1' is not a release: a release is a major or minor version tag, vX.Y.0 (spec §3.4)."
         echo "Fix: start the release workflow with a tag such as v1.0.0, or with none"
+        exit 1
+    fi
+
+# Refuse a run that was not started on its tag: check-assets would too, hours later
+[private]
+[positional-arguments]
+_release-check-ref tag ref:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "$2" != "refs/tags/$1" ]; then
+        printf '%s\n' "The run is on $2, not on the tag $1."
+        printf '%s\n' "Fix: start the release workflow on the tag itself (Use workflow from: $1)"
         exit 1
     fi
 

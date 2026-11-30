@@ -62,6 +62,24 @@
     },
     {
       "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_release_started_on_another_ref_stops_at_once[refs/heads/main-1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_release_started_on_another_ref_stops_at_once[refs/tags/v1.0.0-0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_a_release_started_on_another_ref_stops_at_once[refs/tags/v1.1.0-1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_a_right_is_given_to_the_one_job_that_needs_it",
       "outcome": "passed",
       "tier": "quick"
@@ -159,6 +177,24 @@
     {
       "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_no_line_holds_an_input",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_no_start_is_cancelled_by_another[run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_no_start_is_cancelled_by_another[verify]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_no_start_is_cancelled_by_another[wheels]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -303,6 +339,12 @@
     {
       "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_statistics_are_this_runs_own_in_the_layers",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_trim_knows_what_was_restored",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2918,6 +2960,18 @@
     },
     {
       "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_a_job_that_finds_no_layer_and_fills_none_keeps_what_it_compiled",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_a_manifest_that_moved_on_stays",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
       "name": "tests/validation/test__build_cache.py::test_a_symbolic_link_is_never_followed",
       "outcome": "passed",
       "tier": "quick"
@@ -2948,25 +3002,61 @@
     },
     {
       "area": "validation/_build_cache",
-      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_only_once_it_is_made[-/home/r/_temp-file:///home/r/_temp/ccache-duckdb]",
+      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_filled_or_left_alone[--/t-None]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_build_cache",
-      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_only_once_it_is_made[false-/home/r/_temp-file:///home/r/_temp/ccache-duckdb]",
+      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_filled_or_left_alone[-false-/t-None]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_build_cache",
-      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_only_once_it_is_made[true-/home/r/_temp-file:///home/r/_temp/ccache-duckdb read-only=true]",
+      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_filled_or_left_alone[-true-/t-file:///t/ccache-duckdb]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_build_cache",
-      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_only_once_it_is_made[true-D:\\\\a\\\\_temp-file:///D:/a/_temp/ccache-duckdb read-only=true]",
+      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_filled_or_left_alone[false-true-/t-file:///t/ccache-duckdb]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_filled_or_left_alone[true--D:\\\\a-file:///D:/a/ccache-duckdb read-only=true]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_filled_or_left_alone[true-false-/t-file:///t/ccache-duckdb read-only=true]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_duckdbs_store_is_read_filled_or_left_alone[true-true-/t-file:///t/ccache-duckdb read-only=true]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_only_copies_of_a_restored_layer_are_dropped[-True-DuckDB's layer was not restored: nothing dropped]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_only_copies_of_a_restored_layer_are_dropped[false-True-DuckDB's layer was not restored: nothing dropped]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_only_copies_of_a_restored_layer_are_dropped[true-False-1 copies of DuckDB's objects dropped]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2991,12 +3081,6 @@
     {
       "area": "validation/_build_cache",
       "name": "tests/validation/test__build_cache.py::test_the_environment_is_written_for_the_steps_after",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_build_cache",
-      "name": "tests/validation/test__build_cache.py::test_the_trim_says_how_many",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4370,6 +4454,12 @@
     },
     {
       "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_cache_another_cleaning_deleted_first_is_no_failure",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_a_cache_nobody_owns_is_left_and_reported",
       "outcome": "passed",
       "tier": "quick"
@@ -4377,6 +4467,12 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_a_containers_duckdb_is_not_the_places",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_deletion_that_fails_where_the_list_fails_too_is_a_failure",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6590,6 +6686,12 @@
     },
     {
       "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_a_machine_that_was_lost_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
       "name": "tests/validation/test__remote.py::test_a_piece_of_one_place_is_one_run",
       "outcome": "passed",
       "tier": "quick"
@@ -6740,6 +6842,12 @@
     },
     {
       "area": "validation/_remote",
+      "name": "tests/validation/test__remote.py::test_the_tables_of_several_types_are_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_remote",
       "name": "tests/validation/test__remote.py::test_the_wheel_alone_starts_no_other_run",
       "outcome": "passed",
       "tier": "quick"
@@ -6872,6 +6980,18 @@
     },
     {
       "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_table_is_named_by_its_words[words0-macos-arm64-test-engine+python]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_a_table_is_named_by_its_words[words1-macos-arm64-verify-proof]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
       "name": "tests/validation/test__runner.py::test_every_python_is_tested_on_macos_alone[linux-x64-deep--3.12]",
       "outcome": "passed",
       "tier": "quick"
@@ -6915,6 +7035,24 @@
     {
       "area": "validation/_runner",
       "name": "tests/validation/test__runner.py::test_the_machines_of_the_places_named[windows-x64-machines1-wheels1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_the_rows_so_far_are_kept_when_a_run_is_cut_short",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_the_sweep_is_macos_alone[linux-x64-deep]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_runner",
+      "name": "tests/validation/test__runner.py::test_the_sweep_is_macos_alone[macos-arm64-sweep]",
       "outcome": "passed",
       "tier": "quick"
     },

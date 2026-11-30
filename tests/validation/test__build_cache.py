@@ -86,22 +86,27 @@ def test_a_symbolic_link_is_never_followed(stores, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("restored", "temp", "storage"),
+    ("restored", "fills", "temp", "storage"),
     [
-        ("true", "/home/r/_temp", "file:///home/r/_temp/ccache-duckdb read-only=true"),
-        ("false", "/home/r/_temp", "file:///home/r/_temp/ccache-duckdb"),
-        ("", "/home/r/_temp", "file:///home/r/_temp/ccache-duckdb"),
-        ("true", "D:\\a\\_temp", "file:///D:/a/_temp/ccache-duckdb read-only=true"),
+        ("true", "true", "/t", "file:///t/ccache-duckdb read-only=true"),
+        ("true", "false", "/t", "file:///t/ccache-duckdb read-only=true"),
+        ("", "true", "/t", "file:///t/ccache-duckdb"),
+        ("false", "true", "/t", "file:///t/ccache-duckdb"),
+        ("", "false", "/t", None),
+        ("", "", "/t", None),
+        ("true", "", "D:\\a", "file:///D:/a/ccache-duckdb read-only=true"),
     ],
 )
-def test_duckdbs_store_is_read_only_once_it_is_made(restored, temp, storage):
-    """A run that restored it only reads; a run that found none fills it."""
-    assert _build_cache.environment(temp, restored)["CCACHE_REMOTE_STORAGE"] == storage
+def test_duckdbs_store_is_read_filled_or_left_alone(restored, fills, temp, storage):
+    """Read-only once it was restored; written by the job that fills it; and
+    no store at all for another, which would write what nothing saves."""
+    found = _build_cache.environment(temp, restored, fills)
+    assert found.get("CCACHE_REMOTE_STORAGE") == storage
 
 
 def test_ccache_works_in_the_folder_that_is_saved():
     """sqlearn's store, the first of the two."""
-    found = _build_cache.environment("/home/r/_temp", "true")
+    found = _build_cache.environment("/home/r/_temp", "true", "")
     assert found["CCACHE_DIR"] == "/home/r/_temp/ccache"
 
 
@@ -117,13 +122,45 @@ def test_the_environment_is_written_for_the_steps_after(tmp_path):
     )
 
 
-def test_the_trim_says_how_many(stores, capsys):
-    """In the job's log."""
+@pytest.mark.parametrize(
+    ("restored", "left", "said"),
+    [
+        ("true", False, "1 copies of DuckDB's objects dropped"),
+        ("", True, "DuckDB's layer was not restored: nothing dropped"),
+        ("false", True, "DuckDB's layer was not restored: nothing dropped"),
+    ],
+)
+def test_only_copies_of_a_restored_layer_are_dropped(
+    stores, capsys, restored, left, said
+):
+    """With none restored they are the only ones, or saved by a step that may
+    not succeed: the next run's trim takes them."""
     ours, duckdb = stores
-    put(ours, f"3/5/{KEY}")
+    copy = put(ours, f"3/5/{KEY}")
     put(duckdb, f"35/{KEY}")
-    assert _build_cache.cli(["trim"], {"RUNNER_TEMP": str(ours.parent)}) == 0
-    assert "1 copies of DuckDB's objects dropped" in capsys.readouterr().out
+    given = {"RUNNER_TEMP": str(ours.parent), "RESTORED": restored}
+    assert _build_cache.cli(["trim"], given) == 0
+    assert copy.exists() == left
+    assert said in capsys.readouterr().out
+
+
+def test_a_manifest_that_moved_on_stays(stores):
+    """A changed header is written into the copy, and the read-only one cannot
+    take it: dropping it would cost a preprocessing in every later run."""
+    ours, duckdb = stores
+    for store, name, kind, text in (
+        (ours, f"3/5/{KEY}", 1, b"new"),
+        (duckdb, f"35/{KEY}", 1, b"old"),
+        (ours, f"4/5/{KEY}", 0, b"mine"),
+        (duckdb, f"45/{KEY}", 0, b"theirs"),
+        (ours, f"6/5/{KEY}", 1, b"same"),
+        (duckdb, f"65/{KEY}", 1, b"same"),
+    ):
+        put(store, name).write_bytes(b"\xcc\xac\x01" + bytes([kind]) + text)
+    assert _build_cache.trim(ours, duckdb) == 2
+    assert (ours / f"3/5/{KEY}").exists()
+    assert not (ours / f"4/5/{KEY}").exists()
+    assert not (ours / f"6/5/{KEY}").exists()
 
 
 @pytest.mark.skipif(shutil.which("ccache") is None, reason="no ccache here")
@@ -135,10 +172,12 @@ def test_a_trimmed_store_still_answers_every_compile(tmp_path):
     (tmp_path / "duck.c").write_text("int duck(int a) { return a + 1; }\n")
     (tmp_path / "ours.c").write_text("int ours(int a) { return a + 2; }\n")
 
-    def build(temp: Path, restored: str, *sources: str) -> dict[str, int]:
+    def build(
+        temp: Path, restored: str, *sources: str, fills: str = ""
+    ) -> dict[str, int]:
         env = {
             **os.environ,
-            **_build_cache.environment(str(temp), restored),
+            **_build_cache.environment(str(temp), restored, fills),
             "CCACHE_CONFIGPATH": str(tmp_path / "none.conf"),
         }
         for command in (["--zero-stats"], *(["", s] for s in sources)):
@@ -155,12 +194,13 @@ def test_a_trimmed_store_still_answers_every_compile(tmp_path):
         return {k: int(v) for k, v in (x.split("\t") for x in lines if x)}
 
     first, second = tmp_path / "first", tmp_path / "second"
-    assert build(first, "false", "duck.c")["cache_miss"] == 1
+    assert build(first, "false", "duck.c", fills="true")["cache_miss"] == 1
     shutil.copytree(first / "ccache-duckdb", second / "ccache-duckdb")
     before = sorted(p.name for p in (second / "ccache-duckdb").rglob("*"))
     assert build(second, "true", "duck.c", "ours.c")["cache_miss"] == 1
     assert _build_cache.trim(second / "ccache", second / "ccache-duckdb") > 0
     stats = build(second, "true", "duck.c", "ours.c")
+    assert stats["direct_cache_hit"] == 2
     assert stats["cache_miss"] == 0
     assert stats["remote_storage_hit"] >= 1
     assert sorted(p.name for p in (second / "ccache-duckdb").rglob("*")) == before
@@ -186,3 +226,34 @@ def test_the_container_is_told_by_cibuildwheels_variable(tmp_path):
     assert out.read_text() == f"CIBW_ENVIRONMENT_LINUX={said}\n"
     assert (tmp_path / "ccache").is_dir()
     assert (tmp_path / "ccache-duckdb").is_dir()
+
+
+@pytest.mark.skipif(shutil.which("ccache") is None, reason="no ccache here")
+def test_a_job_that_finds_no_layer_and_fills_none_keeps_what_it_compiled(tmp_path):
+    """The site's first run: what it saves must not be empty."""
+    cc = shutil.which("cc")
+    assert cc
+    (tmp_path / "duck.c").write_text("int duck(int a) { return a + 1; }\n")
+    out = tmp_path / "github.env"
+    given = {"GITHUB_ENV": str(out), "RUNNER_TEMP": str(tmp_path), "RESTORED": ""}
+    _build_cache.cli(["env"], {**given, "FILLS": "false"})
+    told = dict(x.split("=", 1) for x in out.read_text().splitlines())
+    env = {**os.environ, **told, "CCACHE_CONFIGPATH": str(tmp_path / "none.conf")}
+    subprocess.run(
+        ["ccache", cc, "-c", "duck.c", "-o", "duck.o"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
+    _build_cache.cli(["trim"], given)
+    subprocess.run(["ccache", "--zero-stats"], env=env, check=True)
+    subprocess.run(
+        ["ccache", cc, "-c", "duck.c", "-o", "duck.o"],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
+    done = subprocess.run(
+        ["ccache", "--print-stats"], env=env, check=True, capture_output=True
+    )
+    assert b"direct_cache_hit\t1" in done.stdout

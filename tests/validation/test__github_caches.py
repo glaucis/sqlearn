@@ -329,6 +329,32 @@ def test_a_failed_deletion_fails_and_the_others_still_happen(
     assert "storage left: 1.0 GB of 8 GB" in captured.out.splitlines()
 
 
+def test_a_cache_another_cleaning_deleted_first_is_no_failure() -> None:
+    """Two runs may clean at once: what is gone is what was asked for."""
+    gh = _Gh([_record(1, "codeql-trap-a")], delete_fails=[1])
+    lists = iter([[_record(1, "codeql-trap-a")], []])
+
+    def gone(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        if args[0] == "api":
+            gh.caches = next(lists)
+        return gh(args)
+
+    assert gc.run("o/r", gh=gone) == 0
+
+
+def test_a_deletion_that_fails_where_the_list_fails_too_is_a_failure() -> None:
+    """Not known to be gone."""
+    gh = _Gh([_record(1, "codeql-trap-a")], delete_fails=[1])
+    codes = iter([0, 1])
+
+    def breaks(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        if args[0] == "api":
+            gh.list_code = next(codes)
+        return gh(args)
+
+    assert gc.run("o/r", gh=breaks) == 1
+
+
 def test_exactly_the_limit_passes_and_one_byte_more_fails() -> None:
     """The limit itself is allowed."""
     limit = gc.LIMIT_GB * 10**9

@@ -60,11 +60,6 @@ on:
 permissions:
   contents: read
 
-# A second start of the same words on the same branch waits for the first.
-concurrency:
-  group: run-${{ github.ref }}-${{ inputs.place }}-${{ inputs.task }}-${{ inputs.types }}-${{ inputs.options }}
-  cancel-in-progress: false
-
 defaults:
   run:
     # bash -eo pipefail: a failing `just` stays failed through `tee`.
@@ -94,6 +89,7 @@ jobs:
         with:
           place: ${{ inputs.place }}
           slot: ${{ inputs.task == 'verify' && inputs.types || 'proof' }}
+          fills: ${{ inputs.task == 'verify' && inputs.types == 'proof' }}
       - name: The command, or the machine's stages
         env:
           SQ_PLACE: ${{ inputs.place }}
@@ -101,7 +97,7 @@ jobs:
           SQ_TYPES: ${{ inputs.types }}
           SQ_DEPTH: ${{ inputs.depth || 'fast' }}
           SQ_OPTIONS: ${{ inputs.options }}
-        run: just runner run "$RUNNER_TEMP/table/rows.json" 2>&1 | tee "$RUNNER_TEMP/run.log"
+        run: just runner run "$RUNNER_TEMP/table" 2>&1 | tee "$RUNNER_TEMP/run.log"
       - name: The skipped tests, in the run's summary
         if: always()
         run: grep -h '^SKIPPED' "$RUNNER_TEMP/run.log" >> "$GITHUB_STEP_SUMMARY" || true

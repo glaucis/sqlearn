@@ -101,8 +101,13 @@ def _all(
     depth: str,
     env: Mapping[str, str],
     root: Path,
+    table: Path,
 ) -> tuple[int, list[Row]]:
-    """Run the stages in order, none after one that failed."""
+    """Run the stages in order, none after one that failed.
+
+    The rows so far are written after each command: a timeout or a cancellation
+    ends the process where it is.
+    """
     first, rows, failed = 0, [], ""
     for stage in stages:
         stopped = failed
@@ -121,6 +126,7 @@ def _all(
                 continue
             code, found = _run(one, place, depth, env, root)
             rows += found
+            _write(table, rows)
             if code != 0:
                 first, failed = first or code, failed or said
     return first, rows
@@ -136,7 +142,7 @@ def run(env: Mapping[str, str], root: Path, rows: Path) -> int:
     root : Path
         The repository's working tree.
     rows : Path
-        The file the rows go to, its folder made.
+        The folder of the rows' file, made.
 
     Returns
     -------
@@ -145,19 +151,31 @@ def run(env: Mapping[str, str], root: Path, rows: Path) -> int:
         command, else 0.
     """
     place, task, types, depth, options = (env.get(name, "") for name in GIVEN)
+    table = _table(rows, place, task, types)
     kept = {k: v for k, v in env.items() if k not in GIVEN}
     try:
         if depth not in _words.DEPTHS:
             msg = f"{depth} is not a depth"
             raise _words.Refused(msg)
         stages = _stages(place, task, types, options)
-        code, found = _all(stages, place, depth, kept, root)
+        if place != "macos-arm64" and depth == "sweep":
+            # A sweep ends with the audit, up to an hour on every core, which
+            # has run on macOS alone.
+            depth = "deep"
+        code, found = _all(stages, place, depth, kept, root, table)
     except _words.Refused as refused:
         print(refused, file=sys.stderr, flush=True)  # noqa: T201
         code = _command.REFUSED
         found = [_row(f"{place}_{task}", f"refused: {refused}", code)]
-    _write(rows, found)
+    _write(table, found)
     return code
+
+
+def _table(folder: Path, *words: str) -> Path:
+    """Return the file of a run's rows, named by its words: the Mac knows by it
+    which one is missing."""
+    name = "-".join("+".join(re.findall(r"[\w-]+", word)) for word in words)
+    return folder / f"{name}.json"
 
 
 def _write(rows: Path, found: Sequence[Row]) -> None:
@@ -172,8 +190,8 @@ def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
     Parameters
     ----------
     argv : sequence of str
-        ``run <rows>``, ``env <place>``, ``matrix <places>``, or
-        ``row <rows>`` for a job that is no command.
+        ``run <folder>``, ``env <place>``, ``matrix <places>``, or
+        ``row <folder>`` for a job that is no command.
     env : mapping of str to str
         The environment.
 
@@ -205,7 +223,7 @@ def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
         passed = env["SQ_STATUS"] == "success"
         name = f"{env['SQ_PLACE']}_build_package"
         row = _row(name, "passed" if passed else "failed", 0 if passed else 1)
-        _write(Path(value), [row])
+        _write(_table(Path(value), env["SQ_PLACE"], "build", "package"), [row])
         return 0
     if value not in _places.PLACES:
         print(f"{value} is not a place", file=sys.stderr)  # noqa: T201

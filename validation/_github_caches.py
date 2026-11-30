@@ -227,6 +227,12 @@ def run(repo: str, *, gh: Gh = _real_gh) -> int:
                 file=sys.stderr,
                 flush=True,
             )
+    if failed:
+        # Another cleaning may have deleted them first: gone is what was asked.
+        there = _list(repo, gh)
+        if there is not None:
+            ids = {cache.id for cache in there}
+            failed = [cache for cache in failed if cache.id in ids]
     for cache in unowned:
         print(f"nobody owns {cache.key} ({_gb(cache.size)}); left", flush=True)  # noqa: T201
     gone = {c.id for c in delete} - {c.id for c in failed}

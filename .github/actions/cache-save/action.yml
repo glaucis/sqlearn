@@ -36,6 +36,8 @@ runs:
       run: ccache --show-stats --verbose | tee -a "$GITHUB_STEP_SUMMARY"
     - name: The copies of DuckDB's objects, dropped
       shell: bash
+      env:
+        RESTORED: ${{ inputs.duckdb-restored }}
       run: just runner stores trim
     - name: ccache's own count of what is left
       shell: bash

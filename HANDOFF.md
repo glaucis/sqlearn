@@ -3,29 +3,32 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-30 · Branch: `justfile-rewrite` (#92), cut from `main` at
-`4e16954`, pushed up to `e14bc97` · Last commit: `ea415bd docs: vulnerabilities
-stays in verify (#92)`; this handoff update follows it, both local · Checks:
-passing (`just verify local`, every piece, on `10a0b18`; only docs and
-`validation/tests.json` changed since)
+Updated: 2026-11-30 · Branch: `actions-redesign` (#92), cut from
+`justfile-rewrite` at `6131678`, itself six commits past its origin · nothing of
+either pushed since · Checks: passing on the Mac (`just verify local`, every
+piece); nothing has run on GitHub
 
 Verify with: `just verify local` (`just verify local deep` is the release
 tier)
 
 ## Start here
 
-**Next: Tomas's review of the plan for GitHub Actions** (#92's second half),
-`docs/plans/2026-11-30-github-actions.md`: above all its "Decided here", ten
-points the spec does not settle. Then its build, on `actions-redesign` cut from
-this branch.
+**Next: the first runs on GitHub**, each on Tomas's word, in this order. The
+actions (#92's second half) are built by
+`docs/plans/2026-11-30-github-actions.md`, Tasks 1 to 10, and reviewed once.
 
-1. Read `docs/specs/github-actions.md` whole. §9.1 to §9.4 hold the facts found
-   that needed no runner; §10 the order. The plan's "Facts this rests on" has
-   the rest.
-2. The justfile is **built**: the root `justfile`'s comment is its manual, and
-   `docs/specs/justfile.md` §7.2 lists what the build decided on its own.
-3. `just test linux x64 python` and every place but `local` refuse today, in
-   `_elsewhere` (`validation/_command.py`): the seam the actions replace.
+1. `.idea/` first: a remote command refuses a tree with changes, so CLion's two
+   edits block every one from this Mac (the question below).
+2. The stubs on `main`: cherry-pick `edc2cfb` alone (its workflows and test) and
+   push it; it starts the site's workflow.
+3. Push `actions-redesign`: it starts `checks.yml`, the first run of all.
+4. `just test linux x64 engine`, then `just build linux package`, then
+   `just verify everywhere`, one at a time (the plan's **[run]** steps).
+5. The merge of both branches; a run on `main` saves the caches, a second
+   measures them.
+
+The justfile is **built**: the root `justfile`'s comment is its manual, and
+`docs/specs/justfile.md` §7.2 lists what the build decided on its own.
 
 Tomas did not read the specs back ("i will not read, i trust in you"): where a
 quote does not sound like what he meant, that is a misunderstanding to raise
@@ -35,6 +38,18 @@ Before work on the builds, the caches, the C++ tools, DuckDB's behaviour, git
 worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
+
+- [verified] **#92, the actions: built, reviewed, not pushed, never run.** The
+  review found two faults that would have broken the first run and six more;
+  fixed, each with a test seen failing, and the fixes have had no second review.
+  Deferred, its minors: a race that can delete a new DuckDB layer (one cold
+  run); the runner's compilers in the manylinux key; `Machine.minutes` read by
+  nothing; `just validate linux all` refuses with no words; `python=3.12` is not
+  told from the default; no pause between two looks at a run; a force-push to
+  `main` is checked by nothing; options beside `build ... package` are dropped.
+- [verified] **Known of the actions:** a release's wheels are compiled from
+  source alone, and the module its tests run on is not; Linux's `sweep` is
+  `deep`, the audit being macOS's; a place's wheel waits for every place.
 
 - [verified] **#92, the justfile: built, reviewed, pushed, not merged.** Plan
   `docs/plans/archived/2026-11-30-justfile.md`; code: `just/*.just`,
@@ -76,9 +91,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Waiting on the user
 
-- **The plan for the actions: yes, or what to change?** Its ten decisions, and
-  who builds it: one agent in a session, or a fresh one for each task. (since
-  2026-11-30)
 - **Windows before or after the merge?** He ruled that #89 resumes after it,
   and the actions' spec §10 wants a whole `verify everywhere` before it, which
   includes Windows. Recommended: merge on macOS and Linux green, Windows started
@@ -89,8 +101,9 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   of them. (since 2026-11-30)
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
-- **`.idea/`**: commit CLion's two edits, or stop tracking the folder? (since
-  2026-11-30)
+- **`.idea/`**: commit CLion's two edits, or stop tracking the folder? It now
+  blocks every remote command, and a passed `verify` is not remembered.
+  Recommended: stop tracking it. (since 2026-11-30)
 - **Four decisions of the brief** (the actions' spec, §9, point 11): that Bazel
   is not adopted now, put to him on 2026-11-30 and not answered in words (he
   said to start the justfile, which rests on it); DuckDB's version as a list;
@@ -121,8 +134,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Next up
 
-- **The build of the actions**, by the plan (above), once reviewed. Its runs on
-  GitHub are marked **[run]**: each needs Tomas's go-ahead.
 - **The module's fingerprint, taken once a command**: it costs 6 to 13 seconds
   and every type that reads it pays it, so a `verify` that skips everything
   takes over a minute.
@@ -178,9 +189,10 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
-- **The plan for the actions, #92**, written, not reviewed. The three facts of
-  §9.3 are found; ccache's two stores work on the Mac, and copy each hit into
-  the first store, which the plan trims. (2026-11-30)
+- **The actions, #92, Tasks 1 to 10** of the plan: `edc2cfb` to the branch's
+  head. Found on the way: the cache's hash changed on every call where
+  `SQ_LLVM_ROOT` names an LLVM that is not there, the Linux wheels' runner
+  (`f751105`). (2026-11-30)
 - **The justfile rewrite, #92**: `4e31b6a` to `ea415bd`. Fixed on the way:
   tornado's open redirect (`757bf1f`); two failures left by #89, six mutants at
   old lines (`09da7e0`) and the Windows sources in the Mac's coverage gate

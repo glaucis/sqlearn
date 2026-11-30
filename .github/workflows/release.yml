@@ -39,10 +39,12 @@ jobs:
         with:
           just-version: "1.59.0"
       - run: just release check-tag "$TAG"
+      - run: just release check-ref "$TAG" "$GITHUB_REF"
 
   verify:
     needs: tag
-    # What its cleaning needs; its other jobs read alone.
+    # What its cleaning asks for, though it is off here: a called workflow is
+    # refused when a job of it asks for more than its caller has.
     permissions:
       contents: read
       actions: write
@@ -51,6 +53,7 @@ jobs:
       places: everywhere
       depth: sweep
       cold: true
+      clean: false
 
   scan:
     needs: tag
@@ -84,3 +87,12 @@ jobs:
           merge-multiple: true
       - run: just release check-assets "$TAG" assets
       - run: gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*
+
+  # After the release, so that a cleaning that fails takes none with it.
+  clean:
+    needs: release
+    if: always()
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/clean.yml

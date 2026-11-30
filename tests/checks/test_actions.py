@@ -83,8 +83,7 @@ def test_run_hands_the_words_over_as_data():
         "SQ_OPTIONS": "${{ inputs.options }}",
     }
     assert step["run"] == (
-        'just runner run "$RUNNER_TEMP/table/rows.json" 2>&1 '
-        '| tee "$RUNNER_TEMP/run.log"'
+        'just runner run "$RUNNER_TEMP/table" 2>&1 | tee "$RUNNER_TEMP/run.log"'
     )
 
 
@@ -390,6 +389,7 @@ def test_a_run_restores_its_machines_slot():
     assert step["with"] == {
         "place": "${{ inputs.place }}",
         "slot": "${{ inputs.task == 'verify' && inputs.types || 'proof' }}",
+        "fills": "${{ inputs.task == 'verify' && inputs.types == 'proof' }}",
     }
 
 
@@ -479,7 +479,10 @@ def test_the_linux_wheels_take_the_pinned_ccache():
     )
     assert order.index(get) < order.index("./.github/actions/cache-restore")
     told = found["just runner stores container"]
-    assert told["env"] == {"RESTORED": "${{ steps.cache.outputs.duckdb-restored }}"}
+    assert told["env"] == {
+        "RESTORED": "${{ steps.cache.outputs.duckdb-restored }}",
+        "FILLS": "true",
+    }
     assert order.index("just runner stores container") < next(
         i for i, name in enumerate(order) if "pypa/cibuildwheel" in name
     )
@@ -506,6 +509,7 @@ def test_a_wheels_layers():
         "place": "${{ inputs.place }}",
         "slot": "wheel",
         "toolchain": linux,
+        "fills": "${{ runner.os == 'Linux' }}",
     }
     last = job("wheels")["steps"][-1]
     assert (
@@ -557,7 +561,7 @@ def test_a_wheel_is_kept_with_its_map():
 
 def test_a_wheels_row_is_written_however_it_ended():
     """The Mac reads it as any run's."""
-    row = wheel_steps()['just runner row "$RUNNER_TEMP/table/rows.json"']
+    row = wheel_steps()['just runner row "$RUNNER_TEMP/table"']
     assert row["if"] == "always()"
     assert row["env"] == {
         "SQ_PLACE": "${{ inputs.place }}",
@@ -585,7 +589,7 @@ def test_the_checks_start_on_a_push_to_any_branch():
     assert on(workflow) == {"push": {"branches": ["**"]}}
     assert workflow["concurrency"] == {
         "group": "checks-${{ github.ref }}",
-        "cancel-in-progress": True,
+        "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
     }
 
 
@@ -597,7 +601,13 @@ def test_a_push_is_checked_by_what_needs_no_build():
         if s.get("run", "").startswith("just check local")
     ]
     assert step["run"] == f"just check local {PUSH} deep"
-    assert step["env"] == {"SQ_BASE": "${{ github.event.before }}"}
+    # On a branch, every commit main does not have: a push that followed at
+    # once, or one that failed, would leave the earlier one's unread.
+    assert step["env"] == {
+        "SQ_BASE": (
+            "${{ github.ref == 'refs/heads/main' && github.event.before || '' }}"
+        )
+    }
 
 
 def test_a_push_builds_nothing():
@@ -677,6 +687,7 @@ def test_the_site_takes_the_two_layers():
     assert found["./.github/actions/cache-restore"]["with"] == {
         "place": "linux-x64",
         "slot": "site",
+        "fills": "false",
     }
     save = jobs("site")["build"]["steps"][-1]
     assert save["uses"] == "./.github/actions/cache-save"
@@ -706,7 +717,9 @@ def test_what_saves_ends_with_the_cleaning(name, needs):
     cleaning = jobs(name)["clean"]
     assert cleaning["uses"] == "./.github/workflows/clean.yml"
     assert cleaning["needs"] == needs
-    assert cleaning["if"] == "always()"
+    assert cleaning["if"] == (
+        "always() && inputs.clean" if name == "verify" else "always()"
+    )
     assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
 
 
@@ -730,6 +743,7 @@ def test_a_right_is_given_to_the_one_job_that_needs_it():
         ("release", "verify"): clean,
         ("release", "scan"): scan,
         ("release", "release"): {"contents": "write"},
+        ("release", "clean"): clean,
     }
     for path in WORKFLOWS.glob("*.yml"):
         assert load(path.stem)["permissions"] == {"contents": "read"}
@@ -740,9 +754,11 @@ def test_verify_takes_its_places():
     triggers = on(load("verify"))
     assert list(triggers) == ["workflow_dispatch", "workflow_call"]
     for trigger in triggers.values():
-        assert list(trigger["inputs"]) == ["places", "depth", "cold"]
+        assert list(trigger["inputs"]) == ["places", "depth", "cold", "clean"]
         assert trigger["inputs"]["cold"]["type"] == "boolean"
         assert trigger["inputs"]["cold"]["default"] is False
+        assert trigger["inputs"]["clean"]["type"] == "boolean"
+        assert trigger["inputs"]["clean"]["default"] is True
 
 
 def test_verify_has_no_logic_of_its_own():
@@ -801,8 +817,11 @@ def test_a_release_needs_everything():
     tag = triggers["workflow_dispatch"]["inputs"]["tag"]
     assert (tag["required"], tag["type"]) == (True, "string")
     release = jobs("release")
-    assert list(release) == ["tag", "verify", "scan", "release"]
-    assert runs(release["tag"]["steps"])[-1] == 'just release check-tag "$TAG"'
+    assert list(release) == ["tag", "verify", "scan", "release", "clean"]
+    assert runs(release["tag"]["steps"])[-2:] == [
+        'just release check-tag "$TAG"',
+        'just release check-ref "$TAG" "$GITHUB_REF"',
+    ]
     assert release["tag"]["env"] == {"TAG": "${{ inputs.tag }}"}
     assert release["verify"]["needs"] == release["scan"]["needs"] == "tag"
     assert release["verify"]["uses"] == "./.github/workflows/verify.yml"
@@ -810,7 +829,11 @@ def test_a_release_needs_everything():
         "places": "everywhere",
         "depth": "sweep",
         "cold": True,
+        "clean": False,
     }
+    # A cleaning that fails takes no release with it: it comes after.
+    assert release["clean"]["needs"] == "release"
+    assert release["clean"]["if"] == "always()"
     assert release["scan"]["uses"] == "./.github/workflows/scan.yml"
     assert release["release"]["needs"] == ["tag", "verify", "scan"]
     assert "if" not in release["release"]
@@ -875,3 +898,39 @@ def test_the_files_are_those_of_the_plan():
         "cache-restore",
         "cache-save",
     }
+
+
+@pytest.mark.parametrize("name", ["run", "wheels", "verify"])
+def test_no_start_is_cancelled_by_another(name):
+    """GitHub keeps one waiting run of a group and cancels the one before it:
+    these are not grouped, so each started runs."""
+    assert "concurrency" not in load(name)
+    assert all("concurrency" not in j for j in jobs(name).values())
+
+
+def test_the_trim_knows_what_was_restored():
+    """Nothing is dropped from a run that restored no layer."""
+    (step,) = [s for s in steps("cache-save") if "stores trim" in s.get("run", "")]
+    assert step["env"] == {"RESTORED": "${{ inputs.duckdb-restored }}"}
+    (step,) = [s for s in steps("cache-restore") if "stores env" in s.get("run", "")]
+    assert step["env"] == {
+        "RESTORED": "${{ steps.duckdb.outputs.cache-hit }}",
+        "FILLS": "${{ inputs.fills }}",
+    }
+
+
+@pytest.mark.parametrize(
+    ("ref", "code"),
+    [("refs/tags/v1.0.0", 0), ("refs/heads/main", 1), ("refs/tags/v1.1.0", 1)],
+)
+def test_a_release_started_on_another_ref_stops_at_once(ref, code):
+    """Not after the hours it takes to come to its assets."""
+    done = subprocess.run(
+        ["just", "release", "check-ref", "v1.0.0", ref],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bool(done.returncode) == bool(code)
+    assert ("Use workflow from: v1.0.0" in done.stdout) == bool(code)

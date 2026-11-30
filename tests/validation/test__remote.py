@@ -4,7 +4,9 @@
 types are the repository's own.
 """
 
+import itertools
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -190,9 +192,16 @@ class Gh:
         out = ""
         if verb == "api":
             self.ids += 1
-            out = json.dumps(
-                {"workflow_run_id": self.ids, "html_url": f"https://x/runs/{self.ids}"}
-            )
+            # In this version GitHub answers nothing unless it is asked to.
+            asked = list(itertools.pairwise(args))
+            assert ("--header", "X-GitHub-Api-Version: 2022-11-28") in asked
+            if ("--field", "return_run_details=true") in asked:
+                out = json.dumps(
+                    {
+                        "workflow_run_id": self.ids,
+                        "html_url": f"https://x/runs/{self.ids}",
+                    }
+                )
         elif verb == "run view":
             run = int(args[2])
             out = json.dumps(
@@ -208,8 +217,9 @@ class Gh:
                 return subprocess.CompletedProcess(args, 1, "", "no artifact matches")
             folder = Path(args[args.index("--dir") + 1])
             for name, rows in self.rows[run].items():
-                (folder / name).mkdir()
-                (folder / name / "rows.json").write_text(json.dumps(rows))
+                (folder / f"table-{name}").mkdir()
+                path = folder / f"table-{name}" / f"{name}.json"
+                path.write_text(json.dumps(rows))
         return subprocess.CompletedProcess(args, 0, out, "")
 
     def started(self):
@@ -226,7 +236,7 @@ def piece(name, said="passed", code=0):
 def gh(repo):
     """A stand-in whose first run passes with one row."""
     made = Gh(repo)
-    made.rows[1] = {"table-a": [piece("linux-x64_test_python")]}
+    made.rows[1] = {"linux-x64-test-python": [piece("linux-x64_test_python")]}
     return made
 
 
@@ -260,7 +270,7 @@ def test_a_failed_row_is_the_commands_code(repo, gh, capsys):
     """The first failure's code, as here."""
     gh.conclusion[1] = "failure"
     gh.rows[1] = {
-        "table-a": [
+        "linux-x64-test-python": [
             piece("linux-x64_test_python"),
             piece("linux-x64_test_engine", "failed (exit 7)", 7),
         ]
@@ -299,6 +309,35 @@ def test_a_run_with_no_table_never_passed(repo, gh, capsys, conclusion):
     assert f"no table: the run ended as {conclusion}, https://x/runs/1" in out
 
 
+def test_a_machine_that_was_lost_is_named(repo, gh, capsys):
+    """Another's failure does not hide it: each table a run should write is
+    there, or said not to be, with the address."""
+    gh.conclusion[1] = "failure"
+    gh.rows[1] = {
+        "macos-arm64-verify-proof": [piece("macos-arm64_test_python", "failed", 7)],
+        "macos-arm64-verify-slow": [piece("macos-arm64_test_fuzz")],
+    }
+    words = _words.Words(("macos-arm64", "linux-x64"), (), "fast")
+    assert _remote.run("verify", words, (), {}, repo, gh=gh) == 7
+    out = capsys.readouterr().out
+    for name in (
+        "linux-x64-verify-proof",
+        "macos-arm64-build-package",
+        "linux-x64-build-package",
+    ):
+        assert re.search(
+            rf"{name} +no table: the run ended as failure, https://x/runs/1", out
+        )
+    assert "macos-arm64-verify-proof" not in out
+
+
+def test_the_tables_of_several_types_are_one(repo, gh):
+    """A run's table is named by its words, as the runner names it."""
+    gh.rows[1] = {"linux-x64-test-engine+python": [piece("linux-x64_test_python")]}
+    words = _words.Words(("linux-x64",), ("engine", "python"), "fast")
+    assert run(repo, gh, words) == 0
+
+
 def test_a_failed_run_whose_rows_passed_still_fails(repo, gh, capsys):
     """A step outside the pieces failed, a tool's install or the cache's."""
     gh.conclusion[1] = "failure"
@@ -308,7 +347,7 @@ def test_a_failed_run_whose_rows_passed_still_fails(repo, gh, capsys):
 
 def test_a_table_that_cannot_be_read_never_passed(repo, gh, capsys):
     """Rows of another shape are no answer."""
-    gh.rows[1] = {"table-a": [{"unknown": 1}]}
+    gh.rows[1] = {"linux-x64-test-python": [{"unknown": 1}]}
     assert run(repo, gh) == 1
     assert "no table" in capsys.readouterr().out
 

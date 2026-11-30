@@ -43,6 +43,7 @@ jobs:
         with:
           place: linux-x64
           slot: site
+          fills: "false"
       - run: just check local links
       - run: just build local site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

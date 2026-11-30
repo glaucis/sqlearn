@@ -5,9 +5,9 @@
 #   just runner msvc <arch>           put MSVC's environment into a Windows job
 #   just runner cache-hash            print the build cache's hash
 #   just runner env <place>           write the place's environment for the job
-#   just runner run <rows>            run what SQ_PLACE and the rest ask for
+#   just runner run <folder>          run what SQ_PLACE and the rest ask for
 #   just runner matrix <places>       the machines and wheels of an assembly
-#   just runner row <rows>            write the row of a job that is no command
+#   just runner row <folder>          write the row of a job that is no command
 #   just runner stores <env|container|trim>   the build cache's two stores
 #
 # One word says whose they are and none holds a system: `tools` picks its own by

@@ -1,8 +1,9 @@
 # The checks on each push (docs/specs/github-actions.md §5.2): those that need no
 # build, the second look after the commit hook's. The same Homebrew tools as the
 # hook's, so on macOS. They keep the code tidy and catch slips: a floor, and
-# `verify`, started by hand, is the proof. What a push brought is read from the
-# commit before it.
+# `verify`, started by hand, is the proof. On main what a
+# push brought is read from the commit before it, and each push is checked; on a
+# branch every commit main does not have is, so a newer push replaces an older.
 name: Checks
 
 on:
@@ -14,7 +15,7 @@ permissions:
 
 concurrency:
   group: checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 defaults:
   run:
@@ -42,5 +43,5 @@ jobs:
       - run: uv sync --locked --only-group lint --only-group docs --only-group test --only-group build
       - run: echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
       - env:
-          SQ_BASE: ${{ github.event.before }}
+          SQ_BASE: ${{ github.ref == 'refs/heads/main' && github.event.before || '' }}
         run: just check local format lint spelling links lockfile secrets devdata docstrings commits attribution workflows leftovers files deep

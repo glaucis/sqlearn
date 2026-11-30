@@ -6,6 +6,7 @@ its pieces' rows to an artifact, read back when it ends; a run whose rows
 cannot be read has failed, whatever else is known of it.
 """
 
+import contextlib
 import json
 import subprocess
 import sys
@@ -21,6 +22,9 @@ Gh = Callable[[Sequence[str]], "subprocess.CompletedProcess[str]"]
 INTERVAL = "60"
 """How many seconds between two looks at a run."""
 
+
+VERSION = "2022-11-28"
+"""GitHub's API as this module knows it, whichever `gh` asks by default."""
 
 LOOKS = 5
 """How often a wait that ended before its run is taken up again."""
@@ -41,6 +45,26 @@ class Start:
     workflow: str
     inputs: Mapping[str, str]
 
+    def tables(self) -> list[str]:
+        """Return the names of the tables its run should write.
+
+        Returns
+        -------
+        list of str
+            One for a piece or a wheel; for ``verify`` one for each machine and
+            each wheel of its places.
+        """
+        if self.workflow == "run.yml":
+            words = [
+                self.inputs[k].replace(" ", "+") for k in ("place", "task", "types")
+            ]
+            return ["-".join(words)]
+        if self.workflow == "wheels.yml":
+            return [f"{self.inputs['place']}-build-package"]
+        places = [_places.PLACES[name] for name in self.inputs["places"].split()]
+        machines = [f"{p.name}-verify-{m.name}" for p in places for m in p.machines]
+        return machines + [f"{p.name}-build-package" for p in places if p.wheel]
+
 
 @dataclass(frozen=True)
 class _Run:
@@ -48,6 +72,7 @@ class _Run:
 
     id: int
     url: str
+    tables: list[str]
 
 
 class _GhError(Exception):
@@ -201,10 +226,14 @@ def _start(one: Start, branch: str, gh: Gh) -> _Run:
     where = f"repos/{{owner}}/{{repo}}/actions/workflows/{one.workflow}/dispatches"
     fields = [f"ref={branch}", *(f"inputs[{k}]={v}" for k, v in one.inputs.items())]
     given = [word for value in fields for word in ("--raw-field", value)]
-    out = _ask(gh, ["api", "--method", "POST", where, *given])
+    # In this version GitHub answers nothing unless it is asked to; a typed
+    # field, since the answer is asked for by a boolean.
+    asked = ["--header", f"X-GitHub-Api-Version: {VERSION}"]
+    asked += ["--field", "return_run_details=true"]
+    out = _ask(gh, ["api", "--method", "POST", where, *asked, *given])
     try:
         said = json.loads(out)
-        return _Run(int(said["workflow_run_id"]), str(said["html_url"]))
+        return _Run(int(said["workflow_run_id"]), str(said["html_url"]), one.tables())
     except (ValueError, KeyError, TypeError) as error:
         msg = (
             f"GitHub started {one.workflow} and did not say which run it is.\n"
@@ -213,21 +242,26 @@ def _start(one: Start, branch: str, gh: Gh) -> _Run:
         raise _GhError(msg) from error
 
 
-def _rows(run: _Run, gh: Gh) -> list[_command.Done] | None:
-    """Return the rows a run wrote, None when there are none to be read."""
+def _rows(run: _Run, gh: Gh) -> dict[str, list[_command.Done]]:
+    """Return the rows of each table a run wrote, by its name."""
     with tempfile.TemporaryDirectory() as scratch:
         args = ["run", "download", str(run.id), "--pattern", "table-*"]
-        try:
+        # What did not come is missing from what is returned, which is said.
+        with contextlib.suppress(_GhError):
             _ask(gh, [*args, "--dir", scratch])
-            return [
-                _command.Done(
-                    str(row["name"]), str(row["said"]), int(row["code"]), row["seconds"]
-                )
-                for path in sorted(Path(scratch).rglob("*.json"))
-                for row in json.loads(path.read_text(encoding="utf-8"))
-            ] or None
-        except (_GhError, ValueError, KeyError, TypeError):
-            return None
+        found = {}
+        for path in Path(scratch).rglob("*.json"):
+            with contextlib.suppress(ValueError, KeyError, TypeError):
+                found[path.stem] = [
+                    _command.Done(
+                        str(row["name"]),
+                        str(row["said"]),
+                        int(row["code"]),
+                        row["seconds"],
+                    )
+                    for row in json.loads(path.read_text(encoding="utf-8"))
+                ]
+        return found
 
 
 def _end(run: _Run, head: str, gh: Gh) -> list[_command.Done]:
@@ -246,10 +280,11 @@ def _end(run: _Run, head: str, gh: Gh) -> list[_command.Done]:
     if said.get("status") != "completed":
         return [_command.Done(name, f"not known: still going, {run.url}", 1)]
     ended = said.get("conclusion")
-    rows = _rows(run, gh)
-    if rows is None:
+    tables = _rows(run, gh)
+    rows = []
+    for table in run.tables:
         why = f"no table: the run ended as {ended}, {run.url}"
-        return [_command.Done(name, why, 1)]
+        rows += tables.get(table) or [_command.Done(table, why, 1)]
     if ended != "success" and not any(row.code for row in rows):
         why = f"{ended} outside its pieces, {run.url}"
         rows.append(_command.Done(name, why, 1))

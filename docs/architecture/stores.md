@@ -64,8 +64,11 @@ saves nothing, a branch saves nothing, and neither does a run of one piece.
 
 ccache copies each hit of DuckDB's layer into sqlearn's store, under the same
 name, so `just runner stores trim` (`validation/_build_cache.py`) drops the
-copies before that store is saved. A run that found no DuckDB layer keeps its
-objects in sqlearn's that once, and the next trim takes them out. ccache's
+copies before that store is saved, but for a manifest that changed since: the
+read-only layer could not take it. Nothing is dropped by a run that restored no
+DuckDB layer, and one that does not fill it is given no second store, so its
+objects are saved in sqlearn's layer that once, and the next trim takes them
+out. ccache's
 statistics print in the save action's step, in the log and the summary, and are
 that run's alone: the restore zeroes the counters, which travel with the store.
 
