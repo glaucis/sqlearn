@@ -19,7 +19,15 @@
 # Its install rules are skipped, so the wheel carries none of its headers
 # or its archive: they are linked into _duckdb, nothing more.
 function(sq_add_cpptrace)
-  set(CPPTRACE_GET_SYMBOLS_WITH_LIBDL ON CACHE BOOL "" FORCE)
+  # Windows has no libdl: symbols through dbghelp, the system's, and the
+  # stack through the Windows API (docs/specs/windows.md §4.5).
+  if(WIN32)
+    set(CPPTRACE_GET_SYMBOLS_WITH_DBGHELP ON CACHE BOOL "" FORCE)
+    set(CPPTRACE_GET_SYMBOLS_WITH_LIBDL OFF CACHE BOOL "" FORCE)
+    set(CPPTRACE_UNWIND_WITH_WINAPI ON CACHE BOOL "" FORCE)
+  else()
+    set(CPPTRACE_GET_SYMBOLS_WITH_LIBDL ON CACHE BOOL "" FORCE)
+  endif()
   set(CPPTRACE_GET_SYMBOLS_WITH_LIBDWARF OFF CACHE BOOL "" FORCE)
   set(CPPTRACE_GET_SYMBOLS_WITH_LIBBACKTRACE OFF CACHE BOOL "" FORCE)
   set(CPPTRACE_GET_SYMBOLS_WITH_ADDR2LINE OFF CACHE BOOL "" FORCE)

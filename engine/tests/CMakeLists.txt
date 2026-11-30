@@ -7,6 +7,12 @@
 # must build, so the failure is the warning's and not the file's. An entry
 # is the case's name, then each flag its control adds.
 set(sq_must_not_compile "conversion|-Wno-conversion" "fallthrough|-Wno-implicit-fallthrough")
+# MSVC refuses the narrowing as C4244 (a 64-bit integer into 32 bits); it has
+# no warning for an implicit fallthrough outside /analyze, so that case is
+# left out there (docs/questions/windows-what-works-and-what-fails.md).
+if(MSVC)
+  set(sq_must_not_compile "conversion|/wd4244")
+endif()
 # -Wunsafe-buffer-usage is Clang's alone (warnings.cmake), so on another
 # compiler buffer.cpp builds and its test would fail for the compiler, not
 # the code.
@@ -84,7 +90,13 @@ function(sq_add_canary name report)
   sq_test_environment(canary.${name})
 endfunction()
 
-if(SQ_FLAVOR STREQUAL "dev")
+if(SQ_FLAVOR STREQUAL "dev" AND MSVC)
+  # MSVC's dev has AddressSanitizer alone, where it links it
+  # (engine/cmake/hardening.cmake).
+  if(SQ_MSVC_HAS_ASAN)
+    sq_add_canary(asan "ERROR: AddressSanitizer: heap-buffer-overflow")
+  endif()
+elseif(SQ_FLAVOR STREQUAL "dev")
   sq_add_canary(asan "ERROR: AddressSanitizer: heap-buffer-overflow")
   sq_add_canary(ubsan "runtime error: signed integer overflow")
   # AddressSanitizer's leak check, on with Homebrew LLVM (llvm-dev) alone.

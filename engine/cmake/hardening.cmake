@@ -51,26 +51,99 @@ endif()
 # ignore it on arm64 macOS ("argument unused"), so it is left out there.
 # Branch protection (pointer authentication, branch targets) on arm64.
 include(CheckCXXCompilerFlag)
+include(CheckCXXSourceCompiles)
 include(CMakePushCheckState)
 set(SQ_RELEASE_HARDENING -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-strong)
 # The check compiles and links, where Clang's unused argument is only a
 # warning, so Clang is asked to make it an error; GCC refuses that option,
 # and says itself when it does not take a flag.
-cmake_push_check_state()
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  set(CMAKE_REQUIRED_FLAGS -Werror=unused-command-line-argument)
+# MSVC takes none of these: its own are in sq_msvc_flavor (below). cl only
+# warns about an option it does not know, so the check would pass there.
+if(NOT MSVC)
+  cmake_push_check_state()
+  if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set(CMAKE_REQUIRED_FLAGS -Werror=unused-command-line-argument)
+  endif()
+  check_cxx_compiler_flag(-fstack-clash-protection SQ_TAKES_STACK_CLASH_PROTECTION)
+  cmake_pop_check_state()
+  if(SQ_TAKES_STACK_CLASH_PROTECTION)
+    list(APPEND SQ_RELEASE_HARDENING -fstack-clash-protection)
+  endif()
+  # Branch protection signs return addresses. On macOS it holds the floor at
+  # macOS 27: macOS 26's unwinder cannot step through a signed return
+  # address, so every C++ exception ended the process there (ADR 0062's
+  # amendment).
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+    list(APPEND SQ_RELEASE_HARDENING -mbranch-protection=standard)
+  endif()
 endif()
-check_cxx_compiler_flag(-fstack-clash-protection SQ_TAKES_STACK_CLASH_PROTECTION)
-cmake_pop_check_state()
-if(SQ_TAKES_STACK_CLASH_PROTECTION)
-  list(APPEND SQ_RELEASE_HARDENING -fstack-clash-protection)
-endif()
-# Branch protection signs return addresses. On macOS it holds the floor at
-# macOS 27: macOS 26's unwinder cannot step through a signed return address,
-# so every C++ exception ended the process there (ADR 0062's amendment).
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-  list(APPEND SQ_RELEASE_HARDENING -mbranch-protection=standard)
-endif()
+
+# MSVC's flavours (docs/specs/windows.md §4.6): release and profile optimise
+# with the buffer security check (/GS) and Control Flow Guard (/guard:cf, at
+# the compile and the link); debug is /Od with the run-time checks (/RTC1)
+# and the debug runtime; dev is debug with AddressSanitizer in place of the
+# run-time checks, which it refuses beside it, where this MSVC links it for
+# this processor. MSVC has no UndefinedBehaviorSanitizer, ThreadSanitizer,
+# LeakSanitizer or TypeSanitizer, and no -ftrivial-auto-var-init. Debug
+# information is in each object (CMAKE_MSVC_DEBUG_INFORMATION_FORMAT,
+# engine/CMakeLists.txt). In a preset's build the runtime library is the
+# flavour's for every target, the test libraries included; the wheel keeps
+# CMake's, the release runtime, which Python's own build uses.
+macro(sq_msvc_flavor)
+  set(SQ_SANITIZERS "")
+  if(SQ_FLAVOR STREQUAL "release")
+    set(SQ_FLAVOR_OPTIONS /O2 /GS /guard:cf)
+    set(SQ_FLAVOR_LINK_OPTIONS /guard:cf)
+    set(sq_runtime MultiThreadedDLL)
+  elseif(SQ_FLAVOR STREQUAL "profile")
+    set(SQ_FLAVOR_OPTIONS /O2 /Oy- /GS /guard:cf)
+    set(SQ_FLAVOR_LINK_OPTIONS /guard:cf)
+    set(sq_runtime MultiThreadedDLL)
+  elseif(SQ_FLAVOR STREQUAL "debug")
+    set(SQ_FLAVOR_OPTIONS /Od /RTC1)
+    set(sq_runtime MultiThreadedDebugDLL)
+  elseif(SQ_FLAVOR STREQUAL "dev")
+    set(SQ_FLAVOR_OPTIONS /Od)
+    set(sq_runtime MultiThreadedDebugDLL)
+    cmake_push_check_state()
+    set(CMAKE_REQUIRED_FLAGS /fsanitize=address)
+    check_cxx_source_compiles("int main() { return 0; }" SQ_MSVC_HAS_ASAN)
+    cmake_pop_check_state()
+    if(SQ_MSVC_HAS_ASAN)
+      set(SQ_SANITIZERS /fsanitize=address)
+      # /RTC1, in CMake's Debug flags, refuses /fsanitize=address beside it:
+      # out of every target's flags, the third-party libraries' included.
+      foreach(sq_lang C CXX)
+        string(
+          REGEX REPLACE "/RTC[1csu]+"
+          ""
+          CMAKE_${sq_lang}_FLAGS_DEBUG
+          "${CMAKE_${sq_lang}_FLAGS_DEBUG}"
+        )
+      endforeach()
+    else()
+      message(
+        WARNING
+        "MSVC ${CMAKE_CXX_COMPILER_VERSION} does not link AddressSanitizer for "
+        "${CMAKE_SYSTEM_PROCESSOR}: the dev flavour builds without it, as debug "
+        "does (docs/questions/windows-what-works-and-what-fails.md)."
+      )
+      list(APPEND SQ_FLAVOR_OPTIONS /RTC1)
+    endif()
+  else()
+    message(
+      FATAL_ERROR
+      "SQ_FLAVOR ${SQ_FLAVOR} needs Clang; MSVC builds dev, debug, release and profile.\n"
+      "Fix: cmake --preset release (or dev, debug, profile) on Windows"
+    )
+  endif()
+  if(SQ_ENGINE_ONLY)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY ${sq_runtime})
+  endif()
+  # The STL's hardened checks (bounds and preconditions), the MSVC form of
+  # libc++'s and libstdc++'s.
+  set(SQ_HARDENING _MSVC_STL_HARDENING=1)
+endmacro()
 
 # The sanitizer flavours build as dev does, for the debugger's sake, with
 # their one sanitizer. A finding fails the program, so a test cannot pass
@@ -97,7 +170,9 @@ if(
     "Fix: cmake --preset ${SQ_FLAVOR} (it builds with engine/cmake/toolchain-llvm.cmake)"
   )
 endif()
-if(SQ_FLAVOR STREQUAL "dev")
+if(MSVC)
+  sq_msvc_flavor()
+elseif(SQ_FLAVOR STREQUAL "dev")
   set(SQ_FLAVOR_OPTIONS ${SQ_DEBUG_OPTIONS})
   set(SQ_HARDENING ${SQ_HARDENING_EXTENSIVE})
   set(SQ_SANITIZERS -fsanitize=address,undefined -fno-sanitize-recover=all)
@@ -228,13 +303,23 @@ endif()
 # for every flavour (ADR 0065). _GLIBCXX_DEBUG is never used: it changes the
 # ABI. The choice keys on the standard library the compiler gives, not on
 # the compiler's name, since clang can use either.
-include(CheckCXXSourceCompiles)
-check_cxx_source_compiles(
-  "#include <version>\n#if !defined(_LIBCPP_VERSION)\n#error not libc++\n#endif\nint main() {}\n"
-  SQ_STDLIB_IS_LIBCXX
-)
-if(NOT SQ_STDLIB_IS_LIBCXX)
-  set(SQ_HARDENING _GLIBCXX_ASSERTIONS)
+if(NOT MSVC)
+  check_cxx_source_compiles(
+    "#include <version>\n#if !defined(_LIBCPP_VERSION)\n#error not libc++\n#endif\nint main() {}\n"
+    SQ_STDLIB_IS_LIBCXX
+  )
+  if(NOT SQ_STDLIB_IS_LIBCXX)
+    set(SQ_HARDENING _GLIBCXX_ASSERTIONS)
+  endif()
+endif()
+
+# What the sanitizers need at the link: their flags, for GCC and Clang, which
+# link through the compiler; nothing for MSVC, whose cl names
+# AddressSanitizer's libraries in the objects for link.exe, which knows no
+# /fsanitize.
+set(SQ_SANITIZER_LINK_OPTIONS ${SQ_SANITIZERS})
+if(MSVC)
+  set(SQ_SANITIZER_LINK_OPTIONS "")
 endif()
 
 # Give the test `test` the flavour's sanitizer options (SQ_TEST_ENVIRONMENT),
@@ -276,7 +361,8 @@ macro(sq_flavor_levels_only)
     foreach(sq_config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
       set(sq_var CMAKE_${sq_lang}_FLAGS_${sq_config})
       separate_arguments(sq_flags UNIX_COMMAND "${${sq_var}}")
-      list(FILTER sq_flags EXCLUDE REGEX "^-(O|g)")
+      # MSVC's levels too: /O1, /O2, /Ob1, /Od, and the run-time checks /RTC1.
+      list(FILTER sq_flags EXCLUDE REGEX "^(-(O|g)|/(O|Ob|RTC))")
       list(JOIN sq_flags " " ${sq_var})
     endforeach()
   endforeach()
@@ -302,7 +388,7 @@ function(sq_target_flavor target)
   # linked, and an interface library has no sources.
   get_target_property(type ${target} TYPE)
   if(type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
-    target_link_options(${target} PRIVATE ${SQ_SANITIZERS} ${SQ_FLAVOR_LINK_OPTIONS})
+    target_link_options(${target} PRIVATE ${SQ_SANITIZER_LINK_OPTIONS} ${SQ_FLAVOR_LINK_OPTIONS})
   endif()
   if(SQ_TYSAN_HOOK AND type STREQUAL "EXECUTABLE" AND NOT arg_UNHOOKED)
     target_link_libraries(${target} PRIVATE ${SQ_TYSAN_HOOK})
@@ -315,6 +401,6 @@ endfunction()
 # (spec §3.2).
 function(sq_flavor_everywhere)
   add_compile_options(${SQ_SANITIZERS})
-  add_link_options(${SQ_SANITIZERS})
+  add_link_options(${SQ_SANITIZER_LINK_OPTIONS})
   add_compile_definitions(${SQ_HARDENING})
 endfunction()

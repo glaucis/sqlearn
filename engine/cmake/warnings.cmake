@@ -21,6 +21,33 @@ set(
 )
 set(SQ_BUFFER_WARNING "")
 
+# MSVC's nearest (docs/specs/windows.md §4.6): /W4 and, raised to level 4, the
+# warnings it leaves off that -Wconversion and -Wsign-conversion give (C4242,
+# C4254, C4365, C4388), -Wswitch-enum's (C4061, C4062) and
+# -Wnon-virtual-dtor's (C4265, C5204); /W4 has -Wshadow's (C4456 to C4459).
+# It has no -Wold-style-cast, -Wdouble-promotion or -Wimplicit-fallthrough
+# (C26819 is /analyze's alone). /permissive- for the standard's rules,
+# /utf-8 for the sources' encoding, /Zc:__cplusplus for the macro's true
+# value.
+if(MSVC)
+  set(
+    SQ_WARNINGS
+    /W4
+    /w44242
+    /w44254
+    /w44365
+    /w44388
+    /w44061
+    /w44062
+    /w44265
+    /w45204
+    /permissive-
+    /utf-8
+    /Zc:__cplusplus
+    /WX
+  )
+endif()
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   list(APPEND SQ_WARNINGS -Wdocumentation -Wthread-safety)
   set(SQ_BUFFER_WARNING -Wunsafe-buffer-usage)
@@ -55,6 +82,11 @@ endif()
 # kernel whose benchmark shows a gain and whose validation passes, with the
 # reason and the benchmark written here.
 set(SQ_FP_OPTIONS -ffp-contract=off)
+# MSVC contracts only under /fp:fast or /fp:contract: /fp:precise, its
+# default, keeps every operation as written.
+if(MSVC)
+  set(SQ_FP_OPTIONS /fp:precise)
+endif()
 
 # Give `target` sqlearn's warnings and floating-point rule. RAW marks the
 # raw memory layer, which alone goes without -Wunsafe-buffer-usage.

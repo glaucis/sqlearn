@@ -30,12 +30,18 @@ function(sq_ccache)
   if(NOT SQ_CCACHE)
     return()
   endif()
+  # MSVC's cl takes no --version, and is the real compiler, not a shim:
+  # ccache knows it by its file's content.
+  set(check "%compiler% --version")
+  if(MSVC)
+    set(check "content")
+  endif()
   set(
     launcher
     "${CMAKE_COMMAND}"
     -E
     env
-    "CCACHE_COMPILERCHECK=%compiler% --version"
+    "CCACHE_COMPILERCHECK=${check}"
     "${SQ_CCACHE}"
   )
   foreach(language IN ITEMS C CXX)

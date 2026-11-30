@@ -40,7 +40,32 @@ before anything ran on Windows.
 
 ## 3. Stage 1: sqlearn's own C++ on Windows
 
-Nothing yet.
+### 3.1 What MSVC's flags cannot give (2026-11-30, from the flags written)
+
+These are gaps against the Clang and GCC builds, written into
+`engine/cmake/warnings.cmake` and `hardening.cmake`; none is a failure.
+
+- **No warning for an old-style cast, a float promoted to double, or an
+  implicit fallthrough.** MSVC has nothing like `-Wold-style-cast` or
+  `-Wdouble-promotion`; its fallthrough warning (C26819) runs only under
+  `/analyze`. The must-not-compile case `fallthrough` is left out on MSVC.
+  The same code is checked by Clang on the Mac, so the rule still holds for
+  the code that ships; only a Windows-only line could slip past.
+- **No `-ftrivial-auto-var-init`.** MSVC's only form of it is undocumented
+  (`/d1initAll`); release and profile leave uninitialised locals as they are
+  on Windows. The debug flavour's `/RTC1` catches a read of one at run time.
+- **Sanitizers:** AddressSanitizer alone; no UndefinedBehaviorSanitizer,
+  ThreadSanitizer, LeakSanitizer or TypeSanitizer. Whether this MSVC links
+  AddressSanitizer for arm64 is checked at configure time; if not, `dev`
+  builds without it, with a warning (to be seen on the first run).
+- **The STL's hardening** is turned on by `_MSVC_STL_HARDENING=1`. Nothing yet
+  shows that this MSVC's STL reads it.
+- **Branch protection on arm64** (`-mbranch-protection=standard` elsewhere):
+  no MSVC flag was set, as none was found documented for it. To look at.
+- **The leak report of the debug heap** (spec §3.2 of
+  `docs/specs/native-engine-phase-1.md`) is not wired in yet: it needs a
+  `_CrtSetDbgFlag` call in each test program's start. Deferred within stage
+  1, after the build is green.
 
 ## 4. Stage 2: DuckDB, the module and the Python tests
 

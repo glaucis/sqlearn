@@ -4,6 +4,17 @@
 # groups alone (below); nothing is fetched at configure time.
 cmake_minimum_required(VERSION 3.29)
 
+# MSVC writes debug information into each object (/Z7), not into one .pdb
+# that every object of a target shares (/Zi): ccache can cache an object
+# only when it is the compiler's whole output. CMP0141, NEW under 3.29, makes
+# CMake take it from here rather than from its flags. Ignored elsewhere.
+set(
+  CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
+  Embedded
+  CACHE STRING
+  "MSVC's debug information inside each object, for ccache (engine/CMakeLists.txt)"
+)
+
 project(sqlearn LANGUAGES C CXX)
 
 # Our targets are C++23 (spec §3.8); duckdb-python sets C++17 for its own and
