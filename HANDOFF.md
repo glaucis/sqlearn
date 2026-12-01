@@ -85,14 +85,14 @@ Nothing else is half done. What is known and left:
   A4), put with an example, the options and their costs: update pull requests by
   a bot. The other three, Bazel, DuckDB's version and the tools' pinning, are
   ruled (below). It and the locked tools close #92. (since 2026-11-30)
-- **Linux's LLVM** (the locked tools' plan, Task 1, done): which source, after
-  `docs/questions/tool-pinning.md` ("The trial on Linux"); how Tasks 2 to 8 are
-  executed; and whether the branch `pixi-probe` is deleted, here and on GitHub.
-  (since 2026-12-01)
-- **GCC alone compiles on Linux?** Tried and works, with pixi's clang there as a
-  text tool only (`docs/questions/tool-pinning.md`, the last section). A yes
-  amends ADR 0084 and the plan, and ends the libc++ question above. GCC is not
-  locked yet. (since 2026-12-01)
+- **Linux's one compiler: pixi's Clang, proposed** after it passed on x64 and
+  arm64, the wheel too (`docs/questions/tool-pinning.md`, "Linux with Clang
+  alone"). His yes amends ADR 0084, the spec's §3.8 and the plan, and ends the
+  libc++ and GCC questions. (since 2026-12-01)
+- **libstdc++ in the wheel** (GPL with the runtime exception; ADR 0066 says
+  permissive alone): today's GCC wheel holds a part of it already. Allow it by
+  name, or not? (since 2026-12-01)
+- **The branch `pixi-probe`**: delete it, here and on GitHub? (since 2026-12-01)
 - **C++26**: the C++23 rule's condition was the agent's, not his, and four
   options are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
 - **pixi 0.85.0 came from Homebrew** on 2026-12-01 at 06:17, and no command of

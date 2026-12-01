@@ -158,3 +158,35 @@ Tomas asked why Linux is not GCC's. It builds the wheel, the engine's tests,
 - gcc-toolset-16's `gcc-c++` is offered in manylinux_2_28 on arm64; x64's list
   was cut before it. gcc-toolset-14's sanitizer libraries are offered there too.
 - GCC itself is apt's, not locked; the wheels' GCC comes with the image.
+
+## Linux with Clang alone, 2026-12-01
+
+Tomas asked why two compilers, and for that line fixed and Clang for everything.
+Never tried before: pixi's Clang 23.1.6 on GCC's standard library (libstdc++
+16.2, conda's, with its glibc 2.28), `-stdlib=libc++` gone, `-pthread` at the
+link (runs 46633872316 and 46639022191). On x64 and arm64 alike:
+
+| What | Result |
+| --- | --- |
+| `llvm-dev`, `dev`, `release`, `tsan`, `lsan`, `fuzzing`, `coverage` | build and pass, each canary caught |
+| `tysan`, which Linux does not run today | 2 tests fail on x64, 1 on arm64; not looked into |
+| DuckDB and the module; `test local engine sanitize` | build and pass |
+| `test local python` | 5 of 1,321 fail, below |
+| the wheel, libstdc++ linked into it | needs glibc 2.26 at most and no libstdc++; a query, an exception and `import sqlearn` work in manylinux_2_28 and 2_34 |
+| `<flat_map>`, `<mdspan>` | there (GCC 14 has neither) |
+
+The five: two refuse the probe's own workflow file; one lists the canaries a GCC
+`dev` has (Clang's has one more); one follows a compiler updated in place, and
+`CXX` was set; one refuses libstdc++ and other files under `tools/.pixi` in the
+link, as no licence row names them. With Ubuntu's own libstdc++ and glibc the
+same passes, but the wheel needs glibc 2.38: it does not load in those images.
+
+**The licence.** libstdc++ is GPL with the GCC Runtime Library Exception, and
+ADR 0066 allows permissive licences alone. The wheel built today (run
+46531698627, x64) already holds a part of it: its linker map names
+`libstdc++_nonshared.a` of manylinux's GCC, which `validation/_licences.py` lets
+pass as the compiler's runtime. A ruling is needed whichever compiler builds the
+wheel.
+
+Not measured: the speed of a wheel built by Clang against GCC's (a benchmark, on
+his go-ahead). Not run: DuckDB's own test suite, the wheel inside cibuildwheel.
