@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         place: [linux-x64, linux-arm64]
-        variant: [apt, conda, aptcxx, archcxx, official]
+        variant: [conda, aptcxx, archcxx, official]
     runs-on: ${{ matrix.place == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 45
     steps:

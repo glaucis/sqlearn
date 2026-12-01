@@ -55,7 +55,7 @@ get_archive() { # the whole of LLVM's own archive, or the parts named
     esac
     curl -fsSL -o "$work/llvm.tzst" "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/$name" &&
         checked "$sha" "$work/llvm.tzst" && mkdir -p "$work/llvm" &&
-        tar --zstd -xf "$work/llvm.tzst" -C "$work/llvm" --strip-components=1 "$@"
+        tar -I "zstd -d --long=30" -xf "$work/llvm.tzst" -C "$work/llvm" --strip-components=1 "$@"
 }
 
 env_dir=$top/tools/.pixi/envs/default
@@ -104,7 +104,9 @@ note "runtimes: $(find "$root/lib/clang" -name '*san*.a' 2>/dev/null | sed 's|.*
 # The flags libc++ needs when it is not the LLVM's own.
 extra=""
 if [ -n "$cxx_include" ]; then
-    extra="-stdlib++-isystem $cxx_include"
+    # The system's own headers, glibc and linker: a libc++ that is not conda's
+    # is built for them, not for the glibc 2.28 conda's settings name.
+    extra="--no-default-config --sysroot=/ --ld-path=/usr/bin/ld -stdlib++-isystem $cxx_include"
     target_include=$(find "$work/llvm/include" /usr/lib/llvm-23/include -path '*linux-gnu/c++/v1' -type d -print -quit 2>/dev/null)
     if [ -n "$target_include" ]; then extra="$extra -isystem $target_include"; fi
 fi
@@ -113,6 +115,9 @@ if [ -n "$cxx_lib" ]; then
 fi
 if [ -n "$extra" ]; then
     sed -i "s|set(CMAKE_CXX_FLAGS_INIT \"-stdlib=libc++\")|set(CMAKE_CXX_FLAGS_INIT \"-stdlib=libc++ $extra\")|" engine/cmake/toolchain-llvm.cmake
+fi
+if [ -n "$extra" ]; then
+    sed -i '/set(CMAKE_CXX_FLAGS_INIT/i\  set(CMAKE_C_FLAGS_INIT "--no-default-config --sysroot=/ --ld-path=/usr/bin/ld")' engine/cmake/toolchain-llvm.cmake
 fi
 git diff -U0 engine/cmake/toolchain-llvm.cmake | grep '^[+-]'
 
@@ -187,6 +192,11 @@ for s in address undefined thread leak type realtime fuzzer; do
     fi
     note "$s: fault build=$b exit=$r; clean build=$k exit=$kr; $(grep -m 1 -oE 'SUMMARY: .{0,50}|runtime error: .{0,40}|TypeSanitizer: .{0,40}|deadly signal' "bad-$s.out") $(grep -m 1 -E 'error' "bad-$s.build")"
 done
+# libFuzzer's archive is built on libstdc++, so it links without -stdlib.
+"$root/bin/clang++" ${extra%% -stdlib*} -std=c++23 -g -O0 -fsanitize=fuzzer fuzzer.cpp -o fuzz-std > fuzz-std.build 2>&1
+b=$?
+timeout 60 ./fuzz-std -max_total_time=40 > fuzz-std.out 2>&1
+note "fuzzer on libstdc++: build=$b exit=$? $(grep -m 1 -oE 'deadly signal' fuzz-std.out) $(grep -m 1 error fuzz-std.build)"
 cd "$top" || exit 1
 
 # 3. The small tools, reached by a link from a folder of their own.
@@ -197,6 +207,8 @@ if [ -d "$env_dir" ]; then
         note "$t by a link: $(PATH="$work/only:/usr/bin:/bin" timeout 60 "$work/only/$t" --version 2>&1 | head -n 1) | $(head -c 60 "$env_dir/bin/$t" | tr -d '\0' | head -n 1 | grep -a '^#!')"
     done
     note "commitlint with no node on the PATH at all: $(env -i PATH="$work/only" "$work/only/commitlint" --version 2>&1 | head -n 1)"
+    note "commitlint told its prefix, node on no PATH: $(echo 'feat: a probe' | env -i HOME="$HOME" CONDA_PREFIX="$env_dir" PATH=/usr/bin:/bin "$env_dir/bin/commitlint" 2>&1 | head -n 1) (exit ${PIPESTATUS[0]})"
+    note "commitlint by its own node: $("$env_dir/bin/node" "$env_dir/lib/node_modules/@commitlint/cli/cli.js" --version 2>&1 | head -n 1)"
     note "environment: $(du -sh "$env_dir" | cut -f 1)"
 fi
 if [ -d "$work/llvm" ]; then note "archive unpacked: $(du -sh "$work/llvm" | cut -f 1)"; fi
