@@ -310,9 +310,11 @@ checks); everything on one branch (nothing usable until the end).
   | Contracts | no | no | yes, experimental (`-fcontracts`) |
   | `std::linalg` | no | no | no |
 
-  An ADR moves to C++26 once Apple clang has reflection and contracts;
-  `std::linalg` is not needed, since the engine calls BLAS (ADR 0063). The probe
-  is kept as a `just` recipe, rerun after each Xcode update (the agent's call).
+  An ADR moves to C++26 once Apple clang has reflection and contracts (the
+  agent's condition, not Tomas's: he said on 2026-12-01 that he wanted C++26,
+  and [the question](../questions/cpp-26.md) is open); `std::linalg` is not
+  needed, since the engine calls BLAS (ADR 0063). The probe is kept as a `just`
+  recipe, rerun after each Xcode update (the agent's call).
 - **Moving later stays cheap.** C++26 keeps C++23 code working; the flag
   changes in one place, and warnings as errors point to what it deprecates.
   Two habits keep adopting its features small: preconditions go through one

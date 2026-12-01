@@ -89,6 +89,9 @@ Nothing else is half done. What is known and left:
   `docs/questions/tool-pinning.md` ("The trial on Linux"); how Tasks 2 to 8 are
   executed; and whether the branch `pixi-probe` is deleted, here and on GitHub.
   (since 2026-12-01)
+- **C++26, and GCC on Linux alone**: the C++23 rule's condition was the agent's,
+  not his (`docs/questions/cpp-26.md`); and whether Linux drops LLVM, which only
+  its `lsan` uses, before the libc++ question above. (since 2026-12-01)
 - **pixi 0.85.0 came from Homebrew** on 2026-12-01 at 06:17, and no command of
   the session's installed it: his, or not? (since 2026-12-01)
 - **The old workflow's scan results** (`release-tier.yml:codeql`) are still on
