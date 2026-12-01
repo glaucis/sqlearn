@@ -80,7 +80,8 @@ Nothing is half done. What is known and left:
 - **Two decisions of the brief**, all that keeps #92 open
   (`docs/questions/sqlearn-complete-setup.md`, A4), one at a time, each with an
   example, the options and their costs: how tool versions are pinned, on the Mac
-  and the runners (the CMake fault of `ab16701` is the example); update pull
+  and the runners (the CMake fault of `ab16701` is the example; researched, its
+  trial waits for his word: `docs/questions/tool-pinning.md`); update pull
   requests by a bot. The first two of the four, Bazel and DuckDB's version, are
   ruled (below). (since 2026-11-30)
 - **The old workflow's scan results** (`release-tier.yml:codeql`) are still on
@@ -139,8 +140,8 @@ Nothing is half done. What is known and left:
   against the official one; the hardened standard library's cost. The last
   two are benchmarks, each on Tomas's go-ahead (ADR 0072).
 - **Then the rewrite's first group**, its plan first. With its first
-  validation runner: `validate` joins the selection's own checks, and #86's
-  item 13.
+  validation runner: `validate` joins the selection's own checks, and every
+  system's machines in `validation/_places.py` (ADR 0016), and #86's item 13.
 - **The first GPU kernel** (#84) needs a CMake rule that compiles Metal on
   macOS alone, and the Metal toolchain on GitHub's macOS runner, which is
   not checked.
@@ -168,6 +169,8 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
+- **Ruled by Tomas: the comparisons with other libraries run on every system**
+  (ADR 0016); building it comes with the first runner. (2026-12-01)
 - **Ruled by Tomas: one DuckDB version for now**, a list later (ADR 0061).
   (2026-12-01)
 - **Ruled by Tomas: Bazel**, weighed again at his asking: option C, a sandbox of
