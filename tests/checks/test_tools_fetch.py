@@ -1,0 +1,720 @@
+"""The tools' fetch (``tools/fetch.sh``, ADR 0084): what is downloaded has the
+checksum the repository pins, pixi installs its lock alone, and ``tools/bin``
+holds the chosen tools and no linker.
+
+It runs in a scratch folder, on archives made here: no test reaches the network.
+"""
+
+import hashlib
+import io
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tomllib
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+TOOLS = REPO / "tools"
+
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows keeps its own tools (#89)"
+)
+
+PLACES = {
+    ("Darwin", "arm64"): ("aarch64-apple-darwin", "darwin_arm64"),
+    ("Linux", "x86_64"): ("x86_64-unknown-linux-musl", "linux_x64"),
+    ("Linux", "aarch64"): ("aarch64-unknown-linux-musl", "linux_arm64"),
+}
+"""Each place's names in pixi's and gitleaks' archives."""
+
+LINKED = (
+    "cmake",
+    "ctest",
+    "ninja",
+    "ccache",
+    "actionlint",
+    "zizmor",
+    "include-what-you-use",
+    "iwyu_tool.py",
+)
+"""The tools of the environment that ``tools/bin`` links to."""
+
+IN_THE_ENVIRONMENT = (*LINKED, "node", "ld", "ar", "ranlib", "clang", "clang++", "cc")
+"""What the fake environment holds, the programs never to be linked too."""
+
+PIXI = """#!/bin/sh
+echo "$@" >> "{log}"
+echo "PIXI_NO_CONFIG=$PIXI_NO_CONFIG" >> "{log}.env"
+if [ -e "{broken}" ]; then echo "pixi: no"; exit 3; fi
+for tool in {tools}; do
+    mkdir -p .pixi/envs/default/bin
+    printf '#!/bin/sh\\necho "%s $*"\\n' "$tool" > ".pixi/envs/default/bin/$tool"
+    chmod +x ".pixi/envs/default/bin/$tool"
+done
+mkdir -p .pixi/envs/default/lib/node_modules/@commitlint/cli
+: > .pixi/envs/default/lib/node_modules/@commitlint/cli/cli.js
+"""
+"""A pixi that notes its arguments and installs where it is started."""
+
+CURL = """#!/bin/sh
+echo "$@" >> "{log}.args"
+out=
+for arg in "$@"; do
+    case "$arg" in
+        https://*) url=$arg ;;
+    esac
+    if [ "$last" = --output ]; then out=$arg; fi
+    last=$arg
+done
+echo "$url" >> "{log}"
+if [ -e "{broken}" ]; then
+    printf half > "$out"
+    exit 18
+fi
+cp "{served}/$(basename "$url")" "$out"
+"""
+"""A curl that serves the archives made here, or stops half way."""
+
+
+def _archive(path: Path, name: str, text: str) -> str:
+    """Write an archive holding the program `name`, and return its SHA-256."""
+    data = text.encode()
+    with tarfile.open(path, "w:gz") as tar:
+        member = tarfile.TarInfo(name)
+        member.size, member.mode = len(data), 0o755
+        tar.addfile(member, io.BytesIO(data))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class Scratch:
+    """A checkout with the real script, and everything around it made here."""
+
+    def __init__(self, root: Path) -> None:
+        self.tools = root / "repo" / "tools"
+        self.tools.mkdir(parents=True)
+        self.served = root / "served"
+        self.served.mkdir()
+        self.path = root / "path"
+        self.path.mkdir()
+        self.pixi_log = root / "pixi.log"
+        self.curl_log = root / "curl.log"
+        self.no_network = root / "no-network"
+        self.no_install = root / "no-install"
+        shutil.copy(TOOLS / "fetch.sh", self.tools / "fetch.sh")
+        for name in ("pixi.toml", "pixi.lock"):
+            (self.tools / name).write_text(f"{name}\n")
+        self.serve("1")
+        self._program(
+            "curl",
+            CURL.format(log=self.curl_log, broken=self.no_network, served=self.served),
+        )
+
+    def _program(self, name: str, text: str) -> None:
+        """Put a program on the PATH the script is given."""
+        (self.path / name).write_text(text)
+        (self.path / name).chmod(0o755)
+
+    def serve(
+        self, version: str, *, tools: tuple[str, ...] = IN_THE_ENVIRONMENT
+    ) -> None:
+        """Make each place's archives, and checksums.txt of them."""
+        lines = []
+        for pixi, gitleaks in PLACES.values():
+            for name, program, text in (
+                (
+                    f"pixi-{pixi}.tar.gz",
+                    "pixi",
+                    PIXI.format(
+                        log=self.pixi_log,
+                        broken=self.no_install,
+                        tools=" ".join(tools),
+                    )
+                    + f"# {version} {pixi}\n",
+                ),
+                (
+                    f"gitleaks_{version}_{gitleaks}.tar.gz",
+                    "gitleaks",
+                    f"#!/bin/sh\necho gitleaks {version} {gitleaks}\n",
+                ),
+            ):
+                digest = _archive(self.served / name, program, text)
+                lines.append(f"{digest}  https://example.invalid/{version}/{name}\n")
+        (self.tools / "checksums.txt").write_text("".join(lines))
+
+    def system(self, name: str, machine: str) -> None:
+        """Make uname answer for another machine."""
+        self._program(
+            "uname",
+            f'#!/bin/sh\ncase "$1" in -s) echo {name} ;; -m) echo {machine} ;; esac\n',
+        )
+
+    def run(
+        self, *args: str, cwd: Path | None = None, **env: str
+    ) -> subprocess.CompletedProcess[str]:
+        """Run the script from another folder, on a PATH of its own."""
+        return subprocess.run(
+            ["bash", *(args or (str(self.tools / "fetch.sh"),))],
+            cwd=cwd or self.tools.parent.parent,
+            env={
+                "PATH": f"{self.path}:/usr/bin:/bin",
+                "HOME": str(self.tools.parent.parent),
+                **env,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def installs(self) -> list[str]:
+        """The arguments of each call of pixi."""
+        return self.pixi_log.read_text().splitlines() if self.pixi_log.exists() else []
+
+    def downloads(self) -> list[str]:
+        """The files curl was asked for."""
+        if not self.curl_log.exists():
+            return []
+        return [url.rsplit("/", 1)[1] for url in self.curl_log.read_text().split()]
+
+    def left_over(self) -> list[str]:
+        """What a fetch makes and takes away again, still there."""
+        return sorted(p.name for p in self.tools.glob(".fetch*"))
+
+    def tree(self) -> dict[str, tuple[str, int]]:
+        """What `tools/` holds: each file's content or a link's target, and when
+        it was made."""
+        found = {}
+        for path in sorted(self.tools.rglob("*")):
+            if path.is_symlink():
+                found[str(path)] = (str(path.readlink()), path.lstat().st_mtime_ns)
+            elif path.is_file() and "/.pixi/" not in str(path):
+                found[str(path)] = (path.read_text(), path.stat().st_mtime_ns)
+        return found
+
+
+@pytest.fixture
+def scratch(tmp_path: Path) -> Scratch:
+    """A checkout the script may write in."""
+    return Scratch(tmp_path)
+
+
+def test_the_tools_are_fetched(scratch: Scratch) -> None:
+    """pixi and gitleaks are in place, and each chosen tool runs by its name."""
+    done = scratch.run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert os.access(scratch.tools / ".pixi-bin" / "pixi", os.X_OK)
+    for tool in LINKED:
+        ran = subprocess.run(
+            [scratch.tools / "bin" / tool, "--version"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert ran.stdout == f"{tool} --version\n"
+    ran = subprocess.run(
+        [scratch.tools / "bin" / "gitleaks"], capture_output=True, text=True, check=True
+    )
+    assert ran.stdout.startswith("gitleaks 1 ")
+
+
+def test_the_links_hold_no_linker(scratch: Scratch) -> None:
+    """tools/bin comes first on the PATH, so it holds the chosen tools alone: no
+    linker, archiver or compiler of the environment's."""
+    assert scratch.run().returncode == 0
+    held = {p.name for p in (scratch.tools / "bin").iterdir()}
+    assert held == {*LINKED, "gitleaks", "commitlint"}
+
+
+def test_commitlint_runs_by_the_environments_node(scratch: Scratch) -> None:
+    """Its own script looks for node and for a variable that only an activated
+    environment sets: ours calls the locked node, whatever the PATH."""
+    assert scratch.run().returncode == 0
+    ran = subprocess.run(
+        [scratch.tools / "bin" / "commitlint", "--from", "a b"],
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    cli = "lib/node_modules/@commitlint/cli/cli.js --from a b\n"
+    assert ran.stdout.startswith("node /")
+    assert ran.stdout.endswith(cli)
+
+
+def test_pixi_is_always_called_locked(scratch: Scratch) -> None:
+    """Never without: pixi rewrites a lock that does not match otherwise."""
+    assert scratch.run().returncode == 0
+    assert scratch.run().returncode == 0
+    assert scratch.installs() == ["install --locked", "install --locked"]
+
+
+@pytest.mark.parametrize("which", ["pixi", "gitleaks"])
+def test_a_file_with_another_checksum_is_refused(scratch: Scratch, which: str) -> None:
+    """The file is named, nothing of it is put in place, and nothing runs."""
+    for path in scratch.served.glob(f"{which}*"):
+        path.write_bytes(path.read_bytes() + b"x")
+    done = scratch.run()
+    assert done.returncode == 1
+    assert f"is not the pinned {which}: its SHA-256 is" in done.stderr
+    assert "Fix:" in done.stderr
+    assert not (scratch.tools / ".pixi-bin" / which).exists()
+    assert not (scratch.tools / "bin").exists()
+    assert scratch.installs() == []
+    assert scratch.left_over() == []
+
+
+def test_a_fetch_that_stopped_half_way_starts_clean(scratch: Scratch) -> None:
+    """A download cut short, and one killed before it could clean up, leave
+    nothing that the next fetch takes for a tool."""
+    scratch.no_network.touch()
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "pixi could not be downloaded" in done.stderr
+    assert "Fix:" in done.stderr
+    assert not (scratch.tools / ".pixi-bin" / "pixi").exists()
+    assert scratch.left_over() == []
+    (scratch.tools / ".fetch.killed").mkdir()
+    (scratch.tools / ".fetch.killed" / "pixi").write_text("half")
+    scratch.no_network.unlink()
+    assert scratch.run().returncode == 0
+    assert scratch.left_over() == []
+    assert os.access(scratch.tools / ".pixi-bin" / "pixi", os.X_OK)
+
+
+def test_fetching_again_changes_nothing(scratch: Scratch) -> None:
+    """What is there is not downloaded again, nor written again."""
+    assert scratch.run().returncode == 0
+    before, asked = scratch.tree(), scratch.downloads()
+    assert len(asked) == 2
+    scratch.no_network.touch()
+    assert scratch.run().returncode == 0
+    assert scratch.tree() == before
+    assert scratch.downloads() == asked
+
+
+def test_a_new_checksum_fetches_the_new_file(scratch: Scratch) -> None:
+    """A version moved in checksums.txt replaces the program here."""
+    assert scratch.run().returncode == 0
+    scratch.serve("2")
+    assert scratch.run().returncode == 0
+    ran = subprocess.run(
+        [scratch.tools / "bin" / "gitleaks"], capture_output=True, text=True, check=True
+    )
+    assert ran.stdout.startswith("gitleaks 2 ")
+
+
+@pytest.mark.parametrize("which", ["pixi", "gitleaks"])
+def test_a_program_changed_in_place_is_fetched_again(
+    scratch: Scratch, which: str
+) -> None:
+    """A program is what its archive held, or it is fetched again."""
+    assert scratch.run().returncode == 0
+    program = scratch.tools / ".pixi-bin" / which
+    good = program.read_text()
+    program.write_text("#!/bin/sh\necho planted\n")
+    assert scratch.run().returncode == 0
+    assert program.read_text() == good
+
+
+def test_a_refused_install_changes_no_link(scratch: Scratch) -> None:
+    """pixi refusing (a lock that left the manifest) stops the fetch, said."""
+    assert scratch.run().returncode == 0
+    before = scratch.tree()
+    scratch.no_install.touch()
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "Fix:" in done.stderr
+    assert scratch.tree() == before
+
+
+def test_a_tool_the_environment_lacks_is_named(scratch: Scratch) -> None:
+    """No link to nothing: the tool is named, and the old links stay."""
+    assert scratch.run().returncode == 0
+    before = {p.name for p in (scratch.tools / "bin").iterdir()}
+    scratch.serve("2", tools=tuple(t for t in IN_THE_ENVIRONMENT if t != "ninja"))
+    shutil.rmtree(scratch.tools / ".pixi")
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "ninja" in done.stderr
+    assert "Fix:" in done.stderr
+    assert {p.name for p in (scratch.tools / "bin").iterdir()} == before
+
+
+def test_a_link_no_longer_chosen_goes(scratch: Scratch) -> None:
+    """What was put in tools/bin by anything else does not stay first on PATH."""
+    assert scratch.run().returncode == 0
+    (scratch.tools / "bin" / "ld").symlink_to("/usr/bin/true")
+    assert scratch.run().returncode == 0
+    assert not (scratch.tools / "bin" / "ld").is_symlink()
+    assert scratch.left_over() == []
+
+
+@pytest.mark.parametrize(("system", "machine"), list(PLACES))
+def test_each_place_takes_its_own_files(
+    scratch: Scratch, system: str, machine: str
+) -> None:
+    """The archives of the machine's system and processor, and no other's."""
+    scratch.system(system, machine)
+    assert scratch.run().returncode == 0
+    pixi, gitleaks = PLACES[system, machine]
+    assert scratch.downloads() == [
+        f"pixi-{pixi}.tar.gz",
+        f"gitleaks_1_{gitleaks}.tar.gz",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("system", "machine"),
+    [("Darwin", "x86_64"), ("Linux", "riscv64"), ("MINGW64_NT-10.0", "x86_64")],
+)
+def test_another_machine_is_refused(
+    scratch: Scratch, system: str, machine: str
+) -> None:
+    """No tools are locked for it: said, with nothing fetched."""
+    scratch.system(system, machine)
+    done = scratch.run()
+    assert done.returncode == 1
+    assert f"{system} {machine}" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.downloads() == []
+
+
+def test_a_place_with_no_checksum_is_refused(scratch: Scratch) -> None:
+    """A file that checksums.txt does not name is never downloaded."""
+    text = (scratch.tools / "checksums.txt").read_text().splitlines(keepends=True)
+    kept = [line for line in text if "gitleaks" not in line]
+    (scratch.tools / "checksums.txt").write_text("".join(kept))
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "gitleaks" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.downloads() == []
+
+
+def test_a_folder_with_a_space_in_its_name_works(tmp_path: Path) -> None:
+    """A checkout may lie anywhere."""
+    scratch = Scratch(tmp_path / "a folder")
+    done = scratch.run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    test_commitlint_runs_by_the_environments_node(scratch)
+
+
+def test_cdpath_does_not_lead_to_another_checkout(tmp_path: Path) -> None:
+    """`bash tools/fetch.sh` is this checkout's, whatever CDPATH says."""
+    here, other = Scratch(tmp_path / "here"), Scratch(tmp_path / "other")
+    done = here.run(
+        "tools/fetch.sh",
+        cwd=here.tools.parent,
+        CDPATH=str(other.tools.parent),
+    )
+    assert done.returncode == 0, done.stderr
+    assert (here.tools / "bin").is_dir()
+    assert not (other.tools / "bin").exists()
+
+
+def test_cdpath_does_not_break_commitlint(scratch: Scratch) -> None:
+    """Called by a relative path, as a hook may, with CDPATH set."""
+    assert scratch.run().returncode == 0
+    (scratch.tools.parent / "else" / "tools" / "bin").mkdir(parents=True)
+    ran = subprocess.run(
+        ["tools/bin/commitlint", "--version"],
+        cwd=scratch.tools.parent,
+        env={"PATH": "/usr/bin:/bin", "CDPATH": str(scratch.tools.parent / "else")},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ran.stdout.endswith("cli.js --version\n")
+    assert "/else/" not in ran.stdout
+
+
+@pytest.mark.parametrize("link", [".pixi-bin", ".pixi", ".pixi/envs"])
+def test_a_folder_that_is_a_link_is_refused(
+    scratch: Scratch, tmp_path: Path, link: str
+) -> None:
+    """Nothing is written through a link: the folder it leads to is not ours."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    for name in ("pixi", "gitleaks"):
+        (outside / name).write_text("mine")
+    (scratch.tools / link).parent.mkdir(exist_ok=True)
+    (scratch.tools / link).symlink_to(outside)
+    done = scratch.run()
+    assert done.returncode == 1
+    assert link in done.stderr
+    assert "Fix:" in done.stderr
+    assert {p.name: p.read_text() for p in outside.iterdir()} == {
+        "pixi": "mine",
+        "gitleaks": "mine",
+    }
+    assert scratch.downloads() == []
+
+
+def test_a_bin_that_is_a_link_is_replaced(scratch: Scratch, tmp_path: Path) -> None:
+    """A folder elsewhere with the same links runs other programs: the link
+    goes, and what it leads to is left as it is."""
+    assert scratch.run().returncode == 0
+    outside = tmp_path / "outside"
+    shutil.copytree(scratch.tools / "bin", outside, symlinks=True)
+    shutil.rmtree(scratch.tools / "bin")
+    (scratch.tools / "bin").symlink_to(outside)
+    before = sorted(p.name for p in outside.iterdir())
+    assert scratch.run().returncode == 0
+    assert not (scratch.tools / "bin").is_symlink()
+    assert (scratch.tools / "bin" / "cmake").exists()
+    assert sorted(p.name for p in outside.iterdir()) == before
+
+
+def test_pixis_settings_are_not_read(scratch: Scratch) -> None:
+    """The user's may move the environment elsewhere."""
+    assert scratch.run().returncode == 0
+    env = scratch.pixi_log.with_name("pixi.log.env").read_text()
+    assert env == "PIXI_NO_CONFIG=true\n"
+
+
+def test_settings_in_the_environments_folder_are_refused(scratch: Scratch) -> None:
+    """pixi reads that file whatever it is told, and git does not show it."""
+    (scratch.tools / ".pixi").mkdir()
+    (scratch.tools / ".pixi" / "config.toml").write_text("")
+    done = scratch.run()
+    assert done.returncode == 1
+    assert ".pixi/config.toml" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.installs() == []
+
+
+def test_curl_reads_no_settings_and_fails_on_an_error_page(scratch: Scratch) -> None:
+    """A .curlrc may name other files to write. Its refusal must come first. An
+    error page is no archive, a moved one is followed, over https alone, and a
+    stalled connection ends."""
+    assert scratch.run().returncode == 0
+    for line in scratch.curl_log.with_name("curl.log.args").read_text().splitlines():
+        args = line.split()
+        assert args[0] == "-q"
+        assert {"--fail", "--location"} <= set(args)
+        assert args[args.index("--proto") + 1] == "=https"
+        assert args[args.index("--connect-timeout") + 1] == "30"
+        assert args[args.index("--speed-limit") + 1] == "1000"
+        assert args[args.index("--speed-time") + 1] == "60"
+
+
+def test_two_fetches_at_once_do_not_meet(scratch: Scratch) -> None:
+    """The second says that one is running, and touches nothing of it."""
+    lock = scratch.tools / ".fetch-lock"
+    lock.mkdir()
+    (lock / "pid").write_text(f"{os.getpid()}\n")
+    (scratch.tools / ".fetch.live").mkdir()
+    done = scratch.run()
+    assert done.returncode == 1
+    assert str(os.getpid()) in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.left_over() == [".fetch-lock", ".fetch.live"]
+    assert scratch.downloads() == []
+
+
+@pytest.mark.parametrize("pid", ["dead", None])
+def test_the_lock_of_a_killed_fetch_is_taken(scratch: Scratch, pid: str | None) -> None:
+    """Its process is gone, or it was killed before it wrote who it was."""
+    lock = scratch.tools / ".fetch-lock"
+    lock.mkdir()
+    if pid:
+        gone = subprocess.Popen(["true"])
+        gone.wait()
+        (lock / "pid").write_text(f"{gone.pid}\n")
+    assert scratch.run().returncode == 0
+    assert scratch.left_over() == []
+
+
+@pytest.mark.parametrize(
+    "lost", ["bin/node", "lib/node_modules/@commitlint/cli/cli.js"]
+)
+def test_commitlints_parts_are_looked_for(scratch: Scratch, lost: str) -> None:
+    """Its script in tools/bin is no link, so what it calls is checked too."""
+    assert scratch.run().returncode == 0
+    (scratch.tools / ".pixi" / "envs" / "default" / lost).unlink()
+    pixi = scratch.tools / ".pixi-bin" / "pixi"
+    for path in scratch.served.glob("pixi-*.tar.gz"):
+        _archive(path, "pixi", "#!/bin/sh\nexit 0\n")
+    lines = []
+    for line in (scratch.tools / "checksums.txt").read_text().splitlines():
+        url = line.split()[1]
+        data = (scratch.served / url.rsplit("/", 1)[1]).read_bytes()
+        lines.append(f"{hashlib.sha256(data).hexdigest()}  {url}\n")
+    (scratch.tools / "checksums.txt").write_text("".join(lines))
+    done = scratch.run()
+    assert pixi.read_text() == "#!/bin/sh\nexit 0\n"
+    assert done.returncode == 1
+    assert lost.rsplit("/", 1)[1] in done.stderr
+    assert "Fix:" in done.stderr
+
+
+@pytest.mark.parametrize(
+    "path", [".pixi-bin/pixi", ".pixi-bin/gitleaks", "bin/commitlint"]
+)
+def test_a_program_that_cannot_run_is_made_again(scratch: Scratch, path: str) -> None:
+    """Its bytes are right and its mode is not."""
+    assert scratch.run().returncode == 0
+    (scratch.tools / path).chmod(0o644)
+    done = scratch.run()
+    assert done.returncode == 0, done.stderr
+    assert os.access(scratch.tools / path, os.X_OK)
+
+
+def test_an_archive_whose_program_has_no_mode_still_runs(scratch: Scratch) -> None:
+    """The program is executable whatever the archive says."""
+    lines = []
+    for line in (scratch.tools / "checksums.txt").read_text().splitlines():
+        url = line.split()[1]
+        path = scratch.served / url.rsplit("/", 1)[1]
+        if "gitleaks" in url:
+            data = b"#!/bin/sh\necho gitleaks\n"
+            with tarfile.open(path, "w:gz") as tar:
+                member = tarfile.TarInfo("gitleaks")
+                member.size, member.mode = len(data), 0o600
+                tar.addfile(member, io.BytesIO(data))
+        lines.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {url}\n")
+    (scratch.tools / "checksums.txt").write_text("".join(lines))
+    assert scratch.run().returncode == 0
+    assert os.access(scratch.tools / ".pixi-bin" / "gitleaks", os.X_OK)
+
+
+def test_a_folder_where_a_program_goes_is_refused(scratch: Scratch) -> None:
+    """Moving a file onto a folder puts it inside, and says nothing."""
+    (scratch.tools / ".pixi-bin" / "gitleaks").mkdir(parents=True)
+    done = scratch.run()
+    assert done.returncode == 1
+    assert ".pixi-bin/gitleaks" in done.stderr
+    assert "Fix:" in done.stderr
+    assert list((scratch.tools / ".pixi-bin" / "gitleaks").iterdir()) == []
+
+
+def test_a_hidden_file_in_bin_goes_too(scratch: Scratch) -> None:
+    """tools/bin holds what the script puts there and nothing else."""
+    assert scratch.run().returncode == 0
+    (scratch.tools / "bin" / ".x").write_text("")
+    assert scratch.run().returncode == 0
+    assert not (scratch.tools / "bin" / ".x").exists()
+
+
+def test_a_last_line_without_its_end_is_read(scratch: Scratch) -> None:
+    """An editor may leave it off."""
+    path = scratch.tools / "checksums.txt"
+    lines = path.read_text().splitlines()
+    lines.sort(key=lambda line: "gitleaks" in line)
+    for pixi, gitleaks in PLACES.values():
+        path.write_text("\n".join(sorted(lines, key=lambda x: gitleaks in x)))
+        system, machine = next(k for k, v in PLACES.items() if v[0] == pixi)
+        scratch.system(system, machine)
+        assert scratch.run().returncode == 0, gitleaks
+
+
+def test_windows_line_ends_are_named(scratch: Scratch) -> None:
+    """Not "no line for this machine", which is not what is wrong."""
+    path = scratch.tools / "checksums.txt"
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "line ends" in done.stderr
+    assert "Fix:" in done.stderr
+
+
+def test_two_lines_for_one_file_are_refused(scratch: Scratch) -> None:
+    """Which of the two is meant is not the script's to choose."""
+    path = scratch.tools / "checksums.txt"
+    text = path.read_text()
+    path.write_text(text + text.replace("/1/", "/old/"))
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "two lines" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.downloads() == []
+
+
+def test_a_link_among_the_leftovers_is_not_followed(
+    scratch: Scratch, tmp_path: Path
+) -> None:
+    """What a link leads to is never removed."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "file").write_text("mine")
+    (scratch.tools / ".fetch.link").symlink_to(outside)
+    assert scratch.run().returncode == 0
+    assert (outside / "file").read_text() == "mine"
+
+
+def test_a_folder_that_is_not_the_tools_is_refused(scratch: Scratch) -> None:
+    """Without the manifest beside it, the script removes and writes nothing."""
+    (scratch.tools / "pixi.toml").unlink()
+    (scratch.tools / ".fetch.mine").mkdir()
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "Fix:" in done.stderr
+    assert (scratch.tools / ".fetch.mine").is_dir()
+
+
+def test_the_real_checksums_cover_each_place() -> None:
+    """Two files a place, each with a whole SHA-256, over https."""
+    lines = (TOOLS / "checksums.txt").read_text().splitlines()
+    assert len(lines) == 2 * len(PLACES)
+    for line in lines:
+        assert re.fullmatch(r"[0-9a-f]{64}  https://github\.com/\S+\.tar\.gz", line)
+    for pixi, gitleaks in PLACES.values():
+        assert sum(f"/v0.85.0/pixi-{pixi}." in line for line in lines) == 1
+        assert (
+            sum(f"/v8.30.1/gitleaks_8.30.1_{gitleaks}." in line for line in lines) == 1
+        )
+
+
+def test_the_real_manifest_names_exact_versions() -> None:
+    """Every tool is at one version, on each place, from conda-forge alone; what
+    starts everything else (just, uv) and a libc++ for Linux are not in it."""
+    manifest = tomllib.loads((TOOLS / "pixi.toml").read_text())
+    assert manifest["workspace"]["channels"] == ["conda-forge"]
+    assert manifest["workspace"]["platforms"] == [
+        "osx-arm64",
+        "linux-64",
+        "linux-aarch64",
+    ]
+    targets = manifest["target"]
+    tables = [manifest["dependencies"], *(t["dependencies"] for t in targets.values())]
+    for table in tables:
+        for name, version in table.items():
+            if name != "clang-no-conda-cfg":
+                assert re.fullmatch(r"==\d+(\.\d+)+", version), name
+        assert not {"just", "uv", "python"} & set(table)
+    for place in ("linux-64", "linux-aarch64"):
+        assert not {"libcxx", "libcxx-devel"} & set(targets[place]["dependencies"])
+
+
+@pytest.mark.parametrize("place", ["osx-arm64", "linux-64", "linux-aarch64"])
+def test_the_real_lock_holds_each_tool_with_its_checksum(place: str) -> None:
+    """Every package the lock names has a SHA-256, and each tool is there."""
+    lock = (TOOLS / "pixi.lock").read_text()
+    packages = re.split(r"(?m)^- conda: ", lock.partition("\npackages:\n")[2])[1:]
+    assert packages
+    digest = re.compile(r"(?m)^  sha256: [0-9a-f]{64}$")
+    assert [p.split("\n", 1)[0] for p in packages if not digest.search(p)] == []
+    for tool in (
+        "cmake-4.5.1",
+        "ninja-1.13.2",
+        "ccache-4.14.3",
+        "actionlint-1.7.12",
+        "zizmor-1.33.1",
+        "clang-23.1.6",
+        "clang-tools-23.1.6",
+        "llvm-tools-23.1.6",
+        "lld-23.1.6",
+        "include-what-you-use-0.27",
+    ):
+        assert f"/{place}/{tool}-" in lock
+    assert "/noarch/commitlint-21.3.0-" in lock
+
+
+def test_this_machines_place_is_known() -> None:
+    """The tests run on a place the tools are locked for."""
+    assert (platform.system(), platform.machine()) in PLACES

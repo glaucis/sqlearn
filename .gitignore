@@ -37,3 +37,8 @@ htmlcov/
 /compile_commands.json
 # clangd's index
 .cache/
+# What the tools' fetch writes
+/tools/.pixi/
+/tools/.pixi-bin/
+/tools/.fetch*
+/tools/bin/

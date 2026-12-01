@@ -1,0 +1,32 @@
+# The developer tools, one version each (ADR 0084). After an edit here the lock is
+# made again with: cd tools && .pixi-bin/pixi lock. Never activate the environment.
+[workspace]
+name = "tools"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64", "linux-aarch64"]
+
+[dependencies]
+cmake = "==4.5.1"
+ninja = "==1.13.2"
+ccache = "==4.14.3"
+actionlint = "==1.7.12"
+zizmor = "==1.33.1"
+commitlint = "==21.3.0"
+clang = "==23.1.6"
+clangxx = "==23.1.6"
+clang-tools = "==23.1.6"
+llvm-tools = "==23.1.6"
+compiler-rt = "==23.1.6"
+lld = "==23.1.6"
+include-what-you-use = "==0.27"
+clang-no-conda-cfg = "*"
+
+[target.osx-arm64.dependencies]
+libcxx-devel = "==23.1.6"
+compiler-rt23_osx-arm64 = "==23.1.6"
+
+[target.linux-64.dependencies]
+compiler-rt23_linux-64 = "==23.1.6"
+
+[target.linux-aarch64.dependencies]
+compiler-rt23_linux-aarch64 = "==23.1.6"

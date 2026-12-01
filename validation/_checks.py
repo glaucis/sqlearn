@@ -245,6 +245,8 @@ TOOLING_INPUTS = (
     "docs/_redirect",
     ".githooks",
     "commitlint.config.mjs",
+    # The tools' lock and its fetch, which their tests read.
+    "tools",
     # The workflows and their actions, which the workflow tests read.
     ".github",
     ":(glob)**/conftest.py",

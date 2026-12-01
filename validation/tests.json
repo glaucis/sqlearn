@@ -1297,6 +1297,324 @@
       "tier": "quick"
     },
     {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_bin_that_is_a_link_is_replaced",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_fetch_that_stopped_half_way_starts_clean",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_file_with_another_checksum_is_refused[gitleaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_file_with_another_checksum_is_refused[pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_folder_that_is_a_link_is_refused[.pixi-bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_folder_that_is_a_link_is_refused[.pixi/envs]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_folder_that_is_a_link_is_refused[.pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_folder_that_is_not_the_tools_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_folder_where_a_program_goes_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_folder_with_a_space_in_its_name_works",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_hidden_file_in_bin_goes_too",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_last_line_without_its_end_is_read",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_link_among_the_leftovers_is_not_followed",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_link_no_longer_chosen_goes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_new_checksum_fetches_the_new_file",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_place_with_no_checksum_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_changed_in_place_is_fetched_again[gitleaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_changed_in_place_is_fetched_again[pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_that_cannot_run_is_made_again[.pixi-bin/gitleaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_that_cannot_run_is_made_again[.pixi-bin/pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_that_cannot_run_is_made_again[bin/commitlint]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_refused_install_changes_no_link",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_tool_the_environment_lacks_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_an_archive_whose_program_has_no_mode_still_runs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_another_machine_is_refused[Darwin-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_another_machine_is_refused[Linux-riscv64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_another_machine_is_refused[MINGW64_NT-10.0-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_cdpath_does_not_break_commitlint",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_cdpath_does_not_lead_to_another_checkout",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_commitlint_runs_by_the_environments_node",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_commitlints_parts_are_looked_for[bin/node]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_commitlints_parts_are_looked_for[lib/node_modules/@commitlint/cli/cli.js]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_curl_reads_no_settings_and_fails_on_an_error_page",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_each_place_takes_its_own_files[Darwin-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_each_place_takes_its_own_files[Linux-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_each_place_takes_its_own_files[Linux-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_fetching_again_changes_nothing",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_pixi_is_always_called_locked",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_pixis_settings_are_not_read",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_settings_in_the_environments_folder_are_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_links_hold_no_linker",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_lock_of_a_killed_fetch_is_taken[None]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_lock_of_a_killed_fetch_is_taken[dead]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_real_checksums_cover_each_place",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_real_lock_holds_each_tool_with_its_checksum[linux-64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_real_lock_holds_each_tool_with_its_checksum[linux-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_real_lock_holds_each_tool_with_its_checksum[osx-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_real_manifest_names_exact_versions",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_tools_are_fetched",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_this_machines_place_is_known",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_two_fetches_at_once_do_not_meet",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_two_lines_for_one_file_are_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_windows_line_ends_are_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_a_generator_in_the_environment_changes_the_cache_hash",
       "outcome": "passed",
@@ -7526,6 +7844,36 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_pixis_cache_is_where_pixi_keeps_it[darwin-env0-Library/Caches/rattler/cache]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_pixis_cache_is_where_pixi_keeps_it[darwin-env3-/r]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_pixis_cache_is_where_pixi_keeps_it[darwin-env4-/p]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_pixis_cache_is_where_pixi_keeps_it[linux-env1-.cache/rattler/cache]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_pixis_cache_is_where_pixi_keeps_it[linux-env2-/x/rattler/cache]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_the_cached_builds_line_counts_one_wheel_and_none[0-0 wheels left]",
       "outcome": "passed",
       "tier": "quick"
@@ -7551,6 +7899,12 @@
     {
       "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_the_copy_uv_points_at_is_never_removed",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_links_count_with_the_tools",
       "outcome": "passed",
       "tier": "quick"
     },

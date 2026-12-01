@@ -41,10 +41,11 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-- [verified] **The locked tools** (ADR 0084): decided and planned, nothing
-  built; pixi passed its trials on macOS and Linux, where Clang is the only
-  compiler (ADR
-  0085) (`docs/questions/tool-pinning.md`).
+- [verified] **The locked tools** (ADRs 0084 and 0085): the plan's Tasks 1 and 2
+  are done, the lock and `tools/fetch.sh`, reviewed and its findings fixed;
+  nothing uses them yet, and Linux and bash 5 never ran the fetch. Task 3 is
+  next, the proof. `.pixi-bin/*.sha256` proves nothing: Task 3 must hash against
+  `checksums.txt` and the lock (`docs/plans/2026-12-01-locked-tools.md`).
 
 Nothing else is half done. What is known and left:
 

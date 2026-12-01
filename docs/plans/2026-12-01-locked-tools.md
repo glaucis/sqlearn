@@ -76,7 +76,7 @@ actionlint, zizmor, gitleaks, include-what-you-use, iwyu_tool.py; and writes
 `cli.js` (Task 1 found that a link to it fails).
 `checksums.txt` lines: `<sha256>  <url>`.
 
-- [ ] **Step 1: failing tests**, on a scratch folder with a fake `curl` and a
+- [x] **Step 1: failing tests**, on a scratch folder with a fake `curl` and a
       fake `pixi`: `test_a_file_with_another_checksum_is_refused` (exit 1, a
       `Fix:` line, nothing left in place);
       `test_a_fetch_that_stopped_half_way_starts_clean`;
@@ -84,13 +84,13 @@ actionlint, zizmor, gitleaks, include-what-you-use, iwyu_tool.py; and writes
       `install --locked`); `test_the_links_hold_no_linker` (`ld`, `ar`,
       `ranlib`, `clang` and `cc` are not in `tools/bin`);
       `test_fetching_again_changes_nothing`.
-- [ ] **Step 2:** run them; each fails because the script is absent.
-- [ ] **Step 3:** write the script and the files; the manifest is the trial's.
-- [ ] **Step 4:** run them; pass. Run the script here; `tools/bin/cmake
+- [x] **Step 2:** run them; each fails because the script is absent.
+- [x] **Step 3:** write the script and the files; the manifest is the trial's.
+- [x] **Step 4:** run them; pass. Run the script here; `tools/bin/cmake
   --version` says 4.5.1.
-- [ ] **Step 5:** the stores: rows for `tools/.pixi`, pixi's cache and
+- [x] **Step 5:** the stores: rows for `tools/.pixi`, pixi's cache and
   `tools/.pixi-bin`, in the page and in `stores()`, with what removes each.
-- [ ] **Step 6:** commit `build: lock the tools and fetch them (#92)`.
+- [x] **Step 6:** commit `build: lock the tools and fetch them (#92)`.
 
 ### Task 3: The proof
 
@@ -106,8 +106,10 @@ library alone.
 What holds: each package the lock names for this place is in `conda-meta/` with
 the lock's SHA-256, and no other is; each file of a package in use has its
 recorded SHA-256 (`sha256_in_prefix` where pixi rewrote a path, else `sha256`);
-each link of `tools/bin` leads into the environment; gitleaks and pixi have the
-checksums' hash.
+each link of `tools/bin` leads into the environment. gitleaks and pixi: the
+fetch's note beside them proves nothing (whoever replaces the one can replace
+the other), and `checksums.txt` holds their archives' SHA-256, not their own, so
+the programs' own join it, one line each, written when a version moves.
 
 - [ ] **Step 1: failing tests** on a small made environment:
   `test_a_whole_environment_holds`, `test_a_replaced_tool_is_named`,

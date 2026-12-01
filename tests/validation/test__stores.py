@@ -111,6 +111,42 @@ def test_the_two_uv_rows_add_up_to_the_cache(tmp_path: Path) -> None:
     assert _stores.store_size(rest) < _stores.size(cache)
 
 
+@pytest.mark.parametrize(
+    ("platform", "env", "expected"),
+    [
+        ("darwin", {}, "Library/Caches/rattler/cache"),
+        ("linux", {}, ".cache/rattler/cache"),
+        ("linux", {"XDG_CACHE_HOME": "/x"}, "/x/rattler/cache"),
+        ("darwin", {"RATTLER_CACHE_DIR": "/r"}, "/r"),
+        ("darwin", {"RATTLER_CACHE_DIR": "/r", "PIXI_CACHE_DIR": "/p"}, "/p"),
+    ],
+)
+def test_pixis_cache_is_where_pixi_keeps_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+    env: dict[str, str],
+    expected: str,
+) -> None:
+    """Its variables first, pixi's own before the other, then the system's
+    folder for caches."""
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR", "XDG_CACHE_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(_stores.sys, "platform", platform)
+    assert _stores._pixi_cache() == tmp_path / expected
+
+
+def test_the_links_count_with_the_tools(tmp_path: Path) -> None:
+    """``tools/bin`` is the fetch's, so its size is the environment's row's."""
+    (tmp_path / "tools" / ".pixi").mkdir(parents=True)
+    (tmp_path / "tools" / "bin").mkdir()
+    (tmp_path / "tools" / "bin" / "tool").write_bytes(b"t" * 40_960)
+    assert _stores.store_size(_store(tmp_path, "tools/.pixi/")) >= 40_960
+
+
 TODAY = datetime.date(2026, 11, 29)
 TAG = "cpython-312"
 
@@ -142,8 +178,12 @@ def _never_the_real_caches(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _caches(tmp_path: Path) -> dict[str, Path]:
-    """Return stand-in folders for uv's cache and ccache's, under `tmp_path`."""
-    return {"uv_cache": tmp_path / "uv-cache", "ccache": tmp_path / "ccache"}
+    """Return stand-in folders for the shared caches, under `tmp_path`."""
+    return {
+        "uv_cache": tmp_path / "uv-cache",
+        "ccache": tmp_path / "ccache",
+        "pixi_cache": tmp_path / "pixi-cache",
+    }
 
 
 def _days_ago(days: int) -> float:

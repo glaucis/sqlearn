@@ -98,13 +98,28 @@ def _ccache() -> Path:
     )
 
 
+def _pixi_cache() -> Path:
+    """Return pixi's cache folder: what its variables name, else its default."""
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR"):
+        if named := os.environ.get(name):
+            return Path(named)
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches"
+    else:
+        base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return base / "rattler" / "cache"
+
+
 def _wheels(uv_cache: Path) -> Path:
     """Return the folder of uv's cache holding sqlearn's editable wheels."""
     return uv_cache / "sdists-v11" / "editable"
 
 
 def stores(
-    root: Path, uv_cache: Path | None = None, ccache: Path | None = None
+    root: Path,
+    uv_cache: Path | None = None,
+    ccache: Path | None = None,
+    pixi_cache: Path | None = None,
 ) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
@@ -117,12 +132,15 @@ def stores(
     ccache : Path, optional
         ccache's folder; ``ccache --get-config cache_dir`` names it when
         omitted.
+    pixi_cache : Path, optional
+        pixi's cache folder; its variables or its default name it when omitted.
 
     Returns
     -------
     list of Store
         One per row of the page's Mac table.
     """
+    pixi = pixi_cache or _pixi_cache()
     ccache = ccache or _ccache()
     uv = uv_cache or _uv_cache()
     wheels = _wheels(uv)
@@ -177,6 +195,28 @@ def stores(
             "none",
             "nothing (Tomas: uv cache prune)",
             exclude=(wheels,),
+        ),
+        Store(
+            "tools/.pixi/",
+            root / "tools" / ".pixi",
+            "tools/fetch.sh",
+            "one, what the lock names",
+            "nothing (tools/fetch.sh remakes it)",
+            also=(root / "tools" / "bin",),
+        ),
+        Store(
+            "tools/.pixi-bin/",
+            root / "tools" / ".pixi-bin",
+            "tools/fetch.sh",
+            "pixi and gitleaks, one of each",
+            "nothing (tools/fetch.sh remakes it)",
+        ),
+        Store(
+            "pixi's cache",
+            pixi,
+            "tools/fetch.sh, every project of pixi's",
+            "none",
+            "nothing (Tomas: pixi clean cache)",
         ),
         Store(
             "the checks' records",
@@ -524,6 +564,7 @@ def report(
     *,
     uv_cache: Path | None = None,
     ccache: Path | None = None,
+    pixi_cache: Path | None = None,
 ) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
@@ -538,6 +579,8 @@ def report(
     ccache : Path, optional
         ccache's folder; ``ccache --get-config cache_dir`` names it when
         omitted.
+    pixi_cache : Path, optional
+        pixi's cache folder; its variables or its default name it when omitted.
 
     Returns
     -------
@@ -546,7 +589,7 @@ def report(
         modification time; a missing store reads ``absent``, size 0.
     """
     lines = []
-    for store in stores(root, uv_cache, ccache):
+    for store in stores(root, uv_cache, ccache, pixi_cache):
         try:
             modified = datetime.date.fromtimestamp(store.path.lstat().st_mtime)
             age = f"{(today - modified).days} days"
