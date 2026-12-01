@@ -29,8 +29,10 @@ check tried, and Apple clang's module was the same to the byte.
 - **The environment is never activated.** It holds conda's `ld`, `ar` and
   `ranlib`. Tools are taken by path, from a folder holding the chosen ones
   alone.
-- **The shipped compilers stay**: Apple clang, GCC, MSVC. LLVM is for analysis,
-  sanitizers, fuzzing, coverage and mutation.
+- **The shipped compilers**: Apple clang and MSVC stay. On Linux the locked
+  Clang compiles everything, the wheel included
+  ([ADR 0085](0085-clang-is-linuxs-only-compiler.md), which amends this point).
+  On macOS LLVM is for analysis, sanitizers, fuzzing, coverage and mutation.
 - **Our own check proves the tools on every run**, since pixi does not notice a
   replaced file: each installed tool against the SHA-256 its package records,
   each package against the lock. A mismatch stops the run with a `Fix:` line,
@@ -42,9 +44,10 @@ check tried, and Apple clang's module was the same to the byte.
 
 - A tool changes in a commit or not at all. An update that GitHub makes to
   Xcode stops the runs until a commit accepts it.
-- One new tool, and about 1 GB for each checkout's environment (a store, 0082).
-- Linux is tried before anything is built: conda-forge has no libc++ 23 for
-  Linux arm64. If that is not solved, Tomas rules on Linux's LLVM again.
+- One new tool, and about 1 GB for each checkout's environment, 1.8 GB on Linux
+  (a store, 0082).
+- Linux was tried before anything was built: its LLVM needs no libc++ (ADR
+  0085).
 - Windows joins when its port resumes (#89): conda-forge lacks tools there.
 - The lock proves the bytes are those first locked, not who built them: pixi
   checks no signature.

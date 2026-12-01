@@ -298,9 +298,10 @@ checks); everything on one branch (nothing usable until the end).
 ### 3.8 The C++ standard and the compilers (Tomas, 2026-11-21)
 
 - **C++23**, on every compiler: `std::expected`, `std::print`, deducing `this`.
-  Not `std::mdspan` nor `std::flat_map`: GCC 14, the wheels', lacks both (tried
-  on 2026-12-01, [how the tools are pinned](../questions/tool-pinning.md)).
-  Tomas: "23 for now".
+  Not `std::mdspan` nor `std::flat_map`: GCC 14, the wheels' until ADR 0085 is
+  built, lacks both (tried on 2026-12-01,
+  [how the tools are pinned](../questions/tool-pinning.md)). Tomas: "23 for
+  now".
 - **C++26 waits.** Its mode is unfinished on every compiler (`__cplusplus` is
   `202400`), and the features worth moving for are missing from the compiler
   that builds the macOS release. A probe of the feature macros on 2026-11-21
@@ -330,12 +331,11 @@ checks); everything on one branch (nothing usable until the end).
   |---|---|
   | Apple clang | the macOS release build and the everyday build on this Mac (ADR 0062: Accelerate, Metal) |
   | Homebrew LLVM | clang-tidy, the static analyser, clangd, clang-format, the sanitizer and fuzzing builds on macOS (Apple clang has no fuzzer runtime and no LeakSanitizer on Apple silicon) |
-  | GCC | the Linux release build, in the hand-started workflow (manylinux builds with it) |
+  | Clang, pixi's | everything on Linux (ADR 0085; until it is built, GCC 14 builds the release and the tests there) |
   | MSVC | the Windows release build, in the hand-started workflow (Python on Windows is built with it) |
 
-  So the C++ compiles on three compilers, which catches code only one accepts.
-  GCC 16 stays installed on this Mac for reproducing a GCC error locally;
-  nothing requires it there.
+  So the C++ compiles on Clang (Apple's and LLVM's) and MSVC, which catches code
+  only one accepts.
 - **The agent's editor tools:** clangd as the agent's language server, from
   the `compile_commands.json` that CMake writes (the agent's call).
   CodeGraph indexes sqlearn's own sources, `engine/` included, never the

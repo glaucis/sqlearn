@@ -91,10 +91,11 @@ Rules from the ADRs:
   `sqlearn` holds `sqlearn/`, `duckdb/` and the one binary with sqlearn's
   C++ inside. With numpy it is the whole runtime; anything else needs a
   written reason (0005, 0057, 0060, 0061).
-- The C++ is C++23, built by CMake under `just`: Apple clang for the release
-  and everyday builds, Homebrew LLVM for clang-tidy, clangd, the sanitizers
-  Apple clang lacks, fuzzing, coverage and Mull (0008, spec §3.8 of
-  `docs/specs/native-engine-phase-1.md`).
+- The C++ is C++23, built by CMake under `just`: Apple clang for the release and
+  everyday builds, Homebrew LLVM for clang-tidy, clangd, the sanitizers Apple
+  clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks for
+  everything, the wheel included, decided and not yet built (0008, 0084, 0085,
+  spec §3.8 of `docs/specs/native-engine-phase-1.md`).
 - Runtime code carries only permissive licences approved by the OSI (MIT,
   BSD, Apache-2.0, PSF, Boost, zlib, Unicode, ISC), never copyleft, each
   listed in the third-party file (0004, 0066). Three exceptions, by name:

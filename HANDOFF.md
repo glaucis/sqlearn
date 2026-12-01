@@ -42,8 +42,9 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 ## In progress
 
 - [verified] **The locked tools** (ADR 0084): decided and planned, nothing
-  built; pixi passed its trials on macOS and Linux; its Linux LLVM waits for a
-  ruling (`docs/questions/tool-pinning.md`).
+  built; pixi passed its trials on macOS and Linux, where Clang is the only
+  compiler (ADR
+  0085) (`docs/questions/tool-pinning.md`).
 
 Nothing else is half done. What is known and left:
 
@@ -85,10 +86,9 @@ Nothing else is half done. What is known and left:
   A4), put with an example, the options and their costs: update pull requests by
   a bot. The other three, Bazel, DuckDB's version and the tools' pinning, are
   ruled (below). It and the locked tools close #92. (since 2026-11-30)
-- **Linux's one compiler: pixi's Clang, proposed** after it passed on x64 and
-  arm64, the wheel too (`docs/questions/tool-pinning.md`, "Linux with Clang
-  alone"). His yes amends ADR 0084, the spec's §3.8 and the plan, and ends the
-  libc++ and GCC questions. (since 2026-12-01)
+- **The locked tools' plan** (`docs/plans/2026-12-01-locked-tools.md`, rewritten
+  for Clang): his reading, and how Tasks 2 to 10 are executed. Task 6 asks for a
+  benchmark first. (since 2026-12-01)
 - **The branch `pixi-probe`**: delete it, here and on GitHub? (since 2026-12-01)
 - **C++26**: the C++23 rule's condition was the agent's, not his, and four
   options are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
@@ -179,6 +179,8 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
+- **Ruled by Tomas: Clang is Linux's only compiler** (ADR 0085), not built.
+  (2026-12-01)
 - **libstdc++, libgcc and glibc's start files allowed by name** (Tomas; ADR
   0066's amendment): the list, `NOTICE` and the check, which reads the linker's
   map on Linux. Not run on a runner yet. (2026-12-01)

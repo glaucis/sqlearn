@@ -1,7 +1,7 @@
 ---
 type: plan
 tags: [tools, pixi, llvm, pinning, implementation-plan]
-summary: "Implementation plan for the locked tools (ADR 0084): Linux tried first, then the lock and its fetch, the proof, LLVM and the tools by path, the selection, the runners, Xcode, and the docs."
+summary: "Implementation plan for the locked tools (ADR 0084): the lock and its fetch, the proof, the tools by path, Clang alone on Linux and its wheel, the selection, the runners, Xcode, and the docs."
 related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/tool-pinning.md, docs/architecture/setup.md, docs/architecture/stores.md]
 ---
 # Locked tools: implementation plan
@@ -12,7 +12,7 @@ related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/tool-pin
 > checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** every developer tool is the one its commit names, on the Mac and on
-the Linux runners, and each run proves it.
+the Linux runners, each run proves it, and Clang is Linux's only compiler.
 
 **Architecture:** `tools/` holds pixi's manifest and lock, the checksums of what
 pixi lacks, and one shell script that fetches. `tools/bin/` links the chosen
@@ -22,7 +22,8 @@ default. `validation/_tools.py` proves what is installed.
 **Tech Stack:** pixi 0.85.0, conda-forge, bash, Python 3.12's standard library,
 just, GitHub Actions.
 
-**Spec:** [ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md), with
+**Spec:** [ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md) and
+[ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md), with
 [the research and the trial](../questions/tool-pinning.md). Issue #92.
 
 ## Global Constraints
@@ -52,37 +53,20 @@ just, GitHub Actions.
 
 ---
 
-### Task 1: Linux, tried on GitHub
+### Task 1: Linux, tried on GitHub (done, 2026-12-01)
 
-**Files:** create, on the branch `pixi-probe` alone,
-`.github/workflows/pixi-probe.yml` and `tools/pixi.toml`, `tools/pixi.lock`.
-Nothing of it merges.
-
-A workflow a run starts by hand must be on `main`; this one starts `on: push:
-branches: [pixi-probe]`, so it runs from its own branch.
-
-- [x] **Step 1:** on both `ubuntu-24.04` and `ubuntu-24.04-arm`: fetch pixi by
-  SHA-256, `pixi install --locked`, then with `SQ_LLVM_ROOT` the environment:
-  configure, build and test `llvm-dev`, `tsan` and the Linux presets of
-  `test sanitize`. Each step runs even when an earlier one failed, and prints
-  its exit code.
-- [x] **Step 2:** the same job on arm64 with each source of libc++ 23 that may
-  serve: `libcxx` absent (expect the failure), apt.llvm.org's `libc++-23-dev`
-  beside conda's clang, and LLVM's own 23.1.6 Linux arm64 archive by SHA-256.
-- [x] **Step 3:** print whether `commitlint` from conda runs when reached by a
-  link in a folder without `node`.
-- [x] **Step 4:** ask Tomas before the push; push; read the run once at its end;
-  put the results in `docs/questions/tool-pinning.md` and on #92.
-- [ ] **Step 5: stop.** Tomas rules on Linux's LLVM, the options with their
-  costs. Delete the branch on his word. If conda's clang serves neither Linux
-  place, Tasks 2 to 5 go on for macOS, and Task 6 takes what he ruled.
+Seven runs of the branch `pixi-probe`, which never merges. The results are in
+`docs/questions/tool-pinning.md`; the ruling is ADR 0085. The branch goes on
+Tomas's word. Its `tools/pixi.toml` and `tools/clang.sh` are what Tasks 2 and 5
+start from.
 
 ### Task 2: The lock and the fetch
 
-**Files:** create `tools/pixi.toml` (platforms `osx-arm64`, and the Linux ones
-Task 1 allows), `tools/pixi.lock`, `tools/fetch.sh`, `tools/checksums.txt`;
-modify `.gitignore`, `docs/architecture/stores.md`, `validation/_stores.py`;
-test `tests/checks/test_tools_fetch.py`.
+**Files:** create `tools/pixi.toml` (platforms `osx-arm64`, `linux-64` and
+`linux-aarch64`; no `libcxx` on Linux, conda's settings on there),
+`tools/pixi.lock`, `tools/fetch.sh`, `tools/checksums.txt`; modify `.gitignore`,
+`docs/architecture/stores.md`, `validation/_stores.py`; test
+`tests/checks/test_tools_fetch.py`.
 
 **Produces:** `bash tools/fetch.sh`, which needs no Python: puts pixi in
 `tools/.pixi-bin/`, the environment in `tools/.pixi/envs/default/`, gitleaks
@@ -171,7 +155,66 @@ tests `tests/validation/test__llvm.py`, `tests/engine/test_presets.py`,
   and `just check local all`.
 - [ ] **Step 6:** commit `build: take the tools from the lock (#92)`.
 
-### Task 5: The selection reads the tools
+### Task 5: Clang alone on Linux
+
+**Files:** modify `engine/cmake/toolchain-llvm.cmake`,
+`engine/cmake/hardening.cmake`, `engine/CMakePresets.json`, `pyproject.toml`,
+`validation/_places.py`, `THIRD_PARTY.md`, `validation/_licences.py`; tests
+`tests/engine/test_presets.py`, `tests/engine/test_sanitizers.py`,
+`tests/validation/test__places.py`, `test__licences.py`, `test__ctest.py`.
+
+**Consumes:** `tools/bin`, `_llvm.root()`. **Produces:** on Linux every preset
+and the module configure with the toolchain file; `_places.py` sets `CC` and
+`CXX` to the locked Clang, in place of `_GCC`.
+
+Values: `-stdlib=libc++`, `-lc++abi` and libc++'s folder leave the Linux branch;
+`-pthread` and `-Wl,-rpath,<root>/lib` at the link; `-static-libstdc++
+-static-libgcc` for the module alone; GNU ld, which the map is read from.
+
+- [ ] **Step 1: failing tests:** `test_linux_asks_for_no_libcxx`,
+      `test_linux_links_threads`,
+      `test_every_preset_compiles_with_the_locked_clang`,
+      `test_the_module_needs_no_libstdcxx` (the wheel's `NEEDED` holds neither
+      `libstdc++` nor `libgcc_s`), `test_a_linux_place_names_one_compiler`, the
+      canaries of a Clang `dev` (`asan`, `ubsan`, `lsan`), and for the licences:
+      `test_the_locked_toolchains_runtime_is_in_a_row` with every path the map
+      of run 46639022191 names under `tools/.pixi`, read before the rows are
+      widened.
+- [ ] **Step 2:** watch them fail; find why
+  `test_a_compiler_updated_in_place_reruns_every_group` fails with `CXX` set, by
+  diagnosing-bugs, before any change to it. It may be a real hole: a compiler
+  that changed and reran nothing.
+- [ ] **Step 3:** implement; pass. The `g++-16` cases of `test_presets.py` go.
+- [ ] **Step 4:** ask, push a branch, and run `just test linux x64 python engine
+  sanitize` and the same on arm64. Every failure is named; none is expected.
+- [ ] **Step 5:** commit `build: compile with clang alone on linux (#92)`.
+
+### Task 6: The Linux wheel by Clang
+
+**Files:** modify `.github/workflows/wheels.yml`, `pyproject.toml`
+(`[tool.cibuildwheel]`), `validation/_wheel.py`, `validation/linux_ccache.sh`'s
+callers, `validation/_github_caches.py`; tests `tests/checks/test_actions.py`,
+`tests/validation/test__wheel.py`.
+
+The wheel is built on the runner, against conda's glibc 2.28, and checked in the
+manylinux images, where no compiler is used.
+
+- [ ] **Step 1: stop and ask** for the benchmark: GCC's wheel against Clang's,
+      on the same runner, which queries, about how long. Its result is Tomas's
+      to rule on. Without his yes GCC keeps building the release and this task
+      waits.
+- [ ] **Step 2: failing tests:** `test_the_linux_wheel_is_built_on_the_runner`,
+  `test_a_wheel_above_glibc_2_28_is_refused`,
+  `test_each_linux_wheel_is_tried_in_manylinux_2_28`.
+- [ ] **Step 3:** implement; `auditwheel` gives the tag and refuses above the
+      floor; the wheel's check runs in `manylinux_2_28` on both processors, on
+      Python 3.12, 3.13 and 3.14, and runs a query, an exception and
+      `import sqlearn`.
+- [ ] **Step 4:** ask, then run `just build linux package`. Look inside **both**
+  wheels: every piece from outside the build is in a row.
+- [ ] **Step 5:** commit `build: build the linux wheels with clang (#92)`.
+
+### Task 7: The selection reads the tools
 
 **Files:** modify `validation/_checks.py`, `_ctest.py`, `_groups.py`,
 `just/runner.just` (`_runner-cache-hash`); tests beside each.
@@ -183,37 +226,36 @@ tests `tests/validation/test__llvm.py`, `tests/engine/test_presets.py`,
   `just verify local`: everything reruns once. **Step 4:** again: nothing does.
 - [ ] **Step 5:** commit `test: rerun the checks when a tool changes (#92)`.
 
-### Task 6: The runners
+### Task 8: The runners
 
 **Files:** modify `just/tools.just`, `.github/actions/prepare/action.yml`,
 `validation/_places.py`; tests `tests/checks/test_actions.py`.
 
 - [ ] **Step 1: failing tests:** `test_macos_and_linux_fetch_the_locked_tools`,
-      `test_no_brew_install_is_left_in_the_workflows`, and the order: the fetch
-      comes before the first `just` that proves the tools.
-- [ ] **Step 2:** `_tools-macos` and `_tools-linux` run `tools/fetch.sh`; GCC 14
-  stays apt's, and Linux's LLVM is what Task 1 ruled. The wheel containers keep
-  `linux_ccache.sh` and their own CMake. Windows is untouched.
+  `test_no_brew_or_apt_install_is_left_in_the_workflows`, and the order: the
+  fetch comes before the first `just` that proves the tools.
+- [ ] **Step 2:** `_tools-macos` and `_tools-linux` run `tools/fetch.sh`; apt's
+  GCC and LLVM leave. Windows is untouched.
 - [ ] **Step 3:** ask before the push. A branch first (its checks), then `just
   verify everywhere` (63 minutes cold). Record minutes and cache sizes on #92.
 - [ ] **Step 4:** commit `ci: fetch the locked tools on the runners (#92)`.
 
-### Task 7: Xcode and the images, written down
+### Task 9: Xcode and the images, written down
 
 **Files:** create `tools/expected.toml`; modify `validation/_tools.py`,
 `.github/actions/prepare/action.yml`; tests `tests/validation/test__tools.py`.
 
-**Produces:** per place, the compilers accepted: on macOS a list of Xcode builds
-(this Mac's is `27B52`; the runner's is read from Task 6's log), on Linux GCC's
-full version. MSVC joins with #89. The runner's image version is printed in
-every job and not compared.
+**Produces:** on macOS the list of Xcode builds accepted (this Mac's is `27B52`;
+the runner's is read from Task 8's log). Linux's compiler is in the lock. MSVC
+joins with #89. The runner's image version is printed in every job and not
+compared.
 
 - [ ] **Step 1: failing tests:** `test_another_xcode_stops_the_run` (names both
   builds and the line to change), `test_a_listed_xcode_passes`.
 - [ ] **Step 2:** implement in `problems`; commit
-  `feat: hold the compilers to the written ones (#92)`.
+  `feat: hold xcode to the written builds (#92)`.
 
-### Task 8: The docs, and the end
+### Task 10: The docs, and the end
 
 - [ ] `docs/architecture/setup.md`, `testing.md`, `stores.md`, `README.md`,
   `CLAUDE.md` (the toolchain's rule, and Homebrew's place in it): Homebrew

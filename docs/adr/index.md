@@ -27,6 +27,7 @@ How sqlearn is built, licensed and checked.
 - [0025: Results stored as data, in folders that mirror the package](0025-results-stored-as-data-in-mirrored-folders.md)
 - [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)
 - [0084: The tools are locked by pixi](0084-the-tools-are-locked-by-pixi.md)
+- [0085: Clang is Linux's only compiler](0085-clang-is-linuxs-only-compiler.md)
 
 ## Documentation and learning
 
