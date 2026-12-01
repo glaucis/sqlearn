@@ -133,7 +133,7 @@ on A.
 | 1 | just stays the one entry point (ADR 0008) | Tomas asked "so keep using just? yes?", was told yes, and next asked for the just tasks in separate files. Nothing rules otherwise |
 | 2 | CMake and the home-made selection stay; Bazel is not adopted now (ADR 0080's check-in) | recommended; Tomas has not said yes. Ask. |
 | 3 | The rule "no CI runs by itself before 1.0.0" (spec §3.5; `test_the_release_tier_starts_only_by_hand` holds the release tier to it) is dropped for `just done` on a push. The release tier stays by hand | Tomas's to rule. Without it, job 2 cannot be automatic |
-| 4 | "One pinned DuckDB" (ADR 0061) becomes a list of pinned versions with one default, the one that ships | Tomas's to rule. Needed only for A12 |
+| 4 | "One pinned DuckDB" (ADR 0061) becomes a list of pinned versions with one default, the one that ships | ruled, 2026-12-01: one version for now, a list later (ADR 0061). A12 is not built |
 | 5 | The Linux release wheels: cached, or built cold on purpose | open (A8) |
 | 6 | How tool versions are pinned: versioned Homebrew formulae, mise, or tools taken from `uv.lock` | open; research (A13) |
 | 7 | Update PRs opened by a bot. They too run by themselves | open (A13) |

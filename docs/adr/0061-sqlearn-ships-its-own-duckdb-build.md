@@ -109,6 +109,15 @@ Three other ways were weighed:
   replaces `duckdb` from PyPI. numpy stays until the engine's linear algebra
   (Phase 3), when ADR 0057 is decided again.
 
+## One version for now, a list later
+
+Ruled by Tomas on 2026-12-01 (#92): sqlearn keeps one pinned DuckDB, and an
+upgrade or a trial of another version is a branch, as above. A list of pinned
+versions with one default, the one that ships, may come later. The sign to look
+again: `main` has to stay green on two versions for weeks, as in a long move to
+a new DuckDB. The list's outline is section A12 of
+[the complete-setup brief](../questions/sqlearn-complete-setup.md).
+
 ## Consequences
 
 - One DuckDB is shared by the user and sqlearn.
