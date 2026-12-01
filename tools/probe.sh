@@ -95,7 +95,7 @@ case "$variant" in
         ;;
 esac
 export SQ_LLVM_ROOT=$root
-note "variant $variant on $arch; root $root; libc++ ${cxx_lib:-the root's lib}"
+note "variant $variant on $arch; root $root; libc++ ${cxx_lib:-of the root}"
 "$root/bin/clang++" --version | tee -a "$sum"
 cmake --version | head -n 1 | tee -a "$sum"
 note "cmake: $(command -v cmake); libc++ found: $(find "${cxx_lib:-$root/lib}" -maxdepth 1 -name 'libc++*' 2>/dev/null | tr '\n' ' ')"
