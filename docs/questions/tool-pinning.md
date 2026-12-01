@@ -129,3 +129,32 @@ pass a clean program. The checks of the push passed too.
   is 1.7 to 1.8 GB on Linux.
 - Not tried on Linux: clang-tidy on our sources, the Python tests, the whole
   `verify`.
+
+## Linux with GCC alone, 2026-12-01
+
+Tomas asked why Linux is not GCC's. It builds the wheel, the engine's tests,
+`dev` and `tsan` already; LLVM compiles `lsan` there and nothing else. Tried on
+`pixi-probe` (runs 46608995258 and 46613347642) with no LLVM on the machine, GCC
+14.2.0, and the line of `hardening.cmake` that refuses `lsan` to GCC changed:
+
+| | x64 | arm64 |
+| --- | --- | --- |
+| `dev`, `tsan`, `lsan` build and pass, their canaries caught | yes | yes |
+| ASan, UBSan, TSan, LSan on planted faults, and a clean program | yes | yes |
+| `preset=release test local engine` | passes | passes |
+| `test local python`, no clang at all | 145 of 1,321 fail | the same count |
+| `test local python`, pixi's clang as a text tool | 2 fail | 3 fail |
+
+- The 145: 2 are the probe's own workflow file, which those tests refuse. The
+  other 143 are gone, or 142 on arm64, with pixi's clang there to lex and to
+  format: `_groups.stripped` reads the C++ without its comments through clang.
+  It links nothing, so it needs no libc++.
+- arm64's third: a test that configures the `lsan` preset, which names LLVM's
+  toolchain file, where conda has no libc++. It goes when the preset drops it on
+  Linux.
+- A cold module build on the runner took 14 to 22 minutes: no cache was used.
+- GCC 14, on Ubuntu and in manylinux_2_28, lacks `<flat_map>` and `<mdspan>`; it
+  has `<expected>`, `<print>`, `<generator>` and deducing `this`.
+- gcc-toolset-16's `gcc-c++` is offered in manylinux_2_28 on arm64; x64's list
+  was cut before it. gcc-toolset-14's sanitizer libraries are offered there too.
+- GCC itself is apt's, not locked; the wheels' GCC comes with the image.

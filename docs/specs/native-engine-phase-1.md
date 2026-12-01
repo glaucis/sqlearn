@@ -297,8 +297,10 @@ checks); everything on one branch (nothing usable until the end).
 
 ### 3.8 The C++ standard and the compilers (Tomas, 2026-11-21)
 
-- **C++23**, on every compiler: `std::expected`, `std::mdspan`, `std::print`,
-  `flat_map`, deducing `this`. Tomas: "23 for now".
+- **C++23**, on every compiler: `std::expected`, `std::print`, deducing `this`.
+  Not `std::mdspan` nor `std::flat_map`: GCC 14, the wheels', lacks both (tried
+  on 2026-12-01, [how the tools are pinned](../questions/tool-pinning.md)).
+  Tomas: "23 for now".
 - **C++26 waits.** Its mode is unfinished on every compiler (`__cplusplus` is
   `202400`), and the features worth moving for are missing from the compiler
   that builds the macOS release. A probe of the feature macros on 2026-11-21
