@@ -191,5 +191,6 @@ pass as the compiler's runtime. Ruled by Tomas on 2026-12-01: allowed by name
 (ADR 0066), and Clang is Linux's only compiler
 ([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)).
 
-Not measured: the speed of a wheel built by Clang against GCC's (a benchmark, on
-his go-ahead). Not run: DuckDB's own test suite, the wheel inside cibuildwheel.
+Not measured: the speed of a wheel built by Clang against GCC's. Ruled by Tomas
+on 2026-12-01: it is not. Not run: DuckDB's own test suite, the wheel inside
+cibuildwheel.

@@ -13,8 +13,9 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 **The work in hand: the locked tools** (issue #92, ADRs 0084 and 0085, the plan
 `docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 5 and 7 of ten are done;
-Task 6 is next and starts with a benchmark, which is written out for Tomas
-first.
+Task 6
+is next, by its own plan, `docs/plans/2026-12-01-linux-wheel-by-clang.md`, on
+Tomas's word to start.
 
 ### What this is, and why
 
@@ -31,8 +32,8 @@ is `docs/questions/tool-pinning.md`.
 2. **The comparisons with other libraries run on every system** (ADR 0016).
 3. **pixi locks the tools**, with a check of our own (ADR 0084).
 4. **Clang is Linux's only compiler**, the wheel included, on libstdc++ (ADR
-   0085). GCC keeps building the release until the two wheels' speed is
-   compared.
+   0085). GCC keeps building the release until Task 6 is built. The wheels'
+   speed is not compared: he ruled the benchmark out, later the same day.
 5. **libstdc++, libgcc and glibc's start files are allowed by name** in what
    ships (ADR 0066's amendment). `libmvec_nonshared.a` has no such permission:
    refused.
@@ -79,9 +80,7 @@ failing first, deliberate breakages, a fresh review before the commit, then
   *What:* built on the runner against conda's glibc 2.28, not in cibuildwheel's
   container; checked in the manylinux_2_28 images on both processors and Python
   3.12 to 3.14; refused above glibc 2.28; both wheels' maps looked into.
-  *Needs:* **first a benchmark**, the two wheels' speed on one runner, which
-  Tomas rules on (ADR 0072); then a run. Without his yes GCC stays and this task
-  waits.
+  *Needs:* his word to start, and again for a push and a run.
 - **Task 8, the runners.** *Why:* each Linux and macOS job fetches all its tools
   afresh (about a minute). *What:* what is fetched is bounded and cached; the
   fetches themselves came forward (Tasks 4 and 5), and apt's GCC and LLVM are
@@ -172,7 +171,8 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   second review.
 - [assumed] **Not run:** the release wheel with `SQ_LINUX_GCC` (cibuildwheel's
   source and a trial of scikit-build-core say it holds), the weekly check, the
-  scan and the wheel jobs since Task 5. Nothing compares the wheels' speed.
+  scan and the wheel jobs since Task 5. The wheels' speed is not
+  compared, by Tomas's ruling.
 - [verified] **A small old fault, left:** `just test linux ...` asks GitHub
   about a run it has just started and takes a 404 as the answer; the run goes
   on.
@@ -240,12 +240,6 @@ Nothing else is half done. What is known and left:
   A4), put with an example, the options and their costs: update pull requests by
   a bot. The other three, Bazel, DuckDB's version and the tools' pinning, are
   ruled (below). It and the locked tools close #92. (since 2026-11-30)
-- **Task 6's benchmark**: written out in
-  `docs/plans/2026-12-01-linux-wheel-by-clang.md` (Part A), for his yes:
-  GitHub's runners alone, about 70 minutes, no cost. Until his ruling on its
-  result GCC builds the Linux release. New in it: GCC and Clang may give
-  DuckDB's float64 sums other last digits on arm64, so it compares answers too.
-  (since 2026-12-01)
 - **clangd:** `setup.md` tells him to link `~/.local/bin/clangd` to Homebrew's,
   a file of his machine: link it to the locked one instead? (since 2026-12-01)
 - **uv is held to 0.13 or later, not to one version**, and just to none on the

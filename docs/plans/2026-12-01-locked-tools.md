@@ -209,31 +209,8 @@ not).
 
 ### Task 6: The Linux wheel by Clang
 
-Its own plan, which replaces the steps below:
-[the Linux wheel by Clang](2026-12-01-linux-wheel-by-clang.md).
-
-**Files:** modify `.github/workflows/wheels.yml`, `pyproject.toml`
-(`[tool.cibuildwheel]`), `validation/_wheel.py`, `validation/linux_ccache.sh`'s
-callers, `validation/_github_caches.py`; tests `tests/checks/test_actions.py`,
-`tests/validation/test__wheel.py`.
-
-The wheel is built on the runner, against conda's glibc 2.28, and checked in the
-manylinux images, where no compiler is used.
-
-- [ ] **Step 1: stop and ask** for the benchmark: GCC's wheel against Clang's,
-      on the same runner, which queries, about how long. Its result is Tomas's
-      to rule on. Without his yes GCC keeps building the release and this task
-      waits.
-- [ ] **Step 2: failing tests:** `test_the_linux_wheel_is_built_on_the_runner`,
-  `test_a_wheel_above_glibc_2_28_is_refused`,
-  `test_each_linux_wheel_is_tried_in_manylinux_2_28`.
-- [ ] **Step 3:** implement; `auditwheel` gives the tag and refuses above the
-      floor; the wheel's check runs in `manylinux_2_28` on both processors, on
-      Python 3.12, 3.13 and 3.14, and runs a query, an exception and
-      `import sqlearn`.
-- [ ] **Step 4:** ask, then run `just build linux package`. Look inside **both**
-  wheels: every piece from outside the build is in a row.
-- [ ] **Step 5:** commit `build: build the linux wheels with clang (#92)`.
+In its own plan, [the Linux wheel by Clang](2026-12-01-linux-wheel-by-clang.md).
+Its benchmark is dropped (Tomas, 2026-12-01).
 
 ### Task 7: The selection reads the tools (done, 2026-12-01)
 

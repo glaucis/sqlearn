@@ -6,10 +6,9 @@ related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0066-permissiv
 ---
 # 0085: Clang is Linux's only compiler
 
-Status: accepted (2026-12-01), built but for the release wheel, which waits for
-a benchmark. Decided by Tomas on 2026-12-01, who asked why two compilers where
-others live with one. Amends [ADR 0084](0084-the-tools-are-locked-by-pixi.md)
-and the Phase 1 spec's §3.8.
+Status: accepted (2026-12-01), built but for the release wheel. Decided by Tomas
+on 2026-12-01, who asked why two compilers where others live with one. Amends
+[ADR 0084](0084-the-tools-are-locked-by-pixi.md) and the Phase 1 spec's §3.8.
 
 ## Context
 
@@ -38,6 +37,12 @@ results](../questions/tool-pinning.md), "Linux with Clang alone").
   is compiled by Clang (Apple's and LLVM's) and MSVC alone.
 - `<flat_map>` and `<mdspan>`, which GCC 14 lacks, are there on Linux.
 - TypeSanitizer stays off on Linux: one or two of its tests failed there.
-- **Before the release wheel switches**, its speed is measured against GCC's, a
-  benchmark on Tomas's go-ahead (ADR 0072). Until then GCC builds the release.
+- **The release wheel switches without its speed being measured** against GCC's:
+  ruled by Tomas on 2026-12-01 ("no"), who was shown a plan for that benchmark.
+  This page first made it a condition, the agent's. What is not known by it: a
+  query that Clang's code runs slower would be seen by no test. GCC builds the
+  release until the switch is built.
+- **On arm64 the last digits of a float64 sum may differ** from the GCC wheel's:
+  contraction is off in sqlearn's own C++ alone (ADR 0071), and the two
+  compilers fuse DuckDB's differently. The bounds of ADR 0043 allow it.
 - DuckDB's own test suite was not run on this build.
