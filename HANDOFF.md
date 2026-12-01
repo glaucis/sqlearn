@@ -80,10 +80,10 @@ Nothing is half done. What is known and left:
 - **Two decisions of the brief**, all that keeps #92 open
   (`docs/questions/sqlearn-complete-setup.md`, A4), one at a time, each with an
   example, the options and their costs: how tool versions are pinned, on the Mac
-  and the runners (the CMake fault of `ab16701` is the example; researched, its
-  trial waits for his word: `docs/questions/tool-pinning.md`); update pull
-  requests by a bot. The first two of the four, Bazel and DuckDB's version, are
-  ruled (below). (since 2026-11-30)
+  and the runners (the CMake fault of `ab16701` is the example; pixi's trial
+  passed on macOS, his ruling waits: `docs/questions/tool-pinning.md`); update
+  pull requests by a bot. The first two of the four, Bazel and DuckDB's version,
+  are ruled (below). (since 2026-11-30)
 - **The old workflow's scan results** (`release-tier.yml:codeql`) are still on
   GitHub beside the new ones: an alert fixed later stays open there until they
   are deleted. Two CodeQL alerts stay open on his word (2026-11-30): cpptrace's

@@ -60,3 +60,34 @@ image) is written down and compared.
 2. Apple clang's build the same inside and outside the environment.
 3. Mull's plugin with rewritten paths under that clang.
 4. On Linux arm64, where libc++ comes from.
+
+## The trial on macOS, 2026-12-01
+
+pixi 0.85.0 and conda-forge's LLVM 23.1.6 (`clang-no-conda-cfg`), never
+activated, in a throwaway copy of the repository; macOS 27.2, 8 cores.
+Homebrew's LLVM 23.1.6 ran the same first.
+
+| What | Result |
+| --- | --- |
+| `llvm-dev`, `lsan`, `tysan`, `fuzzing`, `coverage`, `tsan` (with LLVM) | all pass, the same tests as Homebrew's, canaries included; with conda's linker and with Apple's |
+| ASan, UBSan, TSan, LSan, TySan, RTSan, libFuzzer on planted faults | each reports its fault, and a clean program passes (libFuzzer: the fault alone) |
+| clang-tidy, IWYU | no finding, and each finds a planted fault, as Homebrew's do |
+| the C++ coverage gate | 568 of 594 lines, the same as Homebrew's |
+| fuzzing, 60 seconds | 26 million runs, no failure (Homebrew's too) |
+| Mull, its plugin's two paths rewritten and signed again | 216 mutants, 206 killed, 10 kept survivors, the same as Homebrew's |
+| DuckDB and the SQL tests, conda's clang and linker | built and pass; `Found Threads: TRUE` |
+| the module by Apple clang: without pixi, with its CMake and Ninja alone, inside its environment | one SHA-256 in all three builds |
+| a wrong checksum in the lock; a manifest that left the lock | refused |
+| install without a network, from the cache | works |
+| an installed tool replaced by another | **not noticed** by `pixi run` nor `pixi install --locked`; `pixi reinstall` repairs it. `conda-meta/` holds each file's SHA-256 |
+
+What it needs in the repository: libc++ is in `lib/`, not `lib/c++/`
+(`toolchain-llvm.cmake`; `_mutate.py` names that folder too, and passed without
+the change); Mull's fetch rewrites two paths. Inside the environment `ld`, `ar`
+and `ranlib` are conda's: never activate it, take tools by path. The first build
+without pixi differed in size by 32 bytes from the other three; the copy was
+taken from another place, and its text was the same.
+
+Not tried: Linux, Windows, the Python coverage, the whole `just verify`, a
+runner, gitleaks by checksum, an update by a bot. pixi's own archive has no
+GitHub attestation; its SHA-256 matched GitHub's. The environment is 0.95 GB.
