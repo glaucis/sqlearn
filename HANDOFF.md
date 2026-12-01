@@ -3,30 +3,98 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-01 · Branch: `main` · Last pushed: `fdd140d`; the commits after
-it are documents alone, local, not pushed · Checks: passing (`just verify local`
-on `8fca667`; on GitHub `just verify everywhere`, run 46531698627 on `a2a7097`,
-and the push's checks and the site on `fdd140d`)
+Updated: 2026-12-01 · Branch: `main` · Last pushed: `fdd140d`; 18 commits after
+it are local, `255c3c2` to `cba9deb`, and Task 4 is uncommitted in the working
+tree · Checks: passing on Task 4's tree (`just check local all`, every
+`just test local` type, on fresh build folders); `just verify local` last passed
+on `cba9deb`
 
-Verify with: `just verify local` (`just verify local deep` is the release
-tier)
+Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## Start here
 
-#92's building is done: the justfile and GitHub's actions are built, merged and
-measured. **Next: the locked tools' plan and the last decision of the brief**
-(below, "Waiting on the user"), which close #92; or what he picks from "Next
-up".
+**The work in hand: the locked tools** (issue #92, ADRs 0084 and 0085, the plan
+`docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 3 of ten are committed,
+Task 4 is written and not committed. Its next steps are under "In progress".
+
+### What this is, and why
+
+The developer tools (CMake, Ninja, ccache, LLVM, the linters) came unpinned from
+Homebrew, and mostly unpinned on Linux. A runner's older CMake once came ahead
+of ours without a word (`ab16701`). Tomas asked for "best way not cutting
+corners". Five researchers read the official sources, and pixi was tried on
+macOS and on both Linux processors: everything found, with what was not tried,
+is `docs/questions/tool-pinning.md`.
+
+### What was decided on 2026-12-01, all by Tomas
+
+1. **One pinned DuckDB for now**, a list later (ADR 0061).
+2. **The comparisons with other libraries run on every system** (ADR 0016).
+3. **pixi locks the tools**, with a check of our own (ADR 0084).
+4. **Clang is Linux's only compiler**, the wheel included, on libstdc++ (ADR
+   0085). GCC keeps building the release until the two wheels' speed is
+   compared.
+5. **libstdc++, libgcc and glibc's start files are allowed by name** in what
+   ships (ADR 0066's amendment). `libmvec_nonshared.a` has no such permission:
+   refused.
+
+How it went, so that it is not repeated: an agent looked five ways for a libc++
+that Linux needed only because of one line of ours (`-stdlib=libc++`), and gave
+Tomas lists of options where he needed an answer. He asked the right question
+twice (why GCC, why two compilers). The C++23 rule's condition ("once Apple
+clang has reflection and contracts") was an agent's and was told to him as his
+ruling (`docs/questions/cpp-26.md`). He wants one plain answer with its reason,
+then one question.
+
+### What is built
+
+- **Task 1, done:** Linux tried on GitHub, seven runs of `pixi-probe`, a branch
+  that never merges.
+- **Task 2, `f9cc209`:** `tools/pixi.toml`, `tools/pixi.lock`,
+  `tools/checksums.txt` and `tools/fetch.sh`. `bash tools/fetch.sh` puts pixi
+  and gitleaks in `tools/.pixi-bin`, the environment in `tools/.pixi`, the
+  chosen tools' links in `tools/bin`; `deep` installs afresh from an empty
+  cache.
+- **Task 3, `cba9deb`:** the proof, `python -m validation._tools [deep]`: every
+  file and link of every tool against the lock, 0.35 s when nothing changed, 1.2
+  s in full. `tools/links.txt` says where the links lead that pixi's record
+  cannot prove (`clang` is one); `python -m validation._tools links <place>`
+  prints them when a version moves.
+- **The licences, `b3f0515` and `f56b9b5`:** the check reads the linker's map on
+  Linux, since the compiler adds its runtime without `build.ninja` naming it.
+- **Task 4, uncommitted:** below.
+
+Both Tasks 2 and 3 passed their own tests and were then found wanting by a fresh
+reviewer: eleven faults in the fetch, four blocking ones in the proof (`clang`
+could be led to an empty file and still be "locked"). A review before each
+commit is not optional here. The last fixes of each had no further review.
+
+### What is left of the plan
+
+| Task | What | Needs Tomas's word |
+| --- | --- | --- |
+| 4 | finish: the review's findings, verify, commit | no |
+| 5 | Clang alone on Linux: the `-stdlib=libc++` line and GCC go | a push and runs |
+| 6 | the Linux wheel by Clang | **a benchmark first**, then a run |
+| 7 | a new tool reruns the checks it serves | no |
+| 8 | the runners fetch the locked tools (macOS's half is in Task 4) | a push, a whole run |
+| 9 | Xcode's accepted builds written down | no |
+| 10 | the docs, the plan and the question archived | no |
+
+Then #92 closes with the last decision of the brief (update pull requests by a
+bot), and the preparation's last piece, Phase 1 step 4, comes ("Next up").
+
+### How things work
 
 1. The justfile's manual is the root `justfile`'s comment; what its build
    decided on its own is `docs/specs/justfile.md` §7.2.
-2. How GitHub's side works: `docs/architecture/setup.md` ("Where work runs") and
-   `docs/architecture/stores.md` ("The two layers"). What runs where is one
-   table, `validation/_places.py`.
-3. `just test linux x64 engine`, `just build linux package` and `just verify
-   everywhere` start runs of the branch checked out. They refuse work that is
-   not pushed, and each run needs Tomas's go-ahead. A whole run is 63 minutes
-   cold and 27 warm.
+2. The tools: `docs/architecture/setup.md` ("A new laptop"). GitHub's side: its
+   "Where work runs" and `docs/architecture/stores.md` ("The two layers"). What
+   runs where is one table, `validation/_places.py`.
+3. `just test linux x64 engine`, `just build linux package` and
+   `just verify everywhere` start runs of the branch checked out. They refuse
+   work that is not pushed, and each run needs Tomas's go-ahead. A whole run is
+   63 minutes cold and 27 warm.
 4. A push to any branch starts the checks (4 minutes), and one to `main` the
    site too (3 minutes warm): push documents with the next change, on his word.
 
@@ -41,14 +109,48 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-- [verified] **The locked tools** (ADRs 0084 and 0085): the plan's Tasks 1 to 3
-  are done: the lock, `tools/fetch.sh` and the proof
-  (`python -m validation._tools`), each reviewed and its findings fixed; the
-  last fixes had no review. Nothing uses them yet. Task 4 is next, macOS takes
-  its tools from the lock; `PYTHONDONTWRITEBYTECODE=1` goes wherever a check
-  calls a Python script of the environment's, whose `__pycache__` the proof
-  names. Linux and bash 5 never ran the fetch; the two Linux environments were
-  proved on the Mac (`docs/plans/2026-12-01-locked-tools.md`).
+- [verified]
+  **Task 4: macOS takes its tools from the lock. Written, not committed.** What
+  it does: every recipe puts `tools/bin` first on the `PATH` and passes it on as
+  `SQ_TOOLS` (`justfile`, `validation/__init__.py`); on macOS a command that
+  uses tools proves them once and refuses to start otherwise (`SQ_PROVED`,
+  `validation/_command.py`, and `_prove` before `just pre-commit`); LLVM is the
+  locked one (`validation/_llvm.py`, the justfile's `llvm_root`,
+  `engine/cmake/toolchain-llvm.cmake`); the commit hooks, `doctor`, `setup` and
+  the macOS runner too; Mull's plugin is led to the locked LLVM and signed
+  again; and a build folder made with other tools refuses
+  (`engine/cmake/tools.cmake`). New tests: `tests/checks/test_tools_by_path.py`.
+  `tests/conftest.py` sets `SQ_TOOLS` to no folder and `SQ_PROVED`, so that a
+  test's fake tools win.
+- [verified] **What Task 4 has shown:** the module built with Homebrew's CMake
+  and Ninja and with the locked ones is the same byte for byte (SHA-256
+  `9cb60a0c…`), with the same compile commands. On fresh build folders every
+  test type and every check passes: 216 mutants, 206 killed; 568 of 594 lines.
+  No `build.ninja` names Homebrew. Of 25 deliberate breakages, 23 were caught.
+- [verified] **Task 4's next steps, in order:** (a) two weak tests in
+  `test_tools_by_path.py`: the bytecode one passes because the shell sets
+  `PYTHONDONTWRITEBYTECODE` (delete it in the test), and the refused LLVM one
+  must ask for "was made with the LLVM"; (b) `setup.md`: say that a bare
+  `uv run` or `uv sync` after an engine change, with another CMake first, stops
+  with a `Fix:` line and leaves the installed module; (c) the fresh review's
+  findings, each with a test seen failing first (a reviewer was running when
+  this was written; if its report is lost, start another: Tasks 2 and 3 show
+  why); (d) `just check local all`, `just test local python engine sql`, commit
+  `build: take the tools from the lock (#92)`, `just verify local`, a comment
+  on #92, the plan's boxes.
+- [verified] **Left by Task 4 on this Mac:** the build folders made before it
+  are moved to the session's scratch folder, not deleted (they remembered
+  Homebrew's ccache, Ninja, archiver and, for LLVM's, its libc++); Homebrew's
+  own tools stay installed, and nothing uses them but git and the clangd below.
+- [verified] **Known of the locked tools:** the fetch never ran on Linux nor
+  under bash 5 (Task 5 runs it); both Linux environments were proved on the Mac,
+  but for eleven names each that differ in case alone; the proof holds programs
+  of `bin/` to be runnable, not those of `libexec` and `sbin`; it is no defence
+  against whoever can write to the checkout; the arm64 wheel's map was never
+  looked into; "Homebrew LLVM" still stands in the presets' display names and in
+  passing in some pages (Task 10). Task 5 must find out why
+  `test_a_compiler_updated_in_place_reruns_every_group` failed with `CXX` set
+  before it changes that test: it may be a real hole.
 
 Nothing else is half done. What is known and left:
 
@@ -78,9 +180,9 @@ Nothing else is half done. What is known and left:
   in `validation/_places.py`. Spec `docs/specs/windows.md`, plan
   `docs/plans/2026-11-30-windows.md`, runs and problems in
   `docs/questions/windows-what-works-and-what-fails.md`.
-- [assumed] **Phase 1 step 3's minor review findings**, left:
-  `brew install llvm` is unpinned; on Linux `dev` and `tsan` build with GCC, not
-  LLVM as the recipe says; the wheel's check neither installs the official
+- [assumed] **Phase 1 step 3's minor review findings**, left: on Linux `dev` and
+  `tsan` build with GCC, not LLVM as the recipe says, and apt.llvm.org's LLVM is
+  unpinned (Task 5 ends both); the wheel's check neither installs the official
   `duckdb` beside it nor cuts the network; apt.llvm.org's key has no pinned
   fingerprint. The whole list is in `git show 2b2580d:HANDOFF.md`.
 
@@ -90,14 +192,26 @@ Nothing else is half done. What is known and left:
   A4), put with an example, the options and their costs: update pull requests by
   a bot. The other three, Bazel, DuckDB's version and the tools' pinning, are
   ruled (below). It and the locked tools close #92. (since 2026-11-30)
-- **The locked tools' plan** (`docs/plans/2026-12-01-locked-tools.md`, rewritten
-  for Clang): his reading, and how Tasks 2 to 10 are executed. Task 6 asks for a
-  benchmark first. (since 2026-12-01)
+- **Task 6's benchmark**, when it is reached: a wheel by GCC against one by
+  Clang, on the same runner. Until his yes GCC builds the Linux release. (since
+  2026-12-01)
+- **clangd:** `setup.md` tells him to link `~/.local/bin/clangd` to Homebrew's,
+  a file of his machine: link it to the locked one instead? (since 2026-12-01)
+- **uv is held to 0.13 or later, not to one version**, and just to none on the
+  Mac: both start everything else, so they are outside the lock. Tighten them?
+  (since 2026-12-01)
+- **The tooling is eleven times the engine it serves**: about 12,600 lines in
+  `validation/` and 17,900 of Python tests, against 2,800 of C++. Offered to
+  him: a review, piece by piece, of what each saves and costs, before more is
+  built. (since 2026-12-01)
+- **A push of `main`**: 18 local commits and Task 4. The first push after Task 4
+  runs the macOS runner's fetch for the first time. (since 2026-12-01)
 - **The branch `pixi-probe`**: delete it, here and on GitHub? (since 2026-12-01)
 - **C++26**: the C++23 rule's condition was the agent's, not his, and four
   options are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
 - **pixi 0.85.0 came from Homebrew** on 2026-12-01 at 06:17, and no command of
-  the session's installed it: his, or not? (since 2026-12-01)
+  the session's installed it: his, or not? pixi's cache here is ten months old,
+  so it was more likely an update. Nothing of ours uses it. (since 2026-12-01)
 - **The old workflow's scan results** (`release-tier.yml:codeql`) are still on
   GitHub beside the new ones: an alert fixed later stays open there until they
   are deleted. Two CodeQL alerts stay open on his word (2026-11-30): cpptrace's
@@ -136,8 +250,9 @@ Nothing else is half done. What is known and left:
   its audit takes up to an hour on every core, so on his word.
 - **#91**, half done: a cold run still compiles DuckDB twice; a warm one
   neither.
-- **The push checks' time**: 3 of their 4 minutes install the macOS tools, all
-  of them; a shorter list would cut it.
+- **The push checks' time**: 3 of their 4 minutes installed the macOS tools from
+  Homebrew; with Task 4 they are fetched (14 s here). Measure it at the next
+  push.
 - **The module's fingerprint, taken once a command**: it costs 6 to 13 seconds
   and every type that reads it pays it, so a `verify` that skips everything
   takes over a minute.
@@ -177,26 +292,46 @@ Earlier ones: `docs/agents/traps.md`.
   (2026-11-30)
 - `No sweep has passed here.` is printed by scratch repositories too: the record
   is `sqlearn-checks/sweep.json` in git's common directory. (2026-12-01)
+- **CMake remembers the tools it once found** (Ninja, ccache, the archiver, the
+  linker flags): "every test passed" on old folders was a mixture of Homebrew's
+  and the locked tools. Look into `build.ninja`, not at the exit code.
+  (2026-12-01)
+- **uv hands back the wheel it built before**: three "equal" builds were one. An
+  empty `UV_CACHE_DIR` each, `CCACHE_DISABLE=1` and
+  `SETUPTOOLS_SCM_PRETEND_VERSION`, in one folder, for a byte comparison.
+  (2026-12-01)
+- **conda's clang**: on Linux it reads a settings file even with
+  `clang-no-conda-cfg`; its libFuzzer is libstdc++'s; release links want
+  `-pthread`; an activated environment puts conda's `ld`, `ar` and `ranlib`
+  first: never activate it. (2026-12-01)
+- **pixi's record of a link to another package's file holds the SHA-256 of
+  nothing**, and it writes the folder's path into files: a copied checkout runs
+  the first one's tools. (2026-12-01)
+- **A `uv run` in a recipe rebuilds the module** when an engine file changed, so
+  a broken configure shows as the failure of something else (`fmt`).
+  (2026-12-01)
+- **A mutation run rewrites the files it mutates**: run nothing else on them
+  meanwhile, and give a reviewer a frozen copy. `pytest -n -x` ends with 2, not
+  1, when a test failed. (2026-12-01)
+- **A commit after a failed check in one shell line is made all the same**
+  unless they are joined by `&&`: a broken script was pushed to `pixi-probe` so.
+  (2026-12-01)
 - The pre-commit hook needs the built module (`ty`): a worktree without it
   cannot commit. A throwaway branch is committed from this checkout.
   (2026-11-30)
 
 ## Just finished
 
-- **Ruled by Tomas: Clang is Linux's only compiler** (ADR 0085), not built.
-  (2026-12-01)
-- **libstdc++, libgcc and glibc's start files allowed by name** (Tomas; ADR
-  0066's amendment): the list, `NOTICE` and the check, which reads the linker's
-  map on Linux. Not run on a runner yet. (2026-12-01)
-- **Ruled by Tomas: pixi locks the tools**, with a check of our own (ADR 0084).
-  (2026-12-01)
-- **Ruled by Tomas: the comparisons with other libraries run on every system**
-  (ADR 0016); building it comes with the first runner. (2026-12-01)
-- **Ruled by Tomas: one DuckDB version for now**, a list later (ADR 0061).
-  (2026-12-01)
-- **Ruled by Tomas: Bazel**, weighed again at his asking: option C, a sandbox of
-  our own, not started for now (ADR 0080,
-  `docs/questions/archived/bazel-weighed-again.md`). (2026-12-01)
+- **The locked tools, Tasks 1 to 3**: the trials, the lock and its fetch
+  (`f9cc209`), the proof (`cba9deb`). (2026-12-01)
+- **Ruled by Tomas:** the five decisions under "Start here", with their ADRs;
+  and before them Bazel, weighed again: a sandbox of our own, not started for
+  now (ADR 0080, `docs/questions/archived/bazel-weighed-again.md`). (2026-12-01)
+- **The licences of what the Linux wheel holds from outside the build**: listed,
+  in `NOTICE`, and checked by the linker's map (`b3f0515`, `f56b9b5`). Not run
+  on a runner yet. (2026-12-01)
+- **Corrected:** the spec promised `std::mdspan` and `std::flat_map` on every
+  compiler; GCC 14 has neither (`214d57d`). (2026-12-01)
 - **The scan's first run** by `scan.yml` (46582974648, on `fdd140d`, 4.8
   minutes): green, the same two alerts and nothing new. (2026-12-01)
 - **#93, #94, #95 and #96** closed, and #92's building done: merged, run and
