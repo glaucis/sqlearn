@@ -41,9 +41,9 @@ export PATH="$work/bin:$PATH" SQ_LLVM_ROOT=$env_dir
 export CC=$env_dir/bin/clang CXX=$env_dir/bin/clang++
 
 if [ "$kind" = conda ]; then
-    compile="" link="-Wl,-rpath,$env_dir/lib"
+    compile="" link="-pthread -Wl,-rpath,$env_dir/lib"
 else
-    compile="--no-default-config --sysroot=/" link="--no-default-config --sysroot=/ --ld-path=/usr/bin/ld"
+    compile="--no-default-config --sysroot=/" link="-pthread --no-default-config --sysroot=/ --ld-path=/usr/bin/ld"
 fi
 # The wheel carries libstdc++ inside itself, as manylinux's GCC does in part.
 if [ "$job" = wheel ]; then link="$link -static-libstdc++ -static-libgcc"; fi
@@ -103,18 +103,19 @@ case "$job" in
 import duckdb
 
 con = duckdb.connect()
-print(con.sql("SELECT sum(x * 1.5) FROM range(1000000) t(x)").fetchone())
+print(con.execute("SELECT sum(x * 1.5) FROM range(1000000) t(x)").fetchone())
 try:
-    con.sql("SELECT no_such_column")
+    con.execute("SELECT no_such_column")
 except duckdb.Error as error:
     print("an exception crossed:", type(error).__name__)
 import sqlearn
+from sqlearn import _native
 
-print("sqlearn", sqlearn.__version__)
+print("sqlearn", getattr(sqlearn, "__version__", "imported"), [n for n in dir(_native) if n[0] != "_"][:4])
 P
         for image in "manylinux_2_28_$(uname -m)" "manylinux_2_34_$(uname -m)"; do
             step "$image" docker run --rm -v "$work:/w" "quay.io/pypa/$image" bash -c 'PYTHONPATH=/w/un /opt/python/cp312-cp312/bin/python /w/try.py'
-            note "  $(tail -n 3 "$work/$image.log" | tr '\n' ' ')"
+            note "  $(tail -n 5 "$work/$image.log" | tr '\n' ' ')"
         done
         ;;
 esac

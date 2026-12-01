@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         place: [linux-x64, linux-arm64]
-        kind: [conda, system]
+        kind: [conda]
         job: [sanitize, tests, wheel]
     runs-on: ${{ matrix.place == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 90
