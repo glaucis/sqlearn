@@ -148,23 +148,23 @@ tests `tests/validation/test__llvm.py`, `tests/engine/test_presets.py`,
 `tools/.pixi/envs/default` unless `SQ_LLVM_ROOT` is set, and
 `_llvm.libcxx_dir() -> Path` (`lib/c++` when it exists, else `lib`).
 
-- [ ] **Step 1: failing tests:** `test_the_locked_llvm_is_the_default`,
+- [x] **Step 1: failing tests:** `test_the_locked_llvm_is_the_default`,
   `test_sq_llvm_root_still_wins`, `test_libcxx_is_found_in_either_layout`,
   `test_a_recipe_finds_the_locked_cmake_before_any_other` (a fake older `cmake`
   first on `PATH`), `test_a_recipe_without_the_tools_says_how_to_fetch_them`,
   `test_a_hook_with_a_bare_path_finds_the_tools`, and for `uv run`, whose
   Python's folder goes first: `test_uv_run_does_not_put_another_cmake_first`.
-- [ ] **Step 2:** watch them fail. **Step 3:** the justfile exports `PATH` with
+- [x] **Step 2:** watch them fail. **Step 3:** the justfile exports `PATH` with
   `tools/bin` first and proves the tools once a command; the toolchain file and
   `_mutate.py` take the layout from one rule; `doctor` prints the proof.
-- [ ] **Step 4:** `_fetch-mull` rewrites the plugin's two paths to the locked
+- [x] **Step 4:** `_fetch-mull` rewrites the plugin's two paths to the locked
   LLVM with `install_name_tool`, signs it again (`codesign -f -s -`), and does
   so again when the LLVM moved. Test: `test_the_plugin_names_the_locked_llvm`.
-- [ ] **Step 5:** the module is the same by SHA-256 before and after (the
+- [x] **Step 5:** the module is the same by SHA-256 before and after (the
   trial's method: no ccache, an empty uv build cache). Ask before: two cold
   builds. Then `just test local python engine sql sanitize fuzz coverage mutate`
   and `just check local all`.
-- [ ] **Step 6:** commit `build: take the tools from the lock (#92)`.
+- [x] **Step 6:** commit `build: take the tools from the lock (#92)`.
 
 ### Task 5: Clang alone on Linux
 

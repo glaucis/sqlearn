@@ -3,19 +3,16 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-01 · Branch: `main` · Last pushed: `fdd140d`; 18 commits after
-it are local, `255c3c2` to `cba9deb`, and Task 4 is uncommitted in the working
-tree · Checks: passing on Task 4's tree (`just check local all`, every
-`just test local` type, on fresh build folders); `just verify local` last passed
-on `cba9deb`
+Updated: 2026-12-01 · Branch: `main` · Last pushed: `fdd140d`; the commits after
+it are local · Checks: passing (`just verify local` on `4edb6f3`)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## Start here
 
 **The work in hand: the locked tools** (issue #92, ADRs 0084 and 0085, the plan
-`docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 3 of ten are committed,
-Task 4 is written and not committed. Its next steps are under "In progress".
+`docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 4 of ten are done; Task 5
+is next, and needs Tomas's word for a push and runs.
 
 ### What this is, and why
 
@@ -62,7 +59,7 @@ then one question.
   prints them when a version moves.
 - **The licences, `b3f0515` and `f56b9b5`:** the check reads the linker's map on
   Linux, since the compiler adds its runtime without `build.ninja` naming it.
-- **Task 4, uncommitted:** below.
+- **Task 4, `4edb6f3`:** "In progress", with what it showed.
 
 Both Tasks 2 and 3 passed their own tests and were then found wanting by a fresh
 reviewer: eleven faults in the fetch, four blocking ones in the proof (`clang`
@@ -73,7 +70,6 @@ commit is not optional here. The last fixes of each had no further review.
 
 | Task | What | Needs Tomas's word |
 | --- | --- | --- |
-| 4 | finish: the review's findings, verify, commit | no |
 | 5 | Clang alone on Linux: the `-stdlib=libc++` line and GCC go | a push and runs |
 | 6 | the Linux wheel by Clang | **a benchmark first**, then a run |
 | 7 | a new tool reruns the checks it serves | no |
@@ -109,35 +105,21 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-- [verified]
-  **Task 4: macOS takes its tools from the lock. Written, not committed.** What
-  it does: every recipe puts `tools/bin` first on the `PATH` and passes it on as
-  `SQ_TOOLS` (`justfile`, `validation/__init__.py`); on macOS a command that
-  uses tools proves them once and refuses to start otherwise (`SQ_PROVED`,
-  `validation/_command.py`, and `_prove` before `just pre-commit`); LLVM is the
-  locked one (`validation/_llvm.py`, the justfile's `llvm_root`,
-  `engine/cmake/toolchain-llvm.cmake`); the commit hooks, `doctor`, `setup` and
-  the macOS runner too; Mull's plugin is led to the locked LLVM and signed
-  again; and a build folder made with other tools refuses
-  (`engine/cmake/tools.cmake`). New tests: `tests/checks/test_tools_by_path.py`.
-  `tests/conftest.py` sets `SQ_TOOLS` to no folder and `SQ_PROVED`, so that a
-  test's fake tools win.
-- [verified] **What Task 4 has shown:** the module built with Homebrew's CMake
-  and Ninja and with the locked ones is the same byte for byte (SHA-256
-  `9cb60a0c…`), with the same compile commands. On fresh build folders every
-  test type and every check passes: 216 mutants, 206 killed; 568 of 594 lines.
-  No `build.ninja` names Homebrew. Of 25 deliberate breakages, 23 were caught.
-- [verified] **Task 4's next steps, in order:** (a) two weak tests in
-  `test_tools_by_path.py`: the bytecode one passes because the shell sets
-  `PYTHONDONTWRITEBYTECODE` (delete it in the test), and the refused LLVM one
-  must ask for "was made with the LLVM"; (b) `setup.md`: say that a bare
-  `uv run` or `uv sync` after an engine change, with another CMake first, stops
-  with a `Fix:` line and leaves the installed module; (c) the fresh review's
-  findings, each with a test seen failing first (a reviewer was running when
-  this was written; if its report is lost, start another: Tasks 2 and 3 show
-  why); (d) `just check local all`, `just test local python engine sql`, commit
-  `build: take the tools from the lock (#92)`, `just verify local`, a comment
-  on #92, the plan's boxes.
+- [verified] **Task 4 is done** (`4edb6f3`), macOS takes its tools from the
+  lock: every recipe puts `tools/bin` first on the `PATH` and passes it on as
+  `SQ_TOOLS`; a command that uses tools proves them once (`SQ_PROVED` names the
+  tools and the lock) and refuses to start otherwise; LLVM, the hooks, `doctor`,
+  `setup`, the macOS runner and Mull's plugin take theirs from it; a build
+  folder made with other tools, or that found another Ninja or ccache, refuses
+  (`engine/cmake/tools.cmake`). A fresh review found five serious holes, fixed;
+  the fixes had no second review. Nothing of it has run on GitHub.
+  `tests/conftest.py` sets `SQ_TOOLS` to no folder, so that a test's fake tools
+  win.
+- [verified] **What Task 4 showed:** the module by Homebrew's CMake and Ninja
+  and by the locked ones is the same byte for byte (SHA-256 `9cb60a0c…`), before
+  the review's fixes; after them its 533 compile commands are the same. Known
+  and left: `clean` and `stores` ask for no proof, so without tools they may ask
+  Homebrew's ccache; "Homebrew LLVM" in pages and preset names (Task 10).
 - [verified] **Left by Task 4 on this Mac:** the build folders made before it
   are moved to the session's scratch folder, not deleted (they remembered
   Homebrew's ccache, Ninja, archiver and, for LLVM's, its libc++); Homebrew's
@@ -204,7 +186,7 @@ Nothing else is half done. What is known and left:
   `validation/` and 17,900 of Python tests, against 2,800 of C++. Offered to
   him: a review, piece by piece, of what each saves and costs, before more is
   built. (since 2026-12-01)
-- **A push of `main`**: 18 local commits and Task 4. The first push after Task 4
+- **A push of `main`**: the commits after `fdd140d`. The first push after Task 4
   runs the macOS runner's fetch for the first time. (since 2026-12-01)
 - **The branch `pixi-probe`**: delete it, here and on GitHub? (since 2026-12-01)
 - **C++26**: the C++23 rule's condition was the agent's, not his, and four
