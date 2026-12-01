@@ -1,4 +1,4 @@
-"""The workflows made of small pieces (docs/specs/github-actions.md): one piece
+"""The workflows made of small pieces (docs/specs/archived/github-actions.md): one piece
 in one place, and the steps every job shares."""
 
 import hashlib
@@ -946,3 +946,11 @@ def test_a_runner_uses_uvs_own_python_alone():
     assert found.index(told) < found.index(
         'just runner check "${{ runner.os }}" "${{ runner.arch }}"'
     )
+
+
+def test_what_a_run_did_not_use_goes_before_the_save():
+    """After the statistics, before ccache counts what is left."""
+    found = runs(steps("cache-save"))
+    at = found.index("just runner stores evict")
+    assert found.index("just runner stores trim") < at
+    assert at < found.index("ccache --cleanup")

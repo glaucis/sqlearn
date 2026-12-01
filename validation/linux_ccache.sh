@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Put ccache 4.14.3 into a folder: `bash linux_ccache.sh <folder>`. The project's
 # own static build for this processor, refused unless it is the file whose
-# SHA-256 stands here (docs/specs/github-actions.md §6.6). Linux's runners run it,
+# SHA-256 stands here (docs/specs/archived/github-actions.md §6.6). Linux's runners run it,
 # and so does the container that builds the wheels, whose own ccache is too old.
 set -euo pipefail
 version=4.14.3

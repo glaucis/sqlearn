@@ -8,7 +8,7 @@
 #   just runner run <folder>          run what SQ_PLACE and the rest ask for
 #   just runner matrix <places>       the machines and wheels of an assembly
 #   just runner row <folder>          write the row of a job that is no command
-#   just runner stores <env|container|trim>   the build cache's two stores
+#   just runner stores <env|container|trim|evict>   the build cache's two stores
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
 # the machine. All but those in just/run.just are shell alone, since the

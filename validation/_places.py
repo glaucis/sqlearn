@@ -1,7 +1,7 @@
 """GitHub's places: each one's runner, and what runs there on which machine.
 
 The one table the Mac, the runners, the workflows' tests and the caches' slots
-read (docs/specs/github-actions.md). It imports the standard library only: a
+read (docs/specs/archived/github-actions.md). It imports the standard library only: a
 runner reads it before it has an environment.
 """
 

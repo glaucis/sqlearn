@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -116,7 +117,7 @@ def test_the_environment_is_written_for_the_steps_after(tmp_path):
     out.write_text("before=1\n")
     given = {"GITHUB_ENV": str(out), "RUNNER_TEMP": "/t", "RESTORED": "true"}
     assert _build_cache.cli(["env"], given) == 0
-    assert out.read_text() == (
+    assert out.read_text().startswith(
         "before=1\nCCACHE_DIR=/t/ccache\n"
         "CCACHE_REMOTE_STORAGE=file:///t/ccache-duckdb read-only=true\n"
     )
@@ -257,3 +258,57 @@ def test_a_job_that_finds_no_layer_and_fills_none_keeps_what_it_compiled(tmp_pat
         ["ccache", "--print-stats"], env=env, check=True, capture_output=True
     )
     assert b"direct_cache_hit\t1" in done.stdout
+
+
+@pytest.mark.skipif(shutil.which("ccache") is None, reason="no ccache here")
+def test_what_a_run_did_not_use_is_not_kept(tmp_path):
+    """The wheels compile some files under a path of their own each time, which
+    never hit: without this each run would add them to the layer, for good."""
+    cc = shutil.which("cc")
+    assert cc
+    env = {
+        **os.environ,
+        "CCACHE_DIR": str(tmp_path / "ccache"),
+        "CCACHE_CONFIGPATH": str(tmp_path / "none.conf"),
+    }
+    env.pop("CCACHE_REMOTE_STORAGE", None)
+
+    def misses(name: str) -> int:
+        subprocess.run(["ccache", "--zero-stats"], env=env, check=True)
+        argv = ["ccache", cc, "-c", name, "-o", f"{name}.o"]
+        subprocess.run(argv, cwd=tmp_path, env=env, check=True)
+        done = subprocess.run(
+            ["ccache", "--print-stats"], env=env, check=True, capture_output=True
+        )
+        lines = done.stdout.decode().split("\n")
+        return int(dict(x.split("\t") for x in lines if x)["cache_miss"])
+
+    for name in ("used.c", "unused.c"):
+        (tmp_path / name).write_text(f"int {name[:-2]}(void) {{ return 1; }}\n")
+        assert misses(name) == 1
+    # What a run restores is older than the run.
+    start = time.time()
+    for path in (tmp_path / "ccache").rglob("*"):
+        if path.is_file():
+            os.utime(path, (start - 5000, start - 5000))
+    assert misses("used.c") == 0
+    given = {**env, "SQ_CACHE_START": str(int(start))}
+    assert _build_cache.cli(["evict"], given) == 0
+    assert misses("used.c") == 0
+    assert misses("unused.c") == 1
+
+
+def test_a_run_notes_when_it_began(tmp_path):
+    """What was used since is what the layer keeps."""
+    out = tmp_path / "github.env"
+    given = {"GITHUB_ENV": str(out), "RUNNER_TEMP": "/t"}
+    before = int(time.time())
+    _build_cache.cli(["env"], given)
+    told = dict(x.split("=", 1) for x in out.read_text().splitlines())
+    assert before <= int(told["SQ_CACHE_START"]) <= int(time.time())
+
+
+def test_a_run_that_noted_no_beginning_drops_nothing(tmp_path, capsys):
+    """Not knowing what is old, it keeps everything."""
+    assert _build_cache.cli(["evict"], {"PATH": str(tmp_path)}) == 0
+    assert "nothing dropped" in capsys.readouterr().out

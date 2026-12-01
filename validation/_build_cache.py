@@ -1,14 +1,16 @@
 """The build cache's two stores of ccache on a runner.
 
 DuckDB's compiled files are in one, read-only once made; sqlearn's in the other,
-saved again by each run that passed (docs/specs/github-actions.md §6.5). ccache
+saved again by each run that passed (docs/specs/archived/github-actions.md §6.5). ccache
 copies each hit of the first into the second, so the copies are dropped before
 the second is saved. Standard library only: the runner has built nothing.
 """
 
 import filecmp
 import os
+import subprocess
 import sys
+import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -130,12 +132,12 @@ def container(temp: str, restored: str) -> str:
 
 
 def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
-    """Write ccache's environment for the job or the container, or trim sqlearn's store.
+    """Write ccache's environment for the job or the container, trim sqlearn's store.
 
     Parameters
     ----------
     argv : sequence of str
-        ``env``, ``container`` or ``trim``.
+        ``env``, ``container``, ``trim`` or ``evict``.
     env : mapping of str to str
         The environment.
 
@@ -150,7 +152,19 @@ def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
         )
         with Path(env["GITHUB_ENV"]).open("a", encoding="utf-8") as out:
             out.writelines(f"{name}={value}\n" for name, value in found.items())
+            out.write(f"SQ_CACHE_START={int(time.time())}\n")
         return 0
+    if argv == ["evict"]:
+        start = env.get("SQ_CACHE_START")
+        if not start:
+            print("The run noted no beginning: nothing dropped")  # noqa: T201
+            return 0
+        # ccache marks what it answers with, so what is older was not used.
+        age = max(int(time.time()) - int(start), 0) + 1
+        done = subprocess.run(
+            ["ccache", "--evict-older-than", f"{age}s"], env=dict(env), check=False
+        )
+        return done.returncode
     if argv == ["container"]:
         temp = env["RUNNER_TEMP"]
         for store in (OURS, DUCKDB):
@@ -167,7 +181,7 @@ def cli(argv: Sequence[str], env: Mapping[str, str]) -> int:
         count = trim(temp / OURS, temp / DUCKDB)
         print(f"{count} copies of DuckDB's objects dropped")  # noqa: T201
         return 0
-    usage = "usage: python -m validation._build_cache env|container|trim"
+    usage = "usage: python -m validation._build_cache env|container|trim|evict"
     print(usage, file=sys.stderr)  # noqa: T201
     return 2
 

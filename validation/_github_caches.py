@@ -2,7 +2,7 @@
 
 ``plan`` is a pure rule over the list ``gh`` returns; ``run`` lists, deletes
 and checks the storage left (``just clean local caches``). The rule is in
-``docs/specs/github-actions.md`` section 6.5, and the keys are those the
+``docs/specs/archived/github-actions.md`` section 6.5, and the keys are those the
 ``cache-restore`` action writes.
 This module imports the standard library only: the cleaning job has no
 environment.

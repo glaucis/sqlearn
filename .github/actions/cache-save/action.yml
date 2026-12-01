@@ -3,7 +3,7 @@
 # ccache made of DuckDB's objects, and, when the run passed on main, saves
 # sqlearn's layer under this run's own name and, when there was none, DuckDB's. A
 # failed run saves nothing over the good one. The cleaning job deletes the one
-# replaced, after (docs/specs/github-actions.md §6.5).
+# replaced, after (docs/specs/archived/github-actions.md §6.5).
 name: Save the build cache's layers
 description: ccache's statistics, then sqlearn's layer and, once, DuckDB's, after a passed run on main
 
@@ -39,6 +39,11 @@ runs:
       env:
         RESTORED: ${{ inputs.duckdb-restored }}
       run: just runner stores trim
+    # A wheel's isolated build compiles some files under a path of its own each
+    # time: without this every run would add them, for good.
+    - name: What this run did not use, dropped
+      shell: bash
+      run: just runner stores evict
     - name: ccache's own count of what is left
       shell: bash
       run: ccache --cleanup

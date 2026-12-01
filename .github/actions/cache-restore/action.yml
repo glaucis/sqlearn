@@ -1,4 +1,4 @@
-# The build cache's two layers, restored (docs/specs/github-actions.md §6.5):
+# The build cache's two layers, restored (docs/specs/archived/github-actions.md §6.5):
 # DuckDB's compiled files, named after the compiler, DuckDB's commit, the build's
 # settings and the place, and read-only once made; and the newest of sqlearn's of
 # this place and slot, saved again by each run that passed. It needs `prepare`

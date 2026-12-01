@@ -1,7 +1,7 @@
 """Start a command's runs on GitHub, wait for them, and print their table.
 
 ``just test linux x64 python`` starts ``run.yml`` on the branch checked out,
-with the words as its inputs (docs/specs/github-actions.md §4). Each run writes
+with the words as its inputs (docs/specs/archived/github-actions.md §4). Each run writes
 its pieces' rows to an artifact, read back when it ends; a run whose rows
 cannot be read has failed, whatever else is known of it.
 """
