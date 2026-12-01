@@ -55,6 +55,16 @@ upstream.
   NULL, NaN, empty, single-row and reserved-word cases.
 - Each step's validation page is generated from the runs, never typed by hand.
 
+## Compared on every system
+
+Ruled by Tomas on 2026-12-01: sqlearn is compared with the other libraries on
+every system, not on the Mac alone with their answers stored for the rest. So
+the comparison libraries stay locked in `uv.lock` for every system. Today
+`validate` runs on macOS alone and has no runner; it joins the other systems
+with the rewrite's first runner. A library with no build for a system is left
+out there, by name (on Windows arm64: catboost, lightgbm and pyarrow). Which
+Pythons compare is not ruled.
+
 ## Consequences
 
 - The reference libraries are development dependencies only; at run time
