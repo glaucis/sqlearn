@@ -271,6 +271,26 @@ def test_a_new_commit_alone_changes_no_fingerprint(scratch, own):
     assert _changed(before, built("0.1", other)) == {"a", "b", "shared"}
 
 
+@pytest.mark.parametrize("dated", ["installed", "built"])
+def test_an_uncommitted_file_alone_changes_no_fingerprint(scratch, own, dated):
+    """The date is added when one is, as the checks' own outputs are: the package
+    has it and the installed module not, or the other way round."""
+    clean, dirty = "0.1.dev5+g1234567", "0.1.dev5+g1234567.d20261201"
+    own(dirty if dated == "installed" else clean)
+
+    def flagged(version):
+        flag = f'-DEXT_VERSION_SQLEARN="{version}"'
+        scratch.flags["bindings/module.cpp"] = [flag]
+        scratch.entries()
+        return scratch.prints()
+
+    before = flagged(clean)
+    assert flagged(dirty) == before
+    assert flagged("0.1.dev5+g1234567.d20261202") == before
+    for another in ("0.1.dev5+g1234567.d2026", "0.1.dev5+g1234567.1"):
+        assert _changed(before, flagged(another)) == {"shared"}
+
+
 def test_another_packages_dev_version_is_kept(scratch, own):
     """Only sqlearn's own version is cut: another package's changes the part."""
     own("0.1.dev5+g1234567")

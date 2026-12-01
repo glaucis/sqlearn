@@ -178,15 +178,21 @@ def _versionless(text: str) -> str:
     DuckDB's generated ``sqlearn_describe.c``. Cut to its release part
     (``release``) wherever the build directory or a compile entry holds it, a
     new commit alone changes no fingerprint, while a new release does. Only
-    that exact string is cut: another package's development version, in a
-    path or a flag, stays and changes the fingerprint. When sqlearn's
+    that string, with its date or without, is cut: another package's
+    development version, in a path or a flag, stays and changes the
+    fingerprint. When sqlearn's
     version cannot be read nothing is cut, so a new commit reruns what it
     touches (over-running, never hiding a change).
     """
     own = _own_version()
     if own is None:
         return text
-    return re.sub(rf"(?<![\w.]){re.escape(own)}(?![\w+])", release(own), text)
+    # The date is there when a file was uncommitted as it was built or installed, and
+    # the checks write some themselves: one may have it and the other not.
+    commit = re.sub(r"(\+g[0-9a-f]+)\.d\d{8}$", r"\1", own)
+    date = r"(?:\.d\d{8})?" if re.search(r"\+g[0-9a-f]+$", commit) else ""
+    version = rf"(?<![\w.]){re.escape(commit)}{date}(?![\w+]|\.\w)"
+    return re.sub(version, release(own), text)
 
 
 class Unreadable(Exception):  # noqa: N818  (the name Tasks 3 to 7 use)
