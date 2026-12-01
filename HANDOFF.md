@@ -15,8 +15,7 @@ tier)
 GitHub's actions are built, merged and measured (`docs/architecture/stores.md`,
 "The two layers, measured"). A whole run is 63 minutes cold and 27 warm.
 
-Never run in the new workflows: the scan, Windows, the release, the weekly
-check. The scan is overdue: the last one was on `44f90aa`.
+Never run in the new workflows: Windows, the release, the weekly check.
 
 The justfile is **built**: the root `justfile`'s comment is its manual, and
 `docs/specs/justfile.md` §7.2 lists what the build decided on its own.
@@ -67,11 +66,11 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Waiting on the user
 
-- **The scan on `main`**, about 6 minutes, the first run of `scan.yml`: his
-  go-ahead. Two CodeQL alerts stay open on his word (2026-11-30): both are in
-  cpptrace's `elf.cpp`, lines 94 and 289, an overflow its 16-bit fields rule
-  out. (since 2026-11-30)
-
+- **The old workflow's scan results** (`release-tier.yml:codeql`) are still on
+  GitHub beside the new ones: an alert fixed later stays open there until they
+  are deleted. Two CodeQL alerts stay open on his word (2026-11-30): cpptrace's
+  `elf.cpp`, lines 94 and 289, an overflow its 16-bit fields rule out. (since
+  2026-12-01)
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
 - **Four decisions of the brief**, all that keeps #92 open (the actions' spec,
@@ -163,6 +162,8 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
+- **The scan's first run** by `scan.yml` (46582974648, on `fdd140d`, 4.8
+  minutes): green, the same two alerts and nothing new. (2026-12-01)
 - **#93, #94, #95 and #96** closed, and #92's building done: merged, run and
   measured; the wheels'
   layers are bounded. On the way: a runner's own CMake ahead of ours
