@@ -11,9 +11,9 @@ tier)
 
 ## Start here
 
-**Next: chosen from "Next up" below.** #92 is done: the justfile and GitHub's
-actions are built, merged and measured (`docs/architecture/stores.md`, "The two
-layers, measured"). A whole run is 63 minutes cold and 27 warm.
+**Next: chosen from "Next up" below.** #92's work is done: the justfile and
+GitHub's actions are built, merged and measured (`docs/architecture/stores.md`,
+"The two layers, measured"). A whole run is 63 minutes cold and 27 warm.
 
 Never run in the new workflows: the scan, Windows, the release, the weekly
 check. The scan is overdue: the last one was on `44f90aa`.
@@ -74,11 +74,11 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
-- **Four decisions of the brief** (the actions' spec, §9, point 11): that Bazel
-  is not adopted now, put to him on 2026-11-30 and not answered in words (he
-  said to start the justfile, which rests on it); DuckDB's version as a list;
-  how tool versions are pinned; update pull requests by a bot. (since
-  2026-11-30)
+- **Four decisions of the brief**, all that keeps #92 open (the actions' spec,
+  §9, point 11): that Bazel is not adopted now, put to him on 2026-11-30 and not
+  answered in words (he said to start the justfile, which rests on it); DuckDB's
+  version as a list; how tool versions are pinned; update pull requests by a
+  bot. (since 2026-11-30)
 - **Whether bazelisk and Docker still have a use** on this Mac: the Bazel
   prototype's worktree is removed, and ADR 0083 took Docker out of the plan.
   (since 2026-11-30)
@@ -101,6 +101,10 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Next up
 
+- **#91**, half done: a cold run still compiles DuckDB twice; a warm one
+  neither.
+- **The push checks' time**: 3 of their 4 minutes install the macOS tools, all
+  of them; a shorter list would cut it.
 - **The module's fingerprint, taken once a command**: it costs 6 to 13 seconds
   and every type that reads it pays it, so a `verify` that skips everything
   takes over a minute.
@@ -159,7 +163,8 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
-- **#92, #91, #93, #94, #95 and #96**: merged, run and measured; the wheels'
+- **#93, #94, #95 and #96** closed, and #92's building done: merged, run and
+  measured; the wheels'
   layers are bounded. On the way: a runner's own CMake ahead of ours
   (`ab16701`), and C++ tests that built DuckDB first (`8c888a6`). (2026-12-01)
 - **The actions, #92, Tasks 1 to 10** of the plan: `edc2cfb` to the branch's
