@@ -75,13 +75,12 @@ if ! LC_ALL=C grep -q '[^[:space:]]' "$clean"; then
 fi
 
 # 4. Find commitlint: the locked one, of the tools SQ_TOOLS names or of the
-#    checkout this script is in, whatever the git client's PATH holds. macOS takes
-#    no other; Linux, which locks none yet (ADR 0085), looks on PATH, then in npm's
-#    global prefix.
+#    checkout this script is in, whatever the git client's PATH holds. Windows
+#    alone, which locks none, looks on PATH, then in npm's global prefix.
 lint="${SQ_TOOLS:-$(cd "$(dirname "$0")/.." && pwd)/tools/bin}/commitlint"
 if [ ! -x "$lint" ]; then
   # bash's own word for the system: a bare PATH may lack uname.
-  case "${OSTYPE:-}" in darwin*) locked=yes ;; *) locked= ;; esac
+  case "${OSTYPE:-}" in msys* | cygwin* | win32*) locked= ;; *) locked=yes ;; esac
   if [ -n "$locked" ]; then
     {
       echo "commit-msg: refused: the locked commitlint is not here, so this"

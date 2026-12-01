@@ -3,12 +3,12 @@
 # remembers anything.
 #
 #   setup   the git hooks, the tools, the submodules, the locked environment
-#   doctor  the proof of the tools (macOS), and each tool with its version
+#   doctor  the proof of the tools (not on Windows), and each tool with its version
 #
 # What differs by system is where the tools come from; a compiler is asked through
 # CXX.
 
-# Check the C++ toolchain: on macOS the proof that the tools are the locked ones
+# Check the C++ toolchain: but on Windows, the proof that the tools are the locked ones
 # (ADR 0084), then each tool with its version
 # Check this machine's tools: the proof that they are the locked ones, each version
 [group('setup')]
@@ -16,7 +16,7 @@ doctor:
     #!/usr/bin/env bash
     set -euo pipefail
     missing=0
-    if [ "{{ os() }}" = macos ]; then
+    if [ "{{ os() }}" != windows ]; then
         uv run --no-project python -m validation._tools || missing=1
         fix="bash tools/fetch.sh"
     else
@@ -56,7 +56,8 @@ doctor:
     fi
     exit "$missing"
 
-# Write engine/.compiler-stamp, the C++ compiler's --version (CXX, else c++) and
+# Write engine/.compiler-stamp, the C++ compiler's --version (CXX; else on Linux
+# the locked Clang, which compiles there (ADR 0085); else c++) and
 # the SDK's, when it changed: one of uv's cache keys (pyproject.toml), so the
 # next uv run rebuilds the module after a compiler update; rewritten only on a
 # change, since uv keys a file on its modification time
@@ -69,14 +70,18 @@ _compiler-stamp:
     mkdir -p engine
     new=$(mktemp)
     trap 'rm -f "$new"' EXIT
-    case "${CXX:-c++}" in
+    compiler=c++
+    if [ "$(uname -s)" = Linux ] && [ -x "{{ llvm }}/clang++" ]; then compiler="{{ llvm }}/clang++"; fi
+    case "${CXX:-$compiler}" in
         # MSVC's cl takes no --version: alone, it prints its banner (version
         # and target) to standard error and exits with an error.
         cl|cl.exe|*/cl|*/cl.exe|*\\cl.exe)
             { "${CXX}" 2>&1 >/dev/null || true; } | head -n 1 > "$new"
             [ -s "$new" ] || echo "no compiler: ${CXX}" > "$new"
             ;;
-        *) ${CXX:-c++} --version > "$new" 2>&1 || echo "no compiler: ${CXX:-c++}" > "$new" ;;
+        # CXX may hold a command of several words; the locked Clang's path, a space.
+        "$compiler") "$compiler" --version > "$new" 2>&1 || echo "no compiler: $compiler" > "$new" ;;
+        *) $CXX --version > "$new" 2>&1 || echo "no compiler: $CXX" > "$new" ;;
     esac
     if command -v xcrun > /dev/null; then
         echo "sdk $(xcrun --show-sdk-version 2>/dev/null || echo none)" >> "$new"
@@ -85,7 +90,7 @@ _compiler-stamp:
         mv "$new" "$stamp"
     fi
 
-# Point git at .githooks, fetch the locked tools (macOS), check the toolchain (a
+# Point git at .githooks, fetch the locked tools (not on Windows), check the toolchain (a
 # missing tool is reported, and the rest still runs), fetch the submodules and build the locked environment;
 # exits 1 when a tool is missing
 # Make a fresh checkout ready: the hooks, the tools, the submodules, the environment
@@ -97,7 +102,7 @@ setup:
     git config core.hooksPath .githooks
     doctor=0
     # Nothing is built with other tools: the folder would be refused ever after.
-    if [ "{{ os() }}" = macos ]; then
+    if [ "{{ os() }}" != windows ]; then
         bash tools/fetch.sh
         uv run --no-project python -m validation._tools
     fi

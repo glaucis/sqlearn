@@ -1,5 +1,5 @@
-"""One LLVM prefix for the checks: SQ_LLVM_ROOT, else the locked one on macOS
-and Homebrew's on Linux."""
+"""One LLVM prefix for the checks: SQ_LLVM_ROOT, else the locked
+one."""
 
 import re
 import sys
@@ -25,15 +25,14 @@ def test_the_llvm_prefix_is_taken_from_the_environment(
     ("platform", "expected"),
     [
         ("darwin", str(REPO / "tools" / ".pixi" / "envs" / "default")),
-        ("linux", "/home/linuxbrew/.linuxbrew/opt/llvm"),
+        ("linux", str(REPO / "tools" / ".pixi" / "envs" / "default")),
     ],
     ids=["darwin", "linux"],
 )
 def test_without_the_variable_the_prefix_is_the_hosts(
     monkeypatch: pytest.MonkeyPatch, platform: str, expected: str
 ) -> None:
-    """Unset or empty, the prefix is the locked one on macOS, Homebrew's on Linux
-    until it takes its own from the lock (ADR 0085)."""
+    """Unset or empty, the prefix is the locked one (ADR 0084)."""
     monkeypatch.delenv("SQ_TOOLS", raising=False)
     monkeypatch.setenv("SQ_LLVM_ROOT", "")
     monkeypatch.setattr(sys, "platform", platform)
@@ -43,7 +42,7 @@ def test_without_the_variable_the_prefix_is_the_hosts(
 def test_no_check_names_homebrews_llvm() -> None:
     """Every module asks _llvm, so one variable moves them all, and none falls back
     to Homebrew's."""
-    literal = re.compile(r"/opt/homebrew/opt/llvm")
+    literal = re.compile(r"/opt/homebrew/opt/llvm|linuxbrew")
     named = sorted(
         path.name
         for path in (REPO / "validation").glob("*.py")

@@ -22,12 +22,21 @@ set(
 
 include(cmake/tools.cmake)
 sq_check_tools()
+sq_choose_compiler()
 
 project(sqlearn LANGUAGES C CXX)
 
 # Our targets are C++23 (spec §3.8); duckdb-python sets C++17 for its own and
 # DuckDB's, inside its directory.
 set(SQ_CXX_STANDARD 23)
+
+# No source of ours, nor of what we build, is a C++ module. Left on, CMake scans each
+# C++23 source for them, and where Clang has its library's (std.cppm, std.cc) it
+# compiles those beside ours. Clang's alone: GCC, the Linux release's until a
+# benchmark (ADR 0085), compiles as it did.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+endif()
 
 # compile_commands.json for clang-tidy and the editors: it must be set at the
 # top level, or the submodules' targets are left out of it.
@@ -144,6 +153,22 @@ else()
   # into: in the coverage wheel (just test local python sweep), the coverage runtime
   # that writes their counts. The release flavour has none.
   target_link_options(_duckdb PRIVATE ${SQ_FLAVOR_LINK_OPTIONS})
+
+  # On Linux the module holds libstdc++ and libgcc (ADR 0085): the locked ones are
+  # newer than a user's machine has. The release's GCC comes with its own answer.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+      # To itself: seen from outside, its library could take the place of the one
+      # another module loaded, or the other way round.
+      target_link_options(
+        _duckdb
+        PRIVATE
+          -static-libstdc++
+          -static-libgcc
+          "LINKER:--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a"
+      )
+    endif()
+  endif()
 
   # The linker's map of the module: each symbol's address and the object it
   # came from. nanobind links the module with -x -S, which drops every local

@@ -31,8 +31,8 @@ The tools are the repository's, not Homebrew's
 `tools/checksums.txt` name each with its checksum, and `bash tools/fetch.sh`
 puts them in `tools/.pixi`, with links to the chosen ones in `tools/bin`. Every
 recipe puts `tools/bin` first on the `PATH` and passes it on as `SQ_TOOLS`, so a
-worktree or a copy of the files may use another checkout's. On macOS each
-command first proves that they are the locked ones
+worktree or a copy of the files may use another checkout's. On macOS and Linux
+each command first proves that they are the locked ones
 (`python -m validation._tools`, a third of a second) and refuses to start when
 they are not, with `Fix: bash tools/fetch.sh deep`; a command typed `deep` or
 `sweep` hashes every file. Never activate pixi's environment: it would put its
@@ -41,12 +41,13 @@ build folder goes on with the tools it was made with, or refuses
 (`engine/cmake/tools.cmake`): CMake remembers the Ninja, ccache and archiver it
 first found. So a bare `uv run` or `uv sync` after an engine change, with
 another CMake first on the `PATH`, stops with a `Fix:` line and leaves the
-installed module as it was; through `just` it builds. Linux takes its tools this
-way when [ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md) is built;
-Windows keeps its own.
+installed module as it was; through `just` it builds. On Linux the locked Clang
+compiles everything too
+([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)), and a folder made
+with the other compiler refuses. Windows keeps its own tools.
 
-`just doctor` prints that proof (macOS), then each tool's version. Apple clang
-(the Command Line Tools) builds the wheel and the everyday presets; the locked
+`just doctor` prints that proof, then each tool's version. Apple clang
+(the Command Line Tools) builds macOS's wheel and everyday presets; the locked
 LLVM, in `tools/.pixi/envs/default`, or where `SQ_LLVM_ROOT` says, runs
 clang-tidy, clang-format, clangd, the sanitizers Apple clang lacks, fuzzing,
 coverage and Mull. gitleaks is the pre-commit hook's secret check. samply, which
@@ -230,11 +231,13 @@ with what `uname` says on the machine and stops the job when they differ, so
 another processor served under a runner's name builds nothing, and on macOS it
 refuses a process Rosetta translates. No job is emulated: each platform's wheel
 is built on a runner of that platform. The `prepare` action then installs the
-place's tools (the `just runner tools` recipes) and writes its environment; on
-Linux `SQ_LLVM_ROOT` names LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org),
-and anywhere it moves the LLVM the toolchain, the justfile and the checks use.
-The build cache is two layers ([the stores](stores.md), "The two layers").
-There is no bootstrap for Claude Code web sessions; the hooks, the
-reviewer and `just verify local deep` are the net, and Windows is a known gap
-until it has its own crash handler. See
+place's tools (the `just runner tools` recipes: on macOS and Linux the locked
+ones, by `bash tools/fetch.sh`) and writes its environment. On Linux the
+engine's CMake compiles with the locked Clang by itself (ADR 0085); the
+release's container alone keeps its GCC (`SQ_LINUX_GCC`). `SQ_LLVM_ROOT`, set
+anywhere, moves the LLVM the toolchain, the justfile and the checks use. The
+build cache is two layers ([the stores](stores.md), "The two layers"). There is
+no bootstrap for Claude Code web sessions; the hooks, the reviewer and
+`just verify local deep` are the net, and Windows is a known gap until it has
+its own crash handler. See
 [the spec's out-of-scope list](../specs/foundation.md).

@@ -528,10 +528,10 @@ def _run_here(
 def _proved(task: str, depth: str) -> bool:
     """Return whether the tools are the locked ones, saying why not.
 
-    Once a command: the recipes it starts are told that they are. On macOS alone,
-    until Linux takes its tools from the lock (ADR 0085).
+    Once a command: the recipes it starts are told that they are. Not on
+    Windows, which keeps its own tools.
     """
-    if task not in USES_TOOLS or sys.platform != "darwin":
+    if task not in USES_TOOLS or sys.platform == "win32":
         return True
     named = os.environ.get("SQ_LLVM_ROOT")
     locked = Path(_tools.token().rpartition(" ")[0]).parent / ".pixi/envs/default"

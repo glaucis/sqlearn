@@ -97,6 +97,51 @@ def test_the_module_and_the_wheel_target_macos_27():
     assert all(t.endswith("-macosx_27_0_arm64") for t in tags), tags
 
 
+@pytest.mark.skipif(
+    sys.platform != "linux" or shutil.which("readelf") is None, reason="Linux only"
+)
+def test_the_module_needs_no_libstdcxx():
+    """It holds libstdc++ and libgcc (ADR 0085), so a user's machine needs neither,
+    and it is told to look for a library nowhere in this checkout."""
+    said = subprocess.run(
+        ["readelf", "-d", _duckdb.__file__], capture_output=True, text=True, check=True
+    ).stdout
+    needed = re.findall(r"\(NEEDED\).*\[(.*)\]", said)
+    assert any(name.startswith("libc.so") for name in needed), said
+    assert not [n for n in needed if re.match(r"lib(stdc\+\+|gcc_s|c\+\+)", n)]
+    assert "tools/.pixi" not in said
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux" or shutil.which("nm") is None, reason="Linux only"
+)
+def test_the_module_keeps_its_library_to_itself():
+    """Seen from outside, its libstdc++ could take the place of another module's."""
+    said = subprocess.run(
+        ["nm", "-D", "--defined-only", _duckdb.__file__],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    names = {line.split()[-1].partition("@")[0] for line in said.splitlines()}
+    assert "PyInit__duckdb" in names
+    runtime = r"__cxa_|__gxx_|_Unwind_|_ZNSt6locale|_ZNSt8ios_baseC|_ZSt4cout"
+    assert not [n for n in sorted(names) if re.match(runtime, n)]
+
+
+def test_only_clangs_module_holds_its_library():
+    """The release's GCC links as it did: its own toolset decides what is inside."""
+    text = (REPO / "engine" / "CMakeLists.txt").read_text()
+    code = re.sub(r"\s+", " ", re.sub(r"#.*", "", text))
+    assert (
+        'if(CMAKE_SYSTEM_NAME STREQUAL "Linux") '
+        'if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang") '
+        "target_link_options( _duckdb PRIVATE -static-libstdc++ -static-libgcc "
+        '"LINKER:--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a" ) endif() endif()'
+    ) in code
+    assert code.count("-static-libstdc++") == 1
+
+
 STAMP = "engine/.compiler-stamp"
 
 
@@ -111,11 +156,27 @@ def _stamp(tmp_path, version):
     env = {
         **{k: v for k, v in os.environ.items() if k != "CXX"},
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "SQ_LLVM_ROOT": str(tmp_path / "llvm"),
     }
     subprocess.run(
         ["just", "_compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
     )
     return tmp_path / STAMP
+
+
+@pytest.mark.parametrize(
+    ("system", "expected"), [("Linux", "clang 23"), ("Darwin", "the host's")]
+)
+def test_the_stamp_names_the_compiler_that_compiles(tmp_path, system, expected):
+    """On Linux it is the locked Clang (ADR 0085), never the host's c++."""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "uname").write_text(f"#!/bin/sh\necho {system}\n")
+    (tmp_path / "bin" / "uname").chmod(0o755)
+    (tmp_path / "llvm" / "bin").mkdir(parents=True)
+    (tmp_path / "llvm" / "bin" / "clang++").write_text("#!/bin/sh\necho clang 23\n")
+    (tmp_path / "llvm" / "bin" / "clang++").chmod(0o755)
+    stamp = _stamp(tmp_path, "the host\x27s".replace("'", "'\\''"))
+    assert stamp.read_text().splitlines()[0] == expected
 
 
 def test_a_compiler_change_is_a_cache_key_of_the_build(tmp_path):

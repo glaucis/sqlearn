@@ -54,7 +54,7 @@ all run on the Mac and Linux."""
 # so SQ_TOOLS, which recipes and modules put before everything, names no folder.
 # What a command proved, or a test of the proof, is the test's own affair.
 _TOOLS = Path(os.environ.get("SQ_TOOLS") or REPO / "tools" / "bin")
-if sys.platform == "darwin" and _TOOLS.is_dir():
+if sys.platform != "win32" and _TOOLS.is_dir():
     os.environ["PATH"] = os.pathsep.join([str(_TOOLS), os.environ["PATH"]])
     os.environ.setdefault(
         "SQ_LLVM_ROOT", str(_TOOLS.parent / ".pixi" / "envs" / "default")
@@ -229,6 +229,9 @@ def engine_scratch(tmp_path, monkeypatch):
     scratch = EngineScratch(root=root, log=tmp_path / "runs.log", compiler=compiler)
     scratch.program("core")
     scratch.program("raw")
+    # It would take the place of the wrapper, and a test that updates the wrapper
+    # would update what compiles nothing (the trial of 2026-12-01).
+    monkeypatch.delenv("CMAKE_TOOLCHAIN_FILE", raising=False)
     for name in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("RUNS", str(scratch.log))

@@ -258,14 +258,6 @@ def test_the_pinned_ccache_is_unpacked(tmp_path):
     assert os.access(tmp_path / "to" / "ccache", os.X_OK)
 
 
-def test_linuxs_runners_take_the_pinned_ccache():
-    """One version everywhere: Ubuntu's own is older."""
-    text = (REPO / "just" / "tools.just").read_text()
-    assert "bash validation/linux_ccache.sh" in text
-    (apt,) = re.findall(r"apt-get install .*", text)
-    assert "ccache" not in apt.split()
-
-
 CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 """The commit `actions/cache` is pinned to: its restore and save halves."""
 

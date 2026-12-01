@@ -74,8 +74,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # The tools the repository locks (ADR 0084): this checkout's, or those SQ_TOOLS
 # names, as a copy of the files without them needs. They come first on the PATH,
-# and each recipe passes them on. Where none are fetched (Linux until ADR 0085 is
-# built, Windows) the folder is not there, and the PATH's are found.
+# and each recipe passes them on. Where none are fetched (Windows) the folder is not there, and the PATH's are found.
 # A relative folder would be another one after a recipe's cd.
 tools_named := env("SQ_TOOLS", "")
 tools_wrong := if os() == "windows" { "" } else if tools_named =~ '^(/|$)' { "" } else { error("SQ_TOOLS must be a whole path, and is '" + tools_named + "'." + "\n" + "Fix: unset it, or name the folder from /") }
@@ -85,10 +84,9 @@ export SQ_TOOLS := tools
 
 export PATH := if os() == "windows" { env("PATH") } else { tools + ":" + env("PATH") }
 
-# LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools on macOS, and
-# Homebrew's prefix on Linux, as engine/cmake/toolchain-llvm.cmake finds it
+# LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as engine/cmake/toolchain-llvm.cmake finds it
 llvm_named := env("SQ_LLVM_ROOT", "")
-llvm_root := if llvm_named != "" { llvm_named } else if os() == "macos" { parent_directory(tools) / ".pixi" / "envs" / "default" } else { "/home/linuxbrew/.linuxbrew/opt/llvm" }
+llvm_root := if llvm_named != "" { llvm_named } else { parent_directory(tools) / ".pixi" / "envs" / "default" }
 llvm := llvm_root + "/bin"
 
 import 'just/bench.just'

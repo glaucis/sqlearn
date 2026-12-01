@@ -298,7 +298,7 @@ else()
   )
 endif()
 
-# The _LIBCPP_ macros do nothing on libstdc++ (GCC's, which the manylinux
+# The _LIBCPP_ macros do nothing on libstdc++ (Linux's, which the manylinux
 # release builds with, spec §3.8), so a build on it takes libstdc++'s own
 # checks instead: _GLIBCXX_ASSERTIONS, its bounds and precondition checks,
 # for every flavour (ADR 0065). _GLIBCXX_DEBUG is never used: it changes the

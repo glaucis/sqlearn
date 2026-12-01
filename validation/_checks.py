@@ -296,7 +296,9 @@ def _table() -> dict[str, Task]:
     ``validation._pytest_sets``, ``python -m validation``).
     """
     # The compiler behind the builds (an Xcode or Command Line Tools update).
-    compiler = (os.environ.get("CXX") or "c++", "--version")
+    # On Linux it is the locked Clang, whatever c++ the machine has (ADR 0085).
+    usual = f"{LLVM}/clang++" if sys.platform == "linux" else "c++"
+    compiler = (os.environ.get("CXX") or usual, "--version")
     tasks = (
         Task(
             name="format",

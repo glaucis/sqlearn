@@ -7,6 +7,7 @@ runner reads it before it has an environment.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from validation import _words
 
@@ -134,8 +135,10 @@ _WINDOWS = (
     ),
 )
 
-# GCC builds the Linux release, LLVM 23 the sanitizer builds.
-_GCC = {"CC": "gcc-14", "CXX": "g++-14", "SQ_LLVM_ROOT": "/usr/lib/llvm-23"}
+# The locked Clang compiles everything on Linux (ADR 0085). The engine's CMake takes
+# it by itself; the compiler's stamp, and so each cache's key, read it here.
+_LOCKED = Path(__file__).resolve().parents[1] / "tools/.pixi/envs/default/bin"
+_CLANG = {"CC": str(_LOCKED / "clang"), "CXX": str(_LOCKED / "clang++")}
 # The image has MinGW's gcc too, and scikit-build-core would take Visual
 # Studio's generator, which ccache does not work through (run 46338800539).
 _MSVC = {"CC": "cl", "CXX": "cl", "CMAKE_GENERATOR": "Ninja"}
@@ -144,8 +147,8 @@ PLACES: dict[str, Place] = {
     place.name: place
     for place in (
         Place("macos-arm64", "xcode-27", _MACOS),
-        Place("linux-x64", "ubuntu-24.04", _LINUX, _GCC),
-        Place("linux-arm64", "ubuntu-24.04-arm", _LINUX, _GCC),
+        Place("linux-x64", "ubuntu-24.04", _LINUX, _CLANG),
+        Place("linux-arm64", "ubuntu-24.04-arm", _LINUX, _CLANG),
         # Outside `everywhere` until the port resumes (#89).
         Place("windows-x64", "windows-2025", _WINDOWS, _MSVC, staged=True),
         Place("windows-arm64", "windows-11-arm", _WINDOWS, _MSVC, staged=True),

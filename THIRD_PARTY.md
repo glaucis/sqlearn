@@ -77,9 +77,9 @@ as the build environment's `site-packages`.
 | NumPy's C headers | 2.5.4 | BSD-3-Clause | [LICENSE.txt](https://github.com/numpy/numpy/blob/v2.5.4/LICENSE.txt) | `*/site-packages/numpy` | — |
 | CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` | — |
 | cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
-| libstdc++ | 14.2.1 (manylinux's GCC; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-14.2.0) | `*/libstdc++.a`, `*/libstdc++_nonshared.a` | — |
-| libgcc | 14.2.1 (manylinux's GCC; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-14.2.0) | `*/libgcc.a`, `*/libgcc_eh.a`, `*/crtbegin*.o`, `*/crtend*.o` | — |
-| glibc's start files | 2.28 (manylinux's; Linux alone) | LGPL-2.1-or-later WITH AdditionRef-glibc-start-files | [crti.S](https://github.com/bminor/glibc/blob/glibc-2.28/sysdeps/x86_64/crti.S) | `*/crti.o`, `*/crtn.o`, `*/libc_nonshared.a` | — |
+| libstdc++ | 14.2.1 (manylinux's GCC, the release's) and 16.2.0 (conda-forge's, the locked Clang's; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-14.2.0) | `*/libstdc++.a`, `*/libstdc++_nonshared.a` | — |
+| libgcc | 14.2.1 (manylinux's GCC, the release's) and 16.2.0 (conda-forge's, the locked Clang's; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-14.2.0) | `*/libgcc.a`, `*/libgcc_eh.a`, `*/crtbegin*.o`, `*/crtend*.o` | — |
+| glibc's start files | 2.28 (manylinux's, the release's, and conda-forge's, the locked Clang's; Linux alone) | LGPL-2.1-or-later WITH AdditionRef-glibc-start-files | [crti.S](https://github.com/bminor/glibc/blob/glibc-2.28/sysdeps/x86_64/crti.S) | `*/crti.o`, `*/crtn.o`, `*/libc_nonshared.a` | — |
 
 Notes:
 
@@ -100,6 +100,10 @@ Notes:
   libdwarf, is LGPL-2.1 and would be fetched at configure time with zstd;
   neither is configured, fetched or compiled. Of cpptrace's own files, those
   for libdwarf compile to nothing without it.
+- **libstdc++ and libgcc** come from the toolchain that links: the release's is
+  manylinux's GCC 14, the everyday build's on Linux the locked Clang's
+  (`tools/pixi.lock`), GCC 16.2's. Both are under the same licence and exception
+  ([GCC 16's text](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0)).
 - **jemalloc** is compiled into the Linux wheels alone: DuckDB makes it
   its memory allocator on Linux by default (`ENABLE_JEMALLOC`), as in the
   official DuckDB wheels, and never on macOS (Tomas, 2026-11-28).

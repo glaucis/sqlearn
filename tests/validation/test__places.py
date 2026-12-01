@@ -10,6 +10,7 @@ import pytest
 from validation import _command, _places, _words
 
 REPO = Path(__file__).resolve().parents[2]
+LOCKED = REPO / "tools" / ".pixi" / "envs" / "default" / "bin"
 EVERY = [f"{s}-{p}" for s, ps in _words.SYSTEMS.items() for p in ps]
 
 
@@ -51,7 +52,7 @@ def test_a_place_is_one_of_githubs_runners(place, runner):
         ("macos-arm64", {}),
         (
             "linux-x64",
-            {"CC": "gcc-14", "CXX": "g++-14", "SQ_LLVM_ROOT": "/usr/lib/llvm-23"},
+            {"CC": f"{LOCKED}/clang", "CXX": f"{LOCKED}/clang++"},
         ),
         ("windows-arm64", {"CC": "cl", "CXX": "cl", "CMAKE_GENERATOR": "Ninja"}),
     ],
@@ -59,6 +60,13 @@ def test_a_place_is_one_of_githubs_runners(place, runner):
 def test_a_place_has_the_compilers_it_had(place, env):
     """A place has the compilers it had."""
     assert dict(_places.PLACES[place].env) == env
+
+
+def test_a_linux_place_names_one_compiler():
+    """Both processors, C and C++, one Clang; nothing names another LLVM."""
+    x64, arm64 = (_places.PLACES[f"linux-{p}"].env for p in ("x64", "arm64"))
+    assert dict(x64) == dict(arm64)
+    assert {str(Path(program).parent) for program in x64.values()} == {str(LOCKED)}
 
 
 @pytest.mark.parametrize("place", EVERY)

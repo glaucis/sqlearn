@@ -392,7 +392,7 @@ def test_no_commitlint_refuses_with_the_cure(scratch, tmp_path):
     )
     assert done.returncode != 0
     assert head(repo, env) == before
-    cure = "Fix: bash tools/fetch.sh" if sys.platform == "darwin" else "npm install"
+    cure = "npm install" if sys.platform == "win32" else "Fix: bash tools/fetch.sh"
     assert cure in done.stderr
     assert "has not been looked at" in done.stderr
 
