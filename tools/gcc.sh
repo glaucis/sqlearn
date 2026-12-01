@@ -40,8 +40,13 @@ export PATH="$work/bin:$PATH"
 for f in /usr/bin/clang* /usr/bin/llvm-* /usr/lib/llvm-*; do
     if [ -e "$f" ]; then sudo rm -rf "$f"; fi
 done
-rm -f "$top"/tools/.pixi/envs/default/bin/*clang*
-export SQ_LLVM_ROOT=/nowhere
+if [ "$job" = texttool ]; then
+    # pixi's clang as a text tool: the lexer and clang-format, off the PATH.
+    export SQ_LLVM_ROOT=$top/tools/.pixi/envs/default
+else
+    rm -f "$top"/tools/.pixi/envs/default/bin/*clang*
+    export SQ_LLVM_ROOT=/nowhere
+fi
 note "clang: $(command -v clang clang++ 2>/dev/null || echo none); CXX=${CXX:-unset}: $("${CXX:-c++}" --version | head -n 1)"
 note "cmake $(cmake --version | head -n 1); $(getconf GNU_LIBC_VERSION)"
 
@@ -96,7 +101,7 @@ else
     step lockfile just check local lockfile
     step engine just preset=release test local engine
     step python just test local python
-    note "$(grep -E '^(FAILED|ERROR)|[0-9]+ (passed|failed)' "$work/python.log" | cut -c1-200 | head -n 40)"
+    note "$(grep -E '^(FAILED|ERROR)|[0-9]+ (passed|failed)' "$work/python.log" | cut -c1-260)"
     note "$(grep -E '^SKIPPED.*([Ll][Ll][Vv][Mm]|clang)' "$work/python.log" | cut -c1-200 | head -n 20)"
 fi
 echo

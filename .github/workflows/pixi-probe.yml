@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         place: [linux-x64, linux-arm64]
-        variant: [sanitize, tests]
+        variant: [tests, texttool]
     runs-on: ${{ matrix.place == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 90
     steps:
