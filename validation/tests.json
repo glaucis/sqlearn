@@ -5480,7 +5480,13 @@
     },
     {
       "area": "validation/_licences",
-      "name": "tests/validation/test__licences.py::test_glibcs_start_files_are_not_asked_for",
+      "name": "tests/validation/test__licences.py::test_an_archive_opened_and_not_used_is_not_in_the_wheel",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_glibcs_start_files_pass_by_their_row",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5564,7 +5570,37 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_lgpl_passes_for_nothing_else[glibc's start files-GPL-3.0-or-later WITH GCC-exception-3.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_lgpl_passes_for_nothing_else[glibc's start files-LGPL-2.1-or-later]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_lgpl_passes_for_nothing_else[libmvec-LGPL-2.1-or-later WITH AdditionRef-glibc-start-files]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_lgpl_passes_for_nothing_else[libstdc++-LGPL-2.1-or-later WITH AdditionRef-glibc-start-files]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_the_real_file_passes_against_the_wheels_build",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_real_files_list_glibcs_start_files",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5577,6 +5613,18 @@
     {
       "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_the_real_files_list_the_compilers_runtime[libstdc++]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_real_rows_hold_none_of_the_rest_of_glibc[libc.a]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_real_rows_hold_none_of_the_rest_of_glibc[libmvec_nonshared.a]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5607,6 +5655,36 @@
     {
       "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_the_terms_allowed_for_one_row_are_printed_with_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_what_is_taken_of_glibc_needs_a_row[/lib/../lib64/crti.o]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_what_is_taken_of_glibc_needs_a_row[/lib/../lib64/crtn.o]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_what_is_taken_of_glibc_needs_a_row[/usr/lib64/libc.a]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_what_is_taken_of_glibc_needs_a_row[/usr/lib64/libc_nonshared.a]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_what_is_taken_of_glibc_needs_a_row[/usr/lib64/libmvec_nonshared.a]",
       "outcome": "passed",
       "tier": "quick"
     },

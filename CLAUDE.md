@@ -97,8 +97,9 @@ Rules from the ADRs:
   `docs/specs/native-engine-phase-1.md`).
 - Runtime code carries only permissive licences approved by the OSI (MIT,
   BSD, Apache-2.0, PSF, Boost, zlib, Unicode, ISC), never copyleft, each
-  listed in the third-party file (0004, 0066). Two exceptions, by name:
-  libstdc++ and libgcc, under the GPL with GCC's runtime exception (0066).
+  listed in the third-party file (0004, 0066). Three exceptions, by name:
+  libstdc++ and libgcc (the GPL with GCC's runtime exception) and glibc's
+  start files (the LGPL with their own permission), all 0066.
 - Nothing needs the network: no telemetry, no cloud, data never leaves the
   machine. sqlearn's DuckDB never downloads an extension by itself; one the
   user installs works (0006, 0061).

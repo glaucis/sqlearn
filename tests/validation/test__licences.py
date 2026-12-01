@@ -508,18 +508,92 @@ def test_a_static_library_in_a_row_passes(tmp_path, monkeypatch):
     assert _licences.problems(repo, "MIT") == []
 
 
-def test_glibcs_start_files_are_not_asked_for(tmp_path, monkeypatch):
-    """glibc's own pieces of every Linux binary have no row: no ruling yet."""
-    monkeypatch.setattr(_licences.sys, "platform", "linux")
-    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    write_map(
-        repo,
-        f"{TOOLSET}/../../../../lib64/crti.o",
+START = "LGPL-2.1-or-later WITH AdditionRef-glibc-start-files"
+"""glibc's start files' licence, ADR 0066's amendment of 2026-12-01."""
+
+GLIBC = "glibc's start files"
+"""Their row's name."""
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/lib/../lib64/crti.o",
         "/lib/../lib64/crtn.o",
         "/usr/lib64/libc_nonshared.a",
         "/usr/lib64/libmvec_nonshared.a",
+        "/usr/lib64/libc.a",
+    ],
+)
+def test_what_is_taken_of_glibc_needs_a_row(tmp_path, monkeypatch, path):
+    """glibc's pieces are listed as any other's, or fail."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
+    write_map(repo, path)
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert path in found[0]
+
+
+def test_glibcs_start_files_pass_by_their_row(tmp_path, monkeypatch):
+    """ADR 0066's amendment allows them, under the LGPL with their exception."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    start = row(GLIBC, START, ["*/crti.o", "*/crtn.o", "*/libc_nonshared.a"])
+    repo = scratch(tmp_path, [start], ["engine/src/a.cpp"])
+    write_map(
+        repo,
+        "/lib/../lib64/crti.o",
+        "/lib/../lib64/crtn.o",
+        "/usr/lib64/libc_nonshared.a",
     )
     assert _licences.problems(repo, "MIT") == []
+
+
+@pytest.mark.parametrize(
+    ("name", "spdx"),
+    [
+        (GLIBC, "LGPL-2.1-or-later"),
+        ("libmvec", START),
+        ("libstdc++", START),
+        (GLIBC, RUNTIME),
+    ],
+)
+def test_the_lgpl_passes_for_nothing_else(tmp_path, name, spdx):
+    """The exception is the start files' alone, and the LGPL without it fails."""
+    repo = scratch(tmp_path, [row(name, spdx, ["*/x.o"])], ["engine/src/a.cpp"])
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert name in found[0]
+
+
+def test_an_archive_opened_and_not_used_is_not_in_the_wheel(tmp_path, monkeypatch):
+    """The map's LOAD line says the linker opened an archive; what it took is
+    named with its member."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
+    with (repo / _groups.WHEEL_BUILD / "_duckdb.map").open("a") as out:
+        out.write("LOAD /usr/lib64/libmvec_nonshared.a\n")
+    assert _licences.problems(repo, "MIT") == []
+
+
+@pytest.mark.parametrize("path", ["libc.a", "libmvec_nonshared.a"])
+def test_the_real_rows_hold_none_of_the_rest_of_glibc(path):
+    """Only the files read and found to carry the exception are in the row."""
+    table = _licences.rows((REPO / "THIRD_PARTY.md").read_text(encoding="utf-8"))
+    assert _licences.owner(f"/usr/lib64/{path}", table) is None
+
+
+def test_the_real_files_list_glibcs_start_files():
+    """THIRD_PARTY.md and NOTICE name them, with the permission's own words."""
+    table = _licences.rows((REPO / "THIRD_PARTY.md").read_text(encoding="utf-8"))
+    assert [r.spdx for r in table if r.name == GLIBC] == [START]
+    for path in ("crti.o", "crtn.o", "libc_nonshared.a"):
+        found = _licences.owner(f"/usr/lib64/{path}", table)
+        assert found is not None
+        assert found.name == GLIBC
+    notice = (REPO / "NOTICE").read_text(encoding="utf-8")
+    section = notice.partition(f"\n## {GLIBC}\n")[2].partition("\n## ")[0]
+    assert "unlimited\npermission to link the compiled version" in section
 
 
 def test_on_linux_a_build_without_its_map_fails(tmp_path, monkeypatch):

@@ -11,7 +11,8 @@ Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 Amends [ADR 0004](0004-apache-2-licence.md). Amended by Tomas
 (2026-11-24): Unicode's data licence counts as permissive; numpy's 0BSD and
 CC0-1.0 are allowed for numpy alone until numpy leaves the runtime (below).
-Amended by Tomas (2026-12-01): libstdc++ and libgcc are allowed by name (below).
+Amended by Tomas (2026-12-01): libstdc++, libgcc and glibc's start
+files are allowed by name (below).
 
 ## Context
 
@@ -72,6 +73,11 @@ DuckDB as it is.
   in the wheel of run 46531698627): the compiler adds them to the link itself,
   and the check read only what `build.ninja` names. It reads the linker's map
   now.
-- **Not ruled:** glibc's start files (`crti.o`, `crtn.o`, `libc_nonshared.a`,
-  `libmvec_nonshared.a`; LGPL with an exception), inside every Linux binary. The
-  check asks no row of them.
+- **glibc's start files are allowed, by name**: `crti.o`, `crtn.o` and what the
+  linker takes of `libc_nonshared.a`, inside every Linux binary. Their sources
+  (glibc 2.28, read on 2026-12-01) are under the LGPL 2.1 or later and give
+  "unlimited permission to link the compiled version of this file with other
+  programs, and to distribute those programs without any restriction coming
+  from the use of this file".
+- `libmvec_nonshared.a` carries no such permission and stays refused. The linker
+  opens it and took nothing from it.

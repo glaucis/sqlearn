@@ -9,22 +9,24 @@ mdindex: [type=4ca303, tags=a67d05, summary=5277f1]
 
 sqlearn's wheel compiles other projects' code into its one binary, `_duckdb`
 (DuckDB, its Python module and sqlearn's own C++, built from the submodules
-under `engine/`). Each library compiled in is listed here with its version,
-its licence as an SPDX expression and its licence text. Each carries a
-permissive licence the Open Source Initiative approves, never a copyleft one
-(ADR 0066); where a library offers a choice, sqlearn takes the permissive one
-(zstd: BSD-3-Clause; mbedtls: Apache-2.0). Two are allowed by name: libstdc++
-and libgcc, which are under the GPL with the GCC Runtime Library Exception (ADR
-0066's amendment of 2026-12-01). `NOTICE` holds each one's
-licence text and notices.
+under `engine/`). Each library compiled in is listed here with its version, its
+licence as an SPDX expression and its licence text. Each carries a permissive
+licence the Open Source Initiative approves, never a copyleft one (ADR 0066);
+where a library offers a choice, sqlearn takes the permissive one (zstd:
+BSD-3-Clause; mbedtls: Apache-2.0). Three are allowed by name (ADR 0066's
+amendment of 2026-12-01): libstdc++ and libgcc, under the GPL with the GCC
+Runtime Library Exception, and glibc's start files, under the LGPL with a
+permission of their own, whose words are in `NOTICE`
+(`AdditionRef-glibc-start-files` is this file's name for it: SPDX's list was not
+searched for one). `NOTICE` holds each one's licence text and notices.
 
 `just build local package` (`validation/_licences.py`) checks this file against
 the wheel's last build: every source file it compiled and every include
 directory it read lies in a library below, in sqlearn's own code or in the
 system's SDK; every input of `_duckdb`'s link (`build.ninja`) was built in that
 build or is the system's; on Linux, every static library and object the linker
-took from outside the build (its map, `_duckdb.map`) lies in a library below,
-but for glibc's start files, on which there is no ruling yet; every licence is
+took from outside the build (its map, `_duckdb.map`) lies in a library
+below; every licence is
 one ADR 0066 allows; every licence text that is a file has the SHA-256 the row's
 last column pins, so a text a submodule bump changed is read again, and the
 row's licence set to what it says, before the row passes (a web page's text has
@@ -77,6 +79,7 @@ as the build environment's `site-packages`.
 | cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
 | libstdc++ | 14.2.1 (manylinux's GCC; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-14.2.0) | `*/libstdc++.a`, `*/libstdc++_nonshared.a` | — |
 | libgcc | 14.2.1 (manylinux's GCC; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-14.2.0) | `*/libgcc.a`, `*/libgcc_eh.a`, `*/crtbegin*.o`, `*/crtend*.o` | — |
+| glibc's start files | 2.28 (manylinux's; Linux alone) | LGPL-2.1-or-later WITH AdditionRef-glibc-start-files | [crti.S](https://github.com/bminor/glibc/blob/glibc-2.28/sysdeps/x86_64/crti.S) | `*/crti.o`, `*/crtn.o`, `*/libc_nonshared.a` | — |
 
 Notes:
 

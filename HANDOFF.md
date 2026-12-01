@@ -89,8 +89,6 @@ Nothing else is half done. What is known and left:
   arm64, the wheel too (`docs/questions/tool-pinning.md`, "Linux with Clang
   alone"). His yes amends ADR 0084, the spec's §3.8 and the plan, and ends the
   libc++ and GCC questions. (since 2026-12-01)
-- **glibc's start files in the Linux wheel** (LGPL with an exception; ADR 0066's
-  amendment, "Not ruled"): allow them by name? (since 2026-12-01)
 - **The branch `pixi-probe`**: delete it, here and on GitHub? (since 2026-12-01)
 - **C++26**: the C++23 rule's condition was the agent's, not his, and four
   options are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
@@ -181,9 +179,9 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
-- **libstdc++ and libgcc allowed by name** (Tomas; ADR 0066's amendment): the
-  list, `NOTICE` and the check, which reads the linker's map on Linux. Not run
-  on a runner yet. (2026-12-01)
+- **libstdc++, libgcc and glibc's start files allowed by name** (Tomas; ADR
+  0066's amendment): the list, `NOTICE` and the check, which reads the linker's
+  map on Linux. Not run on a runner yet. (2026-12-01)
 - **Ruled by Tomas: pixi locks the tools**, with a check of our own (ADR 0084).
   (2026-12-01)
 - **Ruled by Tomas: the comparisons with other libraries run on every system**

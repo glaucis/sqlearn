@@ -87,6 +87,12 @@ ALLOWED_FOR: dict[str, tuple[frozenset[str], str, str]] = {
         "licence; the Linux wheels hold some of it",
         "2026-12-01",
     ),
+    "LGPL-2.1-or-later WITH AdditionRef-glibc-start-files": (
+        frozenset({"glibc's start files"}),
+        "their own words permit linking them into any program without "
+        "restriction; every Linux binary holds them",
+        "2026-12-01",
+    ),
 }
 """Terms outside :data:`ALLOWED` that ADR 0066's amendments (Tomas) allow for
 some rows alone: each with the rows (THIRD_PARTY.md's names, or :data:`NUMPY`)
@@ -114,12 +120,6 @@ never the rest of ``/usr/lib``."""
 
 MAP = "_duckdb.map"
 """The linker's map in the wheel's build (``engine/CMakeLists.txt``)."""
-
-GLIBC_START = frozenset(
-    {"crt1.o", "Scrt1.o", "crti.o", "crtn.o", "libc_nonshared.a", "libmvec_nonshared.a"}
-)
-"""glibc's own pieces of every Linux binary (LGPL with an exception): no row is
-asked of them, since ADR 0066 has no ruling on them yet."""
 
 SYSTEM_NAMES = frozenset(
     {"dl", "m", "pthread", "c", "c++", "System", "rt", "stdc++", "gcc_s"}
@@ -547,8 +547,9 @@ def static_inputs(build: Path) -> set[str] | None:
     Returns
     -------
     set of str or None
-        Their absolute paths, :data:`GLIBC_START` left out; None when there
-        is no map.
+        Their absolute paths: an object, and an archive a member was taken
+        from, which the map names as ``path(member)``; one that the linker
+        only opened is not in the wheel. None when there is no map.
     """
     map_file = build / MAP
     if not map_file.is_file():
@@ -557,9 +558,8 @@ def static_inputs(build: Path) -> set[str] | None:
     inside = build.resolve()
     return {
         path
-        for path in re.findall(r"(?<!\S)(/[^\s()]+\.(?:a|o))(?=[\s(]|$)", text)
+        for path in re.findall(r"(?<!\S)(/[^\s()]+(?:\.o(?=\s|$)|\.a(?=\()))", text)
         if not Path(path).resolve().is_relative_to(inside)
-        and Path(path).name not in GLIBC_START
     }
 
 

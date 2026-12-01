@@ -487,8 +487,8 @@ bump changed is read again before the row passes), and `_duckdb` links
 nothing from outside its build. `just test local python` runs
 it as a test, and `just build local package` runs it on the wheel it built.
 On Linux it also reads the linker's map: each static library and object the
-compiler added to the link by itself lies in a row, as libstdc++ and libgcc do
-(ADR 0066's amendment of 2026-12-01), glibc's start files apart.
+compiler added to the link by itself lies in a row, as libstdc++, libgcc and
+glibc's start files do (ADR 0066's amendment of 2026-12-01).
 
 ## Selecting by group
 
