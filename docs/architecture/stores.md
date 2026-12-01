@@ -93,7 +93,7 @@ recipe printed 40 hex. Restore and save name the same paths, since
 
 A release's wheels are compiled with no cache, on every system (spec §6.6). The
 everyday Linux wheels are built on the runner by the locked Clang, as the
-proof's module is, so they take the proof's DuckDB. The sizes and minutes below
+proof's module is, so they take the proof's DuckDB. The Linux wheels' rows below
 are of the container they were built in before; none is measured since.
 
 MSVC's objects are cached because the debug information is inside each object

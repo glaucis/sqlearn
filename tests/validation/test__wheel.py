@@ -207,7 +207,8 @@ def _package(
     wheel and answers each check by its code; what ran, with the wheel it saw."""
     tools = tmp_path / "bin"
     tools.mkdir()
-    cases = "".join(f"  {name}) exit {code} ;;\n" for name, code in codes.items())
+    checks = {name: code for name, code in codes.items() if name != "--ready"}
+    cases = "".join(f"  {name}) exit {code} ;;\n" for name, code in checks.items())
     # The manylinux step puts the wheel it tagged in the built one's place.
     (tools / "uv").write_text(
         "#!/bin/sh\n"
@@ -215,6 +216,7 @@ def _package(
         "echo built > dist/a-linux.whl; exit; fi\n"
         'while [ "$1" != python ]; do shift; done\n'
         f'echo "$3 $4" >> "{tmp_path}/calls"\n'
+        f'if [ "$4" = --ready ]; then exit {codes.get("--ready", 0)}; fi\n'
         f'if [ "$3" = validation._manylinux ] && '
         f"[ {codes.get('validation._manylinux', 0)} = 0 ]; "
         "then rm dist/a-linux.whl; echo tagged > dist/a-manylinux.whl; fi\n"
@@ -243,6 +245,7 @@ def test_linuxs_wheel_is_tagged_and_tried_before_it_is_checked(tmp_path):
     done, calls, dist = _package(tmp_path, "Linux", {})
     assert done.returncode == 0, done.stderr
     assert calls == [
+        "validation._manylinux --ready",
         "build --wheel --no-config",
         "validation._manylinux dist/a-linux.whl",
         "validation._wheel dist/a-manylinux.whl",
@@ -272,8 +275,15 @@ def test_a_linux_wheel_that_was_not_tried_fails(tmp_path):
     codes = {"validation._manylinux": 3, "validation._wheel": 1}
     done, calls, dist = _package(tmp_path, "Linux", codes)
     assert done.returncode == 3
-    assert calls[2:] == ["validation._wheel dist/a-linux.whl", "validation._licences "]
+    assert calls[3:] == ["validation._wheel dist/a-linux.whl", "validation._licences "]
     assert not (dist / ".checked").exists()
+
+
+def test_a_linux_wheel_that_cannot_be_tried_is_not_built(tmp_path):
+    """The build is most of the time: the image comes first."""
+    done, calls, _ = _package(tmp_path, "Linux", {"--ready": 1})
+    assert done.returncode == 1
+    assert calls == ["validation._manylinux --ready"]
 
 
 @pytest.mark.parametrize("failed", ["_wheel", "_licences"])

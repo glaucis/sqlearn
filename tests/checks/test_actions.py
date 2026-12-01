@@ -424,15 +424,34 @@ def test_a_wheel_is_kept_with_its_map():
     assert "if" not in found[maps]
     order = list(found)
     assert order.index("just build local package deep") < order.index(maps)
+    assert "if" not in found["cp dist/*.whl assets/"]
+    assert order.index(maps) < order.index("cp dist/*.whl assets/")
     (keep,) = [
         s
         for s in job("wheels")["steps"]
         if s.get("with", {}).get("name", "").startswith("release-")
     ]
+    at = job("wheels")["steps"].index(keep)
+    assert order.index("cp dist/*.whl assets/") < at
     assert keep["with"] == {
         "name": "release-${{ inputs.place }}",
         "path": "assets/",
         "if-no-files-found": "error",
+        "retention-days": 7,
+    }
+
+
+def test_a_failed_linux_wheel_is_kept_to_look_into():
+    """Building it again costs the most of a run; a release takes nothing of it."""
+    (kept,) = [
+        s
+        for s in job("wheels")["steps"]
+        if s.get("if") == "failure() && runner.os == 'Linux'"
+    ]
+    assert kept["with"] == {
+        "name": "debug-${{ inputs.place }}-build-package",
+        "path": "dist/*.whl\nbuild/*/_duckdb.map\n",
+        "if-no-files-found": "warn",
         "retention-days": 7,
     }
 

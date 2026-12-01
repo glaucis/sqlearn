@@ -75,7 +75,7 @@ The comments that say GCC builds the release until a benchmark go with it
       keeps its refusal of a folder made with another toolchain. **Step 4:**
       pass, break, commit `build: compile the linux wheels with clang (#92)`
       (`7a55eff`).
-- [ ] The review, not done when this was written.
+- [x] The review, with Task 3's: eight findings, fixed (2026-12-01).
 
 Differences: `prepare` has no `tools` input at all; `test_nothing_asks_for_gcc`
 leaves out Markdown and `validation/tests.json`, the last run's record.
@@ -116,8 +116,8 @@ so it runs where both are: the manylinux image, which also tries the wheel.
       used on the Mac. **Step 3:** implement; `_package-run` calls it on Linux,
       before the wheel's and the licences' checks. **Step 4:** pass, break,
       commit `build: try the linux wheels in manylinux (#92)` (`657d2b9`).
-- [ ] The review, not done when this was written. **Nothing of it has run with a
-      real Docker, image or Linux wheel.**
+- [x] The review, with Task 3's: eight findings, fixed (2026-12-01).
+      **Nothing of it has run with a real Docker, image or Linux wheel.**
 
 Differences: numpy is fetched by `uv.lock`'s own address and SHA-256 (curl),
 since `uv export` names the digests of every wheel and downloads none; a library
@@ -144,7 +144,7 @@ crashes on import) as a pass.
       them.
 - [x] **Step 2 to 4:** watch, implement, pass, break, commit `build: remove the
       wheels' container (#92)` (`54aead7`).
-- [ ] The review, not done when this was written.
+- [x] The review, with Task 3's: eight findings, fixed (2026-12-01).
 
 Difference: the cleaning deletes a DuckDB layer of any place the table does not
 have, not manylinux's alone.

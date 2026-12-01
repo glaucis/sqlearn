@@ -41,9 +41,13 @@ argv = sys.argv[1:]
 with (here / "calls").open("a") as calls:
     calls.write(json.dumps(argv) + "\\n")
 told = json.loads((here / "told").read_text())
+if argv[:2] == ["image", "inspect"]:
+    sys.exit(0 if told.get("here") else 1)
 if argv[0] == "pull":
+    noted = (here / "calls").read_text().splitlines()
+    asked = sum('"pull", "--quiet"' in x for x in noted)
     print("pull: no such host", file=sys.stderr)
-    sys.exit(told["pull"])
+    sys.exit(told["pull"] if asked <= told.get("fails", 99) else 0)
 mounts = {{}}
 for i, word in enumerate(argv):
     if word == "--mount":
@@ -181,6 +185,7 @@ def scene(tmp_path, monkeypatch):
     monkeypatch.setenv("SQ_LLVM_ROOT", str(tmp_path / "llvm"))
     monkeypatch.setattr(_manylinux, "LOCK", tmp_path / "uv.lock")
     monkeypatch.setattr(_manylinux, "IMAGES", tmp_path / "images.txt")
+    monkeypatch.setattr(_manylinux, "PAUSES", (0, 0, 0))
     return made
 
 
@@ -227,11 +232,31 @@ def test_a_wheel_above_glibc_2_28_is_refused(version):
     ]
 
 
-@pytest.mark.parametrize("version", ["PRIVATE", "ABI_DT_RELR"])
-def test_a_glibc_version_that_is_no_number_is_refused(version):
-    """glibc's own, or a linker's mark of a newer one: neither is in 2.28's ABI."""
-    (found,) = _manylinux.symbol_findings(_symbols("2.28", version))
-    assert f"GLIBC_{version}" in found
+def test_a_glibc_version_that_is_no_number_is_refused():
+    """glibc's own is in no ABI."""
+    (found,) = _manylinux.symbol_findings(_symbols("2.28", "PRIVATE"))
+    assert "GLIBC_PRIVATE" in found
+
+
+@pytest.mark.parametrize("kind", ["RPATH", "RUNPATH"])
+def test_a_folder_to_look_in_is_refused(kind):
+    """A user's machine would search it: the folder of whoever built the wheel.
+    auditwheel clears it only where it grafts a library."""
+    said = f"{SOUND}  0x1d ({kind})      Library {kind.lower()}: [/home/x/lib]\n"
+    (found,) = _manylinux.symbol_findings(said)
+    assert "/home/x/lib" in found
+
+
+@pytest.mark.parametrize(
+    ("version", "refused"),
+    [("2.2.5", False), ("2.28", False), ("2.36", True), ("ABI_DT_RELR", True)],
+)
+def test_a_version_that_no_symbol_has_is_read_too(version, refused):
+    """A linker's mark of a newer glibc stands among the needs alone."""
+    said = f"{SOUND}  0x0010:   Name: GLIBC_{version}  Flags: none  Version: 3\n"
+    found = _manylinux.symbol_findings(said)
+    assert any(f"GLIBC_{version}" in one for one in found) == refused
+    assert len(found) == refused
 
 
 def test_a_module_that_names_no_glibc_is_refused():
@@ -242,7 +267,10 @@ def test_a_module_that_names_no_glibc_is_refused():
 
 @pytest.mark.parametrize(
     "library",
-    ["libstdc++.so.6", "libgcc_s.so.1", "libz.so.1", "libc++.so.1", "libc.so.6-x.so"],
+    [
+        *("libstdc++.so.6", "libgcc_s.so.1", "libz.so.1", "libc++.so.1"),
+        *("libc.so.6-x.so", "libmvec.so.1", "libc.so.x6", "libcrypt.so.1"),
+    ],
 )
 def test_a_library_that_is_not_glibcs_is_refused(library):
     """The wheel holds libstdc++ and libgcc (ADR 0085), and needs no other."""
@@ -273,7 +301,7 @@ def test_every_library_in_the_wheel_is_read(scene):
     (found,) = _manylinux.elf_findings(wheel)
     assert found.startswith("sqlearn.libs/libx-1a.so.6: __isoc23_strtol needs")
     assert [line.split()[:3] for line in scene.lines("read")] == [
-        ["--dyn-syms", "--dynamic", "--wide"]
+        ["--dyn-syms", "--dynamic", "--version-info"]
     ] * 2
 
 
@@ -335,12 +363,24 @@ def test_a_real_library_is_read(tmp_path):
     script = "--version-script=map"
     run("ld.lld", *shared, "libc.so.6", script, "c.o", "-o", "c.so")
     run("ld.lld", *shared, "libz.so.1", "z.o", "-o", "z.so")
-    run("ld.lld", *shared, "m.so", "m.o", "c.so", "z.so", "-o", "m.so")
-    said = run("llvm-readelf", "--dyn-syms", "--dynamic", "--wide", "m.so")
-    assert _manylinux.symbol_findings(said) == [
+    told = ("-rpath", "/home/x/lib")
+    run("ld.lld", *shared, "m.so", *told, "m.o", "c.so", "z.so", "-o", "m.so")
+    found = _manylinux.symbol_findings(run("llvm-readelf", *_manylinux.READ, "m.so"))
+    assert found == [
         "fcntl64 needs GLIBC_2.29, and glibc 2.28 is the newest a wheel may need",
         "it needs libz.so.1, which is not glibc's",
+        "it is told to look for libraries in /home/x/lib",
     ]
+    # A mark that lld writes among the needs, for no symbol.
+    (tmp_path / "map").write_text(
+        "GLIBC_2.2.5 { global: free; fcntl64; };\nGLIBC_2.36 { };\n"
+        "GLIBC_ABI_DT_RELR { };\n"
+    )
+    run("ld.lld", *shared, "libc.so.6", script, "c.o", "-o", "c.so")
+    packed = ("-z", "pack-relative-relocs")
+    run("ld.lld", *shared, "p.so", *packed, "m.o", "c.so", "z.so", "-o", "p.so")
+    found = _manylinux.symbol_findings(run("llvm-readelf", *_manylinux.READ, "p.so"))
+    assert [one for one in found if "GLIBC_ABI_DT_RELR" in one] != []
 
 
 @pytest.mark.parametrize("place", ["linux-x64", "linux-arm64"])
@@ -540,7 +580,9 @@ def test_nothing_in_the_image_reaches_the_network(scene):
     runs = [call for call in scene.calls() if call[0] == "run"]
     assert pulls == [["pull", "--quiet", IMAGE]]
     assert len(runs) == 4
-    assert len(pulls) + len(runs) == len(scene.calls())
+    asked = [call for call in scene.calls() if call[0] == "image"]
+    assert asked == [["image", "inspect", IMAGE]]
+    assert len(pulls) + len(runs) + len(asked) == len(scene.calls())
     for call in runs:
         options = call[: call.index(IMAGE)]
         assert options[options.index("--network") + 1] == "none"
@@ -629,8 +671,60 @@ def test_an_image_that_cannot_be_pulled_is_said(scene, capsys):
     out = capsys.readouterr().out
     assert "pull: no such host" in out
     assert "Fix: check the network" in out
-    assert [call[0] for call in scene.calls()] == ["pull"]
+    assert [call[0] for call in scene.calls()] == ["image", *["pull"] * 4]
     assert scene.left() == [BUILT]
+
+
+@pytest.mark.parametrize("fails", [1, 3])
+def test_a_pull_is_tried_again(scene, fails):
+    """A registry's error is no failed wheel."""
+    scene.say(pull=1, fails=fails)
+    assert _manylinux.main([str(scene.wheel)]) == 0
+    assert sum(call[0] == "pull" for call in scene.calls()) == fails + 1
+
+
+@pytest.mark.parametrize("machine", ["x86_64", "aarch64"])
+def test_the_image_is_fetched_before_the_build(scene, machine, monkeypatch, capsys):
+    """Its failure costs seconds, and what is there is pulled no more."""
+    arm = IMAGE.replace("x86_64", "aarch64")
+    (scene.root / "images.txt").write_text(f"linux-x64 {IMAGE}\nlinux-arm64 {arm}\n")
+    monkeypatch.setattr(_manylinux.platform, "machine", lambda: machine)
+    assert _manylinux.main(["--ready"]) == 0
+    named = IMAGE if machine == "x86_64" else arm
+    assert scene.calls()[-1] == ["pull", "--quiet", named]
+    scene.say(pull=1)
+    assert _manylinux.main(["--ready"]) == 1
+    assert "Fix:" in capsys.readouterr().out
+    scene.say(here=True)
+    assert _manylinux.main(["--ready"]) == 0
+
+
+def test_another_processor_has_no_image(scene, monkeypatch, capsys):
+    """No place builds there."""
+    monkeypatch.setattr(_manylinux.platform, "machine", lambda: "riscv64")
+    assert _manylinux.main(["--ready"]) == 1
+    said = capsys.readouterr().out
+    assert "riscv64" in said
+    assert "Fix:" in said
+    assert scene.calls() == []
+
+
+def test_what_hangs_is_ended(scene, monkeypatch, capsys):
+    """A module that hangs on import would hold the job for hours."""
+    monkeypatch.setattr(_manylinux, "MINUTES", 0.01)
+    scene.program("docker", "#!/bin/sh\nexec sleep 30\n")
+    assert _manylinux.main([str(scene.wheel)]) == 1
+    said = capsys.readouterr().out
+    assert "took more than" in said
+    assert "Fix:" in said
+    assert scene.left() == [BUILT]
+
+
+def test_words_that_are_no_text_are_said_all_the_same(scene, capsys):
+    """Never a traceback in place of a Fix: line."""
+    scene.program("docker", "#!/bin/sh\nprintf '\\377 wrong' >&2\nexit 1\n")
+    assert _manylinux.main([str(scene.wheel)]) == 1
+    assert "wrong" in capsys.readouterr().out
 
 
 def test_a_machine_without_docker_is_told_so(scene, capsys, monkeypatch):
@@ -650,6 +744,92 @@ def test_the_wheel_that_was_tried_takes_the_place_of_the_built_one(scene, capsys
     assert scene.left() == [TAGGED]
     assert (scene.dist / TAGGED).read_bytes() == scene.repaired.read_bytes()
     assert "tried on CPython 3.12, 3.13 and 3.14" in capsys.readouterr().out
+
+
+def test_a_wheel_half_copied_is_no_wheel(scene, monkeypatch):
+    """Cut short, it has no name that a release ships."""
+    own = _manylinux.shutil.copyfile
+
+    def cut(source, target):
+        if Path(target).parent != scene.dist:
+            return own(source, target)
+        Path(target).write_bytes(b"half")
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(_manylinux.shutil, "copyfile", cut)
+    with pytest.raises(OSError, match="No space"):
+        _manylinux.main([str(scene.wheel)])
+    assert [name for name in scene.left() if name.endswith(".whl")] == [BUILT]
+
+
+def _install(tmp_path: Path, pip: int) -> tuple[int, list[list[str]]]:
+    """Run what a container runs, under the real sh, with Pythons that note what
+    they are told."""
+    python = tmp_path / "opt" / "cp313-cp313" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text(
+        f"#!{sys.executable} -I\n"
+        "import json, shutil, sys\nfrom pathlib import Path\n"
+        f"with Path({str(tmp_path / 'log')!r}).open('a') as log:\n"
+        "    log.write(json.dumps([sys.argv[0], *sys.argv[1:]]) + '\\n')\n"
+        "if sys.argv[1:3] == ['-m', 'venv']:\n"
+        "    to = Path(sys.argv[3]) / 'bin'\n"
+        "    to.mkdir(parents=True)\n"
+        "    shutil.copy(sys.argv[0], to / 'python')\n"
+        f"if sys.argv[1:3] == ['-m', 'pip']:\n    sys.exit({pip})\n"
+    )
+    python.chmod(0o755)
+    script = _manylinux.INSTALL.replace("/opt/python", str(tmp_path / "opt"))
+    script = script.replace("/tmp/tried", str(tmp_path / "tried"))
+    done = subprocess.run(
+        ["sh", "-euc", script, "sh", "cp313", TAGGED, "0.1.dev9", "the trial"],
+        check=False,
+    )
+    return done.returncode, [
+        json.loads(line) for line in (tmp_path / "log").read_text().splitlines()
+    ]
+
+
+def test_what_a_container_runs(tmp_path):
+    """The wheel and what it needs, from the folder alone, in an environment whose
+    Python runs the trial with the version."""
+    code, said = _install(tmp_path, 0)
+    tried = f"{tmp_path}/tried/bin/python"
+    pip = "-m pip install --quiet --disable-pip-version-check --no-index"
+    assert (code, said) == (
+        0,
+        [
+            [
+                f"{tmp_path}/opt/cp313-cp313/bin/python",
+                "-m",
+                "venv",
+                f"{tmp_path}/tried",
+            ],
+            [tried, *pip.split(), "--find-links", "/wheels", f"/wheels/{TAGGED}"],
+            [tried, "-c", "the trial", "0.1.dev9"],
+        ],
+    )
+
+
+def test_a_failed_install_tries_nothing(tmp_path):
+    """Its code is the container's."""
+    code, said = _install(tmp_path, 7)
+    assert code == 7
+    assert len(said) == 2
+
+
+def test_a_container_is_started_so_and_no_other_way(scene):
+    """Each word of it: a mount, an option or an entry more would prove another
+    thing."""
+    wheel = scene.make(scene.dist / TAGGED, SOUND)
+    assert _manylinux.tried(wheel, IMAGE) == []
+    call = scene.calls()[0]
+    (mount,) = [call[i + 1] for i, x in enumerate(call) if x == "--mount"]
+    assert call[: call.index(IMAGE)] == [
+        *("run", "--rm", "--pull", "never", "--network", "none"),
+        *("--user", f"{os.getuid()}:{os.getgid()}"),
+        *("--env", "HOME=/tmp", "--workdir", "/tmp", "--mount", mount),
+    ]
 
 
 def test_a_wheel_that_needs_a_newer_glibc_reaches_no_image(scene, capsys):

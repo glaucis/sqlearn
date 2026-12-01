@@ -15,11 +15,13 @@ Standard library only, with Docker, curl and the locked ``llvm-readelf``.
 
 import hashlib
 import os
+import platform
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import zipfile
 from collections.abc import Sequence
@@ -47,6 +49,16 @@ GLIBCS = re.compile(r"(lib(c|m|dl|pthread|rt)|ld-linux-(x86-64|aarch64))\.so\.\d
 
 PLACES = {"x86_64": "linux-x64", "aarch64": "linux-arm64"}
 """The place of each processor, as a wheel's tag names it."""
+
+PAUSES = (5, 15, 45)
+"""How many seconds pass before each other try of the pull."""
+
+MINUTES = 20
+"""How long one command may take: a pull of 600 MB, or a module that hangs."""
+
+READ = ("--dyn-syms", "--dynamic", "--version-info", "--wide")
+"""What is asked of ``llvm-readelf``: the symbols, what is needed, and the versions
+that are needed, some of them by no symbol."""
 
 AGAIN = "then just build local package"
 
@@ -145,7 +157,7 @@ def symbol_findings(said: str) -> list[str]:
     Parameters
     ----------
     said : str
-        What ``readelf --dyn-syms --dynamic --wide`` says of it.
+        What ``readelf`` says of it, asked :data:`READ`.
 
     Returns
     -------
@@ -164,9 +176,19 @@ def symbol_findings(said: str) -> list[str]:
                 f"{name} needs {version}, and glibc {floor} is the newest a wheel may "
                 "need"
             )
+    by_symbols = set(re.findall(r"@+(GLIBC_\w[\w.]*)", said))
+    for version in dict.fromkeys(re.findall(r"Name: (GLIBC_\w[\w.]*)", said)):
+        numbers = newest_glibc(f"@{version}")
+        if version not in by_symbols and (numbers == (0, 0) or numbers > FLOOR):
+            found.append(
+                f"it needs {version}, and glibc {floor} is the newest a wheel may need"
+            )
     for library in re.findall(r"\(NEEDED\)\s+Shared library: \[(.*?)\]", said):
         if not GLIBCS.fullmatch(library):
             found.append(f"it needs {library}, which is not glibc's")
+    # auditwheel clears it only where it grafts a library.
+    for folder in re.findall(r"\((?:RPATH|RUNPATH)\)[^\[]*\[(.*?)\]", said):
+        found.append(f"it is told to look for libraries in {folder}")
     return found
 
 
@@ -195,7 +217,7 @@ def elf_findings(wheel: Path) -> list[str]:
         for name in libraries:
             path = Path(scratch) / "library"
             path.write_bytes(archive.read(name))
-            command = [str(readelf), "--dyn-syms", "--dynamic", "--wide", str(path)]
+            command = [str(readelf), *READ, str(path)]
             code, said, wrong = _run(command)
             if code != 0:
                 msg = f"{name} cannot be read: {wrong}\nFix: bash tools/fetch.sh"
@@ -289,9 +311,22 @@ def _runs(name: str, tag: str, arch: str) -> bool:
 def _run(command: Sequence[str]) -> tuple[int, str, str]:
     """Run a command: its code, its words, and what it says is wrong."""
     try:
-        done = subprocess.run(command, capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+            timeout=MINUTES * 60,
+        )
     except OSError as error:
         return 127, "", str(error)
+    except subprocess.TimeoutExpired as error:
+        msg = (
+            f"{' '.join(command[:4])} took more than {MINUTES} minutes.\n"
+            f"Fix: look at what it waits for, {AGAIN}"
+        )
+        raise Refused(msg) from error
     wrong = done.stderr.strip() or done.stdout.strip() or "it said nothing"
     return done.returncode, done.stdout, wrong
 
@@ -320,7 +355,14 @@ def _pull(image: str) -> None:
             f"install Docker, {AGAIN}"
         )
         raise Refused(msg)
-    code, _, wrong = _run(["docker", "pull", "--quiet", image])
+    if _run(["docker", "image", "inspect", image])[0] == 0:
+        return
+    pull = ["docker", "pull", "--quiet", image]
+    code, _, wrong = _run(pull)
+    for pause in PAUSES:
+        if code != 0:
+            time.sleep(pause)
+            code, _, wrong = _run(pull)
     if code != 0:
         msg = (
             f"{image} could not be pulled: {wrong}\n"
@@ -473,19 +515,38 @@ def _made(wheel: Path) -> str:
     return arch
 
 
+def _ready() -> int:
+    """Put this machine's image on it, before anything is built."""
+    arch = platform.machine()
+    try:
+        if arch not in PLACES:
+            msg = (
+                f"No Linux wheel is built on {arch}.\n"
+                f"Fix: build it on {' or '.join(PLACES)}"
+            )
+            raise Refused(msg)
+        _pull(image(IMAGES.read_text(encoding="utf-8"), PLACES[arch]))
+    except Refused as refused:
+        print(refused)  # noqa: T201
+        return 1
+    return 0
+
+
 def main(argv: Sequence[str]) -> int:
     """Tag the wheel `argv` names, try it, and put it in the built one's place.
 
     Parameters
     ----------
     argv : sequence of str
-        The wheel.
+        The wheel; or ``--ready``, to fetch the image alone.
 
     Returns
     -------
     int
         0, or 1 with why and a ``Fix:`` line; the wheel is then as it was.
     """
+    if list(argv) == ["--ready"]:
+        return _ready()
     if len(argv) != 1:
         print("Fix: just build local package, or name one wheel")  # noqa: T201
         return 1
@@ -502,7 +563,10 @@ def main(argv: Sequence[str]) -> int:
                 if not findings:
                     findings = tried(repaired, named)
                 if not findings:
-                    shutil.copyfile(repaired, wheel.parent / repaired.name)
+                    # Whole before it has a name that a release ships.
+                    part = wheel.parent / f"{repaired.name}.part"
+                    shutil.copyfile(repaired, part)
+                    part.replace(wheel.parent / repaired.name)
                     wheel.unlink()
     except Refused as refused:
         print(refused)  # noqa: T201

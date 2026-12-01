@@ -135,6 +135,10 @@ _package-run:
     #!/usr/bin/env bash
     set -euo pipefail
     rm -f dist/*.whl dist/.checked
+    # The image it is tried in first: without it the build would be for nothing.
+    if [ "$(uname -s)" = Linux ]; then
+        uv run --locked --only-group test python -m validation._manylinux --ready
+    fi
     uv build --wheel --no-config
     first=0
     # On Linux it is tagged and tried in the manylinux image (ADR 0085), and what

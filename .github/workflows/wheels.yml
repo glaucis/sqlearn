@@ -99,6 +99,16 @@ jobs:
             build/*/*.map
           if-no-files-found: warn
           retention-days: 7
+      - name: The wheel and its map, when a Linux build failed
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-${{ inputs.place }}-build-package
+          path: |
+            dist/*.whl
+            build/*/_duckdb.map
+          if-no-files-found: warn
+          retention-days: 7
       - name: The build cache, saved after a build that passed
         if: always() && !inputs.cold
         uses: ./.github/actions/cache-save
