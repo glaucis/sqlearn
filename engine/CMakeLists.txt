@@ -30,6 +30,11 @@ project(sqlearn LANGUAGES C CXX)
 # DuckDB's, inside its directory.
 set(SQ_CXX_STANDARD 23)
 
+# No source of ours, nor of what we build, is a C++ module. Left on, CMake scans each
+# C++23 source for them, and where Clang has its library's (std.cppm, std.cc) it
+# compiles those beside ours.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 # compile_commands.json for clang-tidy and the editors: it must be set at the
 # top level, or the submodules' targets are left out of it.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

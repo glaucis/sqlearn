@@ -515,6 +515,14 @@ def test_settings_in_the_environments_folder_are_refused(scratch: Scratch) -> No
     assert scratch.installs() == []
 
 
+def test_a_download_is_tried_again(scratch: Scratch) -> None:
+    """GitHub answered one with 618 (run 46689610139), which curl does not think worth
+    another try, unless told that every failure is."""
+    scratch.run()
+    for line in scratch.curl_log.with_name("curl.log.args").read_text().splitlines():
+        assert "--retry 4 --retry-all-errors" in line
+
+
 def test_curl_reads_no_settings_and_fails_on_an_error_page(scratch: Scratch) -> None:
     """A .curlrc may name other files to write. Its refusal must come first. An
     error page is no archive, a moved one is followed, over https alone, and a

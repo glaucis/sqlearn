@@ -529,6 +529,36 @@ endforeach()
         assert "-fsanitize" not in probes[unlinked], probes[unlinked]
 
 
+@pytest.mark.skipif(
+    not (_llvm.bin_dir() / "clang++").exists(), reason="bash tools/fetch.sh"
+)
+def test_no_source_is_scanned_for_modules(tmp_path: Path) -> None:
+    """We have none. Where Clang has its library's, CMake would compile them beside
+    ours, and the checks would read another's source as the wheel's."""
+    build = tmp_path / "build"
+    subprocess.run(
+        [
+            "cmake",
+            "--preset",
+            "llvm-dev",
+            "-B",
+            str(build),
+            "-DSQ_HEADERS_ALONE_BINDINGS=OFF",
+        ],
+        cwd=ENGINE,
+        check=True,
+        capture_output=True,
+    )
+    files = [
+        entry["file"]
+        for entry in json.loads((build / "compile_commands.json").read_text())
+    ]
+    assert str(ENGINE / "src" / "core" / "version.cpp") in files
+    inside = (f"{ENGINE}/", f"{build}/")
+    assert [file for file in files if not file.startswith(inside)] == []
+    assert "CXX_SCAN" not in (build / "build.ninja").read_text()
+
+
 def test_the_llvm_toolchain_reads_its_prefix_from_the_environment(
     tmp_path: Path,
 ) -> None:

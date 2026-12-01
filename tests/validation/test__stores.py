@@ -357,7 +357,9 @@ def test_fetch_mull_marks_mulls_folder_when_it_is_there_already(
         text=True,
     )
     assert done.returncode != 0
-    assert (tmp_path / "asked").exists()
+    # Elsewhere than on macOS there is nothing to fetch: it is refused unasked.
+    assert (tmp_path / "asked").exists() == (sys.platform == "darwin")
+    assert ("fetch mull takes" in done.stderr) == (sys.platform != "darwin")
 
 
 def test_an_environment_unused_for_fifteen_days_is_stale(tmp_path: Path) -> None:

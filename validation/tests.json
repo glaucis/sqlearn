@@ -1778,6 +1778,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_download_is_tried_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_fetch_that_stopped_half_way_starts_clean",
       "outcome": "passed",
       "tier": "quick"
@@ -2943,6 +2949,12 @@
     {
       "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_no_preset_sets_fast_math",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_no_source_is_scanned_for_modules",
       "outcome": "passed",
       "tier": "quick"
     },

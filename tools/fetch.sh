@@ -205,6 +205,7 @@ program() { # name, its archive's line, its own line
     # -q first: no .curlrc, which may name other files to write.
     curl -q --fail --location --proto =https --silent --show-error \
         --connect-timeout 30 --speed-limit 1000 --speed-time 60 \
+        --retry 4 --retry-all-errors \
         --output "$archive" "$url" ||
         fail "$name could not be downloaded from $url." "check the network, then $again"
     actual=$(digest "$archive")

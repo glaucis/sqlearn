@@ -91,7 +91,6 @@ def test_a_module_ignores_a_relative_folder_of_tools() -> None:
     assert done.stdout == "/usr/bin:/bin\n"
 
 
-@mac
 def test_the_recipes_llvm_is_the_locked_one(tmp_path: Path) -> None:
     """The environment beside the tools, in a checkout and in a copy of one."""
     llvm = REPO / "tools" / ".pixi" / "envs" / "default" / "bin"
@@ -339,7 +338,6 @@ def _copy_of_the_files(root: Path) -> None:
         shutil.copy(REPO / "tools" / name, root / "tools" / name)
 
 
-@mac
 @fetched
 def test_the_proof_is_of_the_tools_that_are_used(tmp_path: Path) -> None:
     """The hook's checks run on a copy of the files: SQ_TOOLS says whose tools."""
@@ -349,7 +347,6 @@ def test_the_proof_is_of_the_tools_that_are_used(tmp_path: Path) -> None:
     assert _prove(tmp_path, tmp_path / "tools" / "bin").returncode == 1
 
 
-@mac
 @fetched
 @pytest.mark.parametrize(
     "name", ["pixi.lock", "checksums.txt", "links.txt", "commitlint"]
@@ -366,7 +363,6 @@ def test_lent_tools_are_the_ones_these_files_lock(tmp_path: Path, name: str) -> 
     assert "Fix:" in done.stderr
 
 
-@mac
 @fetched
 def test_what_the_command_proved_the_recipes_do_not_ask_again(tmp_path: Path) -> None:
     """By the same word, and by no other."""
@@ -443,7 +439,6 @@ def test_the_toolchain_finds_libcxx_in_either_layout(
     assert _toolchain(tmp_path, root, again) == (0, said)
 
 
-@mac
 def test_a_folder_of_another_llvm_is_refused(tmp_path: Path) -> None:
     """CMake keeps the archiver, the linker flags and what else it found of it."""
     root = _llvm_at(tmp_path / "llvm")
@@ -595,7 +590,6 @@ def _another_cmake(tmp_path: Path) -> str:
     return str(other / "bin" / "cmake")
 
 
-@mac
 def test_a_folder_goes_on_with_the_tools_it_was_made_with(tmp_path: Path) -> None:
     """Configured again, and again."""
     for _ in range(2):
@@ -603,7 +597,6 @@ def test_a_folder_goes_on_with_the_tools_it_was_made_with(tmp_path: Path) -> Non
         assert done.returncode == 0, done.stderr
 
 
-@mac
 @fetched
 def test_a_folder_of_other_tools_is_refused(tmp_path: Path) -> None:
     """A folder remembers its ccache, its Ninja and its archiver: with another
@@ -615,7 +608,6 @@ def test_a_folder_of_other_tools_is_refused(tmp_path: Path) -> None:
     assert str(tmp_path / "build") in done.stderr
 
 
-@mac
 @fetched
 def test_a_symlinked_way_to_the_same_cmake_is_the_same(tmp_path: Path) -> None:
     """`just --justfile` through a link names the tools by the link."""
@@ -625,7 +617,6 @@ def test_a_symlinked_way_to_the_same_cmake_is_the_same(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
-@mac
 @fetched
 @pytest.mark.parametrize(
     "how",
@@ -669,7 +660,6 @@ def test_the_locked_cmake_takes_no_other_tool(
     assert str(other / "bin" / tool) in said.replace(" ", "") or "Ninja" in said
 
 
-@mac
 @fetched
 def test_the_locked_cmake_finds_its_own(tmp_path: Path) -> None:
     """With the tools first on the PATH, as a recipe has them."""
@@ -718,7 +708,6 @@ def test_a_folder_with_a_space_in_its_name_links(tmp_path: Path) -> None:
     assert done.stderr == f"-L{root}/lib;-Wl,-rpath,{root}/lib\n"
 
 
-@mac
 def test_a_folder_that_does_not_say_its_tools_is_refused(tmp_path: Path) -> None:
     """It was made before the tools were locked."""
     assert _folder(tmp_path, "cmake").returncode == 0
@@ -736,7 +725,6 @@ def test_the_engine_checks_its_tools_before_anything_is_found() -> None:
     assert 0 < text.index("\nsq_check_tools()") < text.index("\nproject(")
 
 
-@mac
 @fetched
 def test_no_build_folder_here_names_homebrews_tools() -> None:
     """What the folders run, by what they say they run; git is no locked tool."""
@@ -745,14 +733,13 @@ def test_no_build_folder_here_names_homebrews_tools() -> None:
     for folder in folders:
         if (folder / "build.ninja").is_file():
             text = (folder / "build.ninja").read_text(errors="replace")
-            found = set(re.findall(r"/opt/homebrew/\S+", text))
+            found = set(re.findall(r"/(?:opt/homebrew|home/linuxbrew)/\S+", text))
             found -= {"/opt/homebrew/bin/git"}
             if found:
                 named[folder.name] = found
     assert named == {}
 
 
-@mac
 def test_the_toolchains_llvm_is_the_locked_one(tmp_path: Path) -> None:
     """Without a variable, and beside the tools that SQ_TOOLS names."""
     script = tmp_path / "say.cmake"
@@ -806,7 +793,6 @@ def test_a_hook_with_a_bare_path_finds_the_tools(tmp_path: Path) -> None:
     assert (tmp_path / "said").read_text() == "ran\n"
 
 
-@mac
 def test_a_hook_without_the_tools_takes_no_other(tmp_path: Path) -> None:
     """Another commitlint on the PATH is not the locked one."""
     _program(tmp_path / "other", "commitlint", "other")
@@ -859,7 +845,6 @@ def _recipe_lines(name: str) -> list[str]:
     return [x for x in text.partition(":\n")[2].splitlines() if x.strip()]
 
 
-@mac
 @pytest.mark.parametrize("broken", ["fetch", "proof"])
 def test_setup_builds_nothing_without_the_tools(tmp_path: Path, broken: str) -> None:
     """A folder made with Homebrew's would be refused ever after."""
