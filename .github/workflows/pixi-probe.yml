@@ -1,0 +1,45 @@
+# The locked tools tried on Linux (docs/plans/2026-12-01-locked-tools.md, Task
+# 1). It lives on its own branch, which never merges, and starts on a push to it.
+name: Pixi probe
+
+on:
+  push:
+    branches: [pixi-probe]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pixi-probe
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PYTHON: "3.12"
+
+jobs:
+  probe:
+    name: ${{ matrix.place }}_${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [linux-x64, linux-arm64]
+        variant: [apt, conda, aptcxx, archcxx, official]
+    runs-on: ${{ matrix.place == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The runner's C++ tools, apt.llvm.org's LLVM 23 among them, where the
+      # variant reads them.
+      - uses: ./.github/actions/prepare
+        with:
+          place: ${{ matrix.place }}
+          tools: ${{ matrix.variant == 'apt' || matrix.variant == 'aptcxx' }}
+      - env:
+          VARIANT: ${{ matrix.variant }}
+        run: bash tools/probe.sh "$VARIANT"
