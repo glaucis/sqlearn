@@ -12,8 +12,9 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 ## Start here
 
 **The work in hand: the locked tools** (issue #92, ADRs 0084 and 0085, the plan
-`docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 5 of ten are done; Task 6
-is next and starts with a benchmark, on Tomas's word. Task 7 needs nothing.
+`docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 5 and 7 of ten are done;
+Task 6 is next and starts with a benchmark, which is written out for Tomas
+first.
 
 ### What this is, and why
 
@@ -81,12 +82,6 @@ failing first, deliberate breakages, a fresh review before the commit, then
   *Needs:* **first a benchmark**, the two wheels' speed on one runner, which
   Tomas rules on (ADR 0072); then a run. Without his yes GCC stays and this task
   waits.
-- **Task 7, the selection reads the tools.** *Why:* a check that passed with one
-  CMake must run again with another, and the cache must not mix them. *What:*
-  `_tools.identity` joins the records' identities and `just runner cache-hash`;
-  a Linux tool reruns nothing on macOS. *Proof:* `just verify local` reruns
-  everything once, then nothing. The locked LLVM's version is in the hash since
-  Task 4; the other tools are not. *Needs:* nothing.
 - **Task 8, the runners.** *Why:* each Linux and macOS job fetches all its tools
   afresh (about a minute). *What:* what is fetched is bounded and cached; the
   fetches themselves came forward (Tasks 4 and 5), and apt's GCC and LLVM are
@@ -142,6 +137,24 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
+- [verified] **Task 7 is done** (`542eaf5`, `84c117d`): every record's place
+  holds the locked tools (`_tools.in_use`); a pass with other tools, another
+  LLVM or one replaced meanwhile is recorded nowhere (`_tools.trusted`, looked
+  at after the run); benchmarks take the machine alone. After it
+  `just verify local` reran everything and a second pass skipped all that can be
+  skipped.
+- [verified] **What Task 7 found.** (1) The locked `clang` is a starter of a 72
+  MB library, so a package built again under the same version was seen by
+  neither ccache nor the C++ records, and old objects were reused: its packages
+  are now in the compile launcher and, on Linux, in the stamp and the cache's
+  key. (2) Older: a version's uncommitted date (`.d20261201`, from the checks'
+  own outputs) moved the module's fingerprint, so eight types reran after each
+  `verify`. (3) A fresh review found nine faults, two serious; fixed but one
+  that only costs time (any package beside Clang, as openssl, recompiles its
+  builds). 42 deliberate breakages are caught. The fixes had no second review.
+- [assumed] **Task 7, not run:** on Linux or GitHub, where the stamp and the
+  cache's key change; with a Clang that conda-forge really built again; under
+  MSVC.
 - [verified] **Task 5 is done** (`44c7c3e`): on Linux the engine's CMake takes
   the locked Clang by itself (`sq_choose_compiler`, `engine/cmake/tools.cmake`),
   on libstdc++; the module holds its library and shows none of it; the recipes,
@@ -348,6 +361,9 @@ Earlier ones: `docs/agents/traps.md`.
 - **A mutation run rewrites the files it mutates**: run nothing else on them
   meanwhile, and give a reviewer a frozen copy. `pytest -n -x` ends with 2, not
   1, when a test failed. (2026-12-01)
+- **`just build local all` builds the site into `_site/`**, which git does not
+  ignore and `verify` leaves out: the spelling and files checks then fail on it,
+  and a `git add -A` takes it. (2026-12-01)
 - **A commit after a failed check in one shell line is made all the same**
   unless they are joined by `&&`: a broken script was pushed to `pixi-probe` so.
   (2026-12-01)

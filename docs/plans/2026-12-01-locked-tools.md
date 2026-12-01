@@ -232,17 +232,24 @@ manylinux images, where no compiler is used.
   wheels: every piece from outside the build is in a row.
 - [ ] **Step 5:** commit `build: build the linux wheels with clang (#92)`.
 
-### Task 7: The selection reads the tools
+### Task 7: The selection reads the tools (done, 2026-12-01)
 
 **Files:** modify `validation/_checks.py`, `_ctest.py`, `_groups.py`,
 `just/runner.just` (`_runner-cache-hash`); tests beside each.
 
-- [ ] **Step 1: failing tests:** `test_a_new_tool_reruns_what_it_serves`,
+- [x] **Step 1: failing tests:** `test_a_new_tool_reruns_what_it_serves`,
   `test_another_platforms_tool_reruns_nothing`,
   `test_the_cache_hash_names_the_locked_llvm` (no `brew` in it).
-- [ ] **Step 2:** watch them fail; use `_tools.identity`. **Step 3:** pass, then
+- [x] **Step 2:** watch them fail; use `_tools.identity`. **Step 3:** pass, then
   `just verify local`: everything reruns once. **Step 4:** again: nothing does.
-- [ ] **Step 5:** commit `test: rerun the checks when a tool changes (#92)`.
+- [x] **Step 5:** commit `test: rerun the checks when a tool changes (#92)`.
+
+Done in `542eaf5` and `84c117d`, with these differences: the word is in the
+place that leads every digest (`_tools.in_use`), so any locked tool that moves
+reruns everything; tools that are not the locked ones record nothing
+(`_tools.trusted`); objects of a Clang package built again are not reused
+(`sq_compiler_packages`), which the plan did not know; the cache's hash has
+those packages by the stamp (`test_the_stamp_names_the_locked_clangs_packages`).
 
 ### Task 8: The runners
 
