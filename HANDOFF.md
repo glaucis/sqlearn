@@ -4,8 +4,8 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
 Updated: 2026-12-01 · Branch: `main` · Last pushed: `70bdeff`
-· Checks: passing (`just verify local`
-on `44c7c3e`; Linux x64 and arm64 on GitHub)
+· Checks: passing (`just verify local` on
+`84c117d`; Linux x64 and arm64 on GitHub on `44c7c3e`)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
@@ -151,7 +151,7 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   own outputs) moved the module's fingerprint, so eight types reran after each
   `verify`. (3) A fresh review found nine faults, two serious; fixed but one
   that only costs time (any package beside Clang, as openssl, recompiles its
-  builds). 42 deliberate breakages are caught. The fixes had no second review.
+  builds). 41 deliberate breakages are caught. The fixes had no second review.
 - [assumed] **Task 7, not run:** on Linux or GitHub, where the stamp and the
   cache's key change; with a Clang that conda-forge really built again; under
   MSVC.
