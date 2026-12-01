@@ -7093,6 +7093,672 @@
       "tier": "quick"
     },
     {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_download_that_is_not_the_locks_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_glibc_version_that_is_no_number_is_refused[ABI_DT_RELR]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_glibc_version_that_is_no_number_is_refused[PRIVATE]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_library_that_is_not_glibcs_is_refused[libc++.so.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_library_that_is_not_glibcs_is_refused[libc.so.6-x.so]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_library_that_is_not_glibcs_is_refused[libgcc_s.so.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_library_that_is_not_glibcs_is_refused[libstdc++.so.6]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_library_that_is_not_glibcs_is_refused[libz.so.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names3]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names4]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names5]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names6]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names7]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_machine_without_docker_is_told_so",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_module_that_names_no_glibc_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_place_has_one_image[]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_place_has_one_image[text1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_readelf_that_fails_or_is_not_there_is_no_pass[False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_readelf_that_fails_or_is_not_there_is_no_pass[True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_real_library_is_read",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repair_leaves_one_wheel[left0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repair_leaves_one_wheel[left1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repair_that_failed_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repair_with_another_tag_is_not_taken",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_name_is_refused[linux_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_name_is_refused[manylinux_2_27_x86_64.manylinux_2_28_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_name_is_refused[manylinux_2_27_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_name_is_refused[manylinux_2_28_aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_tag_inside_is_refused[tags0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_tag_inside_is_refused[tags1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_tag_inside_is_refused[tags2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_repaired_wheel_of_another_tag_inside_is_refused[tags3]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_runner_with_no_network_is_told_so",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_trial_that_dies_without_a_word_is_a_failure",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_trial_that_does_not_say_what_it_tried_is_a_failure[]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_trial_that_does_not_say_what_it_tried_is_a_failure[not tried sqlearn 0.1.dev9 on CPython 3.14, glibc 2.28]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_trial_that_does_not_say_what_it_tried_is_a_failure[tried sqlearn 0.1.dev8 on CPython 3.14, glibc 2.28]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_trial_that_does_not_say_what_it_tried_is_a_failure[tried sqlearn 0.1.dev9 on CPython 3.12, glibc 2.34]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_trial_that_does_not_say_what_it_tried_is_a_failure[tried sqlearn 0.1.dev9 on CPython 3.14, glibc 2.39]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_version_of_libstdcxx_is_not_glibcs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_above_glibc_2_28_is_refused[2.100]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_above_glibc_2_28_is_refused[2.29]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_above_glibc_2_28_is_refused[2.34]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_above_glibc_2_28_is_refused[3.0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_of_glibc_2_28_or_older_passes[2.2.5]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_of_glibc_2_28_or_older_passes[2.27]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_of_glibc_2_28_or_older_passes[2.28]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_of_glibc_2_28_or_older_passes[2.9]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_of_the_floor_itself_is_taken",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_that_needs_a_newer_glibc_reaches_no_image",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_that_no_linux_place_builds_is_refused[numpy.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_that_no_linux_place_builds_is_refused[sqlearn-0.1.dev9-cp312-abi3-linux_riscv64.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_that_no_linux_place_builds_is_refused[sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_that_no_linux_place_builds_is_refused[sqlearn-0.1.dev9-cp312-abi3-manylinux_2_28_x86_64.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_that_no_linux_place_builds_is_refused[sqlearn-0.1.dev9-cp312-abi3-x86_64.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_wheel_with_no_library_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_cannot_be_pulled_is_said",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named3]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named4]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named5]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named6]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named7]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named8]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[named9]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[quay.io/pypa/manylinux_2_28_x86_64:latest]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_an_image_that_is_not_pinned_is_refused[quay.io/pypa/manylinux_2_28_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_each_linux_wheel_is_tried_in_manylinux_2_28",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_every_library_in_the_wheel_is_read",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibc_versions_are_numbers[versions0-newest0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibc_versions_are_numbers[versions1-newest1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibc_versions_are_numbers[versions2-newest2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibc_versions_are_numbers[versions3-newest3]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibc_versions_are_numbers[versions4-newest4]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibc_versions_are_numbers[versions5-newest5]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibc_versions_are_numbers[versions6-newest6]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibcs_own_libraries_pass[ld-linux-aarch64.so.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibcs_own_libraries_pass[ld-linux-x86-64.so.2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibcs_own_libraries_pass[libc.so.6]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibcs_own_libraries_pass[libdl.so.2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibcs_own_libraries_pass[libm.so.6]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibcs_own_libraries_pass[libpthread.so.0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_glibcs_own_libraries_pass[librt.so.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_nothing_in_the_image_reaches_the_network",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_one_python_that_fails_fails_the_wheel[3.12]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_one_python_that_fails_fails_the_wheel[3.13]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_one_python_that_fails_fails_the_wheel[3.14]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_one_wheel_is_tried[given0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_one_wheel_is_tried[given1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_image_is_named_by_its_digest[linux-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_image_is_named_by_its_digest[linux-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_repair_is_the_wheels_processors",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_repair_runs_in_the_image",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_repaired_wheel_has_the_one_tag",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_trial_fails_on_a_wrong_answer_and_an_error_not_its_own[\\n        if 'sum' in text: return own().execute(text)\\n        raise KeyError('not its own')-KeyError]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_trial_fails_on_a_wrong_answer_and_an_error_not_its_own[return own().execute('SELECT 10')-was not raised]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_trial_fails_on_a_wrong_answer_and_an_error_not_its_own[return own().execute('SELECT 11')-11]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_trial_is_the_smoke_and_more",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_trial_says_what_it_tried",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_the_wheel_that_was_tried_takes_the_place_of_the_built_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_is_fetched_is_tried_again_and_reads_no_settings",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_the_repair_made_is_read_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_the_wheel_needs_is_the_locks[aarch64-3.12]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_the_wheel_needs_is_the_locks[aarch64-3.13]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_the_wheel_needs_is_the_locks[aarch64-3.14]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_the_wheel_needs_is_the_locks[x86_64-3.12]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_the_wheel_needs_is_the_locks[x86_64-3.13]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_the_wheel_needs_is_the_locks[x86_64-3.14]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "validation/_memory",
       "name": "tests/validation/test__memory.py::test_a_dry_clean_names_the_folders_and_uvs_old_copies",
       "outcome": "passed",
@@ -11222,6 +11888,48 @@
     },
     {
       "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_check_after_it_that_fails_fails_the_package[Darwin-_licences]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_check_after_it_that_fails_fails_the_package[Darwin-_wheel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_check_after_it_that_fails_fails_the_package[Linux-_licences]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_check_after_it_that_fails_fails_the_package[Linux-_wheel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_check_that_dies_without_a_word_is_a_failure[abi3audit]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_check_that_dies_without_a_word_is_a_failure[sqlearn]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_linux_wheel_that_was_not_tried_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_a_release_map_is_named_after_its_wheel[sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl-sqlearn-1.0.0-macosx_27_0_arm64]",
       "outcome": "passed",
       "tier": "quick"
@@ -11265,6 +11973,18 @@
     {
       "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_a_release_tag_passes_the_static_checks[sqlearn-0.1.dev9-cp312-abi3-win_arm64.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_wheel_that_is_wrong_is_built_again_by_the_one_command",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_both_of_a_failed_checks_streams_are_said",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -11324,6 +12044,18 @@
     },
     {
       "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_linuxs_wheel_is_tagged_and_tried_before_it_is_checked",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_no_other_systems_wheel_goes_to_an_image",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_release_assets_copy_the_map_and_write_its_build_line",
       "outcome": "passed",
       "tier": "quick"
@@ -11337,6 +12069,18 @@
     {
       "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_the_release_assets_recipe_reaches_the_copy",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_the_wheel_is_checked_installed_by_uv_alone",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_what_tags_and_tries_the_wheel_reruns_it",
       "outcome": "passed",
       "tier": "quick"
     },

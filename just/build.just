@@ -52,7 +52,8 @@ _build-module depth="fast":
 
 # In a clean environment of its own, from the git checkout whose submodules
 # sq_check_pins() reads: --no-config leaves out [tool.uv]'s
-# no-build-isolation-package. Then its checks (validation/_wheel.py): its tags,
+# no-build-isolation-package. Then on Linux its tag and its trial, in the manylinux
+# image (validation/_manylinux.py), and its checks (validation/_wheel.py): its tags,
 # the one module inside, that it imports; and every library compiled in listed
 # and allowed (validation/_licences.py). dist/ holds this wheel alone.
 # Build the wheel, then check it and its licences
@@ -136,7 +137,12 @@ _package-run:
     rm -f dist/*.whl dist/.checked
     uv build --wheel --no-config
     first=0
-    uv run --locked --only-group test python -m validation._wheel dist/*.whl || first=$?
+    # On Linux it is tagged and tried in the manylinux image (ADR 0085), and what
+    # passed takes its place in dist/. uname, as a test can fake it.
+    if [ "$(uname -s)" = Linux ]; then
+        uv run --locked --only-group test python -m validation._manylinux dist/*.whl || first=$?
+    fi
+    uv run --locked --only-group test python -m validation._wheel dist/*.whl || { code=$?; [ "$first" -ne 0 ] || first=$code; }
     if [ "{{ os() }}" = windows ]; then
         echo "licences: not checked on Windows yet (#89)"
     else

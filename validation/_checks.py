@@ -526,6 +526,10 @@ def _table() -> dict[str, Task]:
                 "NOTICE",
                 "validation/_wheel.py",
                 "validation/_licences.py",
+                # Where a Linux wheel is tagged and tried, and what reads it.
+                "validation/_manylinux.py",
+                "validation/_llvm.py",
+                "tools/images.txt",
             ),
             config=SETTINGS,
             steps=(Step(("just", "_package-run")),),

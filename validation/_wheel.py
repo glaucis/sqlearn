@@ -10,9 +10,9 @@ of its own it imports, answers ``sq.version()`` with its own version, and
 has DuckDB's official extensions loaded without the network (ADR 0006,
 0061).
 
-``--installed`` checks a wheel already installed in this Python
-(cibuildwheel's test step); without it the wheel is installed in an
-environment of uv's, made for the check and thrown away.
+The wheel is installed in an environment of uv's, made for the check and thrown
+away. On Linux it comes here tagged, and tried in the manylinux image
+(``validation/_manylinux.py``).
 """
 
 import re
@@ -37,10 +37,7 @@ GLIBC_FLOOR = 28
 WINDOWS = ("win_amd64", "win_arm64")
 """The Windows tags a release ships: 64-bit, x64 and arm64, never win32."""
 
-FIX = (
-    "Fix: build the wheel with just build local package (macOS, Windows) or the "
-    "release workflow's cibuildwheel (Linux), from a clean checkout"
-)
+FIX = "Fix: build the wheel with just build local package, from a clean checkout"
 
 SMOKE = """
 import sys
@@ -121,26 +118,32 @@ def _abi3audit(wheel: Path) -> list[str]:
     )
     if done.returncode == 0:
         return []
-    return [f"abi3audit: {line}" for line in (done.stdout + done.stderr).splitlines()]
+    return _failed("abi3audit", done)
 
 
-def _smoke(wheel: Path, version: str, *, installed: bool) -> list[str]:
+def _failed(what: str, done: "subprocess.CompletedProcess[str]") -> list[str]:
+    """What a check that failed said, never nothing: a crash has no words."""
+    said = (done.stdout + done.stderr).strip()
+    return [
+        f"{what}: {line}"
+        for line in said.splitlines() or [f"it said nothing (exit {done.returncode})"]
+    ]
+
+
+def _smoke(wheel: Path, version: str) -> list[str]:
     """Import the wheel's sqlearn in its own environment and run `SMOKE`."""
-    if installed:
-        command = [sys.executable, "-c", SMOKE, version]
-    else:
-        command = [
-            "uv",
-            "run",
-            "--isolated",
-            "--no-project",
-            "--with",
-            str(wheel.resolve()),
-            "python",
-            "-c",
-            SMOKE,
-            version,
-        ]
+    command = [
+        "uv",
+        "run",
+        "--isolated",
+        "--no-project",
+        "--with",
+        str(wheel.resolve()),
+        "python",
+        "-c",
+        SMOKE,
+        version,
+    ]
     # Outside the checkout, so nothing of it is imported instead of the wheel.
     with tempfile.TemporaryDirectory() as away:
         done = subprocess.run(
@@ -148,7 +151,7 @@ def _smoke(wheel: Path, version: str, *, installed: bool) -> list[str]:
         )
     if done.returncode == 0:
         return []
-    return [f"installed: {line}" for line in done.stderr.strip().splitlines()]
+    return _failed("installed", done)
 
 
 def asset_stem(name: str) -> str:
@@ -211,9 +214,8 @@ def main(argv: list[str]) -> int:
     Parameters
     ----------
     argv : list of str
-        ``[wheel]``, or ``["--installed", wheel]`` for a wheel already
-        installed in this Python; or ``["--assets", wheel, map, out]`` to
-        write the release's map and build line (`asset_stem`) into ``out``.
+        ``[wheel]``, or ``["--assets", wheel, map, out]`` to write the
+        release's map and build line (`asset_stem`) into ``out``.
 
     Returns
     -------
@@ -222,9 +224,6 @@ def main(argv: list[str]) -> int:
     """
     if argv[:1] == ["--assets"] and len(argv) == 4:
         return _assets(Path(argv[1]), Path(argv[2]), Path(argv[3]))
-    installed = argv[:1] == ["--installed"]
-    if installed:
-        argv = argv[1:]
     if len(argv) != 1:
         print("Fix: just build local package, or name a wheel's path")  # noqa: T201
         return 1
@@ -235,7 +234,7 @@ def main(argv: list[str]) -> int:
     if not findings:
         tags = NAME.match(wheel.name)
         version = tags["version"] if tags else ""
-        findings = _abi3audit(wheel) + _smoke(wheel, version, installed=installed)
+        findings = _abi3audit(wheel) + _smoke(wheel, version)
     for finding in findings:
         print(finding)  # noqa: T201
     if findings:
