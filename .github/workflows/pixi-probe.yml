@@ -27,19 +27,19 @@ jobs:
       fail-fast: false
       matrix:
         place: [linux-x64, linux-arm64]
-        variant: [aptcxx, archcxx, slim]
+        variant: [sanitize, tests]
     runs-on: ${{ matrix.place == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The runner's C++ tools, apt.llvm.org's LLVM 23 among them, where the
-      # variant reads them.
+          fetch-depth: 0
+      # None of the runner's C++ tools: GCC 14 is the image's, the rest pixi's.
       - uses: ./.github/actions/prepare
         with:
           place: ${{ matrix.place }}
-          tools: ${{ matrix.variant == 'apt' || matrix.variant == 'aptcxx' }}
+          tools: false
       - env:
           VARIANT: ${{ matrix.variant }}
-        run: bash tools/probe.sh "$VARIANT"
+        run: bash tools/gcc.sh "$VARIANT"
