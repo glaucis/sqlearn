@@ -3,81 +3,96 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-01 · Branch: `main`, which holds all of #92 · Checks: passing
-(`just verify local`; on GitHub `just verify everywhere`, run 46531698627)
+Updated: 2026-12-01 · Branch: `main` · Last pushed: `fdd140d`; the commits after
+it are documents alone, local, not pushed · Checks: passing (`just verify local`
+on `8fca667`; on GitHub `just verify everywhere`, run 46531698627 on `a2a7097`,
+and the push's checks and the site on `fdd140d`)
 
 Verify with: `just verify local` (`just verify local deep` is the release
 tier)
 
 ## Start here
 
-**Next: chosen from "Next up" below.** #92's work is done: the justfile and
-GitHub's actions are built, merged and measured (`docs/architecture/stores.md`,
-"The two layers, measured"). A whole run is 63 minutes cold and 27 warm.
+#92's building is done: the justfile and GitHub's actions are built, merged and
+measured. **Next: the three decisions of the brief left to put to Tomas**
+(below, "Waiting on the user"), which close #92; or what he picks from "Next
+up".
 
-Never run in the new workflows: Windows, the release, the weekly check.
-
-The justfile is **built**: the root `justfile`'s comment is its manual, and
-`docs/specs/justfile.md` §7.2 lists what the build decided on its own.
+1. The justfile's manual is the root `justfile`'s comment; what its build
+   decided on its own is `docs/specs/justfile.md` §7.2.
+2. How GitHub's side works: `docs/architecture/setup.md` ("Where work runs") and
+   `docs/architecture/stores.md` ("The two layers"). What runs where is one
+   table, `validation/_places.py`.
+3. `just test linux x64 engine`, `just build linux package` and `just verify
+   everywhere` start runs of the branch checked out. They refuse work that is
+   not pushed, and each run needs Tomas's go-ahead. A whole run is 63 minutes
+   cold and 27 warm.
+4. A push to any branch starts the checks (4 minutes), and one to `main` the
+   site too (3 minutes warm): push documents with the next change, on his word.
 
 Tomas did not read the specs back ("i will not read, i trust in you"): where a
 quote does not sound like what he meant, that is a misunderstanding to raise
-with him, not a ruling to follow.
+with him, not a ruling to follow. He was told once, wrongly, that no sweep had
+passed here: one did, on 2026-11-28 (`sqlearn-checks/sweep.json`); none since
+the justfile rewrite.
 
 Before work on the builds, the caches, the C++ tools, DuckDB's behaviour, git
 worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-- [verified] **#92, the actions: built, reviewed, merged; the whole run green.**
-  The review found two faults that would have broken the first run and six more;
-  fixed, each with a test seen failing, and the fixes have had no second review.
-  Deferred, its minors: a race that can delete a new DuckDB layer (one cold
-  run); the runner's compilers in the manylinux key; `Machine.minutes` read by
-  nothing; `just validate linux all` refuses with no words; `python=3.12` is not
-  told from the default; no pause between two looks at a run; a force-push to
-  `main` is checked by nothing; options beside `build ... package` are dropped.
+Nothing is half done. What is known and left:
+
+- [verified] **The actions, never run:** Windows in the new workflows, the
+  release, and the weekly check (Mondays by itself). Nor has the bound on the
+  cache layers (`d6206e0`) run for the wheels, which need it most: watch that
+  their layers stop growing (8.8, 3.2 and 3.3 MB on 2026-11-30).
 - [verified] **Known of the actions:** a release's wheels are compiled from
   source alone, and the module its tests run on is not; Linux's `sweep` is
   `deep`, the audit being macOS's; a place's wheel waits for every place.
-
-- [verified] **#92, the justfile: built, reviewed, merged.** Plan
-  `docs/plans/archived/2026-11-30-justfile.md`; code: `just/*.just`,
-  `validation/_words.py`, `_command.py`, `_memory.py`, `_tree.py`, `_sweep.py`,
-  `_hygiene.py`. A second `just verify local` skipped all 18 pieces that
-  remember a pass.
-- [verified] **The review's fixes (`a72f372`, `215dc91`) have had no second
-  review.** Left as it is, of its 33 points: `dry=yes` reads the last build, so
-  after a compiler or CMake change it can say "would be skipped" where the run
-  would not; an explicit `python=3.12` cannot be told from the default, so
-  `verify local deep` then tests every Python; a skipped `package` keeps the
-  version of the commit it was built at.
+- [verified] **The review's minors, deferred:** a race that can delete a new
+  DuckDB layer (one cold run); the runner's compilers in the manylinux key;
+  `Machine.minutes` read by nothing; `just validate linux all` refuses with no
+  words; `python=3.12` is not told from the default; no pause between two looks
+  at a run; a force-push to `main` is checked by nothing; options beside `build
+  ... package` are dropped. The review's fixes (`b8979bd`) have had no second
+  review, but every one but the release's has run since.
+- [verified] **The justfile's review** (`a72f372`, `215dc91`), left of its 33
+  points: `dry=yes` reads the last build, so after a compiler or CMake change it
+  can say "would be skipped" where the run would not; a skipped `package` keeps
+  the version of the commit it was built at. Its fixes have had no second
+  review.
 - [assumed] **#89, Windows: paused by Tomas after stage 2 of four.** Stages 1
-  and 2 are green on both Windows runners; stage 3 (the wheels, `f96ebfe`) is
-  written and not run green; stage 4 is untouched. Its jobs call the new names.
-  Spec `docs/specs/windows.md`, plan `docs/plans/2026-11-30-windows.md`, runs
-  and problems in `docs/questions/windows-what-works-and-what-fails.md`.
-- [assumed] **Phase 1 step 3's minor review findings**, left: the tag is
-  checked only in the last job; `brew install llvm` is unpinned; on Linux
-  `dev` and `tsan` build with GCC, not LLVM as the recipe says; the wheel's
-  check neither installs the official `duckdb` beside it nor cuts the network;
-  apt.llvm.org's key has no pinned fingerprint. The whole list is in
-  `git show 2b2580d:HANDOFF.md`.
+  and 2 were green under the old workflow; stage 3 (the wheels, `f96ebfe`) is
+  written and not run green; stage 4 is untouched. It starts now by `just verify
+  windows` and `just build windows package`; stage 4 is also taking `staged` off
+  in `validation/_places.py`. Spec `docs/specs/windows.md`, plan
+  `docs/plans/2026-11-30-windows.md`, runs and problems in
+  `docs/questions/windows-what-works-and-what-fails.md`.
+- [assumed] **Phase 1 step 3's minor review findings**, left:
+  `brew install llvm` is unpinned; on Linux `dev` and `tsan` build with GCC, not
+  LLVM as the recipe says; the wheel's check neither installs the official
+  `duckdb` beside it nor cuts the network; apt.llvm.org's key has no pinned
+  fingerprint. The whole list is in `git show 2b2580d:HANDOFF.md`.
 
 ## Waiting on the user
 
+- **Three decisions of the brief**, all that keeps #92 open
+  (`docs/questions/sqlearn-complete-setup.md`, A4), one at a time, each with an
+  example, the options and their costs: DuckDB's version as a list with a
+  default; how tool versions are pinned, on the Mac and the runners (the CMake
+  fault of `ab16701` is the example); update pull requests by a bot. The first
+  of the four, Bazel, is ruled (below). (since 2026-11-30)
 - **The old workflow's scan results** (`release-tier.yml:codeql`) are still on
   GitHub beside the new ones: an alert fixed later stays open there until they
   are deleted. Two CodeQL alerts stay open on his word (2026-11-30): cpptrace's
   `elf.cpp`, lines 94 and 289, an overflow its 16-bit fields rule out. (since
   2026-12-01)
+- **Delete the merged branches?** `actions-redesign` and `justfile-rewrite`,
+  here and on GitHub; both still hold `.idea/` in their history, which is
+  untracked and in the Trash. (since 2026-12-01)
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
-- **Four decisions of the brief**, all that keeps #92 open (the actions' spec,
-  §9, point 11): that Bazel is not adopted now, put to him on 2026-11-30 and not
-  answered in words (he said to start the justfile, which rests on it); DuckDB's
-  version as a list; how tool versions are pinned; update pull requests by a
-  bot. (since 2026-11-30)
 - **Whether bazelisk and Docker still have a use** on this Mac: the Bazel
   prototype's worktree is removed, and ADR 0083 took Docker out of the plan.
   (since 2026-11-30)
@@ -96,10 +111,14 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 - **The first benchmarks, `just bench local all`** (ADR 0081): `bench_buffer`
   and its profile, seconds each, on an idle machine. Awaits your go-ahead.
 - **Only if storage is ever wanted past 10 GB:** the organisation's Actions
-  budget above $0. Storage is 2.67 GB.
+  budget above $0. Storage is 1.2 GB.
 
 ## Next up
 
+- **A sandbox of our own around a sweep's checks** (ADR 0080, its section of
+  2026-12-01): ruled, **not to be started until Tomas says so**. A trial first.
+- **A sweep**, the first since the justfile rewrite (`just verify local sweep`):
+  its audit takes up to an hour on every core, so on his word.
 - **#91**, half done: a cold run still compiles DuckDB twice; a warm one
   neither.
 - **The push checks' time**: 3 of their 4 minutes install the macOS tools, all
@@ -111,9 +130,9 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   spec, §8, point 2).
 - **Move the tools out of `validation/`** (Tomas, 2026-11-30, "A then C"):
   the folder holds the validation runners' framework and about 25 tooling
-  scripts under one word. After the justfile work, which for now puts its
-  new module there too (the justfile spec, §8).
-- **#89, Windows**, resumed after the merge: stage 3, then stage 4.
+  scripts under one word. The justfile work put its
+  modules there too (the justfile spec, §8).
+- **#89, Windows**, stage 3, then stage 4.
 - **Phase 1 step 4: the review and the measurements** (spec §3.7 of
   `docs/specs/native-engine-phase-1.md`), the last piece of the preparation
   before the rewrite: the libraries kept or replaced; sqlearn's DuckDB build
@@ -136,38 +155,28 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 Earlier ones: `docs/agents/traps.md`.
 
-- `uv run` puts its Python's scripts folder first on the `PATH`: a system Python
-  brings the system's tools with it, ahead of the ones a job installed.
+- Background work writes to `tasks/*.output`: a command that reads "the newest"
+  finds its own output and feeds on it, up to 5 GB. Name the file. (2026-11-30)
+- A test seen passing with its code broken proves nothing: look at why before
+  going on. It found an unstable cache hash once, and three weak tests.
   (2026-11-30)
-- A private recipe named `_build-<x>` is a type of `build`: a helper needs
-  another name (`_tools-build`). (2026-11-30)
-- A nested `just --justfile` runs in the justfile's folder unless given
-  `--working-directory`. (2026-11-30)
-- A test that replaces a whole module's answer (`_memory.due`) cannot see that
-  the module answers nothing: the review found the sweep blind to the Python
-  tests that way. (2026-11-30)
-- Building a wheel writes into the module's build folder. Anything that reads
-  that folder must not read the build environment's place. (2026-11-30)
-- `mull.yml` names survivors by line: an edit above one fails `test local
-  mutate`. Compare the code of the old line and the new before moving a
-  position. (2026-11-30)
-- A run reads the files while it goes: an edit during `verify` makes a piece
-  "not recorded", and the IDE's own writes make the tree uncheckable. Start a
-  long run in the background and edit nothing until it ends. (2026-11-30)
-- "Passed" in the closing table is not the whole answer: the fault of the wheel
-  build showed only in one "not recorded" line and in what ran again after.
-  Read the log, and run the command twice. (2026-11-30)
-- `--no-project` in `command` (the root `justfile`) is needed: with the project,
-  uv builds DuckDB first, on runners whose jobs build nothing. (2026-11-30)
+- `No sweep has passed here.` is printed by scratch repositories too: the record
+  is `sqlearn-checks/sweep.json` in git's common directory. (2026-12-01)
+- The pre-commit hook needs the built module (`ty`): a worktree without it
+  cannot commit. A throwaway branch is committed from this checkout.
+  (2026-11-30)
 
 ## Just finished
 
+- **Ruled by Tomas: Bazel**, weighed again at his asking: option C, a sandbox of
+  our own, not started for now (ADR 0080,
+  `docs/questions/archived/bazel-weighed-again.md`). (2026-12-01)
 - **The scan's first run** by `scan.yml` (46582974648, on `fdd140d`, 4.8
   minutes): green, the same two alerts and nothing new. (2026-12-01)
 - **#93, #94, #95 and #96** closed, and #92's building done: merged, run and
-  measured; the wheels'
-  layers are bounded. On the way: a runner's own CMake ahead of ours
-  (`ab16701`), and C++ tests that built DuckDB first (`8c888a6`). (2026-12-01)
+  measured; the wheels' layers are bounded. On the way: a runner's own CMake
+  ahead of ours (`ab16701`), and C++ tests that built DuckDB first (`8c888a6`).
+  (2026-12-01)
 - **The actions, #92, Tasks 1 to 10** of the plan: `edc2cfb` to the branch's
   head. Found on the way: the cache's hash changed on every call where
   `SQ_LLVM_ROOT` names an LLVM that is not there, the Linux wheels' runner
@@ -177,8 +186,3 @@ Earlier ones: `docs/agents/traps.md`.
   old lines (`09da7e0`) and the Windows sources in the Mac's coverage gate
   (`46b9294`); the review's findings (`a72f372`); a wheel build moving the
   module's fingerprint (`215dc91`). (2026-11-30)
-- **#93 is bounded** (`trim`, `validation/_stores.py`). (2026-11-30)
-- **Ruled by Tomas:** `vulnerabilities` stays in `verify` (`ea415bd`, and on
-  #92). (2026-11-30)
-- **The facts for the actions that need no runner**: the actions' spec, §9.1 to
-  §9.4 (`4e31b6a`). (2026-11-30)

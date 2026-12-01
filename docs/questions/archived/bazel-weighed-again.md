@@ -6,6 +6,10 @@ related: [docs/adr/0080-the-engine-stays-on-cmake-for-now.md, docs/questions/arc
 ---
 # Bazel, weighed again
 
+Answered by Tomas on 2026-12-01: **option C, not started for now** ("C but do
+not start for now"). Recorded in
+[ADR 0080](../../adr/0080-the-engine-stays-on-cmake-for-now.md).
+
 Tomas, 2026-12-01: "weigh it again" (decision 2 of the brief, #92). Nothing was
 built for this: it rests on the prototype's report of 2026-11-28, Bazel's
 documentation read on 2026-12-01, and two small trials on the Mac. The criterion

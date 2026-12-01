@@ -382,7 +382,7 @@ past 10 GB; storage is 2.3 GB.
   version) and nothing was compiled again: the build folders name the
   compiler `/usr/bin/c++`. uv rebuilt sqlearn's install in 9 seconds.
   (2026-11-30)
-- A push to a branch starts no workflow, and only a run on `main` saves a
+- Only a run on `main` saves a
   cache: a cache design cannot be proven warm from a branch. (2026-11-30)
 - macOS's `sed` has no `\\|` in a pattern: use two `-e` or `grep -E`.
   (2026-11-30)
@@ -391,3 +391,26 @@ past 10 GB; storage is 2.3 GB.
   file's frontmatter by eye. (2026-11-30)
 - commitlint refuses a first line over 72 characters and warns on a
   capital after the type (`docs: Xcode...`). (2026-11-30)
+- `uv run` puts its Python's scripts folder first on the `PATH`: a system Python
+  brings the system's tools with it, ahead of the ones a job installed.
+  (2026-11-30)
+- A private recipe named `_build-<x>` is a type of `build`: a helper needs
+  another name (`_tools-build`). (2026-11-30)
+- A nested `just --justfile` runs in the justfile's folder unless given
+  `--working-directory`. (2026-11-30)
+- A test that replaces a whole module's answer (`_memory.due`) cannot see that
+  the module answers nothing: the review found the sweep blind to the Python
+  tests that way. (2026-11-30)
+- Building a wheel writes into the module's build folder. Anything that reads
+  that folder must not read the build environment's place. (2026-11-30)
+- `mull.yml` names survivors by line: an edit above one fails `test local
+  mutate`. Compare the code of the old line and the new before moving a
+  position. (2026-11-30)
+- A run reads the files while it goes: an edit during `verify` makes a piece
+  "not recorded", and the IDE's own writes make the tree uncheckable. Start a
+  long run in the background and edit nothing until it ends. (2026-11-30)
+- "Passed" in the closing table is not the whole answer: the fault of the wheel
+  build showed only in one "not recorded" line and in what ran again after.
+  Read the log, and run the command twice. (2026-11-30)
+- `--no-project` in `command` (the root `justfile`) is needed: with the project,
+  uv builds DuckDB first, on runners whose jobs build nothing. (2026-11-30)

@@ -49,6 +49,17 @@ and is not one.
   - Phase 4, which writes most of the engine's groups, is about to start.
     Moving is cheapest before it, so this is a check-in either way.
 
+## Weighed again, 2026-12-01
+
+Tomas asked for Bazel to be weighed again, and ruled: the engine stays on CMake
+and the selection stays ours. The gain Bazel had left, catching a read a check
+does not declare, is to come from a sandbox of our own around the checks of a
+sweep (`sandbox-exec` on macOS), **not started for now**. When it is, a trial
+comes first: every set run once under it, counting what it catches. If it
+drowns in exceptions, Bazel is looked at again knowing that. The evidence:
+[Bazel, weighed again](../questions/archived/bazel-weighed-again.md). The
+moments above to look again still hold.
+
 ## Consequences
 
 - No new build system and no new tool; Bazel's files stay on the
