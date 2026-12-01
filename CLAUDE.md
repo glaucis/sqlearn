@@ -94,7 +94,7 @@ Rules from the ADRs:
 - The C++ is C++23, built by CMake under `just`: Apple clang for the release and
   everyday builds, the LLVM pixi locks for clang-tidy, clangd, the sanitizers
   Apple clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks
-  for everything, the wheel included, decided and not yet built (0008, 0084,
+  for everything but the release wheel, GCC's until a benchmark (0008, 0084,
   0085, spec §3.8 of `docs/specs/native-engine-phase-1.md`).
 - Runtime code carries only permissive licences approved by the OSI (MIT,
   BSD, Apache-2.0, PSF, Boost, zlib, Unicode, ISC), never copyleft, each

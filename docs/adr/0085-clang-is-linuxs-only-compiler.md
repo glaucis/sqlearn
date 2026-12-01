@@ -6,9 +6,10 @@ related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0066-permissiv
 ---
 # 0085: Clang is Linux's only compiler
 
-Status: accepted (2026-12-01), not built. Decided by Tomas on 2026-12-01, who
-asked why two compilers where others live with one. Amends
-[ADR 0084](0084-the-tools-are-locked-by-pixi.md) and the Phase 1 spec's §3.8.
+Status: accepted (2026-12-01), built but for the release wheel, which waits for
+a benchmark. Decided by Tomas on 2026-12-01, who asked why two compilers where
+others live with one. Amends [ADR 0084](0084-the-tools-are-locked-by-pixi.md)
+and the Phase 1 spec's §3.8.
 
 ## Context
 

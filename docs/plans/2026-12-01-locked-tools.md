@@ -166,7 +166,7 @@ tests `tests/validation/test__llvm.py`, `tests/engine/test_presets.py`,
   and `just check local all`.
 - [x] **Step 6:** commit `build: take the tools from the lock (#92)`.
 
-### Task 5: Clang alone on Linux
+### Task 5: Clang alone on Linux (done, 2026-12-01)
 
 **Files:** modify `engine/cmake/toolchain-llvm.cmake`,
 `engine/cmake/hardening.cmake`, `engine/CMakePresets.json`, `pyproject.toml`,
@@ -182,7 +182,7 @@ Values: `-stdlib=libc++`, `-lc++abi` and libc++'s folder leave the Linux branch;
 `-pthread` and `-Wl,-rpath,<root>/lib` at the link; `-static-libstdc++
 -static-libgcc` for the module alone; GNU ld, which the map is read from.
 
-- [ ] **Step 1: failing tests:** `test_linux_asks_for_no_libcxx`,
+- [x] **Step 1: failing tests:** `test_linux_asks_for_no_libcxx`,
       `test_linux_links_threads`,
       `test_every_preset_compiles_with_the_locked_clang`,
       `test_the_module_needs_no_libstdcxx` (the wheel's `NEEDED` holds neither
@@ -191,14 +191,21 @@ Values: `-stdlib=libc++`, `-lc++abi` and libc++'s folder leave the Linux branch;
       `test_the_locked_toolchains_runtime_is_in_a_row` with every path the map
       of run 46639022191 names under `tools/.pixi`, read before the rows are
       widened.
-- [ ] **Step 2:** watch them fail; find why
+- [x] **Step 2:** watch them fail; find why
   `test_a_compiler_updated_in_place_reruns_every_group` fails with `CXX` set, by
   diagnosing-bugs, before any change to it. It may be a real hole: a compiler
   that changed and reran nothing.
-- [ ] **Step 3:** implement; pass. The `g++-16` cases of `test_presets.py` go.
-- [ ] **Step 4:** ask, push a branch, and run `just test linux x64 python engine
+- [x] **Step 3:** implement; pass. The `g++-16` cases of `test_presets.py` go.
+- [x] **Step 4:** ask, push a branch, and run `just test linux x64 python engine
   sanitize` and the same on arm64. Every failure is named; none is expected.
-- [ ] **Step 5:** commit `build: compile with clang alone on linux (#92)`.
+- [x] **Step 5:** commit `build: compile with clang alone on linux (#92)`.
+
+Done in `44c7c3e`, with these differences: the engine's CMake chooses Clang
+itself (`sq_choose_compiler`), since a toolchain file named in the environment
+takes the place of the compilers the tests make; the release says `SQ_LINUX_GCC`
+in cibuildwheel's `config-settings`; the `g++-16` cases stay until Task 6, as
+GCC still ships; Linux's half of Task 8's fetch came forward (its cache did
+not).
 
 ### Task 6: The Linux wheel by Clang
 
