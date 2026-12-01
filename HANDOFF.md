@@ -66,19 +66,69 @@ reviewer: eleven faults in the fetch, four blocking ones in the proof (`clang`
 could be led to an empty file and still be "locked"). A review before each
 commit is not optional here. The last fixes of each had no further review.
 
-### What is left of the plan
+### What is left of the plan, each task explained
 
-| Task | What | Needs Tomas's word |
-| --- | --- | --- |
-| 5 | Clang alone on Linux: the `-stdlib=libc++` line and GCC go | a push and runs |
-| 6 | the Linux wheel by Clang | **a benchmark first**, then a run |
-| 7 | a new tool reruns the checks it serves | no |
-| 8 | the runners fetch the locked tools (macOS's half is in Task 4) | a push, a whole run |
-| 9 | Xcode's accepted builds written down | no |
-| 10 | the docs, the plan and the question archived | no |
+The plan has the files, the tests by name and the steps. Each task: tests seen
+failing first, deliberate breakages, a fresh review before the commit, then
+`just verify local`.
 
-Then #92 closes with the last decision of the brief (update pull requests by a
-bot), and the preparation's last piece, Phase 1 step 4, comes ("Next up").
+- **Task 5, Clang alone on Linux.** *Why:* two compilers there, and a libc++
+  that arm64 does not have, came of one line. *What:* `-stdlib=libc++` and
+  `-lc++abi` leave `engine/cmake/toolchain-llvm.cmake`'s Linux branch;
+  `-pthread` joins the link; the module alone links
+  `-static-libstdc++ -static-libgcc`; every Linux preset and the module take the
+  locked Clang (`_GCC` leaves `validation/_places.py`); `_llvm.root()`, the
+  justfile's `llvm_root` and the proof hold on Linux as on macOS;
+  `THIRD_PARTY.md`'s rows take the runtime's new paths under `tools/.pixi`.
+  *Needs:* Tomas's word to push a branch and run `just test linux x64` and
+  `arm64`. It is also the first run of `tools/fetch.sh` on Linux and bash 5, and
+  of Task 4 on GitHub's macOS. *First:* find out why
+  `test_a_compiler_updated_in_place_reruns_every_group` failed with `CXX` set:
+  it may be a real hole, a changed compiler that reran nothing. *Start from:*
+  `tools/clang.sh` on `pixi-probe`, which passed (runs 46633872316,
+  46639022191).
+- **Task 6, the Linux wheel by Clang.** *Why:* the release is still GCC's.
+  *What:* built on the runner against conda's glibc 2.28, not in cibuildwheel's
+  container; checked in the manylinux_2_28 images on both processors and Python
+  3.12 to 3.14; refused above glibc 2.28; both wheels' maps looked into.
+  *Needs:* **first a benchmark**, the two wheels' speed on one runner, which
+  Tomas rules on (ADR 0072); then a run. Without his yes GCC stays and this task
+  waits.
+- **Task 7, the selection reads the tools.** *Why:* a check that passed with one
+  CMake must run again with another, and the cache must not mix them. *What:*
+  `_tools.identity` joins the records' identities and `just runner cache-hash`;
+  a Linux tool reruns nothing on macOS. *Proof:* `just verify local` reruns
+  everything once, then nothing. The locked LLVM's version is in the hash since
+  Task 4; the other tools are not. *Needs:* nothing.
+- **Task 8, the runners.** *Why:* Linux's still install from apt and PyPI.
+  *What:* `_tools-linux` becomes `bash tools/fetch.sh`, apt's GCC and LLVM
+  leave, and what is fetched is bounded and cached; macOS's half is in Task 4;
+  Windows is left alone (#89). *Needs:* a push and a whole run (63 minutes
+  cold); its minutes and cache sizes go on #92.
+- **Task 9, Xcode and the images written down.** *Why:* no lock holds Xcode, and
+  it builds what ships on macOS. *What:* `tools/expected.toml` lists the
+  accepted builds (this Mac's is `27B52`; the runner's is read from a log of
+  Task 8), another stops the run with a `Fix:` line; the runner image's version
+  is printed and not compared. *Cost, told to Tomas:* when GitHub updates Xcode,
+  runs stop until a commit accepts it. *Needs:* nothing.
+- **Task 10, the docs and the end.** Every page that still says Homebrew's LLVM
+  (`testing.md`, `.clangd`, the presets' display names, `hardening.cmake`,
+  `setup.md`'s clangd); how a tool's version is moved, step by step
+  (`pixi.toml`, `pixi lock`, `checksums.txt`, `links.txt` for each place,
+  `fetch.sh`, the proof); the plan and `docs/questions/tool-pinning.md`
+  archived, #92's comment. *Needs:* Tomas's word for `just verify local deep`
+  (an hour or more), and for any uninstall from Homebrew, which nothing here
+  needs.
+
+### What comes after the plan
+
+1. **The brief's last decision, update pull requests by a bot** (with Tomas).
+   What the research found: Renovate reads pixi's lock, perhaps without
+   refreshing it on the hosted service; Dependabot does not; neither writes
+   `checksums.txt` or `links.txt`. It and the plan close #92.
+2. **Phase 1 step 4**, the last piece before the rewrite ("Next up").
+3. **The rewrite's first group**, its plan first, and with it the comparisons on
+   every system.
 
 ### How things work
 
@@ -188,6 +238,10 @@ Nothing else is half done. What is known and left:
   built. (since 2026-12-01)
 - **A push of `main`**: the commits after `fdd140d`. The first push after Task 4
   runs the macOS runner's fetch for the first time. (since 2026-12-01)
+- **The old build folders** Task 4 moved to the session's scratch folder: delete
+  them? A fresh build replaced each. (since 2026-12-01)
+- **This file's size:** he allowed it past the skill's 20,000 characters. Write
+  that into `CLAUDE.md`? (since 2026-12-01)
 - **The branch `pixi-probe`**: delete it, here and on GitHub? (since 2026-12-01)
 - **C++26**: the C++23 rule's condition was the agent's, not his, and four
   options are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
