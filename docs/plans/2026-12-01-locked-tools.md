@@ -111,7 +111,7 @@ fetch's note beside them proves nothing (whoever replaces the one can replace
 the other), and `checksums.txt` holds their archives' SHA-256, not their own, so
 the programs' own join it, one line each, written when a version moves.
 
-- [ ] **Step 1: failing tests** on a small made environment:
+- [x] **Step 1: failing tests** on a small made environment:
   `test_a_whole_environment_holds`, `test_a_replaced_tool_is_named`,
   `test_a_file_rewritten_for_its_prefix_holds`,
   `test_a_package_of_another_build_is_named`,
@@ -119,13 +119,22 @@ the programs' own join it, one line each, written when a version moves.
   `test_a_link_that_leads_elsewhere_is_named`,
   `test_no_environment_says_how_to_fetch_it`,
   `test_another_platforms_packages_do_not_change_the_identity`.
-- [ ] **Step 2:** watch each fail. **Step 3:** implement. **Step 4:** pass.
-- [ ] **Step 5:** by hand, replace `ninja` with a script as the trial did: exit
+- [x] **Step 2:** watch each fail. **Step 3:** implement. **Step 4:** pass.
+- [x] **Step 5:** by hand, replace `ninja` with a script as the trial did: exit
   1, `ninja` named; `bash tools/fetch.sh` repairs it (pixi's own install does
   not: the script runs `pixi reinstall --locked` when the proof fails).
-- [ ] **Step 6:** time it. Above 1 second, files already hashed are skipped by
+- [x] **Step 6:** time it. Above 1 second, files already hashed are skipped by
   size, modification time and inode, and `deep` hashes all.
-- [ ] **Step 7:** commit `feat: prove the installed tools (#92)`.
+- [x] **Step 7:** commit `feat: prove the installed tools (#92)`.
+
+Built differently where the real environment asked for it: the whole environment
+is proved, not the packages in use; 15 links here and 31 on each Linux have no
+digest that proves them in pixi's record (`clang` is one), so `tools/links.txt`
+says where they lead; `tools/commitlint` is a committed script;
+`tools/fetch.sh deep` installs afresh from an empty cache, where the plan said
+`pixi reinstall`. When a version moves:
+`pixi install --locked --platform <place>` in a copy of `tools/`, then
+`python -m validation._tools links <place>` there, for each place.
 
 ### Task 4: The tools by path, on macOS
 

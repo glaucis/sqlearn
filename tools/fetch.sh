@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Fetch the developer tools the repository locks (ADR 0084): `bash tools/fetch.sh`.
+# Fetch the developer tools the repository locks (ADR 0084):
 #
-#   .pixi-bin/          pixi and gitleaks, each the file whose SHA-256 stands in
-#                       checksums.txt
+#   bash tools/fetch.sh         what is missing, or is not the locked one's version
+#   bash tools/fetch.sh deep    the environment afresh, with nothing of pixi's
+#                               cache: what `python -m validation._tools` asks for
+#
+#   .pixi-bin/          pixi and gitleaks: checksums.txt has the SHA-256 of each
+#                       one's archive, and of the program in it
 #   .pixi/envs/default  what pixi.lock names, LLVM among it, by pixi install
 #                       --locked, which refuses a lock that left pixi.toml
 #   bin/                the chosen tools alone, for the front of the PATH: never
@@ -27,6 +31,11 @@ top=$PWD
     fail "$top is not the repository's tools folder." "run the script from a whole checkout"
 environment=$top/.pixi/envs/default
 again="bash tools/fetch.sh"
+depth=${1:-fast}
+case "$depth" in
+    fast | deep) ;;
+    *) fail "tools/fetch.sh takes nothing, or deep, and not '$depth'." "$again" ;;
+esac
 
 case "$(uname -s) $(uname -m)" in
     "Darwin arm64") pixi=aarch64-apple-darwin gitleaks=darwin_arm64 ;;
@@ -56,36 +65,97 @@ for name in pixi gitleaks; do
             "remove it, then $again"
     fi
 done
+# Of pixi's variables only where its cache is stays: others change what it
+# installs, or stop it.
+for variable in $(compgen -e); do
+    case "$variable" in
+        PIXI_CACHE_DIR | RATTLER_CACHE_DIR) ;;
+        PIXI_* | CONDA_* | RATTLER_*) unset "$variable" ;;
+    esac
+done
 export PIXI_NO_CONFIG=true
 
-# One fetch at a time. The lock of one that was killed is taken: its process is
-# gone, or it was killed before it wrote which it was.
+# One fetch at a time. The lock of one that was killed is taken by one alone, when
+# its process is gone, or was killed before it wrote which it was, and when no
+# pixi of its still writes.
 lock=$top/.fetch-lock
+take=$top/.fetch-take
+alive() { # a file that names a process
+    local process
+    process=$(cat "$1" 2> /dev/null || true)
+    [ -n "$process" ] && kill -0 "$process" 2> /dev/null && echo "$process"
+}
+refuse() { # the process
+    fail "Another fetch of the tools is running (process $1)." \
+        "wait for it, then $again; if that process is no fetch, remove tools/.fetch-lock"
+}
 if ! mkdir "$lock" 2> /dev/null; then
+    [ -d "$lock" ] || fail "tools/.fetch-lock is no folder." "remove it, then $again"
     [ -f "$lock/pid" ] || sleep 1
-    other=$(cat "$lock/pid" 2> /dev/null || true)
-    if [ -n "$other" ] && kill -0 "$other" 2> /dev/null; then
-        fail "Another fetch of the tools is running (process $other)." \
-            "wait for it, then $again"
+    if other=$(alive "$lock/pid") || other=$(alive "$lock/pixi"); then refuse "$other"; fi
+    mkdir "$take" 2> /dev/null ||
+        fail "Another fetch takes a killed one's lock (tools/.fetch-take)." \
+            "wait for it, then $again; if no fetch is running, remove that folder"
+    if other=$(alive "$lock/pid") || other=$(alive "$lock/pixi"); then
+        rmdir "$take"
+        refuse "$other"
     fi
-    rm -f -- "$lock/pid"
-    if ! rmdir "$lock" || ! mkdir "$lock"; then
-        fail "tools/.fetch-lock could not be taken." "remove it, then $again"
-    fi
+    echo "$$" > "$lock/pid"
+    rm -f -- "$lock/pixi"
+    rmdir "$take"
 fi
 echo "$$" > "$lock/pid"
+
+# Put back the environment that a deep fetch put aside and did not replace.
+give_back() { # the folder it is in
+    if [ -d "$1/environment" ]; then
+        if [ -e "$environment" ]; then mv "$environment" "$1/failed"; fi
+        mkdir -p "${environment%/*}"
+        mv "$1/environment" "$environment"
+    fi
+}
 work=
+child=
 # shellcheck disable=SC2329  # the trap calls it
 clean_up() {
-    if [ -n "$work" ]; then rm -rf -- "$work"; fi
-    rm -f -- "$lock/pid"
-    rmdir "$lock"
+    if [ -n "$child" ]; then
+        kill "$child" 2> /dev/null || true
+        wait "$child" 2> /dev/null || true
+    fi
+    if [ -n "$work" ]; then
+        give_back "$work"
+        discard "$work"
+    fi
+    # Another's lock, taken while this fetch was held up, is left to it.
+    if [ "$(cat "$lock/pid" 2> /dev/null)" = "$$" ]; then
+        rm -f -- "$lock/pid" "$lock/pixi"
+        rmdir "$lock"
+    fi
+}
+discard() { # a folder of this script's, some of whose folders may be read-only
+    chmod -R u+w "$1"
+    rm -rf -- "$1"
 }
 trap clean_up EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # What an earlier fetch left when it was killed, and what this one makes.
+aside=
 for old in "$top"/.fetch.*; do
-    if [ -d "$old" ] && ! [ -L "$old" ]; then rm -rf -- "$old"; fi
+    if [ -d "$old" ] && ! [ -L "$old" ] && [ -d "$old/environment" ]; then
+        [ -z "$aside" ] ||
+            fail "Two environments were put aside, in $aside and in ${old##*/}." \
+                "remove one of the two folders of tools/, then $again"
+        aside=${old##*/}
+    fi
+done
+for old in "$top"/.fetch.*; do
+    if [ -d "$old" ] && ! [ -L "$old" ]; then
+        give_back "$old"
+        discard "$old"
+    fi
 done
 work=$(mktemp -d "$top/.fetch.XXXXXX")
 
@@ -97,7 +167,8 @@ digest() { # file
     fi
 }
 
-# The line of checksums.txt for an archive, as `<sha256> <url>`.
+# The line of checksums.txt for an archive, as `<sha256> <url>`, or for the program
+# in one, as `<sha256> <archive>:<program>`.
 pinned() { # how the archive's name starts, and how it ends
     local found='' sha='' url=''
     if grep -q $'\r' checksums.txt; then
@@ -118,17 +189,17 @@ pinned() { # how the archive's name starts, and how it ends
 }
 
 pixi_line=$(pinned pixi- "$pixi.tar.gz")
+pixi_own=$(pinned pixi- "$pixi.tar.gz:pixi")
 gitleaks_line=$(pinned gitleaks_ "_$gitleaks.tar.gz")
+gitleaks_own=$(pinned gitleaks_ "_$gitleaks.tar.gz:gitleaks")
 
-# Make one program ready, unless it is in place already: the note beside it names
-# its archive's SHA-256 and its own. The note spares a download and proves
-# nothing: whoever replaces the program can replace it too.
+# Make one program ready, unless the pinned one is in place already.
 ready=()
-program() { # name, sha256 and url
-    local name=$1 sha=${2%% *} url=${2#* }
-    local note=$top/.pixi-bin/$name.sha256 archive=$work/$name.tar.gz actual
-    if [ -x "$top/.pixi-bin/$name" ] && [ -f "$note" ] &&
-        [ "$(cat "$note")" = "$sha $(digest "$top/.pixi-bin/$name")" ]; then
+program() { # name, its archive's line, its own line
+    local name=$1 sha=${2%% *} url=${2#* } own=${3%% *}
+    local archive=$work/$name.tar.gz actual
+    if [ -x "$top/.pixi-bin/$name" ] && ! [ -L "$top/.pixi-bin/$name" ] &&
+        [ "$(digest "$top/.pixi-bin/$name")" = "$own" ]; then
         return
     fi
     # -q first: no .curlrc, which may name other files to write.
@@ -144,23 +215,36 @@ program() { # name, sha256 and url
     tar -xz --no-same-owner -f "$archive" -C "$work/$name.d" "$name"
     chmod 755 "$work/$name.d/$name"
     actual=$(digest "$work/$name.d/$name")
-    ready+=("$name $sha $actual")
+    [ "$actual" = "$own" ] ||
+        fail "$name in $url has the SHA-256 $actual, not $own." \
+            "find out why before pinning it in tools/checksums.txt"
+    ready+=("$name")
 }
-program pixi "$pixi_line"
-program gitleaks "$gitleaks_line"
+program pixi "$pixi_line" "$pixi_own"
+program gitleaks "$gitleaks_line" "$gitleaks_own"
 
-# Both are whole before either is put in place. The note goes last: without it,
-# what a kill left is fetched again.
+# Both are whole before either is put in place.
 mkdir -p "$top/.pixi-bin"
-for one in ${ready[@]+"${ready[@]}"}; do
-    name=${one%% *}
-    rm -f -- "$top/.pixi-bin/$name.sha256"
+for name in ${ready[@]+"${ready[@]}"}; do
     mv -f "$work/$name.d/$name" "$top/.pixi-bin/$name"
-    echo "${one#* }" > "$work/note"
-    mv "$work/note" "$top/.pixi-bin/$name.sha256"
 done
 
-"$top/.pixi-bin/pixi" install --locked ||
+# Afresh: the old environment is put aside, and put back unless the new one is
+# whole.
+# The cache is an empty one, since an installed file may share its bytes with the
+# cache's, so that the damage to the one is the other's.
+if [ "$depth" = deep ]; then
+    export PIXI_CACHE_DIR=$work/cache RATTLER_CACHE_DIR=$work/cache
+    mkdir "$work/cache"
+    if [ -d "$environment" ]; then mv "$environment" "$work/environment"; fi
+fi
+# Behind, and waited for, so that a signal ends both.
+"$top/.pixi-bin/pixi" install --locked &
+child=$!
+echo "$child" > "$lock/pixi"
+if wait "$child"; then installed=yes; else installed=; fi
+child=
+[ -n "$installed" ] ||
     fail "pixi did not install what tools/pixi.lock names." \
         "read its message above; after an edit of tools/pixi.toml: cd tools && .pixi-bin/pixi lock"
 
@@ -175,16 +259,7 @@ for tool in cmake ctest ninja ccache actionlint zizmor include-what-you-use iwyu
     ln -s "../.pixi/envs/default/bin/$tool" "$work/bin/$tool"
 done
 ln -s ../.pixi-bin/gitleaks "$work/bin/gitleaks"
-# commitlint's own script looks for node on the PATH and for its files under
-# CONDA_PREFIX, which an activated environment alone sets.
-cat > "$work/bin/commitlint" << 'EOF'
-#!/bin/sh
-unset CDPATH
-here=$(cd -- "$(dirname -- "$0")" && pwd)
-env=$here/../.pixi/envs/default
-exec "$env/bin/node" "$env/lib/node_modules/@commitlint/cli/cli.js" "$@"
-EOF
-chmod 755 "$work/bin/commitlint"
+ln -s ../commitlint "$work/bin/commitlint"
 
 listed() { # folder: each link's target, each file's digest and whether it runs
     local entry
@@ -206,3 +281,6 @@ if [ -L "$top/bin" ] || ! [ -d "$top/bin" ] ||
     if [ -e "$top/bin" ] || [ -L "$top/bin" ]; then mv "$top/bin" "$work/old"; fi
     mv "$work/bin" "$top/bin"
 fi
+
+# Whole: what was put aside is not put back.
+if [ -d "$work/environment" ]; then mv "$work/environment" "$work/replaced"; fi

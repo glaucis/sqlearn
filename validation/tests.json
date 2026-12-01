@@ -1304,6 +1304,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_dead_lock_is_taken_by_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_fetch_that_stopped_half_way_starts_clean",
       "outcome": "passed",
       "tier": "quick"
@@ -1370,6 +1376,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_leftover_that_cannot_be_written_goes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_link_among_the_leftovers_is_not_followed",
       "outcome": "passed",
       "tier": "quick"
@@ -1382,7 +1394,25 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_lock_of_another_fetch_is_left",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_lock_that_is_a_file_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_new_checksum_fetches_the_new_file",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_note_beside_a_program_proves_nothing",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1418,13 +1448,13 @@
     },
     {
       "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_a_program_that_cannot_run_is_made_again[bin/commitlint]",
+      "name": "tests/checks/test_tools_fetch.py::test_a_refused_install_changes_no_link",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_a_refused_install_changes_no_link",
+      "name": "tests/checks/test_tools_fetch.py::test_a_stopped_fetch_stops_its_pixi",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1437,6 +1467,18 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_an_archive_whose_program_has_no_mode_still_runs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_an_archive_with_another_program_is_refused[gitleaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_an_archive_with_another_program_is_refused[pixi]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1455,6 +1497,12 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_another_machine_is_refused[MINGW64_NT-10.0-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_another_word_is_refused",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1496,6 +1544,48 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_deep_installs_the_environment_afresh",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_deep_that_fails_keeps_what_was_there",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_deep_that_is_stopped_keeps_what_was_there[HUP]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_deep_that_is_stopped_keeps_what_was_there[INT]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_deep_that_is_stopped_keeps_what_was_there[KILL]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_deep_that_is_stopped_keeps_what_was_there[TERM]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_deep_whose_install_lacks_a_tool_keeps_what_was_there",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_each_place_takes_its_own_files[Darwin-arm64]",
       "outcome": "passed",
       "tier": "quick"
@@ -1532,6 +1622,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_pixis_variables_are_not_inherited",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_settings_in_the_environments_folder_are_refused",
       "outcome": "passed",
       "tier": "quick"
@@ -1544,6 +1640,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_lock_names_pixis_process",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_the_lock_of_a_killed_fetch_is_taken[None]",
       "outcome": "passed",
       "tier": "quick"
@@ -1551,6 +1653,18 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_the_lock_of_a_killed_fetch_is_taken[dead]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_pixi_of_a_killed_fetch_is_waited_for",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_the_programs_folder_holds_the_programs_alone",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1593,6 +1707,12 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_this_machines_place_is_known",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_two_environments_put_aside_are_not_chosen_between",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -8103,6 +8223,1854 @@
     {
       "area": "validation/_tidy",
       "name": "tests/validation/test__tidy.py::test_the_sources_leave_out_windows_alone_off_windows",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_changed_file_with_its_old_times_is_found",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_checkout_that_cannot_be_written_is_still_proved",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_commitlint_that_cannot_run_is_put_right_by_git",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_failed_file_is_never_remembered_as_good",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_fault_of_the_repository_files_has_its_own_fix[checksums.txt]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_fault_of_the_repository_files_has_its_own_fix[links.txt]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_fault_of_the_repository_files_has_its_own_fix[pixi.lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_file_just_written_is_not_remembered",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_file_rewritten_for_its_prefix_holds",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a commitlint that cannot run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a commitlint that is a link]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a file for a link]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a file no package has]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a file of pixi's that is a link]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a file of two packages]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a folder for a file]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a folder moved and linked]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a gitleaks that is not there]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a hidden file in tools/bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a line of the links that is none]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a line of the lock that is not understood]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link by a whole path]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link for a file]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link no package has]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link of an empty digest that is not listed]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link of tools/bin that leads elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link out of the environment and back by its path]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link out of the environment]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link that goes out and comes back]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link that is listed twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link that is not chosen]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link through a folder outside]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link to another file of the environment]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a link to nothing]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a linked folder that leads outside]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a linked folder that leads to another]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a list in the lock where there is none]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a listed link led to an empty file]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a listed link that its package does not have]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a listed link that its record could prove]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a lock of another version]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a lock with no version]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a missing file]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a missing link]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a package listed twice for the place]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a package of another kind in the lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a package that is not installed]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a package the lock lacks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a package twice in the lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a package with another checksum]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a pixi that cannot run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a pixi that is a link]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program in tools/bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program of the environment that cannot run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program's checksum that is none]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program's checksum twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record deeper down]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record nested without end]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record of an unknown kind of file]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record that is a link]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record that is a pipe]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record that is not JSON]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record that lists nothing]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record that names a file by its whole path]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record that names a file outside]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record whose address is a list]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record with an empty path]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a record with no checksum of a file]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced gitleaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced library]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced tool]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a second environment in the lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a section of the lock twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a tool that cannot run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a version twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[an environment installed elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[an environment that does not say where it was installed]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[another build of a package]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[no checksums]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[no commitlint]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[no list of the links]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[no lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[pixi's folder elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[settings of pixi's]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[the environment elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[the environments elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[the programs elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[the tools elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[tools/bin elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[two checksums of one package]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_link_its_record_cannot_prove_holds_as_it_is_listed",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_machine_with_no_locked_tools_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_machine_without_tools_is_not_told_to_fetch",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_moved_checkout_does_not_hold",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_program_with_no_mode_of_its_own_is_known",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_second_look_reads_no_file_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_whole_environment_holds",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_an_environment_without_such_links_is_an_error",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_another_platforms_packages_do_not_change_the_identity",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_each_thing_that_moves_a_tool_moves_the_identity",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_folders_without_end_are_a_problem_and_no_crash",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_many_problems_are_cut_short",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_no_environment_says_how_to_fetch_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_command_prints_each_problem_and_one_fix",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_command_takes_deep",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_finders_file_is_no_problem[tools/.pixi/envs/default/lib]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_finders_file_is_no_problem[tools/bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_identity_needs_no_environment",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_are_asked_for_a_place[words0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_are_asked_for_a_place[words1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_are_asked_for_a_place[words2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_are_those_of_the_fetch",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_of_a_spoiled_environment_are_an_error[<lambda>-bin/clang0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_of_a_spoiled_environment_are_an_error[<lambda>-bin/clang1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_of_a_spoiled_environment_are_an_error[<lambda>-bin/clang2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_of_a_spoiled_environment_are_an_error[<lambda>-bin/ninja]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_of_a_spoiled_environment_are_an_error[<lambda>-ninja]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_of_no_environment_are_an_error",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_links_that_must_be_listed_are_printed",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_module_runs_by_the_standard_library_alone",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_place_is_pixis_name_for_the_machine[darwin-arm64-osx-arm64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_place_is_pixis_name_for_the_machine[darwin-x86_64-None]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_place_is_pixis_name_for_the_machine[linux-aarch64-linux-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_place_is_pixis_name_for_the_machine[linux-x86_64-linux-64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_place_is_pixis_name_for_the_machine[win32-AMD64-None]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_real_links_name_each_place",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_real_tools_hold",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_a_killed_look_left_goes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/.pixi-bin/pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/.pixi-bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/.pixi/envs/default/bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/.pixi/envs/default/conda-meta]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/.pixi/envs/default]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/.pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/pixi.lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a commitlint that cannot run-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a commitlint that cannot run-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a commitlint that is a link-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a commitlint that is a link-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file for a link-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file for a link-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file no package has-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file no package has-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file of pixi's that is a link-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file of pixi's that is a link-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file of two packages-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a file of two packages-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a folder for a file-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a folder for a file-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a folder moved and linked-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a folder moved and linked-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a gitleaks that is not there-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a gitleaks that is not there-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a hidden file in tools/bin-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a hidden file in tools/bin-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a line of the links that is none-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a line of the links that is none-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a line of the lock that is not understood-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a line of the lock that is not understood-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link by a whole path-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link by a whole path-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link for a file-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link for a file-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link no package has-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link no package has-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link of an empty digest that is not listed-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link of an empty digest that is not listed-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link of tools/bin that leads elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link of tools/bin that leads elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link out of the environment and back by its path-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link out of the environment and back by its path-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link out of the environment-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link out of the environment-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link that goes out and comes back-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link that goes out and comes back-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link that is listed twice-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link that is listed twice-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link that is not chosen-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link that is not chosen-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link through a folder outside-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link through a folder outside-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link to another file of the environment-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link to another file of the environment-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link to nothing-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a link to nothing-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a linked folder that leads outside-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a linked folder that leads outside-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a linked folder that leads to another-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a linked folder that leads to another-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a list in the lock where there is none-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a list in the lock where there is none-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a listed link led to an empty file-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a listed link led to an empty file-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a listed link that its package does not have-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a listed link that its package does not have-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a listed link that its record could prove-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a listed link that its record could prove-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a lock of another version-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a lock of another version-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a lock with no version-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a lock with no version-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a missing file-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a missing file-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a missing link-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a missing link-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package listed twice for the place-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package listed twice for the place-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package of another kind in the lock-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package of another kind in the lock-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package that is not installed-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package that is not installed-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package the lock lacks-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package the lock lacks-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package twice in the lock-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package twice in the lock-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package with another checksum-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a package with another checksum-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a pixi that cannot run-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a pixi that cannot run-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a pixi that is a link-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a pixi that is a link-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program in tools/bin-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program in tools/bin-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program of the environment that cannot run-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program of the environment that cannot run-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program's checksum that is none-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program's checksum that is none-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program's checksum twice-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program's checksum twice-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record deeper down-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record deeper down-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record nested without end-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record nested without end-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record of an unknown kind of file-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record of an unknown kind of file-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that is a link-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that is a link-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that is a pipe-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that is a pipe-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that is not JSON-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that is not JSON-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that lists nothing-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that lists nothing-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that names a file by its whole path-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that names a file by its whole path-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that names a file outside-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record that names a file outside-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record whose address is a list-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record whose address is a list-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record with an empty path-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record with an empty path-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record with no checksum of a file-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record with no checksum of a file-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced gitleaks-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced gitleaks-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced library-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced library-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced pixi-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced pixi-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced tool-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced tool-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a second environment in the lock-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a second environment in the lock-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a section of the lock twice-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a section of the lock twice-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a tool that cannot run-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a tool that cannot run-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a version twice-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a version twice-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an environment installed elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an environment installed elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an environment that does not say where it was installed-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an environment that does not say where it was installed-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[another build of a package-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[another build of a package-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no checksums-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no checksums-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no commitlint-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no commitlint-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no list of the links-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no list of the links-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no lock-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[no lock-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[pixi's folder elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[pixi's folder elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[settings of pixi's-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[settings of pixi's-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the environment elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the environment elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the environments elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the environments elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the programs elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the programs elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the tools elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[the tools elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[tools/bin elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[tools/bin elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[two checksums of one package-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[two checksums of one package-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_is_remembered_is_the_files_own",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_was_remembered_may_be_anything[fifo]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_was_remembered_may_be_anything[nested]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_was_remembered_may_be_unreadable[[]]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_was_remembered_may_be_unreadable[]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_was_remembered_may_be_unreadable[{\"bin/ninja\": 3}]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_was_remembered_may_be_unreadable[{]",
       "outcome": "passed",
       "tier": "quick"
     },

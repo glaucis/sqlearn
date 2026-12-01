@@ -41,11 +41,14 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-- [verified] **The locked tools** (ADRs 0084 and 0085): the plan's Tasks 1 and 2
-  are done, the lock and `tools/fetch.sh`, reviewed and its findings fixed;
-  nothing uses them yet, and Linux and bash 5 never ran the fetch. Task 3 is
-  next, the proof. `.pixi-bin/*.sha256` proves nothing: Task 3 must hash against
-  `checksums.txt` and the lock (`docs/plans/2026-12-01-locked-tools.md`).
+- [verified] **The locked tools** (ADRs 0084 and 0085): the plan's Tasks 1 to 3
+  are done: the lock, `tools/fetch.sh` and the proof
+  (`python -m validation._tools`), each reviewed and its findings fixed; the
+  last fixes had no review. Nothing uses them yet. Task 4 is next, macOS takes
+  its tools from the lock; `PYTHONDONTWRITEBYTECODE=1` goes wherever a check
+  calls a Python script of the environment's, whose `__pycache__` the proof
+  names. Linux and bash 5 never ran the fetch; the two Linux environments were
+  proved on the Mac (`docs/plans/2026-12-01-locked-tools.md`).
 
 Nothing else is half done. What is known and left:
 

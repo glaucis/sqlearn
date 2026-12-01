@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -51,6 +52,8 @@ IN_THE_ENVIRONMENT = (*LINKED, "node", "ld", "ar", "ranlib", "clang", "clang++",
 PIXI = """#!/bin/sh
 echo "$@" >> "{log}"
 echo "PIXI_NO_CONFIG=$PIXI_NO_CONFIG" >> "{log}.env"
+echo "PIXI_CACHE_DIR=$PIXI_CACHE_DIR" >> "{log}.env"
+env > "{log}.vars"
 if [ -e "{broken}" ]; then echo "pixi: no"; exit 3; fi
 for tool in {tools}; do
     mkdir -p .pixi/envs/default/bin
@@ -106,7 +109,8 @@ class Scratch:
         self.curl_log = root / "curl.log"
         self.no_network = root / "no-network"
         self.no_install = root / "no-install"
-        shutil.copy(TOOLS / "fetch.sh", self.tools / "fetch.sh")
+        for name in ("fetch.sh", "commitlint"):
+            shutil.copy(TOOLS / name, self.tools / name)
         for name in ("pixi.toml", "pixi.lock"):
             (self.tools / name).write_text(f"{name}\n")
         self.serve("1")
@@ -145,6 +149,29 @@ class Scratch:
             ):
                 digest = _archive(self.served / name, program, text)
                 lines.append(f"{digest}  https://example.invalid/{version}/{name}\n")
+                own = hashlib.sha256(text.encode()).hexdigest()
+                lines.append(f"{own}  {name}:{program}\n")
+        (self.tools / "checksums.txt").write_text("".join(lines))
+
+    def reserve(self, which: str, text: str, mode: int = 0o755) -> None:
+        """Serve another program, and pin it."""
+        lines = []
+        for line in (self.tools / "checksums.txt").read_text().splitlines():
+            digest, rest = line.split("  ")
+            name = rest.rsplit("/", 1)[-1].partition(":")[0]
+            if name.startswith(which):
+                data = text.encode()
+                if rest.endswith(f":{which}"):
+                    digest = hashlib.sha256(data).hexdigest()
+                else:
+                    with tarfile.open(self.served / name, "w:gz") as tar:
+                        member = tarfile.TarInfo(which)
+                        member.size, member.mode = len(data), mode
+                        tar.addfile(member, io.BytesIO(data))
+                    digest = hashlib.sha256(
+                        (self.served / name).read_bytes()
+                    ).hexdigest()
+            lines.append(f"{digest}  {rest}\n")
         (self.tools / "checksums.txt").write_text("".join(lines))
 
     def system(self, name: str, machine: str) -> None:
@@ -474,7 +501,7 @@ def test_pixis_settings_are_not_read(scratch: Scratch) -> None:
     """The user's may move the environment elsewhere."""
     assert scratch.run().returncode == 0
     env = scratch.pixi_log.with_name("pixi.log.env").read_text()
-    assert env == "PIXI_NO_CONFIG=true\n"
+    assert env.splitlines()[0] == "PIXI_NO_CONFIG=true"
 
 
 def test_settings_in_the_environments_folder_are_refused(scratch: Scratch) -> None:
@@ -538,14 +565,7 @@ def test_commitlints_parts_are_looked_for(scratch: Scratch, lost: str) -> None:
     assert scratch.run().returncode == 0
     (scratch.tools / ".pixi" / "envs" / "default" / lost).unlink()
     pixi = scratch.tools / ".pixi-bin" / "pixi"
-    for path in scratch.served.glob("pixi-*.tar.gz"):
-        _archive(path, "pixi", "#!/bin/sh\nexit 0\n")
-    lines = []
-    for line in (scratch.tools / "checksums.txt").read_text().splitlines():
-        url = line.split()[1]
-        data = (scratch.served / url.rsplit("/", 1)[1]).read_bytes()
-        lines.append(f"{hashlib.sha256(data).hexdigest()}  {url}\n")
-    (scratch.tools / "checksums.txt").write_text("".join(lines))
+    scratch.reserve("pixi", "#!/bin/sh\nexit 0\n")
     done = scratch.run()
     assert pixi.read_text() == "#!/bin/sh\nexit 0\n"
     assert done.returncode == 1
@@ -553,9 +573,7 @@ def test_commitlints_parts_are_looked_for(scratch: Scratch, lost: str) -> None:
     assert "Fix:" in done.stderr
 
 
-@pytest.mark.parametrize(
-    "path", [".pixi-bin/pixi", ".pixi-bin/gitleaks", "bin/commitlint"]
-)
+@pytest.mark.parametrize("path", [".pixi-bin/pixi", ".pixi-bin/gitleaks"])
 def test_a_program_that_cannot_run_is_made_again(scratch: Scratch, path: str) -> None:
     """Its bytes are right and its mode is not."""
     assert scratch.run().returncode == 0
@@ -567,20 +585,235 @@ def test_a_program_that_cannot_run_is_made_again(scratch: Scratch, path: str) ->
 
 def test_an_archive_whose_program_has_no_mode_still_runs(scratch: Scratch) -> None:
     """The program is executable whatever the archive says."""
-    lines = []
-    for line in (scratch.tools / "checksums.txt").read_text().splitlines():
-        url = line.split()[1]
-        path = scratch.served / url.rsplit("/", 1)[1]
-        if "gitleaks" in url:
-            data = b"#!/bin/sh\necho gitleaks\n"
-            with tarfile.open(path, "w:gz") as tar:
-                member = tarfile.TarInfo("gitleaks")
-                member.size, member.mode = len(data), 0o600
-                tar.addfile(member, io.BytesIO(data))
-        lines.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {url}\n")
-    (scratch.tools / "checksums.txt").write_text("".join(lines))
+    scratch.reserve("gitleaks", "#!/bin/sh\necho gitleaks\n", mode=0o600)
     assert scratch.run().returncode == 0
     assert os.access(scratch.tools / ".pixi-bin" / "gitleaks", os.X_OK)
+
+
+@pytest.mark.parametrize("which", ["pixi", "gitleaks"])
+def test_an_archive_with_another_program_is_refused(
+    scratch: Scratch, which: str
+) -> None:
+    """The archive is the pinned one, and the program in it is not."""
+    path = scratch.tools / "checksums.txt"
+    text = re.sub(
+        rf"(?m)^[0-9a-f]{{64}}(  \S+:{which})$", "0" * 64 + r"\1", path.read_text()
+    )
+    path.write_text(text)
+    done = scratch.run()
+    assert done.returncode == 1
+    assert which in done.stderr
+    assert "0" * 64 in done.stderr
+    assert "Fix:" in done.stderr
+    assert not (scratch.tools / ".pixi-bin" / which).exists()
+
+
+def test_a_note_beside_a_program_proves_nothing(scratch: Scratch) -> None:
+    """A planted program is fetched again, whatever else was planted with it."""
+    assert scratch.run().returncode == 0
+    program = scratch.tools / ".pixi-bin" / "gitleaks"
+    good = program.read_text()
+    program.write_text("#!/bin/sh\necho planted\n")
+    own = hashlib.sha256(program.read_bytes()).hexdigest()
+    program.with_name("gitleaks.sha256").write_text(f"{own} {own}\n")
+    assert scratch.run().returncode == 0
+    assert program.read_text() == good
+
+
+def test_the_programs_folder_holds_the_programs_alone(scratch: Scratch) -> None:
+    """No note is left beside them."""
+    assert scratch.run().returncode == 0
+    held = sorted(p.name for p in (scratch.tools / ".pixi-bin").iterdir())
+    assert held == ["gitleaks", "pixi"]
+
+
+def test_deep_installs_the_environment_afresh(scratch: Scratch) -> None:
+    """What the environment holds is put aside, and pixi is given an empty cache:
+    on Linux an installed file may share its bytes with the cache's."""
+    assert scratch.run().returncode == 0
+    (scratch.tools / ".pixi" / "envs" / "default" / "planted").write_text("")
+    log = scratch.pixi_log.with_name("pixi.log.env")
+    log.write_text("")
+    fetch = str(scratch.tools / "fetch.sh")
+    done = scratch.run(fetch, "deep", PIXI_CACHE_DIR="/nowhere/mine")
+    assert done.returncode == 0, done.stderr
+    assert not (scratch.tools / ".pixi" / "envs" / "default" / "planted").exists()
+    assert (scratch.tools / "bin" / "cmake").exists()
+    cache = log.read_text().splitlines()[1]
+    assert cache.startswith(f"PIXI_CACHE_DIR={scratch.tools.resolve()}/.fetch.")
+    assert scratch.left_over() == []
+
+
+def test_deep_that_fails_keeps_what_was_there(scratch: Scratch) -> None:
+    """Without a network, the environment is not taken away."""
+    assert scratch.run().returncode == 0
+    scratch.no_install.touch()
+    done = scratch.run(str(scratch.tools / "fetch.sh"), "deep")
+    assert done.returncode == 1
+    assert "Fix:" in done.stderr
+    assert (scratch.tools / ".pixi" / "envs" / "default" / "bin" / "cmake").exists()
+    assert scratch.left_over() == []
+
+
+@pytest.mark.parametrize("how", ["INT", "TERM", "HUP", "KILL"])
+def test_deep_that_is_stopped_keeps_what_was_there(scratch: Scratch, how: str) -> None:
+    """Ctrl-C, a closed terminal or a kill while pixi downloads: the old
+    environment is back, at the latest with the next fetch, network or not."""
+    assert scratch.run().returncode == 0
+    scratch.reserve("pixi", f'#!/bin/sh\nkill -{how} "$PPID"\nsleep 1\nexit 1\n')
+    done = scratch.run(str(scratch.tools / "fetch.sh"), "deep")
+    # A signal ends it with its own code, and is not waited past.
+    ends = {"INT": 130, "TERM": 143, "HUP": 129, "KILL": -9}
+    assert done.returncode == ends[how]
+    cmake = scratch.tools / ".pixi" / "envs" / "default" / "bin" / "cmake"
+    if how == "KILL":
+        assert not cmake.exists()
+        scratch.reserve("pixi", "#!/bin/sh\nexit 1\n")
+        scratch.run()
+    assert cmake.exists()
+    assert scratch.left_over() == []
+
+
+def test_deep_whose_install_lacks_a_tool_keeps_what_was_there(
+    scratch: Scratch,
+) -> None:
+    """What pixi installed is not what it should be: the old one stays."""
+    assert scratch.run().returncode == 0
+    scratch.reserve("pixi", "#!/bin/sh\nmkdir -p .pixi/envs/default/bin\n")
+    done = scratch.run(str(scratch.tools / "fetch.sh"), "deep")
+    assert done.returncode == 1
+    assert "Fix:" in done.stderr
+    assert (scratch.tools / ".pixi" / "envs" / "default" / "bin" / "cmake").exists()
+    assert scratch.left_over() == []
+
+
+def test_pixis_variables_are_not_inherited(scratch: Scratch) -> None:
+    """Only where its cache is: the others change what it installs, or stop it."""
+    done = scratch.run(
+        PIXI_CONFIG_FILE="/x",
+        PIXI_OVERRIDE_PLATFORM="linux-64",
+        CONDA_OVERRIDE_OSX="1",
+        PIXI_CACHE_DIR="/cache",
+        RATTLER_CACHE_DIR="/rattler",
+    )
+    assert done.returncode == 0, done.stderr
+    held = scratch.pixi_log.with_name("pixi.log.vars").read_text().split()
+    assert sorted(v for v in held if re.match("PIXI|CONDA|RATTLER", v)) == [
+        "PIXI_CACHE_DIR=/cache",
+        "PIXI_NO_CONFIG=true",
+        "RATTLER_CACHE_DIR=/rattler",
+    ]
+
+
+def _dead() -> int:
+    """The number of a process that has ended."""
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    return gone.pid
+
+
+def test_a_dead_lock_is_taken_by_one(scratch: Scratch) -> None:
+    """While one takes it, another refuses, and touches nothing."""
+    lock = scratch.tools / ".fetch-lock"
+    lock.mkdir()
+    (lock / "pid").write_text(f"{_dead()}\n")
+    (scratch.tools / ".fetch-take").mkdir()
+    done = scratch.run()
+    assert done.returncode == 1
+    assert ".fetch-take" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.left_over() == [".fetch-lock", ".fetch-take"]
+    assert scratch.downloads() == []
+
+
+def test_a_lock_of_another_fetch_is_left(scratch: Scratch) -> None:
+    """A fetch that lost its lock takes away no other's."""
+    lock = scratch.tools / ".fetch-lock"
+    scratch.reserve("pixi", f'#!/bin/sh\necho 1 > "{lock}/pid"\nexit 1\n')
+    assert scratch.run().returncode == 1
+    assert (lock / "pid").read_text() == "1\n"
+
+
+def test_a_lock_that_is_a_file_is_named(scratch: Scratch) -> None:
+    """Not a bare message of rmdir's."""
+    (scratch.tools / ".fetch-lock").write_text("")
+    done = scratch.run()
+    assert done.returncode == 1
+    assert ".fetch-lock" in done.stderr
+    assert "Fix:" in done.stderr
+
+
+def test_the_pixi_of_a_killed_fetch_is_waited_for(scratch: Scratch) -> None:
+    """The fetch is gone and its pixi still writes: the next one refuses."""
+    lock = scratch.tools / ".fetch-lock"
+    lock.mkdir()
+    (lock / "pid").write_text(f"{_dead()}\n")
+    (lock / "pixi").write_text(f"{os.getpid()}\n")
+    done = scratch.run()
+    assert done.returncode == 1
+    assert f"process {os.getpid()}" in done.stderr
+    assert "Fix:" in done.stderr
+    (lock / "pixi").write_text(f"{_dead()}\n")
+    assert scratch.run().returncode == 0
+    assert scratch.left_over() == []
+
+
+def test_the_lock_names_pixis_process(scratch: Scratch) -> None:
+    """So that the next fetch can ask whether it lives."""
+    lock = scratch.tools / ".fetch-lock"
+    said = scratch.tools.parent / "said"
+    scratch.reserve(
+        "pixi",
+        f'#!/bin/sh\nsleep 1\necho "$$ $(cat "{lock}/pixi")" > "{said}"\nexit 1\n',
+    )
+    assert scratch.run().returncode == 1
+    own, named = said.read_text().split()
+    assert own == named
+
+
+def test_a_stopped_fetch_stops_its_pixi(scratch: Scratch) -> None:
+    """Ctrl-C's signal may reach the script alone."""
+    said = scratch.tools.parent / "said"
+    scratch.reserve(
+        "pixi",
+        f'#!/bin/sh\nkill -TERM "$PPID"\nsleep 3\necho lived > "{said}"\n',
+    )
+    done = scratch.run()
+    assert done.returncode == 143
+    time.sleep(4)
+    assert not said.exists()
+
+
+def test_two_environments_put_aside_are_not_chosen_between(scratch: Scratch) -> None:
+    """Which one is whole is not the script's to say."""
+    for name in (".fetch.a", ".fetch.b"):
+        (scratch.tools / name / "environment").mkdir(parents=True)
+    done = scratch.run()
+    assert done.returncode == 1
+    assert ".fetch.a" in done.stderr
+    assert ".fetch.b" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.left_over() == [".fetch.a", ".fetch.b"]
+
+
+def test_a_leftover_that_cannot_be_written_goes(scratch: Scratch) -> None:
+    """A package's folder may be read-only."""
+    left = scratch.tools / ".fetch.x" / "environment2" / "folder"
+    left.mkdir(parents=True)
+    (left / "file").write_text("")
+    left.chmod(0o555)
+    done = scratch.run()
+    assert done.returncode == 0, done.stderr
+    assert scratch.left_over() == []
+
+
+def test_another_word_is_refused(scratch: Scratch) -> None:
+    """Nothing, or deep."""
+    done = scratch.run(str(scratch.tools / "fetch.sh"), "sweep")
+    assert done.returncode == 1
+    assert "sweep" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.downloads() == []
 
 
 def test_a_folder_where_a_program_goes_is_refused(scratch: Scratch) -> None:
@@ -658,11 +891,13 @@ def test_a_folder_that_is_not_the_tools_is_refused(scratch: Scratch) -> None:
 
 
 def test_the_real_checksums_cover_each_place() -> None:
-    """Two files a place, each with a whole SHA-256, over https."""
+    """Two archives a place, over https, and the program in each, each with a
+    whole SHA-256."""
     lines = (TOOLS / "checksums.txt").read_text().splitlines()
-    assert len(lines) == 2 * len(PLACES)
+    assert len(lines) == 4 * len(PLACES)
+    where = r"(https://github\.com/\S+\.tar\.gz|\S+\.tar\.gz:(pixi|gitleaks))"
     for line in lines:
-        assert re.fullmatch(r"[0-9a-f]{64}  https://github\.com/\S+\.tar\.gz", line)
+        assert re.fullmatch(rf"[0-9a-f]{{64}}  {where}", line)
     for pixi, gitleaks in PLACES.values():
         assert sum(f"/v0.85.0/pixi-{pixi}." in line for line in lines) == 1
         assert (

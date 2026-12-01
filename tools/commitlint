@@ -1,0 +1,8 @@
+#!/bin/sh
+# commitlint by the locked node. Its own script looks for node on the PATH and for
+# its files under CONDA_PREFIX, which an activated environment alone sets. It is
+# called through tools/bin/commitlint, a link to it.
+unset CDPATH
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+env=$here/../.pixi/envs/default
+exec "$env/bin/node" "$env/lib/node_modules/@commitlint/cli/cli.js" "$@"

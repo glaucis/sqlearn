@@ -4,3 +4,9 @@ e3c34f16cb634d5f20ffd4aa60a2844b3cacbdb16b0566c2dfe1d89619f13cab  https://github
 b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5  https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz
 e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080  https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_arm64.tar.gz
 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+4e51d92aba9b66770033cc28d116a701b78e0ff760e49d86b411cd25f00a4cb8  pixi-aarch64-apple-darwin.tar.gz:pixi
+b2541b1715525db9f6387869caa3166c2939e16a6763157c374359fedea9c7b8  pixi-aarch64-unknown-linux-musl.tar.gz:pixi
+539945f449e67002f831c6826c3fffe9120f6ad36f98e6860968f9fce1af7729  pixi-x86_64-unknown-linux-musl.tar.gz:pixi
+ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f  gitleaks_8.30.1_darwin_arm64.tar.gz:gitleaks
+00e91bbe655bd7c47753e8cfe61cb76ea1a5d7e7702fe161ee40102b46b3823b  gitleaks_8.30.1_linux_arm64.tar.gz:gitleaks
+88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509  gitleaks_8.30.1_linux_x64.tar.gz:gitleaks
