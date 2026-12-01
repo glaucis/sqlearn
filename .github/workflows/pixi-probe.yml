@@ -22,12 +22,13 @@ env:
 
 jobs:
   probe:
-    name: ${{ matrix.place }}_${{ matrix.variant }}
+    name: ${{ matrix.place }}_${{ matrix.kind }}_${{ matrix.job }}
     strategy:
       fail-fast: false
       matrix:
         place: [linux-x64, linux-arm64]
-        variant: [tests, texttool]
+        kind: [conda, system]
+        job: [sanitize, tests, wheel]
     runs-on: ${{ matrix.place == 'linux-x64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 90
     steps:
@@ -41,5 +42,6 @@ jobs:
           place: ${{ matrix.place }}
           tools: false
       - env:
-          VARIANT: ${{ matrix.variant }}
-        run: bash tools/gcc.sh "$VARIANT"
+          KIND: ${{ matrix.kind }}
+          JOB: ${{ matrix.job }}
+        run: bash tools/clang.sh "$KIND" "$JOB"
