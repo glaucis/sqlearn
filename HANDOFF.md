@@ -14,7 +14,7 @@ tier)
 ## Start here
 
 #92's building is done: the justfile and GitHub's actions are built, merged and
-measured. **Next: the two decisions of the brief left to put to Tomas**
+measured. **Next: the locked tools' plan and the last decision of the brief**
 (below, "Waiting on the user"), which close #92; or what he picks from "Next
 up".
 
@@ -41,7 +41,11 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
-Nothing is half done. What is known and left:
+- [verified] **The locked tools** (ADR 0084): decided and planned, nothing
+  built; pixi passed its trial on macOS, Linux comes first
+  (`docs/questions/tool-pinning.md`).
+
+Nothing else is half done. What is known and left:
 
 - [verified] **The actions, never run:** Windows in the new workflows, the
   release, and the weekly check (Mondays by itself). Nor has the bound on the
@@ -77,13 +81,15 @@ Nothing is half done. What is known and left:
 
 ## Waiting on the user
 
-- **Two decisions of the brief**, all that keeps #92 open
-  (`docs/questions/sqlearn-complete-setup.md`, A4), one at a time, each with an
-  example, the options and their costs: how tool versions are pinned, on the Mac
-  and the runners (the CMake fault of `ab16701` is the example; pixi's trial
-  passed on macOS, his ruling waits: `docs/questions/tool-pinning.md`); update
-  pull requests by a bot. The first two of the four, Bazel and DuckDB's version,
-  are ruled (below). (since 2026-11-30)
+- **One decision of the brief** (`docs/questions/sqlearn-complete-setup.md`,
+  A4), put with an example, the options and their costs: update pull requests by
+  a bot. The other three, Bazel, DuckDB's version and the tools' pinning, are
+  ruled (below). It and the locked tools close #92. (since 2026-11-30)
+- **The locked tools' plan** (`docs/plans/2026-12-01-locked-tools.md`): his
+  reading, how it is executed, and the go-ahead for its Task 1, a push of a
+  branch that tries Linux on GitHub. (since 2026-12-01)
+- **pixi 0.85.0 came from Homebrew** on 2026-12-01 at 06:17, and no command of
+  the session's installed it: his, or not? (since 2026-12-01)
 - **The old workflow's scan results** (`release-tier.yml:codeql`) are still on
   GitHub beside the new ones: an alert fixed later stays open there until they
   are deleted. Two CodeQL alerts stay open on his word (2026-11-30): cpptrace's
@@ -169,6 +175,8 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
+- **Ruled by Tomas: pixi locks the tools**, with a check of our own (ADR 0084).
+  (2026-12-01)
 - **Ruled by Tomas: the comparisons with other libraries run on every system**
   (ADR 0016); building it comes with the first runner. (2026-12-01)
 - **Ruled by Tomas: one DuckDB version for now**, a list later (ADR 0061).

@@ -135,7 +135,7 @@ on A.
 | 3 | The rule "no CI runs by itself before 1.0.0" (spec §3.5; `test_the_release_tier_starts_only_by_hand` holds the release tier to it) is dropped for `just done` on a push. The release tier stays by hand | Tomas's to rule. Without it, job 2 cannot be automatic |
 | 4 | "One pinned DuckDB" (ADR 0061) becomes a list of pinned versions with one default, the one that ships | ruled, 2026-12-01: one version for now, a list later (ADR 0061). A12 is not built |
 | 5 | The Linux release wheels: cached, or built cold on purpose | open (A8) |
-| 6 | How tool versions are pinned: versioned Homebrew formulae, mise, or tools taken from `uv.lock` | open; research (A13) |
+| 6 | How tool versions are pinned: versioned Homebrew formulae, mise, or tools taken from `uv.lock` | ruled, 2026-12-01: pixi, with a check of our own (ADR 0084) |
 | 7 | Update PRs opened by a bot. They too run by themselves | open (A13) |
 | 8 | The recipes' new names: rename and keep the old as hidden aliases (Part B), or keep the old names and add the new as aliases | open. 210 lines outside the justfile say an old name, and tests pin several (section B5), so the second is cheaper. But `just --summary` lists no alias, so the menu of step 10 would not show those targets, and the names would stay irregular in every list |
 

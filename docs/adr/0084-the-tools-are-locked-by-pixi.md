@@ -1,0 +1,51 @@
+---
+type: adr
+tags: [tools, pixi, llvm, pinning, supply-chain, architecture-decision]
+summary: "The developer tools, LLVM among them, come from pixi's lockfile with checksums, are taken by path and never by an activated environment, and are proved by a check of our own on every run."
+related: [docs/questions/tool-pinning.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/plans/2026-12-01-locked-tools.md]
+---
+# 0084: The tools are locked by pixi
+
+Status: accepted (2026-12-01). Decided by Tomas on 2026-12-01 (#92, decision 6
+of [the complete-setup brief](../questions/sqlearn-complete-setup.md)), after
+the research and the trial in
+[how the tools are pinned](../questions/tool-pinning.md).
+
+## Context
+
+CMake, Ninja, ccache, LLVM and the linters came unpinned from Homebrew, and
+mostly unpinned on Linux. A runner's own older CMake once came ahead of ours
+(`ab16701`). On macOS, pixi's LLVM gave the results Homebrew's gives in every
+check tried, and Apple clang's module was the same to the byte.
+
+## Decision
+
+- **pixi holds the tools**, from conda-forge, in one committed lockfile with
+  each package's checksum. Installs use `--locked`. What conda-forge lacks
+  (gitleaks, Mull) and pixi itself are fetched by SHA-256.
+- **uv keeps Python and its packages** (0001), and `just` the commands (0008).
+  Neither pixi's tasks nor its Python is used. uv and just start everything, so
+  they stay outside pixi, at versions named in the repository.
+- **The environment is never activated.** It holds conda's `ld`, `ar` and
+  `ranlib`. Tools are taken by path, from a folder holding the chosen ones
+  alone.
+- **The shipped compilers stay**: Apple clang, GCC, MSVC. LLVM is for analysis,
+  sanitizers, fuzzing, coverage and mutation.
+- **Our own check proves the tools on every run**, since pixi does not notice a
+  replaced file: each installed tool against the SHA-256 its package records,
+  each package against the lock. A mismatch stops the run with a `Fix:` line,
+  and the tools' identities join what reruns a check.
+- **What no lock holds** (Xcode, MSVC, the runners' images) is written down and
+  compared, or recorded with the run.
+
+## Consequences
+
+- A tool changes in a commit or not at all. An update that GitHub makes to
+  Xcode stops the runs until a commit accepts it.
+- One new tool, and about 1 GB for each checkout's environment (a store, 0082).
+- Linux is tried before anything is built: conda-forge has no libc++ 23 for
+  Linux arm64. If that is not solved, Tomas rules on Linux's LLVM again.
+- Windows joins when its port resumes (#89): conda-forge lacks tools there.
+- The lock proves the bytes are those first locked, not who built them: pixi
+  checks no signature.
+- How an update is proposed is decision 7 of the brief, open.

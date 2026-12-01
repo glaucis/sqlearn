@@ -7,9 +7,11 @@ related: [docs/questions/sqlearn-complete-setup.md, docs/architecture/setup.md, 
 # How the developer tools are pinned
 
 Decision 6 of [the complete-setup brief](sqlearn-complete-setup.md) (A4), #92.
-Open. Tomas asked for "best way not cutting corners" and for the official
-sources to be read. Five researchers read them on 2026-12-01; nothing was
-installed. **Checked** marks what was looked at again; the rest is theirs.
+Ruled by Tomas on 2026-12-01: pixi,
+[ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md). Tomas asked for "best
+way not cutting corners" and for the official sources to be read. Five
+researchers read them on 2026-12-01; nothing was installed. **Checked** marks
+what was looked at again; the rest is theirs.
 
 The tools: CMake, Ninja, ccache, just, uv, gitleaks, actionlint, zizmor,
 commitlint, include-what-you-use (IWYU), LLVM with its runtimes, Mull.
