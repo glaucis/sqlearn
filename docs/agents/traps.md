@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [traps, dead-ends, ci-caches, github-actions, release-tier, ccache]
-summary: "Archive of past dead ends and traps for the sqlearn project: release-tier CI caches, GitHub Actions behaviour, ccache and uv pitfalls, mutation testing and macO"
+tags: [traps, dead-ends, ci-caches, github-actions, uv, tooling]
+summary: "Archive of past dead ends and traps for GitHub Actions caches, builds, uv, tests, docs, subagents and mutation testing, moved from HANDOFF.md."
 related: [HANDOFF.md, docs/architecture/stores.md, tests/validation/test__stores.py, tests/validation/test__github_caches.py, engine/mull.yml]
-mdindex: [type=edb465, tags=0b2af7, summary=5f9337]
+mdindex: [type=edb465, tags=9e3981, summary=432c8f]
 ---
 # Traps and dead ends
 
