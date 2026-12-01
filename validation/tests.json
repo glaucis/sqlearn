@@ -5438,7 +5438,49 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_static_library_in_a_row_passes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_static_library_the_linker_took_by_itself_needs_a_row[/opt/rh/gcc-toolset-14/root/usr/lib/gcc/x86_64-redhat-linux/14/crtbeginS.o]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_static_library_the_linker_took_by_itself_needs_a_row[/opt/rh/gcc-toolset-14/root/usr/lib/gcc/x86_64-redhat-linux/14/libgcc.a]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_static_library_the_linker_took_by_itself_needs_a_row[/opt/rh/gcc-toolset-14/root/usr/lib/gcc/x86_64-redhat-linux/14/libstdc++_nonshared.a]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_static_library_the_linker_took_by_itself_needs_a_row[/usr/lib/gcc/x86_64-linux-gnu/14/libstdc++.a]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_static_library_the_linker_took_by_itself_needs_a_row[/usr/lib/x86_64-linux-gnu/libssl.a]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_a_term_allowed_for_one_row_passes_only_for_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_glibcs_start_files_are_not_asked_for",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5468,6 +5510,12 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_on_linux_a_build_without_its_map_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_on_linux_only_libc_and_the_compiler_runtime_pass",
       "outcome": "passed",
       "tier": "quick"
@@ -5480,7 +5528,73 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_gpl_passes_for_nothing_else[libgomp-GPL-3.0-or-later WITH GCC-exception-3.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_gpl_passes_for_nothing_else[libstdc++-GPL-2.0-or-later WITH GCC-exception-3.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_gpl_passes_for_nothing_else[libstdc++-GPL-3.0-or-later WITH Classpath-exception-2.0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_gpl_passes_for_nothing_else[libstdc++-GPL-3.0-or-later]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_gpl_passes_for_nothing_else[libstdc++-MIT AND GPL-3.0-or-later]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_gpl_passes_for_nothing_else[readline-GPL-3.0-or-later WITH GCC-exception-3.1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_the_real_file_passes_against_the_wheels_build",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_real_files_list_the_compilers_runtime[libgcc]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_real_files_list_the_compilers_runtime[libstdc++]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_runtime_exception_is_printed_with_its_rows",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_runtime_exception_passes_for_the_compilers_runtime[libgcc]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_runtime_exception_passes_for_the_compilers_runtime[libstdc++]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5493,6 +5607,12 @@
     {
       "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_the_terms_allowed_for_one_row_are_printed_with_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_what_the_build_made_needs_no_row_by_its_full_path",
       "outcome": "passed",
       "tier": "quick"
     },

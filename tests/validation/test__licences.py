@@ -61,6 +61,7 @@ def scratch(tmp_path, rows, compiled, includes=(), notice=None):
     ]
     (build / "compile_commands.json").write_text(json.dumps(entries))
     write_link(build, ["duckdb-python/libduckdb_static.a"])
+    write_map(repo)
     return repo
 
 
@@ -405,3 +406,147 @@ def test_the_real_file_passes_against_the_wheels_build():
     (``uv sync`` makes it)."""
     expression = metadata.metadata("numpy")["License-Expression"]
     assert _licences.problems(REPO, expression) == []
+
+
+RUNTIME = "GPL-3.0-or-later WITH GCC-exception-3.1"
+"""libstdc++'s and libgcc's licence, ADR 0066's amendment of 2026-12-01."""
+
+TOOLSET = "/opt/rh/gcc-toolset-14/root/usr/lib/gcc/x86_64-redhat-linux/14"
+"""Where manylinux's GCC keeps its runtime."""
+
+
+def write_map(repo, *inputs):
+    """Write GNU ld's map of _duckdb, with a member of each archive and each
+    object of `inputs`, after one of the build's own."""
+    lines = ["Archive member included to satisfy reference by file (symbol)", ""]
+    for path in ("duckdb-python/libduckdb_static.a", *inputs):
+        shown = f"{path}(member.o)" if path.endswith(".a") else path
+        lines += [shown, "    duckdb-python/x.cpp.o (symbol)"]
+    (repo / _groups.WHEEL_BUILD / "_duckdb.map").write_text("\n".join(lines) + "\n")
+
+
+@pytest.mark.parametrize("name", ["libstdc++", "libgcc"])
+def test_the_runtime_exception_passes_for_the_compilers_runtime(tmp_path, name):
+    """ADR 0066's amendment allows the GPL with GCC's runtime exception for
+    libstdc++ and libgcc."""
+    repo = scratch(tmp_path, [row(name, RUNTIME, ["*/lib.a"])], ["engine/src/a.cpp"])
+    assert _licences.problems(repo, "MIT") == []
+
+
+@pytest.mark.parametrize(
+    ("name", "spdx"),
+    [
+        ("readline", RUNTIME),
+        ("libstdc++", "GPL-3.0-or-later"),
+        ("libstdc++", "GPL-3.0-or-later WITH Classpath-exception-2.0"),
+        ("libstdc++", "GPL-2.0-or-later WITH GCC-exception-3.1"),
+        ("libstdc++", "MIT AND GPL-3.0-or-later"),
+        ("libgomp", RUNTIME),
+    ],
+)
+def test_the_gpl_passes_for_nothing_else(tmp_path, name, spdx):
+    """The amendment is for two libraries and one licence with one exception:
+    another library, or the GPL without it, fails as before."""
+    repo = scratch(tmp_path, [row(name, spdx, ["*/lib.a"])], ["engine/src/a.cpp"])
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert name in found[0]
+    assert "ADR 0066" in found[0]
+
+
+def test_the_runtime_exception_is_printed_with_its_rows(tmp_path):
+    """Each run says which rows the amendment lets pass, and its date."""
+    table = _licences.rows(HEADER + row("libgcc", RUNTIME, ["*/libgcc.a"]))
+    lines = _licences.allowed_for_uses(table, "MIT")
+    assert len(lines) == 1
+    assert "libgcc" in lines[0]
+    assert RUNTIME in lines[0]
+    assert "amended 2026-12-01" in lines[0]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        f"{TOOLSET}/libstdc++_nonshared.a",
+        f"{TOOLSET}/libgcc.a",
+        f"{TOOLSET}/crtbeginS.o",
+        "/usr/lib/gcc/x86_64-linux-gnu/14/libstdc++.a",
+        "/usr/lib/x86_64-linux-gnu/libssl.a",
+    ],
+)
+def test_a_static_library_the_linker_took_by_itself_needs_a_row(
+    tmp_path, monkeypatch, path
+):
+    """The compiler adds its runtime to the link without build.ninja naming it:
+    the linker's map does, and what it holds is listed or fails."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
+    write_map(repo, path)
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert path in found[0]
+    assert "Fix:" in found[0]
+
+
+def test_a_static_library_in_a_row_passes(tmp_path, monkeypatch):
+    """Both runtimes listed, what the linker took of them passes."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    repo = scratch(
+        tmp_path,
+        [
+            row("libstdc++", RUNTIME, ["*/libstdc++.a", "*/libstdc++_nonshared.a"]),
+            row("libgcc", RUNTIME, ["*/libgcc.a", "*/crtbeginS.o"]),
+        ],
+        ["engine/src/a.cpp"],
+    )
+    write_map(
+        repo,
+        f"{TOOLSET}/libstdc++_nonshared.a",
+        f"{TOOLSET}/libgcc.a",
+        f"{TOOLSET}/crtbeginS.o",
+    )
+    assert _licences.problems(repo, "MIT") == []
+
+
+def test_glibcs_start_files_are_not_asked_for(tmp_path, monkeypatch):
+    """glibc's own pieces of every Linux binary have no row: no ruling yet."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
+    write_map(
+        repo,
+        f"{TOOLSET}/../../../../lib64/crti.o",
+        "/lib/../lib64/crtn.o",
+        "/usr/lib64/libc_nonshared.a",
+        "/usr/lib64/libmvec_nonshared.a",
+    )
+    assert _licences.problems(repo, "MIT") == []
+
+
+def test_on_linux_a_build_without_its_map_fails(tmp_path, monkeypatch):
+    """No map is a problem, not a pass: what the linker took is not known."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
+    (repo / _groups.WHEEL_BUILD / "_duckdb.map").unlink()
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert "_duckdb.map" in found[0]
+    assert "Fix:" in found[0]
+
+
+@pytest.mark.parametrize("name", ["libstdc++", "libgcc"])
+def test_the_real_files_list_the_compilers_runtime(name):
+    """THIRD_PARTY.md and NOTICE name both, as ADR 0066 allows them."""
+    table = _licences.rows((REPO / "THIRD_PARTY.md").read_text(encoding="utf-8"))
+    assert [r.spdx for r in table if r.name == name] == [RUNTIME]
+    notice = (REPO / "NOTICE").read_text(encoding="utf-8")
+    section = notice.partition(f"\n## {name}\n")[2].partition("\n## ")[0]
+    assert "GCC RUNTIME LIBRARY EXCEPTION" in section
+
+
+def test_what_the_build_made_needs_no_row_by_its_full_path(tmp_path, monkeypatch):
+    """An archive of the build itself, named in the map by its whole path, is
+    not from outside."""
+    monkeypatch.setattr(_licences.sys, "platform", "linux")
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
+    write_map(repo, (repo / _groups.WHEEL_BUILD / "libours.a").resolve().as_posix())
+    assert _licences.problems(repo, "MIT") == []

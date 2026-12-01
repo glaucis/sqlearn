@@ -14,7 +14,8 @@ writes):
   from it, while one outside it is kept, since the build environment's
   ``site-packages`` is gone once the build ends;
 - every row's licence is one ADR 0066 allows (:data:`ALLOWED`): AND needs
-  each term allowed, OR one of them, and a WITH exception is refused;
+  each term allowed, OR one of them, and a licence WITH an exception is a
+  term of its own, refused but where :data:`ALLOWED_FOR` names it;
 - every row's licence text, when a path, is a file of the repository whose
   SHA-256 is the row's digest (its last column), so a licence changed by a
   submodule bump is read again before the row passes, and ``NOTICE`` has a
@@ -22,12 +23,14 @@ writes):
 - every input of ``_duckdb``'s link, read from the build's ``build.ninja``,
   was built in the build directory or is the system's (:data:`SYSTEM_LINK`):
   the compile database lists compiled sources, never a prebuilt archive;
+- on Linux, every static library and object the linker took from outside the
+  build, read from its map (:data:`MAP`), lies in a row's paths: the compiler
+  adds its runtime to the link itself, and ``build.ninja`` does not name it;
 - numpy's ``License-Expression``, the one runtime dependency's, is allowed
   as a row's is.
 
 A licence term in :data:`ALLOWED_FOR` passes for the rows it names alone,
-as ADR 0066's amendment of 2026-11-24 allows it, printed with the row on
-every run.
+as ADR 0066's amendments allow it, printed with the row on every run.
 """
 
 import fnmatch
@@ -59,27 +62,36 @@ ALLOWED = frozenset(
 NUMPY = "numpy"
 """The name :data:`ALLOWED_FOR` gives numpy's own licence."""
 
-ALLOWED_FOR: dict[str, tuple[frozenset[str], str]] = {
+ALLOWED_FOR: dict[str, tuple[frozenset[str], str, str]] = {
     "Unicode-DFS-2015": (
         frozenset({"utf8proc"}),
         "Unicode's data licence counts as permissive (utf8proc's tables, "
         "utf8proc_data.c, inside DuckDB)",
+        "2026-11-24",
     ),
     "0BSD": (
         frozenset({NUMPY}),
         "allowed for numpy alone until numpy leaves the runtime (numpy "
         "declares it for pythoncapi-compat)",
+        "2026-11-24",
     ),
     "CC0-1.0": (
         frozenset({NUMPY}),
         "allowed for numpy alone until numpy leaves the runtime (numpy "
         "declares it for Highway's random-inl.h)",
+        "2026-11-24",
+    ),
+    "GPL-3.0-or-later WITH GCC-exception-3.1": (
+        frozenset({"libstdc++", "libgcc"}),
+        "the exception lets a program hold the compiler's runtime under any "
+        "licence; the Linux wheels hold some of it",
+        "2026-12-01",
     ),
 }
-"""Terms outside :data:`ALLOWED` that ADR 0066's amendment (Tomas,
-2026-11-24) allows for some rows alone: each with the rows (THIRD_PARTY.md's
-names, or :data:`NUMPY`) it passes for and the ruling; it fails for any
-other, and is printed with its row on every run."""
+"""Terms outside :data:`ALLOWED` that ADR 0066's amendments (Tomas) allow for
+some rows alone: each with the rows (THIRD_PARTY.md's names, or :data:`NUMPY`)
+it passes for, the ruling and its date; it fails for any other, and is printed
+with its row on every run."""
 
 SYSTEM_LINK = (
     "/usr/lib/",
@@ -99,6 +111,15 @@ LINUX_RUNTIME = re.compile(
 )
 """Elsewhere, where one may: libc's and the compiler runtime's files alone,
 never the rest of ``/usr/lib``."""
+
+MAP = "_duckdb.map"
+"""The linker's map in the wheel's build (``engine/CMakeLists.txt``)."""
+
+GLIBC_START = frozenset(
+    {"crt1.o", "Scrt1.o", "crti.o", "crtn.o", "libc_nonshared.a", "libmvec_nonshared.a"}
+)
+"""glibc's own pieces of every Linux binary (LGPL with an exception): no row is
+asked of them, since ADR 0066 has no ruling on them yet."""
 
 SYSTEM_NAMES = frozenset(
     {"dl", "m", "pthread", "c", "c++", "System", "rt", "stdc++", "gcc_s"}
@@ -189,8 +210,13 @@ def _tokens(expression: str) -> list[str]:
 
 
 def _terms(expression: str) -> set[str]:
-    """Return the licence identifiers an SPDX expression names."""
-    return {t for t in _tokens(expression) if t not in ("(", ")", "AND", "OR", "WITH")}
+    """Return the licences an SPDX expression names, one WITH an exception as
+    a term of its own."""
+    joined = re.sub(r"\s+WITH\s+", "\0", expression)
+    tokens = _tokens(joined)
+    return {
+        t.replace("\0", " WITH ") for t in tokens if t not in ("(", ")", "AND", "OR")
+    }
 
 
 def allowed_expression(expression: str, extra: frozenset[str] = frozenset()) -> bool:
@@ -206,8 +232,8 @@ def allowed_expression(expression: str, extra: frozenset[str] = frozenset()) -> 
     Returns
     -------
     bool
-        True when every AND term has an allowed choice; a WITH exception is
-        never allowed.
+        True when every AND term has an allowed choice; a licence WITH an
+        exception passes only when `extra` holds the two together.
 
     Raises
     ------
@@ -238,10 +264,11 @@ def allowed_expression(expression: str, extra: frozenset[str] = frozenset()) -> 
             return value
         if peek() == "WITH":
             at += 1
-            if peek() in (None, "(", ")", "AND", "OR", "WITH"):
+            exception = peek()
+            if exception in (None, "(", ")", "AND", "OR", "WITH"):
                 raise fail()
             at += 1
-            return False
+            return f"{token} WITH {exception}" in extra
         return token in permitted
 
     def both() -> bool:
@@ -348,7 +375,7 @@ def _builds(repo: Path) -> list[Path]:
 
 def _allowed_for(name: str) -> frozenset[str]:
     """Return the terms of :data:`ALLOWED_FOR` that pass for the row `name`."""
-    return frozenset(t for t, (names, _) in ALLOWED_FOR.items() if name in names)
+    return frozenset(t for t, (names, *_) in ALLOWED_FOR.items() if name in names)
 
 
 def _licence_problem(what: str, name: str, expression: str) -> str | None:
@@ -363,7 +390,7 @@ def _licence_problem(what: str, name: str, expression: str) -> str | None:
     refused = sorted(_terms(expression) - ALLOWED - extra)
     return (
         f"{what} is under {expression}, and "
-        f"{', '.join(refused) or 'its WITH exception'} is not a licence "
+        f"{', '.join(refused)} is not a licence "
         "ADR 0066 allows (permissive and OSI-approved, never copyleft).\n"
         "Fix: leave the library out of the build, or take the permissive "
         "licence it offers"
@@ -508,6 +535,34 @@ def foreign_links(build: Path) -> list[str]:
     return foreign
 
 
+def static_inputs(build: Path) -> set[str] | None:
+    """Return the static libraries and objects that the link of ``_duckdb``
+    took from outside its build, as GNU ld's map names them.
+
+    Parameters
+    ----------
+    build : Path
+        The build directory.
+
+    Returns
+    -------
+    set of str or None
+        Their absolute paths, :data:`GLIBC_START` left out; None when there
+        is no map.
+    """
+    map_file = build / MAP
+    if not map_file.is_file():
+        return None
+    text = map_file.read_text(encoding="utf-8", errors="replace")
+    inside = build.resolve()
+    return {
+        path
+        for path in re.findall(r"(?<!\S)(/[^\s()]+\.(?:a|o))(?=[\s(]|$)", text)
+        if not Path(path).resolve().is_relative_to(inside)
+        and Path(path).name not in GLIBC_START
+    }
+
+
 def problems(repo: Path, numpy_expression: str | None) -> list[str]:
     """Return every problem of THIRD_PARTY.md and NOTICE, one message each.
 
@@ -589,6 +644,8 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
                 "system's.\nFix: build the library from a submodule, or leave it "
                 "out of the link"
             )
+        if sys.platform == "linux":
+            found += _static_problems(build, table)
     if numpy_expression is None:
         found.append(
             "numpy (the runtime dependency) declares no License-Expression in "
@@ -602,6 +659,23 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
         if problem:
             found.append(problem)
     return found
+
+
+def _static_problems(build: Path, table: Sequence[Row]) -> list[str]:
+    """Return the problems of what the link took from outside `build`."""
+    taken = static_inputs(build)
+    if taken is None:
+        return [
+            f"{build.name}/{MAP} is missing, so what the linker took by itself "
+            "cannot be checked.\nFix: uv sync --locked, which links the wheel"
+        ]
+    return [
+        f"{path} is linked into _duckdb ({build.name}) by the compiler itself but "
+        "lies in no library of THIRD_PARTY.md.\nFix: add its library's row and "
+        "its section to NOTICE, or leave it out of the link"
+        for path in sorted(taken)
+        if owner(path, table) is None
+    ]
 
 
 def _numpy_expression() -> str | None:
@@ -631,10 +705,10 @@ def allowed_for_uses(table: Sequence[Row], numpy_expression: str | None) -> list
     lines = []
     for name, expression in uses:
         for term in sorted(_terms(expression) & _allowed_for(name)):
-            ruling = ALLOWED_FOR[term][1]
+            _, ruling, date = ALLOWED_FOR[term]
             lines.append(
                 f"licences: {term} passes for {name}, by ADR 0066 "
-                f"(amended 2026-11-24): {ruling}"
+                f"(amended {date}): {ruling}"
             )
     return lines
 

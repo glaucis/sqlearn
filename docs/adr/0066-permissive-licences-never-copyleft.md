@@ -11,6 +11,7 @@ Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 Amends [ADR 0004](0004-apache-2-licence.md). Amended by Tomas
 (2026-11-24): Unicode's data licence counts as permissive; numpy's 0BSD and
 CC0-1.0 are allowed for numpy alone until numpy leaves the runtime (below).
+Amended by Tomas (2026-12-01): libstdc++ and libgcc are allowed by name (below).
 
 ## Context
 
@@ -56,3 +57,21 @@ DuckDB as it is.
   allowed for numpy alone until numpy leaves the runtime, after Phase 3, by
   an ADR replacing [ADR 0057](0057-numpy-is-a-runtime-dependency.md).
 - `validation/_licences.py` allows each for those rows alone.
+
+## Amended (Tomas, 2026-12-01)
+
+- **libstdc++ and libgcc are allowed, by name**, under
+  `GPL-3.0-or-later WITH GCC-exception-3.1` and nothing else. The GCC Runtime
+  Library Exception lets a program hold them and be conveyed under any terms,
+  when it was compiled by GCC, or without any work based on GCC, as Clang does.
+  sqlearn stays Apache-2.0, and a closed or paid version stays possible. Their
+  texts are in `NOTICE`.
+- Every other library under the GPL stays refused, with that exception or
+  without it.
+- The Linux wheel held parts of both before this amendment (found on 2026-12-01
+  in the wheel of run 46531698627): the compiler adds them to the link itself,
+  and the check read only what `build.ninja` names. It reads the linker's map
+  now.
+- **Not ruled:** glibc's start files (`crti.o`, `crtn.o`, `libc_nonshared.a`,
+  `libmvec_nonshared.a`; LGPL with an exception), inside every Linux binary. The
+  check asks no row of them.
