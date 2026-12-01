@@ -64,17 +64,21 @@ The comments that say GCC builds the release until a benchmark go with it
 `just build local package deep`, as macOS does; `SQ_LINUX_GCC` and
 `[tool.cibuildwheel]` are gone.
 
-- [ ] **Step 1: failing tests:**
+- [x] **Step 1: failing tests:**
   - `test_the_linux_wheel_is_built_on_the_runner`: no cibuildwheel in
     `wheels.yml`, `tools` true for every place, and the step that builds the
     package with no condition on the system;
   - `test_nothing_asks_for_gcc`: no file outside `docs/` holds `SQ_LINUX_GCC`;
   - `test_a_cold_wheel_restores_nothing_on_linux`: ccache is off in the job's
     environment, and no cache step runs when cold.
-- [ ] **Step 2:** watch them fail. **Step 3:** implement; `sq_choose_compiler`
+- [x] **Step 2:** watch them fail. **Step 3:** implement; `sq_choose_compiler`
       keeps its refusal of a folder made with another toolchain. **Step 4:**
-      pass, break, review, commit
-      `build: compile the linux wheels with clang (#92)`.
+      pass, break, commit `build: compile the linux wheels with clang (#92)`
+      (`7a55eff`).
+- [ ] The review, not done when this was written.
+
+Differences: `prepare` has no `tools` input at all; `test_nothing_asks_for_gcc`
+leaves out Markdown and `validation/tests.json`, the last run's record.
 
 ### Task 2: Tagged and tried in manylinux
 
@@ -100,7 +104,7 @@ so it runs where both are: the manylinux image, which also tries the wheel.
   then with `--network none`: `_wheel.SMOKE`, a query, an error caught as
   `duckdb.Error`.
 
-- [ ] **Step 1: failing tests:** `test_a_wheel_above_glibc_2_28_is_refused`
+- [x] **Step 1: failing tests:** `test_a_wheel_above_glibc_2_28_is_refused`
       (2.27 and 2.28 pass, 2.29 and 2.34 are named with their symbol and a
       `Fix:` line), `test_glibc_versions_are_numbers` (2.9 is older than 2.28),
       `test_each_linux_wheel_is_tried_in_manylinux_2_28` (each of the three
@@ -108,10 +112,23 @@ so it runs where both are: the manylinux image, which also tries the wheel.
       `test_the_image_is_named_by_its_digest` (a tag alone is refused),
       `test_nothing_in_the_image_reaches_the_network`,
       `test_the_repaired_wheel_has_the_one_tag` (`manylinux_2_28_<arch>` alone).
-- [ ] **Step 2:** watch them fail; Docker is faked on the `PATH`, as it is not
+- [x] **Step 2:** watch them fail; Docker is faked on the `PATH`, as it is not
       used on the Mac. **Step 3:** implement; `_package-run` calls it on Linux,
       before the wheel's and the licences' checks. **Step 4:** pass, break,
-      review, commit `build: try the linux wheels in manylinux (#92)`.
+      commit `build: try the linux wheels in manylinux (#92)` (`657d2b9`).
+- [ ] The review, not done when this was written. **Nothing of it has run with a
+      real Docker, image or Linux wheel.**
+
+Differences: numpy is fetched by `uv.lock`'s own address and SHA-256 (curl),
+since `uv export` names the digests of every wheel and downloads none; a library
+in the wheel may need glibc's own alone (the plan: no libstdc++ or libgcc), and
+a `GLIBC_` version that is no number is refused; the repaired wheel is read
+again, its WHEEL file too; a trial that does not print the version, Python and
+glibc it ran on is a failure, whatever its exit; the image is pulled once, by
+its digest, and every container is `--pull never`, as this user. `_package-run`
+asks `uname`, which a test can fake. Found on the way and mended:
+`validation/_wheel.py` took a check that died without a word (a module that
+crashes on import) as a pass.
 
 ### Task 3: What the container left
 
@@ -121,12 +138,16 @@ so it runs where both are: the manylinux image, which also tries the wheel.
 `.github/actions/cache-restore/action.yml` (`toolchain`),
 `docs/architecture/stores.md`, `setup.md`, `crash-reports.md`; their tests.
 
-- [ ] **Step 1: failing tests:** the wheel's job takes its place's DuckDB layer
+- [x] **Step 1: failing tests:** the wheel's job takes its place's DuckDB layer
       and does not fill it (`fills` is the `proof` machine's alone), and
       `duckdb-manylinux-*` layers are deleted by the cleaning once no job names
       them.
-- [ ] **Step 2 to 4:** watch, implement, pass, break, review, commit `build: remove
-      the wheels' container (#92)`.
+- [x] **Step 2 to 4:** watch, implement, pass, break, commit `build: remove the
+      wheels' container (#92)` (`54aead7`).
+- [ ] The review, not done when this was written.
+
+Difference: the cleaning deletes a DuckDB layer of any place the table does not
+have, not manylinux's alone.
 
 ### Task 4: The run, and the end
 

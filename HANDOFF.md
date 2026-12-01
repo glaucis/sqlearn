@@ -3,19 +3,20 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-01 · Branch: `main` · Last pushed: `70bdeff`
-· Checks: passing (`just verify local` on
-`84c117d`; Linux x64 and arm64 on GitHub on `44c7c3e`)
+Updated: 2026-12-01 · Branch: `linux-wheel`, local, from `main` (`155b3fe`) ·
+Last pushed: `70bdeff` · Checks: passing (`just verify local` on `54aead7`;
+Linux x64 and arm64 on GitHub on `44c7c3e`, before the wheel's work)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## Start here
 
 **The work in hand: the locked tools** (issue #92, ADRs 0084 and 0085, the plan
-`docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 5 and 7 of ten are done;
-Task 6
-is next, by its own plan, `docs/plans/2026-12-01-linux-wheel-by-clang.md`, on
-Tomas's word to start.
+`docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 5 and 7 of ten are done.
+Task 6 has its own plan, `docs/plans/2026-12-01-linux-wheel-by-clang.md`: its
+Tasks 1 to 3 are built on the branch `linux-wheel`, not merged, not reviewed and
+not run on Linux. Next are the review, then that plan's Task 4, which needs his
+word for a push and a run.
 
 ### What this is, and why
 
@@ -32,7 +33,7 @@ is `docs/questions/tool-pinning.md`.
 2. **The comparisons with other libraries run on every system** (ADR 0016).
 3. **pixi locks the tools**, with a check of our own (ADR 0084).
 4. **Clang is Linux's only compiler**, the wheel included, on libstdc++ (ADR
-   0085). GCC keeps building the release until Task 6 is built. The wheels'
+   0085). On `main` GCC builds the release until Task 6 is merged. The wheels'
    speed is not compared: he ruled the benchmark out, later the same day.
 5. **libstdc++, libgcc and glibc's start files are allowed by name** in what
    ships (ADR 0066's amendment). `libmvec_nonshared.a` has no such permission:
@@ -76,11 +77,14 @@ The plan has the files, the tests by name and the steps. Each task: tests seen
 failing first, deliberate breakages, a fresh review before the commit, then
 `just verify local`.
 
-- **Task 6, the Linux wheel by Clang.** *Why:* the release is still GCC's.
-  *What:* built on the runner against conda's glibc 2.28, not in cibuildwheel's
-  container; checked in the manylinux_2_28 images on both processors and Python
-  3.12 to 3.14; refused above glibc 2.28; both wheels' maps looked into.
-  *Needs:* his word to start, and again for a push and a run.
+- **Task 6, the Linux wheel by Clang.** *Why:* the release was GCC's.
+  *Built, on `linux-wheel`:* see "In progress". *Left, its plan's Task 4:* the
+  run (`just build linux package`), both maps read, both wheels tried on the
+  runner's own Ubuntu with the network cut; then GCC's rows in `THIRD_PARTY.md`
+  and `NOTICE`, `test_presets.py`'s `g++-16` cases, and the pages that say that
+  the switch is not built (ADR 0085, the spec's §3.8, `CLAUDE.md`). *Needs:* the
+  review, and his word for a push and a run.
+  **The release wheel by Clang has not been built or run on Linux.**
 - **Task 8, the runners.** *Why:* each Linux and macOS job fetches all its tools
   afresh (about a minute). *What:* what is fetched is bounded and cached; the
   fetches themselves came forward (Tasks 4 and 5), and apt's GCC and LLVM are
@@ -136,6 +140,23 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## In progress
 
+- [verified] **The Linux wheel by Clang is built on the branch `linux-wheel`**
+  (`7a55eff`, `657d2b9`, `54aead7`; they land together): the wheel's job is the
+  same steps on every place; cibuildwheel, its container, `SQ_LINUX_GCC`,
+  `SQ_TOOLCHAIN`, `validation/linux_ccache.sh` and the `duckdb-manylinux-*`
+  layers go; `validation/_manylinux.py` refuses a wheel that needs more than
+  glibc 2.28, tags it by the image's auditwheel and tries it on three Pythons,
+  with no network. 134 deliberate breakages: 11 were not caught at first, all
+  are now. It needs a fresh review.
+- [assumed] **Not run, none of it: the release wheel by Clang has not been built
+  or run on Linux**, and Docker was a stand-in in every test. What the first run
+  is to show: that the image's auditwheel and `pip` work as the runner's user
+  with no network, that the wheel needs no library but glibc's, that the images
+  can be pulled, that the proof's DuckDB layer serves the isolated build, and
+  that `auditwheel` leaves the module's bytes, which the crash report's map is
+  of.
+- [verified] **Found by it, mended:** `validation/_wheel.py` took a check that
+  died without a word, as a module that crashes on import does, for a pass.
 - [verified] **Task 7 is done** (`542eaf5`, `84c117d`): every record's place
   holds the locked tools (`_tools.in_use`); a pass with other tools, another
   LLVM or one replaced meanwhile is recorded nowhere (`_tools.trusted`, looked
@@ -169,10 +190,8 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   A fresh review found eleven faults, one of which would have failed the weekly
   check each Monday; all fixed, 33 deliberate breakages caught. The fixes had no
   second review.
-- [assumed] **Not run:** the release wheel with `SQ_LINUX_GCC` (cibuildwheel's
-  source and a trial of scikit-build-core say it holds), the weekly check, the
-  scan and the wheel jobs since Task 5. The wheels' speed is not
-  compared, by Tomas's ruling.
+- [assumed] **Not run since Task 5:** the weekly check, the scan and the wheel
+  jobs. The wheels' speed is not compared, by Tomas's ruling.
 - [verified] **A small old fault, left:** `just test linux ...` asks GitHub
   about a run it has just started and takes a 404 as the answer; the run goes
   on.
@@ -212,12 +231,12 @@ Nothing else is half done. What is known and left:
   source alone, and the module its tests run on is not; Linux's `sweep` is
   `deep`, the audit being macOS's; a place's wheel waits for every place.
 - [verified] **The review's minors, deferred:** a race that can delete a new
-  DuckDB layer (one cold run); the runner's compilers in the manylinux key;
-  `Machine.minutes` read by nothing; `just validate linux all` refuses with no
-  words; `python=3.12` is not told from the default; no pause between two looks
-  at a run; a force-push to `main` is checked by nothing; options beside `build
-  ... package` are dropped. The review's fixes (`b8979bd`) have had no second
-  review, but every one but the release's has run since.
+  DuckDB layer (one cold run); `Machine.minutes` read by nothing;
+  `just validate linux all` refuses with no words; `python=3.12` is not told
+  from the default; no pause between two looks at a run; a force-push to `main`
+  is checked by nothing; options beside `build ... package` are dropped. The
+  review's fixes (`b8979bd`) have had no second review, but every one but the
+  release's has run since.
 - [verified] **The justfile's review** (`a72f372`, `215dc91`), left of its 33
   points: `dry=yes` reads the last build, so after a compiler or CMake change it
   can say "would be skipped" where the run would not; a skipped `package` keeps
