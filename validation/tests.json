@@ -2726,6 +2726,18 @@
     },
     {
       "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_the_stamp_names_the_locked_clangs_packages[Darwin-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_the_stamp_names_the_locked_clangs_packages[Linux-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/build",
       "name": "tests/engine/test_build.py::test_the_version_substitution_refuses_a_changed_file",
       "outcome": "passed",
       "tier": "quick"
@@ -3188,6 +3200,36 @@
     },
     {
       "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_checkouts_name_hides_no_package[a space]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_checkouts_name_hides_no_package[pla*n]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_checkouts_name_hides_no_package[pla?n]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_checkouts_name_hides_no_package[pla[i]n]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_clang_reached_by_a_link_is_the_same",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_closed_gap_says_to_delete_the_hook",
       "outcome": "passed",
       "tier": "quick"
@@ -3224,6 +3266,18 @@
     },
     {
       "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_rebuilt_clang_compiles_everything_again[mutate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_a_rebuilt_clang_compiles_everything_again[release]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_a_tests_data_directory_is_refused_with_a_fix",
       "outcome": "passed",
       "tier": "quick"
@@ -3242,7 +3296,19 @@
     },
     {
       "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_an_environment_without_records_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_ccache_asks_the_compiler_behind_a_shim_for_its_version",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_ccache_gives_a_rebuilt_clang_no_old_object",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -3327,6 +3393,12 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_the_sanitize_type_runs_every_sanitizer_preset",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_the_stamp_and_ccache_leave_out_the_same_packages",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -3974,7 +4046,19 @@
     },
     {
       "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_measurement_is_kept_whatever_the_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bench",
       "name": "tests/validation/test__bench.py::test_a_missing_bench_build_is_refused_with_the_same_fix",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_moved_tool_makes_no_benchmark_due",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4502,6 +4586,18 @@
     },
     {
       "area": "validation/_checks",
+      "name": "tests/validation/test__checks.py::test_a_new_tool_reruns_what_it_serves",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_checks",
+      "name": "tests/validation/test__checks.py::test_a_pass_with_other_tools_is_not_recorded",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_checks",
       "name": "tests/validation/test__checks.py::test_a_per_file_task_checks_a_file_restored_to_an_earlier_pass",
       "outcome": "passed",
       "tier": "quick"
@@ -4725,6 +4821,12 @@
     {
       "area": "validation/_checks",
       "name": "tests/validation/test__checks.py::test_the_lint_task_keys_its_config_to_the_python_layout",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_checks",
+      "name": "tests/validation/test__checks.py::test_the_machine_is_without_its_tools",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5486,6 +5588,12 @@
     },
     {
       "area": "validation/_ctest",
+      "name": "tests/validation/test__ctest.py::test_a_moved_tool_reruns_every_group",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_ctest",
       "name": "tests/validation/test__ctest.py::test_a_must_not_compile_test_reruns_when_a_header_changes",
       "outcome": "passed",
       "tier": "quick"
@@ -5493,6 +5601,12 @@
     {
       "area": "validation/_ctest",
       "name": "tests/validation/test__ctest.py::test_a_nested_rpath_library_is_found_through_the_programs_run_paths",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_ctest",
+      "name": "tests/validation/test__ctest.py::test_a_pass_with_other_tools_is_not_recorded",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5967,6 +6081,18 @@
     {
       "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_a_windows_source_is_read_as_its_text_on_another_platform",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_an_uncommitted_file_alone_changes_no_fingerprint[built]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_an_uncommitted_file_alone_changes_no_fingerprint[installed]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -8102,6 +8228,12 @@
     },
     {
       "area": "validation/_record",
+      "name": "tests/validation/test__record.py::test_a_moved_tool_reruns_every_runner",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_record",
       "name": "tests/validation/test__record.py::test_a_record_from_before_the_groups_is_rerun_once",
       "outcome": "passed",
       "tier": "quick"
@@ -8115,6 +8247,12 @@
     {
       "area": "validation/_record",
       "name": "tests/validation/test__record.py::test_a_runner_is_named_by_its_modules_last_part",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_record",
+      "name": "tests/validation/test__record.py::test_a_runners_pass_with_other_tools_is_not_recorded",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -9602,6 +9740,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_moved_tool_is_another_word",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_program_with_no_mode_of_its_own_is_known",
       "outcome": "passed",
       "tier": "quick"
@@ -9609,6 +9753,30 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_second_look_reads_no_file_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_tool_found_before_the_locked_one_is_seen[ccache]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_tool_found_before_the_locked_one_is_seen[commitlint]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_tool_found_before_the_locked_one_is_seen[gitleaks]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_tool_found_before_the_locked_one_is_seen[ninja]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -9626,7 +9794,31 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_an_unreadable_lock_matches_no_record",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_another_checkouts_tools_must_be_of_this_lock",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_another_llvm_is_not_the_locked_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_another_platforms_packages_do_not_change_the_identity",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_another_platforms_tool_is_the_same_word",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -9651,6 +9843,12 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_no_environment_says_how_to_fetch_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_nothing_is_recorded_of_other_tools",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -9788,6 +9986,24 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_proof_refuses_a_folder_that_is_no_tools_folder[/]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_proof_refuses_a_folder_that_is_no_tools_folder[tools/bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_proof_refuses_a_folder_that_is_no_tools_folder[{tools}/nowhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_the_real_links_name_each_place",
       "outcome": "passed",
       "tier": "quick"
@@ -9795,6 +10011,54 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_the_real_tools_hold",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_tools_in_use_are_the_locks",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_tools_nothing_proved_are_looked_at",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_tools_that_are_not_first_are_not_the_ones_in_use[/]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_tools_that_are_not_first_are_not_the_ones_in_use[]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_tools_that_are_not_first_are_not_the_ones_in_use[tools/bin]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_tools_that_are_not_first_are_not_the_ones_in_use[{other}]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_tools_that_are_not_first_are_not_the_ones_in_use[{tools}/nowhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_tools_that_are_not_the_locked_ones_match_no_record",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -10838,6 +11102,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_is_recorded_was_looked_at_after_it_ran",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_is_remembered_is_the_files_own",
       "outcome": "passed",
       "tier": "quick"
@@ -10879,6 +11149,18 @@
       "tier": "quick"
     },
     {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_where_nothing_is_locked_everything_is_recorded",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_where_nothing_is_locked_there_is_one_word",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "validation/_tree",
       "name": "tests/validation/test__tree.py::test_a_commit_during_the_checks_is_not_remembered",
       "outcome": "passed",
@@ -10911,6 +11193,12 @@
     {
       "area": "validation/_tree",
       "name": "tests/validation/test__tree.py::test_a_place_changed_while_the_checks_ran_is_not_remembered",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tree",
+      "name": "tests/validation/test__tree.py::test_a_tree_that_passed_with_other_tools_is_not_remembered",
       "outcome": "passed",
       "tier": "quick"
     },

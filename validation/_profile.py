@@ -619,6 +619,7 @@ def run(root: Path, name: str) -> int:
         _checks.record_dir(root),
         f"{_bench._PROFILE_KEY}-{name}",
         cast("_checks.Record", record),
+        measured=True,
     )
     newest_clean = _clean_records(root, name)
     _prune(

@@ -13,8 +13,8 @@ other's findings.
 The digest covers the tracked files and the untracked ones git does not
 ignore; a tracked file deleted from the working tree is absent from it, so
 its deletion is a change. The checks' own outputs are never inputs. The
-place a task runs in is part of its configuration: another Python, platform
-or machine reruns every task. The
+place a task runs in is part of its configuration: another Python, platform,
+machine or locked tool reruns every task. The
 digest is taken before the run and only that one is recorded, and only
 when nothing changed while the task ran, so a file edited meanwhile is
 checked again.
@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypedDict
 
-from validation import _llvm, _words
+from validation import _llvm, _tools, _words
 
 KEPT = 20
 """How many records of each task are kept, the newest."""
@@ -101,7 +101,7 @@ class Task:
         reruns on every file when one appears or goes.
     tools : tuple of tuple of str
         The argv of each command that names a tool from outside uv.lock
-        (Homebrew's clang-tidy): its output is configuration, so an upgraded
+        (clang-tidy, the SDK): its output is configuration, so an upgraded
         tool reruns all of the task. A tool that is not installed counts as
         absent, and the task's own step then fails.
     module : tuple of str or None
@@ -220,6 +220,8 @@ TOOLING_INPUTS = (
     *TOOLING,
     # The justfile as the tooling tests read it.
     "tests/_justfile.py",
+    # What the processes a test starts take for granted of the tools.
+    "tests/assumed",
     "just",
     "validation",
     # Files the tests read as data: the licence check's real-file test
@@ -604,7 +606,16 @@ def _hashes(names: Sequence[str], root: Path) -> dict[str, str]:
 
 
 def _place() -> bytes:
-    """Return what names the place a task runs in: Python, platform, machine."""
+    """Return what names the place a task runs in: the machine and the tools.
+
+    Every tool, whatever the task runs: which serves which is not guessed, and one
+    that moves reruns everything once.
+    """
+    return _machine() + b"\0" + _tools.in_use().encode()
+
+
+def _machine() -> bytes:
+    """Return what names the machine: Python, platform, processor."""
     return "\0".join((sys.version, platform.platform(), platform.machine())).encode()
 
 
@@ -623,15 +634,18 @@ def _tool_versions(task: Task) -> bytes:
 
 
 def _combined(
-    names: Sequence[str], root: Path, links: dict[str, str] | None = None
+    names: Sequence[str],
+    root: Path,
+    links: dict[str, str] | None = None,
+    where: bytes | None = None,
 ) -> str:
     """Return the SHA-256 of the place, then each file's path, mode and bytes.
 
-    The place leads, then, sorted, each file's path, a NUL, its mode, its
-    bytes, a NUL; then, sorted, each submodule's path, a NUL, its commit, a
-    NUL.
+    The place leads (`where`, when given), then, sorted, each file's path, a NUL,
+    its mode, its bytes, a NUL; then, sorted, each submodule's path, a NUL, its
+    commit, a NUL.
     """
-    sha = hashlib.sha256(_place() + b"\0")
+    sha = hashlib.sha256((_place() if where is None else where) + b"\0")
     for name in sorted(names):
         path = root / name
         sha.update(name.encode() + b"\0" + _mode(path) + path.read_bytes() + b"\0")
@@ -845,12 +859,19 @@ def reasons(
     }
 
 
-def save(directory: Path, task: str, record: Record) -> None:
+def save(directory: Path, task: str, record: Record, *, measured: bool = False) -> None:
     """Add `record` to `task`'s file, keeping the newest ``KEPT``.
+
+    A pass with tools that are not the locked ones, or no longer, is not added:
+    nothing could match it, and it would push out what something does. A
+    measurement (`measured`) skips no check, and is.
 
     Written to a temporary file and moved into place, so a reader (another
     worktree's run) never sees half a file; a write that fails removes it.
     """
+    if not measured and not _tools.trusted():
+        print(UNTRUSTED, flush=True)  # noqa: T201
+        return
     write(directory, task, [*load(directory, task), record])
 
 
@@ -943,6 +964,9 @@ def unchanged(
         return not _changed(task, root, config, files)
     return any(r["digest"] == whole for r in load(record_dir(root), task.name))
 
+
+UNTRUSTED = "not recorded: the tools are not the locked ones (just doctor)"
+"""What is said of a pass that no later run may be skipped by."""
 
 UNCHANGED = "unchanged since a passed run"
 """Why a piece is skipped."""
@@ -1189,11 +1213,26 @@ def _root() -> Path:
     return Path(top)
 
 
+def machine() -> str:
+    """Return the SHA-256 of the machine alone, without the tools: Python, platform.
+
+    What a benchmark is measured in: a linter that moves makes none due. What a
+    compiler changes is in a measured program's bytes; a script's module is known
+    by its sources, flags and compiler's version alone.
+
+    Returns
+    -------
+    str
+        The hex digest.
+    """
+    return hashlib.sha256(_machine()).hexdigest()
+
+
 def place() -> str:
     """Return the SHA-256 of the place the checks run in, as one word.
 
     The same place every task's digest starts with: Python, platform,
-    machine. A passed tree is remembered with it (``validation._tree``).
+    machine, tools. A passed tree is remembered with it (``validation._tree``).
 
     Returns
     -------

@@ -111,3 +111,13 @@ def test_a_forgotten_tree_is_passed_in_no_place(repo, monkeypatch):
     assert not _tree.passed(tree, repo)
     assert _tree._lines(repo) == [f"another {_checks.place()}"]
     _tree.forget(None, repo)
+
+
+def test_a_tree_that_passed_with_other_tools_is_not_remembered(repo, monkeypatch):
+    """Another's, or one replaced while the checks ran."""
+    monkeypatch.setattr(_checks._tools, "trusted", lambda: False)
+    tree = _tree.checkable(repo)
+    said = _tree.remember(tree, _checks.place(), repo)
+    assert "Not remembered" in said
+    assert "tools" in said
+    assert not _tree.passed(tree, repo)

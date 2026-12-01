@@ -169,7 +169,7 @@ def _library(root: Path) -> str:
     """
     files = set(_checks._listed(_pytest_sets.LIBRARY_INPUTS, root))
     files |= set(_checks._listed(_checks.SETTINGS, root))
-    return _checks._combined(sorted(files), root, {})
+    return _checks._combined(sorted(files), root, {}, _checks._machine())
 
 
 def _identity(
@@ -203,7 +203,7 @@ def _identity(
         hashlib.sha256(source).hexdigest().encode(),
         _groups.identity(prints, groups, item.groups).encode(),
         measured.encode(),
-        _checks.place().encode(),
+        _checks.machine().encode(),
     ]
     return hashlib.sha256(b"\0".join(parts)).hexdigest()
 
@@ -530,6 +530,7 @@ def run(root: Path, name: str) -> int:
         _checks.record_dir(root),
         f"{_KEY}-{name}",
         cast("_checks.Record", record),
+        measured=True,
     )
     return 0
 

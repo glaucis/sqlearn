@@ -294,3 +294,18 @@ def test_a_preset_that_was_built_is_marked_used(engine_scratch):
     assert not marker.exists()
     _passes(scratch)
     assert marker.exists()
+
+
+def test_a_moved_tool_reruns_every_group(engine_scratch, monkeypatch):
+    """Clang itself is a library beside the program this module hashes."""
+    _passes(engine_scratch)
+    monkeypatch.setattr(_checks._tools, "in_use", lambda: "moved")
+    assert _passes(engine_scratch) == ["core", "raw"]
+
+
+def test_a_pass_with_other_tools_is_not_recorded(engine_scratch, monkeypatch):
+    """It ran, and nothing later may be skipped by it."""
+    monkeypatch.setattr(_checks._tools, "trusted", lambda: False)
+    _passes(engine_scratch)
+    monkeypatch.setattr(_checks._tools, "trusted", lambda: True)
+    assert _passes(engine_scratch) == ["core", "raw"]

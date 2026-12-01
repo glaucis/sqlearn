@@ -1170,3 +1170,182 @@ def test_the_links_are_those_of_the_fetch() -> None:
 def test_the_real_tools_hold() -> None:
     """What this checkout fetched is what it locks, every file of it."""
     assert _tools.problems(REPO, deep=True) == []
+
+
+@pytest.fixture
+def used(made: Made, monkeypatch: pytest.MonkeyPatch) -> Made:
+    """A checkout whose tools a command proved."""
+    monkeypatch.setenv("SQ_TOOLS", str(made.tools / "bin"))
+    monkeypatch.delenv("SQ_LLVM_ROOT", raising=False)
+    monkeypatch.setattr(_tools, "place", lambda: PLACE)
+    path = f"{made.tools / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    monkeypatch.setenv("PATH", path)
+    monkeypatch.setenv("SQ_PROVED", _tools.token())
+    return made
+
+
+def test_the_tools_in_use_are_the_locks(used: Made) -> None:
+    """The same word while nothing moves, installed or not."""
+    assert _tools.in_use() == _tools.identity(used.root)
+
+
+def test_a_moved_tool_is_another_word(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same version built again, proved again."""
+    before = _tools.in_use()
+    url, digest = used.locked[PLACE][0]
+    used.locked[PLACE][0] = (url.replace("h1_0", "h1_1"), digest)
+    used.lock()
+    monkeypatch.setenv("SQ_PROVED", _tools.token())
+    assert _tools.in_use() != before
+
+
+def test_another_platforms_tool_is_the_same_word(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Linux tool reruns nothing on macOS."""
+    before = _tools.in_use()
+    used.locked["linux-64"] = [(f"{CHANNEL}/linux-64/a-2.0-h1_0.conda", sha("a"))]
+    used.lock()
+    assert _tools.in_use() == before
+
+
+def test_tools_nothing_proved_are_looked_at(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check started by hand: what holds is the same word as a command's."""
+    monkeypatch.delenv("SQ_PROVED")
+    monkeypatch.setattr(_tools, "problems", lambda root: [])
+    monkeypatch.setattr(_tools, "_own", lambda: used.root)
+    assert _tools.in_use() == _tools.identity(used.root)
+
+
+def test_tools_that_are_not_the_locked_ones_match_no_record(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One word for this process, so that a run is of one place, and of no other."""
+    monkeypatch.delenv("SQ_PROVED")
+    monkeypatch.setattr(_tools, "problems", lambda root: ["ninja is another"])
+    monkeypatch.setattr(_tools, "_own", lambda: used.root)
+    found = _tools.in_use()
+    assert found == _tools.in_use()
+    assert found.startswith("not the locked tools ")
+    assert _tools.identity(used.root) not in found
+    monkeypatch.setattr(_tools, "_RUN", "another process")
+    assert _tools.in_use() != found
+
+
+def test_an_unreadable_lock_matches_no_record(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It may name anything."""
+    (used.tools / "pixi.lock").write_text("")
+    monkeypatch.delenv("SQ_PROVED")
+    found = _tools.in_use()
+    assert found.startswith("not the locked tools ")
+    monkeypatch.setattr(_tools, "_RUN", "another process")
+    assert _tools.in_use() != found
+
+
+def test_another_llvm_is_not_the_locked_tools(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing proves it, and it may move and look the same; the locked one, named,
+    is the locked one."""
+    before = _tools.in_use()
+    locked = used.tools / ".pixi" / "envs" / "default"
+    monkeypatch.setenv("SQ_LLVM_ROOT", str(locked))
+    assert _tools.in_use() == before
+    for other in ("/another", "relative"):
+        monkeypatch.setenv("SQ_LLVM_ROOT", other)
+        assert _tools.in_use() == f"not the locked tools {_tools._RUN}"
+
+
+@pytest.mark.parametrize("wrong", ["", "tools/bin", "{tools}/nowhere", "/", "{other}"])
+def test_tools_that_are_not_first_are_not_the_ones_in_use(
+    used: Made, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, wrong: str
+) -> None:
+    """What lies on the disk proves nothing of what the PATH finds."""
+    said = wrong.format(tools=used.tools, other=tmp_path / "other" / "tools" / "bin")
+    monkeypatch.setenv("SQ_TOOLS", said)
+    monkeypatch.setenv("SQ_PROVED", _tools.token())
+    assert _tools.in_use().startswith("not the locked tools ")
+
+
+@pytest.mark.parametrize("tool", ["ninja", "ccache", "gitleaks", "commitlint"])
+def test_a_tool_found_before_the_locked_one_is_seen(
+    used: Made, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tool: str
+) -> None:
+    """Homebrew's, first on the PATH of a check started by hand."""
+    used.program(tmp_path / "first" / tool, "#!/bin/sh\n")
+    path = f"{tmp_path / 'first'}{os.pathsep}{os.environ['PATH']}"
+    monkeypatch.setenv("PATH", path)
+    assert _tools.in_use().startswith("not the locked tools ")
+
+
+@pytest.mark.parametrize("wrong", ["tools/bin", "{tools}/nowhere", "/"])
+def test_the_proof_refuses_a_folder_that_is_no_tools_folder(
+    used: Made,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    wrong: str,
+) -> None:
+    """It would prove one folder, and the PATH have another."""
+    monkeypatch.setenv("SQ_TOOLS", wrong.format(tools=used.tools))
+    monkeypatch.delenv("SQ_PROVED")
+    assert _tools.cli([]) == 1
+    said = capsys.readouterr().err
+    assert "which is no checkout's tools/bin by its whole path" in said
+    assert "Fix: unset it" in said
+
+
+def test_what_is_recorded_was_looked_at_after_it_ran(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tool replaced meanwhile leaves the word as it was."""
+    looked: list[list[str]] = [[], ["ninja is another"]]
+    monkeypatch.setattr(_tools, "problems", lambda root: looked.pop(0))
+    assert _tools.trusted()
+    assert not _tools.trusted()
+    assert looked == []
+
+
+def test_nothing_is_recorded_of_other_tools(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing would ever match it, and it would push out what does."""
+    monkeypatch.setattr(_tools, "problems", lambda root: [])
+    monkeypatch.setenv("SQ_LLVM_ROOT", "/another")
+    assert not _tools.trusted()
+
+
+def test_where_nothing_is_locked_everything_is_recorded(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows keeps its own tools."""
+    monkeypatch.setattr(_tools, "place", lambda: None)
+    monkeypatch.setenv("SQ_TOOLS", "")
+    assert _tools.trusted()
+
+
+def test_where_nothing_is_locked_there_is_one_word(
+    used: Made, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows keeps its own tools, and its records."""
+    monkeypatch.setattr(_tools, "place", lambda: None)
+    monkeypatch.delenv("SQ_PROVED")
+    assert _tools.in_use() == _tools.in_use() == _tools.identity(used.root)
+
+
+def test_another_checkouts_tools_must_be_of_this_lock(
+    used: Made, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """They hold there, and are not the ones these files lock."""
+    monkeypatch.delenv("SQ_PROVED")
+    monkeypatch.setattr(_tools, "problems", lambda root: [])
+    here = tmp_path / "here"
+    (here / "tools").mkdir(parents=True)
+    (here / "tools" / "pixi.lock").write_text("another\n")
+    monkeypatch.setattr(_tools, "_own", lambda: here)
+    assert _tools.in_use().startswith("not the locked tools ")

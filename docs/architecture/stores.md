@@ -79,15 +79,16 @@ that run's alone: the restore zeroes the counters, which travel with the store.
 
 DuckDB's hash, `just runner cache-hash`, is `git hash-object` over what ccache's
 answers depend on, and what would leave the layer full of objects no build asks
-for: the compiler stamp (`engine/.compiler-stamp`), LLVM's `clang++ --version`
-(`SQ_LLVM_ROOT`, else the locked one, else the words `no llvm`),
-`.gitmodules`, each submodule's state, commit and path from
-`git submodule status --recursive` (not the `describe` name git prints after
-them, which upstream's tags and branches change at clone time), the
-`[tool.scikit-build]` tables of `pyproject.toml` without their comment and blank
-lines, and `engine/CMakePresets.json`. The text is gathered first and hashed
-only when every part succeeded, and the restore's step fails, writing nothing,
-unless the recipe printed 40 hex. Restore and save name the same paths, since
+for: the compiler stamp (`engine/.compiler-stamp`; on Linux with the packages of
+the locked Clang, built again without a new version), LLVM's `clang++ --version`
+(`SQ_LLVM_ROOT`, else the locked one, else the words `no llvm`), `.gitmodules`,
+each submodule's state, commit and path from `git submodule status --recursive`
+(not the `describe` name git prints after them, which upstream's tags and
+branches change at clone time), the `[tool.scikit-build]` tables of
+`pyproject.toml` without their comment and blank lines, and
+`engine/CMakePresets.json`. The text is gathered first and hashed only when
+every part succeeded, and the restore's step fails, writing nothing, unless the
+recipe printed 40 hex. Restore and save name the same paths, since
 `actions/cache` versions a cache by its path list.
 
 A release's wheels are compiled with no cache, on every system (spec §6.6). The

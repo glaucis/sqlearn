@@ -360,7 +360,11 @@ def test_a_presets_build_checks_the_compiler_by_version(
         check=True,
     )
     for language, launcher in _launchers(tmp_path / "build" / "CMakeCache.txt").items():
-        assert "CCACHE_COMPILERCHECK=%compiler% --version" in launcher, language
+        # Apple's by its version, the locked Clang by its packages.
+        assert re.search(
+            r"CCACHE_COMPILERCHECK=(%compiler% --version|string:[0-9a-f]{64});",
+            launcher,
+        ), language
 
 
 def test_the_wheels_build_checks_the_compiler_by_version() -> None:
@@ -371,10 +375,8 @@ def test_the_wheels_build_checks_the_compiler_by_version() -> None:
         pytest.skip("no wheel build here yet: uv sync makes one")
     for cache in caches:
         for language, launcher in _launchers(cache).items():
-            assert "CCACHE_COMPILERCHECK=%compiler% --version" in launcher, (
-                cache,
-                language,
-            )
+            check = r"CCACHE_COMPILERCHECK=(%compiler% --version|string:[0-9a-f]{64});"
+            assert re.search(check, launcher), (cache, language)
 
 
 @pytest.mark.parametrize(
@@ -511,3 +513,148 @@ def test_leaks_engine_shows_a_failing_programs_output(tmp_path: Path) -> None:
     assert done.returncode == 3, done.stdout + done.stderr
     assert "REQUIRE failed here" in done.stdout + done.stderr
     assert "test_core failed or leaked (exit 3)" in done.stderr
+
+
+def _locked_clang(tmp_path: Path, packages: list[str]) -> Path:
+    """A prefix that holds a compiler and the records of its packages."""
+    prefix = tmp_path / "prefix"
+    shutil.rmtree(prefix / "conda-meta", ignore_errors=True)
+    (prefix / "conda-meta").mkdir(parents=True)
+    for name in packages:
+        (prefix / "conda-meta" / f"{name}.json").write_text("{}")
+    (prefix / "bin").mkdir(exist_ok=True)
+    real = shutil.which("c++")
+    assert real is not None
+    compiler = prefix / "bin" / "clang++"
+    if not compiler.exists():
+        compiler.write_text(f'#!/bin/sh\nexec "{real}" "$@"\n')
+        compiler.chmod(0o755)
+    return compiler
+
+
+def _rebuilt(tmp_path: Path, packages: list[str], flavour: str) -> bool:
+    """Whether a build compiles again, its compiler's packages being these."""
+    compiler = _locked_clang(tmp_path, packages)
+    project = tmp_path / "project"
+    if not project.exists():
+        project.mkdir()
+        (project / "a.cpp").write_text("int main() { return 0; }\n")
+        (project / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.29)\nproject(scratch LANGUAGES CXX)\n"
+            f'include("{(CMAKE / "ccache.cmake").as_posix()}")\nsq_ccache()\n'
+            "add_executable(a a.cpp)\n"
+        )
+    env = {**os.environ, "CCACHE_DIR": str(tmp_path / "ccache")}
+    said = ""
+    for argv in (
+        [
+            *("cmake", "-S", str(project), "-B", str(tmp_path / "b"), "-GNinja"),
+            f"-DCMAKE_CXX_COMPILER={compiler}",
+            f"-DSQ_FLAVOR={flavour}",
+        ],
+        ["cmake", "--build", str(tmp_path / "b")],
+    ):
+        said = subprocess.run(
+            argv, env=env, capture_output=True, text=True, check=True
+        ).stdout
+    return "Building CXX" in said
+
+
+CLANG = ["clang-23-23.1.6-h1_1", "libclang-cpp23.1-23.1.6-h1_1", "ccache-4.14.3-h1_0"]
+
+
+@needs_cmake
+@pytest.mark.skipif(shutil.which("ninja") is None, reason="no ninja")
+@pytest.mark.parametrize("flavour", ["release", "mutate"])
+def test_a_rebuilt_clang_compiles_everything_again(
+    tmp_path: Path, flavour: str
+) -> None:
+    """The locked clang is a starter, whose version and bytes a package built again
+    need not move: what compiles is a library beside it. A linter compiles nothing."""
+    assert _rebuilt(tmp_path, CLANG, flavour)
+    assert not _rebuilt(tmp_path, CLANG, flavour)
+    again = [
+        name.replace("cpp23.1-23.1.6-h1_1", "cpp23.1-23.1.6-h1_2") for name in CLANG
+    ]
+    assert _rebuilt(tmp_path, again, flavour)
+    assert not _rebuilt(tmp_path, [*again, "zizmor-1.33.1-h1_0"], flavour)
+    assert _rebuilt(tmp_path, [*again, "libfuture-1.0-h1_0"], flavour)
+
+
+@needs_cmake
+@pytest.mark.skipif(shutil.which("ccache") is None, reason="no ccache")
+def test_ccache_gives_a_rebuilt_clang_no_old_object(tmp_path: Path) -> None:
+    """In another folder, the same source, flags and --version."""
+
+    def misses() -> int:
+        out = subprocess.run(
+            ["ccache", "--print-stats"],
+            env={**os.environ, "CCACHE_DIR": str(tmp_path / "ccache")},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        return int(
+            next(x for x in out.splitlines() if x.startswith("cache_miss\t"))[11:]
+        )
+
+    _rebuilt(tmp_path, CLANG, "release")
+    first = misses()
+    shutil.rmtree(tmp_path / "b")
+    _rebuilt(tmp_path, CLANG, "release")
+    assert misses() == first
+    shutil.rmtree(tmp_path / "b")
+    _rebuilt(tmp_path, [*CLANG[1:], "clang-23-23.1.6-h1_2"], "release")
+    assert misses() > first
+
+
+def test_the_stamp_and_ccache_leave_out_the_same_packages() -> None:
+    """What compiles nothing is named once in CMake and once in the stamp."""
+    cmake = (CMAKE / "ccache.cmake").read_text()
+    setup = (REPO / "just" / "setup.just").read_text()
+    (one,) = re.findall(r'"\^\((actionlint\|[a-z|-]+)\)-', cmake)
+    (two,) = re.findall(r"'\^\((actionlint\|[a-z|-]+)\)-", setup)
+    assert one == two
+
+
+@needs_cmake
+@pytest.mark.parametrize("folder", ["pla[i]n", "pla*n", "pla?n", "a space"])
+def test_a_checkouts_name_hides_no_package(tmp_path: Path, folder: str) -> None:
+    """CMake reads some letters of a path as a pattern."""
+    place = tmp_path / folder
+    place.mkdir()
+    first = _packages_word(_locked_clang(place, CLANG))
+    assert re.fullmatch(r"[0-9a-f]{64}", first)
+    assert _packages_word(_locked_clang(place, [*CLANG, "more-1.0-h1_0"])) != first
+
+
+@needs_cmake
+def test_a_clang_reached_by_a_link_is_the_same(tmp_path: Path) -> None:
+    """Its packages are beside the program the link leads to."""
+    compiler = _locked_clang(tmp_path, CLANG)
+    link = tmp_path / "elsewhere" / "clang++"
+    link.parent.mkdir()
+    link.symlink_to(compiler)
+    assert _packages_word(link) == _packages_word(compiler) != ""
+
+
+@needs_cmake
+def test_an_environment_without_records_is_refused(tmp_path: Path) -> None:
+    """Nothing would say when its compiler moved."""
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        _packages_word(_locked_clang(tmp_path, []))
+    assert "Fix: bash tools/fetch.sh deep" in " ".join(raised.value.stderr.split())
+
+
+def _packages_word(compiler: Path) -> str:
+    """What names the packages of a compiler."""
+    script = compiler.parent / "say.cmake"
+    script.write_text(
+        f'include("{(CMAKE / "ccache.cmake").as_posix()}")\n'
+        f'set(CMAKE_CXX_COMPILER "{compiler.as_posix()}")\n'
+        'sq_compiler_packages(found)\nmessage("${found}")\n'
+    )
+    done = subprocess.run(
+        ["cmake", "-P", str(script)], capture_output=True, text=True, check=True
+    )
+    return done.stderr.strip()

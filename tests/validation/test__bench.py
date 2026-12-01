@@ -319,3 +319,25 @@ def test_a_script_has_no_profile_due(scratch):
     assert [(i.name, i.kind) for i in _bench.due(scratch.root)] == [
         ("standin", "bench")
     ]
+
+
+def test_a_moved_tool_makes_no_benchmark_due(scratch, monkeypatch):
+    """Its program's bytes are what is measured, and say so when they change."""
+    _install(scratch)
+    _program(scratch)
+    assert _bench.run(scratch.root, "bench_thing") == 0
+    before = [i.name for i in _bench.due(scratch.root)]
+    library = _bench._library(scratch.root)
+    monkeypatch.setattr(_checks._tools, "in_use", lambda: "moved")
+    assert [i.name for i in _bench.due(scratch.root)] == before
+    assert _bench._library(scratch.root) == library
+
+
+def test_a_measurement_is_kept_whatever_the_tools(scratch, monkeypatch):
+    """It is a number, which takes long to get again, and skips no check."""
+    _install(scratch)
+    _program(scratch)
+    monkeypatch.setattr(_checks._tools, "trusted", lambda: False)
+    assert _bench.run(scratch.root, "bench_thing") == 0
+    directory = _checks.record_dir(scratch.root)
+    assert len(_checks.load(directory, "bench-bench_thing")) == 1

@@ -82,7 +82,10 @@ def root(scratch, monkeypatch):
     manifest.write_text(json.dumps(data))
     # the child runs in the scratch repository: it finds the stand-ins and
     # this repository's validation package on its path
-    monkeypatch.setenv("PYTHONPATH", f"{standins}{os.pathsep}{REPO}")
+    monkeypatch.setenv(
+        "PYTHONPATH",
+        os.pathsep.join([str(REPO / "tests" / "assumed"), str(standins), str(REPO)]),
+    )
     return tmp_path / "validation"
 
 

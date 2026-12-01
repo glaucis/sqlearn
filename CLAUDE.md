@@ -233,11 +233,11 @@ commit both of these into it, without being asked:
   edit reruns almost nothing), every one even when another fails, and remembers
   the tree that passed (nothing uncommitted but the checks' outputs), so a
   passed tree (after a fast-forward or a merge too) runs nothing again in the
-  same place (Python, platform, machine), and everything in a new one. `just
-  dry=yes verify local` shows what would run, and runs nothing. `just verify
-  local deep` is the release proof: nothing skipped, every Python, by hand
-  before `1.0.0` (an hour or more). A reviewer's verdict says which ran and
-  passed. How a check finds what changed: `docs/architecture/testing.md`.
+  same place (Python, platform, machine, tools), and everything in a new one.
+  `just dry=yes verify local` shows what would run, and runs nothing.
+  `just verify local deep` is the release proof: nothing skipped, every Python,
+  by hand before `1.0.0` (an hour or more). A reviewer's verdict says which ran
+  and passed. How a check finds what changed: `docs/architecture/testing.md`.
 - **`just --list` names every command**, and `just <task> local` its types. Each
   command ends with a table of what passed, failed or was skipped, and why.
 - **The conventions are in `docs/architecture/`**: the layout, the Python

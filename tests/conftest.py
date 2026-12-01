@@ -64,6 +64,16 @@ os.environ["SQ_PROVED"] = _tools.token()
 
 
 @pytest.fixture(autouse=True)
+def _tools_a_test_takes_for_granted(request, monkeypatch):
+    """The tools are not what a test is of, and it may fake one: their word is one,
+    and what passes is recorded, but for the tests of the proof itself. A test that
+    starts the checks as a process puts tests/assumed on its PYTHONPATH."""
+    if request.path.name != "test__tools.py":
+        monkeypatch.setattr(_tools, "in_use", lambda: "the tests' tools")
+        monkeypatch.setattr(_tools, "trusted", lambda: True)
+
+
+@pytest.fixture(autouse=True)
 def _no_command_around_the_test(monkeypatch):
     """Keep the running command's words from the recipes a test starts.
 

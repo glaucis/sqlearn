@@ -10,7 +10,7 @@
 # It takes a place and a depth, and no type. It runs `check`, `test`, `validate`
 # and `build`, each with all its types but those a hand asks for; never `fmt`,
 # since a proof changes no file, nor `bench` (ADR 0072). A committed tree that
-# passed is remembered with its place (Python, platform, machine), so fast runs
+# passed is remembered with its place (Python, platform, machine, tools), so fast runs
 # nothing again there; deep and sweep always run.
 #
 # pre-commit is the hook's: the quick checks, on the files going into a commit.

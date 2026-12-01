@@ -53,16 +53,16 @@ deep` is the release tier.
 `just verify local` remembers each tree that passed in `sqlearn-passed`, in the
 git common directory (the 50 newest, shared by worktrees;
 `validation/_tree.py`), with the place it passed in: a hash of the Python, the
-platform and the machine, as each task's digest starts with. The same tree after
-an OS update, on a new Python or on another machine runs again. Only a tree with
-nothing uncommitted counts, so a fast-forward or a `--no-ff` merge of a passed
-tree runs nothing, the lockfile aside: it is checked first even for a passed
-tree. Markdown is an input like any file: edited and not committed, it leaves no
-checkable tree, and `just verify local` runs; each task still skips what its
-records show passed, so that costs seconds. Every piece runs even when one
-fails, as a task runs every step, so one failure hides no other's findings; the
-exit is the first failure's code, and nothing is remembered. `deep` and `sweep`
-run on a passed tree too.
+platform, the machine and the locked tools, as each task's digest starts with.
+The same tree after an OS update, with a tool that moved, on a new Python or on
+another machine runs again. Only a tree with nothing uncommitted counts, so a
+fast-forward or a `--no-ff` merge of a passed tree runs nothing, the lockfile
+aside: it is checked first even for a passed tree. Markdown is an input like any
+file: edited and not committed, it leaves no checkable tree, and
+`just verify local` runs; each task still skips what its records show passed, so
+that costs seconds. Every piece runs even when one fails, as a task runs every
+step, so one failure hides no other's findings; the exit is the first failure's
+code, and nothing is remembered. `deep` and `sweep` run on a passed tree too.
 
 The checkable tree leaves out only the files the checks write:
 `validation/**/*.results.json`, `validation/tests.json` and
@@ -173,8 +173,13 @@ of the tasks that use it.
 **What a digest covers.** Each file's path, its executable bit and its bytes,
 for the tracked files and the untracked ones git does not ignore. A deleted
 file drops out, which changes the digest; a new one adds to it. The place a
-task runs in leads every digest: the Python version, the platform and the
-machine, so another Python reruns every task. The checks' own outputs
+task runs in leads every digest: the Python version, the platform, the machine
+and the tools this machine's part of the lock names (`_tools.in_use`,
+[ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md)), so another Python, or
+any locked tool that moves, reruns every task: which tool serves which is not
+guessed. A tool of another platform reruns nothing. Where the tools are not the
+locked ones, nothing recorded is trusted by a later run. Benchmarks take the
+machine without its tools: a linter makes none due. The checks' own outputs
 (`validation/tests.json`, `validation/environment.json`,
 `validation/**/*.results.json`) are never inputs. The digest is taken before
 the run and only that one is recorded, and only when the inputs are the same

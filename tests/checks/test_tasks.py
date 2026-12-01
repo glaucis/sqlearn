@@ -149,7 +149,7 @@ def scratch(tmp_path):
         "HOME": str(home),
         "GIT_CONFIG_NOSYSTEM": "1",
         "PATH": f"{bin_dir}{os.pathsep}{ambient['PATH']}",
-        "PYTHONPATH": str(REPO),
+        "PYTHONPATH": os.pathsep.join([str(REPO / "tests" / "assumed"), str(REPO)]),
         "CALLS": str(tmp_path / "calls.log"),
     }
     git(repo, "init", "-b", "main", env=env)

@@ -240,3 +240,17 @@ def test_forgetting_passes_keeps_the_failures_of_the_identity(root, tmp_path):
     record_module.forget_passes(directory, "validation.x.validate_y", "g1")
     kept = load(directory, "validation.x.validate_y")
     assert [r["passed"] for r in kept] == [False]
+
+
+def test_a_moved_tool_reruns_every_runner(scratch, monkeypatch):
+    """Its compiler is one: the numbers may differ."""
+    first = record_module.engine(scratch.root, "validate_x")
+    monkeypatch.setattr(record_module._tools, "in_use", lambda: "moved")
+    assert record_module.engine(scratch.root, "validate_x") != first
+
+
+def test_a_runners_pass_with_other_tools_is_not_recorded(root, tmp_path, monkeypatch):
+    """It ran, and nothing later may be skipped by it."""
+    monkeypatch.setattr(record_module._tools, "trusted", lambda: False)
+    save(tmp_path / "records", _record(root))
+    assert load(tmp_path / "records", _record(root)["runner"]) == []

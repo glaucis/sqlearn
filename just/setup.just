@@ -86,6 +86,12 @@ _compiler-stamp:
     if command -v xcrun > /dev/null; then
         echo "sdk $(xcrun --show-sdk-version 2>/dev/null || echo none)" >> "$new"
     fi
+    # On Linux the locked Clang compiles the module, and its packages name it: its
+    # --version does not move when one is built again (engine/cmake/ccache.cmake,
+    # which leaves out the same).
+    if [ "$(uname -s)" = Linux ] && [ -d "{{ llvm_root }}/conda-meta" ]; then
+        LC_ALL=C ls "{{ llvm_root }}/conda-meta" | grep '\.json$' | grep -vE '^(actionlint|ccache|cmake|commitlint|include-what-you-use|ninja|nodejs|zizmor)-' >> "$new" || true
+    fi
     if ! cmp -s "$new" "$stamp"; then
         mv "$new" "$stamp"
     fi
@@ -98,7 +104,6 @@ _compiler-stamp:
 setup:
     #!/usr/bin/env bash
     set -euo pipefail
-    "{{ just_executable() }}" --justfile "{{ justfile() }}" _compiler-stamp
     git config core.hooksPath .githooks
     doctor=0
     # Nothing is built with other tools: the folder would be refused ever after.
@@ -106,6 +111,8 @@ setup:
         bash tools/fetch.sh
         uv run --no-project python -m validation._tools
     fi
+    # After the fetch: the compiler it names may have been fetched now.
+    "{{ just_executable() }}" --justfile "{{ justfile() }}" _compiler-stamp
     "{{ just_executable() }}" --justfile "{{ justfile() }}" doctor || doctor=$?
     git submodule update --init
     git -C engine/duckdb-python submodule update --init external/duckdb

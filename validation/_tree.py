@@ -2,14 +2,14 @@
 
 Only a committed tree counts, the checks' own outputs aside, so a fast-forward
 or a merge to a tree that passed runs nothing again in the same place (Python,
-platform, machine), and everything in a new one. The file, ``sqlearn-passed``
+platform, machine, tools), and everything in a new one. The file, ``sqlearn-passed``
 in git's common directory, is shared by every worktree.
 """
 
 import subprocess
 from pathlib import Path
 
-from validation import _checks
+from validation import _checks, _tools
 
 KEPT = 50
 """How many passed trees are kept, the newest."""
@@ -106,7 +106,12 @@ def remember(tree: str | None, place: str, root: Path) -> str:
     if place != _checks.place():
         return (
             "Not remembered: the place the checks run in (Python, platform, "
-            "machine) changed while they ran. Run them again."
+            "machine, tools) changed while they ran. Run them again."
+        )
+    if not _tools.trusted():
+        return (
+            "Not remembered: the tools are not the locked ones, or no longer. "
+            "Run just doctor, then this again."
         )
     _write(tree, place, root)
     return f"Checked tree {tree}: remembered."

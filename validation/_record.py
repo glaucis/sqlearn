@@ -27,7 +27,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import TypedDict
 
-from validation import _checks, _groups
+from validation import _checks, _groups, _tools
 
 KEPT = 20
 """How many records of each runner are kept, the newest."""
@@ -183,7 +183,10 @@ def engine(root: Path, runner: str, prints: _groups.Fingerprints | None = None) 
             prints = _groups.fingerprints(root, build)
         groups = prints.manifest
         claimed = [g.name for g in groups.values() if name in g.validation]
-        return _groups.identity(prints, groups, claimed or None)
+        found = _groups.identity(prints, groups, claimed or None)
+        # The compiler is one of them, and the numbers may differ by it.
+        tools = _tools.in_use().encode()
+        return hashlib.sha256(found.encode() + b"\0" + tools).hexdigest()
     except _groups.Unreadable as error:
         print(f"{runner}: the C++ groups are unreadable: {error}", flush=True)  # noqa: T201
         return _checks.UNREADABLE
@@ -266,11 +269,15 @@ def load(directory: Path, runner: str) -> list[Record]:
 
 
 def save(directory: Path, record: Record) -> None:
-    """Add `record` to its runner's file, keeping the newest ``KEPT``.
+    """Add `record` to its runner's file, keeping the newest ``KEPT``; a pass with
+    tools that are not the locked ones is not added (``_checks.save``).
 
     Written to a temporary file and moved into place, so a reader (another
     worktree's run) never sees half a file; a write that fails removes it.
     """
+    if record["passed"] and not _tools.trusted():
+        print(_checks.UNTRUSTED, flush=True)  # noqa: T201
+        return
     _write(directory, record["runner"], [*load(directory, record["runner"]), record])
 
 

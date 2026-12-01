@@ -179,6 +179,23 @@ def test_the_stamp_names_the_compiler_that_compiles(tmp_path, system, expected):
     assert stamp.read_text().splitlines()[0] == expected
 
 
+@pytest.mark.parametrize(("system", "moves"), [("Linux", True), ("Darwin", False)])
+def test_the_stamp_names_the_locked_clangs_packages(tmp_path, system, moves):
+    """Where it compiles the module, the same version built again is another
+    compiler; a linter is none. The cache's key is of the stamp."""
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "uname").write_text(f"#!/bin/sh\necho {system}\n")
+    (tmp_path / "bin" / "uname").chmod(0o755)
+    meta = tmp_path / "llvm" / "conda-meta"
+    meta.mkdir(parents=True)
+    (meta / "libllvm23-23.1.6-h1_1.json").write_text("{}")
+    first = _stamp(tmp_path, "the same").read_text()
+    (meta / "zizmor-1.33.1-h1_0.json").write_text("{}")
+    assert _stamp(tmp_path, "the same").read_text() == first
+    (meta / "libllvm23-23.1.6-h1_1.json").rename(meta / "libllvm23-23.1.6-h1_2.json")
+    assert (_stamp(tmp_path, "the same").read_text() != first) == moves
+
+
 def test_a_compiler_change_is_a_cache_key_of_the_build(tmp_path):
     """uv rebuilds the module when the compiler changes: the stamp of its
     identity is one of pyproject's cache keys, git ignores it, and the recipe
@@ -276,7 +293,10 @@ def test_setup_stamps_the_compiler_before_anything_builds():
     _, lines = _recipe("setup")
     skipped = ("#", "set ", "j=(")
     commands = [x for x in lines if x and not x.startswith(skipped)]
-    assert "_compiler-stamp" in commands[0], commands[:2]
+    at = next(i for i, x in enumerate(commands) if "_compiler-stamp" in x)
+    assert at < commands.index("uv sync --locked")
+    # What it names may be what was just fetched.
+    assert at > commands.index("bash tools/fetch.sh")
 
 
 def test_without_the_module_import_sqlearn_says_why_and_how_to_fix(monkeypatch):

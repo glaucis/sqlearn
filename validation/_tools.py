@@ -30,11 +30,14 @@ exists.
 """
 
 import contextlib
+import functools
 import hashlib
 import json
 import os
 import platform
 import re
+import secrets
+import shutil
 import stat
 import sys
 import tempfile
@@ -111,6 +114,9 @@ _REPOSITORY = (
 
 _OLD = 3600
 """How old what a killed look left must be, in seconds, before it goes."""
+
+_RUN = secrets.token_hex(16)
+"""What names this process: tools that are not the locked ones are its alone."""
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -294,7 +300,7 @@ def _own() -> Path:
 def _checkout() -> Path:
     """Return the checkout whose tools are used: ``SQ_TOOLS``'s, else this one."""
     tools = os.environ.get("SQ_TOOLS", "")
-    return Path(tools).parents[1] if os.path.isabs(tools) else _own()
+    return Path(tools).parent.parent if os.path.isabs(tools) else _own()
 
 
 def token() -> str:
@@ -317,6 +323,76 @@ def proved() -> bool:
     """Return whether the command around this one proved these tools."""
     said = token()
     return bool(said) and os.environ.get("SQ_PROVED") == said
+
+
+def in_use() -> str:
+    """Return what tools the checks run with, as the place they run in names them.
+
+    Returns
+    -------
+    str
+        The lock's identity (:func:`identity`), when the tools the ``PATH`` finds
+        are the locked ones, and a command proved them or they hold when looked at
+        here; where none are locked, a fixed text. Else a text of this process
+        alone, which nothing recorded by another has: :func:`trusted` is then
+        False.
+    """
+    others = f"not the locked tools {_RUN}"
+    root = _checkout()
+    try:
+        found = identity(root)
+    except ValueError:
+        return others
+    if place() is None:
+        return found
+    if not _first(root) or not (proved() or _hold(root, found)):
+        return others
+    return found
+
+
+def trusted() -> bool:
+    """Return whether what passed may be recorded: the tools are still the locked
+    ones, looked at again now that it ran.
+
+    Returns
+    -------
+    bool
+        Always, where no tools are locked.
+    """
+    if place() is None:
+        return True
+    return not in_use().startswith("not ") and not problems(_checkout())
+
+
+def _folder() -> Path | None:
+    """Return the folder of tools ``SQ_TOOLS`` names, None unless it is a
+    checkout's own ``tools/bin``, by its whole path."""
+    named = Path(os.environ.get("SQ_TOOLS", ""))
+    return (
+        named if named.is_absolute() and named.parts[-2:] == ("tools", "bin") else None
+    )
+
+
+def _first(root: Path) -> bool:
+    """Return whether what a check finds by name is what the proof looks at: each
+    chosen tool first on the ``PATH``, and LLVM where it is locked."""
+    folder = _folder()
+    if folder is None:
+        return False
+    llvm = os.environ.get("SQ_LLVM_ROOT")
+    if llvm and Path(llvm) != root / ENVIRONMENT:
+        return False
+    return all(
+        shutil.which(name) == str(folder / name)
+        for name in (*LINKED, "gitleaks", "commitlint")
+    )
+
+
+@functools.lru_cache
+def _hold(root: Path, found: str) -> bool:
+    """Return whether the tools are those of the lock `found`, looked at once: what
+    is recorded is looked at again."""
+    return not problems(root) and not _lent(root, _own())
 
 
 def _lent(root: Path, own: Path) -> list[str]:
@@ -760,6 +836,13 @@ def cli(
     if root is None:
         if not argv and proved():
             return 0
+        if os.environ.get("SQ_TOOLS") and _folder() is None:
+            print(  # noqa: T201
+                f"SQ_TOOLS is {os.environ['SQ_TOOLS']}, which is no checkout's "
+                "tools/bin by its whole path.\nFix: unset it, or name such a folder",
+                file=sys.stderr,
+            )
+            return 1
         root = _checkout()
         found = _lent(root, _own())
     if found:

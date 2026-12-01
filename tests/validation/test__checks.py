@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from validation import _checks
+from validation import _checks, _tools
 from validation._checks import Step, Task, changed_files, digest, run
 
 TOOL = """\
@@ -475,6 +475,29 @@ def test_a_new_place_to_run_reruns_every_task(scratch, monkeypatch, owner, name,
         ["py", "src/a.py", "src/b.py"],
         ["md", "notes.md"],
     ]
+
+
+def test_a_new_tool_reruns_what_it_serves(scratch, monkeypatch):
+    """Any locked tool that moves, every task: which serves which is not guessed."""
+    run("whole", scratch)
+    run("lint", scratch)
+    _calls(scratch)
+    before = _checks.place()
+    monkeypatch.setattr(_tools, "in_use", lambda: "moved")
+    assert _checks.place() != before
+    assert run("whole", scratch) == 0
+    assert run("lint", scratch) == 0
+    assert len(_calls(scratch)) == 3
+
+
+def test_the_machine_is_without_its_tools(monkeypatch):
+    """What a benchmark is measured in: a linter that moves makes none due."""
+    here, place = _checks.machine(), _checks.place()
+    monkeypatch.setattr(_tools, "in_use", lambda: "moved")
+    assert _checks.machine() == here
+    assert _checks.place() != place
+    monkeypatch.setattr(platform, "machine", lambda: "another-cpu")
+    assert _checks.machine() != here
 
 
 SETTINGS = {
@@ -984,3 +1007,14 @@ def test_the_validation_runners_are_the_types_of_validate():
     from validation import _command
 
     assert len(_command.types(_justfile.REPO, "validate")) == len(main.RUNNERS)
+
+
+def test_a_pass_with_other_tools_is_not_recorded(scratch, monkeypatch, capsys):
+    """It ran, and nothing later may be skipped by it."""
+    monkeypatch.setattr(_tools, "trusted", lambda: False)
+    assert run("whole", scratch) == 0
+    assert "not recorded" in capsys.readouterr().out
+    monkeypatch.setattr(_tools, "trusted", lambda: True)
+    _calls(scratch)
+    assert run("whole", scratch) == 0
+    assert _calls(scratch) == [["whole"]]
