@@ -380,6 +380,12 @@
     },
     {
       "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_what_a_run_did_not_use_goes_before_the_save",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_what_saves_ends_with_the_cleaning[site-needs1]",
       "outcome": "passed",
       "tier": "quick"
@@ -2990,6 +2996,18 @@
     },
     {
       "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_a_run_notes_when_it_began",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_a_run_that_noted_no_beginning_drops_nothing",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
       "name": "tests/validation/test__build_cache.py::test_a_symbolic_link_is_never_followed",
       "outcome": "passed",
       "tier": "quick"
@@ -3099,6 +3117,12 @@
     {
       "area": "validation/_build_cache",
       "name": "tests/validation/test__build_cache.py::test_the_environment_is_written_for_the_steps_after",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_build_cache",
+      "name": "tests/validation/test__build_cache.py::test_what_a_run_did_not_use_is_not_kept",
       "outcome": "passed",
       "tier": "quick"
     },
