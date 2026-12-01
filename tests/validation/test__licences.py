@@ -655,12 +655,38 @@ def test_the_locked_toolchains_runtime_is_in_a_row(triple, path, name):
     assert (found and found.name) == name
 
 
-@pytest.mark.parametrize("name", ["libstdc++", "libgcc", GLIBC])
-def test_a_row_says_both_toolchains(name):
-    """The release's, and the locked one's."""
-    table = _licences.rows((REPO / "THIRD_PARTY.md").read_text(encoding="utf-8"))
-    (row,) = [r for r in table if r.name == name]
+@pytest.mark.parametrize(
+    ("name", "version"),
+    [("libstdc++", "16.2.0"), ("libgcc", "16.2.0"), (GLIBC, "2.28")],
+)
+def test_a_row_is_of_the_locked_toolchain(name, version):
+    """The one that links what ships (ADR 0085): GCC's of the container is gone."""
     text = (REPO / "THIRD_PARTY.md").read_text(encoding="utf-8")
-    (line,) = [x for x in text.splitlines() if x.startswith(f"| {row.name} |")]
-    assert "manylinux" in line
-    assert "conda-forge" in line
+    (line,) = [x for x in text.splitlines() if x.startswith(f"| {name} |")]
+    assert f"| {version} (conda-forge's" in line
+    assert "manylinux" not in line
+    lock = (REPO / "tools" / "pixi.lock").read_text(encoding="utf-8")
+    for place in ("linux-64", "linux-aarch64"):
+        packages = {
+            "libstdc++": f"libstdcxx-devel_{place}-{version}-",
+            "libgcc": f"libgcc-devel_{place}-{version}-",
+            GLIBC: f"sysroot_{place}-{version}-",
+        }
+        assert packages[name] in lock
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Copyright 2018 Ulf Adams",
+        "Boost Software License, Version 1.0",
+        "Copyright (c) 1994 Hewlett-Packard Company",
+        "Copyright (c) 1996 Silicon Graphics Computer Systems, Inc.",
+    ],
+)
+def test_the_notice_names_what_libstdcxx_holds_of_others(words):
+    """The wheel holds all it uses of libstdc++, and that holds Ryu and the first
+    STL's code, with terms of their own."""
+    notice = (REPO / "NOTICE").read_text(encoding="utf-8")
+    section = notice.partition("\n## libstdc++\n")[2].partition("\n## ")[0]
+    assert words in " ".join(section.split())

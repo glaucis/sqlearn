@@ -21,9 +21,9 @@ manylinux image's own auditwheel, and tried in that image on three Pythons.
 Clang 23.1.6, the manylinux_2_28 image, Docker on the runner, Python 3.12's
 standard library.
 
-**Spec:** [ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md), Task 6 of
-[the locked tools](2026-12-01-locked-tools.md). Issue #92. No benchmark: Tomas,
-2026-12-01.
+**Spec:** [ADR 0085](../../adr/0085-clang-is-linuxs-only-compiler.md), Task 6 of
+[the locked tools](../2026-12-01-locked-tools.md). Issue #92. No benchmark:
+Tomas, 2026-12-01.
 
 ## Global Constraints
 
@@ -151,15 +151,21 @@ have, not manylinux's alone.
 
 ### Task 4: The run, and the end
 
-- [ ] **Step 1: stop and ask**, then `just build linux package`. Both maps are
+- [x] **Step 1: stop and ask**, then `just build linux package`. Both maps are
       read: each piece from outside the build is in a row of `THIRD_PARTY.md`,
       on arm64 too, whose map nobody has looked into.
-- [ ] **Step 2:** both wheels are installed and tried on the runner's own Ubuntu
+- [x] **Step 2:** both wheels are installed and tried on the runner's own Ubuntu
       24.04, with the network cut.
-- [ ] **Step 3:** the GCC cases of `test_presets.py` and manylinux's GCC in
+- [x] **Step 3:** the GCC cases of `test_presets.py` and manylinux's GCC in
       `THIRD_PARTY.md` and `NOTICE` go; ADR 0085's status, the spec's §3.8,
       `CLAUDE.md`, the plan of the locked tools and `HANDOFF.md` say that it is
       built. GCC 14's limit on `std::mdspan` and `std::flat_map` goes from the
       spec: that this allows their use is said to Tomas, and is his to rule on.
-- [ ] **Step 4:** commit `docs: clang builds the linux release (#92)`; this plan
+- [x] **Step 4:** commit `docs: clang builds the linux release (#92)`; this plan
       is archived with it, and the branches' deletion is asked.
+
+Run on 2026-12-01: 46761090785 (arm64) and 46761086217 (x64), both green the
+first time. Each needs glibc 2.25 at most and glibc's libraries alone; every
+piece from outside the build is in a row; both maps match the shipped module's
+addresses. Difference: on Ubuntu 24.04 the wheel's own check ran with the
+network, and with it cut only in the image.

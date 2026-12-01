@@ -379,8 +379,8 @@ def _stack_clash_probe(tmp_path: Path, compiler: str) -> tuple[bool, str]:
     [
         # Apple clang ignores it on arm64 macOS, and says so as a warning.
         ("c++", False),
-        # GCC takes it: the probe must not ask GCC for a Clang-only option.
-        ("g++-16", True),
+        # The locked one on Linux takes it.
+        ("locked", True),
     ],
 )
 def test_the_stack_clash_probe_asks_each_compiler_its_own_way(
@@ -388,7 +388,11 @@ def test_the_stack_clash_probe_asks_each_compiler_its_own_way(
 ) -> None:
     """The probe passes Clang's -Werror for an unused argument to Clang alone;
     GCC refuses that option, which made the probe false on GCC every time."""
-    if shutil.which(compiler) is None:
+    if compiler == "locked":
+        if sys.platform != "linux":
+            pytest.skip("Clang on Linux")
+        compiler = str(_llvm.bin_dir() / "clang++")
+    elif shutil.which(compiler) is None:
         pytest.skip(f"no {compiler} here")
     if compiler == "c++" and not (
         sys.platform == "darwin" and platform.machine() == "arm64"
@@ -706,12 +710,9 @@ def _standard_library_hardening(tmp_path: Path, compiler: str, flavour: str) -> 
         ("c++", "release", "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"),
         ("c++", "dev", "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"),
         # libstdc++: its assertions, never _GLIBCXX_DEBUG, which changes the ABI.
-        # By Clang, as on Linux (ADR 0085), and by GCC, which builds the release
-        # until its speed is compared.
+        # By Clang, as on Linux (ADR 0085).
         ("locked", "release", "_GLIBCXX_ASSERTIONS"),
         ("locked", "dev", "_GLIBCXX_ASSERTIONS"),
-        ("g++-16", "release", "_GLIBCXX_ASSERTIONS"),
-        ("g++-16", "dev", "_GLIBCXX_ASSERTIONS"),
     ],
 )
 def test_every_flavour_hardens_whichever_standard_library_it_gets(

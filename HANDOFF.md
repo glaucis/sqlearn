@@ -3,8 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-01 · Branch: `main` · Last pushed: `70bdeff` · Checks: passing
-(`just verify local`; Linux x64 and arm64 on GitHub on `44c7c3e` alone)
+Updated: 2026-12-01 · Branch: `main` · Last pushed: `68f44e5` · Checks: passing
+(`just verify local`; the Linux wheels on GitHub on `68f44e5`)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
@@ -12,10 +12,9 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 **The work in hand: the locked tools** (issue #92, ADRs 0084 and 0085, the plan
 `docs/plans/2026-12-01-locked-tools.md`). Tasks 1 to 5 and 7 of ten are done.
-Task 6 has its own plan, `docs/plans/2026-12-01-linux-wheel-by-clang.md`: its
-Tasks 1 to 3 are
-built, reviewed and on local `main`, and not run on Linux. Next is that plan's
-Task 4, which needs his word for a push and a run.
+Task 6 is done too, by its own plan
+(`docs/plans/archived/2026-12-01-linux-wheel-by-clang.md`): Clang builds the
+Linux release. Next are Tasks 8, 9 and 10.
 
 ### What this is, and why
 
@@ -32,7 +31,7 @@ is `docs/questions/tool-pinning.md`.
 2. **The comparisons with other libraries run on every system** (ADR 0016).
 3. **pixi locks the tools**, with a check of our own (ADR 0084).
 4. **Clang is Linux's only compiler**, the wheel included, on libstdc++ (ADR
-   0085). Built on `main` since Task 6; not run. The wheels'
+   0085). Built and run since Task 6. The wheels'
    speed is not compared: he ruled the benchmark out, later the same day.
 5. **libstdc++, libgcc and glibc's start files are allowed by name** in what
    ships (ADR 0066's amendment). `libmvec_nonshared.a` has no such permission:
@@ -76,14 +75,6 @@ The plan has the files, the tests by name and the steps. Each task: tests seen
 failing first, deliberate breakages, a fresh review before the commit, then
 `just verify local`.
 
-- **Task 6, the Linux wheel by Clang.** *Why:* the release was GCC's.
-  *Built, on `linux-wheel`:* see "In progress". *Left, its plan's Task 4:* the
-  run (`just build linux package`), both maps read, both wheels tried on the
-  runner's own Ubuntu with the network cut; then GCC's rows in `THIRD_PARTY.md`
-  and `NOTICE`, `test_presets.py`'s `g++-16` cases, and the pages that say that
-  the switch is not built (ADR 0085, the spec's §3.8, `CLAUDE.md`). *Needs:*
-  his word for a push and a run.
-  **The release wheel by Clang has not been built or run on Linux.**
 - **Task 8, the runners.** *Why:* each Linux and macOS job fetches all its tools
   afresh (about a minute). *What:* what is fetched is bounded and cached; the
   fetches themselves came forward (Tasks 4 and 5), and apt's GCC and LLVM are
@@ -151,13 +142,20 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   a folder to look in (RUNPATH) and a needed version that no symbol has passed;
   the image was pulled once, after the build; a failed run kept nothing. All
   fixed, 25 more breakages caught; the fixes had no second review.
-- [assumed] **Not run, none of it: the release wheel by Clang has not been built
-  or run on Linux**, and Docker was a stand-in in every test. What the first run
-  is to show: that the image's auditwheel and `pip` work as the runner's user
-  with no network, that the wheel needs no library but glibc's, that the images
-  can be pulled, that the proof's DuckDB layer serves the isolated build, and
-  that `auditwheel` leaves the module's bytes, which the crash report's map is
-  of.
+- [verified] **The first real run was green** (46761090785 arm64, 46761086217
+  x64, 14 and 23 minutes cold): Clang 23.1.6, glibc 2.25 at most, glibc's
+  libraries alone, tried on 3.12 to 3.14 without the network, every outside
+  piece in a row (arm64's map too), and both maps match the shipped module.
+  x64's map opens `libmvec_nonshared.a` and takes nothing of it. GCC's rows and
+  cases are gone.
+- [verified] **Found in the maps:** the wheel holds all it uses of libstdc++,
+  which holds Ryu (Boost's licence) and the first STL's code: now in `NOTICE`.
+  Both are permissive; the STL's notice is no licence OSI names, inside a
+  library that is allowed by name (ADR 0066).
+- [verified] **Task 7's first run on Linux** (46761096827): two tests of 2,026
+  failed, by their own setup (GCC under the name `clang++`, to which ccache
+  gives an option of Clang's). Mended, seen red here with GCC as `c++`; not run
+  again on Linux. The C++ and sanitizers pass.
 - [verified] **Found by it, mended:** `validation/_wheel.py` took a check that
   died without a word, as a module that crashes on import does, for a pass.
 - [verified] **Task 7 is done** (`542eaf5`, `84c117d`): every record's place
@@ -175,9 +173,8 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   `verify`. (3) A fresh review found nine faults, two serious; fixed but one
   that only costs time (any package beside Clang, as openssl, recompiles its
   builds). 41 deliberate breakages are caught. The fixes had no second review.
-- [assumed] **Task 7, not run:** on Linux or GitHub, where the stamp and the
-  cache's key change; with a Clang that conda-forge really built again; under
-  MSVC.
+- [assumed] **Task 7, not run:** with a Clang that conda-forge really built
+  again, nor under MSVC.
 - [verified] **Task 5 is done** (`44c7c3e`): on Linux the engine's CMake takes
   the locked Clang by itself (`sq_choose_compiler`, `engine/cmake/tools.cmake`),
   on libstdc++; the module holds its library and shows none of it; the recipes,
@@ -193,8 +190,8 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   A fresh review found eleven faults, one of which would have failed the weekly
   check each Monday; all fixed, 33 deliberate breakages caught. The fixes had no
   second review.
-- [assumed] **Not run since Task 5:** the weekly check, the scan and the wheel
-  jobs. The wheels' speed is not compared, by Tomas's ruling.
+- [assumed] **Not run since Task 5:** the weekly check and the scan. The wheels'
+  speed is not compared, by Tomas's ruling.
 - [verified] **A small old fault, left:** `just test linux ...` asks GitHub
   about a run it has just started and takes a 404 as the answer; the run goes
   on.
@@ -275,8 +272,11 @@ Nothing else is half done. What is known and left:
   them? A fresh build replaced each. (since 2026-12-01)
 - **This file's size:** he allowed it past the skill's 20,000 characters. Write
   that into `CLAUDE.md`? (since 2026-12-01)
-- **The branches `pixi-probe` and `locked-linux`**: delete them, here and on
-  GitHub? Nothing needs either now. (since 2026-12-01)
+- **The branches `pixi-probe` and `locked-linux`** (here and on GitHub),
+  `linux-wheel` and `tools-in-records` (here alone): delete them? Nothing needs
+  them. (since 2026-12-01)
+- **`std::mdspan` and `std::flat_map`:** the rule against them came of GCC 14,
+  which is gone. May the C++ use them? (since 2026-12-01)
 - **C++26**: the C++23 rule's condition was the agent's, not his, and four
   options are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
 - **pixi 0.85.0 came from Homebrew** on 2026-12-01 at 06:17, and no command of

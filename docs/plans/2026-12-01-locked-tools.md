@@ -207,10 +207,11 @@ in cibuildwheel's `config-settings`; the `g++-16` cases stay until Task 6, as
 GCC still ships; Linux's half of Task 8's fetch came forward (its cache did
 not).
 
-### Task 6: The Linux wheel by Clang
+### Task 6: The Linux wheel by Clang (done, 2026-12-01)
 
-In its own plan, [the Linux wheel by Clang](2026-12-01-linux-wheel-by-clang.md).
-Its benchmark is dropped (Tomas, 2026-12-01).
+In its own plan,
+[the Linux wheel by Clang](archived/2026-12-01-linux-wheel-by-clang.md). Its
+benchmark is dropped (Tomas, 2026-12-01).
 
 ### Task 7: The selection reads the tools (done, 2026-12-01)
 

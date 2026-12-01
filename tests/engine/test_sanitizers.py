@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from tests import _justfile
-from validation import _groups
+from validation import _groups, _llvm
 
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "engine"
@@ -523,8 +523,11 @@ def _locked_clang(tmp_path: Path, packages: list[str]) -> Path:
     for name in packages:
         (prefix / "conda-meta" / f"{name}.json").write_text("{}")
     (prefix / "bin").mkdir(exist_ok=True)
-    real = shutil.which("c++")
-    assert real is not None
+    # The locked Clang, as the machine's c++ is GCC on Linux: by this name ccache
+    # gives it an option that is Clang's alone (run 46761096827).
+    real = _llvm.bin_dir() / "clang++"
+    if not real.exists():
+        pytest.skip("bash tools/fetch.sh")
     compiler = prefix / "bin" / "clang++"
     if not compiler.exists():
         compiler.write_text(f'#!/bin/sh\nexec "{real}" "$@"\n')
