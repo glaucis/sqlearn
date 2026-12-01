@@ -92,10 +92,10 @@ Rules from the ADRs:
   C++ inside. With numpy it is the whole runtime; anything else needs a
   written reason (0005, 0057, 0060, 0061).
 - The C++ is C++23, built by CMake under `just`: Apple clang for the release and
-  everyday builds, Homebrew LLVM for clang-tidy, clangd, the sanitizers Apple
-  clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks for
-  everything, the wheel included, decided and not yet built (0008, 0084, 0085,
-  spec §3.8 of `docs/specs/native-engine-phase-1.md`).
+  everyday builds, the LLVM pixi locks for clang-tidy, clangd, the sanitizers
+  Apple clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks
+  for everything, the wheel included, decided and not yet built (0008, 0084,
+  0085, spec §3.8 of `docs/specs/native-engine-phase-1.md`).
 - Runtime code carries only permissive licences approved by the OSI (MIT,
   BSD, Apache-2.0, PSF, Boost, zlib, Unicode, ISC), never copyleft, each
   listed in the third-party file (0004, 0066). Three exceptions, by name:
@@ -208,10 +208,10 @@ commit both of these into it, without being asked:
 ## Checks
 
 - **Once per clone, run `just setup`.** It installs the git hooks, checks the
-  C++ toolchain (`just doctor` names each missing tool with its `brew install`
-  line), fetches the submodules and syncs the environment, which builds DuckDB
-  with sqlearn's C++ (minutes the first time). `docs/architecture/setup.md` has
-  the details.
+  locked tools (`bash tools/fetch.sh`, ADR 0084) and proves them
+  (`just doctor`), fetches the submodules and syncs the environment, which
+  builds DuckDB with sqlearn's C++ (minutes the first time).
+  `docs/architecture/setup.md` has the details.
 - **One grammar:**
   `just [options] <task> <where> <what ...> [fast | deep | sweep]`, as
   `just test local python engine`. The tasks are `check`, `test`, `validate`,

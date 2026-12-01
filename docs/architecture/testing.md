@@ -148,8 +148,9 @@ group); `sql` takes the shared part and `core`'s. This is `Task.module` in
 `validation/_checks.py`. A check records no pass when the module's fingerprints
 moved while it ran. A check that cannot find a program it runs, or reads a
 corrupt output, names it with a `Fix:` line, not a traceback. A tool from
-Homebrew, not `uv.lock` (clang-format, clang-tidy, include-what-you-use, and the
-SDK), counts by its version: an upgrade reruns all of the tasks that use it.
+`tools/pixi.lock`, not `uv.lock` (clang-format, clang-tidy,
+include-what-you-use, and the SDK), counts by its version: an upgrade reruns all
+of the tasks that use it.
 
 - **Per file** (`format`, `lint`, `spelling`, `docstrings`): a file is checked
   again unless a kept record passed it, with the same digest, under today's

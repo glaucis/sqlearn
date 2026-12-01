@@ -13,12 +13,12 @@ hooks do.
 ## A new laptop
 
 ```sh
-brew install uv just commitlint libomp
-brew install llvm cmake ninja ccache include-what-you-use gitleaks actionlint zizmor commitlint
+brew install uv just libomp
 just setup
 ```
 
-`just setup` points git's `core.hooksPath` at `.githooks`, runs `just doctor`,
+`just setup` points git's `core.hooksPath` at `.githooks`, fetches the locked
+tools (`bash tools/fetch.sh`, below), runs `just doctor`,
 fetches the submodules (`git submodule update --init`, then DuckDB inside
 duckdb-python: RapidCheck's own submodules stay unfetched) and runs
 `uv sync --locked`, which installs the locked environment into `.venv` on the
@@ -26,15 +26,33 @@ Python floor, 3.12. Nothing else installs the hooks, so run it once after every
 clone. A missing tool is reported and the rest still runs; `just setup` then
 exits 1.
 
-`just doctor` checks the C++ toolchain: each tool's version, and
-`Fix: brew install <tool>` for one that is missing. Apple clang (the Command
-Line Tools) builds the wheel and the everyday presets; Homebrew LLVM, which is
-keg-only and stays off `PATH`, runs clang-tidy, clang-format, clangd, the
-sanitizers Apple clang lacks, fuzzing, coverage and Mull. gitleaks is the
-pre-commit hook's secret check. samply, which `just profile=yes bench` records
-with, is optional: it is listed with its version, or
-`samply (optional): missing` and `Fix: brew install samply`, and never changes
-the exit code.
+The tools are the repository's, not Homebrew's
+([ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md)): `tools/pixi.lock` and
+`tools/checksums.txt` name each with its checksum, and `bash tools/fetch.sh`
+puts them in `tools/.pixi`, with links to the chosen ones in `tools/bin`. Every
+recipe puts `tools/bin` first on the `PATH` and passes it on as `SQ_TOOLS`, so a
+worktree or a copy of the files may use another checkout's. On macOS each
+command first proves that they are the locked ones
+(`python -m validation._tools`, a third of a second) and refuses to start when
+they are not, with `Fix: bash tools/fetch.sh deep`; a command typed `deep` or
+`sweep` hashes every file. Never activate pixi's environment: it would put its
+linker before Apple's (the LLVM presets do link with it, by their own clang). A
+build folder goes on with the tools it was made with, or refuses
+(`engine/cmake/tools.cmake`): CMake remembers the Ninja, ccache and archiver it
+first found. So a bare `uv run` or `uv sync` after an engine change, with
+another CMake first on the `PATH`, stops with a `Fix:` line and leaves the
+installed module as it was; through `just` it builds. Linux takes its tools this
+way when [ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md) is built;
+Windows keeps its own.
+
+`just doctor` prints that proof (macOS), then each tool's version. Apple clang
+(the Command Line Tools) builds the wheel and the everyday presets; the locked
+LLVM, in `tools/.pixi/envs/default`, or where `SQ_LLVM_ROOT` says, runs
+clang-tidy, clang-format, clangd, the sanitizers Apple clang lacks, fuzzing,
+coverage and Mull. gitleaks is the pre-commit hook's secret check. samply, which
+`just profile=yes bench` records with, is optional: it is listed with its
+version, or `samply (optional): missing` and `Fix: brew install samply`, and
+never changes the exit code.
 
 `uv sync` builds the package from source: DuckDB, its Python module and
 sqlearn's C++ in one binary, from the submodules under `engine/`. The first
@@ -154,11 +172,12 @@ that follows Conventional Commits passes; a warning is shown and never refuses a
 commit; a broken rule refuses it. A merge, revert, cherry-pick or rebase in
 progress passes, since git wrote that message, or it was checked when it was
 written. In an interactive rebase the hook reads the step being run, the last
-line of `rebase-merge/done`: a `reword`, and any commit made at an `edit`
-stop, is a message written now and is checked; every other step passes. Where
+line of `rebase-merge/done`: a `reword`, and any commit made at an `edit` stop,
+is a message written now and is checked; every other step passes. Where
 commitlint is not found, the commit is refused with the cure,
-`brew install commitlint`. A `fixup!` or `squash!` subject is refused by design,
-since the rules ignore nothing; reword it, or fold it in before committing.
+`Fix: bash tools/fetch.sh`: on macOS it takes the locked commitlint and no
+other. A `fixup!` or `squash!` subject is refused by design, since the rules
+ignore nothing; reword it, or fold it in before committing.
 
 Never skip either hook with `--no-verify`.
 

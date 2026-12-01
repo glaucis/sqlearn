@@ -241,6 +241,12 @@ def database(root: Path) -> Path:
     return out
 
 
+def _no_bytecode() -> dict[str, str]:
+    """Return the environment with which a script of the tools' writes nothing
+    beside itself: the proof names each file that no package has."""
+    return {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+
+
 def tidy(root: Path) -> int:
     """Run clang-tidy, with the static analyser, on each of our sources.
 
@@ -271,6 +277,7 @@ def tidy(root: Path) -> int:
             *files,
         ],
         cwd=root / "engine",
+        env=_no_bytecode(),
         check=False,
     ).returncode
 
@@ -293,7 +300,7 @@ def iwyu(root: Path) -> int:
     tool = shutil.which("iwyu_tool.py")
     if tool is None:
         print(  # noqa: T201
-            "include-what-you-use is missing.\nFix: brew install include-what-you-use",
+            "include-what-you-use is missing.\nFix: bash tools/fetch.sh",
             file=sys.stderr,
         )
         return 1
@@ -322,6 +329,7 @@ def iwyu(root: Path) -> int:
             f"--check_also={root.resolve() / 'engine' / 'src'}/*.hpp",
         ],
         cwd=root / "engine",
+        env=_no_bytecode(),
         check=False,
     ).returncode
 

@@ -3,12 +3,13 @@
 # runs them before uv's environment exists. Versions are the images' or
 # Homebrew's, but where a checksum is written: there the file is the one chosen.
 
-# Install the release workflow's macOS tools (GitHub's xcode-27 runner, macOS
-# 27, the floor: ADR 0062): the brew line of just doctor
+# Fetch the locked tools (ADR 0084) on GitHub's xcode-27 runner (macOS 27, the
+# floor: ADR 0062), and put them on the job's PATH for the steps that are no recipe
 # Install the macOS runner's tools
 [private]
 _tools-macos:
-    brew install llvm cmake ninja ccache include-what-you-use gitleaks actionlint zizmor commitlint
+    bash tools/fetch.sh
+    echo "{{ tools }}" >> "$GITHUB_PATH"
 
 # Install what GitHub's Windows runners lack for the release workflow
 # (docs/specs/windows.md §4.4): ccache 4.14.3, the official zip for the runner's

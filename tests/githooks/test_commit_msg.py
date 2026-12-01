@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ RULES = REPO / "commitlint.config.mjs"
 
 needs_commitlint = pytest.mark.skipif(
     shutil.which("commitlint") is None,
-    reason="commitlint is not installed: brew install commitlint",
+    reason="commitlint is not here: bash tools/fetch.sh",
 )
 
 REFUSED = "does not follow the commit conventions"
@@ -38,7 +39,13 @@ def make_repo(base: Path, tmp_path: Path):
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     ambient = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "UV_"))}
-    env = {**ambient, "HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1"}
+    # A scratch checkout has no tools of its own: it is lent this one's.
+    env = {
+        **ambient,
+        "HOME": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "SQ_TOOLS": str(REPO / "tools" / "bin"),
+    }
     git(repo, "init", "-b", "main", env=env)
     git(repo, "config", "user.name", "Test", env=env)
     git(repo, "config", "user.email", "test@example.com", env=env)
@@ -380,12 +387,13 @@ def test_no_commitlint_refuses_with_the_cure(scratch, tmp_path):
         "commit",
         "-m",
         "docs: fine",
-        env={**env, "PATH": str(bare)},
+        env={**env, "PATH": str(bare), "SQ_TOOLS": str(bare / "none")},
         check=False,
     )
     assert done.returncode != 0
     assert head(repo, env) == before
-    assert "brew install commitlint" in done.stderr
+    cure = "Fix: bash tools/fetch.sh" if sys.platform == "darwin" else "npm install"
+    assert cure in done.stderr
     assert "has not been looked at" in done.stderr
 
 

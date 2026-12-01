@@ -104,7 +104,8 @@ def _tool(name: str) -> str | None:
     found = shutil.which(name)
     if found is None:
         _say(f"{name} is not installed, so nothing was checked.")
-        _say(f"Fix: brew install {name}")
+        locked = sys.platform != "win32"
+        _say(f"Fix: {'bash tools/fetch.sh' if locked else f'install {name}'}")
     return found
 
 

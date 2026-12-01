@@ -286,6 +286,52 @@ def identity(root: Path) -> str:
     return hashlib.sha256("\n".join(lines).encode()).hexdigest()
 
 
+def _own() -> Path:
+    """Return the checkout, or the copy of one's files, that holds this file."""
+    return Path(__file__).resolve().parents[1]
+
+
+def _checkout() -> Path:
+    """Return the checkout whose tools are used: ``SQ_TOOLS``'s, else this one."""
+    tools = os.environ.get("SQ_TOOLS", "")
+    return Path(tools).parents[1] if os.path.isabs(tools) else _own()
+
+
+def token() -> str:
+    """Return what ``SQ_PROVED`` says once the tools were proved: which tools, of
+    which lock. Left in a shell, it proves no others.
+
+    Returns
+    -------
+    str
+        Empty when the lock cannot be read, which nothing ever says.
+    """
+    root = _checkout()
+    try:
+        return f"{root / 'tools' / 'bin'} {identity(root)}"
+    except ValueError:
+        return ""
+
+
+def proved() -> bool:
+    """Return whether the command around this one proved these tools."""
+    said = token()
+    return bool(said) and os.environ.get("SQ_PROVED") == said
+
+
+def _lent(root: Path, own: Path) -> list[str]:
+    """Return how the files here lock other tools than those of the checkout that
+    lends its own."""
+    found = []
+    for name in _REPOSITORY:
+        here = own / name
+        if root.resolve() != own.resolve() and here.is_file():
+            there = root / name
+            if not there.is_file() or here.read_bytes() != there.read_bytes():
+                found.append(f"{name} is not the one that {root}'s tools are of")
+    return found
+
+
 def _digest(path: Path) -> str:
     """Return the SHA-256 of a file's bytes."""
     with path.open("rb") as handle:
@@ -649,7 +695,11 @@ def _look(root: Path, where: str, *, deep: bool) -> list[str]:
 
 
 def cli(
-    argv: Sequence[str], root: Path | None = None, environment: Path | None = None
+    argv: Sequence[str],
+    root: Path | None = None,
+    environment: Path | None = None,
+    *,
+    quiet: bool = False,
 ) -> int:
     """Print what does not hold, and how to repair it.
 
@@ -660,10 +710,13 @@ def cli(
         lines that place's ``tools/links.txt`` must have, for an environment
         installed afresh.
     root : Path, optional
-        The checkout; the one holding this file when omitted.
+        The checkout; when omitted the one whose tools ``SQ_TOOLS`` names, else
+        the one holding this file.
     environment : Path, optional
         The environment ``links`` reads; the one of the current folder, as
         ``pixi install --platform`` makes it, when omitted.
+    quiet : bool
+        Whether to say nothing when everything holds.
 
     Returns
     -------
@@ -703,7 +756,20 @@ def cli(
             "python -m validation._tools takes nothing, deep, or links and a place "
             f"({', '.join(ARCHIVES)})"
         )
-    root = root or Path(__file__).resolve().parents[1]
+    found = []
+    if root is None:
+        if not argv and proved():
+            return 0
+        root = _checkout()
+        found = _lent(root, _own())
+    if found:
+        for problem in found:
+            print(problem, file=sys.stderr)  # noqa: T201
+        print(  # noqa: T201
+            "Fix: bash tools/fetch.sh in this checkout, and no SQ_TOOLS of another's",
+            file=sys.stderr,
+        )
+        return 1
     found = problems(root, deep=bool(argv))
     for problem in found:
         print(problem, file=sys.stderr)  # noqa: T201
@@ -715,7 +781,8 @@ def cli(
             fix = "git diff tools, and put right what changed"
         print(f"Fix: {fix}", file=sys.stderr)  # noqa: T201
         return 1
-    print("tools: each is the one that is locked")  # noqa: T201
+    if not quiet:
+        print("tools: each is the one that is locked")  # noqa: T201
     return 0
 
 

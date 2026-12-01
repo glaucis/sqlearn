@@ -200,7 +200,7 @@ def run(engine: Path, tools: Path) -> int:
                 str(MINIMUM_TIMEOUT),
                 # LLVM's libc++, which the programs load through their rpath
                 "--ld-search-path",
-                str(_llvm.root() / "lib" / "c++"),
+                str(_llvm.libcxx_dir()),
                 "--reporters",
                 "SQLite",
                 *report,

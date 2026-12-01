@@ -674,16 +674,19 @@ def test_a_tag_in_a_submodule_leaves_the_cache_hash(tmp_path):
     assert _cache_hash(repo, cxx, llvm) != first
 
 
-def test_homebrews_llvm_is_in_the_cache_hash_without_its_variable(tmp_path):
-    """With SQ_LLVM_ROOT unset, LLVM is Homebrew's: its clang++'s version is in
-    the hash."""
+@pytest.mark.skipif(sys.platform != "darwin", reason="Linux's comes with ADR 0085")
+def test_the_locked_llvm_is_in_the_cache_hash_without_its_variable(tmp_path):
+    """With SQ_LLVM_ROOT unset, LLVM is the locked one: its clang++'s version is in
+    the hash, and Homebrew's, on the PATH or not, is asked nothing."""
     repo = _scratch_repo(tmp_path)
     cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    prefix = tmp_path / "brew-llvm"
-    _brew(tmp_path / "brew", prefix)
+    prefix = tmp_path / "tools" / ".pixi" / "envs" / "default"
+    _brew(tmp_path / "brew", tmp_path / "brew-llvm")
+    _compiler(tmp_path / "brew-llvm" / "bin", "clang++", "clang 22.1")
     env = {
         **{k: v for k, v in os.environ.items() if k != "SQ_LLVM_ROOT"},
         "CXX": str(cxx),
+        "SQ_TOOLS": str(tmp_path / "tools" / "bin"),
         "PATH": os.pathsep.join([str(tmp_path / "brew"), _bare_path(tmp_path)]),
     }
     hashes = []
@@ -694,6 +697,8 @@ def test_homebrews_llvm_is_in_the_cache_hash_without_its_variable(tmp_path):
         hashes.append(done.stdout.strip())
     assert re.fullmatch(r"[0-9a-f]{40}", hashes[0])
     assert hashes[0] != hashes[1]
+    _compiler(tmp_path / "brew-llvm" / "bin", "clang++", "clang 24.1")
+    assert _run_cache_hash(repo, env).stdout.strip() == hashes[1]
 
 
 def test_no_llvm_is_a_hash_too(tmp_path):

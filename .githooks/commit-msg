@@ -74,8 +74,24 @@ if ! LC_ALL=C grep -q '[^[:space:]]' "$clean"; then
   exit 1
 fi
 
-# 4. Find commitlint: PATH first, then npm's global prefix.
-lint=$(command -v commitlint || true)
+# 4. Find commitlint: the locked one, of the tools SQ_TOOLS names or of the
+#    checkout this script is in, whatever the git client's PATH holds. macOS takes
+#    no other; Linux, which locks none yet (ADR 0085), looks on PATH, then in npm's
+#    global prefix.
+lint="${SQ_TOOLS:-$(cd "$(dirname "$0")/.." && pwd)/tools/bin}/commitlint"
+if [ ! -x "$lint" ]; then
+  # bash's own word for the system: a bare PATH may lack uname.
+  case "${OSTYPE:-}" in darwin*) locked=yes ;; *) locked= ;; esac
+  if [ -n "$locked" ]; then
+    {
+      echo "commit-msg: refused: the locked commitlint is not here, so this"
+      echo "message has not been looked at: $lint"
+      echo "Fix: bash tools/fetch.sh"
+    } >&2
+    exit 1
+  fi
+  lint=$(command -v commitlint || true)
+fi
 if [ -z "$lint" ] && command -v npm >/dev/null 2>&1; then
   prefix=$(npm prefix -g 2>/dev/null || true)
   if [ -n "$prefix" ] && [ -x "$prefix/bin/commitlint" ]; then
@@ -86,9 +102,7 @@ if [ -z "$lint" ]; then
   {
     echo "commit-msg: refused: commitlint was not found, so this message"
     echo "has not been looked at."
-    echo "Install it with: brew install commitlint"
-    echo "If it is installed, the git client's PATH may lack Homebrew's bin"
-    echo "folder (/opt/homebrew/bin)."
+    echo "Install it with: npm install --global @commitlint/cli"
   } >&2
   exit 1
 fi

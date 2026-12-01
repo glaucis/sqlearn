@@ -313,6 +313,17 @@ def test_fetch_mull_marks_mulls_folder_when_it_is_there_already(
     runner.write_text("#!/bin/sh\n")
     runner.chmod(0o755)
     (dest / "lib" / "mull-ir-frontend-23").write_text("")
+    (dest / "llvm-root").write_text("/the/llvm\n")
+    # Never the network: a curl that is asked fails the test.
+    curl = tmp_path / "path" / "curl"
+    curl.parent.mkdir()
+    curl.write_text(f"#!/bin/sh\ntouch {tmp_path}/asked\nexit 22\n")
+    curl.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{curl.parent}{os.pathsep}{os.environ['PATH']}",
+        "SQ_LLVM_ROOT": "/the/llvm",
+    }
     subprocess.run(
         [
             "just",
@@ -322,11 +333,31 @@ def test_fetch_mull_marks_mulls_folder_when_it_is_there_already(
             str(tmp_path),
             "_fetch-mull",
         ],
+        env=env,
         check=True,
         capture_output=True,
         text=True,
     )
     assert (tmp_path / "engine" / "build" / "mull" / _stores.MARKER).exists()
+    assert not (tmp_path / "asked").exists()
+    # Led to another LLVM, it is fetched again.
+    (dest / "llvm-root").write_text("/another\n")
+    done = subprocess.run(
+        [
+            "just",
+            "--justfile",
+            str(REPO / "justfile"),
+            "--working-directory",
+            str(tmp_path),
+            "_fetch-mull",
+        ],
+        env=env,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode != 0
+    assert (tmp_path / "asked").exists()
 
 
 def test_an_environment_unused_for_fifteen_days_is_stale(tmp_path: Path) -> None:

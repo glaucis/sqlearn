@@ -1297,6 +1297,402 @@
       "tier": "quick"
     },
     {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_command_on_another_place_needs_no_tools_here",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_command_without_the_tools_says_how_to_fetch_them[build]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_command_without_the_tools_says_how_to_fetch_them[check]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_command_without_the_tools_says_how_to_fetch_them[fmt]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_command_without_the_tools_says_how_to_fetch_them[test]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_command_without_the_tools_says_how_to_fetch_them[verify]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_deep_command_proves_every_file[deep]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_deep_command_proves_every_file[sweep]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_deep_command_trusts_no_earlier_proof",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_goes_on_with_the_tools_it_was_made_with",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_another_llvm_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_other_tools_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_that_does_not_say_its_tools_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_with_a_space_in_its_name_links",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_hook_with_a_bare_path_finds_the_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_hook_without_the_tools_takes_no_other",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_module_ignores_a_relative_folder_of_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_recipe_finds_the_locked_cmake_before_any_other",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_recipe_of_a_recipe_keeps_the_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_relative_folder_of_tools_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_script_of_the_tools_writes_nothing_beside_itself",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_symlinked_way_to_the_same_cmake_is_the_same",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_an_empty_variable_is_none",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_another_llvm_is_said",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_another_lock_is_proved_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_lent_tools_are_the_ones_these_files_lock[checksums.txt]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_lent_tools_are_the_ones_these_files_lock[commitlint]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_lent_tools_are_the_ones_these_files_lock[links.txt]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_lent_tools_are_the_ones_these_files_lock[pixi.lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_libcxx_is_found_in_either_layout[lib/c++]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_libcxx_is_found_in_either_layout[lib]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_mull_is_fetched_again_when_the_llvm_moved",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_no_build_folder_here_names_homebrews_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_other_systems_do_not_ask_yet[linux]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_other_systems_do_not_ask_yet[win32]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_setup_builds_nothing_without_the_tools[fetch]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_setup_builds_nothing_without_the_tools[proof]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_tests_run_with_borrowed_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_engine_checks_its_tools_before_anything_is_found",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_engine_checks_what_was_found",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_hooks_checks_prove_the_tools_too",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_cmake_finds_its_own",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_cmake_takes_no_other_tool[ccache-path]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_cmake_takes_no_other_tool[ccache-prefix]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_cmake_takes_no_other_tool[ccache-program]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_cmake_takes_no_other_tool[ninja-path]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_cmake_takes_no_other_tool[ninja-prefix]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_cmake_takes_no_other_tool[ninja-program]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_llvm_is_the_default",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_macos_runner_fetches_the_locked_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_plugin_names_the_locked_llvm",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_proof_is_of_the_tools_that_are_used",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_recipes_llvm_is_the_locked_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_toolchain_finds_libcxx_in_either_layout[lib/c++]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_toolchain_finds_libcxx_in_either_layout[lib]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_toolchains_llvm_is_the_locked_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_tools_are_proved_once_a_command",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_tools_are_the_checkouts",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_uv_run_does_not_put_another_cmake_first",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_what_another_shell_proved_proves_nothing[/other/tools/bin abc]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_what_another_shell_proved_proves_nothing[1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_what_another_shell_proved_proves_nothing[yes]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_what_the_command_proved_the_recipes_do_not_ask_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_what_uses_no_tool_needs_none[words0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_what_uses_no_tool_needs_none[words1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_without_the_variable_the_modules_leave_the_path",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_bin_that_is_a_link_is_replaced",
       "outcome": "passed",
@@ -1934,12 +2330,6 @@
     },
     {
       "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_homebrews_llvm_is_in_the_cache_hash_without_its_variable",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_linux_on_arm64_is_named_aarch64",
       "outcome": "passed",
       "tier": "quick"
@@ -1965,6 +2355,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_cache_hash_changes_with_the_compiler_and_the_pins",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_the_locked_llvm_is_in_the_cache_hash_without_its_variable",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5660,6 +6056,12 @@
     },
     {
       "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_the_fix_is_one_that_works_on_windows",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_hygiene",
       "name": "tests/validation/test__hygiene.py::test_this_very_commit_is_no_base",
       "outcome": "passed",
       "tier": "quick"
@@ -6134,7 +6536,7 @@
     },
     {
       "area": "validation/_llvm",
-      "name": "tests/validation/test__llvm.py::test_no_check_names_homebrews_llvm_but_this_module",
+      "name": "tests/validation/test__llvm.py::test_no_check_names_homebrews_llvm",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6146,13 +6548,13 @@
     },
     {
       "area": "validation/_llvm",
-      "name": "tests/validation/test__llvm.py::test_without_the_variable_the_prefix_is_homebrews_for_the_host[darwin-/opt/homebrew/opt/llvm]",
+      "name": "tests/validation/test__llvm.py::test_without_the_variable_the_prefix_is_the_hosts[darwin]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_llvm",
-      "name": "tests/validation/test__llvm.py::test_without_the_variable_the_prefix_is_homebrews_for_the_host[linux-/home/linuxbrew/.linuxbrew/opt/llvm]",
+      "name": "tests/validation/test__llvm.py::test_without_the_variable_the_prefix_is_the_hosts[linux]",
       "outcome": "passed",
       "tier": "quick"
     },

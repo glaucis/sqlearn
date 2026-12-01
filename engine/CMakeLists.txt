@@ -20,6 +20,9 @@ set(
   "MSVC's debug information inside each object, for ccache (engine/CMakeLists.txt)"
 )
 
+include(cmake/tools.cmake)
+sq_check_tools()
+
 project(sqlearn LANGUAGES C CXX)
 
 # Our targets are C++23 (spec §3.8); duckdb-python sets C++17 for its own and
@@ -52,6 +55,7 @@ include(cmake/headers_alone.cmake)
 include(cmake/cpptrace.cmake)
 sq_check_pins()
 sq_ccache()
+sq_check_found()
 
 set(SQ_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 

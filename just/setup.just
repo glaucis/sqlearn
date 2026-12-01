@@ -3,18 +3,26 @@
 # remembers anything.
 #
 #   setup   the git hooks, the tools, the submodules, the locked environment
-#   doctor  each tool with its version, and the brew line for a missing one
+#   doctor  the proof of the tools (macOS), and each tool with its version
 #
-# What differs by system is what Homebrew has; a compiler is asked through CXX.
+# What differs by system is where the tools come from; a compiler is asked through
+# CXX.
 
-# Check the C++ toolchain: each tool, its version, and the brew line for a missing one
-# Check this machine's tools: each version, and the brew line for a missing one
+# Check the C++ toolchain: on macOS the proof that the tools are the locked ones
+# (ADR 0084), then each tool with its version
+# Check this machine's tools: the proof that they are the locked ones, each version
 [group('setup')]
 doctor:
     #!/usr/bin/env bash
     set -euo pipefail
     missing=0
-    check() { # formula, command, version argument
+    if [ "{{ os() }}" = macos ]; then
+        uv run --no-project python -m validation._tools || missing=1
+        fix="bash tools/fetch.sh"
+    else
+        fix="install it"
+    fi
+    check() { # name, command, version argument
         local found
         if [ "$1" = llvm ]; then
             found="{{ llvm }}/clang"
@@ -24,7 +32,7 @@ doctor:
         fi
         if [ -z "$found" ]; then
             echo "missing $1"
-            echo "Fix: brew install $1"
+            echo "Fix: $fix"
             missing=1
         else
             echo "$1: $("$found" $3 2>&1 | head -n 1)"
@@ -77,8 +85,8 @@ _compiler-stamp:
         mv "$new" "$stamp"
     fi
 
-# Point git at .githooks, check the toolchain (a missing tool is reported, and
-# the rest still runs), fetch the submodules and build the locked environment;
+# Point git at .githooks, fetch the locked tools (macOS), check the toolchain (a
+# missing tool is reported, and the rest still runs), fetch the submodules and build the locked environment;
 # exits 1 when a tool is missing
 # Make a fresh checkout ready: the hooks, the tools, the submodules, the environment
 [group('setup')]
@@ -88,6 +96,11 @@ setup:
     "{{ just_executable() }}" --justfile "{{ justfile() }}" _compiler-stamp
     git config core.hooksPath .githooks
     doctor=0
+    # Nothing is built with other tools: the folder would be refused ever after.
+    if [ "{{ os() }}" = macos ]; then
+        bash tools/fetch.sh
+        uv run --no-project python -m validation._tools
+    fi
     "{{ just_executable() }}" --justfile "{{ justfile() }}" doctor || doctor=$?
     git submodule update --init
     git -C engine/duckdb-python submodule update --init external/duckdb

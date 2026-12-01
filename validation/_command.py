@@ -31,7 +31,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from validation import _checks, _memory, _stores, _sweep, _tree, _words
+from validation import _checks, _memory, _stores, _sweep, _tools, _tree, _words
 
 OPTIONS = {
     "dry": "no",
@@ -54,6 +54,10 @@ REFUSED = 2
 
 VERIFIED = ("check", "test", "validate", "build")
 """The tasks ``verify`` runs, in order."""
+
+USES_TOOLS = ("check", "test", "validate", "build", "fmt", "bench", "verify")
+"""The tasks that use the tools, proved before one starts; ``clean`` and ``fetch``
+work without them."""
 
 CLOSED = 141
 """The exit code when nothing reads what is printed any more."""
@@ -485,6 +489,19 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         given = [f"{name}={value}" for name, value in _given()]
         dry = os.environ.get("SQ_DRY") == "yes"
         return _remote.run(task, read, given, kinds, root, dry=dry)
+    if not _proved(task, read.depth):
+        return REFUSED
+    return _run_here(task, words, read, kinds, root)
+
+
+def _run_here(
+    task: str,
+    words: Sequence[str],
+    read: _words.Words,
+    kinds: dict[str, Type],
+    root: Path,
+) -> int:
+    """Run a command that was read on this machine, its tools proved."""
     if task == "verify":
         return _verify(read, root)
     if not kinds:
@@ -506,6 +523,26 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
     done, code = _pieces(chosen, read.depth, root)
     _close(" ".join([task, *words]), done, root)
     return code
+
+
+def _proved(task: str, depth: str) -> bool:
+    """Return whether the tools are the locked ones, saying why not.
+
+    Once a command: the recipes it starts are told that they are. On macOS alone,
+    until Linux takes its tools from the lock (ADR 0085).
+    """
+    if task not in USES_TOOLS or sys.platform != "darwin":
+        return True
+    named = os.environ.get("SQ_LLVM_ROOT")
+    locked = Path(_tools.token().rpartition(" ")[0]).parent / ".pixi/envs/default"
+    if named and Path(named) != locked:
+        _say(f"LLVM is SQ_LLVM_ROOT's, {named}, which no lock names.")
+    if depth == "fast" and _tools.proved():
+        return True
+    if _tools.cli([] if depth == "fast" else ["deep"], quiet=True) != 0:
+        return False
+    os.environ["SQ_PROVED"] = _tools.token()
+    return True
 
 
 def cli(argv: Sequence[str]) -> int:

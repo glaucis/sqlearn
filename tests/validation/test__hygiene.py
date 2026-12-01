@@ -39,7 +39,7 @@ def commit(root, message):
 
 needs_commitlint = pytest.mark.skipif(
     shutil.which("commitlint") is None,
-    reason="commitlint is not installed: brew install commitlint",
+    reason="commitlint is not here: bash tools/fetch.sh",
 )
 COMMITS = pytest.param("commits", marks=needs_commitlint)
 
@@ -103,7 +103,7 @@ def test_no_commitlint_is_a_failure(repo, monkeypatch, capsys):
     commit(repo, "feat: add a thing")
     monkeypatch.setattr(shutil, "which", lambda name: None)
     assert _hygiene.commits(repo) == 1
-    assert "Fix: brew install commitlint" in capsys.readouterr().out
+    assert "Fix: bash tools/fetch.sh" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -234,6 +234,16 @@ def test_a_workflow_mistake_or_weakness_fails(repo, change, said):
     assert _hygiene.workflows(repo) == 1
 
 
+def test_the_fix_is_one_that_works_on_windows(monkeypatch, capsys):
+    """No tools are locked for it, so there is nothing to fetch."""
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    monkeypatch.setattr(_hygiene.sys, "platform", "win32")
+    assert _hygiene._tool("zizmor") is None
+    said = capsys.readouterr().out
+    assert "fetch.sh" not in said
+    assert "Fix: install zizmor" in said
+
+
 def test_no_zizmor_is_a_failure(repo, monkeypatch, capsys):
     """A check that could not look has not passed."""
     (repo / ".github" / "workflows").mkdir(parents=True)
@@ -241,7 +251,7 @@ def test_no_zizmor_is_a_failure(repo, monkeypatch, capsys):
     real = shutil.which
     monkeypatch.setattr(shutil, "which", lambda n: None if n == "zizmor" else real(n))
     assert _hygiene.workflows(repo) == 1
-    assert "Fix: brew install zizmor" in capsys.readouterr().out
+    assert "Fix: bash tools/fetch.sh" in capsys.readouterr().out
 
 
 def test_a_merge_commits_message_is_read_for_attribution(repo):

@@ -112,7 +112,7 @@ _runner-check os arch:
 # Print the build cache's hash (40 hex,
 # docs/specs/archived/actions-and-caches.md §4.3): git hash-object over what the
 # build tools cannot see change, the compiler stamp, LLVM's clang++ --version
-# (SQ_LLVM_ROOT, else Homebrew's llvm, else "no llvm"), .gitmodules, the
+# (SQ_LLVM_ROOT, else the locked one, else "no llvm"), .gitmodules, the
 # submodules' commits, and pyproject.toml's [tool.scikit-build] tables without
 # their comments, since a define removed there stays in CMakeCache.txt, and
 # engine/CMakePresets.json, since a full cache is saved once for its key and
@@ -124,12 +124,8 @@ _runner-check os arch:
 _runner-cache-hash: _compiler-stamp
     #!/usr/bin/env bash
     set -euo pipefail
-    llvm=""
-    if [ -n "${SQ_LLVM_ROOT:-}" ]; then
-        llvm="$SQ_LLVM_ROOT/bin/clang++"
-    elif command -v brew > /dev/null && [ -x "$(brew --prefix llvm)/bin/clang++" ]; then
-        llvm="$(brew --prefix llvm)/bin/clang++"
-    fi
+    llvm="{{ llvm }}/clang++"
+    [ -n "${SQ_LLVM_ROOT:-}" ] || [ -x "$llvm" ] || llvm=""
     # The text is gathered first and hashed only when every part succeeded: a
     # hash of part of it would name a cache it does not describe.
     input=$(mktemp)

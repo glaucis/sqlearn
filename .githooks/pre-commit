@@ -39,7 +39,7 @@ fi
 
 # A passing commit prints nothing: keep the recipe's output until it fails.
 out="$work/just.out"
-if ! (cd "$tmp" && UV_PROJECT_ENVIRONMENT="$root/.venv" UV_NO_SYNC=1 just pre-commit) >"$out" 2>&1; then
+if ! (cd "$tmp" && SQ_TOOLS="${SQ_TOOLS:-$root/tools/bin}" UV_PROJECT_ENVIRONMENT="$root/.venv" UV_NO_SYNC=1 just pre-commit) >"$out" 2>&1; then
   {
     cat "$out"
     echo

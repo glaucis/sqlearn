@@ -80,7 +80,7 @@ that run's alone: the restore zeroes the counters, which travel with the store.
 DuckDB's hash, `just runner cache-hash`, is `git hash-object` over what ccache's
 answers depend on, and what would leave the layer full of objects no build asks
 for: the compiler stamp (`engine/.compiler-stamp`), LLVM's `clang++ --version`
-(`SQ_LLVM_ROOT`, else Homebrew's `llvm`, else the words `no llvm`),
+(`SQ_LLVM_ROOT`, else the locked one, else the words `no llvm`),
 `.gitmodules`, each submodule's state, commit and path from
 `git submodule status --recursive` (not the `describe` name git prints after
 them, which upstream's tags and branches change at clone time), the

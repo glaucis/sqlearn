@@ -88,7 +88,8 @@ _fetch-inventories depth="fast":
     fetch python https://docs.python.org/3/objects.inv
     fetch duckdb https://duckdb.org/docs/2.0/clients/python/reference/objects.inv
 
-# Marks engine/build/mull used either way, so cleaning leaves it.
+# Marks engine/build/mull used either way, so cleaning leaves it. The plugin is led
+# to the LLVM in use, whose path stands in llvm-root: another is fetched again.
 # Fetch Mull's runner and its LLVM 23 plugin into engine/build/mull/<version>/, checking their digests
 [private]
 [metadata('systems=macos')]
@@ -96,7 +97,8 @@ _fetch-mull depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail
     dest="engine/build/mull/{{ mull_version }}"
-    if [ {{ depth }} = fast ] && [ -x "$dest/bin/mull-runner" ] && [ -f "$dest/lib/mull-ir-frontend-23" ]; then
+    if [ {{ depth }} = fast ] && [ -x "$dest/bin/mull-runner" ] && [ -f "$dest/lib/mull-ir-frontend-23" ] &&
+        [ "$(cat "$dest/llvm-root" 2> /dev/null)" = "{{ llvm_root }}" ]; then
         touch engine/build/mull/.sq-last-used
         if [ "${SQ_PIECE:-}" = fetch-mull ]; then echo "Mull {{ mull_version }} is there" > "$SQ_REPORT"; fi
         exit 0
@@ -121,5 +123,20 @@ _fetch-mull depth="fast":
     }
     fetch "Mull-{{ mull_version }}-macOS-aarch64-26.7.2.zip" "{{ mull_runner_sha256 }}"
     fetch "Mull-23-{{ mull_version }}-LLVM-23.1.4-macOS-aarch64-26.7.2.zip" "{{ mull_plugin_sha256 }}"
+    # The plugin names Homebrew's LLVM by its path. Led to the one it runs in: two
+    # LLVMs in one clang would not work. A changed file is signed again.
+    plugin="$tmp/out/lib/mull-ir-frontend-23"
+    for library in libLLVM libclang-cpp; do
+        install_name_tool -change "/opt/homebrew/opt/llvm/lib/$library.23.1.dylib" "{{ llvm_root }}/lib/$library.23.1.dylib" "$plugin"
+    done
+    codesign --force --sign - "$plugin"
+    for library in libLLVM libclang-cpp; do
+        if ! otool -L "$plugin" | grep -qF "{{ llvm_root }}/lib/$library.23.1.dylib "; then
+            echo "Mull's plugin does not name {{ llvm_root }}/lib/$library.23.1.dylib." >&2
+            echo "Fix: see with otool -L what it names, and lead that here" >&2
+            exit 1
+        fi
+    done
+    echo "{{ llvm_root }}" > "$tmp/out/llvm-root"
     rm -rf "$dest" && mv "$tmp/out" "$dest"
     touch engine/build/mull/.sq-last-used

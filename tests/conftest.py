@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from validation import _tools
+
 REPO = Path(__file__).resolve().parents[1]
 
 WINDOWS_SKIPPED = (
@@ -45,6 +47,20 @@ clang-tidy, which no Windows job runs. Their tests assume a POSIX shell and
 tools (``/usr/bin``, ``ps``, ``st_blocks``, clang's tokens). The recipes the
 Windows jobs do run are proven by those jobs running them, and these tests
 all run on the Mac and Linux."""
+
+
+# The tools under test are this checkout's, when they are fetched, and a test that
+# fakes one on the PATH is not overruled: they come after whatever it puts first,
+# so SQ_TOOLS, which recipes and modules put before everything, names no folder.
+# What a command proved, or a test of the proof, is the test's own affair.
+_TOOLS = Path(os.environ.get("SQ_TOOLS") or REPO / "tools" / "bin")
+if sys.platform == "darwin" and _TOOLS.is_dir():
+    os.environ["PATH"] = os.pathsep.join([str(_TOOLS), os.environ["PATH"]])
+    os.environ.setdefault(
+        "SQ_LLVM_ROOT", str(_TOOLS.parent / ".pixi" / "envs" / "default")
+    )
+os.environ["SQ_TOOLS"] = str(REPO / "tests" / "no-tools")
+os.environ["SQ_PROVED"] = _tools.token()
 
 
 @pytest.fixture(autouse=True)
