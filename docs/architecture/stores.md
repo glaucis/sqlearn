@@ -51,8 +51,8 @@ GitHub evicts the least recently used caches only past the 50 GB limit.
 ### The two layers
 
 Both are ccache's, and no build folder is kept
-([the actions' spec](../specs/github-actions.md), §6.5). DuckDB's layer is
-ccache's second store, read-only once restored, and holds both of DuckDB's
+([the actions' spec](../specs/archived/github-actions.md), §6.5). DuckDB's layer
+is ccache's second store, read-only once restored, and holds both of DuckDB's
 builds, the module's and the SQL tests' program's, which share nothing
 (issue #91). Only a passed `proof` on `main` that found none fills it, and the
 Linux wheels theirs, whose compiler is cibuildwheel's container's
@@ -61,6 +61,11 @@ newest of its place and slot and saved again by each passed run of a whole
 machine on `main`; the cleaning deletes the one replaced, after. The slots are
 the machines' names (`validation/_places.py`), `wheel` and `site`. A failed run
 saves nothing, a branch saves nothing, and neither does a run of one piece.
+
+Before a layer is saved, what its run did not use is dropped (`just runner
+stores evict`): the restore notes when the run began, and ccache marks what it
+answers with. The wheels compile 51 to 54 files under a path of their own each
+time, which never hit, and which each run would otherwise add for good.
 
 ccache copies each hit of DuckDB's layer into sqlearn's store, under the same
 name, so `just runner stores trim` (`validation/_build_cache.py`) drops the
@@ -88,8 +93,7 @@ unless the recipe printed 40 hex. Restore and save name the same paths, since
 A release's wheels are compiled with no cache, on every system (spec §6.6). The
 everyday Linux wheels run ccache 4.14.3, the pinned static build, the runner's
 own through `/host`: the image's, 3.7.7 from EPEL 8, fails with its GCC 14 (run
-46295206013). Nothing here has run on GitHub yet: the numbers below are the
-workflows' before.
+46295206013).
 
 MSVC's objects are cached because the debug information is inside each object
 (`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`
@@ -97,6 +101,30 @@ by its content. ccache is ccache's official zip for the runner's processor,
 pinned by its SHA-256 (`just runner tools`), in the runner's tool cache,
 which the job leaves behind. Sizes on 2026-11-30: `windows-engine` x64 278 MB,
 arm64 271 MB; warm, ccache serves every compile (629 of 629, run 46338377901).
+
+### The two layers, measured
+
+On 2026-11-30, on `a2a7097`: run `46518629817` filled them, cold, and run
+`46531698627` read them, an hour later. "Before" is the workflows before, warm
+(run `46306507204`, below). Minutes, on runners whose speed varies twofold:
+
+| Machine | Before, warm | Cold | Warm |
+| --- | --- | --- | --- |
+| `macos-arm64`, `proof` | 22.9 | 44.3 | 20.1 |
+| `macos-arm64`, `slow` | 4.7 and 5.6, on two machines | 42.7 | 18.4 |
+| `linux-x64`, `proof` | 7.0 | 24.3 | 6.7 |
+| `linux-arm64`, `proof` | 6.9 | 22.3 | 5.0 |
+| the `linux-x64` wheel | 16.3 | 17.6 | 3.9 |
+| the `linux-arm64` wheel | 16.7 | 17.7 | 3.9 |
+| the `macos-arm64` wheel | 3.9 | 5.5 | 6.6 |
+| the whole run | 23 to 26 | 63 | 27 |
+
+Warm, every compile of the four machines came from the cache (5,755 of 5,755),
+521 of the Linux wheels' 572 and 468 of the macOS wheel's 522. The module took
+33 to 52 seconds to build, with no build folder kept, and the SQL tests, whose
+program is DuckDB's second build, 1 minute where they took 13. The whole run
+waits for every machine before its wheels. Storage is 1.3 GB, 0.5 of it the old
+Windows caches, from 2.67.
 
 ### What it came to
 
@@ -129,9 +157,6 @@ Not solved:
 
 - sqlearn's own sources are not in the key, so each run compiles what changed
   since the cache was saved, which grows with the engine (#94).
-- How warm a run of the new workflows is, and what keeping no build folder
-  costs, is measured by their first runs on `main` (#91, #94, #95, #96).
-
 ## The Mac
 
 | Store | Where | Created by | Key | Bound | Removed by |

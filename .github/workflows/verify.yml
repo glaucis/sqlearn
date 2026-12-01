@@ -1,4 +1,4 @@
-# Everything, in the places named (docs/specs/github-actions.md §3.4): the
+# Everything, in the places named (docs/specs/archived/github-actions.md §3.4): the
 # machines of each place side by side, each by run.yml, one failing stopping no
 # other; then, when all passed, each place's wheel; last the caches' cleaning.
 # What runs where is validation/_places.py's. `just verify everywhere` starts it,

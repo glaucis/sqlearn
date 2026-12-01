@@ -197,11 +197,11 @@ CodeGraph indexes sqlearn's own code,
 Work is on the laptop for now. On GitHub, what needs no build runs by itself on
 each push (`checks.yml`), the vulnerabilities are looked up weekly, and the
 site's deploy runs on each push to `main`; every build and `verify` starts by
-hand alone ([the actions' spec](../specs/github-actions.md), §5.1). A place
-other than `local` is started from here, on the branch checked out, once it is
-pushed: `just test linux x64 python`, `just verify everywhere`; it needs `gh`,
-signed in, prints each run's address, waits, and ends with the run's table.
-What a place is and what runs there on which machine is one table,
+hand alone ([the actions' spec](../specs/archived/github-actions.md), §5.1). A
+place other than `local` is started from here, on the branch checked out, once
+it is pushed: `just test linux x64 python`, `just verify everywhere`; it needs
+`gh`, signed in, prints each run's address, waits, and ends with the run's
+table. What a place is and what runs there on which machine is one table,
 `validation/_places.py`. Windows is in it and outside `everywhere` until its
 port resumes.
 

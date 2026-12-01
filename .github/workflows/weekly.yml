@@ -1,4 +1,4 @@
-# Once a week (docs/specs/github-actions.md §5.2): every locked dependency looked
+# Once a week (docs/specs/archived/github-actions.md §5.2): every locked dependency looked
 # up in the public lists. It needs no build, and what it finds changes with the
 # outside world, not with a commit.
 name: Weekly

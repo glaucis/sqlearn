@@ -1,4 +1,4 @@
-# One piece of work in one place (docs/specs/github-actions.md §3.3): the place,
+# One piece of work in one place (docs/specs/archived/github-actions.md §3.3): the place,
 # the task, its types, the depth and the options are the inputs, the words of
 # the command it is: `just test linux x64 python` starts it. With the task
 # `verify` it runs the stages of one machine (validation/_places.py), which is

@@ -465,7 +465,8 @@ them"). Each says what is checked, not which tool checks it.
 | `vulnerabilities` | every locked dependency against the public lists | `uv audit` | none |
 
 The last six are new (Tomas, 2026-11-30, for the checks on each push:
-`docs/specs/github-actions.md`, §5.2); `vulnerabilities` runs weekly there.
+`docs/specs/archived/github-actions.md`, §5.2); `vulnerabilities` runs weekly
+there.
 
 Why three names changed: `types` would read "the types of check are format,
 lint, types", one word for two things, so it is `typing`; `iwyu` is a tool's
@@ -631,8 +632,8 @@ Two things are not exceptions of the grammar, and are said plainly when met:
   copy on a runner that is then thrown away). The grammar does not judge it.
 
 What `verify` runs on a runner is the actions' spec's to say
-(`docs/specs/github-actions.md`, §5.2): Tomas, later the same day, that the
-checks are done here before the commit and need not run again there on an
+(`docs/specs/archived/github-actions.md`, §5.2): Tomas, later the same day, that
+the checks are done here before the commit and need not run again there on an
 ordinary run.
 
 ### 6.10 What stays a plain command
@@ -783,8 +784,8 @@ got wrong, each the agent's and **proposed**: Tomas has not been asked.
    justfile. Moved to script files, each recipe is one line and the program
    can be linted and tested. A second piece of work, after the split.
 3. **The actions' spec** (§2, step 2) is a first draft,
-   `docs/specs/github-actions.md`. It names the recipes only a workflow calls
-   (§6.10), and the two specs are reconciled before anything is built.
+   `docs/specs/archived/github-actions.md`. It names the recipes only a workflow
+   calls (§6.10), and the two specs are reconciled before anything is built.
 
 Closed on 2026-11-30 and kept here for the record: the module that reads the
 words goes in `validation/` beside the other tools (Tomas: "A then C").

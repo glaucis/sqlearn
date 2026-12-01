@@ -62,7 +62,10 @@ built.
   is built: spec `docs/specs/archived/actions-and-caches.md`, plan
   `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADR 0082, the page
   `docs/architecture/stores.md`, issue #90; Linux and Windows are developed and
-  proven on GitHub alone (ADR 0083). **Next:** chosen from `HANDOFF.md`'s "Next
+  proven on GitHub alone (ADR 0083). The justfile's one grammar and
+  GitHub's actions as its pieces are built: specs `docs/specs/justfile.md` and
+  `docs/specs/archived/github-actions.md`, plans in `docs/plans/archived/`,
+  issue #92. **Next:** chosen from `HANDOFF.md`'s "Next
   up".
 
 Rules from the ADRs:

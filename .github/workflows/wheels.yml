@@ -1,4 +1,4 @@
-# One place's wheel, built and checked (docs/specs/github-actions.md §6.6): on
+# One place's wheel, built and checked (docs/specs/archived/github-actions.md §6.6): on
 # macOS and Windows as `just build local package` builds it, on Linux by
 # cibuildwheel in its container, with the cache's two layers in the runner's
 # folders, which the container sees under /host. Cold, for a release, nothing is

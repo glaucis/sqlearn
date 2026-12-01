@@ -1,4 +1,4 @@
-# CodeQL reads sqlearn's C++ and reports to GitHub (docs/specs/github-actions.md
+# CodeQL reads sqlearn's C++ and reports to GitHub (docs/specs/archived/github-actions.md
 # §7). It must see each compile, so no layer of the cache is restored and ccache
 # is off. By hand, or called by the release.
 name: Scan

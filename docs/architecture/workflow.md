@@ -33,7 +33,7 @@ What runs at each point:
 | A push | none: a push runs no suite |
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just verify local` on `main` runs nothing for a tree that passed |
 | Work is done | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered |
-| A release | `just verify local deep` on this Mac: the same, nothing skipped and every Python, by hand before `1.0.0`. `release.yml`, started by hand on a `vX.Y.0` tag: everything verified everywhere at sweep, its wheels compiled from source alone, and CodeQL; then the wheels and their maps on a GitHub Release. The pieces are [the actions' spec](../specs/github-actions.md)'s; on each push the checks that need no build run by themselves (`checks.yml`), and `just verify everywhere` starts the rest |
+| A release | `just verify local deep` on this Mac: the same, nothing skipped and every Python, by hand before `1.0.0`. `release.yml`, started by hand on a `vX.Y.0` tag: everything verified everywhere at sweep, its wheels compiled from source alone, and CodeQL; then the wheels and their maps on a GitHub Release. The pieces are [the actions' spec](../specs/archived/github-actions.md)'s; on each push the checks that need no build run by themselves (`checks.yml`), and `just verify everywhere` starts the rest |
 
 `just verify local` remembers each tree that passed in `sqlearn-passed`, in the
 git common directory (the 50 newest, shared by worktrees), with the place it

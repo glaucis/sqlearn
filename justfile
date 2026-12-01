@@ -22,7 +22,7 @@
 #
 # <where>, on which machine. A system may be narrowed by a processor, arm64 or
 # x64: linux arm64. A place other than local runs what is pushed, on GitHub
-# (docs/specs/github-actions.md §4): check, test, validate, build and verify do.
+# (docs/specs/archived/github-actions.md §4): check, test, validate, build and verify do.
 #
 #   local       this machine
 #   macos       GitHub's macOS runner

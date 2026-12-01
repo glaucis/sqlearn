@@ -2,7 +2,7 @@
 type: task
 tags: [github-actions, ci, workflows, build-cache, ccache]
 summary: "Implementation plan for GitHub Actions as small pieces named after justfile commands, with two cache layers and places other than local."
-related: [docs/specs/github-actions.md, docs/specs/justfile.md, docs/architecture/stores.md, docs/plans/2026-11-30-windows.md, tests/checks/test_workflows.py]
+related: [docs/specs/archived/github-actions.md, docs/specs/justfile.md, docs/architecture/stores.md, docs/plans/2026-11-30-windows.md, tests/checks/test_workflows.py]
 ---
 # GitHub Actions Implementation Plan
 

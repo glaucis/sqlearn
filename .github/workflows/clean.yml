@@ -1,4 +1,4 @@
-# The Actions caches' cleaning (docs/specs/github-actions.md §6.5): deletes what a
+# The Actions caches' cleaning (docs/specs/archived/github-actions.md §6.5): deletes what a
 # newer cache replaced and what no rule keeps, prints what it does not know, and
 # fails above 8 GB. Every assembly that saves calls it last, however it ended; by
 # hand too. The one workflow that may delete a cache, so no job that runs the

@@ -1,4 +1,4 @@
-# The checks on each push (docs/specs/github-actions.md §5.2): those that need no
+# The checks on each push (docs/specs/archived/github-actions.md §5.2): those that need no
 # build, the second look after the commit hook's. The same Homebrew tools as the
 # hook's, so on macOS. They keep the code tidy and catch slips: a floor, and
 # `verify`, started by hand, is the proof. On main what a

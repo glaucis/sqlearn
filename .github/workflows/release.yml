@@ -1,4 +1,4 @@
-# A release (docs/specs/github-actions.md §3.4): the tag checked first, vX.Y.0;
+# A release (docs/specs/archived/github-actions.md §3.4): the tag checked first, vX.Y.0;
 # everything verified everywhere at sweep, its wheels compiled from source alone
 # (§6.6), and the scan; then the wheels and their maps attached to a GitHub
 # Release. Started by hand, on the tag itself.

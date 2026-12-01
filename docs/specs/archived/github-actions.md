@@ -7,8 +7,9 @@ mdindex: [type=d4f02e, tags=74d2cd]
 ---
 # GitHub Actions: small pieces, named as the commands they run
 
-Status: its decisions settled with Tomas on 2026-11-30; some facts are still to
-find out before it is built (§9), and nothing here is built.
+Status: built, and merged into `main` on 2026-11-30 (Windows is left for #89);
+what it came to is in `docs/architecture/stores.md`. Where the plan decided
+otherwise, its "Decided here" says so. Archived on 2026-12-01.
 [Issue #92](https://github.com/glaucis/sqlearn/issues/92). It is the second of
 two specs: `docs/specs/justfile.md` is the first, and the two are reconciled
 before anything is built (that spec's §2). Each point is marked **agreed**

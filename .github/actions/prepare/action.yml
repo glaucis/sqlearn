@@ -1,7 +1,7 @@
 # What every job does first: uv and just, the check that the machine is the one
 # asked for, the place's environment and tools, the submodules. What a place
 # needs of its own is in validation/_places.py and `just runner tools`, so a run
-# of one place installs that place's alone (docs/specs/github-actions.md §3.6).
+# of one place installs that place's alone (docs/specs/archived/github-actions.md §3.6).
 # It builds nothing and restores nothing: cache-restore comes after it.
 name: Prepare the runner
 description: uv, just, the machine's check, the place's environment and tools, the submodules

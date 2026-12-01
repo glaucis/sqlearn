@@ -3,45 +3,20 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-11-30 · Branch: `main`, which holds `justfile-rewrite` and
-`actions-redesign` (#92) · Checks: passing (`just verify local`; on GitHub `just
-verify everywhere deep`, run 46498221613)
+Updated: 2026-12-01 · Branch: `main`, which holds all of #92 · Checks: passing
+(`just verify local`; on GitHub `just verify everywhere`, run 46531698627)
 
 Verify with: `just verify local` (`just verify local deep` is the release
 tier)
 
 ## Start here
 
-**Next: the first runs on GitHub**, each on Tomas's word, in this order. The
-actions (#92's second half) are built by
-`docs/plans/2026-11-30-github-actions.md`, Tasks 1 to 10, and reviewed once.
+**Next: chosen from "Next up" below.** #92 is done: the justfile and GitHub's
+actions are built, merged and measured (`docs/architecture/stores.md`, "The two
+layers, measured"). A whole run is 63 minutes cold and 27 warm.
 
-1. Done on 2026-11-30: `.idea/` is untracked and in the Trash; the stubs are on
-   `main` (`40052db`); `actions-redesign` is pushed; the push's checks are green
-   (run 46460482240, 4.3 minutes, 3 of them `prepare`); `just test linux x64
-   engine` started, waited and printed its table, green (run 46461583835).
-2. The C++ tests' start without the module is measured: 71 s, from 996 (run
-   46467358433). Both Linux wheels are green (runs 46468469085, 46468475361), 17
-   minutes cold, ccache working in the container, its files read back.
-3. **`just verify everywhere deep`, run 46472431496, 57 minutes: red.** Every
-   piece passed on both macOS machines, and on Linux all but `test python`: the
-   same three tests on both processors, `must_not_compile` "not recorded ... not
-   known" in the scratch engine
-   (`test_a_must_not_compile_test_reruns_when_a_header_changes`,
-   `test_a_change_to_one_groups_file_runs_that_group_only`,
-   `test_due_names_the_label_a_change_reruns`). No wheel was built, as ruled;
-   the cleaning ran and kept all nine caches.
-   **The cause, found and fixed (`ab16701`):** `uv run --no-project` took
-   Ubuntu's own Python and put its scripts folder, `/usr/local/bin`, first on
-   the `PATH`, with the image's CMake 3.31; that writes a compile command's
-   output relative, which `_target_parts` did not match. Runners now take uv's
-   own Python alone, and the match takes both.
-4. **Green: `just verify everywhere deep`, run 46498221613 on `de904d1`, 86
-   minutes cold**: all 41 pieces on the four machines, and the three wheels; the
-   cleaning kept all nine caches.
-5. Merged into `main` on 2026-11-30, on Tomas's word, Windows left for #89.
-6. Next: a run on `main` saves the caches, a second measures them. Never run
-   in the new workflows: the scan, the site's new file, Windows, the release.
+Never run in the new workflows: the scan, Windows, the release, the weekly
+check. The scan is overdue: the last one was on `44f90aa`.
 
 The justfile is **built**: the root `justfile`'s comment is its manual, and
 `docs/specs/justfile.md` §7.2 lists what the build decided on its own.
@@ -72,18 +47,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   `validation/_words.py`, `_command.py`, `_memory.py`, `_tree.py`, `_sweep.py`,
   `_hygiene.py`. A second `just verify local` skipped all 18 pieces that
   remember a pass.
-- [verified] **Never run:** anything on GitHub, Linux or Windows. The workflows'
-  calls were changed with the recipes and read by actionlint and zizmor alone.
-  Also `just verify local deep` and `sweep` (an hour or more; they wait on
-  nothing), the audit, `clean local builds` and `caches`, any benchmark.
-- [verified] **What the workflows do differently**, to watch in the first run:
-  the macOS job runs `check all`, then the tests as a `sweep` with the audit;
-  both coverage gates moved to `macos-engine`; Linux runs the Python tests by
-  sets, where it ran one plain pytest, and checks the lockfile first; the
-  Windows jobs run one step a preset and no lockfile check; the macOS and
-  Windows wheels go through `build local package` (licences not checked on
-  Windows); macOS installs actionlint, zizmor and commitlint, and just is
-  pinned at 1.59.0.
 - [verified] **The review's fixes (`a72f372`, `215dc91`) have had no second
   review.** Left as it is, of its 33 points: `dry=yes` reads the last build, so
   after a compiler or CMake change it can say "would be skipped" where the run
@@ -104,6 +67,11 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 
 ## Waiting on the user
 
+- **The scan on `main`**, about 6 minutes, the first run of `scan.yml`: his
+  go-ahead. Two CodeQL alerts stay open on his word (2026-11-30): both are in
+  cpptrace's `elf.cpp`, lines 94 and 289, an overflow its 16-bit fields rule
+  out. (since 2026-11-30)
+
 - **The justfile spec's §7.2**, what the build decided on its own; all but
   `vulnerabilities` (ruled) is proposed. (since 2026-11-30)
 - **Four decisions of the brief** (the actions' spec, §9, point 11): that Bazel
@@ -111,9 +79,6 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   said to start the justfile, which rests on it); DuckDB's version as a list;
   how tool versions are pinned; update pull requests by a bot. (since
   2026-11-30)
-- **A go-ahead for each run on GitHub** the research needs: ccache reading
-  from two stores; `docstrings` and `typing` with no build; the Linux
-  wheels' ccache (the actions' spec, §9, points 2, 4, 6). (since 2026-11-30)
 - **Whether bazelisk and Docker still have a use** on this Mac: the Bazel
   prototype's worktree is removed, and ADR 0083 took Docker out of the plan.
   (since 2026-11-30)
@@ -194,6 +159,9 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
+- **#92, #91, #93, #94, #95 and #96**: merged, run and measured; the wheels'
+  layers are bounded. On the way: a runner's own CMake ahead of ours
+  (`ab16701`), and C++ tests that built DuckDB first (`8c888a6`). (2026-12-01)
 - **The actions, #92, Tasks 1 to 10** of the plan: `edc2cfb` to the branch's
   head. Found on the way: the cache's hash changed on every call where
   `SQ_LLVM_ROOT` names an LLVM that is not there, the Linux wheels' runner
@@ -203,8 +171,7 @@ Earlier ones: `docs/agents/traps.md`.
   old lines (`09da7e0`) and the Windows sources in the Mac's coverage gate
   (`46b9294`); the review's findings (`a72f372`); a wheel build moving the
   module's fingerprint (`215dc91`). (2026-11-30)
-- **#93 is bounded on the branch** (`trim`, `validation/_stores.py`); the issue
-  stays open until the merge. (2026-11-30)
+- **#93 is bounded** (`trim`, `validation/_stores.py`). (2026-11-30)
 - **Ruled by Tomas:** `vulnerabilities` stays in `verify` (`ea415bd`, and on
   #92). (2026-11-30)
 - **The facts for the actions that need no runner**: the actions' spec, §9.1 to
