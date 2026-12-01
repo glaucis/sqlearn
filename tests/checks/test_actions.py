@@ -160,12 +160,16 @@ def test_the_place_is_handed_over_as_data():
     assert step["env"] == {"PLACE": "${{ inputs.place }}"}
 
 
-def test_tools_are_left_out_where_a_container_builds():
-    """The Linux wheels build in cibuildwheel's."""
-    steps = load("actions/prepare")["runs"]["steps"]
-    for step in steps:
-        if re.match("just runner (tools|msvc)", step.get("run", "")):
-            assert "inputs.tools == 'true'" in step["if"]
+def test_every_place_gets_its_tools():
+    """Each builds on its runner, the Linux wheel too."""
+    prepare = load("actions/prepare")
+    assert list(prepare["inputs"]) == ["place"]
+    conditions = {
+        step["run"].split()[2]: step.get("if")
+        for step in prepare["runs"]["steps"]
+        if re.match("just runner (tools|msvc)", step.get("run", ""))
+    }
+    assert conditions == {"tools": None, "msvc": "runner.os == 'Windows'"}
 
 
 def ccache(tmp_path: Path, processor: str, content: bytes):
@@ -437,57 +441,37 @@ def test_a_wheel_is_one_places():
     assert job("wheels")["name"] == "${{ inputs.place }}_build_package"
 
 
-def test_a_cold_wheel_is_compiled_from_source_alone():
-    """What users install holds nothing an earlier run left (§6.6): ccache is
-    off, in the container too, and no layer is restored or saved."""
+def test_a_cold_wheel_restores_nothing_on_linux():
+    """Nor anywhere: what users install holds nothing an earlier run left (§6.6).
+    ccache is off in the job's environment before the build, and no step of the
+    cache runs."""
     found = wheel_steps()
-    off = [s for r, s in found.items() if "CCACHE_DISABLE=1" in r]
-    assert [s["if"] for s in off] == [
-        "inputs.cold",
-        "inputs.cold && runner.os == 'Linux'",
-    ]
-    assert [s["run"] for s in off] == [
-        'echo "CCACHE_DISABLE=1" >> "$GITHUB_ENV"',
-        'echo "CIBW_ENVIRONMENT_LINUX=CCACHE_DISABLE=1" >> "$GITHUB_ENV"',
-    ]
-    cached = [
-        "./.github/actions/cache-restore",
-        "./.github/actions/cache-save",
-        "just runner stores container",
-    ]
-    for name in cached:
-        assert "!inputs.cold" in found[name]["if"], name
-
-
-def test_the_linux_wheels_take_the_pinned_ccache():
-    """The image's own, 3.7.7 from EPEL 8, fails with its GCC 14 (run
-    46295206013); the pinned one is the runner's, which the container sees."""
-    found = wheel_steps()
-    get = 'bash validation/linux_ccache.sh "$RUNNER_TEMP/ccache-bin"'
-    path = 'echo "$RUNNER_TEMP/ccache-bin" >> "$GITHUB_PATH"'
+    off = 'echo "CCACHE_DISABLE=1" >> "$GITHUB_ENV"'
+    assert found[off]["if"] == "inputs.cold"
     order = list(found)
-    assert (
-        found[get]["if"] == found[path]["if"] == "!inputs.cold && runner.os == 'Linux'"
-    )
-    assert order.index(get) < order.index("./.github/actions/cache-restore")
-    told = found["just runner stores container"]
-    assert told["env"] == {
-        "RESTORED": "${{ steps.cache.outputs.duckdb-restored }}",
-        "FILLS": "true",
+    assert order.index(off) < order.index("just build local package deep")
+    cached = {r: s["if"] for r, s in found.items() if "cache-" in r}
+    assert cached == {
+        "./.github/actions/cache-restore": "!inputs.cold",
+        "./.github/actions/cache-save": "always() && !inputs.cold",
     }
-    assert order.index("just runner stores container") < next(
-        i for i, name in enumerate(order) if "pypa/cibuildwheel" in name
+
+
+def test_the_linux_wheel_is_built_on_the_runner():
+    """As every place's is, with the place's tools (ADR 0085): no step is another
+    builder's, and the one that builds has no condition on the system."""
+    found = wheel_steps()
+    text = (WORKFLOWS / "wheels.yml").read_text()
+    assert "cibuildwheel" not in text
+    assert "CIBW_" not in text
+    assert found["./.github/actions/prepare"]["with"] == {
+        "place": "${{ inputs.place }}"
+    }
+    assert "if" not in found["just build local package deep"]
+    order = list(found)
+    assert order.index("./.github/actions/prepare") < order.index(
+        "just build local package deep"
     )
-
-
-def test_the_containers_compiler_is_in_the_key():
-    """cibuildwheel's commit pins its image, so a new one starts a new layer."""
-    (wheel,) = [s for r, s in wheel_steps().items() if "cibuildwheel@" in r]
-    pin = wheel["uses"].partition("@")[2]
-    said = f'echo "SQ_TOOLCHAIN=cibuildwheel {pin}" >> "$GITHUB_ENV"'
-    assert wheel_steps()[said]["if"] == "runner.os == 'Linux'"
-    order = list(wheel_steps())
-    assert order.index(said) < order.index("./.github/actions/cache-restore")
 
 
 def test_a_wheels_layers():
@@ -513,31 +497,13 @@ def test_a_wheels_layers():
     assert last["with"]["fills"] == "${{ runner.os == 'Linux' }}"
 
 
-def test_what_the_container_wrote_is_given_back():
-    """It writes as root, and the runner must read it to save it."""
-    back = 'sudo chown -R "$(id -u)" "$RUNNER_TEMP/ccache" "$RUNNER_TEMP/ccache-duckdb"'
-    found = wheel_steps()
-    assert found[back]["if"] == "always() && !inputs.cold && runner.os == 'Linux'"
-    order = list(found)
-    assert order.index(back) < order.index("./.github/actions/cache-save")
-
-
-def test_the_linux_wheels_runner_gets_no_tools():
-    """cibuildwheel builds in its container."""
-    assert wheel_steps()["./.github/actions/prepare"]["with"] == {
-        "place": "${{ inputs.place }}",
-        "tools": "${{ runner.os != 'Linux' }}",
-    }
-
-
 def test_a_wheel_is_kept_with_its_map():
     """For the release: the wheel and the crash report's map, seven days."""
     found = wheel_steps()
-    assert found["just build local package deep"]["if"] == "runner.os != 'Linux'"
     maps = "just release assets dist/*.whl build/*/_duckdb.map assets"
-    assert found[maps]["if"] == "runner.os != 'Linux'"
-    maps = "just release assets dist/*.whl dist/_duckdb.map assets"
-    assert found[maps]["if"] == "runner.os == 'Linux'"
+    assert "if" not in found[maps]
+    order = list(found)
+    assert order.index("just build local package deep") < order.index(maps)
     (keep,) = [
         s
         for s in job("wheels")["steps"]

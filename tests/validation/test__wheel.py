@@ -4,7 +4,6 @@ sqlearn, its DuckDB and the one module."""
 import os
 import subprocess
 import sys
-import tomllib
 import zipfile
 from pathlib import Path
 
@@ -31,21 +30,6 @@ def _wheel_file(tmp_path: Path, name: str, members: tuple[str, ...]) -> Path:
         for member in members:
             archive.writestr(member, "")
     return path
-
-
-def test_cibuildwheel_builds_one_abi3_wheel_in_isolation():
-    """Linux's wheels: CPython 3.12's abi3 wheel alone, manylinux_2_28, no musl,
-    built by pypa/build (isolated: it reads no [tool.uv]), and each one checked
-    by check-wheel in the environment cibuildwheel installed it into."""
-    table = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["cibuildwheel"]
-    assert table["build"] == "cp312-*"
-    assert table["skip"] == "*-musllinux_*"
-    assert table["build-frontend"] == "build"
-    assert table["manylinux-x86_64-image"] == "manylinux_2_28"
-    assert table["manylinux-aarch64-image"] == "manylinux_2_28"
-    assert table["test-command"] == "python -m validation._wheel --installed {wheel}"
-    assert "validation" in table["test-sources"]
-    assert "abi3audit" in " ".join(table["test-requires"])
 
 
 def test_check_wheel_refuses_a_wheel_without_the_module(tmp_path, capsys):
@@ -145,19 +129,6 @@ def test_release_assets_copy_the_map_and_write_its_build_line(tmp_path, monkeypa
     stem = "sqlearn-1.0.0-macosx_27_0_arm64"
     assert (out / f"{stem}.map").read_text() == "# Path: _duckdb.abi3.so\n"
     assert (out / f"{stem}.map.build").read_text() == "sqlearn 1.0.0, DuckDB 2.0.1\n"
-
-
-def test_linuxs_map_leaves_the_container_with_the_wheel():
-    """cibuildwheel copies out only its /output folder, and from the repair's
-    {dest_dir} only the wheels: the map is copied to /output, where the host's
-    dist/ receives it beside the wheel."""
-    linux = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"][
-        "cibuildwheel"
-    ]["linux"]
-    command = linux["repair-wheel-command"]
-    assert command.startswith("auditwheel repair -w {dest_dir} {wheel} && ")
-    assert command.endswith("cp /project/build/*/_duckdb.map /output/")
-    assert "{dest_dir}/" not in command.split("&&", 1)[1]
 
 
 def _recipe(*args: str) -> subprocess.CompletedProcess[str]:

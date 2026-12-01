@@ -14,7 +14,7 @@
     },
     {
       "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_a_cold_wheel_is_compiled_from_source_alone",
+      "name": "tests/checks/test_actions.py::test_a_cold_wheel_restores_nothing_on_linux",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -146,6 +146,12 @@
     },
     {
       "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_every_place_gets_its_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_linuxs_ccache_is_the_specs",
       "outcome": "passed",
       "tier": "quick"
@@ -254,12 +260,6 @@
     },
     {
       "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_the_containers_compiler_is_in_the_key",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_copies_go_before_the_save",
       "outcome": "passed",
       "tier": "quick"
@@ -278,13 +278,7 @@
     },
     {
       "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_the_linux_wheels_runner_gets_no_tools",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_the_linux_wheels_take_the_pinned_ccache",
+      "name": "tests/checks/test_actions.py::test_the_linux_wheel_is_built_on_the_runner",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -356,12 +350,6 @@
     },
     {
       "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_tools_are_left_out_where_a_container_builds",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_verify_has_no_logic_of_its_own",
       "outcome": "passed",
       "tier": "quick"
@@ -387,12 +375,6 @@
     {
       "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_what_saves_ends_with_the_cleaning[verify-needs0]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_what_the_container_wrote_is_given_back",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1364,25 +1346,25 @@
     },
     {
       "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[/Users/tomas/coding/glaucis/sqlearn/engine/cmake/toolchain-llvm.cmake--True]",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[/Users/tomas/coding/glaucis/sqlearn/engine/cmake/toolchain-llvm.cmake-True]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[/Users/tomas/coding/glaucis/sqlearn/engine/cmake/toolchain-llvm.cmake-set(SQ_LINUX_GCC ON)-False]",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[/another/toolchain-llvm.cmake-False]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[GCC--False]",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[GCC-False]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[GCC-set(SQ_LINUX_GCC ON)-True]",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_says_what_compiles_it",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1568,7 +1550,13 @@
     },
     {
       "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_only_the_releases_container_asks_for_gcc",
+      "name": "tests/checks/test_tools_by_path.py::test_no_other_builder_is_set_up",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_nothing_asks_for_gcc",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1646,13 +1634,7 @@
     },
     {
       "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_the_locked_clang_compiles_on_linux_alone[Linux-set(SQ_LINUX_GCC OFF)-TOOLCHAIN]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_the_locked_clang_compiles_on_linux_alone[Linux-set(SQ_LINUX_GCC ON)-]",
+      "name": "tests/checks/test_tools_by_path.py::test_the_locked_clang_compiles_on_linux_alone[Linux-set(SQ_LINUX_GCC ON)-TOOLCHAIN]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1731,12 +1713,6 @@
     {
       "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_the_recipes_llvm_is_the_locked_one",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_the_releases_container_keeps_gcc",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -11343,18 +11319,6 @@
     {
       "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_check_wheel_refuses_two_modules",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_wheel",
-      "name": "tests/validation/test__wheel.py::test_cibuildwheel_builds_one_abi3_wheel_in_isolation",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_wheel",
-      "name": "tests/validation/test__wheel.py::test_linuxs_map_leaves_the_container_with_the_wheel",
       "outcome": "passed",
       "tier": "quick"
     },

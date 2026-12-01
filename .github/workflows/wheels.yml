@@ -1,8 +1,8 @@
-# One place's wheel, built and checked (docs/specs/archived/github-actions.md §6.6): on
-# macOS and Windows as `just build local package` builds it, on Linux by
-# cibuildwheel in its container, with the cache's two layers in the runner's
-# folders, which the container sees under /host. Cold, for a release, nothing is
-# restored, ccache is off, and nothing is saved. By hand, or called.
+# One place's wheel, built and checked as `just build local package` does it, on
+# the place's own runner (docs/specs/archived/github-actions.md §6.6); on Linux
+# that ends with the manylinux image, which tags it and tries it
+# (validation/_manylinux.py). Cold, for a release, nothing is restored, ccache is
+# off, and nothing is saved. By hand, or called.
 name: Wheels
 
 run-name: ${{ inputs.place }}_build_package
@@ -53,24 +53,11 @@ jobs:
           persist-credentials: false
           # The version comes from git's history and tags.
           fetch-depth: 0
-      # The Linux wheel builds in cibuildwheel's container, which needs none of
-      # the runner's C++ tools.
       - uses: ./.github/actions/prepare
         with:
           place: ${{ inputs.place }}
-          tools: ${{ runner.os != 'Linux' }}
       - if: inputs.cold
         run: echo "CCACHE_DISABLE=1" >> "$GITHUB_ENV"
-      - if: inputs.cold && runner.os == 'Linux'
-        run: echo "CIBW_ENVIRONMENT_LINUX=CCACHE_DISABLE=1" >> "$GITHUB_ENV"
-      # The container's compiler is pinned by cibuildwheel's commit: a new one
-      # starts a new layer. The test holds it equal to the step's below.
-      - if: runner.os == 'Linux'
-        run: echo "SQ_TOOLCHAIN=cibuildwheel f9b966cfadf4109556cadc5bb39ddb72d0ce664e" >> "$GITHUB_ENV"
-      - if: "!inputs.cold && runner.os == 'Linux'"
-        run: bash validation/linux_ccache.sh "$RUNNER_TEMP/ccache-bin"
-      - if: "!inputs.cold && runner.os == 'Linux'"
-        run: echo "$RUNNER_TEMP/ccache-bin" >> "$GITHUB_PATH"
       - id: cache
         if: "!inputs.cold"
         uses: ./.github/actions/cache-restore
@@ -79,23 +66,8 @@ jobs:
           slot: wheel
           toolchain: ${{ runner.os == 'Linux' && format('manylinux-{0}', runner.arch == 'X64' && 'x64' || 'arm64') || '' }}
           fills: ${{ runner.os == 'Linux' }}
-      - if: runner.os != 'Linux'
-        run: just build local package deep
-      - if: runner.os != 'Linux'
-        run: just release assets dist/*.whl build/*/_duckdb.map assets
-      - if: "!inputs.cold && runner.os == 'Linux'"
-        env:
-          RESTORED: ${{ steps.cache.outputs.duckdb-restored }}
-          FILLS: "true"
-        run: just runner stores container
-      # manylinux_2_28 with its GCC ([tool.cibuildwheel]); it checks each wheel
-      # where it installed it.
-      - if: runner.os == 'Linux'
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
-        with:
-          output-dir: dist
-      - if: runner.os == 'Linux'
-        run: just release assets dist/*.whl dist/_duckdb.map assets
+      - run: just build local package deep
+      - run: just release assets dist/*.whl build/*/_duckdb.map assets
       - run: cp dist/*.whl assets/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -128,9 +100,6 @@ jobs:
             build/*/*.map
           if-no-files-found: warn
           retention-days: 7
-      # The container writes as root.
-      - if: always() && !inputs.cold && runner.os == 'Linux'
-        run: sudo chown -R "$(id -u)" "$RUNNER_TEMP/ccache" "$RUNNER_TEMP/ccache-duckdb"
       - name: The build cache, saved after a build that passed
         if: always() && !inputs.cold
         uses: ./.github/actions/cache-save

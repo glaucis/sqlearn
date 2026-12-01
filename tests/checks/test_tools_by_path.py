@@ -27,6 +27,10 @@ fetched = pytest.mark.skipif(
 )
 
 
+GCC = "SQ_LINUX_" + "GCC"
+"""What once kept GCC for the release, in two parts so that no file holds it."""
+
+
 def _program(folder: Path, name: str, says: str) -> None:
     """Write a program that says who it is."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -508,8 +512,7 @@ def test_linux_links_threads_and_a_program_finds_its_library(tmp_path: Path) -> 
     [
         ("Linux", "", "TOOLCHAIN"),
         ("Linux", 'set(CMAKE_TOOLCHAIN_FILE "/another.cmake")', "/another.cmake"),
-        ("Linux", "set(SQ_LINUX_GCC ON)", ""),
-        ("Linux", "set(SQ_LINUX_GCC OFF)", "TOOLCHAIN"),
+        ("Linux", f"set({GCC} ON)", "TOOLCHAIN"),
         ("Darwin", "", ""),
         ("Windows", "", ""),
     ],
@@ -517,8 +520,8 @@ def test_linux_links_threads_and_a_program_finds_its_library(tmp_path: Path) -> 
 def test_the_locked_clang_compiles_on_linux_alone(
     tmp_path: Path, system: str, given: str, expected: str
 ) -> None:
-    """Whatever preset or build reads the engine's CMake; not the release's
-    container, which has GCC and says so, and no other system."""
+    """Whatever preset or build reads the engine's CMake, the release's too, and no
+    other system."""
     script = tmp_path / "say.cmake"
     script.write_text(
         f"set(CMAKE_HOST_SYSTEM_NAME {system})\n{given}\n"
@@ -540,20 +543,12 @@ def test_the_engine_chooses_its_compiler_before_it_is_looked_for() -> None:
     assert lines.index("sq_choose_compiler()") < project
 
 
-def test_the_releases_container_keeps_gcc() -> None:
-    """Until its speed is measured (ADR 0085). Not by cibuildwheel's environment,
-    which a cold run's CIBW_ENVIRONMENT_LINUX replaces whole."""
-    text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
-    linux = tomllib.loads(text)["tool"]["cibuildwheel"]["linux"]
-    assert linux["config-settings"] == {"cmake.define.SQ_LINUX_GCC": "ON"}
-
-
-def _choice(tmp_path: Path, before: str, given: str) -> tuple[int, str]:
+def _choice(tmp_path: Path, before: str, after: str = "") -> tuple[int, str]:
     """What choosing says in a folder whose cache has `before`."""
     script = tmp_path / "say.cmake"
     script.write_text(
-        f"set(CMAKE_HOST_SYSTEM_NAME Linux)\n{before}\n{given}\n"
-        f'include("{REPO}/engine/cmake/tools.cmake")\nsq_choose_compiler()\n'
+        f"set(CMAKE_HOST_SYSTEM_NAME Linux)\n{before}\n"
+        f'include("{REPO}/engine/cmake/tools.cmake")\nsq_choose_compiler()\n{after}\n'
     )
     done = subprocess.run(
         ["cmake", "-P", str(script)], capture_output=True, text=True, check=False
@@ -565,48 +560,44 @@ CLANG = f"{REPO}/engine/cmake/toolchain-llvm.cmake"
 
 
 @pytest.mark.parametrize(
-    ("before", "given", "goes_on"),
-    [
-        (CLANG, "", True),
-        ("GCC", "set(SQ_LINUX_GCC ON)", True),
-        (CLANG, "set(SQ_LINUX_GCC ON)", False),
-        ("GCC", "", False),
-    ],
+    ("before", "goes_on"),
+    [(CLANG, True), ("GCC", False), ("/another/toolchain-llvm.cmake", False)],
 )
 def test_a_folder_of_the_other_compiler_is_refused(
-    tmp_path: Path, before: str, given: str, goes_on: bool
+    tmp_path: Path, before: str, goes_on: bool
 ) -> None:
     """CMake would drop its cache, and the settings in it, or keep the old one."""
     cached = f'set(SQ_LINUX_COMPILER "{before}" CACHE INTERNAL "")'
-    code, said = _choice(tmp_path, cached, given)
+    code, said = _choice(tmp_path, cached)
     assert (code == 0) == goes_on
     assert ("Fix:" in said) != goes_on
+    other = f"made with another compiler ({before})"
+    assert (other in " ".join(said.split())) != goes_on
 
 
-def test_only_the_releases_container_asks_for_gcc() -> None:
-    """Asked for anywhere else, the everyday build would leave Clang unsaid."""
-    found = subprocess.run(
-        [
-            "git",
-            "grep",
-            "-n",
-            "SQ_LINUX_GCC",
-            "--",
-            ":!docs",
-            ":!tests",
-            ":!*.md",
-            ":!*.json",
-        ],
+def test_a_folder_says_what_compiles_it(tmp_path: Path) -> None:
+    """Or the next configure could not tell that another does."""
+    code, said = _choice(tmp_path, "", 'message("$CACHE{SQ_LINUX_COMPILER}")')
+    assert (code, said) == (0, f"{CLANG}\n")
+
+
+def test_nothing_asks_for_gcc() -> None:
+    """Clang alone compiles on Linux (ADR 0085). validation/tests.json holds the
+    names of the last run's tests."""
+    done = subprocess.run(
+        ["git", "grep", "-l", GCC, "--", ":!docs", ":!*.md", ":!validation/tests.json"],
         cwd=REPO,
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout.splitlines()
-    lines = [(x.split(":", 2)[0], x.split(":", 2)[2].strip()) for x in found]
-    assert {(name, text) for name, text in lines if text[0] != "#"} == {
-        ("pyproject.toml", 'config-settings = { "cmake.define.SQ_LINUX_GCC" = "ON" }'),
-        ("engine/cmake/tools.cmake", "if(SQ_LINUX_GCC)"),
-    }
+        check=False,
+    )
+    assert (done.returncode, done.stdout) == (1, "")
+
+
+def test_no_other_builder_is_set_up() -> None:
+    """The wheel is uv build's on every system."""
+    text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    assert "cibuildwheel" not in tomllib.loads(text)["tool"]
 
 
 def test_every_linux_job_that_uses_the_tools_fetches_them() -> None:

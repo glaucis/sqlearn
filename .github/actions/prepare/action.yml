@@ -10,9 +10,6 @@ inputs:
   place:
     description: The place, as linux-x64
     required: true
-  tools:
-    description: Install the place's C++ tools; off where a container builds
-    default: "true"
 
 runs:
   using: composite
@@ -38,12 +35,11 @@ runs:
         PLACE: ${{ inputs.place }}
       run: just runner env "$PLACE"
     - name: The C++ tools
-      if: inputs.tools == 'true'
       shell: bash
       run: just runner tools "${{ runner.arch }}"
     # Before the cache's hash, which reads cl's banner.
     - name: MSVC's environment (Windows)
-      if: runner.os == 'Windows' && inputs.tools == 'true'
+      if: runner.os == 'Windows'
       shell: bash
       run: just runner msvc "${{ runner.arch }}"
     - name: The submodules, as just setup fetches them

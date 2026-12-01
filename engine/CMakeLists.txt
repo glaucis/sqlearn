@@ -32,8 +32,7 @@ set(SQ_CXX_STANDARD 23)
 
 # No source of ours, nor of what we build, is a C++ module. Left on, CMake scans each
 # C++23 source for them, and where Clang has its library's (std.cppm, std.cc) it
-# compiles those beside ours. Clang's alone: GCC, the Linux release's until a
-# benchmark (ADR 0085), compiles as it did.
+# compiles those beside ours.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 endif()
@@ -155,7 +154,7 @@ else()
   target_link_options(_duckdb PRIVATE ${SQ_FLAVOR_LINK_OPTIONS})
 
   # On Linux the module holds libstdc++ and libgcc (ADR 0085): the locked ones are
-  # newer than a user's machine has. The release's GCC comes with its own answer.
+  # newer than a user's machine has.
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
       # To itself: seen from outside, its library could take the place of the one
@@ -176,7 +175,7 @@ else()
   # what names a crash report's frames and tells sqlearn's from DuckDB's
   # (just crash-report, validation/_crash_report.py). Beside the build, never
   # in the wheel; the release workflow attaches it to the release. ld64 takes
-  # -map, GNU ld (manylinux's GCC links with it) -Map=, in its own format,
+  # -map, GNU ld (Linux's) -Map=, in its own format,
   # which the reader takes too.
   if(APPLE)
     target_link_options(_duckdb PRIVATE "LINKER:-map,${CMAKE_BINARY_DIR}/_duckdb.map")

@@ -170,33 +170,6 @@ build-dir = "build/coverage-{cache_tag}"
 cmake.define.SQ_FLAVOR = "coverage"
 cmake.define.CMAKE_TOOLCHAIN_FILE = "cmake/toolchain-llvm.cmake"
 
-# Linux's release wheels, built by .github/workflows/wheels.yml in manylinux_2_28 with its GCC (spec §3.8). One wheel:
-# CPython 3.12's stable ABI serves every later Python. pypa/build builds it
-# in isolation; it reads no [tool.uv], so no-build-isolation-package, which
-# is for the everyday build, stays out, as `just build local package`'s
-# --no-config leaves it out on macOS. Each wheel is checked where
-# cibuildwheel installed it (validation/_wheel.py).
-[tool.cibuildwheel]
-build = "cp312-*"
-skip = "*-musllinux_*"
-build-frontend = "build"
-manylinux-x86_64-image = "manylinux_2_28"
-manylinux-aarch64-image = "manylinux_2_28"
-test-requires = ["abi3audit"]
-test-sources = ["validation"]
-test-command = "python -m validation._wheel --installed {wheel}"
-
-# auditwheel's repair, then the module's linker map out of the container:
-# cibuildwheel copies its /output folder to the host's dist/, and takes only
-# wheels from {dest_dir}; so the map (build/<cache tag>/_duckdb.map,
-# engine/CMakeLists.txt) goes to /output, beside the wheel, for the
-# release's crash-report map (just release assets).
-# GCC until a benchmark says otherwise (ADR 0085). In config-settings, since a cold
-# run's CIBW_ENVIRONMENT_LINUX would replace an environment given here.
-[tool.cibuildwheel.linux]
-config-settings = { "cmake.define.SQ_LINUX_GCC" = "ON" }
-repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel} && mkdir -p /output && cp /project/build/*/_duckdb.map /output/"
-
 # The version from git, the numbers hatch-vcs gave.
 [[tool.dynamic-metadata]]
 provider = "scikit_build_core.metadata.setuptools_scm"

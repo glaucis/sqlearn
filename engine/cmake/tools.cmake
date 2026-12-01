@@ -54,32 +54,25 @@ function(sq_check_found)
 endfunction()
 
 # Compile with the locked Clang on Linux (ADR 0085), whatever preset or build reads
-# the engine's CMake. The release's container keeps GCC until the two wheels' speed is
-# compared, and says so: SQ_LINUX_GCC (pyproject.toml, [tool.cibuildwheel.linux]). A
-# macro, since project() reads the variable where it is called, and called before
-# it, since that finds the compiler.
+# the engine's CMake, the release's too. A macro, since project() reads the variable
+# where it is called, and called before it, since that finds the compiler.
 set(sq_tools_cmake_dir "${CMAKE_CURRENT_LIST_DIR}")
 macro(sq_choose_compiler)
   if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_TOOLCHAIN_FILE)
-    if(SQ_LINUX_GCC)
-      set(sq_linux_compiler "GCC")
-    else()
-      set(CMAKE_TOOLCHAIN_FILE "${sq_tools_cmake_dir}/toolchain-llvm.cmake")
-      set(sq_linux_compiler "${CMAKE_TOOLCHAIN_FILE}")
-    endif()
+    set(CMAKE_TOOLCHAIN_FILE "${sq_tools_cmake_dir}/toolchain-llvm.cmake")
     # Told of another compiler, CMake drops its cache and the settings in it, or
     # goes on with the first without a word.
     if(
       DEFINED CACHE{SQ_LINUX_COMPILER}
-      AND NOT "$CACHE{SQ_LINUX_COMPILER}" STREQUAL sq_linux_compiler
+      AND NOT "$CACHE{SQ_LINUX_COMPILER}" STREQUAL CMAKE_TOOLCHAIN_FILE
     )
       message(
         FATAL_ERROR
         "${CMAKE_BINARY_DIR} was made with another compiler "
-        "($CACHE{SQ_LINUX_COMPILER}) than this one (${sq_linux_compiler}).\n"
+        "($CACHE{SQ_LINUX_COMPILER}) than this one (${CMAKE_TOOLCHAIN_FILE}).\n"
         "Fix: remove that folder, or every one: just clean local builds"
       )
     endif()
-    set(SQ_LINUX_COMPILER "${sq_linux_compiler}" CACHE INTERNAL "What this folder compiles with")
+    set(SQ_LINUX_COMPILER "${CMAKE_TOOLCHAIN_FILE}" CACHE INTERNAL "What this folder compiles with")
   endif()
 endmacro()
