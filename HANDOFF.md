@@ -42,8 +42,8 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
 ## In progress
 
 - [verified] **The locked tools** (ADR 0084): decided and planned, nothing
-  built; pixi passed its trial on macOS, Linux comes first
-  (`docs/questions/tool-pinning.md`).
+  built; pixi passed its trials on macOS and Linux; its Linux LLVM waits for a
+  ruling (`docs/questions/tool-pinning.md`).
 
 Nothing else is half done. What is known and left:
 
@@ -85,9 +85,10 @@ Nothing else is half done. What is known and left:
   A4), put with an example, the options and their costs: update pull requests by
   a bot. The other three, Bazel, DuckDB's version and the tools' pinning, are
   ruled (below). It and the locked tools close #92. (since 2026-11-30)
-- **The locked tools' plan** (`docs/plans/2026-12-01-locked-tools.md`): his
-  reading, how it is executed, and the go-ahead for its Task 1, a push of a
-  branch that tries Linux on GitHub. (since 2026-12-01)
+- **Linux's LLVM** (the locked tools' plan, Task 1, done): which source, after
+  `docs/questions/tool-pinning.md` ("The trial on Linux"); how Tasks 2 to 8 are
+  executed; and whether the branch `pixi-probe` is deleted, here and on GitHub.
+  (since 2026-12-01)
 - **pixi 0.85.0 came from Homebrew** on 2026-12-01 at 06:17, and no command of
   the session's installed it: his, or not? (since 2026-12-01)
 - **The old workflow's scan results** (`release-tier.yml:codeql`) are still on

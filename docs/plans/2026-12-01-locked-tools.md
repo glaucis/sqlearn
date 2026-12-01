@@ -61,17 +61,17 @@ Nothing of it merges.
 A workflow a run starts by hand must be on `main`; this one starts `on: push:
 branches: [pixi-probe]`, so it runs from its own branch.
 
-- [ ] **Step 1:** on both `ubuntu-24.04` and `ubuntu-24.04-arm`: fetch pixi by
+- [x] **Step 1:** on both `ubuntu-24.04` and `ubuntu-24.04-arm`: fetch pixi by
   SHA-256, `pixi install --locked`, then with `SQ_LLVM_ROOT` the environment:
   configure, build and test `llvm-dev`, `tsan` and the Linux presets of
   `test sanitize`. Each step runs even when an earlier one failed, and prints
   its exit code.
-- [ ] **Step 2:** the same job on arm64 with each source of libc++ 23 that may
+- [x] **Step 2:** the same job on arm64 with each source of libc++ 23 that may
   serve: `libcxx` absent (expect the failure), apt.llvm.org's `libc++-23-dev`
   beside conda's clang, and LLVM's own 23.1.6 Linux arm64 archive by SHA-256.
-- [ ] **Step 3:** print whether `commitlint` from conda runs when reached by a
+- [x] **Step 3:** print whether `commitlint` from conda runs when reached by a
   link in a folder without `node`.
-- [ ] **Step 4:** ask Tomas before the push; push; read the run once at its end;
+- [x] **Step 4:** ask Tomas before the push; push; read the run once at its end;
   put the results in `docs/questions/tool-pinning.md` and on #92.
 - [ ] **Step 5: stop.** Tomas rules on Linux's LLVM, the options with their
   costs. Delete the branch on his word. If conda's clang serves neither Linux
@@ -87,7 +87,9 @@ test `tests/checks/test_tools_fetch.py`.
 **Produces:** `bash tools/fetch.sh`, which needs no Python: puts pixi in
 `tools/.pixi-bin/`, the environment in `tools/.pixi/envs/default/`, gitleaks
 beside pixi, and links into `tools/bin/`: cmake, ctest, ninja, ccache,
-actionlint, zizmor, commitlint, gitleaks, include-what-you-use, iwyu_tool.py.
+actionlint, zizmor, gitleaks, include-what-you-use, iwyu_tool.py; and writes
+`tools/bin/commitlint`, a script that calls the environment's `node` on its
+`cli.js` (Task 1 found that a link to it fails).
 `checksums.txt` lines: `<sha256>  <url>`.
 
 - [ ] **Step 1: failing tests**, on a scratch folder with a fake `curl` and a

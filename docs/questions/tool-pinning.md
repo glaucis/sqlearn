@@ -93,3 +93,39 @@ taken from another place, and its text was the same.
 Not tried: Linux, Windows, the Python coverage, the whole `just verify`, a
 runner, gitleaks by checksum, an update by a bot. pixi's own archive has no
 GitHub attestation; its SHA-256 matched GitHub's. The environment is 0.95 GB.
+
+## The trial on Linux, 2026-12-01
+
+Task 1 of [the plan](../plans/2026-12-01-locked-tools.md), on the branch
+`pixi-probe`, which never merges: runs 46602924632, 46603989983 and 46604735316.
+A variant passes when `llvm-dev`, `lsan` and `tsan` (with LLVM) build and pass,
+and ASan, UBSan, TSan, LSan, TySan and RTSan each report a planted fault and
+pass a clean program. The checks of the push passed too.
+
+| LLVM | libc++ | x64 | arm64 |
+| --- | --- | --- | --- |
+| apt.llvm.org's, as today | its own | passes | passes |
+| pixi's | conda-forge's | passes | **fails: there is none** |
+| pixi's, conda's settings off, the system's glibc and linker | apt.llvm.org's | passes | passes |
+| the same | LLVM's own 23.1.6 archive, by SHA-256 | passes | passes |
+| LLVM's own archive, whole | its own | passes | passes |
+| LLVM's own archive, the parts thought needed | its own | the presets do not configure | the same |
+
+- The archive is 1.1 GB to download (20 seconds with the libc++ unpacked from
+  it) and 12 GB unpacked whole, a minute; libc++'s part is 22 MB unpacked.
+- On Linux conda's clang reads a settings file (glibc 2.28, its own linker) even
+  with `clang-no-conda-cfg`. Off: `--no-default-config --sysroot=/`, and
+  `--ld-path=/usr/bin/ld` and `-stdlib=libc++` at the link alone, since an
+  unused flag is an error here.
+- pixi's libFuzzer archive is libstdc++'s, so a fuzzer links on libstdc++ there
+  and works so; with libc++ it does not link. Fuzzing exists on macOS alone
+  today.
+- `commitlint` by a link fails: its script reads `CONDA_PREFIX` and looks for
+  `node`. Called as `bin/node lib/node_modules/@commitlint/cli/cli.js` it works,
+  so `tools/bin/commitlint` is a script and not a link. iwyu_tool.py runs on the
+  `python3` it finds. The others work by a link.
+- The slim version (0.9 GB) failed at configure for one left-out folder,
+  `share/libc++` (its module sources), and was not tried again. The environment
+  is 1.7 to 1.8 GB on Linux.
+- Not tried on Linux: clang-tidy on our sources, the Python tests, the whole
+  `verify`.
