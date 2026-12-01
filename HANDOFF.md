@@ -240,9 +240,12 @@ Nothing else is half done. What is known and left:
   A4), put with an example, the options and their costs: update pull requests by
   a bot. The other three, Bazel, DuckDB's version and the tools' pinning, are
   ruled (below). It and the locked tools close #92. (since 2026-11-30)
-- **Task 6's benchmark**, when it is reached: a wheel by GCC against one by
-  Clang, on the same runner. Until his yes GCC builds the Linux release. (since
-  2026-12-01)
+- **Task 6's benchmark**: written out in
+  `docs/plans/2026-12-01-linux-wheel-by-clang.md` (Part A), for his yes:
+  GitHub's runners alone, about 70 minutes, no cost. Until his ruling on its
+  result GCC builds the Linux release. New in it: GCC and Clang may give
+  DuckDB's float64 sums other last digits on arm64, so it compares answers too.
+  (since 2026-12-01)
 - **clangd:** `setup.md` tells him to link `~/.local/bin/clangd` to Homebrew's,
   a file of his machine: link it to the locked one instead? (since 2026-12-01)
 - **uv is held to 0.13 or later, not to one version**, and just to none on the

@@ -209,6 +209,9 @@ not).
 
 ### Task 6: The Linux wheel by Clang
 
+Its own plan, which replaces the steps below:
+[the Linux wheel by Clang](2026-12-01-linux-wheel-by-clang.md).
+
 **Files:** modify `.github/workflows/wheels.yml`, `pyproject.toml`
 (`[tool.cibuildwheel]`), `validation/_wheel.py`, `validation/linux_ccache.sh`'s
 callers, `validation/_github_caches.py`; tests `tests/checks/test_actions.py`,
