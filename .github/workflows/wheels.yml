@@ -64,8 +64,7 @@ jobs:
         with:
           place: ${{ inputs.place }}
           slot: wheel
-          toolchain: ${{ runner.os == 'Linux' && format('manylinux-{0}', runner.arch == 'X64' && 'x64' || 'arm64') || '' }}
-          fills: ${{ runner.os == 'Linux' }}
+          fills: "false"
       - run: just build local package deep
       - run: just release assets dist/*.whl build/*/_duckdb.map assets
       - run: cp dist/*.whl assets/
@@ -106,7 +105,7 @@ jobs:
         with:
           place: ${{ inputs.place }}
           slot: wheel
-          fills: ${{ runner.os == 'Linux' }}
+          fills: "false"
           duckdb-key: ${{ steps.cache.outputs.duckdb-key }}
           duckdb-restored: ${{ steps.cache.outputs.duckdb-restored }}
           status: ${{ job.status }}

@@ -30,8 +30,9 @@ sweep's audit, the C++ test runner
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
 | Build caches of the workflows before | Actions cache | no longer | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the cleaning, once its system and processor have a layer of sqlearn's; every cache of another ref; GitHub, after 365 days unused, and past the 50 GB limit (below) |
-| DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none (the Linux wheels, theirs) | `duckdb-<place or manylinux-x64, manylinux-arm64>-<hash>` | one a toolchain: the last read | the cleaning (`clean.yml`, `just clean local caches`) |
+| DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none | `duckdb-<place>-<hash>` | one a place: the last read | the cleaning (`clean.yml`, `just clean local caches`); one of no place goes, as the wheels' container's (`duckdb-manylinux-*`) |
 | sqlearn's layer | Actions cache | `cache-save`, by each passed run of a whole machine on `main` | `sqlearn-<place>-<slot>-<run>-<attempt>` | one a place and slot: the newest saved | the cleaning; a machine's that the table no longer has goes |
+| The manylinux image | the runner's Docker | a Linux wheel's job (`validation/_manylinux.py`, pulled by the digest in `tools/images.txt`) | the digest | one | it goes with the runner |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the cleaning |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the cleaning |
 | Artifacts | the run | `run.yml` (its rows, and a failed Windows run's dumps), `wheels.yml` (the wheel, its rows) | the run | one or two a job | 7 days (`retention-days`) |
@@ -54,9 +55,8 @@ Both are ccache's, and no build folder is kept
 ([the actions' spec](../specs/archived/github-actions.md), §6.5). DuckDB's layer
 is ccache's second store, read-only once restored, and holds both of DuckDB's
 builds, the module's and the SQL tests' program's, which share nothing
-(issue #91). Only a passed `proof` on `main` that found none fills it, and the
-Linux wheels theirs, whose compiler is cibuildwheel's container's
-(`SQ_TOOLCHAIN` puts its pin in the hash). sqlearn's layer is restored as the
+(issue #91). Only a passed `proof` on `main` that found none fills it; the
+wheels and the site read their place's. sqlearn's layer is restored as the
 newest of its place and slot and saved again by each passed run of a whole
 machine on `main`; the cleaning deletes the one replaced, after. The slots are
 the machines' names (`validation/_places.py`), `wheel` and `site`. A failed run
@@ -92,9 +92,9 @@ recipe printed 40 hex. Restore and save name the same paths, since
 `actions/cache` versions a cache by its path list.
 
 A release's wheels are compiled with no cache, on every system (spec §6.6). The
-everyday Linux wheels run ccache 4.14.3, the pinned static build, the runner's
-own through `/host`: the image's, 3.7.7 from EPEL 8, fails with its GCC 14 (run
-46295206013).
+everyday Linux wheels are built on the runner by the locked Clang, as the
+proof's module is, so they take the proof's DuckDB. The sizes and minutes below
+are of the container they were built in before; none is measured since.
 
 MSVC's objects are cached because the debug information is inside each object
 (`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`

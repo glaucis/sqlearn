@@ -526,22 +526,19 @@ def test_a_generator_in_the_environment_changes_the_cache_hash(tmp_path):
     assert _cache_hash(repo, cxx, llvm, "") == unset
 
 
-def test_a_toolchain_the_machine_cannot_see_is_in_the_cache_hash(tmp_path, monkeypatch):
-    """The Linux wheels' compiler is in a container: what pins it is given as
-    SQ_TOOLCHAIN, and a layer is not kept past a change of it."""
+def test_every_compiler_in_the_cache_hash_is_the_machines(tmp_path, monkeypatch):
+    """No job compiles with one that it cannot see, so none is named to the hash."""
     repo = _scratch_repo(tmp_path)
     cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
     llvm = tmp_path / "llvm"
     _compiler(llvm / "bin", "clang++", "clang 23.1")
-    found = [_cache_hash(repo, cxx, llvm)]
-    for pin in ("one", "two"):
-        monkeypatch.setenv("SQ_TOOLCHAIN", pin)
-        found.append(_cache_hash(repo, cxx, llvm))
-    assert len(set(found)) == 3
+    before = _cache_hash(repo, cxx, llvm)
+    monkeypatch.setenv("SQ_TOOLCHAIN", "one")
+    assert _cache_hash(repo, cxx, llvm) == before
 
 
 def test_an_llvm_that_is_not_there_gives_one_hash(tmp_path):
-    """The Linux wheels' runner names LLVM's folder and installs none of it: the
+    """A runner may name LLVM's folder and have none of it: the
     shell's message, which holds a scratch folder's name, is not in the hash,
     or every run would have a hash of its own and find no cache."""
     repo = _scratch_repo(tmp_path)

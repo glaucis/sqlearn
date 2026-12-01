@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from validation import _github_caches as gc
+from validation import _places
 from validation._github_caches import Cache
 
 REPO = Path(__file__).resolve().parents[2]
@@ -98,14 +99,19 @@ def test_the_last_read_of_a_toolchains_duckdb_is_kept() -> None:
         assert _ids(gc.plan(order)[0]) == [2]
 
 
-def test_a_containers_duckdb_is_not_the_places() -> None:
-    """The Linux wheels' compiler is another one."""
+def test_duckdbs_layer_of_no_place_is_deleted() -> None:
+    """No job names it, so nothing reads it: the wheels' container's, once."""
     caches = [
         _cache(1, f"{DUCKDB}-{H1}"),
         _cache(2, f"duckdb-manylinux-x64-{H1}"),
-        _cache(3, f"duckdb-manylinux-arm64-{H1}"),
+        _cache(3, f"duckdb-manylinux-arm64-{H2}"),
+        _cache(4, f"duckdb-macos-x64-{H1}"),
+        *(_cache(10 + i, f"duckdb-{p}-{H1}") for i, p in enumerate(_places.PLACES)),
     ]
-    assert gc.plan(caches) == ([], [])
+    caches = [c for c in caches if c.id != 11]
+    delete, unowned = gc.plan(caches)
+    assert _ids(delete) == [2, 3, 4]
+    assert unowned == []
 
 
 def test_the_old_caches_stay_until_new_ones_stand() -> None:
@@ -167,7 +173,6 @@ def test_the_keys_are_those_the_actions_write() -> None:
     keys = re.findall(r"^ +key: (.*)$", text, re.MULTILINE)
     assert len(keys) == 2
     values = {
-        "${{ inputs.toolchain || inputs.place }}": "manylinux-arm64",
         "${{ steps.hash.outputs.hash }}": H1,
         "${{ inputs.place }}": "macos-arm64",
         "${{ inputs.slot }}": "slow",

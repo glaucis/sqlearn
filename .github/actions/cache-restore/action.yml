@@ -13,9 +13,6 @@ inputs:
   slot:
     description: Whose sqlearn layer, a machine's name, wheel or site
     required: true
-  toolchain:
-    description: What DuckDB is compiled by, when that is not the place's compiler
-    default: ""
   fills:
     description: "'true' where this job builds all of DuckDB that the place uses, and saves it"
     required: true
@@ -41,7 +38,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/ccache-duckdb
-        key: duckdb-${{ inputs.toolchain || inputs.place }}-${{ steps.hash.outputs.hash }}
+        key: duckdb-${{ inputs.place }}-${{ steps.hash.outputs.hash }}
     # Its own key is this run's, which nothing has yet: the newest that begins
     # so is restored.
     - name: sqlearn's layer

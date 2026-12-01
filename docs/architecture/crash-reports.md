@@ -101,7 +101,7 @@ it, and takes their owner from that object: sqlearn's groups and extension,
 DuckDB's library, extensions and Python module, nanobind, cpptrace. Other
 images are named by `atos` on macOS and `addr2line` on Linux, and owned by
 Python (its library, program or extension modules) or the system. ld64 writes
-the map on macOS and GNU ld (manylinux's GCC) on Linux, each in its own
+the map on macOS and GNU ld (the locked one) on Linux, each in its own
 format; the reader takes both. GNU ld's map lists only the link's global
 symbols, so sqlearn's own code is built on Linux with each function in its
 own section (`-ffunction-sections`), whose name names a function of internal

@@ -29,10 +29,11 @@ OURS = re.compile(rf"^sqlearn-{_PLACE}-(?P<slot>[a-z]+)-\d+-\d+$")
 """sqlearn's layer: its place and slot, then the run that saved it."""
 
 DUCKDB = re.compile(
-    r"^duckdb-(?P<toolchain>(?:macos|linux|windows|manylinux)-(?:arm64|x64))"
+    r"^duckdb-(?P<place>(?:macos|linux|windows|manylinux)-(?:arm64|x64))"
     r"-[0-9a-f]{40}$"
 )
-"""DuckDB's layer: what compiled it, then the hash of it and of its sources."""
+"""DuckDB's layer: its place, then the hash of its compiler and of its sources.
+``manylinux`` is the container's that the Linux wheels once built in."""
 
 LEGACY = re.compile(
     r"^build-(?P<place>(?:macOS|Linux|Windows)-(?:ARM64|X64))-.+-[0-9a-f]{40}"
@@ -91,10 +92,10 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
     tuple of (list of Cache, list of Cache)
         What to delete, and what no rule owns (left alone). On `MAIN`, the
         newest saved of each place and slot of sqlearn's layer stays, and the
-        last read of each toolchain's DuckDB; a tie goes to the greater id. A
+        last read of each place's DuckDB; a tie goes to the greater id. A
         cache of the workflows before goes once its place has a layer of
         sqlearn's, so the old goes only when a newer good one stands. The layer
-        of a machine the places' table no longer has goes. A key
+        of a place or a machine the places' table does not have goes. A key
         with a `RETIRED` prefix goes, and every cache of another ref.
     """
     delete: list[Cache] = []
@@ -116,8 +117,11 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
             places.add(place)
             group = f"sqlearn {place} {slot}"
             groups.setdefault(group, []).append(cache)
+        elif duckdb and duckdb["place"] not in _places.PLACES:
+            # No job names it any more.
+            delete.append(cache)
         elif duckdb:
-            groups.setdefault(f"duckdb {duckdb['toolchain']}", []).append(cache)
+            groups.setdefault(f"duckdb {duckdb['place']}", []).append(cache)
         elif old:
             legacy.append((old["place"].lower(), cache))
         else:

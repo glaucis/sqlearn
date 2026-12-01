@@ -1,7 +1,6 @@
 """The workflows made of small pieces (docs/specs/archived/github-actions.md): one piece
 in one place, and the steps every job shares."""
 
-import hashlib
 import json
 import os
 import re
@@ -172,96 +171,6 @@ def test_every_place_gets_its_tools():
     assert conditions == {"tools": None, "msvc": "runner.os == 'Windows'"}
 
 
-def ccache(tmp_path: Path, processor: str, content: bytes):
-    """Run the script that gets Linux's ccache, `curl` giving `content`."""
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    (tmp_path / "served").write_bytes(content)
-    (tools / "curl").write_text(
-        "#!/bin/bash\n"
-        f'printf "%s\\n" "$@" >> "{tmp_path}/asked"\n'
-        'while [ "$1" != --output ]; do shift; done\n'
-        f'cp "{tmp_path}/served" "$2"\n'
-    )
-    (tools / "uname").write_text(f"#!/bin/sh\necho {processor}\n")
-    for tool in tools.iterdir():
-        tool.chmod(0o755)
-    return subprocess.run(
-        ["bash", str(REPO / "validation" / "linux_ccache.sh"), str(tmp_path / "to")],
-        env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-@pytest.mark.parametrize("processor", ["x86_64", "aarch64"])
-def test_a_ccache_that_is_not_the_pinned_one_is_refused(tmp_path, processor):
-    """Other bytes under its name are never unpacked."""
-    done = ccache(tmp_path, processor, b"other bytes")
-    assert done.returncode != 0
-    assert "not the pinned ccache 4.14.3" in done.stdout + done.stderr
-    assert not (tmp_path / "to" / "ccache").exists()
-    asked = (tmp_path / "asked").read_text()
-    assert f"v4.14.3/ccache-4.14.3-linux-{processor}-musl-static.tar.xz" in asked
-
-
-def test_a_processor_with_no_ccache_is_refused(tmp_path):
-    """Nothing is asked of the network."""
-    done = ccache(tmp_path, "riscv64", b"")
-    assert done.returncode != 0
-    assert "Fix:" in done.stdout + done.stderr
-    assert not (tmp_path / "asked").exists()
-
-
-def test_linuxs_ccache_is_the_specs(tmp_path):
-    """The two digests of §6.6, read from the release."""
-    text = (REPO / "validation" / "linux_ccache.sh").read_text()
-    assert re.findall(r"\b[0-9a-f]{64}\b", text) == [
-        "d553fac006ed93a37342cee9228cf4e13dd66690fa1a8075c54c7bace9b72ae6",
-        "f13e56bdb02f62b6f08f54ac527a0a7674dff22ea607167f33621fe2f2ded37b",
-    ]
-
-
-def test_the_pinned_ccache_is_unpacked(tmp_path):
-    """The program alone, from the archive whose digest is the one named."""
-    folder = tmp_path / "ccache-4.14.3-linux-x86_64-musl-static"
-    folder.mkdir()
-    (folder / "ccache").write_text("#!/bin/sh\necho ccache version 4.14.3\n")
-    (folder / "ccache").chmod(0o755)
-    archive = tmp_path / "made.tar.xz"
-    subprocess.run(
-        ["tar", "-cJf", str(archive), "-C", str(tmp_path), folder.name], check=True
-    )
-    content = archive.read_bytes()
-    script = (REPO / "validation" / "linux_ccache.sh").read_text()
-    digest = hashlib.sha256(content).hexdigest()
-    tried = tmp_path / "script"
-    tried.mkdir()
-    changed = re.sub(r"\bd553[0-9a-f]{60}\b", digest, script)
-    assert changed != script
-    (tried / "linux_ccache.sh").write_text(changed)
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    (tools / "curl").write_text(
-        '#!/bin/bash\nwhile [ "$1" != --output ]; do shift; done\n'
-        f'cp "{archive}" "$2"\n'
-    )
-    (tools / "uname").write_text("#!/bin/sh\necho x86_64\n")
-    for tool in tools.iterdir():
-        tool.chmod(0o755)
-    done = subprocess.run(
-        ["bash", str(tried / "linux_ccache.sh"), str(tmp_path / "to")],
-        env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    assert "ccache version 4.14.3" in done.stdout
-    assert os.access(tmp_path / "to" / "ccache", os.X_OK)
-
-
 CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 """The commit `actions/cache` is pinned to: its restore and save halves."""
 
@@ -289,9 +198,11 @@ def test_duckdbs_layer_is_restored_by_its_own_key_alone():
     be of no use, so no key is tried by its beginning."""
     restore = using("cache-restore", "restore")[DUCKDB_PATH]
     assert restore["with"]["key"] == (
-        "duckdb-${{ inputs.toolchain || inputs.place }}-${{ steps.hash.outputs.hash }}"
+        "duckdb-${{ inputs.place }}-${{ steps.hash.outputs.hash }}"
     )
     assert "restore-keys" not in restore["with"]
+    inputs = load("actions/cache-restore")["inputs"]
+    assert list(inputs) == ["place", "slot", "fills"]
 
 
 def test_sqlearns_layer_is_the_newest_of_its_slot():
@@ -475,26 +386,35 @@ def test_the_linux_wheel_is_built_on_the_runner():
 
 
 def test_a_wheels_layers():
-    """Linux's DuckDB is the container's, filled here; elsewhere the proof's."""
+    """Its place's DuckDB, which it takes and does not fill, and its own slot."""
     found = wheel_steps()
-    linux = (
-        "${{ runner.os == 'Linux' && format('manylinux-{0}', "
-        "runner.arch == 'X64' && 'x64' || 'arm64') || '' }}"
-    )
     assert found["./.github/actions/cache-restore"]["with"] == {
         "place": "${{ inputs.place }}",
         "slot": "wheel",
-        "toolchain": linux,
-        "fills": "${{ runner.os == 'Linux' }}",
+        "fills": "false",
     }
     last = job("wheels")["steps"][-1]
-    assert (
-        last is found["./.github/actions/cache-save"]
-        or last == found["./.github/actions/cache-save"]
-    )
+    assert last["uses"] == "./.github/actions/cache-save"
     assert last["if"] == "always() && !inputs.cold"
     assert last["with"]["slot"] == "wheel"
-    assert last["with"]["fills"] == "${{ runner.os == 'Linux' }}"
+    assert last["with"]["fills"] == "false"
+
+
+def test_the_proof_alone_fills_duckdbs_layer():
+    """It builds both of DuckDB's builds: another's would lack one of them."""
+    filling = {
+        (path.stem, step["with"]["fills"])
+        for path in WORKFLOWS.glob("*.yml")
+        for one in load(path.stem)["jobs"].values()
+        for step in one.get("steps", [])
+        if step.get("uses", "").startswith("./.github/actions/cache-")
+    }
+    assert filling == {
+        ("run", "${{ inputs.task == 'verify' && inputs.types == 'proof' }}"),
+        ("run", "${{ inputs.types == 'proof' }}"),
+        ("wheels", "false"),
+        ("site", "false"),
+    }
 
 
 def test_a_wheel_is_kept_with_its_map():

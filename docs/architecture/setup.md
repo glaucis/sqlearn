@@ -233,8 +233,11 @@ refuses a process Rosetta translates. No job is emulated: each platform's wheel
 is built on a runner of that platform. The `prepare` action then installs the
 place's tools (the `just runner tools` recipes: on macOS and Linux the locked
 ones, by `bash tools/fetch.sh`) and writes its environment. On Linux the
-engine's CMake compiles with the locked Clang by itself (ADR 0085); the
-release's container alone keeps its GCC (`SQ_LINUX_GCC`). `SQ_LLVM_ROOT`, set
+engine's CMake compiles with the locked Clang by itself (ADR 0085), the
+release's wheel too. `just build local package` there needs Docker, which the
+runners have: the wheel is tagged by the manylinux image's auditwheel and tried
+in it on three Pythons, with the network cut (`validation/_manylinux.py`; the
+images, by their digests, are in `tools/images.txt`). `SQ_LLVM_ROOT`, set
 anywhere, moves the LLVM the toolchain, the justfile and the checks use. The
 build cache is two layers ([the stores](stores.md), "The two layers"). There is
 no bootstrap for Claude Code web sessions; the hooks, the reviewer and

@@ -266,7 +266,7 @@ def test_a_place_that_is_not_there_has_no_environment(repo):
     [("success", "passed", 0), ("failure", "failed", 1), ("cancelled", "failed", 1)],
 )
 def test_a_job_that_is_no_command_has_a_row_too(tmp_path, status, said, code):
-    """The Linux wheel is cibuildwheel's, and the Mac reads its table."""
+    """The wheels' job runs the package by itself, and the Mac reads its table."""
     table = tmp_path / "table"
     rows = table / "linux-x64-build-package.json"
     given = {"SQ_PLACE": "linux-x64", "SQ_STATUS": status}

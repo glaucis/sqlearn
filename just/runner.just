@@ -8,7 +8,7 @@
 #   just runner run <folder>          run what SQ_PLACE and the rest ask for
 #   just runner matrix <places>       the machines and wheels of an assembly
 #   just runner row <folder>          write the row of a job that is no command
-#   just runner stores <env|container|trim|evict>   the build cache's two stores
+#   just runner stores <env|trim|evict>   the build cache's two stores
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
 # the machine. All but those in just/run.just are shell alone, since the
@@ -149,8 +149,6 @@ _runner-cache-hash: _compiler-stamp
         # (run 46342328143). Written only when set, so the other jobs' keys
         # stay as they were.
         if [ -n "${CMAKE_GENERATOR:-}" ]; then echo "generator: $CMAKE_GENERATOR"; fi
-        # A compiler this machine cannot see: the Linux wheels' container.
-        if [ -n "${SQ_TOOLCHAIN:-}" ]; then echo "toolchain: $SQ_TOOLCHAIN"; fi
     } > "$input"
     git hash-object --stdin < "$input"
 

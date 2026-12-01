@@ -207,26 +207,14 @@ def test_a_trimmed_store_still_answers_every_compile(tmp_path):
     assert sorted(p.name for p in (second / "ccache-duckdb").rglob("*")) == before
 
 
-@pytest.mark.parametrize(("restored", "end"), [("true", " read-only=true'"), ("", "'")])
-def test_the_containers_environment_names_the_hosts_folders(restored, end):
-    """cibuildwheel's container sees the runner's disk under /host; the ccache
-    is the runner's own, a static build."""
-    assert _build_cache.container("/home/r/_temp", restored) == (
-        'PATH="/host/home/r/_temp/ccache-bin:$PATH" '
-        "CCACHE_DIR='/host/home/r/_temp/ccache' "
-        "CCACHE_REMOTE_STORAGE='file:///host/home/r/_temp/ccache-duckdb" + end
-    )
-
-
-def test_the_container_is_told_by_cibuildwheels_variable(tmp_path):
-    """And the folders are there for it, the runner's."""
+def test_a_word_that_is_none_of_its_own_is_refused(tmp_path, capsys):
+    """Every build is the runner's own: no container is told of the stores."""
     out = tmp_path / "github.env"
     given = {"GITHUB_ENV": str(out), "RUNNER_TEMP": str(tmp_path), "RESTORED": ""}
-    assert _build_cache.cli(["container"], given) == 0
-    said = _build_cache.container(str(tmp_path), "")
-    assert out.read_text() == f"CIBW_ENVIRONMENT_LINUX={said}\n"
-    assert (tmp_path / "ccache").is_dir()
-    assert (tmp_path / "ccache-duckdb").is_dir()
+    assert _build_cache.cli(["container"], given) == 2
+    usage = "usage: python -m validation._build_cache env|trim|evict\n"
+    assert capsys.readouterr().err == usage
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.skipif(shutil.which("ccache") is None, reason="no ccache here")
