@@ -3,8 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-01 · Branch: `main` · Last pushed: `fdd140d`; the commits after
-it are local · Checks: passing (`just verify local`
+Updated: 2026-12-01 · Branch: `main` · Last pushed: `70bdeff`
+· Checks: passing (`just verify local`
 on `44c7c3e`; Linux x64 and arm64 on GitHub)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
@@ -239,8 +239,6 @@ Nothing else is half done. What is known and left:
   `validation/` and 17,900 of Python tests, against 2,800 of C++. Offered to
   him: a review, piece by piece, of what each saves and costs, before more is
   built. (since 2026-12-01)
-- **A push of `main`**: the commits after `fdd140d`. The macOS and Linux
-  fetches have run on GitHub. (since 2026-12-01)
 - **The old build folders** Task 4 moved to the session's scratch folder: delete
   them? A fresh build replaced each. (since 2026-12-01)
 - **This file's size:** he allowed it past the skill's 20,000 characters. Write
@@ -359,7 +357,9 @@ Earlier ones: `docs/agents/traps.md`.
 
 ## Just finished
 
-- **The locked tools, Task 5**: Clang alone on Linux (`44c7c3e`). (2026-12-01)
+- **The locked tools, Task 5**: Clang alone on Linux (`44c7c3e`). `main` pushed
+  on Tomas's word: the checks (46709263422) and the site (46709263373) pass.
+  (2026-12-01)
 - **The locked tools, Tasks 1 to 3**: the trials, the lock and its fetch
   (`f9cc209`), the proof (`cba9deb`). (2026-12-01)
 - **Ruled by Tomas:** the five decisions under "Start here", with their ADRs;
