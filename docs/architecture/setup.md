@@ -230,11 +230,13 @@ with what `uname` says on the machine and stops the job when they differ, so
 another processor served under a runner's name builds nothing, and on macOS it
 refuses a process Rosetta translates. No job is emulated: each platform's wheel
 is built on a runner of that platform. The `prepare` action then installs the
-place's tools (the `just runner tools` recipes) and writes its environment; on
-Linux `SQ_LLVM_ROOT` names LLVM's prefix (`/usr/lib/llvm-23` from apt.llvm.org),
-and anywhere it moves the LLVM the toolchain, the justfile and the checks use.
-The build cache is two layers ([the stores](stores.md), "The two layers").
-There is no bootstrap for Claude Code web sessions; the hooks, the
-reviewer and `just verify local deep` are the net, and Windows is a known gap
-until it has its own crash handler. See
+place's tools (the `just runner tools` recipes: on macOS and Linux the locked
+ones, by `bash tools/fetch.sh`) and writes its environment. On Linux the
+engine's CMake compiles with the locked Clang by itself (ADR 0085); the
+release's container alone keeps its GCC (`SQ_LINUX_GCC`). `SQ_LLVM_ROOT`, set
+anywhere, moves the LLVM the toolchain, the justfile and the checks use. The
+build cache is two layers ([the stores](stores.md), "The two layers"). There is
+no bootstrap for Claude Code web sessions; the hooks, the reviewer and
+`just verify local deep` are the net, and Windows is a known gap until it has
+its own crash handler. See
 [the spec's out-of-scope list](../specs/foundation.md).

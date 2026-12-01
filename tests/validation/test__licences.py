@@ -405,7 +405,9 @@ def test_the_real_file_passes_against_the_wheels_build():
     """THIRD_PARTY.md, NOTICE and numpy, against the last build of the wheel
     (``uv sync`` makes it)."""
     expression = metadata.metadata("numpy")["License-Expression"]
-    assert _licences.problems(REPO, expression) == []
+    found = _licences.problems(REPO, expression)
+    # In full: pytest's own words stop at the first few letters.
+    assert found == [], "\n".join(found)
 
 
 RUNTIME = "GPL-3.0-or-later WITH GCC-exception-3.1"

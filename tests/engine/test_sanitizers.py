@@ -189,7 +189,12 @@ def _listed(preset: str) -> dict[str, dict[str, Any]]:
 @pytest.mark.parametrize(
     ("preset", "canaries"),
     [
-        ("dev", {"canary.asan", "canary.ubsan"}),
+        (
+            "dev",
+            # On Linux it is LLVM's Clang, whose leak check is on.
+            {"canary.asan", "canary.ubsan"}
+            | ({"canary.lsan"} if sys.platform == "linux" else set()),
+        ),
         ("tsan", {"canary.tsan"}),
         ("lsan", {"canary.lsan"}),
         ("tysan", {"canary.tysan"}),

@@ -97,6 +97,30 @@ def test_the_module_and_the_wheel_target_macos_27():
     assert all(t.endswith("-macosx_27_0_arm64") for t in tags), tags
 
 
+@pytest.mark.skipif(
+    sys.platform != "linux" or shutil.which("readelf") is None, reason="Linux only"
+)
+def test_the_module_needs_no_libstdcxx():
+    """It holds libstdc++ and libgcc (ADR 0085), so a user's machine needs neither,
+    and it is told to look for a library nowhere in this checkout."""
+    said = subprocess.run(
+        ["readelf", "-d", _duckdb.__file__], capture_output=True, text=True, check=True
+    ).stdout
+    needed = re.findall(r"\(NEEDED\).*\[(.*)\]", said)
+    assert any(name.startswith("libc.so") for name in needed), said
+    assert not [n for n in needed if re.match(r"lib(stdc\+\+|gcc_s|c\+\+)", n)]
+    assert "tools/.pixi" not in said
+
+
+def test_only_clangs_module_holds_its_library():
+    """The release's GCC links as it did: its own toolset decides what is inside."""
+    text = (REPO / "engine" / "CMakeLists.txt").read_text()
+    links = "target_link_options(_duckdb PRIVATE -static-libstdc++ -static-libgcc)"
+    before, _, _ = text.partition(links)
+    assert before != text
+    assert before.rstrip().endswith('if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")')
+
+
 STAMP = "engine/.compiler-stamp"
 
 

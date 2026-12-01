@@ -674,7 +674,6 @@ def test_a_tag_in_a_submodule_leaves_the_cache_hash(tmp_path):
     assert _cache_hash(repo, cxx, llvm) != first
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="Linux's comes with ADR 0085")
 def test_the_locked_llvm_is_in_the_cache_hash_without_its_variable(tmp_path):
     """With SQ_LLVM_ROOT unset, LLVM is the locked one: its clang++'s version is in
     the hash, and Homebrew's, on the PATH or not, is asked nothing."""

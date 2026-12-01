@@ -22,6 +22,7 @@ set(
 
 include(cmake/tools.cmake)
 sq_check_tools()
+sq_choose_compiler()
 
 project(sqlearn LANGUAGES C CXX)
 
@@ -144,6 +145,14 @@ else()
   # into: in the coverage wheel (just test local python sweep), the coverage runtime
   # that writes their counts. The release flavour has none.
   target_link_options(_duckdb PRIVATE ${SQ_FLAVOR_LINK_OPTIONS})
+
+  # On Linux the module holds libstdc++ and libgcc (ADR 0085): the locked ones are
+  # newer than a user's machine has. The release's GCC comes with its own answer.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+      target_link_options(_duckdb PRIVATE -static-libstdc++ -static-libgcc)
+    endif()
+  endif()
 
   # The linker's map of the module: each symbol's address and the object it
   # came from. nanobind links the module with -x -S, which drops every local

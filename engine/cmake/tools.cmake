@@ -52,3 +52,15 @@ function(sq_check_found)
     endif()
   endforeach()
 endfunction()
+
+# Compile with the locked Clang on Linux (ADR 0085), whatever preset or build reads
+# the engine's CMake. The release's container keeps GCC until the two wheels' speed is
+# compared, and says so: SQ_LINUX_GCC (pyproject.toml, [tool.cibuildwheel.linux]). A
+# macro, since project() reads the variable where it is called, and called before
+# it, since that finds the compiler.
+set(sq_tools_cmake_dir "${CMAKE_CURRENT_LIST_DIR}")
+macro(sq_choose_compiler)
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_TOOLCHAIN_FILE AND NOT SQ_LINUX_GCC)
+    set(CMAKE_TOOLCHAIN_FILE "${sq_tools_cmake_dir}/toolchain-llvm.cmake")
+  endif()
+endmacro()

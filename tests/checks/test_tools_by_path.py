@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ from validation import _command, _llvm, _remote, _tidy, _tools
 REPO = Path(__file__).resolve().parents[2]
 
 mac = pytest.mark.skipif(
-    sys.platform != "darwin", reason="Linux takes its tools from the lock in Task 5"
+    sys.platform != "darwin", reason="what only macOS has: the SDK, libc++"
 )
 fetched = pytest.mark.skipif(
     not (REPO / "tools" / "bin").is_dir(), reason="bash tools/fetch.sh"
@@ -284,14 +285,17 @@ def test_a_command_on_another_place_needs_no_tools_here(
     assert unproved == []
 
 
-@pytest.mark.parametrize("platform", ["linux", "win32"])
-def test_other_systems_do_not_ask_yet(
-    platform: str, unproved: list[bool], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(("platform", "asked"), [("linux", [False]), ("win32", [])])
+def test_linux_asks_and_windows_does_not(
+    platform: str,
+    asked: list[bool],
+    unproved: list[bool],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Linux asks from Task 5 on; Windows keeps its own."""
+    """Linux's tools are the lock's, as macOS's; Windows keeps its own."""
     monkeypatch.setattr(_command.sys, "platform", platform)
     assert _command.cli(["test", "local", "python"]) == 0
-    assert unproved == []
+    assert unproved == asked
 
 
 def test_another_llvm_is_said(
@@ -381,7 +385,7 @@ def test_what_the_command_proved_the_recipes_do_not_ask_again(tmp_path: Path) ->
 
 
 def test_the_locked_llvm_is_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The environment beside the tools; Linux's stays until Task 5."""
+    """The environment beside the tools, on macOS and on Linux."""
     monkeypatch.delenv("SQ_LLVM_ROOT", raising=False)
     monkeypatch.delenv("SQ_TOOLS", raising=False)
     monkeypatch.setattr(sys, "platform", "darwin")
@@ -448,6 +452,114 @@ def test_a_folder_of_another_llvm_is_refused(tmp_path: Path) -> None:
     assert code != 0
     assert "was made with the LLVM at /an/earlier/one" in " ".join(said.split())
     assert "Fix:" in said
+
+
+def _linux(tmp_path: Path, root: Path) -> dict[str, str]:
+    """What the toolchain file says on Linux, with an LLVM at `root`."""
+    names = (
+        "CMAKE_C_COMPILER",
+        "CMAKE_CXX_COMPILER",
+        "CMAKE_CXX_FLAGS_INIT",
+        "CMAKE_CXX_STANDARD_LIBRARIES_INIT",
+        "CMAKE_EXE_LINKER_FLAGS_INIT",
+        "CMAKE_SHARED_LINKER_FLAGS_INIT",
+        "CMAKE_MODULE_LINKER_FLAGS_INIT",
+    )
+    script = tmp_path / "say.cmake"
+    script.write_text(
+        "unset(APPLE)\nset(CMAKE_HOST_SYSTEM_NAME Linux)\n"
+        f'include("{REPO}/engine/cmake/toolchain-llvm.cmake")\n'
+        + "".join(f'message("{name}=${{{name}}}")\n' for name in names)
+    )
+    done = subprocess.run(
+        ["cmake", "-P", str(script)],
+        env={**os.environ, "SQ_LLVM_ROOT": str(root)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return dict(line.split("=", 1) for line in done.stderr.splitlines())
+
+
+def test_linux_asks_for_no_libcxx(tmp_path: Path) -> None:
+    """Its library is libstdc++, the one Clang takes there by itself (ADR 0085)."""
+    said = _linux(tmp_path, _llvm_at(tmp_path / "llvm"))
+    assert said["CMAKE_CXX_FLAGS_INIT"] == ""
+    assert said["CMAKE_CXX_STANDARD_LIBRARIES_INIT"] == ""
+
+
+def test_linux_compiles_c_and_cxx_with_one_clang(tmp_path: Path) -> None:
+    """Both from the one prefix, DuckDB's C among them."""
+    root = _llvm_at(tmp_path / "llvm")
+    said = _linux(tmp_path, root)
+    assert said["CMAKE_C_COMPILER"] == f"{root}/bin/clang"
+    assert said["CMAKE_CXX_COMPILER"] == f"{root}/bin/clang++"
+
+
+def test_linux_links_threads_and_a_program_finds_its_library(tmp_path: Path) -> None:
+    """glibc 2.28 keeps threads apart; a program loads the lock's libstdc++, which
+    the module, with its own inside, must not be told to look for."""
+    root = _llvm_at(tmp_path / "a llvm")
+    said = _linux(tmp_path, root)
+    program = f'-pthread "-Wl,-rpath,{root}/lib"'
+    assert said["CMAKE_EXE_LINKER_FLAGS_INIT"] == program
+    assert said["CMAKE_SHARED_LINKER_FLAGS_INIT"] == program
+    assert said["CMAKE_MODULE_LINKER_FLAGS_INIT"] == "-pthread"
+
+
+@pytest.mark.parametrize(
+    ("system", "given", "expected"),
+    [
+        ("Linux", "", "TOOLCHAIN"),
+        ("Linux", 'set(CMAKE_TOOLCHAIN_FILE "/another.cmake")', "/another.cmake"),
+        ("Linux", "set(SQ_LINUX_GCC ON)", ""),
+        ("Linux", "set(SQ_LINUX_GCC OFF)", "TOOLCHAIN"),
+        ("Darwin", "", ""),
+        ("Windows", "", ""),
+    ],
+)
+def test_the_locked_clang_compiles_on_linux_alone(
+    tmp_path: Path, system: str, given: str, expected: str
+) -> None:
+    """Whatever preset or build reads the engine's CMake; not the release's
+    container, which has GCC and says so, and no other system."""
+    script = tmp_path / "say.cmake"
+    script.write_text(
+        f"set(CMAKE_HOST_SYSTEM_NAME {system})\n{given}\n"
+        f'include("{REPO}/engine/cmake/tools.cmake")\n'
+        'sq_choose_compiler()\nmessage("${CMAKE_TOOLCHAIN_FILE}")\n'
+    )
+    done = subprocess.run(
+        ["cmake", "-P", str(script)], capture_output=True, text=True, check=True
+    )
+    toolchain = f"{REPO}/engine/cmake/toolchain-llvm.cmake"
+    assert done.stderr == expected.replace("TOOLCHAIN", toolchain) + "\n"
+
+
+def test_the_engine_chooses_its_compiler_before_it_is_looked_for() -> None:
+    """project() finds the compiler, so nothing chosen after it counts."""
+    text = (REPO / "engine" / "CMakeLists.txt").read_text()
+    lines = [line.strip() for line in text.splitlines()]
+    project = next(i for i, line in enumerate(lines) if line.startswith("project("))
+    assert lines.index("sq_choose_compiler()") < project
+
+
+def test_the_releases_container_keeps_gcc() -> None:
+    """Until its speed is measured (ADR 0085). Not by cibuildwheel's environment,
+    which a cold run's CIBW_ENVIRONMENT_LINUX replaces whole."""
+    text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
+    linux = tomllib.loads(text)["tool"]["cibuildwheel"]["linux"]
+    assert linux["config-settings"] == {"cmake.define.SQ_LINUX_GCC": "ON"}
+
+
+def test_a_linux_runner_fetches_the_locked_tools(tmp_path: Path) -> None:
+    """As macOS's does, and puts them on the job's PATH; nothing from apt."""
+    recipes = (REPO / "just" / "tools.just").read_text()
+    recipe = recipes.partition("\n_tools-linux:\n")[2].partition("\n\n")[0]
+    assert [line.strip() for line in recipe.strip().splitlines()] == [
+        "bash tools/fetch.sh",
+        'echo "{{ tools }}" >> "$GITHUB_PATH"',
+    ]
 
 
 def _folder(tmp_path: Path, cmake: str) -> subprocess.CompletedProcess[str]:
@@ -784,7 +896,8 @@ def test_setup_builds_nothing_without_the_tools(tmp_path: Path, broken: str) -> 
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps its own tools")
-def test_tests_run_with_borrowed_tools(tmp_path: Path) -> None:
+@pytest.mark.parametrize("system", ["darwin", "linux"])
+def test_tests_run_with_borrowed_tools(tmp_path: Path, system: str) -> None:
     """A worktree without its own runs the tests with the tools it was lent."""
     lent = tmp_path / "lent" / "bin"
     _program(lent, "cmake", "lent")
@@ -798,7 +911,7 @@ def test_tests_run_with_borrowed_tools(tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "import sys; sys.path.insert(0, '.'); sys.platform = 'darwin'\n"
+            f"import sys; sys.path.insert(0, '.'); sys.platform = '{system}'\n"
             "import tests.conftest, os, shutil\n"
             "print(shutil.which('cmake'), os.environ['SQ_LLVM_ROOT'])",
         ],

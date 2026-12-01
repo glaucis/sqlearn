@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from validation import _groups
+from validation import _groups, _llvm
 
 REPO = Path(__file__).resolve().parents[2]
 ENGINE = REPO / "engine"
@@ -625,10 +625,8 @@ def _standard_library_hardening(tmp_path: Path, compiler: str, flavour: str) -> 
 
 
 @pytest.mark.skipif(
-    shutil.which("cmake") is None
-    or shutil.which("ninja") is None
-    or shutil.which("g++-16") is None,
-    reason="cmake, ninja and GCC 16: just doctor, brew install gcc",
+    shutil.which("cmake") is None or shutil.which("ninja") is None,
+    reason="cmake and ninja: just doctor",
 )
 @pytest.mark.parametrize(
     ("compiler", "flavour", "expected"),
@@ -636,8 +634,11 @@ def _standard_library_hardening(tmp_path: Path, compiler: str, flavour: str) -> 
         # libc++ (Apple clang): its own modes, fast for the release.
         ("c++", "release", "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"),
         ("c++", "dev", "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"),
-        # libstdc++ (GCC, as manylinux builds): its assertions, never
-        # _GLIBCXX_DEBUG, which changes the ABI.
+        # libstdc++: its assertions, never _GLIBCXX_DEBUG, which changes the ABI.
+        # By Clang, as on Linux (ADR 0085), and by GCC, which builds the release
+        # until its speed is compared.
+        ("locked", "release", "_GLIBCXX_ASSERTIONS"),
+        ("locked", "dev", "_GLIBCXX_ASSERTIONS"),
         ("g++-16", "release", "_GLIBCXX_ASSERTIONS"),
         ("g++-16", "dev", "_GLIBCXX_ASSERTIONS"),
     ],
@@ -647,6 +648,14 @@ def test_every_flavour_hardens_whichever_standard_library_it_gets(
 ) -> None:
     """The hardening follows the standard library, not the compiler's name:
     the _LIBCPP_ macros do nothing on libstdc++."""
+    if compiler == "c++" and sys.platform != "darwin":
+        pytest.skip("Apple clang, on libc++")
+    if compiler == "locked":
+        if sys.platform != "linux":
+            pytest.skip("Clang is on libstdc++ on Linux alone")
+        compiler = str(_llvm.bin_dir() / "clang++")
+    elif shutil.which(compiler) is None:
+        pytest.skip(f"no {compiler} here")
     found = _standard_library_hardening(
         tmp_path, shutil.which(compiler) or compiler, flavour
     )

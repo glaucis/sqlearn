@@ -54,7 +54,7 @@ all run on the Mac and Linux."""
 # so SQ_TOOLS, which recipes and modules put before everything, names no folder.
 # What a command proved, or a test of the proof, is the test's own affair.
 _TOOLS = Path(os.environ.get("SQ_TOOLS") or REPO / "tools" / "bin")
-if sys.platform == "darwin" and _TOOLS.is_dir():
+if sys.platform != "win32" and _TOOLS.is_dir():
     os.environ["PATH"] = os.pathsep.join([str(_TOOLS), os.environ["PATH"]])
     os.environ.setdefault(
         "SQ_LLVM_ROOT", str(_TOOLS.parent / ".pixi" / "envs" / "default")

@@ -191,7 +191,10 @@ test-command = "python -m validation._wheel --installed {wheel}"
 # wheels from {dest_dir}; so the map (build/<cache tag>/_duckdb.map,
 # engine/CMakeLists.txt) goes to /output, beside the wheel, for the
 # release's crash-report map (just release assets).
+# GCC until a benchmark says otherwise (ADR 0085). In config-settings, since a cold
+# run's CIBW_ENVIRONMENT_LINUX would replace an environment given here.
 [tool.cibuildwheel.linux]
+config-settings = { "cmake.define.SQ_LINUX_GCC" = "ON" }
 repair-wheel-command = "auditwheel repair -w {dest_dir} {wheel} && mkdir -p /output && cp /project/build/*/_duckdb.map /output/"
 
 # The version from git, the numbers hatch-vcs gave.

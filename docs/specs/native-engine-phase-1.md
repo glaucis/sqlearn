@@ -298,8 +298,8 @@ checks); everything on one branch (nothing usable until the end).
 ### 3.8 The C++ standard and the compilers (Tomas, 2026-11-21)
 
 - **C++23**, on every compiler: `std::expected`, `std::print`, deducing `this`.
-  Not `std::mdspan` nor `std::flat_map`: GCC 14, the wheels' until ADR 0085 is
-  built, lacks both (tried on 2026-12-01,
+  Not `std::mdspan` nor `std::flat_map`: GCC 14, the release wheels' until a
+  benchmark moves them (ADR 0085), lacks both (tried on 2026-12-01,
   [how the tools are pinned](../questions/tool-pinning.md)). Tomas: "23 for
   now".
 - **C++26 waits.** Its mode is unfinished on every compiler (`__cplusplus` is
@@ -331,7 +331,7 @@ checks); everything on one branch (nothing usable until the end).
   |---|---|
   | Apple clang | the macOS release build and the everyday build on this Mac (ADR 0062: Accelerate, Metal) |
   | Homebrew LLVM | clang-tidy, the static analyser, clangd, clang-format, the sanitizer and fuzzing builds on macOS (Apple clang has no fuzzer runtime and no LeakSanitizer on Apple silicon) |
-  | Clang, pixi's | everything on Linux (ADR 0085; until it is built, GCC 14 builds the release and the tests there) |
+  | Clang, pixi's | everything on Linux (ADR 0085), but the release wheel, GCC 14's until the two wheels' speed is compared |
   | MSVC | the Windows release build, in the hand-started workflow (Python on Windows is built with it) |
 
   So the C++ compiles on Clang (Apple's and LLVM's) and MSVC, which catches code
