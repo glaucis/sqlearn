@@ -3,8 +3,9 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-01 · Branch: `main` · Last pushed: `68f44e5` · Checks: passing
-(`just verify local`; the Linux wheels on GitHub on `68f44e5`)
+Updated: 2026-12-01 · Branch: `main` · Last pushed: `972d9f3` · Checks: passing
+(`just verify local`; on GitHub Linux x64 and arm64 on
+`972d9f3`, the Linux wheels on `68f44e5`)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
@@ -154,8 +155,9 @@ worktrees or subagents, read that part of `docs/agents/traps.md`.
   library that is allowed by name (ADR 0066).
 - [verified] **Task 7's first run on Linux** (46761096827): two tests of 2,026
   failed, by their own setup (GCC under the name `clang++`, to which ccache
-  gives an option of Clang's). Mended, seen red here with GCC as `c++`; not run
-  again on Linux. The C++ and sanitizers pass.
+  gives an option of Clang's). Mended, seen red here with GCC as `c++`; green on
+  both since (46768249154, 46768253341, on `972d9f3`): Python, engine and
+  sanitizers.
 - [verified] **Found by it, mended:** `validation/_wheel.py` took a check that
   died without a word, as a module that crashes on import does, for a pass.
 - [verified] **Task 7 is done** (`542eaf5`, `84c117d`): every record's place
@@ -383,6 +385,9 @@ Earlier ones: `docs/agents/traps.md`.
 - **`just build local all` builds the site into `_site/`**, which git does not
   ignore and `verify` leaves out: the spelling and files checks then fail on it,
   and a `git add -A` takes it. (2026-12-01)
+- **`just test linux ...` refuses while `validation/tests.json` is refreshed and
+  not committed**, though it is the checks' own output: look that the run has
+  started before saying so. (2026-12-01)
 - **A commit after a failed check in one shell line is made all the same**
   unless they are joined by `&&`: a broken script was pushed to `pixi-probe` so.
   (2026-12-01)
