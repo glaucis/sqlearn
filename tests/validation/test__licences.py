@@ -626,3 +626,41 @@ def test_what_the_build_made_needs_no_row_by_its_full_path(tmp_path, monkeypatch
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     write_map(repo, (repo / _groups.WHEEL_BUILD / "libours.a").resolve().as_posix())
     assert _licences.problems(repo, "MIT") == []
+
+
+LOCKED = "/r/tools/.pixi/envs/default"
+"""Where the locked Clang finds its library and glibc's files."""
+
+
+@pytest.mark.parametrize("triple", ["x86_64", "aarch64"])
+@pytest.mark.parametrize(
+    ("path", "name"),
+    [
+        ("lib/gcc/{}-conda-linux-gnu/16.2.0/libstdc++.a", "libstdc++"),
+        ("lib/gcc/{}-conda-linux-gnu/16.2.0/libgcc.a", "libgcc"),
+        ("lib/gcc/{}-conda-linux-gnu/16.2.0/libgcc_eh.a", "libgcc"),
+        ("lib/gcc/{}-conda-linux-gnu/16.2.0/crtbeginS.o", "libgcc"),
+        ("lib/gcc/{}-conda-linux-gnu/16.2.0/crtendS.o", "libgcc"),
+        ("{}-conda-linux-gnu/sysroot/usr/lib64/crti.o", GLIBC),
+        ("{}-conda-linux-gnu/sysroot/usr/lib64/crtn.o", GLIBC),
+        ("{}-conda-linux-gnu/sysroot/usr/lib64/libc_nonshared.a", GLIBC),
+        ("{}-conda-linux-gnu/sysroot/usr/lib64/libmvec_nonshared.a", None),
+        ("lib/libz.a", None),
+    ],
+)
+def test_the_locked_toolchains_runtime_is_in_a_row(triple, path, name):
+    """What Clang adds to the link by itself, and nothing else of the lock's."""
+    table = _licences.rows((REPO / "THIRD_PARTY.md").read_text(encoding="utf-8"))
+    found = _licences.owner(f"{LOCKED}/{path.format(triple)}", table)
+    assert (found and found.name) == name
+
+
+@pytest.mark.parametrize("name", ["libstdc++", "libgcc", GLIBC])
+def test_a_row_says_both_toolchains(name):
+    """The release's, and the locked one's."""
+    table = _licences.rows((REPO / "THIRD_PARTY.md").read_text(encoding="utf-8"))
+    (row,) = [r for r in table if r.name == name]
+    text = (REPO / "THIRD_PARTY.md").read_text(encoding="utf-8")
+    (line,) = [x for x in text.splitlines() if x.startswith(f"| {row.name} |")]
+    assert "manylinux" in line
+    assert "conda-forge" in line

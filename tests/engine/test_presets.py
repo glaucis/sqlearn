@@ -559,6 +559,47 @@ def test_no_source_is_scanned_for_modules(tmp_path: Path) -> None:
     assert "CXX_SCAN" not in (build / "build.ninja").read_text()
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Clang alone is Linux's rule")
+@pytest.mark.parametrize("preset", sorted({*_configure_presets()} - {"base", "mutate"}))
+def test_every_preset_compiles_with_the_locked_clang(
+    tmp_path: Path, preset: str
+) -> None:
+    """ADR 0085, and dev's leak check comes with it. Mull's plugin is macOS's."""
+    subprocess.run(
+        [
+            "cmake",
+            "--preset",
+            preset,
+            "-B",
+            str(tmp_path / "b"),
+            "-DSQ_HEADERS_ALONE_BINDINGS=OFF",
+        ],
+        cwd=ENGINE,
+        env={k: v for k, v in os.environ.items() if k not in ("CC", "CXX")},
+        check=True,
+        capture_output=True,
+    )
+    cache = (tmp_path / "b" / "CMakeCache.txt").read_text()
+    found = {
+        path
+        for file in (tmp_path / "b" / "CMakeFiles").glob("*/CMakeCXXCompiler.cmake")
+        for path in re.findall(
+            r'^set\(CMAKE_CXX_COMPILER "(.*)"\)', file.read_text(), re.M
+        )
+    }
+    assert found == {str(_llvm.bin_dir() / "clang++")}
+    assert "SQ_STDLIB_IS_LIBCXX:INTERNAL=\n" in cache
+    if preset == "dev":
+        listing = subprocess.run(
+            ["ctest", "--test-dir", str(tmp_path / "b"), "--show-only=json-v1"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        names = {t["name"] for t in json.loads(listing)["tests"]}
+        assert {"canary.asan", "canary.lsan", "canary.ubsan"} <= names
+
+
 def test_the_llvm_toolchain_reads_its_prefix_from_the_environment(
     tmp_path: Path,
 ) -> None:

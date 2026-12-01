@@ -21,12 +21,12 @@
 verify *words: _compiler-stamp
     @{{ command }} verify "$@"
 
-# A command proves the tools itself; the hook's checks are no command. Linux and
-# Windows take theirs from the lock later (ADRs 0084 and 0085).
+# A command proves the tools itself; the hook's checks are no command. Windows
+# keeps its own tools (ADR 0084).
 # Prove the tools, unless the command did
 [private]
 _prove:
-    @[ "{{ os() }}" != macos ] || uv run --no-project python -m validation._tools
+    @[ "{{ os() }}" = windows ] || uv run --no-project python -m validation._tools
 
 # What the commit hook runs: the quick checks, on the files going into the commit
 [group('plain')]

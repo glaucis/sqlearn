@@ -175,7 +175,9 @@ link (runs 46633872316 and 46639022191). On x64 and arm64 alike:
 | the wheel, libstdc++ linked into it | needs glibc 2.26 at most and no libstdc++; a query, an exception and `import sqlearn` work in manylinux_2_28 and 2_34 |
 | `<flat_map>`, `<mdspan>` | there (GCC 14 has neither) |
 
-The five: two refuse the probe's own workflow file; one lists the canaries a GCC
+The five (`CXX` was found innocent in Task 5: the trial's script exported
+`CMAKE_TOOLCHAIN_FILE`, which took the place of the compiler that the test
+updates): two refuse the probe's own workflow file; one lists the canaries a GCC
 `dev` has (Clang's has one more); one follows a compiler updated in place, and
 `CXX` was set; one refuses libstdc++ and other files under `tools/.pixi` in the
 link, as no licence row names them. With Ubuntu's own libstdc++ and glibc the

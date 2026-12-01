@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from tests import _justfile
 from validation import _command, _llvm, _remote, _tidy, _tools
@@ -545,6 +546,101 @@ def test_the_releases_container_keeps_gcc() -> None:
     text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
     linux = tomllib.loads(text)["tool"]["cibuildwheel"]["linux"]
     assert linux["config-settings"] == {"cmake.define.SQ_LINUX_GCC": "ON"}
+
+
+def _choice(tmp_path: Path, before: str, given: str) -> tuple[int, str]:
+    """What choosing says in a folder whose cache has `before`."""
+    script = tmp_path / "say.cmake"
+    script.write_text(
+        f"set(CMAKE_HOST_SYSTEM_NAME Linux)\n{before}\n{given}\n"
+        f'include("{REPO}/engine/cmake/tools.cmake")\nsq_choose_compiler()\n'
+    )
+    done = subprocess.run(
+        ["cmake", "-P", str(script)], capture_output=True, text=True, check=False
+    )
+    return done.returncode, done.stderr
+
+
+CLANG = f"{REPO}/engine/cmake/toolchain-llvm.cmake"
+
+
+@pytest.mark.parametrize(
+    ("before", "given", "goes_on"),
+    [
+        (CLANG, "", True),
+        ("GCC", "set(SQ_LINUX_GCC ON)", True),
+        (CLANG, "set(SQ_LINUX_GCC ON)", False),
+        ("GCC", "", False),
+    ],
+)
+def test_a_folder_of_the_other_compiler_is_refused(
+    tmp_path: Path, before: str, given: str, goes_on: bool
+) -> None:
+    """CMake would drop its cache, and the settings in it, or keep the old one."""
+    cached = f'set(SQ_LINUX_COMPILER "{before}" CACHE INTERNAL "")'
+    code, said = _choice(tmp_path, cached, given)
+    assert (code == 0) == goes_on
+    assert ("Fix:" in said) != goes_on
+
+
+def test_only_the_releases_container_asks_for_gcc() -> None:
+    """Asked for anywhere else, the everyday build would leave Clang unsaid."""
+    found = subprocess.run(
+        [
+            "git",
+            "grep",
+            "-n",
+            "SQ_LINUX_GCC",
+            "--",
+            ":!docs",
+            ":!tests",
+            ":!*.md",
+            ":!*.json",
+        ],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    lines = [(x.split(":", 2)[0], x.split(":", 2)[2].strip()) for x in found]
+    assert {(name, text) for name, text in lines if text[0] != "#"} == {
+        ("pyproject.toml", 'config-settings = { "cmake.define.SQ_LINUX_GCC" = "ON" }'),
+        ("engine/cmake/tools.cmake", "if(SQ_LINUX_GCC)"),
+    }
+
+
+def test_every_linux_job_that_uses_the_tools_fetches_them() -> None:
+    """A command there refuses without them."""
+    for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+        for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+            steps = job.get("steps", [])
+            runs = [str(step.get("run", "")) for step in steps]
+            if not any(re.search(r"just (check|test|build|verify)", x) for x in runs):
+                continue
+            fetched = any("runner tools" in x for x in runs) or any(
+                step.get("uses") == "./.github/actions/prepare" for step in steps
+            )
+            assert fetched, f"{path.name}: {name}"
+
+
+@pytest.mark.parametrize("system", ["darwin24", "linux-gnu"])
+def test_a_hook_takes_no_other_commitlint(tmp_path: Path, system: str) -> None:
+    """Where the tools are locked, whatever the system is called."""
+    _program(tmp_path / "other", "commitlint", "other")
+    path = f"{tmp_path / 'other'}:/usr/bin:/bin"
+    done = _hook(tmp_path, PATH=path, OSTYPE=system)
+    assert done.returncode == 1
+    assert "Fix: bash tools/fetch.sh" in done.stderr
+
+
+def test_setup_doctor_and_the_hook_prove_the_tools_on_linux() -> None:
+    """Every system but Windows takes them from the lock; just has no way to be
+    told that it runs on another one."""
+    texts = [(REPO / "just" / f"{n}.just").read_text() for n in ("setup", "verify")]
+    assert [text.count('"{{ os() }}" = macos') for text in texts] == [0, 0]
+    assert [text.count('"{{ os() }}" != macos') for text in texts] == [0, 0]
+    assert texts[0].count('[ "{{ os() }}" != windows ]') == 2
+    assert texts[1].count('[ "{{ os() }}" = windows ] || uv run') == 1
 
 
 def test_a_linux_runner_fetches_the_locked_tools(tmp_path: Path) -> None:

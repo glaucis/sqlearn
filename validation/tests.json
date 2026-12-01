@@ -1364,6 +1364,30 @@
     },
     {
       "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[/Users/tomas/coding/glaucis/sqlearn/engine/cmake/toolchain-llvm.cmake--True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[/Users/tomas/coding/glaucis/sqlearn/engine/cmake/toolchain-llvm.cmake-set(SQ_LINUX_GCC ON)-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[GCC--False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_folder_of_the_other_compiler_is_refused[GCC-set(SQ_LINUX_GCC ON)-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_a_folder_that_does_not_say_its_tools_is_refused",
       "outcome": "passed",
       "tier": "quick"
@@ -1371,6 +1395,18 @@
     {
       "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_a_folder_with_a_space_in_its_name_links",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_hook_takes_no_other_commitlint[darwin24]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_hook_takes_no_other_commitlint[linux-gnu]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1443,6 +1479,12 @@
     {
       "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_another_lock_is_proved_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_every_linux_job_that_uses_the_tools_fetches_them",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1526,6 +1568,12 @@
     },
     {
       "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_only_the_releases_container_asks_for_gcc",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_setup_builds_nothing_without_the_tools[fetch]",
       "outcome": "passed",
       "tier": "quick"
@@ -1533,6 +1581,12 @@
     {
       "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_setup_builds_nothing_without_the_tools[proof]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_setup_doctor_and_the_hook_prove_the_tools_on_linux",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2636,6 +2690,12 @@
     },
     {
       "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_the_module_keeps_its_library_to_itself",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/build",
       "name": "tests/engine/test_build.py::test_the_module_needs_no_libstdcxx",
       "outcome": "skipped",
       "tier": "quick"
@@ -2649,6 +2709,18 @@
     {
       "area": "engine/build",
       "name": "tests/engine/test_build.py::test_the_stamp_names_msvc_by_its_banner",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_the_stamp_names_the_compiler_that_compiles[Darwin-the host's]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/build",
+      "name": "tests/engine/test_build.py::test_the_stamp_names_the_compiler_that_compiles[Linux-clang 23]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2920,6 +2992,72 @@
       "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_every_preset_builds_in_its_own_directory",
       "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[coverage]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[debug]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[dev]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[fuzzing]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[llvm-dev]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[lsan]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[profile]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[release]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[sqllogic]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[tsan]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[tysan]",
+      "outcome": "skipped",
       "tier": "quick"
     },
     {
@@ -4598,7 +4736,19 @@
     },
     {
       "area": "validation/_checks",
-      "name": "tests/validation/test__checks.py::test_the_sql_task_reads_the_compiler_cxx_names",
+      "name": "tests/validation/test__checks.py::test_the_sql_task_reads_the_compiler_cxx_names[darwin-c++]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_checks",
+      "name": "tests/validation/test__checks.py::test_the_sql_task_reads_the_compiler_cxx_names[linux-/Users/tomas/coding/glaucis/sqlearn/tools/.pixi/envs/default/bin/clang++]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_checks",
+      "name": "tests/validation/test__checks.py::test_the_sql_task_reads_the_compiler_cxx_names[win32-c++]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6380,6 +6530,24 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_row_says_both_toolchains[glibc's start files]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_row_says_both_toolchains[libgcc]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_row_says_both_toolchains[libstdc++]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_a_stale_include_inside_the_repository_is_ignored",
       "outcome": "passed",
       "tier": "quick"
@@ -6537,6 +6705,126 @@
     {
       "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_the_lgpl_passes_for_nothing_else[libstdc++-LGPL-2.1-or-later WITH AdditionRef-glibc-start-files]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/crtbeginS.o-libgcc-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/crtbeginS.o-libgcc-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/crtendS.o-libgcc-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/crtendS.o-libgcc-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/libgcc.a-libgcc-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/libgcc.a-libgcc-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/libgcc_eh.a-libgcc-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/libgcc_eh.a-libgcc-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/libstdc++.a-libstdc++-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/gcc/{}-conda-linux-gnu/16.2.0/libstdc++.a-libstdc++-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/libz.a-None-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[lib/libz.a-None-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/crti.o-glibc's start files-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/crti.o-glibc's start files-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/crtn.o-glibc's start files-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/crtn.o-glibc's start files-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/libc_nonshared.a-glibc's start files-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/libc_nonshared.a-glibc's start files-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/libmvec_nonshared.a-None-aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/libmvec_nonshared.a-None-x86_64]",
       "outcome": "passed",
       "tier": "quick"
     },

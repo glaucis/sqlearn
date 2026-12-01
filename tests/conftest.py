@@ -229,6 +229,9 @@ def engine_scratch(tmp_path, monkeypatch):
     scratch = EngineScratch(root=root, log=tmp_path / "runs.log", compiler=compiler)
     scratch.program("core")
     scratch.program("raw")
+    # It would take the place of the wrapper, and a test that updates the wrapper
+    # would update what compiles nothing (the trial of 2026-12-01).
+    monkeypatch.delenv("CMAKE_TOOLCHAIN_FILE", raising=False)
     for name in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("RUNS", str(scratch.log))

@@ -875,15 +875,20 @@ def test_a_missing_program_is_a_failed_step_with_a_fix(scratch, capsys, monkeypa
     assert "Fix: just doctor" in out
 
 
-def test_the_sql_task_reads_the_compiler_cxx_names(monkeypatch):
-    """The compiler whose version reruns the sql task is ${CXX:-c++}, as the
-    justfile's compiler-stamp reads it."""
+@pytest.mark.parametrize(
+    ("system", "usual"),
+    [("darwin", "c++"), ("linux", f"{_checks.LLVM}/clang++"), ("win32", "c++")],
+)
+def test_the_sql_task_reads_the_compiler_cxx_names(monkeypatch, system, usual):
+    """The compiler whose version reruns the sql task is CXX's, else the one that
+    compiles there, as the justfile's compiler-stamp reads it."""
+    monkeypatch.setattr(_checks.sys, "platform", system)
     monkeypatch.setenv("CXX", "my-clang++")
     assert ("my-clang++", "--version") in _checks._table()["sql"].tools
     monkeypatch.delenv("CXX")
-    assert ("c++", "--version") in _checks._table()["sql"].tools
+    assert (usual, "--version") in _checks._table()["sql"].tools
     monkeypatch.setenv("CXX", "")
-    assert ("c++", "--version") in _checks._table()["sql"].tools
+    assert (usual, "--version") in _checks._table()["sql"].tools
 
 
 @pytest.mark.parametrize("task", ["whole", "allowed", "lint"])
