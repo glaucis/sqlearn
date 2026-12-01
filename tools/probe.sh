@@ -73,12 +73,16 @@ case "$variant" in
         for t in cmake ctest ninja; do ln -sf "$env_dir/bin/$t" "$work/bin/$t"; done
         export PATH="$work/bin:$PATH"
         ;;
-    official)
+    official | slim)
         step pixi get_pixi
         mkdir -p "$work/bin"
         for t in cmake ctest ninja; do ln -sf "$env_dir/bin/$t" "$work/bin/$t"; done
         export PATH="$work/bin:$PATH"
-        step archive get_archive
+        if [ "$variant" = slim ]; then
+            step archive get_archive --wildcards '*/bin/clang' '*/bin/clang++' '*/bin/clang-23' '*/bin/clang-tidy' '*/bin/run-clang-tidy' '*/bin/clang-format' '*/bin/llvm-symbolizer' '*/bin/llvm-ar' '*/bin/llvm-ranlib' '*/bin/lld' '*/bin/ld.lld' '*/bin/clang-scan-deps' '*/lib/clang/*' '*/include/c++/*' '*/include/*-linux-gnu/c++/*' '*/lib/*-linux-gnu/lib*'
+        else
+            step archive get_archive
+        fi
         root=$work/llvm
         cxx_lib=$(dirname "$(find "$work/llvm/lib" -name 'libc++.so' -print -quit)")
         ;;
@@ -114,10 +118,9 @@ if [ -n "$cxx_lib" ]; then
     sed -i "s|set(SQ_LLVM_LIBCXX_DIR \"\${SQ_LLVM_ROOT}/lib\")|set(SQ_LLVM_LIBCXX_DIR \"$cxx_lib\")|" engine/cmake/toolchain-llvm.cmake
 fi
 if [ -n "$extra" ]; then
-    sed -i "s|set(CMAKE_CXX_FLAGS_INIT \"-stdlib=libc++\")|set(CMAKE_CXX_FLAGS_INIT \"-stdlib=libc++ $extra\")|" engine/cmake/toolchain-llvm.cmake
-fi
-if [ -n "$extra" ]; then
-    sed -i '/set(CMAKE_CXX_FLAGS_INIT/i\  set(CMAKE_C_FLAGS_INIT "--no-default-config --sysroot=/ --ld-path=/usr/bin/ld")' engine/cmake/toolchain-llvm.cmake
+    compile=${extra/--ld-path=\/usr\/bin\/ld /}
+    sed -i "s|set(CMAKE_CXX_FLAGS_INIT \"-stdlib=libc++\")|set(CMAKE_CXX_FLAGS_INIT \"$compile\")\n  set(CMAKE_C_FLAGS_INIT \"--no-default-config --sysroot=/\")|" engine/cmake/toolchain-llvm.cmake
+    sed -i "s|set(SQ_LLVM_LIBCXX_FLAGS \"|set(SQ_LLVM_LIBCXX_FLAGS \"-stdlib=libc++ --ld-path=/usr/bin/ld |" engine/cmake/toolchain-llvm.cmake
 fi
 git diff -U0 engine/cmake/toolchain-llvm.cmake | grep '^[+-]'
 
