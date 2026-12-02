@@ -246,7 +246,7 @@ job fetches the tools from conda-forge, `tools-` is a retired key the cleaning
 deletes, and a test holds `prepare` to no cache of its own. The numbers are on
 #92.
 
-### Task 9: Xcode written down (built on the Mac, 2026-12-02; its run awaits Tomas)
+### Task 9: Xcode written down (done, 2026-12-02)
 
 **Files:** `tools/expected.toml`, `validation/_tools.py`, `just/tools.just`;
 tests `tests/validation/test__tools.py`, `tests/checks/test_tools_by_path.py`.
@@ -267,8 +267,9 @@ names the runner's folder of it.
   runner's tools recipe gives every later step `DEVELOPER_DIR`. Linux's
   compiler is in the lock; MSVC joins with #89; the image's version is printed
   by GitHub in every job and not compared.
-- [ ] **Step 3:** a push and one macOS run, on Tomas's word: the runner's
-  compiler changes, so DuckDB's macOS layer is compiled again once.
+- [x] **Step 3:** pushed (`393c710`); the checks' macOS job ran under Xcode
+  27.2 and passed (46803443194). DuckDB's macOS layer is compiled again once, at
+  the next macOS proof on `main`.
 
 ### Task 10: The docs, and the end
 

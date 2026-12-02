@@ -3,8 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit: `feat: hold xcode to the
-written builds (#92)` · Last pushed: `aba1e84` · Checks: passing (`just
+Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: task 9 on the runner
+(#92)` · Last pushed: `393c710` · Checks: passing (`just
 verify local` on this Mac; on GitHub, `766c670`: `just verify everywhere`, run
 46779747772, every place and wheel)
 
@@ -14,11 +14,10 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 **The work in hand: the locked tools** (issue #92; ADRs 0084, 0085; the plan
 `docs/plans/2026-12-01-locked-tools.md`).
-**Tasks 1 to 8 of ten are done and have run on GitHub; Task 9 is built on the
-Mac and has not.** **Left: Task 9's run, and Task 10**, each explained under
-"Next up". Nothing is half done, nothing runs, no agent or background task is
-alive (checked 2026-12-02; two stuck waiting loops of a finished reviewer were
-stopped).
+**Tasks 1 to 9 of ten are done and have run on GitHub.** **Left: Task 10**, each
+explained under "Next up". Nothing is half done, nothing runs, no agent or
+background task is alive (checked 2026-12-02; two stuck waiting loops of a
+finished reviewer were stopped).
 
 What the locked tools are, in one paragraph: CMake, Ninja, ccache, LLVM and the
 linters came unpinned from Homebrew and apt. Now `tools/pixi.lock` names each
@@ -99,11 +98,9 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Task 9's run.** Built and committed on the Mac (see "Just finished"), not
-   pushed. *Needs:* Tomas's word for the push and a macOS run (`just verify
-   everywhere`, or the macOS proof alone): the runner's Xcode moves from 27.1 to
-   27.2, so DuckDB's macOS layer is compiled cold once (the proof took 45
-   minutes cold on 2026-12-02).
+1. **DuckDB's macOS layer for Xcode 27.2.** The runner's compiler moved, so
+   the next macOS proof on `main` compiles DuckDB cold once (45 minutes on
+   2026-12-02) and saves the layer; any whole run does it, on Tomas's word.
 2. **Task 10, the docs and the end.** Every page that still says Homebrew's
    LLVM (`testing.md`, `.clangd`, the presets' display names,
    `hardening.cmake`, `setup.md`'s clangd); how a tool's version is moved, step
@@ -183,7 +180,8 @@ reopen what he has ruled.
 
 ## Just finished
 
-- **The locked tools, Task 9: Xcode written down** (on this Mac, not pushed).
+- **The locked tools, Task 9: Xcode written down** (`393c710`; on GitHub the
+  checks' macOS job ran under Xcode 27.2 and passed its proof, run 46803443194).
   `tools/expected.toml` accepts Xcode build `27B52` (27.2) alone; the proof
   stops any command under another Xcode, or the Command Line Tools alone, with
   its own `Fix:` line, and the accepted builds are part of the tools' word.
