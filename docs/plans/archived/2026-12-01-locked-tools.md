@@ -272,7 +272,7 @@ names the runner's folder of it.
   27.2 and passed (46803443194). DuckDB's macOS layer is compiled again once, at
   the next macOS proof on `main`.
 
-### Task 10: The docs, and the end (docs done; the deep proof awaits Tomas)
+### Task 10: The docs, and the end (done, 2026-12-02)
 
 - [x] `docs/architecture/setup.md` (Homebrew gives uv, just and libomp alone;
   how a tool's version moves, step by step, its links step tried for
@@ -281,5 +281,6 @@ names the runner's folder of it.
   docstrings that said Homebrew LLVM; spec §3.8's table of compilers. Dated
   measurements, answered questions and archived plans keep their words.
 - [x] `HANDOFF.md`, #92, this plan and `tool-pinning.md` archived.
-- [ ] `just verify local deep` is Tomas's call (an hour or more). `just verify
-  local` passes; nothing here needs an uninstall from Homebrew.
+- [x] `just verify local deep` on Tomas's word, on `2bb311b`: every check,
+  test and build passed, nothing skipped, in 17 minutes (the builds and ccache
+  were warm). Nothing here needed an uninstall from Homebrew.

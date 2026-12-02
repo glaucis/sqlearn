@@ -3,23 +3,21 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit:
-`docs: the locked tools' docs, and the plan archived (#92)` · Last pushed:
-`393c710` · Checks: passing (`just verify local` on this Mac; on GitHub,
-`766c670`: `just verify everywhere`, run 46779747772, every place and wheel)
+Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: the deep proof of
+the locked tools (#92)` · Last pushed: `2bb311b` · Checks: passing (`just verify
+local deep` on this Mac, `2bb311b`; on GitHub, the checks and the site on
+`2bb311b`, and `just verify everywhere` on `766c670`, run 46779747772)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
 **The work in hand: the locked tools** (issue #92; ADRs 0084, 0085; the plan
-`docs/plans/archived/2026-12-01-locked-tools.md`). **Tasks 1 to 9 are done and
-have run on GitHub; Task 10's docs are done**, and its deep proof waits for
-Tomas.
-**Left, each under "Next up":** `just verify local deep` (Tomas's word) and the
-bots' decision, which close #92. Nothing is half done, nothing runs, no agent or
-background task is alive (checked 2026-12-02; two stuck waiting loops of a
-finished reviewer were stopped).
+`docs/plans/archived/2026-12-01-locked-tools.md`). **All ten tasks are done**: 1
+to 9 have run on GitHub, and `just verify local deep` passed on `2bb311b`.
+**Left, under "Next up":** the bots' decision, which closes #92. Nothing is half
+done, nothing runs, no agent or background task is alive (checked 2026-12-02;
+two stuck waiting loops of a finished reviewer were stopped).
 
 What the locked tools are, in one paragraph: CMake, Ninja, ccache, LLVM and the
 linters came unpinned from Homebrew and apt. Now `tools/pixi.lock` names each
@@ -105,15 +103,12 @@ GitHub runs only on Tomas's word, asked once with what they start and cost
 1. **DuckDB's macOS layer for Xcode 27.2.** The runner's compiler moved, so
    the next macOS proof on `main` compiles DuckDB cold once (45 minutes on
    2026-12-02) and saves the layer; any whole run does it, on Tomas's word.
-2. **`just verify local deep`**, the release proof Task 10 ends with: nothing
-   skipped, every Python, an hour or more, on Tomas's word.
-3. **The brief's last decision** (bots for updates), with him; it and the deep
-   proof close #92.
-4. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
+2. **The brief's last decision** (bots for updates), with him; it closes #92.
+3. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
    `docs/specs/native-engine-phase-1.md`): the libraries kept or replaced;
    sqlearn's DuckDB build against the official one; the hardened library's
    cost. The last two are benchmarks, each on his go-ahead (ADR 0072).
-5. **Then the rewrite's first group**, its plan first, with the comparisons on
+4. **Then the rewrite's first group**, its plan first, with the comparisons on
    every system (ADR 0016) and `validate` in the selection.
 
 Later, in no order: #89 Windows (stage 3, then 4;
@@ -179,12 +174,13 @@ reopen what he has ruled.
 
 ## Just finished
 
-- **The locked tools, Task 10: the docs** (this commit). `setup.md` says what
-  Homebrew gives (uv, just, libomp) and how a tool's version moves, step by
-  step, its links step tried for `osx-arm64`; clangd is the locked one's;
-  `testing.md`, `CLAUDE.md`, `.clangd`, the presets' names, the CMake, Python
-  and test comments, and spec §3.8's table no longer say Homebrew LLVM. The plan
-  and `tool-pinning.md` are archived. (2026-12-02)
+- **The locked tools, Task 10: the docs** (`2bb311b`), and the deep proof on it:
+  every check, test and build passed, nothing skipped, in 17 minutes. `setup.md`
+  says what Homebrew gives (uv, just, libomp) and how a tool's version moves,
+  step by step, its links step tried for `osx-arm64`; clangd is the locked
+  one's; `testing.md`, `CLAUDE.md`, `.clangd`, the presets' names, the CMake,
+  Python and test comments, and spec §3.8's table no longer say Homebrew LLVM.
+  The plan and `tool-pinning.md` are archived. (2026-12-02)
 - **The locked tools, Task 9: Xcode written down** (`393c710`; on GitHub the
   checks' macOS job ran under Xcode 27.2 and passed its proof, run 46803443194).
   `tools/expected.toml` accepts Xcode build `27B52` (27.2) alone; the proof
