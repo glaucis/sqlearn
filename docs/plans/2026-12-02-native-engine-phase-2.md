@@ -451,6 +451,37 @@ bind", §4.2 "The block's own cross-products").
       `just validate local all`;
       `feat: sqlearn_gram sums each block apart, and checks memory at bind (#80)`.
 
+### Task 8c: A shift per state
+
+Added after Task 8b (Tomas, 2026-12-02: "Yes. Try it all. I want maximum
+performance. But not sacrifice accuracy"). A Chan merge rounds each running
+mean and carries that rounding into the cross-products to first order (the
+term the error scale gained after Task 1). Each state takes its first block's
+mean as a fixed shift and keeps its mean as the shift plus a small mean of the
+shifted values, so the numbers it rounds are near the spread, not near the
+offset. No second read; p more numbers per state.
+
+**Files:**
+- Modify: `engine/src/gram/moments.{hpp,cpp}` (the shift, the merge of two
+  states with different shifts), `gram_function.cpp` only if the state's size
+  is fixed there, `validation/sqlearn/gram/validate_gram.py` (the bounds)
+- Test: `engine/tests/gram/test_moments.cpp`
+
+- [ ] **Step 1: Write the failing tests**: a = 1e9 + {0, 1, 2, 3} split 1 + 3
+  and merged: xtx_aa = 5 within 4 ULPs of the plain scale
+  (sqrt(xtx_ii xtx_jj)); the split property at offsets up to 1e9 within 64
+  ULPs of the plain scale (today it needs `merged_scale`): see both fail.
+- [ ] **Step 2: Implement**; merge of two states with different shifts by
+  Chan's formula on the shifted means.
+- [ ] **Step 3:** rerun the validation; where the measured errors allow,
+  return the bounds to the plain scale (the plan's first, ruled out after
+  Task 1), each with its reason; keep `merged_scale` only where measurement
+  still needs it, and say so.
+- [ ] **Step 4: Check and commit**: `just fmt local all`,
+      `just check local all`, `just test local python engine sql sanitize`,
+      `just validate local all`;
+      `feat: each sqlearn_gram state keeps a shift of its own (#80)`.
+
 ### Task 9: The documents, the run and the close
 
 - [ ] **Step 1:** An ADR for the function's form and its one-pass centring
