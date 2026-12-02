@@ -3,18 +3,18 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: update the handoff`
-· Last pushed: `972d9f3` · Checks: passing (`just verify local` on this Mac; on
-GitHub, `972d9f3`: the checks, the site, and Linux x64 and arm64's Python,
-engine and sanitize tests; the Linux wheels on `68f44e5`)
+Updated: 2026-12-02 · Branch: `main` · Last commit: `ci: fetch the locked tools
+afresh in every job (#92)` · Last pushed: `766c670` · Checks: passing (`just
+verify local` on this Mac; on GitHub, `766c670`: `just verify everywhere`, run
+46779747772, every place and wheel)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
 **The work in hand: the locked tools** (issue #92; ADRs 0084, 0085; the plan
-`docs/plans/2026-12-01-locked-tools.md`). **Tasks 1 to 7 of ten are done**, and
-everything of them has run on GitHub. **Left: Tasks 8, 9 and 10**, each
+`docs/plans/2026-12-01-locked-tools.md`). **Tasks 1 to 8 of ten are done**, and
+everything of them has run on GitHub. **Left: Tasks 9 and 10**, each
 explained under "Next up". Nothing is half done, nothing runs, no agent or
 background task is alive (checked 2026-12-02; two stuck waiting loops of a
 finished reviewer were stopped).
@@ -27,11 +27,6 @@ first on the `PATH` and proves the tools before it runs (`validation/_tools.py`,
 0.35 s); on Linux the locked Clang compiles everything, the wheel users install
 included. How it was decided, and every trial: `docs/questions/tool-pinning.md`.
 
-- [verified] **No DuckDB cache layer on GitHub matches the new compilers**: the
-  layers there (`duckdb-linux-*`, `duckdb-macos-arm64`) are of 2026-11-30, made
-  by GCC and the old tools, and only a passed `proof` on `main` saves a new one.
-  Until then every Linux job compiles DuckDB cold: 14 to 23 minutes. Task 8's
-  whole run (`just verify everywhere`) is the first to refill them.
 - [verified] **The weekly check (Mondays) and the scan (`scan.yml`) have not run
   since the compilers changed.** The weekly one fetches the tools now (fixed in
   Task 5), untried.
@@ -61,7 +56,7 @@ included. How it was decided, and every trial: `docs/questions/tool-pinning.md`.
 - **One decision of the brief**, update pull requests by a bot
   (`docs/questions/sqlearn-complete-setup.md`, A4): Renovate reads pixi's lock,
   Dependabot does not; neither writes `checksums.txt` or `links.txt`. It and
-  Tasks 8 to 10 close #92. (since 2026-11-30)
+  Tasks 9 and 10 close #92. (since 2026-11-30)
 - **The tooling is five times the engine's size and growing**: 14,300 lines in
   `validation/` and 23,100 of Python tests, against 2,800 of C++ (2026-12-02).
   Offered: a review, piece by piece, of what each saves and costs, before more
@@ -103,32 +98,27 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Task 8's run.** Built and committed on the Mac (see "Just finished"), not
-   pushed. *Needs:* Tomas's word for the push and one whole run, `just verify
-   everywhere` (63 minutes cold), which also refills DuckDB's layers ("In
-   progress"), and saves each place's tools cache; its minutes and cache sizes
-   go on #92. Windows is left alone (#89).
-2. **Task 9, Xcode written down.** *Why:* no lock holds Xcode, and it builds
+1. **Task 9, Xcode written down.** *Why:* no lock holds Xcode, and it builds
    what ships on macOS. *What:* `tools/expected.toml` lists the accepted builds
    (this Mac's is `27B52`; the runner's must be printed first, its logs show
    only the image, `xcode-27-arm64` 20261123.0387), another stops the run with a
    `Fix:` line. *Cost, to tell Tomas:* when GitHub updates Xcode, runs stop
    until a commit accepts it. *Needs:* nothing for the code; a run to read the
    runner's build.
-3. **Task 10, the docs and the end.** Every page that still says Homebrew's
+2. **Task 10, the docs and the end.** Every page that still says Homebrew's
    LLVM (`testing.md`, `.clangd`, the presets' display names,
    `hardening.cmake`, `setup.md`'s clangd); how a tool's version is moved, step
    by step (`pixi.toml`, `pixi lock`, `checksums.txt`, `links.txt` for each
    place, `fetch.sh`, the proof); the plan and `tool-pinning.md` archived;
    #92's comment. *Needs:* his word for `just verify local deep` (an hour or
    more).
-4. **The brief's last decision** (bots for updates), with him; it and the plan
+3. **The brief's last decision** (bots for updates), with him; it and the plan
    close #92.
-5. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
+4. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
    `docs/specs/native-engine-phase-1.md`): the libraries kept or replaced;
    sqlearn's DuckDB build against the official one; the hardened library's
    cost. The last two are benchmarks, each on his go-ahead (ADR 0072).
-6. **Then the rewrite's first group**, its plan first, with the comparisons on
+5. **Then the rewrite's first group**, its plan first, with the comparisons on
    every system (ADR 0016) and `validate` in the selection.
 
 Later, in no order: #89 Windows (stage 3, then 4;
@@ -194,14 +184,13 @@ reopen what he has ruled.
 
 ## Just finished
 
-- **The locked tools, Task 8: the runners' packages cached** (on this Mac, not
-  pushed). `prepare` restores pixi's package cache by `tools/pixi.lock` and
-  `tools/checksums.txt`, the fetch reads it, and on `main` it is saved right
-  after the fetch on a miss; the cleaning keeps each place's last read. On the
-  Mac: cold 10 s, cached 1 s with no network, 228 MB compressed. The runners
-  fetched in 3 to 10 s before, so it saves seconds; Tomas chose it anyway. On
-  the first run after a lock moves, a place's parallel jobs all try to save:
-  one wins, the others warn. (2026-12-02)
+- **The locked tools, Task 8: the runners' tools cache, built, measured and
+  taken out** (`766c670`, then this commit). Its run, `just verify everywhere`
+  (46779747772), passed in 52 minutes and refilled DuckDB's layers for the new
+  compilers. The cache made each job slower, by 1 to 6 s on Linux and 4 to 14 s
+  on macOS (unpacking 228 to 476 MB takes longer than pixi's download) and took
+  1.17 GB, so every job fetches the tools afresh again, and the cleaning deletes
+  the `tools-` caches. Numbers on #92. (2026-12-02)
 - **The locked tools, Task 6: Clang builds the Linux wheel users install**
   (`7a55eff` to `972d9f3`; plan
   `docs/plans/archived/2026-12-01-linux-wheel-by-clang.md`). First real run

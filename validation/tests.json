@@ -248,12 +248,6 @@
     },
     {
       "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_the_fetch_reads_the_restored_packages",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_files_are_those_of_the_plan",
       "outcome": "passed",
       "tier": "quick"
@@ -272,19 +266,7 @@
     },
     {
       "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_the_locked_tools_packages_are_restored_by_their_lock",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_machine_is_checked_before_any_tool",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/actions",
-      "name": "tests/checks/test_actions.py::test_the_packages_are_saved_at_once_on_main_when_there_were_none",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -333,6 +315,12 @@
     {
       "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_statistics_are_this_runs_own_in_the_layers",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_tools_are_fetched_afresh_in_every_job",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5726,24 +5714,6 @@
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_tools_key_of_another_form_is_left_and_reported[tools-linux-x64-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_tools_key_of_another_form_is_left_and_reported[tools-linux-x64-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc0]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_tools_key_of_another_form_is_left_and_reported[tools-linux-x64]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_an_unowned_key_is_printed_and_not_deleted",
       "outcome": "passed",
       "tier": "quick"
@@ -5769,12 +5739,6 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_duckdbs_layer_of_no_place_is_deleted",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_each_places_tools_are_its_own",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5846,12 +5810,6 @@
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_the_last_read_of_a_places_tools_is_kept",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_the_last_read_of_a_toolchains_duckdb_is_kept",
       "outcome": "passed",
       "tier": "quick"
@@ -5876,13 +5834,7 @@
     },
     {
       "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_the_tools_key_is_the_one_prepare_writes",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_the_tools_of_no_place_go",
+      "name": "tests/validation/test__github_caches.py::test_the_tools_packages_are_retired",
       "outcome": "passed",
       "tier": "quick"
     },

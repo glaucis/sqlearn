@@ -232,27 +232,19 @@ reruns everything; tools that are not the locked ones record nothing
 (`sq_compiler_packages`), which the plan did not know; the cache's hash has
 those packages by the stamp (`test_the_stamp_names_the_locked_clangs_packages`).
 
-### Task 8: The runners (built on the Mac, 2026-12-02; its run awaits Tomas)
+### Task 8: The runners (done, 2026-12-02: built, measured, and taken out)
 
 Steps 1 and 2 of this task's first text came forward into Tasks 4 and 5: every
-macOS and Linux runner already fetches the locked tools. What was left is
-pixi's package cache in the Actions cache.
-
-**Files:** `.github/actions/prepare/action.yml`, `validation/_github_caches.py`,
-`docs/architecture/stores.md`; tests `tests/checks/test_actions.py`,
-`tests/validation/test__github_caches.py`.
-
-- [x] **Step 1: failing tests:** the packages restored by the lock and pixi's
-  checksums alone, the fetch reading them, saved right after the fetch on `main`
-  on a miss; the cleaning keeps the last read of each place's.
-- [x] **Step 2:** the cache steps in `prepare`, the cleaning's rule, the row.
-  On the Mac: a cold fetch 10 s into an empty cache (982 MB, 228 MB with zstd),
-  from the cache 1 s and with no network, and the proof passes. The runners
-  fetched in 3 to 10 s before (logs of 2026-12-01), so the gain is a few seconds
-  a job: Tomas chose to build it anyway.
-- [ ] **Step 3:** ask before the push; then `just verify everywhere` (63 minutes
-  cold), which also refills DuckDB's layers. Record minutes and cache sizes on
-  #92.
+macOS and Linux runner fetches the locked tools. What was left was pixi's
+package cache in the Actions cache. It was built (`766c670`) and run once,
+`just verify everywhere`, run 46779747772: green in 52 minutes, and DuckDB's
+layers were refilled for the new compilers. With the cache, restoring and
+fetching took 14 to 19 s on macOS and 6 to 9 s on Linux; the fetch alone had
+taken 5 to 10 s and 3 to 5 s, since unpacking the cache (228 to 476 MB a place,
+1.17 GB together) is slower than pixi's own download. Tomas took it out: each
+job fetches the tools from conda-forge, `tools-` is a retired key the cleaning
+deletes, and a test holds `prepare` to no cache of its own. The numbers are on
+#92.
 
 ### Task 9: Xcode and the images, written down
 
