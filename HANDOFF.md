@@ -3,10 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last pushed: `2edcac4` · Checks:
-passing (`just verify local` on this Mac; on GitHub, on `2edcac4`, the checks
-and the site, and `just verify macos`, run 46861386859, which saved DuckDB's
-layer for Xcode 27.2)
+Updated: 2026-12-02 · Branch: `main` · Last pushed: `49cd11d` · Checks:
+passing (`just verify local` on this Mac; on GitHub, on `49cd11d`, the checks
+and the site; `just verify macos` on `2edcac4`, run 46861386859, which saved
+DuckDB's layer for Xcode 27.2)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
@@ -48,19 +48,22 @@ everything, the wheel users install included. How a tool's version moves:
   old build folders Task 4 moved there (2.1 GB, `old-builds`), and the site
   built by mistake. Nothing needs them. Delete the folder? A new session has its
   own. (since 2026-12-02)
-- **Branches to delete?** `pixi-probe` and `locked-linux` (here and on GitHub),
-  `linux-wheel` and `tools-in-records` (here only): all merged or throwaway. The
-  older `actions-redesign` and `justfile-rewrite` (here and on GitHub) still
-  hold `.idea/` in their history. Also here, not looked into:
-  `balanced-scores`, `claude/bazel-prototype-266e9b`, `main_python` (on GitHub
-  too), `remove-datasets`, `workflows-and-site`. (since 2026-12-01)
+- **Branches to delete?** Merged into `main` (checked 2026-12-02):
+  `actions-redesign`, `justfile-rewrite` and `main_python` (here and on
+  GitHub), `balanced-scores`, `linux-wheel`, `remove-datasets` and
+  `workflows-and-site` (here only). Not merged: `locked-linux` and `pixi-probe`
+  (here and on GitHub), `tools-in-records` and `claude/bazel-prototype-266e9b`
+  (here only; the prototype is ADR 0080's evidence). `actions-redesign` and
+  `justfile-rewrite` hold `.idea/` in their history. (since 2026-12-01)
 - **`std::mdspan` and `std::flat_map`**: the rule against them came of GCC 14,
   which built the Linux wheels until 2026-12-01. May the C++ use them? Spec §3.8
   of `docs/specs/native-engine-phase-1.md`. (since 2026-12-02)
 - **C++26**: the C++23 rule's condition was an agent's, not his; four options
   are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
-- **The tooling is five times the engine's size and growing**: 14,300 lines in
-  `validation/` and 23,100 of Python tests, against 2,800 of C++ (2026-12-02).
+- **The tooling is about fourteen times the engine's size and growing**: 14,980
+  lines in `validation/` and 23,681 of Python tests, against 2,723 of C++ in
+  `engine/src` (6,336 with its tests, benchmarks and fuzzers), counted
+  2026-12-02.
   Offered: a review, piece by piece, of what each saves and costs, before more
   is built. (since 2026-12-01)
 - **clangd**: `docs/architecture/setup.md` now links `~/.local/bin/clangd` to
@@ -82,16 +85,20 @@ everything, the wheel users install included. How a tool's version moves:
   the plan. (since 2026-11-30)
 - **`.DS_Store` in `.gitignore`?** It is ignored in this clone alone. (since
   2026-11-30)
-- **Six tests read `build/<this Python's tag>`** and skip on 3.13 and 3.14
-  (`tests/engine/test_presets.py`, `test_sanitizers.py`,
-  `tests/validation/test__crash_report.py`): switch them to
+- **Tests that read `build/<this Python's tag>`** (`_groups.WHEEL_BUILD`) skip
+  on 3.13 and 3.14: `tests/engine/test_presets.py:134` and
+  `tests/engine/test_sanitizers.py:372` still do. Switch them to
   `validation._groups.installed_build`? (since 2026-11-29)
-- **An LLVM issue for TypeSanitizer's missing `aligned_alloc` hook on macOS**
-  (#87): first find which LLVM release has it. (since 2026-11-29)
-- **`_GLIBCXX_ASSERTIONS` in every Linux flavour**, release included, the
-  agent's call of 2026-11-28 (ADR 0065): his ruling, with step 4's measurement.
-- **The first benchmarks, `just bench local all`** (ADR 0081): `bench_buffer`
-  and its profile, seconds each, on an idle machine. Awaits his go-ahead.
+- **An LLVM issue for TypeSanitizer's missing `aligned_alloc` hook on macOS**:
+  #87 is closed (`c9de20b`, a hook of our own with a test that fails once LLVM
+  has one), but no issue is filed with LLVM. File one? First find which LLVM
+  release, if any, has it. (since 2026-11-29)
+- **The benchmarks still due** (ADR 0081): `bench_buffer` and its profile
+  have never run (seconds each); `duckdb_builds`, `bench_hardening` and its
+  profile ran on 2026-12-02 and are published, but each record is marked
+  loaded (2.1 against the idle bound of 2.0, the Claude app's own load), so the
+  queue keeps them due. Run `just bench local all` some time with the app
+  closed? (since 2026-11-29)
 
 ## Next up
 
@@ -101,8 +108,24 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The rewrite's first group**, its plan first, with the comparisons on
-   every system (ADR 0016) and `validate` in the selection.
+1. **Where the rebuild starts: his call.** The native engine spec's §4 puts
+   Phase 2 first (#80: `sqlearn_gram`, and PCA's learn on it, the numpy Gram
+   path removed, not slower than `gram-streaming` and `gram-batches`). That was
+   written when the Python library ran; since ADR 0073 it does not, so there is
+   no PCA step to move onto the kernel and no Python to compare with. The
+   agent's recommendation: Phase 2 as the kernel alone, `sqlearn_gram` as a
+   DuckDB aggregate called from SQL, with its C++ tests, a validation runner
+   against exact values and a benchmark of its own; PCA returns with its group
+   (G7). It is the first real kernel and needs no pipeline. The other way: G1
+   first, the groups in the inventory's order.
+2. **Phase 2's spec, then its plan**, as he rules (#80): the spec revised for
+   ADR 0073, written with him (brainstorming), then the plan, then the build,
+   each task reviewed, `just verify local` before every merge. Its benchmark
+   on his go-ahead.
+3. **Phase 3 (#81), the numeric functions**, its own spec when its turn comes.
+4. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
+   is about to start": cheapest to move before it); and the review of the
+   tooling's size (below). Then Phase 4, G1 to G12, one spec each.
 
 Later, in no order: #89 Windows (stage 3, then 4;
 `docs/plans/2026-11-30-windows.md`);
