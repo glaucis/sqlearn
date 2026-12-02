@@ -6,7 +6,9 @@
 #
 # A type is a benchmark's name, one recipe each:
 #
-#   bench_buffer  the raw layer's buffer against the standard's
+#   bench_buffer    the raw layer's buffer against the standard's
+#   duckdb_builds   sqlearn's DuckDB against the official one (a download
+#                   of the official wheel on its first run)
 #
 # fast runs a benchmark, and its profile, only when the script or the C++ it
 # measures changed since its last run, and only while the machine is idle: it
@@ -16,7 +18,7 @@
 # measured. samply is needed for a profile (just doctor). Apart from the idle
 # queue's load, nothing differs between systems; only this Mac has run them.
 
-# Run the benchmarks named, only with Tomas's go-ahead: bench_buffer
+# Run the benchmarks named, only with Tomas's go-ahead: bench_buffer, duckdb_builds
 [group('tasks')]
 [positional-arguments]
 bench *words: _compiler-stamp
@@ -26,6 +28,10 @@ bench *words: _compiler-stamp
 [private]
 [metadata('memory', 'options=profile')]
 _bench-bench_buffer depth="fast": (_measure "bench_buffer" depth)
+
+# Measure sqlearn's DuckDB against the official one
+[private]
+_bench-duckdb_builds depth="fast": (_measure "duckdb_builds" depth)
 
 # The presets an item needs are built first, only when it needs one.
 # Run one benchmark, its profile, or whichever is out of date

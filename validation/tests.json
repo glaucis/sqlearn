@@ -12491,6 +12491,54 @@
       "name": "tests/validation/test__words.py::test_verify_takes_no_type",
       "outcome": "passed",
       "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_another_duckdb_version_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_answers_five_ulps_apart_differ_and_name_the_query",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_answers_four_ulps_apart_are_the_same",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_each_build_is_started_through_uv_without_sqlearn_on_the_path[official]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_each_build_is_started_through_uv_without_sqlearn_on_the_path[sqlearn]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_every_query_gives_rows_on_the_same_interpreter_twice",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_other_rows_or_other_text_differ",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_the_script_names_its_page_and_every_group",
+      "outcome": "passed",
+      "tier": "quick"
     }
   ]
 }

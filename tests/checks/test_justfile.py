@@ -42,7 +42,7 @@ TYPES = {
     ],
     "build": ["engine", "module", "package", "docs", "site", "stubs", "api"],
     "validate": [],
-    "bench": ["bench_buffer"],
+    "bench": ["bench_buffer", "duckdb_builds"],
     "clean": ["stale", "builds", "caches"],
 }
 """Each task's types, in the order the spec gives them."""
@@ -56,9 +56,11 @@ def test_a_task_has_the_types_the_spec_gives_it(task):
 
 
 def test_the_benchmarks_are_the_programs_there_are():
-    """A type each, so none is forgotten by ``all``."""
+    """A type each, the C++ programs and the page scripts, so ``all`` has all."""
     programs = (_justfile.REPO / "engine" / "bench").glob("bench_*.cpp")
-    assert sorted(TYPES["bench"]) == sorted(p.stem for p in programs)
+    scripts = (_justfile.REPO / "validation" / "benchmarks").glob("[!_]*.py")
+    names = [p.stem for p in programs] + [p.stem for p in scripts]
+    assert sorted(TYPES["bench"]) == sorted(names)
 
 
 def test_verify_leaves_out_only_what_changes_a_committed_file_or_repeats():

@@ -1,0 +1,83 @@
+---
+type: note
+tags: [benchmarks, performance, duckdb, builds, sqlearn]
+summary: "Compares sqlearn's own DuckDB build with the official DuckDB 2.0.1 package on the SQL sqlearn's steps send, over 10,000,000 rows; the table is empty until the benchmark is run on Tomas's go-ahead."
+related: [docs/benchmarks/index.md, docs/architecture/crash-reports.md, docs/architecture/stores.md, docs/specs/native-engine-phase-1.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+---
+# sqlearn's DuckDB against the official one
+
+sqlearn runs on its own DuckDB build: DuckDB 2.0.1 compiled from its source with
+sqlearn's C++ in the same binary
+([ADR 0061](../adr/0061-sqlearn-ships-its-own-duckdb-build.md)). This page
+states what that build costs or saves against the official `duckdb` 2.0.1
+package, on the SQL sqlearn's steps send. It measures and recommends nothing.
+**Not yet run:** the table below is empty, and no number on this page is a
+measurement.
+
+## Why the comparison is fair
+
+DuckDB's release is built unchanged: the submodules are never edited, and the
+configure refuses one with local edits
+([crash reports](../architecture/crash-reports.md)). The two builds therefore
+run the same DuckDB code. What differs is the compiler, its options, and what
+sqlearn links beside it. Each build runs in an interpreter of its own, so
+nothing of sqlearn's is on the official one's path:
+
+- sqlearn's: `uv run --locked python -I`;
+- the official: `uv run --isolated --no-project --with duckdb==2.0.1 python
+  -I`.
+
+The environment of the second is a temporary folder uv removes itself. Its
+wheel is downloaded once into uv's cache (`uv cache dir`), which is the "uv's
+cache, the rest" row of [the stores](../architecture/stores.md): no store is
+added.
+
+## What is measured
+
+The workload is the SQL sqlearn's steps send DuckDB. The choice is the
+agent's, and Tomas may change it.
+
+- **Data:** `range(10_000_000)` turned by `hash` into eight DOUBLE columns and
+  one VARCHAR category of 1,000 values, so both builds see the same rows.
+- **Queries**, in the order they run:
+  1. *learn a scaler*: per column `avg`, `stddev_samp`, `min`, `max`, and
+     `count(*)`;
+  2. *learn a robust scaler*: `quantile_cont` at 0.25, 0.5 and 0.75 for each
+     column;
+  3. *learn the categories*: `GROUP BY` the category with `count(*)`;
+  4. *apply*: a projection of `(x - mean) / sd` and a `CASE` on the category
+     into a new table, then a count and a sum of the `CASE` as the answer;
+  5. *save and read*: the table written to Parquet in a temporary folder, read
+     back with a count and a compensated sum of absolute values.
+- **Same answers first:** before any time is taken, each build answers every
+  query over the same rows on one thread (so the order of a sum cannot
+  differ); the rows must match, floats within 4 ULPs. A difference stops the
+  run and names the query.
+- **Times:** each query runs once as a warm-up, then five times, the two
+  builds alternating, on DuckDB's default threads. The median is kept. The
+  fourth and fifth times include the one extra query that returns the answer.
+- **Versions:** both builds must report DuckDB 2.0.1; another version stops the
+  run.
+
+The machine's load before and after the run is recorded by the benchmark
+queue ([ADR 0072](../adr/0072-benchmarks-run-on-tomass-go-ahead.md)), and a
+run on a busy machine is marked as such.
+
+Reproduce, on Tomas's go-ahead, with `just bench local duckdb_builds deep`.
+The first run downloads the official wheel from PyPI.
+
+## Environment
+
+Not yet run.
+
+## Results
+
+Times are in seconds. A ratio under 1 means sqlearn's build is faster.
+
+| Query | sqlearn's build (s) | The official build (s) | Ratio |
+|---|---|---|---|
+| learn a scaler | | | |
+| learn a robust scaler | | | |
+| learn the categories | | | |
+| apply | | | |
+| save and read | | | |

@@ -169,7 +169,7 @@ Not solved:
 | `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
 | ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |
 | uv's sqlearn wheels | shared, in `uv cache dir` (`sdists-v11/editable/`, the bucket of this uv version: after a uv upgrade this row reads 0 and "the rest" takes it; it counts every project's editable builds) | `uv sync`, one a commit | the commit | ten a checkout, the newest alone after a green `verify` | every command, `verify local` when it passes, `clean local stale` |
-| uv's cache, the rest | shared, `uv cache dir`, less the sqlearn wheels | every project | uv's | none | nothing; Tomas runs `uv cache prune` |
+| uv's cache, the rest | shared, `uv cache dir`, less the sqlearn wheels | every project; the DuckDB builds benchmark's official wheel (its `--isolated` environment is a temporary folder uv removes itself) | uv's | none | nothing; Tomas runs `uv cache prune` |
 | `tools/.pixi/` | the checkout | `bash tools/fetch.sh`: the locked tools ([ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md)), and `tools/bin/`, the links to the chosen ones | `tools/pixi.lock` | one, about 1 GB | nothing (pixi replaces what the lock changed; `bash tools/fetch.sh` remakes it) |
 | `tools/.pixi-bin/` | the checkout | `bash tools/fetch.sh`: pixi and gitleaks | `tools/checksums.txt` | one of each, 81 MB | nothing (`bash tools/fetch.sh` replaces them) |
 | pixi's cache | shared, pixi's own folder (`RATTLER_CACHE_DIR`, `PIXI_CACHE_DIR`, else the system's cache folder, `rattler/cache`) | `bash tools/fetch.sh`, and any project of pixi's | the package | none | nothing; Tomas runs `tools/.pixi-bin/pixi clean cache` |

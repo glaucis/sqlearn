@@ -24,6 +24,7 @@ gram-streaming
 explore-correlations
 explore-larger-than-memory
 engine-profile
+duckdb-builds
 ```
 
 ## Archived
