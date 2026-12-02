@@ -125,15 +125,22 @@ script, is reported beside it for context.
   or a feature selection first). The constant is the agent's call, named in the
   code and tested at its edge.
 - **Memory checked at bind** (Tomas, 2026-12-02: "Yes"): from DuckDB's
-  `memory_limit` and its threads, the function estimates the least memory the
-  call needs (per thread its state, the block's own cross-products and the
-  block; then the merged state and the result) and refuses at bind, before a
-  row is read, when even that exceeds the limit, with `Why:` (the estimate and
-  the limit) and `Fix:` (a larger `memory_limit`, fewer threads, or fewer
-  columns). It changes nothing itself (ADR 0046). It is a lower bound: a
-  `GROUP BY`'s groups and the query's other operators are not known at bind,
-  so DuckDB's own refusal at the limit stays the guard. The ceiling stays
-  4,096; raising it waits for column batches (an issue).
+  `memory_limit`, the function estimates the least memory a call that reads
+  at least one row needs, on one thread (its state's moments, with the arena's
+  rounding, the block's own cross-products and the block), and refuses at
+  bind, before a row is read, when even that exceeds the limit, with `Why:`
+  (the estimate and the limit) and `Fix:` (a `memory_limit` above it, or fewer
+  columns). It changes nothing itself (ADR 0046). It is a lower bound, never
+  refusing a call that would run (the agent's call, after Task 8b's review):
+  DuckDB knows at bind neither the rows nor how many threads will work (a
+  table smaller than a row group scans on one), a `GROUP BY`'s groups nor the
+  query's other operators, so DuckDB's own refusal at the limit stays the
+  guard; the merged state is allocated after the blocks are freed and the
+  result is not counted by DuckDB, so neither adds to the peak. Statements
+  that only bind (`PREPARE`, `CREATE VIEW`, `EXPLAIN`) are refused alike. A
+  call over input that turns out empty would have run; bind cannot know it.
+  Choosing threads and passes from memory is the planner's (ADR 0087). The
+  ceiling stays 4,096; raising it waits for column batches (#97).
 - **`GROUP BY`** works, one state per group, meant for a few groups: the folds
   of a cross-validation, a handful of segments. It is tested with a few groups;
   a query with very many groups fails cleanly at `memory_limit` (below), not by
