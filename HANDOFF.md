@@ -3,36 +3,35 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: no bot opens update
-pull requests (#92)` · Last pushed: `2bb311b` · Checks: passing (`just verify
-local deep` on this Mac, `2bb311b`; on GitHub, the checks and the site on
-`2bb311b`, and `just verify everywhere` on `766c670`, run 46779747772)
+Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: update the handoff`
+· Last pushed: `48eeb91` · Checks: passing (`just verify local` on this Mac,
+and `just verify local deep` on `2bb311b`; on GitHub, the checks and the site
+on `48eeb91`, and `just verify everywhere` on `766c670`, run 46779747772)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**The work in hand: the locked tools** (issue #92; ADRs 0084, 0085; the plan
-`docs/plans/archived/2026-12-01-locked-tools.md`). **All ten tasks are done**: 1
-to 9 have run on GitHub, and `just verify local deep` passed on `2bb311b`.
-The bots' decision is ruled: none (ADR 0086), so #92 closes. Nothing is half
-done, nothing runs, no agent or background task is alive (checked 2026-12-02;
-two stuck waiting loops of a finished reviewer were stopped).
+**Nothing.** The locked tools are done and #92 is closed (2026-12-02; ADRs
+0084, 0085, 0086; plan `docs/plans/archived/2026-12-01-locked-tools.md`).
+Nothing is half done, nothing runs, no agent or background task is alive
+(checked 2026-12-02).
 
-What the locked tools are, in one paragraph: CMake, Ninja, ccache, LLVM and the
-linters came unpinned from Homebrew and apt. Now `tools/pixi.lock` names each
-with its checksum; `bash tools/fetch.sh` installs them into `tools/.pixi`, with
-links to the chosen ones in `tools/bin`; every `just` command puts `tools/bin`
-first on the `PATH` and proves the tools before it runs (`validation/_tools.py`,
-0.35 s); on Linux the locked Clang compiles everything, the wheel users install
-included. How it was decided, and every trial:
-`docs/questions/archived/tool-pinning.md`.
+What the locked tools are, in one paragraph: `tools/pixi.lock` names CMake,
+Ninja, ccache, LLVM and the linters, each with its checksum; `bash
+tools/fetch.sh` installs them into `tools/.pixi`, with links to the chosen ones
+in `tools/bin`; every `just` command puts `tools/bin` first on the `PATH` and
+proves the tools before it runs (`validation/_tools.py`, 0.37 s), Xcode's build
+among them (`tools/expected.toml`, 27B52). On Linux the locked Clang compiles
+everything, the wheel users install included. How a tool's version moves:
+`docs/architecture/setup.md`. No bot moves one (ADR 0086).
 
-- [verified] **The weekly check (Mondays) and the scan (`scan.yml`) have not run
-  since the compilers changed.** The weekly one fetches the tools now (fixed in
-  Task 5), untried.
-- [assumed] **Task 7 was never tried with a Clang that conda-forge really built
-  again** (tests fake it), nor under MSVC.
+- [verified] **The scan (`scan.yml`) last ran on 2026-12-01 at 05:26, before
+  the compilers changed, and the weekly check (Mondays) has no run on record.**
+  The weekly one fetches the tools now (Task 5), untried.
+- [assumed] **A check reruns when a Clang package is rebuilt** (Task 7): never
+  tried with one conda-forge really built again (the tests fake it), nor under
+  MSVC.
 - [verified] **A small old fault, left:** `just test linux ...` asks GitHub
   about a run it has just started and may take a 404 for the answer; the run
   goes on. Look at `gh run list` before saying a run started or failed.
@@ -48,7 +47,9 @@ included. How it was decided, and every trial:
 - **Branches to delete?** `pixi-probe` and `locked-linux` (here and on GitHub),
   `linux-wheel` and `tools-in-records` (here only): all merged or throwaway. The
   older `actions-redesign` and `justfile-rewrite` (here and on GitHub) still
-  hold `.idea/` in their history. (since 2026-12-01)
+  hold `.idea/` in their history. Also here, not looked into:
+  `balanced-scores`, `claude/bazel-prototype-266e9b`, `main_python` (on GitHub
+  too), `remove-datasets`, `workflows-and-site`. (since 2026-12-01)
 - **`std::mdspan` and `std::flat_map`**: the rule against them came of GCC 14,
   which built the Linux wheels until 2026-12-01. May the C++ use them? Spec §3.8
   of `docs/specs/native-engine-phase-1.md`. (since 2026-12-02)
@@ -169,46 +170,14 @@ reopen what he has ruled.
 
 ## Just finished
 
-- **No bot opens update pull requests** (ADR 0086, Tomas, 2026-12-02): every
-  pin moves by hand; the weekly vulnerability check is the alarm. The last
-  decision of #92. (2026-12-02)
-- **The locked tools, Task 10: the docs** (`2bb311b`), and the deep proof on it:
-  every check, test and build passed, nothing skipped, in 17 minutes. `setup.md`
-  says what Homebrew gives (uv, just, libomp) and how a tool's version moves,
-  step by step, its links step tried for `osx-arm64`; clangd is the locked
-  one's; `testing.md`, `CLAUDE.md`, `.clangd`, the presets' names, the CMake,
-  Python and test comments, and spec §3.8's table no longer say Homebrew LLVM.
-  The plan and `tool-pinning.md` are archived. (2026-12-02)
-- **The locked tools, Task 9: Xcode written down** (`393c710`; on GitHub the
-  checks' macOS job ran under Xcode 27.2 and passed its proof, run 46803443194).
-  `tools/expected.toml` accepts Xcode build `27B52` (27.2) alone; the proof
-  stops any command under another Xcode, or the Command Line Tools alone, with
-  its own `Fix:` line, and the accepted builds are part of the tools' word.
-  GitHub's image defaults to 27.1 (`27A9275`), so the macOS runner's tools
-  recipe sets `DEVELOPER_DIR` to its Xcode 27.2, and stops when the image lacks
-  it. Tomas chose 27.2 for both. (2026-12-02)
-- **The locked tools, Task 8: the runners' tools cache, built, measured and
-  taken out** (`766c670`, then this commit). Its run, `just verify everywhere`
-  (46779747772), passed in 52 minutes and refilled DuckDB's layers for the new
-  compilers. The cache made each job slower, by 1 to 6 s on Linux and 4 to 14 s
-  on macOS (unpacking 228 to 476 MB takes longer than pixi's download) and took
-  1.17 GB, so every job fetches the tools afresh again, and the cleaning deletes
-  the `tools-` caches. Numbers on #92. (2026-12-02)
-- **The locked tools, Task 6: Clang builds the Linux wheel users install**
-  (`7a55eff` to `972d9f3`; plan
-  `docs/plans/archived/2026-12-01-linux-wheel-by-clang.md`). First real run
-  green on both processors (46761090785, 46761086217): glibc 2.25 at most,
-  glibc's libraries alone, tried on CPython 3.12 to 3.14 in manylinux_2_28 with
-  no network, every outside piece listed, both maps matching the module. The GCC
-  container, cibuildwheel and `SQ_LINUX_GCC` are gone. No benchmark: Tomas ruled
-  it out (ADR 0085). `NOTICE` now names what libstdc++ itself holds (Ryu, the
-  first STL). (2026-12-01)
-- **The locked tools, Task 7: a check reruns when a locked tool moves**
-  (`542eaf5`, `84c117d`): a pass with other tools records nothing; a Clang
-  package built again compiles everything again, ccache included; benchmarks do
-  not count the tools. First run on Linux needed one test fixed (`972d9f3`),
-  then green on both (46768249154, 46768253341). (2026-12-01)
-- **The locked tools, Task 5: Clang alone on Linux** (`44c7c3e`): every preset
-  and the module, on libstdc++; Linux fetches and proves its tools. (2026-12-01)
-- **The locked tools, Task 4: macOS takes its tools from the lock** (`4edb6f3`).
-  (2026-12-01)
+- **The locked tools, issue #92 closed** (2026-12-02, `4edb6f3` to `48eeb91`).
+  Every developer tool comes from `tools/pixi.lock`, proved before each command;
+  macOS takes them by path (Task 4); Clang alone compiles on Linux (Task 5) and
+  builds the Linux wheel (Task 6, `7a55eff` to `972d9f3`, ADR 0085); a check
+  reruns when a locked tool moves (Task 7); the runners' tools cache was built,
+  measured slower by 1 to 14 s a job, and taken out (Task 8, `766c670` then
+  `aba1e84`; that run refilled DuckDB's Linux layers); Xcode is held to 27B52 on
+  the Mac and the runner (Task 9, `393c710`, run 46803443194); the docs say how
+  a version moves (Task 10, `2bb311b`), and `just verify local deep` passed on
+  it in 17 minutes. No bot opens update pull requests (ADR 0086, `48eeb91`).
+  Every run and number is on #92.
