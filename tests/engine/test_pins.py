@@ -15,6 +15,7 @@ PATHS = {
     "SQ_RAPIDCHECK_COMMIT": "engine/third_party/rapidcheck",
     "SQ_NANOBENCH_COMMIT": "engine/third_party/nanobench",
     "SQ_CPPTRACE_COMMIT": "engine/third_party/cpptrace",
+    "SQ_OPENBLAS_COMMIT": "engine/third_party/openblas",
 }
 
 

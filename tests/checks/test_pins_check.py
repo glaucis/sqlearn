@@ -20,6 +20,7 @@ NESTED = (
     "third_party/rapidcheck",
     "third_party/nanobench",
     "third_party/cpptrace",
+    "third_party/openblas",
 )
 
 pytestmark = pytest.mark.skipif(shutil.which("cmake") is None, reason="no cmake")
@@ -67,6 +68,7 @@ def _repin(root):
         "third_party/rapidcheck": "SQ_RAPIDCHECK_COMMIT",
         "third_party/nanobench": "SQ_NANOBENCH_COMMIT",
         "third_party/cpptrace": "SQ_CPPTRACE_COMMIT",
+        "third_party/openblas": "SQ_OPENBLAS_COMMIT",
     }
     # The deepest first: duckdb-python records DuckDB's commit as a gitlink,
     # as the real one does, so its status sees DuckDB as a submodule, never

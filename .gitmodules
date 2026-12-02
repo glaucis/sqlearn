@@ -18,3 +18,7 @@
 	path = engine/third_party/cpptrace
 	url = https://github.com/jeremy-rifkin/cpptrace
 	shallow = true
+[submodule "engine/third_party/openblas"]
+	path = engine/third_party/openblas
+	url = https://github.com/OpenMathLib/OpenBLAS
+	shallow = true

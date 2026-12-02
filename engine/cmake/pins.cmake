@@ -9,6 +9,8 @@ set(SQ_CATCH2_COMMIT "08092139210881f01a34e60c5f2fd6afa0ea4024")
 set(SQ_RAPIDCHECK_COMMIT "2c3c4365aca21ef4e612768fdc95b1ce8b39a651")
 set(SQ_NANOBENCH_COMMIT "b709728dba4df0356d467abfb0ba20781a8031c0")
 set(SQ_CPPTRACE_COMMIT "3db8da80111171c219ab5839905771386bee06b3")
+# OpenBLAS v0.3.34, the BLAS under sqlearn_gram on Linux (engine/cmake/blas.cmake).
+set(SQ_OPENBLAS_COMMIT "e0166008be8e466242aa76b2ff75ce3f0fbf574a")
 
 # Fail configure, naming the fix, when the submodule checked out at `dir`
 # (shown as `name`) is missing, at a commit other than `pinned`, or has
@@ -79,6 +81,7 @@ function(sq_check_pins)
     "third_party/rapidcheck|${SQ_RAPIDCHECK_COMMIT}"
     "third_party/nanobench|${SQ_NANOBENCH_COMMIT}"
     "third_party/cpptrace|${SQ_CPPTRACE_COMMIT}"
+    "third_party/openblas|${SQ_OPENBLAS_COMMIT}"
   )
   foreach(check IN LISTS checks)
     string(REPLACE "|" ";" parts "${check}")
