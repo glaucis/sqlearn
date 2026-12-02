@@ -24,6 +24,7 @@ gives the last numbers.
 import ast
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -132,14 +133,27 @@ def _constants(script: Path) -> tuple[str, tuple[str, ...] | None]:
 def _benchmarks(root: Path, groups: dict[str, _groups.Group]) -> list[_Benchmark]:
     """Return every benchmark: the page scripts, then the groups' programs.
 
-    A script whose ``GROUPS`` names a group this build has not (``gram``
-    where BLAS is not built) is left out: it measures nothing here
-    (`not_built`).
+    A script whose ``GROUPS`` names a group the source declares (`declared`)
+    but this platform's build leaves out (``gram`` where BLAS is not built) is
+    left out: it measures nothing here (`not_built`). A group no source
+    declares is refused, wherever it runs.
+
+    Raises
+    ------
+    validation._groups.Unreadable
+        A script names a group no ``sq_add_group`` declares.
     """
     found: list[_Benchmark] = []
     folder = root / SCRIPTS
+    known = declared(root) | set(groups)
     for script in sorted(folder.glob("[!_]*.py")) if folder.is_dir() else []:
         page, uses = _constants(script)
+        unknown = sorted(set(uses or ()) - known)
+        if unknown:
+            raise _groups.Unreadable(
+                f"{script}: GROUPS names {', '.join(unknown)}, which no "
+                f"sq_add_group in {CMAKE} declares"
+            )
         if uses is not None and not set(uses) <= set(groups):
             continue
         found.append(
@@ -169,8 +183,30 @@ def _benchmarks(root: Path, groups: dict[str, _groups.Group]) -> list[_Benchmark
     return found
 
 
+CMAKE = Path("engine/CMakeLists.txt")
+"""Where the C++ groups are declared, relative to the root."""
+
+_DECLARED = re.compile(r"\bsq_add_group\(\s*([A-Za-z_][A-Za-z0-9_]*)")
+
+
+def declared(root: Path) -> set[str]:
+    """Return every group the source declares, built here or not.
+
+    Each ``sq_add_group(<name>`` in `CMAKE`, whatever condition it is under
+    (``gram`` is under ``if(SQ_BLAS)``); none when the file is missing.
+    """
+    try:
+        text = (root / CMAKE).read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    return set(_DECLARED.findall(text))
+
+
 def not_built(root: Path, groups: dict[str, _groups.Group]) -> dict[str, list[str]]:
     """Return each page script left out here, with the groups this build lacks.
+
+    Only groups the source declares (`declared`): a group named nowhere is
+    `_benchmarks`' refusal, not this.
 
     Parameters
     ----------
@@ -182,13 +218,15 @@ def not_built(root: Path, groups: dict[str, _groups.Group]) -> dict[str, list[st
     Returns
     -------
     dict of str to list of str
-        The script's name, and the groups it names that are not built.
+        The script's name, and the declared groups it names that are not built
+        on this platform.
     """
     out: dict[str, list[str]] = {}
     folder = root / SCRIPTS
+    known = declared(root)
     for script in sorted(folder.glob("[!_]*.py")) if folder.is_dir() else []:
         _, uses = _constants(script)
-        missing = sorted(set(uses or ()) - set(groups))
+        missing = sorted((set(uses or ()) - set(groups)) & known)
         if missing:
             out[script.stem] = missing
     return out
@@ -550,8 +588,10 @@ def run(root: Path, name: str) -> int:
         missing = not_built(root, groups).get(name)
         if missing:
             print(  # noqa: T201
-                f"{name}: not built here: no group {', '.join(missing)} in this "
-                "build.\nFix: run it where that group is built."
+                f"{name}: not built on this platform: its group "
+                f"{', '.join(missing)} is declared in {CMAKE}, and this "
+                "platform's build leaves it out.\n"
+                "Fix: run it on a platform that builds that group."
             )
             return 1
         print(f"no benchmark {name}: `just dry=yes bench local all` lists them")  # noqa: T201

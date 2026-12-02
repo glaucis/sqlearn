@@ -659,11 +659,13 @@ check that a claim is not too small; its first real run awaits Tomas's go-ahead.
 `validation/_bench.py` gives each benchmark (an `engine/bench/` program, and a
 page's script under `validation/benchmarks/`, two today, `duckdb_builds` and
 `gram`: the old Python's are in `old_python/validation/benchmarks/`) an identity
-of its claimed groups, its own files and the shared part. A script whose groups
-are not in this build (`gram` where BLAS is not built) is left out, and
-`just bench local <name>` says it is not built here.
-`just dry=yes bench local all` lists the benchmarks whose identity has no
-recorded run, with the time, cores and peak memory of the last run, and runs
+of its claimed groups, its own files and the shared part. A script whose group
+is declared in `engine/CMakeLists.txt` (`sq_add_group`) but left out of this
+platform's build (`gram` where BLAS is not built) is left out, and
+`just bench local <name>` says it is not built on this platform, naming the
+group; a group declared nowhere (a typo in `GROUPS`) is refused on every
+platform. `just dry=yes bench local all` lists the benchmarks whose identity has
+no recorded run, with the time, cores and peak memory of the last run, and runs
 nothing. After the benchmarks it lists one profile for each `bench_` program
 (`profile bench_buffer  never run`, or `last 1.2 s`), due until a clean
 `profile-<name>` record holds the identity of the program's profile build

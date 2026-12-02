@@ -12,7 +12,7 @@ import duckdb
 import numpy as np
 import pytest
 
-from validation import _bench
+from validation import _bench, _groups
 from validation.benchmarks import gram
 from validation.sqlearn.gram import validate_gram
 
@@ -352,3 +352,18 @@ def test_the_larger_file_is_four_times_the_memory_limit():
     size = gram.LARGER_ROWS * gram.LARGER_WIDTH * 8
     assert size >= 4 * gram.LARGER_LIMIT_BYTES
     assert gram.LARGER_ROWS % gram.LARGER_ROW_GROUP == 0
+
+
+def test_the_gram_group_is_declared_in_the_cmake_source():
+    """On every platform: a typo in GROUPS is refused, not left out."""
+    assert set(gram.GROUPS) <= _bench.declared(REPO)
+
+
+@needs_gram
+def test_where_sqlearn_gram_is_built_the_queue_lists_the_benchmark():
+    """Its group is in this build's manifest, so the queue has it, not hidden."""
+    groups, _ = _groups.load(_groups.installed_build(REPO))
+    assert set(gram.GROUPS) <= set(groups)
+    names = [b.name for b in _bench._benchmarks(REPO, groups)]
+    assert "gram" in names
+    assert "gram" not in _bench.not_built(REPO, groups)

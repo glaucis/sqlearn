@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import pytest
 
-from validation import _bench, _checks, _load
+from validation import _bench, _checks, _groups, _load
 
 STANDIN = '''"""A stand-in benchmark."""
 
@@ -50,19 +50,45 @@ def test_due_lists_a_benchmark_never_run(scratch):
     assert item == _bench.Due("standin", "docs/benchmarks/standin.md", None, None, None)
 
 
-def test_a_script_of_a_group_not_built_here_is_left_out(scratch, capsys):
-    """No group of its name in the manifest: not due, and not run, saying so."""
-    _install(scratch)
+def _elsewhere(scratch, group: str) -> None:
+    """A second script, naming `group` alone."""
     folder = scratch.root / "validation" / "benchmarks"
     (folder / "elsewhere.py").write_text(
-        STANDIN.replace('GROUPS = ("a",)', 'GROUPS = ("absent",)')
+        STANDIN.replace('GROUPS = ("a",)', f'GROUPS = ("{group}",)')
     )
+
+
+def _declare(scratch, *names: str) -> None:
+    """engine/CMakeLists.txt declaring `names`, one under a condition."""
+    lines = [f"sq_add_group(\n  {n}\n  SOURCES x.cpp\n)" for n in names]
+    text = "if(SQ_BLAS)\n  " + "\n".join(lines) + "\nendif()\n"
+    (scratch.root / "engine" / "CMakeLists.txt").write_text(text)
+
+
+def test_a_script_of_a_declared_group_not_built_here_is_left_out(scratch, capsys):
+    """Declared in the CMake source, absent from this build: not due, and its
+    run says it is not built on this platform, naming the group."""
+    _install(scratch)
+    _declare(scratch, "a", "b", "absent")
+    _elsewhere(scratch, "absent")
     assert [item.name for item in _bench.due(scratch.root)] == ["standin"]
     assert _bench.run(scratch.root, "elsewhere") == 1
     out = capsys.readouterr().out
-    assert "elsewhere: not built here: no group absent" in out
+    assert "elsewhere: not built on this platform: its group absent" in out
+    assert "is declared in engine/CMakeLists.txt" in out
     assert "Fix:" in out
     assert not (scratch.root / "ran.txt").exists()
+
+
+def test_a_script_of_a_group_declared_nowhere_is_refused(scratch, capsys):
+    """A typo in GROUPS is no platform's leaving out: due and run refuse it."""
+    _install(scratch)
+    _declare(scratch, "a", "b", "absent")
+    _elsewhere(scratch, "absnet")
+    with pytest.raises(_groups.Unreadable, match="GROUPS names absnet"):
+        _bench.due(scratch.root)
+    with pytest.raises(_groups.Unreadable, match="no sq_add_group"):
+        _bench.run(scratch.root, "elsewhere")
 
 
 def test_due_runs_nothing(scratch):
