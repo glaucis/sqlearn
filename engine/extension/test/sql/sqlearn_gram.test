@@ -152,18 +152,80 @@ SELECT * FROM query(getvariable('too_wide'));
 ----
 <REGEX>:Binder Error: sqlearn_gram: 4097 arguments, more than 4096.*\nWhy: .*\nFix: .*
 
-# The moments are counted against memory_limit, an ungrouped call's too
-# (DuckDB keeps an ungrouped state on the heap, the moments apart from it):
-# 128 MiB of them at 4,096 columns, with the update's 64 MiB block and the
-# result, pass a limit of 200 MB, and DuckDB refuses the query with its own
-# error. Moments on an uncounted allocator pass it (measured: they pass at
-# 160 MB; counted, the query needs about 600 MB, as the arena rounds the
-# local state's moments up to 256 MiB and the global state has its own).
+# Refused at bind, before a row is read, when even the least memory the call
+# needs passes memory_limit (least_bytes in gram_function.cpp): each thread's
+# moments and δ, and its block, held together while it updates. At 1,024
+# columns on 2 threads: the moments and δ, 1,050,624 doubles (under the
+# arena's 16 MiB, so not rounded), and the block, 3,146,752 (one row's 1,024
+# values, 2,048 × 1,024 centred, the block's own 1,024 × 1,024
+# cross-products), twice: 8,394,752 doubles, 67,158,016 bytes. No row is
+# read below (WHERE false), so passing the bind is passing the query.
 statement ok
-SET VARIABLE widest_n = 'SELECT g.n FROM (SELECT sqlearn_gram(' || repeat('x, ', 4095) || 'x) AS g FROM one)';
+SET threads = 2;
+
+statement ok
+SET VARIABLE edge = 'SELECT sqlearn_gram(' || repeat('x, ', 1023) || 'x) IS NULL FROM one WHERE x > 100';
+
+statement ok
+SET memory_limit = '67158015B';
+
+statement error
+SELECT * FROM query(getvariable('edge'));
+----
+<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*\nWhy: 1024 columns on 2 threads need at least about 67\.2 MB; memory_limit is 67\.1 MB.*\nFix: SET memory_limit = '68MB', or SET threads = 1, or use fewer columns.*
+
+statement ok
+SET memory_limit = '67158016B';
+
+query I
+SELECT * FROM query(getvariable('edge'));
+----
+true
+
+# An unlimited memory_limit never refuses: 4,096 columns on 16 threads
+statement ok
+SET memory_limit = '-1';
+
+statement ok
+SET threads = 16;
+
+statement ok
+SET VARIABLE widest_none = 'SELECT sqlearn_gram(' || repeat('x, ', 4095) || 'x) IS NULL FROM one WHERE x > 100';
+
+query I
+SELECT * FROM query(getvariable('widest_none'));
+----
+true
+
+statement ok
+SET threads = 1;
+
+statement ok
+RESET memory_limit;
+
+# The moments are counted against memory_limit, an ungrouped call's too
+# (DuckDB keeps an ungrouped state on the heap, the moments apart from it).
+# At 4,096 columns on one thread the bind's least is 469,794,816 bytes: the
+# moments and δ, 128 MiB that the arena rounds up to 256 MiB, and the block,
+# 192 MiB (one row's values, 64 MiB centred, 128 MiB of the block's own
+# cross-products). So a limit of 200 MB is refused at bind, before a row is
+# read. 520 MB passes the bind, and over 2,048 rows (a full block, 64 MiB more)
+# DuckDB refuses the query with its own error (measured, 2026-12-02: it needs
+# over 600 MB, and passes at 650). Moments on an uncounted allocator would
+# pass it: without the 256 MiB they need about 350 MB.
+statement ok
+SET VARIABLE widest_n = 'SELECT g.n FROM (SELECT sqlearn_gram(' || repeat('x, ', 4095) || 'x) AS g FROM (SELECT 3.0::DOUBLE AS x FROM range(2048)))';
 
 statement ok
 SET memory_limit = '200MB';
+
+statement error
+SELECT * FROM query(getvariable('widest_n'));
+----
+<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*\nWhy: 4096 columns on 1 thread need at least about 469\.8 MB; memory_limit is 200\.0 MB.*\nFix: SET memory_limit = '470MB', or use fewer columns.*
+
+statement ok
+SET memory_limit = '520MB';
 
 statement error
 SELECT * FROM query(getvariable('widest_n'));
@@ -176,7 +238,7 @@ SET memory_limit = '800MB';
 query I
 SELECT * FROM query(getvariable('widest_n'));
 ----
-1
+2048
 
 statement ok
 RESET memory_limit;

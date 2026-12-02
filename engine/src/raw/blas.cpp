@@ -5,6 +5,7 @@
 
 #include "core/expects.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <span>
@@ -25,22 +26,40 @@ __LAPACK_int blas_int(std::size_t n) {
     return static_cast<__LAPACK_int>(n);
 }
 
+/// Return BLAS's beta for `output`.
+/// @param output Whether a product adds to its output or overwrites it.
+/// @return 1 or 0.
+double beta_of(Output output) {
+    return output == Output::add ? 1.0 : 0.0;
+}
+
 } // namespace
 
 void syrk_upper(std::span<const double> block, std::size_t rows, std::size_t columns,
-                std::span<double> c) {
+                std::span<double> c, Output output) {
     SQ_EXPECTS(columns == 0 || rows <= block.size() / columns);
     SQ_EXPECTS(block.size() == rows * columns);
     SQ_EXPECTS(columns == 0 || columns <= c.size() / columns);
     SQ_EXPECTS(c.size() == columns * columns);
-    if (rows == 0 || columns == 0) {
+    if (columns == 0) {
+        return;
+    }
+    if (rows == 0) {
+        // No product: the upper triangle overwritten is zero. Not BLAS's
+        // call: a leading dimension of 0 rows is one it refuses.
+        if (output == Output::overwrite) {
+            for (std::size_t j = 0; j < columns; ++j) {
+                std::ranges::fill(c.subspan(j * columns, j + 1), 0.0);
+            }
+        }
         return;
     }
     const auto n = blas_int(columns);
     const auto k = blas_int(rows);
-    // C (n × n) += Aᵀ A, A being k × n with leading dimension k.
-    cblas_dsyrk(CblasColMajor, CblasUpper, CblasTrans, n, k, 1.0, block.data(), k, 1.0, c.data(),
-                n);
+    // C (n × n) = Aᵀ A + beta C, A being k × n with leading dimension k; C
+    // is not read when beta is 0.
+    cblas_dsyrk(CblasColMajor, CblasUpper, CblasTrans, n, k, 1.0, block.data(), k, beta_of(output),
+                c.data(), n);
 }
 
 void rank_one_upper(double alpha, std::span<const double> x, std::span<double> c) {
@@ -55,17 +74,24 @@ void rank_one_upper(double alpha, std::span<const double> x, std::span<double> c
 }
 
 void gemv_transposed(std::span<const double> block, std::size_t rows, std::size_t columns,
-                     std::span<const double> y, std::span<double> out) {
+                     std::span<const double> y, std::span<double> out, Output output) {
     SQ_EXPECTS(columns == 0 || rows <= block.size() / columns);
     SQ_EXPECTS(block.size() == rows * columns);
     SQ_EXPECTS(y.size() == rows);
     SQ_EXPECTS(out.size() == columns);
-    if (rows == 0 || columns == 0) {
+    if (columns == 0) {
+        return;
+    }
+    if (rows == 0) {
+        if (output == Output::overwrite) {
+            std::ranges::fill(out, 0.0);
+        }
         return;
     }
     const auto m = blas_int(rows);
+    // out = Aᵀ y + beta out; out is not read when beta is 0.
     cblas_dgemv(CblasColMajor, CblasTrans, m, blas_int(columns), 1.0, block.data(), m, y.data(), 1,
-                1.0, out.data(), 1);
+                beta_of(output), out.data(), 1);
 }
 
 void single_threaded_blas() noexcept {

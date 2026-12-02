@@ -6,6 +6,7 @@
 #include "core/error.hpp"
 #include "gram/moments.hpp"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <rapidcheck.h>
 #include <rapidcheck/catch.h>
@@ -227,6 +228,23 @@ void assert_agree(const Moments &got, const Moments &want, std::size_t width) {
     }
 }
 
+/// Return splitmix64 of `x`: a well-mixed 64-bit number, the same on every
+/// machine, so a test's values are random-looking and reproducible.
+/// @param x Any number.
+/// @return Its mix.
+std::uint64_t splitmix64(std::uint64_t x) {
+    constexpr std::uint64_t golden = 0x9E37'79B9'7F4A'7C15U;
+    constexpr std::uint64_t first = 0xBF58'476D'1CE4'E5B9U;
+    constexpr std::uint64_t second = 0x94D0'49BB'1331'11EBU;
+    constexpr unsigned shift_a = 30;
+    constexpr unsigned shift_b = 27;
+    constexpr unsigned shift_c = 31;
+    x += golden;
+    x = (x ^ (x >> shift_a)) * first;
+    x = (x ^ (x >> shift_b)) * second;
+    return x ^ (x >> shift_c);
+}
+
 } // namespace
 
 TEST_CASE("the moments of three rows are the exact ones", "[gram]") {
@@ -311,6 +329,44 @@ TEST_CASE("the target's terms of three rows are the exact ones", "[gram]") {
     CHECK(m.y_mean() == 1);
     CHECK(within(m.xty(0), -1.0, std::sqrt(m.xtx(0, 0) * m.yty()), 4));
     CHECK(m.yty() == 2);
+}
+
+TEST_CASE("mirror-image columns over many blocks keep their cross-products", "[gram]") {
+    // 16 columns of grid values (integers / 16 in [0, 128), drawn by
+    // splitmix64), over 64 blocks of block_rows: column 0 is a, column 15 is
+    // −a and column 9 is a again. Exactly, xtx(0, 15) = −xtx(0, 0) and
+    // xtx(0, 9) = xtx(0, 0): sums of same-signed products, on which a state
+    // that summed every block's products into itself built up rounding, 1,776
+    // ULPs of the merged scale off at 131,072 rows (measured in Task 8; BLAS
+    // splits the matrix into panels from about 12 columns, so the pairs are
+    // far apart).
+    constexpr std::size_t width = 16;
+    constexpr std::size_t mirror = 15;
+    constexpr std::size_t duplicate = 9;
+    constexpr std::size_t rows = 64 * sq::gram::block_rows;
+    constexpr std::uint64_t grid = 2048;
+    constexpr double per_unit = 16;
+    std::vector<double> values(width * rows);
+    for (std::size_t j = 0; j < width; ++j) {
+        const auto k = (j == mirror || j == duplicate) ? 0 : j;
+        for (std::size_t r = 0; r < rows; ++r) {
+            const auto a = static_cast<double>(splitmix64((r * width) + k) % grid) / per_unit;
+            values.at((j * rows) + r) = j == mirror ? -a : a;
+        }
+    }
+    State state(Shape{.columns = width, .target = false});
+    add_in_order(state, values, rows, width);
+    const auto m = state.moments();
+    REQUIRE(m.count() == rows);
+    const auto aa = m.xtx(0, 0);
+    const auto off = [&m](std::size_t i, std::size_t j, double expected) {
+        return std::abs(m.xtx(i, j) - expected) / ulp(merged_scale(m, i, j));
+    };
+    INFO("ULPs off: mirror " << off(0, mirror, -aa) << ", duplicate " << off(0, duplicate, aa));
+    CHECK(within(m.xtx(mirror, mirror), aa, merged_scale(m, mirror, mirror), 8));
+    CHECK(within(m.xtx(0, mirror), -aa, merged_scale(m, 0, mirror), 8));
+    CHECK(within(m.xtx(0, duplicate), aa, merged_scale(m, 0, duplicate), 8));
+    CHECK(within(m.xtx(duplicate, mirror), -aa, merged_scale(m, duplicate, mirror), 8));
 }
 
 TEST_CASE("merging a state of no rows changes nothing, and into one copies", "[gram]") {

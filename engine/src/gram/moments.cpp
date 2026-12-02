@@ -68,7 +68,8 @@ std::size_t state_doubles(Shape shape) {
 }
 
 std::size_t scratch_doubles(Shape shape) {
-    return block_rows * (shape.columns + target_width(shape));
+    const auto p = shape.columns;
+    return (block_rows * (p + target_width(shape))) + (p * p) + (shape.target ? p : 0);
 }
 
 std::size_t merge_doubles(Shape shape) {
@@ -88,9 +89,12 @@ Moments::Moments(Shape shape, std::uint64_t &count, std::span<double> memory)
 // The block's update. With n rows so far, mean μ and m rows in the block of
 // means b̄, Chan's formula is n′ = n + m, δ = b̄ − μ, μ′ = μ + δ m / n′ and
 // M′ = M + M_b + δ δᵀ n m / n′, where M_b is the block's own centred
-// cross-products. No block-local matrix is kept: syrk_upper adds M_b into
-// M itself (it computes C += AᵀA), so the state's matrix is the only one,
-// and the order of the two additions is free. δ lives at the head of
+// cross-products. M_b is summed in a matrix of the block's own, past the
+// centred block in `scratch` (syrk_upper overwriting it), then added to M
+// once: summed straight into M, every row's products were added to the
+// state's whole sum, and on strongly correlated columns the rounding built
+// up to hundreds of ULPs over 64 blocks (docs/specs/native-engine-phase-2.md
+// §4.2). The order of the two additions is free. δ lives at the head of
 // `scratch` while the correction is added, before the centred block
 // overwrites it: the columns are centred last first, and column j writes
 // scratch[j·m, (j + 1)·m), past every δ_k (k < j) still to read, as
@@ -130,7 +134,9 @@ void Moments::add_block(std::span<const double> values, std::size_t rows,
                                [centre](double x) { return x - centre; });
         mean += delta * (m / total);
     }
-    add_cross_products(scratch.first(rows * width), rows);
+    add_cross_products(
+        scratch.first(rows * width), rows,
+        scratch.subspan(block_rows * width, scratch_doubles(shape_) - (block_rows * width)));
     count_.get() = n + rows;
 }
 
@@ -188,13 +194,23 @@ void Moments::correct(std::span<const double> delta, double alpha) {
     }
 }
 
-void Moments::add_cross_products(std::span<const double> centred, std::size_t rows) {
+void Moments::add_cross_products(std::span<const double> centred, std::size_t rows,
+                                 std::span<double> own) {
     const auto p = shape_.columns;
     const auto x = centred.first(rows * p);
-    raw::syrk_upper(x, rows, p, xtx_);
+    const auto own_xtx = own.first(p * p);
+    raw::syrk_upper(x, rows, p, own_xtx, raw::Output::overwrite);
+    // The upper triangle alone: the lower one of own_xtx holds whatever the
+    // scratch held.
+    for (std::size_t j = 0; j < p; ++j) {
+        const auto ours = xtx_.subspan(j * p, j + 1);
+        std::ranges::transform(ours, own_xtx.subspan(j * p, j + 1), ours.begin(), std::plus<>{});
+    }
     if (shape_.target) {
         const auto y = centred.subspan(rows * p, rows);
-        raw::gemv_transposed(x, rows, p, y, xty_terms());
+        const auto own_xty = own.subspan(p * p, p);
+        raw::gemv_transposed(x, rows, p, y, own_xty, raw::Output::overwrite);
+        std::ranges::transform(xty_terms(), own_xty, xty_terms().begin(), std::plus<>{});
         target_.back() +=
             std::ranges::fold_left(y, 0.0, [](double total, double v) { return total + (v * v); });
     }

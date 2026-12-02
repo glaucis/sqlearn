@@ -156,6 +156,36 @@ SELECT * FROM query(getvariable('too_wide'));
 ----
 <REGEX>:Binder Error: sqlearn_gram_target: 4097 columns, more than 4096.*\nWhy: .*\nFix: .*
 
+# Refused at bind as sqlearn_gram is (sqlearn_gram.test), the target counted:
+# at 1,024 columns and a target on 2 threads, the moments and δ (1,051,651
+# doubles) and the block (one row's 1,025 values, 2,048 × 1,025 centred, the
+# block's own 1,024 × 1,024 cross-products and 1,024 cross terms: 3,149,825),
+# twice: 8,402,952 doubles, 67,223,616 bytes
+statement ok
+SET threads = 2;
+
+statement ok
+SET VARIABLE edge = 'SELECT sqlearn_gram_target(x, ' || repeat('x, ', 1023) || 'x) IS NULL FROM one WHERE x > 100';
+
+statement ok
+SET memory_limit = '67223615B';
+
+statement error
+SELECT * FROM query(getvariable('edge'));
+----
+<REGEX>:Binder Error: sqlearn_gram_target: the call cannot fit in memory_limit.*\nWhy: 1024 columns and a target on 2 threads need at least about 67\.3 MB; memory_limit is 67\.2 MB.*\nFix: SET memory_limit = '68MB', or SET threads = 1, or use fewer columns.*
+
+statement ok
+SET memory_limit = '67223616B';
+
+query I
+SELECT * FROM query(getvariable('edge'));
+----
+true
+
+statement ok
+RESET memory_limit;
+
 statement ok
 RESET threads;
 

@@ -1,7 +1,7 @@
 /// @file
-/// The raw layer's BLAS calls: each adds to its output what its contract
-/// says, on numbers small enough that every product and sum is exact, and
-/// leaves the lower triangle it does not own as it was.
+/// The raw layer's BLAS calls: each adds to its output, or overwrites it
+/// with, what its contract says, on numbers small enough that every product
+/// and sum is exact, and leaves the lower triangle it does not own as it was.
 #include "core/error.hpp"
 #include "raw/blas.hpp"
 
@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <limits>
 #include <span>
 #include <thread>
 
@@ -42,8 +43,38 @@ constexpr std::array<double, 6> block{1, 2, 3, 4, 5, 6};
 TEST_CASE("syrk_upper adds a block's cross-products to the upper triangle", "[raw]") {
     constexpr std::array<double, 4> want{1 + 14, -9, 2 + 32, 3 + 77};
     auto c = start();
-    sq::raw::syrk_upper(block, 3, 2, c);
+    sq::raw::syrk_upper(block, 3, 2, c, sq::raw::Output::add);
     CHECK(c == want);
+}
+
+TEST_CASE("syrk_upper overwriting reads nothing of the upper triangle", "[raw]") {
+    // The upper triangle starts as NaN: overwritten, none of it is read.
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    // The lower triangle, left as it is.
+    constexpr double lower = -9;
+    std::array<double, 4> c{nan, lower, nan, nan};
+    sq::raw::syrk_upper(block, 3, 2, c, sq::raw::Output::overwrite);
+    constexpr std::array<double, 4> want{14, lower, 32, 77};
+    CHECK(c == want);
+    std::array<double, 4> none_c{nan, lower, nan, nan};
+    constexpr std::array<double, 0> none{};
+    sq::raw::syrk_upper(none, 0, 2, none_c, sq::raw::Output::overwrite);
+    constexpr std::array<double, 4> zeros{0, lower, 0, 0};
+    CHECK(none_c == zeros);
+}
+
+TEST_CASE("gemv_transposed overwriting reads nothing of its output", "[raw]") {
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    constexpr std::array<double, 3> y{1, 0, -1};
+    std::array<double, 2> out{nan, nan};
+    sq::raw::gemv_transposed(block, 3, 2, y, out, sq::raw::Output::overwrite);
+    constexpr std::array<double, 2> want{-2, -2};
+    CHECK(out == want);
+    std::array<double, 2> none_out{nan, nan};
+    constexpr std::array<double, 0> none{};
+    sq::raw::gemv_transposed(none, 0, 2, none, none_out, sq::raw::Output::overwrite);
+    constexpr std::array<double, 2> zeros{0, 0};
+    CHECK(none_out == zeros);
 }
 
 TEST_CASE("rank_one_upper adds alpha x x^T to the upper triangle", "[raw]") {
@@ -60,30 +91,32 @@ TEST_CASE("gemv_transposed adds block^T y to its output", "[raw]") {
     constexpr std::array<double, 3> y{1, 0, -1};
     constexpr std::array<double, 2> want{10 - 2, 20 - 2};
     auto out = start_out();
-    sq::raw::gemv_transposed(block, 3, 2, y, out);
+    sq::raw::gemv_transposed(block, 3, 2, y, out, sq::raw::Output::add);
     CHECK(out == want);
 }
 
 TEST_CASE("a block of no rows adds nothing", "[raw]") {
     constexpr std::array<double, 0> none{};
     auto c = start();
-    sq::raw::syrk_upper(none, 0, 2, c);
+    sq::raw::syrk_upper(none, 0, 2, c, sq::raw::Output::add);
     CHECK(c == start());
     auto out = start_out();
-    sq::raw::gemv_transposed(none, 0, 2, none, out);
+    sq::raw::gemv_transposed(none, 0, 2, none, out, sq::raw::Output::add);
     CHECK(out == start_out());
 }
 
 TEST_CASE("a size that disagrees is refused", "[raw]") {
     auto c = start();
-    CHECK_THROWS_AS(sq::raw::syrk_upper(block, 2, 2, c), sq::core::PreconditionError);
-    CHECK_THROWS_AS(sq::raw::syrk_upper(block, 3, 2, std::span(c).first(3)),
+    CHECK_THROWS_AS(sq::raw::syrk_upper(block, 2, 2, c, sq::raw::Output::add),
+                    sq::core::PreconditionError);
+    CHECK_THROWS_AS(sq::raw::syrk_upper(block, 3, 2, std::span(c).first(3), sq::raw::Output::add),
                     sq::core::PreconditionError);
     constexpr std::array<double, 3> three{1, 2, 3};
     CHECK_THROWS_AS(sq::raw::rank_one_upper(1, three, c), sq::core::PreconditionError);
     auto out = start_out();
-    CHECK_THROWS_AS(sq::raw::gemv_transposed(block, 3, 2, std::span(three).first(2), out),
-                    sq::core::PreconditionError);
+    CHECK_THROWS_AS(
+        sq::raw::gemv_transposed(block, 3, 2, std::span(three).first(2), out, sq::raw::Output::add),
+        sq::core::PreconditionError);
 }
 
 TEST_CASE("single_threaded_blas makes the calling thread's BLAS single-threaded", "[raw]") {

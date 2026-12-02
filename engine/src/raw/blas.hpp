@@ -12,17 +12,29 @@
 
 namespace sq::raw {
 
-/// Add block^T block to `c`'s upper triangle: c(i, j) += Σ_r block(r, i)
-/// block(r, j) for i ≤ j. The lower triangle is left as it was.
+/// What a product does with its output: adds to what it holds, or
+/// overwrites it, reading nothing of it (BLAS's beta 1 or 0), so a block's
+/// own sums start from its own products alone, whatever the memory held.
+enum class Output : unsigned char {
+    /// Add the product to the output: beta 1.
+    add,
+    /// Overwrite the output with the product: beta 0.
+    overwrite,
+};
+
+/// Add block^T block to `c`'s upper triangle, or overwrite it with that:
+/// c(i, j) (+)= Σ_r block(r, i) block(r, j) for i ≤ j. The lower triangle is
+/// left as it was.
 /// @param block The block, column-major, `rows` × `columns`, leading
 ///        dimension `rows`: exactly rows · columns values.
-/// @param rows The block's rows; 0 adds nothing.
+/// @param rows The block's rows; 0 adds nothing, or overwrites with zeros.
 /// @param columns The block's columns, and c's order.
 /// @param c A columns × columns matrix, column-major.
+/// @param output Whether the product is added to `c` or overwrites it.
 /// @throws sq::core::PreconditionError when a size disagrees, or a count is
 ///         past what the library takes (2^31 − 1).
 void syrk_upper(std::span<const double> block, std::size_t rows, std::size_t columns,
-                std::span<double> c);
+                std::span<double> c, Output output);
 
 /// Add alpha x x^T to `c`'s upper triangle: c(i, j) += alpha x(i) x(j) for
 /// i ≤ j. The lower triangle is left as it was.
@@ -33,17 +45,20 @@ void syrk_upper(std::span<const double> block, std::size_t rows, std::size_t col
 ///         past what the library takes.
 void rank_one_upper(double alpha, std::span<const double> x, std::span<double> c);
 
-/// Add block^T y to `out`: out(j) += Σ_r block(r, j) y(r).
+/// Add block^T y to `out`, or overwrite it with that: out(j) (+)= Σ_r
+/// block(r, j) y(r).
 /// @param block The block, column-major, `rows` × `columns`, leading
 ///        dimension `rows`: exactly rows · columns values.
-/// @param rows The block's rows, and y's length; 0 adds nothing.
+/// @param rows The block's rows, and y's length; 0 adds nothing, or
+///        overwrites with zeros.
 /// @param columns The block's columns, and out's length.
 /// @param y A vector of `rows` values.
 /// @param out A vector of `columns` values.
+/// @param output Whether the product is added to `out` or overwrites it.
 /// @throws sq::core::PreconditionError when a size disagrees, or a count is
 ///         past what the library takes.
 void gemv_transposed(std::span<const double> block, std::size_t rows, std::size_t columns,
-                     std::span<const double> y, std::span<double> out);
+                     std::span<const double> y, std::span<double> out, Output output);
 
 /// Make the calling thread's BLAS calls single-threaded, so that DuckDB's
 /// threads are the only parallelism (ADR 0063). Accelerate keeps the setting

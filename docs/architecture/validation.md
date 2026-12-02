@@ -66,15 +66,17 @@ group: `sqlearn_gram` and `sqlearn_gram_target` against exact values in
 `Fraction`, with DuckDB's own `count`, `avg` and `covar_pop` × n beside them as
 the plain-SQL reference, on DuckDB's default threads and on one. It makes its
 own datasets from seed 0: the project's `small`, `medium` and `large` with three
-columns and a target, `offset` (1,000,000 rows at 1e9, spread 1),
-`uncorrelated` (1,000,000 rows, the off-diagonal entries near zero) and `wide`
-(200 columns, 10,000 rows). Each case is the worst entry of one kind (the count,
-a mean, a diagonal or off-diagonal entry, xty, yty) on one dataset; every entry
-is measured. An entry of XᵀX is measured in ULPs of the scale Chan's merge in
-doubles reaches, the module's docstring says why, with the plain scale
-sqrt(xtx_ii · xtx_jj) reported beside it. Where the functions are not built
-(Accelerate's alone until OpenBLAS reaches Linux), sqlearn's cases are recorded
-as skipped. It runs in about 5 seconds here.
+columns and a target, `offset` (1,000,000 rows at 1e9, spread 1), `uncorrelated`
+(1,000,000 rows, the off-diagonal entries near zero), `wide` (200 columns,
+10,000 rows) and `correlated` (400,000 rows of 16 columns, each with a
+duplicate, a mirror image and a twin at a correlation of 0.999). Each case is
+the worst entry of one kind (the count, a mean, a diagonal or off-diagonal
+entry, xty, yty) on one dataset; every entry is measured. An entry of XᵀX is
+measured in ULPs of the scale Chan's merge in doubles reaches, the module's
+docstring says why, with the plain scale sqrt(xtx_ii · xtx_jj) reported beside
+it. Where the functions are not built (Accelerate's alone until OpenBLAS reaches
+Linux), sqlearn's cases are recorded as skipped. It runs in about 20 seconds
+here.
 
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:

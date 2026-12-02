@@ -51,12 +51,14 @@ and a target made of them with noise), ``offset`` (1,000,000 rows at 1e9,
 spread 1: the centring matters, and DuckDB splits the rows between its
 threads, whose states are merged), ``uncorrelated`` (1,000,000 rows, two
 independent columns and an independent target: the off-diagonal entries and
-xty near zero beside their scale) and ``wide`` (200 columns of 10,000 rows,
-correlated through a shared factor).
+xty near zero beside their scale), ``wide`` (200 columns of 10,000 rows,
+correlated through a shared factor) and ``correlated`` (400,000 rows of 16
+columns: grid values and normal doubles, each with a duplicate, a mirror
+image and a twin at a correlation of about 0.999).
 
 ``large`` and ``wide`` fit one of DuckDB's row groups (122,880 rows), so one
 thread scans each whatever the setting; ``offset`` and ``uncorrelated`` span
-nine, which the default threads share.
+nine, and ``correlated`` four, which the default threads share.
 
 Where the functions are not built (Accelerate's alone until OpenBLAS
 reaches Linux, Phase 2, Task 4), sqlearn's cases are recorded as skipped,
@@ -67,12 +69,13 @@ Anomalies expected of DuckDB's SQL, by design rather than defect (DuckDB
 is a plain running sum (``NumericAverageOperation``; ``favg`` is the
 compensated one), up to 383 of its own ULPs off (66 on wide's 10,000
 rows), where sqlearn's means are within 5; ``covar_pop`` updates its
-co-moment row by row (Welford's), and its xty and yty are up to 1.0 and 3.9
-ULPs of the merged scale off, beyond four times sqlearn's bounds of 0.15 and
-0.4. Its diagonal and off-diagonal entries (up to 11.7 and 2.0) stay within
-four times sqlearn's, but on ``offset``'s plain scale its diagonal,
-off-diagonal and xty entries are 1.0e8 to 6.4e8 ULPs off, beyond four times
-sqlearn's plain bounds of 1e7 (sqlearn's worst: 4.4e6).
+co-moment row by row (Welford's), and on the merged scale it is up to 18.8
+off on the diagonal (correlated; 11.7 on uncorrelated), 33.6 off it
+(correlated; 2.0 on large), 3.7 on xty and 6.3 on yty (correlated; 3.9 on
+uncorrelated), past four times sqlearn's bounds of 2.5, 0.5, 0.6 and 0.4;
+on ``offset``'s plain scale its diagonal, off-diagonal and xty entries are
+1.0e8 to 6.4e8 ULPs off, beyond four times sqlearn's plain bounds of 1e7
+(sqlearn's worst: 4.4e6).
 """
 
 import math
@@ -97,23 +100,33 @@ TARGET = "sqlearn_gram_target"
 # everywhere: a single state merges every chunk of 2,048 rows in turn (489 on
 # 1,000,000 rows), where eight threads merge a share each and then their eight
 # states. Loosening a bound needs a written reason here, never a quiet edit.
+# Measured again after Phase 2's Task 8b, twelve runs: each block's
+# cross-products are summed apart and added to the state once, and the
+# ``correlated`` dataset joined. Before it, the same kernel summing every block
+# straight into the state measured 221 on correlated's diagonal and 496 off it
+# (883 and 1,985 of the plain scale), on one thread.
 # - n [0]: a count, exact.
 # - mean [5, uncorrelated's on one thread] and y_mean [3, the same]: a mean
 #   merged chunk by chunk; the target's is the same code on one more column.
-# - diagonal [2.31, uncorrelated's xtx[0][0] on one thread; 37 of its own
-#   ULPs]: 4.
-# - off-diagonal [1.17, wide's xtx[108][119], BLAS's dsyrk over 200 columns,
-#   the same on both thread settings: 10,000 rows are one of DuckDB's row
-#   groups, so one thread scans them]: 2.
-# - xty [0.079, large's xty[0]]: 0.15.
+# - diagonal [1.17, correlated's xtx[7][7] on one thread; it was 2.31,
+#   uncorrelated's, before Task 8b, 0.32 now]: tightened from 4 to 2.5.
+# - off-diagonal [0.273, wide's xtx[112][156], the same on both thread
+#   settings: 10,000 rows are one of DuckDB's row groups, so one thread scans
+#   them; it was 1.17 before Task 8b]: tightened from 2 to 0.5.
+# - xty [0.296, correlated's xty[3] on one thread]: loosened from 0.15 to 0.6.
+#   The reason: the bound was set on data whose y is no more than loosely
+#   correlated with its columns (large's 0.079); correlated's y follows two
+#   columns, so each block's 2,048 products are same-signed and their sum
+#   rounds as a diagonal's does. The kernel before Task 8b measured 0.209
+#   there: the data's, not the change's.
 # - yty [0.206, medium's]: 0.4.
 BOUNDS: dict[str, float] = {
     "n": 0,
     "mean": 8,
-    "diagonal": 4,
-    "off-diagonal": 2,
+    "diagonal": 2.5,
+    "off-diagonal": 0.5,
     "y_mean": 5,
-    "xty": 0.15,
+    "xty": 0.6,
     "yty": 0.4,
 }
 """Each kind's bound for sqlearn, in the ULPs the module's docstring names."""
@@ -245,7 +258,47 @@ def datasets() -> list[Data]:
             y,
         )
     )
+    out.append(correlated(rng))
     return out
+
+
+CORRELATED_ROWS = 400_000
+"""Four of DuckDB's row groups (122,880 rows), so the default threads share
+them, and 195 blocks of 2,048 rows, past the 64 on which a state that summed
+every block's products into itself was 1,776 ULPs off (Phase 2, Task 8)."""
+
+
+def correlated(rng: np.random.Generator) -> Data:
+    """Return 16 strongly correlated columns: sums of same-signed products,
+    where rounding builds up.
+
+    Grid values (integers / 16 in [0, 128)) and normal doubles near 1,000
+    (spread 100: never near zero, where a value would span more bits than
+    the exact sums' integers hold), each with a duplicate, a mirror image
+    (its negative) and a twin at a correlation of about 0.999, the mirror
+    far from its column (BLAS splits the matrix into panels from about 12
+    columns); between them eight independent columns, half grid, half
+    normal. y follows the two with noise, so xty is near its scale too.
+    """
+    n = CORRELATED_ROWS
+    grid = rng.integers(0, 2_048, n) / 16.0
+    normal = rng.normal(1_000.0, 100.0, n)
+    grid_twin = grid + rng.integers(-46, 47, n) / 16.0
+    normal_twin = normal + rng.normal(0.0, 4.47, n)
+    fillers = [rng.integers(0, 2_048, n) / 16.0 for _ in range(4)] + [
+        rng.normal(1_000.0, 100.0, n) for _ in range(4)
+    ]
+    x = np.column_stack(
+        [grid, normal, grid_twin, normal_twin, *fillers, grid, normal, -grid, -normal]
+    )
+    y = 0.5 * grid + 0.5 * normal + rng.normal(0.0, 1.0, n)
+    return Data(
+        "correlated",
+        f"{n:,} rows, 16 columns: grid and normal ones, each with a duplicate, "
+        "a mirror and a twin at 0.999, y of them",
+        x,
+        y,
+    )
 
 
 # The exact values.
@@ -280,10 +333,18 @@ def _scaled(column: np.ndarray) -> tuple[np.ndarray, int]:
     mantissa, exponent = np.frexp(column)
     whole = (mantissa * 2.0**53).astype(np.int64)  # exact: 53 bits
     shift = 53 - exponent.astype(np.int64)
+    # Without their trailing zero bits, so values on a grid (integers / 16)
+    # span the grid's bits, not 53 beside their range.
     present = whole != 0
+    lowest = np.where(present, whole & -whole, 1)
+    zeros = np.frexp(lowest.astype(float))[1].astype(np.int64) - 1
+    whole >>= zeros
+    shift -= zeros
     e = int(shift[present].max()) if present.any() else 0
     up = np.where(present, e - shift, 0)
-    bits = int(np.abs(whole).max()).bit_length() + int(up.max())
+    # each value's own bits: its integer's length, then the shift up
+    length = np.frexp(np.abs(whole).astype(float))[1].astype(np.int64)
+    bits = int((length + up).max())
     if bits > 62:
         msg = f"a column spans {bits} bits, more than an int64 holds"
         raise ValueError(msg)

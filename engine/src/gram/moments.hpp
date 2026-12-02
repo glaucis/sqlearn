@@ -38,9 +38,13 @@ inline constexpr std::size_t block_rows = 2048;
 [[nodiscard]] std::size_t state_doubles(Shape shape);
 
 /// Return the doubles add_block's scratch needs: one block's values,
-/// centred.
+/// centred, then the block's own cross-products (a columns × columns
+/// matrix) and with a target its own cross terms, summed apart from the
+/// state's and added to it once a block, so the state's sums take one
+/// addition per block, not one per row.
 /// @param shape The state's shape.
-/// @return block_rows · (columns + 1 with a target).
+/// @return block_rows · (columns + 1 with a target) + columns² (+ columns
+///         with a target).
 [[nodiscard]] std::size_t scratch_doubles(Shape shape);
 
 /// Return the doubles merge's working memory needs: δ, the difference of
@@ -67,9 +71,9 @@ public:
     ///         max_columns or the memory is not state_doubles(shape).
     Moments(Shape shape, std::uint64_t &count, std::span<double> memory);
 
-    /// Add `rows` rows: centre them on their own means into `scratch`, add
-    /// their cross-products, and merge them into the state by Chan's
-    /// formula.
+    /// Add `rows` rows: centre them on their own means into `scratch`, sum
+    /// their own cross-products there too, and merge them into the state by
+    /// Chan's formula.
     /// @param values The rows, column-major: each column's `rows` values,
     ///        then the target's if any; exactly rows · (columns + target).
     ///        Finite: refusing NULL, NaN and infinity is the caller's.
@@ -136,10 +140,14 @@ private:
     void correct(std::span<const double> delta, double alpha);
 
     /// Add a centred block's own cross-products: M_b, and with a target its
-    /// cross terms and sum of squares.
+    /// cross terms and sum of squares, each summed first in `own` from
+    /// nothing, then added to the state's.
     /// @param centred The block, column-major, the target's column last.
     /// @param rows Its rows.
-    void add_cross_products(std::span<const double> centred, std::size_t rows);
+    /// @param own The block's own sums: columns² (+ columns with a target)
+    ///        doubles, overwritten.
+    void add_cross_products(std::span<const double> centred, std::size_t rows,
+                            std::span<double> own);
 
     Shape shape_;
     std::reference_wrapper<std::uint64_t> count_;

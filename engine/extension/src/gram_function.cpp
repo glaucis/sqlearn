@@ -36,17 +36,22 @@
 #include "duckdb/function/aggregate_function.hpp"
 #include "duckdb/function/aggregate_state.hpp"
 #include "duckdb/function/function.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/extension/extension_loader.hpp"
+#include "duckdb/parallel/task_scheduler.hpp"
 #include "duckdb/planner/expression.hpp"
 #include "duckdb/storage/arena_allocator.hpp"
+#include "duckdb/storage/buffer_manager.hpp"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <limits>
 #include <memory> // IWYU pragma: keep
 #include <numeric>
 #include <span>
@@ -387,6 +392,114 @@ void update_slice(std::span<const duckdb::Vector> columns,
     }
 }
 
+/// Return `bytes` as an ArenaAllocator holds them when they pass its largest
+/// chunk (16 MiB): a chunk of their own, its capacity doubled from a power
+/// of two until they fit, so the next power of two (measured in Task 2: 128
+/// MiB of moments at 4,096 columns hold 256 MiB). Less than that they may
+/// share a chunk already there, so they count as themselves.
+/// @param bytes An allocation's size.
+/// @return The least the arena holds for it.
+std::uint64_t arena_bytes(std::uint64_t bytes) {
+    return bytes > duckdb::ArenaAllocator::ARENA_ALLOCATOR_MAX_CAPACITY ? std::bit_ceil(bytes)
+                                                                        : bytes;
+}
+
+/// Return the least memory one working thread of a call of `shape` holds
+/// at once, in bytes: its state's moments and δ (own_doubles) in the
+/// aggregate's arena, rounded as arena_bytes rounds them, and its update's
+/// block (update_slice), one row's values at the least beside add_block's
+/// scratch, the block centred and its own cross-products (scratch_doubles).
+/// Both are held together while the thread updates.
+/// @param shape The moments' shape.
+/// @return The bytes.
+std::uint64_t thread_bytes(gram::Shape shape) {
+    constexpr std::uint64_t bytes_per_double = sizeof(double);
+    const std::uint64_t own = own_doubles(shape) * bytes_per_double;
+    const std::uint64_t block =
+        (values_per_row(shape) + gram::scratch_doubles(shape)) * bytes_per_double;
+    return arena_bytes(own) + block;
+}
+
+/// Return the least memory a call of `shape` holds on `threads` threads,
+/// in bytes: a lower bound of what DuckDB counts against memory_limit, never
+/// an estimate of the whole. Every thread is counted as working at once, as
+/// on data of a row group or more a thread. Left out: what bind cannot know
+/// (a GROUP BY's states past one a thread, the query's other operators, the
+/// scan); the merged state, which combine allocates once a thread's block is
+/// given back, and which is never larger than a block (measured: 4,096
+/// columns on one thread pass a limit of 550 MB, under the 604 MB the state,
+/// the block and the merged state would sum to); and the result, which
+/// DuckDB's vectors take from its default allocator, not counted against the
+/// limit. Saturating at the largest count: no limit is larger, so a count
+/// past it is refused as it is.
+/// @param shape The moments' shape.
+/// @param threads DuckDB's threads.
+/// @return threads · thread_bytes(shape).
+std::uint64_t least_bytes(gram::Shape shape, std::uint64_t threads) {
+    constexpr auto most = std::numeric_limits<std::uint64_t>::max();
+    const auto each = thread_bytes(shape);
+    return threads > most / each ? most : threads * each;
+}
+
+/// Return `bytes` for a message, in decimal megabytes or gigabytes to one
+/// place, rounded up or down: a need is never shown smaller than it is, nor
+/// a limit larger.
+/// @param bytes A size.
+/// @param up Whether to round up.
+/// @return As "84.0 MB" or "13.4 GB".
+std::string shown_bytes(std::uint64_t bytes, bool up) {
+    constexpr std::uint64_t mega = 1'000'000;
+    constexpr std::uint64_t giga = 1'000'000'000;
+    constexpr std::uint64_t places = 10;
+    const auto unit = bytes >= giga ? giga : mega;
+    const auto tenth = unit / places;
+    const auto tenths = up ? (bytes / tenth) + (bytes % tenth != 0 ? 1 : 0) : bytes / tenth;
+    return std::format("{}.{} {}", tenths / places, tenths % places, unit == giga ? "GB" : "MB");
+}
+
+/// Return `bytes` as a memory_limit to set: whole megabytes or gigabytes,
+/// rounded up.
+/// @param bytes The least the call needs.
+/// @return As '85MB' or '14GB'.
+std::string limit_to_set(std::uint64_t bytes) {
+    constexpr std::uint64_t mega = 1'000'000;
+    constexpr std::uint64_t giga = 1'000'000'000;
+    const auto unit = bytes >= giga ? giga : mega;
+    return std::format("{}{}", (bytes / unit) + (bytes % unit != 0 ? 1 : 0),
+                       unit == giga ? "GB" : "MB");
+}
+
+/// Refuse at bind, before a row is read, a call whose least memory
+/// (least_bytes, on DuckDB's threads) passes DuckDB's memory_limit. It
+/// changes nothing itself (ADR 0046): the user chooses the limit, the
+/// threads or the columns. A lower bound: a call it passes may still be
+/// refused by DuckDB at the limit, with DuckDB's own error. An unlimited
+/// memory_limit is the largest count, which nothing passes.
+/// @param shape The moments' shape.
+/// @param context The client's context: its memory_limit and threads.
+/// @throws duckdb::BinderException when the least passes the limit.
+void require_memory(gram::Shape shape, duckdb::ClientContext &context) {
+    const std::uint64_t limit = duckdb::BufferManager::GetBufferManager(context).GetMaxMemory();
+    const std::uint64_t threads = duckdb::TaskScheduler::GetScheduler(context).NumberOfThreads();
+    const auto need = least_bytes(shape, threads);
+    if (need <= limit) {
+        return;
+    }
+    const auto what =
+        std::format("{} columns{} on {} thread{}", shape.columns,
+                    shape.target ? " and a target" : "", threads, threads == 1 ? "" : "s");
+    // The most threads that fit, when fewer would.
+    const auto fit = limit / thread_bytes(shape);
+    const auto fewer_threads =
+        fit >= 1 && fit < threads ? std::format(", or SET threads = {}", fit) : std::string();
+    throw duckdb::BinderException(
+        message(shape, "the call cannot fit in memory_limit",
+                std::format("{} need at least about {}; memory_limit is {}", what,
+                            shown_bytes(need, true), shown_bytes(limit, false)),
+                std::format("SET memory_limit = '{}'{}, or use fewer columns", limit_to_set(need),
+                            fewer_threads)));
+}
+
 /// Refuse a call that has no column.
 /// @param shape The moments' shape.
 /// @param count The call's arguments.
@@ -436,8 +549,8 @@ void require_a_number(gram::Shape shape, std::size_t position, const duckdb::Log
 /// @param input The call's arguments and its bound function.
 /// @param target Whether the first argument is a target: sqlearn_gram_target.
 /// @return The bind data: the moments' shape.
-/// @throws duckdb::BinderException for no column, too many, or an argument
-///         that is not a number.
+/// @throws duckdb::BinderException for no column, too many, an argument
+///         that is not a number, or a call that cannot fit in memory_limit.
 duckdb::unique_ptr<duckdb::FunctionData> bind_shape(duckdb::BindAggregateFunctionInput &input,
                                                     bool target) {
     const auto &arguments = input.GetArguments();
@@ -459,6 +572,7 @@ duckdb::unique_ptr<duckdb::FunctionData> bind_shape(duckdb::BindAggregateFunctio
     for (const auto &argument : arguments) {
         require_a_number(shape, ++position, argument->GetReturnType());
     }
+    require_memory(shape, input.GetClientContext());
     input.GetBoundFunction().GetArguments().assign(count, duckdb::LogicalType::DOUBLE);
     return duckdb::make_uniq<GramBindData>(shape);
 }
