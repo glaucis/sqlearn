@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <memory>
 #include <span>
-#include <utility>
 
 namespace sq::raw {
 
@@ -53,12 +52,12 @@ template <class T> [[nodiscard]] std::span<T> borrow(T *data, std::size_t count)
 
 /// One aggregate state in memory another library allocated (a DuckDB
 /// aggregate's state): a header alone, of a count and the state's doubles,
-/// which live elsewhere, allocated by an owner (that library's allocator,
-/// which counts them) and freed through it. A view: the library allocates,
-/// moves and frees the header's memory; initialize() starts a state's life in
-/// it, before any view of it is made. The header may be copied byte for byte
-/// (moved by its library), and the copy is the same state; the library frees
-/// each state once, which is when its doubles are given back.
+/// which live elsewhere: lent from an arena that frees them with itself, or
+/// given by an owner (that library's allocator) and freed through it. A view: the library
+/// allocates, moves and frees the header's memory; initialize() starts a state's life in it, before
+/// any view of it is made. The header may be copied byte for byte (moved by its library), and the
+/// copy is the same state; the library frees each state once, which is when its doubles are given
+/// back.
 /// @tparam Owner The allocator the doubles come from: it outlives every
 ///         state, and frees what it gave.
 template <class Owner> class StateMemory {
@@ -95,7 +94,7 @@ public:
     }
 
     /// Return the allocator the doubles came from.
-    /// @return It, or null before give().
+    /// @return It, or null before give() and for an arena's (lend()).
     [[nodiscard]] Owner *owner() const noexcept { return header_->owner; }
 
     /// Return the doubles' memory as the owner gave it, to give back.
@@ -108,28 +107,26 @@ public:
         return header_->doubles * sizeof(double);
     }
 
-    /// Keep `doubles` doubles at `storage`, which `owner` allocated, as this
-    /// state's.
+    /// Keep `doubles` doubles at `storage`, which `owner` allocated and
+    /// frees when the state is destroyed, as this state's.
     /// @param storage The first byte, on an 8-byte boundary.
     /// @param doubles How many doubles it holds.
     /// @param owner The allocator that gave it, which frees it.
     /// @throws sq::core::PreconditionError when the state has doubles
     ///         already, or `storage` is null or off an 8-byte boundary.
     void give(unsigned char *storage, std::size_t doubles, Owner &owner) const {
-        SQ_EXPECTS(header_->storage == nullptr);
-        (void)borrow_doubles(storage, doubles);
-        header_->storage = storage;
-        header_->doubles = doubles;
-        header_->owner = &owner;
+        keep(storage, doubles, &owner);
     }
 
-    /// Take `other`'s count and doubles, leaving it a state of no rows and
-    /// no doubles, which frees nothing.
-    /// @param other Another state, of the same layout.
-    /// @throws sq::core::PreconditionError when this state has doubles.
-    void take(const StateMemory &other) const {
-        SQ_EXPECTS(header_->storage == nullptr);
-        *header_ = std::exchange(*other.header_, Header{});
+    /// Keep `doubles` doubles at `storage`, an arena's, which its owner frees
+    /// with the arena and never one by one, as this state's: owner() stays
+    /// null.
+    /// @param storage The first byte, on an 8-byte boundary.
+    /// @param doubles How many doubles it holds.
+    /// @throws sq::core::PreconditionError when the state has doubles
+    ///         already, or `storage` is null or off an 8-byte boundary.
+    void lend(unsigned char *storage, std::size_t doubles) const {
+        keep(storage, doubles, nullptr);
     }
 
     /// Forget the doubles, given back to their owner, leaving a state of no
@@ -148,6 +145,18 @@ private:
         /// The allocator that gave them, or null.
         Owner *owner = nullptr;
     };
+
+    /// Keep the doubles at `storage`, and who frees them.
+    /// @param storage The first byte, on an 8-byte boundary.
+    /// @param doubles How many doubles it holds.
+    /// @param owner The allocator that frees them, or null for an arena's.
+    void keep(unsigned char *storage, std::size_t doubles, Owner *owner) const {
+        SQ_EXPECTS(header_->storage == nullptr);
+        (void)borrow_doubles(storage, doubles);
+        header_->storage = storage;
+        header_->doubles = doubles;
+        header_->owner = owner;
+    }
 
     /// Return the header at `memory`.
     /// @param memory A state's memory, on an 8-byte boundary.

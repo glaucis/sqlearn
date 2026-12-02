@@ -127,22 +127,36 @@ std::size_t own_doubles(gram::Shape shape) {
     return gram::state_doubles(shape) + gram::merge_doubles(shape);
 }
 
-/// Give `state` its moments' memory, if it has none, from the allocator
-/// under `arena`: DuckDB's buffer allocator in every aggregate and window
-/// operator, which counts what it gives against memory_limit and refuses
-/// past it with DuckDB's own error. Not from the arena itself, which an
-/// operator may free or rewind while the state lives; the state's
-/// destructor gives it back.
+/// Lend `state` its moments' memory, if it has none, from the aggregate's
+/// arena: DuckDB's buffer allocator is under it in every aggregate and window
+/// operator, so it is counted against memory_limit and refused past it with
+/// DuckDB's own error, and the operator frees the arena with itself, on an
+/// error too, so nothing outlives the query. Taken once a state, at its
+/// first rows: an update's state lives as long as the arena it is updated
+/// with.
 /// @param state A state.
 /// @param shape The moments' shape.
 /// @param arena The aggregate's arena.
-void give_moments(const StateMemory &state, gram::Shape shape, duckdb::ArenaAllocator &arena) {
+void lend_moments(const StateMemory &state, gram::Shape shape, duckdb::ArenaAllocator &arena) {
     if (state.storage() != nullptr) {
         return;
     }
+    const auto doubles = own_doubles(shape);
+    state.lend(arena.AllocateAligned(doubles * sizeof(double)), doubles);
+}
+
+/// Give `target`, a state of no rows that combine merges into, moments of
+/// its own from the allocator under `arena`, counted as the arena is, freed
+/// by gram_destroy. Not from the arena: combine is passed the source's arena
+/// in DuckDB's window over whole partitions (WindowAggregateStates::Combine),
+/// which may be freed before the target is finalised.
+/// @param target A state with no moments' memory.
+/// @param shape The moments' shape.
+/// @param arena The arena combine was passed.
+void give_moments(const StateMemory &target, gram::Shape shape, duckdb::ArenaAllocator &arena) {
     auto &owner = arena.GetUnderlyingAllocator();
     const auto doubles = own_doubles(shape);
-    state.give(owner.AllocateData(doubles * sizeof(double)), doubles, owner);
+    target.give(owner.AllocateData(doubles * sizeof(double)), doubles, owner);
 }
 
 /// One state of sqlearn_gram whose moments' memory is given: the moments
@@ -318,7 +332,7 @@ void update_slice(std::span<const duckdb::Vector> columns,
     // Every value is checked before any state changes: a refused chunk
     // leaves the states as they were.
     for (const auto &run : runs) {
-        give_moments(StateMemory(run.state), shape, arena);
+        lend_moments(StateMemory(run.state), shape, arena);
         GramState state(run.state, shape);
         state.moments().add_block(run_values(values, run, width), run.rows, scratch);
     }
@@ -414,13 +428,13 @@ void gram_update(duckdb::Vector *inputs, duckdb::AggregateInputData &aggr,
     });
 }
 
-/// Merge each source state into its target, by Chan's formula. A target
-/// of no rows takes a destructible source's moments as they are, without a
-/// copy; otherwise it gets moments of its own first.
-/// @param source The states merged from; left as they were unless DuckDB
-///        allows them destroyed.
+/// Merge each source state into its target, by Chan's formula, a target of
+/// no rows first given moments of its own (give_moments). Never by taking
+/// the source's moments: an update's are its arena's, which need not outlive
+/// the target.
+/// @param source The states merged from; left as they were.
 /// @param target The states merged into.
-/// @param aggr The bind data, the arena, and whether sources may be taken.
+/// @param aggr The bind data and the arena combine is passed.
 /// @param count How many pairs.
 void gram_combine(duckdb::Vector &source, duckdb::Vector &target, duckdb::AggregateInputData &aggr,
                   duckdb::idx_t count) {
@@ -430,8 +444,6 @@ void gram_combine(duckdb::Vector &source, duckdb::Vector &target, duckdb::Aggreg
         SQ_EXPECTS(!aggr.combine_multiplicities);
         raw::single_threaded_blas();
         const auto shape = shape_of(aggr.bind_data);
-        const bool destructive =
-            aggr.combine_type == duckdb::AggregateCombineType::ALLOW_DESTRUCTIVE;
         const auto sources = source.Values<duckdb::data_ptr_t>();
         const auto targets = target.Values<duckdb::data_ptr_t>();
         for (std::size_t i = 0; i < count; ++i) {
@@ -440,11 +452,9 @@ void gram_combine(duckdb::Vector &source, duckdb::Vector &target, duckdb::Aggreg
             if (from.count() == 0) {
                 continue;
             }
-            if (destructive && into.storage() == nullptr) {
-                into.take(from);
-                continue;
+            if (into.storage() == nullptr) {
+                give_moments(into, shape, aggr.allocator);
             }
-            give_moments(into, shape, aggr.allocator);
             GramState merged(targets.GetValueUnsafe(i), shape);
             merged.moments().merge(GramState(sources.GetValueUnsafe(i), shape).moments(),
                                    merged.merge_scratch());
@@ -452,20 +462,31 @@ void gram_combine(duckdb::Vector &source, duckdb::Vector &target, duckdb::Aggreg
     });
 }
 
-/// Give back each state's moments: the one place they are freed, once a
-/// state, by the allocator that gave them.
+/// Give back each state's own moments (those combine gave), by the
+/// allocator that gave them; an arena's go with their arena. DuckDB calls
+/// this from its own destructors, so it never throws: a state DuckDB hands
+/// it was started by gram_initialize, whose header the view checks.
 /// @param states The states.
 /// @param aggr Unused: each state names its own allocator.
 /// @param count How many.
-void gram_destroy(duckdb::Vector &states, duckdb::AggregateInputData &aggr, duckdb::idx_t count) {
+void gram_destroy(duckdb::Vector &states, duckdb::AggregateInputData &aggr,
+                  duckdb::idx_t count) noexcept {
     (void)aggr;
-    const auto state_of = states.Values<duckdb::data_ptr_t>();
-    for (std::size_t i = 0; i < count; ++i) {
-        const StateMemory state(state_of.GetValueUnsafe(i));
-        if (state.storage() != nullptr) {
-            state.owner()->FreeData(state.storage(), state.storage_bytes());
+    try {
+        const auto state_of = states.Values<duckdb::data_ptr_t>();
+        for (std::size_t i = 0; i < count; ++i) {
+            const StateMemory state(state_of.GetValueUnsafe(i));
+            if (state.owner() != nullptr) {
+                state.owner()->FreeData(state.storage(), state.storage_bytes());
+            }
             state.forget();
         }
+    } catch (...) {
+        // Nothing here throws but a broken precondition on DuckDB's own
+        // pointers: a destructor may not throw, and a crash is not the user's
+        // to see (ADR 0065), so the moments are left, as DuckDB leaves
+        // a state it cannot destroy.
+        return;
     }
 }
 
@@ -674,9 +695,9 @@ void register_gram(duckdb::ExtensionLoader &loader) {
     // Any type, so that a non-number is refused by gram_bind, with Why: and
     // Fix:, and not cast (text casts to DOUBLE implicitly).
     function.GetSignature().AddArgs("x", duckdb::LogicalType::ANY);
-    // The destructor gives back each state's moments. With it DuckDB makes
-    // no spill plan of exported states, and its naive window frees the
-    // window's arena after each chunk.
+    // The destructor gives back the moments combine gave a target. With it
+    // DuckDB makes no spill plan of exported states, and its naive window
+    // frees the window's arena after each chunk.
     function.SetStateDestructorCallback(gram_destroy);
     // A window callback keeps DuckDB from building a segment tree, and
     // refuses a moving frame (gram_window).

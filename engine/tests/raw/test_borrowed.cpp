@@ -114,30 +114,34 @@ TEST_CASE("a state copied byte for byte is the same state", "[raw]") {
     CHECK(copy.owner() == &owner);
 }
 
-TEST_CASE("a state taken from leaves the other with nothing to free", "[raw]") {
+TEST_CASE("a state lent an arena's doubles has no owner to free them", "[raw]") {
+    Bytes<block_size * sizeof(double)> arena;
+    Bytes<State::bytes()> memory;
+    State::initialize(memory.bytes.data());
+    const State state(memory.bytes.data());
+    state.lend(arena.bytes.data(), block_size);
+    CHECK(state.doubles().size() == block_size);
+    CHECK(state.storage() == arena.bytes.data());
+    CHECK(state.owner() == nullptr);
+    // Doubles are kept once, lent or given: a second is a bug.
+    Owner owner;
+    CHECK_THROWS_AS(state.give(arena.bytes.data(), 1, owner), PreconditionError);
+    CHECK_THROWS_AS(state.lend(arena.bytes.data(), 1), PreconditionError);
+}
+
+TEST_CASE("a state forgotten has no rows and no doubles", "[raw]") {
     Owner owner;
     Bytes<block_size * sizeof(double)> storage;
-    Bytes<State::bytes()> from_memory;
-    Bytes<State::bytes()> into_memory;
-    State::initialize(from_memory.bytes.data());
-    State::initialize(into_memory.bytes.data());
-    const State from(from_memory.bytes.data());
-    const State into(into_memory.bytes.data());
-    from.give(storage.bytes.data(), block_size, owner);
-    from.count() = rows;
-    into.take(from);
-    CHECK(into.count() == rows);
-    CHECK(into.storage() == storage.bytes.data());
-    CHECK(into.owner() == &owner);
-    CHECK(from.count() == 0);
-    CHECK(from.storage() == nullptr);
-    CHECK(from.owner() == nullptr);
-    // A state with doubles takes none: they would be lost unfreed.
-    CHECK_THROWS_AS(into.take(from), PreconditionError);
-    into.forget();
-    CHECK(into.count() == 0);
-    CHECK(into.storage() == nullptr);
-    CHECK(into.doubles().empty());
+    Bytes<State::bytes()> memory;
+    State::initialize(memory.bytes.data());
+    const State state(memory.bytes.data());
+    state.give(storage.bytes.data(), block_size, owner);
+    state.count() = rows;
+    state.forget();
+    CHECK(state.count() == 0);
+    CHECK(state.storage() == nullptr);
+    CHECK(state.owner() == nullptr);
+    CHECK(state.doubles().empty());
 }
 
 TEST_CASE("a state's memory is refused null or off an 8-byte boundary", "[raw]") {
