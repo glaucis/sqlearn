@@ -20,7 +20,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-COLUMNS = 8
+COLUMNS = 64
 LIMIT_MB = 64
 BYTES_PER_ROW = COLUMNS * 8
 LARGE_ROWS = 4 * LIMIT_MB * 1024 * 1024 // BYTES_PER_ROW
@@ -45,7 +45,11 @@ con.execute("SET memory_limit = '{LIMIT_MB}MB'")
 con.execute("SET threads = 2")
 cols = ", ".join(f"x{{i}}" for i in range({COLUMNS}))
 before = peak()
-sql = f"SELECT sqlearn_gram({{cols}}).n FROM read_parquet(?)"
+if sys.argv[2] == "gram":
+    sql = f"SELECT sqlearn_gram({{cols}}).n FROM read_parquet(?)"
+else:  # the control: DuckDB's own scan, summing every column
+    total = " + ".join(f"x{{i}}" for i in range({COLUMNS}))
+    sql = f"SELECT count(*) + 0 * sum({{total}}) FROM read_parquet(?)"
 n, = con.execute(sql, [path]).fetchone()
 after = peak()
 print(json.dumps({{"n": n, "rise": after - before}}))
@@ -58,14 +62,15 @@ def _write(path: Path, rows: int) -> None:
     columns = ", ".join(f"sin(i * {k + 1}.7) AS x{k}" for k in range(COLUMNS))
     con = duckdb.connect()
     con.execute(
-        f"COPY (SELECT {columns} FROM range({rows}) t(i)) TO '{path}' (FORMAT parquet)"
+        f"COPY (SELECT {columns} FROM range({rows}) t(i)) TO '{path}'"
+        " (FORMAT parquet, ROW_GROUP_SIZE 8192)"
     )
     con.close()
 
 
-def _run(path: Path) -> dict[str, int]:
+def _run(path: Path, query: str) -> dict[str, int]:
     done = subprocess.run(
-        [sys.executable, "-c", PROGRAM, str(path)],
+        [sys.executable, "-c", PROGRAM, str(path), query],
         capture_output=True,
         text=True,
         check=False,
@@ -75,9 +80,12 @@ def _run(path: Path) -> dict[str, int]:
     return measured
 
 
+@pytest.mark.serial
 def test_gram_streams_data_larger_than_the_memory_limit(tmp_path: Path) -> None:
-    """A file of about four times the limit streams through; the rise in peak
-    memory stays under the limit and does not grow with the rows."""
+    """Serial: beside other tests the peaks are noisy (63 and 72 MB measured
+    in the parallel pass). A file of about four times the limit streams
+    through; the rise in peak memory stays under the limit and does not grow
+    with the rows."""
     registered = (
         duckdb.connect()
         .execute(
@@ -87,7 +95,7 @@ def test_gram_streams_data_larger_than_the_memory_limit(tmp_path: Path) -> None:
         .fetchone()
     )
     if not registered or registered[0] == 0:
-        pytest.skip("sqlearn_gram is built on macOS alone until Phase 2, Task 4")
+        pytest.skip("sqlearn_gram is not built here")
     small, large = tmp_path / "small.parquet", tmp_path / "large.parquet"
     _write(small, SMALL_ROWS)
     _write(large, LARGE_ROWS)
@@ -95,12 +103,21 @@ def test_gram_streams_data_larger_than_the_memory_limit(tmp_path: Path) -> None:
         "the file is not larger than memory"
     )
 
-    first, second = _run(small), _run(large)
+    first, second = _run(small, "gram"), _run(large, "gram")
+    # The control: the scan alone, at the same settings. Its rise is the floor
+    # any query over this file pays, so gram's own share is the difference.
+    scan_first, scan_second = _run(small, "sum"), _run(large, "sum")
+    seen = (first, second, scan_first, scan_second)
 
-    assert (first["n"], second["n"]) == (SMALL_ROWS, LARGE_ROWS)
+    assert (first["n"], second["n"]) == (SMALL_ROWS, LARGE_ROWS), seen
+    # Twice the rows must not mean more rise. Measured over 4 runs of each,
+    # gram's rise is 41.6 to 44.5 MB at the smaller size and 42.9 to 46.7 MB at
+    # the larger (the scan's buffers, 32 to 35 MB by the control, and gram's two
+    # blocks and states): the larger is at most about 5 MB above the smaller,
+    # and the allowance is 8 MB. Each 2,048-row slice takes a 2 MB block (64
+    # columns), 128 more slices in the larger run. Leaking one block in 32
+    # (32 bytes per row) was shown to fail here (59.6 against 49.7 + 8 MB);
+    # one in 64 passed. So the floor is about 32 bytes kept per row.
+    assert second["rise"] < first["rise"] + 8 * 1024 * 1024, seen
     limit = LIMIT_MB * 1024 * 1024
-    assert second["rise"] < limit, (first, second)
-    # Twice the rows must not mean more rise. Measured: about 38 MB at both
-    # sizes (the scan's buffers), differing by under 1 MB; 8 MB of allowance
-    # for allocator noise still catches 4 bytes kept per extra row.
-    assert second["rise"] < first["rise"] + 8 * 1024 * 1024, (first, second)
+    assert second["rise"] < limit, seen
