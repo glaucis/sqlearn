@@ -11,7 +11,7 @@
 #   duckdb_builds    sqlearn's DuckDB against the official one (a download
 #                    of the official wheel on its first run)
 #   gram             sqlearn_gram against DuckDB's own SQL, numpy beside it
-#                    (where sqlearn_gram is built: macOS, until OpenBLAS)
+#                    (where sqlearn_gram is built: macOS and Linux)
 #
 # fast runs a benchmark, and its profile, only when the script or the C++ it
 # measures changed since its last run, and only while the machine is idle: it

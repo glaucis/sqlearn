@@ -74,8 +74,8 @@ the worst entry of one kind (the count, a mean, a diagonal or off-diagonal
 entry, xty, yty) on one dataset; every entry is measured. An entry of XᵀX is
 measured in ULPs of the scale Chan's merge in doubles reaches, the module's
 docstring says why, with the plain scale sqrt(xtx_ii · xtx_jj) reported beside
-it. Where the functions are not built (Accelerate's alone until OpenBLAS reaches
-Linux), sqlearn's cases are recorded as skipped. It runs in about 20 seconds
+it. Where the functions are not built (Windows, until its port resumes, #89),
+sqlearn's cases are recorded as skipped. It runs in about 20 seconds
 here.
 
 The old Python library's 24 runners are in `old_python/validation/`

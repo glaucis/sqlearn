@@ -5,8 +5,12 @@
 #include "core/error.hpp"
 #include "raw/blas.hpp"
 
+#if defined(__APPLE__)
 #define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h> // IWYU pragma: keep (the framework, its parts in vecLib)
+#else
+#include <cblas.h> // IWYU pragma: keep (OpenBLAS's, with its openblas_config.h)
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -41,7 +45,7 @@ constexpr std::array<double, 2> start_out() {
 constexpr std::array<double, 6> block{1, 2, 3, 4, 5, 6};
 
 /// The library's largest count, 2^31 − 1: a dimension BLAS takes.
-constexpr std::size_t limit = std::numeric_limits<__LAPACK_int>::max();
+constexpr std::size_t limit = std::numeric_limits<int>::max();
 
 /// Return the condition of the precondition `call` breaks.
 /// @param call The call, refused.
@@ -56,8 +60,7 @@ template <typename Call> std::string refusal(Call call) {
 }
 
 /// What blas_int checks: a count within the library's 32 bits.
-constexpr auto limit_check =
-    "n <= static_cast<std::size_t>(std::numeric_limits<__LAPACK_int>::max())";
+constexpr auto limit_check = "n <= static_cast<std::size_t>(std::numeric_limits<BlasInt>::max())";
 
 /// The check by division that rows · columns is the block's size at most.
 constexpr auto block_check = "columns == 0 || rows <= block.size() / columns";
@@ -148,10 +151,16 @@ TEST_CASE("a size that disagrees is refused", "[raw]") {
 
 TEST_CASE("single_threaded_blas makes the calling thread's BLAS single-threaded", "[raw]") {
     // Accelerate keeps the setting per thread: a new thread checks its own.
+    // OpenBLAS is built without threads: sequential, one thread, whatever
+    // the thread.
     bool single = false;
     std::thread([&single] {
         sq::raw::single_threaded_blas();
+#if defined(__APPLE__)
         single = BLASGetThreading() == BLAS_THREADING_SINGLE_THREADED;
+#else
+        single = openblas_get_parallel() == 0 && openblas_get_num_threads() == 1;
+#endif
     }).join();
     CHECK(single);
 }

@@ -1,7 +1,7 @@
 /// @file
 /// BLAS, the matrix products sqlearn's kernels call, over spans: the one
 /// place their pointers meet the library (ADR 0065). Accelerate's CBLAS on
-/// macOS; every matrix is column-major, double, and stored whole (p × p for
+/// macOS, OpenBLAS's on Linux; every matrix is column-major, double, and stored whole (p × p for
 /// a symmetric one, of which these calls read and write the upper triangle
 /// alone). The header names no library, so the same callers build against
 /// another one.
@@ -64,7 +64,7 @@ void gemv_transposed(std::span<const double> block, std::size_t rows, std::size_
 /// threads are the only parallelism (ADR 0063). Accelerate keeps the setting
 /// per thread (BLASSetThreading), so each thread that calls BLAS calls this
 /// first; it is cheap enough to call before every block. A no-op where the
-/// library is built without threads.
+/// library is built without threads: OpenBLAS on Linux.
 void single_threaded_blas() noexcept;
 
 } // namespace sq::raw

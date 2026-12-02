@@ -46,6 +46,21 @@ pandas from the docs group (`docs/conf.py` has not loaded sphinx-gallery since
 the old Python left). scikit-learn stays in the test group: the validation reads
 its version as a reference.
 
+## OpenBLAS: why a submodule built by CMake
+
+OpenBLAS (Linux's BLAS, spec §4.3 of `docs/specs/native-engine-phase-2.md`) is
+the submodule `engine/third_party/openblas`, pinned at v0.3.34's commit, and
+built by its own CMake in a build of its own (`engine/cmake/blas.cmake`), not
+taken from the lock. conda-forge's `libopenblas` (0.3.34, read 2026-12-02) is a
+shared library alone, built with threads of its own (pthreads or OpenMP), and
+needs libgfortran: the wheel must link it statically and keep DuckDB's threads
+the only ones (ADR 0063). Its own CMake, as a separate build rather than added
+beside ours, keeps its global settings and its generated headers (it writes them
+at the top of the build it is in) out of our build, and its flags its own: no
+flavour of ours reaches it. The build is double precision, CBLAS alone, with no
+LAPACK or Fortran, so it leaves out the single and complex kernels; its objects
+go through ccache like every other.
+
 ## THIRD_PARTY.md
 
 Most of the first rows are DuckDB's own vendored libraries: sqlearn builds
@@ -88,6 +103,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | NumPy's C headers | Kept | The one runtime dependency's headers, for the arrays the bindings hand over (ADR 0057); numpy 2.5.5 of 2026-11-15 is the latest, pinned in step with uv.lock. | — |
 | CPython's C API headers | Kept | The stable ABI's headers, one wheel for 3.12 and up (`wheel.py-api` in pyproject.toml); the interpreter's own, nothing to replace. | — |
 | cpptrace, with its libdl symbol back-end | Kept | Names the frames of a crash report without libdwarf, whose LGPL is out (ADR 0065, 0066); v1.0.4, released 2025-07-25, is the latest, pushed to as late as 2026-11-13, no advisories. | — |
+| OpenBLAS | Kept | The BLAS under `sqlearn_gram` on Linux (spec §4.3 of `docs/specs/native-engine-phase-2.md`), static in the module, built from its submodule by `engine/cmake/blas.cmake`: without threads of its own, with its locks, every processor's kernels (`DYNAMIC_ARCH`), double precision and CBLAS alone; v0.3.34 of 2026-07-16 is the latest, no published advisories. | — |
 | libstdc++ | Kept | The C++ runtime the locked Clang links on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
 | libgcc | Kept | The compiler's runtime on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
 | glibc's start files | Kept | Every Linux binary holds them, under their own permission (ADR 0066); the system's, not ours to choose. | — |

@@ -50,6 +50,16 @@ took 365; issue #90). With the organisation's Actions budget at $0, the cache
 turns read-only once storage passes 10 GB: runs still restore, and save nothing.
 GitHub evicts the least recently used caches only past the 50 GB limit.
 
+### OpenBLAS's build
+
+On Linux each build folder holds OpenBLAS's own build, `third_party/openblas/`
+inside it (`engine/cmake/blas.cmake`): its build tree, its headers and its
+static archive, made from the submodule at build time. It is no store of its
+own: one in each build folder, it goes with that folder (a runner's, which no
+run keeps; `engine/build/<preset>/` or `build/<cache tag>/` elsewhere, with
+`clean local builds`). Its objects go through ccache like every other, so they
+are saved with sqlearn's layer. The Mac builds none: its BLAS is Accelerate.
+
 ### The two layers
 
 Both are ccache's, and no build folder is kept

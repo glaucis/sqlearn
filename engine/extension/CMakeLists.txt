@@ -11,9 +11,9 @@ sq_flavor_levels_only()
 
 build_static_extension(sqlearn src/sqlearn_extension.cpp)
 # sqlearn_gram, where the gram group is built (SQ_BLAS, engine/CMakeLists.txt):
-# Accelerate's BLAS alone until OpenBLAS reaches Linux (Phase 2, Task 4).
-# Elsewhere the extension is as it was, without the function; SQ_GRAM tells
-# its entry to register it. Its objects (gram/moments.cpp, raw/blas.cpp) are
+# Accelerate on macOS, OpenBLAS on Linux, none on Windows until #89, where
+# the extension is as it was, without the function. SQ_GRAM tells its entry
+# to register it. Its objects (gram/moments.cpp, raw/blas.cpp) are
 # in _duckdb with the rest of ours, or in this archive for the SQL tests
 # (engine/sqllogic/CMakeLists.txt).
 if(SQ_BLAS)

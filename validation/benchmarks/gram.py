@@ -1,8 +1,8 @@
 """sqlearn_gram against DuckDB's own SQL for the same answer, and numpy beside.
 
 Run by ``just bench local gram deep``, only on Tomas's go-ahead (ADR 0072,
-0081). sqlearn_gram is built where BLAS is (Accelerate's alone until OpenBLAS
-reaches Linux, Phase 2, Task 4); elsewhere the script says so and measures
+0081). sqlearn_gram is built where BLAS is (Accelerate on macOS, OpenBLAS on
+Linux); elsewhere the script says so and measures
 nothing.
 
 Three methods give the count, the means and XᵀX of the centred columns:
@@ -726,7 +726,7 @@ def main() -> int:
     if not validate_gram.built():
         print(  # noqa: T201
             f"Not measured: {validate_gram.NOT_BUILT}.\n"
-            "Fix: run it on macOS, where Accelerate is, or once OpenBLAS is built."
+            "Fix: run it on macOS or Linux, where BLAS is built."
         )
         return 1
     anomalies: list[str] = []

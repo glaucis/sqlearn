@@ -61,8 +61,8 @@ image and a twin at a correlation of about 0.999).
 thread scans each whatever the setting; ``offset`` and ``uncorrelated`` span
 nine, and ``correlated`` four, which the default threads share.
 
-Where the functions are not built (Accelerate's alone until OpenBLAS
-reaches Linux, Phase 2, Task 4), sqlearn's cases are recorded as skipped,
+Where the functions are not built (on Windows, until its port resumes,
+#89), sqlearn's cases are recorded as skipped,
 saying so, and DuckDB's are measured as everywhere.
 
 Anomalies expected of DuckDB's SQL, by design rather than defect (DuckDB
@@ -190,8 +190,8 @@ CHUNK = 2_000
 """The most aggregates one DuckDB query of the reference holds."""
 
 NOT_BUILT = (
-    "sqlearn_gram is not built here: BLAS is Accelerate's alone until OpenBLAS "
-    "reaches Linux (Phase 2, Task 4)"
+    "sqlearn_gram is not built here: BLAS is built on macOS (Accelerate) and "
+    "Linux (OpenBLAS) alone, until the Windows port resumes (#89)"
 )
 
 

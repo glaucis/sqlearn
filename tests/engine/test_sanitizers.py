@@ -94,8 +94,7 @@ def test_the_sanitize_type_runs_every_sanitizer_preset() -> None:
 def test_the_sanitize_type_runs_the_sql_tests_under_the_sanitizers() -> None:
     """The extension's SQL tests, under AddressSanitizer with its leak check and
     UndefinedBehaviorSanitizer: the sqllogic build in the dev flavour, with
-    the locked LLVM (LeakSanitizer's on Apple silicon). On macOS alone until
-    sqlearn_gram is built on Linux (Phase 2, Task 4)."""
+    the locked LLVM (LeakSanitizer's on Apple silicon). On macOS alone."""
     presets = _presets()
     assert presets["sqllogic-sanitize"]["inherits"] == "sqllogic"
     assert _variable("sqllogic-sanitize", "SQ_SQLLOGIC", presets) == "ON"

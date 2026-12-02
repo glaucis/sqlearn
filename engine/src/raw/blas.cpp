@@ -1,6 +1,8 @@
 /// @file
-/// BLAS over Accelerate's CBLAS (macOS): the spans' sizes checked, then
-/// their pointers handed to the library, the one place they are.
+/// BLAS over a CBLAS: Accelerate's on macOS, OpenBLAS's on Linux
+/// (engine/cmake/blas.cmake). The spans' sizes checked, then their pointers
+/// handed to the library, the one place they are. The same code for both:
+/// only the header, the library's integer and the threading call differ.
 #include "raw/blas.hpp"
 
 #include "core/expects.hpp"
@@ -9,21 +11,35 @@
 #include <cstddef>
 #include <limits>
 #include <span>
+#include <type_traits>
 
+#if defined(__APPLE__)
 #define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h> // IWYU pragma: keep (the framework, its parts in vecLib)
+#else
+#include <cblas.h> // IWYU pragma: keep (OpenBLAS's, with its openblas_config.h)
+#endif
 
 namespace sq::raw {
 
 namespace {
 
+/// The library's integer: 32 bits in both, Accelerate's __LAPACK_int and
+/// OpenBLAS's blasint (built without INTERFACE64).
+using BlasInt = int;
+#if defined(__APPLE__)
+static_assert(std::is_same_v<__LAPACK_int, BlasInt>);
+#else
+static_assert(std::is_same_v<blasint, BlasInt>);
+#endif
+
 /// Return `n` as the library's integer, which is 32 bits.
 /// @param n A count or a dimension.
 /// @return The same number.
 /// @throws sq::core::PreconditionError when it does not fit.
-__LAPACK_int blas_int(std::size_t n) {
-    SQ_EXPECTS(n <= static_cast<std::size_t>(std::numeric_limits<__LAPACK_int>::max()));
-    return static_cast<__LAPACK_int>(n);
+BlasInt blas_int(std::size_t n) {
+    SQ_EXPECTS(n <= static_cast<std::size_t>(std::numeric_limits<BlasInt>::max()));
+    return static_cast<BlasInt>(n);
 }
 
 /// Return BLAS's beta for `output`.
@@ -99,9 +115,14 @@ void gemv_transposed(std::span<const double> block, std::size_t rows, std::size_
 }
 
 void single_threaded_blas() noexcept {
+#if defined(__APPLE__)
     // -1 when the platform does not offer the choice: then there is
     // nothing to turn off.
     static_cast<void>(BLASSetThreading(BLAS_THREADING_SINGLE_THREADED));
+#else
+    // OpenBLAS is built without threads of its own (USE_THREAD=0): there is
+    // nothing to turn off.
+#endif
 }
 
 } // namespace sq::raw

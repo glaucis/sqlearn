@@ -20,8 +20,8 @@
 validate *words: _compiler-stamp
     @{{ command }} validate "$@"
 
-# Where sqlearn_gram is not built (Accelerate's alone until OpenBLAS reaches
-# Linux), its cases are skipped and DuckDB's measured.
+# Where sqlearn_gram is not built (Windows, until #89), its cases are skipped
+# and DuckDB's measured.
 # Validate sqlearn_gram and sqlearn_gram_target against exact values
 [private]
 _validate-gram depth="fast":

@@ -18,8 +18,8 @@ only on Tomas's go-ahead
 [ADR 0081](../adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)).
 Run it with `just bench local gram deep`, or with every due benchmark on an
 idle machine, `just bench local all`. It runs only where sqlearn_gram is built:
-on macOS, with Accelerate, until OpenBLAS reaches Linux (Phase 2, Task 4);
-elsewhere it says so and measures nothing.
+on macOS, with Accelerate, and on Linux, with OpenBLAS; elsewhere it says so
+and measures nothing.
 
 **Expected to take** about 10 minutes on this Mac (Apple M3, 8 cores, 16 GB),
 estimated from first principles, not timed: about two of them making the data

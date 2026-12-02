@@ -82,15 +82,17 @@ sq_build_identity("${SQ_ENGINE_DIR}/src/core/version.cpp")
 target_sources(sqlearn_extension PRIVATE $<TARGET_OBJECTS:sq_core>)
 # sqlearn_gram's core, where it is built (SQ_BLAS, engine/CMakeLists.txt):
 # the moments (gram/moments.cpp) and BLAS (raw/blas.cpp, the raw layer's
-# options), into the archive as core is, and Accelerate for whatever links
-# it (the plain signature, as DuckDB's build_static_extension links it).
+# options), into the archive as core is, and BLAS (sq_blas,
+# engine/cmake/blas.cmake: its headers, and the library for whatever links
+# it; the plain signature, as DuckDB's build_static_extension links it).
 if(SQ_BLAS)
   add_library(sq_raw_blas OBJECT "${SQ_ENGINE_DIR}/src/raw/blas.cpp")
   sq_target_options(sq_raw_blas RAW)
+  target_link_libraries(sq_raw_blas PRIVATE sq_blas)
   add_library(sq_gram OBJECT "${SQ_ENGINE_DIR}/src/gram/moments.cpp")
   sq_target_options(sq_gram)
   target_sources(sqlearn_extension PRIVATE $<TARGET_OBJECTS:sq_raw_blas> $<TARGET_OBJECTS:sq_gram>)
-  target_link_libraries(sqlearn_extension "-framework Accelerate")
+  target_link_libraries(sqlearn_extension sq_blas)
 endif()
 
 # The test: every file the runner takes under engine/extension/test/sql

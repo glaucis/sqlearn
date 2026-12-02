@@ -134,6 +134,10 @@ if(SQ_BLAS AND NOT (APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
     "Fix: leave SQ_BLAS off here until the Windows port resumes (#89)"
   )
 endif()
+include(cmake/blas.cmake)
+if(SQ_BLAS)
+  sq_add_blas()
+endif()
 
 # The sqllogic preset builds the SQL tests alone: DuckDB's own tree with its
 # sqllogictest runner and the sqlearn extension (engine/sqllogic), without
@@ -319,12 +323,18 @@ sq_add_group(
   TESTS ${sq_raw_tests}
   BENCH ${sq_raw_bench}
 )
-# Accelerate is linked by whatever links raw: its test programs, and the
-# module, which takes raw's objects and not its link (sq_add_to_module).
+# BLAS (sq_blas, engine/cmake/blas.cmake) is linked by whatever links raw: its
+# test programs, and the module, which takes raw's objects and not its link
+# (sq_add_to_module). On Linux OpenBLAS's symbols stay inside the module, as
+# libstdc++'s do: seen from outside, they could take the place of another
+# module's BLAS, or the other way round.
 if(SQ_BLAS)
-  target_link_libraries(sq_raw PUBLIC "-framework Accelerate")
+  target_link_libraries(sq_raw PUBLIC sq_blas)
   if(NOT SQ_ENGINE_ONLY)
-    target_link_libraries(_duckdb PRIVATE "-framework Accelerate")
+    target_link_libraries(_duckdb PRIVATE sq_blas)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      target_link_options(_duckdb PRIVATE "LINKER:--exclude-libs,libopenblas.a")
+    endif()
   endif()
 endif()
 # The loaded modules' table reads them with psapi on Windows.

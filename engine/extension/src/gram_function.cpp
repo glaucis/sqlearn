@@ -599,8 +599,9 @@ void gram_initialize(duckdb::AggregateStateInput &input, duckdb::data_ptr_t *sta
 void gram_update(duckdb::Vector *inputs, duckdb::AggregateInputData &aggr,
                  duckdb::idx_t input_count, duckdb::Vector &states, duckdb::idx_t count) {
     guarded([&] {
-        // Accelerate keeps the setting per thread, and DuckDB's threads are
-        // the only parallelism (ADR 0063): cheap enough for every call.
+        // Accelerate keeps the setting per thread (OpenBLAS is built
+        // without threads), and DuckDB's threads are the only parallelism
+        // (ADR 0063): cheap enough for every call.
         raw::single_threaded_blas();
         const auto shape = shape_of(aggr.bind_data);
         const auto columns = raw::borrow(static_cast<const duckdb::Vector *>(inputs), input_count);
