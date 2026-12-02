@@ -2924,6 +2924,12 @@
     },
     {
       "area": "engine/pins",
+      "name": "tests/engine/test_pins.py::test_a_pin_is_a_full_commit_hash[SQ_OPENBLAS_COMMIT]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/pins",
       "name": "tests/engine/test_pins.py::test_a_pin_is_a_full_commit_hash[SQ_RAPIDCHECK_COMMIT]",
       "outcome": "passed",
       "tier": "quick"
@@ -6146,19 +6152,19 @@
     },
     {
       "area": "validation/_groups",
-      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_off_the_mac[darwin-False]",
+      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_on_windows[darwin-False]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_groups",
-      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_off_the_mac[linux-True]",
+      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_on_windows[linux-False]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_groups",
-      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_off_the_mac[win32-True]",
+      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_on_windows[win32-True]",
       "outcome": "passed",
       "tier": "quick"
     },
