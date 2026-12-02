@@ -7,6 +7,7 @@ benchmark.
 
 import math
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -71,7 +72,13 @@ def test_another_duckdb_version_is_refused(monkeypatch, capsys):
     def version(python):
         return "2.0.0" if python == duckdb_builds.OFFICIAL else "2.0.1"
 
+    def never(*args, **kwargs):
+        raise AssertionError("the comparison must not start after a refusal")
+
     monkeypatch.setattr(duckdb_builds, "_version", version)
+    monkeypatch.setattr(duckdb_builds, "_compare", never)
+    monkeypatch.setattr(duckdb_builds, "answers", never)
+    monkeypatch.setattr(duckdb_builds, "_Child", never)
     assert duckdb_builds.main() == 1
     said = capsys.readouterr().out
     assert "2.0.1" in said and "2.0.0" in said and "Fix:" in said
@@ -87,6 +94,8 @@ def test_each_build_is_started_through_uv_without_sqlearn_on_the_path(name):
     assert ("--isolated" in command) == (name == "official")
     if name == "official":
         assert "--no-project" in command and "duckdb==2.0.1" in command
+        here = f"{sys.version_info.major}.{sys.version_info.minor}"
+        assert command[command.index("--python") + 1] == here
     else:
         assert "--locked" in command
 
@@ -97,3 +106,28 @@ def test_an_interpreter_that_does_not_start_is_told_with_a_fix(monkeypatch, caps
     assert duckdb_builds.main() == 1
     said = capsys.readouterr().out
     assert "did not start" in said and "No module named" in said and "Fix:" in said
+
+
+def test_a_child_that_dies_is_reported_with_the_stage_and_a_fix(monkeypatch, capsys):
+    """A build that stops mid-run gives its stage and a Fix: line, and returns 1."""
+
+    def dies(folder):
+        raise duckdb_builds.ChildDiedError("learn a scaler (timing, sqlearn's build)")
+
+    monkeypatch.setattr(duckdb_builds, "_version", lambda python: "2.0.1")
+    monkeypatch.setattr(duckdb_builds, "_compare", dies)
+    assert duckdb_builds.main() == 1
+    said = capsys.readouterr().out
+    assert "learn a scaler" in said and "Fix:" in said
+
+
+def test_an_interpreter_that_stops_before_answering_names_its_query():
+    """The error `_Child.ask` raises carries the query it was asked."""
+    child = duckdb_builds._Child(
+        [sys.executable, "-I", "-c", "import sys; sys.exit(0)", "--"], 1, 1, Path("x")
+    )
+    try:
+        with pytest.raises(duckdb_builds.ChildDiedError, match="SELECT 1"):
+            child.ask("SELECT 1")
+    finally:
+        child.close()

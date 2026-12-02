@@ -12494,7 +12494,19 @@
     },
     {
       "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_a_child_that_dies_is_reported_with_the_stage_and_a_fix",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
       "name": "tests/validation/test_duckdb_builds.py::test_an_interpreter_that_does_not_start_is_told_with_a_fix",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_an_interpreter_that_stops_before_answering_names_its_query",
       "outcome": "passed",
       "tier": "quick"
     },

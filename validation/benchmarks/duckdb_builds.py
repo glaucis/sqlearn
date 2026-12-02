@@ -37,12 +37,15 @@ OFFICIAL = [
     "run",
     "--isolated",
     "--no-project",
+    "--python",
+    f"{sys.version_info.major}.{sys.version_info.minor}",
     "--with",
     f"duckdb=={EXPECTED}",
     "python",
     "-I",
 ]
-"""The official build: an environment of uv's own, with no sqlearn in it."""
+"""The official build: an environment of uv's own, with no sqlearn in it, on
+the Python sqlearn's build runs on, so only the DuckDB build differs."""
 
 ROWS = 10_000_000
 RUNS = 5
@@ -127,6 +130,10 @@ class _NoStartError(Exception):
     """An interpreter did not start; the message says why and the fix."""
 
 
+class ChildDiedError(Exception):
+    """An interpreter stopped before it answered; the message names the query."""
+
+
 class _Child:
     """One interpreter holding a connection over the workload's data."""
 
@@ -142,11 +149,14 @@ class _Child:
 
     def ask(self, sql: str) -> dict[str, Any]:
         assert self._process.stdin is not None and self._process.stdout is not None
-        self._process.stdin.write(json.dumps(sql) + "\n")
-        self._process.stdin.flush()
-        line = self._process.stdout.readline()
+        try:
+            self._process.stdin.write(json.dumps(sql) + "\n")
+            self._process.stdin.flush()
+            line = self._process.stdout.readline()
+        except BrokenPipeError:
+            line = ""
         if not line:
-            raise RuntimeError("the interpreter stopped before it answered")
+            raise ChildDiedError(sql[:80])
         return json.loads(line)  # type: ignore[no-any-return]
 
     def close(self) -> None:
@@ -245,8 +255,8 @@ def main() -> int:
     Returns
     -------
     int
-        0; 1 when a build is not DuckDB 2.0.1, or the builds give different
-        rows for a query.
+        0; 1 when a build is not DuckDB 2.0.1, an interpreter stops before it
+        answers, or the builds give different rows for a query.
     """
     try:
         versions = {"sqlearn's": _version(SQLEARN), "the official": _version(OFFICIAL)}
@@ -262,8 +272,16 @@ def main() -> int:
             "submodule to that release, or the other way round."
         )
         return 1
-    with tempfile.TemporaryDirectory() as folder:
-        return _compare(Path(folder))
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            return _compare(Path(folder))
+    except ChildDiedError as error:
+        print(  # noqa: T201
+            f"An interpreter stopped before it answered the query {error}.\n"
+            "Fix: run that query by hand in each build and mend what it says "
+            "(a crash, or a machine out of memory at 10,000,000 rows)."
+        )
+        return 1
 
 
 def _compare(folder: Path) -> int:
