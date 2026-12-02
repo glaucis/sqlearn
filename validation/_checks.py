@@ -228,6 +228,8 @@ TOOLING_INPUTS = (
     # reads THIRD_PARTY.md and NOTICE.
     "THIRD_PARTY.md",
     "NOTICE",
+    # The libraries check's real-file test reads the submodules' list.
+    ".gitmodules",
     # The stores page, which the stores test reads.
     "docs/architecture/stores.md",
     # The package: the engine's tests import it.
@@ -371,6 +373,22 @@ def _table() -> dict[str, Task]:
                     )
                 ),
             ),
+            per_file=False,
+        ),
+        Task(
+            name="libraries",
+            # The four places a library is named, and the page that holds a
+            # verdict for each (validation/_libraries.py).
+            inputs=(
+                "THIRD_PARTY.md",
+                ".gitmodules",
+                "tools/pixi.toml",
+                "docs/architecture/libraries.md",
+                "validation/_libraries.py",
+                "validation/_licences.py",
+            ),
+            config=SETTINGS,
+            steps=(Step((*PYTHON_M, "validation._libraries")),),
             per_file=False,
         ),
         Task(

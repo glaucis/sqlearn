@@ -1,0 +1,151 @@
+---
+type: architecture
+tags: [libraries, dependencies, review, third-party, tools, licences]
+summary: "One verdict, kept or replaced and why, for each library, submodule, locked tool and Python package sqlearn pulls in, checked against the files that name them."
+related: [THIRD_PARTY.md, tools/pixi.toml, pyproject.toml, .gitmodules, validation/_libraries.py, docs/adr/0066-permissive-licences-never-copyleft.md, docs/specs/native-engine-phase-1.md]
+---
+# Libraries
+
+The review of every library sqlearn pulls in (Phase 1, step 4, issue #79: the
+libraries kept or replaced). Each row is a verdict from the library's use here,
+its maintenance (its latest release and its published security advisories,
+read from GitHub on 2026-12-02) and its licence (ADR 0066; the licence texts
+are in `THIRD_PARTY.md`). `just check local libraries`
+(`validation/_libraries.py`) keeps the page whole: a library pulled in with no
+row, or a row for one that is gone, fails it, so a new dependency, submodule or
+tool cannot arrive without a verdict.
+
+The four tables are the four places a library is named, each name spelled as
+its source spells it:
+
+- the rows of `THIRD_PARTY.md`'s two tables: what the wheel compiles in, and
+  what builds and tests the C++;
+- the paths of `.gitmodules`;
+- the tools of `tools/pixi.toml`, the lock's (ADR 0084);
+- the packages of `pyproject.toml`'s dependencies and groups.
+
+**Kept or replaced** is the verdict. **Issue** is a dash when nothing is to be
+done. No row is a replacement: none of the libraries is unmaintained, has an
+open advisory, or has a licence ADR 0066 refuses.
+
+## Swaps made by the review
+
+On 2026-12-02 seven entries left `pyproject.toml`, each imported by nothing
+outside `old_python/`, which is never run (ADR 0073): catboost, lightgbm,
+optuna, polars and pyarrow from the test group, scikit-learn and sphinx-gallery
+from the docs group (`docs/conf.py` has not loaded it since the old Python
+left). scikit-learn stays in the test group: the validation reads its version
+as a reference.
+
+## What `THIRD_PARTY.md` names
+
+Most of the first rows are DuckDB's own vendored libraries: sqlearn builds
+DuckDB from its submodule unedited (ADR 0061), so each is kept at the version
+DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
+
+| Library | Kept or replaced | Why | Issue |
+| --- | --- | --- | --- |
+| DuckDB | Kept | The engine every computation runs in, built from source at a pinned release (ADR 0060, 0061); v2.0.1 of 2026-11-20 is the latest, and the 3 published advisories were all patched before it. | — |
+| Unicode CLDR 48 and UCD 17.0.0 data, Unicode's time zone data (IANA 2026f), in DuckDB's icu extension | Kept | Data of DuckDB's icu extension, one of the four official extensions sqlearn builds in; moves with DuckDB. | — |
+| duckdb-python | Kept | DuckDB's own Python module, the base of sqlearn's one binary (ADR 0061); v2.0.1 of 2026-11-20, the latest, no advisories. | — |
+| Brotli | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); Parquet's compression. | — |
+| concurrentqueue | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its task queue. | — |
+| fast_float | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); string-to-float parsing. | — |
+| FastPFor | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); integer compression for Parquet. | — |
+| {fmt} | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); formatting. Only DuckDB's 6.1.2 builds; not ours to bump. | — |
+| FSST | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); string compression. | — |
+| cpp-httplib | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its HTTP client, which sqlearn's DuckDB never uses to download anything (ADR 0006, 0061). | — |
+| HyperLogLog, with Redis's sds | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); approximate distinct counts. | — |
+| jemalloc | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its allocator on Linux, as in the official wheels. | — |
+| jaro_winkler | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); string-distance functions. | — |
+| LZ4 | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); compression. | — |
+| Mbed TLS | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its TLS and hashing, taken under Apache-2.0 (ADR 0066). | — |
+| miniz | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); zlib-style compression. | — |
+| Apache Parquet's Thrift definitions | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); the Parquet file format's metadata. | — |
+| PCG random | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its random numbers. | — |
+| pdqsort | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its sort. | — |
+| RE2 | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); regular expressions. | — |
+| ska_sort | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its radix sort. | — |
+| SkipList | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); window and quantile functions. | — |
+| Snappy | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); Parquet's compression. | — |
+| t-digest | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); approximate quantiles. | — |
+| Apache Thrift (C++ library) | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); reads Parquet's metadata. | — |
+| utf8proc | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); Unicode text handling. | — |
+| vergesort | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its sort. | — |
+| yyjson | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); its JSON parser. | — |
+| Zstandard | Kept | DuckDB's own vendored copy, built unedited with it (ADR 0061); compression, taken under BSD-3-Clause (ADR 0066). | — |
+| nanobind | Kept | The Python bindings' base (ADR 0070): the stable-ABI wheel needs it and nothing else is as thin; v3.1.0 of 2026-09-18 is the latest tag, no advisories. | — |
+| robin-map (nanobind's) | Kept | nanobind's own hash map, compiled with it; moves only when nanobind does. | — |
+| NumPy's C headers | Kept | The one runtime dependency's headers, for the arrays the bindings hand over (ADR 0057); numpy 2.5.5 of 2026-11-15 is the latest, pinned in step with uv.lock. | — |
+| CPython's C API headers | Kept | The stable ABI's headers, one wheel for 3.12 and up (`wheel.py-api` in pyproject.toml); the interpreter's own, nothing to replace. | — |
+| cpptrace, with its libdl symbol back-end | Kept | Names the frames of a crash report without libdwarf, whose LGPL is out (ADR 0065, 0066); v1.0.4, released 2025-07-25, is the latest, pushed to as late as 2026-11-13, no advisories. | — |
+| libstdc++ | Kept | The C++ runtime the locked Clang links on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
+| libgcc | Kept | The compiler's runtime on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
+| glibc's start files | Kept | Every Linux binary holds them, under their own permission (ADR 0066); the system's, not ours to choose. | — |
+| Catch2 | Kept | The C++ test framework (ADR 0065); v3.16.1 of 2026-10-08 is the latest, no advisories. | — |
+| RapidCheck | Kept | Property tests of the C++, with Catch2; no tagged release exists, and the pinned commit 2c3c436 of 2026-10-05 is its newest on master, no advisories. | — |
+| nanobench | Kept | The C++ benchmarks' timer (ADR 0072); v4.6.0 of 2026-08-14 is the latest, no advisories. | — |
+| Mull (`just fetch local mull`, not a submodule) | Kept | Mutation testing of the C++ groups (ADR 0065), which Apple clang cannot run; 0.39.1 of 2026-11-19 is the latest, no advisories. | — |
+
+## Submodules
+
+| Library | Kept or replaced | Why | Issue |
+| --- | --- | --- | --- |
+| catch2 | Kept | The C++ test framework, as Catch2 above. | — |
+| cpptrace | Kept | Crash reports' stack frames, as cpptrace above. | — |
+| duckdb-python | Kept | The submodule that holds DuckDB itself and the Python module sqlearn builds on (ADR 0061). | — |
+| nanobench | Kept | The C++ benchmarks' timer, as nanobench above. | — |
+| rapidcheck | Kept | Property tests of the C++; the same row as RapidCheck above: a pinned commit, the newest on master. | — |
+
+## Locked tools
+
+| Library | Kept or replaced | Why | Issue |
+| --- | --- | --- | --- |
+| actionlint | Kept | Checks the workflow files (`just check local workflows`); 1.7.12 of 2026-03-30 is the latest release. | — |
+| ccache | Kept | Keeps compiled objects across builds and checkouts (ADR 0082); 4.14.3 is locked, 4.14.4 of 2026-11-30 is out. | — |
+| clang | Kept | The compiler under the sanitizers, clang-tidy and Linux's release builds (ADR 0008, 0085); LLVM 23.1.6 is locked, 23.1.7 of 2026-12-02 is out. | — |
+| clang-no-conda-cfg | Kept | Stops conda's Clang reading a settings file of the machine (HANDOFF's trap of 2026-12-01); a switch, no code of its own. | — |
+| clang-tools | Kept | clang-tidy, clang-format and clangd, of the same LLVM release (ADR 0065). | — |
+| clangxx | Kept | The C++ driver of the same locked Clang (ADR 0085). | — |
+| cmake | Kept | Builds the C++ (ADR 0008); 4.5.1 of 2026-11-19 is the latest release. | — |
+| commitlint | Kept | Refuses a commit message without the project's form (commit-msg hook); 21.3.0 of 2026-11-28 is the latest release. | — |
+| compiler-rt | Kept | The sanitizers' and fuzzers' runtime, of the same release (ADR 0065). | — |
+| compiler-rt23_linux-64 | Kept | The sanitizers' runtime for Linux on x86-64, of the same release. | — |
+| compiler-rt23_linux-aarch64 | Kept | The sanitizers' runtime for Linux on arm64, of the same release. | — |
+| compiler-rt23_osx-arm64 | Kept | The sanitizers' runtime for macOS on arm64, of the same release. | — |
+| include-what-you-use | Kept | Checks each C++ file includes what it uses (`just check local includes`); 0.27 of 2026-10-05 is the latest release. | — |
+| libcxx-devel | Kept | LLVM's own C++ library, which the macOS builds under the locked LLVM (the sanitizers, Mull) load through their rpath (validation/_llvm.py); of the same release. | — |
+| lld | Kept | The linker of the locked Clang on Linux (ADR 0085), of the same release. | — |
+| llvm-tools | Kept | llvm-cov and llvm-profdata, which the coverage audit reads (validation/_audit.py), of the same release. | — |
+| ninja | Kept | The build's runner under CMake; 1.13.2 of 2025-11-20 is the latest release, its repository pushed to on 2026-11-28. | — |
+| zizmor | Kept | Looks for weaknesses in the workflow files; 1.33.1 of 2026-11-22 is the latest release. | — |
+
+## Python packages
+
+| Library | Kept or replaced | Why | Issue |
+| --- | --- | --- | --- |
+| abi3audit | Kept | Checks the wheel keeps to the stable ABI (`just build local package`); v0.0.26 of 2026-01-23 is the latest release. | — |
+| gersemi | Kept | Formats the CMake files (`just fmt local engine`); MPL-2.0, development only; 0.29.2 of 2026-10-01 is the latest, and nothing else formats CMake. | — |
+| hypothesis | Kept | Property tests of the validation's own code (tests/validation/test__words.py); v6.170.27 of 2026-11-30 is the latest release. | — |
+| ipykernel | Kept | Runs the `{code-cell}` blocks of the lessons when the site builds (docs/architecture/writing.md); v7.4.0 of 2026-09-29 is the latest release. | — |
+| mpmath | Kept | The exact arithmetic of the validation's cases (validation/_cases.py); 1.4.1 of 2026-03-15 is the latest release. | — |
+| mypy | Kept | The second opinion on src/'s types, strict, after ty (`just check local typing`); its latest tag, v2.4.1, is of 2026-10-28. | — |
+| myst-nb | Kept | Reads the Markdown notebooks of the site (docs/conf.py); v1.4.0 of 2026-03-02 is the latest release. | — |
+| nanobind | Kept | A build requirement pinned exactly, and the stub generator's package (`just check local stubs`); v3.1.0, the latest tag, see the row above. | — |
+| numpy | Kept | The one runtime dependency, for the small matrix a Gram step solves (ADR 0057); 2.5.5 of 2026-11-15 is out, 2.5.4 is the floor. | — |
+| numpydoc | Kept | Reads the docstrings' sections for the site and the docstring check; v1.11.0 of 2026-09-15 is the latest release. | — |
+| pandas | Kept | A reference the validation's cases run against and whose version they record (validation/_cases.py); 3.1.2 of 2026-11-30 is out. The docs group lists it too, though nothing there imports it. | — |
+| pydata-sphinx-theme | Kept | The site's theme (docs/conf.py); v0.24.0 of 2026-11-02 is the latest release. | — |
+| pydoclint | Kept | Compares each docstring with its function's signature (`just check local docstrings`); 0.12.0 of 2026-10-28 is the latest release. | — |
+| pytest | Kept | The Python tests' runner; 9.2.0 of 2026-10-27 is the latest release. | — |
+| pytest-cov | Kept | Coverage of the Python tests (`just test local coverage`); the latest tag, v7.1.0, is of 2026-03-21. | — |
+| pytest-xdist | Kept | Runs the Python tests in parallel (validation/_pytest_sets.py); v3.8.0 of 2025-07-01 is the latest release, its repository pushed to on 2026-12-02. | — |
+| ruff | Kept | Formats and lints the Python (`just check local lint`); 0.17.6 of 2026-11-19 is out, 0.17.3 is the floor. | — |
+| rumdl | Kept | Formats and lints the Markdown (`just fmt local all`); v0.3.10 of 2026-11-29 is the latest release. | — |
+| scikit-build-core | Kept | The build backend that runs engine/CMakeLists.txt (ADR 0008); pinned at v1.1.2 of 2026-11-02, the latest release. | — |
+| scikit-learn | Kept | The reference the validation compares sqlearn with and whose version it records (ADR 0016, validation/_cases.py); 1.9.1 of 2026-09-11 is the latest release. Dropped from the docs group. | — |
+| setuptools-scm | Kept | Takes the version from git; pinned at 10.3.4, and its repository pushed to on 2026-11-27. | — |
+| sphinx | Kept | Builds the site (ADR 0009); v9.2.0 of 2026-10-21 is the latest release. | — |
+| sphinxcontrib-bibtex | Kept | The site's bibliography (docs/bibliography.md); the latest tag, 2.7.0, is of 2026-05-06. | — |
+| ty | Kept | The fast type checker, first of two (`just check local typing`); 1.0.0 of 2026-12-01 is the latest release. | — |
+| typos | Kept | The spelling check of every file (`just check local spelling`); v1.53.0 of 2026-12-01 is the latest release. | — |

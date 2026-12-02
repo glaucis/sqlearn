@@ -167,6 +167,38 @@ class Row:
     """Its licence text's SHA-256 when the text is a file, a dash when a URL."""
 
 
+def table_rows(markdown: str, heading: str | None = None) -> list[list[str]]:
+    """Return the cells of each table row, the header and separator left out.
+
+    Parameters
+    ----------
+    markdown : str
+        A Markdown file's text.
+    heading : str or None
+        The ``## `` heading whose section's tables are read; every table of
+        the file when None.
+
+    Returns
+    -------
+    list of list of str
+        Each row's cells, stripped, in order; none when the section is
+        missing.
+    """
+    found: list[list[str]] = []
+    inside = heading is None
+    for line in markdown.splitlines():
+        if line.startswith("## "):
+            inside = heading is None or line.strip() == heading
+            continue
+        if not inside or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if cells[0] in ("Library", "---"):
+            continue
+        found.append(cells)
+    return found
+
+
 def rows(markdown: str) -> list[Row]:
     """Return the rows of the table under :data:`SHIPPED`.
 
@@ -181,15 +213,8 @@ def rows(markdown: str) -> list[Row]:
         Its libraries, in order; none when the table is missing.
     """
     found: list[Row] = []
-    inside = False
-    for line in markdown.splitlines():
-        if line.startswith("## "):
-            inside = line.strip() == SHIPPED
-            continue
-        if not inside or not line.startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 5 or cells[0] in ("Library", "---"):
+    for cells in table_rows(markdown, SHIPPED):
+        if len(cells) < 5:
             continue
         link = re.search(r"\]\(([^)]+)\)", cells[3])
         found.append(

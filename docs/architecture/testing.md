@@ -496,6 +496,14 @@ On Linux it also reads the linker's map: each static library and object the
 compiler added to the link by itself lies in a row, as libstdc++, libgcc and
 glibc's start files do (ADR 0066's amendment of 2026-12-01).
 
+**The libraries check.** `just check local libraries`
+(`validation/_libraries.py`) reads the four places a library is named
+(`THIRD_PARTY.md`'s tables, `.gitmodules`, `tools/pixi.toml` and
+`pyproject.toml`'s dependencies and groups) and fails, naming each, when a
+library has no row on [the libraries page](libraries.md) or a row is left for
+one that is gone. It reruns only when one of those files, the page or the
+check changed.
+
 ## Selecting by group
 
 A check reruns only what a change affects. The grain is the C++ **group**, an

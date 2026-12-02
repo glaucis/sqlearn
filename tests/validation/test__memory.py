@@ -141,6 +141,7 @@ def test_every_task_of_the_selection_is_a_type():
     """A task no type runs would never be run, nor answered for."""
     assert set(_checks.TASKS) == {
         *("format", "lint", "spelling", "links", "docstrings", "typing"),
+        "libraries",
         *("analysis", "includes", "headers", "sql", "docs"),
         *("leaks", "fuzz", "mutate", "coverage", "package"),
     }

@@ -31,7 +31,8 @@ TYPES = {
     "fetch": ["mathjax", "inventories", "mull"],
     "check": [
         *("format", "lint", "spelling", "typing", "docstrings", "analysis"),
-        *("includes", "headers", "links", "lockfile", "secrets", "devdata"),
+        *("includes", "headers", "links", "libraries", "lockfile", "secrets"),
+        "devdata",
         *("stubs", "commits", "attribution", "workflows", "leftovers", "files"),
         "vulnerabilities",
     ],

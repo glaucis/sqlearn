@@ -513,6 +513,7 @@ def test_the_task_table_names_every_check():
     """The table holds each check the helper records; validate keeps its own."""
     assert set(_checks.TASKS) == {
         *("format", "lint", "spelling", "links", "docstrings", "typing"),
+        "libraries",
         *("analysis", "includes", "headers", "sql", "docs"),
         *("leaks", "fuzz", "mutate", "coverage", "package"),
     }

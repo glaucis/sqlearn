@@ -18,6 +18,7 @@ layout
 python-versions
 writing
 testing
+libraries
 stores
 crash-reports
 validation

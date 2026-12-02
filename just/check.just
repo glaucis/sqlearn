@@ -14,6 +14,7 @@
 #   includes         each C++ file includes what it uses (include-what-you-use)
 #   headers          every C++ header builds by itself
 #   links            every link in the Markdown names a file
+#   libraries        every library pulled in has a verdict on docs/architecture/libraries.md
 #   lockfile         uv.lock matches pyproject.toml
 #   secrets          no key, token or password is in the files of a commit (gitleaks)
 #   devdata          the package never names the development data
@@ -25,7 +26,7 @@
 #   files            no conflict marker, large file, .DS_Store or stray whitespace
 #   vulnerabilities  every locked dependency against the public lists (uv audit)
 #
-# The first nine remember what passed (validation/_checks.py): fast skips them
+# The first ten remember what passed (validation/_checks.py): fast skips them
 # while what they read is byte for byte that of their last pass, and the first
 # five of those with files of their own look at the changed files alone. The
 # rest take a moment and run each time. No option is read. analysis, includes
@@ -104,6 +105,13 @@ _check-headers depth="fast":
 [metadata('memory')]
 _check-links depth="fast":
     {{ checks }} links {{ depth }}
+
+# The libraries the repository pulls in against the page that reviews them.
+# Check that every library pulled in has a verdict
+[private]
+[metadata('memory')]
+_check-libraries depth="fast":
+    {{ checks }} libraries {{ depth }}
 
 # Check that uv.lock matches pyproject.toml
 [private]
