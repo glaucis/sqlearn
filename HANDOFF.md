@@ -3,19 +3,27 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: update the handoff`
-· Last pushed: `48eeb91` · Checks: passing (`just verify local` on this Mac,
-and `just verify local deep` on `2bb311b`; on GitHub, the checks and the site
-on `48eeb91`, and `just verify everywhere` on `766c670`, run 46779747772)
+Updated: 2026-12-02 · Branch: `phase-1-step-4` (not merged, not pushed) ·
+Last pushed: `bf187bb` (`main`) · Checks: `just check local all` and `just test
+local python engine sql` pass on the branch; `just verify local` on it: see the
+branch's last commit. On GitHub, `just verify macos` on `bf187bb` failed (run
+46837428121, below)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Nothing.** The locked tools are done and #92 is closed (2026-12-02; ADRs
-0084, 0085, 0086; plan `docs/plans/archived/2026-12-01-locked-tools.md`).
-Nothing is half done, nothing runs, no agent or background task is alive
-(checked 2026-12-02).
+**Phase 1 step 4 (#79), on branch `phase-1-step-4`**, plan
+`docs/plans/2026-12-02-phase-1-review-and-measurements.md`. Tasks 1 to 3 are
+built and reviewed: the libraries' review (`docs/architecture/libraries.md`,
+`just check local libraries`; seven packages imported only by `old_python/`
+dropped), and two benchmarks, built and never run: `duckdb_builds` (sqlearn's
+DuckDB against the official 2.0.1, `docs/benchmarks/duckdb-builds.md`) and
+`bench_hardening` (libc++'s modes, `docs/benchmarks/hardened-library.md`,
+libc++ only). Task 4, the runs, his ruling and #79 closed, waits on Tomas
+(below). The branch is not merged. Nothing runs (checked 2026-12-02).
+
+The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
 What the locked tools are, in one paragraph: `tools/pixi.lock` names CMake,
 Ninja, ccache, LLVM and the linters, each with its checksum; `bash
@@ -37,6 +45,24 @@ everything, the wheel users install included. How a tool's version moves:
   goes on. Look at `gh run list` before saying a run started or failed.
 
 ## Waiting on the user
+
+- **The go-ahead for step 4's benchmarks** (ADR 0072): `just bench local
+  duckdb_builds bench_hardening`, on an idle machine. `duckdb_builds` takes
+  minutes on every core and downloads the official `duckdb` 2.0.1 wheel from
+  PyPI the first time; `bench_hardening` takes seconds. Then his ruling from
+  the two pages: libc++ `fast` in release and `extensive` in tests, and
+  `_GLIBCXX_ASSERTIONS` in every Linux flavour (unmeasured: no Linux machine,
+  and libstdc++ cannot mix modes in one program). The page cannot price
+  `extensive`'s extra checks: does he want them priced? (since 2026-12-02)
+- **The macOS proof failed, and DuckDB's layer for Xcode 27.2 was not saved**
+  (run 46837428121 on `bf187bb`, both jobs): the module compiled (17 and 21
+  minutes), then `tests/checks/test_tools_by_path.py`'s `_prove` ran the tool
+  proof with `PATH` and `SQ_TOOLS` alone, dropping the job's `DEVELOPER_DIR`, so
+  it found the runner's default Xcode 27.1 and `tools/expected.toml` refused it.
+  A failed job saves no cache. The fix is in the test (pass `DEVELOPER_DIR`
+  through); it shows only on the runner. Fix it, then run the proof again?
+  (since 2026-12-02)
+- **Merge `phase-1-step-4`?** Before or after the benchmarks. (since 2026-12-02)
 
 - **The scratch folder of the session of 2026-12-01 holds 33 GB**:
   `/private/tmp/claude-501/-Users-tomas-coding-glaucis-sqlearn/99f9e56a-2516-4b23-bf67-1c586260086e/scratchpad`.
@@ -97,13 +123,10 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **DuckDB's macOS layer for Xcode 27.2.** The runner's compiler moved, so
-   the next macOS proof on `main` compiles DuckDB cold once (45 minutes on
-   2026-12-02) and saves the layer; any whole run does it, on Tomas's word.
-2. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
-   `docs/specs/native-engine-phase-1.md`): the libraries kept or replaced;
-   sqlearn's DuckDB build against the official one; the hardened library's
-   cost. The last two are benchmarks, each on his go-ahead (ADR 0072).
+1. **DuckDB's macOS layer for Xcode 27.2**: the test's fix first (above),
+   then a whole macOS run on `main` compiles DuckDB cold once and saves it.
+2. **Phase 1 step 4's Task 4**: the runs, his ruling, #79 closed, the plan
+   archived (above).
 3. **Then the rewrite's first group**, its plan first, with the comparisons on
    every system (ADR 0016) and `validate` in the selection.
 
