@@ -458,6 +458,12 @@
     },
     {
       "area": "checks/justfile",
+      "name": "tests/checks/test_justfile.py::test_a_files_opening_comment_names_every_type_its_task_takes[validate]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/justfile",
       "name": "tests/checks/test_justfile.py::test_a_fuzzing_time_that_is_none_is_refused[-1]",
       "outcome": "passed",
       "tier": "quick"
@@ -2839,6 +2845,18 @@
       "tier": "quick"
     },
     {
+      "area": "engine/gram_memory",
+      "name": "tests/engine/test_gram_memory.py::test_gram_streams_data_larger_than_the_memory_limit[524288]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/gram_memory",
+      "name": "tests/engine/test_gram_memory.py::test_gram_streams_data_larger_than_the_memory_limit[65536]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "engine/groups_manifest",
       "name": "tests/engine/test_groups_manifest.py::test_a_name_with_a_quote_or_backslash_writes_valid_json",
       "outcome": "passed",
@@ -3021,6 +3039,12 @@
     {
       "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[release]",
+      "outcome": "skipped",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/presets",
+      "name": "tests/engine/test_presets.py::test_every_preset_compiles_with_the_locked_clang[sqllogic-sanitize]",
       "outcome": "skipped",
       "tier": "quick"
     },
@@ -3363,6 +3387,12 @@
     {
       "area": "engine/sanitizers",
       "name": "tests/engine/test_sanitizers.py::test_the_sanitize_type_runs_every_sanitizer_preset",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/sanitizers",
+      "name": "tests/engine/test_sanitizers.py::test_the_sanitize_type_runs_the_sql_tests_under_the_sanitizers",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -3866,6 +3896,12 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_a_runner_not_in_runners_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_a_runner_takes_the_fingerprints_once",
       "outcome": "passed",
       "tier": "quick"
@@ -3884,6 +3920,12 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_an_unchanged_runner_tells_its_command_it_was_skipped",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_an_unreadable_build_records_no_pass",
       "outcome": "passed",
       "tier": "quick"
@@ -3897,6 +3939,12 @@
     {
       "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_each_runner_is_named_by_a_last_part_no_other_has",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_every_runner_is_a_type_of_validate",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -3921,6 +3969,12 @@
     {
       "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_results_path_mirrors_the_runner",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_the_runners_named_are_the_ones_run",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4089,6 +4143,18 @@
     {
       "area": "validation/_bench",
       "name": "tests/validation/test__bench.py::test_a_script_has_no_profile_due",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_script_of_a_declared_group_not_built_here_is_left_out",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_script_of_a_group_declared_nowhere_is_refused",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6075,6 +6141,24 @@
     {
       "area": "validation/_groups",
       "name": "tests/validation/test__groups.py::test_another_packages_hook_is_not_sqlearns_build",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_off_the_mac[darwin-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_off_the_mac[linux-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_groups",
+      "name": "tests/validation/test__groups.py::test_blas_and_the_gram_group_are_another_platforms_off_the_mac[win32-True]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -12579,6 +12663,216 @@
     {
       "area": "validation/duckdb_builds",
       "name": "tests/validation/test_duckdb_builds.py::test_the_widest_distance_is_given_in_ulps",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_child_answers_each_method_over_an_attached_database",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_child_that_dies_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_count_one_off_is_refused_whoever_gives_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_mean_1e_6_off_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_reference_past_a_plain_sums_worst_case_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_reference_past_the_anomaly_line_is_reported_not_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_refusal_names_the_line_it_passed_held_to_included",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_run_past_the_cap_is_not_finished_and_its_child_is_killed",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_slow_warm_up_is_not_finished_either",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_stand_in_holds_answers_to_another_answer",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_an_answer_1e_6_off_is_refused_and_named[entry0-duckdb_sql]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_an_answer_1e_6_off_is_refused_and_named[entry0-numpy]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_an_answer_1e_6_off_is_refused_and_named[entry0-sqlearn_gram]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_an_answer_1e_6_off_is_refused_and_named[entry1-duckdb_sql]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_an_answer_1e_6_off_is_refused_and_named[entry1-numpy]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_an_answer_1e_6_off_is_refused_and_named[entry1-sqlearn_gram]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_answers_at_the_exact_values_agree",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_numpy_past_its_guard_is_not_finished_not_beaten",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_only_duckdbs_sql_is_capped_at_ten_times_sqlearn_gram",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_runs_within_the_cap_give_their_median",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_sqlearn_gram_is_refused_past_its_bound_where_a_reference_is_not",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_data_are_the_same_rows_whatever_the_count",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_exact_moments_are_the_runners_on_data_it_can_take",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_gram_group_is_declared_in_the_cmake_source",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_larger_file_is_four_times_the_memory_limit",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_script_names_its_page_and_the_gram_group",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_sql_answer_is_duckdbs_count_avg_and_covar_pop_times_n",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_sql_has_a_covar_pop_for_every_pair_in_one_select[1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_sql_has_a_covar_pop_for_every_pair_in_one_select[3]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_sql_has_a_covar_pop_for_every_pair_in_one_select[500]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_sql_has_a_covar_pop_for_every_pair_in_one_select[50]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_table_records_a_capped_run_as_beaten",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_three_methods_agree_on_a_small_table",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_where_sqlearn_gram_is_built_the_queue_lists_the_benchmark",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_where_sqlearn_gram_is_not_built_nothing_is_measured",
       "outcome": "passed",
       "tier": "quick"
     }
