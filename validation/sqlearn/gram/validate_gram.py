@@ -40,7 +40,9 @@ The distances, in ULPs (the case's ``ulps``, what its bound is on):
   beside it (``ulps_plain`` for the worst entry, ``worst_ulps_plain`` for the
   kind's worst): an off-diagonal entry near zero (two columns nearly
   uncorrelated) has no bound in its own ULPs, as cancellation leaves it any
-  size. The diagonal's own ULPs are ``ulps_own``.
+  size. The diagonal's own ULPs are ``ulps_own``. Where the merged scale is
+  too loose to see a regression (``offset``), the plain scale has a bound of
+  its own too (``PLAIN_BOUNDS``, ``bound_ulps_plain``), on the kind's worst.
 
 The datasets are made here from `_cases.SEED` (ADR 0053: sqlearn ships and
 fetches none): ``small``, ``medium`` and ``large`` (the project's sizes, 4,
@@ -68,7 +70,9 @@ rows), where sqlearn's means are within 5; ``covar_pop`` updates its
 co-moment row by row (Welford's), and its xty and yty are up to 1.0 and 3.9
 ULPs of the merged scale off, beyond four times sqlearn's bounds of 0.15 and
 0.4. Its diagonal and off-diagonal entries (up to 11.7 and 2.0) stay within
-four times sqlearn's.
+four times sqlearn's, but on ``offset``'s plain scale its diagonal,
+off-diagonal and xty entries are 1.0e8 to 6.4e8 ULPs off, beyond four times
+sqlearn's plain bounds of 1e7 (sqlearn's worst: 4.4e6).
 """
 
 import math
@@ -113,6 +117,25 @@ BOUNDS: dict[str, float] = {
     "yty": 0.4,
 }
 """Each kind's bound for sqlearn, in the ULPs the module's docstring names."""
+
+# A second bound, on the plain scale (the kind's worst entry, any entry), where
+# the merged scale alone is too loose to see a regression: on ``offset`` it is
+# about 2 |mean| / spread, 2e9 times the plain scale, so a thousandfold
+# regression (about 4e9 plain ULPs) is near 2 ULPs of it, under the bound of 4.
+# Set from measurement, 2026-12-02, on this Mac: the worst of twelve runs on
+# the default threads and on one thread (in brackets, default / one), about two
+# times the worst. One thread was the worse but for xty.
+# - diagonal [4.02e6 / 4.43e6]: 1e7.
+# - off-diagonal [1.84e6 / 4.12e6]: 1e7.
+# - xty [3.18e6 / 2.36e6]: 1e7, three times the worst, as the default threads'
+#   value varies from run to run.
+# - yty [2.12e6 / 8.18e6]: 2e7.
+# DuckDB's covar_pop measures 1.0e8 to 6.4e8 there (yty 2.2e7): anomalies.
+PLAIN_BOUNDS: dict[str, dict[str, float]] = {
+    "offset": {"diagonal": 1e7, "off-diagonal": 1e7, "xty": 1e7, "yty": 2e7},
+}
+"""Per dataset, each kind's second bound for sqlearn, in ULPs of the plain
+scale, beside `BOUNDS`; a case fails when either is exceeded."""
 
 FORMULAS = {
     "n": "count of rows",
@@ -538,7 +561,9 @@ def _case(
     found: list[Measured],
     note: str = "",
 ) -> dict:
-    """Return the case of the worst of `found`, judged on its bound."""
+    """Return the case of the worst of `found`, judged on its bound, and on
+    its dataset's plain bound where it has one (`PLAIN_BOUNDS`): either
+    exceeded fails it."""
     worst = max(found, key=lambda m: m.ulps)
     out = _cases.case(
         step=step,
@@ -553,6 +578,11 @@ def _case(
         note=note,
     )
     plains = [m.ulps_plain for m in found if m.ulps_plain is not None]
+    worst_plain = max(plains) if plains else None
+    plain_bound = PLAIN_BOUNDS.get(data.name, {}).get(kind)
+    results = [_cases.judge(reference, worst.ulps, BOUNDS[kind])]
+    if plain_bound is not None and worst_plain is not None:
+        results.append(_cases.judge(reference, worst_plain, plain_bound))
     out |= {
         "kind": kind,
         "threads": threads,
@@ -562,8 +592,9 @@ def _case(
         "ulps_of": SCALE_OF[kind],
         "ulps_plain": worst.ulps_plain,
         "ulps_own": worst.ulps_own,
-        "worst_ulps_plain": max(plains) if plains else None,
-        "result": _cases.judge(reference, worst.ulps, BOUNDS[kind]),
+        "worst_ulps_plain": worst_plain,
+        "bound_ulps_plain": plain_bound,
+        "result": next((r for r in ("fail", "anomaly") if r in results), "pass"),
     }
     return out
 

@@ -276,7 +276,7 @@ def case(
     reference: str,
     value: float,
     exact: Fraction | mpmath.mpf,
-    bound: int,
+    bound: float,
     note: str = "",
 ) -> dict:
     """Measure `value` against the exact answer and judge it."""
@@ -314,7 +314,7 @@ def skipped(
     type: str,
     reference: str,
     note: str,
-    bound: int,
+    bound: float,
     exact: object = None,
     result: str = "skipped",
 ) -> dict:
@@ -449,7 +449,7 @@ def measure_all(
     data: Dataset,
     type: str,
     exact: Fraction | mpmath.mpf | None,
-    bound: int,
+    bound: float,
     answers: dict[str, Callable[[], float | None]],
     notes: dict[str, str] | None = None,
 ) -> list[dict]:
