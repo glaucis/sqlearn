@@ -389,24 +389,24 @@ WINDOWS_ONLY = re.compile(r"(_windows\.cpp$|(^|/)engine/tests/msvc/)")
 ``*_windows.cpp``, or under ``engine/tests/msvc/``."""
 
 
-APPLE_ONLY = re.compile(
+BLAS_ONLY = re.compile(
     r"(^|/)engine/(src/raw/blas\.cpp$|tests/raw/test_blas\.cpp$|(src|tests)/gram/"
     r"|extension/src/gram_function\.cpp$|fuzz/fuzz_moments\.cpp$)"
 )
-"""A source only the Mac's build compiles, while BLAS is Accelerate's alone
-(``SQ_BLAS``, ``engine/CMakeLists.txt``): ``raw/blas.cpp``, the gram group,
-their tests, the moments' fuzz target and the extension's ``sqlearn_gram``,
-until OpenBLAS reaches Linux (Phase 2, Task 4)."""
+"""A source only a build with BLAS compiles (``SQ_BLAS``,
+``engine/CMakeLists.txt``): ``raw/blas.cpp``, the gram group, their tests, the
+moments' fuzz target and the extension's ``sqlearn_gram``. BLAS is Accelerate on
+macOS and OpenBLAS on Linux; Windows builds none until its port resumes (#89)."""
 
 
 def other_platform(name: str) -> bool:
     """Whether the source `name` (a path from the repository's root, with
     ``/``) is compiled only on another platform than this one: a Windows
-    source on the Mac or Linux, or one of the Mac's elsewhere, where no
-    compile entry builds it, so its text is read as a file's."""
+    source on the Mac or Linux, or one of BLAS's on Windows, where no compile
+    entry builds it, so its text is read as a file's."""
     if sys.platform != "win32" and WINDOWS_ONLY.search(name) is not None:
         return True
-    return sys.platform != "darwin" and APPLE_ONLY.search(name) is not None
+    return sys.platform == "win32" and BLAS_ONLY.search(name) is not None
 
 
 def _files(directory: Path) -> list[Path]:

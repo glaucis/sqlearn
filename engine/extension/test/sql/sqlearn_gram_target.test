@@ -4,11 +4,6 @@
 
 require sqlearn
 
-# Built where sqlearn_gram is (Accelerate's alone until OpenBLAS reaches
-# Linux, Phase 2, Task 4): the build sets SQLEARN_GRAM for this test too
-# (engine/sqllogic/CMakeLists.txt).
-require-env SQLEARN_GRAM
-
 statement ok
 PRAGMA enable_verification
 

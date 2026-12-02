@@ -484,17 +484,17 @@ def test_a_windows_source_is_read_as_its_text_on_another_platform(scratch):
 
 
 @pytest.mark.parametrize(
-    ("platform", "other"), [("darwin", False), ("linux", True), ("win32", True)]
+    ("platform", "other"), [("darwin", False), ("linux", False), ("win32", True)]
 )
-def test_blas_and_the_gram_group_are_another_platforms_off_the_mac(
+def test_blas_and_the_gram_group_are_another_platforms_on_windows(
     monkeypatch, platform, other
 ):
-    """BLAS is Accelerate's alone until OpenBLAS reaches Linux (Phase 2,
-    Task 4): ``raw/blas.cpp``, the gram group, their tests and the
-    extension's ``sqlearn_gram`` are compiled on the Mac alone, so elsewhere
-    no compile entry builds them and they are another platform's. Every
-    other source of raw, and the rest of the extension, stays this
-    platform's."""
+    """BLAS is Accelerate on macOS and OpenBLAS on Linux; Windows builds none
+    until its port resumes (#89): ``raw/blas.cpp``, the gram group, their
+    tests and the extension's ``sqlearn_gram`` are compiled on the Mac and
+    Linux, so on Windows no compile entry builds them and they are another
+    platform's. Every other source of raw, and the rest of the extension,
+    stays this platform's."""
     monkeypatch.setattr(_groups.sys, "platform", platform)
     for name in (
         "engine/src/raw/blas.cpp",
@@ -503,6 +503,7 @@ def test_blas_and_the_gram_group_are_another_platforms_off_the_mac(
         "engine/tests/gram/test_moments.cpp",
         "/checkout/engine/src/gram/moments.cpp",
         "engine/extension/src/gram_function.cpp",
+        "engine/fuzz/fuzz_moments.cpp",
     ):
         assert _groups.other_platform(name) is other, name
     assert not _groups.other_platform("engine/src/raw/buffer.cpp")

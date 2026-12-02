@@ -42,9 +42,10 @@ def _manifest() -> dict[str, Any]:
 def test_the_manifest_names_every_group() -> None:
     """Each group is listed in definition order, with its dependencies and claims."""
     groups = _manifest()["groups"]
-    # The gram group is the Mac's alone while BLAS is Accelerate's (SQ_BLAS,
-    # engine/CMakeLists.txt; _groups.APPLE_ONLY).
-    gram = ["gram"] if sys.platform == "darwin" else []
+    # The gram group is built where BLAS is, macOS and Linux, and not on
+    # Windows until its port resumes (SQ_BLAS, engine/CMakeLists.txt;
+    # _groups.BLAS_ONLY).
+    gram = [] if sys.platform == "win32" else ["gram"]
     assert [g["name"] for g in groups] == ["core", "raw", "crash", *gram]
     by_name = {g["name"]: g for g in groups}
     assert by_name["core"]["depends"] == []
@@ -66,7 +67,7 @@ def test_the_manifest_names_every_group() -> None:
 
 def test_every_source_directory_is_a_group_or_shared() -> None:
     """A directory under engine/src is a group's or a shared one, or holds
-    another platform's sources alone (the gram group off the Mac)."""
+    another platform's sources alone (the gram group on Windows)."""
     manifest = _manifest()
     known = {g["dir"] for g in manifest["groups"]} | set(manifest["shared"])
     on_disk = {

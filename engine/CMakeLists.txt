@@ -114,23 +114,24 @@ function(sq_build_identity source)
 endfunction()
 
 # BLAS, the matrix products the gram group calls (raw/blas.cpp): Apple's
-# Accelerate, the system's, alone until OpenBLAS reaches Linux (Phase 2,
-# docs/specs/native-engine-phase-2.md §4.3). Off elsewhere: neither
-# raw/blas.cpp nor the gram group is built, so the Linux and Windows builds
-# are as they were, and the checks know those sources as another platform's
-# (validation/_groups.py, APPLE_ONLY). Set before the sqllogic preset and
-# duckdb-python are added: the extension's sqlearn_gram is built where it is
-# (engine/extension/CMakeLists.txt, engine/sqllogic/CMakeLists.txt).
+# Accelerate, the system's, on macOS; OpenBLAS on Linux (Phase 2,
+# docs/specs/native-engine-phase-2.md §4.3). Off on Windows until its port
+# resumes (#89): neither raw/blas.cpp nor the gram group is built there, and
+# the checks know those sources as another platform's (validation/_groups.py,
+# BLAS_ONLY). Set before the sqllogic preset and duckdb-python are added: the
+# extension's sqlearn_gram is built where it is (engine/extension/CMakeLists.txt,
+# engine/sqllogic/CMakeLists.txt).
 set(sq_blas_default OFF)
-if(APPLE)
+if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(sq_blas_default ON)
 endif()
-option(SQ_BLAS "Build BLAS (raw/blas.cpp, Accelerate) and the gram group" ${sq_blas_default})
-if(SQ_BLAS AND NOT APPLE)
+option(SQ_BLAS "Build BLAS (raw/blas.cpp) and the gram group" ${sq_blas_default})
+if(SQ_BLAS AND NOT (APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
   message(
     FATAL_ERROR
-    "SQ_BLAS is on, but BLAS is Accelerate's alone so far, which only Apple has.\n"
-    "Fix: leave SQ_BLAS off here until OpenBLAS is built (Phase 2, Task 4)"
+    "SQ_BLAS is on, but BLAS is built on macOS (Accelerate) and Linux (OpenBLAS) "
+    "alone so far.\n"
+    "Fix: leave SQ_BLAS off here until the Windows port resumes (#89)"
   )
 endif()
 

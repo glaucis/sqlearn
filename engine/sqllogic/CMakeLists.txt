@@ -125,12 +125,6 @@ add_test(
 set_tests_properties(sqllogic PROPERTIES LABELS sql FAIL_REGULAR_EXPRESSION "No tests ran")
 sq_test_timeout(sqllogic)
 sq_test_data(sqllogic ${sq_sql_test_data_files})
-# sqlearn_gram.test runs where the function is registered (require-env
-# SQLEARN_GRAM), and is skipped elsewhere until OpenBLAS reaches Linux
-# (Phase 2, Task 4).
-if(SQ_BLAS)
-  set_tests_properties(sqllogic PROPERTIES ENVIRONMENT "SQLEARN_GRAM=1")
-endif()
 # The flavour's sanitizer options (dev's leak check with the locked LLVM).
 sq_test_environment(sqllogic)
 # The sanitized build's canaries, as every sanitizer preset's: one program
