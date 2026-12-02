@@ -12494,19 +12494,13 @@
     },
     {
       "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_an_interpreter_that_does_not_start_is_told_with_a_fix",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
       "name": "tests/validation/test_duckdb_builds.py::test_another_duckdb_version_is_refused",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/duckdb_builds",
-      "name": "tests/validation/test_duckdb_builds.py::test_answers_five_ulps_apart_differ_and_name_the_query",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/duckdb_builds",
-      "name": "tests/validation/test_duckdb_builds.py::test_answers_four_ulps_apart_are_the_same",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -12530,13 +12524,37 @@
     },
     {
       "area": "validation/duckdb_builds",
-      "name": "tests/validation/test_duckdb_builds.py::test_other_rows_or_other_text_differ",
+      "name": "tests/validation/test_duckdb_builds.py::test_floats_just_inside_the_bound_are_the_same",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_floats_just_outside_the_bound_differ_and_name_the_query",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_integers_and_strings_stay_exact",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_the_parquet_file_is_left_in_the_folder_given_and_nowhere_else",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/duckdb_builds",
       "name": "tests/validation/test_duckdb_builds.py::test_the_script_names_its_page_and_every_group",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/duckdb_builds",
+      "name": "tests/validation/test_duckdb_builds.py::test_the_widest_distance_is_given_in_ulps",
       "outcome": "passed",
       "tier": "quick"
     }

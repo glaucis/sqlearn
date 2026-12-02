@@ -8,7 +8,7 @@ Each build runs in an interpreter of its own, sqlearn's under ``uv run
 --no-project --with duckdb==2.0.1 python -I``, so nothing of sqlearn's is on
 its path. Each interpreter holds one connection and answers one query at a
 time, on a line of its input. Before any timing the two builds must give the
-same rows for every query (floats within 4 ULPs), on one thread so that the
+same rows for every query (floats within 1e-9 of the larger), on one thread so that the
 order of a sum cannot differ; a difference stops the run. Then each query runs
 once as a warm-up, and five times more, the builds alternating, on DuckDB's
 default threads; the median of the five is kept.
@@ -19,6 +19,8 @@ import math
 import statistics
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 from typing import Any
 
 PAGE = "docs/benchmarks/duckdb-builds.md"
@@ -44,7 +46,11 @@ OFFICIAL = [
 
 ROWS = 10_000_000
 RUNS = 5
-ULPS = 4
+RELATIVE = 1e-9
+"""The most two builds' floats may differ by, as a part of the larger."""
+
+ABSOLUTE = 1e-12
+"""The most they may differ by near zero."""
 
 _COLUMNS = [f"x{k}" for k in range(8)]
 _STATS = ", ".join(
@@ -83,14 +89,14 @@ _SETUP = (
 )
 
 _CHILD = """
-import duckdb, json, os, sys, tempfile, time
+import duckdb, json, sys, time
 rows, threads = int(sys.argv[1]), int(sys.argv[2])
 con = duckdb.connect()
 con.execute("SET enable_progress_bar = false")
 if threads:
     con.execute(f"SET threads = {threads}")
 con.execute(sys.argv[3].replace("{rows}", str(rows)))
-parquet = os.path.join(tempfile.mkdtemp(), "applied.parquet")
+parquet = sys.argv[4]
 for line in sys.stdin:
     sql = json.loads(line).replace("{parquet}", parquet)
     start = time.perf_counter()
@@ -102,21 +108,33 @@ for line in sys.stdin:
 
 def _version(python: list[str]) -> str:
     """Return the DuckDB release the interpreter `python` starts."""
-    done = subprocess.run(
-        [*python, "-c", "import duckdb; print(duckdb.__version__)"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    try:
+        done = subprocess.run(
+            [*python, "-c", "import duckdb; print(duckdb.__version__)"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except subprocess.CalledProcessError as error:
+        raise _NoStartError(
+            f"{' '.join(python)} did not start: {error.stderr.strip()}\n"
+            "Fix: run that command by hand, and mend what it says."
+        ) from error
     return done.stdout.strip().removeprefix("v")
+
+
+class _NoStartError(Exception):
+    """An interpreter did not start; the message says why and the fix."""
 
 
 class _Child:
     """One interpreter holding a connection over the workload's data."""
 
-    def __init__(self, python: list[str], rows: int, threads: int) -> None:
+    def __init__(
+        self, python: list[str], rows: int, threads: int, parquet: Path
+    ) -> None:
         self._process = subprocess.Popen(
-            [*python, "-c", _CHILD, str(rows), str(threads), _SETUP],
+            [*python, "-c", _CHILD, str(rows), str(threads), _SETUP, str(parquet)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -139,7 +157,9 @@ class _Child:
             self._process.stdout.close()
 
 
-def answers(python: list[str], rows: int = ROWS) -> dict[str, list[tuple[Any, ...]]]:
+def answers(
+    python: list[str], rows: int = ROWS, folder: Path | None = None
+) -> dict[str, list[tuple[Any, ...]]]:
     """Return each query's rows from the interpreter that `python` starts.
 
     Parameters
@@ -148,29 +168,36 @@ def answers(python: list[str], rows: int = ROWS) -> dict[str, list[tuple[Any, ..
         The command that starts the interpreter, as ``SQLEARN`` or ``OFFICIAL``.
     rows : int, optional
         The rows of the data; one thread runs them, so a sum's order is fixed.
+    folder : Path, optional
+        Where the Parquet file of the last query goes; a temporary folder,
+        removed afterwards, when omitted.
 
     Returns
     -------
     dict of str to list of tuple
         The rows of each query of ``QUERIES``, in its order.
     """
-    child = _Child(python, rows, 1)
-    try:
-        return {
-            name: [tuple(row) for row in child.ask(sql)["rows"]]
-            for name, sql in QUERIES.items()
-        }
-    finally:
-        child.close()
+    with tempfile.TemporaryDirectory() as own:
+        where = folder or Path(own)
+        child = _Child(python, rows, 1, where / "applied.parquet")
+        try:
+            return {
+                name: [tuple(row) for row in child.ask(sql)["rows"]]
+                for name, sql in QUERIES.items()
+            }
+        finally:
+            child.close()
+
+
+def _close(a: float, b: float) -> bool:
+    if math.isnan(a) or math.isnan(b):
+        return math.isnan(a) and math.isnan(b)
+    return a == b or abs(a - b) <= max(RELATIVE * max(abs(a), abs(b)), ABSOLUTE)
 
 
 def _equal(a: Any, b: Any) -> bool:
     if isinstance(a, float) and isinstance(b, float):
-        if math.isnan(a) or math.isnan(b):
-            return math.isnan(a) and math.isnan(b)
-        if a == b:
-            return True
-        return abs(a - b) <= ULPS * math.ulp(max(abs(a), abs(b)))
+        return _close(a, b)
     if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
         return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b, strict=True))
     return bool(a == b)
@@ -181,13 +208,35 @@ def differences(
 ) -> list[str]:
     """Return the names of the queries whose rows differ between `a` and `b`.
 
-    Rows are compared one by one; floats may be up to 4 ULPs apart.
+    Integers and strings must be equal. Floats may differ by 1e-9 of the
+    larger (1e-12 apart, near zero): the builds are not promised the same last
+    bits. The official wheel's compiler may fuse a multiply and an add where
+    sqlearn's never does (ADR 0071), so ``avg`` and ``stddev_samp`` can end
+    some bits apart with neither wrong.
     """
     return [
         name
         for name in sorted(a.keys() | b.keys())
         if name not in a or name not in b or not _equal(a[name], b[name])
     ]
+
+
+def _ulps(a: Any, b: Any) -> float:
+    """Return the largest distance in ULPs between floats of `a` and `b`."""
+    if isinstance(a, float) and isinstance(b, float):
+        if math.isnan(a) or math.isnan(b) or a == b:
+            return 0.0
+        return abs(a - b) / math.ulp(max(abs(a), abs(b)))
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return max((_ulps(x, y) for x, y in zip(a, b, strict=False)), default=0.0)
+    return 0.0
+
+
+def widest(
+    a: dict[str, list[tuple[Any, ...]]], b: dict[str, list[tuple[Any, ...]]]
+) -> float:
+    """Return the largest distance, in ULPs, between two float answers."""
+    return max((_ulps(a[name], b[name]) for name in a.keys() & b.keys()), default=0.0)
 
 
 def main() -> int:
@@ -199,7 +248,11 @@ def main() -> int:
         0; 1 when a build is not DuckDB 2.0.1, or the builds give different
         rows for a query.
     """
-    versions = {"sqlearn's": _version(SQLEARN), "the official": _version(OFFICIAL)}
+    try:
+        versions = {"sqlearn's": _version(SQLEARN), "the official": _version(OFFICIAL)}
+    except _NoStartError as error:
+        print(error)  # noqa: T201
+        return 1
     wrong = {who: v for who, v in versions.items() if v != EXPECTED}
     if wrong:
         shown = ", ".join(f"{who} is {v}" for who, v in wrong.items())
@@ -209,7 +262,13 @@ def main() -> int:
             "submodule to that release, or the other way round."
         )
         return 1
-    different = differences(answers(SQLEARN), answers(OFFICIAL))
+    with tempfile.TemporaryDirectory() as folder:
+        return _compare(Path(folder))
+
+
+def _compare(folder: Path) -> int:
+    ours, official = answers(SQLEARN, folder=folder), answers(OFFICIAL, folder=folder)
+    different = differences(ours, official)
     if different:
         print(  # noqa: T201
             "The builds give different rows for: "
@@ -217,7 +276,11 @@ def main() -> int:
             + ".\nFix: find why before any time is taken."
         )
         return 1
-    mine, theirs = _Child(SQLEARN, ROWS, 0), _Child(OFFICIAL, ROWS, 0)
+    print(  # noqa: T201
+        f"Widest distance between the builds' floats: {widest(ours, official):.1f} ULPs"
+    )
+    mine = _Child(SQLEARN, ROWS, 0, folder / "sqlearn.parquet")
+    theirs = _Child(OFFICIAL, ROWS, 0, folder / "official.parquet")
     print("| Query | sqlearn's build (s) | The official build (s) | Ratio |")  # noqa: T201
     print("|---|---|---|---|")  # noqa: T201
     try:
@@ -225,9 +288,11 @@ def main() -> int:
             mine.ask(sql)
             theirs.ask(sql)
             times: tuple[list[float], list[float]] = ([], [])
-            for _ in range(RUNS):
-                times[0].append(mine.ask(sql)["seconds"])
-                times[1].append(theirs.ask(sql)["seconds"])
+            for turn in range(RUNS):
+                order = (0, 1) if turn % 2 == 0 else (1, 0)
+                for which in order:
+                    child = (mine, theirs)[which]
+                    times[which].append(child.ask(sql)["seconds"])
             a, b = (statistics.median(t) for t in times)
             print(f"| {name} | {a:.3f} | {b:.3f} | {a / b:.2f} |")  # noqa: T201
     finally:

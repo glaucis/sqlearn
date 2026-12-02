@@ -564,8 +564,9 @@ that is there; `deep` downloads it again and checks its digest.
 
 ### 6.7 `bench`
 
-Gone through with Tomas on 2026-11-30; **agreed**. A type is a benchmark's
-name; there is one today, `bench_buffer`. One task replaces five recipes:
+Gone through with Tomas on 2026-11-30; **agreed**. A type is a benchmark's name;
+there are two today, `bench_buffer` and `duckdb_builds`. One task replaces five
+recipes:
 
 | Today | Under the grammar |
 | --- | --- |

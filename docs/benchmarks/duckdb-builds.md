@@ -50,9 +50,15 @@ agent's, and Tomas may change it.
   5. *save and read*: the table written to Parquet in a temporary folder, read
      back with a count and a compensated sum of absolute values.
 - **Same answers first:** before any time is taken, each build answers every
-  query over the same rows on one thread (so the order of a sum cannot
-  differ); the rows must match, floats within 4 ULPs. A difference stops the
-  run and names the query.
+  query over the same rows on one thread (so the order of a sum cannot differ);
+  the rows must match: integers and strings exactly, floats within 1e-9 of the
+  larger (1e-12 apart near zero). The bound is not exact bits because the
+  official wheel's compiler may fuse a multiply and an add into one instruction
+  where sqlearn's never does
+  ([ADR 0071](../adr/0071-fused-multiply-add-only-on-purpose.md)), so `avg` and
+  `stddev_samp` can end some bits apart with neither wrong. A difference stops
+  the run and names the query; the widest distance seen between the builds'
+  floats is printed in ULPs, for this page.
 - **Times:** each query runs once as a warm-up, then five times, the two
   builds alternating, on DuckDB's default threads. The median is kept. The
   fourth and fifth times include the one extra query that returns the answer.
@@ -68,7 +74,7 @@ The first run downloads the official wheel from PyPI.
 
 ## Environment
 
-Not yet run.
+Not yet run. Widest distance between the builds' floats: not yet run.
 
 ## Results
 
