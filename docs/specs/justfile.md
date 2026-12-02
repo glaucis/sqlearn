@@ -453,6 +453,7 @@ them"). Each says what is checked, not which tool checks it.
 | `includes` | that each C++ file includes exactly the headers it uses | include-what-you-use | `iwyu-engine` |
 | `headers` | that every C++ header builds by itself | CMake | `headers-alone` |
 | `links` | that every link in the Markdown names a file that exists | the links test | `links` |
+| `libraries` | that every library, submodule, tool and package has a verdict on the libraries page, and no row is left for one that is gone | a test of the page | none |
 | `lockfile` | that `uv.lock` matches `pyproject.toml` | uv | `check-lockfile` |
 | `secrets` | that no key, token or password is in a commit | gitleaks | `check-secrets` |
 | `devdata` | that the package never mentions the development data | a search | `check-no-devdata` |
@@ -565,8 +566,8 @@ that is there; `deep` downloads it again and checks its digest.
 ### 6.7 `bench`
 
 Gone through with Tomas on 2026-11-30; **agreed**. A type is a benchmark's name;
-there are two today, `bench_buffer` and `duckdb_builds`. One task replaces five
-recipes:
+there are three today, `bench_buffer`, `duckdb_builds` and `bench_hardening`.
+One task replaces five recipes:
 
 | Today | Under the grammar |
 | --- | --- |

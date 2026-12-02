@@ -27,8 +27,15 @@ table with its own source:
 - the packages of `pyproject.toml`'s dependencies and groups.
 
 **Kept or replaced** is the verdict. **Issue** is a dash when nothing is to be
-done. No row is a replacement: none of the libraries is unmaintained, has an
-open advisory, or has a licence ADR 0066 refuses.
+done. No row is a replacement: none of the libraries is unmaintained or has a
+licence ADR 0066 refuses, and none whose advisories were read has an open one.
+The vendored copies inside DuckDB (about 28, Mbed TLS and cpp-httplib among
+them) follow DuckDB's release: DuckDB 2.0.1 pins each version, and reading the
+advisories of each is left to the next review. Two were checked on 2026-12-02
+from GitHub's published advisories
+(`gh api repos/<owner>/<repo>/security-advisories`): cpp-httplib's newest,
+patched in 0.51.0, is older than the pinned 0.53.1, and Mbed TLS publishes none
+there (its own security pages were not read).
 
 ## Swaps made by the review
 
@@ -145,7 +152,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | ruff | Kept | Formats and lints the Python (`just check local lint`); 0.17.6 of 2026-11-19 is out, 0.17.3 is the floor. | — |
 | rumdl | Kept | Formats and lints the Markdown (`just fmt local all`); v0.3.10 of 2026-11-29 is the latest release. | — |
 | scikit-build-core | Kept | The build backend that runs engine/CMakeLists.txt (ADR 0008); pinned at v1.1.2 of 2026-11-02, the latest release. | — |
-| scikit-learn | Kept | The reference the validation compares sqlearn with and whose version it records (ADR 0016, validation/_cases.py); 1.9.1 of 2026-09-11 is the latest release. Dropped from the docs group. | — |
+| scikit-learn | Kept | The validation reads its version as a reference (`version("scikit-learn")`, validation/_cases.py; ADR 0016); 1.9.1 of 2026-09-11 is the latest release. Dropped from the docs group. | — |
 | setuptools-scm | Kept | Takes the version from git; pinned at 10.3.4, and its repository pushed to on 2026-11-27. | — |
 | sphinx | Kept | Builds the site (ADR 0009); v9.2.0 of 2026-10-21 is the latest release. | — |
 | sphinxcontrib-bibtex | Kept | The site's bibliography (docs/bibliography.md); the latest tag, 2.7.0, is of 2026-05-06. | — |

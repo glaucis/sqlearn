@@ -49,6 +49,22 @@ Does the release keep libc++'s **fast** mode, with the cost the table shows? Or
 does it go to **extensive**, the mode the tests run, if its cost is as small, or
 to **none**, which needs an ADR accepting the risk?
 
+The Linux half of the ruling is open too: `_GLIBCXX_ASSERTIONS` is on in every
+Linux flavour, release included. It is to be ruled either without numbers
+(this program cannot measure it, see below) or after a runner measurement he
+asks for. Only sqlearn's own sources take the mode: DuckDB's are built with
+none in every flavour (the header of `engine/cmake/hardening.cmake`), so the
+per-element cost here bounds only sqlearn's share of a real query, not the
+whole of it.
+
+**This program cannot price extensive's extra checks.** None of its six
+operations reaches a check that extensive has and fast lacks (null arguments,
+overlapping ranges, an argument outside a function's domain, allocator
+mismatch): the fast and extensive objects hold identical traps. The extensive
+column therefore equals fast's by construction, and a ratio near fast's is no
+evidence that extensive costs nothing. Pricing extensive would need operations
+that reach those checks; whether to add them is Tomas's to decide.
+
 ## What is measured
 
 `engine/bench/bench_hardening.cpp`, with nanobench. Six operations, each
@@ -68,7 +84,8 @@ elements:
   positions shuffled at run time, so the compiler cannot prove one in range;
 - **`gather_integers`:** the same gather over `std::uint64_t`, whose adds take
   one cycle, so the check is not hidden behind a floating-point add;
-- **`view_slices`:** a `std::string_view` walked in slices of 16 characters,
+- **`view_slices`:** a `std::string_view` walked in slices of 16 characters
+  (its "per element" is per character),
   each read at its `front` and `back`, then `remove_prefix`;
 - **`optional_values`:** the present values of a span of
   `std::optional<double>`, one in four missing, read through `*`.
@@ -158,8 +175,10 @@ Not yet run.
 
 ## Results
 
-Median nanoseconds per element. A ratio over 1 means the hardened mode is
-slower than none; read each row with the table of traps above.
+Median nanoseconds per element. A ratio over 1 means the hardened mode is slower
+than none; read each row with the table of traps above. The extensive column
+equals fast's by construction (see the question above), so it is not evidence
+that extensive is free.
 
 | Operation | none (ns/element) | fast (ns/element) | extensive (ns/element) | fast / none | extensive / none |
 |---|---:|---:|---:|---:|---:|
