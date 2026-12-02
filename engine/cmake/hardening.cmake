@@ -348,6 +348,38 @@ function(sq_test_environment test)
   endif()
 endfunction()
 
+# The canaries (engine/tests/canary): one program per sanitizer, holding the
+# one fault it finds, built in that sanitizer's flavour, by the groups' tests
+# (engine/tests) and the SQL tests' sanitized build (engine/sqllogic). Its
+# test passes only when the sanitizer failed it with its report
+# (canary/expect_finding.cmake), so a preset whose sanitizer is off, or lets
+# a finding pass, fails. They break sqlearn's rules on purpose, as the
+# must-not-compile cases do: they get the flavour (its sanitizers, hardening,
+# optimisation), not the warnings, and clang-tidy leaves them out
+# (validation/_tidy.py).
+get_filename_component(SQ_CANARY_DIR "${CMAKE_CURRENT_LIST_DIR}/../tests/canary" ABSOLUTE)
+function(sq_add_canary name report)
+  set(program canary_${name})
+  add_executable(${program} "${SQ_CANARY_DIR}/${name}.cpp")
+  set_target_properties(
+    ${program}
+    PROPERTIES CXX_STANDARD ${SQ_CXX_STANDARD} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+  )
+  sq_target_flavor(${program})
+  sq_stable_link(${program})
+  # The program is the command's last argument, so the checks hash its
+  # bytes and libraries into the label's identity (validation/_ctest.py).
+  add_test(
+    NAME canary.${name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DREPORT=${report}" -P "${SQ_CANARY_DIR}/expect_finding.cmake"
+      $<TARGET_FILE:${program}>
+  )
+  set_tests_properties(canary.${name} PROPERTIES LABELS canary)
+  sq_test_timeout(canary.${name})
+  sq_test_environment(canary.${name})
+endfunction()
+
 # Take the optimisation and debug levels out of CMake's build-type defaults
 # (CMAKE_<LANG>_FLAGS_<CONFIG>: Release's -O3, Debug's -g) in the calling
 # directory, so our targets there get the flavour's levels alone, not two of

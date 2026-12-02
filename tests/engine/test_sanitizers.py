@@ -91,6 +91,24 @@ def test_the_sanitize_type_runs_every_sanitizer_preset() -> None:
     assert _memory.SANITIZERS == ("dev", "tsan", "lsan", "tysan")
 
 
+def test_the_sanitize_type_runs_the_sql_tests_under_the_sanitizers() -> None:
+    """The extension's SQL tests, under AddressSanitizer with its leak check and
+    UndefinedBehaviorSanitizer: the sqllogic build in the dev flavour, with
+    the locked LLVM (LeakSanitizer's on Apple silicon). On macOS alone until
+    sqlearn_gram is built on Linux (Phase 2, Task 4)."""
+    presets = _presets()
+    assert presets["sqllogic-sanitize"]["inherits"] == "sqllogic"
+    assert _variable("sqllogic-sanitize", "SQ_SQLLOGIC", presets) == "ON"
+    assert _variable("sqllogic-sanitize", "SQ_FLAVOR", presets) == "dev"
+    toolchain = _resolved("sqllogic-sanitize", "toolchainFile", presets)
+    assert toolchain.endswith("toolchain-llvm.cmake")
+    data = json.loads((ENGINE / "CMakePresets.json").read_text())
+    for kind in ("buildPresets", "testPresets"):
+        assert "sqllogic-sanitize" in {p["name"] for p in data[kind]}, kind
+    recipe = _justfile.text().split("\n_test-sanitize ", 1)[1].split("\n\n", 1)[0]
+    assert '"tysan sqllogic-sanitize"' in recipe
+
+
 def _expect(tmp_path: Path, script: str) -> subprocess.CompletedProcess[str]:
     """Run the canary check on a shell program `script`, its report regex fixed."""
     program = tmp_path / "canary.sh"

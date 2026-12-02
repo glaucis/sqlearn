@@ -156,7 +156,8 @@ def stores(
         Store(
             "engine/build/",
             root / "engine" / "build",
-            "build local engine, the presets, fetch local mull, tidy",
+            "build local engine, the presets, test local sql and sanitize, "
+            "fetch local mull, tidy",
             "one folder a preset, Mull's download and tidy's database",
             "clean local stale (14 days), clean local builds",
         ),

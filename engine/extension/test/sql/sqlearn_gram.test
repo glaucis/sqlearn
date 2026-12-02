@@ -263,8 +263,12 @@ WHERE by_group.s.n = alone.s.n
 3
 
 # Many rows over several threads (five row groups), merged by combine: within
-# 1e-9 relative of DuckDB's own covar_pop × n, and a group in one thread's rows
-# alone beside one spread over all of them
+# 1e-9 relative of the exact sums, and a group in one thread's rows alone
+# beside one spread over all of them. The exact sums are of these doubles, in
+# rational arithmetic (Python's fractions). DuckDB's own covar_pop × n is no
+# reference here: Σ (a − ā)(b − b̄) is small beside its terms, and covar_pop
+# misses it by up to 1.3e-9 relative, by an amount that moves with the
+# threads' order (seen under the sanitizers, 2026-12-02).
 statement ok
 SET threads = 4;
 
@@ -278,15 +282,16 @@ SELECT g.n,
        abs(g.xtx[1][2] - c.ab) <= 1e-9 * abs(c.ab),
        abs(g.xtx[1][1] - c.aa) <= 1e-9 * abs(c.aa) AND abs(g.xtx[2][2] - c.bb) <= 1e-9 * abs(c.bb)
 FROM (SELECT sqlearn_gram(a, b) AS g FROM big),
-     (SELECT covar_pop(a, b) * count(*) AS ab, var_pop(a) * count(*) AS aa,
-             var_pop(b) * count(*) AS bb FROM big) c;
+     (SELECT -49949999.99999999::DOUBLE AS ab, 1.799999999995e16::DOUBLE AS aa,
+             1020407142.8571428::DOUBLE AS bb) c;
 ----
 600000	true	true
 
 query IIII
 SELECT s.g, s.r.n, abs(s.r.xtx[1][2] - c.ab) <= 1e-9 * abs(c.ab), near(s.r.mean, [c.ma, c.mb], 1e-6)
 FROM (SELECT g, sqlearn_gram(a, b) AS r FROM big GROUP BY g) s
-JOIN (SELECT g, covar_pop(a, b) * count(*) AS ab, avg(a) AS ma, avg(b) AS mb FROM big GROUP BY g) c
+JOIN (SELECT g, CASE g WHEN 'few' THEN 436.07142857142856 ELSE -192664721.78571427 END::DOUBLE AS ab,
+             avg(a) AS ma, avg(b) AS mb FROM big GROUP BY g) c
 USING (g)
 ORDER BY s.g;
 ----

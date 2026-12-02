@@ -6,7 +6,7 @@
 #   python    the Python tests, in three passes: quick in parallel, alone, slow
 #   engine    the C++ tests, and the tests that must fail to compile
 #   sql       DuckDB's test program with the sqlearn extension, on our SQL tests
-#   sanitize  the C++ tests under each sanitizer
+#   sanitize  the C++ tests under each sanitizer, and on macOS the SQL tests
 #   leaks     the C++ tests of the release build under macOS's leaks
 #   fuzz      each fuzz target, for seconds=
 #   mutate    mutation testing of the C++ with Mull
@@ -122,13 +122,17 @@ _test-sql depth="fast":
     {{ checks }} sql {{ depth }}
 
 # dev (address, undefined behaviour), tsan, lsan, and on macOS tysan (#87), each
-# with its canaries. Every preset runs, a failing one included.
+# with its canaries; on macOS the extension's SQL tests too, under
+# AddressSanitizer with its leak check and UndefinedBehaviorSanitizer
+# (sqllogic-sanitize: DuckDB's tree once more, minutes the first time; Linux
+# joins when sqlearn_gram is built there). Every preset runs, a failing one
+# included.
 # Run the C++ tests under each sanitizer
 [private]
 [metadata('memory')]
 [metadata('systems=macos linux')]
 _test-sanitize depth="fast":
-    uv run --no-project python -m validation._ctest dev tsan lsan {{ if os() == "macos" { "tysan" } else { "" } }} {{ if depth == "fast" { "" } else { "--all" } }}
+    uv run --no-project python -m validation._ctest dev tsan lsan {{ if os() == "macos" { "tysan sqllogic-sanitize" } else { "" } }} {{ if depth == "fast" { "" } else { "--all" } }}
 
 # Each group's test program of the release build runs alone, then again under
 # leaks --atExit, which looks for memory no pointer reaches at the end. A

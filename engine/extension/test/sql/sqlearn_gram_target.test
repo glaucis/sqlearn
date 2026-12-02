@@ -211,8 +211,11 @@ WHERE by_group.s.n = alone.s.n
 ----
 3
 
-# Many rows over several threads (five row groups), merged by combine: Xᵀy and
-# yᵀy within 1e-9 relative of DuckDB's own covar_pop and var_pop × n
+# Many rows over several threads (five row groups), merged by combine: Xᵀy,
+# yᵀy and y's mean within 1e-9 relative of the exact sums of these doubles, in
+# rational arithmetic (Python's fractions). Not DuckDB's covar_pop × n:
+# Σ (b − b̄)(y − ȳ) is small beside its terms, and covar_pop misses such a sum
+# by up to 1.3e-9 relative, moving with the threads' order (sqlearn_gram.test)
 statement ok
 SET threads = 4;
 
@@ -228,8 +231,8 @@ SELECT g.n,
        abs(g.yty - c.yy) <= 1e-9 * abs(c.yy),
        abs(g.y_mean - c.my) <= 1e-9 * abs(c.my)
 FROM (SELECT sqlearn_gram_target(y, a, b) AS g FROM big),
-     (SELECT covar_pop(a, y) * count(*) AS ay, covar_pop(b, y) * count(*) AS by,
-             var_pop(y) * count(*) AS yy, avg(y) AS my FROM big) c;
+     (SELECT 18000002004075.0::DOUBLE AS ay, -73194.4285714307::DOUBLE AS by,
+             19405605411.31053::DOUBLE AS yy, 383.66619777777777::DOUBLE AS my) c;
 ----
 600000	true	true	true	true
 

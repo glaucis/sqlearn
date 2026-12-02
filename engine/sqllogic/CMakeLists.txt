@@ -38,6 +38,26 @@ set(STATICALLY_LINK_EXTENSIONS "core_functions;sqlearn" CACHE STRING "" FORCE)
 set(OVERRIDE_GIT_DESCRIBE "${SQ_DUCKDB_TAG}")
 set(GIT_COMMIT_HASH "${SQ_DUCKDB_COMMIT}")
 
+# The sqllogic-sanitize preset (the dev flavour, with the locked LLVM): the
+# same tests under AddressSanitizer, its leak check on, and
+# UndefinedBehaviorSanitizer (`just test local sanitize`). They instrument
+# every object, DuckDB's too: a sanitizer that sees half the code misses
+# errors and reports false ones (spec §3.2 of
+# docs/specs/native-engine-phase-1.md). The hardened library stays on ours
+# (sq_target_flavor); DuckDB keeps Release's levels. DuckDB's own switches
+# (ENABLE_SANITIZER, ENABLE_UBSAN) stay off above: in a Release build they
+# reach its debug flags alone.
+if(SQ_FLAVOR STREQUAL "dev")
+  add_compile_options(${SQ_SANITIZERS})
+  add_link_options(${SQ_SANITIZER_LINK_OPTIONS})
+elseif(NOT SQ_FLAVOR STREQUAL "release")
+  message(
+    FATAL_ERROR
+    "The SQL tests build the release flavour (sqllogic) or dev (sqllogic-sanitize), not ${SQ_FLAVOR}.\n"
+    "Fix: cmake --preset sqllogic, or cmake --preset sqllogic-sanitize"
+  )
+endif()
+
 add_subdirectory("${SQ_DUCKDB_DIR}" duckdb)
 
 # DuckDB is added above with CMake's defaults; sq_core below is ours, with
@@ -110,4 +130,15 @@ sq_test_data(sqllogic ${sq_sql_test_data_files})
 # (Phase 2, Task 4).
 if(SQ_BLAS)
   set_tests_properties(sqllogic PROPERTIES ENVIRONMENT "SQLEARN_GRAM=1")
+endif()
+# The flavour's sanitizer options (dev's leak check with the locked LLVM).
+sq_test_environment(sqllogic)
+# The sanitized build's canaries, as every sanitizer preset's: one program
+# per sanitizer it carries, which it must fail with its report.
+if(SQ_FLAVOR STREQUAL "dev")
+  sq_add_canary(asan "ERROR: AddressSanitizer: heap-buffer-overflow")
+  sq_add_canary(ubsan "runtime error: signed integer overflow")
+  if(SQ_TEST_ENVIRONMENT MATCHES "detect_leaks=1")
+    sq_add_canary(lsan "ERROR: LeakSanitizer: detected memory leaks")
+  endif()
 endif()

@@ -381,6 +381,22 @@ passes only when the program failed and its output holds the sanitizer's report
 crash of another kind fails it. The canaries break the rules on purpose, so
 clang-tidy leaves them out.
 
+**The SQL tests under the sanitizers.** On macOS `just test local sanitize` also
+runs the `sqllogic-sanitize` preset: the `sqllogic` build (above) in the `dev`
+flavour with the locked LLVM, so every file in `engine/extension/test/sql/` runs
+under AddressSanitizer, its leak check on, and UndefinedBehaviorSanitizer. Both
+instrument every object of DuckDB's `unittest`, DuckDB's own too, at Release's
+levels; the hardened library and `-O1 -g` stay on ours
+(`engine/sqllogic/CMakeLists.txt`). DuckDB's own switches (`ENABLE_SANITIZER`,
+`ENABLE_UBSAN`) stay off: in a Release build they reach its debug flags alone.
+It builds DuckDB's tree once more, in `engine/build/sqllogic-sanitize/` (1.5 GB;
+cold, 11 minutes on this Mac with other work running, 55 minutes of processor
+time); later runs rebuild what changed, and its label `sql` reruns as the
+`sqllogic` build's does. Its canaries are those of `llvm-dev` (`asan`, `ubsan`,
+`lsan`, built by `sq_add_canary` in `engine/cmake/hardening.cmake`). Linux joins
+it when `sqlearn_gram` is built there (Phase 2, Task 4): until then its SQL
+tests there would be `sqlearn_version.test` alone.
+
 **TypeSanitizer's hook on macOS.** TypeSanitizer keeps the type last stored at
 each address and forgets a block's types when an allocation function it hooks
 hands the block out. On macOS its runtime (LLVM 23.1.6) hooks `malloc`,

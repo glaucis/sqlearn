@@ -164,7 +164,7 @@ Not solved:
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
 | `build/` | the checkout | `uv sync`, a sweep's audit | one folder a Python and a flavour | this Python's two folders and the audit's | `clean local stale` (another Python's), `clean local builds` |
-| `engine/build/` | the checkout | `build local engine`, the presets; `fetch local mull` (`mull/`, Mull's pinned download); the tidy task (`tidy/`, its compile database) | one folder a preset | one folder a preset, `mull/` and `tidy/` | `clean local stale` (14 days unused), `clean local builds` |
+| `engine/build/` | the checkout | `build local engine`, the presets; `test local sql` and `test local sanitize` (`sqllogic/` and `sqllogic-sanitize/`, DuckDB's tree with the extension, the second under the sanitizers); `fetch local mull` (`mull/`, Mull's pinned download); the tidy task (`tidy/`, its compile database) | one folder a preset | one folder a preset, `mull/` and `tidy/` | `clean local stale` (14 days unused), `clean local builds` |
 | `.venvs/` | the checkout | `test local python`, a sweep's audit | one a Python, one for coverage | one a Python, one for coverage | `clean local stale` (14 days unused), `clean local builds` |
 | `.venv/` | the checkout | `uv sync` | none | one | nothing; `uv sync` remakes it |
 | ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |

@@ -99,6 +99,13 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "27.0"
       }
+    },
+    {
+      "name": "sqllogic-sanitize",
+      "inherits": "sqllogic",
+      "displayName": "sqllogic-sanitize: the SQL tests with the locked LLVM, AddressSanitizer (its leak check on) everywhere, UndefinedBehaviorSanitizer on ours (engine/sqllogic)",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-llvm.cmake",
+      "cacheVariables": { "SQ_FLAVOR": "dev", "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
   "buildPresets": [
@@ -113,7 +120,8 @@
     { "name": "fuzzing", "configurePreset": "fuzzing" },
     { "name": "coverage", "configurePreset": "coverage" },
     { "name": "mutate", "configurePreset": "mutate" },
-    { "name": "sqllogic", "configurePreset": "sqllogic" }
+    { "name": "sqllogic", "configurePreset": "sqllogic" },
+    { "name": "sqllogic-sanitize", "configurePreset": "sqllogic-sanitize" }
   ],
   "testPresets": [
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },
@@ -127,6 +135,11 @@
     { "name": "fuzzing", "configurePreset": "fuzzing", "output": { "outputOnFailure": true } },
     { "name": "coverage", "configurePreset": "coverage", "output": { "outputOnFailure": true } },
     { "name": "mutate", "configurePreset": "mutate", "output": { "outputOnFailure": true } },
-    { "name": "sqllogic", "configurePreset": "sqllogic", "output": { "outputOnFailure": true } }
+    { "name": "sqllogic", "configurePreset": "sqllogic", "output": { "outputOnFailure": true } },
+    {
+      "name": "sqllogic-sanitize",
+      "configurePreset": "sqllogic-sanitize",
+      "output": { "outputOnFailure": true }
+    }
   ]
 }

@@ -61,35 +61,8 @@ foreach(entry IN LISTS sq_must_not_compile)
   sq_test_timeout(must_not_compile.${name} must_not_compile.${name}.control)
 endforeach()
 
-# The canaries: one program per sanitizer, holding the one fault it finds,
-# built in that sanitizer's flavour. Its test passes only when the sanitizer
-# failed it with its report (canary/expect_finding.cmake), so a preset whose
-# sanitizer is off, or lets a finding pass, fails. They break sqlearn's
-# rules on purpose, as the must-not-compile cases do: they get the flavour
-# (its sanitizers, hardening, optimisation), not the warnings, and clang-tidy
-# leaves them out (validation/_tidy.py).
-function(sq_add_canary name report)
-  set(program canary_${name})
-  add_executable(${program} canary/${name}.cpp)
-  set_target_properties(
-    ${program}
-    PROPERTIES CXX_STANDARD ${SQ_CXX_STANDARD} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
-  )
-  sq_target_flavor(${program})
-  sq_stable_link(${program})
-  # The program is the command's last argument, so the checks hash its
-  # bytes and libraries into the label's identity (validation/_ctest.py).
-  add_test(
-    NAME canary.${name}
-    COMMAND
-      "${CMAKE_COMMAND}" "-DREPORT=${report}" -P
-      "${CMAKE_CURRENT_SOURCE_DIR}/canary/expect_finding.cmake" $<TARGET_FILE:${program}>
-  )
-  set_tests_properties(canary.${name} PROPERTIES LABELS canary)
-  sq_test_timeout(canary.${name})
-  sq_test_environment(canary.${name})
-endfunction()
-
+# The canaries (sq_add_canary, engine/cmake/hardening.cmake): one program
+# per sanitizer the flavour carries.
 if(SQ_FLAVOR STREQUAL "dev" AND MSVC)
   # MSVC's dev has AddressSanitizer alone, where it links it
   # (engine/cmake/hardening.cmake).
