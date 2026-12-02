@@ -385,9 +385,17 @@ if(TARGET test_crash AND SQ_FLAVOR STREQUAL "coverage")
 endif()
 # The moments of centred columns (count, means, XᵀX), merged by Chan's
 # formula: the pure core of sqlearn_gram, which knows nothing of DuckDB.
-# Where raw has BLAS alone (SQ_BLAS, above).
+# Where raw has BLAS alone (SQ_BLAS, above). Its runner,
+# validation/sqlearn/gram/validate_gram.py, compares the functions with exact
+# values.
 if(SQ_BLAS)
-  sq_add_group(gram SOURCES src/gram/moments.cpp DEPENDS core raw TESTS tests/gram/test_moments.cpp)
+  sq_add_group(
+    gram
+    SOURCES src/gram/moments.cpp
+    DEPENDS core raw
+    TESTS tests/gram/test_moments.cpp
+    VALIDATION validate_gram
+  )
 endif()
 sq_build_identity(src/core/version.cpp)
 sq_write_groups_manifest()

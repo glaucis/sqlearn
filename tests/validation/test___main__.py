@@ -312,3 +312,48 @@ def test_a_run_cut_short_still_forgets_the_passes_that_moved(root, capfd, monkey
     assert f"{GROUP_EDITOR}: not recorded" in capfd.readouterr().out
     repo = root.parent.resolve()
     assert _record.load(_record.record_dir(repo), GROUP_EDITOR) == []
+
+
+def test_an_unchanged_runner_tells_its_command_it_was_skipped(
+    root, tmp_path, monkeypatch
+):
+    """Run as the type ``validate standin_good``, a runner unchanged since a
+    pass says so in the command's closing table, as every skipped piece."""
+    report = tmp_path / "report"
+    assert entry.main([GOOD], root) == 0
+    monkeypatch.setenv("SQ_REPORT", str(report))
+    monkeypatch.setenv("SQ_PIECE", f"validate-{entry.area(GOOD)}")
+    assert entry.main([GOOD], root) == 0
+    assert report.read_text().strip() == "unchanged since a passed run"
+
+
+def test_the_runners_named_are_the_ones_run(monkeypatch):
+    """``python -m validation <module>`` runs that runner alone, as a type of
+    ``just validate local <area>`` does; with none named, every one."""
+    ran = []
+    monkeypatch.setattr(entry, "RUNNERS", ("a.validate_one", "b.validate_two"))
+    monkeypatch.setattr(
+        entry, "main", lambda runners, root, everything: ran.append(runners) or 0
+    )
+    assert entry._cli(["b.validate_two"]) == 0
+    assert entry._cli([]) == 0
+    assert ran == [("b.validate_two",), ("a.validate_one", "b.validate_two")]
+
+
+def test_a_runner_not_in_runners_is_refused(monkeypatch, capsys):
+    """A name no runner has is a typing error, never a run of nothing."""
+    monkeypatch.setattr(entry, "RUNNERS", ("a.validate_one",))
+    with pytest.raises(SystemExit) as exit_:
+        entry._cli(["a.validate_none"])
+    assert exit_.value.code == 2
+    assert "no runner a.validate_none" in capsys.readouterr().err
+
+
+def test_every_runner_is_a_type_of_validate():
+    """Each runner's area is a type of ``just validate local <area>``, the
+    recipe ``_validate-<area>``."""
+    from tests import _justfile
+    from validation import _command
+
+    types = _command.types(_justfile.REPO, "validate")
+    assert sorted(types) == sorted(entry.area(r) for r in entry.RUNNERS)

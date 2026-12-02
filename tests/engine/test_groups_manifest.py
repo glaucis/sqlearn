@@ -54,8 +54,10 @@ def test_the_manifest_names_every_group() -> None:
         assert by_name["gram"]["depends"] == ["core", "raw"]
     for group in groups:
         assert group["dir"] == f"engine/src/{group['name']}"
-        for claim in ("python_tests", "validation"):
-            assert group[claim] == []
+        assert group["python_tests"] == []
+        # The gram group claims its validation runner (validate_gram).
+        validation = ["validate_gram"] if group["name"] == "gram" else []
+        assert group["validation"] == validation
         # The hardening modes are measured where the library is libc++ alone.
         raw_bench = ["buffer", "hardening"] if _libcxx() else ["buffer"]
         bench = raw_bench if group["name"] == "raw" else []

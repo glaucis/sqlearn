@@ -41,7 +41,7 @@ TYPES = {
         "coverage",
     ],
     "build": ["engine", "module", "package", "docs", "site", "stubs", "api"],
-    "validate": [],
+    "validate": ["gram"],
     "bench": ["bench_buffer", "bench_hardening", "duckdb_builds"],
     "clean": ["stale", "builds", "caches"],
 }

@@ -20,9 +20,17 @@ from validation import _cases, _checks, _groups, _record
 
 ROOT = Path(__file__).parent
 
-RUNNERS: tuple[str, ...] = ()
-"""The runners, by module. None today: the old Python's runners are in
-``old_python/validation/``, and the C++'s are written group by group."""
+RUNNERS: tuple[str, ...] = ("validation.sqlearn.gram.validate_gram",)
+"""The runners, by module. Each is a type of ``just validate local <area>``
+(``_validate-<area>`` in ``just/validate.just``), the area its name without
+``validate_``. The old Python's runners are in ``old_python/validation/``; the
+C++'s are written group by group."""
+
+
+def area(name: str) -> str:
+    """Return a runner's area, its type of ``just validate local <area>``:
+    ``validate_gram`` is ``gram``."""
+    return name.rsplit(".", 1)[-1].removeprefix("validate_")
 
 
 def results_path(runner: ModuleType) -> Path:
@@ -156,6 +164,7 @@ def main(runners: Sequence[str], root: Path, *, everything: bool = False) -> int
             records = _record.load(directory, name)
             if not everything and _record.matching(records, repo, environment):
                 print(f"{name}: unchanged since a passed run", flush=True)  # noqa: T201
+                _checks.report(area(name), _checks.UNCHANGED)
                 continue
             ran[name] = identity
             child = subprocess.run(
@@ -183,15 +192,26 @@ def main(runners: Sequence[str], root: Path, *, everything: bool = False) -> int
 
 
 def _cli(argv: Sequence[str]) -> int:
-    """Parse ``[--all]`` or ``--one <module>`` and run."""
+    """Parse ``[--all] [<module> ...]`` or ``--one <module>`` and run."""
     parser = argparse.ArgumentParser(prog="python -m validation")
     parser.add_argument("--all", action="store_true", help="rerun every runner")
+    parser.add_argument(
+        "runners",
+        nargs="*",
+        metavar="MODULE",
+        help="the runners to run, of RUNNERS; every one when none is named",
+    )
     parser.add_argument("--one", metavar="MODULE", help=argparse.SUPPRESS)
     parser.add_argument("--groups", metavar="IDENTITY", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     if args.one:
         return run_one(args.one, Path.cwd().resolve(), args.groups)
-    return main(RUNNERS, ROOT, everything=args.all)
+    unknown = [r for r in args.runners if r not in RUNNERS]
+    if unknown:
+        parser.error(
+            f"no runner {', '.join(unknown)}: RUNNERS holds {', '.join(RUNNERS)}"
+        )
+    return main(tuple(args.runners) or RUNNERS, ROOT, everything=args.all)
 
 
 if __name__ == "__main__":

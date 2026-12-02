@@ -1,7 +1,7 @@
 ---
 type: architecture
 tags: [validation, testing, scikit-learn, accuracy, ulps, checks]
-summary: "Explains sqlearn's validation: every result compared with an exact canonical value and with the reference libraries, the results and what they mean, the 24 runners, their data, how to run them, how each reruns only when what it uses changed, and what is planned."
+summary: "Explains sqlearn's validation: every result compared with an exact canonical value and with the reference libraries, the results and what they mean, the runners, their data, how to run them, how each reruns only when what it uses changed, and what is planned."
 related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/architecture/testing.md, docs/specs/selection-by-group.md, validation/__main__.py, validation/_cases.py, validation/_record.py, validation/_groups.py]
 ---
 # Validation
@@ -61,16 +61,33 @@ around 1,000, far from zero, so a carelessly computed mean or variance shows.
 
 ## The runners
 
-None today. The old Python library's 24 runners are in `old_python/validation/`
+One today, `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
+group: `sqlearn_gram` and `sqlearn_gram_target` against exact values in
+`Fraction`, with DuckDB's own `count`, `avg` and `covar_pop` × n beside them as
+the plain-SQL reference, on DuckDB's default threads and on one. It makes its
+own datasets from seed 0: the project's `small`, `medium` and `large` with three
+columns and a target, `offset` (1,000,000 rows at 1e9, spread 1),
+`uncorrelated` (1,000,000 rows, the off-diagonal entries near zero) and `wide`
+(200 columns, 10,000 rows). Each case is the worst entry of one kind (the count,
+a mean, a diagonal or off-diagonal entry, xty, yty) on one dataset; every entry
+is measured. An entry of XᵀX is measured in ULPs of the scale Chan's merge in
+doubles reaches, the module's docstring says why, with the plain scale
+sqrt(xtx_ii · xtx_jj) reported beside it. Where the functions are not built
+(Accelerate's alone until OpenBLAS reaches Linux), sqlearn's cases are recorded
+as skipped. It runs in about 5 seconds here.
+
+The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:
 aggregates, preprocessing, metrics, feature selection, PCA, exploration, whole
-pipelines and the development data. They stay as reference for what each
-group's validation must check. A group's runners are written for its C++ when
-it is rebuilt, each listed in `RUNNERS` (`validation/__main__.py`) and claimed
-by its group (`VALIDATION` in `sq_add_group`). Each runner's `cases()` returns
-its cases, and its results go to the `*.results.json` beside it, with the rules
-at the top. `environment.json` records what they were measured with: the
-libraries, Python, the OS and its release, the machine and numpy's BLAS.
+pipelines and the development data. They stay as reference for what each group's
+validation must check. A group's runners are written for its C++ when it is
+rebuilt, each listed in `RUNNERS` (`validation/__main__.py`), claimed by its
+group (`VALIDATION` in `sq_add_group`) and run as a type of
+`just validate local <area>`, its area (`_validate-gram` in
+`just/validate.just`). Each runner's `cases()` returns its cases, and its
+results go to the `*.results.json` beside it, with the rules at the top.
+`environment.json` records what they were measured with: the libraries, Python,
+the OS and its release, the machine and numpy's BLAS.
 
 ## Running it
 
@@ -79,12 +96,11 @@ libraries, Python, the OS and its release, the machine and numpy's BLAS.
 - `just validate local all deep` reruns every runner whatever its records say:
   at a release, so its results come from one full run.
 - `just verify local` runs it with the other tasks, at its own depth.
-- One runner alone: `uv run --locked python -c "from validation.__main__
-  import main, ROOT; main(['validation.sqlearn.decomposition.validate_pca'],
-  ROOT)"` (`main` takes `validation/` as its root, never `.`).
+- One area alone: `just validate local gram`, which runs
+  `uv run --locked python -m validation validation.sqlearn.gram.validate_gram`
+  (`--all` before the name reruns it whatever its records say).
 
-With no runner, `just validate local all` prints
-`no validation runners: nothing to validate` and passes. The old runners' full
+The old runners' full
 run took about 47 minutes: each case is computed several ways, the exact side in
 Python's `Fraction` and `mpmath`, over every dataset. A rerun's numbers differ
 from the last only in their last digits (DuckDB sums in thread-finish order, ADR
