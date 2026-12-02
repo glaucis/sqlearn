@@ -37,6 +37,11 @@ double beta_of(Output output) {
 
 void syrk_upper(std::span<const double> block, std::size_t rows, std::size_t columns,
                 std::span<double> c, Output output) {
+    // The library's limit first, so a count past it is refused as that
+    // whatever the spans hold; then the sizes, each product checked by
+    // division before it is compared.
+    const auto n = blas_int(columns);
+    const auto k = blas_int(rows);
     SQ_EXPECTS(columns == 0 || rows <= block.size() / columns);
     SQ_EXPECTS(block.size() == rows * columns);
     SQ_EXPECTS(columns == 0 || columns <= c.size() / columns);
@@ -54,8 +59,6 @@ void syrk_upper(std::span<const double> block, std::size_t rows, std::size_t col
         }
         return;
     }
-    const auto n = blas_int(columns);
-    const auto k = blas_int(rows);
     // C (n × n) = Aᵀ A + beta C, A being k × n with leading dimension k; C
     // is not read when beta is 0.
     cblas_dsyrk(CblasColMajor, CblasUpper, CblasTrans, n, k, 1.0, block.data(), k, beta_of(output),
@@ -64,17 +67,19 @@ void syrk_upper(std::span<const double> block, std::size_t rows, std::size_t col
 
 void rank_one_upper(double alpha, std::span<const double> x, std::span<double> c) {
     const auto columns = x.size();
+    const auto n = blas_int(columns);
     SQ_EXPECTS(columns == 0 || columns <= c.size() / columns);
     SQ_EXPECTS(c.size() == columns * columns);
     if (columns == 0) {
         return;
     }
-    const auto n = blas_int(columns);
     cblas_dsyr(CblasColMajor, CblasUpper, n, alpha, x.data(), 1, c.data(), n);
 }
 
 void gemv_transposed(std::span<const double> block, std::size_t rows, std::size_t columns,
                      std::span<const double> y, std::span<double> out, Output output) {
+    const auto m = blas_int(rows);
+    const auto n = blas_int(columns);
     SQ_EXPECTS(columns == 0 || rows <= block.size() / columns);
     SQ_EXPECTS(block.size() == rows * columns);
     SQ_EXPECTS(y.size() == rows);
@@ -88,10 +93,9 @@ void gemv_transposed(std::span<const double> block, std::size_t rows, std::size_
         }
         return;
     }
-    const auto m = blas_int(rows);
     // out = Aᵀ y + beta out; out is not read when beta is 0.
-    cblas_dgemv(CblasColMajor, CblasTrans, m, blas_int(columns), 1.0, block.data(), m, y.data(), 1,
-                beta_of(output), out.data(), 1);
+    cblas_dgemv(CblasColMajor, CblasTrans, m, n, 1.0, block.data(), m, y.data(), 1, beta_of(output),
+                out.data(), 1);
 }
 
 void single_threaded_blas() noexcept {

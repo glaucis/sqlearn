@@ -11,8 +11,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <cstddef>
 #include <limits>
 #include <span>
+#include <string>
 #include <thread>
 
 namespace {
@@ -37,6 +39,31 @@ constexpr std::array<double, 2> start_out() {
 /// Rows {1, 4}, {2, 5}, {3, 6}, column-major: the columns {1, 2, 3} and
 /// {4, 5, 6}, whose cross-products are 14, 32 and 77.
 constexpr std::array<double, 6> block{1, 2, 3, 4, 5, 6};
+
+/// The library's largest count, 2^31 − 1: a dimension BLAS takes.
+constexpr std::size_t limit = std::numeric_limits<__LAPACK_int>::max();
+
+/// Return the condition of the precondition `call` breaks.
+/// @param call The call, refused.
+/// @return The condition's source text, or "" when the call is not refused.
+template <typename Call> std::string refusal(Call call) {
+    try {
+        call();
+    } catch (const sq::core::PreconditionError &error) {
+        return error.condition();
+    }
+    return "";
+}
+
+/// What blas_int checks: a count within the library's 32 bits.
+constexpr auto limit_check =
+    "n <= static_cast<std::size_t>(std::numeric_limits<__LAPACK_int>::max())";
+
+/// The check by division that rows · columns is the block's size at most.
+constexpr auto block_check = "columns == 0 || rows <= block.size() / columns";
+
+/// The check by division that columns · columns is c's size at most.
+constexpr auto square_check = "columns == 0 || columns <= c.size() / columns";
 
 } // namespace
 
@@ -127,4 +154,66 @@ TEST_CASE("single_threaded_blas makes the calling thread's BLAS single-threaded"
         single = BLASGetThreading() == BLAS_THREADING_SINGLE_THREADED;
     }).join();
     CHECK(single);
+}
+
+TEST_CASE("a count at the library's limit passes it, one past is refused", "[raw]") {
+    // At the limit the count is taken, and the sizes refuse the call; one
+    // past, the limit does, before any size is looked at.
+    auto c = start();
+    CHECK(refusal([&] { sq::raw::syrk_upper(block, limit, 2, c, sq::raw::Output::add); }) ==
+          block_check);
+    CHECK(refusal([&] { sq::raw::syrk_upper(block, limit + 1, 2, c, sq::raw::Output::add); }) ==
+          limit_check);
+    CHECK(refusal([&] { sq::raw::syrk_upper(block, 3, limit, c, sq::raw::Output::add); }) ==
+          block_check);
+    CHECK(refusal([&] { sq::raw::syrk_upper(block, 3, limit + 1, c, sq::raw::Output::add); }) ==
+          limit_check);
+    constexpr std::array<double, 3> y{1, 0, -1};
+    auto out = start_out();
+    CHECK(refusal([&] {
+              sq::raw::gemv_transposed(block, limit, 2, y, out, sq::raw::Output::add);
+          }) == block_check);
+    CHECK(refusal([&] {
+              sq::raw::gemv_transposed(block, limit + 1, 2, y, out, sq::raw::Output::add);
+          }) == limit_check);
+}
+
+TEST_CASE("a size too small is refused by the check that divides", "[raw]") {
+    // Each size falls short of the product of its counts: the check by
+    // division refuses it, not the comparison with the product after it.
+    auto c = start();
+    CHECK(refusal([&] { sq::raw::syrk_upper(block, 4, 2, c, sq::raw::Output::add); }) ==
+          block_check);
+    CHECK(refusal([&] {
+              sq::raw::syrk_upper(block, 3, 2, std::span(c).first(3), sq::raw::Output::add);
+          }) == square_check);
+    constexpr std::array<double, 3> x{1, 2, 3};
+    CHECK(refusal([&] { sq::raw::rank_one_upper(1, x, c); }) == square_check);
+    constexpr std::array<double, 4> y{1, 0, -1, 2};
+    auto out = start_out();
+    CHECK(refusal([&] { sq::raw::gemv_transposed(block, 4, 2, y, out, sq::raw::Output::add); }) ==
+          block_check);
+}
+
+TEST_CASE("a block of rows but no columns adds nothing", "[raw]") {
+    constexpr std::array<double, 0> none{};
+    std::array<double, 0> no_c{};
+    CHECK(refusal([&] { sq::raw::syrk_upper(none, 3, 0, no_c, sq::raw::Output::add); }).empty());
+    constexpr std::array<double, 3> y{1, 0, -1};
+    std::array<double, 0> no_out{};
+    CHECK(refusal([&] {
+              sq::raw::gemv_transposed(none, 3, 0, y, no_out, sq::raw::Output::add);
+          }).empty());
+}
+
+TEST_CASE("a matrix whose order squared wraps around is refused", "[raw]") {
+    // (2^64 − 1)^2 is 1 modulo 2^64: c of one value would match the product
+    // as it wraps. The order is past the library's limit, refused as that
+    // before any product is taken.
+    std::array<double, 1> c{0};
+    constexpr std::array<double, 0> none{};
+    CHECK(refusal([&] {
+              sq::raw::syrk_upper(none, 0, std::numeric_limits<std::size_t>::max(), c,
+                                  sq::raw::Output::add);
+          }) == limit_check);
 }
