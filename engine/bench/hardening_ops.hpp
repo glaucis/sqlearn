@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -64,6 +65,23 @@ template <typename Mode> double sum_span(std::span<const double> values) {
 template <typename Mode>
 double at_positions(std::span<const double> values, std::span<const std::size_t> positions) {
     double sum = 0.0;
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        sum += values[positions[i]];
+    }
+    return sum;
+}
+
+/// Sum the integers at `positions`: the gather of at_positions over
+/// integers. Its adds take one cycle each, so the check on each index is
+/// not hidden behind a floating-point add's latency, as at_positions' is.
+/// @tparam Mode The calling mode's own tag, of internal linkage.
+/// @param values The integers.
+/// @param positions Indexes into `values`.
+/// @return The sum of values[p] for each p of `positions`, wrapping.
+template <typename Mode>
+std::uint64_t gather_integers(std::span<const std::uint64_t> values,
+                              std::span<const std::size_t> positions) {
+    std::uint64_t sum = 0;
     for (std::size_t i = 0; i < positions.size(); ++i) {
         sum += values[positions[i]];
     }
@@ -122,6 +140,10 @@ double sum_span(std::span<const double> values);
 /// ops::at_positions, unchecked. @param values The values.
 /// @param positions Indexes into them. @return The sum at the indexes.
 double at_positions(std::span<const double> values, std::span<const std::size_t> positions);
+/// ops::gather_integers, unchecked. @param values The integers.
+/// @param positions Indexes into them. @return The sum at the indexes.
+std::uint64_t gather_integers(std::span<const std::uint64_t> values,
+                              std::span<const std::size_t> positions);
 /// ops::view_slices, unchecked. @param text The text.
 /// @param width The slices' width. @return Their ends' bytes, summed.
 std::size_t view_slices(std::string_view text, std::size_t width);
@@ -139,6 +161,10 @@ double sum_span(std::span<const double> values);
 /// ops::at_positions, fast. @param values The values.
 /// @param positions Indexes into them. @return The sum at the indexes.
 double at_positions(std::span<const double> values, std::span<const std::size_t> positions);
+/// ops::gather_integers, fast. @param values The integers.
+/// @param positions Indexes into them. @return The sum at the indexes.
+std::uint64_t gather_integers(std::span<const std::uint64_t> values,
+                              std::span<const std::size_t> positions);
 /// ops::view_slices, fast. @param text The text.
 /// @param width The slices' width. @return Their ends' bytes, summed.
 std::size_t view_slices(std::string_view text, std::size_t width);
@@ -156,6 +182,10 @@ double sum_span(std::span<const double> values);
 /// ops::at_positions, extensive. @param values The values.
 /// @param positions Indexes into them. @return The sum at the indexes.
 double at_positions(std::span<const double> values, std::span<const std::size_t> positions);
+/// ops::gather_integers, extensive. @param values The integers.
+/// @param positions Indexes into them. @return The sum at the indexes.
+std::uint64_t gather_integers(std::span<const std::uint64_t> values,
+                              std::span<const std::size_t> positions);
 /// ops::view_slices, extensive. @param text The text.
 /// @param width The slices' width. @return Their ends' bytes, summed.
 std::size_t view_slices(std::string_view text, std::size_t width);

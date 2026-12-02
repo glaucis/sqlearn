@@ -22,10 +22,10 @@
 # which no target property can take away: it is taken off the directory here.
 # Every other target of the directory is ours and takes the flavour's mode
 # from sq_target_options all the same.
-get_directory_property(sq_definitions COMPILE_DEFINITIONS)
-list(REMOVE_ITEM sq_definitions ${SQ_HARDENING})
-set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${sq_definitions}")
 if(SQ_STDLIB_IS_LIBCXX)
+  get_directory_property(sq_definitions COMPILE_DEFINITIONS)
+  list(REMOVE_ITEM sq_definitions ${SQ_HARDENING})
+  set_directory_properties(PROPERTIES COMPILE_DEFINITIONS "${sq_definitions}")
   add_library(
     sq_hardening_modes
     STATIC

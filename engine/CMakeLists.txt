@@ -262,17 +262,20 @@ set(sq_raw_platform_sources src/raw/signal_stack.cpp)
 if(WIN32)
   set(sq_raw_platform_sources src/raw/stack_walk_windows.cpp)
 endif()
-# The hardening modes' test runs where the standard library is libc++ alone:
-# its three modes, one a translation unit, are sound under libc++'s ABI tags
-# and not under libstdc++ or MSVC's STL (engine/bench/CMakeLists.txt).
+# The hardening modes' test and benchmark are only where the standard library
+# is libc++: their three modes, one a translation unit, are sound under
+# libc++'s ABI tags and not under libstdc++ or MSVC's STL
+# (engine/bench/CMakeLists.txt).
 set(
   sq_raw_tests
   tests/raw/test_buffer.cpp
   tests/raw/test_demangle.cpp
   tests/raw/test_signal_safe.cpp
 )
+set(sq_raw_bench buffer)
 if(SQ_STDLIB_IS_LIBCXX)
   list(APPEND sq_raw_tests tests/raw/test_hardening_modes.cpp)
+  list(APPEND sq_raw_bench hardening)
 endif()
 sq_add_group(
   raw
@@ -285,7 +288,7 @@ sq_add_group(
     ${sq_raw_platform_sources}
   DEPENDS core
   TESTS ${sq_raw_tests}
-  BENCH buffer hardening
+  BENCH ${sq_raw_bench}
 )
 # The loaded modules' table reads them with psapi on Windows.
 if(WIN32)

@@ -23,6 +23,16 @@ another Python it is the floor's build, which uv reuses (one stable-ABI
 wheel), not a build of this Python's own."""
 
 
+def _libcxx() -> bool:
+    """Return whether that build's standard library is libc++.
+
+    CMake's own answer, from its cache (``SQ_STDLIB_IS_LIBCXX``,
+    ``engine/cmake/hardening.cmake``): MSVC's build never asks, so has none.
+    """
+    cache = (MANIFEST.parent / "CMakeCache.txt").read_text()
+    return "SQ_STDLIB_IS_LIBCXX:INTERNAL=1" in cache.splitlines()
+
+
 def _manifest() -> dict[str, Any]:
     """Return the manifest the wheel's build wrote."""
     return json.loads(MANIFEST.read_text())  # type: ignore[no-any-return]
@@ -40,7 +50,9 @@ def test_the_manifest_names_every_group() -> None:
         assert group["dir"] == f"engine/src/{group['name']}"
         for claim in ("python_tests", "validation"):
             assert group[claim] == []
-        bench = ["buffer", "hardening"] if group["name"] == "raw" else []
+        # The hardening modes are measured where the library is libc++ alone.
+        raw_bench = ["buffer", "hardening"] if _libcxx() else ["buffer"]
+        bench = raw_bench if group["name"] == "raw" else []
         assert group["bench"] == bench
 
 

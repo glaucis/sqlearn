@@ -13,6 +13,7 @@
 
 #include <csignal>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -47,6 +48,7 @@ constexpr int returned = 3;
 /// The inputs every mode reads alike.
 struct Inputs {
     std::vector<double> values;               ///< 0.5, 1.5, ...
+    std::vector<std::uint64_t> counts;        ///< 0, 1, 2, ...
     std::vector<std::size_t> positions;       ///< Every value's position, reversed.
     std::string text;                         ///< Letters, a to z, repeated.
     std::vector<std::optional<double>> holes; ///< Every third value missing.
@@ -58,6 +60,7 @@ Inputs inputs() {
     Inputs in;
     for (std::size_t i = 0; i < elements; ++i) {
         in.values.push_back(static_cast<double>(i) + half);
+        in.counts.push_back(i);
         in.positions.push_back(elements - 1 - i);
         in.text.push_back(static_cast<char>('a' + (i % letters)));
         in.holes.push_back(i % 3 == 0 ? std::nullopt : std::optional<double>(in.values.back()));
@@ -81,8 +84,10 @@ void default_action(int signo) {
 /// SIGALRM, which is not counted.
 /// @param body What the child calls.
 /// @return True when the child was ended by SIGTRAP, SIGILL or SIGABRT.
+/// A fork or a wait that fails fails the test: neither answer would be one.
 template <typename Body> bool stopped_in_child(Body body) {
     const pid_t pid = ::fork();
+    REQUIRE(pid >= 0);
     if (pid == 0) {
         ::alarm(child_seconds);
         for (const int signo : {SIGTRAP, SIGILL, SIGABRT}) {
@@ -92,7 +97,8 @@ template <typename Body> bool stopped_in_child(Body body) {
         ::_exit(returned);
     }
     int status = 0;
-    if (pid <= 0 || ::waitpid(pid, &status, 0) != pid || !WIFSIGNALED(status)) {
+    REQUIRE(::waitpid(pid, &status, 0) == pid);
+    if (!WIFSIGNALED(status)) {
         return false;
     }
     const int signo = WTERMSIG(status);
@@ -117,6 +123,11 @@ TEST_CASE("a hardened mode stops an index past the end", "[hardening]") {
 
     CHECK(stopped_in_child([&] { (void)fast::at_positions(values, positions); }));
     CHECK(stopped_in_child([&] { (void)extensive::at_positions(values, positions); }));
+
+    const std::span<const std::uint64_t> counts =
+        std::span<const std::uint64_t>(in.counts).first(elements - 1);
+    CHECK(stopped_in_child([&] { (void)fast::gather_integers(counts, positions); }));
+    CHECK(stopped_in_child([&] { (void)extensive::gather_integers(counts, positions); }));
 }
 
 TEST_CASE("a hardened mode lets every index inside the end pass", "[hardening]") {
@@ -128,6 +139,11 @@ TEST_CASE("a hardened mode lets every index inside the end pass", "[hardening]")
 
     CHECK_FALSE(stopped_in_child([&] { (void)fast::at_positions(values, positions); }));
     CHECK_FALSE(stopped_in_child([&] { (void)extensive::at_positions(values, positions); }));
+
+    const std::span<const std::uint64_t> counts =
+        std::span<const std::uint64_t>(in.counts).first(elements - 1);
+    CHECK_FALSE(stopped_in_child([&] { (void)fast::gather_integers(counts, positions); }));
+    CHECK_FALSE(stopped_in_child([&] { (void)extensive::gather_integers(counts, positions); }));
 }
 
 TEST_CASE("every mode gives the same sums", "[hardening]") {
@@ -151,14 +167,24 @@ TEST_CASE("every mode gives the same sums", "[hardening]") {
     CHECK(fast::at_positions(values, positions) == total);
     CHECK(extensive::at_positions(values, positions) == total);
 
-    const std::size_t sliced = none::view_slices(in.text, slice_width);
-    CHECK(sliced > 0);
+    // 0 + 1 + ... + 999, in the positions' order.
+    const std::span<const std::uint64_t> counts(in.counts);
+    const std::uint64_t counted = 499'500;
+    CHECK(none::gather_integers(counts, positions) == counted);
+    CHECK(fast::gather_integers(counts, positions) == counted);
+    CHECK(extensive::gather_integers(counts, positions) == counted);
+
+    // 143 slices of 7 letters (the last of 6), each one's first and last
+    // letter as bytes, summed: worked out apart from the code, in Python.
+    const std::size_t sliced = 31'303;
+    CHECK(none::view_slices(in.text, slice_width) == sliced);
     CHECK(fast::view_slices(in.text, slice_width) == sliced);
     CHECK(extensive::view_slices(in.text, slice_width) == sliced);
 
-    const double present = none::optional_values(holes);
-    CHECK(present > 0.0);
-    CHECK(present < total);
+    // The total less the values at 0, 3, ..., 999: 334 of them, summing to
+    // 3 * (0 + ... + 333) + 334 * 0.5 = 167,000.
+    const double present = 333'000.0;
+    CHECK(none::optional_values(holes) == present);
     CHECK(fast::optional_values(holes) == present);
     CHECK(extensive::optional_values(holes) == present);
 }

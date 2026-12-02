@@ -1,7 +1,7 @@
 ---
 type: note
 tags: [benchmarks, performance, hardening, libcxx, safety, sqlearn]
-summary: "Measures what libc++'s hardening modes none, fast and extensive cost on five small operations over 1,000,000 elements, for Tomas to rule on the hardened standard library (ADR 0065); the table is empty until the benchmark is run on his go-ahead."
+summary: "Measures what libc++'s hardening modes none, fast and extensive cost on six small operations over 1,000,000 elements, for Tomas to rule on the hardened standard library (ADR 0065); the table is empty until the benchmark is run on his go-ahead."
 related: [docs/benchmarks/index.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/native-engine-phase-1.md]
 ---
 # The hardened standard library's cost
@@ -51,7 +51,7 @@ to **none**, which needs an ADR accepting the risk?
 
 ## What is measured
 
-`engine/bench/bench_hardening.cpp`, with nanobench. Five operations, each
+`engine/bench/bench_hardening.cpp`, with nanobench. Six operations, each
 written once (`engine/bench/hardening_ops.hpp`) and compiled three times, once
 under each mode, one translation unit each (`hardening_none.cpp`,
 `hardening_fast.cpp`, `hardening_extensive.cpp`). Each file sets its mode
@@ -64,24 +64,68 @@ elements:
 
 - **`sum_indexed`:** a `std::vector<double>` summed by `operator[]`;
 - **`sum_span`:** the same through a `std::span<const double>`;
-- **`at_positions`:** a gather, `values[positions[i]]`, the positions shuffled
-  at run time, so the compiler cannot prove one in range;
+- **`at_positions`:** a gather, `values[positions[i]]` over doubles, the
+  positions shuffled at run time, so the compiler cannot prove one in range;
+- **`gather_integers`:** the same gather over `std::uint64_t`, whose adds take
+  one cycle, so the check is not hidden behind a floating-point add;
 - **`view_slices`:** a `std::string_view` walked in slices of 16 characters,
   each read at its `front` and `back`, then `remove_prefix`;
 - **`optional_values`:** the present values of a span of
   `std::optional<double>`, one in four missing, read through `*`.
 
-In the two loops bounded by the container's size the compiler proves the
-index in range and drops the check: a release build's `fast` object holds
-one trap, in `at_positions`. So the first two rows are expected near 1, and
-`at_positions` is where a cost shows.
+### Which rows measure a check
+
+The compiler removes a check it can prove always passes, so not every row
+measures one. In the release build, every check of a mode that survives
+compiles to one trap instruction (`brk` on Apple silicon), and the traps in
+each function were counted on 2026-12-02 (Apple clang 21):
+
+| Operation | none | fast | extensive | The check in release |
+|---|---:|---:|---:|---|
+| sum_indexed | 0 | 0 | 0 | removed: the loop is bounded by the size |
+| sum_span | 0 | 0 | 0 | removed: the loop is bounded by the size |
+| at_positions | 0 | 1 | 1 | kept, on each position |
+| gather_integers | 0 | 1 | 1 | kept, on each position |
+| view_slices | 0 | 0 | 0 | removed: each slice is proved non-empty |
+| optional_values | 0 | 0 | 0 | removed: `*` follows `has_value()` |
+
+How to read the ratios:
+
+- **The four rows with no trap** measure no check. Their ratios should be 1
+  up to noise; a ratio away from 1 there is noise or a change of code layout,
+  not the cost of a check.
+- **`at_positions`** keeps its check, but the check also stops the unroll by
+  four that none gets (none's loop has five `fadd`, fast's one). Every mode
+  adds the doubles in one serial chain, as sqlearn never lets the compiler
+  reorder them ([ADR 0063](../adr/0063-the-engines-compute-libraries.md),
+  [ADR 0071](../adr/0071-fused-multiply-add-only-on-purpose.md)), so the loop
+  waits on each add's latency, and the check's cost mostly hides behind it.
+- **`gather_integers`** is the row where a check's cost shows: integer adds
+  are fast, and none may reorder them into several accumulators (ten `add`
+  against fast's one). Its ratio is the cost of a check in a hot loop whose
+  indexes the compiler cannot prove, lost unrolling included.
+
+The counts can be redone once the release preset is built (in `engine/`,
+`cmake --preset release && cmake --build build/release --target
+bench_hardening`, with `tools/bin` first on the `PATH`), for each mode:
+
+```sh
+xcrun objdump -d --no-show-raw-insn \
+  engine/build/release/bench/CMakeFiles/sq_hardening_modes.dir/hardening_fast.cpp.o \
+  | awk '/^[0-9a-f]+ </{f=$2} /brk/{n[f]++} END{for(k in n) print n[k], k}'
+```
+
+It prints each function that holds a trap, by its mangled name, with its
+count (the first function, `sum_indexed`, is labelled `ltmp0`).
 
 The program prints one table: each operation's median time per element under
-each mode, and the ratios of fast and extensive to none. A Catch2 test
+each mode (nanobench's time of one call over the 1,000,000 elements, divided by
+them), and the ratios of fast and extensive to none. A Catch2 test
 (`engine/tests/raw/test_hardening_modes.cpp`, in `just test local engine`)
-proves the three modes give the same answers and that fast and extensive stop
-an index past the end. The program is built in the release flavour, as
-sqlearn's wheel is; the program's own driver code takes the flavour's mode.
+proves the three modes give the same, exactly known answers, and that fast and
+extensive stop an index past the end in both gathers. The program is built in
+the release flavour, as sqlearn's wheel is; its own driver code takes the
+flavour's mode.
 
 The machine's load before and after the run is recorded by the benchmark queue
 ([ADR 0072](../adr/0072-benchmarks-run-on-tomass-go-ahead.md)), and a run on a
@@ -115,12 +159,13 @@ Not yet run.
 ## Results
 
 Median nanoseconds per element. A ratio over 1 means the hardened mode is
-slower than none.
+slower than none; read each row with the table of traps above.
 
-| Operation | none (ns) | fast (ns) | extensive (ns) | fast / none | extensive / none |
+| Operation | none (ns/element) | fast (ns/element) | extensive (ns/element) | fast / none | extensive / none |
 |---|---:|---:|---:|---:|---:|
 | sum_indexed | | | | | |
 | sum_span | | | | | |
 | at_positions | | | | | |
+| gather_integers | | | | | |
 | view_slices | | | | | |
 | optional_values | | | | | |

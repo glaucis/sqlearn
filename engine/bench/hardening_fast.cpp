@@ -12,6 +12,7 @@
 #include "hardening_ops.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -38,6 +39,11 @@ double sum_span(std::span<const double> values) {
 
 double at_positions(std::span<const double> values, std::span<const std::size_t> positions) {
     return ops::at_positions<Mode>(values, positions);
+}
+
+std::uint64_t gather_integers(std::span<const std::uint64_t> values,
+                              std::span<const std::size_t> positions) {
+    return ops::gather_integers<Mode>(values, positions);
 }
 
 std::size_t view_slices(std::string_view text, std::size_t width) {
