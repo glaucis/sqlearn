@@ -3,10 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` (`phase-1-step-4` merged locally, not
-pushed) · Last pushed: `bf187bb` · Checks: `just verify local` passes on this
-Mac; on GitHub, `just verify macos` on `bf187bb` failed (run 46837428121,
-below)
+Updated: 2026-12-02 · Branch: `main` · Last pushed: `2edcac4` · Checks:
+passing (`just verify local` on this Mac; on GitHub, on `2edcac4`, the checks
+and the site, and `just verify macos`, run 46861386859, which saved DuckDB's
+layer for Xcode 27.2)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
@@ -20,7 +20,7 @@ dropped), and two benchmarks, built and never run: `duckdb_builds` (sqlearn's
 DuckDB against the official 2.0.1, `docs/benchmarks/duckdb-builds.md`) and
 `bench_hardening` (libc++'s modes, `docs/benchmarks/hardened-library.md`,
 libc++ only). Task 4, the runs, his ruling and #79 closed, waits on Tomas
-(below). Nothing is pushed. Nothing runs (checked 2026-12-02).
+(below). It is pushed (`2edcac4`). Nothing runs (checked 2026-12-02).
 
 The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
@@ -53,15 +53,6 @@ everything, the wheel users install included. How a tool's version moves:
   `_GLIBCXX_ASSERTIONS` in every Linux flavour (unmeasured: no Linux machine,
   and libstdc++ cannot mix modes in one program). The page cannot price
   `extensive`'s extra checks: does he want them priced? (since 2026-12-02)
-- **The macOS proof again, to save DuckDB's layer for Xcode 27.2.** Run
-  46837428121 on `bf187bb` compiled DuckDB (17 and 21 minutes), then failed in
-  `tests/checks/test_tools_by_path.py`: `_prove` dropped the job's
-  `DEVELOPER_DIR`, so the proof found the runner's default Xcode 27.1, and a
-  failed job saves no cache. The test passes it on now, with a test of its
-  own; that it holds on the runner is unproved until `main` is pushed and
-  `just verify macos` runs (about 45 minutes, on his word). (since 2026-12-02)
-- **Push `main`?** It holds step 4's 14 commits since `bf187bb`; a push starts
-  the checks and the site. (since 2026-12-02)
 
 - **The scratch folder of the session of 2026-12-01 holds 33 GB**:
   `/private/tmp/claude-501/-Users-tomas-coding-glaucis-sqlearn/99f9e56a-2516-4b23-bf67-1c586260086e/scratchpad`.
@@ -122,11 +113,9 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **DuckDB's macOS layer for Xcode 27.2**: the test is fixed; a whole macOS
-   run on `main` compiles DuckDB cold once and saves it (above).
-2. **Phase 1 step 4's Task 4**: the runs, his ruling, #79 closed, the plan
+1. **Phase 1 step 4's Task 4**: the runs, his ruling, #79 closed, the plan
    archived (above).
-3. **Then the rewrite's first group**, its plan first, with the comparisons on
+2. **Then the rewrite's first group**, its plan first, with the comparisons on
    every system (ADR 0016) and `validate` in the selection.
 
 Later, in no order: #89 Windows (stage 3, then 4;
@@ -191,6 +180,14 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **DuckDB's macOS layer for Xcode 27.2, saved** (2026-12-02, `2edcac4`, run
+  46861386859, 58 minutes, every piece passed). The proof of `bf187bb` (run
+  46837428121) had failed in a test whose `_prove` dropped `DEVELOPER_DIR`;
+  fixed with a test of its own.
+- **Phase 1 step 4, Tasks 1 to 3** (2026-12-02, `4db6e2d` to `98f2650`): the
+  libraries' review and its check, and the two benchmarks, built and reviewed.
+  The agent's rulings are in the commits and the pages, not yet on #79.
 
 - **The locked tools, issue #92 closed** (2026-12-02, `4edb6f3` to `48eeb91`).
   Every developer tool comes from `tools/pixi.lock`, proved before each command;
