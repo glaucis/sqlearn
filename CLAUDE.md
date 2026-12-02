@@ -54,19 +54,19 @@ built.
   Python its bindings): spec `docs/specs/native-engine.md`, ADRs 0060–0072, the
   rewrite's inventory `docs/architecture/engine-inventory.md`, milestone "Native
   engine" (#78 to #84). Phase 0 is done; Phase 1's steps 1 (the checks), 2 (the
-  build) and 3 (the workflows and the site) are merged. The library is rewritten
-  in C++ (ADR 0070, superseding 0067), from scratch: the old Python, its tests
-  and runners are in `old_python/`, never run (ADR 0073), and the rewrite comes
+  build), 3 (the workflows and the site) and 4 (the review and the measurements,
+  ADR 0065's ruling of 2026-12-02) are merged. The library is rewritten in C++
+  (ADR 0070, superseding 0067), from scratch: the old Python, its tests and
+  runners are in `old_python/`, never run (ADR 0073), and the rewrite comes
   before any new area. sqlearn's own models are a goal, built in the engine;
-  outside models stay supported (ADR 0017, 0068). The Actions and caches work
-  is built: spec `docs/specs/archived/actions-and-caches.md`, plan
+  outside models stay supported (ADR 0017, 0068). The Actions and caches work is
+  built: spec `docs/specs/archived/actions-and-caches.md`, plan
   `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADR 0082, the page
   `docs/architecture/stores.md`, issue #90; Linux and Windows are developed and
-  proven on GitHub alone (ADR 0083). The justfile's one grammar and
-  GitHub's actions as its pieces are built: specs `docs/specs/justfile.md` and
+  proven on GitHub alone (ADR 0083). The justfile's one grammar and GitHub's
+  actions as its pieces are built: specs `docs/specs/justfile.md` and
   `docs/specs/archived/github-actions.md`, plans in `docs/plans/archived/`,
-  issue #92. **Next:** chosen from `HANDOFF.md`'s "Next
-  up".
+  issue #92. **Next:** chosen from `HANDOFF.md`'s "Next up".
 
 Rules from the ADRs:
 

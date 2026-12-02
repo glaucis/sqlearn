@@ -20,6 +20,14 @@ compiler also warns with `-Wshadow`, `-Wold-style-cast`,
 `engine/cmake/warnings.cmake`); no CI runs by itself before `1.0.0`, so the
 sanitizers, fuzzing and static analysis run in `just verify` and in
 workflows started by hand (§3.5).
+Ruled by Tomas (2026-12-02), on Phase 1's measurement
+([the hardened library's page](../benchmarks/hardened-library.md)): "Keep it
+as is". That was his answer to the agent's recommendation to keep libc++
+`fast` in release and `extensive` in tests, and `_GLIBCXX_ASSERTIONS` in
+every Linux flavour. Where the compiler keeps a check, it costs a tight
+integer gather 4 to 6 %, and nothing measurable elsewhere. libstdc++'s cost
+is unmeasured. A kernel whose benchmark shows a real cost may still be
+exempted by an ADR of its own, as the rule below says.
 
 ## Context
 
@@ -70,4 +78,4 @@ The rules bind from the first commit.
 - Phase 1 sets up a CI job for each rule.
 - Phase 1's spec names the thin layer for raw memory.
 - Phase 1 measures the cost of the hardened standard library, and Tomas
-  rules on it.
+  rules on it. Done on 2026-12-02: it stays as it was (above).

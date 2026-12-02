@@ -45,6 +45,11 @@ flavours, `coverage` and `mutate` with **extensive** (spec §3.9 of
 
 ## The question for Tomas
 
+**Ruled (Tomas, 2026-12-02): "Keep it as is"**: libc++ `fast` in release,
+`extensive` in tests, and `_GLIBCXX_ASSERTIONS` in every Linux flavour
+([ADR 0065](../adr/0065-safety-rules-for-the-cpp.md)). The question as it was
+put:
+
 Does the release keep libc++'s **fast** mode, with the cost the table shows? Or
 does it go to **extensive**, the mode the tests run, if its cost is as small, or
 to **none**, which needs an ADR accepting the risk?

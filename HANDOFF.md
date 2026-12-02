@@ -12,15 +12,11 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 1 step 4 (#79), merged into `main` locally**, plan
-`docs/plans/2026-12-02-phase-1-review-and-measurements.md`. Tasks 1 to 3 are
-built and reviewed: the libraries' review (`docs/architecture/libraries.md`,
-`just check local libraries`; seven packages imported only by `old_python/`
-dropped), and two benchmarks, built and never run: `duckdb_builds` (sqlearn's
-DuckDB against the official 2.0.1, `docs/benchmarks/duckdb-builds.md`) and
-`bench_hardening` (libc++'s modes, `docs/benchmarks/hardened-library.md`, libc++
-only). Task 4: both ran and are published; his ruling and #79 closed wait on
-Tomas (below). It is pushed (`2edcac4`). Nothing runs (checked 2026-12-02).
+**Nothing.** Phase 1's four steps are merged: step 4 (#79's last) finished on
+2026-12-02, and Tomas ruled to keep the hardened library as it is (ADR 0065).
+Still open of the milestone: #85 (step 2's review follow-ups) and #89
+(Windows). Nothing runs
+(checked 2026-12-02).
 
 The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
@@ -45,15 +41,6 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **His ruling on the hardened library** (ADR 0065), from
-  `docs/benchmarks/hardened-library.md`: libc++ `fast` in release and
-  `extensive` in tests (a kept check costs a tight integer gather 4 to 6 %,
-  nothing measurable elsewhere), and `_GLIBCXX_ASSERTIONS` in every Linux
-  flavour (unmeasured). The page cannot price `extensive`'s extra checks: does
-  he want them priced? Both step 4 benchmarks ran on 2026-12-02 at a load of
-  2.1 against the idle bound of 2.0 (the Claude app's), published on the
-  agent's call; our DuckDB and the official one are level. Then #79 closes and
-  the plan is archived. (since 2026-12-02)
 
 - **The scratch folder of the session of 2026-12-01 holds 33 GB**:
   `/private/tmp/claude-501/-Users-tomas-coding-glaucis-sqlearn/99f9e56a-2516-4b23-bf67-1c586260086e/scratchpad`.
@@ -114,9 +101,7 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 1 step 4's last step**: his ruling, #79 closed, the plan archived
-   (above).
-2. **Then the rewrite's first group**, its plan first, with the comparisons on
+1. **The rewrite's first group**, its plan first, with the comparisons on
    every system (ADR 0016) and `validate` in the selection.
 
 Later, in no order: #89 Windows (stage 3, then 4;
@@ -182,13 +167,19 @@ reopen what he has ruled.
 
 ## Just finished
 
+- **Phase 1 step 4, done** (2026-12-02, `4db6e2d` to this commit; plan
+  `docs/plans/archived/2026-12-02-phase-1-review-and-measurements.md`). The
+  libraries' review (`docs/architecture/libraries.md`, `just check local
+  libraries`); sqlearn's DuckDB level with the official 2.0.1
+  (`docs/benchmarks/duckdb-builds.md`); the hardened library's cost, 4 to 6 %
+  on a kept check's tight loop (`docs/benchmarks/hardened-library.md`), and
+  his ruling "Keep it as is" (ADR 0065). The bench queue now sees a program's
+  real work in a build with CMake globs (`2824eb9`).
+
 - **DuckDB's macOS layer for Xcode 27.2, saved** (2026-12-02, `2edcac4`, run
   46861386859, 58 minutes, every piece passed). The proof of `bf187bb` (run
   46837428121) had failed in a test whose `_prove` dropped `DEVELOPER_DIR`;
   fixed with a test of its own.
-- **Phase 1 step 4, Tasks 1 to 3** (2026-12-02, `4db6e2d` to `98f2650`): the
-  libraries' review and its check, and the two benchmarks, built and reviewed.
-  The agent's rulings are in the commits and the pages, not yet on #79.
 
 - **The locked tools, issue #92 closed** (2026-12-02, `4edb6f3` to `48eeb91`).
   Every developer tool comes from `tools/pixi.lock`, proved before each command;
