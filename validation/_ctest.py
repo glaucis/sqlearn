@@ -126,8 +126,8 @@ def compiler(build: Path) -> str:
     """Return the C++ compiler of `build` as it is now, not as CMake found it.
 
     CMake detects a compiler once, so the same path updated in place (an
-    Xcode or Command Line Tools update behind ``/usr/bin/c++``, ``brew upgrade
-    llvm`` behind its symlink) leaves its cache as it was; this looks again.
+    Xcode or Command Line Tools update behind ``/usr/bin/c++``, another LLVM
+    behind a link) leaves its cache as it was; this looks again.
 
     Parameters
     ----------

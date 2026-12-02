@@ -167,7 +167,7 @@ MARKDOWN = ("*.md",)
 """Every Markdown file, at any depth."""
 
 LLVM = str(_llvm.bin_dir())
-"""LLVM's tools, from ``_llvm`` (Homebrew's formula is keg-only, off ``PATH``)."""
+"""LLVM's tools, from ``_llvm``: the locked LLVM, off ``PATH``."""
 
 CXX = ("*.cpp", "*.hpp")
 """Every C++ file of ours: git lists no file inside a submodule."""

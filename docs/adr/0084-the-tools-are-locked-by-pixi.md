@@ -2,14 +2,14 @@
 type: adr
 tags: [tools, pixi, llvm, pinning, supply-chain, architecture-decision]
 summary: "The developer tools, LLVM among them, come from pixi's lockfile with checksums, are taken by path and never by an activated environment, and are proved by a check of our own on every run."
-related: [docs/questions/tool-pinning.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/plans/2026-12-01-locked-tools.md]
+related: [docs/questions/archived/tool-pinning.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/plans/archived/2026-12-01-locked-tools.md]
 ---
 # 0084: The tools are locked by pixi
 
 Status: accepted (2026-12-01). Decided by Tomas on 2026-12-01 (#92, decision 6
 of [the complete-setup brief](../questions/sqlearn-complete-setup.md)), after
 the research and the trial in
-[how the tools are pinned](../questions/tool-pinning.md).
+[how the tools are pinned](../questions/archived/tool-pinning.md).
 
 ## Context
 

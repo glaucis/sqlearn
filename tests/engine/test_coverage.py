@@ -1,4 +1,4 @@
-"""The coverage and mutation presets: `coverage` measures our C++ with Homebrew
+"""The coverage and mutation presets: `coverage` measures our C++ with the locked
 LLVM's source-based coverage (its llvm-profdata and llvm-cov read what its
 clang writes), and `mutate` builds the groups with Mull's plugin for LLVM 23."""
 
@@ -29,7 +29,7 @@ def _recipe(name: str) -> str:
     return justfile.split(f"\n{head}\n", 1)[1].split("\n\n", 1)[0]
 
 
-def test_coverage_and_mutate_build_our_groups_with_homebrew_llvm() -> None:
+def test_coverage_and_mutate_build_our_groups_with_the_locked_llvm() -> None:
     """Each builds our groups alone, in its own flavour, with LLVM's toolchain,
     and has a build and a test preset."""
     presets = _presets()

@@ -6,10 +6,10 @@ related: [docs/questions/sqlearn-complete-setup.md, docs/architecture/setup.md, 
 ---
 # How the developer tools are pinned
 
-Decision 6 of [the complete-setup brief](sqlearn-complete-setup.md) (A4), #92.
-Ruled by Tomas on 2026-12-01: pixi,
-[ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md). Tomas asked for "best
-way not cutting corners" and for the official sources to be read. Five
+Decision 6 of [the complete-setup brief](../sqlearn-complete-setup.md)
+(A4), #92. Ruled by Tomas on 2026-12-01: pixi,
+[ADR 0084](../../adr/0084-the-tools-are-locked-by-pixi.md). Tomas asked for
+"best way not cutting corners" and for the official sources to be read. Five
 researchers read them on 2026-12-01; nothing was installed. **Checked** marks
 what was looked at again; the rest is theirs.
 
@@ -96,11 +96,11 @@ GitHub attestation; its SHA-256 matched GitHub's. The environment is 0.95 GB.
 
 ## The trial on Linux, 2026-12-01
 
-Task 1 of [the plan](../plans/2026-12-01-locked-tools.md), on the branch
-`pixi-probe`, which never merges: runs 46602924632, 46603989983 and 46604735316.
-A variant passes when `llvm-dev`, `lsan` and `tsan` (with LLVM) build and pass,
-and ASan, UBSan, TSan, LSan, TySan and RTSan each report a planted fault and
-pass a clean program. The checks of the push passed too.
+Task 1 of [the plan](../../plans/archived/2026-12-01-locked-tools.md), on the
+branch `pixi-probe`, which never merges: runs 46602924632, 46603989983 and
+46604735316. A variant passes when `llvm-dev`, `lsan` and `tsan` (with LLVM)
+build and pass, and ASan, UBSan, TSan, LSan, TySan and RTSan each report a
+planted fault and pass a clean program. The checks of the push passed too.
 
 | LLVM | libc++ | x64 | arm64 |
 | --- | --- | --- | --- |
@@ -189,7 +189,7 @@ ADR 0066 allows permissive licences alone. The wheel built today (run
 `libstdc++_nonshared.a` of manylinux's GCC, which `validation/_licences.py` lets
 pass as the compiler's runtime. Ruled by Tomas on 2026-12-01: allowed by name
 (ADR 0066), and Clang is Linux's only compiler
-([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)).
+([ADR 0085](../../adr/0085-clang-is-linuxs-only-compiler.md)).
 
 Not measured: the speed of a wheel built by Clang against GCC's. Ruled by Tomas
 on 2026-12-01: it is not. Not run: DuckDB's own test suite, the wheel inside

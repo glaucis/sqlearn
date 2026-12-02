@@ -2,7 +2,7 @@
 type: plan
 tags: [tools, pixi, llvm, pinning, implementation-plan]
 summary: "Implementation plan for the locked tools (ADR 0084): the lock and its fetch, the proof, the tools by path, Clang alone on Linux and its wheel, the selection, the runners, Xcode, and the docs."
-related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/tool-pinning.md, docs/architecture/setup.md, docs/architecture/stores.md]
+related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/archived/tool-pinning.md, docs/architecture/setup.md, docs/architecture/stores.md]
 ---
 # Locked tools: implementation plan
 
@@ -22,9 +22,10 @@ default. `validation/_tools.py` proves what is installed.
 **Tech Stack:** pixi 0.85.0, conda-forge, bash, Python 3.12's standard library,
 just, GitHub Actions.
 
-**Spec:** [ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md) and
-[ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md), with
-[the research and the trial](../questions/tool-pinning.md). Issue #92.
+**Spec:** [ADR 0084](../../adr/0084-the-tools-are-locked-by-pixi.md) and
+[ADR 0085](../../adr/0085-clang-is-linuxs-only-compiler.md), with
+[the research and the trial](../../questions/archived/tool-pinning.md).
+Issue #92.
 
 ## Global Constraints
 
@@ -56,9 +57,9 @@ just, GitHub Actions.
 ### Task 1: Linux, tried on GitHub (done, 2026-12-01)
 
 Seven runs of the branch `pixi-probe`, which never merges. The results are in
-`docs/questions/tool-pinning.md`; the ruling is ADR 0085. The branch goes on
-Tomas's word. Its `tools/pixi.toml` and `tools/clang.sh` are what Tasks 2 and 5
-start from.
+`docs/questions/archived/tool-pinning.md`; the ruling is ADR 0085. The branch
+goes on Tomas's word. Its `tools/pixi.toml` and `tools/clang.sh` are what Tasks
+2 and 5 start from.
 
 ### Task 2: The lock and the fetch
 
@@ -210,7 +211,7 @@ not).
 ### Task 6: The Linux wheel by Clang (done, 2026-12-01)
 
 In its own plan,
-[the Linux wheel by Clang](archived/2026-12-01-linux-wheel-by-clang.md). Its
+[the Linux wheel by Clang](2026-12-01-linux-wheel-by-clang.md). Its
 benchmark is dropped (Tomas, 2026-12-01).
 
 ### Task 7: The selection reads the tools (done, 2026-12-01)
@@ -271,11 +272,14 @@ names the runner's folder of it.
   27.2 and passed (46803443194). DuckDB's macOS layer is compiled again once, at
   the next macOS proof on `main`.
 
-### Task 10: The docs, and the end
+### Task 10: The docs, and the end (docs done; the deep proof awaits Tomas)
 
-- [ ] `docs/architecture/setup.md`, `testing.md`, `stores.md`, `README.md`,
-  `CLAUDE.md` (the toolchain's rule, and Homebrew's place in it): Homebrew
-  installs just and uv alone; how to move a tool's version, step by step.
-- [ ] `HANDOFF.md`, #92, this plan and `tool-pinning.md` archived.
-- [ ] `just verify local deep` is Tomas's call (an hour). `just verify local`
-  passes; ask before any uninstall from Homebrew, which nothing here needs.
+- [x] `docs/architecture/setup.md` (Homebrew gives uv, just and libomp alone;
+  how a tool's version moves, step by step, its links step tried for
+  `osx-arm64`; clangd the locked one's), `testing.md`, `CLAUDE.md`, `.clangd`,
+  the presets' display names, `hardening.cmake` and the other comments and
+  docstrings that said Homebrew LLVM; spec §3.8's table of compilers. Dated
+  measurements, answered questions and archived plans keep their words.
+- [x] `HANDOFF.md`, #92, this plan and `tool-pinning.md` archived.
+- [ ] `just verify local deep` is Tomas's call (an hour or more). `just verify
+  local` passes; nothing here needs an uninstall from Homebrew.

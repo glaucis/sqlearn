@@ -1,5 +1,5 @@
 # The version parser's fuzzing (spec §3.8): libFuzzer's target, built in the
-# `fuzzing` preset alone (Homebrew LLVM; Apple's clang has no fuzzer
+# `fuzzing` preset alone (the locked LLVM; Apple's clang has no fuzzer
 # runtime), and the replay of its kept corpus, built and run in every preset
 # as CTest's replay_parse_version, under the label core: a change to the
 # parser or a new corpus file reruns it (validation/_ctest.py).

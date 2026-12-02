@@ -4,7 +4,7 @@ compile database: the ``tidy`` task's first two steps (``validation._checks``).
 Our sources compile in three builds, so ``database`` takes each one's
 command from the build that compiles it:
 
-- the groups and their tests from the ``llvm-dev`` preset, Homebrew LLVM's,
+- the groups and their tests from the ``llvm-dev`` preset, the locked LLVM's,
   the clang these tools are built on;
 - the benchmarks from the ``release`` preset, the one flavour of the two
   that build them (``engine/bench/CMakeLists.txt``);
@@ -38,7 +38,7 @@ from validation import _groups, _llvm
 from validation._stores import mark_used
 
 LLVM = _llvm.bin_dir()
-"""LLVM's tools, from ``_llvm`` (Homebrew's formula is keg-only, off ``PATH``)."""
+"""LLVM's tools, from ``_llvm``: the locked LLVM, off ``PATH``."""
 
 SOURCES = (
     "engine/src/*.cpp",

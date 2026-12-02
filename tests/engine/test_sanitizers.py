@@ -27,7 +27,7 @@ CMAKE = ENGINE / "cmake"
 EXPECT = ENGINE / "tests" / "canary" / "expect_finding.cmake"
 GAP = ENGINE / "tests" / "tysan" / "expect_gap.cmake"
 SANITIZERS = {"tsan": False, "lsan": True, "tysan": True}
-"""Each sanitizer preset beside dev, and whether it needs Homebrew LLVM."""
+"""Each sanitizer preset beside dev, and whether it needs the locked LLVM."""
 
 needs_cmake = pytest.mark.skipif(shutil.which("cmake") is None, reason="no cmake")
 
@@ -66,7 +66,7 @@ def _variable(name: str, variable: str, presets: dict[str, dict[str, Any]]) -> A
 
 def test_each_sanitizer_has_a_preset_of_its_flavour() -> None:
     """tsan, lsan and tysan build our groups alone, with their flavour;
-    lsan and tysan with Homebrew LLVM, which alone has them on Apple silicon."""
+    lsan and tysan with the locked LLVM, which alone has them on Apple silicon."""
     presets = _presets()
     for name, llvm in SANITIZERS.items():
         assert name in presets
@@ -351,7 +351,7 @@ def _launchers(cache: Path) -> dict[str, str]:
 def test_a_presets_build_checks_the_compiler_by_version(
     preset: str, tmp_path: Path
 ) -> None:
-    """A preset configured afresh (Apple clang's, Homebrew LLVM's) launches
+    """A preset configured afresh (Apple clang's, the locked LLVM's) launches
     ccache with the compiler check."""
     subprocess.run(
         ["cmake", "--preset", preset, "-B", str(tmp_path / "build")],

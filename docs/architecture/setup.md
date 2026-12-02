@@ -26,7 +26,8 @@ Python floor, 3.12. Nothing else installs the hooks, so run it once after every
 clone. A missing tool is reported and the rest still runs; `just setup` then
 exits 1.
 
-The tools are the repository's, not Homebrew's
+Homebrew gives uv and just alone, which start everything else, and libomp
+(below). The tools are the repository's, not Homebrew's
 ([ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md)): `tools/pixi.lock` and
 `tools/checksums.txt` name each with its checksum, and `bash tools/fetch.sh`
 puts them in `tools/.pixi`, with links to the chosen ones in `tools/bin`. Every
@@ -45,6 +46,46 @@ installed module as it was; through `just` it builds. On Linux the locked Clang
 compiles everything too
 ([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)), and a folder made
 with the other compiler refuses. Windows keeps its own tools.
+
+### Moving a tool's version
+
+Each step is one commit's worth, on a branch, and the lock moves for every place
+at once:
+
+1. **The manifest.** Write the new version in `tools/pixi.toml` (`==` pins it).
+   LLVM is several packages (`clang`, `clangxx`, `clang-tools`, `llvm-tools`,
+   `compiler-rt`, `lld`, and per place `libcxx-devel` and `compiler-rt23_*`,
+   whose name holds the major version): move them together, and
+   `include-what-you-use` with them, since each of its releases is built for one
+   Clang.
+2. **The lock.** `cd tools && .pixi-bin/pixi lock`, never by hand, and commit
+   `tools/pixi.lock` with the manifest. `pixi install --locked` refuses a lock
+   that left the manifest.
+3. **pixi or gitleaks themselves.** Their archives are not in the lock: each
+   place's line in `tools/checksums.txt` holds the archive's SHA-256 and its
+   address, and another line, `<sha256>  <archive>:<program>`, the SHA-256 of
+   the program inside. Take both from the files you downloaded and read,
+   not from the release page alone.
+4. **The links.** In a folder holding copies of `pixi.toml` and `pixi.lock`
+   alone, for each of `osx-arm64`, `linux-64` and `linux-aarch64`:
+   `PIXI_NO_CONFIG=true <checkout>/tools/.pixi-bin/pixi install --locked
+   --platform <place>`, then `PYTHONPATH=<checkout> uv run --no-project python
+   -m validation._tools links <place>`. It prints the lines `tools/links.txt`
+   must have for that place: the links whose records prove nothing. On
+   2026-12-02 the `osx-arm64` run printed this file's 15 lines exactly.
+5. **Here.** `bash tools/fetch.sh`, then `just doctor`: the proof names whatever
+   does not hold. `tests/checks/test_tools_fetch.py` names the versions the lock
+   must hold: move them in the same commit. An LLVM of another minor version
+   needs Mull's plugin built for it (`just fetch local mull`, its pinned
+   download in `just/fetch.just`).
+6. **Everywhere.** The tools' word moves, so every check runs again here, and
+   Linux's on GitHub (`just verify everywhere`, on Tomas's word): Linux and its
+   wheel are built by the locked Clang alone.
+
+Xcode is no package: `tools/expected.toml` names the builds accepted on macOS,
+as `xcodebuild -version` prints them, and the folder of that build on GitHub's
+runner, from the image's Xcode table. Move both lines together; accepting a
+build reruns every check, as a lock's move does.
 
 `just doctor` prints that proof, then each tool's version. Apple clang, of an
 Xcode whose build `tools/expected.toml` accepts (the proof refuses another, and
@@ -186,8 +227,8 @@ Never skip either hook with `--no-verify`.
 
 ## The editor tools
 
-clangd, Homebrew LLVM's, is the language server for the C++. The root `.clangd`
-points it at the `llvm-dev` preset's compile database
+clangd, the locked LLVM's, is the language server for the C++. The root
+`.clangd` points it at the `llvm-dev` preset's compile database
 (`engine/build/llvm-dev/compile_commands.json`), which
 `just preset=llvm-dev build local engine` writes. That build lacks the bindings,
 the extension and the benchmarks, so for `engine/src/bindings/`,
@@ -196,15 +237,18 @@ the extension and the benchmarks, so for `engine/src/bindings/`,
 check the submodules or the build's outputs, nor the tests that fail on purpose
 (`must_not_compile`, `must_not_pass_tidy`, `canary`). Its index goes in a
 `.cache/` beside the database it reads. Claude Code's `clangd-lsp` plugin starts
-the `clangd` first on the PATH, so link Homebrew's there once per machine
-(`ln -s /opt/homebrew/opt/llvm/bin/clangd ~/.local/bin/clangd`), leaving the
-rest of Homebrew LLVM off it. A new source in one of those three directories has
-no compile flags until `just check local analysis` runs again.
+the `clangd` first on the PATH, so link the locked one there once per machine,
+from the checkout
+(`ln -sf "$PWD/tools/.pixi/envs/default/bin/clangd" ~/.local/bin/clangd`),
+leaving the rest of the environment off it: its `bin` holds a linker. A new
+source in one of those three directories has no compile flags until
+`just check local analysis` runs again.
 
 To check it, once the plugin has started clangd: `ps -o args= -p $(pgrep -x
 clangd)` shows only `clangd --background-index`, since the plugin starts it by
 name, so `lsof -p $(pgrep -x clangd) | awk '$4=="txt"{print $9; exit}'` names
-the binary, which must be under `/opt/homebrew/`, not `/usr/bin/clangd`. After
+the binary, which must be under the checkout's `tools/.pixi/`, not
+`/usr/bin/clangd`. After
 a few minutes `ls engine/build/llvm-dev/.cache/clangd/index | wc -l` is
 non-zero, and no `.cache/` exists at the root or in `engine/`. The bindings'
 files join the index only once clangd has opened one of them. `clangd

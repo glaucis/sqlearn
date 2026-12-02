@@ -162,12 +162,12 @@ if(
   AND NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
 )
   # Apple clang has no LeakSanitizer on Apple silicon, no TypeSanitizer and no
-  # libFuzzer runtime. Coverage is measured with Homebrew LLVM's llvm-profdata
+  # libFuzzer runtime. Coverage is measured with the locked LLVM's llvm-profdata
   # and llvm-cov, which read the profile format of their own clang; Mull's
   # plugin is built for LLVM 23.
   message(
     FATAL_ERROR
-    "SQ_FLAVOR ${SQ_FLAVOR} needs Homebrew LLVM's clang, not ${CMAKE_CXX_COMPILER_ID}.\n"
+    "SQ_FLAVOR ${SQ_FLAVOR} needs the locked LLVM's clang, not ${CMAKE_CXX_COMPILER_ID}.\n"
     "Fix: cmake --preset ${SQ_FLAVOR} (it builds with engine/cmake/toolchain-llvm.cmake)"
   )
 endif()
@@ -177,7 +177,7 @@ elseif(SQ_FLAVOR STREQUAL "dev")
   set(SQ_FLAVOR_OPTIONS ${SQ_DEBUG_OPTIONS})
   set(SQ_HARDENING ${SQ_HARDENING_EXTENSIVE})
   set(SQ_SANITIZERS -fsanitize=address,undefined -fno-sanitize-recover=all)
-  # AddressSanitizer's leak check: Homebrew LLVM's runtime has it on Apple
+  # AddressSanitizer's leak check: LLVM's own runtime has it on Apple
   # silicon, Apple's refuses detect_leaks=1 there.
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     set(SQ_TEST_ENVIRONMENT ASAN_OPTIONS=detect_leaks=1)
@@ -196,7 +196,7 @@ elseif(SQ_FLAVOR STREQUAL "tysan")
   set(SQ_HARDENING ${SQ_HARDENING_EXTENSIVE})
   set(SQ_SANITIZERS -fsanitize=type -fno-sanitize-recover=all)
   set(SQ_TEST_ENVIRONMENT TYSAN_OPTIONS=halt_on_error=1)
-  # On macOS TypeSanitizer's runtime (Homebrew LLVM 23.1.6) clears a block's
+  # On macOS TypeSanitizer's runtime (LLVM 23.1.6) clears a block's
   # types when malloc, calloc, realloc, valloc or posix_memalign hands it
   # out, but does not hook aligned_alloc, which libc++abi takes every
   # exception's memory from. A thrown object built where a freed object of
@@ -213,7 +213,7 @@ elseif(SQ_FLAVOR STREQUAL "fuzzing")
   # instrumentation on every object (fuzzer-no-link: the target alone links
   # libFuzzer's main), and a finding stops the program so libFuzzer keeps
   # the input. The leak check is off: libFuzzer's own thread, started in its
-  # main, is reported as a leak at exit (Homebrew LLVM 23), and no exit of
+  # main, is reported as a leak at exit (LLVM 23), and no exit of
   # the target's would pass.
   set(SQ_FLAVOR_OPTIONS ${SQ_DEBUG_OPTIONS})
   set(SQ_HARDENING ${SQ_HARDENING_EXTENSIVE})

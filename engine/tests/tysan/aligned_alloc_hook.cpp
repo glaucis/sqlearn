@@ -3,7 +3,7 @@
 ///
 /// TypeSanitizer keeps the type last stored at each address, and forgets a
 /// block's types when an allocation function it hooks hands the block out.
-/// On macOS its runtime (Homebrew LLVM 23.1.6) hooks malloc, calloc, realloc,
+/// On macOS its runtime (LLVM 23.1.6) hooks malloc, calloc, realloc,
 /// valloc and posix_memalign, not aligned_alloc, which libc++abi takes every
 /// exception's memory from. So a thrown object built where a freed object of
 /// another type was is reported as an aliasing violation, which it is not

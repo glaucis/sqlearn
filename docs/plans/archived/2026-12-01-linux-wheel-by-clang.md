@@ -2,7 +2,7 @@
 type: plan
 tags: [linux, wheel, clang, manylinux, implementation-plan]
 summary: "Task 6 of the locked tools: the Linux wheel is built by the locked Clang on the runner, tagged and tried in the manylinux image, and the GCC container goes."
-related: [docs/plans/2026-12-01-locked-tools.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/questions/tool-pinning.md]
+related: [docs/plans/archived/2026-12-01-locked-tools.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/questions/archived/tool-pinning.md]
 ---
 # The Linux wheel by Clang: implementation plan
 
@@ -22,7 +22,7 @@ Clang 23.1.6, the manylinux_2_28 image, Docker on the runner, Python 3.12's
 standard library.
 
 **Spec:** [ADR 0085](../../adr/0085-clang-is-linuxs-only-compiler.md), Task 6 of
-[the locked tools](../2026-12-01-locked-tools.md). Issue #92. No benchmark:
+[the locked tools](2026-12-01-locked-tools.md). Issue #92. No benchmark:
 Tomas, 2026-12-01.
 
 ## Global Constraints

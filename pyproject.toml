@@ -159,7 +159,7 @@ cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "27.0"
 
 # The coverage wheel of the audit of the groups' claims (just test local python sweep,
 # validation/_audit.py): sqlearn's C++ with Clang's source-based coverage
-# (the coverage flavour, under Homebrew LLVM), DuckDB built as usual and not
+# (the coverage flavour, under the locked LLVM), DuckDB built as usual and not
 # instrumented, in a build directory of its own. Taken only when
 # SQLEARN_AUDIT_COVERAGE is set, so the normal wheel never takes it, and the
 # module's fingerprints leave it out (validation/_groups.py).

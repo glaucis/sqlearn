@@ -447,7 +447,7 @@ def _what_a_unit_sees(arguments: list[str]) -> tuple[set[str], set[str]]:
 
 def test_headers_alone_builds_the_bindings_headers() -> None:
     """llvm-dev, the build `just check local headers` uses, has a unit for each header
-    under engine/src/bindings/, so they build alone with Homebrew LLVM too, not
+    under engine/src/bindings/, so they build alone with the locked LLVM too, not
     only in the wheel's build with Apple clang."""
     database = ENGINE / "build" / "llvm-dev" / "compile_commands.json"
     if not database.exists():
@@ -475,7 +475,7 @@ def test_the_bindings_headers_alone_see_what_the_wheel_gives_them() -> None:
 
 def test_clangd_reads_the_llvm_dev_compile_database() -> None:
     """The root .clangd points clangd at llvm-dev's compile_commands.json, the
-    build of Homebrew LLVM, whose clangd it is (spec §3.8)."""
+    build of the locked LLVM, whose clangd it is (ADR 0084)."""
     assert "llvm-dev" in _configure_presets()
     text = (REPO / ".clangd").read_text()
     found = re.search(r"^\s*CompilationDatabase:\s*(\S+)\s*$", text, re.MULTILINE)

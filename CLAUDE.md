@@ -210,8 +210,10 @@ commit both of these into it, without being asked:
 - **Once per clone, run `just setup`.** It installs the git hooks, checks the
   locked tools (`bash tools/fetch.sh`, ADR 0084) and proves them
   (`just doctor`), fetches the submodules and syncs the environment, which
-  builds DuckDB with sqlearn's C++ (minutes the first time).
-  `docs/architecture/setup.md` has the details.
+  builds DuckDB with sqlearn's C++ (minutes the first time). Homebrew gives
+  just and uv alone (and libomp, for a dev dependency); every other tool is the
+  lock's, and Xcode's build is `tools/expected.toml`'s. How a tool's version
+  moves: `docs/architecture/setup.md`.
 - **One grammar:**
   `just [options] <task> <where> <what ...> [fast | deep | sweep]`, as
   `just test local python engine`. The tasks are `check`, `test`, `validate`,

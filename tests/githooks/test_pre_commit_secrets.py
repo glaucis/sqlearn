@@ -28,7 +28,7 @@ exec "$REAL_JUST" --justfile "$REAL_JUSTFILE" --working-directory "$PWD" _secret
 
 pytestmark = pytest.mark.skipif(
     JUST is None or shutil.which("gitleaks") is None,
-    reason="just and gitleaks (brew install just gitleaks)",
+    reason="just and gitleaks (brew install just; bash tools/fetch.sh)",
 )
 
 

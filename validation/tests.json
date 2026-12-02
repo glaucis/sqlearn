@@ -2732,7 +2732,7 @@
     },
     {
       "area": "engine/coverage",
-      "name": "tests/engine/test_coverage.py::test_coverage_and_mutate_build_our_groups_with_homebrew_llvm",
+      "name": "tests/engine/test_coverage.py::test_coverage_and_mutate_build_our_groups_with_the_locked_llvm",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4730,25 +4730,25 @@
     },
     {
       "area": "validation/_checks",
-      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_homebrew_tools[analysis-clang-tidy]",
+      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_locked_tools[analysis-clang-tidy]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_checks",
-      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_homebrew_tools[format-clang-format]",
+      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_locked_tools[format-clang-format]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_checks",
-      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_homebrew_tools[headers-clang]",
+      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_locked_tools[headers-clang]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_checks",
-      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_homebrew_tools[includes-include-what-you-use]",
+      "name": "tests/validation/test__checks.py::test_the_cxx_checks_name_their_locked_tools[includes-include-what-you-use]",
       "outcome": "passed",
       "tier": "quick"
     },

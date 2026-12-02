@@ -144,7 +144,7 @@ _TOKEN = (
 )
 """One token of clang's ``-dump-raw-tokens``: its kind, its text and its line.
 
-Homebrew LLVM prints the flags after the location and escapes a newline in
+LLVM's own clang prints the flags after the location and escapes a newline in
 a token's text; Apple's clang prints them before it, the newline as it is.
 The location names the file lexed, ``{name}``, so a token's text holding
 something like a location is read whole.

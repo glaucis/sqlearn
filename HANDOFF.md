@@ -3,19 +3,21 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: task 9 on the runner
-(#92)` · Last pushed: `393c710` · Checks: passing (`just
-verify local` on this Mac; on GitHub, `766c670`: `just verify everywhere`, run
-46779747772, every place and wheel)
+Updated: 2026-12-02 · Branch: `main` · Last commit:
+`docs: the locked tools' docs, and the plan archived (#92)` · Last pushed:
+`393c710` · Checks: passing (`just verify local` on this Mac; on GitHub,
+`766c670`: `just verify everywhere`, run 46779747772, every place and wheel)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
 **The work in hand: the locked tools** (issue #92; ADRs 0084, 0085; the plan
-`docs/plans/2026-12-01-locked-tools.md`).
-**Tasks 1 to 9 of ten are done and have run on GitHub.** **Left: Task 10**, each
-explained under "Next up". Nothing is half done, nothing runs, no agent or
+`docs/plans/archived/2026-12-01-locked-tools.md`). **Tasks 1 to 9 are done and
+have run on GitHub; Task 10's docs are done**, and its deep proof waits for
+Tomas.
+**Left, each under "Next up":** `just verify local deep` (Tomas's word) and the
+bots' decision, which close #92. Nothing is half done, nothing runs, no agent or
 background task is alive (checked 2026-12-02; two stuck waiting loops of a
 finished reviewer were stopped).
 
@@ -25,7 +27,8 @@ with its checksum; `bash tools/fetch.sh` installs them into `tools/.pixi`, with
 links to the chosen ones in `tools/bin`; every `just` command puts `tools/bin`
 first on the `PATH` and proves the tools before it runs (`validation/_tools.py`,
 0.35 s); on Linux the locked Clang compiles everything, the wheel users install
-included. How it was decided, and every trial: `docs/questions/tool-pinning.md`.
+included. How it was decided, and every trial:
+`docs/questions/archived/tool-pinning.md`.
 
 - [verified] **The weekly check (Mondays) and the scan (`scan.yml`) have not run
   since the compilers changed.** The weekly one fetches the tools now (fixed in
@@ -61,8 +64,9 @@ included. How it was decided, and every trial: `docs/questions/tool-pinning.md`.
   `validation/` and 23,100 of Python tests, against 2,800 of C++ (2026-12-02).
   Offered: a review, piece by piece, of what each saves and costs, before more
   is built. (since 2026-12-01)
-- **clangd**: `docs/architecture/setup.md` links `~/.local/bin/clangd` to
-  Homebrew's; link it to the locked one? (since 2026-12-01)
+- **clangd**: `docs/architecture/setup.md` now links `~/.local/bin/clangd` to
+  the locked one; this Mac's link still leads to Homebrew's. Relink it? (since
+  2026-12-01)
 - **uv is held to 0.13 or later, not to one version**, and just to none on the
   Mac: both start everything else, so they are outside the lock. Tighten?
   (since 2026-12-01)
@@ -101,15 +105,10 @@ GitHub runs only on Tomas's word, asked once with what they start and cost
 1. **DuckDB's macOS layer for Xcode 27.2.** The runner's compiler moved, so
    the next macOS proof on `main` compiles DuckDB cold once (45 minutes on
    2026-12-02) and saves the layer; any whole run does it, on Tomas's word.
-2. **Task 10, the docs and the end.** Every page that still says Homebrew's
-   LLVM (`testing.md`, `.clangd`, the presets' display names,
-   `hardening.cmake`, `setup.md`'s clangd); how a tool's version is moved, step
-   by step (`pixi.toml`, `pixi lock`, `checksums.txt`, `links.txt` for each
-   place, `fetch.sh`, the proof); the plan and `tool-pinning.md` archived;
-   #92's comment. *Needs:* his word for `just verify local deep` (an hour or
-   more).
-3. **The brief's last decision** (bots for updates), with him; it and the plan
-   close #92.
+2. **`just verify local deep`**, the release proof Task 10 ends with: nothing
+   skipped, every Python, an hour or more, on Tomas's word.
+3. **The brief's last decision** (bots for updates), with him; it and the deep
+   proof close #92.
 4. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
    `docs/specs/native-engine-phase-1.md`): the libraries kept or replaced;
    sqlearn's DuckDB build against the official one; the hardened library's
@@ -180,6 +179,12 @@ reopen what he has ruled.
 
 ## Just finished
 
+- **The locked tools, Task 10: the docs** (this commit). `setup.md` says what
+  Homebrew gives (uv, just, libomp) and how a tool's version moves, step by
+  step, its links step tried for `osx-arm64`; clangd is the locked one's;
+  `testing.md`, `CLAUDE.md`, `.clangd`, the presets' names, the CMake, Python
+  and test comments, and spec §3.8's table no longer say Homebrew LLVM. The plan
+  and `tool-pinning.md` are archived. (2026-12-02)
 - **The locked tools, Task 9: Xcode written down** (`393c710`; on GitHub the
   checks' macOS job ran under Xcode 27.2 and passed its proof, run 46803443194).
   `tools/expected.toml` accepts Xcode build `27B52` (27.2) alone; the proof

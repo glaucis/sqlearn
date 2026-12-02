@@ -99,7 +99,7 @@ if(SQ_FLAVOR STREQUAL "dev" AND MSVC)
 elseif(SQ_FLAVOR STREQUAL "dev")
   sq_add_canary(asan "ERROR: AddressSanitizer: heap-buffer-overflow")
   sq_add_canary(ubsan "runtime error: signed integer overflow")
-  # AddressSanitizer's leak check, on with Homebrew LLVM (llvm-dev) alone.
+  # AddressSanitizer's leak check, on with the locked LLVM (llvm-dev) alone.
   if(SQ_TEST_ENVIRONMENT MATCHES "detect_leaks=1")
     sq_add_canary(lsan "ERROR: LeakSanitizer: detected memory leaks")
   endif()

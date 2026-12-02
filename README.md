@@ -14,7 +14,7 @@ It needs Python 3.12 or newer; see
 To work on it:
 
 ```sh
-brew install uv just
+brew install uv just libomp
 just setup
 just --list
 ```

@@ -28,7 +28,7 @@ if (here / "code").exists():
     sys.exit(int((here / "code").read_text()))
 """
 
-# A tool outside uv.lock (Homebrew's clang-tidy): it prints the version the
+# A tool outside uv.lock (the locked clang-tidy): it prints the version the
 # file beside it names.
 VERSION = """\
 import pathlib
@@ -653,8 +653,9 @@ def test_a_missing_tool_is_part_of_the_configuration(scratch):
         ("headers", "clang"),
     ],
 )
-def test_the_cxx_checks_name_their_homebrew_tools(task, tool):
-    """They come from Homebrew, not uv.lock: a version reruns what uses it."""
+def test_the_cxx_checks_name_their_locked_tools(task, tool):
+    """They come from the tools' lock, not uv.lock: a version reruns what uses
+    it."""
     named = {t[0].rsplit("/", 1)[-1] for t in _checks.TASKS[task].tools}
     assert tool in named
 

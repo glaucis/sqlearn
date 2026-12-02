@@ -125,7 +125,7 @@ skips what a passed run already checked.
 | `sql` | `engine/extension/test/` whole (the `.test`, `.test_slow` and `.test_coverage` files and any data file beside them), the extension's CMake files and config, `engine/sqllogic/`, `validation/_ctest.py`, the module's shared fingerprint and `core`'s; the compiler's and the SDK's versions | the extension's SQL tests: `just test local sql` (below) |
 | `analysis` | our C++ (`engine/src/`, `engine/tests/`, `engine/bench/`, `engine/extension/`), `engine/cmake/`, the CMake files and presets, `engine/.clang-tidy`, `engine/src/raw/.clang-tidy`, `engine/iwyu.imp`, `validation/_tidy.py`, `validation/_layering.py`, `validation/_groups.py`, the submodules' commits | the whole engine: clang-tidy with the static analyser, then the layering check (`validation/_layering.py`, below) |
 | `includes` | the same | the whole engine: include-what-you-use |
-| `headers` | the same | each header under `engine/src/` compiled alone with Homebrew LLVM, the bindings' too, against the include directories and definitions the wheel gives them |
+| `headers` | the same | each header under `engine/src/` compiled alone with the locked LLVM, the bindings' too, against the include directories and definitions the wheel gives them |
 | `docs` | `docs/`, `src/`, the module's shared fingerprint and every group's | the whole site, and its examples run as tests |
 | `leaks` | the module's shared fingerprint and every group's; the engine's tests and build settings, the submodules' commits; the compiler's and the SDK's versions | the leak check of the release build (below) |
 | `fuzz` | the same, with `core`'s fingerprint alone, and `engine/fuzz/` but its corpus, which is the runs' output; clang's version | each fuzz target (below); with a `seconds=` of its own it always runs, and records no pass |
@@ -265,8 +265,8 @@ A group's identity is the hash of:
   it, through `xcrun` for `/usr/bin/c++`, and on macOS of the linker); and the
   variables that change what a test checks, `ASAN_`, `UBSAN_`, `LSAN_`, `TSAN_`,
   `TYSAN_`, `MSAN_`, `RC_` and `CATCH_` ones. A compiler updated in place since
-  the build was configured (an Xcode or Command Line Tools update,
-  `brew upgrade llvm`) also configures the build afresh, since CMake would not
+  the build was configured (an Xcode update,
+  a locked LLVM moved) also configures the build afresh, since CMake would not
   look again.
 
 A must-not-compile test has no program: its identity is the compile commands
@@ -322,7 +322,7 @@ a download; a C++ extension, which links DuckDB's symbols, hidden inside
 
 **Fuzzing.** `just test local fuzz` (60 seconds a target,
 `seconds=` before the task for another time) builds the
-`fuzzing` preset (Homebrew LLVM, since Apple clang has no libFuzzer runtime;
+`fuzzing` preset (the locked LLVM, since Apple clang has no libFuzzer runtime;
 libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer) and runs each
 target (`engine/fuzz/`; today the version parser's) for that long on a scratch
 copy of its corpus, then merges the inputs that found new coverage into
@@ -346,23 +346,23 @@ fails with the fix, a merge into an empty directory that keeps only the inputs
 adding coverage. The repository keeps every corpus file in its history, each
 `dev` run replays them all, and the replay takes each on its command line.
 
-**The sanitizers.** `just test local sanitize` runs `validation._ctest` on
-each sanitizer preset: `dev` (AddressSanitizer and
-UndefinedBehaviorSanitizer, Apple clang), `tsan` (ThreadSanitizer, Apple clang),
-`lsan` (LeakSanitizer) and `tysan` (TypeSanitizer), the last two with Homebrew
-LLVM, since Apple clang has neither on Apple silicon. Each builds our groups
-alone (`SQ_ENGINE_ONLY`) with its sanitizer on every target, the test libraries
-included, and runs every group's tests under it; every preset runs, a failing
-one included. A finding fails the program: `-fno-sanitize-recover=all`, and
-`halt_on_error=1` in `TSAN_OPTIONS` and `TYSAN_OPTIONS` (TypeSanitizer goes on
-otherwise). Most sanitizers stop it at the fault; LeakSanitizer looks at exit
-and fails it then. Under `tsan` the crash group runs with the Catch2 filter
-`~[signals]`: ThreadSanitizer intercepts signals and delivers them late, so the
-cases tagged `[signals]`, which test how the handler chains a signal (delivery,
-masks, `SA_NODEFER`, `SA_RESETHAND`, re-entry), cannot be trusted under it; the
-rest of the group runs. Under `tysan` the crash group is left out: TypeSanitizer
-cannot see the kernel's writes of siginfo and ucontext, and every crash case
-reads them, so its findings there are the tool's limit, not our code's
+**The sanitizers.** `just test local sanitize` runs `validation._ctest` on each
+sanitizer preset: `dev` (AddressSanitizer and UndefinedBehaviorSanitizer, Apple
+clang), `tsan` (ThreadSanitizer, Apple clang), `lsan` (LeakSanitizer) and
+`tysan` (TypeSanitizer), the last two with the locked LLVM, since Apple clang
+has neither on Apple silicon. Each builds our groups alone (`SQ_ENGINE_ONLY`)
+with its sanitizer on every target, the test libraries included, and runs every
+group's tests under it; every preset runs, a failing one included. A finding
+fails the program: `-fno-sanitize-recover=all`, and `halt_on_error=1` in
+`TSAN_OPTIONS` and `TYSAN_OPTIONS` (TypeSanitizer goes on otherwise). Most
+sanitizers stop it at the fault; LeakSanitizer looks at exit and fails it then.
+Under `tsan` the crash group runs with the Catch2 filter `~[signals]`:
+ThreadSanitizer intercepts signals and delivers them late, so the cases tagged
+`[signals]`, which test how the handler chains a signal (delivery, masks,
+`SA_NODEFER`, `SA_RESETHAND`, re-entry), cannot be trusted under it; the rest of
+the group runs. Under `tysan` the crash group is left out: TypeSanitizer cannot
+see the kernel's writes of siginfo and ucontext, and every crash case reads
+them, so its findings there are the tool's limit, not our code's
 (`tests/engine/test_sanitizers.py` pins that no other group is left out). The
 group still runs under `dev`, `tsan`, `lsan`, `llvm-dev` and the ordinary
 presets. Under `tysan` cpptrace is also built without `-fsanitize=type`
@@ -383,7 +383,7 @@ clang-tidy leaves them out.
 
 **TypeSanitizer's hook on macOS.** TypeSanitizer keeps the type last stored at
 each address and forgets a block's types when an allocation function it hooks
-hands the block out. On macOS its runtime (Homebrew LLVM 23.1.6) hooks `malloc`,
+hands the block out. On macOS its runtime (LLVM 23.1.6) hooks `malloc`,
 `calloc`, `realloc`, `valloc` and `posix_memalign` but not `aligned_alloc`,
 which libc++abi takes every exception's memory from. So a thrown object built
 where a freed object of another type was is reported as an aliasing violation,
@@ -421,7 +421,7 @@ silences the report for the domain they share.
 line: add a leak check for it then.
 
 **The C++ coverage.** `just test local coverage` builds the `coverage` preset
-(Homebrew LLVM, so its `llvm-profdata` and `llvm-cov` read the profiles its
+(the locked LLVM, so its `llvm-profdata` and `llvm-cov` read the profiles its
 clang writes; `-O0`, `-fprofile-instr-generate -fcoverage-mapping` on our
 targets), runs every CTest test of it into a fresh profile directory, and
 prints llvm-cov's report of `engine/src/`: lines, regions, functions and
@@ -454,7 +454,7 @@ coverage runtime writes at exit.
 **Mutation testing.** `just test local mutate` fetches Mull 0.39.1 (its macOS
 arm64 release: the runner and the plugin for LLVM 23, checked by their
 SHA-256, into `engine/build/mull/`; `just fetch local mull` alone), builds the
-`mutate` preset (Homebrew LLVM with Mull's plugin, `-O0`, no ccache, since
+`mutate` preset (the locked LLVM with Mull's plugin, `-O0`, no ccache, since
 the plugin reads `engine/mull.yml` while it compiles) and runs Mull on
 `test_core` and `test_raw` (`validation/_mutate.py`). Both runs go into one
 report, so a mutant counts as killed when either program kills it; mutants on

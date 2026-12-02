@@ -1,4 +1,4 @@
-# clangd (Homebrew LLVM's, spec §3.8) reads the compile commands of the
+# clangd (the locked LLVM's, ADR 0084) reads the compile commands of the
 # llvm-dev preset, engine/build/llvm-dev/compile_commands.json, which
 # `just preset=llvm-dev build local engine` writes. The directory is relative to this file.
 # Each fragment below applies where its PathMatch does; later ones win.

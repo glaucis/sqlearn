@@ -39,7 +39,7 @@
     {
       "name": "llvm-dev",
       "inherits": "dev",
-      "displayName": "llvm-dev: dev with Homebrew LLVM, AddressSanitizer's leak check on",
+      "displayName": "llvm-dev: dev with the locked LLVM, AddressSanitizer's leak check on",
       "toolchainFile": "${sourceDir}/cmake/toolchain-llvm.cmake",
       "cacheVariables": { "SQ_HEADERS_ALONE_BINDINGS": "ON" }
     },
@@ -52,35 +52,35 @@
     {
       "name": "lsan",
       "inherits": "base",
-      "displayName": "lsan: -O1 -g, LeakSanitizer, with Homebrew LLVM",
+      "displayName": "lsan: -O1 -g, LeakSanitizer, with the locked LLVM",
       "toolchainFile": "${sourceDir}/cmake/toolchain-llvm.cmake",
       "cacheVariables": { "SQ_FLAVOR": "lsan", "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "tysan",
       "inherits": "base",
-      "displayName": "tysan: -O1 -g, TypeSanitizer, with Homebrew LLVM",
+      "displayName": "tysan: -O1 -g, TypeSanitizer, with the locked LLVM",
       "toolchainFile": "${sourceDir}/cmake/toolchain-llvm.cmake",
       "cacheVariables": { "SQ_FLAVOR": "tysan", "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "fuzzing",
       "inherits": "base",
-      "displayName": "fuzzing: -O1 -g, libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer, with Homebrew LLVM",
+      "displayName": "fuzzing: -O1 -g, libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer, with the locked LLVM",
       "toolchainFile": "${sourceDir}/cmake/toolchain-llvm.cmake",
       "cacheVariables": { "SQ_FLAVOR": "fuzzing", "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "coverage",
       "inherits": "base",
-      "displayName": "coverage: -O0 -g, LLVM's source-based coverage, with Homebrew LLVM",
+      "displayName": "coverage: -O0 -g, LLVM's source-based coverage, with the locked LLVM",
       "toolchainFile": "${sourceDir}/cmake/toolchain-llvm.cmake",
       "cacheVariables": { "SQ_FLAVOR": "coverage", "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "mutate",
       "inherits": "base",
-      "displayName": "mutate: -O0 -g, Mull's mutants compiled in, with Homebrew LLVM",
+      "displayName": "mutate: -O0 -g, Mull's mutants compiled in, with the locked LLVM",
       "toolchainFile": "${sourceDir}/cmake/toolchain-llvm.cmake",
       "cacheVariables": {
         "SQ_FLAVOR": "mutate",

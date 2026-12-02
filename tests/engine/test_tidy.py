@@ -22,10 +22,10 @@ FINDING = re.compile(
 
 
 def _clang_tidy() -> Path:
-    """Return Homebrew LLVM's clang-tidy, or skip when it is not installed."""
+    """Return the locked LLVM's clang-tidy, or skip when it is not installed."""
     tidy = LLVM / "clang-tidy"
     if not tidy.exists():
-        pytest.skip("Homebrew LLVM's clang-tidy is needed: just doctor")
+        pytest.skip("The locked LLVM's clang-tidy is needed: bash tools/fetch.sh")
     return tidy
 
 

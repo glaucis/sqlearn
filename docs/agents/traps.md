@@ -313,7 +313,7 @@ past 10 GB; storage is 2.3 GB.
   the presets check content. DuckDB 2.0.1 refuses `SELECT * FROM (t)`.
   (2026-11-24)
 - Apple clang has no libFuzzer runtime and refuses `detect_leaks` on Apple
-  silicon: use Homebrew LLVM with `-isysroot $(xcrun --show-sdk-path)`.
+  silicon: use the locked LLVM with `-isysroot $(xcrun --show-sdk-path)`.
   `-std=c++26` is accepted with almost no C++26: test by `__cpp_*` macro.
   In zsh, `$flags` holding several flags is one word. (2026-11-21)
 - MLX was weighed and left out: float64 only on its CPU, `exp` and `erf`

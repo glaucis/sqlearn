@@ -2,7 +2,7 @@
 
 The ``coverage`` preset builds our groups and their tests with Clang's
 source-based coverage (``-fprofile-instr-generate -fcoverage-mapping``,
-``engine/cmake/hardening.cmake``) under Homebrew LLVM, whose
+``engine/cmake/hardening.cmake``) under the locked LLVM, whose
 ``llvm-profdata`` and ``llvm-cov`` read the profile format its clang
 writes. ``run`` runs every CTest test of that build with
 ``LLVM_PROFILE_FILE`` pointing at a fresh directory, merges the profiles,
@@ -31,7 +31,7 @@ from typing import Any
 from validation import _groups, _llvm
 
 LLVM = _llvm.bin_dir()
-"""LLVM's tools, from ``_llvm`` (Homebrew's formula is keg-only, off ``PATH``)."""
+"""LLVM's tools, from ``_llvm``: the locked LLVM, off ``PATH``."""
 
 FLOOR = 95.0
 """The least per cent of lines that must run, as the Python package's floor."""

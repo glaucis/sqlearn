@@ -150,10 +150,10 @@ there on 2026-11-21).
 | Compiler | `-Wall -Wextra -Wconversion -Wshadow -Wold-style-cast -Wnon-virtual-dtor -Wdocumentation -Werror`, and MSVC's equivalents |
 | Static analysis | clang-tidy (`bugprone-*`, `cppcoreguidelines-*`, `performance-*`, more each with its reason), the Clang static analyser, CodeQL, include-what-you-use |
 | Memory and undefined behaviour | AddressSanitizer with UndefinedBehaviorSanitizer; ThreadSanitizer as a separate run |
-| Leaks | LeakSanitizer on Linux and on macOS with Homebrew LLVM (Apple clang's refuses `detect_leaks` on Apple silicon; LLVM 23's found a test leak, 2026-11-21); `leaks --atExit` on macOS for the Apple clang build; the MSVC debug heap's leak report on Windows; nanobind's leak report clean for sqlearn's own types |
+| Leaks | LeakSanitizer on Linux and on macOS with the locked LLVM (Apple clang's refuses `detect_leaks` on Apple silicon; LLVM 23's found a test leak, 2026-11-21); `leaks --atExit` on macOS for the Apple clang build; the MSVC debug heap's leak report on Windows; nanobind's leak report clean for sqlearn's own types |
 | Logical leaks (memory still referenced that should not be: the store, the queued registrations) | a steady-memory test: learn and apply many times in a loop, memory must level off |
 | Hardening | the hardened standard library (ADR 0065); the release flags of the OpenSSF compiler hardening guide (`_FORTIFY_SOURCE=3`, `-fstack-protector-strong` and the like), each benchmarked |
-| Fuzzing | libFuzzer on each function's pure core, its corpus kept in the repository so found cases stay tested; built with Homebrew LLVM, since Apple clang ships no fuzzer runtime (§3.8) |
+| Fuzzing | libFuzzer on each function's pure core, its corpus kept in the repository so found cases stay tested; built with the locked LLVM, since Apple clang ships no fuzzer runtime (§3.8) |
 | Tests | Catch2 (BSL-1.0; DuckDB's own tests use Catch) under CTest; RapidCheck (BSD) for property tests; DuckDB's sqllogictest for SQL |
 | Do the tests bite | coverage with llvm-cov, with a gate; Mull (Apache-2.0) mutation testing, in the release tier |
 | Format | clang-format; gersemi for the CMake files |
@@ -301,8 +301,8 @@ checks); everything on one branch (nothing usable until the end).
   Not `std::mdspan` nor `std::flat_map`: GCC 14, which built the Linux wheels
   until 2026-12-01 (ADR 0085), lacked both; whether they are used now is Tomas's
   to rule (tried on 2026-12-01,
-  [how the tools are pinned](../questions/tool-pinning.md)). Tomas: "23 for
-  now".
+  [how the tools are pinned](../questions/archived/tool-pinning.md)). Tomas: "23
+  for now".
 - **C++26 waits.** Its mode is unfinished on every compiler (`__cplusplus` is
   `202400`), and the features worth moving for are missing from the compiler
   that builds the macOS release. A probe of the feature macros on 2026-11-21
@@ -331,7 +331,7 @@ checks); everything on one branch (nothing usable until the end).
   | Compiler | Job |
   |---|---|
   | Apple clang | the macOS release build and the everyday build on this Mac (ADR 0062: Accelerate, Metal) |
-  | Homebrew LLVM | clang-tidy, the static analyser, clangd, clang-format, the sanitizer and fuzzing builds on macOS (Apple clang has no fuzzer runtime and no LeakSanitizer on Apple silicon) |
+  | LLVM, pixi's (ADR 0084) | clang-tidy, the static analyser, clangd, clang-format, the sanitizer and fuzzing builds on macOS (Apple clang has no fuzzer runtime and no LeakSanitizer on Apple silicon) |
   | Clang, pixi's | everything on Linux (ADR 0085) |
   | MSVC | the Windows release build, in the hand-started workflow (Python on Windows is built with it) |
 
@@ -356,12 +356,12 @@ applies from step 2, when there is C++; the compiler facts were probed on
 | Tool | Tier |
 |---|---|
 | AddressSanitizer + UndefinedBehaviorSanitizer, on in the `dev` preset | every C++ test run |
-| ThreadSanitizer; LeakSanitizer (Homebrew LLVM); the steady-memory test | release |
+| ThreadSanitizer; LeakSanitizer (the locked LLVM); the steady-memory test | release |
 | hardened libc++: `extensive` in tests, `fast` in release (cost measured, ADR 0065) | every build |
 | `-Wunsafe-buffer-usage` (no raw indexing or pointer arithmetic outside `engine/src/raw/`) | every build |
 | `-ftrivial-auto-var-init`: `pattern` in tests, `zero` in release | every build |
-| TypeSanitizer (strict aliasing), Homebrew LLVM only | release |
-| RealtimeSanitizer on kernels marked non-blocking, Homebrew LLVM only | release |
+| TypeSanitizer (strict aliasing), the locked LLVM only | release |
+| RealtimeSanitizer on kernels marked non-blocking, the locked LLVM only | release |
 | libFuzzer, extended to the SQL builder and the `sq.load` reader, time-boxed | release |
 
 MemorySanitizer stays left out: neither compiler has it on macOS, and it
