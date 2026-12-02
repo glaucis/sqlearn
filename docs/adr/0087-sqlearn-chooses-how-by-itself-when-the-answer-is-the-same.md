@@ -1,0 +1,56 @@
+---
+type: adr
+tags: [memory, planner, gram, kernels, architecture-decision]
+summary: "sqlearn chooses by itself how a computation runs (threads, passes, kernel) from the memory, threads and data it sees, when every way gives the same answer within its validation's bounds; it warns when the way it chose costs more than the user would expect."
+related: [docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/specs/native-engine-phase-2.md]
+---
+# 0087: sqlearn chooses how by itself, when the answer is the same
+
+Status: accepted (2026-12-02). Decided by Tomas on 2026-12-02 ("By itself"),
+after Phase 2's `sqlearn_gram` showed that its p × p state per thread cannot
+fit every width at every `memory_limit`
+([#97](https://github.com/glaucis/sqlearn/issues/97)).
+
+## Context
+
+ADR 0046: sqlearn never changes on its own what the user asked; it keeps the
+default, warns with a `Fix:` line, and the user opts in. ADR 0064 made one
+exception: a kernel runs on the GPU by itself when its answer is bit for bit
+the CPU's.
+
+XᵀX of p columns needs p² numbers per working thread in one pass over the
+data. When that does not fit `memory_limit`, the same answer can still be had in
+other ways: one pass on fewer threads (memory falls with the threads, the time
+grows), or bands of the matrix, one pass per band (memory falls with the band,
+the data is read once per band). Refusing leaves the user to rerun by hand
+what sqlearn could have planned.
+
+## Decision
+
+- **sqlearn chooses by itself how a computation runs**: the threads it uses,
+  how many passes it makes, which kernel. It reads what it can see before
+  starting (the `memory_limit`, the threads, the columns and their types, the
+  rows when known, whether the input can be read again) and picks the
+  cheapest way that fits.
+- **Only where every way gives the same answer within the validation's
+  bounds** for that computation. A way that gives a different answer (float32
+  for float64, an approximation, dropped columns or rows) is never chosen by
+  itself: ADR 0046 holds for it.
+- **It warns when the way it chose costs much more than the default would**
+  (several passes over the data, a fraction of the threads), naming what it
+  did, why, and a `Fix:` line to avoid it (a larger `memory_limit`, fewer
+  columns).
+- **Every way is validated and benchmarked** like any kernel (ADR 0072, 0081),
+  and the planner's choice is tested at its edges.
+- **A way that must read the input again** is chosen only where the input can
+  be read again with the same rows (a table or files); otherwise the call is
+  refused with `Why:`/`Fix:` (materialise the input first).
+
+## Consequences
+
+- The planner is its own piece of work, with its own spec, built when the
+  steps that consume XᵀX (PCA, regression: group G7) are designed; #97 holds
+  the ways to weigh. Phase 2 ships one way (one pass, every thread) and its
+  bind-time estimate, which this planner reuses.
+- ADR 0046 still holds for everything that changes the answer.
+- ADR 0064's GPU rule becomes one case of this one.
