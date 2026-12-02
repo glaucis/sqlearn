@@ -42,8 +42,9 @@ CheckOptions:
   # types live under sys/, which the check asks for by name while
   # include-what-you-use asks for <csignal>, <fcntl.h> and <sys/types.h>;
   # and clock_gettime (<_time.h>) and pthread_sigmask (pthread/), which it
-  # finds in <ctime> and <csignal>.
-  misc-include-cleaner.IgnoreHeaders: 'rapidcheck\.h;rapidcheck/.*;python3\.[0-9]+/.*;sys/.*;signal\.h;fcntl\.h;_time\.h;pthread/.*'
+  # finds in <ctime> and <csignal>. Accelerate, likewise, is one framework
+  # behind <Accelerate/Accelerate.h>, its BLAS in vecLib's headers.
+  misc-include-cleaner.IgnoreHeaders: 'rapidcheck\.h;rapidcheck/.*;python3\.[0-9]+/.*;sys/.*;signal\.h;fcntl\.h;_time\.h;pthread/.*;Accelerate/.*;vecLib/.*;.*/vecLib\.framework/.*'
   # nanobind's dict, like std::map, inserts on operator[]: there is no index
   # to check.
   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access.ExcludeClasses: '::std::map;::std::unordered_map;::std::flat_map;::nanobind::dict'

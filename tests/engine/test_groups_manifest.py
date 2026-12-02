@@ -9,6 +9,7 @@ group affects.
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -41,11 +42,16 @@ def _manifest() -> dict[str, Any]:
 def test_the_manifest_names_every_group() -> None:
     """Each group is listed in definition order, with its dependencies and claims."""
     groups = _manifest()["groups"]
-    assert [g["name"] for g in groups] == ["core", "raw", "crash"]
+    # The gram group is the Mac's alone while BLAS is Accelerate's (SQ_BLAS,
+    # engine/CMakeLists.txt; _groups.APPLE_ONLY).
+    gram = ["gram"] if sys.platform == "darwin" else []
+    assert [g["name"] for g in groups] == ["core", "raw", "crash", *gram]
     by_name = {g["name"]: g for g in groups}
     assert by_name["core"]["depends"] == []
     assert by_name["raw"]["depends"] == ["core"]
     assert by_name["crash"]["depends"] == ["core", "raw"]
+    if gram:
+        assert by_name["gram"]["depends"] == ["core", "raw"]
     for group in groups:
         assert group["dir"] == f"engine/src/{group['name']}"
         for claim in ("python_tests", "validation"):
@@ -57,13 +63,14 @@ def test_the_manifest_names_every_group() -> None:
 
 
 def test_every_source_directory_is_a_group_or_shared() -> None:
-    """A directory under engine/src is a group's or a shared one."""
+    """A directory under engine/src is a group's or a shared one, or holds
+    another platform's sources alone (the gram group off the Mac)."""
     manifest = _manifest()
     known = {g["dir"] for g in manifest["groups"]} | set(manifest["shared"])
     on_disk = {
         f"engine/src/{p.name}"
         for p in (REPO / "engine" / "src").iterdir()
-        if p.is_dir()
+        if p.is_dir() and not _groups.other_platform(f"engine/src/{p.name}/")
     }
     assert on_disk <= known
     assert manifest["shared"] == ["engine/src/bindings", "engine/extension"]

@@ -273,6 +273,29 @@ set(
   tests/raw/test_signal_safe.cpp
 )
 set(sq_raw_bench buffer)
+# BLAS, the matrix products the gram group calls (raw/blas.cpp): Apple's
+# Accelerate, the system's, alone until OpenBLAS reaches Linux (Phase 2,
+# docs/specs/native-engine-phase-2.md §4.3). Off elsewhere: neither
+# raw/blas.cpp nor the gram group is built, so the Linux and Windows builds
+# are as they were, and the checks know those sources as another platform's
+# (validation/_groups.py, APPLE_ONLY).
+set(sq_blas_default OFF)
+if(APPLE)
+  set(sq_blas_default ON)
+endif()
+option(SQ_BLAS "Build BLAS (raw/blas.cpp, Accelerate) and the gram group" ${sq_blas_default})
+if(SQ_BLAS AND NOT APPLE)
+  message(
+    FATAL_ERROR
+    "SQ_BLAS is on, but BLAS is Accelerate's alone so far, which only Apple has.\n"
+    "Fix: leave SQ_BLAS off here until OpenBLAS is built (Phase 2, Task 4)"
+  )
+endif()
+set(sq_raw_blas_sources "")
+if(SQ_BLAS)
+  set(sq_raw_blas_sources src/raw/blas.cpp)
+  list(APPEND sq_raw_tests tests/raw/test_blas.cpp)
+endif()
 if(SQ_STDLIB_IS_LIBCXX)
   list(APPEND sq_raw_tests tests/raw/test_hardening_modes.cpp)
   list(APPEND sq_raw_bench hardening)
@@ -286,10 +309,19 @@ sq_add_group(
     src/raw/fixed_text.cpp
     src/raw/images.cpp
     ${sq_raw_platform_sources}
+    ${sq_raw_blas_sources}
   DEPENDS core
   TESTS ${sq_raw_tests}
   BENCH ${sq_raw_bench}
 )
+# Accelerate is linked by whatever links raw: its test programs, and the
+# module, which takes raw's objects and not its link (sq_add_to_module).
+if(SQ_BLAS)
+  target_link_libraries(sq_raw PUBLIC "-framework Accelerate")
+  if(NOT SQ_ENGINE_ONLY)
+    target_link_libraries(_duckdb PRIVATE "-framework Accelerate")
+  endif()
+endif()
 # The loaded modules' table reads them with psapi on Windows.
 if(WIN32)
   target_link_libraries(sq_raw PUBLIC psapi)
@@ -346,6 +378,12 @@ endif()
 # (tests/crash/test_handler.cpp).
 if(TARGET test_crash AND SQ_FLAVOR STREQUAL "coverage")
   target_compile_definitions(test_crash PRIVATE SQ_COVERAGE)
+endif()
+# The moments of centred columns (count, means, XᵀX), merged by Chan's
+# formula: the pure core of sqlearn_gram, which knows nothing of DuckDB.
+# Where raw has BLAS alone (SQ_BLAS, above).
+if(SQ_BLAS)
+  sq_add_group(gram SOURCES src/gram/moments.cpp DEPENDS core raw TESTS tests/gram/test_moments.cpp)
 endif()
 sq_build_identity(src/core/version.cpp)
 sq_write_groups_manifest()

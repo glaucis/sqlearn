@@ -389,12 +389,22 @@ WINDOWS_ONLY = re.compile(r"(_windows\.cpp$|(^|/)engine/tests/msvc/)")
 ``*_windows.cpp``, or under ``engine/tests/msvc/``."""
 
 
+APPLE_ONLY = re.compile(
+    r"(^|/)engine/(src/raw/blas\.cpp$|tests/raw/test_blas\.cpp$|(src|tests)/gram/)"
+)
+"""A source only the Mac's build compiles, while BLAS is Accelerate's alone
+(``SQ_BLAS``, ``engine/CMakeLists.txt``): ``raw/blas.cpp``, the gram group
+and their tests, until OpenBLAS reaches Linux (Phase 2, Task 4)."""
+
+
 def other_platform(name: str) -> bool:
     """Whether the source `name` (a path from the repository's root, with
     ``/``) is compiled only on another platform than this one: a Windows
-    source on the Mac or Linux, where no compile entry builds it, so its text
-    is read as a file's."""
-    return sys.platform != "win32" and WINDOWS_ONLY.search(name) is not None
+    source on the Mac or Linux, or one of the Mac's elsewhere, where no
+    compile entry builds it, so its text is read as a file's."""
+    if sys.platform != "win32" and WINDOWS_ONLY.search(name) is not None:
+        return True
+    return sys.platform != "darwin" and APPLE_ONLY.search(name) is not None
 
 
 def _files(directory: Path) -> list[Path]:

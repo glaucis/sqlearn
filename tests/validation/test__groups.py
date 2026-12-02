@@ -483,6 +483,29 @@ def test_a_windows_source_is_read_as_its_text_on_another_platform(scratch):
     assert before.groups["a"] != after.groups["a"]
 
 
+@pytest.mark.parametrize(
+    ("platform", "other"), [("darwin", False), ("linux", True), ("win32", True)]
+)
+def test_blas_and_the_gram_group_are_another_platforms_off_the_mac(
+    monkeypatch, platform, other
+):
+    """BLAS is Accelerate's alone until OpenBLAS reaches Linux (Phase 2,
+    Task 4): ``raw/blas.cpp``, the gram group and their tests are compiled
+    on the Mac alone, so elsewhere no compile entry builds them and they are
+    another platform's. Every other source of raw stays this platform's."""
+    monkeypatch.setattr(_groups.sys, "platform", platform)
+    for name in (
+        "engine/src/raw/blas.cpp",
+        "engine/src/gram/moments.cpp",
+        "engine/tests/raw/test_blas.cpp",
+        "engine/tests/gram/test_moments.cpp",
+        "/checkout/engine/src/gram/moments.cpp",
+    ):
+        assert _groups.other_platform(name) is other, name
+    assert not _groups.other_platform("engine/src/raw/buffer.cpp")
+    assert not _groups.other_platform("engine/src/raw/blas.hpp")
+
+
 def test_a_missing_manifest_or_compile_database_is_unreadable(scratch):
     """Without what it reads, the fingerprint says what is missing."""
     (scratch.build / "compile_commands.json").unlink()
