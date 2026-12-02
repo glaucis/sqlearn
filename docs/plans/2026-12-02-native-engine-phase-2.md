@@ -1,9 +1,9 @@
 ---
 type: task
-tags: [native-engine, sqlearn-gram, duckdb, blas, aggregate]
-summary: "Phase 2 implementation plan for the sqlearn_gram DuckDB aggregate in C++, with BLAS-backed moments and tasks for tests and checks."
+tags: [native-engine, duckdb, aggregate, blas, gram, implementation-plan]
+summary: "Implementation plan for Phase 2 of the native engine: the sqlearn_gram DuckDB aggregates, built on C++ moments merged with BLAS."
 related: [docs/specs/native-engine-phase-2.md, engine/extension/src/sqlearn_extension.cpp, engine/src/raw/buffer.hpp, docs/architecture/validation.md, validation/_bench.py]
-mdindex: [type=0ebb42, tags=912934, summary=0b59d8, related=fab6c6]
+mdindex: [type=0ebb42, tags=d7b49c, summary=5da205]
 ---
 # Native engine Phase 2: `sqlearn_gram` Implementation Plan
 
@@ -358,6 +358,14 @@ Datasets the runner makes from seed 0: the project's `small`, `medium`,
 `large`, plus `offset` (mean 1e9, spread 1), `uncorrelated` (two independent
 columns, the off-diagonal near zero), `wide` (200 columns, 10,000 rows).
 Bounds set from the first measurement, each with its reason.
+
+Ruled in Task 1 (2026-12-02): a Chan merge in doubles carries each mean's
+rounding into its correction to first order, so where DuckDB merges threads'
+states (`offset` above all) the off-diagonal error is measured against
+sqrt(xtx_ii · xtx_jj) + sqrt(n)(|mean_i| sqrt(xtx_jj) + |mean_j| sqrt(xtx_ii)),
+the scale `merged_scale` in `engine/tests/gram/test_moments.cpp` uses, and
+the diagonal likewise against xtx_ii + 2 sqrt(n) |mean_i| sqrt(xtx_ii). Report
+both scales' ULPs; the bound is on this one.
 
 - [ ] **Step 1:** Write the runner; run it alone (validation.md's
   one-runner command); Expected: every case computed, results written.
