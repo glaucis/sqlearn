@@ -3,6 +3,10 @@
 /// opens, since the extension is statically linked into _duckdb.
 #include "core/version.hpp"
 
+#ifdef SQ_GRAM
+#include "gram_function.hpp"
+#endif
+
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
@@ -57,5 +61,8 @@ DUCKDB_CPP_EXTENSION_ENTRY(sqlearn, loader) {
     loader.RegisterFunction(duckdb::ScalarFunction("sqlearn_version",
                                                    duckdb::vector<duckdb::LogicalType>{},
                                                    duckdb::LogicalType::VARCHAR, sqlearn_version));
+#ifdef SQ_GRAM
+    sq::extension::register_gram(loader);
+#endif
 }
 }

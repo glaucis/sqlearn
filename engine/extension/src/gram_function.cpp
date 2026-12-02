@@ -1,0 +1,610 @@
+/// @file
+/// sqlearn_gram(x1, ..., xp): a DuckDB aggregate whose state is the gram
+/// group's moments, in memory DuckDB allocates (the state's size depends on
+/// the bind data), the block a chunk is centred in borrowed from the
+/// aggregate's arena, and BLAS doing the products
+/// (docs/specs/native-engine-phase-2.md §4.2).
+#include "gram_function.hpp"
+
+#include "core/expects.hpp"
+#include "gram/moments.hpp"
+#include "raw/blas.hpp"
+#include "raw/borrowed.hpp"
+
+#include "duckdb/common/exception.hpp"
+#include "duckdb/common/exception/binder_exception.hpp"
+#include "duckdb/common/helper.hpp"
+#include "duckdb/common/identifier.hpp"
+#include "duckdb/common/optional_ptr.hpp"
+// Two headers include-what-you-use counts used and misc-include-cleaner does
+// not: GetTypeId, which Values<double>() instantiates, and std::default_delete,
+// in duckdb::unique_ptr.
+#include "duckdb/common/type_util.hpp" // IWYU pragma: keep
+#include "duckdb/common/typedefs.hpp"
+#include "duckdb/common/types.hpp"
+#include "duckdb/common/types/vector.hpp"
+#include "duckdb/common/unique_ptr.hpp"
+#include "duckdb/common/vector.hpp"
+#include "duckdb/common/vector/flat_vector.hpp"
+#include "duckdb/common/vector/list_vector.hpp"
+#include "duckdb/common/vector/struct_vector.hpp"
+#include "duckdb/common/vector/vector_iterator.hpp"
+#include "duckdb/common/vector/vector_writer.hpp"
+#include "duckdb/function/aggregate_function.hpp"
+#include "duckdb/function/aggregate_state.hpp"
+#include "duckdb/function/function.hpp"
+#include "duckdb/main/extension/extension_loader.hpp"
+#include "duckdb/planner/expression.hpp"
+#include "duckdb/storage/arena_allocator.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <format>
+#include <functional>
+#include <memory> // IWYU pragma: keep
+#include <numeric>
+#include <span>
+#include <string>
+#include <utility>
+
+namespace sq::extension {
+
+namespace {
+
+/// The function's name, in its messages.
+constexpr std::string_view function_name = "sqlearn_gram";
+
+/// Return a message in sqlearn's form: what failed, then its Why: and Fix:
+/// lines (ADR 0046).
+/// @param what What failed, one sentence.
+/// @param why Why it failed.
+/// @param fix What the user can do about it.
+/// @return The message.
+std::string message(std::string_view what, std::string_view why, std::string_view fix) {
+    return std::format("{}: {}\nWhy: {}\nFix: {}", function_name, what, why, fix);
+}
+
+/// Run `body`, turning an error of sqlearn's own C++ (a precondition of its
+/// engine false: a bug in sqlearn) into DuckDB's InternalException, so that
+/// it reaches the user as DuckDB's error and never as a crash. DuckDB's own
+/// exceptions pass through.
+/// @param body What to run.
+template <class Body> void guarded(Body &&body) {
+    try {
+        std::forward<Body>(body)();
+    } catch (const core::Error &e) {
+        throw duckdb::InternalException(
+            std::format("{}: {}\nWhy: {}\nFix: {}", function_name, e.what(), e.why(), e.fix()));
+    }
+}
+
+/// What a call of sqlearn_gram is bound to: the moments' shape, from the
+/// number of its arguments.
+struct GramBindData final : duckdb::FunctionData {
+    /// Bind to `shape_p`.
+    /// @param shape_p The columns, and no target.
+    explicit GramBindData(gram::Shape shape_p) : shape(shape_p) {}
+
+    /// Return a copy.
+    /// @return The same shape.
+    [[nodiscard]] duckdb::unique_ptr<duckdb::FunctionData> Copy() const override {
+        return duckdb::make_uniq<GramBindData>(shape);
+    }
+
+    /// Return whether `other` binds the same shape.
+    /// @param other Another bind data of this function.
+    /// @return Whether the shapes are equal.
+    [[nodiscard]] bool Equals(const duckdb::FunctionData &other) const override {
+        const auto &theirs = other.Cast<GramBindData>().shape;
+        return theirs.columns == shape.columns && theirs.target == shape.target;
+    }
+
+    /// The moments' shape.
+    gram::Shape shape;
+};
+
+/// Return the shape `bind_data`, a GramBindData, holds.
+/// @param bind_data The call's bind data.
+/// @return Its shape.
+template <class Data> gram::Shape shape_of(duckdb::optional_ptr<Data> bind_data) {
+    return bind_data->template Cast<GramBindData>().shape;
+}
+
+/// Return the doubles of a state's own memory: the moments, then merge's
+/// working memory (δ), a region of its own, so combine takes nothing from
+/// the heap.
+/// @param shape The moments' shape.
+/// @return state_doubles + merge_doubles.
+std::size_t own_doubles(gram::Shape shape) {
+    return gram::state_doubles(shape) + gram::merge_doubles(shape);
+}
+
+/// Return the doubles of a state's block: a chunk's values, column-major,
+/// then add_block's scratch, each scratch_doubles.
+/// @param shape The moments' shape.
+/// @return 2 · scratch_doubles.
+std::size_t block_doubles(gram::Shape shape) {
+    return 2 * gram::scratch_doubles(shape);
+}
+
+/// One state of sqlearn_gram in DuckDB's memory: its header and doubles,
+/// and the moments over them.
+class GramState {
+public:
+    /// View the state at `memory`.
+    /// @param memory A state gram_initialize started.
+    /// @param shape The moments' shape.
+    GramState(unsigned char *memory, gram::Shape shape)
+        : shape_(shape), memory_(memory, own_doubles(shape)),
+          moments_(shape, memory_.count(), memory_.doubles().first(gram::state_doubles(shape))) {}
+
+    /// Return the moments.
+    /// @return The view of the state's moments.
+    [[nodiscard]] gram::Moments &moments() { return moments_; }
+
+    /// Return the moments, to read.
+    /// @return The view of the state's moments.
+    [[nodiscard]] const gram::Moments &moments() const { return moments_; }
+
+    /// Return merge's working memory: the region past the moments.
+    /// @return merge_doubles doubles.
+    [[nodiscard]] std::span<double> merge_scratch() const {
+        return memory_.doubles().subspan(gram::state_doubles(shape_));
+    }
+
+    /// Return the state's block, taking it from `arena` the first time: the
+    /// one allocation of a state's update, kept for the state's life (the
+    /// arena is the aggregate's, freed with its states), so the memory an
+    /// update uses never grows with the rows.
+    /// @param arena The aggregate's arena.
+    /// @return block_doubles doubles.
+    [[nodiscard]] std::span<double> block(duckdb::ArenaAllocator &arena) const {
+        if (memory_.block().empty()) {
+            const auto doubles = block_doubles(shape_);
+            memory_.give_block(
+                raw::borrow_doubles(arena.AllocateAligned(doubles * sizeof(double)), doubles));
+        }
+        return memory_.block();
+    }
+
+private:
+    gram::Shape shape_;
+    raw::StateMemory memory_;
+    gram::Moments moments_;
+};
+
+/// The rows of one state in a slice of an update: where they start in the
+/// slice's order, and how many.
+struct Run {
+    /// The state's memory.
+    unsigned char *state;
+    /// Its first row's place in the order.
+    std::size_t first;
+    /// Its rows.
+    std::size_t rows;
+};
+
+/// Return `value`, a row's value of argument `argument`, refusing a NULL, a
+/// NaN or an infinite one (ADR 0046: a dropped row would change the matrix
+/// without a word).
+/// @param value The value; meaningless when `valid` is false.
+/// @param valid Whether the row holds a value.
+/// @param argument The argument's position, from 1.
+/// @return The value, finite.
+/// @throws duckdb::InvalidInputException for a NULL, NaN or infinite value.
+double checked(double value, bool valid, std::size_t argument) {
+    const auto refuse = [argument](std::string_view what) {
+        return duckdb::InvalidInputException(message(
+            std::format("argument {} holds {}", argument, what),
+            "XᵀX is of every row's values, and a row left out would change it without a word",
+            "filter the rows first (WHERE x IS NOT NULL AND isfinite(x)), or impute them"));
+    };
+    if (!valid) {
+        throw refuse("a NULL");
+    }
+    if (std::isnan(value)) {
+        throw refuse("a NaN");
+    }
+    if (std::isinf(value)) {
+        throw refuse("an infinite value");
+    }
+    return value;
+}
+
+/// Group the slice's rows by state: `order`, the rows' indices, sorted by
+/// their state's address (rows of one state in their own order), and the
+/// runs of one state each.
+/// @param state_of Each row's state.
+/// @param start The slice's first row.
+/// @param order Its rows, one place each, at most block_rows.
+/// @param runs Room for as many runs as rows.
+/// @return The runs used.
+std::span<Run> group_rows(const duckdb::VectorIterator<duckdb::data_ptr_t> &state_of,
+                          std::size_t start, std::span<std::uint32_t> order, std::span<Run> runs) {
+    const auto state = [&state_of](std::uint32_t row) { return state_of.GetValueUnsafe(row); };
+    std::iota(order.begin(), order.end(), static_cast<std::uint32_t>(start));
+    const auto first = state(order.front());
+    const bool one_state =
+        std::ranges::all_of(order, [&](std::uint32_t row) { return state(row) == first; });
+    if (!one_state) {
+        std::ranges::sort(order, [&](std::uint32_t a, std::uint32_t b) {
+            const auto sa = state(a);
+            const auto sb = state(b);
+            return sa != sb ? std::less<>{}(sa, sb) : a < b;
+        });
+    }
+    std::size_t used = 0;
+    std::size_t begin = 0;
+    for (std::size_t i = 1; i <= order.size(); ++i) {
+        if (i == order.size() ||
+            state(order.subspan(i, 1).front()) != state(order.subspan(begin, 1).front())) {
+            runs.subspan(used, 1).front() = Run{
+                .state = state(order.subspan(begin, 1).front()), .first = begin, .rows = i - begin};
+            ++used;
+            begin = i;
+        }
+    }
+    return runs.first(used);
+}
+
+/// Copy the slice's rows of `column`, the argument at position j + 1, into
+/// each run's block, as that block's column `j`, checking every value.
+/// @param column The argument's vector, flat, constant or dictionary alike.
+/// @param j The column's place in the block.
+/// @param order The slice's rows, grouped by state.
+/// @param runs The runs.
+/// @param shape The moments' shape.
+/// @param arena The aggregate's arena, for a state's first block.
+void copy_column(const duckdb::Vector &column, std::size_t j, std::span<const std::uint32_t> order,
+                 std::span<const Run> runs, gram::Shape shape, duckdb::ArenaAllocator &arena) {
+    const auto values = column.Values<double>();
+    const duckdb::VectorValidityIterator validity(column);
+    const bool can_be_null = validity.CanHaveNull();
+    for (const auto &run : runs) {
+        const auto block = GramState(run.state, shape).block(arena);
+        std::ranges::transform(order.subspan(run.first, run.rows),
+                               block.subspan(j * run.rows, run.rows).begin(),
+                               [&](std::uint32_t row) {
+                                   return checked(values.GetValueUnsafe(row),
+                                                  !can_be_null || validity.IsValid(row), j + 1);
+                               });
+    }
+}
+
+/// Add one slice of an update, at most block_rows rows, to its states.
+/// @param columns The arguments' vectors.
+/// @param state_of Each row's state.
+/// @param start The slice's first row.
+/// @param rows The slice's rows.
+/// @param shape The moments' shape.
+/// @param arena The aggregate's arena.
+void update_slice(std::span<const duckdb::Vector> columns,
+                  const duckdb::VectorIterator<duckdb::data_ptr_t> &state_of, std::size_t start,
+                  std::size_t rows, gram::Shape shape, duckdb::ArenaAllocator &arena) {
+    std::array<std::uint32_t, gram::block_rows> order_memory{};
+    std::array<Run, gram::block_rows> run_memory{};
+    const auto order = std::span(order_memory).first(rows);
+    const auto runs = group_rows(state_of, start, order, run_memory);
+    std::size_t j = 0;
+    for (const auto &column : columns) {
+        copy_column(column, j, order, runs, shape, arena);
+        ++j;
+    }
+    // Every value is checked before any state changes: a refused chunk
+    // leaves the states as they were.
+    const auto scratch_size = gram::scratch_doubles(shape);
+    for (const auto &run : runs) {
+        GramState state(run.state, shape);
+        const auto block = state.block(arena);
+        state.moments().add_block(block.first(run.rows * shape.columns), run.rows,
+                                  block.subspan(scratch_size, scratch_size));
+    }
+}
+
+/// The aggregate's bind: one argument per column, at most max_columns, each
+/// a number, computed as DOUBLE (DuckDB casts each at bind).
+/// @param input The call's arguments and its bound function.
+/// @return The bind data: the moments' shape.
+/// @throws duckdb::BinderException for no argument, too many, or one that
+///         is not a number.
+duckdb::unique_ptr<duckdb::FunctionData> gram_bind(duckdb::BindAggregateFunctionInput &input) {
+    const auto &arguments = input.GetArguments();
+    const auto p = arguments.size();
+    if (p == 0) {
+        throw duckdb::BinderException(
+            message("no argument", "it sums the products of its arguments, one column each",
+                    "pass the columns, as sqlearn_gram(a, b, c)"));
+    }
+    if (p > gram::max_columns) {
+        throw duckdb::BinderException(message(
+            std::format("{} arguments, more than {}", p, gram::max_columns),
+            std::format("the state holds a p × p matrix of doubles for each thread, 128 MiB at "
+                        "{} columns",
+                        gram::max_columns),
+            "pass fewer columns, or select features first"));
+    }
+    std::size_t position = 0;
+    for (const auto &argument : arguments) {
+        ++position;
+        const auto &type = argument->GetReturnType();
+        const auto id = type.id();
+        const bool number = type.IsNumeric() || id == duckdb::LogicalTypeId::INTEGER_LITERAL ||
+                            id == duckdb::LogicalTypeId::SQLNULL ||
+                            id == duckdb::LogicalTypeId::UNKNOWN;
+        if (!number) {
+            throw duckdb::BinderException(message(
+                std::format("argument {} is {}, not a number", position, type.ToString()),
+                "XᵀX is of numbers: each argument is a column, computed as DOUBLE",
+                "pass numeric columns, or cast them, as sqlearn_gram(a::DOUBLE, b::DOUBLE)"));
+        }
+    }
+    input.GetBoundFunction().GetArguments().assign(p, duckdb::LogicalType::DOUBLE);
+    return duckdb::make_uniq<GramBindData>(gram::Shape{.columns = p, .target = false});
+}
+
+/// The state's size: its header and own doubles, set by the bind data, so
+/// DuckDB allocates the moments with the state.
+/// @param input The bound function and its bind data.
+/// @return The bytes.
+duckdb::idx_t gram_state_size(duckdb::AggregateStateInput &input) {
+    return raw::StateMemory::bytes(own_doubles(shape_of(input.bind_data)));
+}
+
+/// Start `count` states: no rows, no block.
+/// @param input Unused: a fresh state is the same whatever the shape.
+/// @param states The states' memory.
+/// @param count How many.
+void gram_initialize(duckdb::AggregateStateInput &input, duckdb::data_ptr_t *states,
+                     duckdb::idx_t count) {
+    (void)input;
+    guarded([&] {
+        for (auto *state : raw::borrow(states, count)) {
+            raw::StateMemory::initialize(state);
+        }
+    });
+}
+
+/// Add `count` rows of the arguments to their states, block_rows at a time.
+/// @param inputs The arguments' vectors, DOUBLE.
+/// @param aggr The bind data and the aggregate's arena.
+/// @param input_count How many arguments.
+/// @param states Each row's state.
+/// @param count The rows.
+void gram_update(duckdb::Vector *inputs, duckdb::AggregateInputData &aggr,
+                 duckdb::idx_t input_count, duckdb::Vector &states, duckdb::idx_t count) {
+    guarded([&] {
+        // Accelerate keeps the setting per thread, and DuckDB's threads are
+        // the only parallelism (ADR 0063): cheap enough for every call.
+        raw::single_threaded_blas();
+        const auto shape = shape_of(aggr.bind_data);
+        const auto columns = raw::borrow(static_cast<const duckdb::Vector *>(inputs), input_count);
+        SQ_EXPECTS(columns.size() == shape.columns);
+        const auto state_of = states.Values<duckdb::data_ptr_t>();
+        const std::size_t rows = count;
+        for (std::size_t start = 0; start < rows; start += gram::block_rows) {
+            update_slice(columns, state_of, start, std::min(gram::block_rows, rows - start), shape,
+                         aggr.allocator);
+        }
+    });
+}
+
+/// Merge each source state into its target, by Chan's formula.
+/// @param source The states merged from; left as they were.
+/// @param target The states merged into.
+/// @param aggr The bind data.
+/// @param count How many pairs.
+void gram_combine(duckdb::Vector &source, duckdb::Vector &target, duckdb::AggregateInputData &aggr,
+                  duckdb::idx_t count) {
+    guarded([&] {
+        // Repeated combines come only from an exported state (combine_aggr),
+        // which this function does not export.
+        SQ_EXPECTS(!aggr.combine_multiplicities);
+        raw::single_threaded_blas();
+        const auto shape = shape_of(aggr.bind_data);
+        const auto sources = source.Values<duckdb::data_ptr_t>();
+        const auto targets = target.Values<duckdb::data_ptr_t>();
+        for (std::size_t i = 0; i < count; ++i) {
+            const GramState from(sources.GetValueUnsafe(i), shape);
+            GramState into(targets.GetValueUnsafe(i), shape);
+            into.moments().merge(from.moments(), into.merge_scratch());
+        }
+    });
+}
+
+/// Refuse moments that are not finite: finite values whose products
+/// overflow a double.
+/// @param moments A state's moments, of at least one row.
+/// @param p Its columns.
+/// @throws duckdb::InvalidInputException when a mean or an entry of xtx is
+///         infinite or NaN.
+void refuse_overflow(const gram::Moments &moments, std::size_t p) {
+    const auto finite = [](double v) { return std::isfinite(v); };
+    bool ok = std::ranges::all_of(moments.mean(), finite);
+    for (std::size_t j = 0; ok && j < p; ++j) {
+        for (std::size_t i = 0; ok && i <= j; ++i) {
+            ok = finite(moments.xtx(i, j));
+        }
+    }
+    if (!ok) {
+        throw duckdb::InvalidInputException(message(
+            "the sums overflow a double",
+            "the values are finite, but their squares or products, summed, pass the largest "
+            "double (about 1.8e308)",
+            "scale the columns first, as sqlearn_gram(a / 1e150, ...), and scale XᵀX back"));
+    }
+}
+
+/// The writers of one finalize: each part's rows, and the lists' values
+/// after what the result already holds, in the order they are written.
+struct Parts {
+    /// n, a row a state.
+    duckdb::VectorWriter<std::int64_t> n;
+    /// mean's lists, a row a state.
+    duckdb::VectorWriter<duckdb::list_entry_t> mean;
+    /// xtx's lists, a row a state.
+    duckdb::VectorWriter<duckdb::list_entry_t> xtx;
+    /// mean's values, p a state.
+    duckdb::VectorWriter<double> means;
+    /// xtx's rows, p a state.
+    duckdb::VectorWriter<duckdb::list_entry_t> rows;
+    /// xtx's values, p² a state.
+    duckdb::VectorWriter<double> cells;
+    /// Where the next state's means start.
+    std::size_t mean_at;
+    /// Where the next state's rows of xtx start.
+    std::size_t row_at;
+    /// Where the next row's values start.
+    std::size_t cell_at;
+};
+
+/// Write one state's result, or NULL for a state of no rows.
+/// @param out The writers.
+/// @param moments The state's moments, finite.
+/// @param p Their columns.
+void write_state(Parts &out, const gram::Moments &moments, std::size_t p) {
+    if (moments.count() == 0) {
+        out.n.WriteNull(0);
+        out.mean.WriteNull(duckdb::list_entry_t(out.mean_at, 0));
+        out.xtx.WriteNull(duckdb::list_entry_t(out.row_at, 0));
+        return;
+    }
+    out.n.WriteValue(static_cast<std::int64_t>(moments.count()));
+    out.mean.WriteValue(duckdb::list_entry_t(out.mean_at, p));
+    out.xtx.WriteValue(duckdb::list_entry_t(out.row_at, p));
+    for (const auto m : moments.mean()) {
+        out.means.WriteValue(m);
+    }
+    // The whole matrix, both triangles: xtx(r, c) reads the upper one.
+    for (std::size_t r = 0; r < p; ++r) {
+        out.rows.WriteValue(duckdb::list_entry_t(out.cell_at, p));
+        for (std::size_t c = 0; c < p; ++c) {
+            out.cells.WriteValue(moments.xtx(r, c));
+        }
+        out.cell_at += p;
+    }
+    out.mean_at += p;
+    out.row_at += p;
+}
+
+/// Return how many of the states hold rows, refusing any whose moments
+/// overflowed, before anything is written.
+/// @param state_of The states.
+/// @param count How many.
+/// @param shape The moments' shape.
+/// @return The states of one row or more.
+std::size_t filled_states(const duckdb::VectorIterator<duckdb::data_ptr_t> &state_of,
+                          std::size_t count, gram::Shape shape) {
+    std::size_t filled = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const GramState state(state_of.GetValueUnsafe(i), shape);
+        if (state.moments().count() != 0) {
+            refuse_overflow(state.moments(), shape.columns);
+            ++filled;
+        }
+    }
+    return filled;
+}
+
+/// Write the states' results into `result`, from `offset`: n, mean and xtx,
+/// or NULL for a state of no rows.
+/// @param state_of The states.
+/// @param count How many.
+/// @param shape The moments' shape.
+/// @param result The STRUCT vector.
+/// @param offset Its first row written.
+void write_results(const duckdb::VectorIterator<duckdb::data_ptr_t> &state_of, std::size_t count,
+                   gram::Shape shape, duckdb::Vector &result, std::size_t offset) {
+    const auto p = shape.columns;
+    const auto filled = filled_states(state_of, count, shape);
+    auto &parts = duckdb::StructVector::GetEntries(result);
+    auto &n = parts.at(0);
+    auto &mean = parts.at(1);
+    auto &xtx = parts.at(2);
+    const auto mean_start = duckdb::ListVector::GetListSize(mean);
+    const auto row_start = duckdb::ListVector::GetListSize(xtx);
+    duckdb::ListVector::Reserve(mean, mean_start + (filled * p));
+    duckdb::ListVector::Reserve(xtx, row_start + (filled * p));
+    auto &rows = duckdb::ListVector::GetChildMutable(xtx);
+    const auto cell_start = duckdb::ListVector::GetListSize(rows);
+    duckdb::ListVector::Reserve(rows, cell_start + (filled * p * p));
+    {
+        Parts out{
+            .n = duckdb::FlatVector::Writer<std::int64_t>(n, count, offset),
+            .mean = duckdb::FlatVector::Writer<duckdb::list_entry_t>(mean, count, offset),
+            .xtx = duckdb::FlatVector::Writer<duckdb::list_entry_t>(xtx, count, offset),
+            .means = duckdb::FlatVector::Writer<double>(duckdb::ListVector::GetChildMutable(mean),
+                                                        filled * p, mean_start),
+            .rows = duckdb::FlatVector::Writer<duckdb::list_entry_t>(rows, filled * p, row_start),
+            .cells = duckdb::FlatVector::Writer<double>(duckdb::ListVector::GetChildMutable(rows),
+                                                        filled * p * p, cell_start),
+            .mean_at = mean_start,
+            .row_at = row_start,
+            .cell_at = cell_start,
+        };
+        for (std::size_t i = 0; i < count; ++i) {
+            write_state(out, GramState(state_of.GetValueUnsafe(i), shape).moments(), p);
+        }
+    }
+    duckdb::ListVector::SetListSize(mean, mean_start + (filled * p));
+    duckdb::ListVector::SetListSize(xtx, row_start + (filled * p));
+    duckdb::ListVector::SetListSize(rows, cell_start + (filled * p * p));
+    for (std::size_t i = 0; i < count; ++i) {
+        if (GramState(state_of.GetValueUnsafe(i), shape).moments().count() == 0) {
+            duckdb::FlatVector::SetNull(result, offset + i, true);
+        }
+    }
+}
+
+/// Write the states' results, or NULL for a state of no rows: n, mean and
+/// xtx (both triangles).
+/// @param states The states.
+/// @param data The bind data.
+/// @param result The STRUCT vector written, from `offset`.
+/// @param count How many states.
+/// @param offset The first row of `result` written.
+/// @throws duckdb::InvalidInputException when a state's sums overflowed.
+void gram_finalize(duckdb::Vector &states, duckdb::AggregateFinalizeInputData &data,
+                   duckdb::Vector &result, duckdb::idx_t count, duckdb::idx_t offset) {
+    guarded([&] {
+        write_results(states.Values<duckdb::data_ptr_t>(), count, shape_of(data.bind_data), result,
+                      offset);
+    });
+}
+
+/// The result's type: n, then mean and xtx as lists. LIST, not ARRAY: a
+/// vector of DOUBLE[p][p] allocates its children for a whole vector
+/// (2,048 rows) when it is made, 2,048 · p² doubles (655 MB at 200 columns,
+/// 275 GB at 4,096), though an ungrouped aggregate gives one row.
+/// @return STRUCT(n BIGINT, mean DOUBLE[], xtx DOUBLE[][]).
+duckdb::LogicalType result_type() {
+    const auto doubles = duckdb::LogicalType::LIST(duckdb::LogicalType::DOUBLE);
+    duckdb::child_list_t<duckdb::LogicalType> parts;
+    parts.emplace_back("n", duckdb::LogicalType::BIGINT);
+    parts.emplace_back("mean", doubles);
+    parts.emplace_back("xtx", duckdb::LogicalType::LIST(doubles));
+    return duckdb::LogicalType::STRUCT(std::move(parts));
+}
+
+} // namespace
+
+void register_gram(duckdb::ExtensionLoader &loader) {
+    // No get_state_type: a state holds the address of its block in the
+    // aggregate's arena, which DuckDB frees under exported (spilled) states
+    // (radix_partitioned_hashtable.cpp); without it, DuckDB never exports
+    // them, and keeps the arena as long as the states.
+    duckdb::AggregateFunction function(
+        "sqlearn_gram", duckdb::vector<duckdb::LogicalType>{}, result_type(), gram_state_size,
+        gram_initialize, gram_update, gram_combine, gram_finalize,
+        duckdb::FunctionNullHandling::SPECIAL_HANDLING, nullptr, gram_bind);
+    // Any type, so that a non-number is refused by gram_bind, with Why: and
+    // Fix:, and not cast (text casts to DOUBLE implicitly).
+    function.GetSignature().AddArgs("x", duckdb::LogicalType::ANY);
+    function.SetFallible();
+    function.SetOrderDependent(duckdb::AggregateOrderDependent::NOT_ORDER_DEPENDENT);
+    loader.RegisterFunction(std::move(function));
+}
+
+} // namespace sq::extension

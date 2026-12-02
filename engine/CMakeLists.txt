@@ -113,6 +113,27 @@ function(sq_build_identity source)
   set_source_files_properties(${source} PROPERTIES INCLUDE_DIRECTORIES "${dir}")
 endfunction()
 
+# BLAS, the matrix products the gram group calls (raw/blas.cpp): Apple's
+# Accelerate, the system's, alone until OpenBLAS reaches Linux (Phase 2,
+# docs/specs/native-engine-phase-2.md §4.3). Off elsewhere: neither
+# raw/blas.cpp nor the gram group is built, so the Linux and Windows builds
+# are as they were, and the checks know those sources as another platform's
+# (validation/_groups.py, APPLE_ONLY). Set before the sqllogic preset and
+# duckdb-python are added: the extension's sqlearn_gram is built where it is
+# (engine/extension/CMakeLists.txt, engine/sqllogic/CMakeLists.txt).
+set(sq_blas_default OFF)
+if(APPLE)
+  set(sq_blas_default ON)
+endif()
+option(SQ_BLAS "Build BLAS (raw/blas.cpp, Accelerate) and the gram group" ${sq_blas_default})
+if(SQ_BLAS AND NOT APPLE)
+  message(
+    FATAL_ERROR
+    "SQ_BLAS is on, but BLAS is Accelerate's alone so far, which only Apple has.\n"
+    "Fix: leave SQ_BLAS off here until OpenBLAS is built (Phase 2, Task 4)"
+  )
+endif()
+
 # The sqllogic preset builds the SQL tests alone: DuckDB's own tree with its
 # sqllogictest runner and the sqlearn extension (engine/sqllogic), without
 # duckdb-python or our groups' test programs.
@@ -268,29 +289,12 @@ endif()
 # (engine/bench/CMakeLists.txt).
 set(
   sq_raw_tests
+  tests/raw/test_borrowed.cpp
   tests/raw/test_buffer.cpp
   tests/raw/test_demangle.cpp
   tests/raw/test_signal_safe.cpp
 )
 set(sq_raw_bench buffer)
-# BLAS, the matrix products the gram group calls (raw/blas.cpp): Apple's
-# Accelerate, the system's, alone until OpenBLAS reaches Linux (Phase 2,
-# docs/specs/native-engine-phase-2.md §4.3). Off elsewhere: neither
-# raw/blas.cpp nor the gram group is built, so the Linux and Windows builds
-# are as they were, and the checks know those sources as another platform's
-# (validation/_groups.py, APPLE_ONLY).
-set(sq_blas_default OFF)
-if(APPLE)
-  set(sq_blas_default ON)
-endif()
-option(SQ_BLAS "Build BLAS (raw/blas.cpp, Accelerate) and the gram group" ${sq_blas_default})
-if(SQ_BLAS AND NOT APPLE)
-  message(
-    FATAL_ERROR
-    "SQ_BLAS is on, but BLAS is Accelerate's alone so far, which only Apple has.\n"
-    "Fix: leave SQ_BLAS off here until OpenBLAS is built (Phase 2, Task 4)"
-  )
-endif()
 set(sq_raw_blas_sources "")
 if(SQ_BLAS)
   set(sq_raw_blas_sources src/raw/blas.cpp)

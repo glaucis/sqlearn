@@ -10,6 +10,16 @@ project(SqlearnExtension LANGUAGES CXX)
 sq_flavor_levels_only()
 
 build_static_extension(sqlearn src/sqlearn_extension.cpp)
+# sqlearn_gram, where the gram group is built (SQ_BLAS, engine/CMakeLists.txt):
+# Accelerate's BLAS alone until OpenBLAS reaches Linux (Phase 2, Task 4).
+# Elsewhere the extension is as it was, without the function; SQ_GRAM tells
+# its entry to register it. Its objects (gram/moments.cpp, raw/blas.cpp) are
+# in _duckdb with the rest of ours, or in this archive for the SQL tests
+# (engine/sqllogic/CMakeLists.txt).
+if(SQ_BLAS)
+  target_sources(sqlearn_extension PRIVATE src/gram_function.cpp)
+  target_compile_definitions(sqlearn_extension PRIVATE SQ_GRAM)
+endif()
 set_target_properties(
   sqlearn_extension
   PROPERTIES
@@ -25,8 +35,9 @@ set_target_properties(
 get_target_property(sq_duckdb_includes sqlearn_extension INCLUDE_DIRECTORIES)
 set_property(TARGET sqlearn_extension PROPERTY INCLUDE_DIRECTORIES "")
 target_include_directories(sqlearn_extension SYSTEM PRIVATE ${sq_duckdb_includes})
-# core/version.hpp: core::describe is compiled into _duckdb with the rest of
-# sqlearn's objects, and this archive resolves it there at the link.
+# core/version.hpp, gram/moments.hpp and raw/: their objects are compiled
+# into _duckdb with the rest of sqlearn's, and this archive resolves them
+# there at the link.
 target_include_directories(sqlearn_extension PRIVATE "${SQ_ENGINE_DIR}/src")
 # sqlearn's warnings, floating-point rule and flavour, as on every group
 # (engine/cmake/warnings.cmake, hardening.cmake).

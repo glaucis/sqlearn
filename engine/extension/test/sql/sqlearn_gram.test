@@ -1,0 +1,258 @@
+# name: test/sql/sqlearn_gram.test
+# description: sqlearn_gram(x1, ..., xp): n, the means and XᵀX of the centred columns, in one pass
+# group: [sqlearn]
+
+require sqlearn
+
+# The gram group is built where BLAS is, Accelerate's alone until OpenBLAS
+# reaches Linux (Phase 2, Task 4): the build sets SQLEARN_GRAM for this test
+# where it registers the function (engine/sqllogic/CMakeLists.txt).
+require-env SQLEARN_GRAM
+
+statement ok
+PRAGMA enable_verification
+
+# Whether list x holds e's values, each within tol of its own.
+statement ok
+CREATE MACRO near(x, e, tol) AS
+    len(x) = len(e)
+    AND list_bool_and(list_transform(range(len(e)), lambda i: abs(x[i + 1] - e[i + 1]) < tol));
+
+statement ok
+CREATE TABLE t (a DOUBLE, b DOUBLE);
+
+statement ok
+INSERT INTO t VALUES (1, 2), (2, 0), (4, 1);
+
+# The three rows of the core's own test: n 3, means 7/3 and 1, xtx 14/3, -1, 2
+query III
+SELECT g.n, near(g.mean, [2.3333333333333335, 1.0], 1e-12),
+       near(flatten(g.xtx), [4.666666666666667, -1.0, -1.0, 2.0], 1e-12)
+FROM (SELECT sqlearn_gram(a, b) AS g FROM t);
+----
+3	true	true
+
+# The result's parts by name, each list as wide as the arguments
+query I
+SELECT typeof(sqlearn_gram(a, b)) FROM t;
+----
+STRUCT(n BIGINT, mean DOUBLE[], xtx DOUBLE[][])
+
+query III
+SELECT len(g.mean), len(g.xtx), list_bool_and(list_transform(g.xtx, lambda r: len(r) = 2))
+FROM (SELECT sqlearn_gram(a, b) AS g FROM t);
+----
+2	2	true
+
+# Every numeric type is computed as DOUBLE
+query II
+SELECT g.n, near(flatten(g.xtx), [4.666666666666667, -1.0, -1.0, 2.0], 1e-12)
+FROM (SELECT sqlearn_gram(a::INTEGER, b::DECIMAL(4, 1)) AS g FROM t);
+----
+3	true
+
+# No rows: NULL, as covar_pop gives
+query I
+SELECT sqlearn_gram(a, b) IS NULL FROM t WHERE a > 100;
+----
+true
+
+# One row: n 1, its values the means, xtx zero
+query III
+SELECT g.n, g.mean, g.xtx FROM (SELECT sqlearn_gram(a, b) AS g FROM t WHERE a = 2.0);
+----
+1	[2.0, 0.0]	[[0.0, 0.0], [0.0, 0.0]]
+
+# A missing or infinite value stops the query, naming the argument
+statement ok
+CREATE TABLE missing (a DOUBLE, b DOUBLE);
+
+statement ok
+INSERT INTO missing VALUES (1, 2), (2, NULL), (4, 1);
+
+statement error
+SELECT sqlearn_gram(a, b) FROM missing;
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: argument 2 holds a NULL.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram(a, b) FROM (SELECT a, CASE WHEN a = 2.0 THEN 'nan'::DOUBLE ELSE b END AS b FROM t);
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: argument 2 holds a NaN.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram(CASE WHEN a = 2.0 THEN 'inf'::DOUBLE ELSE a END, b) FROM t;
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: argument 1 holds an infinite value.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram(CASE WHEN a = 2.0 THEN '-inf'::DOUBLE ELSE a END, b) FROM t;
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: argument 1 holds an infinite value.*\nWhy: .*\nFix: .*
+
+# Finite values whose products overflow: refused, never an infinite result
+statement error
+SELECT sqlearn_gram(x) FROM (VALUES (1e300), (-1e300), (0.0)) v(x);
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: .*overflow.*\nWhy: .*\nFix: .*
+
+# Refused at bind: no argument, text, a list, a date, a boolean
+statement error
+SELECT sqlearn_gram() FROM t;
+----
+<REGEX>:Binder Error: sqlearn_gram: no argument.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram('a') FROM t;
+----
+<REGEX>:Binder Error: sqlearn_gram: argument 1 is VARCHAR, not a number.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram(a, [b]) FROM t;
+----
+<REGEX>:Binder Error: sqlearn_gram: argument 2 is DOUBLE\[\], not a number.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram(a, DATE '2026-12-02') FROM t;
+----
+<REGEX>:Binder Error: sqlearn_gram: argument 2 is DATE, not a number.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram(a, true) FROM t;
+----
+<REGEX>:Binder Error: sqlearn_gram: argument 2 is BOOLEAN, not a number.*\nWhy: .*\nFix: .*
+
+# The width's edge: 4,096 columns accepted, 4,097 refused at bind
+statement ok
+SET threads = 1;
+
+statement ok
+CREATE TABLE one AS SELECT 3.0 AS x;
+
+statement ok
+SET VARIABLE widest = 'SELECT g.n, len(g.mean), len(g.xtx), list_bool_and(list_transform(flatten(g.xtx), lambda v: v = 0.0)) FROM (SELECT sqlearn_gram(' || repeat('x, ', 4095) || 'x) AS g FROM one)';
+
+query IIII
+SELECT * FROM query(getvariable('widest'));
+----
+1	4096	4096	true
+
+statement ok
+SET VARIABLE too_wide = 'SELECT sqlearn_gram(' || repeat('x, ', 4096) || 'x) FROM one';
+
+statement error
+SELECT * FROM query(getvariable('too_wide'));
+----
+<REGEX>:Binder Error: sqlearn_gram: 4097 arguments, more than 4096.*\nWhy: .*\nFix: .*
+
+statement ok
+RESET threads;
+
+# A constant argument (a constant vector): its row and column of xtx are 0
+query IIII
+SELECT g.mean[2], g.xtx[1][2], g.xtx[2][1], g.xtx[2][2]
+FROM (SELECT sqlearn_gram(a, 5.0) AS g FROM t);
+----
+5.0	0.0	0.0	0.0
+
+query II
+SELECT near(g.mean, [2.3333333333333335, 5.0, 1.0], 1e-12),
+       near(flatten(g.xtx), [4.666666666666667, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 2.0], 1e-12)
+FROM (SELECT sqlearn_gram(a, 5.0, b) AS g FROM t);
+----
+true	true
+
+# Rows chosen by a FILTER clause (sliced, dictionary vectors) enter like flat ones
+query II
+SELECT g.n, near(flatten(g.xtx), [4.666666666666667, -1.0, -1.0, 2.0], 1e-12)
+FROM (SELECT sqlearn_gram(a, b) FILTER (WHERE a < 100) AS g FROM t);
+----
+3	true
+
+query I
+SELECT (sqlearn_gram(a, b) FILTER (WHERE a = 2.0)).xtx FROM t;
+----
+[[0.0, 0.0], [0.0, 0.0]]
+
+# Every vector made a dictionary, then a constant one, by DuckDB's own
+# verification: each value enters the block as a flat one's would
+foreach mode dictionary_operator constant_operator dictionary_expression
+
+statement ok
+SET debug_verify_vector = '${mode}';
+
+query III
+SELECT g.n, near(g.mean, [2.3333333333333335, 1.0], 1e-12),
+       near(flatten(g.xtx), [4.666666666666667, -1.0, -1.0, 2.0], 1e-12)
+FROM (SELECT sqlearn_gram(a, b) AS g FROM t);
+----
+3	true	true
+
+statement error
+SELECT sqlearn_gram(a, b) FROM missing;
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: argument 2 holds a NULL.*
+
+statement ok
+RESET debug_verify_vector;
+
+endloop
+
+# Beside other aggregates in one SELECT, each with its own width
+query IIII
+SELECT len(g2.mean), near(flatten(g2.xtx), [4.666666666666667, -1.0, -1.0, 2.0], 1e-12),
+       g1.xtx, abs(m - 2.3333333333333335) < 1e-12
+FROM (SELECT sqlearn_gram(a, b) AS g2, sqlearn_gram(b) AS g1, avg(a) AS m FROM t);
+----
+2	true	[[2.0]]	true
+
+# GROUP BY: each group's result is its own ungrouped one
+statement ok
+CREATE TABLE grouped AS
+SELECT i % 3 AS g, (i * 7 % 11)::DOUBLE AS a, (i * i % 13)::DOUBLE AS b FROM range(30) r(i);
+
+query I
+SELECT count(*) FROM (
+    SELECT g, sqlearn_gram(a, b) AS s FROM grouped GROUP BY g
+) AS by_group
+JOIN (
+    SELECT 0 AS g, (SELECT sqlearn_gram(a, b) FROM grouped WHERE g = 0) AS s
+    UNION ALL SELECT 1, (SELECT sqlearn_gram(a, b) FROM grouped WHERE g = 1)
+    UNION ALL SELECT 2, (SELECT sqlearn_gram(a, b) FROM grouped WHERE g = 2)
+) AS alone USING (g)
+WHERE by_group.s.n = alone.s.n
+  AND near(by_group.s.mean, alone.s.mean, 1e-12)
+  AND near(flatten(by_group.s.xtx), flatten(alone.s.xtx), 1e-9);
+----
+3
+
+# Many rows over several threads (five row groups), merged by combine: within
+# 1e-9 relative of DuckDB's own covar_pop × n, and a group in one thread's rows
+# alone beside one spread over all of them
+statement ok
+SET threads = 4;
+
+statement ok
+CREATE TABLE big AS
+SELECT i::DOUBLE AS a, ((i * 37) % 1000)::DOUBLE / 7 AS b, CASE WHEN i < 10 THEN 'few' ELSE 'many' END AS g
+FROM range(600000) r(i);
+
+query III
+SELECT g.n,
+       abs(g.xtx[1][2] - c.ab) <= 1e-9 * abs(c.ab),
+       abs(g.xtx[1][1] - c.aa) <= 1e-9 * abs(c.aa) AND abs(g.xtx[2][2] - c.bb) <= 1e-9 * abs(c.bb)
+FROM (SELECT sqlearn_gram(a, b) AS g FROM big),
+     (SELECT covar_pop(a, b) * count(*) AS ab, var_pop(a) * count(*) AS aa,
+             var_pop(b) * count(*) AS bb FROM big) c;
+----
+600000	true	true
+
+query IIII
+SELECT s.g, s.r.n, abs(s.r.xtx[1][2] - c.ab) <= 1e-9 * abs(c.ab), near(s.r.mean, [c.ma, c.mb], 1e-6)
+FROM (SELECT g, sqlearn_gram(a, b) AS r FROM big GROUP BY g) s
+JOIN (SELECT g, covar_pop(a, b) * count(*) AS ab, avg(a) AS ma, avg(b) AS mb FROM big GROUP BY g) c
+USING (g)
+ORDER BY s.g;
+----
+few	10	true	true
+many	599990	true	true

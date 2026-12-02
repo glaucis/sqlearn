@@ -60,6 +60,18 @@ add_library(sq_core OBJECT ${sq_core_sources})
 sq_target_options(sq_core)
 sq_build_identity("${SQ_ENGINE_DIR}/src/core/version.cpp")
 target_sources(sqlearn_extension PRIVATE $<TARGET_OBJECTS:sq_core>)
+# sqlearn_gram's core, where it is built (SQ_BLAS, engine/CMakeLists.txt):
+# the moments (gram/moments.cpp) and BLAS (raw/blas.cpp, the raw layer's
+# options), into the archive as core is, and Accelerate for whatever links
+# it (the plain signature, as DuckDB's build_static_extension links it).
+if(SQ_BLAS)
+  add_library(sq_raw_blas OBJECT "${SQ_ENGINE_DIR}/src/raw/blas.cpp")
+  sq_target_options(sq_raw_blas RAW)
+  add_library(sq_gram OBJECT "${SQ_ENGINE_DIR}/src/gram/moments.cpp")
+  sq_target_options(sq_gram)
+  target_sources(sqlearn_extension PRIVATE $<TARGET_OBJECTS:sq_raw_blas> $<TARGET_OBJECTS:sq_gram>)
+  target_link_libraries(sqlearn_extension "-framework Accelerate")
+endif()
 
 # The test: every file the runner takes under engine/extension/test/sql
 # (.test, .test_slow, .test_coverage, at any depth; engine/cmake/
@@ -93,3 +105,9 @@ add_test(
 set_tests_properties(sqllogic PROPERTIES LABELS sql FAIL_REGULAR_EXPRESSION "No tests ran")
 sq_test_timeout(sqllogic)
 sq_test_data(sqllogic ${sq_sql_test_data_files})
+# sqlearn_gram.test runs where the function is registered (require-env
+# SQLEARN_GRAM), and is skipped elsewhere until OpenBLAS reaches Linux
+# (Phase 2, Task 4).
+if(SQ_BLAS)
+  set_tests_properties(sqllogic PROPERTIES ENVIRONMENT "SQLEARN_GRAM=1")
+endif()

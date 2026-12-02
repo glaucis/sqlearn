@@ -490,9 +490,11 @@ def test_blas_and_the_gram_group_are_another_platforms_off_the_mac(
     monkeypatch, platform, other
 ):
     """BLAS is Accelerate's alone until OpenBLAS reaches Linux (Phase 2,
-    Task 4): ``raw/blas.cpp``, the gram group and their tests are compiled
-    on the Mac alone, so elsewhere no compile entry builds them and they are
-    another platform's. Every other source of raw stays this platform's."""
+    Task 4): ``raw/blas.cpp``, the gram group, their tests and the
+    extension's ``sqlearn_gram`` are compiled on the Mac alone, so elsewhere
+    no compile entry builds them and they are another platform's. Every
+    other source of raw, and the rest of the extension, stays this
+    platform's."""
     monkeypatch.setattr(_groups.sys, "platform", platform)
     for name in (
         "engine/src/raw/blas.cpp",
@@ -500,10 +502,14 @@ def test_blas_and_the_gram_group_are_another_platforms_off_the_mac(
         "engine/tests/raw/test_blas.cpp",
         "engine/tests/gram/test_moments.cpp",
         "/checkout/engine/src/gram/moments.cpp",
+        "engine/extension/src/gram_function.cpp",
     ):
         assert _groups.other_platform(name) is other, name
     assert not _groups.other_platform("engine/src/raw/buffer.cpp")
     assert not _groups.other_platform("engine/src/raw/blas.hpp")
+    assert not _groups.other_platform("engine/src/raw/borrowed.hpp")
+    assert not _groups.other_platform("engine/extension/src/gram_function.hpp")
+    assert not _groups.other_platform("engine/extension/src/sqlearn_extension.cpp")
 
 
 def test_a_missing_manifest_or_compile_database_is_unreadable(scratch):
