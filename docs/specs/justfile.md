@@ -566,7 +566,8 @@ that is there; `deep` downloads it again and checks its digest.
 ### 6.7 `bench`
 
 Gone through with Tomas on 2026-11-30; **agreed**. A type is a benchmark's name;
-there are three today, `bench_buffer`, `duckdb_builds` and `bench_hardening`.
+there are four today, `bench_buffer`, `duckdb_builds`, `bench_hardening` and
+`gram` (Phase 2's, sqlearn_gram against DuckDB's own SQL).
 One task replaces five recipes:
 
 | Today | Under the grammar |

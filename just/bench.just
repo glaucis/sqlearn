@@ -10,6 +10,8 @@
 #   bench_hardening  what libc++'s hardening modes cost (libc++ alone)
 #   duckdb_builds    sqlearn's DuckDB against the official one (a download
 #                    of the official wheel on its first run)
+#   gram             sqlearn_gram against DuckDB's own SQL, numpy beside it
+#                    (where sqlearn_gram is built: macOS, until OpenBLAS)
 #
 # fast runs a benchmark, and its profile, only when the script or the C++ it
 # measures changed since its last run, and only while the machine is idle: it
@@ -19,7 +21,7 @@
 # measured. samply is needed for a profile (just doctor). Apart from the idle
 # queue's load, nothing differs between systems; only this Mac has run them.
 
-# Run the benchmarks named, only with Tomas's go-ahead: bench_buffer, bench_hardening, duckdb_builds
+# Run the benchmarks named, only with Tomas's go-ahead: bench_buffer, bench_hardening, duckdb_builds, gram
 [group('tasks')]
 [positional-arguments]
 bench *words: _compiler-stamp
@@ -38,6 +40,10 @@ _bench-bench_hardening depth="fast": (_measure "bench_hardening" depth)
 # Measure sqlearn's DuckDB against the official one
 [private]
 _bench-duckdb_builds depth="fast": (_measure "duckdb_builds" depth)
+
+# Measure sqlearn_gram against DuckDB's own SQL
+[private]
+_bench-gram depth="fast": (_measure "gram" depth)
 
 # The presets an item needs are built first, only when it needs one.
 # Run one benchmark, its profile, or whichever is out of date

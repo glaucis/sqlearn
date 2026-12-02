@@ -26,6 +26,7 @@ explore-larger-than-memory
 engine-profile
 duckdb-builds
 hardened-library
+gram
 ```
 
 ## Archived

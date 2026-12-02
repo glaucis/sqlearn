@@ -142,7 +142,7 @@ under `just/` explains its task, and `just --list` names every command.
 | `build` | `engine`, `module`, `package`, `docs`, `site`, `stubs`, `api` |
 | `fmt` | `python`, `markdown`, `engine` |
 | `fetch` | `mathjax`, `inventories`, `mull` |
-| `bench` | the benchmarks' names: `bench_buffer`, `bench_hardening`, `duckdb_builds` |
+| `bench` | the benchmarks' names: `bench_buffer`, `bench_hardening`, `duckdb_builds`, `gram` |
 | `clean` | `stale`, `builds`, `caches` |
 
 `verify <where>` is everything: `check`, `test`, `validate` and `build`. The

@@ -657,8 +657,9 @@ check that a claim is not too small; its first real run awaits Tomas's go-ahead.
 ### Benchmarks
 
 `validation/_bench.py` gives each benchmark (an `engine/bench/` program, and a
-page's script under `validation/benchmarks/`, one today, `duckdb_builds`: the
-old Python's are in `old_python/validation/benchmarks/`) an identity of its
+page's script under `validation/benchmarks/`, two today, `duckdb_builds` and
+`gram`: the old Python's are in `old_python/validation/benchmarks/`) an
+identity of its
 claimed groups, its own files and the shared part.
 `just dry=yes bench local all` lists the benchmarks whose identity has no
 recorded run, with the time, cores and peak memory of the last run, and runs
