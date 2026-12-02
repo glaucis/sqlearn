@@ -25,6 +25,7 @@ explore-correlations
 explore-larger-than-memory
 engine-profile
 duckdb-builds
+hardened-library
 ```
 
 ## Archived

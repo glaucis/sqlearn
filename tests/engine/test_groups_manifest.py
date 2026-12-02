@@ -40,7 +40,8 @@ def test_the_manifest_names_every_group() -> None:
         assert group["dir"] == f"engine/src/{group['name']}"
         for claim in ("python_tests", "validation"):
             assert group[claim] == []
-        assert group["bench"] == (["buffer"] if group["name"] == "raw" else [])
+        bench = ["buffer", "hardening"] if group["name"] == "raw" else []
+        assert group["bench"] == bench
 
 
 def test_every_source_directory_is_a_group_or_shared() -> None:

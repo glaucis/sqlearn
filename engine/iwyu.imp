@@ -17,6 +17,10 @@
   # libc++: _LIBCPP_VERSION, defined in its internal <__config>, is the
   # standard <version>'s, the header for asking which library is in use.
   { include: ["<__config>", "private", "<version>", "public"] },
+  # Its hardening modes' names (_LIBCPP_HARDENING_MODE_FAST and the others),
+  # defined in its internal <__configuration/hardening.h>, are <version>'s
+  # too (engine/bench/hardening_fast.cpp and its two siblings).
+  { include: ["<__configuration/hardening.h>", "private", "<version>", "public"] },
   # Python's C API, whose one header to include is <Python.h>, is mapped by
   # the python3.8.imp include-what-you-use ships (validation/_tidy.py).
 ]
