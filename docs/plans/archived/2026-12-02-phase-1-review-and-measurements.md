@@ -1,9 +1,9 @@
 ---
-type: task
+type: note
 tags: [phase-1, libraries, benchmarks, duckdb, hardening, review]
-summary: "Plan to finish Phase 1 step 4: review and record kept or replaced libraries, benchmark sqlearn's DuckDB build, and measure hardened standard library cost."
+summary: "Implementation plan finishing Phase 1: library review page with check, DuckDB build benchmark, and hardened libc++ cost measurement."
 related: [docs/specs/native-engine-phase-1.md, just/check.just, docs/architecture/index.md, docs/architecture/testing.md]
-mdindex: [type=0ebb42, tags=7724c4, summary=570f22, related=04d749]
+mdindex: [type=edb465, tags=7724c4, summary=17a58f]
 ---
 # Phase 1 step 4: the review and the measurements Implementation Plan
 

@@ -1,9 +1,9 @@
 ---
 type: architecture
-tags: [sqlearn, development, design, decision-records, toc]
-summary: "Index page for sqlearn's development docs, linking the design overview, subsystem pages, workflow guides, and ADR index via a toctree."
+tags: [development, design, build, decision-records, sqlearn]
+summary: "Index page for sqlearn's design and build documentation, linking overview, workflow, setup, testing, and ADR pages."
 related: [docs/architecture/overview.md, docs/architecture/engine-inventory.md, docs/architecture/workflow.md, docs/architecture/setup.md, docs/architecture/layout.md, docs/architecture/python-versions.md, docs/architecture/writing.md, docs/architecture/testing.md]
-mdindex: [type=4ca303, tags=adf292, summary=a48e3b]
+mdindex: [type=4ca303, tags=abbb6b, summary=282ec7]
 ---
 # Development
 

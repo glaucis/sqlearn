@@ -1,9 +1,9 @@
 ---
 type: spec
-tags: [native-engine, duckdb, aggregate, gram-matrix, blas, sqlearn]
-summary: "Phase 2 spec for sqlearn_gram, a DuckDB C++ aggregate computing centred XᵀX in one pass, with BLAS, validation, and benchmark plans."
+tags: [native-engine, duckdb, aggregate, xtx, blas, phase-2]
+summary: "Spec for sqlearn_gram, a one-pass DuckDB aggregate computing centred XᵀX and Xᵀy in C++ with Accelerate or OpenBLAS."
 related: [docs/specs/native-engine.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/benchmarks/engine-profile.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0043-repeatable-within-rounding.md]
-mdindex: [type=d4f02e, tags=6ba57c, summary=741aba, related=9653f7]
+mdindex: [type=d4f02e, tags=ba276f, summary=3c269e]
 ---
 # Native engine, Phase 2: `sqlearn_gram`
 
