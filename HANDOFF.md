@@ -13,13 +13,17 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Nothing is half done; Phase 2 is ready to build.** Its spec is approved
-(`docs/specs/native-engine-phase-2.md`, Tomas, 2026-12-02) and its plan written
-(`docs/plans/2026-12-02-native-engine-phase-2.md`, nine tasks); no code of it
-exists yet. Start there: read the spec, then the plan, then build it task by
-task. Nothing runs, and no agent or background task is alive (checked
-2026-12-02). Phase 1's four steps are merged (#79 closed 2026-12-02); open in
-the milestone: #85 (step 2's review follow-ups) and #89 (Windows).
+**Phase 2 is half built, on branch `phase-2-gram` (not pushed).** Built
+subagent-driven, each task reviewed: Tasks 1, 2, 3, 5, 6, 7 and 8 on this Mac,
+plus a task added for the extension under the sanitizers (it found a real
+use-after-scope, fixed in `fab0ac4`). Left: Task 4 (OpenBLAS on Linux, GitHub
+runs), Task 7's Linux run, Task 9 (the benchmark on his go-ahead, the ADR, the
+docs), then the whole-branch review. The controller's rulings and the deferred
+minor findings are in the git-ignored ledger
+`.superpowers/sdd/2026-12-02-native-engine-phase-2/progress.md`; a rebuilt
+ledger starts from `git log main..phase-2-gram`. Phase 1's four steps are merged
+(#79 closed 2026-12-02); open in the milestone: #85 (step 2's review follow-ups)
+and #89 (Windows).
 
 What Phase 2 is, in one paragraph: `sqlearn_gram(x1, ..., xp)`, a DuckDB
 aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean`
@@ -61,10 +65,14 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **How Phase 2 is built:** subagent-driven (a fresh implementer and reviewer
-  per task; the agent's recommendation, as Tasks 1 and 2 carry the design) or
-  native (one session does every task, one review at the end). He chooses in
-  the new session. (since 2026-12-02)
+- **`sqlearn_gram`'s accuracy on correlated columns:** each block's
+  cross-products go straight into the state (`dsyrk`, beta 1), so on strongly
+  correlated columns the off-diagonal is up to 1,776 ULPs off at 131,072 rows
+  (validation bound 2, set on weakly correlated data; numpy 51 on other data).
+  (A) keep it, add a correlated dataset with a measured bound; or (B) sum each
+  block into a p × p scratch per thread first (one more p² per thread: 2 MB at
+  500 columns, 128 MiB at 4,096). The agent recommends B. Either way a
+  correlated dataset joins `validate_gram`. (since 2026-12-02)
 - **Push the Phase 2 spec and plan?** `main` is ahead of `origin/main` by docs
   commits alone; a push starts the checks and the site. (since 2026-12-02)
 - **Phase 2's GitHub runs**: Task 4 (OpenBLAS on Linux) and Task 7 (the runner
