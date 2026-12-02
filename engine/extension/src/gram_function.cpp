@@ -10,6 +10,7 @@
 #include "gram/moments.hpp"
 #include "raw/blas.hpp"
 #include "raw/borrowed.hpp"
+#include "raw/buffer.hpp"
 
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/exception/binder_exception.hpp"
@@ -200,13 +201,14 @@ public:
         : shape_(shape), memory_(memory),
           moments_(shape, memory_.count(), memory_.doubles().first(gram::state_doubles(shape))) {}
 
-    /// Return the moments.
+    /// Return the moments, a view this state holds: it must not outlive the
+    /// state (SQ_LIFETIMEBOUND).
     /// @return The view of the state's moments.
-    [[nodiscard]] gram::Moments &moments() { return moments_; }
+    [[nodiscard]] gram::Moments &moments() SQ_LIFETIMEBOUND { return moments_; }
 
-    /// Return the moments, to read.
+    /// Return the moments, to read (SQ_LIFETIMEBOUND).
     /// @return The view of the state's moments.
-    [[nodiscard]] const gram::Moments &moments() const { return moments_; }
+    [[nodiscard]] const gram::Moments &moments() const SQ_LIFETIMEBOUND { return moments_; }
 
     /// Return merge's working memory: the region past the moments.
     /// @return merge_doubles doubles.
@@ -742,7 +744,10 @@ void write_target(const duckdb::VectorIterator<duckdb::data_ptr_t> &state_of, st
                 squares.WriteNull(0.0);
                 continue;
             }
-            const auto &moments = GramState(state_of.GetValueUnsafe(i), shape).moments();
+            // The state is named: its moments are a view it holds, which
+            // would end with a temporary at the end of the line.
+            const GramState state(state_of.GetValueUnsafe(i), shape);
+            const auto &moments = state.moments();
             means.WriteValue(moments.y_mean());
             lists.WriteValue(duckdb::list_entry_t(at, p));
             for (std::size_t c = 0; c < p; ++c) {
