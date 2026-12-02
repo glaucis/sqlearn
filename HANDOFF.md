@@ -3,20 +3,40 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last pushed: `49cd11d` · Checks:
-passing (`just verify local` on this Mac; on GitHub, on `49cd11d`, the checks
-and the site; `just verify macos` on `2edcac4`, run 46861386859, which saved
-DuckDB's layer for Xcode 27.2)
+Updated: 2026-12-02 · Branch: `main` · Last pushed: `49cd11d` (`main` is
+ahead of it by the Phase 2 spec, its plan and handoff edits, docs only) ·
+Checks: passing (`just verify local` on this Mac; on GitHub, on `49cd11d`, the
+checks and the site; `just verify macos` on `2edcac4`, run 46861386859, which
+saved DuckDB's layer for Xcode 27.2)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Nothing.** Phase 1's four steps are merged: step 4 (#79's last) finished on
-2026-12-02, and Tomas ruled to keep the hardened library as it is (ADR 0065).
-Still open of the milestone: #85 (step 2's review follow-ups) and #89
-(Windows). Nothing runs
-(checked 2026-12-02).
+**Nothing is half done; Phase 2 is ready to build.** Its spec is approved
+(`docs/specs/native-engine-phase-2.md`, Tomas, 2026-12-02) and its plan written
+(`docs/plans/2026-12-02-native-engine-phase-2.md`, nine tasks); no code of it
+exists yet. Start there: read the spec, then the plan, then build it task by
+task. Nothing runs, and no agent or background task is alive (checked
+2026-12-02). Phase 1's four steps are merged (#79 closed 2026-12-02); open in
+the milestone: #85 (step 2's review follow-ups) and #89 (Windows).
+
+What Phase 2 is, in one paragraph: `sqlearn_gram(x1, ..., xp)`, a DuckDB
+aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean`
+and `xtx` (XᵀX of the centred columns, not divided), in one pass with the
+centring inside (Chan's merge, as DuckDB's own `covar_pop` merges its states);
+`sqlearn_gram_target(y, x1, ...)` adds `y_mean`, `xty`, `yty`. One argument per
+column, as DuckDB's aggregates take them. BLAS does the arithmetic: Accelerate
+on macOS (single-threaded per DuckDB thread), OpenBLAS on Linux (static,
+single-threaded, picking its code per processor: answers within the
+validation's bound, not bit for bit). It must beat DuckDB's own `covar_pop` SQL
+at 50, 200 and 500 columns; the old numpy method is reported for context.
+NULL, NaN or infinite values stop the query with `Why:`/`Fix:`; no rows give
+NULL; at most 4,096 columns. Found in DuckDB 2.0.1's source: an aggregate's
+state size may depend on the bind data (`state_size` takes it), so the matrix
+lives in DuckDB's own state memory, counted against `memory_limit`. No `sq.`
+API: PCA returns with its group (G7), its `eigh` with Phase 3. Windows waits
+for #89.
 
 The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
@@ -40,6 +60,16 @@ everything, the wheel users install included. How a tool's version moves:
   goes on. Look at `gh run list` before saying a run started or failed.
 
 ## Waiting on the user
+
+- **How Phase 2 is built:** subagent-driven (a fresh implementer and reviewer
+  per task; the agent's recommendation, as Tasks 1 and 2 carry the design) or
+  native (one session does every task, one review at the end). He chooses in
+  the new session. (since 2026-12-02)
+- **Push the Phase 2 spec and plan?** `main` is ahead of `origin/main` by docs
+  commits alone; a push starts the checks and the site. (since 2026-12-02)
+- **Phase 2's GitHub runs**: Task 4 (OpenBLAS on Linux) and Task 7 (the runner
+  on Linux) each need a run; the benchmark (Task 9) his go-ahead. Asked when
+  each comes. (since 2026-12-02)
 
 
 - **The scratch folder of the session of 2026-12-01 holds 33 GB**:
@@ -108,14 +138,11 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 2's plan, then its build** (#80): the spec is approved,
-   `docs/specs/native-engine-phase-2.md` (Tomas, 2026-12-02). The rebuild
-   starts with `sqlearn_gram` alone, a DuckDB aggregate read from SQL: one
-   pass, centring inside, one argument per column, Accelerate on macOS and
-   OpenBLAS (picking its code per processor) on Linux; it must beat DuckDB's
-   own `covar_pop` SQL. PCA returns with its group (G7). Next: the plan
-   (superpowers:writing-plans), then the build, each task reviewed. Its
-   benchmark on his go-ahead.
+1. **Build Phase 2** (#80), from its plan: Tasks 1 to 3 on this Mac (the
+   moments with Accelerate, `sqlearn_gram`, `sqlearn_gram_target`), Task 4 on
+   GitHub (OpenBLAS), then fuzzing, the memory test, the validation runner, the
+   benchmark (built, run on his go-ahead) and the documents (a new ADR for the
+   function's form, ADR 0058 archived as superseded by ADR 0073).
 2. **Phase 3 (#81), the numeric functions**, its own spec when its turn comes.
 3. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
    is about to start": cheapest to move before it); and the review of the
@@ -138,6 +165,25 @@ question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. He decided Clang for Linux and was asked again: do not
 reopen what he has ruled.
 
+- **`just verify macos` (any `<where>` but local) refuses an uncommitted
+  tree, and the docs tagger edits frontmatter in the background**, so the tree
+  can turn dirty between two commands. Commit the tagger's edits first (check
+  every `related:` path exists: it writes paths of files a plan only names, and
+  names like "ADR 0002"), or `git stash` just before the command. Never leave a
+  `git stash pop` waiting behind a long command: it pops on whatever branch is
+  out then. (2026-12-02)
+- **The bench queue's idle bound is a quarter of the cores (2.0 here), and the
+  Claude app alone holds the load near 2.1**, so every run in a session is
+  recorded as loaded. Run benchmarks with the app closed, or publish with the
+  load stated, as the step 4 pages do. (2026-12-02)
+- **A dry run of ninja is blind in a build with CMake globs**: it predicts
+  CMake running again and stops. `validation/_bench.py` settles the build
+  files, then dry-runs a copy of `build.ninja` (`2824eb9`). (2026-12-02)
+- **A test that builds a subprocess's environment from scratch drops
+  `DEVELOPER_DIR`**, and on the runner the default Xcode (27.1) is refused:
+  pass it on (`2edcac4`). A failed job saves no cache. (2026-12-02)
+- **A subagent "waiting on its own background work" resends its report**: once
+  its work is committed and reviewed, stop it. (2026-12-02)
 - **`just test linux ...` refuses while `validation/tests.json` is refreshed
   and uncommitted**, though it is the checks' own output: look that the run has
   started (`gh run list`) before saying so. (2026-12-01)
@@ -183,6 +229,12 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Phase 2's spec and plan** (2026-12-02, `7afe276`, `7bb0abd`). His rulings:
+  the function alone first ("Kernel first"), the centring inside in one pass
+  ("b"), the bar DuckDB's SQL ("fine, agreed"), one argument per column
+  ("ok b"), OpenBLAS picking its code per processor ("a"), the spec approved
+  ("Approve it"). The agent's calls are listed in the spec.
 
 - **Phase 1 step 4, done** (2026-12-02, `4db6e2d` to this commit; plan
   `docs/plans/archived/2026-12-02-phase-1-review-and-measurements.md`). The
