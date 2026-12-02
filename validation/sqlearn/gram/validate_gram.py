@@ -24,25 +24,26 @@ The distances, in ULPs (the case's ``ulps``, what its bound is on):
 
 - ``n``: exactly the count; ``mean`` and ``y_mean``: their own ULPs, from
   the double nearest the exact value.
-- ``diagonal`` and ``yty``: ULPs of ``xtx_ii + 2 sqrt(n) |mean_i| sqrt(xtx_ii)``;
-  ``off-diagonal`` and ``xty``: ULPs of
-  ``sqrt(xtx_ii xtx_jj) + sqrt(n) (|mean_i| sqrt(xtx_jj) + |mean_j| sqrt(xtx_ii))``,
-  with y as column j for ``xty`` (y's mean and yty in place of column j's).
-  This is ``merged_scale`` in ``engine/tests/gram/test_moments.cpp``, ruled
-  after Phase 2's Task 1: a merge by Chan's formula in doubles keeps each
-  mean as one double, half an ULP off, and each merge's correction carries
-  that error into the entry to first order, by up to ULPs of
-  ``sqrt(n) |mean_j| sqrt(xtx_ii)``. Where the means are far from zero beside
-  the spread (``offset``: 1e9 beside 1) that term is the larger one, and no
-  merge in doubles does better, whatever its code. The plain scale,
-  ``sqrt(xtx_ii xtx_jj)`` (xtx_ii itself on the diagonal), the bound
-  standard error analysis gives a product of centred values, is reported
-  beside it (``ulps_plain`` for the worst entry, ``worst_ulps_plain`` for the
-  kind's worst): an off-diagonal entry near zero (two columns nearly
-  uncorrelated) has no bound in its own ULPs, as cancellation leaves it any
-  size. The diagonal's own ULPs are ``ulps_own``. Where the merged scale is
-  too loose to see a regression (``offset``), the plain scale has a bound of
-  its own too (``PLAIN_BOUNDS``, ``bound_ulps_plain``), on the kind's worst.
+- ``diagonal``, ``off-diagonal``, ``xty`` and ``yty``: ULPs of the plain
+  scale, ``sqrt(xtx_ii xtx_jj)`` (xtx_ii itself on the diagonal), with y as
+  column j for ``xty`` (yty in place of column j's xtx_jj): the bound
+  standard error analysis gives a sum of products of centred values, and
+  that the entry cannot pass (Cauchy-Schwarz). An off-diagonal entry near
+  zero (two columns nearly uncorrelated) has no bound in its own ULPs, as
+  cancellation leaves it any size; the diagonal's own ULPs are ``ulps_own``.
+  Between Phase 2's Tasks 1 and 8c the entries were held to a wider scale,
+  the merged one, ``sqrt(xtx_ii xtx_jj) + sqrt(n) (|mean_i| sqrt(xtx_jj) +
+  |mean_j| sqrt(xtx_ii))``: a merge by Chan's formula that keeps each mean as
+  one double rounds it near the mean, and each merge's correction carries
+  that rounding into the entry to first order, which on ``offset`` (1e9
+  beside a spread of 1) was 1.2e6 to 8.2e6 ULPs of the plain scale. Since
+  Task 8c each state keeps a shift of its own (its first block's means) and
+  its means past it, so what a merge rounds is near the spread, and the
+  entries are held to the plain scale on every dataset (the worst on
+  ``offset``: 9.1). The merged scale is still reported beside it
+  (``ulps_merged``, the worst entry's), for the references: DuckDB's
+  ``covar_pop`` keeps its running means as doubles near the mean, and its
+  error on ``offset`` is that first-order term.
 
 The datasets are made here from `_cases.SEED` (ADR 0053: sqlearn ships and
 fetches none): ``small``, ``medium`` and ``large`` (the project's sizes, 4,
@@ -68,14 +69,13 @@ Anomalies expected of DuckDB's SQL, by design rather than defect (DuckDB
 2.0.1's source, ``core_functions/aggregate/algebraic``): ``avg`` of doubles
 is a plain running sum (``NumericAverageOperation``; ``favg`` is the
 compensated one), up to 383 of its own ULPs off (66 on wide's 10,000
-rows), where sqlearn's means are within 5; ``covar_pop`` updates its
-co-moment row by row (Welford's), and on the merged scale it is up to 18.8
-off on the diagonal (correlated; 11.7 on uncorrelated), 33.6 off it
-(correlated; 2.0 on large), 3.7 on xty and 6.3 on yty (correlated; 3.9 on
-uncorrelated), past four times sqlearn's bounds of 2.5, 0.5, 0.6 and 0.4;
-on ``offset``'s plain scale its diagonal, off-diagonal and xty entries are
-1.0e8 to 6.4e8 ULPs off, beyond four times sqlearn's plain bounds of 1e7
-(sqlearn's worst: 4.4e6).
+rows), where sqlearn's means are within 1; ``covar_pop`` updates its
+co-moment row by row (Welford's), and on the plain scale it is up to 240
+off on the diagonal (correlated; 188 on uncorrelated), 217 off it
+(correlated; 65 on large), 119 on xty and 101 on yty (correlated; 87 on
+large), past four times sqlearn's bounds of 16, 16, 16 and 10; on
+``offset`` its running means near 1e9 make it 1.1e8 to 6.4e8 ULPs off (yty
+1.8e7), where sqlearn's worst is 9.1.
 """
 
 import math
@@ -126,35 +126,36 @@ TARGET = "sqlearn_gram_target"
 #   mirror-image target over many blocks keeps its cross terms" fails if xty
 #   is summed into the state row by row.
 # - yty [0.206, medium's]: 0.4.
+# Those were in ULPs of the merged scale, and ``offset`` had a second bound on
+# the plain one, 1e7 (2e7 for yty), its worst 1.2e6 to 8.2e6.
+# Measured again after Phase 2's Task 8c, twelve runs on the default threads
+# and one on one thread, every dataset: each state keeps a shift of its own,
+# and the entries are held to the plain scale everywhere, the second bound
+# gone with the scale it made up for. Each bound about one and a half to two
+# times the most measured, in brackets:
+# - mean [1, wide's, as before the shift; every other dataset 0, from 2 to 5
+#   before it, uncorrelated's on one thread the worst]: tightened from 8 to 2.
+#   A mean is its shift plus the mean past it, rounded once.
+# - y_mean [0 everywhere; 3 before]: 2, as the mean's: the same code on one
+#   more column.
+# - diagonal [9.09, offset's on one thread; 8.10 correlated's]: 16.
+# - off-diagonal [8.10, correlated's on one thread]: 16.
+# - xty [9.48, correlated's on one thread]: 16.
+# - yty [5.60, medium's; 6.60 before]: 10.
+# Before the shift, the plain scale's worst away from ``offset`` were close to
+# these (diagonal and off-diagonal 8.10, xty 9.48, yty 6.60, all but yty
+# correlated's on one thread): the shift changes what a merge rounds, not how
+# a block's products are summed.
 BOUNDS: dict[str, float] = {
     "n": 0,
-    "mean": 8,
-    "diagonal": 2.5,
-    "off-diagonal": 0.5,
-    "y_mean": 5,
-    "xty": 0.6,
-    "yty": 0.4,
+    "mean": 2,
+    "diagonal": 16,
+    "off-diagonal": 16,
+    "y_mean": 2,
+    "xty": 16,
+    "yty": 10,
 }
 """Each kind's bound for sqlearn, in the ULPs the module's docstring names."""
-
-# A second bound, on the plain scale (the kind's worst entry, any entry), where
-# the merged scale alone is too loose to see a regression: on ``offset`` it is
-# about 2 |mean| / spread, 2e9 times the plain scale, so a thousandfold
-# regression (about 4e9 plain ULPs) is near 2 ULPs of it, under the bound of 4.
-# Set from measurement, 2026-12-02, on this Mac: the worst of twelve runs on
-# the default threads and on one thread (in brackets, default / one), about two
-# times the worst. One thread was the worse but for xty.
-# - diagonal [4.02e6 / 4.43e6]: 1e7.
-# - off-diagonal [1.84e6 / 4.12e6]: 1e7.
-# - xty [3.18e6 / 2.36e6]: 1e7, three times the worst, as the default threads'
-#   value varies from run to run.
-# - yty [2.12e6 / 8.18e6]: 2e7.
-# DuckDB's covar_pop measures 1.0e8 to 6.4e8 there (yty 2.2e7): anomalies.
-PLAIN_BOUNDS: dict[str, dict[str, float]] = {
-    "offset": {"diagonal": 1e7, "off-diagonal": 1e7, "xty": 1e7, "yty": 2e7},
-}
-"""Per dataset, each kind's second bound for sqlearn, in ULPs of the plain
-scale, beside `BOUNDS`; a case fails when either is exceeded."""
 
 FORMULAS = {
     "n": "count of rows",
@@ -175,10 +176,10 @@ SCALE_OF = {
     "n": "exact",
     "mean": "own",
     "y_mean": "own",
-    "diagonal": "merged scale",
-    "off-diagonal": "merged scale",
-    "xty": "merged scale",
-    "yty": "merged scale",
+    "diagonal": "plain scale",
+    "off-diagonal": "plain scale",
+    "xty": "plain scale",
+    "yty": "plain scale",
 }
 
 THREADS = ("default", "1")
@@ -544,7 +545,7 @@ class Measured:
     value: float
     exact: Fraction
     ulps: float
-    ulps_plain: float | None = None
+    ulps_merged: float | None = None
     ulps_own: int | None = None
 
 
@@ -566,8 +567,8 @@ def _entry(
         entry="",
         value=value,
         exact=exact_value,
-        ulps=_ulps_of(d, merged),
-        ulps_plain=_ulps_of(d, plain),
+        ulps=_ulps_of(d, plain),
+        ulps_merged=_ulps_of(d, merged),
         ulps_own=_cases.ulps(value, float(exact_value)) if i == j else None,
     )
 
@@ -587,7 +588,7 @@ def measures(kind: str, answer: Answer, ex: Exact, width: int) -> list[Measured]
     roots, pulls = _scales(ex)
 
     def named(m: Measured, entry: str) -> Measured:
-        return Measured(entry, m.value, m.exact, m.ulps, m.ulps_plain, m.ulps_own)
+        return Measured(entry, m.value, m.exact, m.ulps, m.ulps_merged, m.ulps_own)
 
     if kind == "n":
         return [Measured("n", answer.n, Fraction(ex.n), abs(answer.n - ex.n))]
@@ -628,9 +629,7 @@ def _case(
     found: list[Measured],
     note: str = "",
 ) -> dict:
-    """Return the case of the worst of `found`, judged on its bound, and on
-    its dataset's plain bound where it has one (`PLAIN_BOUNDS`): either
-    exceeded fails it."""
+    """Return the case of the worst of `found`, judged on its bound."""
     worst = max(found, key=lambda m: m.ulps)
     out = _cases.case(
         step=step,
@@ -644,12 +643,6 @@ def _case(
         bound=BOUNDS[kind],
         note=note,
     )
-    plains = [m.ulps_plain for m in found if m.ulps_plain is not None]
-    worst_plain = max(plains) if plains else None
-    plain_bound = PLAIN_BOUNDS.get(data.name, {}).get(kind)
-    results = [_cases.judge(reference, worst.ulps, BOUNDS[kind])]
-    if plain_bound is not None and worst_plain is not None:
-        results.append(_cases.judge(reference, worst_plain, plain_bound))
     out |= {
         "kind": kind,
         "threads": threads,
@@ -657,11 +650,9 @@ def _case(
         "entries": len(found),
         "ulps": worst.ulps,
         "ulps_of": SCALE_OF[kind],
-        "ulps_plain": worst.ulps_plain,
+        "ulps_merged": worst.ulps_merged,
         "ulps_own": worst.ulps_own,
-        "worst_ulps_plain": worst_plain,
-        "bound_ulps_plain": plain_bound,
-        "result": next((r for r in ("fail", "anomaly") if r in results), "pass"),
+        "result": _cases.judge(reference, worst.ulps, BOUNDS[kind]),
     }
     return out
 

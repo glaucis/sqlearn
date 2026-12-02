@@ -4,9 +4,13 @@
 /// target y, also its mean, Σ (x − mean)(y − y_mean) and Σ (y − y_mean)².
 /// Rows arrive in blocks, each centred on its own means, and blocks and
 /// states merge by Chan, Golub and LeVeque's formula (1979), so the centring
-/// costs no second pass and survives a large mean with a small spread. The
-/// pure core of sqlearn_gram (docs/specs/native-engine-phase-2.md §4.2): it
-/// knows nothing of DuckDB, whose aggregate state holds the memory.
+/// costs no second pass and survives a large mean with a small spread. Each
+/// state keeps a shift of its own, its first block's means, and its means as
+/// that shift plus the means of the shifted values: the means it rounds, and
+/// the differences of means that each merge's correction squares, are near
+/// the spread, not near the offset. The pure core of sqlearn_gram
+/// (docs/specs/native-engine-phase-2.md §4.2): it knows nothing of DuckDB, whose aggregate state
+/// holds the memory.
 #pragma once
 
 #include <cstddef>
@@ -30,11 +34,12 @@ inline constexpr std::size_t max_columns = 4096;
 /// The most rows one block holds: DuckDB's vector size.
 inline constexpr std::size_t block_rows = 2048;
 
-/// Return the doubles a state of `shape` needs: the means, the columns ×
-/// columns matrix, and with a target its mean, its cross terms and its sum
-/// of squares. The row count is a std::uint64_t of its own, beside them.
+/// Return the doubles a state of `shape` needs: the shifts and the means
+/// past them, the columns × columns matrix, and with a target its shift, its
+/// mean past it, its cross terms and its sum of squares. The row count is a
+/// std::uint64_t of its own, beside them.
 /// @param shape The state's shape.
-/// @return columns + columns² (+ columns + 2 with a target).
+/// @return 2 columns + columns² (+ columns + 3 with a target).
 [[nodiscard]] std::size_t state_doubles(Shape shape);
 
 /// Return the doubles add_block's scratch needs: one block's values,
@@ -48,19 +53,20 @@ inline constexpr std::size_t block_rows = 2048;
 [[nodiscard]] std::size_t scratch_doubles(Shape shape);
 
 /// Return the doubles merge's working memory needs: δ, the difference of
-/// the two states' means. Never more than scratch_doubles, so add_block's
-/// scratch serves; DuckDB's combine can take it from the aggregate's arena.
+/// the two states' means, shifts and means past them apart. Never more than scratch_doubles, so
+/// add_block's scratch serves; DuckDB's combine can take it from the aggregate's arena.
 /// @param shape The state's shape.
 /// @return columns (+ 1 with a target).
 [[nodiscard]] std::size_t merge_doubles(Shape shape);
 
 /// The moments over a state's memory: a view, not an owner. A state of no
 /// rows (count 0) is fresh, whatever its memory holds: the first block or
-/// merge into it sets every value.
+/// merge into it sets every value, its shifts among them, which stay.
 ///
-/// The memory's layout: the means (columns), the matrix (columns × columns,
-/// column-major, its upper triangle alone kept), then with a target y_mean,
-/// xty (columns) and yty.
+/// The memory's layout: the shifts s (columns), the means of x − s
+/// (columns), the matrix (columns × columns, column-major, its upper
+/// triangle alone kept), then with a target y's shift, the mean of y − its
+/// shift, xty (columns) and yty.
 class Moments {
 public:
     /// View `memory` and `count` as the moments of `shape`.
@@ -73,7 +79,8 @@ public:
 
     /// Add `rows` rows: centre them on their own means into `scratch`, sum
     /// their own cross-products there too, and merge them into the state by
-    /// Chan's formula.
+    /// Chan's formula. Into a fresh state, the block's means become its
+    /// shifts.
     /// @param values The rows, column-major: each column's `rows` values,
     ///        then the target's if any; exactly rows · (columns + target).
     ///        Finite: refusing NULL, NaN and infinity is the caller's.
@@ -82,8 +89,9 @@ public:
     /// @throws sq::core::PreconditionError when a size disagrees.
     void add_block(std::span<const double> values, std::size_t rows, std::span<double> scratch);
 
-    /// Merge `other`'s rows into this state, by Chan's formula. It
-    /// allocates nothing: δ is held in `scratch`.
+    /// Merge `other`'s rows into this state, by Chan's formula, keeping
+    /// this state's shifts (`other`'s, into a fresh one). It allocates
+    /// nothing: δ is held in `scratch`.
     /// @param other The moments of other rows, of the same shape.
     /// @param scratch At least merge_doubles(shape) doubles, overwritten.
     /// @throws sq::core::PreconditionError when the shapes differ or the
@@ -94,9 +102,12 @@ public:
     /// @return n.
     [[nodiscard]] std::uint64_t count() const;
 
-    /// Return each column's mean; meaningless while count() is 0.
-    /// @return `columns` means.
-    [[nodiscard]] std::span<const double> mean() const;
+    /// Return a column's mean: its shift plus the mean past it, rounded
+    /// once; meaningless while count() is 0.
+    /// @param i A column, below columns.
+    /// @return The mean.
+    /// @throws sq::core::PreconditionError when the column is out of range.
+    [[nodiscard]] double mean(std::size_t i) const;
 
     /// Return Σ (x_i − mean_i)(x_j − mean_j) over the rows.
     /// @param i A column, below columns.
@@ -123,10 +134,16 @@ public:
     [[nodiscard]] double yty() const;
 
 private:
-    /// Return the running mean of block column `j`: x_j's, or the target's
-    /// at j = columns.
+    /// Return the shift of block column `j`: x_j's, or the target's at
+    /// j = columns.
     /// @param j A column of a block, the target counted.
-    /// @return The mean, to read and move.
+    /// @return The shift, to read, and to set in a fresh state.
+    double &shift(std::size_t j);
+
+    /// Return the running mean of block column `j` past its shift: x_j's,
+    /// or the target's at j = columns.
+    /// @param j A column of a block, the target counted.
+    /// @return The mean of the shifted values, to read and move.
     double &running_mean(std::size_t j);
 
     /// Return xty, the target's cross terms; empty without a target.
@@ -151,6 +168,7 @@ private:
 
     Shape shape_;
     std::reference_wrapper<std::uint64_t> count_;
+    std::span<double> shift_;
     std::span<double> mean_;
     std::span<double> xtx_;
     std::span<double> target_;

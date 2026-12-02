@@ -155,28 +155,28 @@ def test_a_count_one_off_is_refused_whoever_gives_it():
 
 
 def _ulps_off(exact, ulps: float) -> gram.validate_gram.Answer:
-    """The nearest answer with xtx[0][0] moved by `ulps` of its merged scale."""
+    """The nearest answer with xtx[0][0] moved by `ulps` of its plain scale."""
     answer = _nearest(exact)
-    root = float(exact.xtx(0, 0)) ** 0.5
-    merged = root**2 + 2 * exact.n**0.5 * abs(float(exact.mean(0))) * root
-    answer.xtx[0][0] = float(exact.xtx(0, 0)) + ulps * float(np.spacing(merged))
+    plain = float(exact.xtx(0, 0))
+    answer.xtx[0][0] = plain + ulps * float(np.spacing(plain))
     return answer
 
 
 def test_sqlearn_gram_is_refused_past_its_bound_where_a_reference_is_not():
-    """Ten ULPs off: past sqlearn's 4, inside a reference's anomaly line of 16."""
+    """Thirty ULPs off: past sqlearn's 16, inside a reference's anomaly line of 64."""
     con = _table()
     exact = _exact(con)
-    answer = _ulps_off(exact, 10)
+    answer = _ulps_off(exact, 30)
     assert gram.agreement({gram.GRAM: answer}, exact, 3).refused
     assert gram.agreement({gram.SQL: answer}, exact, 3) == gram.Agreement([], [])
 
 
 def test_a_reference_past_the_anomaly_line_is_reported_not_refused():
-    """Fifty ULPs off: DuckDB's covar_pop is tens off by design (Welford's)."""
+    """Two hundred ULPs off: DuckDB's covar_pop is a hundred or more off by
+    design (Welford's)."""
     con = _table()
     exact = _exact(con)
-    judged = gram.agreement({gram.SQL: _ulps_off(exact, 50)}, exact, 3)
+    judged = gram.agreement({gram.SQL: _ulps_off(exact, 200)}, exact, 3)
     assert judged.refused == []
     assert len(judged.anomalies) == 1
     assert judged.anomalies[0].startswith("duckdb_sql: diagonal xtx[0][0]")

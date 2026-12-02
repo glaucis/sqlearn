@@ -702,7 +702,10 @@ void refuse_overflow(const gram::Moments &moments, gram::Shape shape) {
     const auto p = shape.columns;
     const auto target = shape.target;
     const auto finite = [](double v) { return std::isfinite(v); };
-    bool ok = std::ranges::all_of(moments.mean(), finite);
+    bool ok = true;
+    for (std::size_t i = 0; ok && i < p; ++i) {
+        ok = finite(moments.mean(i));
+    }
     if (target) {
         ok = ok && finite(moments.y_mean()) && finite(moments.yty());
         for (std::size_t i = 0; ok && i < p; ++i) {
@@ -763,8 +766,8 @@ void write_state(Parts &out, const gram::Moments &moments, std::size_t p) {
     out.n.WriteValue(static_cast<std::int64_t>(moments.count()));
     out.mean.WriteValue(duckdb::list_entry_t(out.mean_at, p));
     out.xtx.WriteValue(duckdb::list_entry_t(out.row_at, p));
-    for (const auto m : moments.mean()) {
-        out.means.WriteValue(m);
+    for (std::size_t i = 0; i < p; ++i) {
+        out.means.WriteValue(moments.mean(i));
     }
     // The whole matrix, both triangles: xtx(r, c) reads the upper one.
     for (std::size_t r = 0; r < p; ++r) {

@@ -65,7 +65,7 @@ struct State {
 /// @param i A column, below its columns.
 /// @return The mean.
 double mean_of(const Moments &m, std::size_t i) {
-    return m.mean().subspan(i, 1).front();
+    return m.mean(i);
 }
 
 /// Return one unit in the last place of `scale`, a magnitude: the gap from
@@ -97,27 +97,6 @@ double entry_scale(const Moments &m, std::size_t i, std::size_t j) {
     return std::sqrt(m.xtx(i, i) * m.xtx(j, j));
 }
 
-/// Return the scale an entry xtx(i, j) of merged parts is measured against:
-/// entry_scale, and what the means' rounding adds. A state keeps each mean
-/// μ as one double, off by up to half a unit in its last place; each merge's
-/// correction α δ_i δ_j (α = n_a n_b / n) takes that error through δ = μ_b −
-/// μ_a, first order: α |δ_i| ulp(μ_j), and α |δ_i| ≤ sqrt(α · α δ_i²) ≤
-/// sqrt(n · xtx(i, i)). So a large mean over a small spread, split into small
-/// blocks, moves the entry by ulps of sqrt(n) |μ_j| sqrt(xtx(i, i)), not of
-/// sqrt(xtx(i, i) xtx(j, j)): a bound of Chan's formula in doubles, whatever
-/// its code.
-/// @param m The moments whose diagonal and means give the scale.
-/// @param i A column.
-/// @param j A column.
-/// @return The scale.
-double merged_scale(const Moments &m, std::size_t i, std::size_t j) {
-    const auto root_n = std::sqrt(static_cast<double>(m.count()));
-    const auto mean_i = std::abs(mean_of(m, i));
-    const auto mean_j = std::abs(mean_of(m, j));
-    return entry_scale(m, i, j) +
-           (root_n * ((mean_i * std::sqrt(m.xtx(j, j))) + (mean_j * std::sqrt(m.xtx(i, i)))));
-}
-
 /// Return the scale a mean is measured against: its own magnitude, or the
 /// column's spread when the mean is near zero, where summing values of that
 /// spread leaves an error of its size, not of the mean's.
@@ -130,7 +109,9 @@ double mean_scale(const Moments &m, std::size_t i) {
 }
 
 /// Return the values of `rows` rows of `width` columns, column-major,
-/// each column offset by up to 1e6 with values within ±1e3 of it.
+/// each column offset by k · 10^e (k within ±1,000, e from 0 to 6: from 0
+/// to 1e9, near zero as often as far from it) with values within ±1e3 of
+/// it.
 /// @param rows How many rows.
 /// @param width How many columns.
 /// @return rows · width values.
@@ -142,7 +123,11 @@ rc::Gen<std::vector<double>> columns_of(std::size_t rows, std::size_t width) {
             // Thousandths: a spread of ±1e3 in steps of 1e-3.
             constexpr int largest = 1'000'000;
             constexpr double per_unit = 1000;
-            const auto offset = *rc::gen::inRange(-largest, largest + 1);
+            constexpr int most_k = 1000;
+            constexpr int most_e = 6;
+            constexpr double ten = 10;
+            const auto offset = *rc::gen::inRange(-most_k, most_k + 1) *
+                                std::pow(ten, *rc::gen::inRange(0, most_e + 1));
             for (std::size_t r = 0; r < rows; ++r) {
                 const auto spread = *rc::gen::inRange(-largest, largest + 1);
                 values.push_back(offset + (spread / per_unit));
@@ -215,7 +200,8 @@ std::vector<std::pair<std::size_t, std::size_t>> blocks_of(std::vector<std::size
 }
 
 /// Assert that the first `width` columns of `got` have the means and
-/// cross-products of `want`'s, within merged_ulps.
+/// cross-products of `want`'s, within merged_ulps of the plain scale
+/// (entry_scale), whatever the columns' offsets.
 /// @param got The moments merged from parts.
 /// @param want The single pass's.
 /// @param width The columns compared.
@@ -223,7 +209,7 @@ void assert_agree(const Moments &got, const Moments &want, std::size_t width) {
     for (std::size_t i = 0; i < width; ++i) {
         RC_ASSERT(within(mean_of(got, i), mean_of(want, i), mean_scale(want, i), merged_ulps));
         for (std::size_t j = 0; j < width; ++j) {
-            RC_ASSERT(within(got.xtx(i, j), want.xtx(i, j), merged_scale(want, i, j), merged_ulps));
+            RC_ASSERT(within(got.xtx(i, j), want.xtx(i, j), entry_scale(want, i, j), merged_ulps));
         }
     }
 }
@@ -305,6 +291,18 @@ TEST_CASE("a constant column has zero cross-products with every column", "[gram]
     CHECK(mean_of(o, 1) == tenth);
     CHECK(o.xtx(1, 1) == 0);
     CHECK(o.xtx(0, 1) == 0);
+
+    // The tenths again, past the shift a first block of them set, then a
+    // state of them merged in: still exactly zero.
+    State more(Shape{.columns = 2, .target = false});
+    more.add(std::vector<double>{3, 4, tenth, tenth}, 2);
+    other.merge(more);
+    other.add(std::vector<double>{2, tenth}, 1);
+    const auto all = other.moments();
+    CHECK(all.count() == 6);
+    CHECK(mean_of(all, 1) == tenth);
+    CHECK(all.xtx(1, 1) == 0);
+    CHECK(all.xtx(0, 1) == 0);
 }
 
 TEST_CASE("centring survives a mean of 1e9 with a spread of 1", "[gram]") {
@@ -318,6 +316,92 @@ TEST_CASE("centring survives a mean of 1e9 with a spread of 1", "[gram]") {
     const auto m = state.moments();
     CHECK(mean_of(m, 0) == mean);
     CHECK(within(m.xtx(0, 0), xtx, xtx, 4));
+}
+
+TEST_CASE("a mean of 1e9 merged from parts keeps its cross-products on the plain scale", "[gram]") {
+    // a = 1e9 + {0, 1, 2, 3}, xtx 5, split 1 + 3 (as two blocks of one state,
+    // and as two states merged), then as the blocks {3}, {0}, {1}, {2}, whose
+    // running mean after three rows, 1e9 + 4/3, no double holds: a state
+    // that keeps its mean as one double rounds it at 1e9 (1.2e-7), and the
+    // next merge's correction carries that into xtx to first order, ~1e8
+    // ULPs of 5. y = a as a target, its terms the same.
+    constexpr double base = 1e9;
+    constexpr double mean = base + 1.5;
+    constexpr double xtx = 5;
+    const Shape shape{.columns = 1, .target = true};
+    const auto rows = [](const std::vector<double> &offsets) {
+        std::vector<double> values;
+        for (std::size_t k = 0; k < 2; ++k) {
+            for (const auto o : offsets) {
+                values.push_back(base + o);
+            }
+        }
+        return values;
+    };
+    const auto check = [](const Moments &m) {
+        INFO("xtx " << m.xtx(0, 0) << ", " << std::abs(m.xtx(0, 0) - xtx) / ulp(xtx)
+                    << " ULPs off");
+        CHECK(m.count() == 4);
+        CHECK(within(mean_of(m, 0), mean, mean, 1));
+        CHECK(within(m.xtx(0, 0), xtx, xtx, 4));
+        CHECK(within(m.xty(0), xtx, xtx, 4));
+        CHECK(within(m.yty(), xtx, xtx, 4));
+        CHECK(within(m.y_mean(), mean, mean, 1));
+    };
+
+    State blocks(shape);
+    blocks.add(rows({0}), 1);
+    blocks.add(rows({1, 2, 3}), 3);
+    check(blocks.moments());
+
+    State one(shape);
+    one.add(rows({0}), 1);
+    State three(shape);
+    three.add(rows({1, 2, 3}), 3);
+    one.merge(three);
+    check(one.moments());
+
+    State singles(shape);
+    for (const double o : {3, 0, 1, 2}) {
+        singles.add(rows({o}), 1);
+    }
+    check(singles.moments());
+
+    State first(shape);
+    for (const double o : {3, 0, 1}) {
+        first.add(rows({o}), 1);
+    }
+    State last(shape);
+    last.add(rows({2}), 1);
+    first.merge(last);
+    check(first.moments());
+}
+
+TEST_CASE("a spread of a few units in the offset's last place keeps its sum of squares", "[gram]") {
+    // a = 1e9 + {0, 3} u, u = 2^-23, the gap between doubles at 1e9: its mean,
+    // 1e9 + 1.5 u, no double holds, and the block centred on the nearest one
+    // sums (u² + (2u)²) for the exact 2 (1.5 u)² = 4.5 u², 11 % over: the
+    // centre's rounding, squared, m e², is near the spread's square here. The
+    // block centred past its shift, (x − s) − c̄, rounds only near the spread.
+    // Then twice over, in two states merged: 9 u².
+    const double u = std::ldexp(1.0, -23);
+    constexpr double base = 1e9;
+    REQUIRE(ulp(base) == u);
+    const std::vector<double> rows{base, base + (3 * u)};
+    State one(Shape{.columns = 1, .target = false});
+    one.add(rows, 2);
+    const auto m = one.moments();
+    const auto pair = 4.5 * u * u;
+    INFO("xtx " << m.xtx(0, 0) / (u * u) << " u²");
+    CHECK(within(m.xtx(0, 0), pair, pair, 4));
+    // 1e9 + 1.5 u is a tie: either double beside it is the mean rounded.
+    CHECK((mean_of(m, 0) == base + u || mean_of(m, 0) == base + (2 * u)));
+    State other(Shape{.columns = 1, .target = false});
+    other.add(rows, 2);
+    one.merge(other);
+    const auto both = one.moments();
+    INFO("merged xtx " << both.xtx(0, 0) / (u * u) << " u²");
+    CHECK(within(both.xtx(0, 0), 2 * pair, 2 * pair, 4));
 }
 
 TEST_CASE("the target's terms of three rows are the exact ones", "[gram]") {
@@ -360,13 +444,13 @@ TEST_CASE("mirror-image columns over many blocks keep their cross-products", "[g
     REQUIRE(m.count() == rows);
     const auto aa = m.xtx(0, 0);
     const auto off = [&m](std::size_t i, std::size_t j, double expected) {
-        return std::abs(m.xtx(i, j) - expected) / ulp(merged_scale(m, i, j));
+        return std::abs(m.xtx(i, j) - expected) / ulp(entry_scale(m, i, j));
     };
     INFO("ULPs off: mirror " << off(0, mirror, -aa) << ", duplicate " << off(0, duplicate, aa));
-    CHECK(within(m.xtx(mirror, mirror), aa, merged_scale(m, mirror, mirror), 8));
-    CHECK(within(m.xtx(0, mirror), -aa, merged_scale(m, 0, mirror), 8));
-    CHECK(within(m.xtx(0, duplicate), aa, merged_scale(m, 0, duplicate), 8));
-    CHECK(within(m.xtx(duplicate, mirror), -aa, merged_scale(m, duplicate, mirror), 8));
+    CHECK(within(m.xtx(mirror, mirror), aa, entry_scale(m, mirror, mirror), 8));
+    CHECK(within(m.xtx(0, mirror), -aa, entry_scale(m, 0, mirror), 8));
+    CHECK(within(m.xtx(0, duplicate), aa, entry_scale(m, 0, duplicate), 8));
+    CHECK(within(m.xtx(duplicate, mirror), -aa, entry_scale(m, duplicate, mirror), 8));
 }
 
 TEST_CASE("a mirror-image target over many blocks keeps its cross terms", "[gram]") {
@@ -394,7 +478,7 @@ TEST_CASE("a mirror-image target over many blocks keeps its cross terms", "[gram
     const auto m = state.moments();
     REQUIRE(m.count() == rows);
     const auto aa = m.xtx(0, 0);
-    const auto scale = merged_scale(m, 0, 0);
+    const auto scale = entry_scale(m, 0, 0);
     INFO("ULPs off: xty " << std::abs(m.xty(0) + aa) / ulp(scale) << ", yty "
                           << std::abs(m.yty() - aa) / ulp(scale));
     CHECK(within(m.xty(0), -aa, scale, 8));
@@ -521,9 +605,9 @@ TEST_CASE("the target's terms agree with treating y as one more column", "[gram]
         const auto t = target.moments();
         RC_ASSERT(t.count() == rows);
         RC_ASSERT(within(t.y_mean(), mean_of(p, width), mean_scale(p, width), merged_ulps));
-        RC_ASSERT(within(t.yty(), p.xtx(width, width), merged_scale(p, width, width), merged_ulps));
+        RC_ASSERT(within(t.yty(), p.xtx(width, width), entry_scale(p, width, width), merged_ulps));
         for (std::size_t i = 0; i < width; ++i) {
-            RC_ASSERT(within(t.xty(i), p.xtx(i, width), merged_scale(p, i, width), merged_ulps));
+            RC_ASSERT(within(t.xty(i), p.xtx(i, width), entry_scale(p, i, width), merged_ulps));
         }
         assert_agree(t, p, width);
     });

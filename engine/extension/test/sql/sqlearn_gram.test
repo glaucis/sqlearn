@@ -157,10 +157,10 @@ SELECT * FROM query(getvariable('too_wide'));
 # gram_function.cpp): one thread's moments and δ, and its block, held
 # together while it updates. One thread whatever the setting: bind knows
 # neither the rows nor how many threads will work. At 1,024 columns: the
-# moments and δ, 1,050,624 doubles (under the arena's 16 MiB, so not
-# rounded), and the block, 3,146,752 (one row's 1,024 values, 2,048 × 1,024
-# centred, the block's own 1,024 × 1,024 cross-products): 4,197,376 doubles,
-# 33,579,008 bytes. A byte under it, a call over one row cannot run on 16
+# moments (the shifts, the means past them, the matrix) and δ, 1,051,648
+# doubles (under the arena's 16 MiB, so not rounded), and the block,
+# 3,146,752 (one row's 1,024 values, 2,048 × 1,024 centred, the block's own
+# 1,024 × 1,024 cross-products): 4,198,400 doubles, 33,587,200 bytes. A byte under it, a call over one row cannot run on 16
 # threads or on one; at it, the bind passes (WHERE false reads no row).
 statement ok
 SET threads = 16;
@@ -172,7 +172,7 @@ statement ok
 SET VARIABLE edge_none = getvariable('edge') || ' WHERE x > 100';
 
 statement ok
-SET memory_limit = '33579007B';
+SET memory_limit = '33587199B';
 
 statement error
 SELECT * FROM query(getvariable('edge'));
@@ -180,7 +180,7 @@ SELECT * FROM query(getvariable('edge'));
 <REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*\nWhy: 1024 columns need at least about 33\.6 MB on one thread, the least of any call that reads a row; memory_limit is 33\.5 MB.*\nFix: SET memory_limit to more than 33\.6 MB .*, or use fewer columns.*
 
 statement ok
-SET memory_limit = '33579008B';
+SET memory_limit = '33587200B';
 
 query I
 SELECT * FROM query(getvariable('edge_none'));
@@ -188,9 +188,9 @@ SELECT * FROM query(getvariable('edge_none'));
 true
 
 # Statements that only bind are refused alike: at 64 columns the least is
-# 1,115,648 bytes (4,224 doubles of moments and δ, 135,232 of the block)
+# 1,116,160 bytes (4,288 doubles of moments and δ, 135,232 of the block)
 statement ok
-SET memory_limit = '1115647B';
+SET memory_limit = '1116159B';
 
 statement error
 EXPLAIN SELECT sqlearn_gram(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x) FROM one;
@@ -203,7 +203,7 @@ PREPARE wide_call AS SELECT sqlearn_gram(x, x, x, x, x, x, x, x, x, x, x, x, x, 
 <REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*
 
 statement ok
-SET memory_limit = '1115648B';
+SET memory_limit = '1116160B';
 
 statement ok
 PREPARE wide_call AS SELECT sqlearn_gram(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x) FROM one;

@@ -222,8 +222,7 @@ void check_means(const Input &in, const Moments &total) {
             low = std::min(low, in.at(r, c));
             high = std::max(high, in.at(r, c));
         }
-        const double mean =
-            c < in.shape.columns ? total.mean().subspan(c, 1).front() : total.y_mean();
+        const double mean = c < in.shape.columns ? total.mean(c) : total.y_mean();
         // With huge values the products overflow: no claim then.
         if (std::isfinite(mean)) {
             const double slack = ulps * std::max(std::abs(low), std::abs(high));

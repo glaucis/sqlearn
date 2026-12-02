@@ -65,25 +65,27 @@ removed at the end.
 - **Same answers first.** Before a method is timed, its answer on the sample is
   measured against the exact values with the validation runner's own measures
   (`validation/sqlearn/gram/validate_gram.py`: a mean in its own ULPs, an entry
-  of XᵀX in ULPs of its merged scale). The data make the exact values cheap:
-  times 16 every value is an integer below 2,048, so the sums of values and of
-  products are exact in doubles in any order. sqlearn_gram is refused past the
-  runner's bounds (diagonal 4, off-diagonal 2, mean 8). DuckDB's SQL and numpy
-  are references, as in the runner: past four times those bounds each is
-  reported as an *anomaly*, and the run goes on; past the worst case of a plain
-  sum over the sample's rows (n + 1 ULPs of the scale, Higham's (n − 1)u with
-  the products' own rounding), it is refused. Measured while the script was
-  written (answers only, no timing), on this data: the sample, its first 131,072
-  rows, at 20 and at 50 columns, on DuckDB's default threads, each method's
-  worst entry against the exact values. sqlearn_gram: 0.75 ULPs on the diagonal
-  at both widths, and 0.005 and 0.006 off it. DuckDB's SQL: 27.0 and 27.75 on
-  the diagonal, 0.27 off it, Welford's update row by row. numpy: 37.75 on the
-  diagonal at both widths, 1.17 off it at 20 columns and 51.5 at 50, the sample
-  in one batch through numpy's matrix product. Both references are therefore
-  expected among the anomalies. The count must be exact for all. A refusal stops
-  the run before any table is printed. A sample on a part of the data past the
-  cap is past it on all of it: that method is recorded as not finished without
-  being run on the full data.
+  of XᵀX in ULPs of its plain scale, sqrt(xtx_ii xtx_jj), since Phase 2's Task
+  8c). The data make the exact values cheap: times 16 every value is an integer
+  below 2,048, so the sums of values and of products are exact in doubles in any
+  order. sqlearn_gram is refused past the runner's bounds (diagonal,
+  off-diagonal and xty 16, mean 2). DuckDB's SQL and numpy are references, as in
+  the runner: past four times those bounds each is reported as an *anomaly*, and
+  the run goes on; past the worst case of a plain sum over the sample's rows
+  (n + 1 ULPs of the scale, Higham's (n − 1)u with the products' own rounding),
+  it is refused. Measured while the script was written (answers only, no
+  timing), on this data: the sample, its first 131,072 rows, at 20 and at 50
+  columns, on DuckDB's default threads, each method's worst entry against the
+  exact values, in ULPs of the merged scale the runner used then (on this data
+  about 4.5 times the plain scale on the diagonal: a mean of 64 beside a spread
+  of 37). sqlearn_gram: 0.75 ULPs on the diagonal at both widths, and 0.005 and
+  0.006 off it. DuckDB's SQL: 27.0 and 27.75 on the diagonal, 0.27 off it,
+  Welford's update row by row. numpy: 37.75 on the diagonal at both widths, 1.17
+  off it at 20 columns and 51.5 at 50, the sample in one batch through numpy's
+  matrix product. Both references are therefore expected among the anomalies.
+  The count must be exact for all. A refusal stops the run before any table is
+  printed. A sample on a part of the data past the cap is past it on all of it:
+  that method is recorded as not finished without being run on the full data.
 - **Times**: at each width, each method runs once as a warm-up and five
   times; the median is kept, on DuckDB's default threads.
 - **Larger than memory**: 200 columns of 2,686,976 rows written to Parquet

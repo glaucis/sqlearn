@@ -293,12 +293,11 @@ def plain_sum_line(rows: int) -> float:
     A sum of n terms added one by one is off by at most (n - 1) u times the
     sum of their sizes (u half an ULP; Higham, *Accuracy and Stability of
     Numerical Algorithms*, §4.2), and the sizes of the products of two
-    centred columns sum to at most their plain scale, which is at most the
-    merged one: n - 1 ULPs, and 2 more for the rounding of each product and
-    of each centred value. A mean of positive values is held to it in its
-    own ULPs. Any order of summing is within it; a wrong answer (a pair left
-    out, another mean) is off by about the entry's own size, billions of
-    ULPs.
+    centred columns sum to at most their plain scale: n - 1 ULPs, and 2 more
+    for the rounding of each product and of each centred value. A mean of
+    positive values is held to it in its own ULPs. Any order of summing is
+    within it; a wrong answer (a pair left out, another mean) is off by about
+    the entry's own size, billions of ULPs.
     """
     return float(rows + 1)
 
@@ -314,7 +313,7 @@ def agreement(
 
     Each kind of entry (``KINDS``) is measured as the validation runner
     measures it (``validate_gram.measures``: a mean in its own ULPs, an entry
-    of XᵀX in ULPs of its merged scale). sqlearn_gram is refused past the
+    of XᵀX in ULPs of its plain scale). sqlearn_gram is refused past the
     runner's bounds (``validate_gram.BOUNDS``), as a case of it fails. Any
     other method is a reference: past the runner's anomaly line
     (``_cases.ANOMALY_FACTOR`` times the bound) it is an anomaly, as the

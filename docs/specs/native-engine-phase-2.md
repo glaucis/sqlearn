@@ -153,7 +153,7 @@ extension beside `sqlearn_version`, of four parts:
 
 | Part | What it does |
 |---|---|
-| state | n, the means, the p × p centred cross-products (and the target's) |
+| state | n, a shift per column and the means past it, the p × p centred cross-products (and the target's) |
 | update | each chunk (up to 2,048 rows) of every argument's vector: the chunk's own count and means, its centred values written into a reusable block, the block's cross-products by `cblas_dsyrk` into a p × p matrix of the block's own (beta 0), then added to the state by Chan's formula |
 | combine | two states merged by the same formula (a rank-1 correction, `cblas_dsyr`, or `cblas_dger` for the target's cross terms) |
 | finalize | the STRUCT; the lower triangle filled from the upper |
@@ -161,6 +161,16 @@ extension beside `sqlearn_version`, of four parts:
 - **The merge** (Chan, Golub and LeVeque, 1979): for parts a and b,
   n = n_a + n_b, δ = mean_b − mean_a, mean = mean_a + δ n_b / n, and
   M = M_a + M_b + δ δᵀ n_a n_b / n.
+- **A shift per state** (Tomas, 2026-12-02: "maximum performance. But not
+  sacrifice accuracy", Task 8c): a state keeps its first block's means as a
+  fixed shift s and its means as s plus the means of x − s, δ between two
+  states as (s_b − s_a) + (r_b − r_a), and centres a block as (x − s) − c̄.
+  Kept as one double near the offset, a mean was rounded there, and each
+  merge's correction carried that rounding into M to first order: 1.2e6 to
+  8.2e6 ULPs of sqrt(xtx_ii · xtx_jj) on a mean of 1e9 with a spread of 1,
+  9.1 with the shift. No second read; p (+ 1) doubles more a state, O(p) more
+  work a block and a merge, and one subtraction more a value in the centring
+  pass.
 - **The block**: the chunk's centred values, column after column, at most
   2,048 × p doubles (3.2 MB at 200 columns), allocated once per state and
   reused. It is the one copy: DuckDB's vectors are read-only and shared, and
