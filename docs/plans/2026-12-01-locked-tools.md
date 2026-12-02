@@ -232,19 +232,27 @@ reruns everything; tools that are not the locked ones record nothing
 (`sq_compiler_packages`), which the plan did not know; the cache's hash has
 those packages by the stamp (`test_the_stamp_names_the_locked_clangs_packages`).
 
-### Task 8: The runners
+### Task 8: The runners (built on the Mac, 2026-12-02; its run awaits Tomas)
 
-**Files:** modify `just/tools.just`, `.github/actions/prepare/action.yml`,
-`validation/_places.py`; tests `tests/checks/test_actions.py`.
+Steps 1 and 2 of this task's first text came forward into Tasks 4 and 5: every
+macOS and Linux runner already fetches the locked tools. What was left is
+pixi's package cache in the Actions cache.
 
-- [ ] **Step 1: failing tests:** `test_macos_and_linux_fetch_the_locked_tools`,
-  `test_no_brew_or_apt_install_is_left_in_the_workflows`, and the order: the
-  fetch comes before the first `just` that proves the tools.
-- [ ] **Step 2:** `_tools-macos` and `_tools-linux` run `tools/fetch.sh`; apt's
-  GCC and LLVM leave. Windows is untouched.
-- [ ] **Step 3:** ask before the push. A branch first (its checks), then `just
-  verify everywhere` (63 minutes cold). Record minutes and cache sizes on #92.
-- [ ] **Step 4:** commit `ci: fetch the locked tools on the runners (#92)`.
+**Files:** `.github/actions/prepare/action.yml`, `validation/_github_caches.py`,
+`docs/architecture/stores.md`; tests `tests/checks/test_actions.py`,
+`tests/validation/test__github_caches.py`.
+
+- [x] **Step 1: failing tests:** the packages restored by the lock and pixi's
+  checksums alone, the fetch reading them, saved right after the fetch on `main`
+  on a miss; the cleaning keeps the last read of each place's.
+- [x] **Step 2:** the cache steps in `prepare`, the cleaning's rule, the row.
+  On the Mac: a cold fetch 10 s into an empty cache (982 MB, 228 MB with zstd),
+  from the cache 1 s and with no network, and the proof passes. The runners
+  fetched in 3 to 10 s before (logs of 2026-12-01), so the gain is a few seconds
+  a job: Tomas chose to build it anyway.
+- [ ] **Step 3:** ask before the push; then `just verify everywhere` (63 minutes
+  cold), which also refills DuckDB's layers. Record minutes and cache sizes on
+  #92.
 
 ### Task 9: Xcode and the images, written down
 

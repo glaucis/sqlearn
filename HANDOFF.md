@@ -103,15 +103,11 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Task 8, the runners' tools cached.** *Why:* each macOS and Linux job
-   fetches every tool afresh (`bash tools/fetch.sh`, about a minute, 600 MB of
-   packages); the fetch itself came forward in Tasks 4 and 5, and apt's GCC and
-   LLVM are gone. *What:* pixi's package cache in the Actions cache, keyed by
-   `tools/pixi.lock`, bounded, with a row on `docs/architecture/stores.md` (ADR
-   0082). The plan's Task 8 text predates Tasks 4 and 5: read it with that in
-   mind. *Needs:* a push and one whole run, `just verify everywhere` (63 minutes
-   cold), which also refills DuckDB's layers ("In progress"); its minutes and
-   cache sizes go on #92. Windows is left alone (#89).
+1. **Task 8's run.** Built and committed on the Mac (see "Just finished"), not
+   pushed. *Needs:* Tomas's word for the push and one whole run, `just verify
+   everywhere` (63 minutes cold), which also refills DuckDB's layers ("In
+   progress"), and saves each place's tools cache; its minutes and cache sizes
+   go on #92. Windows is left alone (#89).
 2. **Task 9, Xcode written down.** *Why:* no lock holds Xcode, and it builds
    what ships on macOS. *What:* `tools/expected.toml` lists the accepted builds
    (this Mac's is `27B52`; the runner's must be printed first, its logs show
@@ -198,6 +194,14 @@ reopen what he has ruled.
 
 ## Just finished
 
+- **The locked tools, Task 8: the runners' packages cached** (on this Mac, not
+  pushed). `prepare` restores pixi's package cache by `tools/pixi.lock` and
+  `tools/checksums.txt`, the fetch reads it, and on `main` it is saved right
+  after the fetch on a miss; the cleaning keeps each place's last read. On the
+  Mac: cold 10 s, cached 1 s with no network, 228 MB compressed. The runners
+  fetched in 3 to 10 s before, so it saves seconds; Tomas chose it anyway. On
+  the first run after a lock moves, a place's parallel jobs all try to save:
+  one wins, the others warn. (2026-12-02)
 - **The locked tools, Task 6: Clang builds the Linux wheel users install**
   (`7a55eff` to `972d9f3`; plan
   `docs/plans/archived/2026-12-01-linux-wheel-by-clang.md`). First real run

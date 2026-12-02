@@ -248,6 +248,12 @@
     },
     {
       "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_fetch_reads_the_restored_packages",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_files_are_those_of_the_plan",
       "outcome": "passed",
       "tier": "quick"
@@ -266,7 +272,19 @@
     },
     {
       "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_locked_tools_packages_are_restored_by_their_lock",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
       "name": "tests/checks/test_actions.py::test_the_machine_is_checked_before_any_tool",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/actions",
+      "name": "tests/checks/test_actions.py::test_the_packages_are_saved_at_once_on_main_when_there_were_none",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2936,18 +2954,6 @@
     },
     {
       "area": "engine/presets",
-      "name": "tests/engine/test_presets.py::test_every_flavour_hardens_whichever_standard_library_it_gets[g++-16-dev-_GLIBCXX_ASSERTIONS]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "engine/presets",
-      "name": "tests/engine/test_presets.py::test_every_flavour_hardens_whichever_standard_library_it_gets[g++-16-release-_GLIBCXX_ASSERTIONS]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "engine/presets",
       "name": "tests/engine/test_presets.py::test_every_flavour_hardens_whichever_standard_library_it_gets[locked-dev-_GLIBCXX_ASSERTIONS]",
       "outcome": "skipped",
       "tier": "quick"
@@ -3122,8 +3128,8 @@
     },
     {
       "area": "engine/presets",
-      "name": "tests/engine/test_presets.py::test_the_stack_clash_probe_asks_each_compiler_its_own_way[g++-16-True]",
-      "outcome": "passed",
+      "name": "tests/engine/test_presets.py::test_the_stack_clash_probe_asks_each_compiler_its_own_way[locked-True]",
+      "outcome": "skipped",
       "tier": "quick"
     },
     {
@@ -5720,6 +5726,24 @@
     },
     {
       "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_tools_key_of_another_form_is_left_and_reported[tools-linux-x64-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_tools_key_of_another_form_is_left_and_reported[tools-linux-x64-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_a_tools_key_of_another_form_is_left_and_reported[tools-linux-x64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_an_unowned_key_is_printed_and_not_deleted",
       "outcome": "passed",
       "tier": "quick"
@@ -5745,6 +5769,12 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_duckdbs_layer_of_no_place_is_deleted",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_each_places_tools_are_its_own",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5816,6 +5846,12 @@
     },
     {
       "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_last_read_of_a_places_tools_is_kept",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_the_last_read_of_a_toolchains_duckdb_is_kept",
       "outcome": "passed",
       "tier": "quick"
@@ -5835,6 +5871,18 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_the_old_caches_stay_until_new_ones_stand",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_tools_key_is_the_one_prepare_writes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_github_caches",
+      "name": "tests/validation/test__github_caches.py::test_the_tools_of_no_place_go",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6602,19 +6650,19 @@
     },
     {
       "area": "validation/_licences",
-      "name": "tests/validation/test__licences.py::test_a_row_says_both_toolchains[glibc's start files]",
+      "name": "tests/validation/test__licences.py::test_a_row_is_of_the_locked_toolchain[glibc's start files-2.28]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_licences",
-      "name": "tests/validation/test__licences.py::test_a_row_says_both_toolchains[libgcc]",
+      "name": "tests/validation/test__licences.py::test_a_row_is_of_the_locked_toolchain[libgcc-16.2.0]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_licences",
-      "name": "tests/validation/test__licences.py::test_a_row_says_both_toolchains[libstdc++]",
+      "name": "tests/validation/test__licences.py::test_a_row_is_of_the_locked_toolchain[libstdc++-16.2.0]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6897,6 +6945,30 @@
     {
       "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_the_locked_toolchains_runtime_is_in_a_row[{}-conda-linux-gnu/sysroot/usr/lib64/libmvec_nonshared.a-None-x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_notice_names_what_libstdcxx_holds_of_others[Boost Software License, Version 1.0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_notice_names_what_libstdcxx_holds_of_others[Copyright (c) 1994 Hewlett-Packard Company]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_notice_names_what_libstdcxx_holds_of_others[Copyright (c) 1996 Silicon Graphics Computer Systems, Inc.]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_the_notice_names_what_libstdcxx_holds_of_others[Copyright 2018 Ulf Adams]",
       "outcome": "passed",
       "tier": "quick"
     },

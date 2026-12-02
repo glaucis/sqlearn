@@ -2,7 +2,8 @@
 # asked for, the place's environment and tools, the submodules. What a place
 # needs of its own is in validation/_places.py and `just runner tools`, so a run
 # of one place installs that place's alone (docs/specs/archived/github-actions.md §3.6).
-# It builds nothing and restores nothing: cache-restore comes after it.
+# It builds nothing. Of the caches it restores only the locked tools' packages,
+# and saves them on main when there were none; cache-restore comes after it.
 name: Prepare the runner
 description: uv, just, the machine's check, the place's environment and tools, the submodules
 
@@ -34,9 +35,30 @@ runs:
       env:
         PLACE: ${{ inputs.place }}
       run: just runner env "$PLACE"
+    # The packages pixi fetched for this lock, so that the fetch takes them from
+    # the cache and not from conda-forge. Windows' tools are not locked (#89).
+    - name: The locked tools' packages
+      id: tools
+      if: runner.os != 'Windows'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pixi-cache
+        key: tools-${{ inputs.place }}-${{ hashFiles('tools/pixi.lock', 'tools/checksums.txt') }}
     - name: The C++ tools
       shell: bash
+      env:
+        PIXI_CACHE_DIR: ${{ runner.temp }}/pixi-cache
+        RATTLER_CACHE_DIR: ${{ runner.temp }}/pixi-cache
       run: just runner tools "${{ runner.arch }}"
+    # At once, before any build or test has run, and only on main, whose runs
+    # alone can write a cache that main's runs read: pixi takes a cached package
+    # as it finds it, and the proof holds the files to the records it holds.
+    - name: The locked tools' packages, saved when there were none
+      if: runner.os != 'Windows' && github.ref == 'refs/heads/main' && steps.tools.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/pixi-cache
+        key: tools-${{ inputs.place }}-${{ hashFiles('tools/pixi.lock', 'tools/checksums.txt') }}
     # Before the cache's hash, which reads cl's banner.
     - name: MSVC's environment (Windows)
       if: runner.os == 'Windows'

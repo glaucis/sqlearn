@@ -3,7 +3,7 @@
 ``plan`` is a pure rule over the list ``gh`` returns; ``run`` lists, deletes
 and checks the storage left (``just clean local caches``). The rule is in
 ``docs/specs/archived/github-actions.md`` section 6.5, and the keys are those the
-``cache-restore`` action writes.
+``cache-restore`` and ``prepare`` actions write.
 This module imports the standard library only: the cleaning job has no
 environment.
 """
@@ -34,6 +34,10 @@ DUCKDB = re.compile(
 )
 """DuckDB's layer: its place, then the hash of its compiler and of its sources.
 ``manylinux`` is the container's that the Linux wheels once built in."""
+
+TOOLS = re.compile(rf"^tools-{_PLACE}-[0-9a-f]{{64}}$")
+"""The packages pixi fetched for the locked tools (the ``prepare`` action): their
+place, then ``hashFiles`` of the lock and the checksums."""
 
 LEGACY = re.compile(
     r"^build-(?P<place>(?:macOS|Linux|Windows)-(?:ARM64|X64))-.+-[0-9a-f]{40}"
@@ -92,10 +96,12 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
     tuple of (list of Cache, list of Cache)
         What to delete, and what no rule owns (left alone). On `MAIN`, the
         newest saved of each place and slot of sqlearn's layer stays, and the
-        last read of each place's DuckDB; a tie goes to the greater id. A
+        last read of each place's DuckDB and of its tools' packages; a tie goes
+        to the greater id. A
         cache of the workflows before goes once its place has a layer of
         sqlearn's, so the old goes only when a newer good one stands. The layer
-        of a place or a machine the places' table does not have goes. A key
+        or the packages of a place, or the layer of a machine, the places' table
+        does not have goes. A key
         with a `RETIRED` prefix goes, and every cache of another ref.
     """
     delete: list[Cache] = []
@@ -105,7 +111,7 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
     legacy: list[tuple[str, Cache]] = []
     for cache in caches:
         ours, duckdb = OURS.match(cache.key), DUCKDB.match(cache.key)
-        old = LEGACY.match(cache.key)
+        old, tools = LEGACY.match(cache.key), TOOLS.match(cache.key)
         if cache.ref != MAIN or cache.key.startswith(RETIRED):
             delete.append(cache)
         elif ours:
@@ -122,6 +128,10 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
             delete.append(cache)
         elif duckdb:
             groups.setdefault(f"duckdb {duckdb['place']}", []).append(cache)
+        elif tools and tools["place"] not in _places.PLACES:
+            delete.append(cache)
+        elif tools:
+            groups.setdefault(f"tools {tools['place']}", []).append(cache)
         elif old:
             legacy.append((old["place"].lower(), cache))
         else:

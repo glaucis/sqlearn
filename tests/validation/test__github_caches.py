@@ -114,6 +114,59 @@ def test_duckdbs_layer_of_no_place_is_deleted() -> None:
     assert unowned == []
 
 
+TOOLS = "tools-linux-x64"
+L1 = "c" * 64
+L2 = "d" * 64
+
+
+def test_the_last_read_of_a_places_tools_is_kept() -> None:
+    """A lock moved on main, or moved back, reads its own: the last read is the
+    one in use."""
+    back = _cache(
+        1, f"{TOOLS}-{L1}", created="2026-12-01T00:00:00Z", accessed="2026-12-03T00Z"
+    )
+    left = _cache(
+        2, f"{TOOLS}-{L2}", created="2026-12-02T00:00:00Z", accessed="2026-12-02T00Z"
+    )
+    for order in ([back, left], [left, back]):
+        assert gc.plan(order) == ([left], [])
+
+
+def test_each_places_tools_are_its_own() -> None:
+    """The packages of one processor and system are no older ones of another's."""
+    caches = [
+        _cache(1, f"{TOOLS}-{L1}"),
+        _cache(2, f"tools-linux-arm64-{L1}"),
+        _cache(3, f"tools-macos-arm64-{L2}"),
+    ]
+    assert gc.plan(caches) == ([], [])
+
+
+def test_the_tools_of_no_place_go() -> None:
+    """No job restores them."""
+    gone = _cache(1, f"tools-macos-x64-{L1}")
+    assert gc.plan([gone, _cache(2, f"{TOOLS}-{L1}")]) == ([gone], [])
+
+
+@pytest.mark.parametrize("key", [f"{TOOLS}-{H1}", f"{TOOLS}-{L1}0", "tools-linux-x64"])
+def test_a_tools_key_of_another_form_is_left_and_reported(key: str) -> None:
+    """hashFiles writes 64 hex: anything else is nobody's."""
+    cache = _cache(1, key)
+    assert gc.plan([cache]) == ([], [cache])
+
+
+def test_the_tools_key_is_the_one_prepare_writes() -> None:
+    """The cleaning reads what the prepare action names."""
+    text = (REPO / ".github/actions/prepare/action.yml").read_text()
+    keys = set(re.findall(r"^ +key: (.*)$", text, re.MULTILINE))
+    assert len(keys) == 1
+    (key,) = keys
+    key = key.replace("${{ inputs.place }}", "linux-arm64")
+    key = re.sub(r"\$\{\{ hashFiles\([^)]*\) \}\}", L1, key)
+    assert "${{" not in key
+    assert gc.plan([_cache(1, key)]) == ([], [])
+
+
 def test_the_old_caches_stay_until_new_ones_stand() -> None:
     """The old goes only once a newer good one is saved (spec §6.5, §10)."""
     caches = [_cache(i, key) for i, key in enumerate(LEGACY)]

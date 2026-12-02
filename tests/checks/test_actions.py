@@ -174,6 +174,62 @@ def test_every_place_gets_its_tools():
 CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 """The commit `actions/cache` is pinned to: its restore and save halves."""
 
+
+PACKAGES = "${{ runner.temp }}/pixi-cache"
+"""Where pixi keeps the packages it fetched, on a runner."""
+
+TOOLS_KEY = (
+    "tools-${{ inputs.place }}-"
+    "${{ hashFiles('tools/pixi.lock', 'tools/checksums.txt') }}"
+)
+"""What the packages are of: the lock, and the pixi (and gitleaks) beside it."""
+
+
+def tools_cache(half: str) -> dict[str, Any]:
+    """`prepare`'s one `actions/cache/<half>` step."""
+    (found,) = [
+        s
+        for s in load("actions/prepare")["runs"]["steps"]
+        if s.get("uses", "").startswith(f"actions/cache/{half}@")
+    ]
+    assert found["uses"] == f"actions/cache/{half}@{CACHE}"
+    return found
+
+
+def test_the_locked_tools_packages_are_restored_by_their_lock():
+    """A new lock or a new pixi finds none and fetches afresh, so that the save
+    is one rule: on a miss, under the key restored."""
+    restore = tools_cache("restore")
+    assert restore["with"] == {"path": PACKAGES, "key": TOOLS_KEY}
+    assert restore["if"] == "runner.os != 'Windows'"
+
+
+def test_the_fetch_reads_the_restored_packages():
+    """pixi takes its cache from either variable; both name the one restored,
+    between the restore and the save."""
+    found = load("actions/prepare")["runs"]["steps"]
+    (fetch,) = [s for s in found if s.get("run", "").startswith("just runner tools")]
+    assert fetch["env"] == {"PIXI_CACHE_DIR": PACKAGES, "RATTLER_CACHE_DIR": PACKAGES}
+    order = [found.index(tools_cache("restore")), found.index(fetch)]
+    order.append(found.index(tools_cache("save")))
+    assert order == sorted(order)
+
+
+def test_the_packages_are_saved_at_once_on_main_when_there_were_none():
+    """Saved right after the fetch, before any of the project's code ran, under
+    the key restored: once a lock and place."""
+    save = tools_cache("save")
+    assert save["with"] == {"path": PACKAGES, "key": TOOLS_KEY}
+    assert save["if"] == (
+        "runner.os != 'Windows' && github.ref == 'refs/heads/main' && "
+        "steps.tools.outputs.cache-hit != 'true'"
+    )
+    assert tools_cache("restore")["id"] == "tools"
+    found = runs(load("actions/prepare")["runs"]["steps"])
+    fetch = next(i for i, s in enumerate(found) if s.startswith("just runner tools"))
+    assert found.index(f"actions/cache/save@{CACHE}") == fetch + 1
+
+
 DUCKDB_PATH = "${{ runner.temp }}/ccache-duckdb"
 OURS_PATH = "${{ runner.temp }}/ccache"
 SLOT_KEY = "sqlearn-${{ inputs.place }}-${{ inputs.slot }}-"
