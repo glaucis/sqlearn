@@ -369,6 +369,38 @@ TEST_CASE("mirror-image columns over many blocks keep their cross-products", "[g
     CHECK(within(m.xtx(duplicate, mirror), -aa, merged_scale(m, duplicate, mirror), 8));
 }
 
+TEST_CASE("a mirror-image target over many blocks keeps its cross terms", "[gram]") {
+    // The mirror test's 16 columns, and y = −column 0, over 64 blocks:
+    // exactly, xty(0) = −xtx(0, 0) and yty = xtx(0, 0). Guards xty against
+    // its products being summed into the state row by row (264.5 ULPs off,
+    // seen); BLAS's gemv adding into the state (beta 1) passes, as it forms
+    // each block's dot product before its one addition.
+    constexpr std::size_t width = 16;
+    constexpr std::size_t rows = 64 * sq::gram::block_rows;
+    constexpr std::uint64_t grid = 2048;
+    constexpr double per_unit = 16;
+    std::vector<double> values((width + 1) * rows);
+    for (std::size_t j = 0; j < width; ++j) {
+        for (std::size_t r = 0; r < rows; ++r) {
+            values.at((j * rows) + r) =
+                static_cast<double>(splitmix64((r * width) + j) % grid) / per_unit;
+        }
+    }
+    for (std::size_t r = 0; r < rows; ++r) {
+        values.at((width * rows) + r) = -values.at(r);
+    }
+    State state(Shape{.columns = width, .target = true});
+    add_in_order(state, values, rows, width + 1);
+    const auto m = state.moments();
+    REQUIRE(m.count() == rows);
+    const auto aa = m.xtx(0, 0);
+    const auto scale = merged_scale(m, 0, 0);
+    INFO("ULPs off: xty " << std::abs(m.xty(0) + aa) / ulp(scale) << ", yty "
+                          << std::abs(m.yty() - aa) / ulp(scale));
+    CHECK(within(m.xty(0), -aa, scale, 8));
+    CHECK(within(m.yty(), aa, scale, 8));
+}
+
 TEST_CASE("merging a state of no rows changes nothing, and into one copies", "[gram]") {
     const Shape shape{.columns = 2, .target = true};
     State some(shape);

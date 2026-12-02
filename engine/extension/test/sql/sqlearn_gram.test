@@ -152,35 +152,67 @@ SELECT * FROM query(getvariable('too_wide'));
 ----
 <REGEX>:Binder Error: sqlearn_gram: 4097 arguments, more than 4096.*\nWhy: .*\nFix: .*
 
-# Refused at bind, before a row is read, when even the least memory the call
-# needs passes memory_limit (least_bytes in gram_function.cpp): each thread's
-# moments and δ, and its block, held together while it updates. At 1,024
-# columns on 2 threads: the moments and δ, 1,050,624 doubles (under the
-# arena's 16 MiB, so not rounded), and the block, 3,146,752 (one row's 1,024
-# values, 2,048 × 1,024 centred, the block's own 1,024 × 1,024
-# cross-products), twice: 8,394,752 doubles, 67,158,016 bytes. No row is
-# read below (WHERE false), so passing the bind is passing the query.
+# Refused at bind, before a row is read, when even the least memory a call
+# that reads a row needs passes memory_limit (least_bytes in
+# gram_function.cpp): one thread's moments and δ, and its block, held
+# together while it updates. One thread whatever the setting: bind knows
+# neither the rows nor how many threads will work. At 1,024 columns: the
+# moments and δ, 1,050,624 doubles (under the arena's 16 MiB, so not
+# rounded), and the block, 3,146,752 (one row's 1,024 values, 2,048 × 1,024
+# centred, the block's own 1,024 × 1,024 cross-products): 4,197,376 doubles,
+# 33,579,008 bytes. A byte under it, a call over one row cannot run on 16
+# threads or on one; at it, the bind passes (WHERE false reads no row).
 statement ok
-SET threads = 2;
+SET threads = 16;
 
 statement ok
-SET VARIABLE edge = 'SELECT sqlearn_gram(' || repeat('x, ', 1023) || 'x) IS NULL FROM one WHERE x > 100';
+SET VARIABLE edge = 'SELECT sqlearn_gram(' || repeat('x, ', 1023) || 'x) IS NULL FROM one';
 
 statement ok
-SET memory_limit = '67158015B';
+SET VARIABLE edge_none = getvariable('edge') || ' WHERE x > 100';
+
+statement ok
+SET memory_limit = '33579007B';
 
 statement error
 SELECT * FROM query(getvariable('edge'));
 ----
-<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*\nWhy: 1024 columns on 2 threads need at least about 67\.2 MB; memory_limit is 67\.1 MB.*\nFix: SET memory_limit = '68MB', or SET threads = 1, or use fewer columns.*
+<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*\nWhy: 1024 columns need at least about 33\.6 MB on one thread, the least of any call that reads a row; memory_limit is 33\.5 MB.*\nFix: SET memory_limit to more than 33\.6 MB .*, or use fewer columns.*
 
 statement ok
-SET memory_limit = '67158016B';
+SET memory_limit = '33579008B';
 
 query I
-SELECT * FROM query(getvariable('edge'));
+SELECT * FROM query(getvariable('edge_none'));
 ----
 true
+
+# Statements that only bind are refused alike: at 64 columns the least is
+# 1,115,648 bytes (4,224 doubles of moments and δ, 135,232 of the block)
+statement ok
+SET memory_limit = '1115647B';
+
+statement error
+EXPLAIN SELECT sqlearn_gram(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x) FROM one;
+----
+<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*
+
+statement error
+PREPARE wide_call AS SELECT sqlearn_gram(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x) FROM one;
+----
+<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*
+
+statement ok
+SET memory_limit = '1115648B';
+
+statement ok
+PREPARE wide_call AS SELECT sqlearn_gram(x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x) FROM one;
+
+statement ok
+DEALLOCATE wide_call;
+
+statement ok
+RESET memory_limit;
 
 # An unlimited memory_limit never refuses: 4,096 columns on 16 threads
 statement ok
@@ -222,7 +254,7 @@ SET memory_limit = '200MB';
 statement error
 SELECT * FROM query(getvariable('widest_n'));
 ----
-<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*\nWhy: 4096 columns on 1 thread need at least about 469\.8 MB; memory_limit is 200\.0 MB.*\nFix: SET memory_limit = '470MB', or use fewer columns.*
+<REGEX>:Binder Error: sqlearn_gram: the call cannot fit in memory_limit.*\nWhy: 4096 columns need at least about 469\.8 MB on one thread.*; memory_limit is 200\.0 MB.*\nFix: SET memory_limit to more than 469\.8 MB .*, or use fewer columns.*
 
 statement ok
 SET memory_limit = '520MB';

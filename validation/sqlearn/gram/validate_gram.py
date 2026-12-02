@@ -118,7 +118,13 @@ TARGET = "sqlearn_gram_target"
 #   correlated with its columns (large's 0.079); correlated's y follows two
 #   columns, so each block's 2,048 products are same-signed and their sum
 #   rounds as a diagonal's does. The kernel before Task 8b measured 0.209
-#   there: the data's, not the change's.
+#   there, and xty was already summed block by block then: dgemv with A
+#   transposed forms each output as the block's own dot product and adds it
+#   to the state once. Beta 1 → 0 moves only that last addition, now into a
+#   vector of the block's own first, and Accelerate's path with it: 0.209 →
+#   0.296 is that rounding, not a sum over the rows. The C++ test "a
+#   mirror-image target over many blocks keeps its cross terms" fails if xty
+#   is summed into the state row by row.
 # - yty [0.206, medium's]: 0.4.
 BOUNDS: dict[str, float] = {
     "n": 0,
