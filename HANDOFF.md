@@ -80,12 +80,6 @@ everything, the wheel users install included. How a tool's version moves:
   each comes. (since 2026-12-02)
 
 
-- **The scratch folder of the session of 2026-12-01 holds 33 GB**:
-  `/private/tmp/claude-501/-Users-tomas-coding-glaucis-sqlearn/99f9e56a-2516-4b23-bf67-1c586260086e/scratchpad`.
-  Reviewers' copies, mutation runs, the downloaded wheels and their maps, the
-  old build folders Task 4 moved there (2.1 GB, `old-builds`), and the site
-  built by mistake. Nothing needs them. Delete the folder? A new session has its
-  own. (since 2026-12-02)
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
   `actions-redesign`, `justfile-rewrite` and `main_python` (here and on
   GitHub), `balanced-scores`, `linux-wheel`, `remove-datasets` and
