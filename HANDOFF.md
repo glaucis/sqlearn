@@ -3,17 +3,16 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `phase-1-step-4` (not merged, not pushed) ·
-Last pushed: `bf187bb` (`main`) · Checks: `just check local all` and `just test
-local python engine sql` pass on the branch; `just verify local` on it: see the
-branch's last commit. On GitHub, `just verify macos` on `bf187bb` failed (run
-46837428121, below)
+Updated: 2026-12-02 · Branch: `main` (`phase-1-step-4` merged locally, not
+pushed) · Last pushed: `bf187bb` · Checks: `just verify local` passes on this
+Mac; on GitHub, `just verify macos` on `bf187bb` failed (run 46837428121,
+below)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 1 step 4 (#79), on branch `phase-1-step-4`**, plan
+**Phase 1 step 4 (#79), merged into `main` locally**, plan
 `docs/plans/2026-12-02-phase-1-review-and-measurements.md`. Tasks 1 to 3 are
 built and reviewed: the libraries' review (`docs/architecture/libraries.md`,
 `just check local libraries`; seven packages imported only by `old_python/`
@@ -21,7 +20,7 @@ dropped), and two benchmarks, built and never run: `duckdb_builds` (sqlearn's
 DuckDB against the official 2.0.1, `docs/benchmarks/duckdb-builds.md`) and
 `bench_hardening` (libc++'s modes, `docs/benchmarks/hardened-library.md`,
 libc++ only). Task 4, the runs, his ruling and #79 closed, waits on Tomas
-(below). The branch is not merged. Nothing runs (checked 2026-12-02).
+(below). Nothing is pushed. Nothing runs (checked 2026-12-02).
 
 The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
@@ -62,7 +61,8 @@ everything, the wheel users install included. How a tool's version moves:
   A failed job saves no cache. The fix is in the test (pass `DEVELOPER_DIR`
   through); it shows only on the runner. Fix it, then run the proof again?
   (since 2026-12-02)
-- **Merge `phase-1-step-4`?** Before or after the benchmarks. (since 2026-12-02)
+- **Push `main`?** It holds step 4's 14 commits since `bf187bb`; a push starts
+  the checks and the site. (since 2026-12-02)
 
 - **The scratch folder of the session of 2026-12-01 holds 33 GB**:
   `/private/tmp/claude-501/-Users-tomas-coding-glaucis-sqlearn/99f9e56a-2516-4b23-bf67-1c586260086e/scratchpad`.
