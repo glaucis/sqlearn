@@ -5,7 +5,6 @@
 
 #include "core/expects.hpp"
 #include "raw/blas.hpp"
-#include "raw/buffer.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -72,6 +71,10 @@ std::size_t scratch_doubles(Shape shape) {
     return block_rows * (shape.columns + target_width(shape));
 }
 
+std::size_t merge_doubles(Shape shape) {
+    return shape.columns + target_width(shape);
+}
+
 Moments::Moments(Shape shape, std::uint64_t &count, std::span<double> memory)
     : shape_(shape), count_(count) {
     SQ_EXPECTS(shape.columns >= 1 && shape.columns <= max_columns);
@@ -132,11 +135,11 @@ void Moments::add_block(std::span<const double> values, std::size_t rows,
 }
 
 // Two states: n = n_a + n_b, δ = μ_b − μ_a, μ = μ_a + δ n_b / n,
-// M = M_a + M_b + δ δᵀ n_a n_b / n. δ is held in a buffer of its own: the
-// one allocation, of `columns` doubles and the target's one, once per
-// merge.
-void Moments::merge(const Moments &other) {
+// M = M_a + M_b + δ δᵀ n_a n_b / n. δ is held at the head of the caller's
+// scratch, so a merge allocates nothing.
+void Moments::merge(const Moments &other, std::span<double> scratch) {
     SQ_EXPECTS(other.shape_.columns == shape_.columns && other.shape_.target == shape_.target);
+    SQ_EXPECTS(scratch.size() >= merge_doubles(shape_));
     const auto theirs = other.count_.get();
     if (theirs == 0) {
         return;
@@ -150,8 +153,7 @@ void Moments::merge(const Moments &other) {
         return;
     }
     const auto total = static_cast<double>(ours) + static_cast<double>(theirs);
-    raw::Buffer<double> buffer(shape_.columns + target_width(shape_));
-    const auto delta = buffer.span();
+    const auto delta = scratch.first(merge_doubles(shape_));
     std::ranges::transform(other.mean_, mean_, delta.begin(), std::minus<>{});
     std::ranges::transform(xtx_, other.xtx_, xtx_.begin(), std::plus<>{});
     if (shape_.target) {

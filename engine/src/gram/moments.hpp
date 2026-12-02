@@ -43,6 +43,13 @@ inline constexpr std::size_t block_rows = 2048;
 /// @return block_rows · (columns + 1 with a target).
 [[nodiscard]] std::size_t scratch_doubles(Shape shape);
 
+/// Return the doubles merge's working memory needs: δ, the difference of
+/// the two states' means. Never more than scratch_doubles, so add_block's
+/// scratch serves; DuckDB's combine can take it from the aggregate's arena.
+/// @param shape The state's shape.
+/// @return columns (+ 1 with a target).
+[[nodiscard]] std::size_t merge_doubles(Shape shape);
+
 /// The moments over a state's memory: a view, not an owner. A state of no
 /// rows (count 0) is fresh, whatever its memory holds: the first block or
 /// merge into it sets every value.
@@ -71,10 +78,13 @@ public:
     /// @throws sq::core::PreconditionError when a size disagrees.
     void add_block(std::span<const double> values, std::size_t rows, std::span<double> scratch);
 
-    /// Merge `other`'s rows into this state, by Chan's formula.
+    /// Merge `other`'s rows into this state, by Chan's formula. It
+    /// allocates nothing: δ is held in `scratch`.
     /// @param other The moments of other rows, of the same shape.
-    /// @throws sq::core::PreconditionError when the shapes differ.
-    void merge(const Moments &other);
+    /// @param scratch At least merge_doubles(shape) doubles, overwritten.
+    /// @throws sq::core::PreconditionError when the shapes differ or the
+    ///         scratch is too small, before anything is changed.
+    void merge(const Moments &other, std::span<double> scratch);
 
     /// Return the rows added.
     /// @return n.

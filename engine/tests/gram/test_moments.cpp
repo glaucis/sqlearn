@@ -48,6 +48,11 @@ struct State {
         moments().add_block(values, rows, scratch);
     }
 
+    /// Merge `other`'s rows into this state, with this state's scratch as
+    /// the merge's working memory, as DuckDB's combine will pass its own.
+    /// @param other A state of the same shape.
+    void merge(State &other) { moments().merge(other.moments(), scratch); }
+
     Shape shape;
     std::uint64_t count = 0;
     std::vector<double> memory;
@@ -315,11 +320,11 @@ TEST_CASE("merging a state of no rows changes nothing, and into one copies", "[g
     some.add(rows, 3);
     const auto before = some.memory;
     State none(shape);
-    some.moments().merge(none.moments());
+    some.merge(none);
     CHECK(some.count == 3);
     CHECK(some.memory == before);
     State into(shape);
-    into.moments().merge(some.moments());
+    into.merge(some);
     CHECK(into.count == 3);
     CHECK(into.memory == before);
 }
@@ -347,7 +352,25 @@ TEST_CASE("a block past block_rows, or of the wrong size, is refused", "[gram]")
     CHECK_THROWS_AS(state.add(too_many, sq::gram::block_rows + 1), sq::core::PreconditionError);
     CHECK_THROWS_AS(state.add(std::vector<double>{1, 2}, 3), sq::core::PreconditionError);
     State other(Shape{.columns = 2, .target = false});
-    CHECK_THROWS_AS(state.moments().merge(other.moments()), sq::core::PreconditionError);
+    CHECK_THROWS_AS(state.merge(other), sq::core::PreconditionError);
+}
+
+TEST_CASE("a merge's working memory smaller than merge_doubles is refused", "[gram]") {
+    const Shape shape{.columns = 2, .target = true};
+    CHECK(sq::gram::merge_doubles(shape) == 3);
+    CHECK(sq::gram::merge_doubles(Shape{.columns = 2, .target = false}) == 2);
+    CHECK(sq::gram::merge_doubles(shape) <= sq::gram::scratch_doubles(shape));
+    const std::vector<double> rows{1, 2, 4, 2, 0, 1, 3, 5, 9};
+    State into(shape);
+    into.add(rows, 3);
+    State other(shape);
+    other.add(rows, 3);
+    std::vector<double> small(sq::gram::merge_doubles(shape) - 1);
+    CHECK_THROWS_AS(into.moments().merge(other.moments(), small), sq::core::PreconditionError);
+    CHECK(into.count == 3);
+    std::vector<double> exact(sq::gram::merge_doubles(shape));
+    into.moments().merge(other.moments(), exact);
+    CHECK(into.count == 6);
 }
 
 TEST_CASE("any split of the rows merges to the whole", "[gram]") {
@@ -381,7 +404,7 @@ TEST_CASE("any split of the rows merges to the whole", "[gram]") {
             auto &state = to_second.at(k) ? second : first;
             state.add(rows_of(values, rows, width, begin, end), end - begin);
         }
-        first.moments().merge(second.moments());
+        first.merge(second);
 
         RC_ASSERT(first.count == rows);
         RC_ASSERT(whole.count == rows);
@@ -404,7 +427,7 @@ TEST_CASE("the target's terms agree with treating y as one more column", "[gram]
         add_in_order(target, rows_of(values, rows, width + 1, 0, cut), cut, width + 1);
         State rest(Shape{.columns = width, .target = true});
         add_in_order(rest, rows_of(values, rows, width + 1, cut, rows), rows - cut, width + 1);
-        target.moments().merge(rest.moments());
+        target.merge(rest);
 
         const auto p = plain.moments();
         const auto t = target.moments();
