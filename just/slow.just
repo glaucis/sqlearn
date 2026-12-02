@@ -66,7 +66,10 @@ _fuzz-run:
     scratch="$(mktemp -d)"
     trap 'rm -rf "$scratch"' EXIT
     kinds=(-name 'crash-*' -o -name 'leak-*' -o -name 'oom-*' -o -name 'timeout-*')
-    for target in parse_version; do
+    targets=(parse_version)
+    # the moments' target is built where the gram group is: with BLAS, on macOS so far
+    if [ "$(uname)" = Darwin ]; then targets+=(moments); fi
+    for target in "${targets[@]}"; do
         corpus="fuzz/corpus/$target"
         binary="build/fuzzing/fuzz/fuzz_$target"
         work="$scratch/$target/corpus"

@@ -391,12 +391,12 @@ WINDOWS_ONLY = re.compile(r"(_windows\.cpp$|(^|/)engine/tests/msvc/)")
 
 APPLE_ONLY = re.compile(
     r"(^|/)engine/(src/raw/blas\.cpp$|tests/raw/test_blas\.cpp$|(src|tests)/gram/"
-    r"|extension/src/gram_function\.cpp$)"
+    r"|extension/src/gram_function\.cpp$|fuzz/fuzz_moments\.cpp$)"
 )
 """A source only the Mac's build compiles, while BLAS is Accelerate's alone
 (``SQ_BLAS``, ``engine/CMakeLists.txt``): ``raw/blas.cpp``, the gram group,
-their tests and the extension's ``sqlearn_gram``, until OpenBLAS reaches
-Linux (Phase 2, Task 4)."""
+their tests, the moments' fuzz target and the extension's ``sqlearn_gram``,
+until OpenBLAS reaches Linux (Phase 2, Task 4)."""
 
 
 def other_platform(name: str) -> bool:
