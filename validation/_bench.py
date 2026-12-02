@@ -24,8 +24,10 @@ gives the last numbers.
 import ast
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -350,20 +352,42 @@ def _out_of_date(root: Path, name: str, build_dir: Path = PROGRAM_BUILD) -> str 
 
     ``ninja -n`` lists the work the build (`build_dir`, relative to the root:
     the release build, or the profile one) would do; any means the binary is
-    not what the sources make. Nothing is rebuilt here.
+    not what the sources make. Nothing is rebuilt here but the build files.
+    Where CMake globs (CONFIGURE_DEPENDS), a dry run cannot run the glob
+    check: it predicts CMake running again and stops there, blind to the
+    program. So ``ninja build.ninja`` settles the build files for real, and
+    the dry run reads a copy of them, which no rule regenerates.
     """
     build = root / build_dir
     if not build.is_dir():
         return f"its build {build} does not exist"
+    copy = None
     try:
+        settled = subprocess.run(
+            ["ninja", "-C", str(build), "build.ninja"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if settled.returncode != 0:
+            said = (settled.stderr or settled.stdout).strip()[:200]
+            return f"ninja could not settle its build files: {said}"
+        with tempfile.NamedTemporaryFile(
+            dir=build, prefix=".sq-dry-run-", suffix=".ninja", delete=False
+        ) as out:
+            copy = Path(out.name)
+        shutil.copyfile(build / "build.ninja", copy)
         done = subprocess.run(
-            ["ninja", "-C", str(build), "-n", name],
+            ["ninja", "-C", str(build), "-f", copy.name, "-n", name],
             check=False,
             capture_output=True,
             text=True,
         )
     except OSError as error:
         return f"ninja could not run: {error}"
+    finally:
+        if copy is not None:
+            copy.unlink(missing_ok=True)
     if done.returncode != 0:
         said = (done.stderr or done.stdout).strip()[:200]
         return f"ninja could not list its work: {said}"

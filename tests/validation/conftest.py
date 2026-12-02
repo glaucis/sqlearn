@@ -17,9 +17,31 @@ import pytest
 from validation import _groups
 
 NINJA = """#!/bin/sh
-# Called as: ninja -C <build> -t commands _duckdb, -t deps <object>, or
-# -n <target> (a dry run: work to do when <build>/stale exists).
+# Called as: ninja -C <build> -t commands _duckdb, -t deps <object>,
+# build.ninja (the build files settled: <build>/settled written), or
+# [-f <file>] -n <target> (a dry run: work to do when <build>/stale exists).
+# With <build>/globs, as a build with CMake's CONFIGURE_DEPENDS globs, a dry
+# run of build.ninja itself predicts CMake again and stops there, as real
+# ninja does; one of a copy (-f) sees the target.
+if [ "$3" = build.ninja ]; then
+    : > "$2/settled"
+    exit 0
+fi
+if [ "$3" = -f ] && [ "$5" = -n ]; then
+    [ -f "$2/$4" ] || { echo "ninja: error: loading '$4'" >&2; exit 1; }
+    if [ -f "$2/stale" ]; then
+        echo "[1/1] Linking CXX executable bench/$6"
+    else
+        echo "ninja: no work to do."
+    fi
+    exit 0
+fi
 if [ "$3" = -n ]; then
+    if [ -f "$2/globs" ]; then
+        echo "[0/2] Re-checking globbed directories..."
+        echo "[1/2] Re-running CMake..."
+        exit 0
+    fi
     if [ -f "$2/stale" ]; then
         echo "[1/1] Linking CXX executable bench/$4"
     else

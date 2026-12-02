@@ -119,6 +119,7 @@ def _program(scratch):
     binary.parent.mkdir(parents=True)
     binary.write_text("#!/bin/sh\nexit 0\n")
     binary.chmod(0o755)
+    (binary.parent.parent / "build.ninja").write_text("")
     return binary
 
 
@@ -171,12 +172,27 @@ def test_a_stale_bench_program_is_refused_with_a_fix(scratch, capsys):
     assert _bench.run(scratch.root, "bench_thing") == 0
 
 
+def test_a_built_program_runs_in_a_build_with_globs(scratch, capsys):
+    """A dry run always predicts the glob check and CMake again where CMake
+    globs: the build files are settled first, and those lines are no work."""
+    _install(scratch)
+    binary = _program(scratch)
+    build = binary.parent.parent
+    (build / "globs").write_text("")
+    assert _bench.run(scratch.root, "bench_thing") == 0, capsys.readouterr().out
+    assert (build / "settled").exists()
+    (build / "stale").write_text("")
+    assert _bench.run(scratch.root, "bench_thing") != 0
+    assert "Linking CXX executable" in capsys.readouterr().out
+
+
 def test_a_missing_bench_build_is_refused_with_the_same_fix(scratch, capsys):
     """No build directory at all: refused, not run."""
     _install(scratch)
     binary = _program(scratch)
     binary.unlink()
     binary.parent.rmdir()
+    (binary.parent.parent / "build.ninja").unlink()
     binary.parent.parent.rmdir()
     assert _bench.run(scratch.root, "bench_thing") != 0
     assert "Fix: just bench local bench_thing" in capsys.readouterr().out

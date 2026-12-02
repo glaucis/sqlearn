@@ -393,6 +393,7 @@ def _program(scratch):
     binary.parent.mkdir(parents=True)
     binary.write_text("#!/bin/sh\nexit 0\n")
     binary.chmod(0o755)
+    (binary.parent.parent / "build.ninja").write_text("")
     return binary
 
 

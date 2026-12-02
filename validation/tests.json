@@ -3974,6 +3974,12 @@
     },
     {
       "area": "validation/_bench",
+      "name": "tests/validation/test__bench.py::test_a_built_program_runs_in_a_build_with_globs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bench",
       "name": "tests/validation/test__bench.py::test_a_changed_script_is_due_again",
       "outcome": "passed",
       "tier": "quick"
