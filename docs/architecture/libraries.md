@@ -15,8 +15,10 @@ are in `THIRD_PARTY.md`). `just check local libraries`
 row, or a row for one that is gone, fails it, so a new dependency, submodule or
 tool cannot arrive without a verdict.
 
-The four tables are the four places a library is named, each name spelled as
-its source spells it:
+The four tables are the four places a library is named, each headed by its
+source and each name spelled as the source spells it. A name two sources hold
+(nanobind, duckdb-python) has a row in each table, and the check compares each
+table with its own source:
 
 - the rows of `THIRD_PARTY.md`'s two tables: what the wheel compiles in, and
   what builds and tests the C++;
@@ -30,14 +32,14 @@ open advisory, or has a licence ADR 0066 refuses.
 
 ## Swaps made by the review
 
-On 2026-12-02 seven entries left `pyproject.toml`, each imported by nothing
+On 2026-12-02 eight entries left `pyproject.toml`, each imported by nothing
 outside `old_python/`, which is never run (ADR 0073): catboost, lightgbm,
-optuna, polars and pyarrow from the test group, scikit-learn and sphinx-gallery
-from the docs group (`docs/conf.py` has not loaded it since the old Python
-left). scikit-learn stays in the test group: the validation reads its version
-as a reference.
+optuna, polars and pyarrow from the test group, scikit-learn, sphinx-gallery and
+pandas from the docs group (`docs/conf.py` has not loaded sphinx-gallery since
+the old Python left). scikit-learn stays in the test group: the validation reads
+its version as a reference.
 
-## What `THIRD_PARTY.md` names
+## THIRD_PARTY.md
 
 Most of the first rows are DuckDB's own vendored libraries: sqlearn builds
 DuckDB from its submodule unedited (ADR 0061), so each is kept at the version
@@ -134,7 +136,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | nanobind | Kept | A build requirement pinned exactly, and the stub generator's package (`just check local stubs`); v3.1.0, the latest tag, see the row above. | — |
 | numpy | Kept | The one runtime dependency, for the small matrix a Gram step solves (ADR 0057); 2.5.5 of 2026-11-15 is out, 2.5.4 is the floor. | — |
 | numpydoc | Kept | Reads the docstrings' sections for the site and the docstring check; v1.11.0 of 2026-09-15 is the latest release. | — |
-| pandas | Kept | A reference the validation's cases run against and whose version they record (validation/_cases.py); 3.1.2 of 2026-11-30 is out. The docs group lists it too, though nothing there imports it. | — |
+| pandas | Kept | A reference the validation's cases run against and whose version they record (validation/_cases.py); 3.1.2 of 2026-11-30 is out. | — |
 | pydata-sphinx-theme | Kept | The site's theme (docs/conf.py); v0.24.0 of 2026-11-02 is the latest release. | — |
 | pydoclint | Kept | Compares each docstring with its function's signature (`just check local docstrings`); 0.12.0 of 2026-10-28 is the latest release. | — |
 | pytest | Kept | The Python tests' runner; 9.2.0 of 2026-10-27 is the latest release. | — |

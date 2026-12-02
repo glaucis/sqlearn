@@ -53,26 +53,33 @@ THIRD_PARTY = """# Third-party code
 """
 
 NAMES = {
-    "numpy",
-    "catboost",
-    "pytest",
-    "ruff",
-    "rich",
-    "cmake",
-    "libcxx-devel",
-    "catch2",
-    "DuckDB",
-    "Catch2",
+    "THIRD_PARTY.md": {"DuckDB", "Catch2"},
+    "Submodules": {"catch2"},
+    "Locked tools": {"cmake", "libcxx-devel"},
+    "Python packages": {"numpy", "catboost", "pytest", "ruff", "rich"},
 }
 
 
-def page(*names):
-    """Return a review page with one table holding `names`."""
-    rows = "".join(f"| {n} | Kept | A reason. | — |\n" for n in names)
-    return (
-        "# Libraries\n\n| Library | Kept or replaced | Why | Issue |\n"
-        f"| --- | --- | --- | --- |\n{rows}"
-    )
+def page(names):
+    """Return a review page with one table under each source of `names`."""
+    out = ["# Libraries\n"]
+    for source, found in names.items():
+        out.append(f"## {source}\n")
+        out.append("| Library | Kept or replaced | Why | Issue |")
+        out.append("| --- | --- | --- | --- |")
+        out.extend(f"| {n} | Kept | A reason. | — |" for n in sorted(found))
+        out.append("")
+    return "\n".join(out)
+
+
+def write_page(root, names):
+    """Write the review page of `root`."""
+    (root / _libraries.PAGE).write_text(page(names))
+
+
+def without(source, name):
+    """Return NAMES with `name` left out of `source`'s table."""
+    return {s: found - {name} if s == source else found for s, found in NAMES.items()}
 
 
 @pytest.fixture
@@ -84,13 +91,16 @@ def tree(tmp_path):
     (tmp_path / "tools").mkdir()
     (tmp_path / "tools" / "pixi.toml").write_text(PIXI)
     (tmp_path / "docs" / "architecture").mkdir(parents=True)
-    write_page(tmp_path, *NAMES)
+    write_page(tmp_path, NAMES)
     return tmp_path
 
 
-def write_page(root, *names):
-    """Write the review page of `root` with a row for each of `names`."""
-    (root / _libraries.PAGE).write_text(page(*sorted(names)))
+def problems(tree, monkeypatch, capsys):
+    """Run the check in `tree`; return its exit code and all its output."""
+    monkeypatch.chdir(tree)
+    code = _libraries.cli([])
+    out = capsys.readouterr()
+    return code, out.out + out.err
 
 
 def test_the_four_sources_are_read_each_as_it_spells_the_name(tree):
@@ -100,38 +110,52 @@ def test_the_four_sources_are_read_each_as_it_spells_the_name(tree):
 
 def test_markers_and_versions_are_not_part_of_the_name(tree):
     """``catboost>=1; sys_platform != 'win32'`` is ``catboost``."""
-    found = _libraries.used(tree)
+    found = _libraries.used(tree)["Python packages"]
     assert {"catboost", "pytest", "ruff", "rich"} <= found
     assert not any(c in n for n in found for c in ">=;[ ")
 
 
 def test_a_library_with_no_row_is_named(tree, monkeypatch, capsys):
     """A package of a group the page lacks fails the check, with a fix."""
-    write_page(tree, *(NAMES - {"rich"}))
-    monkeypatch.chdir(tree)
-    assert _libraries.cli([]) == 1
-    out = capsys.readouterr()
-    text = out.out + out.err
-    assert "rich: pulled in" in text
+    write_page(tree, without("Python packages", "rich"))
+    code, text = problems(tree, monkeypatch, capsys)
+    assert code == 1
+    assert "rich: named by Python packages" in text
     assert "Fix:" in text
 
 
 def test_a_row_for_a_library_gone_is_named(tree, monkeypatch, capsys):
     """A row no source names fails the check, with a fix."""
-    write_page(tree, *NAMES, "left-pad")
-    monkeypatch.chdir(tree)
-    assert _libraries.cli([]) == 1
-    out = capsys.readouterr()
-    text = out.out + out.err
-    assert "left-pad: a row" in text
+    names = {**NAMES, "Locked tools": {*NAMES["Locked tools"], "left-pad"}}
+    write_page(tree, names)
+    code, text = problems(tree, monkeypatch, capsys)
+    assert code == 1
+    assert "left-pad: a row under Locked tools" in text
     assert "Fix:" in text
 
 
-def test_a_page_with_a_row_for_each_library_passes(tree, monkeypatch):
-    """The page's rows are the libraries pulled in."""
+def test_a_name_two_sources_hold_needs_a_row_in_each_table(tree, monkeypatch, capsys):
+    """``catch2`` is a submodule and a package here; a row in one table only
+    is named as missing from the other's."""
+    (tree / "pyproject.toml").write_text(
+        PYPROJECT.replace('"numpy>=2"', '"numpy>=2", "catch2"')
+    )
+    both = {**NAMES, "Python packages": {*NAMES["Python packages"], "catch2"}}
+    write_page(tree, both)
     monkeypatch.chdir(tree)
-    assert _libraries.reviewed(tree) == NAMES
     assert _libraries.cli([]) == 0
+    write_page(tree, without("Python packages", "catch2"))
+    code, text = problems(tree, monkeypatch, capsys)
+    assert code == 1
+    assert "catch2: named by Python packages" in text
+    assert "Submodules" not in text
+
+
+def test_a_page_with_a_row_for_each_library_passes(tree, monkeypatch, capsys):
+    """Each table is its source's names."""
+    assert _libraries.reviewed(tree) == NAMES
+    code, _ = problems(tree, monkeypatch, capsys)
+    assert code == 0
 
 
 def test_the_repository_page_names_every_library():

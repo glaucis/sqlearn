@@ -25,6 +25,13 @@ from validation import _licences
 PAGE = "docs/architecture/libraries.md"
 """The review page, from the repository's root."""
 
+THIRD_PARTY = "THIRD_PARTY.md"
+SUBMODULES = "Submodules"
+TOOLS = "Locked tools"
+PACKAGES = "Python packages"
+SOURCES = (THIRD_PARTY, SUBMODULES, TOOLS, PACKAGES)
+"""The sources, each the heading (``## ...``) of its table on the page."""
+
 REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 """The name at the start of a Python requirement, before any extras, version
 or marker."""
@@ -65,8 +72,8 @@ def _submodules(root: Path) -> set[str]:
     return {Path(parser[s]["path"]).name for s in parser.sections()}
 
 
-def used(root: Path) -> set[str]:
-    """Return the names of the libraries the repository pulls in.
+def used(root: Path) -> dict[str, set[str]]:
+    """Return the names of the libraries the repository pulls in, by source.
 
     Parameters
     ----------
@@ -75,20 +82,24 @@ def used(root: Path) -> set[str]:
 
     Returns
     -------
-    set of str
-        Each name as its source spells it: THIRD_PARTY.md's first column, the
-        submodules' folder names, the locked tools' and the Python packages'.
+    dict of str to set of str
+        For each source (the page's heading for its table, :data:`SOURCES`),
+        the names it holds, each as the source spells it: THIRD_PARTY.md's
+        first column, the submodules' folder names, the locked tools' and the
+        Python packages'.
     """
     third = (root / "THIRD_PARTY.md").read_text(encoding="utf-8")
-    names = {cells[0] for cells in _licences.table_rows(third)}
-    names |= _submodules(root)
     manifest = tomllib.loads((root / "tools/pixi.toml").read_text(encoding="utf-8"))
-    names |= _pixi(manifest)
-    return names | _python(root)
+    return {
+        THIRD_PARTY: {cells[0] for cells in _licences.table_rows(third)},
+        SUBMODULES: _submodules(root),
+        TOOLS: _pixi(manifest),
+        PACKAGES: _python(root),
+    }
 
 
-def reviewed(root: Path) -> set[str]:
-    """Return the names the review page has a row for.
+def reviewed(root: Path) -> dict[str, set[str]]:
+    """Return the names the review page has a row for, by source.
 
     Parameters
     ----------
@@ -97,11 +108,15 @@ def reviewed(root: Path) -> set[str]:
 
     Returns
     -------
-    set of str
-        The first column of every table on the page.
+    dict of str to set of str
+        For each source, the first column of the page's table under its
+        heading.
     """
     page = (root / PAGE).read_text(encoding="utf-8")
-    return {cells[0] for cells in _licences.table_rows(page)}
+    return {
+        source: {cells[0] for cells in _licences.table_rows(page, f"## {source}")}
+        for source in SOURCES
+    }
 
 
 def cli(argv: Sequence[str]) -> int:
@@ -115,24 +130,35 @@ def cli(argv: Sequence[str]) -> int:
     Returns
     -------
     int
-        0 when the page's rows are the libraries pulled in, else 1.
+        0 when each source's names are the rows of its table, else 1.
     """
     del argv
     root = Path.cwd()
     pulled, rows = used(root), reviewed(root)
-    missing, extra = sorted(pulled - rows), sorted(rows - pulled)
-    for name in missing:
-        print(f"{name}: pulled in, with no row on {PAGE}", file=sys.stderr)  # noqa: T201
-    for name in extra:
-        print(f"{name}: a row on {PAGE}, pulled in by nothing", file=sys.stderr)  # noqa: T201
-    if missing or extra:
+    found = False
+    for source in SOURCES:
+        for name in sorted(pulled[source] - rows[source]):
+            found = True
+            print(  # noqa: T201
+                f"{name}: named by {source}, with no row in its table on {PAGE}",
+                file=sys.stderr,
+            )
+        for name in sorted(rows[source] - pulled[source]):
+            found = True
+            print(  # noqa: T201
+                f"{name}: a row under {source} on {PAGE}, which names no such library",
+                file=sys.stderr,
+            )
+    if found:
         print(  # noqa: T201
-            f"Fix: give each library pulled in a row on {PAGE} (kept or "
-            "replaced, and why), and remove the rows of libraries that are gone",
+            f"Fix: give each library a row in the table of each source that "
+            f"names it on {PAGE} (kept or replaced, and why), and remove the "
+            "rows of libraries a source no longer names",
             file=sys.stderr,
         )
         return 1
-    print(f"libraries: {len(pulled)} libraries, each with a verdict")  # noqa: T201
+    count = sum(len(names) for names in pulled.values())
+    print(f"libraries: {count} entries in {len(SOURCES)} sources, each with a verdict")  # noqa: T201
     return 0
 
 

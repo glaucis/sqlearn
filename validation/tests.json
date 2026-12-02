@@ -6548,6 +6548,12 @@
     },
     {
       "area": "validation/_libraries",
+      "name": "tests/validation/test__libraries.py::test_a_name_two_sources_hold_needs_a_row_in_each_table",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_libraries",
       "name": "tests/validation/test__libraries.py::test_a_page_with_a_row_for_each_library_passes",
       "outcome": "passed",
       "tier": "quick"
