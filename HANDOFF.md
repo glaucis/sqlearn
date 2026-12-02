@@ -108,22 +108,16 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Where the rebuild starts: his call.** The native engine spec's §4 puts
-   Phase 2 first (#80: `sqlearn_gram`, and PCA's learn on it, the numpy Gram
-   path removed, not slower than `gram-streaming` and `gram-batches`). That was
-   written when the Python library ran; since ADR 0073 it does not, so there is
-   no PCA step to move onto the kernel and no Python to compare with. The
-   agent's recommendation: Phase 2 as the kernel alone, `sqlearn_gram` as a
-   DuckDB aggregate called from SQL, with its C++ tests, a validation runner
-   against exact values and a benchmark of its own; PCA returns with its group
-   (G7). It is the first real kernel and needs no pipeline. The other way: G1
-   first, the groups in the inventory's order.
-2. **Phase 2's spec, then its plan**, as he rules (#80): the spec revised for
-   ADR 0073, written with him (brainstorming), then the plan, then the build,
-   each task reviewed, `just verify local` before every merge. Its benchmark
-   on his go-ahead.
-3. **Phase 3 (#81), the numeric functions**, its own spec when its turn comes.
-4. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
+1. **Phase 2's plan, then its build** (#80): the spec is approved,
+   `docs/specs/native-engine-phase-2.md` (Tomas, 2026-12-02). The rebuild
+   starts with `sqlearn_gram` alone, a DuckDB aggregate read from SQL: one
+   pass, centring inside, one argument per column, Accelerate on macOS and
+   OpenBLAS (picking its code per processor) on Linux; it must beat DuckDB's
+   own `covar_pop` SQL. PCA returns with its group (G7). Next: the plan
+   (superpowers:writing-plans), then the build, each task reviewed. Its
+   benchmark on his go-ahead.
+2. **Phase 3 (#81), the numeric functions**, its own spec when its turn comes.
+3. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
    is about to start": cheapest to move before it); and the review of the
    tooling's size (below). Then Phase 4, G1 to G12, one spec each.
 
