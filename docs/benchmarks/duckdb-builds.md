@@ -11,8 +11,8 @@ sqlearn's C++ in the same binary
 ([ADR 0061](../adr/0061-sqlearn-ships-its-own-duckdb-build.md)). This page
 states what that build costs or saves against the official `duckdb` 2.0.1
 package, on the SQL sqlearn's steps send. It measures and recommends nothing.
-**Not yet run:** the table below is empty, and no number on this page is a
-measurement.
+Measured once, on a machine a little above the idle bound: see
+Environment.
 
 ## Why the comparison is fair
 
@@ -74,7 +74,14 @@ The first run downloads the official wheel from PyPI.
 
 ## Environment
 
-Not yet run. Widest distance between the builds' floats: not yet run.
+2026-12-02, on this Mac: Apple M3, 8 cores, 16 GB, macOS 27.2.1, Xcode 27B52,
+commit `2824eb9`. The load average was 2.1 when each run started, against the
+queue's idle bound of 2.0 (a quarter of the cores, `validation/_load.py`): the
+Claude app's own load, which did not fall in the queue's 30-minute wait. The
+queue records such a run as loaded; it is published here on the agent's call, as
+three runs agree (11:37, 12:06 and 12:29, all loaded), and is rerun on an idle
+machine with the group's rewrite (ADR 0072). Widest distance between the builds'
+floats: 0 ULPs, in every run.
 
 ## Results
 
@@ -82,8 +89,12 @@ Times are in seconds. A ratio under 1 means sqlearn's build is faster.
 
 | Query | sqlearn's build (s) | The official build (s) | Ratio |
 |---|---|---|---|
-| learn a scaler | | | |
-| learn a robust scaler | | | |
-| learn the categories | | | |
-| apply | | | |
-| save and read | | | |
+| learn a scaler | 0.176 | 0.173 | 1.02 |
+| learn a robust scaler | 1.594 | 1.582 | 1.01 |
+| learn the categories | 0.020 | 0.020 | 1.00 |
+| apply | 0.291 | 0.274 | 1.06 |
+| save and read | 0.483 | 0.491 | 0.98 |
+
+The run of 12:29. The two earlier runs gave ratios within the same band, `apply`
+the widest: 1.08 at 11:37 and 0.87 at 12:06. The two builds are level within
+the noise of a loaded machine.

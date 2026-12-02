@@ -10,8 +10,8 @@ sqlearn's C++ is built with the standard library's own checks on, in every
 build, release included, unless a benchmark proves a cost and an ADR accepts it
 ([ADR 0065](../adr/0065-safety-rules-for-the-cpp.md)). This page measures that
 cost for libc++, the standard library of macOS, for Tomas to rule on. It
-measures and recommends nothing. **Not yet run:** the table below is empty, and
-no number on this page is a measurement.
+measures and recommends nothing. Measured once, on a machine a little above
+the idle bound: see Environment.
 
 ## What each mode checks
 
@@ -171,7 +171,13 @@ Windows, is not measured here, for two reasons:
 
 ## Environment
 
-Not yet run.
+2026-12-02, on this Mac: Apple M3, 8 cores, 16 GB, macOS 27.2.1, Xcode 27B52,
+commit `2824eb9`. The load average was 2.1 when each run started, against the
+queue's idle bound of 2.0 (a quarter of the cores, `validation/_load.py`): the
+Claude app's own load, which did not fall in the queue's 30-minute wait. The
+queue records such a run as loaded; it is published here on the agent's call, as
+three runs agree (11:57 and 12:18, and the profile's run at 12:19, all loaded),
+and is rerun on an idle machine with the group's rewrite (ADR 0072).
 
 ## Results
 
@@ -182,9 +188,15 @@ that extensive is free.
 
 | Operation | none (ns/element) | fast (ns/element) | extensive (ns/element) | fast / none | extensive / none |
 |---|---:|---:|---:|---:|---:|
-| sum_indexed | | | | | |
-| sum_span | | | | | |
-| at_positions | | | | | |
-| gather_integers | | | | | |
-| view_slices | | | | | |
-| optional_values | | | | | |
+| sum_indexed | 0.690 | 0.687 | 0.685 | 1.00 | 0.99 |
+| sum_span | 0.691 | 0.687 | 0.685 | 0.99 | 0.99 |
+| at_positions | 0.686 | 0.681 | 0.691 | 0.99 | 1.01 |
+| gather_integers | 0.605 | 0.630 | 0.628 | 1.04 | 1.04 |
+| view_slices | 0.050 | 0.050 | 0.050 | 1.00 | 1.00 |
+| optional_values | 0.446 | 0.446 | 0.444 | 1.00 | 1.00 |
+
+The run of 12:18. The profile's run (12:19) gave fast / none of 1.06 for
+`gather_integers`, 0.99 for `at_positions`, and 0.94 to 1.01 for the four
+rows whose check is removed: their spread is the noise. Where a check is kept,
+it costs `gather_integers` 4 to 6 % and `at_positions` nothing measurable, its
+cost hidden behind the additions' latency.

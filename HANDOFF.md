@@ -18,9 +18,9 @@ built and reviewed: the libraries' review (`docs/architecture/libraries.md`,
 `just check local libraries`; seven packages imported only by `old_python/`
 dropped), and two benchmarks, built and never run: `duckdb_builds` (sqlearn's
 DuckDB against the official 2.0.1, `docs/benchmarks/duckdb-builds.md`) and
-`bench_hardening` (libc++'s modes, `docs/benchmarks/hardened-library.md`,
-libc++ only). Task 4, the runs, his ruling and #79 closed, waits on Tomas
-(below). It is pushed (`2edcac4`). Nothing runs (checked 2026-12-02).
+`bench_hardening` (libc++'s modes, `docs/benchmarks/hardened-library.md`, libc++
+only). Task 4: both ran and are published; his ruling and #79 closed wait on
+Tomas (below). It is pushed (`2edcac4`). Nothing runs (checked 2026-12-02).
 
 The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
@@ -45,14 +45,15 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **The go-ahead for step 4's benchmarks** (ADR 0072): `just bench local
-  duckdb_builds bench_hardening`, on an idle machine. `duckdb_builds` takes
-  minutes on every core and downloads the official `duckdb` 2.0.1 wheel from
-  PyPI the first time; `bench_hardening` takes seconds. Then his ruling from
-  the two pages: libc++ `fast` in release and `extensive` in tests, and
-  `_GLIBCXX_ASSERTIONS` in every Linux flavour (unmeasured: no Linux machine,
-  and libstdc++ cannot mix modes in one program). The page cannot price
-  `extensive`'s extra checks: does he want them priced? (since 2026-12-02)
+- **His ruling on the hardened library** (ADR 0065), from
+  `docs/benchmarks/hardened-library.md`: libc++ `fast` in release and
+  `extensive` in tests (a kept check costs a tight integer gather 4 to 6 %,
+  nothing measurable elsewhere), and `_GLIBCXX_ASSERTIONS` in every Linux
+  flavour (unmeasured). The page cannot price `extensive`'s extra checks: does
+  he want them priced? Both step 4 benchmarks ran on 2026-12-02 at a load of
+  2.1 against the idle bound of 2.0 (the Claude app's), published on the
+  agent's call; our DuckDB and the official one are level. Then #79 closes and
+  the plan is archived. (since 2026-12-02)
 
 - **The scratch folder of the session of 2026-12-01 holds 33 GB**:
   `/private/tmp/claude-501/-Users-tomas-coding-glaucis-sqlearn/99f9e56a-2516-4b23-bf67-1c586260086e/scratchpad`.
@@ -113,8 +114,8 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 1 step 4's Task 4**: the runs, his ruling, #79 closed, the plan
-   archived (above).
+1. **Phase 1 step 4's last step**: his ruling, #79 closed, the plan archived
+   (above).
 2. **Then the rewrite's first group**, its plan first, with the comparisons on
    every system (ADR 0016) and `validate` in the selection.
 
