@@ -1,9 +1,9 @@
 ---
 type: architecture
-tags: [workflow, process, specs, adr, agents, verification]
-summary: "Describes how work flows from spec to merge, which recipes run at each point, where each document kind lives, and which agents and skills are used."
-mdindex: [type=4ca303, tags=c9452a, summary=bff8db, related=62f408]
-related: [docs/architecture/overview.md, docs/architecture/testing.md, docs/specs/archived/github-actions.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md, docs/agents/, docs/questions/agents-and-skills.md]
+tags: [workflow, process, specs, plans, docs-layout, agents]
+summary: "Describes how sqlearn work moves from spec to plan to merge, where each document kind lives, what checks run when, and which agents and skills are used."
+mdindex: [type=4ca303, tags=811327, summary=c4019d, related=46a220]
+related: [docs/architecture/overview.md, docs/architecture/testing.md, docs/specs/archived/github-actions.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md, docs/questions/agents-and-skills.md, docs/agents/]
 ---
 # How work runs
 
