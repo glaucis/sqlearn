@@ -50,6 +50,21 @@ def test_due_lists_a_benchmark_never_run(scratch):
     assert item == _bench.Due("standin", "docs/benchmarks/standin.md", None, None, None)
 
 
+def test_a_script_of_a_group_not_built_here_is_left_out(scratch, capsys):
+    """No group of its name in the manifest: not due, and not run, saying so."""
+    _install(scratch)
+    folder = scratch.root / "validation" / "benchmarks"
+    (folder / "elsewhere.py").write_text(
+        STANDIN.replace('GROUPS = ("a",)', 'GROUPS = ("absent",)')
+    )
+    assert [item.name for item in _bench.due(scratch.root)] == ["standin"]
+    assert _bench.run(scratch.root, "elsewhere") == 1
+    out = capsys.readouterr().out
+    assert "elsewhere: not built here: no group absent" in out
+    assert "Fix:" in out
+    assert not (scratch.root / "ran.txt").exists()
+
+
 def test_due_runs_nothing(scratch):
     """Listing what is due starts no benchmark."""
     _install(scratch)

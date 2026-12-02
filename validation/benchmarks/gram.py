@@ -24,10 +24,12 @@ counting as beaten).
 
 Before a method is timed, its answer on the sample is measured against the
 exact values with the validation runner's own code
-(``validation.sqlearn.gram.validate_gram``): sqlearn_gram within its bounds
-(``BOUNDS``), DuckDB's SQL and numpy within the line past which the runner
-calls a reference an anomaly (``_cases.ANOMALY_FACTOR`` times them). Any
-other answer stops the run before the table is printed. The data are
+(``validation.sqlearn.gram.validate_gram``, judged by `agreement`):
+sqlearn_gram is refused past its bounds (``BOUNDS``); DuckDB's SQL and numpy
+are references, reported as anomalies past the runner's line
+(``_cases.ANOMALY_FACTOR`` times the bounds) and refused only past a plain
+sum's worst case (`plain_sum_line`); every count must be exact. A refusal
+stops the run before the table is printed. The data are
 multiples of 1/16 below 128, so every plain sum of values and of their
 products is exact in doubles, in any order: what is left to differ is each
 method's centring, which the runner's scale is made for.
@@ -347,15 +349,16 @@ def agreement(
             bound = validate_gram.BOUNDS[kind]
             line = f"{method}: {kind} {worst.entry} is {worst.ulps:.3g} ULPs off"
             if method == GRAM or kind == "n":
-                if worst.ulps > bound + held_to * (kind != "n"):
-                    refused.append(f"{line} (sqlearn's bound {bound:g})")
+                allowed = bound + held_to * (kind != "n")
+                if worst.ulps > allowed:
+                    refused.append(f"{line} (sqlearn's bound {allowed:g})")
                 continue
-            if worst.ulps > plain_sum_line(exact.n) + held_to:
-                refused.append(f"{line} (a plain sum's worst {exact.n + 1:,})")
-            elif worst.ulps > _cases.ANOMALY_FACTOR * bound + held_to:
-                anomalies.append(
-                    f"{line} (anomaly line {_cases.ANOMALY_FACTOR * bound:g})"
-                )
+            worst_case = plain_sum_line(exact.n) + held_to
+            anomaly = _cases.ANOMALY_FACTOR * bound + held_to
+            if worst.ulps > worst_case:
+                refused.append(f"{line} (a plain sum's worst {worst_case:,.0f})")
+            elif worst.ulps > anomaly:
+                anomalies.append(f"{line} (anomaly line {anomaly:g})")
     return Agreement(refused, anomalies)
 
 
@@ -687,9 +690,11 @@ def _shown(timed: Timed) -> str:
 
 
 def _ratio(timed: Timed, own: Timed) -> str:
+    """Return `timed`'s time over sqlearn_gram's; a capped run of DuckDB's SQL
+    is beaten (the bar), numpy's past its guard only not finished."""
     assert own.median is not None  # sqlearn_gram has no cap
     if timed.median is None:
-        return "beaten"
+        return "beaten" if timed.method == SQL else "not finished"
     return f"{timed.median / own.median:.1f}"
 
 

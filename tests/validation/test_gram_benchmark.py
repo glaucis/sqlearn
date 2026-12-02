@@ -18,6 +18,11 @@ from validation.sqlearn.gram import validate_gram
 
 REPO = Path(__file__).resolve().parents[2]
 
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the children wait with select on a pipe and os.wait4, POSIX's (#89)",
+)
+
 needs_gram = pytest.mark.skipif(
     not validate_gram.built(), reason="sqlearn_gram is not built here"
 )
@@ -215,6 +220,7 @@ def test_the_three_methods_agree_on_a_small_table():
     ).fetchone() == (0,)
 
 
+@posix_only
 def test_a_child_answers_each_method_over_an_attached_database(tmp_path):
     """The benchmark's own child, on a small file: the protocol end to end."""
     path = tmp_path / "small.duckdb"
@@ -251,6 +257,7 @@ def _fake(fast_runs: int) -> list[str]:
     return [sys.executable, "-I", "-c", FAKE, str(fast_runs)]
 
 
+@posix_only
 def test_a_run_past_the_cap_is_not_finished_and_its_child_is_killed():
     """A fake method slow from its third run: killed at the cap, not waited for."""
     start = time.perf_counter()
@@ -260,6 +267,7 @@ def test_a_run_past_the_cap_is_not_finished_and_its_child_is_killed():
     assert timed.runs == [0.01]
 
 
+@posix_only
 def test_runs_within_the_cap_give_their_median():
     """The warm-up is left out; the median of the runs is kept."""
     timed = gram.time_method(_fake(10), {"method": "fake"}, cap=5, runs=3)
@@ -267,6 +275,7 @@ def test_runs_within_the_cap_give_their_median():
     assert timed.runs == [0.01, 0.01, 0.01]
 
 
+@posix_only
 def test_a_slow_warm_up_is_not_finished_either():
     """The warm-up is a run under the cap like the others."""
     timed = gram.time_method(_fake(0), {"method": "fake"}, cap=0.5, runs=3)
@@ -281,6 +290,7 @@ def test_only_duckdbs_sql_is_capped_at_ten_times_sqlearn_gram():
     assert gram._cap_of(gram.NUMPY, 1.5) == gram.NUMPY_CAP
 
 
+@posix_only
 def test_a_child_that_dies_is_named():
     """A child gone before it answers stops the run with what it was asked."""
     worker = gram.Child([sys.executable, "-I", "-c", "pass"])
@@ -314,6 +324,27 @@ def test_the_table_records_a_capped_run_as_beaten():
     }
     lines = gram.table(results)
     assert lines[2] == "| 50 | 0.500 | not finished | 1.000 | beaten | 2.0 |"
+
+
+def test_numpy_past_its_guard_is_not_finished_not_beaten():
+    """numpy is not part of the bar: past its guard it is only not finished."""
+    results = {
+        500: {
+            gram.GRAM: gram.Timed(gram.GRAM, 2.0, [2.0], 1.0),
+            gram.SQL: gram.Timed(gram.SQL, 4.0, [4.0], 1.0),
+            gram.NUMPY: gram.Timed(gram.NUMPY, None, [], 1.0),
+        }
+    }
+    lines = gram.table(results)
+    assert lines[2] == "| 500 | 2.000 | 4.000 | not finished | 2.0 | not finished |"
+
+
+def test_a_refusal_names_the_line_it_passed_held_to_included():
+    """Held to a stand-in, the line printed is the one applied."""
+    con = _table(rows=1_000)
+    exact = _exact(con)
+    judged = gram.agreement({gram.SQL: _ulps_off(exact, 2_000)}, exact, 3, held_to=8)
+    assert judged.refused[0].endswith("(a plain sum's worst 1,009)")
 
 
 def test_the_larger_file_is_four_times_the_memory_limit():

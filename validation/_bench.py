@@ -130,11 +130,18 @@ def _constants(script: Path) -> tuple[str, tuple[str, ...] | None]:
 
 
 def _benchmarks(root: Path, groups: dict[str, _groups.Group]) -> list[_Benchmark]:
-    """Return every benchmark: the page scripts, then the groups' programs."""
+    """Return every benchmark: the page scripts, then the groups' programs.
+
+    A script whose ``GROUPS`` names a group this build has not (``gram``
+    where BLAS is not built) is left out: it measures nothing here
+    (`not_built`).
+    """
     found: list[_Benchmark] = []
     folder = root / SCRIPTS
     for script in sorted(folder.glob("[!_]*.py")) if folder.is_dir() else []:
         page, uses = _constants(script)
+        if uses is not None and not set(uses) <= set(groups):
+            continue
         found.append(
             _Benchmark(
                 script.stem,
@@ -160,6 +167,31 @@ def _benchmarks(root: Path, groups: dict[str, _groups.Group]) -> list[_Benchmark
             )
         )
     return found
+
+
+def not_built(root: Path, groups: dict[str, _groups.Group]) -> dict[str, list[str]]:
+    """Return each page script left out here, with the groups this build lacks.
+
+    Parameters
+    ----------
+    root : Path
+        The repository's working tree.
+    groups : dict of str to Group
+        The manifest's groups.
+
+    Returns
+    -------
+    dict of str to list of str
+        The script's name, and the groups it names that are not built.
+    """
+    out: dict[str, list[str]] = {}
+    folder = root / SCRIPTS
+    for script in sorted(folder.glob("[!_]*.py")) if folder.is_dir() else []:
+        _, uses = _constants(script)
+        missing = sorted(set(uses or ()) - set(groups))
+        if missing:
+            out[script.stem] = missing
+    return out
 
 
 def _library(root: Path) -> str:
@@ -515,6 +547,13 @@ def run(root: Path, name: str) -> int:
     groups = prints.manifest
     chosen = [b for b in _benchmarks(root, groups) if b.name == name]
     if not chosen:
+        missing = not_built(root, groups).get(name)
+        if missing:
+            print(  # noqa: T201
+                f"{name}: not built here: no group {', '.join(missing)} in this "
+                "build.\nFix: run it where that group is built."
+            )
+            return 1
         print(f"no benchmark {name}: `just dry=yes bench local all` lists them")  # noqa: T201
         return 2
     item = chosen[0]

@@ -35,12 +35,12 @@ removed at the end.
 
 - **Data**, made in SQL (sqlearn ships no datasets,
   [ADR 0053](../adr/0053-sqlearn-ships-no-datasets.md)): column k of row i is
-  `(hash(i * 4096 + k) % 2048) / 16`, multiples of 1/16 in [0, 128), mean
-  about 64, columns uncorrelated (the largest correlation of 20 columns is
-  0.009). `hash(i, k)` was tried first and rejected: it combines its
-  arguments so weakly that some columns are another's mirror image. Each
-  width's rows are written once into a DuckDB file: 1,000,000 rows, and a
-  sample of the first 131,072.
+  `(hash(i * 4096 + k) % 2048) / 16`, multiples of 1/16 in [0, 128), mean about
+  64, columns uncorrelated (the largest correlation between two columns,
+  measured on the first 131,072 rows: 0.0075 at 20 columns, 0.0087 at 50).
+  `hash(i, k)` was tried first and rejected: it combines its arguments so weakly
+  that some columns are another's mirror image. Each width's rows are written
+  once into a DuckDB file: 1,000,000 rows, and a sample of the first 131,072.
 - **Methods**, each giving the count, the means and XᵀX:
   - *sqlearn_gram*: `SELECT sqlearn_gram(x0, ..., xp) FROM data`;
   - *DuckDB's SQL*: `count(*)`, `avg` of every column and `covar_pop` of
@@ -72,15 +72,18 @@ removed at the end.
   are references, as in the runner: past four times those bounds each is
   reported as an *anomaly*, and the run goes on; past the worst case of a plain
   sum over the sample's rows (n + 1 ULPs of the scale, Higham's (n − 1)u with
-  the products' own rounding), it is refused. Measured on the sample at 20 and
-  50 columns while the script was written (answers only, no timing):
-  sqlearn_gram 0.75 ULPs on the diagonal and 0.006 off it; DuckDB's SQL 28 and
-  0.27, Welford's update row by row; numpy 38 and 51, the sample in one batch
-  through numpy's matrix product. Both references are therefore expected among
-  the anomalies. The count must be exact for all. A refusal stops the run before
-  any table is printed. A sample on a part of the data past the cap is past it
-  on all of it: that method is recorded as not finished without being run on the
-  full data.
+  the products' own rounding), it is refused. Measured while the script was
+  written (answers only, no timing), on this data: the sample, its first 131,072
+  rows, at 20 and at 50 columns, on DuckDB's default threads, each method's
+  worst entry against the exact values. sqlearn_gram: 0.75 ULPs on the diagonal
+  at both widths, and 0.005 and 0.006 off it. DuckDB's SQL: 27.0 and 27.75 on
+  the diagonal, 0.27 off it, Welford's update row by row. numpy: 37.75 on the
+  diagonal at both widths, 1.17 off it at 20 columns and 51.5 at 50, the sample
+  in one batch through numpy's matrix product. Both references are therefore
+  expected among the anomalies. The count must be exact for all. A refusal stops
+  the run before any table is printed. A sample on a part of the data past the
+  cap is past it on all of it: that method is recorded as not finished without
+  being run on the full data.
 - **Times**: at each width, each method runs once as a warm-up and five
   times; the median is kept, on DuckDB's default threads.
 - **Larger than memory**: 200 columns of 2,686,976 rows written to Parquet
