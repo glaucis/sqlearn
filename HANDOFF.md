@@ -13,13 +13,16 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 2 is half built, on branch `phase-2-gram` (not pushed).** Built
-subagent-driven, each task reviewed: Tasks 1, 2, 3, 5, 6, 7 and 8 on this Mac,
-plus a task added for the extension under the sanitizers (it found a real
-use-after-scope, fixed in `fab0ac4`). Left: Task 4 (OpenBLAS on Linux, GitHub
-runs), Task 7's Linux run, Task 9 (the benchmark on his go-ahead, the ADR, the
-docs), then the whole-branch review. The controller's rulings and the deferred
-minor findings are in the git-ignored ledger
+**Phase 2 is built on this Mac, on branch `phase-2-gram` (not pushed);
+`just verify local` passed on `ac55818`.** Built subagent-driven, each task
+reviewed: Tasks 1, 2, 3, 5, 6, 7, 8, a task for the extension under the
+sanitizers (it found a real use-after-scope, `fab0ac4`), 8b (each block's
+cross-products summed apart, and a one-thread memory check at bind; Tomas's
+choice B) and 8c (a shift per state: on mean-1e9 data the error fell from
+millions of ULPs to under 10, every bound back on the plain scale). Left: Task 4
+(OpenBLAS on Linux, GitHub runs), Task 7's Linux run, Task 9 (the benchmark on
+his go-ahead, the ADR for the function's form, the docs), then the whole-branch
+review. Rulings and deferred minor findings are in the git-ignored ledger
 `.superpowers/sdd/2026-12-02-native-engine-phase-2/progress.md`; a rebuilt
 ledger starts from `git log main..phase-2-gram`. Phase 1's four steps are merged
 (#79 closed 2026-12-02); open in the milestone: #85 (step 2's review follow-ups)
@@ -65,14 +68,6 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **`sqlearn_gram`'s accuracy on correlated columns:** each block's
-  cross-products go straight into the state (`dsyrk`, beta 1), so on strongly
-  correlated columns the off-diagonal is up to 1,776 ULPs off at 131,072 rows
-  (validation bound 2, set on weakly correlated data; numpy 51 on other data).
-  (A) keep it, add a correlated dataset with a measured bound; or (B) sum each
-  block into a p × p scratch per thread first (one more p² per thread: 2 MB at
-  500 columns, 128 MiB at 4,096). The agent recommends B. Either way a
-  correlated dataset joins `validate_gram`. (since 2026-12-02)
 - **Push the Phase 2 spec and plan?** `main` is ahead of `origin/main` by docs
   commits alone; a push starts the checks and the site. (since 2026-12-02)
 - **Phase 2's GitHub runs**: Task 4 (OpenBLAS on Linux) and Task 7 (the runner
