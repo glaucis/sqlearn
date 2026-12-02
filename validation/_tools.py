@@ -16,7 +16,10 @@ name (ADR 0084). pixi does not look at a file again once it is there, so
   checkout's tools are the first one's;
 - pixi and gitleaks have the SHA-256 ``checksums.txt`` gives their programs;
 - ``tools/bin`` holds the chosen links alone, each leading where the fetch led
-  it, to a program that can run.
+  it, to a program that can run;
+- on macOS, the Xcode xcrun takes (``DEVELOPER_DIR``, else xcode-select's) is of
+  a build ``tools/expected.toml`` accepts: no lock holds it, and it compiles what
+  ships.
 
 It finds a tool that was replaced, damaged or half installed, and one that
 another put first. It is no defence against whoever can write to the checkout:
@@ -35,13 +38,16 @@ import hashlib
 import json
 import os
 import platform
+import plistlib
 import re
 import secrets
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -104,13 +110,20 @@ nothing when its package was made: it proves nothing."""
 _NO_TOOLS = "No tools are locked for this machine"
 """What is said where the fetch would refuse too."""
 
+EXPECTED = "tools/expected.toml"
+"""What no lock holds, written down: on macOS, the Xcode builds accepted."""
+
 _REPOSITORY = (
     "tools/commitlint",
     "tools/pixi.lock",
     "tools/checksums.txt",
     "tools/links.txt",
+    EXPECTED,
 )
 """The repository's own files, whose faults no fetch repairs."""
+
+_XCODE = ("Xcode ", "No Xcode ")
+"""How an Xcode's problem begins: its fix is its own."""
 
 _OLD = 3600
 """How old what a killed look left must be, in seconds, before it goes."""
@@ -254,6 +267,70 @@ def _listed(root: Path, where: str) -> dict[str, str]:
     return found
 
 
+def _accepted(root: Path) -> list[str]:
+    """Return the Xcode builds ``tools/expected.toml`` accepts."""
+    try:
+        builds = tomllib.loads(_text(root, EXPECTED))["xcode"]["builds"]
+    except (tomllib.TOMLDecodeError, KeyError, TypeError) as error:
+        raise _UnreadableError(f"{EXPECTED} is not understood: {error!r}") from error
+    if (
+        not isinstance(builds, list)
+        or not builds
+        or not all(isinstance(b, str) and b for b in builds)
+    ):
+        raise _UnreadableError(f"{EXPECTED}'s xcode.builds is no list of builds")
+    return builds
+
+
+def _developer() -> Path | None:
+    """Return the developer folder xcrun takes: ``DEVELOPER_DIR``, else the one
+    xcode-select chose."""
+    named = os.environ.get("DEVELOPER_DIR", "")
+    if not named:
+        try:
+            done = subprocess.run(
+                ["xcode-select", "--print-path"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        named = done.stdout.strip() if done.returncode == 0 else ""
+    if not named:
+        return None
+    folder = Path(named)
+    # xcrun takes an Xcode's .app too.
+    return folder / "Contents" / "Developer" if folder.suffix == ".app" else folder
+
+
+def _xcode_problems(root: Path) -> list[str]:
+    """Return the Xcode in use, unless it is of a build tools/expected.toml
+    accepts."""
+    builds = _accepted(root)
+    folder = _developer()
+    build = None
+    if folder is not None:
+        with (
+            contextlib.suppress(OSError, plistlib.InvalidFileException, ValueError),
+            (folder.parent / "version.plist").open("rb") as handle,
+        ):
+            build = plistlib.load(handle).get("ProductBuildVersion")
+    accepts = f"{EXPECTED} accepts {', '.join(builds)}"
+    accepts += " alone" if len(builds) == 1 else ""
+    if not isinstance(build, str) or not build:
+        where = (
+            "xcode-select names no developer folder"
+            if folder is None
+            else f"{folder} has no version.plist beside it"
+        )
+        return [f"No Xcode is in use ({where}), and {accepts}"]
+    if build in builds:
+        return []
+    return [f"Xcode {build} is in use ({folder}), and {accepts}"]
+
+
 def identity(root: Path) -> str:
     """Return what tools the repository asks for on this machine.
 
@@ -286,6 +363,8 @@ def identity(root: Path) -> str:
             **_programs(root, where),
             **{f"link {path}": to for path, to in _listed(root, where).items()},
         }
+        if where == "osx-arm64":
+            named["xcode"] = " ".join(sorted(_accepted(root)))
     except _UnreadableError as error:
         raise ValueError(str(error)) from error
     lines = [where, *(f"{name} {digest}" for name, digest in sorted(named.items()))]
@@ -738,7 +817,8 @@ def problems(root: Path, *, deep: bool = False) -> list[str]:
     if where is None:
         return [_NO_TOOLS]
     try:
-        found = _look(root, where, deep=deep)
+        found = _xcode_problems(root) if where == "osx-arm64" else []
+        found += _look(root, where, deep=deep)
     except _UnreadableError as error:
         found = [str(error)]
     except (OSError, RecursionError) as error:
@@ -856,13 +936,28 @@ def cli(
     found = problems(root, deep=bool(argv))
     for problem in found:
         print(problem, file=sys.stderr)  # noqa: T201
-    if found:
+    xcode = [p for p in found if p.startswith(_XCODE)]
+    rest = [p for p in found if not p.startswith(_XCODE)]
+    if rest:
         fix = "bash tools/fetch.sh deep"
-        if found == [_NO_TOOLS]:
+        if rest == [_NO_TOOLS]:
             fix = "run it on macOS arm64, or on Linux x86_64 or aarch64"
-        elif found[0].startswith(_REPOSITORY):
+        elif rest[0].startswith(_REPOSITORY):
             fix = "git diff tools, and put right what changed"
         print(f"Fix: {fix}", file=sys.stderr)  # noqa: T201
+    if any(p.startswith("No Xcode ") for p in xcode):
+        print(  # noqa: T201
+            "Fix: install an Xcode of an accepted build, then sudo xcode-select "
+            "--switch /Applications/<its name>.app (or set DEVELOPER_DIR)",
+            file=sys.stderr,
+        )
+    elif xcode:
+        print(  # noqa: T201
+            "Fix: use an accepted Xcode (DEVELOPER_DIR, or sudo xcode-select "
+            f"--switch); to accept this one, add its build to {EXPECTED}'s builds",
+            file=sys.stderr,
+        )
+    if found:
         return 1
     if not quiet:
         print("tools: each is the one that is locked")  # noqa: T201

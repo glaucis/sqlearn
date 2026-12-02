@@ -46,8 +46,10 @@ compiles everything too
 ([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)), and a folder made
 with the other compiler refuses. Windows keeps its own tools.
 
-`just doctor` prints that proof, then each tool's version. Apple clang
-(the Command Line Tools) builds macOS's wheel and everyday presets; the locked
+`just doctor` prints that proof, then each tool's version. Apple clang, of an
+Xcode whose build `tools/expected.toml` accepts (the proof refuses another, and
+the Command Line Tools alone), builds macOS's wheel and everyday presets; the
+locked
 LLVM, in `tools/.pixi/envs/default`, or where `SQ_LLVM_ROOT` says, runs
 clang-tidy, clang-format, clangd, the sanitizers Apple clang lacks, fuzzing,
 coverage and Mull. gitleaks is the pre-commit hook's secret check. samply, which

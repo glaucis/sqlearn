@@ -4,12 +4,28 @@
 # the lock's, but where a checksum is written: there the file is the one chosen.
 
 # Fetch the locked tools (ADR 0084) on GitHub's xcode-27 runner (macOS 27, the
-# floor: ADR 0062), and put them on the job's PATH for the steps that are no recipe
+# floor: ADR 0062), and put them on the job's PATH for the steps that are no
+# recipe; then give every later step the Xcode tools/expected.toml names for the
+# runner (DEVELOPER_DIR), since the image's default is another
 # Install the macOS runner's tools
 [private]
 _tools-macos:
+    #!/usr/bin/env bash
+    set -euo pipefail
     bash tools/fetch.sh
     echo "{{ tools }}" >> "$GITHUB_PATH"
+    developer=$(sed -n 's/^runner = "\(.*\)"$/\1/p' tools/expected.toml)
+    if [ -z "$developer" ]; then
+        echo "tools/expected.toml names no runner folder: no line runner = \"<folder>\"." >&2
+        echo "Fix: write it as one line of [xcode], double-quoted, with nothing after it" >&2
+        exit 1
+    fi
+    if [ ! -d "$developer" ]; then
+        echo "This runner has no Xcode at '$developer', tools/expected.toml's runner." >&2
+        echo "Fix: read the Xcode table of the image the job's log links, then write the build and its folder in tools/expected.toml" >&2
+        exit 1
+    fi
+    echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
 
 # Install what GitHub's Windows runners lack for the release workflow
 # (docs/specs/windows.md §4.4): ccache 4.14.3, the official zip for the runner's

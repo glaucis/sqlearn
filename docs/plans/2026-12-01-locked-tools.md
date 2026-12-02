@@ -246,20 +246,29 @@ job fetches the tools from conda-forge, `tools-` is a retired key the cleaning
 deletes, and a test holds `prepare` to no cache of its own. The numbers are on
 #92.
 
-### Task 9: Xcode and the images, written down
+### Task 9: Xcode written down (built on the Mac, 2026-12-02; its run awaits Tomas)
 
-**Files:** create `tools/expected.toml`; modify `validation/_tools.py`,
-`.github/actions/prepare/action.yml`; tests `tests/validation/test__tools.py`.
+**Files:** `tools/expected.toml`, `validation/_tools.py`, `just/tools.just`;
+tests `tests/validation/test__tools.py`, `tests/checks/test_tools_by_path.py`.
 
-**Produces:** on macOS the list of Xcode builds accepted (this Mac's is `27B52`;
-the runner's is read from Task 8's log). Linux's compiler is in the lock. MSVC
-joins with #89. The runner's image version is printed in every job and not
-compared.
+GitHub's `xcode-27-arm64` image (20261123.0387) has Xcode 27.0, 27.1 and 27.2;
+its default is 27.1 (`27A9275`), and this Mac's is 27.2 (`27B52`). Tomas chose
+27.2 for both (2026-12-02): `tools/expected.toml` accepts `27B52` alone and
+names the runner's folder of it.
 
-- [ ] **Step 1: failing tests:** `test_another_xcode_stops_the_run` (names both
-  builds and the line to change), `test_a_listed_xcode_passes`.
-- [ ] **Step 2:** implement in `problems`; commit
-  `feat: hold xcode to the written builds (#92)`.
+- [x] **Step 1: failing tests:** `test_another_xcode_stops_the_run` (names both
+  builds and the file to change), `test_a_listed_xcode_passes`, the Command Line
+  Tools alone, xcode-select's when `DEVELOPER_DIR` is unset, an unreadable file,
+  the identity, Linux untouched; the runner takes the written Xcode, and stops
+  when the image lacks it.
+- [x] **Step 2:** the proof holds the Xcode xcrun takes to the list (0.37 s
+  still, the whole proof), with its own `Fix:` line; the accepted builds are
+  part of the tools' word, so accepting another reruns every check; the macOS
+  runner's tools recipe gives every later step `DEVELOPER_DIR`. Linux's
+  compiler is in the lock; MSVC joins with #89; the image's version is printed
+  by GitHub in every job and not compared.
+- [ ] **Step 3:** a push and one macOS run, on Tomas's word: the runner's
+  compiler changes, so DuckDB's macOS layer is compiled again once.
 
 ### Task 10: The docs, and the end
 

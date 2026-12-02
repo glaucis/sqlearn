@@ -3,8 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit: `ci: fetch the locked tools
-afresh in every job (#92)` · Last pushed: `766c670` · Checks: passing (`just
+Updated: 2026-12-02 · Branch: `main` · Last commit: `feat: hold xcode to the
+written builds (#92)` · Last pushed: `aba1e84` · Checks: passing (`just
 verify local` on this Mac; on GitHub, `766c670`: `just verify everywhere`, run
 46779747772, every place and wheel)
 
@@ -13,11 +13,12 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 ## In progress
 
 **The work in hand: the locked tools** (issue #92; ADRs 0084, 0085; the plan
-`docs/plans/2026-12-01-locked-tools.md`). **Tasks 1 to 8 of ten are done**, and
-everything of them has run on GitHub. **Left: Tasks 9 and 10**, each
-explained under "Next up". Nothing is half done, nothing runs, no agent or
-background task is alive (checked 2026-12-02; two stuck waiting loops of a
-finished reviewer were stopped).
+`docs/plans/2026-12-01-locked-tools.md`).
+**Tasks 1 to 8 of ten are done and have run on GitHub; Task 9 is built on the
+Mac and has not.** **Left: Task 9's run, and Task 10**, each explained under
+"Next up". Nothing is half done, nothing runs, no agent or background task is
+alive (checked 2026-12-02; two stuck waiting loops of a finished reviewer were
+stopped).
 
 What the locked tools are, in one paragraph: CMake, Ninja, ccache, LLVM and the
 linters came unpinned from Homebrew and apt. Now `tools/pixi.lock` names each
@@ -98,13 +99,11 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Task 9, Xcode written down.** *Why:* no lock holds Xcode, and it builds
-   what ships on macOS. *What:* `tools/expected.toml` lists the accepted builds
-   (this Mac's is `27B52`; the runner's must be printed first, its logs show
-   only the image, `xcode-27-arm64` 20261123.0387), another stops the run with a
-   `Fix:` line. *Cost, to tell Tomas:* when GitHub updates Xcode, runs stop
-   until a commit accepts it. *Needs:* nothing for the code; a run to read the
-   runner's build.
+1. **Task 9's run.** Built and committed on the Mac (see "Just finished"), not
+   pushed. *Needs:* Tomas's word for the push and a macOS run (`just verify
+   everywhere`, or the macOS proof alone): the runner's Xcode moves from 27.1 to
+   27.2, so DuckDB's macOS layer is compiled cold once (the proof took 45
+   minutes cold on 2026-12-02).
 2. **Task 10, the docs and the end.** Every page that still says Homebrew's
    LLVM (`testing.md`, `.clangd`, the presets' display names,
    `hardening.cmake`, `setup.md`'s clangd); how a tool's version is moved, step
@@ -184,6 +183,13 @@ reopen what he has ruled.
 
 ## Just finished
 
+- **The locked tools, Task 9: Xcode written down** (on this Mac, not pushed).
+  `tools/expected.toml` accepts Xcode build `27B52` (27.2) alone; the proof
+  stops any command under another Xcode, or the Command Line Tools alone, with
+  its own `Fix:` line, and the accepted builds are part of the tools' word.
+  GitHub's image defaults to 27.1 (`27A9275`), so the macOS runner's tools
+  recipe sets `DEVELOPER_DIR` to its Xcode 27.2, and stops when the image lacks
+  it. Tomas chose 27.2 for both. (2026-12-02)
 - **The locked tools, Task 8: the runners' tools cache, built, measured and
   taken out** (`766c670`, then this commit). Its run, `just verify everywhere`
   (46779747772), passed in 52 minutes and refilled DuckDB's layers for the new

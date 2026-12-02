@@ -1424,6 +1424,12 @@
     },
     {
       "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_a_runner_without_the_written_xcode_stops",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_a_script_of_the_tools_writes_nothing_beside_itself",
       "outcome": "passed",
       "tier": "quick"
@@ -1682,7 +1688,7 @@
     },
     {
       "area": "checks/tools_by_path",
-      "name": "tests/checks/test_tools_by_path.py::test_the_macos_runner_fetches_the_locked_tools",
+      "name": "tests/checks/test_tools_by_path.py::test_the_macos_runner_fetches_the_locked_tools_and_takes_the_written_xcode",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -1701,6 +1707,12 @@
     {
       "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_the_recipes_llvm_is_the_locked_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_runners_xcode_is_one_of_the_accepted_builds",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -9932,6 +9944,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_comment_in_the_expected_file_moves_nothing",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_commitlint_that_cannot_run_is_put_right_by_git",
       "outcome": "passed",
       "tier": "quick"
@@ -10472,6 +10490,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_listed_xcode_passes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_machine_with_no_locked_tools_is_named",
       "outcome": "passed",
       "tier": "quick"
@@ -10544,7 +10568,31 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_an_unreadable_expected_file_is_put_right_by_git[?]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_an_unreadable_expected_file_is_put_right_by_git[[xcode]\\n]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_an_unreadable_expected_file_is_put_right_by_git[[xcode]\\nbuilds = \"27B52\"\\n]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_an_unreadable_lock_matches_no_record",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_an_xcode_and_a_tool_wrong_say_both_fixes",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -10574,6 +10622,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_another_xcode_stops_the_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_each_thing_that_moves_a_tool_moves_the_identity",
       "outcome": "passed",
       "tier": "quick"
@@ -10581,6 +10635,12 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_folders_without_end_are_a_problem_and_no_crash",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_linux_holds_no_xcode",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -10599,6 +10659,18 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_nothing_is_recorded_of_other_tools",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_accepted_xcode_moves_the_identity",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_the_command_line_tools_alone_stop_the_run",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -11907,6 +11979,12 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_where_nothing_is_locked_there_is_one_word",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_without_developer_dir_the_xcode_is_xcode_selects",
       "outcome": "passed",
       "tier": "quick"
     },

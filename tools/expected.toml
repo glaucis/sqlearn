@@ -1,0 +1,13 @@
+# What no lock holds, written down (ADR 0084): the proof
+# (validation/_tools.py) stops a command whose tool is another, with a Fix: line.
+
+# Xcode compiles what ships on macOS: Apple clang, its linker and the SDK.
+[xcode]
+# The builds accepted, as `xcodebuild -version` prints them ("Build version").
+# This Mac's and the runner's are Xcode 27.2's.
+builds = ["27B52"]
+# Where GitHub's xcode-27 runner has that build: every job's steps take it
+# (DEVELOPER_DIR, `just runner tools`), since the image's default is another
+# (27.1, 27A9275, in xcode-27-arm64 20261123.0387). When GitHub removes it, the
+# job stops: read the image's Xcode table, then move both lines here together.
+runner = "/Applications/Xcode_27.2.app/Contents/Developer"

@@ -7,6 +7,7 @@ Each test runs on an environment made here, as pixi records one.
 import hashlib
 import json
 import os
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,17 @@ from validation import _tools
 REPO = Path(__file__).resolve().parents[2]
 CHANNEL = "https://conda.anaconda.org/conda-forge"
 PLACE = "osx-arm64"
+BUILD = "27B52"
+"""The Xcode build a made checkout accepts, and its Xcode has."""
+
+
+def xcode(folder: Path, build: str) -> Path:
+    """An Xcode of one build, as Apple lays it out: its developer folder."""
+    contents = folder / f"Xcode-{build}.app" / "Contents"
+    (contents / "Developer").mkdir(parents=True)
+    with (contents / "version.plist").open("wb") as handle:
+        plistlib.dump({"ProductBuildVersion": build, "CFBundleVersion": "1"}, handle)
+    return contents / "Developer"
 
 
 def sha(data: bytes | str) -> str:
@@ -72,12 +84,21 @@ class Made:
             ]
         (self.tools / "checksums.txt").write_text("".join(programs))
         self.program(self.tools / "commitlint", "#!/bin/sh\n")
+        self.expect([BUILD])
         (self.tools / "bin").mkdir()
         for tool in _tools.LINKED:
             self.link(tool, f"../.pixi/envs/default/bin/{tool}")
         self.link("gitleaks", "../.pixi-bin/gitleaks")
         self.link("commitlint", "../commitlint")
         self.lock()
+
+    def expect(self, builds: list[str]) -> None:
+        """Write the Xcode builds tools/expected.toml accepts."""
+        listed = ", ".join(f'"{b}"' for b in builds)
+        runner = "/Applications/X.app/Contents/Developer"
+        (self.tools / "expected.toml").write_text(
+            f'[xcode]\nbuilds = [{listed}]\nrunner = "{runner}"\n'
+        )
 
     def program(self, path: Path, text: str) -> None:
         """Write a program."""
@@ -155,8 +176,9 @@ class Made:
 
 @pytest.fixture
 def made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Made:
-    """A checkout whose tools hold, on macOS arm64."""
+    """A checkout whose tools hold, on macOS arm64, with an accepted Xcode."""
     monkeypatch.setattr(_tools, "place", lambda: PLACE)
+    monkeypatch.setenv("DEVELOPER_DIR", str(xcode(tmp_path, BUILD)))
     return Made(tmp_path / "repo")
 
 
@@ -1162,6 +1184,124 @@ def test_the_links_are_those_of_the_fetch() -> None:
     """The proof and the fetch name the same tools."""
     text = (REPO / "tools" / "fetch.sh").read_text()
     assert f"for tool in {' '.join(_tools.LINKED)}; do" in text
+
+
+def test_a_listed_xcode_passes(made: Made) -> None:
+    """One of the builds tools/expected.toml names, of several."""
+    made.expect(["27A9275", BUILD])
+    assert made.problems() == []
+
+
+def test_another_xcode_stops_the_run(
+    made: Made,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """It compiles what ships: the line names both builds and the file to change,
+    and the fix is no fetch."""
+    other = xcode(tmp_path / "other", "27A9275")
+    monkeypatch.setenv("DEVELOPER_DIR", str(other))
+    assert made.problems() == [
+        f"Xcode 27A9275 is in use ({other}), and tools/expected.toml accepts "
+        f"{BUILD} alone"
+    ]
+    assert _tools.cli([], made.root) == 1
+    err = capsys.readouterr().err
+    assert err.count("Fix:") == 1
+    assert "fetch.sh" not in err
+    assert "DEVELOPER_DIR" in err
+    assert "tools/expected.toml" in err.partition("Fix:")[2]
+
+
+def test_an_xcode_and_a_tool_wrong_say_both_fixes(
+    made: Made,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Each fault has its own repair."""
+    monkeypatch.setenv("DEVELOPER_DIR", str(xcode(tmp_path / "other", "27A9275")))
+    made.program(made.env / "bin/ninja", "planted\n")
+    assert _tools.cli([], made.root) == 1
+    err = capsys.readouterr().err
+    assert err.count("Fix:") == 2
+    assert "bash tools/fetch.sh deep" in err
+    assert "DEVELOPER_DIR" in err
+
+
+def test_the_command_line_tools_alone_stop_the_run(
+    made: Made,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """They have no build of Xcode's to hold, nor one to accept: the fix is an
+    Xcode."""
+    folder = tmp_path / "CommandLineTools"
+    folder.mkdir()
+    monkeypatch.setenv("DEVELOPER_DIR", str(folder))
+    assert made.problems() == [
+        f"No Xcode is in use ({folder} has no version.plist beside it), and "
+        f"tools/expected.toml accepts {BUILD} alone"
+    ]
+    assert _tools.cli([], made.root) == 1
+    fix = capsys.readouterr().err.partition("Fix:")[2]
+    assert "xcode-select --switch" in fix
+    assert "add its build" not in fix
+
+
+def test_without_developer_dir_the_xcode_is_xcode_selects(
+    made: Made, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What xcrun takes: DEVELOPER_DIR when set, else the one xcode-select chose."""
+    chosen = xcode(tmp_path / "chosen", "27A9275")
+    made.program(tmp_path / "bin" / "xcode-select", f"#!/bin/sh\necho {chosen}\n")
+    monkeypatch.delenv("DEVELOPER_DIR")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}")
+    assert made.problems() == [
+        f"Xcode 27A9275 is in use ({chosen}), and tools/expected.toml accepts "
+        f"{BUILD} alone"
+    ]
+
+
+@pytest.mark.parametrize("text", ["?", "[xcode]\n", '[xcode]\nbuilds = "27B52"\n'])
+def test_an_unreadable_expected_file_is_put_right_by_git(
+    made: Made, text: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No fetch repairs it."""
+    (made.tools / "expected.toml").write_text(text)
+    assert _tools.cli([], made.root) == 1
+    err = capsys.readouterr().err
+    assert "tools/expected.toml" in err
+    assert "Fix: git diff" in err
+
+
+def test_the_accepted_xcode_moves_the_identity(made: Made) -> None:
+    """Accepting another build reruns what passed with the first."""
+    before = _tools.identity(made.root)
+    made.expect(["27C10"])
+    assert _tools.identity(made.root) != before
+
+
+def test_a_comment_in_the_expected_file_moves_nothing(made: Made) -> None:
+    """The word is of the builds, not of the file's text."""
+    before = _tools.identity(made.root)
+    path = made.tools / "expected.toml"
+    path.write_text("# a note\n" + path.read_text())
+    assert _tools.identity(made.root) == before
+
+
+def test_linux_holds_no_xcode(made: Made, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its compiler is in the lock: no expected.toml is read there."""
+    made.locked["linux-64"] = made.locked.pop(PLACE)
+    made.lock()
+    links = made.tools / "links.txt"
+    links.write_text("linux-64 lib/share a\n")
+    monkeypatch.setattr(_tools, "place", lambda: "linux-64")
+    (made.tools / "expected.toml").unlink()
+    assert made.problems() == []
+    assert len(_tools.identity(made.root)) == 64
 
 
 @pytest.mark.skipif(

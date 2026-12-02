@@ -917,11 +917,74 @@ def test_mull_is_fetched_again_when_the_llvm_moved() -> None:
     assert "codesign" in text
 
 
-def test_the_macos_runner_fetches_the_locked_tools() -> None:
-    """GitHub's takes them as the Mac does, and puts them on the job's PATH for the
-    steps that are no recipe."""
-    lines = [line.strip() for line in _recipe_lines("_tools-macos")]
-    assert lines == ["bash tools/fetch.sh", 'echo "{{ tools }}" >> "$GITHUB_PATH"']
+def _macos_runner(tmp_path: Path, developer: Path) -> tuple[int, str, str, str]:
+    """Run the macOS runner's tools recipe in a copy of the checkout whose
+    tools/expected.toml names `developer`: its code, its error, the job's PATH
+    and environment files."""
+    tmp_path.mkdir()
+    for name in ("justfile", "just"):
+        source = REPO / name
+        if source.is_dir():
+            shutil.copytree(source, tmp_path / name)
+        else:
+            shutil.copy(source, tmp_path / name)
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "fetch.sh").write_text("exit 0\n")
+    (tmp_path / "tools" / "expected.toml").write_text(
+        f'[xcode]\nbuilds = ["27B52"]\nrunner = "{developer}"\n'
+    )
+    path, env = tmp_path / "path.txt", tmp_path / "env.txt"
+    path.write_text("")
+    env.write_text("")
+    done = subprocess.run(
+        ["just", "_tools-macos"],
+        cwd=tmp_path,
+        env={
+            **{k: v for k, v in os.environ.items() if k != "SQ_TOOLS"},
+            "GITHUB_PATH": str(path),
+            "GITHUB_ENV": str(env),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.returncode, done.stderr, path.read_text(), env.read_text()
+
+
+def test_the_macos_runner_fetches_the_locked_tools_and_takes_the_written_xcode(
+    tmp_path: Path,
+) -> None:
+    """GitHub's takes the tools as the Mac does, puts them on the job's PATH for
+    the steps that are no recipe, and gives every later step the Xcode
+    tools/expected.toml names: the image's default is another."""
+    developer = tmp_path / "Xcode_27.2.app" / "Contents" / "Developer"
+    developer.mkdir(parents=True)
+    code, err, path, env = _macos_runner(tmp_path / "repo", developer)
+    assert (code, err) == (0, "")
+    assert path == f"{tmp_path / 'repo' / 'tools' / 'bin'}\n"
+    assert env == f"DEVELOPER_DIR={developer}\n"
+
+
+def test_a_runner_without_the_written_xcode_stops(tmp_path: Path) -> None:
+    """GitHub removed it from the image: the job stops at once, saying where to
+    look, and gives no step another Xcode."""
+    gone = tmp_path / "Xcode_27.2.app" / "Contents" / "Developer"
+    code, err, _, env = _macos_runner(tmp_path / "repo", gone)
+    assert code != 0
+    assert str(gone) in err
+    assert "Fix:" in err
+    assert "tools/expected.toml" in err.partition("Fix:")[2]
+    assert env == ""
+
+
+def test_the_runners_xcode_is_one_of_the_accepted_builds() -> None:
+    """GitHub's image puts Xcode 27.2, build 27B52, at this folder
+    (xcode-27-arm64 20261123.0387's table)."""
+    import tomllib
+
+    written = tomllib.loads((REPO / "tools" / "expected.toml").read_text())["xcode"]
+    assert written["runner"] == "/Applications/Xcode_27.2.app/Contents/Developer"
+    assert "27B52" in written["builds"]
 
 
 def _recipe_lines(name: str) -> list[str]:

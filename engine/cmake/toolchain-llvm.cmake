@@ -50,7 +50,11 @@ if(APPLE)
     RESULT_VARIABLE sq_xcrun_result
   )
   if(NOT sq_xcrun_result EQUAL 0 OR SQ_SDK_PATH STREQUAL "")
-    message(FATAL_ERROR "xcrun --show-sdk-path found no macOS SDK.\n" "Fix: xcode-select --install")
+    message(
+      FATAL_ERROR
+      "xcrun --show-sdk-path found no macOS SDK.\n"
+      "Fix: install an Xcode of a build tools/expected.toml accepts, then sudo xcode-select --switch to it"
+    )
   endif()
   set(CMAKE_OSX_SYSROOT "${SQ_SDK_PATH}")
   # Homebrew keeps it in lib/c++, conda-forge in lib.
