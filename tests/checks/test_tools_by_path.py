@@ -324,11 +324,18 @@ def test_the_hooks_checks_prove_the_tools_too() -> None:
 
 
 def _prove(root: Path, tools: Path, **env: str) -> subprocess.CompletedProcess[str]:
-    """Prove the tools of one checkout from another's copy of the files."""
+    """Prove the tools of one checkout from another's copy of the files.
+
+    The caller's DEVELOPER_DIR goes with it: a runner chooses its Xcode so,
+    beside a default the proof refuses (run 46837428121).
+    """
+    chosen = {
+        name: os.environ[name] for name in ("DEVELOPER_DIR",) if name in os.environ
+    }
     return subprocess.run(
         [sys.executable, "-m", "validation._tools"],
         cwd=root,
-        env={"PATH": "/usr/bin:/bin", "SQ_TOOLS": str(tools), **env},
+        env={"PATH": "/usr/bin:/bin", "SQ_TOOLS": str(tools), **chosen, **env},
         capture_output=True,
         text=True,
         check=False,
@@ -341,6 +348,21 @@ def _copy_of_the_files(root: Path) -> None:
     (root / "tools").mkdir()
     for name in ("pixi.lock", "checksums.txt", "links.txt", "commitlint"):
         shutil.copy(REPO / "tools" / name, root / "tools" / name)
+
+
+@fetched
+@pytest.mark.skipif(sys.platform != "darwin", reason="Xcode is macOS's")
+def test_the_proof_takes_the_xcode_the_caller_chose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A runner chooses its Xcode by DEVELOPER_DIR, beside a default it does not
+    accept: the proof must see the one chosen (run 46837428121)."""
+    chosen = tmp_path / "Xcode_chosen.app" / "Contents" / "Developer"
+    chosen.mkdir(parents=True)
+    monkeypatch.setenv("DEVELOPER_DIR", str(chosen))
+    done = _prove(REPO, REPO / "tools" / "bin")
+    assert done.returncode == 1
+    assert str(chosen) in done.stderr
 
 
 @fetched

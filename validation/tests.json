@@ -1706,6 +1706,12 @@
     },
     {
       "area": "checks/tools_by_path",
+      "name": "tests/checks/test_tools_by_path.py::test_the_proof_takes_the_xcode_the_caller_chose",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_by_path",
       "name": "tests/checks/test_tools_by_path.py::test_the_recipes_llvm_is_the_locked_one",
       "outcome": "passed",
       "tier": "quick"

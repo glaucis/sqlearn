@@ -53,14 +53,13 @@ everything, the wheel users install included. How a tool's version moves:
   `_GLIBCXX_ASSERTIONS` in every Linux flavour (unmeasured: no Linux machine,
   and libstdc++ cannot mix modes in one program). The page cannot price
   `extensive`'s extra checks: does he want them priced? (since 2026-12-02)
-- **The macOS proof failed, and DuckDB's layer for Xcode 27.2 was not saved**
-  (run 46837428121 on `bf187bb`, both jobs): the module compiled (17 and 21
-  minutes), then `tests/checks/test_tools_by_path.py`'s `_prove` ran the tool
-  proof with `PATH` and `SQ_TOOLS` alone, dropping the job's `DEVELOPER_DIR`, so
-  it found the runner's default Xcode 27.1 and `tools/expected.toml` refused it.
-  A failed job saves no cache. The fix is in the test (pass `DEVELOPER_DIR`
-  through); it shows only on the runner. Fix it, then run the proof again?
-  (since 2026-12-02)
+- **The macOS proof again, to save DuckDB's layer for Xcode 27.2.** Run
+  46837428121 on `bf187bb` compiled DuckDB (17 and 21 minutes), then failed in
+  `tests/checks/test_tools_by_path.py`: `_prove` dropped the job's
+  `DEVELOPER_DIR`, so the proof found the runner's default Xcode 27.1, and a
+  failed job saves no cache. The test passes it on now, with a test of its
+  own; that it holds on the runner is unproved until `main` is pushed and
+  `just verify macos` runs (about 45 minutes, on his word). (since 2026-12-02)
 - **Push `main`?** It holds step 4's 14 commits since `bf187bb`; a push starts
   the checks and the site. (since 2026-12-02)
 
@@ -123,8 +122,8 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **DuckDB's macOS layer for Xcode 27.2**: the test's fix first (above),
-   then a whole macOS run on `main` compiles DuckDB cold once and saves it.
+1. **DuckDB's macOS layer for Xcode 27.2**: the test is fixed; a whole macOS
+   run on `main` compiles DuckDB cold once and saves it (above).
 2. **Phase 1 step 4's Task 4**: the runs, his ruling, #79 closed, the plan
    archived (above).
 3. **Then the rewrite's first group**, its plan first, with the comparisons on
