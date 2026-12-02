@@ -124,6 +124,16 @@ script, is reported beside it for context.
   state is p² doubles per thread, 128 MB at 4,096) and `Fix:` (fewer columns,
   or a feature selection first). The constant is the agent's call, named in the
   code and tested at its edge.
+- **Memory checked at bind** (Tomas, 2026-12-02: "Yes"): from DuckDB's
+  `memory_limit` and its threads, the function estimates the least memory the
+  call needs (per thread its state, the block's own cross-products and the
+  block; then the merged state and the result) and refuses at bind, before a
+  row is read, when even that exceeds the limit, with `Why:` (the estimate and
+  the limit) and `Fix:` (a larger `memory_limit`, fewer threads, or fewer
+  columns). It changes nothing itself (ADR 0046). It is a lower bound: a
+  `GROUP BY`'s groups and the query's other operators are not known at bind,
+  so DuckDB's own refusal at the limit stays the guard. The ceiling stays
+  4,096; raising it waits for column batches (an issue).
 - **`GROUP BY`** works, one state per group, meant for a few groups: the folds
   of a cross-validation, a handful of segments. It is tested with a few groups;
   a query with very many groups fails cleanly at `memory_limit` (below), not by
@@ -137,7 +147,7 @@ extension beside `sqlearn_version`, of four parts:
 | Part | What it does |
 |---|---|
 | state | n, the means, the p × p centred cross-products (and the target's) |
-| update | each chunk (up to 2,048 rows) of every argument's vector: the chunk's own count and means, its centred values written into a reusable block, the block's cross-products by `cblas_dsyrk`, merged into the state by Chan's formula |
+| update | each chunk (up to 2,048 rows) of every argument's vector: the chunk's own count and means, its centred values written into a reusable block, the block's cross-products by `cblas_dsyrk` into a p × p matrix of the block's own (beta 0), then added to the state by Chan's formula |
 | combine | two states merged by the same formula (a rank-1 correction, `cblas_dsyr`, or `cblas_dger` for the target's cross terms) |
 | finalize | the STRUCT; the lower triangle filled from the upper |
 
@@ -150,6 +160,15 @@ extension beside `sqlearn_version`, of four parts:
   the centred values are new numbers that must be written somewhere. Constant
   and dictionary vectors are read through DuckDB's unified format; their
   values are written into the block like any other.
+- **The block's own cross-products** (Tomas, 2026-12-02: "Yes", option B):
+  summing each block straight into the state let rounding build up over every
+  row on correlated columns (1,776 ULPs off the diagonal at 131,072 rows on
+  mirror-image columns, measured in Task 8). Each block's cross-products are
+  summed into a p × p matrix of their own, then added once, so the state takes
+  one addition per 2,048 rows. It costs one more p × p per working thread
+  (2 MB at 500 columns, 128 MiB at 4,096), in the per-slice working memory,
+  not per group, and well under 1 % of the arithmetic. A strongly correlated
+  dataset joins the validation.
 - **Memory through DuckDB**: the state's matrices and block come from DuckDB's
   allocator (the aggregate's `ArenaAllocator` or the buffer manager), never the
   heap directly, so they count against `memory_limit` and a query that would

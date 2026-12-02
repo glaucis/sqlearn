@@ -410,6 +410,47 @@ bounds.
 - [ ] **Step 5: Check and commit**:
       `test: benchmark sqlearn_gram against DuckDB's SQL (#80)`.
 
+### Task 8b: Each block's own cross-products, and the memory check at bind
+
+Added after Task 8 (Tomas, 2026-12-02: "Yes"; spec §4.1 "Memory checked at
+bind", §4.2 "The block's own cross-products").
+
+**Files:**
+- Modify: `engine/src/gram/moments.{hpp,cpp}` (`add_block` sums the block's
+  cross-products, and the target's, into scratch of their own, beta 0, then
+  adds them to the state; `scratch_doubles` grows by p² + p),
+  `engine/extension/src/gram_function.cpp` (the estimate and the refusal at
+  bind), `validation/sqlearn/gram/validate_gram.py` (a `correlated` dataset),
+  the memory tests where the measured limits move
+- Test: `engine/tests/gram/test_moments.cpp`,
+  `engine/extension/test/sql/sqlearn_gram.test`, the validation runner
+
+- [ ] **Step 1: Write the failing tests**:
+  - `TEST_CASE("mirror-image columns over many blocks keep their cross-products")`:
+    a = 131,072 rows of grid values (integers / 16), b = −a: exact xtx_ab =
+    −xtx_aa; assert |xtx_ab + xtx_aa| within 8 ULPs of the merged scale (today
+    about 1,776: see it fail), and a duplicate column likewise.
+  - SQL: with `SET memory_limit` small and `SET threads` known, a call whose
+    estimate exceeds the limit is refused at bind with `Why:` naming the
+    estimate and the limit and `Fix:` naming `memory_limit`, `threads` and
+    the columns; one just under it passes the bind; the message is the same
+    for `sqlearn_gram_target`.
+- [ ] **Step 2: Run** `just test local engine sql`; Expected: FAIL as above.
+- [ ] **Step 3: Implement** both; the estimate in one named function with its
+  terms documented (per thread: the state's moments with the arena's rounding,
+  the block's own cross-products, the block; then the merged state and the
+  result).
+- [ ] **Step 4:** the validation's `correlated` dataset (a duplicate, a mirror,
+  correlation about 0.999; grid and normal doubles; at least 131,072 rows over
+  several row groups; default threads and one): measure, set its bounds with
+  their reasons, rerun all datasets (the old bounds may tighten); rerun the
+  memory tests and move their measured limits if the change moves them, each
+  with its reason.
+- [ ] **Step 5: Check and commit**: `just fmt local all`,
+      `just check local all`, `just test local python engine sql sanitize`,
+      `just validate local all`;
+      `feat: sqlearn_gram sums each block apart, and checks memory at bind (#80)`.
+
 ### Task 9: The documents, the run and the close
 
 - [ ] **Step 1:** An ADR for the function's form and its one-pass centring
