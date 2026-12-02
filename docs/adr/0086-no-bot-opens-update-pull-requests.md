@@ -1,0 +1,56 @@
+---
+type: adr
+tags: [dependencies, updates, dependabot, renovate, pixi, github-actions, architecture-decision]
+summary: "No bot opens update pull requests: the locked tools, uv.lock, the actions' pins and the submodules are moved by hand, when the work calls for it, with the weekly vulnerability check as the alarm."
+related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/sqlearn-complete-setup.md, docs/architecture/setup.md, docs/plans/archived/2026-12-01-locked-tools.md]
+---
+# 0086: No bot opens update pull requests
+
+Status: accepted (2026-12-02). Decided by Tomas on 2026-12-02: decision 7 of
+[the complete-setup brief](../questions/sqlearn-complete-setup.md) (A4), the
+last of issue #92.
+
+## Context
+
+What the repository pins: the developer tools (`tools/pixi.lock`,
+`tools/checksums.txt`, `tools/links.txt`, ADR 0084), Xcode's build
+(`tools/expected.toml`), the manylinux images by digest (`tools/images.txt`),
+the Python environment (`uv.lock`), each action by its
+commit, DuckDB and the other submodules with their lines in
+`engine/cmake/pins.cmake`, and the downloads the justfile pins (Mull, MathJax).
+
+What a bot could take, read on 2026-12-02:
+
+- **Dependabot**, GitHub's own, updates `uv.lock`, the actions' commit pins and
+  submodules. It knows conda, but updates no lock file, so not `pixi.lock`.
+- **Renovate** has a pixi manager that refreshes `pixi.lock` by running pixi,
+  which its own documents flag as able to run outside code. It needs Mend's
+  GitHub App, with write access to the repository.
+- **Neither finishes a tool's move**: `checksums.txt`, `links.txt`, the versions
+  `tests/checks/test_tools_fetch.py` names, and Mull for another LLVM are by
+  hand, so a bot's pull request would fail until someone did them. A
+  submodule's move fails the same way without its line in `pins.cmake`.
+
+So a bot could finish the actions' pins and `uv.lock` alone.
+
+## Decision
+
+- **No bot opens update pull requests**: no Dependabot version updates, no
+  Renovate, no `.github/dependabot.yml`.
+- **Every pin moves by hand**, when a piece of work calls for it, in its own
+  commit, through the same checks as any change: the tools by the steps in
+  [the setup page](../architecture/setup.md) ("Moving a tool's version").
+- **The alarm stays**: `check vulnerabilities` (`uv audit`) runs in `just
+  check local all`, so before every commit, and weekly on GitHub.
+
+## Consequences
+
+- Nothing moves while no one is looking, and no stream of pull requests asks
+  for review before 1.0.0.
+- The pins grow old unless someone moves them: the actions' pins and the
+  Python environment are not watched by a bot, and a fix in a new release is
+  taken only when someone looks.
+- The vulnerability check reads the Python dependencies alone: an action, a
+  tool or a submodule with a known fault is not flagged by it.
+- Turning a bot on later is a config file and a new ADR; Dependabot for the
+  actions and `uv.lock` was the one offered (2026-12-02).

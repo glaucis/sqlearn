@@ -136,7 +136,7 @@ on A.
 | 4 | "One pinned DuckDB" (ADR 0061) becomes a list of pinned versions with one default, the one that ships | ruled, 2026-12-01: one version for now, a list later (ADR 0061). A12 is not built |
 | 5 | The Linux release wheels: cached, or built cold on purpose | open (A8) |
 | 6 | How tool versions are pinned: versioned Homebrew formulae, mise, or tools taken from `uv.lock` | ruled, 2026-12-01: pixi, with a check of our own (ADR 0084) |
-| 7 | Update PRs opened by a bot. They too run by themselves | open (A13) |
+| 7 | Update PRs opened by a bot. They too run by themselves | ruled, 2026-12-02: no bot; every pin moves by hand (ADR 0086) |
 | 8 | The recipes' new names: rename and keep the old as hidden aliases (Part B), or keep the old names and add the new as aliases | open. 210 lines outside the justfile say an old name, and tests pin several (section B5), so the second is cheaper. But `just --summary` lists no alias, so the menu of step 10 would not show those targets, and the names would stay irregular in every list |
 
 ### A5. The order of work
@@ -148,7 +148,7 @@ on A.
 | 3 | The cache's gaps | A8 | #90; decision 5 |
 | 4 | `just done` on every push, each place with its records | A10 | decision 3 |
 | 5 | Pinned tools | A13 | decision 6 |
-| 6 | Update PRs | A13 | decisions 3 and 7 |
+| 6 | Update PRs | A13 | ruled, 2026-12-02: none (ADR 0086) |
 | 7 | The Linux loop in Docker, Windows in Parallels | HANDOFF, "Next up" | already planned there |
 | 8 | DuckDB's version as an axis | A12 | decision 4 |
 
@@ -595,14 +595,15 @@ The shipping compilers are not something a pin file installs: Apple clang
 comes with the runner's Xcode, GCC with the manylinux image, LLVM 23 on Linux
 from apt.llvm.org by name.
 
-**Update PRs.** Decisions 3 and 7 first. On 2026-11-29 Dependabot's list of
-supported kinds held git submodules, GitHub Actions (it follows a commit pin
-with its version comment) and uv. Not on it: the lines of
-`engine/cmake/pins.cmake` (a submodule bump must change them in the same
-commit, or `tests/engine/test_pins.py` fails), the Mull and MathJax pins in
-the justfile, and Homebrew's formulae. Research whether another bot's custom
-rules cover those, or whether a small recipe run by the PR's workflow should
-write the pin lines.
+**Update PRs.** Ruled on 2026-12-02: no bot, every pin by hand (ADR 0086); what
+follows is the research that came before. Decisions 3 and 7 first. On 2026-11-29
+Dependabot's list of supported kinds held git submodules, GitHub Actions (it
+follows a commit pin with its version comment) and uv. Not on it: the lines of
+`engine/cmake/pins.cmake` (a submodule bump must change them in the same commit,
+or `tests/engine/test_pins.py` fails), the Mull and MathJax pins in the
+justfile, and Homebrew's formulae. Research whether another bot's custom rules
+cover those, or whether a small recipe run by the PR's workflow should write the
+pin lines.
 
 ### A14. Research to do first
 
@@ -633,8 +634,9 @@ bring Tomas the result as an example and a cost.
    install for Tomas's yes. With more workflow files, should a check run it?
 10. **Pinning** (decision 6): which of the three ways covers which tool, on
     the Mac, on the Linux runners and, later, on Windows.
-11. **Update PRs** (decision 7): what Dependabot does with a nested submodule
-    and with actions pinned to a commit; what writes `pins.cmake`.
+11. **Update PRs** (decision 7, ruled 2026-12-02: none, ADR 0086): what
+    Dependabot does with a nested submodule and with actions pinned to a commit;
+    what writes `pins.cmake`.
 12. **The DuckDB axis** (decision 4): the smallest change to CMake, to
     `pyproject.toml` and to the selection that lets two versions build side by
     side.

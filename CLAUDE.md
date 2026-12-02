@@ -140,6 +140,8 @@ Rules from the ADRs:
 - Every cache and build folder has an owner, a bound and a cleaner, listed
   on `docs/architecture/stores.md`; a new one joins the page in the commit
   that creates it (0082).
+- No bot opens update pull requests: the tools, `uv.lock`, the actions' pins
+  and the submodules move by hand, in their own commits (0086).
 - The Mac builds and tests macOS only; Linux and Windows are built and tested
   on GitHub's runners (0083).
 - Python 3.12 is the floor (0007). Every task runs through `just` (0008).

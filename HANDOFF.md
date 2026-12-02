@@ -3,8 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: the deep proof of
-the locked tools (#92)` · Last pushed: `2bb311b` · Checks: passing (`just verify
+Updated: 2026-12-02 · Branch: `main` · Last commit: `docs: no bot opens update
+pull requests (#92)` · Last pushed: `2bb311b` · Checks: passing (`just verify
 local deep` on this Mac, `2bb311b`; on GitHub, the checks and the site on
 `2bb311b`, and `just verify everywhere` on `766c670`, run 46779747772)
 
@@ -15,7 +15,7 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 **The work in hand: the locked tools** (issue #92; ADRs 0084, 0085; the plan
 `docs/plans/archived/2026-12-01-locked-tools.md`). **All ten tasks are done**: 1
 to 9 have run on GitHub, and `just verify local deep` passed on `2bb311b`.
-**Left, under "Next up":** the bots' decision, which closes #92. Nothing is half
+The bots' decision is ruled: none (ADR 0086), so #92 closes. Nothing is half
 done, nothing runs, no agent or background task is alive (checked 2026-12-02;
 two stuck waiting loops of a finished reviewer were stopped).
 
@@ -54,10 +54,6 @@ included. How it was decided, and every trial:
   of `docs/specs/native-engine-phase-1.md`. (since 2026-12-02)
 - **C++26**: the C++23 rule's condition was an agent's, not his; four options
   are before him (`docs/questions/cpp-26.md`). (since 2026-12-01)
-- **One decision of the brief**, update pull requests by a bot
-  (`docs/questions/sqlearn-complete-setup.md`, A4): Renovate reads pixi's lock,
-  Dependabot does not; neither writes `checksums.txt` or `links.txt`. It and
-  Tasks 9 and 10 close #92. (since 2026-11-30)
 - **The tooling is five times the engine's size and growing**: 14,300 lines in
   `validation/` and 23,100 of Python tests, against 2,800 of C++ (2026-12-02).
   Offered: a review, piece by piece, of what each saves and costs, before more
@@ -103,12 +99,11 @@ GitHub runs only on Tomas's word, asked once with what they start and cost
 1. **DuckDB's macOS layer for Xcode 27.2.** The runner's compiler moved, so
    the next macOS proof on `main` compiles DuckDB cold once (45 minutes on
    2026-12-02) and saves the layer; any whole run does it, on Tomas's word.
-2. **The brief's last decision** (bots for updates), with him; it closes #92.
-3. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
+2. **Phase 1 step 4: the review and the measurements** (spec §3.7 of
    `docs/specs/native-engine-phase-1.md`): the libraries kept or replaced;
    sqlearn's DuckDB build against the official one; the hardened library's
    cost. The last two are benchmarks, each on his go-ahead (ADR 0072).
-4. **Then the rewrite's first group**, its plan first, with the comparisons on
+3. **Then the rewrite's first group**, its plan first, with the comparisons on
    every system (ADR 0016) and `validate` in the selection.
 
 Later, in no order: #89 Windows (stage 3, then 4;
@@ -174,6 +169,9 @@ reopen what he has ruled.
 
 ## Just finished
 
+- **No bot opens update pull requests** (ADR 0086, Tomas, 2026-12-02): every
+  pin moves by hand; the weekly vulnerability check is the alarm. The last
+  decision of #92. (2026-12-02)
 - **The locked tools, Task 10: the docs** (`2bb311b`), and the deep proof on it:
   every check, test and build passed, nothing skipped, in 17 minutes. `setup.md`
   says what Homebrew gives (uv, just, libomp) and how a tool's version moves,
