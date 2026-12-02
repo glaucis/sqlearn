@@ -16,7 +16,11 @@
 namespace {
 
 using sq::core::PreconditionError;
-using sq::raw::StateMemory;
+/// An owner the doubles came from, as DuckDB's allocator is in the extension.
+struct Owner {};
+
+/// A state whose doubles an Owner gave.
+using State = sq::raw::StateMemory<Owner>;
 
 /// The boundary a state's memory and borrowed doubles start on.
 constexpr std::size_t boundary = alignof(double);
@@ -64,49 +68,86 @@ TEST_CASE("borrowed doubles are refused off an 8-byte boundary", "[raw]") {
     CHECK_THROWS_AS(sq::raw::borrow_doubles(nullptr, 0), PreconditionError);
 }
 
-TEST_CASE("a state starts with no rows and no block", "[raw]") {
-    Bytes<StateMemory::bytes(3)> memory;
+TEST_CASE("a state starts with no rows and no doubles", "[raw]") {
+    Bytes<State::bytes()> memory;
     std::ranges::fill(memory.bytes, filler);
-    StateMemory::initialize(memory.bytes.data());
-    const StateMemory state(memory.bytes.data(), 3);
+    State::initialize(memory.bytes.data());
+    const State state(memory.bytes.data());
     CHECK(state.count() == 0);
-    CHECK(state.block().empty());
-    CHECK(state.doubles().size() == 3);
+    CHECK(state.doubles().empty());
+    CHECK(state.storage() == nullptr);
+    CHECK(state.owner() == nullptr);
 }
 
-TEST_CASE("a state's header and doubles do not overlap", "[raw]") {
-    Bytes<StateMemory::bytes(2)> memory;
-    StateMemory::initialize(memory.bytes.data());
-    const StateMemory state(memory.bytes.data(), 2);
+TEST_CASE("a state keeps the doubles its owner gives, and their owner", "[raw]") {
+    Owner owner;
+    Bytes<block_size * sizeof(double)> storage;
+    Bytes<State::bytes()> memory;
+    State::initialize(memory.bytes.data());
+    const State state(memory.bytes.data());
+    state.give(storage.bytes.data(), block_size, owner);
     state.count() = rows;
-    std::ranges::fill(state.doubles(), -1.0);
+    std::ranges::fill(state.doubles(), written);
+    CHECK(state.doubles().size() == block_size);
+    CHECK(state.storage() == storage.bytes.data());
+    CHECK(state.storage_bytes() == block_size * sizeof(double));
+    CHECK(state.owner() == &owner);
     CHECK(state.count() == rows);
-    CHECK(state.block().empty());
-    CHECK(std::ranges::all_of(state.doubles(), [](double v) { return v == -1.0; }));
-    CHECK(static_cast<void *>(state.doubles().data()) != static_cast<void *>(memory.bytes.data()));
+    CHECK(std::ranges::all_of(state.doubles(), [](double v) { return v == written; }));
+    // Doubles are given once: a second give is a bug.
+    CHECK_THROWS_AS(state.give(storage.bytes.data(), 1, owner), PreconditionError);
 }
 
-TEST_CASE("a state keeps the block it is given, and its copies share it", "[raw]") {
-    sq::raw::Buffer<double> arena(block_size);
-    Bytes<StateMemory::bytes(1)> memory;
-    StateMemory::initialize(memory.bytes.data());
-    const StateMemory state(memory.bytes.data(), 1);
-    state.give_block(arena.span());
+TEST_CASE("a state copied byte for byte is the same state", "[raw]") {
+    Owner owner;
+    Bytes<block_size * sizeof(double)> storage;
+    Bytes<State::bytes()> memory;
+    State::initialize(memory.bytes.data());
+    const State state(memory.bytes.data());
+    state.give(storage.bytes.data(), block_size, owner);
     state.count() = rows;
-    CHECK(state.block().data() == arena.span().data());
-    CHECK(state.block().size() == block_size);
-    // The owner may move a state byte for byte: the copy is the same state.
-    Bytes<StateMemory::bytes(1)> moved;
+    Bytes<State::bytes()> moved;
     std::ranges::copy(memory.bytes, moved.bytes.begin());
-    const StateMemory copy(moved.bytes.data(), 1);
+    const State copy(moved.bytes.data());
     CHECK(copy.count() == rows);
-    CHECK(copy.block().data() == arena.span().data());
-    CHECK(copy.block().size() == block_size);
+    CHECK(copy.storage() == storage.bytes.data());
+    CHECK(copy.owner() == &owner);
+}
+
+TEST_CASE("a state taken from leaves the other with nothing to free", "[raw]") {
+    Owner owner;
+    Bytes<block_size * sizeof(double)> storage;
+    Bytes<State::bytes()> from_memory;
+    Bytes<State::bytes()> into_memory;
+    State::initialize(from_memory.bytes.data());
+    State::initialize(into_memory.bytes.data());
+    const State from(from_memory.bytes.data());
+    const State into(into_memory.bytes.data());
+    from.give(storage.bytes.data(), block_size, owner);
+    from.count() = rows;
+    into.take(from);
+    CHECK(into.count() == rows);
+    CHECK(into.storage() == storage.bytes.data());
+    CHECK(into.owner() == &owner);
+    CHECK(from.count() == 0);
+    CHECK(from.storage() == nullptr);
+    CHECK(from.owner() == nullptr);
+    // A state with doubles takes none: they would be lost unfreed.
+    CHECK_THROWS_AS(into.take(from), PreconditionError);
+    into.forget();
+    CHECK(into.count() == 0);
+    CHECK(into.storage() == nullptr);
+    CHECK(into.doubles().empty());
 }
 
 TEST_CASE("a state's memory is refused null or off an 8-byte boundary", "[raw]") {
-    Bytes<StateMemory::bytes(1) + boundary> memory;
-    CHECK_THROWS_AS(StateMemory::initialize(nullptr), PreconditionError);
-    CHECK_THROWS_AS(StateMemory(std::span(memory.bytes).subspan(boundary / 2).data(), 1),
+    Owner owner;
+    Bytes<State::bytes() + boundary> memory;
+    CHECK_THROWS_AS(State::initialize(nullptr), PreconditionError);
+    CHECK_THROWS_AS(State(std::span(memory.bytes).subspan(boundary / 2).data()), PreconditionError);
+    State::initialize(memory.bytes.data());
+    const State state(memory.bytes.data());
+    CHECK_THROWS_AS(state.give(std::span(memory.bytes).subspan(1).data(), 1, owner),
                     PreconditionError);
+    CHECK(state.storage() == nullptr);
 }

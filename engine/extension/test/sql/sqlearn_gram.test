@@ -18,6 +18,13 @@ CREATE MACRO near(x, e, tol) AS
     len(x) = len(e)
     AND list_bool_and(list_transform(range(len(e)), lambda i: abs(x[i + 1] - e[i + 1]) < tol));
 
+# The same, each within tol of its own size.
+statement ok
+CREATE MACRO near_relative(x, e, tol) AS
+    len(x) = len(e)
+    AND list_bool_and(list_transform(range(len(e)),
+        lambda i: abs(x[i + 1] - e[i + 1]) <= tol * abs(e[i + 1])));
+
 statement ok
 CREATE TABLE t (a DOUBLE, b DOUBLE);
 
@@ -145,6 +152,34 @@ SELECT * FROM query(getvariable('too_wide'));
 ----
 <REGEX>:Binder Error: sqlearn_gram: 4097 arguments, more than 4096.*\nWhy: .*\nFix: .*
 
+# The moments are counted against memory_limit, an ungrouped call's too
+# (DuckDB keeps an ungrouped state on the heap, the moments apart from it):
+# 128 MiB of them at 4,096 columns, with the update's 64 MiB block and the
+# result, pass a limit of 200 MB, and DuckDB refuses the query with its own
+# error. Moments on an uncounted allocator pass it (measured: they pass at
+# 160 MB; counted, the query needs about 280 MB).
+statement ok
+SET VARIABLE widest_n = 'SELECT g.n FROM (SELECT sqlearn_gram(' || repeat('x, ', 4095) || 'x) AS g FROM one)';
+
+statement ok
+SET memory_limit = '200MB';
+
+statement error
+SELECT * FROM query(getvariable('widest_n'));
+----
+<REGEX>:Out of Memory Error.*
+
+statement ok
+SET memory_limit = '400MB';
+
+query I
+SELECT * FROM query(getvariable('widest_n'));
+----
+1
+
+statement ok
+RESET memory_limit;
+
 statement ok
 RESET threads;
 
@@ -179,7 +214,7 @@ SELECT (sqlearn_gram(a, b) FILTER (WHERE a = 2.0)).xtx FROM t;
 foreach mode dictionary_operator constant_operator dictionary_expression
 
 statement ok
-SET debug_verify_vector = '${mode}';
+SET debug_verify_vector = '{mode}';
 
 query III
 SELECT g.n, near(g.mean, [2.3333333333333335, 1.0], 1e-12),
@@ -256,3 +291,77 @@ ORDER BY s.g;
 ----
 few	10	true	true
 many	599990	true	true
+
+# Windows. A moving frame is refused: DuckDB would keep a state of p × p
+# doubles for each frame or tree node, growing with the rows
+statement error
+SELECT sqlearn_gram(a, b) OVER (ORDER BY a ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t;
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: a window whose frame moves is not supported.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_gram(a, b) OVER (ORDER BY a) FROM t;
+----
+<REGEX>:Invalid Input Error: sqlearn_gram: a window whose frame moves is not supported.*\nWhy: .*\nFix: .*
+
+# Over whole partitions: one state a partition, each the partition's own
+# result, within a small memory_limit over many rows
+statement ok
+SET memory_limit = '100MB';
+
+query III
+SELECT count(*), bool_and(w.n = 600000), bool_and(near_relative(flatten(w.xtx), flatten(u.xtx), 1e-9))
+FROM (SELECT sqlearn_gram(a, b) OVER () AS w FROM big) AS rows_,
+     (SELECT sqlearn_gram(a, b) AS u FROM big) AS whole;
+----
+600000	true	true
+
+query II
+SELECT w.g, bool_and(w.r.n = s.r.n AND near_relative(flatten(w.r.xtx), flatten(s.r.xtx), 1e-9))
+FROM (SELECT g, sqlearn_gram(a, b) OVER (PARTITION BY g) AS r FROM big) AS w
+JOIN (SELECT g, sqlearn_gram(a, b) AS r FROM big GROUP BY g) AS s USING (g)
+GROUP BY w.g
+ORDER BY w.g;
+----
+few	true
+many	true
+
+# A frame DuckDB computes row by row (DISTINCT): its states are made and
+# given back chunk by chunk. 150,000 rows of 16 columns are 74 chunks of
+# about 4.7 MB of states each, 345 MB kept, past the limit, had they not been
+# given back
+statement ok
+CREATE TABLE wide AS
+SELECT i, COLUMNS(lambda c: c LIKE 'c%') FROM (
+    SELECT i, (i % 7)::DOUBLE AS c0, (i % 11)::DOUBLE AS c1, (i % 13)::DOUBLE AS c2,
+           (i % 17)::DOUBLE AS c3, (i % 19)::DOUBLE AS c4, (i % 23)::DOUBLE AS c5,
+           (i % 29)::DOUBLE AS c6, (i % 31)::DOUBLE AS c7, (i % 37)::DOUBLE AS c8,
+           (i % 41)::DOUBLE AS c9, (i % 43)::DOUBLE AS c10, (i % 47)::DOUBLE AS c11,
+           (i % 53)::DOUBLE AS c12, (i % 59)::DOUBLE AS c13, (i % 61)::DOUBLE AS c14,
+           (i % 67)::DOUBLE AS c15
+    FROM range(150000) r(i));
+
+query II
+SELECT min(r.n), max(r.n) FROM (
+    SELECT sqlearn_gram(DISTINCT c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15)
+        OVER (ORDER BY i ROWS BETWEEN 2 PRECEDING AND CURRENT ROW) AS r
+    FROM wide);
+----
+1	3
+
+# Very many groups fail cleanly at memory_limit, with DuckDB's own error
+statement ok
+SET threads = 1;
+
+statement error
+SELECT max(r.n) FROM (
+    SELECT i, sqlearn_gram(c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15) AS r
+    FROM wide GROUP BY i);
+----
+<REGEX>:Out of Memory Error.*
+
+statement ok
+RESET threads;
+
+statement ok
+RESET memory_limit;

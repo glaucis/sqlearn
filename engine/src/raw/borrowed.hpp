@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <utility>
 
 namespace sq::raw {
 
@@ -51,24 +52,23 @@ template <class T> [[nodiscard]] std::span<T> borrow(T *data, std::size_t count)
 }
 
 /// One aggregate state in memory another library allocated (a DuckDB
-/// aggregate's state): a count, a block of doubles borrowed from that
-/// library's arena, then `doubles` doubles of the state's own. A view: the
-/// owner allocates, moves and frees the memory; initialize() starts a
-/// state's life in it, before any view of it is made. The memory may be
-/// copied byte for byte (the count, the block's address and the doubles
-/// alike), so the block must outlive every copy: the arena's owner keeps it.
-class StateMemory {
+/// aggregate's state): a header alone, of a count and the state's doubles,
+/// which live elsewhere, allocated by an owner (that library's allocator,
+/// which counts them) and freed through it. A view: the library allocates,
+/// moves and frees the header's memory; initialize() starts a state's life in
+/// it, before any view of it is made. The header may be copied byte for byte
+/// (moved by its library), and the copy is the same state; the library frees
+/// each state once, which is when its doubles are given back.
+/// @tparam Owner The allocator the doubles come from: it outlives every
+///         state, and frees what it gave.
+template <class Owner> class StateMemory {
 public:
-    /// Return the bytes a state of `doubles` doubles takes.
-    /// @param doubles The state's own doubles.
-    /// @return Its header's bytes, then the doubles'.
-    [[nodiscard]] static constexpr std::size_t bytes(std::size_t doubles) {
-        return sizeof(Header) + (doubles * sizeof(double));
-    }
+    /// Return the bytes a state's header takes.
+    /// @return The header's bytes.
+    [[nodiscard]] static constexpr std::size_t bytes() { return sizeof(Header); }
 
-    /// Start a state's life in `memory`: a count of 0 and no block. Its
-    /// doubles are left as they are, for the state's own code to set.
-    /// @param memory At least bytes(doubles) bytes, on an 8-byte boundary.
+    /// Start a state's life in `memory`: a count of 0 and no doubles.
+    /// @param memory At least bytes() bytes, on an 8-byte boundary.
     /// @throws sq::core::PreconditionError when `memory` is null or off an
     ///         8-byte boundary.
     static void initialize(unsigned char *memory) {
@@ -76,46 +76,77 @@ public:
     }
 
     /// View the state initialize() started in `memory`.
-    /// @param memory At least bytes(doubles) bytes, on an 8-byte boundary.
-    /// @param doubles The state's own doubles.
+    /// @param memory At least bytes() bytes, on an 8-byte boundary.
     /// @throws sq::core::PreconditionError when `memory` is null or off an
     ///         8-byte boundary.
-    StateMemory(unsigned char *memory, std::size_t doubles)
-        : header_(header_at(memory)),
-          // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic): past the header
-          doubles_(borrow_doubles(memory + sizeof(Header), doubles)) {}
+    explicit StateMemory(unsigned char *memory) : header_(header_at(memory)) {}
 
     /// Return the state's count, to read and set.
     /// @return The count.
     [[nodiscard]] std::uint64_t &count() const noexcept { return header_->count; }
 
-    /// Return the state's own doubles, to read and write.
-    /// @return All `doubles` of them.
-    [[nodiscard]] std::span<double> doubles() const noexcept { return doubles_; }
-
-    /// Return the block given to this state, to read and write.
-    /// @return The block; empty until give_block().
-    [[nodiscard]] std::span<double> block() const noexcept {
-        return {header_->block, header_->block_size};
+    /// Return the state's doubles, to read and write.
+    /// @return All of them; empty until give().
+    [[nodiscard]] std::span<double> doubles() const {
+        if (header_->storage == nullptr) {
+            return {};
+        }
+        return borrow_doubles(header_->storage, header_->doubles);
     }
 
-    /// Keep `block`, memory the arena's owner keeps alive, as this state's
-    /// block. It is the state's from then on, and goes with its copies.
-    /// @param block The block.
-    void give_block(std::span<double> block) const noexcept {
-        header_->block = block.data();
-        header_->block_size = block.size();
+    /// Return the allocator the doubles came from.
+    /// @return It, or null before give().
+    [[nodiscard]] Owner *owner() const noexcept { return header_->owner; }
+
+    /// Return the doubles' memory as the owner gave it, to give back.
+    /// @return Its first byte, or null before give().
+    [[nodiscard]] unsigned char *storage() const noexcept { return header_->storage; }
+
+    /// Return the bytes the owner gave.
+    /// @return doubles · 8.
+    [[nodiscard]] std::size_t storage_bytes() const noexcept {
+        return header_->doubles * sizeof(double);
     }
+
+    /// Keep `doubles` doubles at `storage`, which `owner` allocated, as this
+    /// state's.
+    /// @param storage The first byte, on an 8-byte boundary.
+    /// @param doubles How many doubles it holds.
+    /// @param owner The allocator that gave it, which frees it.
+    /// @throws sq::core::PreconditionError when the state has doubles
+    ///         already, or `storage` is null or off an 8-byte boundary.
+    void give(unsigned char *storage, std::size_t doubles, Owner &owner) const {
+        SQ_EXPECTS(header_->storage == nullptr);
+        (void)borrow_doubles(storage, doubles);
+        header_->storage = storage;
+        header_->doubles = doubles;
+        header_->owner = &owner;
+    }
+
+    /// Take `other`'s count and doubles, leaving it a state of no rows and
+    /// no doubles, which frees nothing.
+    /// @param other Another state, of the same layout.
+    /// @throws sq::core::PreconditionError when this state has doubles.
+    void take(const StateMemory &other) const {
+        SQ_EXPECTS(header_->storage == nullptr);
+        *header_ = std::exchange(*other.header_, Header{});
+    }
+
+    /// Forget the doubles, given back to their owner, leaving a state of no
+    /// rows.
+    void forget() const noexcept { *header_ = Header{}; }
 
 private:
-    /// What a state's memory starts with.
+    /// What a state's memory holds.
     struct Header {
         /// The rows the state holds.
         std::uint64_t count = 0;
-        /// The block's first double, or null.
-        double *block = nullptr;
-        /// The block's doubles.
-        std::size_t block_size = 0;
+        /// The doubles' first byte, or null.
+        unsigned char *storage = nullptr;
+        /// How many doubles.
+        std::size_t doubles = 0;
+        /// The allocator that gave them, or null.
+        Owner *owner = nullptr;
     };
 
     /// Return the header at `memory`.
@@ -130,7 +161,6 @@ private:
     }
 
     Header *header_;
-    std::span<double> doubles_;
 };
 
 #if defined(__clang__)
