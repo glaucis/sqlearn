@@ -58,6 +58,17 @@ elseif(NOT SQ_FLAVOR STREQUAL "release")
   )
 endif()
 
+# DuckDB links its test program to libatomic on Linux under Clang
+# (test/CMakeLists.txt: `target_link_libraries(unittest atomic)`), which the
+# locked Clang's environment does not have (ADR 0085): the SQL tests' first
+# run on Linux failed there, "cannot find -latomic" (runs 46992710754,
+# 46992715522). The atomics DuckDB and its tests use are lock-free on x86-64
+# and arm64, compiled inline, so nothing calls libatomic: a target of that
+# name, empty, stands in for it, and CMake links it in place of -latomic. A
+# call that did need libatomic would fail the link, naming the symbol.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT TARGET atomic)
+  add_library(atomic INTERFACE)
+endif()
 add_subdirectory("${SQ_DUCKDB_DIR}" duckdb)
 
 # DuckDB is added above with CMake's defaults; sq_core below is ours, with
