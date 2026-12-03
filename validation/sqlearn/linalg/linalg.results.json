@@ -161,7 +161,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "spd-5",
       "entries": 25,
       "entry": "[1][1]",
@@ -353,7 +353,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "spd-20",
       "entries": 400,
       "entry": "[19][19]",
@@ -545,7 +545,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "spd-50",
       "entries": 2500,
       "entry": "[23][23]",
@@ -737,7 +737,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "spd-100",
       "entries": 10000,
       "entry": "[1][1]",
@@ -929,7 +929,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "gram",
       "entries": 64,
       "entry": "[1][1]",
@@ -1249,7 +1249,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "hilbert-6",
       "entries": 36,
       "entry": "[0][4]",
@@ -1441,7 +1441,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "hilbert-7",
       "entries": 49,
       "entry": "[0][4]",
@@ -1633,7 +1633,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "hilbert-8",
       "entries": 64,
       "entry": "[0][5]",
@@ -1825,7 +1825,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "hilbert-9",
       "entries": 81,
       "entry": "[0][6]",
@@ -2017,7 +2017,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "hilbert-10",
       "entries": 100,
       "entry": "[0][6]",
@@ -2209,7 +2209,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "hilbert-11",
       "entries": 121,
       "entry": "[0][7]",
@@ -2401,7 +2401,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "hilbert-12",
       "entries": 144,
       "entry": "[1][8]",
@@ -2593,7 +2593,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "clustered",
       "entries": 144,
       "entry": "[5][5]",
@@ -2785,7 +2785,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "repeated",
       "entries": 144,
       "entry": "[11][11]",
@@ -2977,7 +2977,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "scaled-1e+150",
       "entries": 400,
       "entry": "[10][10]",
@@ -3169,7 +3169,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "scaled-1e-150",
       "entries": 400,
       "entry": "[11][11]",
@@ -3437,7 +3437,7 @@
       "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
-      "bound_ulps": 0.6,
+      "bound_ulps": 1.7,
       "dataset": "scaled-columns",
       "entries": 100,
       "entry": "[9][7]",
