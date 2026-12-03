@@ -40,9 +40,10 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   when the connection closes, and never trusted unless it holds only these
   tables. Not part of the sqlearn package.
 - **Gram step:** a step that learns from the matrix XᵀX of its centred input
-  columns, which the core builds in numpy from batches DuckDB streams (ADR
-  0058). `sq.decompose.pca` is one. Internal for now; it learns in a run of
-  its own, and applying it is SQL as for any step.
+  columns, which `sqlearn_gram`, sqlearn's own aggregate inside DuckDB,
+  computes in one pass over the data (ADR 0088). PCA (`sq.decompose.pca`) is
+  one; it returns, built on `sqlearn_gram`, with its group (G7). Applying a
+  Gram step is SQL, as for any step.
 - **Profile:** the answer of `sq.explore.profile`: a relation with one row per
   column holding its type, counts, statistics and notes, computed now inside
   DuckDB. Not a step: nothing is learned for later.
