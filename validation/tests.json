@@ -2882,6 +2882,24 @@
     },
     {
       "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_a_literal_not_square_is_refused_for_its_shape_not_at_bind",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_a_null_b_is_not_refused_at_bind",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_a_square_literal_past_the_limit_is_refused_at_bind",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
       "name": "tests/engine/test_linalg_memory.py::test_a_width_known_at_bind_is_refused_at_bind",
       "outcome": "passed",
       "tier": "quick"
@@ -2895,6 +2913,18 @@
     {
       "area": "engine/linalg_memory",
       "name": "tests/engine/test_linalg_memory.py::test_eigh_within_the_memory_limit_answers_and_gives_it_back",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_the_working_memory_is_counted_by_duckdb[False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_the_working_memory_is_counted_by_duckdb[True]",
       "outcome": "passed",
       "tier": "quick"
     },

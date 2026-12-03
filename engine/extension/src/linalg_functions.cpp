@@ -842,6 +842,9 @@ void eigh_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
         raw::single_threaded_blas();
         const ListsOfLists matrices(args.data.at(0));
         Workspace work(eigh_kind, state.GetContext());
+        // A constant matrix is answered once: DuckDB 2.0.1 runs a function
+        // whose arguments are all constants on one row and makes its answer
+        // the constant (execute_function.cpp:260-283), which this relies on.
         const std::size_t count = args.size();
         duckdb::VectorWriter<duckdb::VectorStructType<Doubles, Rows>> out(result, count, 0);
         for (std::size_t row = 0; row < count; ++row) {
@@ -878,6 +881,9 @@ void cholesky_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
         raw::single_threaded_blas();
         const ListsOfLists matrices(args.data.at(0));
         Workspace work(cholesky_kind, state.GetContext());
+        // A constant matrix is answered once: DuckDB 2.0.1 runs a function
+        // whose arguments are all constants on one row and makes its answer
+        // the constant (execute_function.cpp:260-283), which this relies on.
         const std::size_t count = args.size();
         duckdb::VectorWriter<Rows> out(result, count, 0);
         for (std::size_t row = 0; row < count; ++row) {
@@ -911,6 +917,10 @@ void solve_rows(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckdb:
     const ListsOfLists matrices(args.data.at(0));
     const B b(args.data.at(1));
     Workspace work(solve_kind, state.GetContext());
+    // Constant a and b are answered once: DuckDB 2.0.1 runs a function
+    // whose arguments are all constants on one row and makes its answer the
+    // constant (execute_function.cpp:260-283), which this relies on. A
+    // constant a beside a varying b is factored on each row.
     const std::size_t count = args.size();
     duckdb::VectorWriter<duckdb::VectorStructType<typename B::Shape, double>> out(result, count, 0);
     for (std::size_t row = 0; row < count; ++row) {
@@ -968,6 +978,9 @@ void inv_function(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckd
         raw::single_threaded_blas();
         const ListsOfLists matrices(args.data.at(0));
         Workspace work(inv_kind, state.GetContext());
+        // A constant matrix is answered once: DuckDB 2.0.1 runs a function
+        // whose arguments are all constants on one row and makes its answer
+        // the constant (execute_function.cpp:260-283), which this relies on.
         const std::size_t count = args.size();
         duckdb::VectorWriter<duckdb::VectorStructType<Rows, double>> out(result, count, 0);
         for (std::size_t row = 0; row < count; ++row) {
@@ -995,34 +1008,142 @@ void inv_function(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckd
 
 // ---- Bind: the memory a known width needs --------------------------------
 
-/// Return the outer length of a matrix argument when bind knows it without
-/// evaluating it: a constant's, a list literal's (list_value's arguments),
-/// an ARRAY's size, through the casts DuckDB adds to DOUBLE[][].
-/// @param expression The argument.
-/// @return Its rows, or none when not known.
-std::optional<std::size_t> known_width(const duckdb::Expression &expression) {
-    const auto &type = expression.GetReturnType();
-    if (type.id() == duckdb::LogicalTypeId::ARRAY) {
-        return duckdb::ArrayType::GetSize(type);
+/// Return `expression` under the casts DuckDB adds (to DOUBLE[][], DOUBLE[]).
+/// @param expression An argument, which outlives the answer.
+/// @return What is cast.
+std::reference_wrapper<const duckdb::Expression> uncast(const duckdb::Expression &expression) {
+    auto at = std::cref(expression);
+    while (duckdb::BoundCastExpression::IsCast(at.get())) {
+        at = std::cref(
+            duckdb::BoundCastExpression::Child(at.get().Cast<duckdb::BoundFunctionExpression>()));
     }
-    if (expression.GetExpressionClass() == duckdb::ExpressionClass::BOUND_CONSTANT) {
-        const auto &value = expression.Cast<duckdb::BoundConstantExpression>().GetValue();
+    return at;
+}
+
+/// Return whether `expression` is a NULL constant, under its casts.
+/// @param expression An argument.
+/// @return Whether it is.
+bool is_null_constant(const duckdb::Expression &expression) {
+    const auto &e = uncast(expression).get();
+    return e.GetExpressionClass() == duckdb::ExpressionClass::BOUND_CONSTANT &&
+           e.Cast<duckdb::BoundConstantExpression>().GetValue().IsNull();
+}
+
+/// Return the arguments of a list literal (list_value), under its casts.
+/// @param expression An argument.
+/// @return Them, or none when it is not one.
+std::optional<std::reference_wrapper<const duckdb::vector<duckdb::unique_ptr<duckdb::Expression>>>>
+literal_items(const duckdb::Expression &expression) {
+    const auto &e = uncast(expression).get();
+    if (e.GetExpressionClass() != duckdb::ExpressionClass::BOUND_FUNCTION) {
+        return std::nullopt;
+    }
+    const auto &call = e.Cast<duckdb::BoundFunctionExpression>();
+    if (call.Function().GetName() != "list_value") {
+        return std::nullopt;
+    }
+    return std::cref(call.GetChildren());
+}
+
+/// Return whether a constant list holds `n` values, none NULL.
+/// @param value The list.
+/// @param n How many.
+/// @return Whether it does.
+bool holds_values(const duckdb::Value &value, std::size_t n) {
+    if (value.IsNull() || value.type().id() != duckdb::LogicalTypeId::LIST) {
+        return false;
+    }
+    const auto &items = duckdb::ListValue::GetChildren(value);
+    return items.size() == n &&
+           std::ranges::none_of(items, [](const duckdb::Value &v) { return v.IsNull(); });
+}
+
+/// Return whether a row of a matrix argument is known at bind to be `n`
+/// values long with no NULL among them: a constant's, a list literal's
+/// whose values are not NULL constants, an ARRAY's.
+/// @param row The row's expression.
+/// @param n The matrix's rows.
+/// @return Whether it is.
+bool known_row(const duckdb::Expression &row, std::size_t n) {
+    const auto &e = uncast(row).get();
+    const auto &type = e.GetReturnType();
+    if (e.GetExpressionClass() == duckdb::ExpressionClass::BOUND_CONSTANT) {
+        return holds_values(e.Cast<duckdb::BoundConstantExpression>().GetValue(), n);
+    }
+    if (type.id() == duckdb::LogicalTypeId::ARRAY) {
+        return duckdb::ArrayType::GetSize(type) == n;
+    }
+    const auto items = literal_items(e);
+    return items && items->get().size() == n &&
+           std::ranges::none_of(items->get(),
+                                [](const auto &item) { return is_null_constant(*item); });
+}
+
+/// Return the order of a matrix argument when bind knows it square without
+/// evaluating it: a constant whose rows are all p values and none NULL, a
+/// list literal whose rows are (known_row), an ARRAY of ARRAYs of one size.
+/// Anything the rows would refuse for its shape (ragged, a NULL) is not
+/// known, so the memory check at bind never refuses what the rows would
+/// refuse otherwise: the shape first, as at execution.
+/// @param expression The argument.
+/// @return Its order, or none when not known square.
+std::optional<std::size_t> known_order(const duckdb::Expression &expression) {
+    const auto &e = uncast(expression).get();
+    const auto &type = e.GetReturnType();
+    if (e.GetExpressionClass() == duckdb::ExpressionClass::BOUND_CONSTANT) {
+        const auto &value = e.Cast<duckdb::BoundConstantExpression>().GetValue();
+        if (value.IsNull() || type.id() != duckdb::LogicalTypeId::LIST) {
+            return std::nullopt;
+        }
+        const auto &rows = duckdb::ListValue::GetChildren(value);
+        const auto n = rows.size();
+        if (!std::ranges::all_of(rows,
+                                 [n](const duckdb::Value &r) { return holds_values(r, n); })) {
+            return std::nullopt;
+        }
+        return n;
+    }
+    if (type.id() == duckdb::LogicalTypeId::ARRAY) {
+        const auto n = duckdb::ArrayType::GetSize(type);
+        const auto &row = duckdb::ArrayType::GetChildType(type);
+        if (row.id() == duckdb::LogicalTypeId::ARRAY && duckdb::ArrayType::GetSize(row) == n) {
+            return n;
+        }
+        return std::nullopt;
+    }
+    const auto items = literal_items(e);
+    if (!items) {
+        return std::nullopt;
+    }
+    const auto n = items->get().size();
+    if (!std::ranges::all_of(items->get(), [n](const auto &row) { return known_row(*row, n); })) {
+        return std::nullopt;
+    }
+    return n;
+}
+
+/// Return how many right-hand sides a matrix b holds when bind knows it: a
+/// constant's, a list literal's, an ARRAY's.
+/// @param b b's expression, a DOUBLE[][].
+/// @return Its right-hand sides, or none when not known.
+std::optional<std::size_t> known_count(const duckdb::Expression &b) {
+    const auto &e = uncast(b).get();
+    const auto &type = e.GetReturnType();
+    if (e.GetExpressionClass() == duckdb::ExpressionClass::BOUND_CONSTANT) {
+        const auto &value = e.Cast<duckdb::BoundConstantExpression>().GetValue();
         if (value.IsNull() || type.id() != duckdb::LogicalTypeId::LIST) {
             return std::nullopt;
         }
         return duckdb::ListValue::GetChildren(value).size();
     }
-    if (expression.GetExpressionClass() != duckdb::ExpressionClass::BOUND_FUNCTION) {
+    if (type.id() == duckdb::LogicalTypeId::ARRAY) {
+        return duckdb::ArrayType::GetSize(type);
+    }
+    const auto items = literal_items(e);
+    if (!items) {
         return std::nullopt;
     }
-    const auto &call = expression.Cast<duckdb::BoundFunctionExpression>();
-    if (duckdb::BoundCastExpression::IsCast(expression)) {
-        return known_width(duckdb::BoundCastExpression::Child(call));
-    }
-    if (call.Function().GetName() == "list_value") {
-        return call.GetChildren().size();
-    }
-    return std::nullopt;
+    return items->get().size();
 }
 
 /// Refuse at bind, before a row is read, a call whose matrix's width is
@@ -1056,19 +1177,23 @@ void require_memory(const Kind &kind, std::optional<std::size_t> p, std::size_t 
 /// @throws duckdb::BinderException when the call cannot fit in memory_limit.
 template <const Kind *K>
 duckdb::unique_ptr<duckdb::FunctionData> bind_matrix(duckdb::BindScalarFunctionInput &input) {
-    require_memory(*K, known_width(*input.GetArguments().at(0)), 1, input.GetClientContext());
+    require_memory(*K, known_order(*input.GetArguments().at(0)), 1, input.GetClientContext());
     return nullptr;
 }
 
-/// sqlearn_solve's bind: the memory check when the matrix's width is known,
-/// with b's right-hand sides when they are known too, else one.
+/// sqlearn_solve's bind: the memory check when the matrix's order is known,
+/// with b's right-hand sides when they are known too, else one; none for a
+/// NULL b, whose answer is NULL and takes no memory.
 /// @param input The call's arguments, cast.
 /// @return No bind data.
 /// @throws duckdb::BinderException when the call cannot fit in memory_limit.
 duckdb::unique_ptr<duckdb::FunctionData> bind_solve(duckdb::BindScalarFunctionInput &input) {
     const auto &b = *input.GetArguments().at(1);
-    const auto rhs = b_is_bound_rows(b.GetReturnType()) ? known_width(b) : std::nullopt;
-    require_memory(solve_kind, known_width(*input.GetArguments().at(0)),
+    if (is_null_constant(b)) {
+        return nullptr;
+    }
+    const auto rhs = b_is_bound_rows(b.GetReturnType()) ? known_count(b) : std::nullopt;
+    require_memory(solve_kind, known_order(*input.GetArguments().at(0)),
                    std::max<std::size_t>(rhs.value_or(1), 1), input.GetClientContext());
     return nullptr;
 }

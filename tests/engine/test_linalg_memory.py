@@ -5,9 +5,14 @@ before any work (docs/specs/native-engine-phase-3a.md §4.3).
 
 The assertions are DuckDB's own accounting, exact and the same from run to
 run, as tests/engine/test_gram_memory.py's are: a 4,096-order eigh needs about
-540 MB of working memory, refused under a limit of 64 MB, answered under 2 GB,
-and DuckDB holds no more memory after either query than before it.
+671 MB of working memory, refused under a limit of 64 MB, answered under 2 GB,
+and DuckDB holds no more memory after either query than before it. That the
+memory is counted at all is proved apart: under a limit sqlearn's own check
+passes, the call is stopped by DuckDB alone once a table holds part of the
+limit, and answers once it does not.
 """
+
+import re
 
 import duckdb
 import pytest
@@ -72,6 +77,92 @@ def test_eigh_within_the_memory_limit_answers_and_gives_it_back() -> None:
 
     assert row == (ORDER, 1.0, 1.0)
     assert _in_use(con) <= before
+
+
+def _need_mb() -> float:
+    """The least working memory of the 4,096-order eigh, as sqlearn's own
+    refusal states it, in MB."""
+    con = _connect("64MB")
+    with pytest.raises(duckdb.OutOfMemoryException) as refused:
+        con.execute(f"SELECT sqlearn_eigh({IDENTITY})").fetchone()
+    found = re.search(r"at least about ([0-9.]+) MB", str(refused.value))
+    assert found is not None
+    return float(found.group(1))
+
+
+HELD_ROWS = 40_000_000
+"""About 360 MB of doubles in an in-memory table, which DuckDB counts and,
+with no temporary directory, cannot offload."""
+HEADROOM_MB = 150
+"""The limit is the call's least and this: sqlearn's own check passes, and
+the call fits alone, but not beside the table."""
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_the_working_memory_is_counted_by_duckdb(held: bool) -> None:
+    """Under a limit just above the call's least, the call answers alone; with
+    a table holding a third of the limit, DuckDB's own accounting stops it
+    (its message, not sqlearn's): its block is counted beside the table's.
+    Memory not counted would answer both times."""
+    limit_mb = int(_need_mb()) + HEADROOM_MB
+    con = _connect("2GB")
+    con.execute("SET temp_directory = ''")
+    if held:
+        con.execute(
+            f"CREATE TABLE held AS SELECT random() AS x FROM range({HELD_ROWS})"
+        )
+    con.execute(f"SET memory_limit = '{limit_mb}MB'")
+    query = f"SELECT len(sqlearn_eigh({IDENTITY}).values)"
+
+    if not held:
+        assert con.execute(query).fetchone() == (ORDER,)
+        return
+    with pytest.raises(duckdb.OutOfMemoryException) as refused:
+        con.execute(query).fetchone()
+    text = str(refused.value)
+    assert "failed to allocate data" in text
+    assert "sqlearn_eigh" not in text
+
+
+def _literal(rows: int, values: int) -> str:
+    row = "[" + ", ".join(["1.5"] * values) + "]"
+    return "[" + ", ".join([row] * rows) + "]"
+
+
+def test_a_square_literal_past_the_limit_is_refused_at_bind() -> None:
+    """A list literal's width is known at bind, through the cast to
+    DOUBLE[][] its DECIMAL values need: EXPLAIN, which runs no row, is
+    refused under a limit below its least."""
+    con = _connect("1MB")
+
+    with pytest.raises(duckdb.BinderException) as refused:
+        con.execute(f"EXPLAIN SELECT sqlearn_inv({_literal(256, 256)})").fetchall()
+
+    square = "256 \N{MULTIPLICATION SIGN} 256"
+    assert f"a {square} matrix cannot fit in memory_limit" in str(refused.value)
+
+
+def test_a_literal_not_square_is_refused_for_its_shape_not_at_bind() -> None:
+    """Shape first: a literal of 256 rows of 1 value is not taken for a
+    square matrix of order 256 at bind; the row refuses it as not square."""
+    con = _connect("1MB")
+
+    con.execute(f"EXPLAIN SELECT sqlearn_inv({_literal(256, 1)})").fetchall()
+    with pytest.raises(duckdb.InvalidInputException) as refused:
+        con.execute(f"SELECT sqlearn_inv({_literal(256, 1)})").fetchall()
+
+    assert "row 1 of the matrix has 1 value" in str(refused.value)
+
+
+def test_a_null_b_is_not_refused_at_bind() -> None:
+    """A NULL b gives NULL whatever the matrix: no memory to check at bind."""
+    con = _connect("1MB")
+
+    for b in ("NULL::DOUBLE[]", "NULL::DOUBLE[][]"):
+        row = con.execute(
+            f"SELECT sqlearn_solve({_literal(256, 256)}, {b}) IS NULL"
+        ).fetchone()
+        assert row == (True,)
 
 
 def test_a_width_known_at_bind_is_refused_at_bind() -> None:
