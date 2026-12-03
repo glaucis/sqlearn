@@ -1,0 +1,73 @@
+# The linalg group (engine/CMakeLists.txt, the sq_add_group call for linalg):
+# a matrix's checks and its decompositions (eigh, cholesky, solve, inv) over
+# raw's LAPACK, the pure core of the sqlearn_* linear algebra. Its validation
+# runner is CMake's for now (validation/sqlearn/linalg/validate_linalg.py).
+
+load("//engine/bazel:copies_test.bzl", "sq_tested_copies_test")
+load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "linalg",
+    srcs = [
+        "cholesky.cpp",
+        "eigh.cpp",
+        "matrix.cpp",
+        "solve.cpp",
+    ],
+    hdrs = [
+        "cholesky.hpp",
+        "eigh.hpp",
+        "matrix.hpp",
+        "solve.hpp",
+    ],
+    # The benchmark's variants (dsyevr beside dsyevd, dgesv and dgecon
+    # beside dgesvx; docs/benchmarks/linalg.md), on the tests' build of the
+    # group alone, as raw's: :linalg_module, which the module takes, never
+    # has them (CMake gives them to a preset's build alone).
+    defines = ["SQ_LINALG_VARIANTS"],
+    deps = [
+        "//engine/src/core",
+        "//engine/src/raw",
+    ],
+    tests = [
+        "//engine/tests/linalg:test_eigh.cpp",
+        "//engine/tests/linalg:test_cholesky.cpp",
+        "//engine/tests/linalg:test_solve.cpp",
+    ],
+)
+
+# The test-only definition reaches the tests' copy alone, never the module's.
+[
+    sq_flags_test(
+        name = "variants_on_{}_{}_test".format(target, flavor),
+        flavor = flavor,
+        must = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_tested") else [],
+        must_not = [] if target.endswith("_tested") else ["-DSQ_LINALG_VARIANTS"],
+        target = ":" + target,
+    )
+    for target in [
+        "linalg",
+        "linalg_module",
+        "linalg_tested",
+    ]
+    for flavor in [
+        "dev",
+        "release",
+    ]
+]
+
+# test_linalg links the tests' copies of raw and linalg alone.
+sq_tested_copies_test(
+    name = "test_linalg_links_tested_copies_test",
+    groups = [
+        "linalg",
+        "raw",
+    ],
+    target = ":test_linalg",
+)

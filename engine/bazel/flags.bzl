@@ -12,7 +12,8 @@ on x86-64 or arm64, fails the build with _NOT_BUILT.
 A target of ours takes:
 
     copts = SQ_COPTS,            # SQ_RAW_COPTS for engine/src/raw/ alone
-    local_defines = SQ_DEFINES,
+    local_defines = SQ_DEFINES,  # SQ_DEFINES_OWN_HARDENING for engine/bench's
+                                 # hardening modes alone
     linkopts = SQ_LINKOPTS,      # on a program; a library passes it on
 
 and third-party code takes `copts = SQ_THIRD_PARTY_COPTS` beside its own.
@@ -134,11 +135,16 @@ _LIBSTDCXX = "_GLIBCXX_ASSERTIONS"
 _DEBUG_BUILD_TYPE = ["-g"]
 _RELEASE_BUILD_TYPE = ["-O3", "-DNDEBUG"]
 
-def _flavor(copts, defines, linkopts, third_party):
-    """One flavour at one place: what ours and third-party code get."""
+def _flavor(copts, defines, linkopts, third_party, hardening):
+    """One flavour at one place: what ours and third-party code get.
+
+    `defines` ends with the hardening define, `hardening`; the hardening
+    modes' library alone takes them without it (SQ_DEFINES_OWN_HARDENING).
+    """
     return struct(
         copts = copts,
         defines = defines,
+        own_hardening = [d for d in defines if d != hardening],
         linkopts = linkopts,
         third_party = third_party,
     )
@@ -152,6 +158,7 @@ def _dev(hardening, extra):
         defines = [hardening],
         linkopts = _DEV_SANITIZERS,
         third_party = _DEBUG_BUILD_TYPE + _DEV_SANITIZERS + ["-D" + hardening],
+        hardening = hardening,
     )
 
 def _release(hardening, extra):
@@ -163,6 +170,7 @@ def _release(hardening, extra):
         defines = ["NDEBUG", hardening],
         linkopts = [],
         third_party = _RELEASE_BUILD_TYPE + ["-D" + hardening],
+        hardening = hardening,
     )
 
 # Each place, each flavour that is built.
@@ -209,6 +217,14 @@ SQ_RAW_COPTS = _LANGUAGE + _WARNINGS + _FP_OPTIONS + _by_flavor("copts")
 # Our sources' definitions, for `local_defines`: the hardened standard
 # library, and NDEBUG where the build type turns assert off.
 SQ_DEFINES = _by_flavor("defines")
+
+# SQ_DEFINES without the hardened standard library's define, for one target
+# alone: engine/bench's hardening modes, three files each of which sets
+# libc++'s mode itself before any header (a second definition would fail it
+# as a redefinition), as engine/bench/CMakeLists.txt takes SQ_HARDENING off
+# sq_hardening_modes. Everything else of ours takes SQ_DEFINES
+# (//engine/bench:hardening_modes_flags_* hold both).
+SQ_DEFINES_OWN_HARDENING = _by_flavor("own_hardening")
 
 # What a program of ours links with: the flavour's sanitizers' runtime.
 SQ_LINKOPTS = _by_flavor("linkopts")

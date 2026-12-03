@@ -1,0 +1,70 @@
+# The hardening benchmark's operations, one file for each of libc++'s modes
+# none, fast and extensive (hardening_ops.hpp), which the raw group's test of
+# them (engine/tests/raw/test_hardening_modes.cpp) links in every flavour:
+# engine/bench/CMakeLists.txt's sq_hardening_modes. The benchmarks
+# themselves are not built under Bazel yet.
+#
+# Each file sets _LIBCPP_HARDENING_MODE itself, before any header, so the
+# library takes our flags in full and our definitions without the flavour's
+# hardening mode (SQ_DEFINES_OWN_HARDENING, engine/bazel/flags.bzl): the
+# file's own is the only one. libc++'s alone, macOS's standard library under
+# both toolchains: its ABI tags keep the three modes' copies of an inline
+# function apart, which libstdc++ has not.
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES_OWN_HARDENING")
+load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+cc_library(
+    name = "hardening_modes",
+    srcs = [
+        "hardening_extensive.cpp",
+        "hardening_fast.cpp",
+        "hardening_none.cpp",
+    ],
+    hdrs = ["hardening_ops.hpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES_OWN_HARDENING,
+    strip_include_prefix = "/engine/bench",
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//engine/src/raw:__pkg__"],
+)
+
+# The hardening modes' library carries no hardening define of the flavour,
+# and keeps the rest of our flags (release's NDEBUG among them); every other
+# target of ours keeps the flavour's mode (engine/bazel/tests' dev_flavour_*
+# and release_flavour_*, and //engine/src/raw:test_raw_flags_*, whose
+# program compiles the test of these modes with it).
+_MODES = [
+    "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE",
+    "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST",
+]
+
+sq_flags_test(
+    name = "hardening_modes_flags_dev_test",
+    flavor = "dev",
+    must = [
+        "-Wunsafe-buffer-usage",
+        "-ffp-contract=off",
+        "-fsanitize=address,undefined",
+    ],
+    must_not = _MODES + ["-DNDEBUG"],
+    target = ":hardening_modes",
+)
+
+sq_flags_test(
+    name = "hardening_modes_flags_release_test",
+    flavor = "release",
+    must = [
+        "-Wunsafe-buffer-usage",
+        "-ffp-contract=off",
+        "-DNDEBUG",
+    ],
+    must_not = _MODES,
+    target = ":hardening_modes",
+)
