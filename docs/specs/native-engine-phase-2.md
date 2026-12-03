@@ -231,8 +231,10 @@ extension beside `sqlearn_version`, of four parts:
   Accelerate has comparable scratch of its own, undocumented. It is accepted as
   a bounded exception to "memory DuckDB does not see": it grows with the
   threads and the width, never with the rows, and avoiding it would mean
-  patching the library. More than 512 calling threads is refused, as OpenBLAS
-  stops past 1,024.
+  patching the library. More than 512 threads is refused at bind, as OpenBLAS
+  stops past 1,024 calling threads; the setting is read at bind, so a
+  statement prepared before `SET threads` is raised, or several connections
+  at once, are not counted.
 - **Numerics**: no `-ffast-math`, no FMA contraction in sqlearn's own code
   (ADR 0063, 0071); what the library does inside is the library's, and the
   validation bound covers it. Results are repeatable within rounding across
