@@ -15,9 +15,11 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
-benchmarks for now"); Phase 3b is next.** Phase 3 is split (Tomas, 2026-12-03:
-"Split as you want"): 3a is `sqlearn_eigh`, `sqlearn_cholesky`, `sqlearn_solve`
-and `sqlearn_inv` on LAPACK, spec `docs/specs/native-engine-phase-3a.md`, plan
+benchmarks for now"); Phase 3b is next, not started ("Not now", 2026-12-03). No
+agent or background task is alive (checked 2026-12-03).** Phase 3 is split
+(Tomas, 2026-12-03: "Split as you want"): 3a is `sqlearn_eigh`,
+`sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
+`docs/specs/native-engine-phase-3a.md`, plan
 `docs/plans/2026-12-03-native-engine-phase-3a.md` (every task done but Task 8's
 run; the spec and plan stay unarchived until it runs), ADR 0089; 3b, the
 distributions on Boost.Math, gets its own spec after; Spearman's ranks moved to
@@ -90,7 +92,8 @@ everything, the wheel users install included. How a tool's version moves:
   in `validation/_licences.py`) would need amending to take. (since 2026-12-03)
 - **An idle rerun of the gram benchmark** (`just bench local gram`), the
   Claude app closed: the first run was under load 5 to 9.5. (since 2026-12-03)
-- **Branch `phase-2-gram`**: merged; still on GitHub and here. Delete both?
+- **Branches `phase-2-gram` and `phase-3a-linalg`**: merged; still on GitHub
+  and here. Delete both?
   (since 2026-12-03)
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
