@@ -1,0 +1,77 @@
+# name: test/sql/sqlearn_inv.test
+# description: sqlearn_inv(a): A⁻¹, and the rcond of A itself
+# group: [sqlearn]
+
+require sqlearn
+
+statement ok
+PRAGMA enable_verification
+
+# Whether list x holds e's values, each within tol of its own.
+statement ok
+CREATE MACRO near(x, e, tol) AS
+    len(x) = len(e)
+    AND list_bool_and(list_transform(range(len(e)), lambda i: abs(x[i + 1] - e[i + 1]) < tol));
+
+# diag(2, 4): diag(0.5, 0.25) exactly (LAPACK may give a zero its sign, -0.0,
+# equal to 0.0), rcond 0.5
+query II
+SELECT r.inv = [[0.5, 0.0], [0.0, 0.25]], r.rcond FROM (SELECT sqlearn_inv([[2.0, 0.0], [0.0, 4.0]]) AS r);
+----
+true	0.5
+
+query I
+SELECT typeof(sqlearn_inv([[2.0, 0.0], [0.0, 4.0]]));
+----
+STRUCT(inv DOUBLE[][], rcond DOUBLE)
+
+# Not symmetric, read and written as the user's rows: [[1, 2], [0, 1]]⁻¹ = [[1, -2], [0, 1]]
+query I
+SELECT near(flatten(sqlearn_inv([[1.0, 2.0], [0.0, 1.0]]).inv), [1.0, -2.0, 0.0, 1.0], 1e-15);
+----
+true
+
+# solve's rcond is the equilibrated matrix's, inv's is A's: [[1, 1e20], [1, 1]]
+query II
+SELECT sqlearn_solve([[1.0, 1e20], [1.0, 1.0]], [1e20, 2.0]).rcond > 0.1,
+       sqlearn_inv([[1.0, 1e20], [1.0, 1.0]]).rcond < 1e-15;
+----
+true	true
+
+# A NULL matrix gives NULL
+query I
+SELECT sqlearn_inv(NULL) IS NULL;
+----
+true
+
+# Singular: refused, naming the column, in the user's columns: column 1 of
+# [[0, 1], [0, 1]] is zero
+statement error
+SELECT sqlearn_inv([[0.0, 1.0], [0.0, 1.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_inv: the 2 × 2 matrix is singular.*\nWhy: .*column 1.*\nFix: drop column 1.*ridge.*
+
+statement error
+SELECT sqlearn_inv([[1.0, 2.0], [2.0, 4.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_inv: the 2 × 2 matrix is singular.*\nWhy: .*column 2.*\nFix: .*
+
+statement error
+SELECT sqlearn_inv([[1.0, 'inf'::DOUBLE], [3.0, 4.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_inv: the matrix has an infinite value at row 1, column 2.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_inv([[1.0, 2.0], [3.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_inv: row 2 of the matrix has 1 value, and the matrix has 2 rows.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_inv([[1.0, 2.0]]::INTEGER[][] || [NULL]);
+----
+<REGEX>:Invalid Input Error: sqlearn_inv: row 2 of the matrix is NULL.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_inv(DATE '2026-12-03');
+----
+<REGEX>:Binder Error: sqlearn_inv: the matrix is DATE, not a list of lists of numbers.*\nWhy: .*\nFix: .*

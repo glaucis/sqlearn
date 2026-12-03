@@ -20,6 +20,14 @@ if(SQ_BLAS)
   target_sources(sqlearn_extension PRIVATE src/gram_function.cpp)
   target_compile_definitions(sqlearn_extension PRIVATE SQ_GRAM)
 endif()
+# sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv, where the
+# linalg group is built (SQ_LAPACK, engine/CMakeLists.txt): macOS alone until
+# Linux's OpenBLAS has its LAPACK. SQ_LINALG tells the entry to register them;
+# the linalg group's objects (and raw/lapack.cpp) are found as gram's are.
+if(SQ_LAPACK)
+  target_sources(sqlearn_extension PRIVATE src/linalg_functions.cpp)
+  target_compile_definitions(sqlearn_extension PRIVATE SQ_LINALG)
+endif()
 set_target_properties(
   sqlearn_extension
   PROPERTIES
@@ -35,7 +43,7 @@ set_target_properties(
 get_target_property(sq_duckdb_includes sqlearn_extension INCLUDE_DIRECTORIES)
 set_property(TARGET sqlearn_extension PROPERTY INCLUDE_DIRECTORIES "")
 target_include_directories(sqlearn_extension SYSTEM PRIVATE ${sq_duckdb_includes})
-# core/version.hpp, gram/moments.hpp and raw/: their objects are compiled
+# core/version.hpp, gram/moments.hpp, linalg/ and raw/: their objects are compiled
 # into _duckdb with the rest of sqlearn's, and this archive resolves them
 # there at the link.
 target_include_directories(sqlearn_extension PRIVATE "${SQ_ENGINE_DIR}/src")

@@ -6,6 +6,8 @@
 /// (docs/specs/archived/native-engine-phase-2.md §4.2).
 #include "gram_function.hpp"
 
+#include "messages.hpp"
+
 #include "core/expects.hpp"
 #include "gram/moments.hpp"
 #include "raw/blas.hpp"
@@ -90,26 +92,7 @@ std::string argument_name(gram::Shape shape, std::size_t position) {
 /// @return The message.
 std::string message(gram::Shape shape, std::string_view what, std::string_view why,
                     std::string_view fix) {
-    return std::format("{}: {}\nWhy: {}\nFix: {}", name_of(shape), what, why, fix);
-}
-
-/// Run `body`, turning an error of sqlearn's own C++ (a precondition of its
-/// engine false) into DuckDB's InternalException, so that it reaches the user
-/// as DuckDB's error and never as a crash. DuckDB's own exceptions pass
-/// through. Only a bug in sqlearn reaches it, never the user's input, which
-/// is refused before with DuckDB's InvalidInputException or
-/// BinderException: DuckDB 2.0.1 invalidates the whole database on any
-/// INTERNAL error (client_context_execution.cpp:125), so every later query
-/// on it fails until it is opened again.
-/// @param function The function's name, which the message begins with.
-/// @param body What to run.
-template <class Body> void guarded(std::string_view function, Body &&body) {
-    try {
-        std::forward<Body>(body)();
-    } catch (const core::Error &e) {
-        throw duckdb::InternalException(
-            std::format("{}: {}\nWhy: {}\nFix: {}", function, e.what(), e.why(), e.fix()));
-    }
+    return extension::message(name_of(shape), what, why, fix);
 }
 
 /// What a call of sqlearn_gram or sqlearn_gram_target is bound to: the

@@ -535,9 +535,11 @@ def test_lapack_and_the_linalg_group_are_another_platforms_off_macos(
         "engine/tests/linalg/test_eigh.cpp",
         "/checkout/engine/src/linalg/eigh.cpp",
         "engine/src/linalg/",
+        "engine/extension/src/linalg_functions.cpp",
     ):
         assert _groups.other_platform(name) is other, name
     assert not _groups.other_platform("engine/src/raw/lapack.hpp")
+    assert not _groups.other_platform("engine/extension/src/linalg_functions.hpp")
     assert _groups.other_platform("engine/src/raw/blas.cpp") is (platform == "win32")
 
 

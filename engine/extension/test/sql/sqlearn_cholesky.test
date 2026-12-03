@@ -1,0 +1,67 @@
+# name: test/sql/sqlearn_cholesky.test
+# description: sqlearn_cholesky(a): L, lower triangular, with A = L Lᵀ, its upper triangle zeros
+# group: [sqlearn]
+
+require sqlearn
+
+statement ok
+PRAGMA enable_verification
+
+# Whether list x holds e's values, each within tol of its own.
+statement ok
+CREATE MACRO near(x, e, tol) AS
+    len(x) = len(e)
+    AND list_bool_and(list_transform(range(len(e)), lambda i: abs(x[i + 1] - e[i + 1]) < tol));
+
+# [[4, 2], [2, 3]]: L = [[2, 0], [1, √2]], each row of L a row of the result
+query II
+SELECT near(flatten(l), [2.0, 0.0, 1.0, sqrt(2.0)], 1e-15), l[1][2]
+FROM (SELECT sqlearn_cholesky([[4.0, 2.0], [2.0, 3.0]]) AS l);
+----
+true	0.0
+
+query I
+SELECT typeof(sqlearn_cholesky([[4.0, 2.0], [2.0, 3.0]]));
+----
+DOUBLE[][]
+
+# Integer elements, and matrices of orders 1 and 3 in one column
+query II
+SELECT len(l), near(flatten(l), CASE len(l) WHEN 1 THEN [3.0] ELSE [1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0] END, 1e-15)
+FROM (SELECT sqlearn_cholesky(a) AS l FROM (VALUES ([[9]]), ([[1, 0, 0], [0, 4, 0], [0, 0, 9]])) v(a))
+ORDER BY len(l);
+----
+1	true
+3	true
+
+# A NULL matrix gives NULL
+query I
+SELECT sqlearn_cholesky(NULL) IS NULL;
+----
+true
+
+# Not positive definite: refused, naming the leading minor
+statement error
+SELECT sqlearn_cholesky([[1.0, 2.0], [2.0, 1.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_cholesky: the 2 × 2 matrix is not positive definite\nWhy: its leading minor 2 .*\nFix: .*ridge.*sqlearn_eigh.*
+
+statement error
+SELECT sqlearn_cholesky([[4.0, 2.0], [2.5, 3.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_cholesky: the matrix is not exactly symmetric: row 1, column 2 is 2, and row 2, column 1 is 2.5.*\nWhy: .*\nFix: .*\(a \+ aᵀ\) / 2.*
+
+statement error
+SELECT sqlearn_cholesky([[4.0, NULL], [2.0, 3.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_cholesky: the matrix has a NULL at row 1, column 2.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_cholesky([[4.0, 2.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_cholesky: row 1 of the matrix has 2 values, and the matrix has 1 row.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_cholesky(3.0);
+----
+<REGEX>:Binder Error: sqlearn_cholesky: the matrix is DECIMAL\(2,1\), not a list of lists of numbers.*\nWhy: .*\nFix: .*

@@ -50,6 +50,22 @@ template <class T> [[nodiscard]] std::span<T> borrow(T *data, std::size_t count)
     return {reinterpret_cast<double *>(bytes), count};
 }
 
+/// Return a view of `count` ints in the bytes at `bytes`, which another
+/// library gave (an allocator's block, LAPACK's integer workspace in it) on
+/// an int's boundary.
+/// @param bytes The first byte.
+/// @param count How many ints the bytes hold.
+/// @return The view.
+/// @throws sq::core::PreconditionError when `bytes` is null or off an int's
+///         boundary.
+[[nodiscard]] inline std::span<int> borrow_ints(unsigned char *bytes, std::size_t count) {
+    SQ_EXPECTS(bytes != nullptr);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): an address's alignment
+    SQ_EXPECTS(reinterpret_cast<std::uintptr_t>(bytes) % alignof(int) == 0);
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the bytes as ints
+    return {reinterpret_cast<int *>(bytes), count};
+}
+
 /// One aggregate state in memory another library allocated (a DuckDB
 /// aggregate's state): a header alone, of a count and the state's doubles,
 /// which live elsewhere: lent from an arena that frees them with itself, or

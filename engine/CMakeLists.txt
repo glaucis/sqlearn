@@ -138,6 +138,17 @@ include(cmake/blas.cmake)
 if(SQ_BLAS)
   sq_add_blas()
 endif()
+# LAPACK (raw/lapack.cpp), the linalg group and the extension's linear
+# algebra are Accelerate's alone until Linux's OpenBLAS is built with its
+# LAPACK (Phase 3a's Task 5, docs/plans/2026-12-03-native-engine-phase-3a.md);
+# the checks know those sources as another platform's elsewhere
+# (validation/_groups.py, LAPACK_ONLY). Set before the sqllogic preset and
+# duckdb-python are added, as SQ_BLAS is: the extension's functions are built
+# where it is (engine/extension/CMakeLists.txt, engine/sqllogic/CMakeLists.txt).
+set(SQ_LAPACK OFF)
+if(SQ_BLAS AND APPLE)
+  set(SQ_LAPACK ON)
+endif()
 
 # The sqllogic preset builds the SQL tests alone: DuckDB's own tree with its
 # sqllogictest runner and the sqlearn extension (engine/sqllogic), without
@@ -305,14 +316,8 @@ if(SQ_BLAS)
   set(sq_raw_blas_sources src/raw/blas.cpp)
   list(APPEND sq_raw_tests tests/raw/test_blas.cpp)
 endif()
-# LAPACK (raw/lapack.cpp) and the linalg group are Accelerate's alone until
-# Linux's OpenBLAS is built with its LAPACK (Phase 3a's Task 5,
-# docs/plans/2026-12-03-native-engine-phase-3a.md); the checks know those
-# sources as another platform's elsewhere (validation/_groups.py,
-# LAPACK_ONLY).
-set(sq_lapack OFF)
-if(SQ_BLAS AND APPLE)
-  set(sq_lapack ON)
+# LAPACK where it is built (SQ_LAPACK, above).
+if(SQ_LAPACK)
   list(APPEND sq_raw_blas_sources src/raw/lapack.cpp)
   list(APPEND sq_raw_tests tests/raw/test_lapack.cpp)
 endif()
@@ -422,8 +427,8 @@ endif()
 # The linear algebra over LAPACK (eigh, cholesky, solve, inv), the pure core
 # of the sqlearn_* linear algebra: a matrix's checks and its decompositions
 # on memory the caller owns, knowing nothing of DuckDB (docs/specs/native-engine-phase-3a.md). Where raw has
-# LAPACK alone (above).
-if(sq_lapack)
+# LAPACK alone (SQ_LAPACK, above).
+if(SQ_LAPACK)
   sq_add_group(
     linalg
     SOURCES src/linalg/matrix.cpp src/linalg/eigh.cpp src/linalg/cholesky.cpp src/linalg/solve.cpp

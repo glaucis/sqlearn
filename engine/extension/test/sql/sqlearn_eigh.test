@@ -1,0 +1,207 @@
+# name: test/sql/sqlearn_eigh.test
+# description: sqlearn_eigh(a): the eigenvalues, ascending, and the eigenvectors of a symmetric matrix, each a row
+# group: [sqlearn]
+
+require sqlearn
+
+statement ok
+PRAGMA enable_verification
+
+# Whether list x holds e's values, each within tol of its own.
+statement ok
+CREATE MACRO near(x, e, tol) AS
+    len(x) = len(e)
+    AND list_bool_and(list_transform(range(len(e)), lambda i: abs(x[i + 1] - e[i + 1]) < tol));
+
+# [[2, 1], [1, 2]]: the values 1 and 3, the vectors (1, -1) / √2 and (1, 1) / √2,
+# each with its largest entry positive, the first on a tie
+query II
+SELECT near(e.values, [1.0, 3.0], 1e-15),
+       near(flatten(e.vectors),
+            [0.7071067811865475, -0.7071067811865475, 0.7071067811865475, 0.7071067811865475],
+            1e-15)
+FROM (SELECT sqlearn_eigh([[2.0, 1.0], [1.0, 2.0]]) AS e);
+----
+true	true
+
+# The result's parts by name
+query I
+SELECT typeof(sqlearn_eigh([[2.0, 1.0], [1.0, 2.0]]));
+----
+STRUCT("values" DOUBLE[], vectors DOUBLE[][])
+
+# Integer elements are computed as doubles
+query II
+SELECT near(e.values, [1.0, 3.0], 1e-15), typeof(e.values)
+FROM (SELECT sqlearn_eigh([[2, 1], [1, 2]]) AS e);
+----
+true	DOUBLE[]
+
+# The same matrix on 3,000 rows: every row gets the one answer
+statement ok
+CREATE TABLE same AS SELECT i, [[2.0, 1.0], [1.0, 2.0]] AS a FROM range(3000) r(i);
+
+query II
+SELECT count(*), count(DISTINCT sqlearn_eigh(a)) FROM same;
+----
+3000	1
+
+query I
+SELECT count(*) FROM same
+WHERE sqlearn_eigh(a) IS DISTINCT FROM sqlearn_eigh([[2.0, 1.0], [1.0, 2.0]]);
+----
+0
+
+# A constant matrix, with a table's rows
+query I
+SELECT count(*) FROM same
+WHERE sqlearn_eigh([[2.0, 1.0], [1.0, 2.0]]) IS DISTINCT FROM sqlearn_eigh([[2.0, 1.0], [1.0, 2.0]]);
+----
+0
+
+# Matrices of orders 1, 2 and 3 in one column: each answered on its own width
+statement ok
+CREATE TABLE widths (p INTEGER, a DOUBLE[][]);
+
+statement ok
+INSERT INTO widths VALUES
+    (1, [[5.0]]),
+    (2, [[2.0, 1.0], [1.0, 2.0]]),
+    (3, [[2.0, 0.0, 0.0], [0.0, 3.0, 0.0], [0.0, 0.0, 1.0]]);
+
+query IIII
+SELECT p, len(e.values), len(e.vectors), list_bool_and(list_transform(e.vectors, lambda v: len(v) = p))
+FROM (SELECT p, sqlearn_eigh(a) AS e FROM widths) ORDER BY p;
+----
+1	1	1	true
+2	2	2	true
+3	3	3	true
+
+query II
+SELECT p, near(e.values, CASE p WHEN 1 THEN [5.0] WHEN 2 THEN [1.0, 3.0] ELSE [1.0, 2.0, 3.0] END, 1e-15)
+FROM (SELECT p, sqlearn_eigh(a) AS e FROM widths) ORDER BY p;
+----
+1	true
+2	true
+3	true
+
+# Through a join and a filter, whose vectors are sliced (a selection over the
+# column, as a dictionary is): each row answered as its own matrix
+statement ok
+CREATE TABLE many AS SELECT i, w.p, w.a FROM range(3000) r(i) JOIN widths w ON w.p = 1 + i % 3;
+
+query II
+SELECT count(*), count(*) FILTER (WHERE sqlearn_eigh(many.a) IS DISTINCT FROM
+    (SELECT sqlearn_eigh(o.a) FROM widths o WHERE o.p = many.p))
+FROM many JOIN (VALUES (1), (2), (3)) k(p) ON k.p = many.p WHERE many.i % 2 = 0;
+----
+1500	0
+
+query I
+SELECT sqlearn_eigh(a).vectors FROM widths WHERE p = 3;
+----
+[[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+
+# A matrix straight from sqlearn_gram, of a column twice: rank deficient, an
+# eigenvalue near 0 (perhaps a tiny negative) answered, not refused
+statement ok
+CREATE TABLE t (g INTEGER, a DOUBLE, b DOUBLE);
+
+statement ok
+INSERT INTO t VALUES (1, 1, 2), (1, 2, 0), (1, 4, 1), (2, 3, 1), (2, 5, 7), (2, 6, 2),
+    (3, -1, 4), (3, 0, 0), (3, 2, 9), (3, 8, 1);
+
+query III
+SELECT len(e.values), abs(e.values[1]) < 1e-12, e.values[2] > 1
+FROM (SELECT sqlearn_eigh((sqlearn_gram(a, a, b)).xtx) AS e FROM t);
+----
+3	true	true
+
+# One row per group: each equals that group's own query
+query I
+SELECT count(*) FROM (
+    SELECT g, sqlearn_eigh((sqlearn_gram(a, b)).xtx) AS e FROM t GROUP BY g
+) grouped
+WHERE e IS DISTINCT FROM (SELECT sqlearn_eigh((sqlearn_gram(a, b)).xtx) FROM t WHERE t.g = grouped.g);
+----
+0
+
+query I
+SELECT count(*) FROM (SELECT g, sqlearn_eigh((sqlearn_gram(a, b)).xtx) AS e FROM t GROUP BY g);
+----
+3
+
+# A NULL matrix gives NULL
+query I
+SELECT sqlearn_eigh(NULL) IS NULL;
+----
+true
+
+query I
+SELECT sqlearn_eigh(a) IS NULL FROM (VALUES (NULL::DOUBLE[][])) v(a);
+----
+true
+
+# What is not a matrix is refused, stopping the query
+statement error
+SELECT sqlearn_eigh([[1.0, 2.0], NULL]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: row 2 of the matrix is NULL.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([[1.0, NULL], [2.0, 3.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: the matrix has a NULL at row 1, column 2.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([[1.0, 'nan'::DOUBLE], ['nan'::DOUBLE, 3.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: the matrix has a NaN at row 2, column 1.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([[1.0, 2.0], [2.0, 'inf'::DOUBLE]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: the matrix has an infinite value at row 2, column 2.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([[1.0, 2.0], [3.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: row 2 of the matrix has 1 value, and the matrix has 2 rows.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([[1.0, 2.0, 3.0], [3.0, 4.0, 5.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: row 1 of the matrix has 3 values, and the matrix has 2 rows.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: the matrix is 0 × 0.*\nWhy: .*\nFix: .*
+
+# Not symmetric: the user's row and column, as written
+statement error
+SELECT sqlearn_eigh([[1.0, 2.0], [3.0, 1.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: the matrix is not exactly symmetric: row 1, column 2 is 2, and row 2, column 1 is 3.*\nWhy: .*\nFix: .*\(a \+ aᵀ\) / 2.*
+
+# A refused row stops the query, among good ones
+statement error
+SELECT sqlearn_eigh(a) FROM (VALUES ([[1.0]]), ([[1.0, 2.0], [3.0, 1.0]])) v(a);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: the matrix is not exactly symmetric.*
+
+# What is not a matrix of numbers is refused at bind
+statement error
+SELECT sqlearn_eigh('a');
+----
+<REGEX>:Binder Error: sqlearn_eigh: the matrix is VARCHAR, not a list of lists of numbers.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([1.0, 2.0]);
+----
+<REGEX>:Binder Error: sqlearn_eigh: the matrix is DECIMAL\(2,1\)\[\], not a list of lists of numbers.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_eigh([['a', 'b'], ['c', 'd']]);
+----
+<REGEX>:Binder Error: sqlearn_eigh: the matrix is VARCHAR\[\]\[\], not a list of lists of numbers.*\nWhy: .*\nFix: .*

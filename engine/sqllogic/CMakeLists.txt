@@ -105,6 +105,23 @@ if(SQ_BLAS)
   target_sources(sqlearn_extension PRIVATE $<TARGET_OBJECTS:sq_raw_blas> $<TARGET_OBJECTS:sq_gram>)
   target_link_libraries(sqlearn_extension sq_blas)
 endif()
+# The linear algebra's core, where it is built (SQ_LAPACK,
+# engine/CMakeLists.txt): LAPACK's layer (raw/lapack.cpp, the raw layer's
+# options) and the linalg group, into the archive as gram's are.
+if(SQ_LAPACK)
+  add_library(sq_raw_lapack OBJECT "${SQ_ENGINE_DIR}/src/raw/lapack.cpp")
+  sq_target_options(sq_raw_lapack RAW)
+  target_link_libraries(sq_raw_lapack PRIVATE sq_blas)
+  set(sq_linalg_sources matrix eigh cholesky solve)
+  list(TRANSFORM sq_linalg_sources PREPEND "${SQ_ENGINE_DIR}/src/linalg/")
+  list(TRANSFORM sq_linalg_sources APPEND ".cpp")
+  add_library(sq_linalg OBJECT ${sq_linalg_sources})
+  sq_target_options(sq_linalg)
+  target_sources(
+    sqlearn_extension
+    PRIVATE $<TARGET_OBJECTS:sq_raw_lapack> $<TARGET_OBJECTS:sq_linalg>
+  )
+endif()
 
 # The test: every file the runner takes under engine/extension/test/sql
 # (.test, .test_slow, .test_coverage, at any depth; engine/cmake/

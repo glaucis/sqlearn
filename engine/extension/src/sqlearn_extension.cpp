@@ -6,6 +6,9 @@
 #ifdef SQ_GRAM
 #include "gram_function.hpp"
 #endif
+#ifdef SQ_LINALG
+#include "linalg_functions.hpp"
+#endif
 
 #include "duckdb/common/identifier.hpp"
 #include "duckdb/common/types.hpp"
@@ -63,6 +66,9 @@ DUCKDB_CPP_EXTENSION_ENTRY(sqlearn, loader) {
                                                    duckdb::LogicalType::VARCHAR, sqlearn_version));
 #ifdef SQ_GRAM
     sq::extension::register_gram(loader);
+#endif
+#ifdef SQ_LINALG
+    sq::extension::register_linalg(loader);
 #endif
 }
 }

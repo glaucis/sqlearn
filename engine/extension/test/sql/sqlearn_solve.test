@@ -1,0 +1,129 @@
+# name: test/sql/sqlearn_solve.test
+# description: sqlearn_solve(a, b): x with A x = b, of b's shape, and the rcond of the equilibrated matrix
+# group: [sqlearn]
+
+require sqlearn
+
+statement ok
+PRAGMA enable_verification
+
+# Whether list x holds e's values, each within tol of its own.
+statement ok
+CREATE MACRO near(x, e, tol) AS
+    len(x) = len(e)
+    AND list_bool_and(list_transform(range(len(e)), lambda i: abs(x[i + 1] - e[i + 1]) < tol));
+
+# diag(2, 4) x = (2, 4): x = (1, 1) exactly, rcond 0.5
+query II
+SELECT s.x, s.rcond FROM (SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [2.0, 4.0]) AS s);
+----
+[1.0, 1.0]	0.5
+
+query I
+SELECT typeof(sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [2.0, 4.0]));
+----
+STRUCT(x DOUBLE[], rcond DOUBLE)
+
+# A matrix of right-hand sides, each row one: x of b's shape
+query II
+SELECT s.x, s.rcond
+FROM (SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [[2.0, 4.0], [4.0, 2.0], [0.0, 8.0]]) AS s);
+----
+[[1.0, 1.0], [2.0, 0.5], [0.0, 2.0]]	0.5
+
+query I
+SELECT typeof(sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [[2.0, 4.0]]));
+----
+STRUCT(x DOUBLE[][], rcond DOUBLE)
+
+# A not symmetric, read as the user's rows: [[1, 2], [0, 1]] x = (5, 2) gives x = (1, 2)
+query I
+SELECT near(sqlearn_solve([[1.0, 2.0], [0.0, 1.0]], [5.0, 2.0]).x, [1.0, 2.0], 1e-15);
+----
+true
+
+# Integer elements, and two widths in one column
+query II
+SELECT len(s.x), near(s.x, CASE len(s.x) WHEN 1 THEN [2.0] ELSE [1.0, 1.0, 1.0] END, 1e-15)
+FROM (SELECT sqlearn_solve(a, b) AS s
+      FROM (VALUES ([[4]], [8]), ([[1, 0, 0], [0, 2, 0], [0, 0, 3]], [1, 2, 3])) v(a, b))
+ORDER BY len(s.x);
+----
+1	true
+3	true
+
+# A NULL matrix gives NULL
+query I
+SELECT sqlearn_solve(NULL, [1.0, 2.0]) IS NULL;
+----
+true
+
+# A NULL b, or a NULL in it, is refused: never read as zeros
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], NULL::DOUBLE[]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: b is NULL.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [2.0, NULL]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: b has a NULL at value 2.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [[2.0, 4.0], NULL]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: right-hand side 2 of b is NULL.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [[2.0, 4.0], [1.0, 'nan'::DOUBLE]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: b has a NaN at right-hand side 2, value 2.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [2.0, 'inf'::DOUBLE]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: b has an infinite value at value 2.*\nWhy: .*\nFix: .*
+
+# b of the wrong length
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [2.0, 4.0, 6.0]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: b has 3 values, and the matrix has 2 rows.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [[2.0, 4.0], [1.0]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: right-hand side 2 of b has 1 value, and the matrix has 2 rows.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], []::DOUBLE[][]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: b has no right-hand side.*\nWhy: .*\nFix: .*
+
+# Singular: refused, naming the column
+statement error
+SELECT sqlearn_solve([[1.0, 2.0], [2.0, 4.0]], [1.0, 1.0]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: the 2 × 2 matrix is singular.*\nWhy: .*column 2.*\nFix: .*ridge.*
+
+# A position named in the user's rows and columns, on a matrix not symmetric
+statement error
+SELECT sqlearn_solve([[1.0, 'nan'::DOUBLE], [3.0, 4.0]], [1.0, 1.0]);
+----
+<REGEX>:Invalid Input Error: sqlearn_solve: the matrix has a NaN at row 1, column 2.*\nWhy: .*\nFix: .*
+
+# What is not a matrix, or b not a list of numbers, is refused at bind
+statement error
+SELECT sqlearn_solve([1.0, 2.0], [1.0, 2.0]);
+----
+<REGEX>:Binder Error: sqlearn_solve: the matrix is DECIMAL\(2,1\)\[\], not a list of lists of numbers.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], 'b');
+----
+<REGEX>:Binder Error: sqlearn_solve: b is VARCHAR, not a list of numbers or a list of lists of numbers.*\nWhy: .*\nFix: .*
+
+statement error
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [[[1.0]]]);
+----
+<REGEX>:Binder Error: sqlearn_solve: b is DECIMAL\(2,1\)\[\]\[\]\[\], not a list of numbers or a list of lists of numbers.*\nWhy: .*\nFix: .*

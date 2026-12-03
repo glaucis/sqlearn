@@ -68,6 +68,18 @@ TEST_CASE("borrowed doubles are refused off an 8-byte boundary", "[raw]") {
     CHECK_THROWS_AS(sq::raw::borrow_doubles(nullptr, 0), PreconditionError);
 }
 
+TEST_CASE("borrowed integers are the bytes' own, refused off a 4-byte boundary", "[raw]") {
+    Bytes<4 * sizeof(int)> memory;
+    const auto ints = sq::raw::borrow_ints(memory.bytes.data(), 4);
+    CHECK(ints.size() == 4);
+    constexpr int seven = 7;
+    ints.back() = seven;
+    CHECK(sq::raw::borrow_ints(memory.bytes.data(), 4).back() == seven);
+    CHECK_THROWS_AS(sq::raw::borrow_ints(std::span(memory.bytes).subspan(1).data(), 1),
+                    PreconditionError);
+    CHECK_THROWS_AS(sq::raw::borrow_ints(nullptr, 0), PreconditionError);
+}
+
 TEST_CASE("a state starts with no rows and no doubles", "[raw]") {
     Bytes<State::bytes()> memory;
     std::ranges::fill(memory.bytes, filler);

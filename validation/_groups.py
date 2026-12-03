@@ -402,10 +402,12 @@ macOS and OpenBLAS on Linux; Windows builds none until its port resumes (#89).""
 
 
 LAPACK_ONLY = re.compile(
-    r"(^|/)engine/(src/raw/lapack\.cpp$|tests/raw/test_lapack\.cpp$|(src|tests)/linalg/)"
+    r"(^|/)engine/(src/raw/lapack\.cpp$|tests/raw/test_lapack\.cpp$|(src|tests)/linalg/"
+    r"|extension/src/linalg_functions\.cpp$)"
 )
 """A source only a build with LAPACK compiles (``engine/CMakeLists.txt``,
-``sq_lapack``): ``raw/lapack.cpp``, the linalg group and their tests. LAPACK is
+``SQ_LAPACK``): ``raw/lapack.cpp``, the linalg group, their tests and the
+extension's linear algebra functions. LAPACK is
 Accelerate's on macOS alone until Linux's OpenBLAS is built with its LAPACK
 (Phase 3a's Task 5, ``docs/plans/2026-12-03-native-engine-phase-3a.md``)."""
 
