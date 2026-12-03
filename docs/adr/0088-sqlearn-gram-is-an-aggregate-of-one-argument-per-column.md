@@ -2,7 +2,7 @@
 type: adr
 tags: [gram, duckdb, aggregate, xtx, blas, memory, architecture-decision]
 summary: "sqlearn_gram is a DuckDB aggregate with one argument per column, one pass with the centring inside (Chan's merge), each block's cross-products summed apart, a shift per state, a STRUCT of LISTs as result, NULL for no rows, NULL, NaN and infinity refused, at most 4,096 columns, and a one-thread memory check at bind."
-related: [docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/native-engine-phase-2.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0043-repeatable-within-rounding.md]
+related: [docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/specs/archived/native-engine-phase-2.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0043-repeatable-within-rounding.md]
 ---
 # 0088: `sqlearn_gram` is an aggregate of one argument per column
 
@@ -12,11 +12,11 @@ block's own cross-products ("Yes", option B), the shift ("maximum performance.
 But not sacrifice accuracy"), the bind-time memory check ("Yes") and the bar
 (DuckDB's own SQL, "fine, agreed"); the rest are the agent's calls, marked
 below and listed for his review in
-[Phase 2: what to review](../questions/phase-2-review.md). Replaces
+[Phase 2: what to review](../questions/archived/phase-2-review.md). Replaces
 [ADR 0058](archived/0058-a-gram-step-builds-xtx-in-numpy.md), whose numpy Gram
 step went with the old Python
 ([ADR 0073](0073-the-old-python-moves-to-old-python.md)). The spec is
-[Phase 2](../specs/native-engine-phase-2.md); issue
+[Phase 2](../specs/archived/native-engine-phase-2.md); issue
 [#80](https://github.com/glaucis/sqlearn/issues/80).
 
 ## Context

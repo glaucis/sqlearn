@@ -2,9 +2,15 @@
 type: question
 tags: [native-engine, phase-2, gram, review, rulings]
 summary: "Everything Phase 2's build decided or found that Tomas has not yet ruled on: the agent's rulings to confirm or overrule, known limits and costs, deferred minor findings, and the runs waiting on his word."
-related: [docs/specs/native-engine-phase-2.md, docs/plans/2026-12-02-native-engine-phase-2.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md]
+related: [docs/specs/archived/native-engine-phase-2.md, docs/plans/archived/2026-12-02-native-engine-phase-2.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md]
 ---
 # Phase 2: what to review
+
+Answered by Tomas on 2026-12-03: every ruling in section 1 kept ("All
+rulings good"); the one-column tie accepted (15: "same speed, but better
+accuracy"); ADR 0064's bit-for-bit rule for the GPU kept (16: "I want bit for
+bit if possible"); the merge ("Merge to main"). The answers are in the spec's
+§7 and ADR 0087; the limits stay on #80 and #97.
 
 Written 2026-12-03, branch `phase-2-gram` (pushed). Tomas asked for every issue
 the build met to be written down for his review. Each item says what was

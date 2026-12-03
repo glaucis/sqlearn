@@ -1,7 +1,7 @@
 /// @file
 /// The property the moments of centred columns keep for every input, one
 /// place for the fuzz target (libFuzzer's inputs) and the replay (the kept
-/// corpus; spec docs/specs/native-engine-phase-2.md §4.4). The input is a
+/// corpus; spec docs/specs/archived/native-engine-phase-2.md §4.4). The input is a
 /// header (width, target, block size, which of two states takes each block,
 /// and how the values are read) and then the values. The rows are cut into
 /// blocks, added to two states, and the states merged into a fresh third.

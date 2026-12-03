@@ -48,13 +48,14 @@ its version as a reference.
 
 ## OpenBLAS: why a submodule built by CMake
 
-OpenBLAS (Linux's BLAS, spec §4.3 of `docs/specs/native-engine-phase-2.md`) is
-the submodule `engine/third_party/openblas`, pinned at v0.3.34's commit, and
-built by its own CMake in a build of its own (`engine/cmake/blas.cmake`), not
-taken from the lock. conda-forge's `libopenblas` (0.3.34, read 2026-12-02) is a
-shared library alone, built with threads of its own (pthreads or OpenMP), and
-needs libgfortran: the wheel must link it statically and keep DuckDB's threads
-the only ones (ADR 0063). Its own CMake, as a separate build rather than added
+OpenBLAS (Linux's BLAS, spec §4.3 of
+`docs/specs/archived/native-engine-phase-2.md`) is the submodule
+`engine/third_party/openblas`, pinned at v0.3.34's commit, and built by its own
+CMake in a build of its own (`engine/cmake/blas.cmake`), not taken from the
+lock. conda-forge's `libopenblas` (0.3.34, read 2026-12-02) is a shared library
+alone, built with threads of its own (pthreads or OpenMP), and needs
+libgfortran: the wheel must link it statically and keep DuckDB's threads the
+only ones (ADR 0063). Its own CMake, as a separate build rather than added
 beside ours, keeps its global settings and its generated headers (it writes them
 at the top of the build it is in) out of our build, and its flags its own: no
 flavour of ours reaches it. The build is double precision, CBLAS alone, with no
@@ -103,7 +104,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | NumPy's C headers | Kept | The one runtime dependency's headers, for the arrays the bindings hand over (ADR 0057); numpy 2.5.5 of 2026-11-15 is the latest, pinned in step with uv.lock. | — |
 | CPython's C API headers | Kept | The stable ABI's headers, one wheel for 3.12 and up (`wheel.py-api` in pyproject.toml); the interpreter's own, nothing to replace. | — |
 | cpptrace, with its libdl symbol back-end | Kept | Names the frames of a crash report without libdwarf, whose LGPL is out (ADR 0065, 0066); v1.0.4, released 2025-07-25, is the latest, pushed to as late as 2026-11-13, no advisories. | — |
-| OpenBLAS | Kept | The BLAS under `sqlearn_gram` on Linux (spec §4.3 of `docs/specs/native-engine-phase-2.md`), static in the module, built from its submodule by `engine/cmake/blas.cmake`: without threads of its own, with its locks, every processor's kernels (`DYNAMIC_ARCH`), double precision and CBLAS alone; v0.3.34 of 2026-07-16 is the latest, no published advisories. | — |
+| OpenBLAS | Kept | The BLAS under `sqlearn_gram` on Linux (spec §4.3 of `docs/specs/archived/native-engine-phase-2.md`), static in the module, built from its submodule by `engine/cmake/blas.cmake`: without threads of its own, with its locks, every processor's kernels (`DYNAMIC_ARCH`), double precision and CBLAS alone; v0.3.34 of 2026-07-16 is the latest, no published advisories. | — |
 | libstdc++ | Kept | The C++ runtime the locked Clang links on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
 | libgcc | Kept | The compiler's runtime on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
 | glibc's start files | Kept | Every Linux binary holds them, under their own permission (ADR 0066); the system's, not ours to choose. | — |
@@ -120,7 +121,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | cpptrace | Kept | Crash reports' stack frames, as cpptrace above. | — |
 | duckdb-python | Kept | The submodule that holds DuckDB itself and the Python module sqlearn builds on (ADR 0061). | — |
 | nanobench | Kept | The C++ benchmarks' timer, as nanobench above. | — |
-| openblas | Kept | The BLAS under `sqlearn_gram` on Linux (spec §4.3 of `docs/specs/native-engine-phase-2.md`); v0.3.34 of 2026-07-16 is the latest release, pinned by its commit, no published advisories. Why a submodule and not the lock: conda-forge's `libopenblas` has no static archive, is built with its own threads (pthreads or OpenMP) and needs libgfortran (read 2026-12-02). | — |
+| openblas | Kept | The BLAS under `sqlearn_gram` on Linux (spec §4.3 of `docs/specs/archived/native-engine-phase-2.md`); v0.3.34 of 2026-07-16 is the latest release, pinned by its commit, no published advisories. Why a submodule and not the lock: conda-forge's `libopenblas` has no static archive, is built with its own threads (pthreads or OpenMP) and needs libgfortran (read 2026-12-02). | — |
 | rapidcheck | Kept | Property tests of the C++; the same row as RapidCheck above: a pinned commit, the newest on master. | — |
 
 ## Locked tools

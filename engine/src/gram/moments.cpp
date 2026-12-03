@@ -121,7 +121,7 @@ Moments::Moments(Shape shape, std::uint64_t &count, std::span<double> memory)
 // (syrk_upper overwriting it), then added to M once: summed straight into M,
 // every row's products were added to the state's whole sum, and on strongly
 // correlated columns the rounding built up to hundreds of ULPs over 64
-// blocks (docs/specs/native-engine-phase-2.md §4.2). The order of the two
+// blocks (docs/specs/archived/native-engine-phase-2.md §4.2). The order of the two
 // additions is free. δ lives at the head of `scratch` while the correction
 // is added, before the centred block overwrites it: the columns are centred
 // last first, and column j writes scratch[j·m, (j + 1)·m), past every δ_k

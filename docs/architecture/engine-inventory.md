@@ -128,10 +128,10 @@ show that cost yet.
 ## Phase 2 first
 
 `_gram.py`'s work is built first, in Phase 2, as the
-[Phase 2 spec](../specs/native-engine-phase-2.md) has it: as the C++ aggregate
-`sqlearn_gram` alone (ADR 0088), not a port of the Python. PCA returns on it
-with its group (G7). The [Gram learn](../benchmarks/engine-profile.md) numbers
-support that:
+[Phase 2 spec](../specs/archived/native-engine-phase-2.md) has it: as the C++
+aggregate `sqlearn_gram` alone (ADR 0088), not a port of the Python. PCA returns
+on it with its group (G7). The [Gram learn](../benchmarks/engine-profile.md)
+numbers support that:
 
 - Python's share was 37%, 27% and 32% at 50, 200 and 500 columns, the largest
   of every path profiled.

@@ -9,8 +9,8 @@
 /// that shift plus the means of the shifted values: the means it rounds, and
 /// the differences of means that each merge's correction squares, are near
 /// the spread, not near the offset. The pure core of sqlearn_gram
-/// (docs/specs/native-engine-phase-2.md §4.2): it knows nothing of DuckDB, whose aggregate state
-/// holds the memory.
+/// (docs/specs/archived/native-engine-phase-2.md §4.2): it knows nothing of DuckDB, whose aggregate
+/// state holds the memory.
 #pragma once
 
 #include <cstddef>

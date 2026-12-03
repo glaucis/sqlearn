@@ -7,10 +7,10 @@ mdindex: [type=d4f02e, tags=025172, summary=55431c]
 ---
 # Native engine, Phase 2: `sqlearn_gram`
 
-Status: approved by Tomas (2026-12-02: "Approve it"). Issue
-[#80](https://github.com/glaucis/sqlearn/issues/80). It revises Phase 2 of the
-[native engine spec](native-engine.md) (§4) for
-[ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md): the old Python
+Status: approved by Tomas (2026-12-02: "Approve it"); built, and archived as
+built (2026-12-03). Issue [#80](https://github.com/glaucis/sqlearn/issues/80).
+It revises Phase 2 of the [native engine spec](../native-engine.md) (§4) for
+[ADR 0073](../../adr/0073-the-old-python-moves-to-old-python.md): the old Python
 no longer runs, so there is no PCA step to move onto the function and no Python
 to compare it with.
 
@@ -342,3 +342,11 @@ A page, `docs/benchmarks/gram.md`, and its script under
   the SQL at every width, or the shortfall shown and ruled on by Tomas.
 - §5's documents updated; `just verify local` passes; #80 closed with its
   summary.
+
+Met (2026-12-03). The benchmark's first run (under load) is level with
+DuckDB's SQL at one column, about 1 ms per million rows with sqlearn_gram's
+answer the more accurate, and faster from two columns up; Tomas ruled the tie
+accepted ("on first we are same speed, but better accuracy, then ours: simple
+as"). He kept every ruling the agent made during the build
+(`docs/questions/archived/phase-2-review.md`: "All rulings good"), and ADR
+0064's bit-for-bit rule for the GPU ("I want bit for bit if possible").

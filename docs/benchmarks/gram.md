@@ -2,15 +2,15 @@
 type: note
 tags: [benchmarks, performance, gram, duckdb, numpy, sqlearn]
 summary: "Times sqlearn_gram against DuckDB's own SQL for the same count, means and XᵀX (and the old numpy method, for context) at 1 to 500 columns of 1,000,000 rows, and once over Parquet four times DuckDB's memory_limit; first run 2026-12-03, under load: faster than the SQL from 2 columns, level at 1, the SQL out of memory over Parquet."
-related: [docs/benchmarks/index.md, docs/specs/native-engine-phase-2.md, docs/benchmarks/gram-batches.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+related: [docs/benchmarks/index.md, docs/specs/archived/native-engine-phase-2.md, docs/benchmarks/gram-batches.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
 ---
 # sqlearn_gram against DuckDB's SQL
 
-`sqlearn_gram(x1, ..., xp)` is a DuckDB aggregate in sqlearn's C++ that
-returns the count, the means and XᵀX of the centred columns in one pass
-([the Phase 2 spec](../specs/native-engine-phase-2.md), §4.5). Its bar is to be
-faster than DuckDB's own SQL for the same answer at every width. This page
-states whether it is.
+`sqlearn_gram(x1, ..., xp)` is a DuckDB aggregate in sqlearn's C++ that returns
+the count, the means and XᵀX of the centred columns in one pass
+([the Phase 2 spec](../specs/archived/native-engine-phase-2.md), §4.5). Its bar
+is to be faster than DuckDB's own SQL for the same answer at every width. This
+page states whether it is.
 
 Measured once, on 2026-12-03, on a machine that was never idle: see
 Environment. Rerun it with `just bench local gram deep` (Tomas's go-ahead,

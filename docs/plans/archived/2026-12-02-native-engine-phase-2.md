@@ -2,7 +2,7 @@
 type: task
 tags: [native-engine, duckdb, aggregate, blas, gram, implementation-plan]
 summary: "Implementation plan for Phase 2 of the native engine: the sqlearn_gram DuckDB aggregates, built on C++ moments merged with BLAS."
-related: [docs/specs/native-engine-phase-2.md, engine/extension/src/sqlearn_extension.cpp, engine/src/raw/buffer.hpp, docs/architecture/validation.md, validation/_bench.py]
+related: [docs/specs/archived/native-engine-phase-2.md, engine/extension/src/sqlearn_extension.cpp, engine/src/raw/buffer.hpp, docs/architecture/validation.md, validation/_bench.py]
 mdindex: [type=0ebb42, tags=d7b49c, summary=5da205]
 ---
 # Native engine Phase 2: `sqlearn_gram` Implementation Plan
@@ -31,7 +31,7 @@ in; finalize returns a STRUCT.
 Accelerate (macOS), OpenBLAS (Linux), Catch2, RapidCheck, libFuzzer,
 sqllogictest, Python 3.12 (uv) for the validation runner and the benchmark.
 
-**Spec:** `docs/specs/native-engine-phase-2.md` (approved 2026-12-02).
+**Spec:** `docs/specs/archived/native-engine-phase-2.md` (approved 2026-12-02).
 
 ## Global Constraints
 
@@ -492,7 +492,7 @@ offset. No second read; p more numbers per state.
   "Phase 2 first" likewise; issue #80's text (on Tomas's word).
 - [x] **Step 2:** On Tomas's go-ahead, `just bench local gram`, on an idle
   machine; the page filled from it.
-- [ ] **Step 3:** `just fmt local all`, `just check local all`,
+- [x] **Step 3:** `just fmt local all`, `just check local all`,
   `just test local python engine sql`, `just verify local`; the plan archived;
   `HANDOFF.md` updated; the spec archived as built; #80 closed with its
   summary on his word; commit `docs: Phase 2 done, sqlearn_gram (#80)`.

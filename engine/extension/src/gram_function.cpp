@@ -3,7 +3,7 @@
 /// over the gram group's moments, which DuckDB's buffer allocator gives and
 /// counts against memory_limit, as it does each update's block (one at a
 /// time, given back at the update's end), and BLAS doing the products
-/// (docs/specs/native-engine-phase-2.md §4.2).
+/// (docs/specs/archived/native-engine-phase-2.md §4.2).
 #include "gram_function.hpp"
 
 #include "core/expects.hpp"
@@ -420,7 +420,7 @@ std::uint64_t arena_bytes(std::uint64_t bytes) {
 /// limit of 550 MB, under the 604 MB the state, the block and the merged
 /// state would sum to); and the result, which DuckDB's vectors take from its
 /// default allocator, not counted against the limit
-/// (docs/specs/native-engine-phase-2.md §4.1).
+/// (docs/specs/archived/native-engine-phase-2.md §4.1).
 /// @param shape The moments' shape.
 /// @return The bytes.
 std::uint64_t least_bytes(gram::Shape shape) {

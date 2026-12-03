@@ -1,5 +1,5 @@
 # BLAS, the library under raw/blas.cpp (spec §4.3 of
-# docs/specs/native-engine-phase-2.md): sq_add_blas() makes sq_blas, the one
+# docs/specs/archived/native-engine-phase-2.md): sq_add_blas() makes sq_blas, the one
 # target that whatever calls or links BLAS links. Its headers come with it, and
 # where the library is built here, the order: nothing that includes them
 # compiles before they are there.

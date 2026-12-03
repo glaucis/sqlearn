@@ -3,35 +3,25 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-03 · Branch: `phase-2-gram` (pushed; not merged: `main` on
-GitHub at `49cd11d`, ahead of it here by the Phase 2 spec and plan) · Checks:
-passing (`just verify local` on `770750b`, every type passed; on GitHub the
+Updated: 2026-12-03 · Branch: `main` (Phase 2 merged and pushed) · Checks:
+passing (`just verify local` on `770750b`, Phase 2's last code; on GitHub the
 Linux engine, SQL and package runs on `486094f` and the Linux validation on
-`3760571`, x64 and arm64)
+`3760571`, x64 and arm64; the push of `main` starts the checks and the site)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 2 is finished on its branch and waits for the merge.** Branch
-`phase-2-gram`, built subagent-driven with every task reviewed, then a
-whole-branch review (no code defect; its findings fixed and re-reviewed), then
-`just verify local` passing on `770750b`. What it holds: Tasks 1 to 9 of the
-plan, a task for the extension under the sanitizers (it found a real
-use-after-scope, `fab0ac4`), 8b (each block's cross-products summed apart; a
-one-thread memory check at bind: Tomas's choice B), 8c (a shift per state: on
-mean-1e9 data the error fell from millions of ULPs to under 10), OpenBLAS on
-Linux, ADRs 0087 (sqlearn chooses how by itself when the answer is the same)
-and 0088 (the function's form), ADR 0058 archived. The benchmark ran once,
-under load (`docs/benchmarks/gram.md`): level with DuckDB's SQL at 1 column,
-1.7× faster at 2, 64× at 200, DuckDB not finishing within 60 s at 500 and
-running out of memory over Parquet under 1 GB where `sqlearn_gram` took 1.0 s.
-**Tomas's review list**: `docs/questions/phase-2-review.md` (17 rulings, 13
-limits, deferred findings, ideas). The git-ignored ledger
-`.superpowers/sdd/2026-12-02-native-engine-phase-2/progress.md` holds the
-per-task trail until the merge; `git log main..phase-2-gram` has it all.
-Phase 1's four steps are merged (#79 closed 2026-12-02); open in the
-milestone: #80 (this), #85 (step 2's review follow-ups), #89 (Windows).
+**Nothing is half done; Phase 3 is next.** Phase 2 is merged (#80 closed):
+spec `docs/specs/archived/native-engine-phase-2.md`, plan
+`docs/plans/archived/2026-12-02-native-engine-phase-2.md`, ADRs 0087–0088,
+the benchmark page `docs/benchmarks/gram.md`, Tomas's answers in
+`docs/questions/archived/phase-2-review.md` (every ruling kept, the one-column
+tie accepted, ADR 0064's bit for bit kept). Phase 3 (#81, the numeric
+functions, `eigh` first, which PCA needs on top of `sqlearn_gram`) has no spec
+yet: start with superpowers:brainstorming, then the spec, then the plan. Open
+in the milestone: #81, #84 (GPU kernels; the Ozaki idea is on it), #85, #89
+(Windows). No agent or background task is alive (checked 2026-12-03).
 
 What Phase 2 is, in one paragraph: `sqlearn_gram(x1, ..., xp)`, a DuckDB
 aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean` and
@@ -72,18 +62,10 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **Phase 2's review list** (`docs/questions/phase-2-review.md`): keep or
-  change each of the agent's 17 rulings, above all the benchmark's tie at one
-  column (spec §7: "shown and ruled on by Tomas") and ADR 0064's bit-for-bit
-  rule for the GPU, which the agent kept. He reads it at home. (since
-  2026-12-03)
-- **Merge `phase-2-gram` into `main`?** Its plan's last step (Task 9 Step 3):
-  the plan and the spec archived, #80 closed with its summary, `CLAUDE.md`'s
-  "Done" paragraph and this file updated, in the work's last commit; the
-  merge, the push of `main` and the branch's deletion on his word. Use
-  superpowers:finishing-a-development-branch. (since 2026-12-03)
-- **An idle rerun of the gram benchmark**, the Claude app closed: the first
-  run was under load 5 to 9.5. (since 2026-12-03)
+- **An idle rerun of the gram benchmark** (`just bench local gram`), the
+  Claude app closed: the first run was under load 5 to 9.5. (since 2026-12-03)
+- **Branch `phase-2-gram`**: merged; still on GitHub and here. Delete both?
+  (since 2026-12-03)
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
   `actions-redesign`, `justfile-rewrite` and `main_python` (here and on
@@ -145,11 +127,9 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Finish Phase 2** (#80): his review list first, then the merge as above;
-   the deferred findings are on #80, the ways past 4,096 columns and the
-   planner (ADR 0087) on #97, to be built with G7.
-2. **Phase 3 (#81), the numeric functions**, its own spec when its turn comes.
-3. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
+1. **Phase 3 (#81), the numeric functions**: its own spec first (brainstorming,
+   then the spec, then the plan); `eigh` is what PCA needs on `sqlearn_gram`.
+2. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
    is about to start": cheapest to move before it); and the review of the
    tooling's size (below). Then Phase 4, G1 to G12, one spec each.
 
@@ -235,14 +215,15 @@ reopen what he has ruled.
 
 ## Just finished
 
-- **Phase 2 built, reviewed and verified on its branch** (2026-12-02 to
-  2026-12-03, `431f682` to `770750b`, pushed). His rulings: subagent-driven;
-  option B, per-block sums with a memory check at bind ("Yes"); the planner
-  chooses by itself ("By itself", ADR 0087); "maximum performance, but not
-  sacrifice accuracy" (the shift per state); the pushes, the Linux runs and
-  the benchmark ("Yes", "Yes to all"). Issues filed: #97 (past 4,096 columns,
-  the planner, integer and double-double kernels), #98 (fresh datasets in
-  validation); the Ozaki idea on #84.
+- **Phase 2, merged into `main`, #80 closed** (2026-12-02 to 2026-12-03,
+  `431f682` onwards). His answers on 2026-12-03: every ruling kept, the
+  one-column tie accepted, bit for bit on the GPU, "Merge to main". His rulings:
+  subagent-driven; option B, per-block sums with a memory check at bind ("Yes");
+  the planner chooses by itself ("By itself", ADR 0087); "maximum performance,
+  but not sacrifice accuracy" (the shift per state); the pushes, the Linux runs
+  and the benchmark ("Yes", "Yes to all"). Issues filed: #97 (past 4,096
+  columns, the planner, integer and double-double kernels), #98 (fresh datasets
+  in validation); the Ozaki idea on #84.
 
 - **Phase 2's spec and plan** (2026-12-02, `7afe276`, `7bb0abd`). His rulings:
   the function alone first ("Kernel first"), the centring inside in one pass

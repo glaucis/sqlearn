@@ -115,7 +115,7 @@ endfunction()
 
 # BLAS, the matrix products the gram group calls (raw/blas.cpp): Apple's
 # Accelerate, the system's, on macOS; OpenBLAS on Linux (Phase 2,
-# docs/specs/native-engine-phase-2.md §4.3). Off on Windows until its port
+# docs/specs/archived/native-engine-phase-2.md §4.3). Off on Windows until its port
 # resumes (#89): neither raw/blas.cpp nor the gram group is built there, and
 # the checks know those sources as another platform's (validation/_groups.py,
 # BLAS_ONLY). Set before the sqllogic preset and duckdb-python are added: the

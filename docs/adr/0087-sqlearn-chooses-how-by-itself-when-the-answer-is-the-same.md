@@ -2,7 +2,7 @@
 type: adr
 tags: [memory, planner, gram, kernels, architecture-decision]
 summary: "sqlearn chooses by itself how a computation runs (threads, passes, kernel) from the memory, threads and data it sees, when every way gives the same answer within its validation's bounds; it warns when the way it chose costs more than the user would expect."
-related: [docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/specs/native-engine-phase-2.md]
+related: [docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/specs/archived/native-engine-phase-2.md]
 ---
 # 0087: sqlearn chooses how by itself, when the answer is the same
 
@@ -53,7 +53,8 @@ what sqlearn could have planned.
   the ways to weigh. Phase 2 ships one way (one pass, every thread) and its
   bind-time estimate, which this planner reuses.
 - ADR 0046 still holds for everything that changes the answer.
-- ADR 0064's condition for the GPU still stands until Tomas rules otherwise:
+- ADR 0064's condition for the GPU still stands (Tomas, 2026-12-03: "I want
+  bit for bit if possible"), until he rules otherwise:
   a kernel moves to the GPU by itself only when its answer is bit for bit the
   CPU's, not merely within the validation's bounds. A GPU kernel that matches
   within bounds alone (the Ozaki scheme, weighed on

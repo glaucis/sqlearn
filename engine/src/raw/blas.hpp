@@ -13,7 +13,7 @@
 namespace sq::raw {
 
 /// The most threads that may call BLAS at once (spec §4.3 of
-/// docs/specs/native-engine-phase-2.md, "The libraries' own scratch"):
+/// docs/specs/archived/native-engine-phase-2.md, "The libraries' own scratch"):
 /// OpenBLAS keeps a work buffer per calling thread, 512 of them before it
 /// writes to stderr and 1,024 before it hands back none and the call crashes.
 /// Accelerate's scratch is its own and undocumented; the same bound holds on
