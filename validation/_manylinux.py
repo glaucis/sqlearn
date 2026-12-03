@@ -163,7 +163,8 @@ def symbol_findings(said: str) -> list[str]:
     -------
     list of str
         One line for each symbol of a newer glibc, or of none that has a number,
-        and for each library it needs that is not glibc's.
+        for each library it needs that is not glibc's, and for each of
+        OpenBLAS's symbols it exports.
     """
     floor = ".".join(str(part) for part in FLOOR)
     found = []
@@ -186,6 +187,17 @@ def symbol_findings(said: str) -> list[str]:
     for library in re.findall(r"\(NEEDED\)\s+Shared library: \[(.*?)\]", said):
         if not GLIBCS.fullmatch(library):
             found.append(f"it needs {library}, which is not glibc's")
+    # OpenBLAS's symbols stay inside the module (engine/CMakeLists.txt,
+    # --exclude-libs): exported, one could take the place of another module's
+    # BLAS, or the other way round. A defined symbol alone: an undefined one is
+    # not exported.
+    for name in re.findall(
+        r"^\s*\d+:\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+(?!UND\s)\S+\s+"
+        r"((?:cblas|openblas)_\w+)",
+        said,
+        re.MULTILINE,
+    ):
+        found.append(f"it exports {name}, OpenBLAS's, which must stay hidden")
     # auditwheel clears it only where it grafts a library.
     for folder in re.findall(r"\((?:RPATH|RUNPATH)\)[^\[]*\[(.*?)\]", said):
         found.append(f"it is told to look for libraries in {folder}")
