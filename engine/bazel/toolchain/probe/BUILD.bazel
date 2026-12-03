@@ -1,17 +1,25 @@
-# The toolchains' probe (docs/specs/bazel.md, §6.2): one program of one file,
-# and a test that its compile and link lines carry nothing outside (a), (b)
-# and (c) of §6.2. It runs under both toolchains:
+# The toolchains' probe (docs/specs/bazel.md, §6.2): one program of one file
+# and one library of one file, and tests that their compile, archive and link
+# lines carry nothing outside (a), (b) and (c) of §6.2. It runs under both
+# toolchains:
 #   tools/bin/bazel test //engine/bazel/toolchain/...
 #   tools/bin/bazel test --config=llvm //engine/bazel/toolchain/...
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(":args_test.bzl", "sq_args_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 
 cc_binary(
     name = "hello",
     srcs = ["hello.cpp"],
+)
+
+# A library, so the archive's line is held too.
+cc_library(
+    name = "greeting",
+    srcs = ["greeting.cpp"],
 )
 
 # Each entry is one of §6.2's three classes, named beside it. The paths of an
@@ -56,6 +64,19 @@ _LLVM_ON_LINUX = [
     "-Wl,-rpath,*/tools/.pixi/envs/default/lib",
 ]
 
+# (b) Bazel's own arguments for a library's archive (rules_cc's
+# archiver_flags): Apple's libtool and llvm-libtool-darwin make a static
+# archive with deterministic member names (-D) and no warning for an object
+# of no symbols; llvm-ar on Linux replaces, creates, indexes and is
+# deterministic (rcsD). Held on the archive alone, not on a compile or link.
+_ARCHIVE_MACOS = [
+    "-D",
+    "-no_warning_for_no_symbols",
+    "-static",
+]
+
+_ARCHIVE_LINUX = ["rcsD"]
+
 selects.config_setting_group(
     name = "llvm_on_macos",
     match_all = [
@@ -74,6 +95,18 @@ sq_args_test(
         "//conditions:default": [],
     }),
     target = ":hello",
+)
+
+sq_args_test(
+    name = "archive_args_test",
+    allowed = _EVERYWHERE + select({
+        "@platforms//os:macos": _MACOS + _ARCHIVE_MACOS,
+        "//conditions:default": _LLVM_ON_LINUX + _ARCHIVE_LINUX,
+    }) + select({
+        ":llvm_on_macos": _LLVM_ON_MACOS,
+        "//conditions:default": [],
+    }),
+    target = ":greeting",
 )
 
 # No other toolchain stands in for ours: on a platform none of ours is

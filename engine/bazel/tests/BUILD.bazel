@@ -1,0 +1,290 @@
+# The flags' tests (docs/specs/bazel.md, §6.3): each sq_flags_test holds one
+# flag property of docs/specs/bazel-inventory.md §5, under the flavours that
+# are built, on every kind of action our groups produce: a library's compile
+# and archive, a program's compile and link. They run under both toolchains:
+#   tools/bin/bazel test //engine/...
+#   tools/bin/bazel test --config=llvm //engine/...
+# Our groups have no C source, so there is no C compile to hold.
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load(
+    "//engine/bazel:flags.bzl",
+    "SQ_COPTS",
+    "SQ_DEFINES",
+    "SQ_LINKOPTS",
+    "SQ_RAW_COPTS",
+    "SQ_THIRD_PARTY_COPTS",
+)
+load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+
+# Stand-ins for a group's library, the raw layer's and a program: one source
+# each, with the flags a group's targets take.
+cc_library(
+    name = "ours",
+    srcs = ["ours.cpp"],
+    hdrs = ["ours.hpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+)
+
+cc_library(
+    name = "ours_raw",
+    srcs = ["ours.cpp"],
+    hdrs = ["ours.hpp"],
+    copts = SQ_RAW_COPTS,
+    local_defines = SQ_DEFINES,
+)
+
+cc_binary(
+    name = "ours_program",
+    srcs = ["main.cpp"],
+    copts = SQ_COPTS,
+    linkopts = SQ_LINKOPTS,
+    local_defines = SQ_DEFINES,
+    deps = [":ours"],
+)
+
+# A stand-in for third-party code until the third-party libraries come in
+# (part 1's task 4 points this test at @catch2). Its source has an old-style
+# cast, so it does not build if our warnings reach it.
+cc_library(
+    name = "third_party",
+    srcs = ["third_party.cpp"],
+    copts = SQ_THIRD_PARTY_COPTS,
+)
+
+_OURS = [
+    ":ours",
+    ":ours_program",
+]
+
+_FLAVORS = [
+    "dev",
+    "release",
+]
+
+# warnings.cmake, lines 8-21 and Clang's 52-53.
+_WARNINGS = [
+    "-Wall",
+    "-Wextra",
+    "-Wconversion",
+    "-Wsign-conversion",
+    "-Wshadow",
+    "-Wold-style-cast",
+    "-Wnon-virtual-dtor",
+    "-Wimplicit-fallthrough",
+    "-Wswitch-enum",
+    "-Wdouble-promotion",
+    "-Werror",
+    "-Wdocumentation",
+    "-Wthread-safety",
+]
+
+_BUFFER_WARNING = ["-Wunsafe-buffer-usage"]
+
+# The hardened standard library: libc++'s mode on macOS, libstdc++'s
+# assertions on Linux (hardening.cmake, lines 28-29 and 306-314).
+_EXTENSIVE = select({
+    "@platforms//os:macos": ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"],
+    "//conditions:default": ["-D_GLIBCXX_ASSERTIONS"],
+})
+
+_FAST = select({
+    "@platforms//os:macos": ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
+    "//conditions:default": ["-D_GLIBCXX_ASSERTIONS"],
+})
+
+# Never fast math (ADR 0063), in any flavour, on any action.
+[
+    sq_flags_test(
+        name = "no_fast_math_%s_%s" % (target.lstrip(":"), flavor),
+        flavor = flavor,
+        must_not = [
+            "-ffast-math",
+            "-Ofast",
+        ],
+        target = target,
+    )
+    for target in _OURS + [
+        ":ours_raw",
+        ":third_party",
+    ]
+    for flavor in _FLAVORS
+]
+
+# No FMA contraction in our sources (ADR 0071).
+[
+    sq_flags_test(
+        name = "no_fma_contraction_%s_%s" % (target.lstrip(":"), flavor),
+        flavor = flavor,
+        must = ["-ffp-contract=off"],
+        target = target,
+    )
+    for target in _OURS + [":ours_raw"]
+    for flavor in _FLAVORS
+]
+
+# The strict warnings, as errors, in every flavour.
+[
+    sq_flags_test(
+        name = "strict_warnings_%s_%s" % (target.lstrip(":"), flavor),
+        flavor = flavor,
+        must = _WARNINGS + _BUFFER_WARNING,
+        target = target,
+    )
+    for target in _OURS
+    for flavor in _FLAVORS
+]
+
+# The raw memory layer alone goes without -Wunsafe-buffer-usage (ADR 0065).
+[
+    sq_flags_test(
+        name = "raw_layer_ours_raw_" + flavor,
+        flavor = flavor,
+        must = _WARNINGS,
+        must_not = _BUFFER_WARNING,
+        target = ":ours_raw",
+    )
+    for flavor in _FLAVORS
+]
+
+# dev: hardening.cmake, lines 156 and 176-179. assert stays on: no NDEBUG,
+# as CMake's Debug build type.
+[
+    sq_flags_test(
+        name = "dev_flavour_" + target.lstrip(":"),
+        flavor = "dev",
+        # A library is archived, not linked: its program links the runtime.
+        link_must = [
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ] if target == ":ours_program" else [],
+        must = [
+            "-O1",
+            "-g",
+            "-fno-omit-frame-pointer",
+            "-ftrivial-auto-var-init=pattern",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ] + _EXTENSIVE + select({
+            "@platforms//os:linux": ["-ffunction-sections"],
+            "//conditions:default": [],
+        }),
+        must_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        target = target,
+    )
+    for target in _OURS
+]
+
+# release: hardening.cmake, lines 31-79 and 269-281, with CMake's Release
+# -DNDEBUG (sq_flavor_levels_only keeps it). -fstack-clash-protection is
+# left out on macOS: neither toolchain takes it there.
+[
+    sq_flags_test(
+        name = "release_flavour_" + target.lstrip(":"),
+        flavor = "release",
+        must = [
+            "-O2",
+            "-gline-tables-only",
+            "-ftrivial-auto-var-init=zero",
+            "-U_FORTIFY_SOURCE",
+            "-D_FORTIFY_SOURCE=3",
+            "-fstack-protector-strong",
+            "-DNDEBUG",
+        ] + _FAST + select({
+            "//engine:macos_arm64": [
+                "-mcpu=apple-m1",
+                "-mbranch-protection=standard",
+            ],
+            "//engine:linux_aarch64": [
+                "-fstack-clash-protection",
+                "-mbranch-protection=standard",
+                "-ffunction-sections",
+            ],
+            "//engine:linux_x86_64": [
+                "-fstack-clash-protection",
+                "-ffunction-sections",
+            ],
+        }),
+        must_not = [
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+            "-g",
+            "-ftrivial-auto-var-init=pattern",
+        ] + select({
+            "@platforms//os:macos": ["-fstack-clash-protection"],
+            "//conditions:default": [],
+        }),
+        target = target,
+    )
+    for target in _OURS
+]
+
+# One optimisation level on each compile of ours, in every flavour.
+[
+    sq_flags_test(
+        name = "one_optimisation_level_%s_%s" % (target.lstrip(":"), flavor),
+        flavor = flavor,
+        once = ["-O"],
+        target = target,
+    )
+    for target in _OURS + [":ours_raw"]
+    for flavor in _FLAVORS
+]
+
+# The language: C++23 without extensions, hidden symbols, position-
+# independent code (groups.cmake, lines 11-23).
+[
+    sq_flags_test(
+        name = "cxx23_%s_%s" % (target.lstrip(":"), flavor),
+        flavor = flavor,
+        must = [
+            "-std=c++23",
+            "-fvisibility=hidden",
+            "-fvisibility-inlines-hidden",
+            "-fPIC",
+        ],
+        must_not = ["-std=gnu++23"],
+        target = target,
+    )
+    for target in _OURS + [":ours_raw"]
+    for flavor in _FLAVORS
+]
+
+# Third-party code: its build type's defaults as CMake's (Debug's -g in dev,
+# Release's -O3 -DNDEBUG in release), the flavour's sanitizers and the
+# hardening define as sq_flavor_everywhere gives them, never our warnings,
+# our language or our floating-point rule.
+[
+    sq_flags_test(
+        name = "third_party_" + flavor,
+        flavor = flavor,
+        must = must,
+        must_not = _WARNINGS + _BUFFER_WARNING + [
+            "-std=c++23",
+            "-ffp-contract=off",
+        ],
+        target = ":third_party",
+    )
+    for flavor, must in [
+        (
+            "dev",
+            [
+                "-g",
+                "-fsanitize=address,undefined",
+                "-fno-sanitize-recover=all",
+            ] + _EXTENSIVE,
+        ),
+        (
+            "release",
+            [
+                "-O3",
+                "-DNDEBUG",
+            ] + _FAST,
+        ),
+    ]
+]

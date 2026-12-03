@@ -1,5 +1,5 @@
-"""sq_args_test: an analysis test that holds the compile and link lines of a
-target to an allow-list (docs/specs/bazel.md, §6.2).
+"""sq_args_test: an analysis test that holds the compile, archive and link
+lines of a target to an allow-list (docs/specs/bazel.md, §6.2).
 
 An entry of `allowed` is one of:
 
@@ -17,8 +17,9 @@ line is the tool, not an argument.
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 
-# The actions a C++ compile and a link of it run.
-_MNEMONICS = ["CppCompile", "CppLink"]
+# The actions a C++ target runs: its compiles, a library's archive and a
+# program's link.
+_MNEMONICS = ["CppCompile", "CppArchive", "CppLink"]
 
 def _parse(allowed):
     """Return the exact entries, the patterns (start, end) and the options with a value."""
@@ -83,7 +84,7 @@ _args_test = analysistest.make(
 )
 
 def sq_args_test(name, target, allowed, **kwargs):
-    """Fail when a compile or link action of `target` carries an argument outside `allowed`.
+    """Fail when a compile, archive or link action of `target` carries an argument outside `allowed`.
 
     Args:
         name: The test's name.

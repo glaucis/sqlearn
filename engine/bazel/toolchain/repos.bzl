@@ -153,6 +153,18 @@ def _builtin_includes(rctx, compiler, arguments):
         fail("{} named no folders of its own headers".format(compiler))
     return folders
 
+def _resource_share(rctx, compiler):
+    """Return the compiler's resource folder's share/, as named and as it
+    leads: a sanitized compile records the sanitizer's ignore list there
+    (asan_ignorelist.txt) among what it read, and Bazel's check of what a
+    compile includes refuses an absolute path it was not told of."""
+    done = rctx.execute([compiler, "-print-resource-dir"], timeout = 60)
+    if done.return_code != 0:
+        fail("{} named no resource folder: {}".format(compiler, done.stderr.strip()))
+    share = done.stdout.strip() + "/share"
+    real = str(rctx.path(share).realpath)
+    return [share] if real == share else [share, real]
+
 def _module_map(rctx, folders):
     """Write module.modulemap, the toolchain's own module: every header of the
     compiler's built-in folders, textual, so the layering check takes them as
@@ -232,7 +244,7 @@ filegroup(name = "tools", visibility = ["//visibility:public"])
     _module_map(rctx, includes)
     _write(rctx, "apple", {
         "sdk": sdk,
-        "includes": includes + _sdk_folders(rctx, sdk),
+        "includes": includes + _sdk_folders(rctx, sdk) + _resource_share(rctx, clang),
     })
 
 sq_apple_clang = repository_rule(
@@ -275,6 +287,7 @@ def _locked_llvm_impl(rctx):
     _module_map(rctx, values["includes"])
     if "sdk" in values:
         values["includes"] += _sdk_folders(rctx, values["sdk"])
+    values["includes"] += _resource_share(rctx, str(clang))
     _write(rctx, "llvm", values)
 
 sq_locked_llvm = repository_rule(

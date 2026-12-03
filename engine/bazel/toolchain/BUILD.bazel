@@ -6,7 +6,8 @@
 # the SDK and the standard library (apple.bzl, llvm.bzl), (b) Bazel's own
 # arguments for inputs, outputs and include paths (rules_cc's, _BAZELS_OWN),
 # and (c) the settings below that make a build's bytes repeatable, each named
-# for what it does. The probe (probe/) holds the compile and link lines to that.
+# for what it does. The probe (probe/) holds the compile, archive and link
+# lines to that.
 
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")

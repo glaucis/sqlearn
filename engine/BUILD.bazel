@@ -1,0 +1,84 @@
+# sqlearn's engine under Bazel (docs/specs/bazel.md), beside the CMake build:
+# the flavour of our sources, as hardening.cmake's SQ_FLAVOR. The flags each
+# flavour gives are engine/bazel/flags.bzl's; .bazelrc has one --config each.
+
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+
+package(default_visibility = ["//visibility:public"])
+
+# The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
+# dev and release are filled in (engine/bazel/flags.bzl); any other fails the
+# build with "not built yet: part 5".
+_FLAVORS = [
+    "dev",
+    "release",
+    "debug",
+    "profile",
+    "tsan",
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+]
+
+string_flag(
+    name = "flavor",
+    build_setting_default = "dev",
+    values = _FLAVORS,
+)
+
+[
+    config_setting(
+        name = "flavor_" + flavor,
+        flag_values = {":flavor": flavor},
+    )
+    for flavor in _FLAVORS
+]
+
+# The places the flags differ between (ADR 0062): Apple silicon's macOS, and
+# Linux on x86-64 and on arm64. Intel Macs are not built.
+selects.config_setting_group(
+    name = "macos_arm64",
+    match_all = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+selects.config_setting_group(
+    name = "linux_x86_64",
+    match_all = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+selects.config_setting_group(
+    name = "linux_aarch64",
+    match_all = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+# One setting a flavour and a place, the keys of flags.bzl's selects.
+[
+    selects.config_setting_group(
+        name = flavor + "_on_" + place,
+        match_all = [
+            ":flavor_" + flavor,
+            ":" + place,
+        ],
+    )
+    for flavor in [
+        "dev",
+        "release",
+    ]
+    for place in [
+        "macos_arm64",
+        "linux_x86_64",
+        "linux_aarch64",
+    ]
+]

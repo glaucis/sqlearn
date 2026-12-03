@@ -32,3 +32,12 @@ build:llvm --//engine/bazel/toolchain:compiler=llvm
 # Bazel strips a fastbuild program's debug symbols by itself (-Wl,-S) unless
 # told not to: a flag no flavour asked for. engine/bazel/flags.bzl decides.
 build --strip=never
+
+# The flavour of our sources (//engine:flavor, engine/bazel/flags.bzl): dev
+# unless --config=release says otherwise. Each flavour has its own output
+# folder, so a switch between them recompiles nothing.
+build --config=dev
+build:dev --//engine:flavor=dev
+build:dev --platform_suffix=dev
+build:release --//engine:flavor=release
+build:release --platform_suffix=release
