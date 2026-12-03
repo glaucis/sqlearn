@@ -3,49 +3,51 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-03 · Branch: `phase-2-gram` (pushed; `main` at `49cd11d` on
-GitHub, ahead of it here by the Phase 2 spec and plan) ·
-Checks: passing (`just verify local` on this Mac; on GitHub, on `49cd11d`, the
-checks and the site; `just verify macos` on `2edcac4`, run 46861386859, which
-saved DuckDB's layer for Xcode 27.2)
+Updated: 2026-12-03 · Branch: `phase-2-gram` (pushed; not merged: `main` on
+GitHub at `49cd11d`, ahead of it here by the Phase 2 spec and plan) · Checks:
+passing (`just verify local` on `770750b`, every type passed; on GitHub the
+Linux engine, SQL and package runs on `486094f` and the Linux validation on
+`3760571`, x64 and arm64)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 2 is built and tested on macOS and Linux, on branch `phase-2-gram`
-(pushed).** Built subagent-driven, each task reviewed: Tasks 1 to 8, a task for
-the extension under the sanitizers (it found a real use-after-scope, `fab0ac4`),
-8b (each block's cross-products summed apart, a one-thread memory check at bind;
-Tomas's choice B), 8c (a shift per state: on mean-1e9 data the error fell from
-millions of ULPs to under 10) and Task 4 (OpenBLAS on Linux; the Linux engine,
-SQL and package runs passed on `486094f`). `just verify local` passed on
-`ac55818`, before Task 4. Left: the Linux validation run and the benchmark (both
-on his word), Task 9 (an ADR for the function's form, ADR 0058 archived, the
-docs), then the whole-branch review and the merge. **Everything to review** (the
-agent's rulings, limits, deferred findings): `docs/questions/phase-2-review.md`.
-The git-ignored ledger
-`.superpowers/sdd/2026-12-02-native-engine-phase-2/progress.md` has the per-task
-trail; a rebuilt one starts from `git log main..phase-2-gram`. Phase 1's four
-steps are merged (#79 closed 2026-12-02); open in the milestone: #85 (step 2's
-review follow-ups) and #89 (Windows).
+**Phase 2 is finished on its branch and waits for the merge.** Branch
+`phase-2-gram`, built subagent-driven with every task reviewed, then a
+whole-branch review (no code defect; its findings fixed and re-reviewed), then
+`just verify local` passing on `770750b`. What it holds: Tasks 1 to 9 of the
+plan, a task for the extension under the sanitizers (it found a real
+use-after-scope, `fab0ac4`), 8b (each block's cross-products summed apart; a
+one-thread memory check at bind: Tomas's choice B), 8c (a shift per state: on
+mean-1e9 data the error fell from millions of ULPs to under 10), OpenBLAS on
+Linux, ADRs 0087 (sqlearn chooses how by itself when the answer is the same)
+and 0088 (the function's form), ADR 0058 archived. The benchmark ran once,
+under load (`docs/benchmarks/gram.md`): level with DuckDB's SQL at 1 column,
+1.7× faster at 2, 64× at 200, DuckDB not finishing within 60 s at 500 and
+running out of memory over Parquet under 1 GB where `sqlearn_gram` took 1.0 s.
+**Tomas's review list**: `docs/questions/phase-2-review.md` (17 rulings, 13
+limits, deferred findings, ideas). The git-ignored ledger
+`.superpowers/sdd/2026-12-02-native-engine-phase-2/progress.md` holds the
+per-task trail until the merge; `git log main..phase-2-gram` has it all.
+Phase 1's four steps are merged (#79 closed 2026-12-02); open in the
+milestone: #80 (this), #85 (step 2's review follow-ups), #89 (Windows).
 
 What Phase 2 is, in one paragraph: `sqlearn_gram(x1, ..., xp)`, a DuckDB
-aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean`
-and `xtx` (XᵀX of the centred columns, not divided), in one pass with the
-centring inside (Chan's merge, as DuckDB's own `covar_pop` merges its states);
+aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean` and
+`xtx` (XᵀX of the centred columns, not divided), in one pass with the centring
+inside (Chan's merge, as DuckDB's own `covar_pop` merges its states);
 `sqlearn_gram_target(y, x1, ...)` adds `y_mean`, `xty`, `yty`. One argument per
 column, as DuckDB's aggregates take them. BLAS does the arithmetic: Accelerate
 on macOS (single-threaded per DuckDB thread), OpenBLAS on Linux (static,
-single-threaded, picking its code per processor: answers within the
-validation's bound, not bit for bit). It must beat DuckDB's own `covar_pop` SQL
-at 50, 200 and 500 columns; the old numpy method is reported for context.
-NULL, NaN or infinite values stop the query with `Why:`/`Fix:`; no rows give
-NULL; at most 4,096 columns. Found in DuckDB 2.0.1's source: an aggregate's
-state size may depend on the bind data (`state_size` takes it), so the matrix
-lives in DuckDB's own state memory, counted against `memory_limit`. No `sq.`
-API: PCA returns with its group (G7), its `eigh` with Phase 3. Windows waits
-for #89.
+single-threaded, picking its code per processor: answers within the validation's
+bound, not bit for bit). Measured against DuckDB's own `covar_pop` SQL from 1 to
+500 columns, numpy reported for context. NULL, NaN or infinite values stop the
+query with `Why:`/`Fix:`; no rows give NULL; at most 4,096 columns. As built:
+the matrix lives in memory DuckDB counts against `memory_limit` (the query's
+arena, or its buffer allocator after a merge); moving windows are refused; more
+than 512 threads is refused. No `sq.` API: PCA returns with its group (G7), its
+`eigh` with Phase 3. Windows waits for #89.
 
 The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
@@ -70,16 +72,18 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **Phase 2's review list** (`docs/questions/phase-2-review.md`): the
-  agent's rulings to confirm or overrule (moving windows refused, the 512-thread
-  refusal, the BLAS libraries' own memory, the one-thread memory check, and
-  more), known limits, deferred findings. He asked for them written down, to
-  review at home. (since 2026-12-03)
-- **Phase 2's Linux validation run and the benchmark**: each on his word
-  (section 4 of the review list). (since 2026-12-03)
-- **Push `main`'s Phase 2 spec and plan?** They reach GitHub with the branch
-  when it merges. (since 2026-12-02)
-
+- **Phase 2's review list** (`docs/questions/phase-2-review.md`): keep or
+  change each of the agent's 17 rulings, above all the benchmark's tie at one
+  column (spec §7: "shown and ruled on by Tomas") and ADR 0064's bit-for-bit
+  rule for the GPU, which the agent kept. He reads it at home. (since
+  2026-12-03)
+- **Merge `phase-2-gram` into `main`?** Its plan's last step (Task 9 Step 3):
+  the plan and the spec archived, #80 closed with its summary, `CLAUDE.md`'s
+  "Done" paragraph and this file updated, in the work's last commit; the
+  merge, the push of `main` and the branch's deletion on his word. Use
+  superpowers:finishing-a-development-branch. (since 2026-12-03)
+- **An idle rerun of the gram benchmark**, the Claude app closed: the first
+  run was under load 5 to 9.5. (since 2026-12-03)
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
   `actions-redesign`, `justfile-rewrite` and `main_python` (here and on
@@ -141,11 +145,9 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Build Phase 2** (#80), from its plan: Tasks 1 to 3 on this Mac (the
-   moments with Accelerate, `sqlearn_gram`, `sqlearn_gram_target`), Task 4 on
-   GitHub (OpenBLAS), then fuzzing, the memory test, the validation runner, the
-   benchmark (built, run on his go-ahead) and the documents (a new ADR for the
-   function's form, ADR 0058 archived as superseded by ADR 0073).
+1. **Finish Phase 2** (#80): his review list first, then the merge as above;
+   the deferred findings are on #80, the ways past 4,096 columns and the
+   planner (ADR 0087) on #97, to be built with G7.
 2. **Phase 3 (#81), the numeric functions**, its own spec when its turn comes.
 3. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
    is about to start": cheapest to move before it); and the review of the
@@ -232,6 +234,15 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Phase 2 built, reviewed and verified on its branch** (2026-12-02 to
+  2026-12-03, `431f682` to `770750b`, pushed). His rulings: subagent-driven;
+  option B, per-block sums with a memory check at bind ("Yes"); the planner
+  chooses by itself ("By itself", ADR 0087); "maximum performance, but not
+  sacrifice accuracy" (the shift per state); the pushes, the Linux runs and
+  the benchmark ("Yes", "Yes to all"). Issues filed: #97 (past 4,096 columns,
+  the planner, integer and double-double kernels), #98 (fresh datasets in
+  validation); the Ozaki idea on #84.
 
 - **Phase 2's spec and plan** (2026-12-02, `7afe276`, `7bb0abd`). His rulings:
   the function alone first ("Kernel first"), the centring inside in one pass
