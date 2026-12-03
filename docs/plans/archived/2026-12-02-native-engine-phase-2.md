@@ -1,9 +1,9 @@
 ---
-type: task
-tags: [native-engine, duckdb, aggregate, blas, gram, implementation-plan]
-summary: "Implementation plan for Phase 2 of the native engine: the sqlearn_gram DuckDB aggregates, built on C++ moments merged with BLAS."
+type: note
+tags: [native-engine, duckdb, aggregate, blas, sqlearn-gram]
+summary: "Implementation plan for Phase 2 of the native engine: building the sqlearn_gram DuckDB aggregate in C++ with BLAS-backed moments, task by task."
 related: [docs/specs/archived/native-engine-phase-2.md, engine/extension/src/sqlearn_extension.cpp, engine/src/raw/buffer.hpp, docs/architecture/validation.md, validation/_bench.py]
-mdindex: [type=0ebb42, tags=d7b49c, summary=5da205]
+mdindex: [type=edb465, tags=71dcdc, summary=26ee0e]
 ---
 # Native engine Phase 2: `sqlearn_gram` Implementation Plan
 
