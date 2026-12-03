@@ -84,8 +84,10 @@ the validation runner and the benchmark.
 - **Values near the limits** (entries of 1e300, whose squares overflow inside
   LAPACK; entries of 1e-300): no inf or NaN in a result without a refusal;
   `rcond` of 0 or NaN refused as singular. Test in Task 2.
-- **A NULL inner list or a NULL `b`** (`[[1.0, 2.0], NULL]`): refused as a
-  NULL element, not read as zeros. Test in Task 3.
+- **A NULL inner list** (`[[1.0, 2.0], NULL]`), or a NULL inside `b`: refused
+  as a NULL element, not read as zeros; a NULL `b` gives NULL, as every DuckDB
+  scalar does (spec §4.1; the controller's ruling during Task 3). Test in
+  Tasks 3 and 4.
 
 ---
 

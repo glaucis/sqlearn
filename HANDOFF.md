@@ -128,12 +128,16 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 3a (#81)**: build it from the plan, on the branch
-   `phase-3a-linalg`, once Tomas has reviewed the plan; then 3b's spec (the
+1. **Phase 3a (#81)**: being built from the plan, on the branch
+   `phase-3a-linalg` (subagent-driven, his choice); then 3b's spec (the
    distributions, brainstorming first).
-2. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
-   is about to start": cheapest to move before it); and the review of the
-   tooling's size (below). Then Phase 4, G1 to G12, one spec each.
+2. **Before Phase 4 starts: two check-ins, and #103.** Bazel, as ADR 0080 asks
+   ("Phase 4 is about to start": cheapest to move before it); the review of the
+   tooling's size (below); and #103, run only what a change touches (C++
+   first, then Python by coverage; tiers for commit, push and release; the
+   per-commit rule, the task template, plans and briefs reviewed with an ADR).
+   Tomas: "I am so tired of all the time waiting." Its first step is read-only:
+   measure where the minutes go. Then Phase 4, G1 to G12, one spec each.
 
 Later, in no order: #89 Windows (stage 3, then 4;
 `docs/plans/2026-11-30-windows.md`);
@@ -143,6 +147,17 @@ the module's fingerprint taken once a command (6 to 13 s each type); the long
 shell bodies into script files; the tools moved out of `validation/` (Tomas,
 2026-11-30, "A then C"); a sandbox around a sweep's checks (ADR 0080: not to be
 started until he says so); the first GPU kernel (#84) needs Metal on the runner.
+Ideas filed 2026-12-03 from a side chat: #99 (exact and fast aggregates of
+sqlearn's own, `sqlearn_sum`, `sqlearn_avg`, on the CPU and GPU, plain `SUM`
+rewritten by an optimizer rule, default or opt-in his ruling later; his ruling:
+"if gpu does not support that data type = auto fallback to cpu"; benchmarks
+first, on his go-ahead); #100 (a whole pipeline in two passes, learn then
+apply, the apply pass "the boost"); #101 (NVIDIA as an optional add-on,
+`sqlearn[cuda]`, its seam put in with #84's first Metal kernel; cuBLAS's
+licence his ruling then); #102 (validation in two layers, exact references in
+C++ first; test-only libraries under the conditions listed there). From the
+same chat: DuckDB stays built from source with ccache ("then lets compile
+it"), and the Bazel check-in stands.
 
 ## Dead ends and traps
 
