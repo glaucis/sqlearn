@@ -65,3 +65,48 @@ statement error
 SELECT sqlearn_cholesky(3.0);
 ----
 <REGEX>:Binder Error: sqlearn_cholesky: the matrix is DECIMAL\(2,1\), not a list of lists of numbers.*\nWhy: .*\nFix: .*
+
+# The width: 4,096 columns answered, 4,097 refused, counted as columns once the
+# matrix is square, and a matrix of 4,097 rows of 1 value refused as not square.
+# Built from a table (each row a list), so not folded when planned; without
+# the verification's reruns, as each is 16.8 million values.
+statement ok
+PRAGMA disable_verification
+
+statement ok
+CREATE TABLE identity AS
+SELECT list(r ORDER BY i) AS a
+FROM (SELECT i, list_transform(range(4096), lambda j: (i = j)::DOUBLE) AS r FROM range(4096) t(i));
+
+query III
+SELECT len(l), l[4096][4096], l[1][2] FROM (SELECT sqlearn_cholesky(a) AS l FROM identity);
+----
+4096	1.0	0.0
+
+statement ok
+CREATE TABLE wide AS
+SELECT list(r ORDER BY i) AS a
+FROM (SELECT i, list_transform(range(4097), lambda j: (i = j)::DOUBLE) AS r FROM range(4097) t(i));
+
+statement error
+SELECT sqlearn_cholesky(a) FROM wide;
+----
+<REGEX>:Invalid Input Error: sqlearn_cholesky: the matrix has 4097 columns.*\nWhy: .*at most 4096 columns.*\nFix: .*
+
+statement error
+SELECT sqlearn_cholesky(list_transform(range(4097), lambda i: [1.0]));
+----
+<REGEX>:Invalid Input Error: sqlearn_cholesky: row 1 of the matrix has 1 value, and the matrix has 4097 rows.*\nWhy: .*\nFix: .*
+
+# The shape is checked before any memory is taken: under a limit far below a
+# 4,096-order matrix's working memory, one not square is refused as not square
+statement ok
+SET memory_limit = '64MB'
+
+statement error
+SELECT sqlearn_cholesky(list_transform(range(4096), lambda i: [1.0, 2.0]));
+----
+<REGEX>:Invalid Input Error: sqlearn_cholesky: row 1 of the matrix has 2 values, and the matrix has 4096 rows.*\nWhy: .*\nFix: .*
+
+statement ok
+RESET memory_limit

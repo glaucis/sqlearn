@@ -59,6 +59,17 @@ WHERE sqlearn_eigh([[2.0, 1.0], [1.0, 2.0]]) IS DISTINCT FROM sqlearn_eigh([[2.0
 ----
 0
 
+# A constant matrix beside a table's column, through a join (not folded when
+# planned): every row gets the one answer
+statement ok
+CREATE TABLE one AS SELECT [[2.0, 1.0], [1.0, 2.0]] AS a;
+
+query III
+SELECT count(*), count(DISTINCT e), count(*) FILTER (WHERE NOT near(e.values, [1.0, 3.0], 1e-15))
+FROM (SELECT i, sqlearn_eigh(one.a) AS e FROM range(3000) r(i), one);
+----
+3000	1	0
+
 # Matrices of orders 1, 2 and 3 in one column: each answered on its own width
 statement ok
 CREATE TABLE widths (p INTEGER, a DOUBLE[][]);
@@ -183,6 +194,14 @@ statement error
 SELECT sqlearn_eigh([[1.0, 2.0], [3.0, 1.0]]);
 ----
 <REGEX>:Invalid Input Error: sqlearn_eigh: the matrix is not exactly symmetric: row 1, column 2 is 2, and row 2, column 1 is 3.*\nWhy: .*\nFix: .*\(a \+ aᵀ\) / 2.*
+
+# A finite matrix whose eigenvalue is past a double (2 · 1.8e308): refused,
+# never answered as infinity
+statement error
+SELECT sqlearn_eigh([[1.7976931348623157e308, 1.7976931348623157e308],
+                     [1.7976931348623157e308, 1.7976931348623157e308]]);
+----
+<REGEX>:Invalid Input Error: sqlearn_eigh: an eigenvalue of the 2 × 2 matrix is not finite in a double.*\nWhy: .*\nFix: .*
 
 # A refused row stops the query, among good ones
 statement error

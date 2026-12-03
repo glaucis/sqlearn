@@ -1,10 +1,17 @@
 /// @file
 /// sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv: DuckDB
 /// scalar functions, each row's matrix copied once from its LIST of rows
-/// into a column-major block, checked, decomposed by the linalg group on
-/// LAPACK, and written back as rows. The block is DuckDB's allocator's, one
-/// a call, grown when a row needs more; the workspace LAPACK asks for is
-/// asked once a width (docs/specs/native-engine-phase-3a.md §4.1, §4.3).
+/// into a column-major block, its shape checked first, decomposed by the
+/// linalg group on LAPACK, and written back as rows. The block is DuckDB's
+/// buffer allocator's, counted against memory_limit, one a call, grown when
+/// a row needs more; the workspace LAPACK asks for is asked once a width,
+/// and a width whose block cannot fit in memory_limit is refused before it
+/// is taken, at bind when the width is known then. A constant matrix (every
+/// argument a constant) is answered once a chunk, as a constant: DuckDB's
+/// executor passes such a function one row and makes its answer the
+/// constant (execute_function.cpp, SetConstantArgumentCardinality), so
+/// nothing here repeats it (docs/specs/native-engine-phase-3a.md §4.1,
+/// §4.3).
 #include "linalg_functions.hpp"
 
 #include "messages.hpp"
@@ -18,6 +25,7 @@
 #include "raw/borrowed.hpp"
 
 #include "duckdb/common/allocator.hpp"
+#include "duckdb/common/enums/expression_type.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/common/exception/binder_exception.hpp"
 #include "duckdb/common/identifier.hpp"
@@ -26,7 +34,9 @@
 #include "duckdb/common/type_util.hpp" // IWYU pragma: keep
 #include "duckdb/common/types.hpp"
 #include "duckdb/common/types/data_chunk.hpp"
+#include "duckdb/common/types/value.hpp"
 #include "duckdb/common/types/vector.hpp"
+#include "duckdb/common/unique_ptr.hpp"
 #include "duckdb/common/vector.hpp"
 #include "duckdb/common/vector/list_vector.hpp"
 #include "duckdb/common/vector/vector_iterator.hpp"
@@ -34,13 +44,22 @@
 #include "duckdb/execution/expression_executor_state.hpp"
 #include "duckdb/function/function.hpp"
 #include "duckdb/function/scalar_function.hpp"
+#include "duckdb/main/client_context.hpp"
 #include "duckdb/main/extension/extension_loader.hpp"
+#include "duckdb/planner/expression.hpp"
+#include "duckdb/planner/expression/bound_cast_expression.hpp"
+#include "duckdb/planner/expression/bound_constant_expression.hpp"
+#include "duckdb/planner/expression/bound_function_expression.hpp"
+#include "duckdb/storage/buffer_manager.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <format>
 #include <functional>
 #include <map>
+#include <memory> // IWYU pragma: keep
 #include <optional>
 #include <span>
 #include <string>
@@ -216,6 +235,15 @@ duckdb::LogicalType solve_type(bool rows) {
     return duckdb::LogicalType::STRUCT(std::move(parts));
 }
 
+/// Return whether b's bound type (resolve_solve's cast) is a list of
+/// right-hand sides, DOUBLE[][], rather than one.
+/// @param type b's bound type.
+/// @return Whether it is.
+bool b_is_bound_rows(const duckdb::LogicalType &type) {
+    return type.id() == duckdb::LogicalTypeId::LIST &&
+           duckdb::ListType::GetChildType(type).id() == duckdb::LogicalTypeId::LIST;
+}
+
 /// The types of eigh, cholesky and inv, resolved before the bind (DuckDB
 /// casts each argument to what the bound function takes, which only this
 /// callback may change): the matrix a list of lists of numbers, cast to
@@ -330,30 +358,24 @@ duckdb::InvalidInputException missing(std::string_view function, std::string_vie
                 "before the matrix is built (WHERE x IS NOT NULL)"));
 }
 
-/// Return the order of a row's matrix, its rows, refusing 0 × 0 and more
-/// than max_columns.
+/// Return the order of a row's matrix, checking its shape before any memory
+/// is taken for it: not 0 × 0, each row there and p long (p the outer
+/// list's length, so the matrix is square), at most max_columns columns,
+/// and no NULL value. The width is checked once the matrix is square, so
+/// its columns are counted as columns.
+/// @param a The column of matrices.
 /// @param rows The row's outer list.
 /// @param function The function's name.
 /// @return p.
+/// @throws duckdb::InvalidInputException for a row or value refused.
 /// @throws sq::core::Error for an order refused, which refusing turns into
 ///         DuckDB's InvalidInputException.
-std::size_t order_of(const duckdb::list_entry_t &rows, std::string_view function) {
+std::size_t require_shape(const ListsOfLists &a, const duckdb::list_entry_t &rows,
+                          std::string_view function) {
     const std::size_t p = rows.length;
-    linalg::require_order(p, function);
-    return p;
-}
-
-/// Copy a matrix's rows into `out`, column-major: the user's row r, column c
-/// at c · p + r, so the linalg group's messages name the user's rows and
-/// columns. Refused: a NULL row, a row not p long, a NULL value.
-/// @param a The column of matrices.
-/// @param rows The row's outer list, of p rows.
-/// @param out p² doubles.
-/// @param function The function's name.
-/// @throws duckdb::InvalidInputException for a row or value refused.
-void read_matrix(const ListsOfLists &a, const duckdb::list_entry_t &rows, std::span<double> out,
-                 std::string_view function) {
-    const std::size_t p = rows.length;
+    if (p == 0) {
+        linalg::require_order(p, function);
+    }
     for (std::size_t r = 0; r < p; ++r) {
         const auto row = a.inner().lists().at(rows.offset + r);
         if (!row) {
@@ -369,13 +391,32 @@ void read_matrix(const ListsOfLists &a, const duckdb::list_entry_t &rows, std::s
                 "pass p rows of p values each; check how the rows are built (len(a) = p, and "
                 "len(a[i]) = p for every row)"));
         }
+    }
+    linalg::require_order(p, function);
+    for (std::size_t r = 0; r < p; ++r) {
+        const auto row = a.inner().lists().known(rows.offset + r);
         for (std::size_t c = 0; c < p; ++c) {
-            const auto value = a.inner().values().at(row->offset + c);
-            if (!value) {
+            if (!a.inner().values().at(row.offset + c)) {
                 throw missing(function, std::format("the matrix has a NULL at row {}, column {}",
                                                     r + 1, c + 1));
             }
-            at(out, (c * p) + r) = *value;
+        }
+    }
+    return p;
+}
+
+/// Copy a matrix's rows, which require_shape passed, into `out`,
+/// column-major: the user's row r, column c at c · p + r, so the linalg
+/// group's messages name the user's rows and columns.
+/// @param a The column of matrices.
+/// @param rows The row's outer list, of p rows.
+/// @param out p² doubles.
+void read_matrix(const ListsOfLists &a, const duckdb::list_entry_t &rows, std::span<double> out) {
+    const std::size_t p = rows.length;
+    for (std::size_t r = 0; r < p; ++r) {
+        const auto row = a.inner().lists().known(rows.offset + r);
+        for (std::size_t c = 0; c < p; ++c) {
+            at(out, (c * p) + r) = a.inner().values().known(row.offset + c);
         }
     }
 }
@@ -447,15 +488,15 @@ public:
     /// @param column The column.
     explicit OneB(const duckdb::Vector &column) : b_(column) {}
 
-    /// Return how many right-hand sides row `row` holds: one, refusing a NULL
-    /// b and one not p long.
+    /// Return how many right-hand sides row `row` holds: one, or none for a
+    /// NULL b, whose answer is NULL; refusing one not p long.
     /// @param row The row.
     /// @param p The matrix's rows.
-    /// @return 1.
-    [[nodiscard]] std::size_t count(std::size_t row, std::size_t p) const {
+    /// @return 1, or none.
+    [[nodiscard]] std::optional<std::size_t> count(std::size_t row, std::size_t p) const {
         const auto list = b_.lists().at(row);
         if (!list) {
-            throw missing_b("b is NULL");
+            return std::nullopt;
         }
         if (list->length != p) {
             throw wrong_length("b", list->length, p);
@@ -490,15 +531,16 @@ public:
     /// @param column The column.
     explicit ManyB(const duckdb::Vector &column) : b_(column) {}
 
-    /// Return how many right-hand sides row `row` holds, refusing a NULL b,
-    /// none, a NULL one and one not p long.
+    /// Return how many right-hand sides row `row` holds, or none for a NULL
+    /// b, whose answer is NULL; refusing a b of none, a NULL one and one not
+    /// p long.
     /// @param row The row.
     /// @param p The matrix's rows.
-    /// @return At least 1.
-    [[nodiscard]] std::size_t count(std::size_t row, std::size_t p) const {
+    /// @return At least 1, or none.
+    [[nodiscard]] std::optional<std::size_t> count(std::size_t row, std::size_t p) const {
         const auto outer = b_.outer().at(row);
         if (!outer) {
-            throw missing_b("b is NULL");
+            return std::nullopt;
         }
         if (outer->length == 0) {
             throw duckdb::InvalidInputException(message(
@@ -543,37 +585,156 @@ private:
     ListsOfLists b_;
 };
 
-// ---- Execute: the memory -------------------------------------------------
+// ---- The memory -----------------------------------------------------------
+
+/// What one of the four functions needs for a matrix: its name, LAPACK's
+/// workspace, and its own doubles in the block beside it (the matrix's copy
+/// and the answer's).
+struct Kind {
+    /// The function's name.
+    std::string_view name;
+    /// LAPACK's workspace, by the matrix's order and the right-hand sides
+    /// (unused but by solve).
+    linalg::ScratchSize (*scratch)(std::size_t order, std::size_t rhs);
+    /// The function's own doubles, by the same.
+    std::size_t (*own)(std::size_t order, std::size_t rhs);
+};
+
+/// eigh: the copy, the values and the vectors.
+constexpr Kind eigh_kind{
+    .name = eigh_name,
+    .scratch = [](std::size_t p, std::size_t) { return linalg::eigh_scratch(p); },
+    .own = [](std::size_t p, std::size_t) { return (2 * p * p) + p; }};
+/// cholesky: the copy and L.
+constexpr Kind cholesky_kind{
+    .name = cholesky_name,
+    .scratch = [](std::size_t p, std::size_t) { return linalg::cholesky_scratch(p); },
+    .own = [](std::size_t p, std::size_t) { return 2 * p * p; }};
+/// solve: the copy, b and x.
+constexpr Kind solve_kind{
+    .name = solve_name,
+    .scratch = [](std::size_t p, std::size_t rhs) { return linalg::solve_scratch(p, rhs); },
+    .own = [](std::size_t p, std::size_t rhs) { return (p * p) + (2 * p * rhs); }};
+/// inv: the copy and the inverse.
+constexpr Kind inv_kind{
+    .name = inv_name,
+    .scratch = [](std::size_t p, std::size_t) { return linalg::inv_scratch(p); },
+    .own = [](std::size_t p, std::size_t) { return 2 * p * p; }};
+
+/// Return the block a call of `kind` takes for a matrix of order `p` and
+/// `rhs` right-hand sides: its own doubles, then LAPACK's workspace.
+/// @param kind The function.
+/// @param p The matrix's order.
+/// @param rhs The right-hand sides.
+/// @return The doubles and ints.
+linalg::ScratchSize need_of(const Kind &kind, std::size_t p, std::size_t rhs) {
+    const auto scratch = kind.scratch(p, rhs);
+    return {.doubles = kind.own(p, rhs) + scratch.doubles, .ints = scratch.ints};
+}
+
+/// Return the bytes of `need`, as Workspace takes them.
+/// @param need The doubles and ints.
+/// @return The bytes.
+std::uint64_t bytes_of(linalg::ScratchSize need) {
+    return (std::uint64_t{need.doubles} * sizeof(double)) +
+           (std::uint64_t{need.ints} * sizeof(int));
+}
+
+/// Return DuckDB's memory_limit, in bytes; an unlimited one the largest
+/// count, which nothing passes.
+/// @param context The client's context.
+/// @return The bytes.
+std::uint64_t memory_limit(duckdb::ClientContext &context) {
+    return duckdb::BufferManager::GetBufferManager(context).GetMaxMemory();
+}
+
+/// Return the message of a block that cannot fit in memory_limit: what, then
+/// Why: the least and the limit, then Fix: a larger limit. The least is a
+/// lower bound of what the call holds, never an estimate of the whole: a
+/// call within it may still be stopped by DuckDB at the limit, with DuckDB's
+/// own error.
+/// @param kind The function.
+/// @param p The matrix's order.
+/// @param need The block's bytes.
+/// @param limit memory_limit.
+/// @return The message.
+std::string too_large(const Kind &kind, std::size_t p, std::uint64_t need, std::uint64_t limit) {
+    const auto least = shown_bytes(need, true);
+    return message(
+        kind.name, std::format("a {} × {} matrix cannot fit in memory_limit", p, p),
+        std::format("its working memory (the matrix's copy, the answer and LAPACK's workspace) is "
+                    "at least about {} on one thread; memory_limit is {}",
+                    least, shown_bytes(limit, false)),
+        std::format("SET memory_limit to more than {} (the query needs more than this least: its "
+                    "other operators, and more threads on more rows), or decompose fewer columns",
+                    least));
+}
 
 /// The working memory of one call of a function: one block from DuckDB's
-/// allocator, grown when a row needs more than it holds, given back with
-/// this (an exception's too).
+/// buffer allocator, which counts it against memory_limit, grown when a row
+/// needs more than it holds, given back with this (an exception's too). A
+/// block that cannot fit in memory_limit is refused before it is asked for.
 class Workspace {
 public:
-    /// Take memory from `allocator`, which outlives this.
-    /// @param allocator The database's allocator.
-    explicit Workspace(duckdb::Allocator &allocator) : allocator_(std::ref(allocator)) {}
+    /// Take memory for `kind` from the context's buffer allocator; the
+    /// context outlives this.
+    /// @param kind The function.
+    /// @param context The client's context: its buffer manager.
+    Workspace(const Kind &kind, duckdb::ClientContext &context)
+        : kind_(std::cref(kind)),
+          allocator_(
+              std::ref(duckdb::BufferManager::GetBufferManager(context).GetBufferAllocator())),
+          limit_(memory_limit(context)) {}
 
-    /// Return `doubles` doubles, then `ints` ints, the block's: valid until
-    /// the next call.
-    /// @param doubles How many doubles, at least 1.
-    /// @param ints How many ints.
-    /// @return The memory, its contents what they were.
-    linalg::Scratch take(std::size_t doubles, std::size_t ints) {
-        const auto bytes = (doubles * sizeof(double)) + (ints * sizeof(int));
+    /// Return the block for a matrix of order `p` and `rhs` right-hand sides:
+    /// the function's own doubles, then LAPACK's workspace, its doubles then
+    /// its ints, valid until the next call. LAPACK is asked once a width.
+    /// @param p The matrix's order.
+    /// @param rhs The right-hand sides.
+    /// @return The doubles and the ints, their contents what they were.
+    /// @throws duckdb::OutOfMemoryException when the block cannot fit in
+    ///         memory_limit.
+    linalg::Scratch take(std::size_t p, std::size_t rhs) {
+        const auto need = need_at(p, rhs);
+        const auto bytes = bytes_of(need);
+        if (bytes > limit_) {
+            throw duckdb::OutOfMemoryException(too_large(kind_.get(), p, bytes, limit_));
+        }
         if (bytes > bytes_) {
+            // The old block first: the two are never held together.
+            block_.Reset();
+            bytes_ = 0;
             block_ = allocator_.get().Allocate(bytes);
             bytes_ = bytes;
         }
         const auto memory = raw::borrow(block_.get(), bytes);
-        return {.doubles = raw::borrow_doubles(memory.data(), doubles),
-                .ints = raw::borrow_ints(memory.subspan(doubles * sizeof(double)).data(), ints)};
+        return {.doubles = raw::borrow_doubles(memory.data(), need.doubles),
+                .ints = raw::borrow_ints(memory.subspan(need.doubles * sizeof(double)).data(),
+                                         need.ints)};
     }
 
 private:
+    /// Return the need for `p` and `rhs`, asked the first time.
+    /// @param p The matrix's order.
+    /// @param rhs The right-hand sides.
+    /// @return The doubles and ints.
+    linalg::ScratchSize need_at(std::size_t p, std::size_t rhs) {
+        const auto key = std::pair(p, rhs);
+        const auto known = needs_.find(key);
+        if (known != needs_.end()) {
+            return known->second;
+        }
+        const auto need = need_of(kind_.get(), p, rhs);
+        needs_.emplace(key, need);
+        return need;
+    }
+
+    std::reference_wrapper<const Kind> kind_;
     std::reference_wrapper<duckdb::Allocator> allocator_;
+    std::uint64_t limit_;
     duckdb::AllocatedData block_;
     std::size_t bytes_ = 0;
+    std::map<std::pair<std::size_t, std::size_t>, linalg::ScratchSize> needs_;
 };
 
 /// The doubles of a block, handed out in order.
@@ -598,38 +759,6 @@ public:
 
 private:
     std::span<double> rest_;
-};
-
-/// The working memory a decomposition needs, asked once a width in a call:
-/// each size is a LAPACK workspace query.
-class Sizes {
-public:
-    /// A decomposition's sizer, by the matrix's order and the right-hand
-    /// sides (unused but by solve).
-    using Sizer = linalg::ScratchSize (*)(std::size_t order, std::size_t rhs);
-
-    /// Ask `sizer`.
-    /// @param sizer The decomposition's sizer.
-    explicit Sizes(Sizer sizer) : sizer_(sizer) {}
-
-    /// Return the size for `order` and `rhs`, asked the first time.
-    /// @param order The matrix's order.
-    /// @param rhs The right-hand sides.
-    /// @return The size.
-    linalg::ScratchSize at(std::size_t order, std::size_t rhs) {
-        const auto key = std::pair(order, rhs);
-        const auto known = sizes_.find(key);
-        if (known != sizes_.end()) {
-            return known->second;
-        }
-        const auto size = sizer_(order, rhs);
-        sizes_.emplace(key, size);
-        return size;
-    }
-
-private:
-    Sizer sizer_;
-    std::map<std::pair<std::size_t, std::size_t>, linalg::ScratchSize> sizes_;
 };
 
 // ---- Execute: writing the results -----------------------------------------
@@ -683,7 +812,8 @@ void ManyB::write(duckdb::VectorWriter<Shape> &out, std::span<const double> x, s
 
 // ---- Execute: the functions ----------------------------------------------
 
-/// A matrix read from a row into the block: its view, checked finite.
+/// A matrix read from a row, which require_shape passed, into the block: its
+/// view, checked finite.
 /// @param a The column of matrices.
 /// @param rows The row's outer list.
 /// @param p Its order.
@@ -692,7 +822,7 @@ void ManyB::write(duckdb::VectorWriter<Shape> &out, std::span<const double> x, s
 /// @return The matrix.
 linalg::Square read_square(const ListsOfLists &a, const duckdb::list_entry_t &rows, std::size_t p,
                            std::span<double> memory, std::string_view function) {
-    read_matrix(a, rows, memory, function);
+    read_matrix(a, rows, memory);
     const linalg::Square matrix{.values = memory, .order = p};
     linalg::require_finite(matrix, function);
     return matrix;
@@ -702,7 +832,7 @@ linalg::Square read_square(const ListsOfLists &a, const duckdb::list_entry_t &ro
 /// ascending as computed, vectors[k] the k-th eigenvector, its entry of
 /// largest |·| positive.
 /// @param args The matrices.
-/// @param state Its context: the database's allocator.
+/// @param state Its context: the buffer manager and memory_limit.
 /// @param result The answers, a row each.
 void eigh_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
                    duckdb::Vector &result) {
@@ -711,8 +841,7 @@ void eigh_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
         // the only parallelism (ADR 0063): cheap enough for every call.
         raw::single_threaded_blas();
         const ListsOfLists matrices(args.data.at(0));
-        Workspace work(duckdb::Allocator::Get(state.GetContext()));
-        Sizes sizes([](std::size_t p, std::size_t) { return linalg::eigh_scratch(p); });
+        Workspace work(eigh_kind, state.GetContext());
         const std::size_t count = args.size();
         duckdb::VectorWriter<duckdb::VectorStructType<Doubles, Rows>> out(result, count, 0);
         for (std::size_t row = 0; row < count; ++row) {
@@ -721,10 +850,9 @@ void eigh_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
                 out.WriteNull();
                 continue;
             }
-            const auto p = order_of(*rows, eigh_name);
+            const auto p = require_shape(matrices, *rows, eigh_name);
             const auto square = p * p;
-            const auto need = sizes.at(p, 0);
-            const auto memory = work.take((2 * square) + p + need.doubles, need.ints);
+            const auto memory = work.take(p, 0);
             Carve carve(memory.doubles);
             const auto matrix = read_square(matrices, *rows, p, carve.next(square), eigh_name);
             linalg::require_symmetric(matrix, eigh_name);
@@ -742,15 +870,14 @@ void eigh_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
 
 /// sqlearn_cholesky(a): L, DOUBLE[][] of its rows, its upper triangle zeros.
 /// @param args The matrices.
-/// @param state Its context: the database's allocator.
+/// @param state Its context: the buffer manager and memory_limit.
 /// @param result The answers, a row each.
 void cholesky_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
                        duckdb::Vector &result) {
     refusing(cholesky_name, [&] {
         raw::single_threaded_blas();
         const ListsOfLists matrices(args.data.at(0));
-        Workspace work(duckdb::Allocator::Get(state.GetContext()));
-        Sizes sizes([](std::size_t p, std::size_t) { return linalg::cholesky_scratch(p); });
+        Workspace work(cholesky_kind, state.GetContext());
         const std::size_t count = args.size();
         duckdb::VectorWriter<Rows> out(result, count, 0);
         for (std::size_t row = 0; row < count; ++row) {
@@ -759,10 +886,9 @@ void cholesky_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
                 out.WriteNull();
                 continue;
             }
-            const auto p = order_of(*rows, cholesky_name);
+            const auto p = require_shape(matrices, *rows, cholesky_name);
             const auto square = p * p;
-            const auto need = sizes.at(p, 0);
-            const auto memory = work.take((2 * square) + need.doubles, need.ints);
+            const auto memory = work.take(p, 0);
             Carve carve(memory.doubles);
             const auto matrix = read_square(matrices, *rows, p, carve.next(square), cholesky_name);
             linalg::require_symmetric(matrix, cholesky_name);
@@ -774,17 +900,17 @@ void cholesky_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
 }
 
 /// sqlearn_solve(a, b) for b of one shape: STRUCT(x, rcond DOUBLE), x of
-/// b's shape, rcond the equilibrated matrix's (linalg/solve.hpp), not A's.
+/// b's shape, rcond the equilibrated matrix's (linalg/solve.hpp), not A's;
+/// NULL for a NULL matrix or a NULL b.
 /// @tparam B OneB or ManyB.
 /// @param args The matrices and the b's.
-/// @param state Its context: the database's allocator.
+/// @param state Its context: the buffer manager and memory_limit.
 /// @param result The answers, a row each.
 template <class B>
 void solve_rows(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckdb::Vector &result) {
     const ListsOfLists matrices(args.data.at(0));
     const B b(args.data.at(1));
-    Workspace work(duckdb::Allocator::Get(state.GetContext()));
-    Sizes sizes([](std::size_t p, std::size_t rhs) { return linalg::solve_scratch(p, rhs); });
+    Workspace work(solve_kind, state.GetContext());
     const std::size_t count = args.size();
     duckdb::VectorWriter<duckdb::VectorStructType<typename B::Shape, double>> out(result, count, 0);
     for (std::size_t row = 0; row < count; ++row) {
@@ -793,18 +919,21 @@ void solve_rows(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckdb:
             out.WriteNull();
             continue;
         }
-        const auto p = order_of(*rows, solve_name);
+        const auto p = require_shape(matrices, *rows, solve_name);
         const auto rhs = b.count(row, p);
+        if (!rhs) {
+            out.WriteNull();
+            continue;
+        }
         const auto square = p * p;
-        const auto need = sizes.at(p, rhs);
-        const auto memory = work.take(square + (2 * p * rhs) + need.doubles, need.ints);
+        const auto memory = work.take(p, *rhs);
         Carve carve(memory.doubles);
         const auto matrix = read_square(matrices, *rows, p, carve.next(square), solve_name);
-        const auto right = carve.next(p * rhs);
+        const auto right = carve.next(p * *rhs);
         b.read(row, right);
-        const auto x = carve.next(p * rhs);
+        const auto x = carve.next(p * *rhs);
         const double rcond =
-            linalg::solve(matrix, right, rhs, x, {.doubles = carve.rest(), .ints = memory.ints});
+            linalg::solve(matrix, right, *rhs, x, {.doubles = carve.rest(), .ints = memory.ints});
         out.WriteValue([&](duckdb::VectorWriter<typename B::Shape> &x_out,
                            duckdb::VectorWriter<double> &rcond_out) {
             B::write(x_out, x, p);
@@ -816,15 +945,13 @@ void solve_rows(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckdb:
 /// sqlearn_solve(a, b): x with A x = b, of b's shape, and the rcond of the
 /// equilibrated matrix.
 /// @param args The matrices and the b's.
-/// @param state Its context: the database's allocator.
+/// @param state Its context: the buffer manager and memory_limit.
 /// @param result The answers, a row each.
 void solve_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
                     duckdb::Vector &result) {
     refusing(solve_name, [&] {
         raw::single_threaded_blas();
-        // b's shape is its bound type's (resolve_solve).
-        const auto &b_type = args.data.at(1).GetType();
-        if (duckdb::ListType::GetChildType(b_type).id() == duckdb::LogicalTypeId::LIST) {
+        if (b_is_bound_rows(args.data.at(1).GetType())) {
             solve_rows<ManyB>(args, state, result);
         } else {
             solve_rows<OneB>(args, state, result);
@@ -834,14 +961,13 @@ void solve_function(duckdb::DataChunk &args, duckdb::ExpressionState &state,
 
 /// sqlearn_inv(a): STRUCT(inv DOUBLE[][], rcond DOUBLE), rcond A's own.
 /// @param args The matrices.
-/// @param state Its context: the database's allocator.
+/// @param state Its context: the buffer manager and memory_limit.
 /// @param result The answers, a row each.
 void inv_function(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckdb::Vector &result) {
     refusing(inv_name, [&] {
         raw::single_threaded_blas();
         const ListsOfLists matrices(args.data.at(0));
-        Workspace work(duckdb::Allocator::Get(state.GetContext()));
-        Sizes sizes([](std::size_t p, std::size_t) { return linalg::inv_scratch(p); });
+        Workspace work(inv_kind, state.GetContext());
         const std::size_t count = args.size();
         duckdb::VectorWriter<duckdb::VectorStructType<Rows, double>> out(result, count, 0);
         for (std::size_t row = 0; row < count; ++row) {
@@ -850,10 +976,9 @@ void inv_function(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckd
                 out.WriteNull();
                 continue;
             }
-            const auto p = order_of(*rows, inv_name);
+            const auto p = require_shape(matrices, *rows, inv_name);
             const auto square = p * p;
-            const auto need = sizes.at(p, 0);
-            const auto memory = work.take((2 * square) + need.doubles, need.ints);
+            const auto memory = work.take(p, 0);
             Carve carve(memory.doubles);
             const auto matrix = read_square(matrices, *rows, p, carve.next(square), inv_name);
             const auto inverse = carve.next(square);
@@ -868,24 +993,107 @@ void inv_function(duckdb::DataChunk &args, duckdb::ExpressionState &state, duckd
     });
 }
 
+// ---- Bind: the memory a known width needs --------------------------------
+
+/// Return the outer length of a matrix argument when bind knows it without
+/// evaluating it: a constant's, a list literal's (list_value's arguments),
+/// an ARRAY's size, through the casts DuckDB adds to DOUBLE[][].
+/// @param expression The argument.
+/// @return Its rows, or none when not known.
+std::optional<std::size_t> known_width(const duckdb::Expression &expression) {
+    const auto &type = expression.GetReturnType();
+    if (type.id() == duckdb::LogicalTypeId::ARRAY) {
+        return duckdb::ArrayType::GetSize(type);
+    }
+    if (expression.GetExpressionClass() == duckdb::ExpressionClass::BOUND_CONSTANT) {
+        const auto &value = expression.Cast<duckdb::BoundConstantExpression>().GetValue();
+        if (value.IsNull() || type.id() != duckdb::LogicalTypeId::LIST) {
+            return std::nullopt;
+        }
+        return duckdb::ListValue::GetChildren(value).size();
+    }
+    if (expression.GetExpressionClass() != duckdb::ExpressionClass::BOUND_FUNCTION) {
+        return std::nullopt;
+    }
+    const auto &call = expression.Cast<duckdb::BoundFunctionExpression>();
+    if (duckdb::BoundCastExpression::IsCast(expression)) {
+        return known_width(duckdb::BoundCastExpression::Child(call));
+    }
+    if (call.Function().GetName() == "list_value") {
+        return call.GetChildren().size();
+    }
+    return std::nullopt;
+}
+
+/// Refuse at bind, before a row is read, a call whose matrix's width is
+/// known and whose block (need_of) cannot fit in memory_limit; a statement
+/// that only binds (PREPARE, CREATE VIEW, EXPLAIN) alike. It changes nothing
+/// itself (ADR 0046): the user chooses the limit or the columns. A width
+/// refused for its shape (0, past max_columns) is left to the rows, which
+/// refuse it with its own message.
+/// @param kind The function.
+/// @param p The matrix's order, if known.
+/// @param rhs The right-hand sides: 1, the least, when not known.
+/// @param context The client's context: its memory_limit.
+/// @throws duckdb::BinderException when the block cannot fit.
+void require_memory(const Kind &kind, std::optional<std::size_t> p, std::size_t rhs,
+                    duckdb::ClientContext &context) {
+    if (!p || *p == 0 || *p > linalg::max_columns) {
+        return;
+    }
+    const auto need = bytes_of(need_of(kind, *p, rhs));
+    const auto limit = memory_limit(context);
+    if (need > limit) {
+        throw duckdb::BinderException(too_large(kind, *p, need, limit));
+    }
+}
+
+/// The bind of eigh, cholesky and inv: the memory check when the width is
+/// known.
+/// @tparam K The function.
+/// @param input The call's arguments, cast to DOUBLE[][].
+/// @return No bind data.
+/// @throws duckdb::BinderException when the call cannot fit in memory_limit.
+template <const Kind *K>
+duckdb::unique_ptr<duckdb::FunctionData> bind_matrix(duckdb::BindScalarFunctionInput &input) {
+    require_memory(*K, known_width(*input.GetArguments().at(0)), 1, input.GetClientContext());
+    return nullptr;
+}
+
+/// sqlearn_solve's bind: the memory check when the matrix's width is known,
+/// with b's right-hand sides when they are known too, else one.
+/// @param input The call's arguments, cast.
+/// @return No bind data.
+/// @throws duckdb::BinderException when the call cannot fit in memory_limit.
+duckdb::unique_ptr<duckdb::FunctionData> bind_solve(duckdb::BindScalarFunctionInput &input) {
+    const auto &b = *input.GetArguments().at(1);
+    const auto rhs = b_is_bound_rows(b.GetReturnType()) ? known_width(b) : std::nullopt;
+    require_memory(solve_kind, known_width(*input.GetArguments().at(0)),
+                   std::max<std::size_t>(rhs.value_or(1), 1), input.GetClientContext());
+    return nullptr;
+}
+
 /// Build one of the four: ANY arguments, so that what is not a matrix is
 /// refused at bind with Why: and Fix:, not cast; NULLs handled by the
-/// function itself (a NULL matrix gives NULL, a NULL b is refused).
+/// function itself (a NULL matrix or b gives NULL).
 /// @param name The function's name.
 /// @param arity Its arguments.
 /// @param result Its result's type (solve's is set again by its types'
 ///        callback).
 /// @param function Its body.
 /// @param resolve Its types' callback.
+/// @param bind Its bind: the memory check.
 /// @return The function, to register.
 duckdb::ScalarFunction make_function(std::string_view name, std::size_t arity,
                                      duckdb::LogicalType result, duckdb::scalar_function_t function,
-                                     duckdb::resolve_scalar_types_t resolve) {
+                                     duckdb::resolve_scalar_types_t resolve,
+                                     duckdb::bind_scalar_function_t bind) {
     duckdb::ScalarFunction made(
         duckdb::Identifier(name),
         duckdb::vector<duckdb::LogicalType>(arity, duckdb::LogicalType::ANY), std::move(result),
         std::move(function));
     made.SetResolveTypesCallback(resolve);
+    made.SetBindCallback(bind);
     made.SetNullHandling(duckdb::FunctionNullHandling::SPECIAL_HANDLING);
     made.SetFallible();
     return made;
@@ -912,14 +1120,15 @@ duckdb::LogicalType inv_type() {
 } // namespace
 
 void register_linalg(duckdb::ExtensionLoader &loader) {
-    loader.RegisterFunction(
-        make_function(eigh_name, 1, eigh_type(), eigh_function, resolve_matrix<&eigh_name>));
+    loader.RegisterFunction(make_function(eigh_name, 1, eigh_type(), eigh_function,
+                                          resolve_matrix<&eigh_name>, bind_matrix<&eigh_kind>));
     loader.RegisterFunction(make_function(cholesky_name, 1, rows_type(), cholesky_function,
-                                          resolve_matrix<&cholesky_name>));
+                                          resolve_matrix<&cholesky_name>,
+                                          bind_matrix<&cholesky_kind>));
     loader.RegisterFunction(
-        make_function(solve_name, 2, solve_type(false), solve_function, resolve_solve));
-    loader.RegisterFunction(
-        make_function(inv_name, 1, inv_type(), inv_function, resolve_matrix<&inv_name>));
+        make_function(solve_name, 2, solve_type(false), solve_function, resolve_solve, bind_solve));
+    loader.RegisterFunction(make_function(inv_name, 1, inv_type(), inv_function,
+                                          resolve_matrix<&inv_name>, bind_matrix<&inv_kind>));
 }
 
 } // namespace sq::extension

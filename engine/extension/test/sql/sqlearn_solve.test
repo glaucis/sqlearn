@@ -36,6 +36,27 @@ SELECT typeof(sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [[2.0, 4.0]]));
 ----
 STRUCT(x DOUBLE[][], rcond DOUBLE)
 
+# A constant b beside a table's matrices: each row solved for its own matrix
+statement ok
+CREATE TABLE mats AS SELECT i, [[2.0 + i, 0.0], [0.0, 4.0]] AS a FROM range(3000) r(i);
+
+query II
+SELECT count(*), count(*) FILTER (WHERE NOT near(sqlearn_solve(a, [1.0, 1.0]).x, [1.0 / (2.0 + i), 0.25], 1e-15))
+FROM mats;
+----
+3000	0
+
+# A constant matrix and b beside a table's column, through a join (not folded
+# when planned): every row gets the one answer
+statement ok
+CREATE TABLE one AS SELECT [[2.0, 0.0], [0.0, 4.0]] AS a, [2.0, 4.0] AS b;
+
+query III
+SELECT count(*), count(DISTINCT s), count(*) FILTER (WHERE s.x IS DISTINCT FROM [1.0, 1.0])
+FROM (SELECT i, sqlearn_solve(one.a, one.b) AS s FROM range(3000) r(i), one);
+----
+3000	1	0
+
 # A not symmetric, read as the user's rows: [[1, 2], [0, 1]] x = (5, 2) gives x = (1, 2)
 query I
 SELECT near(sqlearn_solve([[1.0, 2.0], [0.0, 1.0]], [5.0, 2.0]).x, [1.0, 2.0], 1e-15);
@@ -58,12 +79,34 @@ SELECT sqlearn_solve(NULL, [1.0, 2.0]) IS NULL;
 ----
 true
 
-# A NULL b, or a NULL in it, is refused: never read as zeros
-statement error
-SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], NULL::DOUBLE[]);
+# A NULL b gives NULL, as a NULL matrix does, whichever b's shape
+query II
+SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], NULL::DOUBLE[]) IS NULL,
+       sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], NULL::DOUBLE[][]) IS NULL;
 ----
-<REGEX>:Invalid Input Error: sqlearn_solve: b is NULL.*\nWhy: .*\nFix: .*
+true	true
 
+# A NULL b among rows: that row's answer NULL, the others answered
+query II
+SELECT i, s.x FROM (
+    SELECT i, sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], b) AS s
+    FROM (VALUES (1, [2.0, 4.0]), (2, NULL), (3, [4.0, 8.0])) v(i, b)
+) ORDER BY i;
+----
+1	[1.0, 1.0]
+2	NULL
+3	[2.0, 2.0]
+
+query II
+SELECT i, s.x FROM (
+    SELECT i, sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], b) AS s
+    FROM (VALUES (1, [[2.0, 4.0]]), (2, NULL)) v(i, b)
+) ORDER BY i;
+----
+1	[[1.0, 1.0]]
+2	NULL
+
+# A NULL in b, or a NULL right-hand side in it, is refused: never read as zeros
 statement error
 SELECT sqlearn_solve([[2.0, 0.0], [0.0, 4.0]], [2.0, NULL]);
 ----

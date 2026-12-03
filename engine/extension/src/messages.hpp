@@ -9,6 +9,7 @@
 
 #include "duckdb/common/exception.hpp"
 
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
@@ -26,6 +27,22 @@ namespace sq::extension {
 inline std::string message(std::string_view function, std::string_view what, std::string_view why,
                            std::string_view fix) {
     return std::format("{}: {}\nWhy: {}\nFix: {}", function, what, why, fix);
+}
+
+/// Return `bytes` for a message, in decimal megabytes or gigabytes to one
+/// place, rounded up or down: a need is never shown smaller than it is, nor
+/// a limit larger.
+/// @param bytes A size.
+/// @param up Whether to round up.
+/// @return As "84.0 MB" or "13.4 GB".
+inline std::string shown_bytes(std::uint64_t bytes, bool up) {
+    constexpr std::uint64_t mega = 1'000'000;
+    constexpr std::uint64_t giga = 1'000'000'000;
+    constexpr std::uint64_t places = 10;
+    const auto unit = bytes >= giga ? giga : mega;
+    const auto tenth = unit / places;
+    const auto tenths = up ? (bytes / tenth) + (bytes % tenth != 0 ? 1 : 0) : bytes / tenth;
+    return std::format("{}.{} {}", tenths / places, tenths % places, unit == giga ? "GB" : "MB");
 }
 
 /// Run `body`, turning an error of sqlearn's own C++ (a precondition of its

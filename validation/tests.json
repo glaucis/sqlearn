@@ -2881,6 +2881,24 @@
       "tier": "quick"
     },
     {
+      "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_a_width_known_at_bind_is_refused_at_bind",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_eigh_past_the_memory_limit_is_refused_naming_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_eigh_within_the_memory_limit_answers_and_gives_it_back",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
       "area": "engine/package",
       "name": "tests/engine/test_package.py::test_an_internal_error_is_a_sqlearn_error",
       "outcome": "passed",

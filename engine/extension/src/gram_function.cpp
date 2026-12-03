@@ -414,22 +414,6 @@ std::uint64_t least_bytes(gram::Shape shape) {
     return arena_bytes(own) + block;
 }
 
-/// Return `bytes` for a message, in decimal megabytes or gigabytes to one
-/// place, rounded up or down: a need is never shown smaller than it is, nor
-/// a limit larger.
-/// @param bytes A size.
-/// @param up Whether to round up.
-/// @return As "84.0 MB" or "13.4 GB".
-std::string shown_bytes(std::uint64_t bytes, bool up) {
-    constexpr std::uint64_t mega = 1'000'000;
-    constexpr std::uint64_t giga = 1'000'000'000;
-    constexpr std::uint64_t places = 10;
-    const auto unit = bytes >= giga ? giga : mega;
-    const auto tenth = unit / places;
-    const auto tenths = up ? (bytes / tenth) + (bytes % tenth != 0 ? 1 : 0) : bytes / tenth;
-    return std::format("{}.{} {}", tenths / places, tenths % places, unit == giga ? "GB" : "MB");
-}
-
 /// Refuse at bind, before a row is read, a call whose least memory
 /// (least_bytes) passes DuckDB's memory_limit; a statement that only binds
 /// (PREPARE, CREATE VIEW, EXPLAIN) alike. It changes nothing itself (ADR
