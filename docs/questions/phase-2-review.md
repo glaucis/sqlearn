@@ -158,3 +158,6 @@ Filed on the issues, to read with this list:
   data, perhaps to about 1, for one more p × p per state). On
   [#97](https://github.com/glaucis/sqlearn/issues/97), beside the column bands,
   incremental PCA, TSQR and the planner (ADR 0087).
+- **Fresh synthetic datasets in validation**: a sweep mode drawing new seeds
+  beside the fixed-seed gate, each failing seed kept as a fixed case. On
+  [#98](https://github.com/glaucis/sqlearn/issues/98).
