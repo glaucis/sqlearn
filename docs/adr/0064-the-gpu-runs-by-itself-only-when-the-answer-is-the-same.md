@@ -8,7 +8,11 @@ related: [docs/adr/0016-validation-method.md, docs/adr/0046-sqlearn-warns-the-us
 
 Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 [native engine spec](../specs/native-engine.md) (§3.5).
-Amends [ADR 0046](0046-sqlearn-warns-the-user-chooses.md).
+Amends [ADR 0046](0046-sqlearn-warns-the-user-chooses.md). Amended by
+[ADR 0087](0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md)
+(2026-12-02), which lets sqlearn choose threads, passes and kernel by itself
+within the validation's bounds; this ADR's bit-for-bit condition for the GPU
+still stands.
 
 ## Context
 

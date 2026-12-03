@@ -72,11 +72,13 @@ columns and a target, `offset` (1,000,000 rows at 1e9, spread 1), `uncorrelated`
 duplicate, a mirror image and a twin at a correlation of 0.999). Each case is
 the worst entry of one kind (the count, a mean, a diagonal or off-diagonal
 entry, xty, yty) on one dataset; every entry is measured. An entry of XᵀX is
-measured in ULPs of the scale Chan's merge in doubles reaches, the module's
-docstring says why, with the plain scale sqrt(xtx_ii · xtx_jj) reported beside
-it. Where the functions are not built (Windows, until its port resumes, #89),
-sqlearn's cases are recorded as skipped. It runs in about 20 seconds
-here.
+measured in ULPs of the plain scale sqrt(xtx_ii · xtx_jj), which since Task 8c
+(each state's own shift) holds on every dataset, with the merged scale, the one
+Chan's merge in doubles reaches, reported beside it for the references (DuckDB's
+`covar_pop` keeps its means as doubles near the mean); the module's docstring
+says why. Where the functions are not built (Windows, until its port
+resumes, #89), sqlearn's cases are recorded as skipped. It runs in about 20
+seconds here.
 
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:

@@ -67,7 +67,8 @@ _fuzz-run:
     trap 'rm -rf "$scratch"' EXIT
     kinds=(-name 'crash-*' -o -name 'leak-*' -o -name 'oom-*' -o -name 'timeout-*')
     targets=(parse_version)
-    # the moments' target is built where the gram group is: with BLAS, on macOS so far
+    # fuzzing runs on macOS alone (just/test.just); the moments' target is built
+    # where BLAS is, which Windows lacks until #89, so it keeps its own guard
     if [ "$(uname)" = Darwin ]; then targets+=(moments); fi
     for target in "${targets[@]}"; do
         corpus="fuzz/corpus/$target"

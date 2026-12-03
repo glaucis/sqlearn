@@ -105,10 +105,11 @@ script, is reported beside it for context.
   a convention on one name would not).
 - **Result** (the agent's call): a STRUCT, so each part is named in the SQL:
   - `n` BIGINT, the rows;
-  - `mean` DOUBLE[p], each column's mean;
-  - `xtx` DOUBLE[p][p], Σ (x − mean)(x − mean)ᵀ, not divided by n or n − 1,
+  - `mean` DOUBLE[] (a LIST of p), each column's mean;
+  - `xtx` DOUBLE[][] (a LIST of p LISTs of p), Σ (x − mean)(x − mean)ᵀ, not
+    divided by n or n − 1,
     so each caller picks its divisor; the whole matrix, both triangles equal;
-  - with a target, also `y_mean` DOUBLE, `xty` DOUBLE[p],
+  - with a target, also `y_mean` DOUBLE, `xty` DOUBLE[] (a LIST of p),
     Σ (x − mean)(y − y_mean), and `yty` DOUBLE, Σ (y − y_mean)²: what linear
     regression and R² need, and nearly free once the rest is summed.
   - LIST, not DuckDB's fixed-size ARRAY (the builder's measurement, Task 2):
@@ -155,8 +156,8 @@ extension beside `sqlearn_version`, of four parts:
 | Part | What it does |
 |---|---|
 | state | n, a shift per column and the means past it, the p × p centred cross-products (and the target's) |
-| update | each chunk (up to 2,048 rows) of every argument's vector: the chunk's own count and means, its centred values written into a reusable block, the block's cross-products by `cblas_dsyrk` into a p × p matrix of the block's own (beta 0), then added to the state by Chan's formula |
-| combine | two states merged by the same formula (a rank-1 correction, `cblas_dsyr`, or `cblas_dger` for the target's cross terms) |
+| update | each chunk (up to 2,048 rows) of every argument's vector: its values copied into a block, the chunk's own count and means, its centred values written into a second block, the block's cross-products by `cblas_dsyrk` into a p × p matrix of the block's own (beta 0), and with a target its Xᵀy by `cblas_dgemv`, then added to the state by Chan's formula |
+| combine | two states merged by the same formula: a rank-1 correction of XᵀX by `cblas_dsyr`, and of the target's cross terms by a scaled sum in sqlearn's own C++ (`add_scaled`) |
 | finalize | the STRUCT; the lower triangle filled from the upper |
 
 - **The merge** (Chan, Golub and LeVeque, 1979): for parts a and b,
@@ -172,12 +173,18 @@ extension beside `sqlearn_version`, of four parts:
   9.1 with the shift. No second read; p (+ 1) doubles more a state, O(p) more
   work a block and a merge, and one subtraction more a value in the centring
   pass.
-- **The block**: the chunk's centred values, column after column, at most
-  2,048 × p doubles (3.2 MB at 200 columns), allocated once per state and
-  reused. It is the one copy: DuckDB's vectors are read-only and shared, and
-  the centred values are new numbers that must be written somewhere. Constant
-  and dictionary vectors are read through DuckDB's unified format; their
-  values are written into the block like any other.
+- **The blocks**: two copies of the chunk, column after column, each at most
+  2,048 × p doubles (3.3 MB at 200 columns): its values as read, then its
+  centred values. DuckDB's vectors are read-only and shared, and the centred
+  values are new numbers that must be written somewhere; the values are copied
+  first so that every one is checked (NULL, NaN, infinity) before any state
+  changes, and so that the rows of a `GROUP BY` are gathered state by state.
+  Both, with the block's own cross-products below, are taken for each update
+  slice from DuckDB's counted allocator (the allocator under the aggregate's
+  arena) and given back when the slice is added (`update_slice` in
+  `engine/extension/src/gram_function.cpp`). Constant and dictionary vectors
+  are read through DuckDB's unified format; their values are written into the
+  block like any other.
 - **The block's own cross-products** (Tomas, 2026-12-02: "Yes", option B):
   summing each block straight into the state let rounding build up over every
   row on correlated columns (1,776 ULPs off the diagonal at 131,072 rows on
@@ -193,8 +200,11 @@ extension beside `sqlearn_version`, of four parts:
   exceed it is refused by DuckDB with its own error.
 - **No copy of the data otherwise**: an ungrouped aggregate streams. DuckDB
   reads a chunk, the update folds it in, the chunk is freed. 20 GB of Parquet
-  under a 2 GB limit holds only the states: about 3.5 MB per thread at 200
-  columns.
+  under a 2 GB limit holds only the states and each working thread's slice:
+  about 7.2 MB per thread at 200 columns (899,800 doubles: the values' block,
+  409,600; the centred block and the block's own p × p, 449,600,
+  `scratch_doubles`; the state's moments and merge memory, 40,600), as
+  `least_bytes` counts one thread.
 - **Raw memory** lives in `engine/src/raw/` (ADR 0065): the block and the
   matrices as spans over it; the BLAS calls take pointers only there.
 - **The C++ layout** follows Phase 1's groups (`sq_add_group`): a group for the
@@ -204,7 +214,7 @@ extension beside `sqlearn_version`, of four parts:
 
 ### 4.3 The maths libraries
 
-- **macOS: Accelerate** (`cblas_dsyrk`, `cblas_dsyr`, `cblas_dger`), the
+- **macOS: Accelerate** (`cblas_dsyrk`, `cblas_dsyr`, `cblas_dgemv`), the
   system's, nothing to ship. It uses the matrix units of Apple silicon itself.
   Single-threaded inside each DuckDB thread (`BLASSetThreading`), so DuckDB's
   threads are the only parallelism (ADR 0063).
@@ -258,8 +268,11 @@ extension beside `sqlearn_version`, of four parts:
 - **Sanitizers and the hardened library** in the presets that have them, as
   every group (ADR 0065).
 - **Memory**: a test over data larger than a small `memory_limit` (rows from
-  `range()`, ADR 0053), checking the query passes and its peak memory stays
-  flat as the rows grow.
+  `range()`, ADR 0053), checked by DuckDB's own accounting, not a process's
+  peak (which moves by more than a leak between identical runs): under one
+  48 MB limit, the same call runs over 32 MB of doubles and over eight times
+  as many rows, counting every row, and DuckDB's memory in use is no higher
+  after each query than before it (`tests/engine/test_gram_memory.py`).
 - **Validation runner** (`validate_gram`, `docs/architecture/validation.md`):
   the canonical value exact, in `Fraction` (every entry is rational), against
   sqlearn's value, on datasets the runner makes, including the ill-conditioned

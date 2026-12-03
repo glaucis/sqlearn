@@ -151,9 +151,12 @@ Rules from the ADRs:
   published docs do not use it (0053; the old `devdata/` is in
   `old_python/`, 0073).
 - sqlearn never changes on its own what the user asked for: it keeps the
-  default, warns with a `Fix:` line, and the user opts in (0046). The one
-  exception: on Apple silicon a kernel runs on the GPU by itself when its
-  answer is bit for bit the CPU's (0064).
+  default, warns with a `Fix:` line, and the user opts in (0046). Two
+  exceptions: on Apple silicon a kernel runs on the GPU by itself when its
+  answer is bit for bit the CPU's (0064); and sqlearn chooses by itself how a
+  computation runs (threads, passes, kernel) when every way gives the same
+  answer within the validation's bounds, warning when the way it chose costs
+  much more (0087).
 
 Superpowers skills save specs to `docs/specs/` and plans to `docs/plans/`
 here, not `docs/superpowers/`.

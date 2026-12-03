@@ -10,7 +10,11 @@ Status: accepted (2026-11-10). Decided with Tomas while ruling on the
 library-breadth builds (#27, #31, #45, #47). Amended by
 [ADR 0064](0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md)
 (2026-11-21): on Apple silicon the GPU runs by itself when its answer is bit
-for bit the CPU's.
+for bit the CPU's. Amended by
+[ADR 0087](0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md)
+(2026-12-02): sqlearn chooses by itself how a computation runs (threads,
+passes, kernel) when every way gives the same answer within the validation's
+bounds, and warns when the way it chose costs much more.
 
 ## Context
 

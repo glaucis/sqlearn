@@ -53,4 +53,9 @@ what sqlearn could have planned.
   the ways to weigh. Phase 2 ships one way (one pass, every thread) and its
   bind-time estimate, which this planner reuses.
 - ADR 0046 still holds for everything that changes the answer.
-- ADR 0064's GPU rule becomes one case of this one.
+- ADR 0064's condition for the GPU still stands until Tomas rules otherwise:
+  a kernel moves to the GPU by itself only when its answer is bit for bit the
+  CPU's, not merely within the validation's bounds. A GPU kernel that matches
+  within bounds alone (the Ozaki scheme, weighed on
+  [#84](https://github.com/glaucis/sqlearn/issues/84)) needs that ruling
+  first. This ADR amends ADR 0046 and ADR 0064 (their status lines say so).
