@@ -73,14 +73,16 @@ class Made:
         )
         (self.tools / ".pixi-bin").mkdir()
         programs = []
-        for name in ("pixi", "gitleaks"):
+        for name in ("pixi", "gitleaks", "bazel"):
             self.program(self.tools / ".pixi-bin" / name, f"program {name}\n")
-        for other in _tools.ARCHIVES.values():
+        for where, other in _tools.ARCHIVES.items():
             programs += [
                 f"{sha('archive')}  https://example.invalid/{other[0]}\n",
                 f"{sha('program pixi\n')}  {other[0]}:pixi\n",
                 f"{sha('archive')}  https://example.invalid/gitleaks_1_{other[1]}\n",
                 f"{sha('program gitleaks\n')}  gitleaks_1_{other[1]}:gitleaks\n",
+                f"{sha('program bazel\n')}  https://example.invalid/"
+                f"bazel-1-{_tools.BAZEL[where]}\n",
             ]
         (self.tools / "checksums.txt").write_text("".join(programs))
         self.program(self.tools / "commitlint", "#!/bin/sh\n")
@@ -89,6 +91,7 @@ class Made:
         for tool in _tools.LINKED:
             self.link(tool, f"../.pixi/envs/default/bin/{tool}")
         self.link("gitleaks", "../.pixi-bin/gitleaks")
+        self.link("bazel", "../.pixi-bin/bazel")
         self.link("commitlint", "../commitlint")
         self.lock()
 
@@ -635,6 +638,21 @@ SPOILED: dict[str, tuple[Callable[[Made], object], str]] = {
         ),
         ".pixi-bin/pixi",
     ),
+    "a replaced bazel": (
+        lambda m: m.program(m.tools / ".pixi-bin/bazel", "planted\n"),
+        ".pixi-bin/bazel",
+    ),
+    "a bazel that is not there": (
+        lambda m: (m.tools / ".pixi-bin/bazel").unlink(),
+        ".pixi-bin/bazel",
+    ),
+    "a bazel link elsewhere": (
+        lambda m: (
+            (m.tools / "bin/bazel").unlink(),
+            m.link("bazel", "/usr/bin/true"),
+        ),
+        "tools/bin/bazel",
+    ),
     "a gitleaks that is not there": (
         lambda m: (m.tools / ".pixi-bin/gitleaks").unlink(),
         ".pixi-bin/gitleaks",
@@ -1086,6 +1104,8 @@ def test_each_thing_that_moves_a_tool_moves_the_identity(made: Made) -> None:
     path = made.tools / "checksums.txt"
     path.write_text(path.read_text().replace(sha("program gitleaks\n"), sha("other")))
     seen.append(_tools.identity(made.root))
+    path.write_text(path.read_text().replace(sha("program bazel\n"), sha("other")))
+    seen.append(_tools.identity(made.root))
     links = made.tools / "links.txt"
     links.write_text(links.read_text().replace("lib/share a", "lib/share b"))
     seen.append(_tools.identity(made.root))
@@ -1413,7 +1433,7 @@ def test_tools_that_are_not_first_are_not_the_ones_in_use(
     assert _tools.in_use().startswith("not the locked tools ")
 
 
-@pytest.mark.parametrize("tool", ["ninja", "ccache", "gitleaks", "commitlint"])
+@pytest.mark.parametrize("tool", ["ninja", "ccache", "gitleaks", "bazel", "commitlint"])
 def test_a_tool_found_before_the_locked_one_is_seen(
     used: Made, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tool: str
 ) -> None:

@@ -2,15 +2,16 @@
 
 ``docs/architecture/libraries.md`` holds one verdict for each library the
 repository pulls in: kept or replaced, and why. This check keeps the page
-whole: :func:`used` reads the four places a library is named, :func:`reviewed`
+whole: :func:`used` reads the five places a library is named, :func:`reviewed`
 the page's rows, and the check fails naming each library with no row and each
 row whose library is gone. A new dependency, submodule or locked tool then
 cannot arrive without a verdict.
 
-The four sources, nothing else: the rows of ``THIRD_PARTY.md``'s two tables,
+The five sources, nothing else: the rows of ``THIRD_PARTY.md``'s two tables,
 the submodules' paths (``.gitmodules``), the locked tools' names
-(``tools/pixi.toml``) and the Python packages of ``pyproject.toml``'s
-``[project].dependencies`` and ``[dependency-groups]``.
+(``tools/pixi.toml``), the Python packages of ``pyproject.toml``'s
+``[project].dependencies`` and ``[dependency-groups]``, and the programs
+``tools/checksums.txt`` pins, each by its project's name on GitHub.
 """
 
 import configparser
@@ -29,8 +30,13 @@ THIRD_PARTY = "THIRD_PARTY.md"
 SUBMODULES = "Submodules"
 TOOLS = "Locked tools"
 PACKAGES = "Python packages"
-SOURCES = (THIRD_PARTY, SUBMODULES, TOOLS, PACKAGES)
+PROGRAMS = "Pinned programs"
+SOURCES = (THIRD_PARTY, SUBMODULES, TOOLS, PACKAGES, PROGRAMS)
 """The sources, each the heading (``## ...``) of its table on the page."""
+
+RELEASE = re.compile(r"https://github\.com/[^/]+/([^/]+)/releases/download/")
+"""An address of ``tools/checksums.txt``: the project's name is the
+repository's."""
 
 REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 """The name at the start of a Python requirement, before any extras, version
@@ -65,6 +71,12 @@ def _pixi(table: object) -> set[str]:
     return found
 
 
+def _pinned(root: Path) -> set[str]:
+    """Return the project of each address ``tools/checksums.txt`` pins."""
+    text = (root / "tools/checksums.txt").read_text(encoding="utf-8")
+    return {found.group(1) for found in RELEASE.finditer(text)}
+
+
 def _submodules(root: Path) -> set[str]:
     """Return the last part of each submodule's path."""
     parser = configparser.ConfigParser()
@@ -85,8 +97,8 @@ def used(root: Path) -> dict[str, set[str]]:
     dict of str to set of str
         For each source (the page's heading for its table, :data:`SOURCES`),
         the names it holds, each as the source spells it: THIRD_PARTY.md's
-        first column, the submodules' folder names, the locked tools' and the
-        Python packages'.
+        first column, the submodules' folder names, the locked tools', the
+        Python packages' and the pinned programs' projects.
     """
     third = (root / "THIRD_PARTY.md").read_text(encoding="utf-8")
     manifest = tomllib.loads((root / "tools/pixi.toml").read_text(encoding="utf-8"))
@@ -95,6 +107,7 @@ def used(root: Path) -> dict[str, set[str]]:
         SUBMODULES: _submodules(root),
         TOOLS: _pixi(manifest),
         PACKAGES: _python(root),
+        PROGRAMS: _pinned(root),
     }
 
 

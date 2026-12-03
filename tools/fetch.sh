@@ -5,8 +5,9 @@
 #   bash tools/fetch.sh deep    the environment afresh, with nothing of pixi's
 #                               cache: what `python -m validation._tools` asks for
 #
-#   .pixi-bin/          pixi and gitleaks: checksums.txt has the SHA-256 of each
-#                       one's archive, and of the program in it
+#   .pixi-bin/          pixi, gitleaks and bazel: checksums.txt has the SHA-256
+#                       of pixi's and gitleaks' archives and of the program in
+#                       each, and of Bazel's release binary, which is its program
 #   .pixi/envs/default  what pixi.lock names, LLVM among it, by pixi install
 #                       --locked, which refuses a lock that left pixi.toml
 #   bin/                the chosen tools alone, for the front of the PATH: never
@@ -38,9 +39,9 @@ case "$depth" in
 esac
 
 case "$(uname -s) $(uname -m)" in
-    "Darwin arm64") pixi=aarch64-apple-darwin gitleaks=darwin_arm64 ;;
-    "Linux x86_64") pixi=x86_64-unknown-linux-musl gitleaks=linux_x64 ;;
-    "Linux aarch64") pixi=aarch64-unknown-linux-musl gitleaks=linux_arm64 ;;
+    "Darwin arm64") pixi=aarch64-apple-darwin gitleaks=darwin_arm64 bazel=darwin-arm64 ;;
+    "Linux x86_64") pixi=x86_64-unknown-linux-musl gitleaks=linux_x64 bazel=linux-x86_64 ;;
+    "Linux aarch64") pixi=aarch64-unknown-linux-musl gitleaks=linux_arm64 bazel=linux-arm64 ;;
     *)
         fail "No tools are locked for $(uname -s) $(uname -m)." \
             "run it on macOS arm64, or on Linux x86_64 or aarch64"
@@ -59,7 +60,7 @@ if [ -e "$top/.pixi/config.toml" ]; then
     fail "tools/.pixi/config.toml holds settings that change what pixi installs." \
         "remove it, then $again"
 fi
-for name in pixi gitleaks; do
+for name in pixi gitleaks bazel; do
     if [ -d "$top/.pixi-bin/$name" ]; then
         fail "tools/.pixi-bin/$name is a folder, where a program goes." \
             "remove it, then $again"
@@ -192,22 +193,27 @@ pixi_line=$(pinned pixi- "$pixi.tar.gz")
 pixi_own=$(pinned pixi- "$pixi.tar.gz:pixi")
 gitleaks_line=$(pinned gitleaks_ "_$gitleaks.tar.gz")
 gitleaks_own=$(pinned gitleaks_ "_$gitleaks.tar.gz:gitleaks")
+bazel_line=$(pinned bazel- "-$bazel")
 
 # Make one program ready, unless the pinned one is in place already.
 ready=()
-program() { # name, its archive's line, its own line
-    local name=$1 sha=${2%% *} url=${2#* } own=${3%% *}
-    local archive=$work/$name.tar.gz actual
-    if [ -x "$top/.pixi-bin/$name" ] && ! [ -L "$top/.pixi-bin/$name" ] &&
-        [ "$(digest "$top/.pixi-bin/$name")" = "$own" ]; then
-        return
-    fi
+in_place() { # name, its program's SHA-256
+    [ -x "$top/.pixi-bin/$1" ] && ! [ -L "$top/.pixi-bin/$1" ] &&
+        [ "$(digest "$top/.pixi-bin/$1")" = "$2" ]
+}
+download() { # name, address, file
     # -q first: no .curlrc, which may name other files to write.
     curl -q --fail --location --proto =https --silent --show-error \
         --connect-timeout 30 --speed-limit 1000 --speed-time 60 \
         --retry 4 --retry-all-errors \
-        --output "$archive" "$url" ||
-        fail "$name could not be downloaded from $url." "check the network, then $again"
+        --output "$3" "$2" ||
+        fail "$1 could not be downloaded from $2." "check the network, then $again"
+}
+program() { # name, its archive's line, its own line
+    local name=$1 sha=${2%% *} url=${2#* } own=${3%% *}
+    local archive=$work/$name.tar.gz actual
+    if in_place "$name" "$own"; then return; fi
+    download "$name" "$url" "$archive"
     actual=$(digest "$archive")
     [ "$actual" = "$sha" ] ||
         fail "$url is not the pinned $name: its SHA-256 is $actual, not $sha." \
@@ -221,10 +227,24 @@ program() { # name, its archive's line, its own line
             "find out why before pinning it in tools/checksums.txt"
     ready+=("$name")
 }
+# A program served as itself, with no archive: Bazel's release binary.
+binary() { # name, its line
+    local name=$1 sha=${2%% *} url=${2#* } actual
+    if in_place "$name" "$sha"; then return; fi
+    mkdir "$work/$name.d"
+    download "$name" "$url" "$work/$name.d/$name"
+    actual=$(digest "$work/$name.d/$name")
+    [ "$actual" = "$sha" ] ||
+        fail "$url is not the pinned $name: its SHA-256 is $actual, not $sha." \
+            "find out why it changed before pinning it in tools/checksums.txt"
+    chmod 755 "$work/$name.d/$name"
+    ready+=("$name")
+}
 program pixi "$pixi_line" "$pixi_own"
 program gitleaks "$gitleaks_line" "$gitleaks_own"
+binary bazel "$bazel_line"
 
-# Both are whole before either is put in place.
+# Each is whole before any is put in place.
 mkdir -p "$top/.pixi-bin"
 for name in ${ready[@]+"${ready[@]}"}; do
     mv -f "$work/$name.d/$name" "$top/.pixi-bin/$name"
@@ -260,6 +280,7 @@ for tool in cmake ctest ninja ccache actionlint zizmor include-what-you-use iwyu
     ln -s "../.pixi/envs/default/bin/$tool" "$work/bin/$tool"
 done
 ln -s ../.pixi-bin/gitleaks "$work/bin/gitleaks"
+ln -s ../.pixi-bin/bazel "$work/bin/bazel"
 ln -s ../commitlint "$work/bin/commitlint"
 
 listed() { # folder: each link's target, each file's digest and whether it runs

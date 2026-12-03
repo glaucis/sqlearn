@@ -1,6 +1,7 @@
 """What ``just stores`` says: the Mac's stores, their sizes, ages and cleaners."""
 
 import datetime
+import hashlib
 import os
 import subprocess
 import sys
@@ -36,6 +37,29 @@ def test_every_store_of_the_page_is_listed(tmp_path: Path) -> None:
     """The names ``stores`` lists are the page's Mac rows, in order."""
     names = [s.name for s in _stores.stores(tmp_path, **_caches(tmp_path))]
     assert names == _page_names()
+
+
+def test_bazels_output_base_and_disk_cache_are_stores(tmp_path: Path) -> None:
+    """Bazel's two folders outside the checkout have their rows."""
+    names = [s.name for s in _stores.stores(tmp_path, **_caches(tmp_path))]
+    assert {"Bazel's output base", "Bazel's disk cache"} <= set(names)
+
+
+def test_bazels_folders_are_those_bazelrc_names() -> None:
+    """The rows measure the folders ``.bazelrc`` gives every command."""
+    lines = (REPO / ".bazelrc").read_text().splitlines()
+    assert f"startup --output_user_root={_stores.BAZEL_OUTPUT_ROOT}" in lines
+    assert f"common --disk_cache={_stores.BAZEL_DISK_CACHE}" in lines
+
+
+def test_bazels_output_base_is_the_checkouts_folder_of_its_root(
+    tmp_path: Path,
+) -> None:
+    """``<output root>/<MD5 of the checkout's real path>``, as ``bazel info
+    output_base`` says."""
+    digest = hashlib.md5(str(tmp_path.resolve()).encode()).hexdigest()
+    root = tmp_path / "root"
+    assert _stores._bazel_output_base(tmp_path, root) == root / digest
 
 
 def test_a_missing_store_has_size_zero(tmp_path: Path) -> None:
@@ -183,6 +207,8 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
         "uv_cache": tmp_path / "uv-cache",
         "ccache": tmp_path / "ccache",
         "pixi_cache": tmp_path / "pixi-cache",
+        "bazel_output_base": tmp_path / "bazel-output-base",
+        "bazel_disk_cache": tmp_path / "bazel-disk-cache",
     }
 
 

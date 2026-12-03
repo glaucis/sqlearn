@@ -95,10 +95,13 @@ The prototype is the starting point, not the answer: branch
 
 **Files:**
 
-- Modify: `tools/pixi.toml` (add `bazel = "==9.3.3"`), `tools/pixi.lock` (made
-  again with `cd tools && .pixi-bin/pixi lock`), `tools/fetch.sh` (link `bazel`
-  into `tools/bin`), `validation/_tools.py` (its `LINKED` list) and its tests,
-  `validation/_stores.py` (the stores' list the page is held to)
+- Modify: `tools/checksums.txt` (Bazel's release binary for each place, its
+  SHA-256 from the release's own `.sha256` file; conda-forge's package is a
+  wrapper that needs a JDK and reports 9.3.2, so it is not taken),
+  `tools/fetch.sh` (fetch it into `tools/.pixi-bin/` and link `bazel` into
+  `tools/bin`, as gitleaks), `validation/_tools.py` (prove it, as gitleaks) and
+  its tests, `validation/_stores.py` (the stores' list the page is held to),
+  `validation/_libraries.py` (the pinned programs, a fifth source)
 - Create: `MODULE.bazel`, `MODULE.bazel.lock`, `.bazelrc`, `.bazelignore`,
   `BUILD.bazel` (empty but for a comment)
 - Modify: `.gitignore` (Bazel's `bazel-*` links), `docs/architecture/stores.md`,
@@ -109,7 +112,8 @@ The prototype is the starting point, not the answer: branch
 
 **Interfaces:**
 
-- Produces: `tools/bin/bazel` (9.3.3); `.bazelrc` with `common
+- Produces: `tools/bin/bazel` (9.3.3); `.bazelrc` with `startup
+  --output_user_root` outside `tools/`, `common
   --lockfile_mode=error`, `common --enable_platform_specific_config`, a fixed
   `--disk_cache` and the size and age limits of its clean-up
   (`--experimental_disk_cache_gc_max_size`, `_max_age`); `.bazelignore` naming
@@ -118,31 +122,31 @@ The prototype is the starting point, not the answer: branch
   `.worktrees`, `.superpowers`, `node_modules` (the submodules carry Bazel
   files of their own; they are reached as local repositories instead).
 
-- [ ] **Step 1: Write the failing tests**: in `tests/checks/test_tools_fetch.py`
+- [x] **Step 1: Write the failing tests**: in `tests/checks/test_tools_fetch.py`
   a test that `fetch.sh` links `bazel` (as it tests `cmake`); in
   `tests/validation/test__stores.py` that Bazel's output base and disk cache
   are stores of the page; in the libraries test that Bazel has a row.
-- [ ] **Step 2: Run them, see each fail** for the missing link, store and row.
-- [ ] **Step 3: Add Bazel to the lock and link it.** `cd tools &&
-  .pixi-bin/pixi lock`, then `bash tools/fetch.sh`.
-- [ ] **Step 4: Write `MODULE.bazel`** (`module(name = "sqlearn")`, `bazel_dep`
+- [x] **Step 2: Run them, see each fail** for the missing link, store and row.
+- [x] **Step 3: Pin Bazel's release binary and link it.** Its three lines in
+  `tools/checksums.txt`, then `bash tools/fetch.sh`.
+- [x] **Step 4: Write `MODULE.bazel`** (`module(name = "sqlearn")`, `bazel_dep`
   on rules_cc, platforms, bazel_skylib, rules_shell and rules_testing at the
   newest versions of the registry), `.bazelrc`, `.bazelignore`, and make the
   lock: `tools/bin/bazel mod deps --lockfile_mode=update`.
-- [ ] **Step 5: Write the stores' rows** (owner, bound, cleaner: `just clean
+- [x] **Step 5: Write the stores' rows** (owner, bound, cleaner: `just clean
   local builds` learns Bazel's output base, by `bazel clean --expunge`, in
   part 7; until then the row says the cleaner is that command typed by hand),
   the libraries' rows, and a section "Bazel, beside CMake until the cut-over"
   in the setup page.
-- [ ] **Step 6: Verify.** Run: `tools/bin/bazel --version` → `bazel 9.3.3`.
+- [x] **Step 6: Verify.** Run: `tools/bin/bazel --version` → `bazel 9.3.3`.
   Run: `tools/bin/bazel build //...` → `Build completed successfully` with no
   target. Run: `just doctor` and `just test local python` → pass.
-- [ ] **Step 7: Prove a build offline.** `--lockfile_mode=error` pins and does
+- [x] **Step 7: Prove a build offline.** `--lockfile_mode=error` pins and does
   not fetch. Fetch everything the build needs (`tools/bin/bazel fetch //...`,
   or `bazel vendor` if fetch does not cover the registry's files), then run
   `tools/bin/bazel build //... --repository_disable_download` → succeeds.
   Write the command into the setup page; `just setup` calls it at part 7.
-- [ ] **Step 8: Commit**: `build: Bazel 9.3.3 in the tools' lock (#106)`.
+- [x] **Step 8: Commit**: `build: Bazel 9.3.3 among the pinned tools (#106)`.
 
 ### Task 2: Two toolchains with no flag of their own
 

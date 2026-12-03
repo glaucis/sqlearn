@@ -148,11 +148,10 @@ Each choice here is the agent's call unless a ruling is named.
 
 ### 6.1 Bazel itself
 
-Bazel 9.3.3, the current long-term release, pinned in `tools/pixi.lock` as
-every tool is (conda-forge has it for macOS arm64 and both Linux machines). No
-bazelisk. Where Bazel comes from on Windows, which the lock has no platform
-for, is part 8's to settle: Bazel's own release binary pinned by checksum in
-`tools/checksums.txt`, as pixi and gitleaks are. `MODULE.bazel.lock` is
+Bazel 9.3.3, the current long-term release: its own release binary, pinned by
+checksum in `tools/checksums.txt`, as pixi and gitleaks are; conda-forge's
+package is a wrapper that needs a JDK and reports another version. No
+bazelisk. `MODULE.bazel.lock` is
 committed, and builds run with `--lockfile_mode=error`, which pins and does
 not fetch. So `just setup` fetches what the build needs (`bazel fetch //...`,
 or `bazel vendor` if fetch does not cover the registry's files, whichever part

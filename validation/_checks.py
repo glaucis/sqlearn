@@ -230,8 +230,10 @@ TOOLING_INPUTS = (
     "NOTICE",
     # The libraries check's real-file test reads the submodules' list.
     ".gitmodules",
-    # The stores page, which the stores test reads.
+    # The stores page, which the stores test reads, and Bazel's settings, whose
+    # output root and disk cache are two of its stores.
     "docs/architecture/stores.md",
+    ".bazelrc",
     # The package: the engine's tests import it.
     "src/sqlearn",
     # The whole engine as text: its build files and other files (presets,

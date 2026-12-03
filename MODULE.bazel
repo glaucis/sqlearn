@@ -1,0 +1,11 @@
+"""sqlearn's Bazel build, beside the CMake build until the cut-over
+(docs/specs/bazel.md). Each rule set is a pin: MODULE.bazel.lock holds its
+checksum, and it moves by hand in a commit of its own (ADRs 0084, 0086)."""
+
+module(name = "sqlearn")
+
+bazel_dep(name = "rules_cc", version = "0.2.29")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+bazel_dep(name = "rules_testing", version = "0.9.0")

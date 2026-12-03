@@ -1,0 +1,14 @@
+build
+engine/build
+.venv
+.venvs
+tools/.pixi
+old_python
+_site
+dist
+engine/third_party
+engine/duckdb-python
+.claude
+.worktrees
+.superpowers
+node_modules

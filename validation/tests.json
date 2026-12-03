@@ -1832,6 +1832,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_file_with_another_checksum_is_refused[bazel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_file_with_another_checksum_is_refused[gitleaks]",
       "outcome": "passed",
       "tier": "quick"
@@ -1940,6 +1946,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_changed_in_place_is_fetched_again[bazel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_program_changed_in_place_is_fetched_again[gitleaks]",
       "outcome": "passed",
       "tier": "quick"
@@ -1947,6 +1959,12 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_program_changed_in_place_is_fetched_again[pixi]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_that_cannot_run_is_made_again[.pixi-bin/bazel]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2019,6 +2037,12 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_another_word_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_bazel_is_its_own_pinned_release_binary",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6746,13 +6770,19 @@
     },
     {
       "area": "validation/_libraries",
+      "name": "tests/validation/test__libraries.py::test_bazel_has_a_row_among_the_pinned_programs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_libraries",
       "name": "tests/validation/test__libraries.py::test_markers_and_versions_are_not_part_of_the_name",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_libraries",
-      "name": "tests/validation/test__libraries.py::test_the_four_sources_are_read_each_as_it_spells_the_name",
+      "name": "tests/validation/test__libraries.py::test_the_five_sources_are_read_each_as_it_spells_the_name",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -9842,6 +9872,24 @@
     },
     {
       "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_bazels_folders_are_those_bazelrc_names",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_bazels_output_base_and_disk_cache_are_stores",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_bazels_output_base_is_the_checkouts_folder_of_its_root",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_clean_stale_removes_what_stale_lists_and_nothing_else",
       "outcome": "passed",
       "tier": "quick"
@@ -10244,6 +10292,18 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a bazel link elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a bazel that is not there]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a commitlint that cannot run]",
       "outcome": "passed",
       "tier": "quick"
@@ -10598,6 +10658,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced bazel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced gitleaks]",
       "outcome": "passed",
       "tier": "quick"
@@ -10779,6 +10845,12 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_second_look_reads_no_file_again",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_tool_found_before_the_locked_one_is_seen[bazel]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -11187,6 +11259,30 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_cannot_be_read_is_a_problem_and_no_crash[tools/pixi.lock]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a bazel link elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a bazel link elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a bazel that is not there-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a bazel that is not there-True]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -11895,6 +11991,18 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a record with no checksum of a file-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced bazel-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced bazel-True]",
       "outcome": "passed",
       "tier": "quick"
     },

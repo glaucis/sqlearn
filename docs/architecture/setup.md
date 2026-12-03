@@ -61,11 +61,13 @@ at once:
 2. **The lock.** `cd tools && .pixi-bin/pixi lock`, never by hand, and commit
    `tools/pixi.lock` with the manifest. `pixi install --locked` refuses a lock
    that left the manifest.
-3. **pixi or gitleaks themselves.** Their archives are not in the lock: each
+3. **pixi, gitleaks or Bazel themselves.** They are not in the lock: each
    place's line in `tools/checksums.txt` holds the archive's SHA-256 and its
    address, and another line, `<sha256>  <archive>:<program>`, the SHA-256 of
    the program inside. Take both from the files you downloaded and read,
-   not from the release page alone.
+   not from the release page alone. Bazel's release binary is its program, with
+   no archive: one line a place, its SHA-256 and its address, checked against
+   the release's own `.sha256` file and the binary downloaded.
 4. **The links.** In a folder holding copies of `pixi.toml` and `pixi.lock`
    alone, for each of `osx-arm64`, `linux-64` and `linux-aarch64`:
    `PIXI_NO_CONFIG=true <checkout>/tools/.pixi-bin/pixi install --locked
@@ -121,6 +123,41 @@ keys) when they changed, and only then, since uv keys a file on its modification
 time. A build without the submodules, with one at a commit other than its pin,
 or with one holding local edits fails at configure with the line that fixes it
 (`engine/cmake/pins.cmake`): the submodules are never edited.
+
+### Bazel, beside CMake until the cut-over
+
+Bazel 9.3.3 is `tools/bin/bazel`, never another on the `PATH`: its own release
+binary, pinned in `tools/checksums.txt` and fetched into `tools/.pixi-bin/` by
+`bash tools/fetch.sh`, as pixi and gitleaks are, and proved before each command
+with them. It embeds its own JDK and runs as a server, as Bazel is meant to.
+conda-forge's package was not taken: it is a wrapper that needs a JDK package,
+runs every command in `--batch` and reports 9.3.2. The move is
+[the spec's](../specs/bazel.md) (ADR 0090); until its part 7 no `just` recipe
+calls Bazel, and the CMake build is the one the checks run.
+
+The workspace is at the root: `MODULE.bazel` names each rule set's version,
+`MODULE.bazel.lock` (committed) holds each one's checksum, and `.bazelrc` gives
+every command `--lockfile_mode=error`, which reads the lock and never rewrites
+it. A rule set moves by hand, in a commit of its own (ADR 0086): edit its
+version in `MODULE.bazel`, then
+`tools/bin/bazel mod deps --lockfile_mode=update`. `.bazelignore` keeps the
+build folders, the environments, the tools and the submodules (which carry Bazel
+files of their own) out of the workspace.
+
+Bazel's output root is `~/.cache/sqlearn/bazel`, one output base a checkout,
+and its disk cache `~/.cache/sqlearn/bazel-disk-cache`, bounded by Bazel's own
+clean-up (10 GiB, 14 days unused): both are rows of
+[the stores](stores.md). Once fetched, a build needs no network:
+
+```sh
+tools/bin/bazel fetch //...
+tools/bin/bazel build //... --repository_disable_download
+```
+
+The first command fetches what the targets need into the repository cache,
+under the output root; the second builds with downloads refused. `just setup`
+runs the first from part 7. `bazel fetch --all` is not the way: it fetches every
+repository any rule set names, every platform's JDK among them, past 13 GB.
 
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool

@@ -28,11 +28,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 PLACES = {
-    ("Darwin", "arm64"): ("aarch64-apple-darwin", "darwin_arm64"),
-    ("Linux", "x86_64"): ("x86_64-unknown-linux-musl", "linux_x64"),
-    ("Linux", "aarch64"): ("aarch64-unknown-linux-musl", "linux_arm64"),
+    ("Darwin", "arm64"): ("aarch64-apple-darwin", "darwin_arm64", "darwin-arm64"),
+    ("Linux", "x86_64"): ("x86_64-unknown-linux-musl", "linux_x64", "linux-x86_64"),
+    ("Linux", "aarch64"): ("aarch64-unknown-linux-musl", "linux_arm64", "linux-arm64"),
 }
-"""Each place's names in pixi's and gitleaks' archives."""
+"""Each place's names in pixi's and gitleaks' archives and in Bazel's binary."""
 
 LINKED = (
     "cmake",
@@ -129,7 +129,12 @@ class Scratch:
     ) -> None:
         """Make each place's archives, and checksums.txt of them."""
         lines = []
-        for pixi, gitleaks in PLACES.values():
+        for pixi, gitleaks, bazel in PLACES.values():
+            name = f"bazel-{version}-{bazel}"
+            text = f'#!/bin/sh\necho bazel {version} {bazel} "$@"\n'
+            (self.served / name).write_text(text)
+            own = hashlib.sha256(text.encode()).hexdigest()
+            lines.append(f"{own}  https://example.invalid/{version}/{name}\n")
             for name, program, text in (
                 (
                     f"pixi-{pixi}.tar.gz",
@@ -161,7 +166,10 @@ class Scratch:
             name = rest.rsplit("/", 1)[-1].partition(":")[0]
             if name.startswith(which):
                 data = text.encode()
-                if rest.endswith(f":{which}"):
+                if which == "bazel":
+                    (self.served / name).write_bytes(data)
+                    digest = hashlib.sha256(data).hexdigest()
+                elif rest.endswith(f":{which}"):
                     digest = hashlib.sha256(data).hexdigest()
                 else:
                     with tarfile.open(self.served / name, "w:gz") as tar:
@@ -247,6 +255,13 @@ def test_the_tools_are_fetched(scratch: Scratch) -> None:
         [scratch.tools / "bin" / "gitleaks"], capture_output=True, text=True, check=True
     )
     assert ran.stdout.startswith("gitleaks 1 ")
+    ran = subprocess.run(
+        [scratch.tools / "bin" / "bazel", "--version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ran.stdout.startswith("bazel 1 ")
 
 
 def test_the_links_hold_no_linker(scratch: Scratch) -> None:
@@ -254,7 +269,17 @@ def test_the_links_hold_no_linker(scratch: Scratch) -> None:
     linker, archiver or compiler of the environment's."""
     assert scratch.run().returncode == 0
     held = {p.name for p in (scratch.tools / "bin").iterdir()}
-    assert held == {*LINKED, "gitleaks", "commitlint"}
+    assert held == {*LINKED, "gitleaks", "bazel", "commitlint"}
+
+
+def test_bazel_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
+    """Bazel is a program beside pixi and gitleaks, its binary pinned as it is
+    served (no archive), and ``tools/bin/bazel`` leads to it, never to another
+    Bazel on the PATH."""
+    assert scratch.run().returncode == 0
+    link = scratch.tools / "bin" / "bazel"
+    assert os.readlink(link) == "../.pixi-bin/bazel"
+    assert os.access(scratch.tools / ".pixi-bin" / "bazel", os.X_OK)
 
 
 def test_commitlint_runs_by_the_environments_node(scratch: Scratch) -> None:
@@ -280,7 +305,7 @@ def test_pixi_is_always_called_locked(scratch: Scratch) -> None:
     assert scratch.installs() == ["install --locked", "install --locked"]
 
 
-@pytest.mark.parametrize("which", ["pixi", "gitleaks"])
+@pytest.mark.parametrize("which", ["pixi", "gitleaks", "bazel"])
 def test_a_file_with_another_checksum_is_refused(scratch: Scratch, which: str) -> None:
     """The file is named, nothing of it is put in place, and nothing runs."""
     for path in scratch.served.glob(f"{which}*"):
@@ -317,7 +342,7 @@ def test_fetching_again_changes_nothing(scratch: Scratch) -> None:
     """What is there is not downloaded again, nor written again."""
     assert scratch.run().returncode == 0
     before, asked = scratch.tree(), scratch.downloads()
-    assert len(asked) == 2
+    assert len(asked) == 3
     scratch.no_network.touch()
     assert scratch.run().returncode == 0
     assert scratch.tree() == before
@@ -335,7 +360,7 @@ def test_a_new_checksum_fetches_the_new_file(scratch: Scratch) -> None:
     assert ran.stdout.startswith("gitleaks 2 ")
 
 
-@pytest.mark.parametrize("which", ["pixi", "gitleaks"])
+@pytest.mark.parametrize("which", ["pixi", "gitleaks", "bazel"])
 def test_a_program_changed_in_place_is_fetched_again(
     scratch: Scratch, which: str
 ) -> None:
@@ -388,10 +413,11 @@ def test_each_place_takes_its_own_files(
     """The archives of the machine's system and processor, and no other's."""
     scratch.system(system, machine)
     assert scratch.run().returncode == 0
-    pixi, gitleaks = PLACES[system, machine]
+    pixi, gitleaks, bazel = PLACES[system, machine]
     assert scratch.downloads() == [
         f"pixi-{pixi}.tar.gz",
         f"gitleaks_1_{gitleaks}.tar.gz",
+        f"bazel-1-{bazel}",
     ]
 
 
@@ -581,7 +607,9 @@ def test_commitlints_parts_are_looked_for(scratch: Scratch, lost: str) -> None:
     assert "Fix:" in done.stderr
 
 
-@pytest.mark.parametrize("path", [".pixi-bin/pixi", ".pixi-bin/gitleaks"])
+@pytest.mark.parametrize(
+    "path", [".pixi-bin/pixi", ".pixi-bin/gitleaks", ".pixi-bin/bazel"]
+)
 def test_a_program_that_cannot_run_is_made_again(scratch: Scratch, path: str) -> None:
     """Its bytes are right and its mode is not."""
     assert scratch.run().returncode == 0
@@ -632,7 +660,7 @@ def test_the_programs_folder_holds_the_programs_alone(scratch: Scratch) -> None:
     """No note is left beside them."""
     assert scratch.run().returncode == 0
     held = sorted(p.name for p in (scratch.tools / ".pixi-bin").iterdir())
-    assert held == ["gitleaks", "pixi"]
+    assert held == ["bazel", "gitleaks", "pixi"]
 
 
 def test_deep_installs_the_environment_afresh(scratch: Scratch) -> None:
@@ -847,7 +875,7 @@ def test_a_last_line_without_its_end_is_read(scratch: Scratch) -> None:
     path = scratch.tools / "checksums.txt"
     lines = path.read_text().splitlines()
     lines.sort(key=lambda line: "gitleaks" in line)
-    for pixi, gitleaks in PLACES.values():
+    for pixi, gitleaks, _ in PLACES.values():
         path.write_text("\n".join(sorted(lines, key=lambda x: gitleaks in x)))
         system, machine = next(k for k, v in PLACES.items() if v[0] == pixi)
         scratch.system(system, machine)
@@ -899,14 +927,19 @@ def test_a_folder_that_is_not_the_tools_is_refused(scratch: Scratch) -> None:
 
 
 def test_the_real_checksums_cover_each_place() -> None:
-    """Two archives a place, over https, and the program in each, each with a
-    whole SHA-256."""
+    """Two archives a place, over https, and the program in each, and Bazel's
+    release binary, each with a whole SHA-256."""
     lines = (TOOLS / "checksums.txt").read_text().splitlines()
-    assert len(lines) == 4 * len(PLACES)
-    where = r"(https://github\.com/\S+\.tar\.gz|\S+\.tar\.gz:(pixi|gitleaks))"
+    assert len(lines) == 5 * len(PLACES)
+    where = (
+        r"(https://github\.com/\S+\.tar\.gz|\S+\.tar\.gz:(pixi|gitleaks)"
+        r"|https://github\.com/bazelbuild/bazel/releases/download/9\.3\.3/"
+        r"bazel-9\.3\.3-(darwin-arm64|linux-x86_64|linux-arm64))"
+    )
     for line in lines:
         assert re.fullmatch(rf"[0-9a-f]{{64}}  {where}", line)
-    for pixi, gitleaks in PLACES.values():
+    for pixi, gitleaks, bazel in PLACES.values():
+        assert sum(line.endswith(f"/bazel-9.3.3-{bazel}") for line in lines) == 1
         assert sum(f"/v0.85.0/pixi-{pixi}." in line for line in lines) == 1
         assert (
             sum(f"/v8.30.1/gitleaks_8.30.1_{gitleaks}." in line for line in lines) == 1

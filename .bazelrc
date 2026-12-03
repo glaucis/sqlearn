@@ -1,0 +1,18 @@
+# sqlearn's Bazel settings (docs/specs/bazel.md, §6.1). Bazel is tools/bin/bazel,
+# its release binary pinned in tools/checksums.txt.
+
+# Bazel's output root and its disk cache: one named place each, outside the
+# checkout and outside tools/, rows of docs/architecture/stores.md.
+startup --output_user_root=~/.cache/sqlearn/bazel
+common --disk_cache=~/.cache/sqlearn/bazel-disk-cache
+# The disk cache's own clean-up, run when the server is idle (9.3.3's names).
+common --experimental_disk_cache_gc_max_size=10G
+common --experimental_disk_cache_gc_max_age=14d
+
+# MODULE.bazel.lock is committed and read, never rewritten: a build pins the
+# rule sets and resolves nothing anew. Move a pin by hand, then:
+#   tools/bin/bazel mod deps --lockfile_mode=update
+common --lockfile_mode=error
+
+# build:macos and build:linux lines apply on their own system.
+common --enable_platform_specific_config

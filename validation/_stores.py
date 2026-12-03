@@ -8,6 +8,7 @@ imports the standard library only.
 
 import contextlib
 import datetime
+import hashlib
 import os
 import shutil
 import subprocess
@@ -24,6 +25,14 @@ stale."""
 MARKER = ".sq-last-used"
 """The file the recipes that use a folder touch; ``last_used`` reads it beside
 the folder's other direct children."""
+
+BAZEL_OUTPUT_ROOT = "~/.cache/sqlearn/bazel"
+"""Bazel's output root, as ``.bazelrc``'s ``startup --output_user_root`` gives
+it: its install base, and one output base a checkout."""
+
+BAZEL_DISK_CACHE = "~/.cache/sqlearn/bazel-disk-cache"
+"""Bazel's disk cache, as ``.bazelrc``'s ``--disk_cache`` gives it, shared by
+every checkout."""
 
 _BLOCK = 512
 """The unit of ``st_blocks``, whatever the file system's block size."""
@@ -110,6 +119,13 @@ def _pixi_cache() -> Path:
     return base / "rattler" / "cache"
 
 
+def _bazel_output_base(root: Path, output_root: Path) -> Path:
+    """Return the output base Bazel gives the checkout at `root`: the MD5 of its
+    real path, under the output root."""
+    digest = hashlib.md5(str(root.resolve()).encode()).hexdigest()
+    return output_root / digest
+
+
 def _wheels(uv_cache: Path) -> Path:
     """Return the folder of uv's cache holding sqlearn's editable wheels."""
     return uv_cache / "sdists-v11" / "editable"
@@ -120,6 +136,8 @@ def stores(
     uv_cache: Path | None = None,
     ccache: Path | None = None,
     pixi_cache: Path | None = None,
+    bazel_output_base: Path | None = None,
+    bazel_disk_cache: Path | None = None,
 ) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
@@ -134,6 +152,11 @@ def stores(
         omitted.
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
+    bazel_output_base : Path, optional
+        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` when
+        omitted.
+    bazel_disk_cache : Path, optional
+        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
 
     Returns
     -------
@@ -145,6 +168,9 @@ def stores(
     uv = uv_cache or _uv_cache()
     wheels = _wheels(uv)
     git = _git_dir(root)
+    output_root = Path(BAZEL_OUTPUT_ROOT).expanduser()
+    output_base = bazel_output_base or _bazel_output_base(root, output_root)
+    disk_cache = bazel_disk_cache or Path(BAZEL_DISK_CACHE).expanduser()
     return [
         Store(
             "build/",
@@ -209,7 +235,7 @@ def stores(
             "tools/.pixi-bin/",
             root / "tools" / ".pixi-bin",
             "tools/fetch.sh",
-            "pixi and gitleaks, one of each",
+            "pixi, gitleaks and bazel, one of each",
             "nothing (tools/fetch.sh remakes it)",
         ),
         Store(
@@ -218,6 +244,20 @@ def stores(
             "tools/fetch.sh, every project of pixi's",
             "none",
             "nothing (Tomas: pixi clean cache)",
+        ),
+        Store(
+            "Bazel's output base",
+            output_base,
+            "every command of tools/bin/bazel",
+            "one a checkout",
+            "nothing yet (by hand: tools/bin/bazel clean --expunge)",
+        ),
+        Store(
+            "Bazel's disk cache",
+            disk_cache,
+            "every build of tools/bin/bazel",
+            "10 GiB, 14 days unused",
+            "Bazel, at its limits, when its server is idle",
         ),
         Store(
             "the checks' records",
@@ -566,6 +606,8 @@ def report(
     uv_cache: Path | None = None,
     ccache: Path | None = None,
     pixi_cache: Path | None = None,
+    bazel_output_base: Path | None = None,
+    bazel_disk_cache: Path | None = None,
 ) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
@@ -582,6 +624,11 @@ def report(
         omitted.
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
+    bazel_output_base : Path, optional
+        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` when
+        omitted.
+    bazel_disk_cache : Path, optional
+        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
 
     Returns
     -------
@@ -590,7 +637,9 @@ def report(
         modification time; a missing store reads ``absent``, size 0.
     """
     lines = []
-    for store in stores(root, uv_cache, ccache, pixi_cache):
+    for store in stores(
+        root, uv_cache, ccache, pixi_cache, bazel_output_base, bazel_disk_cache
+    ):
         try:
             modified = datetime.date.fromtimestamp(store.path.lstat().st_mtime)
             age = f"{(today - modified).days} days"
