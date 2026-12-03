@@ -437,7 +437,16 @@ if(SQ_LAPACK)
     DEPENDS core raw
     TESTS tests/linalg/test_eigh.cpp tests/linalg/test_cholesky.cpp tests/linalg/test_solve.cpp
     VALIDATION validate_linalg
+    BENCH linalg
   )
+  # The benchmark's variants (dsyevr beside dsyevd, dgesv and dgecon beside
+  # dgesvx; docs/benchmarks/linalg.md), in a preset's build alone: the
+  # module users get takes these objects compiled without them, so no
+  # caller there can reach one (spec §4.2, as SQ_CRASH_TEST_HOOKS).
+  if(SQ_ENGINE_ONLY)
+    target_compile_definitions(sq_raw PUBLIC SQ_LINALG_VARIANTS)
+    target_compile_definitions(sq_linalg PUBLIC SQ_LINALG_VARIANTS)
+  endif()
 endif()
 sq_build_identity(src/core/version.cpp)
 sq_write_groups_manifest()

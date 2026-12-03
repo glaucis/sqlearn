@@ -67,7 +67,9 @@ def test_the_manifest_names_every_group() -> None:
         assert group["validation"] == validation
         # The hardening modes are measured where the library is libc++ alone.
         raw_bench = ["buffer", "hardening"] if _libcxx() else ["buffer"]
-        bench = raw_bench if group["name"] == "raw" else []
+        # The linalg group claims its variants' program (bench_linalg).
+        benches = {"raw": raw_bench, "linalg": ["linalg"]}
+        bench = benches.get(group["name"], [])
         assert group["bench"] == bench
 
 

@@ -252,6 +252,82 @@ double lange_one(std::span<const double> a, std::size_t n) {
     return dlange_(&one_norm, &order, &order, a.data(), &order, nullptr);
 }
 
+#ifdef SQ_LINALG_VARIANTS
+namespace {
+
+/// Which eigenvalues dsyevr computes: all.
+constexpr char all_values = 'A';
+
+} // namespace
+
+Workspace syevr_workspace(std::size_t n) {
+    const auto order = lapack_int(n);
+    const LapackInt lda = std::max(order, 1);
+    const LapackInt query = -1;
+    const double unused = 0;
+    const LapackInt none = 0;
+    LapackInt found = 0;
+    double lwork = 0;
+    LapackInt liwork = 0;
+    LapackInt info = 0;
+    dsyevr_(&vectors_too, &all_values, &upper, &order, nullptr, &lda, &unused, &unused, &none,
+            &none, &unused, &found, nullptr, nullptr, &lda, nullptr, &lwork, &query, &liwork,
+            &query, &info);
+    SQ_EXPECTS(info == 0);
+    SQ_EXPECTS(std::isfinite(lwork) && lwork >= 1 && lwork <= exact_below);
+    SQ_EXPECTS(liwork >= 1);
+    return {.doubles = static_cast<std::size_t>(lwork), .ints = static_cast<std::size_t>(liwork)};
+}
+
+int syevr_upper(std::span<double> a, std::size_t n, std::span<double> w, std::span<double> z,
+                std::span<int> support, std::span<double> work, std::span<int> iwork) {
+    const auto order = lapack_int(n);
+    expect_square(a, n);
+    SQ_EXPECTS(z.size() == a.size());
+    SQ_EXPECTS(w.size() == n);
+    SQ_EXPECTS(support.size() == 2 * n);
+    // dsyevr's documented minimum: 26n doubles and 10n integers from n = 2,
+    // 1 and 1 below (its quick return).
+    const bool small = n <= 1;
+    SQ_EXPECTS(work.size() >= (small ? 1 : 26 * n));
+    SQ_EXPECTS(iwork.size() >= (small ? 1 : 10 * n));
+    if (n == 0) {
+        return 0;
+    }
+    const double unused = 0;
+    const LapackInt none = 0;
+    // 0: LAPACK's default tolerance, which MRRR takes as its own.
+    const double abstol = 0;
+    LapackInt found = 0;
+    const LapackInt lwork = workspace_int(work.size());
+    const LapackInt liwork = workspace_int(iwork.size());
+    LapackInt info = 0;
+    dsyevr_(&vectors_too, &all_values, &upper, &order, a.data(), &order, &unused, &unused, &none,
+            &none, &abstol, &found, w.data(), z.data(), &order, support.data(), work.data(), &lwork,
+            iwork.data(), &liwork, &info);
+    SQ_EXPECTS(info != 0 || found == order);
+    return info;
+}
+
+int getrs(std::span<const double> lu, std::size_t n, std::span<const int> ipiv, std::span<double> b,
+          std::size_t rhs) {
+    const auto order = lapack_int(n);
+    const auto nrhs = lapack_int(rhs);
+    expect_square(lu, n);
+    SQ_EXPECTS(ipiv.size() == n);
+    SQ_EXPECTS(rhs >= 1);
+    SQ_EXPECTS(n == 0 || rhs <= b.size() / n);
+    SQ_EXPECTS(b.size() == n * rhs);
+    if (n == 0) {
+        return 0;
+    }
+    LapackInt info = 0;
+    dgetrs_(&not_transposed, &order, &nrhs, lu.data(), &order, ipiv.data(), b.data(), &order,
+            &info);
+    return info;
+}
+#endif
+
 bool set_blas_threads(bool many) noexcept {
     return BLASSetThreading(many ? BLAS_THREADING_MULTI_THREADED
                                  : BLAS_THREADING_SINGLE_THREADED) == 0;

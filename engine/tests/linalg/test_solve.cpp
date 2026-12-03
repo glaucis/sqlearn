@@ -106,6 +106,32 @@ std::optional<sq::core::Error> try_solve(const std::vector<double> &a, std::size
         out);
 }
 
+/// Return x with A x = b by the benchmark's `driver` (SQ_LINALG_VARIANTS, a
+/// preset's build alone), or sqlearn's refusal.
+/// @param a The matrix, column-major.
+/// @param p Its order.
+/// @param b The right-hand sides, column-major p × rhs.
+/// @param rhs How many.
+/// @param driver Which LAPACK driver.
+/// @param out x and the rcond, written when it is answered.
+/// @return The error, when one is thrown.
+std::optional<sq::core::Error> try_solve_by(const std::vector<double> &a, std::size_t p,
+                                            const std::vector<double> &b, std::size_t rhs,
+                                            sq::linalg::SolveDriver driver, Answer &out) {
+    return attempt(
+        a, p, solve_name,
+        [&](Square square) {
+            const auto size = sq::linalg::solve_scratch(p, rhs, driver);
+            std::vector<double> doubles(size.doubles);
+            std::vector<int> ints(size.ints);
+            Answer answer{.values = std::vector<double>(p * rhs, std::nan("")), .rcond = 0};
+            answer.rcond = sq::linalg::solve(square, b, rhs, answer.values,
+                                             {.doubles = doubles, .ints = ints}, driver);
+            return answer;
+        },
+        out);
+}
+
 /// Return A⁻¹, or sqlearn's refusal.
 /// @param a The matrix, column-major.
 /// @param p Its order.
@@ -504,4 +530,59 @@ TEST_CASE("inv refuses a matrix whose 1-norm is past a double", "[linalg]") {
     const auto error = refusal(try_inv({most, most, -most, most}, 2, out));
     check_named(error, inv_name);
     CHECK(error.why().contains("column sum"));
+}
+
+// The benchmark's variant (SQ_LINALG_VARIANTS, a preset's build alone, never
+// the module): numpy's dgesv (dgetrf, dgetrs) with dgecon for the rcond,
+// beside dgesvx, held to dgesvx's bounds before its time can count
+// (docs/specs/native-engine-phase-3a.md §4.2).
+
+TEST_CASE("the plain driver solves diag(2, 4) x = {2, 4} exactly, rcond 0.5", "[linalg]") {
+    Answer out;
+    const auto got = answered(
+        try_solve_by({2, 0, 0, 4}, 2, {2, 4}, 1, sq::linalg::SolveDriver::plain, out), out);
+    CHECK(got.values == std::vector<double>{1, 1});
+    constexpr double rcond = 0.5;
+    CHECK(got.rcond == rcond);
+}
+
+TEST_CASE("the plain driver solves random well-conditioned systems within dgesvx's bounds",
+          "[linalg]") {
+    rc::prop("A x = b, and the rcond in (0, 1]", [] {
+        const auto p = *rc::gen::inRange<std::size_t>(1, most_order + 1);
+        const auto rhs = *rc::gen::inRange<std::size_t>(1, most_rhs + 1);
+        const auto a = *well_conditioned(p);
+        const auto b = *values(p * rhs);
+        Answer out;
+        const auto got =
+            answered(try_solve_by(a, p, b, rhs, sq::linalg::SolveDriver::plain, out), out);
+        RC_ASSERT(got.rcond > 0);
+        RC_ASSERT(got.rcond <= 1 + (4 * eps));
+        RC_ASSERT(solves(a, p, b, got.values, rhs));
+    });
+}
+
+TEST_CASE("the plain driver refuses a singular matrix, naming its column", "[linalg]") {
+    Answer out;
+    const auto error =
+        refusal(try_solve_by({1, 2, 2, 4}, 2, {1, 1}, 1, sq::linalg::SolveDriver::plain, out));
+    check_named(error, solve_name);
+    CHECK(error.why().contains("column 2"));
+    CHECK(error.fix().contains("ridge"));
+}
+
+TEST_CASE("the expert driver, named, is the one solve uses", "[linalg]") {
+    // The Hilbert matrix of order 8: dgesvx's equilibration and refinement
+    // give answers that differ from dgesv's in their last bits, so equal
+    // bits say the named driver is dgesvx.
+    constexpr std::size_t p = 8;
+    const auto h = hilbert(p);
+    const std::vector<double> b(p, 1.0);
+    Answer by_default;
+    Answer named;
+    const auto got = answered(try_solve(h, p, b, 1, by_default), by_default);
+    const auto expert =
+        answered(try_solve_by(h, p, b, 1, sq::linalg::SolveDriver::expert, named), named);
+    CHECK(got.values == expert.values);
+    CHECK(got.rcond == expert.rcond);
 }

@@ -13037,6 +13037,198 @@
       "name": "tests/validation/test_gram_benchmark.py::test_where_sqlearn_gram_is_not_built_nothing_is_measured",
       "outcome": "passed",
       "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_a_child_that_fails_or_hangs_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_a_line_shows_sqlearn_over_each_numpy",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_a_reply_gives_the_median_after_the_warm_up",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_an_answer_off_by_a_millionth_is_refused[cholesky]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_an_answer_off_by_a_millionth_is_refused[eigh]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_an_answer_off_by_a_millionth_is_refused[inv]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_an_answer_off_by_a_millionth_is_refused[solve]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_eigenvalues_are_held_to_each_other",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_matrices_load_as_rows_in_order",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_methods_that_disagree_stop_the_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_numpy_on_one_thread_gets_the_variable_of_every_library",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_numpys_answers_pass_the_check[cholesky]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_numpys_answers_pass_the_check[eigh]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_numpys_answers_pass_the_check[inv]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_numpys_answers_pass_the_check[solve]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_pca_in_one_query_and_in_two_steps_agree[5]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_pca_in_one_query_and_in_two_steps_agree[None]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_sqlearn_past_its_residual_bound_stops_the_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_sqlearns_answer_is_checked_and_its_call_answers[cholesky]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_sqlearns_answer_is_checked_and_its_call_answers[eigh]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_sqlearns_answer_is_checked_and_its_call_answers[inv]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_sqlearns_answer_is_checked_and_its_call_answers[solve]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_stored_matrices_one_a_row_agree_with_numpys_loop",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_the_linalg_group_is_declared_in_the_cmake_source",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_the_matrix_is_exactly_symmetric_and_positive_definite[10]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_the_matrix_is_exactly_symmetric_and_positive_definite[1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_the_matrix_is_exactly_symmetric_and_positive_definite[2]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_the_script_names_its_page_and_the_linalg_group",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_the_sizes_are_the_specs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_the_tables_carry_the_groups_keys_and_gram_columns",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_where_the_linear_algebra_is_built_the_queue_lists_both_benchmarks",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_where_the_linear_algebra_is_not_built_nothing_is_measured",
+      "outcome": "passed",
+      "tier": "quick"
     }
   ]
 }

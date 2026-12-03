@@ -21,6 +21,9 @@
 
 #include <cstddef>
 #include <span>
+#ifdef SQ_LINALG_VARIANTS
+#include <cstdint>
+#endif
 
 namespace sq::linalg {
 
@@ -51,6 +54,42 @@ namespace sq::linalg {
 ///         is not 1 to max_columns.
 double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<double> x,
              Scratch scratch);
+
+#ifdef SQ_LINALG_VARIANTS
+/// The LAPACK drivers the benchmark compares (a preset's build alone, never
+/// the module users get): dgesvx, which solve uses, and numpy's dgesv with
+/// dgecon for the rcond.
+enum class SolveDriver : std::uint8_t {
+    /// dgesvx, the expert driver: solve's.
+    expert,
+    /// dgetrf, dgecon and dgetrs: dgesv and the rcond, no equilibration
+    /// nor refinement. Its rcond is A's own, as inv's.
+    plain,
+};
+
+/// Return the working memory solve needs by `driver`: solve_scratch for
+/// expert; for plain, the LU's copy (order² doubles) then dgecon's work,
+/// and the pivots then dgecon's integers.
+/// @param order The matrix's order, at most max_columns.
+/// @param rhs How many right-hand sides.
+/// @param driver Which driver.
+/// @return The doubles and integers.
+/// @throws sq::core::PreconditionError when the order is past max_columns.
+[[nodiscard]] ScratchSize solve_scratch(std::size_t order, std::size_t rhs, SolveDriver driver);
+
+/// solve by `driver`, with its refusals.
+/// @param a As solve's.
+/// @param b As solve's.
+/// @param rhs As solve's.
+/// @param x As solve's.
+/// @param scratch At least solve_scratch(a.order, rhs, driver).
+/// @param driver Which driver.
+/// @return The rcond: the equilibrated matrix's for expert, A's for plain.
+/// @throws sq::core::Error as solve does.
+/// @throws sq::core::PreconditionError as solve does.
+double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<double> x,
+             Scratch scratch, SolveDriver driver);
+#endif
 
 /// Return the working memory inv needs for a matrix of `order`: LAPACK's
 /// workspace for dgetri and dgecon, and the pivots; the LU is made in the

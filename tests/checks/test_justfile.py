@@ -42,7 +42,14 @@ TYPES = {
     ],
     "build": ["engine", "module", "package", "docs", "site", "stubs", "api"],
     "validate": ["gram", "linalg"],
-    "bench": ["bench_buffer", "bench_hardening", "duckdb_builds", "gram"],
+    "bench": [
+        "bench_buffer",
+        "bench_hardening",
+        "duckdb_builds",
+        "gram",
+        "linalg",
+        "bench_linalg",
+    ],
     "clean": ["stale", "builds", "caches"],
 }
 """Each task's types, in the order the spec gives them."""

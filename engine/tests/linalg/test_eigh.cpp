@@ -6,6 +6,7 @@
 #include "core/error.hpp"
 #include "linalg/eigh.hpp"
 #include "linalg/matrix.hpp"
+#include "raw/lapack.hpp"
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -51,6 +52,23 @@ Decomposition decompose(const std::vector<double> &a, std::size_t p) {
     Decomposition out{.values = std::vector<double>(p), .vectors = std::vector<double>(p * p)};
     sq::linalg::eigh(Square{.values = a, .order = p}, out.values, out.vectors,
                      {.doubles = doubles, .ints = ints});
+    return out;
+}
+
+/// Return the eigen-decomposition of `a` by the benchmark's `driver`
+/// (SQ_LINALG_VARIANTS, a preset's build alone), with its scratch.
+/// @param a The matrix, symmetric and finite.
+/// @param p Its order.
+/// @param driver Which LAPACK driver.
+/// @return The values, ascending, and the vectors, vector k at [k·p, k·p + p).
+Decomposition decompose_by(const std::vector<double> &a, std::size_t p,
+                           sq::linalg::EighDriver driver) {
+    const auto size = sq::linalg::eigh_scratch(p, driver);
+    std::vector<double> doubles(size.doubles);
+    std::vector<int> ints(size.ints);
+    Decomposition out{.values = std::vector<double>(p), .vectors = std::vector<double>(p * p)};
+    sq::linalg::eigh(Square{.values = a, .order = p}, out.values, out.vectors,
+                     {.doubles = doubles, .ints = ints}, driver);
     return out;
 }
 
@@ -364,5 +382,87 @@ TEST_CASE("an eigenvalue past a double's range is refused, not answered infinite
     } catch (const sq::core::Error &error) {
         check_named(error);
         CHECK(error.fix().contains("scale"));
+    }
+}
+
+// The benchmark's variants (SQ_LINALG_VARIANTS, a preset's build alone, never
+// the module): MRRR (dsyevr) beside dsyevd, and Accelerate's own threads for
+// one large matrix, each held to dsyevd's bounds before its time can choose
+// it (docs/specs/native-engine-phase-3a.md §4.2).
+
+TEST_CASE("the MRRR driver gives [[2, 1], [1, 2]] and a 1 × 1 matrix their answers", "[linalg]") {
+    const auto got = decompose_by({2, 1, 1, 2}, 2, sq::linalg::EighDriver::mrrr);
+    CHECK(within(got.values.at(0), 1, 2));
+    CHECK(within(got.values.at(1), 3, 2));
+    const double half = std::sqrt(0.5);
+    CHECK(within(got.vectors.at(0), half, 2));
+    CHECK(within(got.vectors.at(1), -half, 2));
+    CHECK(within(got.vectors.at(2), half, 2));
+    CHECK(within(got.vectors.at(3), half, 2));
+    constexpr double value = -7.5;
+    const auto one = decompose_by({value}, 1, sq::linalg::EighDriver::mrrr);
+    CHECK(one.values == std::vector<double>{value});
+    CHECK(one.vectors == std::vector<double>{1});
+}
+
+TEST_CASE("the MRRR driver decomposes within dsyevd's bounds", "[linalg]") {
+    rc::prop("A V = V Λ, Vᵀ V = I, the sign rule, and dsyevd's values", [] {
+        const auto p = *rc::gen::inRange<std::size_t>(1, most_order + 1);
+        const auto a = *symmetric(p);
+        const auto got = decompose_by(a, p, sq::linalg::EighDriver::mrrr);
+        const auto reference = decompose(a, p);
+        const double scale = norm_inf(a, p);
+        const auto bound = 64 * static_cast<double>(p) * eps;
+        RC_ASSERT(std::ranges::is_sorted(got.values));
+        for (std::size_t k = 0; k < p; ++k) {
+            RC_ASSERT(residual(a, p, got, k) <= bound * scale);
+            RC_ASSERT(std::abs(got.values.at(k) - reference.values.at(k)) <= bound * scale);
+            for (std::size_t l = 0; l < p; ++l) {
+                RC_ASSERT(std::abs(dot(got.vectors, p, k, l) - (k == l ? 1.0 : 0.0)) <= bound);
+            }
+            const auto v = std::span<const double>(got.vectors).subspan(k * p, p);
+            const auto largest = std::ranges::max_element(
+                v, [](double x, double y) { return std::abs(x) < std::abs(y); });
+            RC_ASSERT(*largest > 0);
+        }
+    });
+}
+
+TEST_CASE("the MRRR driver keeps a rank-deficient Gram matrix's tiny eigenvalue", "[linalg]") {
+    // XᵀX of the columns (x, x, y), singular: as dsyevd's case above.
+    const std::vector<double> a{55, 55, 43, 55, 55, 43, 43, 43, 63};
+    constexpr std::size_t p = 3;
+    const auto got = decompose_by(a, p, sq::linalg::EighDriver::mrrr);
+    const double scale = norm_inf(a, p);
+    CHECK(std::abs(got.values.at(0)) <= 64 * eps * scale);
+    CHECK(got.values.at(1) > 64 * eps * scale);
+}
+
+TEST_CASE("Accelerate's own threads decompose one large matrix within the same bounds",
+          "[linalg]") {
+    // The benchmark times one large matrix with the library's threads on;
+    // the answer must be within dsyevd's single-threaded bounds for its time
+    // to count. Order 300, past where Accelerate splits its work.
+    constexpr std::size_t p = 300;
+    std::vector<double> a(p * p);
+    for (std::size_t j = 0; j < p; ++j) {
+        for (std::size_t i = 0; i <= j; ++i) {
+            const double value = std::sin(static_cast<double>((i * 7) + (j * 13) + 1));
+            a.at((j * p) + i) = value;
+            a.at((i * p) + j) = value;
+        }
+    }
+    const bool before = sq::raw::blas_threads_many();
+    REQUIRE(sq::raw::set_blas_threads(true));
+    const auto threaded = decompose(a, p);
+    REQUIRE(sq::raw::set_blas_threads(false));
+    const auto alone = decompose(a, p);
+    REQUIRE(sq::raw::set_blas_threads(before));
+    const double scale = norm_inf(a, p);
+    const auto bound = 64 * static_cast<double>(p) * eps;
+    for (std::size_t k = 0; k < p; ++k) {
+        CHECK(residual(a, p, threaded, k) <= bound * scale);
+        CHECK(std::abs(threaded.values.at(k) - alone.values.at(k)) <= bound * scale);
+        CHECK(std::abs(dot(threaded.vectors, p, k, k) - 1.0) <= bound);
     }
 }

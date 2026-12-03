@@ -164,6 +164,49 @@ int getri(std::span<double> a, std::size_t n, std::span<const int> ipiv, std::sp
 ///         past what the library takes.
 [[nodiscard]] double lange_one(std::span<const double> a, std::size_t n);
 
+#ifdef SQ_LINALG_VARIANTS
+// The benchmark's variants: in a preset's build alone (SQ_ENGINE_ONLY), never
+// in the module users get, where no caller could reach them
+// (docs/benchmarks/linalg.md).
+
+/// Return the workspace dsyevr asks for, eigenvalues and eigenvectors of a
+/// symmetric matrix of order `n`: LAPACK's own query.
+/// @param n The matrix's order; 0 is allowed.
+/// @return The doubles and integers, each at least 1.
+/// @throws sq::core::PreconditionError when `n` is past what the library
+///         takes, or the query fails.
+[[nodiscard]] Workspace syevr_workspace(std::size_t n);
+
+/// Compute every eigenvalue and eigenvector of the symmetric n × n matrix
+/// `a`, reading its upper triangle, by MRRR (dsyevr, jobz 'V', range 'A',
+/// uplo 'U', abstol 0, LAPACK's default tolerance).
+/// @param a The matrix, column-major, exactly n · n values; overwritten.
+/// @param n The order; 0 computes nothing.
+/// @param w The eigenvalues, ascending: exactly n values, overwritten.
+/// @param z The eigenvectors, vector k in column k: exactly n · n values.
+/// @param support dsyevr's support of each vector: exactly 2n integers.
+/// @param work At least syevr_workspace(n).doubles doubles.
+/// @param iwork At least syevr_workspace(n).ints integers.
+/// @return LAPACK's info: 0, or i > 0 for an internal failure.
+/// @throws sq::core::PreconditionError when a size disagrees, a workspace
+///         is below dsyevr's documented minimum (26n doubles, 10n
+///         integers from n = 2), or a count is past what the library takes.
+int syevr_upper(std::span<double> a, std::size_t n, std::span<double> w, std::span<double> z,
+                std::span<int> support, std::span<double> work, std::span<int> iwork);
+
+/// Solve A X = B from getrf's LU of A (dgetrs, trans 'N').
+/// @param lu getrf's LU, column-major, exactly n · n values.
+/// @param n The order; 0 computes nothing.
+/// @param ipiv getrf's pivots, exactly n of them.
+/// @param b The right-hand sides, column-major n × rhs; overwritten with X.
+/// @param rhs How many right-hand sides, at least 1.
+/// @return LAPACK's info: 0.
+/// @throws sq::core::PreconditionError when a size disagrees, or a count is
+///         past what the library takes.
+int getrs(std::span<const double> lu, std::size_t n, std::span<const int> ipiv, std::span<double> b,
+          std::size_t rhs);
+#endif
+
 /// Set the calling thread's BLAS and LAPACK threading: Accelerate's own
 /// threads, or one. The setting is the thread's own (BLASSetThreading).
 /// @param many Whether the library may use threads of its own.

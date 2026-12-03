@@ -27,6 +27,7 @@ engine-profile
 duckdb-builds
 hardened-library
 gram
+linalg
 ```
 
 ## Archived

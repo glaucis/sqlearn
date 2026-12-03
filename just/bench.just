@@ -12,6 +12,10 @@
 #                    of the official wheel on its first run)
 #   gram             sqlearn_gram against DuckDB's own SQL, numpy beside it
 #                    (where sqlearn_gram is built: macOS and Linux)
+#   linalg           sqlearn_eigh, _cholesky, _solve and _inv against numpy, on
+#                    one thread and threaded (where LAPACK is built: macOS)
+#   bench_linalg     the linear algebra's LAPACK variants and Accelerate's
+#                    threads, in the release preset alone
 #
 # fast runs a benchmark, and its profile, only when the script or the C++ it
 # measures changed since its last run, and only while the machine is idle: it
@@ -21,7 +25,7 @@
 # measured. samply is needed for a profile (just doctor). Apart from the idle
 # queue's load, nothing differs between systems; only this Mac has run them.
 
-# Run the benchmarks named, only with Tomas's go-ahead: bench_buffer, bench_hardening, duckdb_builds, gram
+# Run the benchmarks named, only with Tomas's go-ahead: bench_buffer, bench_hardening, bench_linalg, duckdb_builds, gram, linalg
 [group('tasks')]
 [positional-arguments]
 bench *words: _compiler-stamp
@@ -44,6 +48,15 @@ _bench-duckdb_builds depth="fast": (_measure "duckdb_builds" depth)
 # Measure sqlearn_gram against DuckDB's own SQL
 [private]
 _bench-gram depth="fast": (_measure "gram" depth)
+
+# Measure the linear algebra against numpy
+[private]
+_bench-linalg depth="fast": (_measure "linalg" depth)
+
+# Measure the linear algebra's LAPACK variants and Accelerate's threads
+[private]
+[metadata('memory', 'options=profile')]
+_bench-bench_linalg depth="fast": (_measure "bench_linalg" depth)
 
 # The presets an item needs are built first, only when it needs one.
 # Run one benchmark, its profile, or whichever is out of date

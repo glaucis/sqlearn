@@ -189,4 +189,57 @@ double inv(Square a, std::span<double> out, Scratch scratch) {
     return rcond;
 }
 
+#ifdef SQ_LINALG_VARIANTS
+ScratchSize solve_scratch(std::size_t order, std::size_t rhs, SolveDriver driver) {
+    if (driver == SolveDriver::expert) {
+        return solve_scratch(order, rhs);
+    }
+    SQ_EXPECTS(order <= max_columns);
+    const auto con = raw::gecon_workspace(order);
+    return {.doubles = (order * order) + con.doubles, .ints = order + con.ints};
+}
+
+double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<double> x,
+             Scratch scratch, SolveDriver driver) {
+    if (driver == SolveDriver::expert) {
+        return solve(a, b, rhs, x, scratch);
+    }
+    constexpr std::string_view function = "sqlearn_solve";
+    const auto p = a.order;
+    SQ_EXPECTS(p >= 1 && p <= max_columns);
+    const auto square = p * p;
+    SQ_EXPECTS(a.values.size() == square);
+    SQ_EXPECTS(rhs >= 1 && rhs <= b.size() / p);
+    SQ_EXPECTS(b.size() == p * rhs);
+    SQ_EXPECTS(x.size() == p * rhs);
+    SQ_EXPECTS(scratch.doubles.size() > square);
+    SQ_EXPECTS(scratch.ints.size() > p);
+
+    // dgesv as numpy calls it (dgetrf, then dgetrs on b in place), with
+    // dgecon for the rcond dgesv does not give.
+    const double anorm = raw::lange_one(a.values, p);
+    if (!std::isfinite(anorm)) {
+        norm_overflows(function, p);
+    }
+    const auto lu = scratch.doubles.first(square);
+    std::ranges::copy(a.values, lu.begin());
+    const auto pivots = scratch.ints.first(p);
+    const auto info = raw::getrf(lu, p, pivots);
+    SQ_EXPECTS(info >= 0);
+    if (info > 0) {
+        singular(function, p, info);
+    }
+    const double rcond =
+        raw::gecon_one(lu, p, anorm, scratch.doubles.subspan(square), scratch.ints.subspan(p));
+    if (!(rcond > 0)) {
+        singular_rcond(function, p, rcond);
+    }
+    std::ranges::copy(b, x.begin());
+    const auto solved = raw::getrs(lu, p, pivots, x, rhs);
+    SQ_EXPECTS(solved == 0);
+    require_finite_answer(function, x, "solution x", rcond);
+    return rcond;
+}
+#endif
+
 } // namespace sq::linalg

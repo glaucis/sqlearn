@@ -13,6 +13,9 @@
 
 #include <cstddef>
 #include <span>
+#ifdef SQ_LINALG_VARIANTS
+#include <cstdint>
+#endif
 
 namespace sq::linalg {
 
@@ -40,5 +43,36 @@ namespace sq::linalg {
 /// @throws sq::core::PreconditionError when a size disagrees, or the order
 ///         is not 1 to max_columns.
 void eigh(Square a, std::span<double> values, std::span<double> vectors, Scratch scratch);
+
+#ifdef SQ_LINALG_VARIANTS
+/// The LAPACK drivers the benchmark compares (a preset's build alone, never
+/// the module users get): dsyevd, which eigh uses, and MRRR.
+enum class EighDriver : std::uint8_t {
+    /// dsyevd, the divide and conquer: numpy's driver, and eigh's.
+    divide_and_conquer,
+    /// dsyevr, MRRR.
+    mrrr,
+};
+
+/// Return the working memory eigh needs by `driver`: eigh_scratch(order)
+/// for divide_and_conquer; for mrrr, two copies of order² doubles, then
+/// dsyevr's workspace, and its 2 · order support integers before its own.
+/// @param order The matrix's order, at most max_columns.
+/// @param driver Which driver.
+/// @return The doubles and integers.
+/// @throws sq::core::PreconditionError when the order is past max_columns.
+[[nodiscard]] ScratchSize eigh_scratch(std::size_t order, EighDriver driver);
+
+/// eigh by `driver`, with its checks, refusals and sign rule.
+/// @param a As eigh's.
+/// @param values As eigh's.
+/// @param vectors As eigh's.
+/// @param scratch At least eigh_scratch(a.order, driver), overwritten.
+/// @param driver Which driver.
+/// @throws sq::core::Error as eigh does.
+/// @throws sq::core::PreconditionError as eigh does.
+void eigh(Square a, std::span<double> values, std::span<double> vectors, Scratch scratch,
+          EighDriver driver);
+#endif
 
 } // namespace sq::linalg
