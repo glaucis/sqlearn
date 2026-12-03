@@ -22,9 +22,15 @@
 #   512 more; a build without threads still has them;
 # - with every processor's kernels (DYNAMIC_ARCH), the one for the machine
 #   chosen when it loads (Tomas, 2026-12-02: "a");
+# - with the rest, its common code (the drivers' blocking, the buffers' size),
+#   for the oldest processor of each architecture (TARGET: PRESCOTT on x86-64,
+#   ARMV8 on arm64, as numpy's OpenBLAS is), as its README advises: left out,
+#   OpenBLAS probes the machine that builds it, and the wheel's common code
+#   would be that runner's (ZEN, COOPERLAKE, NEOVERSEN2 in the first runs);
 # - in double precision alone (BUILD_DOUBLE), with CBLAS and without LAPACK,
-#   Fortran or its tests (ONLY_CBLAS leaves its C tests out too): sqlearn calls cblas_dsyrk, cblas_dsyr and cblas_dgemv,
-#   and the rest would only lengthen the build;
+#   Fortran or its tests (ONLY_CBLAS leaves its C tests out too): sqlearn
+#   calls cblas_dsyrk, cblas_dsyr and cblas_dgemv, and the rest would only
+#   lengthen the build;
 # - position-independent, Release, by the compiler and ccache of this build;
 #   with the compiler's defaults, not this build's flavour: its kernels are
 #   largely assembly, and its numerics its own (spec §4.3). The sanitizers
@@ -39,6 +45,17 @@ function(sq_add_blas)
     message(
       FATAL_ERROR
       "BLAS is Accelerate on macOS and OpenBLAS on Linux; ${CMAKE_SYSTEM_NAME} has none.\n"
+      "Fix: leave SQ_BLAS off here (engine/CMakeLists.txt)"
+    )
+  endif()
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    set(target PRESCOTT)
+  elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    set(target ARMV8)
+  else()
+    message(
+      FATAL_ERROR
+      "OpenBLAS is built for x86-64 and arm64, not ${CMAKE_SYSTEM_PROCESSOR}.\n"
       "Fix: leave SQ_BLAS off here (engine/CMakeLists.txt)"
     )
   endif()
@@ -63,14 +80,18 @@ function(sq_add_blas)
     LIST_SEPARATOR |
     DOWNLOAD_COMMAND ""
     UPDATE_COMMAND ""
+    # The pin is an argument of its own, which OpenBLAS ignores: a moved pin
+    # changes the arguments, and ExternalProject configures and builds it
+    # again in a build folder that is kept (it has no download step to see it).
     CMAKE_ARGS
-      ${compiler} -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCMAKE_C_COMPILER_LAUNCHER=${launcher}
+      -DSQ_OPENBLAS_COMMIT=${SQ_OPENBLAS_COMMIT} ${compiler}
+      -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM} -DCMAKE_C_COMPILER_LAUNCHER=${launcher}
       -DCMAKE_ASM_COMPILER_LAUNCHER=${launcher} -DCMAKE_BUILD_TYPE=Release
       -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR> -DCMAKE_INSTALL_LIBDIR=lib
       -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF
-      -DDYNAMIC_ARCH=ON -DUSE_THREAD=0 -DUSE_LOCKING=ON -DNUM_THREADS=256 -DUSE_OPENMP=0
-      -DNOFORTRAN=1 -DBUILD_WITHOUT_LAPACK=ON -DBUILD_LAPACK_DEPRECATED=OFF -DBUILD_TESTING=OFF
-      -DBUILD_BENCHMARKS=OFF -DBUILD_DOUBLE=ON -DONLY_CBLAS=1
+      -DDYNAMIC_ARCH=ON -DTARGET=${target} -DUSE_THREAD=0 -DUSE_LOCKING=ON -DNUM_THREADS=256
+      -DUSE_OPENMP=0 -DNOFORTRAN=1 -DBUILD_WITHOUT_LAPACK=ON -DBUILD_LAPACK_DEPRECATED=OFF
+      -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DBUILD_DOUBLE=ON -DONLY_CBLAS=1
     BUILD_BYPRODUCTS "${archive}"
   )
   # An imported target's folders must exist when CMake generates.
