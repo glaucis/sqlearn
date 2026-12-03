@@ -7,7 +7,8 @@ path, so the compiler finds its own resource folder and standard library as
 it does outside Bazel. The wrapper adds no argument: it only puts the
 execution root in place of the word __BAZEL_EXECUTION_ROOT__, which the
 toolchain's repeatable-build settings name (-ffile-prefix-map, -oso_prefix),
-since the root is known only when the action runs.
+since the root is known only when the action runs: in the arguments, and in a
+copy of a params file a long link writes them to.
 
 What the compiler finds of the machine (the SDK, the folders of its built-in
 headers) is read here, once, and handed to the toolchain's own macro
@@ -17,17 +18,66 @@ headers) is read here, once, and handed to the toolchain's own macro
 _WRAPPER = """#!/bin/sh
 # Written by engine/bazel/toolchain/repos.bzl: runs {tool} with the arguments
 # Bazel gives, the word __BAZEL_EXECUTION_ROOT__ replaced by the folder the
-# action runs in. Nothing else is added.
+# action runs in, in the arguments and in a params file (@file) an argument
+# names, which is read from a copy. Nothing else is added.
+set -u
 root=$(pwd -P)
 PWD=$root
 export PWD
+word=__BAZEL_EXECUTION_ROOT__
+
+# replace TEXT NEEDLE WITH: TEXT with every NEEDLE replaced by WITH, by the
+# shell alone, so no character of WITH (as & or |) is read as syntax.
+replace() {{
+    rest=$1
+    made=
+    while :; do
+        case $rest in
+        *"$2"*)
+            made=$made${{rest%%"$2"*}}$3
+            rest=${{rest#*"$2"}}
+            ;;
+        *)
+            break
+            ;;
+        esac
+    done
+    printf '%s' "$made$rest"
+}}
+
+copies=
+count=0
 output=
 previous=
 for argument do
     shift
     case $argument in
-    *__BAZEL_EXECUTION_ROOT__*)
-        argument=$(printf '%s\\n' "$argument" | sed "s|__BAZEL_EXECUTION_ROOT__|$root|g")
+    *"$word"*)
+        argument=$(replace "$argument" "$word" "$root")
+        ;;
+    @*)
+        # A params file with the word: a copy with the root in its place,
+        # each line so changed quoted, as clang reads a response file.
+        file=${{argument#@}}
+        if [ -f "$file" ] && grep -qF "$word" "$file"; then
+            if [ -z "$copies" ]; then
+                copies=$(mktemp -d "${{TMPDIR:-/tmp}}/sq_params.XXXXXX")
+            fi
+            count=$((count + 1))
+            copy=$copies/$count.params
+            while IFS= read -r line || [ -n "$line" ]; do
+                case $line in
+                *"$word"*)
+                    line=$(replace "$line" "$word" "$root")
+                    line=$(replace "$line" '\\' '\\\\')
+                    line=$(replace "$line" '"' '\\"')
+                    line="\\"$line\\""
+                    ;;
+                esac
+                printf '%s\\n' "$line"
+            done <"$file" >"$copy"
+            argument=@$copy
+        fi
         ;;
     esac
     if [ "$previous" = -o ]; then
@@ -37,17 +87,31 @@ for argument do
     set -- "$@" "$argument"
 done
 case $output in
+*.processed) ;;
+*)
+    if [ -z "$copies" ]; then
+        exec "{tool}" "$@"
+    fi
+    ;;
+esac
+status=0
+"{tool}" "$@" || status=$?
+if [ -n "$copies" ]; then
+    rm -f "$copies"/*.params
+    rmdir "$copies"
+fi
+case $output in
 *.processed)
     # A header parsed alone (-fsyntax-only) writes nothing, and Bazel wants
     # the output it declared: an empty file, once the parse passed.
-    "{tool}" "$@" || exit
-    : >"$output"
-    ;;
-*)
-    exec "{tool}" "$@"
+    if [ "$status" -eq 0 ]; then
+        : >"$output"
+    fi
     ;;
 esac
+exit "$status"
 """
+
 
 def _run(rctx, command, environment = {}):
     """Return a command's output, stripped; fail with a Fix: line when it fails."""
@@ -184,6 +248,11 @@ def _locked_llvm_impl(rctx):
     if not clang.exists:
         fail("The locked LLVM is not at {}.\nFix: bash tools/fetch.sh".format(root))
     rctx.watch(clang)
+
+    # The starter's bytes need not move when its package is rebuilt (the trap
+    # in HANDOFF.md); the lock names the package, so a moved lock makes the
+    # built-in folders and the module map again.
+    rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
     values = {"root": str(root)}
     arguments = []
     if rctx.os.name == "mac os x":

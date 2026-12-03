@@ -7,6 +7,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load(":args_test.bzl", "sq_args_test")
+load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 
 cc_binary(
     name = "hello",
@@ -74,3 +75,15 @@ sq_args_test(
     }),
     target = ":hello",
 )
+
+# No other toolchain stands in for ours: on a platform none of ours is
+# registered for, no C++ toolchain is found.
+platform(
+    name = "macos_x86_64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+sq_no_other_toolchain_test(name = "no_other_toolchain_test")

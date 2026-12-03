@@ -217,6 +217,7 @@ cc_toolchain(
     known_features = _BAZELS_OWN + _FEATURES,
     module_map = "@sq_apple_clang//:module.modulemap",
     supports_header_parsing = True,
+    supports_param_files = True,
     # Xcode's clang is macOS's alone: elsewhere its repository is empty.
     target_compatible_with = ["@platforms//os:macos"],
     tool_map = "@sq_apple_clang//:tools",
@@ -233,6 +234,7 @@ cc_toolchain(
     known_features = _BAZELS_OWN + _FEATURES,
     module_map = "@sq_locked_llvm//:module.modulemap",
     supports_header_parsing = True,
+    supports_param_files = True,
     tool_map = "@sq_locked_llvm//:tools",
 )
 
