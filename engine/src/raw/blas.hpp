@@ -1,16 +1,24 @@
 /// @file
 /// BLAS, the matrix products sqlearn's kernels call, over spans: the one
 /// place their pointers meet the library (ADR 0065). Accelerate's CBLAS on
-/// macOS, OpenBLAS's on Linux; every matrix is column-major, double, and stored whole (p × p for
-/// a symmetric one, of which these calls read and write the upper triangle
-/// alone). The header names no library, so the same callers build against
-/// another one.
+/// macOS, OpenBLAS's on Linux; every matrix is column-major, double, and
+/// stored whole (p × p for a symmetric one, of which these calls read and
+/// write the upper triangle alone). The header names no library, so the same
+/// callers build against another one.
 #pragma once
 
 #include <cstddef>
 #include <span>
 
 namespace sq::raw {
+
+/// The most threads that may call BLAS at once (spec §4.3 of
+/// docs/specs/native-engine-phase-2.md, "The libraries' own scratch"):
+/// OpenBLAS keeps a work buffer per calling thread, 512 of them before it
+/// writes to stderr and 1,024 before it hands back none and the call crashes.
+/// Accelerate's scratch is its own and undocumented; the same bound holds on
+/// every platform, so a query that runs on one runs on all.
+inline constexpr std::size_t max_calling_threads = 512;
 
 /// What a product does with its output: adds to what it holds, or
 /// overwrites it, reading nothing of it (BLAS's beta 1 or 0), so a block's

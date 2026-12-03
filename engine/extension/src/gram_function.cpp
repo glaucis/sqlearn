@@ -37,6 +37,7 @@
 #include "duckdb/function/aggregate_state.hpp"
 #include "duckdb/function/function.hpp"
 #include "duckdb/main/client_context.hpp"
+#include "duckdb/main/config.hpp"
 #include "duckdb/main/extension/extension_loader.hpp"
 #include "duckdb/planner/expression.hpp"
 #include "duckdb/storage/arena_allocator.hpp"
@@ -473,6 +474,26 @@ void require_memory(gram::Shape shape, duckdb::ClientContext &context) {
                     least)));
 }
 
+/// Refuse at bind a call that more threads would run than BLAS takes at
+/// once (raw::max_calling_threads): DuckDB's `threads`, each of which may
+/// update a state. It changes nothing itself (ADR 0046): the user sets the
+/// threads.
+/// @param shape The moments' shape.
+/// @param context The client's context: its threads.
+/// @throws duckdb::BinderException when threads passes the bound.
+void require_threads(gram::Shape shape, duckdb::ClientContext &context) {
+    const std::uint64_t threads = duckdb::DBConfig::GetConfig(context).options.maximum_threads;
+    if (threads <= raw::max_calling_threads) {
+        return;
+    }
+    throw duckdb::BinderException(message(
+        shape, std::format("threads is {}, more than {}", threads, raw::max_calling_threads),
+        std::format("each thread that runs it calls BLAS, whose library keeps a work buffer per "
+                    "calling thread and takes at most {} at once",
+                    raw::max_calling_threads),
+        std::format("SET threads to {} or fewer", raw::max_calling_threads)));
+}
+
 /// Refuse a call that has no column.
 /// @param shape The moments' shape.
 /// @param count The call's arguments.
@@ -523,7 +544,8 @@ void require_a_number(gram::Shape shape, std::size_t position, const duckdb::Log
 /// @param target Whether the first argument is a target: sqlearn_gram_target.
 /// @return The bind data: the moments' shape.
 /// @throws duckdb::BinderException for no column, too many, an argument
-///         that is not a number, or a call that cannot fit in memory_limit.
+///         that is not a number, a call that cannot fit in memory_limit, or
+///         more threads than BLAS takes at once.
 duckdb::unique_ptr<duckdb::FunctionData> bind_shape(duckdb::BindAggregateFunctionInput &input,
                                                     bool target) {
     const auto &arguments = input.GetArguments();
@@ -546,6 +568,7 @@ duckdb::unique_ptr<duckdb::FunctionData> bind_shape(duckdb::BindAggregateFunctio
         require_a_number(shape, ++position, argument->GetReturnType());
     }
     require_memory(shape, input.GetClientContext());
+    require_threads(shape, input.GetClientContext());
     input.GetBoundFunction().GetArguments().assign(count, duckdb::LogicalType::DOUBLE);
     return duckdb::make_uniq<GramBindData>(shape);
 }

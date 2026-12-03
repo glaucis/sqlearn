@@ -209,6 +209,32 @@ DEALLOCATE wide_call;
 statement ok
 RESET memory_limit;
 
+# More threads than BLAS takes at once (512, raw::max_calling_threads) are
+# refused at bind, before a row is read, and the user sets them; 512 runs.
+statement ok
+SET threads = 513;
+
+statement error
+SELECT sqlearn_gram(a, b) FROM t;
+----
+<REGEX>:Binder Error: sqlearn_gram: threads is 513, more than 512.*\nWhy: .*calls BLAS.*\nFix: SET threads to 512 or fewer.*
+
+statement error
+SELECT sqlearn_gram_target(a, b) FROM t;
+----
+<REGEX>:Binder Error: sqlearn_gram_target: threads is 513, more than 512.*
+
+statement ok
+SET threads = 512;
+
+query I
+SELECT sqlearn_gram(a, b).n > 0 FROM t;
+----
+true
+
+statement ok
+RESET threads;
+
 # An unlimited memory_limit never refuses: 4,096 columns on 16 threads
 statement ok
 SET memory_limit = '-1';
