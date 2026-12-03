@@ -11,8 +11,11 @@
 /// inv. An ill-conditioned matrix is answered, with its rcond. Refused: an
 /// exactly singular matrix (a zero pivot), naming its column; an rcond of 0
 /// or NaN, which for solve is singular to working precision and for inv a
-/// condition that cannot be estimated in doubles (diag(max, max) among
-/// them); and an answer that is not finite in a double (docs/specs/native-engine-phase-3a.md §4.1,
+/// condition that cannot be estimated in doubles; an rcond that is
+/// infinite or past 1, for both a condition that cannot be estimated in
+/// doubles; an answer that is not finite in a double; and for inv an
+/// inverse with a subnormal entry (diag(max, max) among them, refused so on
+/// every platform) (docs/specs/native-engine-phase-3a.md §4.1,
 /// §4.2). The pure core of sqlearn_solve and sqlearn_inv: it knows nothing of DuckDB, whose buffer
 /// manager holds the memory.
 #pragma once
@@ -104,9 +107,10 @@ double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<dou
 /// @param a The matrix, of order 1 to max_columns, finite.
 /// @param out A⁻¹, column-major: exactly a.order² values, overwritten.
 /// @param scratch At least inv_scratch(a.order), overwritten.
-/// @return The rcond of A itself, above 0.
+/// @return The rcond of A itself, in (0, 1].
 /// @throws sq::core::Error when the matrix is singular, its condition cannot
-///         be estimated in doubles, or its inverse is not finite.
+///         be estimated in doubles, or its inverse is not finite or has a
+///         subnormal entry.
 /// @throws sq::core::PreconditionError when a size disagrees, or the order
 ///         is not 1 to max_columns.
 double inv(Square a, std::span<double> out, Scratch scratch);

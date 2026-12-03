@@ -308,6 +308,21 @@ std::vector<double> hilbert(std::size_t p) {
 
 /// Matrices whose values sit near a double's limits, 2 × 2, column-major.
 /// @return The matrices.
+/// Whether `rcond` is one a reciprocal condition number can be: in
+/// (0, 1], with four ε for the estimate's rounding.
+/// @param rcond The rcond returned.
+/// @return True when it is.
+bool rcond_in_range(double rcond) {
+    return rcond > 0 && rcond <= 1 + (4 * std::numeric_limits<double>::epsilon());
+}
+
+/// Whether every value is 0 or a normal double, none subnormal.
+/// @param values The answer.
+/// @return True when it is.
+bool normal_or_zero(std::span<const double> values) {
+    return std::ranges::all_of(values, [](double v) { return v == 0 || std::isnormal(v); });
+}
+
 std::vector<std::vector<double>> near_limits() {
     constexpr double huge = 1e300;
     constexpr double tiny = 1e-300;
@@ -437,7 +452,7 @@ TEST_CASE("solve near a double's limits answers finite or refuses", "[linalg]") 
             continue;
         }
         CHECK(finite(out.values));
-        CHECK(out.rcond > 0);
+        CHECK(rcond_in_range(out.rcond));
         CHECK(solves(a, p, b, out.values, 1));
     }
 }
@@ -482,38 +497,38 @@ TEST_CASE("inv refuses a matrix whose rcond underflows to 0", "[linalg]") {
     CHECK(error.fix().contains("scale the matrix"));
 }
 
-#if defined(__APPLE__)
-TEST_CASE("inv says why it refuses diag(max, max), whose rcond is 1", "[linalg]") {
-    // The inverse, diag(1 / max), is below the least normal double, and
-    // Accelerate's estimate of its norm gives an rcond of 0: not singular,
-    // but out of a double's range, which the refusal says.
-    constexpr double most = std::numeric_limits<double>::max();
-    Answer out;
-    const auto error = refusal(try_inv({most, 0, 0, most}, 2, out));
+namespace {
+
+/// Check that `error` is inv's refusal of a matrix whose inverse or
+/// condition a double cannot hold, not of a singular one.
+/// @param error The refusal.
+void check_out_of_range(const sq::core::Error &error) {
     check_named(error, inv_name);
     const std::string what = error.what();
-    CHECK(what.contains("cannot be estimated in doubles"));
+    CHECK(what.contains("in doubles"));
     CHECK_FALSE(what.contains("singular"));
     CHECK(error.why().contains("2.2e-308"));
     CHECK(error.fix().contains("scale the matrix"));
 }
-#else
-TEST_CASE("inv answers diag(max, max) with its subnormal inverse and an rcond of 1", "[linalg]") {
-    // Reference LAPACK's dgecon estimates the norm of diag(1 / max), below
-    // the least normal double but finite, without underflowing: rcond is
-    // the exact 1, and the inverse is answered.
+
+} // namespace
+
+TEST_CASE("inv refuses diag(max, max), whose inverse is below the normal doubles", "[linalg]") {
+    // Its rcond is 1, but its inverse, diag(1 / max), is subnormal: refused
+    // alike on every platform, whether the library's estimate underflows,
+    // overflows or holds.
     constexpr double most = std::numeric_limits<double>::max();
     Answer out;
-    REQUIRE_FALSE(try_inv({most, 0, 0, most}, 2, out).has_value());
-    // A subnormal keeps fewer bits: within a few of the least one.
-    constexpr double tiny = 4 * std::numeric_limits<double>::denorm_min();
-    CHECK(out.rcond == 1);
-    CHECK(std::abs(out.values.at(0) - (1 / most)) <= tiny);
-    CHECK(out.values.at(1) == 0);
-    CHECK(out.values.at(2) == 0);
-    CHECK(std::abs(out.values.at(3) - (1 / most)) <= tiny);
+    check_out_of_range(refusal(try_inv({most, 0, 0, most}, 2, out)));
 }
-#endif
+
+TEST_CASE("inv refuses an inverse with a subnormal entry", "[linalg]") {
+    // diag(1e308, 1e308): rcond 1, the inverse 1e-308, below the least
+    // normal double, where a double keeps fewer than 53 bits.
+    constexpr double large = 1e308;
+    Answer out;
+    check_out_of_range(refusal(try_inv({large, 0, 0, large}, 2, out)));
+}
 
 TEST_CASE("inv near a double's limits answers finite or refuses", "[linalg]") {
     constexpr std::size_t p = 2;
@@ -525,7 +540,8 @@ TEST_CASE("inv near a double's limits answers finite or refuses", "[linalg]") {
             continue;
         }
         CHECK(finite(out.values));
-        CHECK(out.rcond > 0);
+        CHECK(normal_or_zero(out.values));
+        CHECK(rcond_in_range(out.rcond));
         CHECK(inverts(a, p, out.values));
     }
 }

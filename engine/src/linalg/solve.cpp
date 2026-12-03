@@ -1,8 +1,10 @@
 /// @file
 /// solve over raw/lapack's dgesvx, on copies of the matrix and b in the
 /// scratch; inv over dgetrf, dgecon and dgetri, the LU made in the answer.
-/// Both refuse alike: an exact zero pivot, an rcond of 0 or NaN, an answer
-/// that is not finite.
+/// Both refuse alike, on every platform: an exact zero pivot, an rcond of 0
+/// or NaN, an rcond that is infinite or past 1 (no reciprocal condition
+/// number is), an answer that is not finite; inv also an inverse with a
+/// subnormal entry, which a double holds with fewer than 53 bits.
 #include "linalg/solve.hpp"
 
 #include "core/expects.hpp"
@@ -13,12 +15,24 @@
 #include <cmath>
 #include <cstddef>
 #include <format>
+#include <limits>
 #include <span>
 #include <string>
 
 namespace sq::linalg {
 
 namespace {
+
+/// The largest rcond taken: 1, with four ε for the estimate's rounding.
+constexpr double most_rcond = 1 + (4 * std::numeric_limits<double>::epsilon());
+
+/// Whether `rcond` is one a reciprocal condition number can be: in (0, 1],
+/// up to the estimate's rounding. False for NaN and infinity.
+/// @param rcond The rcond LAPACK estimated.
+/// @return True when it is.
+bool rcond_in_range(double rcond) {
+    return rcond > 0 && rcond <= most_rcond;
+}
 
 /// Refuse a matrix whose LU has an exact zero pivot in `column`.
 /// @param function The SQL function's name.
@@ -52,26 +66,51 @@ namespace {
         "columns that depend on others, or add a small ridge (a + αI)");
 }
 
-/// Refuse inv's matrix when dgecon's rcond is 0 or NaN with no zero pivot:
-/// the estimate of ‖A⁻¹‖₁ left a double's range, whether because the
-/// matrix or its inverse has entries past the normal doubles (diag(max,
-/// max), whose rcond is 1, among them) or because it is that near singular.
+/// Refuse a matrix when LAPACK's rcond is 0, NaN, infinite or past 1 with no
+/// zero pivot: the estimate of ‖A⁻¹‖₁ left a double's range, whether
+/// because the matrix or its inverse has entries past the normal doubles
+/// (diag(max, max), whose rcond is 1, among them: Accelerate's estimate
+/// underflows to 0, OpenBLAS's on arm64 overflows) or because it is that
+/// near singular.
+/// @param function The SQL function's name.
+/// @param routine The LAPACK routine that estimated it.
 /// @param p The matrix's order.
 /// @param rcond The rcond LAPACK estimated.
 /// @throws sq::core::Error always.
-[[noreturn]] void inv_out_of_range(std::size_t p, double rcond) {
+[[noreturn]] void rcond_out_of_range(std::string_view function, std::string_view routine,
+                                     std::size_t p, double rcond) {
     throw core::Error(
-        std::format("sqlearn_inv: the {} × {} matrix's condition cannot be estimated in doubles", p,
-                    p),
-        std::format("LAPACK's dgecon gave an rcond of {}: its estimate of the inverse's norm left "
+        std::format("{}: the {} × {} matrix's condition cannot be estimated in doubles", function,
+                    p, p),
+        std::format("LAPACK's {} gave an rcond of {}: its estimate of the inverse's norm left "
                     "a double's range, because the matrix or its inverse has entries past the "
                     "normal doubles (below 2.2e-308 or above 1.8e308), or because the matrix is "
                     "that near singular",
-                    rcond),
+                    routine, rcond),
         "scale the matrix first, by a factor s that brings its values nearer 1 (s · a, whose "
         "inverse is the true one divided by s); if it is still refused, the matrix is singular "
         "to working precision: drop the columns that depend on others, or add a small ridge "
         "(a + αI)");
+}
+
+/// Refuse an inverse with a subnormal entry: below the least normal double,
+/// where a double keeps fewer than 53 bits, so the answer is not one a
+/// double holds to working precision.
+/// @param p The matrix's order.
+/// @param inverse The inverse computed.
+/// @throws sq::core::Error when an entry is subnormal.
+void require_normal_inverse(std::size_t p, std::span<const double> inverse) {
+    if (std::ranges::all_of(
+            inverse, [](double v) { return v == 0 || !std::isfinite(v) || std::isnormal(v); })) {
+        return;
+    }
+    throw core::Error(
+        std::format("sqlearn_inv: the {} × {} matrix's inverse cannot be represented in doubles", p,
+                    p),
+        "an entry of its inverse is below the least normal double (2.2e-308), where a double "
+        "keeps fewer than 53 bits: the matrix's values are too large for its inverse",
+        "scale the matrix first, by a factor s that brings its values nearer 1 (s · a, whose "
+        "inverse is the true one divided by s)");
 }
 
 /// Refuse a matrix whose 1-norm overflows a double: its rcond cannot be
@@ -147,6 +186,9 @@ double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<dou
     if (!(got.rcond > 0)) {
         singular_rcond(function, p, got.rcond);
     }
+    if (!rcond_in_range(got.rcond)) {
+        rcond_out_of_range(function, "dgesvx", p, got.rcond);
+    }
     require_finite_answer(function, x, "solution x", got.rcond);
     return got.rcond;
 }
@@ -179,13 +221,14 @@ double inv(Square a, std::span<double> out, Scratch scratch) {
         singular(function, p, info);
     }
     const double rcond = raw::gecon_one(out, p, anorm, scratch.doubles, scratch.ints.subspan(p));
-    if (!(rcond > 0)) {
-        inv_out_of_range(p, rcond);
+    if (!rcond_in_range(rcond)) {
+        rcond_out_of_range(function, "dgecon", p, rcond);
     }
     const auto inverted = raw::getri(out, p, pivots, scratch.doubles);
     // getri's info > 0 is a zero pivot, which getrf has already refused.
     SQ_EXPECTS(inverted == 0);
     require_finite_answer(function, out, "inverse", rcond);
+    require_normal_inverse(p, out);
     return rcond;
 }
 
@@ -233,6 +276,9 @@ double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<dou
         raw::gecon_one(lu, p, anorm, scratch.doubles.subspan(square), scratch.ints.subspan(p));
     if (!(rcond > 0)) {
         singular_rcond(function, p, rcond);
+    }
+    if (!rcond_in_range(rcond)) {
+        rcond_out_of_range(function, "dgecon", p, rcond);
     }
     std::ranges::copy(b, x.begin());
     const auto solved = raw::getrs(lu, p, pivots, x, rhs);

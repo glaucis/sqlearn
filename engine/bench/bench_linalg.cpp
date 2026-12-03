@@ -3,15 +3,17 @@
 /// measurement (docs/benchmarks/linalg.md): dsyevd against dsyevr, dgesvx
 /// against dgesv with dgecon, and Accelerate's own threads on and off for
 /// one large matrix (macOS alone: Linux's OpenBLAS has no threads of its
-/// own, so there the threaded variant is skipped, and said so). The core alone, without DuckDB:
-/// what differs between the variants is LAPACK's work, which the SQL call around it does not
-/// change. The variants exist in a preset's build alone
+/// own, so there the threaded variant is skipped, and said so). The core
+/// alone, without DuckDB: what differs between the variants is LAPACK's
+/// work, which the SQL call around it does not change. The variants exist
+/// in a preset's build alone
 /// (SQ_LINALG_VARIANTS), never in the module users get. Their answers are
 /// held to the same bounds by the linalg group's tests
 /// (tests/linalg/test_eigh.cpp, test_solve.cpp), and here, before each
 /// variant is timed, at the size and threading it is timed at: a wrong
-/// answer stops the program before any time of it is taken. Every timing but the threaded ones runs
-/// with the library on one thread, as each sqlearn call does inside DuckDB.
+/// answer stops the program before any time of it is taken. Every timing
+/// but the threaded ones runs with the library on one thread, as each
+/// sqlearn call does inside DuckDB.
 #define ANKERL_NANOBENCH_IMPLEMENT
 #include <nanobench.h>
 

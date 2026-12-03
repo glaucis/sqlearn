@@ -134,10 +134,14 @@ EPS = 2.0**-52
 # - solve's residual [0.410, spd-100's]: 0.9.
 # - inv's forward [0.142, spd-100's]: 0.3.
 # - inv's residual [0.268, hilbert-8's, here; 0.808 on Linux x64, hilbert-12's
-#   [0][8]; arm64 within 0.6]: 1.7, about twice Linux's. Loosened for
-#   rounding alone: OpenBLAS's own dgetrf and its x64 kernels round otherwise
-#   than Accelerate, and 0.81 ε ‖A‖∞ ‖X̂‖∞ is far inside the n ε that
-#   LAPACK's analysis of inv's residual allows at order 12.
+#   [0][8], from one runner's processor (run 47101704371: OpenBLAS picks its
+#   kernels by the processor, so another runner may measure otherwise);
+#   arm64's own is below 0.6, the bound it passed under in run 47101709030,
+#   its exact value not kept, as the runner prints failures alone]: 1.7,
+#   about twice x64's. Loosened for rounding alone: OpenBLAS's own dgetrf and
+#   its x64 kernels round otherwise than Accelerate, and 0.81 ε ‖A‖∞ ‖X̂‖∞ is
+#   far inside the n ε that LAPACK's analysis of inv's residual allows at
+#   order 12.
 # - inv's rcond [1.144, spd-20's: dgecon's estimate 14 % above the true
 #   rcond, as its estimate of ‖A⁻¹‖₁ is a lower bound]: 2.3.
 # - refusal: 0, a matrix whose triangles differ is refused or the case fails.

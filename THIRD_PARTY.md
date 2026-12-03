@@ -119,6 +119,9 @@ Notes:
   among others). It moves only when OpenBLAS's pin does. Its text is
   BSD-3-Clause's with one paragraph more, a disclaimer of any assurance about
   patents that adds no condition (SPDX names that text BSD-3-Clause-Open-MPI).
+  The row says BSD-3-Clause: the exact identifier is a term outside ADR 0066's
+  list, which `validation/_licences.py` takes only by an amendment of that ADR
+  (`ALLOWED_FOR`), Tomas's to make.
 - **libstdc++ and libgcc** are the lock's (`tools/pixi.lock`), linked into the
   Linux module by the locked Clang (ADR 0085): all that it uses of them.
   libstdc++ itself holds Ryu (in `floating_to_chars.o`, under Apache-2.0 or

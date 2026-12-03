@@ -126,7 +126,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | cpptrace | Kept | Crash reports' stack frames, as cpptrace above. | — |
 | duckdb-python | Kept | The submodule that holds DuckDB itself and the Python module sqlearn builds on (ADR 0061). | — |
 | nanobench | Kept | The C++ benchmarks' timer, as nanobench above. | — |
-| openblas | Kept | The BLAS under `sqlearn_gram` and the LAPACK under the linear algebra on Linux (spec §4.3 of `docs/specs/archived/native-engine-phase-2.md`); v0.3.34 of 2026-07-16 is the latest release, pinned by its commit, no published advisories. Why a submodule and not the lock: conda-forge's `libopenblas` has no static archive, is built with its own threads (pthreads or OpenMP) and needs libgfortran (read 2026-12-02). | — |
+| openblas | Kept | The BLAS under `sqlearn_gram` and the LAPACK under the linear algebra on Linux (spec §4.3 of `docs/specs/archived/native-engine-phase-2.md` and of `docs/specs/native-engine-phase-3a.md`); v0.3.34 of 2026-07-16 is the latest release, pinned by its commit, no published advisories. Why a submodule and not the lock: conda-forge's `libopenblas` has no static archive, is built with its own threads (pthreads or OpenMP) and needs libgfortran (read 2026-12-02). | — |
 | rapidcheck | Kept | Property tests of the C++; the same row as RapidCheck above: a pinned commit, the newest on master. | — |
 
 ## Locked tools
