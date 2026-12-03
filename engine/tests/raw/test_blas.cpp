@@ -244,3 +244,12 @@ TEST_CASE("multiply refuses sizes that disagree", "[raw]") {
     std::array<double, 4> c{};
     CHECK_THROWS_AS(sq::raw::multiply(a, short_b, 2, c), sq::core::PreconditionError);
 }
+
+TEST_CASE("multiply refuses a matrix shorter than n · n by the check by division", "[raw]") {
+    // Three values for an order of 2: 2 > 3 / 2, refused by the division
+    // before the product is compared.
+    const std::array<double, 3> short_a{};
+    const std::array<double, 4> b{};
+    std::array<double, 4> c{};
+    CHECK(refusal([&] { sq::raw::multiply(short_a, b, 2, c); }) == "n == 0 || n <= a.size() / n");
+}

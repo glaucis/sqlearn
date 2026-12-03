@@ -43,3 +43,57 @@ survivors:
     reason: equivalent; the one more step asks dyld for the image at index total, which does not exist, so _dyld_get_image_header returns null and the loop skips it
   - mutant: src/raw/images.cpp:111:30:cxx_init_const
     reason: equivalent; getsegmentdata writes size whenever it returns the segment, and when it returns null the image is skipped, so size's first value is never read
+  - mutant: src/raw/lapack.cpp:129:20:cxx_init_const
+    reason: equivalent; dsyevd's workspace query writes work(1) whenever it returns info 0, and when it does not the call is refused before lwork is read; the initialiser is there for clang-tidy's init-variables
+  - mutant: src/raw/lapack.cpp:130:24:cxx_init_const
+    reason: equivalent; as the one above, the query writes iwork(1) whenever it returns info 0, and liwork is read only then
+  - mutant: src/raw/lapack.cpp:131:22:cxx_init_const
+    reason: equivalent; every LAPACK routine sets info before it returns (to 0 first, then to what it found), so its first value is never read
+  - mutant: src/raw/lapack.cpp:136:60:cxx_le_to_lt
+    reason: equivalent; the mutant differs only at lwork = 2^53 exactly, and LAPACK computes its sizes in its 32-bit integer before reporting them as a double, so lwork is at most 2^31 − 1 (Accelerate's dsyevd query wraps past it, reporting 34n at n = 40,000)
+  - mutant: src/raw/lapack.cpp:159:22:cxx_init_const
+    reason: equivalent; dsyevd sets info before it returns, so its first value is never read; the initialiser is there for clang-tidy's init-variables
+  - mutant: src/raw/lapack.cpp:171:22:cxx_init_const
+    reason: equivalent; dpotrf sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:211:37:cxx_mul_to_div
+    reason: equivalent; the last part taken from the workspace starts where it did, and LAPACK is handed its pointer alone, never its length, so a shorter span (4 / n is never more than 4n, which first() would refuse) changes nothing LAPACK sees
+  - mutant: src/raw/lapack.cpp:214:18:cxx_init_const
+    reason: equivalent; with fact 'E' dgesvx sets equed itself on entry (to 'N', then to the scaling it chose) and reads it only with fact 'F', so its first value is never read
+  - mutant: src/raw/lapack.cpp:215:20:cxx_init_const
+    reason: equivalent; dgesvx writes rcond on every return our arguments can reach (0 for an exactly zero pivot, the estimate otherwise); it leaves rcond unwritten only for an argument it refuses, which the checks before it rule out
+  - mutant: src/raw/lapack.cpp:216:22:cxx_init_const
+    reason: equivalent; dgesvx sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:230:22:cxx_init_const
+    reason: equivalent; dgetrf sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:239:20:cxx_init_const
+    reason: equivalent; dgetri's query writes work(1) whenever it returns info 0, and lwork is read only then; the result is at least max(n, 1) either way
+  - mutant: src/raw/lapack.cpp:240:22:cxx_init_const
+    reason: equivalent; dgetri sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:246:46:cxx_ge_to_gt
+    reason: equivalent where Mull runs; the mutant differs only at lwork = 0, which Accelerate's dgetri query never reports (1 at n = 0, 64n above); reference LAPACK reports 0 at n = 0, and there the case "getri_workspace is 1 for an order of 0" refuses the mutant (Linux)
+  - mutant: src/raw/lapack.cpp:246:60:cxx_le_to_lt
+    reason: equivalent; as for dsyevd's query, the mutant differs only at lwork = 2^53, and LAPACK's sizes are 32-bit integers, at most 2^31 − 1
+  - mutant: src/raw/lapack.cpp:259:22:cxx_init_const
+    reason: equivalent; dgetri sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:281:20:cxx_init_const
+    reason: equivalent; dgecon sets rcond to 0 on entry, before every return our arguments can reach (a norm of 0 included, as its test shows), so its first value is never read
+  - mutant: src/raw/lapack.cpp:282:22:cxx_init_const
+    reason: equivalent; dgecon sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:314:23:cxx_init_const
+    reason: equivalent; found is dsyevr's m, which syevr_workspace never reads (a query writes only work(1), iwork(1) and info); the initialiser is there for clang-tidy's init-variables
+  - mutant: src/raw/lapack.cpp:315:20:cxx_init_const
+    reason: equivalent; dsyevr's query writes work(1) whenever it returns info 0, and lwork is read only then
+  - mutant: src/raw/lapack.cpp:316:24:cxx_init_const
+    reason: equivalent; dsyevr's query writes iwork(1) whenever it returns info 0, and liwork is read only then
+  - mutant: src/raw/lapack.cpp:317:22:cxx_init_const
+    reason: equivalent; dsyevr sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:322:60:cxx_le_to_lt
+    reason: equivalent; as for dsyevd's query, the mutant differs only at lwork = 2^53, and LAPACK's sizes are 32-bit integers, at most 2^31 − 1
+  - mutant: src/raw/lapack.cpp:346:23:cxx_init_const
+    reason: equivalent; dsyevr sets m (found) to 0 on entry and to n for range 'A', so its first value is never read
+  - mutant: src/raw/lapack.cpp:349:22:cxx_init_const
+    reason: equivalent; dsyevr sets info before it returns, so its first value is never read
+  - mutant: src/raw/lapack.cpp:353:21:cxx_ne_to_eq
+    reason: equivalent for every input that reaches it; the mutant differs from the code only when dsyevr returns info other than 0, an internal failure of MRRR or bisection that no input is known to cause (a NaN makes Accelerate's dsyevr loop rather than fail); on success dsyevr sets m = n for range 'A', where both forms pass
+  - mutant: src/raw/lapack.cpp:369:22:cxx_init_const
+    reason: equivalent; dgetrs sets info before it returns, so its first value is never read
