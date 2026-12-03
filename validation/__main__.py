@@ -20,7 +20,10 @@ from validation import _cases, _checks, _groups, _record
 
 ROOT = Path(__file__).parent
 
-RUNNERS: tuple[str, ...] = ("validation.sqlearn.gram.validate_gram",)
+RUNNERS: tuple[str, ...] = (
+    "validation.sqlearn.gram.validate_gram",
+    "validation.sqlearn.linalg.validate_linalg",
+)
 """The runners, by module. Each is a type of ``just validate local <area>``
 (``_validate-<area>`` in ``just/validate.just``), the area its name without
 ``validate_``. The old Python's runners are in ``old_python/validation/``; the

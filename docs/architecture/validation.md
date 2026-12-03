@@ -61,7 +61,7 @@ around 1,000, far from zero, so a carelessly computed mean or variance shows.
 
 ## The runners
 
-One today, `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
+Two today. `validate_gram` (`validation/sqlearn/gram/`), claimed by the `gram`
 group: `sqlearn_gram` and `sqlearn_gram_target` against exact values in
 `Fraction`, with DuckDB's own `count`, `avg` and `covar_pop` × n beside them as
 the plain-SQL reference, on DuckDB's default threads and on one. It makes its
@@ -80,6 +80,28 @@ says why. Where the functions are not built (Windows, until its port
 resumes, #89), sqlearn's cases are recorded as skipped. It runs in about 20
 seconds here.
 
+`validate_linalg` (`validation/sqlearn/linalg/`), claimed by the `linalg`
+group: `sqlearn_eigh`, `sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv`
+against mpmath at 50 digits (`eigsy`, `cholesky`, `lu_solve`, `inverse`) on the
+same doubles. Its matrices, made from seed 0: random symmetric positive definite
+ones of orders 5, 20, 50 and 100, the Gram matrix of 8 generated columns and the
+same with a column twice (rank-deficient), Hilbert matrices of orders 6 to 12,
+clustered eigenvalues (four within 1 ± 1e-10), a fourfold eigenvalue, and an
+order 20 scaled by 1e150 and by 1e-150. Each is measured as LAPACK's error
+analysis bounds it, not entry by entry: eigenvalues in units of ε · ‖A‖₂, the
+residual ‖A v − λ v‖ and the orthogonality of the vectors, the vectors compared
+directly only where their eigenvalue's gap is above 1e-6 · ‖A‖₂, the Cholesky
+factor's residual and forward error, solve's and inv's forward errors in units
+of ε / rcond and their residuals, and inv's rcond against the true one. Orders
+200 and 1,000, past mpmath's time, are measured by eigh's residual and
+orthogonality alone. Every residual is computed with its entries correctly
+rounded (two-products and `math.fsum`). A matrix whose triangles differ must be
+refused by `eigh` and `cholesky`. Where LAPACK is not built (Linux until its
+OpenBLAS has LAPACK, Windows until #89), its cases are skipped. Its cases take
+about 27 seconds here, and `just validate local linalg` about 50, with the
+module's fingerprints; the module's docstring has every measure, bound and
+trade-off.
+
 The old Python library's 24 runners are in `old_python/validation/`
 ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)), never run:
 aggregates, preprocessing, metrics, feature selection, PCA, exploration, whole
@@ -87,8 +109,8 @@ pipelines and the development data. They stay as reference for what each group's
 validation must check. A group's runners are written for its C++ when it is
 rebuilt, each listed in `RUNNERS` (`validation/__main__.py`), claimed by its
 group (`VALIDATION` in `sq_add_group`) and run as a type of
-`just validate local <area>`, its area (`_validate-gram` in
-`just/validate.just`). Each runner's `cases()` returns its cases, and its
+`just validate local <area>`, its area (`_validate-gram` and `_validate-linalg`
+in `just/validate.just`). Each runner's `cases()` returns its cases, and its
 results go to the `*.results.json` beside it, with the rules at the top.
 `environment.json` records what they were measured with: the libraries, Python,
 the OS and its release, the machine and numpy's BLAS.

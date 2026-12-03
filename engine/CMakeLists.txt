@@ -427,13 +427,16 @@ endif()
 # The linear algebra over LAPACK (eigh, cholesky, solve, inv), the pure core
 # of the sqlearn_* linear algebra: a matrix's checks and its decompositions
 # on memory the caller owns, knowing nothing of DuckDB (docs/specs/native-engine-phase-3a.md). Where raw has
-# LAPACK alone (SQ_LAPACK, above).
+# LAPACK alone (SQ_LAPACK, above). Its runner,
+# validation/sqlearn/linalg/validate_linalg.py, compares the functions with
+# mpmath at 50 digits.
 if(SQ_LAPACK)
   sq_add_group(
     linalg
     SOURCES src/linalg/matrix.cpp src/linalg/eigh.cpp src/linalg/cholesky.cpp src/linalg/solve.cpp
     DEPENDS core raw
     TESTS tests/linalg/test_eigh.cpp tests/linalg/test_cholesky.cpp tests/linalg/test_solve.cpp
+    VALIDATION validate_linalg
   )
 endif()
 sq_build_identity(src/core/version.cpp)
