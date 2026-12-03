@@ -1,9 +1,9 @@
 ---
 type: adr
-tags: [sql, duckdb, execution-engine, architecture-decision, preprocessing]
+tags: [sql, duckdb, execution-engine, architecture, preprocessing]
 summary: "ADR 0002 decides that every sqlearn step is expressed as SQL and executed by DuckDB, with amendments by ADRs 0060 and 0013 (and by ADR 0058, since archived, superseded by ADRs 0073 and 0088)."
 related: [docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/questions/multi-engine-support.md, docs/questions/archived/fit-execution-model.md]
-mdindex: [type=0fc814, tags=abc67b, summary=b3aedd]
+mdindex: [type=0fc814, tags=8926de]
 ---
 # 0002: SQL on DuckDB as the execution engine
 
