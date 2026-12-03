@@ -1,0 +1,69 @@
+/// @file
+/// A x = b and A⁻¹ of a square matrix, any, not only symmetric, each
+/// answered with LAPACK's estimate of its reciprocal condition number in
+/// the 1-norm (rcond: 1 is perfect, near ε means about no digit is right).
+/// solve is LAPACK's expert driver (dgesvx: equilibration, LU with partial
+/// pivoting, one step of refinement); inv is dgetrf, dgecon, then dgetri.
+/// An ill-conditioned matrix is answered, with its rcond; an exactly
+/// singular one (a zero pivot, or an rcond of 0 or NaN) is refused, naming
+/// the column when there is one, as is an answer that is not finite in a
+/// double (docs/specs/native-engine-phase-3a.md §4.1, §4.2). The pure core
+/// of sqlearn_solve and sqlearn_inv: it knows nothing of DuckDB, whose
+/// buffer manager holds the memory.
+#pragma once
+
+#include "linalg/matrix.hpp"
+
+#include <cstddef>
+#include <span>
+
+namespace sq::linalg {
+
+/// Return the working memory solve needs for a matrix of `order` and `rhs`
+/// right-hand sides: the copies LAPACK overwrites (order² and order · rhs
+/// doubles), then LAPACK's own workspace.
+/// @param order The matrix's order, at most max_columns.
+/// @param rhs How many right-hand sides.
+/// @return The doubles and integers.
+/// @throws sq::core::PreconditionError when the order is past max_columns.
+[[nodiscard]] ScratchSize solve_scratch(std::size_t order, std::size_t rhs);
+
+/// Solve A x = b for each right-hand side. Refusing a matrix that is not
+/// one (require_order, require_finite) is the caller's, first, as is
+/// checking b.
+/// @param a The matrix, of order 1 to max_columns, finite.
+/// @param b The right-hand sides, column-major p × rhs: right-hand side k
+///        at [k · p, k · p + p), finite.
+/// @param rhs How many right-hand sides, at least 1.
+/// @param x The solutions, laid out as b: exactly p · rhs values,
+///        overwritten.
+/// @param scratch At least solve_scratch(a.order, rhs), overwritten.
+/// @return The rcond of the equilibrated matrix, above 0.
+/// @throws sq::core::Error when the matrix is singular or an answer is not
+///         finite.
+/// @throws sq::core::PreconditionError when a size disagrees, or the order
+///         is not 1 to max_columns.
+double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<double> x,
+             Scratch scratch);
+
+/// Return the working memory inv needs for a matrix of `order`: LAPACK's
+/// workspace for dgetri and dgecon, and the pivots; the LU is made in the
+/// answer itself.
+/// @param order The matrix's order, at most max_columns.
+/// @return The doubles and integers.
+/// @throws sq::core::PreconditionError when the order is past max_columns.
+[[nodiscard]] ScratchSize inv_scratch(std::size_t order);
+
+/// Compute A⁻¹. Refusing a matrix that is not one (require_order,
+/// require_finite) is the caller's, first.
+/// @param a The matrix, of order 1 to max_columns, finite.
+/// @param out A⁻¹, column-major: exactly a.order² values, overwritten.
+/// @param scratch At least inv_scratch(a.order), overwritten.
+/// @return The rcond, above 0.
+/// @throws sq::core::Error when the matrix is singular or its inverse is not
+///         finite.
+/// @throws sq::core::PreconditionError when a size disagrees, or the order
+///         is not 1 to max_columns.
+double inv(Square a, std::span<double> out, Scratch scratch);
+
+} // namespace sq::linalg

@@ -55,6 +55,28 @@ constexpr char vectors_too = 'V';
 /// Which triangle dsyevd reads: the upper.
 constexpr char upper = 'U';
 
+/// Which triangle dpotrf reads and writes: the lower.
+constexpr char lower = 'L';
+
+/// How dgesvx factors: equilibrate when the scales differ enough, then LU.
+constexpr char equilibrate = 'E';
+
+/// Which system dgesvx solves: A X = B, not transposed.
+constexpr char not_transposed = 'N';
+
+/// Which norm dgecon and dlange take: the 1-norm.
+constexpr char one_norm = '1';
+
+/// Check that `a` holds exactly n · n values, the product checked by
+/// division.
+/// @param a The matrix.
+/// @param n Its order.
+/// @throws sq::core::PreconditionError when it does not.
+void expect_square(std::span<const double> a, std::size_t n) {
+    SQ_EXPECTS(n == 0 || n <= a.size() / n);
+    SQ_EXPECTS(a.size() == n * n);
+}
+
 } // namespace
 
 Workspace syevd_workspace(std::size_t n) {
@@ -90,6 +112,139 @@ int syevd_upper(std::span<double> a, std::size_t n, std::span<double> w, std::sp
     dsyevd_(&vectors_too, &upper, &order, a.data(), &order, w.data(), work.data(), &lwork,
             iwork.data(), &liwork, &info);
     return info;
+}
+
+int potrf_lower(std::span<double> a, std::size_t n) {
+    const auto order = lapack_int(n);
+    expect_square(a, n);
+    if (n == 0) {
+        return 0;
+    }
+    LapackInt info = 0;
+    dpotrf_(&lower, &order, a.data(), &order, &info);
+    return info;
+}
+
+Workspace gesvx_workspace(std::size_t n, std::size_t rhs) {
+    SQ_EXPECTS(n <= most && rhs <= most);
+    // The factor (n²), the row and column scales (n each), the forward and
+    // backward error bounds (rhs each), LAPACK's own work (4n); the pivots
+    // and LAPACK's integers (n each).
+    const auto doubles = (n * n) + (2 * n) + (2 * rhs) + (4 * n);
+    return {.doubles = std::max<std::size_t>(doubles, 1), .ints = std::max<std::size_t>(2 * n, 1)};
+}
+
+GesvxResult gesvx(std::span<double> a, std::size_t n, std::span<double> b, std::size_t rhs,
+                  std::span<double> x, std::span<double> work, std::span<int> iwork) {
+    const auto order = lapack_int(n);
+    const auto nrhs = lapack_int(rhs);
+    expect_square(a, n);
+    SQ_EXPECTS(rhs >= 1);
+    SQ_EXPECTS(n == 0 || rhs <= b.size() / n);
+    SQ_EXPECTS(b.size() == n * rhs);
+    SQ_EXPECTS(x.size() == n * rhs);
+    const auto size = gesvx_workspace(n, rhs);
+    SQ_EXPECTS(work.size() >= size.doubles);
+    SQ_EXPECTS(iwork.size() >= size.ints);
+    if (n == 0) {
+        return {.info = 0, .rcond = 1};
+    }
+    auto rest = work;
+    const auto take = [&rest](std::size_t count) {
+        const auto part = rest.first(count);
+        rest = rest.subspan(count);
+        return part;
+    };
+    const auto af = take(n * n);
+    const auto r = take(n);
+    const auto c = take(n);
+    const auto ferr = take(rhs);
+    const auto berr = take(rhs);
+    const auto lapack_work = take(4 * n);
+    const auto ipiv = iwork.first(n);
+    const auto lapack_iwork = iwork.subspan(n, n);
+    char equed = 'N';
+    double rcond = 0;
+    LapackInt info = 0;
+    dgesvx_(&equilibrate, &not_transposed, &order, &nrhs, a.data(), &order, af.data(), &order,
+            ipiv.data(), &equed, r.data(), c.data(), b.data(), &order, x.data(), &order, &rcond,
+            ferr.data(), berr.data(), lapack_work.data(), lapack_iwork.data(), &info);
+    return {.info = info, .rcond = rcond};
+}
+
+int getrf(std::span<double> a, std::size_t n, std::span<int> ipiv) {
+    const auto order = lapack_int(n);
+    expect_square(a, n);
+    SQ_EXPECTS(ipiv.size() == n);
+    if (n == 0) {
+        return 0;
+    }
+    LapackInt info = 0;
+    dgetrf_(&order, &order, a.data(), &order, ipiv.data(), &info);
+    return info;
+}
+
+std::size_t getri_workspace(std::size_t n) {
+    const auto order = lapack_int(n);
+    const LapackInt lda = std::max(order, 1);
+    const LapackInt query = -1;
+    double lwork = 0;
+    LapackInt info = 0;
+    dgetri_(&order, nullptr, &lda, nullptr, &lwork, &query, &info);
+    SQ_EXPECTS(info == 0);
+    // LAPACK reports the doubles as a double: an integer, exact below 2^53.
+    SQ_EXPECTS(std::isfinite(lwork) && lwork >= 1 && lwork <= exact_below);
+    return static_cast<std::size_t>(lwork);
+}
+
+int getri(std::span<double> a, std::size_t n, std::span<const int> ipiv, std::span<double> work) {
+    const auto order = lapack_int(n);
+    expect_square(a, n);
+    SQ_EXPECTS(ipiv.size() == n);
+    SQ_EXPECTS(work.size() >= std::max<std::size_t>(n, 1));
+    if (n == 0) {
+        return 0;
+    }
+    const LapackInt lwork = workspace_int(work.size());
+    LapackInt info = 0;
+    dgetri_(&order, a.data(), &order, ipiv.data(), work.data(), &lwork, &info);
+    return info;
+}
+
+Workspace gecon_workspace(std::size_t n) {
+    SQ_EXPECTS(n <= most);
+    return {.doubles = std::max<std::size_t>(4 * n, 1), .ints = std::max<std::size_t>(n, 1)};
+}
+
+double gecon_one(std::span<const double> lu, std::size_t n, double anorm, std::span<double> work,
+                 std::span<int> iwork) {
+    const auto order = lapack_int(n);
+    expect_square(lu, n);
+    const auto size = gecon_workspace(n);
+    SQ_EXPECTS(work.size() >= size.doubles);
+    SQ_EXPECTS(iwork.size() >= size.ints);
+    // Accelerate refuses a NaN or infinite anorm as a bad argument (info −5).
+    SQ_EXPECTS(std::isfinite(anorm) && anorm >= 0);
+    if (n == 0) {
+        return 1;
+    }
+    double rcond = 0;
+    LapackInt info = 0;
+    dgecon_(&one_norm, &order, lu.data(), &order, &anorm, &rcond, work.data(), iwork.data(), &info);
+    SQ_EXPECTS(info >= 0);
+    // LAPACK 3.11 on: info > 0 when the rcond it computed is NaN or
+    // infinite.
+    return info == 0 ? rcond : std::numeric_limits<double>::quiet_NaN();
+}
+
+double lange_one(std::span<const double> a, std::size_t n) {
+    const auto order = lapack_int(n);
+    expect_square(a, n);
+    if (n == 0) {
+        return 0;
+    }
+    // The 1-norm reads no work array.
+    return dlange_(&one_norm, &order, &order, a.data(), &order, nullptr);
 }
 
 bool set_blas_threads(bool many) noexcept {
