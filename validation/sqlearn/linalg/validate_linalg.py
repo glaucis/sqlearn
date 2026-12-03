@@ -119,8 +119,8 @@ EPS = 2.0**-52
 # (Accelerate, single-threaded inside the call), each about twice the most
 # measured (in brackets), rounded up. A run repeats to the bit: no threads
 # divide the work. Loosening a bound needs a written reason here, never a
-# quiet edit. Linux's (OpenBLAS) wait for its LAPACK; they are meant to be the
-# same where its measurements allow.
+# quiet edit. Linux's (OpenBLAS's LAPACK, Task 5, 2026-12-03, runs 47101704371
+# on x64 and 47101709030 on arm64) are the same, but one, below.
 # - eigh's eigenvalues [4.11, spd-20's largest]: 9.
 # - eigh's residual [6.65, spd-1000's vectors[980]; 4.44 the worst at the
 #   orders mpmath measures]: 14. It grows with the order (the bound LAPACK
@@ -133,7 +133,11 @@ EPS = 2.0**-52
 #   ε / rcond, the bound rcond gives, as it is a worst case.
 # - solve's residual [0.410, spd-100's]: 0.9.
 # - inv's forward [0.142, spd-100's]: 0.3.
-# - inv's residual [0.268, hilbert-8's]: 0.6.
+# - inv's residual [0.268, hilbert-8's, here; 0.808 on Linux x64, hilbert-12's
+#   [0][8]; arm64 within 0.6]: 1.7, about twice Linux's. Loosened for
+#   rounding alone: OpenBLAS's own dgetrf and its x64 kernels round otherwise
+#   than Accelerate, and 0.81 ε ‖A‖∞ ‖X̂‖∞ is far inside the n ε that
+#   LAPACK's analysis of inv's residual allows at order 12.
 # - inv's rcond [1.144, spd-20's: dgecon's estimate 14 % above the true
 #   rcond, as its estimate of ‖A⁻¹‖₁ is a lower bound]: 2.3.
 # - refusal: 0, a matrix whose triangles differ is refused or the case fails.
@@ -165,7 +169,7 @@ BOUNDS: dict[tuple[str, str], float] = {
     (SOLVE, "singular"): 1,
     (INV, "singular"): 1,
     (INV, "forward"): 0.3,
-    (INV, "residual"): 0.6,
+    (INV, "residual"): 1.7,
     (INV, "rcond"): 2.3,
 }
 """Each kind's bound, in the units the module's docstring names."""
