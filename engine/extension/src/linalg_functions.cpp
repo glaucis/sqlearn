@@ -1214,26 +1214,30 @@ void require_memory(const Kind &kind, std::optional<std::size_t> p, std::size_t 
     }
 }
 
-/// The bind of eigh, cholesky and inv: the memory check when the width is
-/// known.
+/// The bind of eigh, cholesky and inv: the thread bound (require_threads),
+/// then the memory check when the width is known.
 /// @tparam K The function.
 /// @param input The call's arguments, cast to DOUBLE[][].
 /// @return No bind data.
-/// @throws duckdb::BinderException when the call cannot fit in memory_limit.
+/// @throws duckdb::BinderException when threads passes the bound, or the
+///         call cannot fit in memory_limit.
 template <const Kind *K>
 duckdb::unique_ptr<duckdb::FunctionData> bind_matrix(duckdb::BindScalarFunctionInput &input) {
+    extension::require_threads(K->name, "LAPACK", input.GetClientContext());
     require_memory(*K, known_order(*input.GetArguments().at(0)), 1, input.GetClientContext());
     return nullptr;
 }
 
-/// sqlearn_solve's bind: the memory check when the matrix's order and b's
-/// right-hand sides are both known, each of its shape (known_order,
-/// known_rhs); none otherwise, a NULL b among them, whose answer is NULL and
-/// takes no memory.
+/// sqlearn_solve's bind: the thread bound (require_threads), then the memory
+/// check when the matrix's order and b's right-hand sides are both known,
+/// each of its shape (known_order, known_rhs); none otherwise, a NULL b
+/// among them, whose answer is NULL and takes no memory.
 /// @param input The call's arguments, cast.
 /// @return No bind data.
-/// @throws duckdb::BinderException when the call cannot fit in memory_limit.
+/// @throws duckdb::BinderException when threads passes the bound, or the
+///         call cannot fit in memory_limit.
 duckdb::unique_ptr<duckdb::FunctionData> bind_solve(duckdb::BindScalarFunctionInput &input) {
+    extension::require_threads(solve_kind.name, "LAPACK", input.GetClientContext());
     const auto p = known_order(*input.GetArguments().at(0));
     if (!p) {
         return nullptr;

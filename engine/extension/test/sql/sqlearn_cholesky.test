@@ -110,3 +110,24 @@ SELECT sqlearn_cholesky(list_transform(range(4096), lambda i: [1.0, 2.0]));
 
 statement ok
 RESET memory_limit
+
+# More threads than BLAS takes at once (512, raw::max_calling_threads) are
+# refused at bind, before a row is read, as sqlearn_gram's; 512 runs.
+statement ok
+SET threads = 513;
+
+statement error
+SELECT sqlearn_cholesky([[4.0, 2.0], [2.0, 3.0]]);
+----
+<REGEX>:Binder Error: sqlearn_cholesky: threads is 513, more than 512.*\nWhy: .*LAPACK.*\nFix: SET threads to 512 or fewer.*
+
+statement ok
+SET threads = 512;
+
+query I
+SELECT sqlearn_cholesky([[4.0, 2.0], [2.0, 3.0]]) IS NOT NULL;
+----
+true
+
+statement ok
+RESET threads;
