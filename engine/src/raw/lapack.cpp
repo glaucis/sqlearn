@@ -282,9 +282,12 @@ double gecon_one(std::span<const double> lu, std::size_t n, double anorm, std::s
     LapackInt info = 0;
     dgecon_(&one_norm, &order, lu.data(), &order, &anorm, &rcond, work.data(), iwork.data(), &info);
     SQ_EXPECTS(info >= 0);
-    // LAPACK 3.11 on: info > 0 when the rcond it computed is NaN or
-    // infinite.
-    return info == 0 ? rcond : std::numeric_limits<double>::quiet_NaN();
+    // Reference LAPACK's Fortran dgecon (3.11 on) reports an rcond it
+    // computed NaN or infinite as info 1; the C translation OpenBLAS builds
+    // on Linux (lapack-netlib/SRC/dgecon.c, LAPACK 3.7.0's) has no such test
+    // and returns it with info 0. Either way it is NaN here, on every
+    // platform.
+    return std::isfinite(rcond) ? rcond : std::numeric_limits<double>::quiet_NaN();
 }
 
 double lange_one(std::span<const double> a, std::size_t n) {

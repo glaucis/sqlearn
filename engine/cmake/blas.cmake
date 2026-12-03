@@ -33,7 +33,8 @@
 #   dpotrf, dgesvx, dgetrf, dgetri, dgecon and dlange (dsyevr and dgetrs in
 #   the benchmark's variants);
 # - with LAPACK from C (C_LAPACK; NOFORTRAN would choose it too): reference
-#   LAPACK 3.12.0's routines in the C translation OpenBLAS ships, its own
+#   LAPACK in the C translation OpenBLAS ships (the translations of LAPACK
+#   3.7.0's routines, 3.7.1's dsyevr, though its Fortran is 3.12.0's), its own
 #   (dpotrf, dgetrf, dgetrs, dlaswp, dtrtri, dlauum, among others) where it
 #   has them, so no Fortran compiler or libgfortran is needed; without LAPACKE
 #   (raw/lapack.cpp declares the few routines it calls), the deprecated

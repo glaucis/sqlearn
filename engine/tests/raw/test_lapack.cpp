@@ -419,7 +419,9 @@ TEST_CASE("gecon_one takes a norm of 0 and gives an rcond of 0", "[raw]") {
 
 TEST_CASE("gecon_one gives NaN when the rcond LAPACK computed is infinite", "[raw]") {
     // 1 / (‖A⁻¹‖₁ ‖A‖₁) with an LU of 10^300 and a norm of 10^−300 is
-    // 10^300 / 10^−300, past the largest double: dgecon reports info 1.
+    // 10^300 / 10^−300, past the largest double: Accelerate's dgecon
+    // reports info 1, and the C translation OpenBLAS builds on Linux
+    // (LAPACK 3.7.0's) returns infinity with info 0. NaN on both.
     const std::array<double, 1> lu{1e300};
     std::array<double, 4> work{};
     std::array<int, 1> iwork{};

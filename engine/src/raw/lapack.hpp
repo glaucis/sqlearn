@@ -149,8 +149,9 @@ int getri(std::span<double> a, std::size_t n, std::span<const int> ipiv, std::sp
 ///        finite.
 /// @param work At least gecon_workspace(n).doubles doubles, overwritten.
 /// @param iwork At least gecon_workspace(n).ints integers, overwritten.
-/// @return The rcond; NaN when LAPACK reports the rcond it computed as NaN
-///         or infinite (info > 0, LAPACK 3.11 on).
+/// @return The rcond; NaN when the rcond LAPACK computed is NaN or
+///         infinite, whether it reports so (info > 0, the Fortran of LAPACK
+///         3.11 on) or not (the C translation OpenBLAS builds on Linux).
 /// @throws sq::core::PreconditionError when a size disagrees, anorm is not
 ///         finite, or a count is past what the library takes.
 [[nodiscard]] double gecon_one(std::span<const double> lu, std::size_t n, double anorm,
