@@ -18,7 +18,8 @@ Three methods give the count, the means and XᵀX of the centred columns:
 Each runs in a child interpreter of its own (``child``), on a database file
 the script writes once a width, holding 1,000,000 rows and a sample of the
 first 131,072. The child is killed when a run passes its cap (``Child.ask``):
-DuckDB's SQL is capped at ten times sqlearn_gram's median time at that width,
+DuckDB's SQL is capped at ten times sqlearn_gram's median time at that width
+and at least 60 s (``CAP_FLOOR``), on the sample's check as on the timed runs,
 numpy at 600 s, and a run past its cap is recorded as not finished (DuckDB's
 counting as beaten).
 
@@ -82,6 +83,13 @@ RUNS = 5
 
 CAP_FACTOR = 10
 """DuckDB's SQL may take at most this many times sqlearn_gram's time."""
+
+CAP_FLOOR = 60.0
+"""The least cap, in seconds. The cap is there so a statement of 125,250
+aggregates cannot run for hours; at 1 column sqlearn_gram takes about a
+millisecond, and ten of them measured the child's process (its pipe, select,
+the query's setup), not DuckDB's work: every width came out not finished
+in the first run (the agent's call after it)."""
 
 NUMPY_CAP = 600.0
 """The most seconds a numpy run may take: a guard, not part of the bar."""
@@ -606,7 +614,7 @@ def time_method(
 
 def _cap_of(method: str, own: float | None) -> float | None:
     if method == SQL:
-        return None if own is None else CAP_FACTOR * own
+        return None if own is None else max(CAP_FACTOR * own, CAP_FLOOR)
     if method == NUMPY:
         return NUMPY_CAP
     return None

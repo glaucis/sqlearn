@@ -12824,6 +12824,12 @@
     },
     {
       "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_duckdbs_cap_has_a_floor_of_a_minute",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
       "name": "tests/validation/test_gram_benchmark.py::test_each_width_is_printed_as_soon_as_it_is_done",
       "outcome": "passed",
       "tier": "quick"

@@ -58,7 +58,12 @@ removed at the end.
   read-only and answers one request at a time. A run is timed inside it, from
   the query to the answer in Python.
 - **The cap**: DuckDB's SQL may take ten times sqlearn_gram's median at the same
-  width. Past it, its interpreter is killed (a statement DuckDB is still
+  width, and at least 60 s, on the sample's check as on the timed runs. The
+  floor is the agent's call after the first run: at 1 column sqlearn_gram took
+  0.001 s, and a cap of 10 ms measured the child's process (its pipe and the
+  query's setup), not DuckDB's work, so every width came out not finished. The
+  cap is there so a statement of 125,250 aggregates cannot run for hours. Past
+  it, its interpreter is killed (a statement DuckDB is still
   binding cannot be interrupted from within) and the run is recorded as *not
   finished*, counting as beaten. numpy has a guard of its own, 600 s a run,
   not part of the bar.

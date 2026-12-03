@@ -296,7 +296,7 @@ def test_a_slow_warm_up_is_not_finished_either():
 
 def test_only_duckdbs_sql_is_capped_at_ten_times_sqlearn_gram():
     """sqlearn_gram has no cap; numpy's is a guard of its own."""
-    assert gram._cap_of(gram.SQL, 1.5) == 15.0
+    assert gram._cap_of(gram.SQL, 7.5) == 75.0
     assert gram._cap_of(gram.GRAM, None) is None
     assert gram._cap_of(gram.NUMPY, 1.5) == gram.NUMPY_CAP
 
@@ -468,3 +468,12 @@ def test_each_width_is_printed_as_soon_as_it_is_done(monkeypatch, capsys):
     assert "| 2 | 1.000 | 2.000 | 3.000 | 2.0 | 3.0 |" in out
     assert "at 1 columns, an anomaly" in out
     assert out.index("| 2 |") < out.index("A child stopped")
+
+
+def test_duckdbs_cap_has_a_floor_of_a_minute():
+    """At a tiny own time the cap is the floor: milliseconds measure the process,
+    not the query. At a large one it is ten times sqlearn_gram's."""
+    assert gram.CAP_FLOOR == 60.0
+    assert gram._cap_of(gram.SQL, 0.001) == 60.0
+    assert gram._cap_of(gram.SQL, 6.0) == 60.0
+    assert gram._cap_of(gram.SQL, 12.0) == 120.0

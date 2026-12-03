@@ -288,7 +288,9 @@ A page, `docs/benchmarks/gram.md`, and its script under
   `memory_limit`, recording the peak memory beside the time.
 - At 500 columns the SQL is 125,250 `covar_pop` and 500 `avg` in one
   statement, which may take very long to bind or run: it gets a time cap of
-  ten times sqlearn_gram's own time, and a run that does not finish within it
+  ten times sqlearn_gram's own time and at least 60 s (the agent's call after
+  the first run: a cap of milliseconds measured the process, not the query),
+  and a run that does not finish within it
   is recorded as such, counting as beaten (the agent's call). No other SQL
   form replaces it: a two-pass or batched form would be a different, slower
   method, not DuckDB's own answer.
