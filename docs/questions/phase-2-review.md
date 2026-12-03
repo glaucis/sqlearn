@@ -144,3 +144,17 @@ From the per-task reviews; the whole-branch review at the end triages them.
    Claude app closed.
 3. Then Task 9 (an ADR for the function's form, ADR 0058 archived, the docs)
    and the whole-branch review.
+
+## 5. Ideas raised in discussion (not built)
+
+Filed on the issues, to read with this list:
+
+- **The Ozaki scheme**: float64 matrix multiply from low-precision slices, to
+  run the Gram on Apple's GPU, which has no float64. Unmeasured; needs a
+  ruling on ADR 0064 (bit for bit) if adopted. On
+  [#84](https://github.com/glaucis/sqlearn/issues/84).
+- **An exact kernel for integer columns** (128-bit whole numbers, every entry
+  within 0.5 ULP) and **a double-double state** (the ~9 ULPs left on mean-1e9
+  data, perhaps to about 1, for one more p × p per state). On
+  [#97](https://github.com/glaucis/sqlearn/issues/97), beside the column bands,
+  incremental PCA, TSQR and the planner (ADR 0087).
