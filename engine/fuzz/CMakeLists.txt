@@ -37,7 +37,8 @@ sq_test_environment(replay_parse_version)
 sq_test_data(replay_parse_version ${corpus})
 
 # The moments' fuzzing (Phase 2), the same way and where the gram group is:
-# the build with BLAS alone (SQ_BLAS, engine/CMakeLists.txt).
+# the build with BLAS alone (SQ_BLAS, engine/CMakeLists.txt). Its corpus is
+# replayed as CTest's replay_moments, under the label gram.
 if(SQ_BLAS)
   if(SQ_FLAVOR STREQUAL "fuzzing")
     add_executable(fuzz_moments fuzz_moments.cpp)
@@ -52,4 +53,17 @@ if(SQ_BLAS)
       target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     endif()
   endforeach()
+
+  add_executable(replay_moments replay_moments.cpp)
+  sq_stable_link(replay_moments)
+  sq_target_options(replay_moments)
+  target_include_directories(replay_moments PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(replay_moments PRIVATE sq_gram sq_core)
+
+  file(GLOB moments_corpus CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/corpus/moments/*")
+  add_test(NAME replay_moments COMMAND replay_moments ${moments_corpus})
+  set_tests_properties(replay_moments PROPERTIES LABELS gram)
+  sq_test_timeout(replay_moments)
+  sq_test_environment(replay_moments)
+  sq_test_data(replay_moments ${moments_corpus})
 endif()

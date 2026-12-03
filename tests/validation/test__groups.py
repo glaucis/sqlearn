@@ -504,6 +504,8 @@ def test_blas_and_the_gram_group_are_another_platforms_on_windows(
         "/checkout/engine/src/gram/moments.cpp",
         "engine/extension/src/gram_function.cpp",
         "engine/fuzz/fuzz_moments.cpp",
+        "engine/fuzz/replay_moments.cpp",
+        "engine/fuzz/moments_property.hpp",
     ):
         assert _groups.other_platform(name) is other, name
     assert not _groups.other_platform("engine/src/raw/buffer.cpp")

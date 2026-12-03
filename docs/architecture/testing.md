@@ -320,14 +320,14 @@ an extension DuckDB signed (its repository's files), since getting one needs
 a download; a C++ extension, which links DuckDB's symbols, hidden inside
 `_duckdb`.
 
-**Fuzzing.** `just test local fuzz` (60 seconds a target,
-`seconds=` before the task for another time) builds the
-`fuzzing` preset (the locked LLVM, since Apple clang has no libFuzzer runtime;
-libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer) and runs each
-target (`engine/fuzz/`; today the version parser's) for that long on a scratch
-copy of its corpus, then merges the inputs that found new coverage into
-`engine/fuzz/corpus/<target>/` (`-merge=1`). The scratch copy leaves out any
-`crash-*`, `leak-*`, `oom-*` or `timeout-*` file kept there, and libFuzzer
+**Fuzzing.** `just test local fuzz` (60 seconds a target, `seconds=` before the
+task for another time) builds the `fuzzing` preset (the locked LLVM, since Apple
+clang has no libFuzzer runtime; libFuzzer with AddressSanitizer and
+UndefinedBehaviorSanitizer) and runs each target (`engine/fuzz/`: the version
+parser's, and the moments' of `sqlearn_gram` in a build with BLAS) for that long
+on a scratch copy of its corpus, then merges the inputs that found new coverage
+into `engine/fuzz/corpus/<target>/` (`-merge=1`). The scratch copy leaves out
+any `crash-*`, `leak-*`, `oom-*` or `timeout-*` file kept there, and libFuzzer
 writes a failing input under a scratch prefix (`-artifact_prefix`), so the
 recipe sees this run's failures alone. A failure copies its input into the
 corpus directory, names it and fails the recipe; the replay then runs it in
@@ -337,14 +337,17 @@ text: a text that parses must parse again after `format`, to an equal version.
 Every `dev` run replays the corpus (`replay_parse_version`, label `core`, built
 in every preset without libFuzzer), with each corpus file an argument and a
 required file of the test, so a new file or a change to the parser reruns the
-`core` group. The target's source compiles in every preset, so clang-tidy checks
-it. The 1 MiB string of digits seed is built inside the replay, not kept as a
-file. The corpus has a cap (`validation/_fuzz.py`): libFuzzer makes no input
-longer than 4,096 bytes (`-max_len`, on the run and the merge), and after its
-merge each target's corpus may hold at most 500 files and 1 MiB, or the recipe
-fails with the fix, a merge into an empty directory that keeps only the inputs
-adding coverage. The repository keeps every corpus file in its history, each
-`dev` run replays them all, and the replay takes each on its command line.
+`core` group. The moments' corpus is replayed the same way (`replay_moments`,
+label `gram`, in every build with BLAS: macOS and Linux), the property one
+header for the target and the replay (`engine/fuzz/moments_property.hpp`). The
+target's source compiles in every preset, so clang-tidy checks it. The 1 MiB
+string of digits seed is built inside the replay, not kept as a file. The corpus
+has a cap (`validation/_fuzz.py`): libFuzzer makes no input longer than 4,096
+bytes (`-max_len`, on the run and the merge), and after its merge each target's
+corpus may hold at most 500 files and 1 MiB, or the recipe fails with the fix, a
+merge into an empty directory that keeps only the inputs adding coverage. The
+repository keeps every corpus file in its history, each `dev` run replays them
+all, and the replay takes each on its command line.
 
 **The sanitizers.** `just test local sanitize` runs `validation._ctest` on each
 sanitizer preset: `dev` (AddressSanitizer and UndefinedBehaviorSanitizer, Apple

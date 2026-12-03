@@ -391,11 +391,13 @@ WINDOWS_ONLY = re.compile(r"(_windows\.cpp$|(^|/)engine/tests/msvc/)")
 
 BLAS_ONLY = re.compile(
     r"(^|/)engine/(src/raw/blas\.cpp$|tests/raw/test_blas\.cpp$|(src|tests)/gram/"
-    r"|extension/src/gram_function\.cpp$|fuzz/fuzz_moments\.cpp$)"
+    r"|extension/src/gram_function\.cpp$|fuzz/(fuzz|replay)_moments\.cpp$"
+    r"|fuzz/moments_property\.hpp$)"
 )
 """A source only a build with BLAS compiles (``SQ_BLAS``,
 ``engine/CMakeLists.txt``): ``raw/blas.cpp``, the gram group, their tests, the
-moments' fuzz target and the extension's ``sqlearn_gram``. BLAS is Accelerate on
+moments' fuzz target, its replay and property, and the extension's
+``sqlearn_gram``. BLAS is Accelerate on
 macOS and OpenBLAS on Linux; Windows builds none until its port resumes (#89)."""
 
 
