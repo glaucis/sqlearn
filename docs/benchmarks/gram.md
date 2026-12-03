@@ -1,7 +1,7 @@
 ---
 type: note
 tags: [benchmarks, performance, gram, duckdb, numpy, sqlearn]
-summary: "Times sqlearn_gram against DuckDB's own SQL for the same count, means and XᵀX (and the old numpy method, for context) at 50, 200 and 500 columns of 1,000,000 rows, and once over Parquet four times DuckDB's memory_limit; the tables are empty until the benchmark is run on Tomas's go-ahead."
+summary: "Times sqlearn_gram against DuckDB's own SQL for the same count, means and XᵀX (and the old numpy method, for context) at 1 to 500 columns of 1,000,000 rows, and once over Parquet four times DuckDB's memory_limit; first run 2026-12-03, under load: faster than the SQL from 2 columns, level at 1, the SQL out of memory over Parquet."
 related: [docs/benchmarks/index.md, docs/specs/native-engine-phase-2.md, docs/benchmarks/gram-batches.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
 ---
 # sqlearn_gram against DuckDB's SQL
@@ -12,24 +12,14 @@ returns the count, the means and XᵀX of the centred columns in one pass
 faster than DuckDB's own SQL for the same answer at every width. This page
 states whether it is.
 
-**Not run yet.** The benchmark is built and its tables below are empty: it runs
-only on Tomas's go-ahead
-([ADR 0072](../adr/0072-benchmarks-run-on-tomass-go-ahead.md),
-[ADR 0081](../adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)).
-Run it with `just bench local gram deep`, or with every due benchmark on an
-idle machine, `just bench local all`. It runs only where sqlearn_gram is built:
-on macOS, with Accelerate, and on Linux, with OpenBLAS; elsewhere it says so
-and measures nothing.
-
-**Expected to take** about 10 minutes on this Mac (Apple M3, 8 cores, 16 GB),
-estimated from first principles, not timed: about two of them making the data
-and writing the Parquet file, about three for numpy's runs, at most a minute
-for DuckDB's SQL (its cap), well under one for sqlearn_gram's, and the rest
-for the check against the exact values (seconds) and the larger-than-memory
-run (a few minutes, most of it numpy's spilled table). Every core is busy for
-most of it; the memory peaks at about 6 GB (numpy's temporary table at 500
-columns), and up to 10 GB of disk is used in the system's temporary folder,
-removed at the end.
+Measured once, on 2026-12-03, on a machine that was never idle: see
+Environment. Rerun it with `just bench local gram deep` (Tomas's go-ahead,
+[ADR 0072](../adr/0072-benchmarks-run-on-tomass-go-ahead.md)), or with every
+due benchmark on an idle machine, `just bench local all`
+([ADR 0081](../adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)).
+It runs only where sqlearn_gram is built: on macOS, with Accelerate, and on
+Linux, with OpenBLAS; elsewhere it says so and measures nothing. The run took
+380 s.
 
 ## What is measured
 
@@ -119,25 +109,86 @@ on a busy machine is marked as such.
 
 ## Environment
 
-Not run yet.
+2026-12-03, on this Mac: Apple M3, 8 cores, 16 GB, macOS 27.2.1, BLAS from
+Accelerate, commit `99bbdae`, `just bench local gram deep`, 380 s. The machine
+was never idle: the Claude app and background agents were running, and the load
+averages at the end were 5.03 (1 minute), 9.54 (5 minutes) and 9.28
+(15 minutes), against the queue's idle bound of 2.0 (a quarter of the cores,
+`validation/_load.py`). The times are therefore under load, as on the
+[DuckDB builds](duckdb-builds.md) and
+[hardened library](hardened-library.md) pages; the queue records the run as
+loaded and keeps the benchmark due, for a rerun on an idle machine
+([ADR 0081](../adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)).
 
 ## Results
 
-Not run yet. Times in seconds; a ratio is a method's time over sqlearn_gram's,
-so over 1 means sqlearn_gram is faster.
+Times in seconds, as the script printed them: each the median of five runs
+after a warm-up. A ratio is a method's time over sqlearn_gram's, so over 1 means
+sqlearn_gram is faster.
 
 | Columns | sqlearn_gram (s) | DuckDB's SQL (s) | numpy (s) | SQL / sqlearn_gram | numpy / sqlearn_gram |
 |---|---|---|---|---|---|
-| 50 | | | | | |
-| 200 | | | | | |
-| 500 | | | | | |
+| 1 | 0.001 | 0.001 | 0.007 | 1.0 | 4.7 |
+| 2 | 0.002 | 0.004 | 0.014 | 1.7 | 6.5 |
+| 5 | 0.005 | 0.015 | 0.032 | 2.9 | 6.1 |
+| 10 | 0.008 | 0.050 | 0.061 | 6.0 | 7.3 |
+| 20 | 0.018 | 0.178 | 0.200 | 9.8 | 11.0 |
+| 50 | 0.040 | 1.061 | 0.614 | 26.5 | 15.3 |
+| 200 | 0.286 | 18.387 | 1.805 | 64.3 | 6.3 |
+| 500 | 1.240 | not finished | 7.352 | beaten | 5.9 |
 
-Over Parquet, 200 columns of 2,686,976 rows, `memory_limit` 1 GiB:
+Over Parquet, 200 columns of 2,686,976 rows, 4.31 GB, `memory_limit` 1 GiB (one
+run after a warm-up; the peak is the child interpreter's `ru_maxrss`):
 
 | Method | Seconds | Peak memory (MB) |
 |---|---|---|
-| sqlearn_gram | | |
-| DuckDB's SQL | | |
-| numpy | | |
+| sqlearn_gram | 0.998 | 938 |
+| duckdb_sql | out of memory | 1604 |
+| numpy | 25.140 | 2103 |
 
-Anomalies, as the validation runner records them: not run yet.
+What it shows:
+
+- At 1 column the two are level (1.0): one `covar_pop` and sqlearn_gram both
+  take about a millisecond. From 2 columns sqlearn_gram is faster, 1.7 times,
+  and the gap grows with the width, as the SQL keeps a state for every pair:
+  26.5 times at 50 columns and 64.3 times at 200.
+- At 500 columns DuckDB's SQL, 125,250 `covar_pop` in one statement, did not
+  finish within its cap (ten times sqlearn_gram's 1.24 s, at least 60 s):
+  beaten.
+- Over the Parquet file, under a limit of 1 GiB, DuckDB's SQL ran out of memory,
+  while sqlearn_gram ran in 1.0 s at a peak of 938 MB.
+- numpy's old method, for context, is 4.7 to 15.3 times slower than
+  sqlearn_gram, and 25.1 s over the Parquet file at 2,103 MB.
+
+**The bar** (spec §4.5: faster than the SQL at every width) is met at every
+width from 2 columns; at 1 column the two are equal (1.0), not faster. Whether
+that meets the bar is Tomas's ruling.
+
+### Anomalies
+
+An anomaly is a reference (DuckDB's SQL or numpy) further from the exact value
+than four times sqlearn_gram's bound for that kind of entry. It is reported,
+never a failure; sqlearn_gram itself stayed within its bounds, or the run would
+have stopped. As printed:
+
+- at 2 columns, numpy: diagonal xtx[0][0] is 330 ULPs off (anomaly line 64)
+- at 5 columns, numpy: diagonal xtx[0][0] is 330 ULPs off (anomaly line 64)
+- at 10 columns, numpy: diagonal xtx[1][1] is 1.68e+04 ULPs off (anomaly line
+  64)
+- at 10 columns, numpy: off-diagonal xtx[0][8] is 141 ULPs off (anomaly line 64)
+- at 20 columns, duckdb_sql: diagonal xtx[18][18] is 108 ULPs off (anomaly line
+  64)
+- at 20 columns, numpy: diagonal xtx[6][6] is 151 ULPs off (anomaly line 64)
+- at 50 columns, duckdb_sql: diagonal xtx[42][42] is 111 ULPs off (anomaly line
+  64)
+- at 50 columns, numpy: diagonal xtx[6][6] is 151 ULPs off (anomaly line 64)
+- at 50 columns, numpy: off-diagonal xtx[3][46] is 206 ULPs off (anomaly line
+  64)
+- at 200 columns, duckdb_sql: diagonal xtx[163][163] is 157 ULPs off (anomaly
+  line 64)
+- at 200 columns, numpy: diagonal xtx[16][16] is 160 ULPs off (anomaly line 64)
+- at 200 columns, numpy: off-diagonal xtx[62][178] is 121 ULPs off (anomaly line
+  64)
+- at 500 columns, numpy: diagonal xtx[56][56] is 158 ULPs off (anomaly line 64)
+- over the Parquet file, numpy: diagonal xtx[38][38] is 185 ULPs off (anomaly
+  line 80)
