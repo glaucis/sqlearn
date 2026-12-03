@@ -4,12 +4,17 @@
 /// the 1-norm (rcond: 1 is perfect, near ε means about no digit is right).
 /// solve is LAPACK's expert driver (dgesvx: equilibration, LU with partial
 /// pivoting, one step of refinement); inv is dgetrf, dgecon, then dgetri.
-/// An ill-conditioned matrix is answered, with its rcond; an exactly
-/// singular one (a zero pivot, or an rcond of 0 or NaN) is refused, naming
-/// the column when there is one, as is an answer that is not finite in a
-/// double (docs/specs/native-engine-phase-3a.md §4.1, §4.2). The pure core
-/// of sqlearn_solve and sqlearn_inv: it knows nothing of DuckDB, whose
-/// buffer manager holds the memory.
+/// The two rconds are of different matrices: solve's is that of the
+/// equilibrated matrix, the one that bounds solve's own error; inv's is
+/// that of A itself. For a matrix of unlike row or column scales they
+/// differ: [[1, 1e20], [1, 1]] gives 0.25 from solve and about 1e-20 from
+/// inv. An ill-conditioned matrix is answered, with its rcond. Refused: an
+/// exactly singular matrix (a zero pivot), naming its column; an rcond of 0
+/// or NaN, which for solve is singular to working precision and for inv a
+/// condition that cannot be estimated in doubles (diag(max, max) among
+/// them); and an answer that is not finite in a double (docs/specs/native-engine-phase-3a.md §4.1,
+/// §4.2). The pure core of sqlearn_solve and sqlearn_inv: it knows nothing of DuckDB, whose buffer
+/// manager holds the memory.
 #pragma once
 
 #include "linalg/matrix.hpp"
@@ -38,7 +43,8 @@ namespace sq::linalg {
 /// @param x The solutions, laid out as b: exactly p · rhs values,
 ///        overwritten.
 /// @param scratch At least solve_scratch(a.order, rhs), overwritten.
-/// @return The rcond of the equilibrated matrix, above 0.
+/// @return The rcond of the equilibrated matrix (not of A: see the file's
+///         comment), above 0.
 /// @throws sq::core::Error when the matrix is singular or an answer is not
 ///         finite.
 /// @throws sq::core::PreconditionError when a size disagrees, or the order
@@ -59,9 +65,9 @@ double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<dou
 /// @param a The matrix, of order 1 to max_columns, finite.
 /// @param out A⁻¹, column-major: exactly a.order² values, overwritten.
 /// @param scratch At least inv_scratch(a.order), overwritten.
-/// @return The rcond, above 0.
-/// @throws sq::core::Error when the matrix is singular or its inverse is not
-///         finite.
+/// @return The rcond of A itself, above 0.
+/// @throws sq::core::Error when the matrix is singular, its condition cannot
+///         be estimated in doubles, or its inverse is not finite.
 /// @throws sq::core::PreconditionError when a size disagrees, or the order
 ///         is not 1 to max_columns.
 double inv(Square a, std::span<double> out, Scratch scratch);

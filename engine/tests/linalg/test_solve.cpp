@@ -354,18 +354,50 @@ TEST_CASE("the Hilbert matrix of order 12 is answered with its tiny rcond", "[li
     CHECK(finite(got.values));
 }
 
-TEST_CASE("columns of unlike scales are solved to full accuracy", "[linalg]") {
-    // A = [[2, 1], [1, 3]] with its second column scaled by 1e12, x = {1,
-    // 1e-12}: b = {3, 4} exactly. The equilibration scales the column back,
-    // so each entry of x is right to near ε of itself.
-    const std::vector<double> want{1, 1e-12};
+TEST_CASE("a matrix of unlike scales is equilibrated: its rcond is the scaled one's", "[linalg]") {
+    // Each matrix is a well-conditioned one with a row or a column scaled by
+    // 1e20 or 1e12. Unequilibrated, LAPACK's rcond is about 1e-20 or 4e-13,
+    // the scales' and not the matrix's own; equilibrated, it is the scaled
+    // matrix's, above 0.1. Partial pivoting and the refinement give x right
+    // either way, so x alone cannot tell; the rcond does.
+    struct Case {
+        std::vector<double> a;
+        std::vector<double> b;
+        std::vector<double> x;
+    };
+    const std::vector<Case> cases{
+        // [[1e-20, 1], [1, 1]] with its first row scaled by 1e20: x ≈ {1, 1}.
+        {.a = {1, 1, 1e20, 1}, .b = {1e20, 2}, .x = {1, 1}},
+        // [[2, 1], [1, 3]] with its second column scaled by 1e12.
+        {.a = {2, 1, 1e12, 3e12}, .b = {3, 4}, .x = {1, 1e-12}},
+    };
+    constexpr double scaled_rcond = 0.1;
     constexpr double accuracy = 1e-10;
-    Answer out;
-    const auto got = answered(try_solve({2, 1, 1e12, 3e12}, 2, {3, 4}, 1, out), out);
-    for (std::size_t i = 0; i < want.size(); ++i) {
-        INFO("x[" << i << "] = " << got.values.at(i));
-        CHECK(std::abs(got.values.at(i) - want.at(i)) <= accuracy * std::abs(want.at(i)));
+    for (const auto &one : cases) {
+        INFO("a = [" << one.a.at(0) << ", " << one.a.at(1) << ", " << one.a.at(2) << ", "
+                     << one.a.at(3) << "]");
+        Answer out;
+        const auto got = answered(try_solve(one.a, 2, one.b, 1, out), out);
+        CHECK(got.rcond > scaled_rcond);
+        for (std::size_t i = 0; i < one.x.size(); ++i) {
+            INFO("x[" << i << "] = " << got.values.at(i));
+            CHECK(std::abs(got.values.at(i) - one.x.at(i)) <= accuracy * std::abs(one.x.at(i)));
+        }
     }
+}
+
+TEST_CASE("solve's rcond is the equilibrated matrix's, inv's is A's", "[linalg]") {
+    // [[1, 1e20], [1, 1]]: well conditioned once its first row is scaled
+    // down, so solve's rcond is above 0.1 and inv's about 1e-20.
+    const std::vector<double> a{1, 1, 1e20, 1};
+    constexpr double scaled_rcond = 0.1;
+    constexpr double ill = 1e-15;
+    Answer solved;
+    const auto x = answered(try_solve(a, 2, {1e20, 2}, 1, solved), solved);
+    Answer inverted;
+    const auto inverse = answered(try_inv(a, 2, inverted), inverted);
+    CHECK(x.rcond > scaled_rcond);
+    CHECK(inverse.rcond < ill);
 }
 
 TEST_CASE("solve near a double's limits answers finite or refuses", "[linalg]") {
@@ -414,12 +446,29 @@ TEST_CASE("inv refuses a singular matrix, naming its column", "[linalg]") {
     CHECK(error.fix().contains("ridge"));
 }
 
-TEST_CASE("inv refuses a matrix whose rcond underflows to 0 as singular", "[linalg]") {
+TEST_CASE("inv refuses a matrix whose rcond underflows to 0", "[linalg]") {
     // diag(1e300, 1e-300): ‖A‖₁ ‖A⁻¹‖₁ = 1e600, past a double, so rcond is 0.
     Answer out;
     const auto error = refusal(try_inv({1e300, 0, 0, 1e-300}, 2, out));
     check_named(error, inv_name);
+    CHECK(std::string(error.what()).contains("cannot be estimated in doubles"));
     CHECK(error.why().contains("rcond"));
+    CHECK(error.fix().contains("scale the matrix"));
+}
+
+TEST_CASE("inv says why it refuses diag(max, max), whose rcond is 1", "[linalg]") {
+    // The inverse, diag(1 / max), is below the least normal double, and
+    // LAPACK's estimate of its norm gives an rcond of 0: not singular, but
+    // out of a double's range, which the refusal says.
+    constexpr double most = std::numeric_limits<double>::max();
+    Answer out;
+    const auto error = refusal(try_inv({most, 0, 0, most}, 2, out));
+    check_named(error, inv_name);
+    const std::string what = error.what();
+    CHECK(what.contains("cannot be estimated in doubles"));
+    CHECK_FALSE(what.contains("singular"));
+    CHECK(error.why().contains("2.2e-308"));
+    CHECK(error.fix().contains("scale the matrix"));
 }
 
 TEST_CASE("inv near a double's limits answers finite or refuses", "[linalg]") {

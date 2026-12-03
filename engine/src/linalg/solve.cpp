@@ -36,8 +36,8 @@ namespace {
                     column));
 }
 
-/// Refuse a matrix whose rcond is 0 or NaN: singular to working precision,
-/// with no zero pivot to name.
+/// Refuse solve's matrix when its rcond is 0 or NaN: singular to working
+/// precision once equilibrated, with no zero pivot to name.
 /// @param function The SQL function's name.
 /// @param p The matrix's order.
 /// @param rcond The rcond LAPACK estimated.
@@ -50,6 +50,28 @@ namespace {
                     rcond),
         "scale the matrix so its values are nearer 1 and its columns alike in size, drop the "
         "columns that depend on others, or add a small ridge (a + αI)");
+}
+
+/// Refuse inv's matrix when dgecon's rcond is 0 or NaN with no zero pivot:
+/// the estimate of ‖A⁻¹‖₁ left a double's range, whether because the
+/// matrix or its inverse has entries past the normal doubles (diag(max,
+/// max), whose rcond is 1, among them) or because it is that near singular.
+/// @param p The matrix's order.
+/// @param rcond The rcond LAPACK estimated.
+/// @throws sq::core::Error always.
+[[noreturn]] void inv_out_of_range(std::size_t p, double rcond) {
+    throw core::Error(
+        std::format("sqlearn_inv: the {} × {} matrix's condition cannot be estimated in doubles", p,
+                    p),
+        std::format("LAPACK's dgecon gave an rcond of {}: its estimate of the inverse's norm left "
+                    "a double's range, because the matrix or its inverse has entries past the "
+                    "normal doubles (below 2.2e-308 or above 1.8e308), or because the matrix is "
+                    "that near singular",
+                    rcond),
+        "scale the matrix first, by a factor s that brings its values nearer 1 (s · a, whose "
+        "inverse is the true one divided by s); if it is still refused, the matrix is singular "
+        "to working precision: drop the columns that depend on others, or add a small ridge "
+        "(a + αI)");
 }
 
 /// Refuse a matrix whose 1-norm overflows a double: its rcond cannot be
@@ -158,7 +180,7 @@ double inv(Square a, std::span<double> out, Scratch scratch) {
     }
     const double rcond = raw::gecon_one(out, p, anorm, scratch.doubles, scratch.ints.subspan(p));
     if (!(rcond > 0)) {
-        singular_rcond(function, p, rcond);
+        inv_out_of_range(p, rcond);
     }
     const auto inverted = raw::getri(out, p, pivots, scratch.doubles);
     // getri's info > 0 is a zero pivot, which getrf has already refused.
