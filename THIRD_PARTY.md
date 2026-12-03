@@ -78,6 +78,7 @@ as the build environment's `site-packages`.
 | CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` | — |
 | cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
 | OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/third_party/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
+| Reference LAPACK (OpenBLAS's) | 3.12.0 (OpenBLAS 0.3.34's `lapack-netlib`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/lapack-netlib/LICENSE) | `engine/third_party/openblas/lapack-netlib` | 978539245c405775bf347b1256c36df4daf8b69a64b099e94b1d53742201621e |
 | libstdc++ | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libstdc++.a` | — |
 | libgcc | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libgcc.a`, `*/libgcc_eh.a`, `*/crtbegin*.o`, `*/crtend*.o` | — |
 | glibc's start files | 2.28 (conda-forge's, which the locked Clang links; Linux alone) | LGPL-2.1-or-later WITH AdditionRef-glibc-start-files | [crti.S](https://github.com/bminor/glibc/blob/glibc-2.28/sysdeps/x86_64/crti.S) | `*/crti.o`, `*/crtn.o`, `*/libc_nonshared.a` | — |
@@ -102,16 +103,22 @@ Notes:
   neither is configured, fetched or compiled. Of cpptrace's own files, those
   for libdwarf compile to nothing without it.
 - **OpenBLAS** is compiled into the Linux wheels alone, the BLAS under
-  `sqlearn_gram` (macOS has Accelerate, the system's). Its own CMake builds it
-  from the submodule in a build of its own, `<build>/third_party/openblas`
-  (`engine/cmake/blas.cmake`): a static archive of its BLAS and CBLAS in double
-  precision, without LAPACK, Fortran or threads of its own, with every
-  processor's kernels. Its objects are therefore not in the wheel build's
-  compile database: the check sees its headers' directory, which our
-  `raw/blas.cpp` reads, and its archive, built inside the build. Its code
-  derives from GotoBLAS2, whose notice (`GotoBLAS_00License.txt`, the
-  University of Texas at Austin's, BSD-3-Clause too) stands in `NOTICE` beside
-  OpenBLAS's.
+  `sqlearn_gram` and the LAPACK under the linear algebra (macOS has Accelerate,
+  the system's). Its own CMake builds it from the submodule in a build of its
+  own, `<build>/third_party/openblas` (`engine/cmake/blas.cmake`): a static
+  archive of its BLAS, CBLAS and LAPACK in double precision, without Fortran or
+  threads of its own, with every processor's kernels. Its objects are therefore
+  not in the wheel build's compile database: the check sees its headers'
+  directory, which our `raw/blas.cpp` reads, and its archive, built inside the
+  build. Its code derives from GotoBLAS2, whose notice
+  (`GotoBLAS_00License.txt`, the University of Texas at Austin's, BSD-3-Clause
+  too) stands in `NOTICE` beside OpenBLAS's.
+- **Reference LAPACK** is the copy OpenBLAS carries in `lapack-netlib`, built
+  from the C translation it ships (`C_LAPACK`), not Fortran: its routines are
+  in the same archive, OpenBLAS's own in place of some (`dpotrf`, `dgetrf`,
+  among others). It moves only when OpenBLAS's pin does. Its text is
+  BSD-3-Clause's with one paragraph more, a disclaimer of any assurance about
+  patents that adds no condition (SPDX names that text BSD-3-Clause-Open-MPI).
 - **libstdc++ and libgcc** are the lock's (`tools/pixi.lock`), linked into the
   Linux module by the locked Clang (ADR 0085): all that it uses of them.
   libstdc++ itself holds Ryu (in `floating_to_chars.o`, under Apache-2.0 or

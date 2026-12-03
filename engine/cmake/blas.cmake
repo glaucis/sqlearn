@@ -1,6 +1,7 @@
-# BLAS, the library under raw/blas.cpp (spec §4.3 of
-# docs/specs/archived/native-engine-phase-2.md): sq_add_blas() makes sq_blas, the one
-# target that whatever calls or links BLAS links. Its headers come with it, and
+# BLAS and LAPACK, the libraries under raw/blas.cpp and raw/lapack.cpp (spec
+# §4.3 of docs/specs/archived/native-engine-phase-2.md and of
+# docs/specs/native-engine-phase-3a.md): sq_add_blas() makes sq_blas, the one
+# target that whatever calls or links BLAS or LAPACK links. Its headers come with it, and
 # where the library is built here, the order: nothing that includes them
 # compiles before they are there.
 #
@@ -27,14 +28,24 @@
 #   ARMV8 on arm64, as numpy's OpenBLAS is), as its README advises: left out,
 #   OpenBLAS probes the machine that builds it, and the wheel's common code
 #   would be that runner's (ZEN, COOPERLAKE, NEOVERSEN2 in the first runs);
-# - in double precision alone (BUILD_DOUBLE), with CBLAS and without LAPACK,
-#   Fortran or its tests (ONLY_CBLAS leaves its C tests out too): sqlearn
-#   calls cblas_dsyrk, cblas_dsyr and cblas_dgemv, and the rest would only
-#   lengthen the build;
+# - in double precision alone (BUILD_DOUBLE), with CBLAS and LAPACK: sqlearn
+#   calls cblas_dsyrk, cblas_dsyr and cblas_dgemv, and LAPACK's dsyevd,
+#   dpotrf, dgesvx, dgetrf, dgetri, dgecon and dlange (dsyevr and dgetrs in
+#   the benchmark's variants);
+# - with LAPACK from C (C_LAPACK; NOFORTRAN would choose it too): reference
+#   LAPACK 3.12.0's routines in the C translation OpenBLAS ships, its own
+#   (dpotrf, dgetrf, dgetrs, dlaswp, dtrtri, dlauum, among others) where it
+#   has them, so no Fortran compiler or libgfortran is needed; without LAPACKE
+#   (raw/lapack.cpp declares the few routines it calls), the deprecated
+#   routines (BUILD_LAPACK_DEPRECATED), or any tests (BUILD_TESTING for
+#   LAPACK's; the build's one target for OpenBLAS's own, below): they would
+#   only lengthen the build;
 # - position-independent, Release, by the compiler and ccache of this build;
 #   with the compiler's defaults, not this build's flavour: its kernels are
-#   largely assembly, and its numerics its own (spec §4.3). The sanitizers
-#   still see every call into it from our code.
+#   largely assembly, and its numerics its own (spec §4.3). LAPACK's C
+#   takes the compiler's default contraction with them, as a library's code,
+#   not sqlearn's (ADR 0071). The sanitizers still see every call into it
+#   from our code.
 function(sq_add_blas)
   add_library(sq_blas INTERFACE)
   if(APPLE)
@@ -90,8 +101,13 @@ function(sq_add_blas)
       -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR> -DCMAKE_INSTALL_LIBDIR=lib
       -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_STATIC_LIBS=ON -DBUILD_SHARED_LIBS=OFF
       -DDYNAMIC_ARCH=ON -DTARGET=${target} -DUSE_THREAD=0 -DUSE_LOCKING=ON -DNUM_THREADS=256
-      -DUSE_OPENMP=0 -DNOFORTRAN=1 -DBUILD_WITHOUT_LAPACK=ON -DBUILD_LAPACK_DEPRECATED=OFF
-      -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DBUILD_DOUBLE=ON -DONLY_CBLAS=1
+      -DUSE_OPENMP=0 -DNOFORTRAN=1 -DC_LAPACK=ON -DBUILD_WITHOUT_LAPACKE=ON
+      -DBUILD_LAPACK_DEPRECATED=OFF -DBUILD_TESTING=OFF -DBUILD_BENCHMARKS=OFF -DBUILD_DOUBLE=ON
+    # The static library alone, then its install: without ONLY_CBLAS its
+    # CMake adds its C tests (ctest, utest) to the default target, which
+    # nothing here runs.
+    BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> --target openblas_static
+    INSTALL_COMMAND ${CMAKE_COMMAND} --install <BINARY_DIR>
     BUILD_BYPRODUCTS "${archive}"
   )
   # An imported target's folders must exist when CMake generates.
