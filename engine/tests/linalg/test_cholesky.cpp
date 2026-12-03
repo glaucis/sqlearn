@@ -252,3 +252,54 @@ TEST_CASE("values near a double's limits are answered finite or refused", "[lina
         CHECK(reconstruction(a, got.lower, p) <= 64 * p * eps * norm_inf(a, p));
     }
 }
+
+TEST_CASE("a finite symmetric matrix whose factor overflows is refused by cholesky", "[linalg]") {
+    // L(3, 1) = 1e300 / 1e-150 overflows to inf, L(3, 2) = 0 − inf · 0 is
+    // NaN, and the last pivot 1 − (inf + NaN) is NaN, which OpenBLAS's own
+    // dpotrf takes as positive (potf2_L.c tests ajj <= 0): refused on every
+    // platform, never answered with NaN. The matrix is not positive
+    // definite (its leading minor 3 is 1e-300 − 1e600), which Accelerate's
+    // dpotrf finds; OpenBLAS's answer is refused by require_factor.
+    constexpr double huge = 1e300;
+    constexpr double tiny = 1e-300;
+    const auto got = factor({tiny, 0, huge, 0, 1, 0, huge, 0, 1}, 3);
+    REQUIRE(got.error);
+    if (got.error) {
+        check_named(*got.error);
+    }
+}
+
+TEST_CASE("a factor with a NaN, an infinity or a pivot not positive is refused", "[linalg]") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    constexpr double huge = 1e300;
+    constexpr double root_tiny = 1e-150;
+    // L of [[1e-300, 0, 1e300], [0, 1, 0], [1e300, 0, 1]] as OpenBLAS's
+    // dpotrf answers it, column-major, the upper triangle as it was.
+    const std::vector<std::pair<std::size_t, std::vector<double>>> factors{
+        {3, {root_tiny, 0, inf, 0, 1, nan, huge, 0, nan}},
+        {2, {1, 2, 0, inf}}, // the diagonal infinite
+        {2, {1, nan, 0, 1}}, // below it
+        {2, {1, 2, 0, 0}},   // a pivot 0
+        {2, {-1, 2, 0, 1}},  // a pivot negative
+    };
+    for (const auto &[p, lower] : factors) {
+        INFO("L(0) = " << lower.at(0) << ", order " << p);
+        try {
+            sq::linalg::require_factor(lower, p);
+            FAIL("the factor was taken");
+        } catch (const sq::core::PreconditionError &) {
+            throw;
+        } catch (const sq::core::Error &error) {
+            check_named(error);
+            CHECK(error.fix().contains("scale"));
+        }
+    }
+}
+
+TEST_CASE("a factor of finite entries and a positive diagonal is taken", "[linalg]") {
+    // The upper triangle is not read: cholesky zeroes it after.
+    constexpr double huge = 1e300;
+    const std::vector<double> lower{std::numeric_limits<double>::denorm_min(), -3, 7, huge};
+    CHECK_NOTHROW(sq::linalg::require_factor(lower, 2));
+}

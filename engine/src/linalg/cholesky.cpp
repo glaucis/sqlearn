@@ -8,6 +8,7 @@
 #include "raw/lapack.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <span>
@@ -41,9 +42,35 @@ void cholesky(Square a, std::span<double> lower, Scratch /*scratch*/) {
             "each other), add a small ridge (a + αI); to see its eigenvalues, decompose it with "
             "sqlearn_eigh, which takes any symmetric matrix");
     }
+    require_factor(lower, p);
     // dpotrf leaves the upper triangle as it was: zeroed, column by column.
     for (std::size_t j = 1; j < p; ++j) {
         std::ranges::fill(lower.subspan(j * p, j), 0.0);
+    }
+}
+
+void require_factor(std::span<const double> lower, std::size_t order) {
+    SQ_EXPECTS(order >= 1 && order <= lower.size() / order);
+    SQ_EXPECTS(lower.size() == order * order);
+    for (std::size_t j = 0; j < order; ++j) {
+        const auto column = lower.subspan((j * order) + j, order - j);
+        // !(x > 0) is true of a NaN too.
+        const bool pivot = column.front() > 0;
+        const bool finite = std::ranges::all_of(column, [](double v) { return std::isfinite(v); });
+        if (pivot && finite) {
+            continue;
+        }
+        throw core::Error(
+            std::format("sqlearn_cholesky: the factor of the {} × {} matrix is not finite in a "
+                        "double",
+                        order, order),
+            std::format("LAPACK's dpotrf answered, but column {} of L holds a NaN, an infinity "
+                        "or a pivot that is not positive: the matrix's values are finite, but a "
+                        "step of the factor is past ±1.8e308",
+                        j + 1),
+            "scale the matrix by a factor s that brings its values nearer 1 (s · a), whose "
+            "factor is the true one times √s; or, if it may not be positive definite, decompose "
+            "it with sqlearn_eigh");
     }
 }
 

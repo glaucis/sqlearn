@@ -30,9 +30,22 @@ namespace sq::linalg {
 ///        values, overwritten.
 /// @param scratch At least cholesky_scratch(a.order), overwritten.
 /// @throws sq::core::Error when the matrix is not positive definite, its
-///         fix naming a ridge and sqlearn_eigh.
+///         fix naming a ridge and sqlearn_eigh; or when LAPACK's factor is
+///         not finite (require_factor), its fix naming a scale.
 /// @throws sq::core::PreconditionError when a size disagrees, or the order
 ///         is not 1 to max_columns.
 void cholesky(Square a, std::span<double> lower, Scratch scratch);
+
+/// Refuse a factor LAPACK answered (info 0) that is not one: an entry NaN
+/// or infinite, or a diagonal entry not positive. OpenBLAS's own dpotrf
+/// tests a pivot with `ajj <= 0`, which a NaN passes, so a finite matrix
+/// whose factor overflows comes back with NaN and info 0; cholesky calls
+/// this on every answer, so both platforms refuse it.
+/// @param lower L, column-major, order² values.
+/// @param order Its order, at least 1.
+/// @throws sq::core::Error when an entry is not finite or a diagonal entry
+///         is not positive, its fix naming a scale.
+/// @throws sq::core::PreconditionError when lower is not order² long.
+void require_factor(std::span<const double> lower, std::size_t order);
 
 } // namespace sq::linalg
