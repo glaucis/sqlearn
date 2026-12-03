@@ -64,8 +64,10 @@ from validation.sqlearn.gram import validate_gram
 PAGE = "docs/benchmarks/gram.md"
 GROUPS = ("gram",)
 
-WIDTHS = (50, 200, 500)
-"""The columns measured: the sizes the old engine profile measured."""
+WIDTHS = (1, 2, 5, 10, 20, 50, 200, 500)
+"""The columns measured: the sizes the old engine profile measured (50, 200,
+500), and the small ones where DuckDB's few aggregates may be the faster
+(Tomas, 2026-12-03)."""
 
 ROWS = 1_000_000
 """The rows timed at each width."""
