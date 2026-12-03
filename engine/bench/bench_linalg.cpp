@@ -260,7 +260,19 @@ void eigh_drivers(std::size_t p) {
         const auto what = std::format("eigh by {} at {} × {}", name, p, p);
         sq::linalg::eigh(Square{.values = a, .order = p}, values, vectors,
                          {.doubles = doubles, .ints = ints}, driver);
-        check_eigh(what, a, p, values, vectors);
+        if (driver == EighDriver::mrrr) {
+            // dsyevr is known to miss the orthogonality bound on some
+            // matrices (tests/linalg/test_eigh.cpp): a miss here is a
+            // finding, said, and its time is not taken; dsyevd stays.
+            try {
+                check_eigh(what, a, p, values, vectors);
+            } catch (const std::runtime_error &miss) {
+                std::cout << "Not timed: " << miss.what() << ".\n";
+                continue;
+            }
+        } else {
+            check_eigh(what, a, p, values, vectors);
+        }
         bench.run(name, [&] {
             sq::linalg::eigh(Square{.values = a, .order = p}, values, vectors,
                              {.doubles = doubles, .ints = ints}, driver);

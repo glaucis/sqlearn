@@ -90,8 +90,18 @@ wrong answer stops the program before any time of it is taken. The program's
 matrices are made like the script's (symmetric, the diagonal raised by
 p + 1) but by C++'s generator, not numpy's: the two tables are not on the
 same inputs. On Linux the threaded variant is skipped: OpenBLAS is built
-without threads of its own. Each size is five calls after a warm-up from
-order 500, eleven epochs of at least 20 ms below it.
+without threads of its own.
+
+**dsyevr is not eligible, and dsyevd stays sqlearn's driver.** dsyevr misses
+the orthogonality bound on some matrices. A random symmetric matrix of order
+35 (RapidCheck seed 7800733060965781254 in the linalg tests) gives two of its
+vectors, whose eigenvalues are 5.2 apart (no cluster), a
+|v₁₂ᵀ v₁₃| of 8.4e-13, against the bound 64 · p · ε = 5.0e-13. dsyevd gives
+1.8e-15 on the same matrix. Spec §4.2 takes dsyevr only where it passes the same
+bounds, and it does not pass them in general. The program still times it, for
+context, wherever its answer passes; where it misses, it prints "Not timed" with
+the miss and goes on. Each size is five calls after a warm-up from order 500,
+eleven epochs of at least 20 ms below it.
 
 ## The bar
 
