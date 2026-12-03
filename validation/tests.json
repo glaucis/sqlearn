@@ -2906,6 +2906,12 @@
     },
     {
       "area": "engine/linalg_memory",
+      "name": "tests/engine/test_linalg_memory.py::test_b_not_its_shape_is_refused_for_its_shape_not_for_memory",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/linalg_memory",
       "name": "tests/engine/test_linalg_memory.py::test_eigh_past_the_memory_limit_is_refused_naming_it",
       "outcome": "passed",
       "tier": "quick"

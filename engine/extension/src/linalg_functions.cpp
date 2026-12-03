@@ -449,6 +449,20 @@ duckdb::InvalidInputException wrong_length(std::string_view which, std::size_t l
                 "pass right-hand sides of p values, one for each row of the matrix"));
 }
 
+/// Refuse a right-hand side with a NULL value, before any memory is taken
+/// for it.
+/// @param values The values under the lists.
+/// @param list The right-hand side's list.
+/// @param where "" for a single b, or "right-hand side k, " for one of many.
+/// @throws duckdb::InvalidInputException for a NULL.
+void require_values(const Lists &values, const duckdb::list_entry_t &list, std::string_view where) {
+    for (std::size_t i = 0; i < list.length; ++i) {
+        if (!values.values().at(list.offset + i)) {
+            throw missing_b(std::format("b has a NULL at {}value {}", where, i + 1));
+        }
+    }
+}
+
 /// Copy one right-hand side's values into `out`, refusing a NULL, a NaN or
 /// an infinite value.
 /// @param values The values under the lists.
@@ -501,6 +515,7 @@ public:
         if (list->length != p) {
             throw wrong_length("b", list->length, p);
         }
+        require_values(b_, *list, "");
         return 1;
     }
 
@@ -558,6 +573,7 @@ public:
             if (rhs->length != p) {
                 throw wrong_length(which, rhs->length, p);
             }
+            require_values(b_.inner(), *rhs, std::format("right-hand side {}, ", k + 1));
         }
         return outer->length;
     }
@@ -1122,11 +1138,12 @@ std::optional<std::size_t> known_order(const duckdb::Expression &expression) {
     return n;
 }
 
-/// Return how many right-hand sides a matrix b holds when bind knows it: a
-/// constant's, a list literal's, an ARRAY's.
-/// @param b b's expression, a DOUBLE[][].
+/// Return how many right-hand sides a DOUBLE[][] b holds when bind knows
+/// each to be `p` values with no NULL, at least one (known_rhs).
+/// @param b b's expression.
+/// @param p The matrix's order.
 /// @return Its right-hand sides, or none when not known.
-std::optional<std::size_t> known_count(const duckdb::Expression &b) {
+std::optional<std::size_t> known_rhs_rows(const duckdb::Expression &b, std::size_t p) {
     const auto &e = uncast(b).get();
     const auto &type = e.GetReturnType();
     if (e.GetExpressionClass() == duckdb::ExpressionClass::BOUND_CONSTANT) {
@@ -1134,16 +1151,44 @@ std::optional<std::size_t> known_count(const duckdb::Expression &b) {
         if (value.IsNull() || type.id() != duckdb::LogicalTypeId::LIST) {
             return std::nullopt;
         }
-        return duckdb::ListValue::GetChildren(value).size();
+        const auto &rhs = duckdb::ListValue::GetChildren(value);
+        if (rhs.empty() ||
+            !std::ranges::all_of(rhs, [p](const duckdb::Value &r) { return holds_values(r, p); })) {
+            return std::nullopt;
+        }
+        return rhs.size();
     }
     if (type.id() == duckdb::LogicalTypeId::ARRAY) {
-        return duckdb::ArrayType::GetSize(type);
+        const auto n = duckdb::ArrayType::GetSize(type);
+        const auto &row = duckdb::ArrayType::GetChildType(type);
+        if (n > 0 && row.id() == duckdb::LogicalTypeId::ARRAY &&
+            duckdb::ArrayType::GetSize(row) == p) {
+            return n;
+        }
+        return std::nullopt;
     }
     const auto items = literal_items(e);
-    if (!items) {
+    if (!items || items->get().empty() ||
+        !std::ranges::all_of(items->get(), [p](const auto &row) { return known_row(*row, p); })) {
         return std::nullopt;
     }
     return items->get().size();
+}
+
+/// Return how many right-hand sides b holds when bind knows each to be `p`
+/// values with no NULL (known_row): one for a DOUBLE[] b; for a DOUBLE[][]
+/// b, a constant's, a list literal's or an ARRAY's rows, at least one. A b
+/// its rows would refuse for its shape is not known, so the memory check at
+/// bind never refuses what the rows would refuse otherwise.
+/// @param b b's expression.
+/// @param rows Whether b is a list of right-hand sides.
+/// @param p The matrix's order.
+/// @return Its right-hand sides, or none when not known.
+std::optional<std::size_t> known_rhs(const duckdb::Expression &b, bool rows, std::size_t p) {
+    if (rows) {
+        return known_rhs_rows(b, p);
+    }
+    return known_row(b, p) ? std::optional<std::size_t>(1) : std::nullopt;
 }
 
 /// Refuse at bind, before a row is read, a call whose matrix's width is
@@ -1181,20 +1226,24 @@ duckdb::unique_ptr<duckdb::FunctionData> bind_matrix(duckdb::BindScalarFunctionI
     return nullptr;
 }
 
-/// sqlearn_solve's bind: the memory check when the matrix's order is known,
-/// with b's right-hand sides when they are known too, else one; none for a
-/// NULL b, whose answer is NULL and takes no memory.
+/// sqlearn_solve's bind: the memory check when the matrix's order and b's
+/// right-hand sides are both known, each of its shape (known_order,
+/// known_rhs); none otherwise, a NULL b among them, whose answer is NULL and
+/// takes no memory.
 /// @param input The call's arguments, cast.
 /// @return No bind data.
 /// @throws duckdb::BinderException when the call cannot fit in memory_limit.
 duckdb::unique_ptr<duckdb::FunctionData> bind_solve(duckdb::BindScalarFunctionInput &input) {
-    const auto &b = *input.GetArguments().at(1);
-    if (is_null_constant(b)) {
+    const auto p = known_order(*input.GetArguments().at(0));
+    if (!p) {
         return nullptr;
     }
-    const auto rhs = b_is_bound_rows(b.GetReturnType()) ? known_count(b) : std::nullopt;
-    require_memory(solve_kind, known_order(*input.GetArguments().at(0)),
-                   std::max<std::size_t>(rhs.value_or(1), 1), input.GetClientContext());
+    const auto &b = *input.GetArguments().at(1);
+    const auto rhs = known_rhs(b, b_is_bound_rows(b.GetReturnType()), *p);
+    if (!rhs) {
+        return nullptr;
+    }
+    require_memory(solve_kind, p, *rhs, input.GetClientContext());
     return nullptr;
 }
 

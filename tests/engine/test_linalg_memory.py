@@ -179,3 +179,26 @@ def test_a_width_known_at_bind_is_refused_at_bind() -> None:
     text = str(refused.value)
     assert "sqlearn_inv: " in text
     assert "memory_limit" in text.split("\nWhy: ")[1].split("\nFix: ")[0]
+
+
+def test_b_not_its_shape_is_refused_for_its_shape_not_for_memory() -> None:
+    """Shape first for b too: a b of the wrong length or with a NULL, whether
+    a literal (known at bind) or a table's (known only at its row), is
+    refused for what it is, not as a call that cannot fit."""
+    con = _connect("1MB")
+    a = _literal(256, 256)
+    short = "[" + ", ".join(["1.5"] * 255) + "]"
+    with_null = "[NULL, " + ", ".join(["1.5"] * 255) + "]"
+    con.execute(f"CREATE TABLE bt AS SELECT {with_null}::DOUBLE[] AS b")
+    cases = {
+        f"SELECT sqlearn_solve({a}, {short})": "b has 255 values",
+        f"SELECT sqlearn_solve({a}, [{short}])": (
+            "right-hand side 1 of b has 255 values"
+        ),
+        f"SELECT sqlearn_solve({a}, {with_null})": "b has a NULL at value 1",
+        f"SELECT sqlearn_solve({a}, b) FROM bt": "b has a NULL at value 1",
+    }
+    for query, said in cases.items():
+        with pytest.raises(duckdb.InvalidInputException) as refused:
+            con.execute(query).fetchall()
+        assert said in str(refused.value)
