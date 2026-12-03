@@ -35,7 +35,7 @@ sqlearn/
                          in CMakePresets.json
     src/                 our groups: core/, raw/ (the one layer for
                          raw memory, ADR 0065), crash/, gram/,
-                         linalg/ (macOS alone for now), and bindings/
+                         linalg/ (macOS and Linux), and bindings/
                          (nanobind, built only in the wheel)
     tests/               each group's Catch2 program, the
                          must-not-compile tests, the canaries

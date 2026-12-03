@@ -6242,19 +6242,19 @@
     },
     {
       "area": "validation/_groups",
-      "name": "tests/validation/test__groups.py::test_lapack_and_the_linalg_group_are_another_platforms_off_macos[darwin-False]",
+      "name": "tests/validation/test__groups.py::test_lapack_and_the_linalg_group_are_another_platforms_on_windows[darwin-False]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_groups",
-      "name": "tests/validation/test__groups.py::test_lapack_and_the_linalg_group_are_another_platforms_off_macos[linux-True]",
+      "name": "tests/validation/test__groups.py::test_lapack_and_the_linalg_group_are_another_platforms_on_windows[linux-False]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_groups",
-      "name": "tests/validation/test__groups.py::test_lapack_and_the_linalg_group_are_another_platforms_off_macos[win32-True]",
+      "name": "tests/validation/test__groups.py::test_lapack_and_the_linalg_group_are_another_platforms_on_windows[win32-True]",
       "outcome": "passed",
       "tier": "quick"
     },

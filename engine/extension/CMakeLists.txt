@@ -21,8 +21,8 @@ if(SQ_BLAS)
   target_compile_definitions(sqlearn_extension PRIVATE SQ_GRAM)
 endif()
 # sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv, where the
-# linalg group is built (SQ_LAPACK, engine/CMakeLists.txt): macOS alone until
-# Linux's OpenBLAS has its LAPACK. SQ_LINALG tells the entry to register them;
+# linalg group is built (SQ_LAPACK, engine/CMakeLists.txt): macOS and Linux,
+# not Windows until its port resumes (#89). SQ_LINALG tells the entry to register them;
 # the linalg group's objects (and raw/lapack.cpp) are found as gram's are.
 if(SQ_LAPACK)
   target_sources(sqlearn_extension PRIVATE src/linalg_functions.cpp)

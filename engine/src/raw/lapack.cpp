@@ -1,8 +1,10 @@
 /// @file
-/// LAPACK over Accelerate's (ACCELERATE_NEW_LAPACK, 32-bit integers): the
-/// spans' sizes checked, then their pointers handed to the library, the one
-/// place they are. Built on macOS alone until Linux's OpenBLAS is built with
-/// its LAPACK (Phase 3a's Task 5).
+/// LAPACK over Accelerate's on macOS (ACCELERATE_NEW_LAPACK) and OpenBLAS's
+/// on Linux (reference LAPACK from C, OpenBLAS's own routines where it has
+/// them; engine/cmake/blas.cmake), 32-bit integers in both: the spans' sizes
+/// checked, then their pointers handed to the library, the one place they
+/// are. The same code for both: only the declarations, the library's integer
+/// and the threading calls differ.
 #include "raw/lapack.hpp"
 
 #include "core/expects.hpp"
@@ -14,17 +16,58 @@
 #include <span>
 #include <type_traits>
 
+#if defined(__APPLE__)
 #define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h> // IWYU pragma: keep (the framework, its parts in vecLib)
+#else
+#include <openblas_config.h> // IWYU pragma: keep (blasint)
+
+// OpenBLAS installs no lapack.h without LAPACKE, which is not built
+// (engine/cmake/blas.cmake): the routines called here, declared as its C
+// LAPACK defines them (lapack-netlib/SRC/*.c, OpenBLAS's interface/lapack),
+// with no hidden lengths for the character arguments. They return nothing
+// the code reads: info carries the outcome (dlange_ its norm).
+extern "C" {
+void dsyevd_(const char *jobz, const char *uplo, const blasint *n, double *a, const blasint *lda,
+             double *w, double *work, const blasint *lwork, blasint *iwork, const blasint *liwork,
+             blasint *info);
+void dpotrf_(const char *uplo, const blasint *n, double *a, const blasint *lda, blasint *info);
+void dgesvx_(const char *fact, const char *trans, const blasint *n, const blasint *nrhs, double *a,
+             const blasint *lda, double *af, const blasint *ldaf, blasint *ipiv, char *equed,
+             double *r, double *c, double *b, const blasint *ldb, double *x, const blasint *ldx,
+             double *rcond, double *ferr, double *berr, double *work, blasint *iwork,
+             blasint *info);
+void dgetrf_(const blasint *m, const blasint *n, double *a, const blasint *lda, blasint *ipiv,
+             blasint *info);
+void dgetri_(const blasint *n, double *a, const blasint *lda, const blasint *ipiv, double *work,
+             const blasint *lwork, blasint *info);
+void dgecon_(const char *norm, const blasint *n, const double *a, const blasint *lda,
+             const double *anorm, double *rcond, double *work, blasint *iwork, blasint *info);
+double dlange_(const char *norm, const blasint *m, const blasint *n, const double *a,
+               const blasint *lda, double *work);
+void dsyevr_(const char *jobz, const char *range, const char *uplo, const blasint *n, double *a,
+             const blasint *lda, const double *vl, const double *vu, const blasint *il,
+             const blasint *iu, const double *abstol, blasint *m, double *w, double *z,
+             const blasint *ldz, blasint *isuppz, double *work, const blasint *lwork,
+             blasint *iwork, const blasint *liwork, blasint *info);
+void dgetrs_(const char *trans, const blasint *n, const blasint *nrhs, const double *a,
+             const blasint *lda, const blasint *ipiv, double *b, const blasint *ldb, blasint *info);
+}
+#endif
 
 namespace sq::raw {
 
 namespace {
 
-/// The library's integer: 32 bits, Accelerate's __LAPACK_int without
-/// ACCELERATE_LAPACK_ILP64.
+/// The library's integer: 32 bits in both, Accelerate's __LAPACK_int
+/// without ACCELERATE_LAPACK_ILP64 and OpenBLAS's blasint (built without
+/// INTERFACE64).
 using LapackInt = int;
+#if defined(__APPLE__)
 static_assert(std::is_same_v<__LAPACK_int, LapackInt>);
+#else
+static_assert(std::is_same_v<blasint, LapackInt>);
+#endif
 
 /// The largest count the library takes.
 constexpr auto most = static_cast<std::size_t>(std::numeric_limits<LapackInt>::max());
@@ -328,6 +371,7 @@ int getrs(std::span<const double> lu, std::size_t n, std::span<const int> ipiv, 
 }
 #endif
 
+#if defined(__APPLE__)
 bool set_blas_threads(bool many) noexcept {
     return BLASSetThreading(many ? BLAS_THREADING_MULTI_THREADED
                                  : BLAS_THREADING_SINGLE_THREADED) == 0;
@@ -336,5 +380,16 @@ bool set_blas_threads(bool many) noexcept {
 bool blas_threads_many() noexcept {
     return BLASGetThreading() == BLAS_THREADING_MULTI_THREADED;
 }
+#else
+// OpenBLAS is built without threads of its own (USE_THREAD=0): one thread
+// is all it has, so one is taken and many refused, and nothing is set.
+bool set_blas_threads(bool many) noexcept {
+    return !many;
+}
+
+bool blas_threads_many() noexcept {
+    return false;
+}
+#endif
 
 } // namespace sq::raw

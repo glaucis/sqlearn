@@ -1,8 +1,9 @@
 /// @file
 /// LAPACK, the decompositions sqlearn's linear algebra calls, over spans: the
 /// one place their pointers and integers meet the library (ADR 0065), as
-/// raw/blas.hpp is for BLAS. Accelerate's LAPACK on macOS; Linux's OpenBLAS
-/// gains its LAPACK in Phase 3a's Task 5. Every matrix is column-major,
+/// raw/blas.hpp is for BLAS. Accelerate's LAPACK on macOS; OpenBLAS's on
+/// Linux (reference LAPACK from C, with OpenBLAS's own routines where it has
+/// them). Every matrix is column-major,
 /// double, and stored whole; each call returns LAPACK's `info`: 0 for
 /// success, negative for an argument it refused (a bug of ours), positive
 /// for what the routine's own documentation says. The header names no
@@ -209,12 +210,14 @@ int getrs(std::span<const double> lu, std::size_t n, std::span<const int> ipiv, 
 
 /// Set the calling thread's BLAS and LAPACK threading: Accelerate's own
 /// threads, or one. The setting is the thread's own (BLASSetThreading).
+/// Linux's OpenBLAS has no threads of its own: one is taken, many refused,
+/// and nothing changes.
 /// @param many Whether the library may use threads of its own.
 /// @return Whether the library took the setting.
 bool set_blas_threads(bool many) noexcept;
 
 /// Return whether the calling thread's BLAS and LAPACK may use threads of
-/// their own (BLASGetThreading).
+/// their own (BLASGetThreading); always false on Linux.
 /// @return True when the library's threading is multi-threaded.
 [[nodiscard]] bool blas_threads_many() noexcept;
 

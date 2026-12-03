@@ -207,6 +207,7 @@ TEST_CASE("gecon_one refuses a workspace below dgecon's minimum", "[raw]") {
     CHECK(sq::raw::gecon_one(a, order, 1, work, iwork) == 1);
 }
 
+#if defined(__APPLE__)
 TEST_CASE("BLAS threading is set per thread", "[raw]") {
     // Thread B asks for one thread, then thread A for many: if the setting
     // were the process's, B would read many afterwards.
@@ -238,3 +239,12 @@ TEST_CASE("BLAS threading is set per thread", "[raw]") {
     CHECK_FALSE(b_many);
     CHECK(a_many);
 }
+#else
+TEST_CASE("OpenBLAS without threads of its own takes one thread and refuses many", "[raw]") {
+    // Built with USE_THREAD=0 (engine/cmake/blas.cmake): nothing to set, and
+    // a caller asking for the library's threads is told it has none.
+    CHECK(sq::raw::set_blas_threads(false));
+    CHECK_FALSE(sq::raw::set_blas_threads(true));
+    CHECK_FALSE(sq::raw::blas_threads_many());
+}
+#endif

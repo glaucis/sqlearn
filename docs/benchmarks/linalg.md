@@ -18,8 +18,8 @@ measured. Run them with `just bench local linalg deep` and
 [ADR 0072](../adr/0072-benchmarks-run-on-tomass-go-ahead.md)), or with every
 due benchmark on an idle machine, `just bench local all`
 ([ADR 0081](../adr/0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)).
-They run only where LAPACK is built: on macOS, with Accelerate (Linux with
-Phase 3a's Task 5); elsewhere the script says so and measures nothing.
+They run only where LAPACK is built: on macOS, with Accelerate, and on Linux,
+with OpenBLAS; elsewhere the script says so and measures nothing.
 
 ## What is measured
 

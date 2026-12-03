@@ -1,8 +1,8 @@
 """The linear algebra (eigh, cholesky, solve, inv) against numpy's.
 
 Run by ``just bench local linalg deep``, only on Tomas's go-ahead (ADR 0072,
-0081). The functions are built where LAPACK is (Accelerate on macOS; Linux
-with Phase 3a's Task 5); elsewhere the script says so and measures nothing.
+0081). The functions are built where LAPACK is (Accelerate on macOS,
+OpenBLAS on Linux); elsewhere the script says so and measures nothing.
 
 Three parts (spec §4.5 of ``docs/specs/native-engine-phase-3a.md``):
 
@@ -586,7 +586,7 @@ def main() -> int:
     if not validate_linalg.built():
         print(  # noqa: T201
             f"Not measured: {validate_linalg.NOT_BUILT}.\n"
-            "Fix: run it where LAPACK is built (macOS; Linux after Phase 3a's Task 5)."
+            "Fix: run it where LAPACK is built (macOS or Linux)."
         )
         return 1
     try:

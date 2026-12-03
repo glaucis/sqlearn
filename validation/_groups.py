@@ -409,22 +409,20 @@ LAPACK_ONLY = re.compile(
 """A source only a build with LAPACK compiles (``engine/CMakeLists.txt``,
 ``SQ_LAPACK``): ``raw/lapack.cpp``, the linalg group, their tests, the
 linear algebra's fuzz target, its replay and property, and the extension's
-linear algebra functions. LAPACK is
-Accelerate's on macOS alone until Linux's OpenBLAS is built with its LAPACK
-(Phase 3a's Task 5, ``docs/plans/2026-12-03-native-engine-phase-3a.md``)."""
+linear algebra functions. LAPACK is Accelerate's on macOS and OpenBLAS's on
+Linux, wherever BLAS is; Windows builds none until its port resumes (#89)."""
 
 
 def other_platform(name: str) -> bool:
     """Whether the source `name` (a path from the repository's root, with
     ``/``) is compiled only on another platform than this one: a Windows
-    source on the Mac or Linux, one of BLAS's on Windows, or one of LAPACK's
-    off macOS, where no compile entry builds it, so its text is read as a
-    file's."""
+    source on the Mac or Linux, or one of BLAS's or LAPACK's on Windows,
+    where no compile entry builds it, so its text is read as a file's."""
     if sys.platform != "win32" and WINDOWS_ONLY.search(name) is not None:
         return True
-    if sys.platform != "darwin" and LAPACK_ONLY.search(name) is not None:
-        return True
-    return sys.platform == "win32" and BLAS_ONLY.search(name) is not None
+    return sys.platform == "win32" and (
+        BLAS_ONLY.search(name) is not None or LAPACK_ONLY.search(name) is not None
+    )
 
 
 def _files(directory: Path) -> list[Path]:

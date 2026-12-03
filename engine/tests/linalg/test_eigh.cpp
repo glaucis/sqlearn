@@ -438,6 +438,8 @@ TEST_CASE("the MRRR driver keeps a rank-deficient Gram matrix's tiny eigenvalue"
     CHECK(got.values.at(1) > 64 * eps * scale);
 }
 
+// Accelerate's alone: Linux's OpenBLAS has no threads of its own.
+#if defined(__APPLE__)
 TEST_CASE("Accelerate's own threads decompose one large matrix within the same bounds",
           "[linalg]") {
     // The benchmark times one large matrix with the library's threads on;
@@ -466,3 +468,4 @@ TEST_CASE("Accelerate's own threads decompose one large matrix within the same b
         CHECK(std::abs(dot(threaded.vectors, p, k, k) - 1.0) <= bound);
     }
 }
+#endif

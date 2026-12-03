@@ -70,9 +70,9 @@ endif()
 
 # The linear algebra's variants, the choices spec §4.2 leaves to measurement
 # (docs/benchmarks/linalg.md): dsyevd against dsyevr, dgesvx against dgesv
-# and dgecon, Accelerate's threads on and off for one large matrix. Where
-# the linalg group is built (macOS for now), from its preset objects, which
-# carry SQ_LINALG_VARIANTS.
+# and dgecon, Accelerate's threads on and off for one large matrix (macOS
+# alone: OpenBLAS has no threads of its own). Where the linalg group is built
+# (macOS and Linux), from its preset objects, which carry SQ_LINALG_VARIANTS.
 if(TARGET sq_linalg)
   add_executable(bench_linalg bench_linalg.cpp)
   sq_target_options(bench_linalg)

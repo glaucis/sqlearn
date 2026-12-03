@@ -2,8 +2,9 @@
 /// The linear algebra's variants, the choices spec §4.2 leaves to
 /// measurement (docs/benchmarks/linalg.md): dsyevd against dsyevr, dgesvx
 /// against dgesv with dgecon, and Accelerate's own threads on and off for
-/// one large matrix. The core alone, without DuckDB: what differs between
-/// the variants is LAPACK's work, which the SQL call around it does not
+/// one large matrix (macOS alone: Linux's OpenBLAS has no threads of its
+/// own, so there the threaded variant is skipped, and said so). The core alone, without DuckDB:
+/// what differs between the variants is LAPACK's work, which the SQL call around it does not
 /// change. The variants exist in a preset's build alone
 /// (SQ_LINALG_VARIANTS), never in the module users get. Their answers are
 /// held to the same bounds by the linalg group's tests
@@ -193,15 +194,23 @@ void threads(std::size_t p) {
 /// Run the benchmarks and print nanobench's tables.
 void run() {
     // The main thread's default is Accelerate's own threads: one, as each
-    // sqlearn call runs inside DuckDB.
+    // sqlearn call runs inside DuckDB (OpenBLAS has one alone).
     if (!sq::raw::set_blas_threads(false)) {
-        throw std::runtime_error("Accelerate refused one thread");
+        throw std::runtime_error("the library refused one thread");
     }
     for (const auto p : orders) {
         eigh_drivers(p);
     }
     for (const auto p : orders) {
         solve_drivers(p);
+    }
+    // A library without threads of its own refuses them: nothing to measure.
+    if (!sq::raw::set_blas_threads(true)) {
+        std::cout << "The library has no threads of its own: the threaded variant is skipped.\n";
+        return;
+    }
+    if (!sq::raw::set_blas_threads(false)) {
+        throw std::runtime_error("Accelerate refused one thread");
     }
     for (const auto p : threaded_orders) {
         threads(p);

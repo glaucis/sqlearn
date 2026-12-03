@@ -28,8 +28,8 @@ validate *words: _compiler-stamp
 _validate-gram depth="fast":
     uv run --locked python -m validation {{ if depth == "fast" { "" } else { "--all" } }} validation.sqlearn.gram.validate_gram
 
-# Where the linear algebra is not built (where LAPACK is not, until Linux's
-# OpenBLAS has its LAPACK and Windows its port, #89), its cases are skipped.
+# Where the linear algebra is not built (where LAPACK is not: Windows, until
+# its port resumes, #89), its cases are skipped.
 # Validate sqlearn_eigh, cholesky, solve and inv against mpmath at 50 digits
 [private]
 _validate-linalg depth="fast":

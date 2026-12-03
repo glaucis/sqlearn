@@ -139,16 +139,13 @@ if(SQ_BLAS)
   sq_add_blas()
 endif()
 # LAPACK (raw/lapack.cpp), the linalg group and the extension's linear
-# algebra are Accelerate's alone until Linux's OpenBLAS is built with its
-# LAPACK (Phase 3a's Task 5, docs/plans/2026-12-03-native-engine-phase-3a.md);
-# the checks know those sources as another platform's elsewhere
+# algebra, wherever BLAS is: Accelerate's LAPACK on macOS, OpenBLAS's on
+# Linux (engine/cmake/blas.cmake); off on Windows until its port resumes
+# (#89), where the checks know those sources as another platform's
 # (validation/_groups.py, LAPACK_ONLY). Set before the sqllogic preset and
 # duckdb-python are added, as SQ_BLAS is: the extension's functions are built
 # where it is (engine/extension/CMakeLists.txt, engine/sqllogic/CMakeLists.txt).
-set(SQ_LAPACK OFF)
-if(SQ_BLAS AND APPLE)
-  set(SQ_LAPACK ON)
-endif()
+set(SQ_LAPACK ${SQ_BLAS})
 
 # The sqllogic preset builds the SQL tests alone: DuckDB's own tree with its
 # sqllogictest runner and the sqlearn extension (engine/sqllogic), without

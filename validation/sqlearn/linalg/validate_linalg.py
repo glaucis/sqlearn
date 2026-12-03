@@ -238,8 +238,8 @@ RIGHT_HAND_SIDES = 3
 
 NOT_BUILT = (
     "the linear algebra is not built here: LAPACK is built on macOS "
-    "(Accelerate) alone, until Linux's OpenBLAS has its LAPACK and the "
-    "Windows port resumes (#89)"
+    "(Accelerate) and Linux (OpenBLAS), not on Windows until its port "
+    "resumes (#89)"
 )
 
 

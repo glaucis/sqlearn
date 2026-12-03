@@ -516,16 +516,16 @@ def test_blas_and_the_gram_group_are_another_platforms_on_windows(
 
 
 @pytest.mark.parametrize(
-    ("platform", "other"), [("darwin", False), ("linux", True), ("win32", True)]
+    ("platform", "other"), [("darwin", False), ("linux", False), ("win32", True)]
 )
-def test_lapack_and_the_linalg_group_are_another_platforms_off_macos(
+def test_lapack_and_the_linalg_group_are_another_platforms_on_windows(
     monkeypatch, platform, other
 ):
-    """LAPACK is Accelerate's alone until Linux's OpenBLAS is built with its
-    LAPACK (Phase 3a's Task 5): ``raw/lapack.cpp``, the linalg group and
-    their tests are compiled on the Mac alone, so elsewhere no compile entry
-    builds them and they are another platform's. raw's header and BLAS stay
-    this platform's on Linux."""
+    """LAPACK is Accelerate's on macOS and OpenBLAS's on Linux; Windows
+    builds none until its port resumes (#89): ``raw/lapack.cpp``, the linalg
+    group and their tests are compiled on the Mac and Linux, so on Windows no
+    compile entry builds them and they are another platform's. raw's header
+    stays this platform's everywhere."""
     monkeypatch.setattr(_groups.sys, "platform", platform)
     for name in (
         "engine/src/raw/lapack.cpp",

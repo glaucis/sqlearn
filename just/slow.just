@@ -68,8 +68,8 @@ _fuzz-run:
     kinds=(-name 'crash-*' -o -name 'leak-*' -o -name 'oom-*' -o -name 'timeout-*')
     targets=(parse_version)
     # fuzzing runs on macOS alone (just/test.just); the moments' target is built
-    # where BLAS is, which Windows lacks until #89, so it keeps its own guard;
-    # the linear algebra's where LAPACK is, macOS alone for now (SQ_LAPACK)
+    # where BLAS is and the linear algebra's where LAPACK is (SQ_LAPACK), both
+    # of which Windows lacks until #89, so they keep their own guard
     if [ "$(uname)" = Darwin ]; then targets+=(moments linalg); fi
     for target in "${targets[@]}"; do
         corpus="fuzz/corpus/$target"
