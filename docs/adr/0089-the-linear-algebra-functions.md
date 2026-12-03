@@ -75,10 +75,19 @@ priority."
   column; `Fix:` drop it or a ridge); b's length not p; more than 4,096
   columns, as `sqlearn_gram`; an answer past a double's range though the matrix
   is finite (an eigenvalue, found by the fuzzing; a solution; an entry of the
-  inverse; `Fix:` names scaling); an `rcond` outside (0, 1 + 4ε]; an inverse
-  with a subnormal entry, which cannot hold its digits (the agent's ruling, so
-  macOS and Linux agree: a matrix with a subnormal entry is refused by `inv`
-  for that reason).
+  inverse; `Fix:` names scaling); a Cholesky factor with a NaN, an infinity
+  or a pivot not positive, though LAPACK answered it (OpenBLAS's own `dpotrf`
+  takes a NaN pivot as positive, so a finite matrix whose factor overflows
+  came back with NaN; `Fix:` names scaling); a matrix whose 1-norm is past a
+  double (`inv`, whose `rcond` cannot then be estimated; `Fix:` names
+  scaling); an `rcond` outside (0, 1 + 4ε], a NaN or infinite one among them
+  (Linux's `dgecon` returns an infinite one without a word); an inverse with
+  a subnormal entry, which cannot hold its digits (the agent's ruling, so
+  macOS and Linux agree: a matrix whose inverse has a subnormal entry, as
+  `[[1, 1e-310], [0, 1]]`'s, is refused by `inv` for that reason).
+- **Threads:** more than 512 (`raw::max_calling_threads`) are refused at
+  bind, as `sqlearn_gram` refuses them: OpenBLAS keeps a work buffer per
+  calling thread and stops the process past 1,024 (ADR 0065).
 - **An ill-conditioned matrix is answered**, with its `rcond`, as scipy's
   `solve` answers and warns. So is the Cholesky factor of a rank-deficient
   matrix that rounding left positive definite, as LAPACK and numpy answer it
@@ -91,8 +100,10 @@ priority."
   drivers exist only in the preset builds' benchmark variants
   (`SQ_LINALG_VARIANTS`), never in the wheel.
 - **The libraries:** Accelerate's LAPACK on macOS (`ACCELERATE_NEW_LAPACK`),
-  OpenBLAS v0.3.34's LAPACK built from C on Linux (reference LAPACK 3.12.0
-  where OpenBLAS has no routine of its own), with **32-bit indices on both**:
+  OpenBLAS v0.3.34's LAPACK built from C on Linux (where OpenBLAS has no
+  routine of its own, the C translation it ships of several LAPACK versions:
+  3.7.0's for every routine called, 3.7.1's for `dsyevr`, though its Fortran
+  is 3.12.0's), with **32-bit indices on both**:
   at most 4,096 columns is 16.8 million entries, far inside them. LAPACK runs
   single-threaded inside each DuckDB thread (ADR 0063); a test proves that
   Accelerate's threading is set per thread.
@@ -118,7 +129,10 @@ priority."
   (`docs/benchmarks/linalg.md`) waits for Tomas's go-ahead (ADR 0072), and
   so does the choice of Accelerate's threads for one large matrix on macOS
   (spec §4.2), which it measures.
-- Open for Tomas: a pivot threshold for `cholesky`; reference LAPACK's exact
+- Open for Tomas: a pivot threshold for `cholesky`, and with it a difference
+  between the platforms: OpenBLAS's own `dpotrf` on Linux may refuse a
+  rank-deficient matrix that Accelerate's answers (or the reverse), and
+  `validate_linalg` records only the answer on macOS; reference LAPACK's exact
   licence name (SPDX's `BSD-3-Clause-Open-MPI`, recorded as `BSD-3-Clause`
   until ADR 0066 allows it by name); numpy's place, above.
 - Windows waits for [#89](https://github.com/glaucis/sqlearn/issues/89).

@@ -13064,6 +13064,12 @@
     },
     {
       "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_a_singular_matrix_refused_without_why_and_fix_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
       "name": "tests/validation/test_linalg_benchmark.py::test_an_answer_off_by_a_millionth_is_refused[cholesky]",
       "outcome": "passed",
       "tier": "quick"

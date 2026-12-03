@@ -351,3 +351,19 @@ def test_a_check_request_answers_once_and_takes_no_time(tmp_path, capsys):
     assert reply["seconds"] == []
     assert len(reply["answer"]) == 5
     assert set(reply["variables"]) == set(linalg.ONE_THREAD)
+
+
+def test_a_singular_matrix_refused_without_why_and_fix_fails(monkeypatch):
+    """A refusal of the singular matrix passes only in sqlearn's form, as
+    refusal_cases asks of the asymmetric one."""
+
+    def bare(*_args: object) -> object:
+        raise duckdb.InvalidInputException("sqlearn_x: refused")
+
+    for name in ("cholesky", "solve", "inv"):
+        monkeypatch.setattr(validate_linalg, name, bare)
+    m = validate_linalg.Matrix("singular", "a test's", np.eye(2), singular=True)
+    ref = cast(validate_linalg.Reference, None)
+    out = validate_linalg._singular_cases(cast(duckdb.DuckDBPyConnection, None), m, ref)
+    assert [c["step"] for c in out] == list(validate_linalg.STEPS[1:])
+    assert {c["result"] for c in out} == {"fail"}

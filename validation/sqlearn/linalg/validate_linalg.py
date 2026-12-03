@@ -878,30 +878,33 @@ def _eigh_cases(
     return out
 
 
+def _refusal(step: str, m: Matrix, why: str) -> dict:
+    """Return the case of `step` refusing the singular matrix: passed (0) in
+    sqlearn's form alone, failed (inf) without ``Why:`` or ``Fix:``."""
+    proper = "(no Why:/Fix:)" not in why
+    measure = 0.0 if proper else math.inf
+    return _case(
+        step, "singular", m, (measure, "the call", 1), f"{m.note}; refused: {why}"
+    )
+
+
 def _singular_cases(
     con: duckdb.DuckDBPyConnection, m: Matrix, ref: Reference
 ) -> list[dict]:
     """Return cholesky's, solve's and inv's cases of a singular matrix.
 
-    Each is refused (0), or answered. Cholesky answered is recorded, not
-    judged (its last pivot rounded positive: dpotrf refuses only a pivot that
-    is not, and an exactly singular semi-definite matrix's last pivot is 0
-    only in exact arithmetic), and its residual measured against its bound.
+    Each is refused in sqlearn's form (0), or answered. Cholesky answered is
+    recorded, not judged (its last pivot rounded positive: dpotrf refuses
+    only a pivot that is not, and an exactly singular semi-definite matrix's
+    last pivot is 0 only in exact arithmetic), and its residual measured
+    against its bound.
     solve's and inv's answer is judged by its rcond in units of ε, against a
     bound of 1: an answer only with an rcond at most ε (spec §4.1).
     """
     out = []
     got, why = attempt(lambda: cholesky(con, m.a))
     if why is not None:
-        out.append(
-            _case(
-                CHOLESKY,
-                "singular",
-                m,
-                (0.0, "the call", 1),
-                f"{m.note}; refused: {why}",
-            )
-        )
+        out.append(_refusal(CHOLESKY, m, why))
     else:
         assert isinstance(got, np.ndarray)
         assert ref.norm2 is not None
@@ -930,15 +933,7 @@ def _singular_cases(
     ):
         got, why = attempt(call)
         if why is not None:
-            out.append(
-                _case(
-                    step,
-                    "singular",
-                    m,
-                    (0.0, "the call", 1),
-                    f"{m.note}; refused: {why}",
-                )
-            )
+            out.append(_refusal(step, m, why))
         else:
             assert isinstance(got, tuple)
             rcond = got[1]

@@ -131,15 +131,30 @@ sees the number.
   `xtx` is exactly symmetric by construction (Phase 2, §4.1);
 - for `cholesky`, a matrix that is not positive definite: `Why:` names the
   first leading minor that fails; `Fix:` names a ridge (A + αI) or `eigh`;
-- for `solve` and `inv`, an exactly singular matrix (a zero pivot after
-  equilibration): `Why:` says which column, `Fix:` names dropping it or a
-  ridge. An ill-conditioned matrix is answered with its `rcond`, as scipy's
-  `solve` answers and warns;
+- for `solve` and `inv`, an exactly singular matrix (a zero pivot, after
+  equilibration in `solve`; `inv` does not equilibrate): `Why:` says which
+  column, `Fix:` names dropping it or a ridge. An ill-conditioned matrix is
+  answered with its `rcond`, as scipy's `solve` answers and warns;
+- for `solve` and `inv`, an `rcond` outside (0, 1 + 4ε], a NaN or infinite
+  one among them; for `inv`, a matrix whose 1-norm is past a double (its
+  `rcond` cannot be estimated), and a matrix whose inverse has a subnormal
+  entry, which cannot hold its digits (as built, ADR
+  [0089](../adr/0089-the-linear-algebra-functions.md));
 - in `solve`, b's length not p;
 - an answer past a double's range though the matrix is finite: an eigenvalue
   (`[[max, max], [max, max]]`'s is 2 · max, found by the fuzzing), a solution
-  or an entry of the inverse; `Fix:` names scaling the matrix;
-- more than 4,096 columns, as `sqlearn_gram` (Phase 2, §4.1).
+  or an entry of the inverse; and a Cholesky factor with a NaN, an infinity
+  or a pivot not positive though LAPACK answered it (OpenBLAS's own `dpotrf`
+  takes a NaN pivot as positive); `Fix:` names scaling the matrix;
+- more than 4,096 columns, as `sqlearn_gram` (Phase 2, §4.1);
+- more than 512 threads, at bind, as `sqlearn_gram` (as built: OpenBLAS stops
+  the process past 1,024 calling threads).
+
+Open for Tomas (as built): a pivot threshold for `cholesky`, which would
+refuse a rank-deficient matrix that rounding left positive definite; with it,
+OpenBLAS's own `dpotrf` on Linux may refuse such a matrix where Accelerate's
+answers it (or the reverse), and `validate_linalg` records only the answer on
+macOS.
 
 ### 4.2 The algorithms
 
@@ -184,7 +199,8 @@ Accuracy first, then speed, each choice by measurement within these:
   to say so.
 - **Linux**: the same OpenBLAS submodule (v0.3.34), its build changed:
   `ONLY_CBLAS` and `BUILD_WITHOUT_LAPACK` go, `C_LAPACK=ON` comes (LAPACK from
-  C, no Fortran), its tests stay out. What runs is reference LAPACK except
+  C, no Fortran), its tests stay out. What runs is reference LAPACK (as built:
+  the C translation OpenBLAS ships, 3.7.0's for the routines called) except
   where OpenBLAS puts its own (`dpotrf`, `dgetrf`, `dgetrs`, `dlaswp`,
   `dtrtri`, `dlauum`, among others), so the Linux and macOS answers differ by
   rounding, which the validation's bounds cover. Reference LAPACK's licence

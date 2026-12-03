@@ -40,9 +40,9 @@ void require_order(std::size_t order, std::string_view function);
 /// @throws sq::core::PreconditionError when a's values are not order² long.
 void require_finite(Square a, std::string_view function);
 
-/// Refuse a matrix that is not exactly symmetric, a(i, j) = a(j, i) bit for
-/// bit, naming the first pair that differs: LAPACK reads one triangle, so a
-/// matrix used as it is would answer for another.
+/// Refuse a matrix that is not exactly symmetric, a(i, j) = a(j, i) equal
+/// as doubles (0 and −0 among them, which LAPACK reads alike), naming the first pair that differs:
+/// LAPACK reads one triangle, so a matrix used as it is would answer for another.
 /// @param a The matrix, finite.
 /// @param function The SQL function's name, which the message starts with.
 /// @throws sq::core::Error when a pair differs; its fix names (a + aᵀ) / 2.
