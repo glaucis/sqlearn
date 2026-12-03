@@ -37,6 +37,21 @@ benchmarks still wait for his word. Why, measured: `just verify local` took
 17.4 minutes after three changed lines of one C++ test
 (`docs/questions/archived/before-phase-4.md`).
 
+**Part 1 of the move is under way on the branch `bazel-part-1` (cut from
+`main` at `d664f26`, not pushed): tasks 1 and 2 of 7 are done and reviewed,
+task 3 was with a subagent when this was written (2026-12-03).** To go on in a
+fresh session: read `docs/plans/2026-12-03-bazel.md` ("Part 1, as it stands"),
+then the ledger
+`.superpowers/sdd/2026-12-03-bazel-part-1-foundations/progress.md` (ignored by
+git, on this Mac only: each task's commits, the rulings, the deferred small
+findings for the part's final review), then `git log main..bazel-part-1`. A
+task with no "complete" line in the ledger is checked against `git log` and
+`git status` before it is given out again: finish what is uncommitted, or
+`git stash` it and start the task afresh from its brief (the briefs and
+reports are beside the ledger). The work is run with
+superpowers:subagent-driven-development: one implementer a task, a fresh
+reviewer, fixes sent back to the implementer.
+
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
 benchmarks for now"); Phase 3b is next, not started ("Not now", 2026-12-03). No
