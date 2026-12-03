@@ -71,7 +71,8 @@ everything, the wheel users install included. How a tool's version moves:
 - **Phase 3a's benchmark run** (`just bench local linalg deep` and
   `just bench local bench_linalg deep`, about 20 to 25 minutes in all, 1 to 8
   cores, about 1.5 GB, up to 4 GB of temporary disk, the machine idle): his
-  go-ahead? It decides Accelerate's threads for one large matrix and the cost
+  go-ahead? Not for now (Tomas, 2026-12-03: "no do not run benchmarks for
+  now"). It decides Accelerate's threads for one large matrix and the cost
   of `dgesvx`; `docs/benchmarks/linalg.md` stays "not yet run" until then.
   The final review is done (its fixes in `8a6cd38` to `6633bcd`); after the
   run, the archive moves and the merge into `main`, on his word.
