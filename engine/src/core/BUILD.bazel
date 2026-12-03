@@ -1,11 +1,14 @@
 # The core group (engine/CMakeLists.txt, the sq_add_group call for core):
 # errors, preconditions and the build's version, with no dependency. Its
-# build identity is a header written by //engine/bazel:identity.bzl, on
-# version.cpp's include path alone (CMake's sq_build_identity).
+# build identity is a header written by //engine/bazel:identity.bzl, seen by
+# version.cpp alone (CMake's sq_build_identity): version.cpp is compiled in
+# a library of its own, :core_version, which the group's library links
+# (sq_group's isolated_srcs); the identity_seen_by_*_test hold it.
 
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
 load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:identity.bzl", "sq_build_identity")
+load("//engine/bazel:identity_test.bzl", "sq_identity_seen_test")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ALLOWED_WITH_ARCHIVE", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
@@ -24,7 +27,6 @@ sq_group(
     srcs = [
         "error.cpp",
         "parse_version.cpp",
-        "version.cpp",
     ],
     hdrs = [
         "error.hpp",
@@ -32,7 +34,7 @@ sq_group(
         "parse_version.hpp",
         "version.hpp",
     ],
-    implementation_deps = [":build_identity"],
+    isolated_srcs = {"version.cpp": [":build_identity"]},
     tests = [
         "//engine/tests/core:test_version.cpp",
         "//engine/tests/core:test_parse_version.cpp",
@@ -50,3 +52,20 @@ sq_args_test(
     defines = SQ_DEFINES,
     target = ":core",
 )
+
+# The build identity reaches version.cpp's compile alone, in each copy of the
+# group: no other file of core, nor anything depending on it, could include
+# it (CMake's rule).
+[
+    sq_identity_seen_test(
+        name = "identity_seen_by_{}_test".format(target),
+        seen_by = ["version.cpp"] if target.startswith("core_version") else [],
+        target = ":" + target,
+    )
+    for target in [
+        "core",
+        "core_module",
+        "core_version",
+        "core_version_module",
+    ]
+]

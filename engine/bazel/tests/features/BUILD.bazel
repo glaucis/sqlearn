@@ -6,6 +6,7 @@
 # compiles them; sq_compile_outcome_test replays their compile.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:compile_outcome_test.bzl", "sq_compile_outcome_test")
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
 
@@ -92,4 +93,21 @@ sq_compile_outcome_test(
     fails = False,
     source = "stands_alone.hpp",
     target = ":stands_alone",
+)
+
+# A real build runs the header-parsing actions: core's compilation outputs, as
+# `bazel build` takes them, hold its parsed headers. The fixtures above replay
+# a parse action themselves, so they would pass even if Bazel never ran one.
+filegroup(
+    name = "core_compilation_outputs",
+    srcs = ["//engine/src/core"],
+    output_group = "compilation_outputs",
+)
+
+sh_test(
+    name = "header_tokens_test",
+    size = "small",
+    srcs = ["header_tokens_test.sh"],
+    args = ["$(rootpaths :core_compilation_outputs)"],
+    data = [":core_compilation_outputs"],
 )

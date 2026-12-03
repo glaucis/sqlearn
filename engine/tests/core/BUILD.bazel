@@ -1,4 +1,4 @@
-# The core group's Catch2 sources, compiled into //engine/src/coreest_core by
+# The core group's Catch2 sources, compiled into //engine/src/core:test_core by
 # sq_group (engine/bazel/group.bzl).
 
 exports_files(

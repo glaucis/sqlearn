@@ -1,4 +1,4 @@
-# The crash group's Catch2 sources, compiled into //engine/src/crashest_crash by
+# The crash group's Catch2 sources, compiled into //engine/src/crash:test_crash by
 # sq_group (engine/bazel/group.bzl).
 
 exports_files(

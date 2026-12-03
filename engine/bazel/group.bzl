@@ -58,12 +58,12 @@ def sq_group(
         defines = [],
         test_args = [],
         data = [],
-        implementation_deps = []):
+        isolated_srcs = {}):
     """A group of engine/src/: its library, its module copy and its test program.
 
     Args:
         name: The group's name, its directory under engine/src/.
-        srcs: Its sources.
+        srcs: Its sources, but those of `isolated_srcs`.
         hdrs: Its headers, included as "<name>/<header>".
         deps: The groups and libraries its headers or sources include.
         tests: Its Catch2 sources, or None for a group with no test (say
@@ -78,48 +78,72 @@ def sq_group(
         test_args: The arguments the test program is run with (a Catch2
             test filter).
         data: The files the test program reads when it runs.
-        implementation_deps: Libraries the group's own files include, never
-            passed on to what depends on it (core's build identity).
+        isolated_srcs: Sources of the group that alone see some libraries,
+            each mapped to those libraries (core's {"version.cpp":
+            [":build_identity"]}, as CMake gives one source an include path
+            of its own). Each is compiled in a private library of its own,
+            `:<name>_<stem>` (with its `_module` and `_tested` twins), which
+            the group's library links; no other source of the group, and
+            nothing depending on it, sees those libraries.
     """
     if tests == None:
         pass
     elif not tests:
         fail("sq_group(name = \"{}\"): {}".format(name, _NO_TEST))
 
-    common = dict(
-        srcs = srcs,
-        hdrs = hdrs,
-        copts = copts,
-        local_defines = SQ_DEFINES,
-        implementation_deps = implementation_deps,
-        strip_include_prefix = "/engine/src",
-    )
-    cc_library(
-        name = name,
-        deps = deps,
-        visibility = ["//visibility:public"],
-        **common
-    )
-    cc_library(
-        name = name + "_module",
-        deps = [_module_label(d) for d in deps],
-        alwayslink = True,
-        visibility = ["//visibility:public"],
-        **common
-    )
+    # The copies of the group: the static library, the module's (every
+    # object kept, its group dependencies the other groups' module copies)
+    # and, with `defines`, the tests'.
+    copies = [
+        struct(suffix = "", deps = deps, alwayslink = False, defines = [], visibility = ["//visibility:public"]),
+        struct(suffix = "_module", deps = [_module_label(d) for d in deps], alwayslink = True, defines = [], visibility = ["//visibility:public"]),
+    ]
+    if defines and tests != None:
+        copies.append(struct(suffix = "_tested", deps = deps, alwayslink = False, defines = defines, visibility = ["//visibility:private"]))
+
+    if isolated_srcs:
+        # The group's headers, for the isolated sources alone, as textual
+        # headers: the group's library stays their one owner.
+        cc_library(
+            name = name + "_isolated_headers",
+            textual_hdrs = hdrs,
+            strip_include_prefix = "/engine/src",
+            deps = deps,
+            visibility = ["//visibility:private"],
+        )
+
+    for copy in copies:
+        isolated = []
+        for src, sees in isolated_srcs.items():
+            stem = src.removesuffix(".cpp").replace("/", "_")
+            isolated.append(":{}_{}{}".format(name, stem, copy.suffix))
+            cc_library(
+                name = "{}_{}{}".format(name, stem, copy.suffix),
+                srcs = [src],
+                copts = copts,
+                local_defines = SQ_DEFINES,
+                defines = copy.defines,
+                implementation_deps = sees + [":" + name + "_isolated_headers"],
+                deps = copy.deps,
+                alwayslink = copy.alwayslink,
+                visibility = ["//visibility:private"],
+            )
+        cc_library(
+            name = name + copy.suffix,
+            srcs = srcs,
+            hdrs = hdrs,
+            copts = copts,
+            local_defines = SQ_DEFINES,
+            defines = copy.defines,
+            strip_include_prefix = "/engine/src",
+            deps = copy.deps + isolated,
+            alwayslink = copy.alwayslink,
+            visibility = copy.visibility,
+        )
     if tests == None:
         return
 
-    tested = ":" + name
-    if defines:
-        tested = ":" + name + "_tested"
-        cc_library(
-            name = name + "_tested",
-            deps = deps,
-            defines = defines,
-            visibility = ["//visibility:private"],
-            **common
-        )
+    tested = ":" + name + ("_tested" if defines else "")
     cc_test(
         name = "test_" + name,
         srcs = tests,

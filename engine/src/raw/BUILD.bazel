@@ -1,7 +1,8 @@
 # The raw group, the one layer allowed raw memory (ADR 0065), so it takes
 # SQ_RAW_COPTS, without -Wunsafe-buffer-usage (engine/CMakeLists.txt, the
-# sq_add_group call for raw). Its BLAS and LAPACK files, and their tests,
-# are part 1's task 5. The Windows sources (stack_walk_windows.cpp, psapi)
+# sq_add_group call for raw). Its BLAS and LAPACK files, their tests and
+# test_hardening_modes.cpp (on engine/bench's hardening modes) are part 1's
+# task 5. The Windows sources (stack_walk_windows.cpp, psapi)
 # wait for #89.
 
 load("//engine/bazel:flags.bzl", "SQ_RAW_COPTS")
