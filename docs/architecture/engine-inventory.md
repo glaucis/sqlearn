@@ -127,8 +127,11 @@ show that cost yet.
 
 ## Phase 2 first
 
-`_gram.py` is ported first, in Phase 2, as the spec has it. The
-[Gram learn](../benchmarks/engine-profile.md) numbers support that:
+`_gram.py`'s work is built first, in Phase 2, as the
+[Phase 2 spec](../specs/native-engine-phase-2.md) has it: as the C++ aggregate
+`sqlearn_gram` alone (ADR 0088), not a port of the Python. PCA returns on it
+with its group (G7). The [Gram learn](../benchmarks/engine-profile.md) numbers
+support that:
 
 - Python's share was 37%, 27% and 32% at 50, 200 and 500 columns, the largest
   of every path profiled.
@@ -137,10 +140,10 @@ show that cost yet.
   BATCH_CREATE_TABLE_AS, which writes the numbered table the batches are read
   from, summed 0.33 s, 1.64 s and 3.62 s.
 
-`_gram.py` imports `MEGABYTES` from `_feed.py` and the budget from `_memory.py`,
-both still Python in Phase 2. The kernel is registered in DuckDB, so the
-Python pipeline (`_pipeline.py`'s `_learn_gram`) calls it in its SQL and passes
-the budget in. No binding beyond Phase 1's is needed for it.
+The old `_gram.py` imported `MEGABYTES` from `_feed.py` and the budget from
+`_memory.py`. The kernel is registered in DuckDB and reached from SQL: no
+Python calls it until its group (G7), the old Python being reference only
+(ADR 0073), and no binding beyond Phase 1's is needed for it.
 
 ## The groups of Phase 4
 

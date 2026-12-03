@@ -467,7 +467,7 @@ about 6 times the cost of XᵀX), and 0058, which Phase 2 supersedes, not Phase 
 |---|---|---|
 | 0 | This spec: the decisions as ADRs, the inventory (the port's order), the backup, the issues | §5 |
 | 1 | sqlearn's DuckDB build, the C++ library's skeleton and its Python bindings, CI | `sq.version()` answers from the C++ on every platform's build, one DuckDB in the process, the safety stack runs in CI |
-| 2 | `sqlearn_gram`, and PCA's learn on it | its C++ tests and `validate_pca` pass, not slower, numpy Gram path removed |
+| 2 | `sqlearn_gram`, the function alone ([spec](native-engine-phase-2.md), ADR 0088); PCA returns with G7 | its C++ and SQL tests and `validate_gram` pass, faster than DuckDB's SQL, the numpy Gram path gone with the old Python (ADR 0073) |
 | 3 | Numeric functions | each function validated against mpmath; PCA's `eigh` in C++ |
 | 4 | The rest of the library, in the inventory's order, one spec per group | each group's gate passes (§3.8) and its Python is deleted; no library logic left in Python |
 | 5 | sqlearn's own models, one spec each | each validated and benchmarked against scikit-learn |
@@ -508,14 +508,15 @@ about 6 times the cost of XᵀX), and 0058, which Phase 2 supersedes, not Phase 
   With CI in place, the site's deploy can follow
   ([#4](https://github.com/glaucis/sqlearn/issues/4),
   [#6](https://github.com/glaucis/sqlearn/issues/6)).
-- **Phase 2:**
-  - XᵀX and Xᵀy of centred columns as a parallel aggregate: Accelerate on
-    macOS, OpenBLAS elsewhere;
-  - PCA moved onto it;
-  - benchmarked against
-    [gram-streaming](../benchmarks/gram-streaming.md) and
-    [gram-batches](../benchmarks/gram-batches.md) on the same data;
-  - the numpy Gram path removed (ADR 0058 superseded).
+- **Phase 2:** revised by its own spec,
+  [native-engine-phase-2.md](native-engine-phase-2.md), and ADR 0088:
+  - XᵀX and Xᵀy of centred columns as a parallel aggregate
+    (`sqlearn_gram`, `sqlearn_gram_target`): Accelerate on macOS, OpenBLAS on
+    Linux;
+  - the function alone: PCA is moved onto it with its group (G7), not here;
+  - benchmarked against DuckDB's own SQL, with the numpy method for context;
+  - the numpy Gram path is gone with the old Python (ADR 0073); ADR 0058 is
+    archived as superseded.
 - **Phase 3:**
   - the normal, t, chi² and F distribution functions;
   - small linear algebra: solve, inv, cholesky, `eigh`;
@@ -589,8 +590,8 @@ The draft order, to be confirmed by the dependencies and the profiling:
 
 | Area | Modules | Ported in |
 |---|---|---|
-| The Gram learn | `_gram.py` | Phase 2: `sqlearn_gram` |
-| PCA | `decomposition/pca.py` | its learn with the Gram learn (Phase 2), its `eigh` (Phase 3), the rest in Phase 4 |
+| The Gram learn | `_gram.py` | Phase 2: `sqlearn_gram` (the function alone) |
+| PCA | `decomposition/pca.py` | its learn on `sqlearn_gram` (built in Phase 2) with G7, its `eigh` (Phase 3), the rest in Phase 4 |
 | Feature scores | `feature_selection/_scores.py` | Phase 4; gains p-values from Phase 3 |
 | The core | `_pipeline`, `_compose`, `_plan`, `_step`, `_store`, `store`, `_inputs`, `_selectors`, `_names`, `_expr`, `fn`, `agg/*`, `_group`, `_config`, `_diagnose`, `_errors`, `errors`, `_output`, `out` | Phase 4, first: everything else builds on it |
 | Steps | `preprocessing/*`, the rest of `feature_selection/*` | Phase 4, after the core; an exact median that spills (`quantile_cont` does not) is a kernel candidate |

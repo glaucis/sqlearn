@@ -2,7 +2,7 @@
 type: architecture
 tags: [overview, sqlearn, duckdb, roadmap, library-core, constraints]
 summary: "Project map of sqlearn: its purpose, agreed constraints, and the sequenced parts from foundation through library core, breadth, docs, learning site and EDA."
-related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md]
+related: [docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0003-scikit-learn-style-api.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0005-runtime-dependencies.md]
 mdindex: [type=4ca303, tags=7912a7, summary=9c1621, related=f7e4d4]
 ---
 # Overview
@@ -77,11 +77,12 @@ the building.
   library builds and as its `sqlearn_*` C++ functions. The library is C++,
   and Python is its bindings
   ([ADR 0060](../adr/0060-a-native-engine-in-cpp-inside-duckdb.md),
-  [ADR 0002](../adr/0002-sql-on-duckdb-execution-engine.md)). One exception,
-  until the engine's Phase 2
-  ([ADR 0058](../adr/0058-a-gram-step-builds-xtx-in-numpy.md)): a Gram step
-  (PCA) learns from XᵀX, which numpy sums from batches DuckDB streams, and data
-  passes through Python in no other learn.
+  [ADR 0002](../adr/0002-sql-on-duckdb-execution-engine.md)). XᵀX of centred
+  columns, what PCA learns from, is one such function, `sqlearn_gram`
+  ([ADR 0088](../adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md));
+  the numpy Gram step of the old Python
+  ([ADR 0058](../adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md)) is
+  gone with it ([ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md)).
 - **Two runtime dependencies.** The installed package depends on `duckdb`
   (sqlearn's own DuckDB build, built into the wheel since the engine's
   Phase 1: [ADR 0061](../adr/0061-sqlearn-ships-its-own-duckdb-build.md))
@@ -162,10 +163,11 @@ a step needs columns a dynamic step has not yet learned
 values are kept in a store while the program runs, so nothing is learned twice
 ([ADR 0076](../adr/0076-the-learning-store-and-its-keys.md)). One kind of step
 learns differently: a **Gram step** learns from the matrix XᵀX of its centred
-columns. SQL finds the means in the ordinary learn; the core then streams the
-step's centred rows from DuckDB in batches, numpy sums their XᵀX, and the step
-finishes from that small matrix ([ADR
-0058](../adr/0058-a-gram-step-builds-xtx-in-numpy.md)). It learns in a run of
+columns, which `sqlearn_gram` sums in one pass inside DuckDB
+([ADR 0088](../adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md);
+the old Python's numpy version was [ADR
+0058](../adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md)), and the step
+finishes from that small matrix. It learns in a run of
 its own, after the steps it reads; applying is SQL as for any step. See also
 [questions/scikit-learn-api-survey.md](../questions/scikit-learn-api-survey.md).
 

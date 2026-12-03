@@ -81,7 +81,7 @@ it beside this plan; section numbers below are the spec's.
   the spec and ADRs 0057, 0058), add it to the board as the github-pm skill
   says, and use its number (written `#66` below) in every commit header.
 - [ ] **Step 3:** Write `docs/adr/0057-numpy-is-a-runtime-dependency.md` and
-  `docs/adr/0058-a-gram-step-builds-xtx-in-numpy.md` from spec §6, each
+  `docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md` from spec §6, each
   "Status: accepted (2026-11-20)", each amending its ADR (0005, 0002) and
   adding a one-line "Amended by" note to that ADR. Add both to
   `docs/adr/index.md` under their topics.

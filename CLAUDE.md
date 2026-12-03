@@ -80,8 +80,8 @@ Rules from the ADRs:
 - Computation runs inside DuckDB: the SQL the library builds, and
   sqlearn's C++ functions (`sqlearn_*`) registered in it (0002, 0060).
   Apply SQL may call them where a benchmark shows it faster; each keeps a
-  plain-SQL twin where one exists. Until the engine's Phase 2, a Gram
-  step's learn sums XᵀX in numpy from batches DuckDB streams (0058, 0070).
+  plain-SQL twin where one exists. XᵀX of centred columns is
+  `sqlearn_gram`, one aggregate with one argument per column (0088).
 - The API follows scikit-learn conventions; any departure needs its own ADR
   (0003). The verbs are sqlearn's own: `learn`/`apply` for steps,
   `train`/`predict` for models (0013).

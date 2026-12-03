@@ -7,10 +7,15 @@ related: [docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0057-numpy-i
 # 0058: A Gram step builds XᵀX in numpy
 
 Status: accepted (2026-11-20), with the
-[decomposition spec](../specs/archived/library-decomposition.md). Chosen by
-Tomas on 2026-11-20. Amends [ADR 0002](0002-sql-on-duckdb-execution-engine.md).
-Amended by [ADR 0073](0073-the-old-python-moves-to-old-python.md): the Gram
-step it names, in the old Python, is in `old_python/`, never run.
+[decomposition spec](../../specs/archived/library-decomposition.md). Chosen by
+Tomas on 2026-11-20. Amends
+[ADR 0002](../0002-sql-on-duckdb-execution-engine.md). Amended by
+[ADR 0073](../0073-the-old-python-moves-to-old-python.md): the Gram step it
+names, in the old Python, is in `old_python/`, never run. Archived (2026-12-03):
+superseded by [ADR 0073](../0073-the-old-python-moves-to-old-python.md), which
+took the numpy Gram step out with the old Python; the computation is now the C++
+aggregate `sqlearn_gram` of
+[ADR 0088](../0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md).
 
 ## Context
 

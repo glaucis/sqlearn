@@ -2,7 +2,7 @@
 type: note
 tags: [benchmarks, performance, gram, duckdb, numpy, sqlearn]
 summary: "Times sqlearn_gram against DuckDB's own SQL for the same count, means and XᵀX (and the old numpy method, for context) at 50, 200 and 500 columns of 1,000,000 rows, and once over Parquet four times DuckDB's memory_limit; the tables are empty until the benchmark is run on Tomas's go-ahead."
-related: [docs/benchmarks/index.md, docs/specs/native-engine-phase-2.md, docs/benchmarks/gram-batches.md, docs/adr/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+related: [docs/benchmarks/index.md, docs/specs/native-engine-phase-2.md, docs/benchmarks/gram-batches.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
 ---
 # sqlearn_gram against DuckDB's SQL
 
@@ -49,7 +49,7 @@ removed at the end.
     form replaces it: a two-pass or batched form would be another, slower
     method, not DuckDB's own answer;
   - *numpy*, for context: the old method of a Gram step
-    ([ADR 0058](../adr/0058-a-gram-step-builds-xtx-in-numpy.md), as
+    ([ADR 0058](../adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md), as
     [the batches' page](gram-batches.md) measured it), rebuilt in the script
     alone: the means in SQL, the centred rows numbered into a temporary table,
     fetched in batches of about 100 MB with `fetchnumpy`, numpy summing each

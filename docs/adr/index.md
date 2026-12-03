@@ -41,7 +41,6 @@ Computation as SQL, and how a pipeline becomes runs.
 
 - [0002: SQL on DuckDB as the execution engine](0002-sql-on-duckdb-execution-engine.md)
 - [0015: DuckDB's expression objects, no sqlglot](0015-duckdb-expressions-no-sqlglot.md)
-- [0058: A Gram step builds XᵀX in numpy](0058-a-gram-step-builds-xtx-in-numpy.md)
 - [0023: Lazy results, `out=` and `feed=`](0023-lazy-results-out-and-feed.md)
 - [0074: How a pipeline learns: static and dynamic steps, and its runs](0074-how-a-pipeline-learns.md)
 
@@ -64,6 +63,7 @@ sqlearn's computation in C++, inside its own DuckDB build.
 - [0081: One go-ahead runs the queue on an idle machine](0081-one-go-ahead-runs-the-queue-on-an-idle-machine.md)
 - [0083: Linux and Windows on GitHub alone](0083-linux-and-windows-on-github-alone.md)
 - [0073: The old Python moves to `old_python/`](0073-the-old-python-moves-to-old-python.md)
+- [0088: `sqlearn_gram` is an aggregate of one argument per column](0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md)
 
 ## The API
 
@@ -161,6 +161,9 @@ keeps its number; its status line says why it was archived.
   its tables were the dataset generators', now in `old_python/devdata/`.
 - [0056: Settings that only choose the output stay out of the learn key](archived/0056-settings-that-only-choose-the-output-stay-out-of-the-learn-key.md):
   superseded by ADR 0076.
+- [0058: A Gram step builds XᵀX in numpy](archived/0058-a-gram-step-builds-xtx-in-numpy.md):
+  superseded by ADR 0073 (its numpy step is gone with the old Python) and
+  ADR 0088 (the C++ aggregate replaces the computation).
 - [0067: The library is ported to C++ piece by piece](archived/0067-how-computation-moves-to-the-engine.md):
   superseded by ADR 0070.
 

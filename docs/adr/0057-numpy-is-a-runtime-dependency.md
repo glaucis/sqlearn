@@ -2,7 +2,7 @@
 type: adr
 tags: [dependencies, runtime, numpy, linear-algebra, packaging]
 summary: "Records that numpy joins duckdb as a runtime dependency, for the small matrices steps learn from (eigenvectors, solves), which DuckDB cannot compute; amends ADR 0005."
-related: [docs/adr/0005-runtime-dependencies.md, docs/adr/0058-a-gram-step-builds-xtx-in-numpy.md, docs/specs/archived/library-decomposition.md]
+related: [docs/adr/0005-runtime-dependencies.md, docs/adr/archived/0058-a-gram-step-builds-xtx-in-numpy.md, docs/specs/archived/library-decomposition.md]
 ---
 # 0057: numpy is a runtime dependency
 
