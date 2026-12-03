@@ -79,21 +79,21 @@ survivors:
     reason: equivalent; dgecon sets rcond to 0 on entry, before every return our arguments can reach (a norm of 0 included, as its test shows), so its first value is never read
   - mutant: src/raw/lapack.cpp:282:22:cxx_init_const
     reason: equivalent; dgecon sets info before it returns, so its first value is never read
-  - mutant: src/raw/lapack.cpp:314:23:cxx_init_const
+  - mutant: src/raw/lapack.cpp:317:23:cxx_init_const
     reason: equivalent; found is dsyevr's m, which syevr_workspace never reads (a query writes only work(1), iwork(1) and info); the initialiser is there for clang-tidy's init-variables
-  - mutant: src/raw/lapack.cpp:315:20:cxx_init_const
+  - mutant: src/raw/lapack.cpp:318:20:cxx_init_const
     reason: equivalent; dsyevr's query writes work(1) whenever it returns info 0, and lwork is read only then
-  - mutant: src/raw/lapack.cpp:316:24:cxx_init_const
+  - mutant: src/raw/lapack.cpp:319:24:cxx_init_const
     reason: equivalent; dsyevr's query writes iwork(1) whenever it returns info 0, and liwork is read only then
-  - mutant: src/raw/lapack.cpp:317:22:cxx_init_const
+  - mutant: src/raw/lapack.cpp:320:22:cxx_init_const
     reason: equivalent; dsyevr sets info before it returns, so its first value is never read
-  - mutant: src/raw/lapack.cpp:322:60:cxx_le_to_lt
+  - mutant: src/raw/lapack.cpp:325:60:cxx_le_to_lt
     reason: equivalent; as for dsyevd's query, the mutant differs only at lwork = 2^53, and LAPACK's sizes are 32-bit integers, at most 2^31 − 1
-  - mutant: src/raw/lapack.cpp:346:23:cxx_init_const
+  - mutant: src/raw/lapack.cpp:349:23:cxx_init_const
     reason: equivalent; dsyevr sets m (found) to 0 on entry and to n for range 'A', so its first value is never read
-  - mutant: src/raw/lapack.cpp:349:22:cxx_init_const
+  - mutant: src/raw/lapack.cpp:352:22:cxx_init_const
     reason: equivalent; dsyevr sets info before it returns, so its first value is never read
-  - mutant: src/raw/lapack.cpp:353:21:cxx_ne_to_eq
+  - mutant: src/raw/lapack.cpp:356:21:cxx_ne_to_eq
     reason: equivalent for every input that reaches it; the mutant differs from the code only when dsyevr returns info other than 0, an internal failure of MRRR or bisection that no input is known to cause (a NaN makes Accelerate's dsyevr loop rather than fail); on success dsyevr sets m = n for range 'A', where both forms pass
-  - mutant: src/raw/lapack.cpp:369:22:cxx_init_const
+  - mutant: src/raw/lapack.cpp:372:22:cxx_init_const
     reason: equivalent; dgetrs sets info before it returns, so its first value is never read
