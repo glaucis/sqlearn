@@ -8,13 +8,13 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "//engine/bazel:flags.bzl",
     "SQ_COPTS",
     "SQ_DEFINES",
     "SQ_LINKOPTS",
     "SQ_RAW_COPTS",
-    "SQ_THIRD_PARTY_COPTS",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 
@@ -45,15 +45,6 @@ cc_binary(
     deps = [":ours"],
 )
 
-# A stand-in for third-party code until the third-party libraries come in
-# (part 1's task 4 points this test at @catch2). Its source has an old-style
-# cast, so it does not build if our warnings reach it.
-cc_library(
-    name = "third_party",
-    srcs = ["third_party.cpp"],
-    copts = SQ_THIRD_PARTY_COPTS,
-)
-
 _OURS = [
     ":ours",
     ":ours_program",
@@ -62,6 +53,14 @@ _OURS = [
 _FLAVORS = [
     "dev",
     "release",
+]
+
+# The three third-party libraries, compiled from their submodules
+# (engine/bazel/third_party/).
+_THIRD_PARTY = [
+    "@catch2",
+    "@cpptrace",
+    "@rapidcheck",
 ]
 
 # warnings.cmake, lines 8-21 and Clang's 52-53.
@@ -98,7 +97,7 @@ _FAST = select({
 # Never fast math (ADR 0063), in any flavour, on any action.
 [
     sq_flags_test(
-        name = "no_fast_math_%s_%s" % (target.lstrip(":"), flavor),
+        name = "no_fast_math_%s_%s" % (target.lstrip(":@"), flavor),
         flavor = flavor,
         must_not = [
             "-ffast-math",
@@ -106,10 +105,7 @@ _FAST = select({
         ],
         target = target,
     )
-    for target in _OURS + [
-        ":ours_raw",
-        ":third_party",
-    ]
+    for target in _OURS + [":ours_raw"] + _THIRD_PARTY
     for flavor in _FLAVORS
 ]
 
@@ -258,33 +254,63 @@ _FAST = select({
 # Third-party code: its build type's defaults as CMake's (Debug's -g in dev,
 # Release's -O3 -DNDEBUG in release), the flavour's sanitizers and the
 # hardening define as sq_flavor_everywhere gives them, never our warnings,
-# our language or our floating-point rule.
+# our language or our floating-point rule. Catch2 has no warning of its own;
+# cpptrace and RapidCheck keep their own -Wall (and cpptrace -Wextra), so
+# theirs leave those two out.
+_THIRD_PARTY_MUST = {
+    "dev": [
+        "-g",
+        "-fsanitize=address,undefined",
+        "-fno-sanitize-recover=all",
+    ] + _EXTENSIVE,
+    "release": [
+        "-O3",
+        "-DNDEBUG",
+    ] + _FAST,
+}
+
+_NEVER_IN_THIRD_PARTY = [
+    "-std=c++23",
+    "-ffp-contract=off",
+] + _BUFFER_WARNING
+
 [
     sq_flags_test(
-        name = "third_party_" + flavor,
+        name = "third_party_%s_%s" % (target.lstrip(":@"), flavor),
         flavor = flavor,
-        must = must,
-        must_not = _WARNINGS + _BUFFER_WARNING + [
-            "-std=c++23",
-            "-ffp-contract=off",
-        ],
-        target = ":third_party",
+        must = _THIRD_PARTY_MUST[flavor],
+        must_not = _NEVER_IN_THIRD_PARTY + (_WARNINGS if target == "@catch2" else [
+            w
+            for w in _WARNINGS
+            if w not in [
+                "-Wall",
+                "-Wextra",
+            ]
+        ]),
+        target = target,
     )
-    for flavor, must in [
-        (
-            "dev",
-            [
-                "-g",
-                "-fsanitize=address,undefined",
-                "-fno-sanitize-recover=all",
-            ] + _EXTENSIVE,
-        ),
-        (
-            "release",
-            [
-                "-O3",
-                "-DNDEBUG",
-            ] + _FAST,
-        ),
-    ]
+    for target in _THIRD_PARTY
+    for flavor in _FLAVORS
 ]
+
+# Every submodule at the commit engine/cmake/pins.cmake names, with no local
+# edit: the third-party code is compiled from them in place (MODULE.bazel).
+# It reads git's state, which Bazel does not see, so it runs every time.
+sh_test(
+    name = "pins_test",
+    size = "small",
+    srcs = ["pins_test.sh"],
+    args = ["$(rootpath //engine:cmake/pins.cmake)"],
+    data = ["//engine:cmake/pins.cmake"],
+    tags = ["external"],
+)
+
+# cpptrace is compiled with the back-ends engine/cmake/cpptrace.cmake chooses
+# and nothing of libdwarf or zstd: its archive's symbols say so.
+sh_test(
+    name = "cpptrace_test",
+    size = "small",
+    srcs = ["cpptrace_test.sh"],
+    args = ["$(rootpaths @cpptrace)"],
+    data = ["@cpptrace"],
+)

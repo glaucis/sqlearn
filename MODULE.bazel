@@ -32,3 +32,29 @@ register_toolchains(
     "//engine/bazel/toolchain:locked_llvm_on_macos",
     "//engine/bazel/toolchain:locked_llvm_on_linux",
 )
+
+# The third-party libraries the groups and their tests compile, from their git
+# submodules at the commits engine/cmake/pins.cmake names (never downloaded,
+# never from the registry: its cpptrace compiles libdwarf, and its RapidCheck
+# is not the pinned commit), with BUILD files of ours outside them
+# (engine/bazel/third_party/). //engine/bazel/tests:pins_test fails when a
+# submodule is not at its pin.
+new_local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "new_local_repository")
+
+new_local_repository(
+    name = "catch2",
+    build_file = "//engine/bazel/third_party:catch2.BUILD",
+    path = "engine/third_party/catch2",
+)
+
+new_local_repository(
+    name = "rapidcheck",
+    build_file = "//engine/bazel/third_party:rapidcheck.BUILD",
+    path = "engine/third_party/rapidcheck",
+)
+
+new_local_repository(
+    name = "cpptrace",
+    build_file = "//engine/bazel/third_party:cpptrace.BUILD",
+    path = "engine/third_party/cpptrace",
+)

@@ -7,6 +7,13 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 
 package(default_visibility = ["//visibility:public"])
 
+# The pins and the build identity's template, read by the build identity
+# (engine/bazel/identity.bzl) and the pins test (engine/bazel/tests).
+exports_files([
+    "cmake/build_identity.hpp.in",
+    "cmake/pins.cmake",
+])
+
 # The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
 # dev and release are filled in (engine/bazel/flags.bzl); any other fails the
 # build with "not built yet: part 5".
