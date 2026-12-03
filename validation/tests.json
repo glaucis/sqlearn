@@ -2468,6 +2468,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_openblas_is_not_in_duckdbs_cache_hash",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_the_cache_hash_changes_with_the_build_settings",
       "outcome": "passed",
       "tier": "quick"
@@ -7239,6 +7245,36 @@
     {
       "area": "validation/_load",
       "name": "tests/validation/test__load.py::test_wait_for_idle_returns_once_the_load_drops",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_blas_symbol_the_module_exports_is_refused[PyInit__duckdb-12-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_blas_symbol_the_module_exports_is_refused[cblas_dsyrk-12-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_blas_symbol_the_module_exports_is_refused[cblas_dsyrk-UND-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_blas_symbol_the_module_exports_is_refused[openblas_get_parallel-12-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_blas_symbol_the_module_exports_is_refused[sqlearn_cblas-12-False]",
       "outcome": "passed",
       "tier": "quick"
     },
