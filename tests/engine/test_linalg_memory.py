@@ -4,12 +4,14 @@ against memory_limit, and a call that cannot fit is refused with Why: and Fix:
 before any work (docs/specs/native-engine-phase-3a.md §4.3).
 
 The assertions are DuckDB's own accounting, exact and the same from run to
-run, as tests/engine/test_gram_memory.py's are: a 4,096-order eigh needs about
-671 MB of working memory, refused under a limit of 64 MB, answered under 2 GB,
-and DuckDB holds no more memory after either query than before it. That the
-memory is counted at all is proved apart: under a limit sqlearn's own check
-passes, the call is stopped by DuckDB alone once a table holds part of the
-limit, and answers once it does not.
+run, as tests/engine/test_gram_memory.py's are: a 1,024-order eigh needs about
+42 MB of working memory, refused under a limit of 16 MB, answered under
+256 MB, and DuckDB holds no more memory after either query than before it.
+That the memory is counted at all is proved apart: under a limit sqlearn's
+own check passes, the call is stopped by DuckDB alone once a table holds part
+of the limit, and answers once it does not. The order is small enough for a
+second: the proofs do not need the largest (the width limit's own tests are
+in sqlearn_cholesky.test).
 """
 
 import re
@@ -17,12 +19,12 @@ import re
 import duckdb
 import pytest
 
-ORDER = 4096
+ORDER = 1024
 IDENTITY = (
     f"list_transform(range({ORDER}), lambda i:"
     f" list_transform(range({ORDER}), lambda j: (i = j)::DOUBLE))"
 )
-"""The identity of the largest order the functions take, built in SQL."""
+"""An identity built in SQL, its working memory far past a small limit."""
 
 
 def _in_use(con: duckdb.DuckDBPyConnection) -> int:
@@ -47,10 +49,10 @@ def _connect(limit: str) -> duckdb.DuckDBPyConnection:
 
 
 def test_eigh_past_the_memory_limit_is_refused_naming_it() -> None:
-    """Under 64 MB, a 4,096-order eigh is refused with Why: naming
-    memory_limit: its working memory is counted, and checked before it is
-    taken. DuckDB holds no more memory after the refusal than before."""
-    con = _connect("64MB")
+    """Under 16 MB, a 1,024-order eigh is refused with Why: naming
+    memory_limit: its working memory is checked before it is taken. DuckDB
+    holds no more memory after the refusal than before."""
+    con = _connect("16MB")
     before = _in_use(con)
 
     with pytest.raises(duckdb.OutOfMemoryException) as refused:
@@ -65,9 +67,9 @@ def test_eigh_past_the_memory_limit_is_refused_naming_it() -> None:
 
 
 def test_eigh_within_the_memory_limit_answers_and_gives_it_back() -> None:
-    """Under 2 GB the same call answers, and DuckDB holds no more memory
+    """Under 256 MB the same call answers, and DuckDB holds no more memory
     after it than before: the working memory is given back."""
-    con = _connect("2GB")
+    con = _connect("256MB")
     before = _in_use(con)
 
     row = con.execute(
@@ -80,9 +82,9 @@ def test_eigh_within_the_memory_limit_answers_and_gives_it_back() -> None:
 
 
 def _need_mb() -> float:
-    """The least working memory of the 4,096-order eigh, as sqlearn's own
+    """The least working memory of the 1,024-order eigh, as sqlearn's own
     refusal states it, in MB."""
-    con = _connect("64MB")
+    con = _connect("16MB")
     with pytest.raises(duckdb.OutOfMemoryException) as refused:
         con.execute(f"SELECT sqlearn_eigh({IDENTITY})").fetchone()
     found = re.search(r"at least about ([0-9.]+) MB", str(refused.value))
@@ -90,22 +92,22 @@ def _need_mb() -> float:
     return float(found.group(1))
 
 
-HELD_ROWS = 40_000_000
-"""About 360 MB of doubles in an in-memory table, which DuckDB counts and,
+HELD_ROWS = 3_000_000
+"""About 27 MB of doubles in an in-memory table, which DuckDB counts and,
 with no temporary directory, cannot offload."""
-HEADROOM_MB = 150
+HEADROOM_MB = 16
 """The limit is the call's least and this: sqlearn's own check passes, and
-the call fits alone, but not beside the table."""
+the call fits alone, but not beside the table, which is larger than this."""
 
 
 @pytest.mark.parametrize("held", [False, True])
 def test_the_working_memory_is_counted_by_duckdb(held: bool) -> None:
     """Under a limit just above the call's least, the call answers alone; with
-    a table holding a third of the limit, DuckDB's own accounting stops it
-    (its message, not sqlearn's): its block is counted beside the table's.
-    Memory not counted would answer both times."""
+    a table holding part of the limit, DuckDB's own accounting stops it (its
+    message, not sqlearn's): its block is counted beside the table's. Memory
+    not counted would answer both times."""
     limit_mb = int(_need_mb()) + HEADROOM_MB
-    con = _connect("2GB")
+    con = _connect("256MB")
     con.execute("SET temp_directory = ''")
     if held:
         con.execute(
@@ -166,9 +168,9 @@ def test_a_null_b_is_not_refused_at_bind() -> None:
 
 
 def test_a_width_known_at_bind_is_refused_at_bind() -> None:
-    """A column of DOUBLE[4096][4096] says its width at bind: under 64 MB the
+    """A column of DOUBLE[1024][1024] says its width at bind: under 16 MB the
     call is refused then, with no row read (the table is empty)."""
-    con = _connect("64MB")
+    con = _connect("16MB")
     con.execute(f"CREATE TABLE m (a DOUBLE[{ORDER}][{ORDER}])")
 
     with pytest.raises(duckdb.BinderException) as refused:
