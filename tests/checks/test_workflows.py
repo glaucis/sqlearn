@@ -526,6 +526,34 @@ def test_a_generator_in_the_environment_changes_the_cache_hash(tmp_path):
     assert _cache_hash(repo, cxx, llvm, "") == unset
 
 
+def test_openblas_is_not_in_duckdbs_cache_hash(tmp_path):
+    """DuckDB's layer does not depend on OpenBLAS (Linux's BLAS, sqlearn's
+    alone): its submodule, added or moved, leaves the hash as it was, its
+    section of .gitmodules included; another submodule moved changes it."""
+    repo = _scratch_repo(tmp_path)
+    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
+    llvm = tmp_path / "llvm"
+    _compiler(llvm / "bin", "clang++", "clang 23.1")
+    before = _cache_hash(repo, cxx, llvm)
+    sub = tmp_path / "sub"
+    _git(
+        repo,
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        str(sub),
+        "engine/third_party/openblas",
+    )
+    assert _cache_hash(repo, cxx, llvm) == before
+    openblas = repo / "engine" / "third_party" / "openblas"
+    _git(openblas, "checkout", "-q", "HEAD~1")
+    assert _cache_hash(repo, cxx, llvm) == before
+    _git(repo / "engine" / "sub", "checkout", "-q", "HEAD~1")
+    assert _cache_hash(repo, cxx, llvm) != before
+
+
 def test_every_compiler_in_the_cache_hash_is_the_machines(tmp_path, monkeypatch):
     """No job compiles with one that it cannot see, so none is named to the hash."""
     repo = _scratch_repo(tmp_path)

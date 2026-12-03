@@ -94,6 +94,8 @@ for: the compiler stamp (`engine/.compiler-stamp`; on Linux with the packages of
 the locked Clang, built again without a new version), LLVM's `clang++ --version`
 (`SQ_LLVM_ROOT`, else the locked one, else the words `no llvm`), `.gitmodules`,
 each submodule's state, commit and path from `git submodule status --recursive`
+(but OpenBLAS's, which DuckDB never reads: its line and its `.gitmodules`
+section are left out, so adding or moving it keeps DuckDB's layer)
 (not the `describe` name git prints after them, which upstream's tags and
 branches change at clone time), the `[tool.scikit-build]` tables of
 `pyproject.toml` without their comment and blank lines, and

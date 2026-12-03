@@ -113,7 +113,7 @@ _runner-check os arch:
 # docs/specs/archived/actions-and-caches.md §4.3): git hash-object over what the
 # build tools cannot see change, the compiler stamp, LLVM's clang++ --version
 # (SQ_LLVM_ROOT, else the locked one, else "no llvm"), .gitmodules, the
-# submodules' commits, and pyproject.toml's [tool.scikit-build] tables without
+# submodules' commits (OpenBLAS's left out: DuckDB never reads it), and pyproject.toml's [tool.scikit-build] tables without
 # their comments, since a define removed there stays in CMakeCache.txt, and
 # engine/CMakePresets.json, since a full cache is saved once for its key and
 # never refreshed, so a preset that rebuilds its folder needs a new key
@@ -133,10 +133,14 @@ _runner-cache-hash: _compiler-stamp
     {
         cat engine/.compiler-stamp
         if [ -n "$llvm" ]; then "$llvm" --version 2> /dev/null || echo "no llvm: $llvm"; else echo "no llvm"; fi
-        cat .gitmodules
+        # OpenBLAS is sqlearn's alone (Linux's BLAS, engine/cmake/blas.cmake),
+        # which DuckDB's build never reads: its section and its line are left
+        # out, so adding or moving it keeps DuckDB's layer. sqlearn's layer is
+        # the newest of its slot, and ccache sees its sources.
+        awk '/^\[submodule / { skip = ($0 ~ /"engine\/third_party\/openblas"/) } !skip' .gitmodules
         # The state, the commit and the path: git's describe name after them
         # changes with upstream's tags and branches at clone time.
-        git submodule status --recursive | awk '{ print $1, $2 }'
+        git submodule status --recursive | awk '$2 != "engine/third_party/openblas" { print $1, $2 }'
         # The [tool.scikit-build*] tables without comment or blank lines. Its
         # limit: a line starting with `[` inside a multi-line array or string
         # of such a table ends the selection early.
