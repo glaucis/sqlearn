@@ -1,8 +1,8 @@
 ---
 type: note
 tags: [benchmarks, performance, sqlearn, index]
-summary: "Index page for sqlearn benchmarks against similar libraries, listing active and archived measurement pages and their status."
-mdindex: [type=edb465, tags=8a3784, summary=6dd501]
+summary: "Index page listing sqlearn benchmark pages against imitated libraries, with archived old-Python benchmarks noted."
+mdindex: [type=edb465, tags=8a3784, summary=bf3fbe]
 related: [docs/benchmarks/onehot-second-run.md, docs/benchmarks/archived/category-lookup.md, docs/benchmarks/standard-deviation.md, docs/benchmarks/median-reach.md, docs/benchmarks/archived/generators-on-many-threads.md]
 ---
 # Benchmarks

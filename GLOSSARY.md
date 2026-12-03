@@ -1,9 +1,9 @@
 ---
 type: note
-tags: [glossary, domain-terms, sqlearn, pipelines, terminology]
+tags: [glossary, terminology, domain, sqlearn]
 summary: "Glossary defining sqlearn domain terms: recipe, learned part, stable key, and trained model for saved pipelines."
 related: [docs/adr/archived/0047-a-pipeline-saves-as-json.md, docs/adr/archived/0048-the-user-saves-the-model-and-imports-its-packages.md]
-mdindex: [type=edb465, tags=7200c2]
+mdindex: [type=edb465, tags=a370d1]
 ---
 # Glossary
 
