@@ -8,7 +8,10 @@ related: [docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-s
 
 Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 [native engine spec](../specs/native-engine.md) (§3.4). Revised before merging
-(2026-11-21), with the spec's revision: Mojo tried beside Metal.
+(2026-11-21), with the spec's revision: Mojo tried beside Metal. Amended by
+[ADR 0089](0089-the-linear-algebra-functions.md) (2026-12-03): LAPACK uses
+32-bit indices on both platforms (no `ACCELERATE_LAPACK_ILP64`), not 64-bit,
+and on Linux it is OpenBLAS's LAPACK, built from C.
 
 ## Context
 

@@ -229,7 +229,8 @@ what was weighed and why it lost.
   repositories trusted with a publisher's own key, to be tested then).
 - **Runtime dependencies** (amends 0005 and 0057): sqlearn's DuckDB build
   replaces `duckdb` from PyPI. numpy stays until the engine's linear algebra
-  (Phase 3), when ADR 0057 is decided again.
+  (Phase 3), when ADR 0057 is decided again (Phase 3a's proposal is in
+  ADR 0089, for Tomas's word).
 - Considered:
   - The official DuckDB with the engine loaded into it. That needs signing
     (`allow_unsigned_extensions` can only be set when a database opens; the
@@ -517,13 +518,20 @@ about 6 times the cost of XᵀX), and 0058, which Phase 2 supersedes, not Phase 
   - benchmarked against DuckDB's own SQL, with the numpy method for context;
   - the numpy Gram path is gone with the old Python (ADR 0073); ADR 0058 is
     archived as superseded.
-- **Phase 3:**
-  - the normal, t, chi² and F distribution functions;
-  - small linear algebra: solve, inv, cholesky, `eigh`;
-  - average ranks for Spearman, if profiling still shows them a cost.
+- **Phase 3:** split in two (Tomas, 2026-12-03: "Split as you want"), each
+  with its own spec:
+  - **3a**, small linear algebra: `sqlearn_eigh`, `sqlearn_cholesky`,
+    `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
+    [native-engine-phase-3a.md](native-engine-phase-3a.md), ADR 0089. Built;
+    its benchmark waits for Tomas's go-ahead. It proposes numpy's place
+    (ADR 0057): no library computation uses numpy, and the bindings'
+    hand-over to outside models decides the rest in Phase 4;
+  - **3b**, the normal, t, chi² and F distribution functions on Boost.Math,
+    its spec still to be written. It unlocks the p-value selectors
+    (`SelectFpr`, `SelectFdr`, `SelectFwe`), a 3.3 area of their own.
 
-  It unlocks the p-value selectors (`SelectFpr`, `SelectFdr`, `SelectFwe`),
-  a 3.3 area of their own, and settles numpy's place (ADR 0057).
+  Average ranks for Spearman leave Phase 3: they belong to the exploration
+  group (G8, Phase 4), where profiling decides whether they become a kernel.
 - **Phase 4:** the rest of the library, in groups from the inventory, each
   with its own spec: for example the expression and naming layer, the
   compositor and planner, the step framework and the steps, the store,
@@ -591,11 +599,11 @@ The draft order, to be confirmed by the dependencies and the profiling:
 | Area | Modules | Ported in |
 |---|---|---|
 | The Gram learn | `_gram.py` | Phase 2: `sqlearn_gram` (the function alone) |
-| PCA | `decomposition/pca.py` | its learn on `sqlearn_gram` (built in Phase 2) with G7, its `eigh` (Phase 3), the rest in Phase 4 |
-| Feature scores | `feature_selection/_scores.py` | Phase 4; gains p-values from Phase 3 |
+| PCA | `decomposition/pca.py` | its learn on `sqlearn_gram` (built in Phase 2) with G7, its `eigh` (`sqlearn_eigh`, built in Phase 3a), the rest in Phase 4 |
+| Feature scores | `feature_selection/_scores.py` | Phase 4; gains p-values from Phase 3b |
 | The core | `_pipeline`, `_compose`, `_plan`, `_step`, `_store`, `store`, `_inputs`, `_selectors`, `_names`, `_expr`, `fn`, `agg/*`, `_group`, `_config`, `_diagnose`, `_errors`, `errors`, `_output`, `out` | Phase 4, first: everything else builds on it |
 | Steps | `preprocessing/*`, the rest of `feature_selection/*` | Phase 4, after the core; an exact median that spills (`quantile_cont` does not) is a kernel candidate |
-| Exploration | `explore/*` | Phase 4; Spearman's ranks and `profile`'s moments become kernels if the profiling shows a cost; `histogram`'s counts are a GPU candidate (Phase 6) |
+| Exploration | `explore/*` | Phase 4 (G8); Spearman's ranks (moved from Phase 3) and `profile`'s moments become kernels if the profiling shows a cost; `histogram`'s counts are a GPU candidate (Phase 6) |
 | Metrics | `metrics/*` | Phase 4 |
 | Model selection | `model_selection/*` | Phase 4; Optuna stays Python, reached through the bindings |
 | Hand-overs | `_feed`, `_model`, `_memory` | Phase 4; the Python side of a hand-over stays in the bindings |

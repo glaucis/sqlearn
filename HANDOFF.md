@@ -3,42 +3,47 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-03 · Branch: `main` (Phase 3a's spec and plan, not pushed) ·
-Checks: passing (`just verify local` on `770750b`, Phase 2's last code; on
-GitHub the Linux engine, SQL and package runs on `486094f` and the Linux
-validation on `3760571`, x64 and arm64; the push of `main` starts the checks and
-the site)
+Updated: 2026-12-03 · Branch: `phase-3a-linalg` (Phase 3a built but for the
+benchmark run; on GitHub up to `b354a95`) · Checks: see the commit that wrote
+this line (`just verify local`); on GitHub the Linux tests (47108396608,
+47108401812) and `validate_linalg` (47108396384, 47108401572) pass on
+`b354a95`, x64 and arm64
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 3a (the linear algebra) is planned, not started.** Phase 3 is split
-(Tomas, 2026-12-03: "Split as you want"): 3a is `sqlearn_eigh`,
+**Phase 3a (the linear algebra) is built on the branch `phase-3a-linalg`, all
+but its benchmark run, which waits for Tomas's go-ahead; not merged.** Phase 3
+is split (Tomas, 2026-12-03: "Split as you want"): 3a is `sqlearn_eigh`,
 `sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
-`docs/specs/native-engine-phase-3a.md` (approved: "Yes"), plan
-`docs/plans/2026-12-03-native-engine-phase-3a.md` (waiting for his review and
-the execution method); 3b, the distributions on Boost.Math, gets its own spec
-after; Spearman's ranks move to G8. His brief: "squeeze maximum performance.
-But accuracy is priority." Open in the milestone: #81, #84 (GPU kernels; the
-Ozaki idea is on it), #85, #89 (Windows). No agent or background task is alive
-(checked 2026-12-03).
+`docs/specs/native-engine-phase-3a.md`, plan
+`docs/plans/2026-12-03-native-engine-phase-3a.md` (Tasks 1 to 8's code done,
+Task 9's documents done; the run, the final review, the archive moves and the
+merge left), ADR 0089; 3b, the distributions on Boost.Math, gets its own spec
+after; Spearman's ranks moved to G8. His brief: "squeeze maximum performance.
+But accuracy is priority." Open in the milestone: #81 (3b still on it), #84
+(GPU kernels; the Ozaki idea is on it), #85, #89 (Windows).
 
-What Phase 2 is, in one paragraph: `sqlearn_gram(x1, ..., xp)`, a DuckDB
-aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean` and
-`xtx` (XᵀX of the centred columns, not divided), in one pass with the centring
-inside (Chan's merge, as DuckDB's own `covar_pop` merges its states);
-`sqlearn_gram_target(y, x1, ...)` adds `y_mean`, `xty`, `yty`. One argument per
-column, as DuckDB's aggregates take them. BLAS does the arithmetic: Accelerate
-on macOS (single-threaded per DuckDB thread), OpenBLAS on Linux (static,
-single-threaded, picking its code per processor: answers within the validation's
-bound, not bit for bit). Measured against DuckDB's own `covar_pop` SQL from 1 to
-500 columns, numpy reported for context. NULL, NaN or infinite values stop the
-query with `Why:`/`Fix:`; no rows give NULL; at most 4,096 columns. As built:
-the matrix lives in memory DuckDB counts against `memory_limit` (the query's
-arena, or its buffer allocator after a merge); moving windows are refused; more
-than 512 threads is refused. No `sq.` API: PCA returns with its group (G7), its
-`eigh` with Phase 3. Windows waits for #89.
+What Phase 3a is, in one paragraph: four DuckDB scalar functions in the sqlearn
+extension, one matrix a row, a matrix a LIST of rows (`DOUBLE[][]`).
+`sqlearn_eigh` gives `values` ascending, as computed (tiny negatives kept), and
+`vectors[k]` the k-th eigenvector, its largest entry positive;
+`sqlearn_cholesky` gives L; `sqlearn_solve(a, b)` gives `x` and `rcond` (the
+equilibrated matrix's), b a vector or rows of right-hand sides, a NULL b NULL;
+`sqlearn_inv` gives `inv` and `rcond` (A's). `rcond` is returned, not acted on.
+Refused with `Why:`/`Fix:`: bad shapes, NULL, NaN or infinite elements, not
+exactly symmetric (eigh, cholesky), not positive definite, exactly singular, b's
+length, past 4,096 columns, an answer past a double's range, an `rcond` outside
+(0, 1 + 4ε], an inverse with a subnormal entry. Drivers `dsyevd` (`dsyevr`
+measured and not eligible: an orthogonality miss 1.7 times its bound,
+`a42268f`), `dpotrf`, `dgesvx`, `dgetrf` + `dgetri` + `dgecon`. Accelerate on
+macOS, OpenBLAS v0.3.34's LAPACK from C on Linux, 32-bit indices on both (ADR
+0063 amended), single-threaded inside each DuckDB thread. Copies and workspace
+from DuckDB's buffer allocator, refused before work when past `memory_limit`.
+Validated against mpmath at 50 digits on macOS and Linux x64 and arm64; the
+fuzzing found eigh's infinite answer, now refused. No `sq.` API: PCA returns
+with its group (G7). Windows waits for #89.
 
 The locked tools before it are done and #92 is closed (ADRs 0084, 0085, 0086).
 
@@ -63,6 +68,25 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
+- **Phase 3a's benchmark run** (`just bench local linalg deep` and
+  `just bench local bench_linalg deep`, about 10 to 15 minutes and 5 to 6, 1
+  to 8 cores, about 1.5 GB, up to 4 GB of temporary disk, the machine idle):
+  his go-ahead? It decides Accelerate's threads for one large matrix, and
+  `docs/benchmarks/linalg.md` stays "not yet run" until then; after it, the
+  final review, the archive moves and the merge into `main`, on his word.
+  (since 2026-12-03)
+- **Phase 3a's rulings for his review** (ADR 0089, the agent's): a NULL `b`
+  gives NULL; `inv` refuses an inverse with a subnormal entry, so macOS and
+  Linux agree; `cholesky` answers a rank-deficient matrix that rounding left
+  positive definite, as LAPACK and numpy do: a pivot threshold instead?
+  (since 2026-12-03)
+- **numpy's place (ADR 0057)**, the agent's proposal in ADR 0089: no library
+  computation uses numpy; it stays only for what the bindings hand to outside
+  models, decided again in Phase 4's hand-over group. His word? (since
+  2026-12-03)
+- **Reference LAPACK's licence name**: recorded as `BSD-3-Clause`; SPDX's exact
+  name is `BSD-3-Clause-Open-MPI`, which ADR 0066's allowed list (`ALLOWED_FOR`
+  in `validation/_licences.py`) would need amending to take. (since 2026-12-03)
 - **An idle rerun of the gram benchmark** (`just bench local gram`), the
   Claude app closed: the first run was under load 5 to 9.5. (since 2026-12-03)
 - **Branch `phase-2-gram`**: merged; still on GitHub and here. Delete both?
@@ -128,9 +152,12 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 3a (#81)**: being built from the plan, on the branch
-   `phase-3a-linalg` (subagent-driven, his choice); then 3b's spec (the
-   distributions, brainstorming first).
+1. **Phase 3a (#81)**: built on `phase-3a-linalg`; the benchmark run on his
+   go-ahead, then the plan's Task 9 Steps 3 to 5 (a fresh review of the
+   branch, the spec and plan archived, #81 and the board), and the merge on his
+   word; then 3b's spec (the distributions, brainstorming first). A follow-up
+   for later: a constant `a` with varying `b` is factorised once a row, not
+   once.
 2. **Before Phase 4 starts: two check-ins, and #103.** Bazel, as ADR 0080 asks
    ("Phase 4 is about to start": cheapest to move before it); the review of the
    tooling's size (below); and #103, run only what a change touches (C++
@@ -231,6 +258,11 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Phase 3a built, all but the benchmark run** (2026-12-03, `02b77dc` to
+  `a42268f`, and the documents' commit, ADR 0089). His words: "Split as you
+  want", the spec "Yes", subagent-driven, "yes use lapack on linux" and to
+  finish the phase (the pushes and the Linux runs). Linux green on `b354a95`.
 
 - **Phase 2, merged into `main`, #80 closed** (2026-12-02 to 2026-12-03,
   `431f682` onwards). His answers on 2026-12-03: every ruling kept, the

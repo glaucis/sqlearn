@@ -64,6 +64,7 @@ sqlearn's computation in C++, inside its own DuckDB build.
 - [0083: Linux and Windows on GitHub alone](0083-linux-and-windows-on-github-alone.md)
 - [0073: The old Python moves to `old_python/`](0073-the-old-python-moves-to-old-python.md)
 - [0088: `sqlearn_gram` is an aggregate of one argument per column](0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md)
+- [0089: The linear algebra functions](0089-the-linear-algebra-functions.md)
 
 ## The API
 

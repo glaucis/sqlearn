@@ -80,30 +80,30 @@ says why. Where the functions are not built (Windows, until its port
 resumes, #89), sqlearn's cases are recorded as skipped. It runs in about 20
 seconds here.
 
-`validate_linalg` (`validation/sqlearn/linalg/`), claimed by the `linalg`
-group: `sqlearn_eigh`, `sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv`
-against mpmath at 50 digits (`eigsy`, `cholesky`, `lu_solve`, `inverse`) on the
-same doubles. Its matrices, made from seed 0: random symmetric positive definite
-ones of orders 5, 20, 50 and 100, the Gram matrix of 8 generated columns and the
-same with a column twice (rank-deficient), Hilbert matrices of orders 6 to 12,
+`validate_linalg` (`validation/sqlearn/linalg/`), claimed by the `linalg` group:
+`sqlearn_eigh`, `sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv` against
+mpmath at 50 digits (`eigsy`, `cholesky`, `lu_solve`, `inverse`) on the same
+doubles. Its matrices, made from seed 0: random symmetric positive definite ones
+of orders 5, 20, 50 and 100, the Gram matrix of 8 generated columns and the same
+with a column twice (rank-deficient), Hilbert matrices of orders 6 to 12,
 clustered eigenvalues (four within 1 ± 1e-10), a fourfold eigenvalue, and an
 order 20 scaled by 1e150 and by 1e-150, and a matrix of order 10 whose columns
 run from 1 to 1e12 (solve and inv alone: what solve's equilibration is for).
-Each is measured as LAPACK's error
-analysis bounds it, not entry by entry: eigenvalues in units of ε · ‖A‖₂, the
-residual ‖A v − λ v‖ and the orthogonality of the vectors, the vectors compared
-directly only where their eigenvalue's gap is above 1e-6 · ‖A‖₂, the Cholesky
-factor's residual and forward error, solve's and inv's forward errors in units
-of ε / rcond, the true rcond at 50 digits (for solve, the matrix's as LAPACK
-equilibrates it), their residuals, and the rcond each returns against the true
-one. On the rank-deficient matrix `solve` and `inv` must refuse, or answer with
-an rcond at most ε; `cholesky`'s answer there is recorded. A refusal of a matrix
-the reference answers is a failed case. Orders
-200 and 1,000, past mpmath's time, are measured by eigh's residual and
+Each is measured as LAPACK's error analysis bounds it, not entry by entry:
+eigenvalues in units of ε · ‖A‖₂, the residual ‖A v − λ v‖ and the orthogonality
+of the vectors, the vectors compared directly only where their eigenvalue's gap
+is above 1e-6 · ‖A‖₂, the Cholesky factor's residual and forward error, solve's
+and inv's forward errors in units of ε / rcond, the true rcond at 50 digits (for
+solve, the matrix's as LAPACK equilibrates it), their residuals, and the rcond
+each returns against the true one. On the rank-deficient matrix `solve` and
+`inv` must refuse, or answer with an rcond at most ε; `cholesky`'s answer there
+is recorded. A refusal of a matrix the reference answers is a failed case.
+Orders 200 and 1,000, past mpmath's time, are measured by eigh's residual and
 orthogonality alone. Every residual is computed with its entries correctly
 rounded (two-products and `math.fsum`). A matrix whose triangles differ must be
-refused by `eigh` and `cholesky`. Where LAPACK is not built (Linux until its
-OpenBLAS has LAPACK, Windows until #89), its cases are skipped. Its cases take
+refused by `eigh` and `cholesky`. Where LAPACK is not built (Windows,
+until #89), its cases are skipped; it passes on macOS here and on Linux x64 and
+arm64 on GitHub's runners (runs 47108396384 and 47108401572). Its cases take
 about 27 seconds here, and `just validate local linalg` about 50, with the
 module's fingerprints; the module's docstring has every measure, bound and
 trade-off.

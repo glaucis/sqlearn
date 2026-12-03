@@ -77,16 +77,16 @@ confirms is its §5.3.
 | `preprocessing/target.py` | 4 | G6: the target encoder | Its name and docstrings | `_compose.py`, `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `preprocessing/_lookup.py` | Not profiled |
 | `preprocessing/_encode.py` | 4 | G6: none beyond the group's argument rules | The `sq.encode` group's names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `preprocessing/onehot.py`, `preprocessing/ordinal.py`, `preprocessing/target.py` | Not profiled |
 | `preprocessing/__init__.py` | 4 | G6: none, it re-exports | All of it: the steps' names | `preprocessing/bin.py`, `preprocessing/features.py`, `preprocessing/impute.py`, `preprocessing/onehot.py`, `preprocessing/ordinal.py`, `preprocessing/scale.py`, `preprocessing/target.py`, `preprocessing/transform.py` | Not profiled |
-| `feature_selection/_scores.py` | 4 | G7: the scores' SQL and their finishing. It has no p-values today; Phase 3's distribution functions make them possible, and the p-value selectors are a 3.3 area of their own after the port (spec §4), not decided here | Nothing | `_expr.py` | Not profiled |
+| `feature_selection/_scores.py` | 4 | G7: the scores' SQL and their finishing. It has no p-values today; Phase 3b's distribution functions make them possible, and the p-value selectors are a 3.3 area of their own after the port (spec §4), not decided here | Nothing | `_expr.py` | Not profiled |
 | `feature_selection/variance.py` | 4 | G7: the variance selector | Its name and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/scale.py` | [Widest steps](../benchmarks/engine-profile.md), `variance`: about 6.5 s at 200 columns, 15 to 26 s at 500, one statement, Python's share 17% and 10% |
 | `feature_selection/univariate.py` | 4 | G7: the univariate selectors | Their names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `_step.py`, `feature_selection/_scores.py`, `preprocessing/scale.py`, `preprocessing/target.py` | Not profiled |
 | `feature_selection/_select.py` | 4 | G7: none beyond the group's argument rules | The `sq.select` group's names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `feature_selection/univariate.py`, `feature_selection/variance.py` | Not profiled |
 | `feature_selection/__init__.py` | 4 | G7: none, it re-exports | All of it | `feature_selection/univariate.py`, `feature_selection/variance.py` | Not profiled |
-| `decomposition/pca.py` | 4 | G7: the PCA step. Its learn moves onto `sqlearn_gram` in Phase 2 and its `eigh` into C++ in Phase 3; its Python goes in Phase 4 | Its name and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/scale.py` | [Gram learn](../benchmarks/engine-profile.md): about 1.5 s, 10 s, 32 s at 50, 200, 500 columns |
+| `decomposition/pca.py` | 4 | G7: the PCA step. Its learn moves onto `sqlearn_gram` in Phase 2 and its `eigh` into C++ in Phase 3a (`sqlearn_eigh`, built, ADR 0089); its Python goes in Phase 4 | Its name and docstrings | `_errors.py`, `_expr.py`, `_group.py`, `_selectors.py`, `_step.py`, `agg/aggregates.py`, `preprocessing/scale.py` | [Gram learn](../benchmarks/engine-profile.md): about 1.5 s, 10 s, 32 s at 50, 200, 500 columns |
 | `decomposition/_decompose.py` | 4 | G7: none beyond the group's argument rules | The `sq.decompose` group's names and docstrings | `_errors.py`, `_group.py`, `_selectors.py`, `decomposition/pca.py` | Not profiled |
 | `decomposition/__init__.py` | 4 | G7: none, it re-exports | All of it | `decomposition/pca.py` | Not profiled |
 | `explore/_common.py` | 4 | G8: choosing columns and answering | Nothing | `_config.py`, `_errors.py`, `_expr.py`, `_inputs.py`, `_selectors.py` | Not profiled |
-| `explore/correlations.py` | 4 | G8: the correlations, in tiles of columns. Phase 3 may bring average ranks for Spearman, if profiling still shows them a cost (spec §4; see "What the numbers change") | Its name and docstrings | `_config.py`, `_diagnose.py`, `_errors.py`, `_expr.py`, `_inputs.py`, `_output.py`, `_selectors.py`, `explore/_common.py` | [Spearman](../benchmarks/engine-profile.md), before #75: about 11 s and 126 s at 50 and 200 columns, Python's share 3%; summed UNGROUPED_AGGREGATE 40.45 s and 645.66 s, WINDOW 8.12 s and 23.22 s |
+| `explore/correlations.py` | 4 | G8: the correlations, in tiles of columns. Average ranks for Spearman moved here from Phase 3: G8's profiling decides whether they become a kernel (spec §4; see "What the numbers change") | Its name and docstrings | `_config.py`, `_diagnose.py`, `_errors.py`, `_expr.py`, `_inputs.py`, `_output.py`, `_selectors.py`, `explore/_common.py` | [Spearman](../benchmarks/engine-profile.md), before #75: about 11 s and 126 s at 50 and 200 columns, Python's share 3%; summed UNGROUPED_AGGREGATE 40.45 s and 645.66 s, WINDOW 8.12 s and 23.22 s |
 | `explore/profile.py` | 4 | G8: the profile | Its name and docstrings | `_config.py`, `_diagnose.py`, `_errors.py`, `_expr.py`, `_inputs.py`, `_memory.py`, `_output.py`, `_selectors.py`, `explore/_common.py` | [Widest steps](../benchmarks/engine-profile.md), `profile`: about 11.6 s at 200 columns, 32 to 51 s at 500, Python's share 8% and 9%, no operator standing out |
 | `explore/histogram.py` | 4 | G8: the histogram | Its name and docstrings | `_config.py`, `_diagnose.py`, `_errors.py`, `_expr.py`, `_inputs.py`, `_output.py`, `_selectors.py`, `explore/_common.py` | Not profiled |
 | `explore/missing.py` | 4 | G8: the patterns of missing values | Its name and docstrings | `_config.py`, `_diagnose.py`, `_errors.py`, `_expr.py`, `_inputs.py`, `_output.py`, `_selectors.py`, `explore/_common.py` | Not profiled |
@@ -119,11 +119,13 @@ confirms is its §5.3.
 | `_native.py` | 4 | G12: none: it loads the C++ (`sqlearn._native`, in DuckDB's binary) | All of it: the loader and the start-up check that refuses the official `duckdb` (ADR 0061) | none | Not profiled |
 
 No module's Python is deleted in Phase 3. Phase 3 brings numeric functions that
-two modules use before their Phase 4 groups: PCA's `eigh`, and the
+two modules use before their Phase 4 groups, in two halves (Tomas, 2026-12-03:
+"Split as you want"): 3a, PCA's `eigh` with `cholesky`, `solve` and `inv`
+(built, [ADR 0089](../adr/0089-the-linear-algebra-functions.md)); 3b, the
 distributions that would give `feature_selection/_scores.py` p-values. Its
 conditional item, average ranks for Spearman "if profiling still shows them a
-cost" (spec §4), touches `explore/correlations.py`; the numbers below do not
-show that cost yet.
+cost", left Phase 3 for G8, the group of `explore/correlations.py`; the numbers
+below do not show that cost yet.
 
 ## Phase 2 first
 
@@ -231,9 +233,9 @@ Against the spec's draft order (§5.3), area by area.
 
 - **The Gram learn, Phase 2:** kept. The numbers above put it first.
 - **PCA:** kept. Its learn moves with the Gram learn in Phase 2, its `eigh` in
-  Phase 3, the rest in Phase 4 (G7, after preprocessing, whose `scale.py` it
+  Phase 3a, the rest in Phase 4 (G7, after preprocessing, whose `scale.py` it
   imports).
-- **Feature scores:** kept in Phase 4. It has no p-values today; Phase 3's
+- **Feature scores:** kept in Phase 4. It has no p-values today; Phase 3b's
   distribution functions make them possible, and the p-value selectors are a 3.3
   area of their own after the port (spec §4). They go in G7 with the other
   selectors, after preprocessing, because `univariate.py` imports
@@ -268,8 +270,9 @@ Against the spec's draft order (§5.3), area by area.
   - **Spearman's ranks:** the ranks are WINDOW, 23.22 s of the summed operator
     time at 200 columns, against UNGROUPED_AGGREGATE's 645.66 s for the
     pairwise sums. The ranks are not where the time goes. Phase 3's "average
-    ranks for Spearman, if profiling still shows them a cost" stays as the
-    spec has it, to be measured again after #75 changes the first scan.
+    ranks for Spearman, if profiling still shows them a cost" moved to G8
+    (Phase 3a's spec, §1), to be measured again after #75 changes the first
+    scan.
     Whether the pairwise sums of ranked columns could run on `sqlearn_gram` is
     a candidate for G8's spec, not measured here.
   - **`profile`'s moments:** no operator stood out, and Python's share was 8%

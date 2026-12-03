@@ -16,7 +16,12 @@ Amended by [ADR 0066](0066-permissive-licences-never-copyleft.md): numpy's
 runtime. Amended by
 [ADR 0060](0060-a-native-engine-in-cpp-inside-duckdb.md): Python is
 bindings without logic, so no library code in Python imports numpy; the
-bindings hand numpy arrays over without copying.
+bindings hand numpy arrays over without copying. Amended by
+[ADR 0089](0089-the-linear-algebra-functions.md) (2026-12-03), the agent's
+proposal awaiting Tomas's word: the engine's linear algebra (Phase 3a) is
+built, so no library computation uses numpy; it stays a runtime dependency
+only for what the bindings hand to outside models, which Phase 4's hand-over
+group decides again.
 
 ## Context
 

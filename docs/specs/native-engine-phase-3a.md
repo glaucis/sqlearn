@@ -6,7 +6,10 @@ related: [docs/specs/native-engine.md, docs/specs/archived/native-engine-phase-2
 ---
 # Native engine, Phase 3a: the linear algebra
 
-Status: approved by Tomas (2026-12-03: "Yes"). Issue
+Status: approved by Tomas (2026-12-03: "Yes"); built (2026-12-03, ADR
+[0089](../adr/0089-the-linear-algebra-functions.md)) except the benchmark run
+(§4.5), which waits for his go-ahead, and with it the choice of Accelerate's
+threads for one large matrix (§4.2). `dsyevr` was measured and not taken. Issue
 [#81](https://github.com/glaucis/sqlearn/issues/81). It is the first half of
 Phase 3 of the [native engine spec](native-engine.md) (§4); the distribution
 functions are Phase 3b, with a spec of their own.

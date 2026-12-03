@@ -73,3 +73,9 @@ Terms of sqlearn's domain, in the sense the code and the docs use them.
   becomes the kernels' language if it matches Metal (ADR 0063).
 - **Plain-SQL twin:** the DuckDB SQL that computes what an engine function in
   apply computes, kept so the SQL runs in any DuckDB (ADR 0060).
+- **rcond:** LAPACK's estimate of a matrix's reciprocal condition number, from
+  0 to 1: 1 is perfectly conditioned, and near 2.2e-16 (ε) about no digit of
+  an answer is right. `sqlearn_solve` and `sqlearn_inv` return it beside their
+  answer and do not act on it; the step that calls them warns below its own
+  threshold (ADR 0089, 0046). `solve`'s is the matrix's as LAPACK equilibrates
+  it, `inv`'s is A's own.

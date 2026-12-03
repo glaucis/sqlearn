@@ -1,0 +1,124 @@
+---
+type: adr
+tags: [linear-algebra, lapack, eigh, duckdb, scalar-functions, architecture-decision]
+summary: "sqlearn_eigh, sqlearn_cholesky, sqlearn_solve and sqlearn_inv are DuckDB scalar functions on LAPACK: a matrix is a LIST of rows, eigenvalues ascending, eigenvectors as rows with a sign rule, rcond returned and not acted on, exact symmetry required, and every bad input refused with Why: and Fix:."
+related: [docs/specs/native-engine-phase-3a.md, docs/adr/0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md, docs/adr/0057-numpy-is-a-runtime-dependency.md, docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md, docs/adr/0087-sqlearn-chooses-how-by-itself-when-the-answer-is-the-same.md]
+---
+# 0089: The linear algebra functions
+
+Status: accepted (2026-12-03). The spec that sets the functions' form,
+[Phase 3a](../specs/native-engine-phase-3a.md), was approved by Tomas on
+2026-12-03 ("Yes"); the forms below are the agent's calls written in it. The
+rulings made while it was built are the agent's too, marked below, for his
+review. Issue [#81](https://github.com/glaucis/sqlearn/issues/81). Amends
+[ADR 0057](0057-numpy-is-a-runtime-dependency.md) (a proposal, below) and
+[ADR 0063](0063-the-engines-compute-libraries.md) (32-bit indices).
+
+## Context
+
+PCA learns from the eigenvalues and eigenvectors of the p × p matrix
+`sqlearn_gram` returns
+([ADR 0088](0088-sqlearn-gram-is-an-aggregate-of-one-argument-per-column.md));
+linear and ridge regression, later, solve with it. DuckDB has none of this, and
+the old Python called numpy (ADR 0057). In the engine, as functions DuckDB runs,
+PCA's whole learn is one query:
+
+```sql
+SELECT sqlearn_eigh((sqlearn_gram(a, b, c)).xtx) FROM t;
+```
+
+Tomas's brief (2026-12-03): "squeeze maximum performance. But accuracy is
+priority."
+
+## Decision
+
+- **Four DuckDB scalar functions, one matrix a row:** `sqlearn_eigh(a)`,
+  `sqlearn_cholesky(a)`, `sqlearn_solve(a, b)` and `sqlearn_inv(a)`, so a
+  `GROUP BY` of grams gives one answer a group, each row decomposed on its own
+  width.
+- **A matrix is a LIST of rows**, `DOUBLE[][]`, p lists of p, the form
+  `sqlearn_gram`'s `xtx` has (LIST, not ARRAY: ADR 0088). Every numeric element
+  type is accepted and computed as DOUBLE.
+- **`sqlearn_eigh`** returns `STRUCT(values DOUBLE[], vectors DOUBLE[][])`:
+  - `values` ascending, as LAPACK and numpy give them, and as computed: a
+    rank-deficient Gram matrix gives tiny negatives where the exact value is 0,
+    returned, not clamped (PCA clamps them, as variance);
+  - `vectors[k]` is the k-th eigenvector, a row (numpy's are columns);
+  - each vector's sign is fixed so that its entry of largest absolute value is
+    positive, the first such entry on a tie: scikit-learn's PCA rule, so the
+    sign is the same on every platform whenever the largest entry is clear by
+    more than rounding.
+- **`sqlearn_cholesky`** returns L, lower triangular, with A = L Lᵀ and the
+  upper triangle zeros.
+- **`sqlearn_solve`** returns `STRUCT(x, rcond DOUBLE)`, for any square A. `b`
+  is a vector (`DOUBLE[]`) or a matrix of right-hand sides (`DOUBLE[][]`, each
+  row one right-hand side, as `vectors`); x has b's shape. Its `rcond` is that
+  of the matrix as LAPACK equilibrates it, the one that bounds its own answer's
+  error.
+- **`sqlearn_inv`** returns `STRUCT(inv DOUBLE[][], rcond DOUBLE)`; its `rcond`
+  is A's.
+- **`rcond` is returned, not acted on.** A SQL function cannot warn: the step
+  that calls it warns with a `Fix:` line below its own threshold
+  ([ADR 0046](0046-sqlearn-warns-the-user-chooses.md)), and the user sees the
+  number.
+- **Exact symmetry is required** of `eigh` and `cholesky`: LAPACK reads one
+  triangle, and using it silently would answer a different question. `Fix:`
+  names `(a + aᵀ) / 2` when the difference is rounding. `sqlearn_gram`'s `xtx`
+  is exactly symmetric by construction.
+- **A NULL matrix gives NULL**, and so does a NULL `b` (the agent's ruling
+  during the build: the spec ties NULL to "as every DuckDB scalar does"). A NULL
+  row or element inside either is refused.
+- **Refused, with `Why:` and `Fix:`, stopping the query:** not square, ragged
+  or 0 × 0; a NULL, NaN or infinite element; not exactly symmetric (`eigh`,
+  `cholesky`); not positive definite (`cholesky`, naming the leading minor;
+  `Fix:` a ridge or `eigh`); exactly singular (`solve`, `inv`, naming the
+  column; `Fix:` drop it or a ridge); b's length not p; more than 4,096
+  columns, as `sqlearn_gram`; an answer past a double's range though the matrix
+  is finite (an eigenvalue, found by the fuzzing; a solution; an entry of the
+  inverse; `Fix:` names scaling); an `rcond` outside (0, 1 + 4ε]; an inverse
+  with a subnormal entry, which cannot hold its digits (the agent's ruling, so
+  macOS and Linux agree: a matrix with a subnormal entry is refused by `inv`
+  for that reason).
+- **An ill-conditioned matrix is answered**, with its `rcond`, as scipy's
+  `solve` answers and warns. So is the Cholesky factor of a rank-deficient
+  matrix that rounding left positive definite, as LAPACK and numpy answer it
+  (the agent's ruling: a pivot threshold would be a departure, put to Tomas).
+- **The drivers:** `dsyevd` (divide and conquer, numpy's own); `dpotrf`;
+  `dgesvx` (equilibration, LU with partial pivoting, one refinement, `rcond`);
+  `dgetrf`, `dgetri` and `dgecon`. MRRR (`dsyevr`) was measured and is not
+  taken: on a random matrix of order 35 its eigenvectors' orthogonality missed
+  the bound by 1.7 times (8.4e-13 against 5.0e-13; `dsyevd` 1.8e-15). Other
+  drivers exist only in the preset builds' benchmark variants
+  (`SQ_LINALG_VARIANTS`), never in the wheel.
+- **The libraries:** Accelerate's LAPACK on macOS (`ACCELERATE_NEW_LAPACK`),
+  OpenBLAS v0.3.34's LAPACK built from C on Linux (reference LAPACK 3.12.0
+  where OpenBLAS has no routine of its own), with **32-bit indices on both**:
+  at most 4,096 columns is 16.8 million entries, far inside them. LAPACK runs
+  single-threaded inside each DuckDB thread (ADR 0063); a test proves that
+  Accelerate's threading is set per thread.
+- **Memory:** the column-major copies and LAPACK's workspace come from DuckDB's
+  buffer allocator and count against `memory_limit`, refused with `Why:` and
+  `Fix:` before any work: at bind when the width is known, else at the first
+  row of that width. Not counted: the result's LISTs and the libraries' own
+  scratch inside a call.
+- **numpy (ADR 0057), the agent's proposal awaiting Tomas's word:** no library
+  computation uses numpy after this; numpy stays a runtime dependency only for
+  what the bindings hand to outside models
+  ([ADR 0060](0060-a-native-engine-in-cpp-inside-duckdb.md)), which Phase 4's
+  hand-over group decides again. No new rule until then.
+
+## Consequences
+
+- PCA's learn needs no numpy and no second trip: gram and eigh in one query,
+  once PCA returns with its group (G7). No `sq.` API until then.
+- Answers are validated against mpmath at 50 digits (`validate_linalg`), on
+  macOS and on Linux x64 and arm64; macOS and Linux differ by rounding within
+  its bounds, not bit for bit.
+- Whether the functions meet numpy's speed is not yet known: the benchmark
+  (`docs/benchmarks/linalg.md`) waits for Tomas's go-ahead (ADR 0072), and
+  so does the choice of Accelerate's threads for one large matrix on macOS
+  (spec §4.2), which it measures.
+- Open for Tomas: a pivot threshold for `cholesky`; reference LAPACK's exact
+  licence name (SPDX's `BSD-3-Clause-Open-MPI`, recorded as `BSD-3-Clause`
+  until ADR 0066 allows it by name); numpy's place, above.
+- Windows waits for [#89](https://github.com/glaucis/sqlearn/issues/89).
