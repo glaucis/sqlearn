@@ -1,0 +1,7 @@
+# The raw group's Catch2 sources, compiled into //engine/src/rawest_raw by
+# sq_group (engine/bazel/group.bzl).
+
+exports_files(
+    glob(["*.cpp"]),
+    visibility = ["//engine/src/raw:__pkg__"],
+)

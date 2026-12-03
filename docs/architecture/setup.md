@@ -158,9 +158,11 @@ tools/bin/bazel build //... --repository_disable_download
 
 The first command fetches what the targets need into the repository cache; the
 second builds with downloads refused. `just setup` runs the first from part 7.
-The proof proves something only once a target exists: with none, as after
-part 1's first task, there is nothing to fetch, and it is run again in task 4,
-when the engine's groups have targets. `bazel fetch --all` is not the way: it
+It was run on 2026-12-03 once the groups core, raw and crash had targets,
+with a fresh output base and an empty repository cache: the fetch took 130 MB
+of rule sets, and the build of every target then passed with downloads
+refused (the submodules are local repositories, never downloaded).
+`bazel fetch --all` is not the way: it
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 

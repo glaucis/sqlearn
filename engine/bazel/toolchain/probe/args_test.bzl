@@ -9,6 +9,9 @@ An entry of `allowed` is one of:
 - an option and the one argument after it, written with ` *` after the
   option, as `-isysroot *`.
 
+`defines` are allowed as `-D<define>`, exactly: a target's SQ_DEFINES,
+which engine/bazel/flags.bzl gives as definitions, not options.
+
 An argument that is the path of one of the action's own inputs or outputs
 (the source, the object, the dependency file, the program) is Bazel's own,
 class (b) of §6.2, and is always allowed. The first element of the command
@@ -59,7 +62,7 @@ def _strays(action, exact, patterns, options):
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    exact, patterns, options = _parse(ctx.attr.allowed)
+    exact, patterns, options = _parse(ctx.attr.allowed + ["-D" + d for d in ctx.attr.defines])
     actions = [a for a in analysistest.target_actions(env) if a.mnemonic in _MNEMONICS]
     if not [a for a in actions if a.mnemonic == "CppCompile"]:
         analysistest.fail(env, "{} has no C++ compile action".format(ctx.attr.target_under_test.label))
@@ -80,21 +83,26 @@ _args_test = analysistest.make(
         "allowed": attr.string_list(
             doc = "The arguments allowed: exact ones, patterns with one `*`, and options with a value (` *` after).",
         ),
+        "defines": attr.string_list(
+            doc = "Definitions allowed, each as -D<define>.",
+        ),
     },
 )
 
-def sq_args_test(name, target, allowed, **kwargs):
+def sq_args_test(name, target, allowed, defines = [], **kwargs):
     """Fail when a compile, archive or link action of `target` carries an argument outside `allowed`.
 
     Args:
         name: The test's name.
         target: The C++ target whose actions are read.
         allowed: The allow-list, as this file's header writes it.
+        defines: Definitions allowed, each as -D<define>.
         **kwargs: Common test attributes.
     """
     _args_test(
         name = name,
         target_under_test = target,
         allowed = allowed,
+        defines = defines,
         **kwargs
     )

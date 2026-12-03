@@ -1,0 +1,95 @@
+# What the two features our packages turn on catch (docs/specs/bazel.md,
+# §6.4), each held by a planted fault and a control that compiles:
+# layering_check refuses an include of a header that only a dependency's
+# dependency declares; parse_headers refuses a header that does not compile
+# alone. The faulty targets are `manual`, so `bazel build //...` never
+# compiles them; sq_compile_outcome_test replays their compile.
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:compile_outcome_test.bzl", "sq_compile_outcome_test")
+load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+cc_library(
+    name = "a",
+    hdrs = ["a.hpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+)
+
+cc_library(
+    name = "b",
+    hdrs = ["b.hpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+    deps = [":a"],
+)
+
+cc_library(
+    name = "uses_a_through_b",
+    srcs = ["uses_a.cpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+    tags = ["manual"],
+    deps = [":b"],
+)
+
+cc_library(
+    name = "uses_a_directly",
+    srcs = ["uses_a.cpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+    deps = [
+        ":a",
+        ":b",
+    ],
+)
+
+sq_compile_outcome_test(
+    name = "layering_check_refuses_an_undeclared_include",
+    fails = True,
+    message = "does not depend on a module exporting 'engine/bazel/tests/features/a.hpp'",
+    source = "uses_a.cpp",
+    target = ":uses_a_through_b",
+)
+
+sq_compile_outcome_test(
+    name = "layering_check_takes_a_declared_include",
+    fails = False,
+    source = "uses_a.cpp",
+    target = ":uses_a_directly",
+)
+
+cc_library(
+    name = "leans_on_others",
+    hdrs = ["leans_on_others.hpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+    tags = ["manual"],
+)
+
+cc_library(
+    name = "stands_alone",
+    hdrs = ["stands_alone.hpp"],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+)
+
+sq_compile_outcome_test(
+    name = "parse_headers_refuses_a_header_that_needs_another",
+    fails = True,
+    message = "use of undeclared identifier 'std'",
+    source = "leans_on_others.hpp",
+    target = ":leans_on_others",
+)
+
+sq_compile_outcome_test(
+    name = "parse_headers_takes_a_header_that_stands_alone",
+    fails = False,
+    source = "stands_alone.hpp",
+    target = ":stands_alone",
+)

@@ -33,6 +33,12 @@ build:llvm --//engine/bazel/toolchain:compiler=llvm
 # told not to: a flag no flavour asked for. engine/bazel/flags.bzl decides.
 build --strip=never
 
+# Bazel creates a header-parsing action for each header of a target with the
+# parse_headers feature (turned on per package in our own BUILD files, never
+# here), but runs them only with this flag: a header that does not compile
+# alone then fails the build. Third-party targets have no such action.
+build --process_headers_in_dependencies
+
 # The flavour of our sources (//engine:flavor, engine/bazel/flags.bzl): dev
 # unless --config=release says otherwise. Each flavour has its own output
 # folder, so a switch between them recompiles nothing.

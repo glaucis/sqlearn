@@ -101,7 +101,11 @@ _REPEATABLE_ON_MACOS = [":oso_prefix", ":zero_ar_date"]
 # turns them on (--features=parse_headers, features = ["layering_check"]).
 
 # A header compiled alone, as if it were a source: what Bazel's
-# c++-header-parsing action runs, with no object written.
+# c++-header-parsing action runs, with no object written. The feature makes
+# Bazel create that action; its arguments are the toolchain's own, on that
+# action alone, so they come before the header on the line: after it, Clang
+# says "-x c++-header after last input file has no effect", an error under
+# -Werror.
 cc_args(
     name = "parse_headers_args",
     actions = ["@rules_cc//cc/toolchains/actions:cpp_header_parsing"],
@@ -113,7 +117,6 @@ cc_args(
 
 cc_feature(
     name = "parse_headers",
-    args = [":parse_headers_args"],
     feature_name = "parse_headers",
 )
 
@@ -152,6 +155,16 @@ cc_feature(
     ],
     feature_name = "layering_check",
     implies = [":use_module_maps"],
+)
+
+# (b) Another repository's include folders as system ones (-isystem), the
+# same as CMake's SYSTEM on the third-party targets (engine/CMakeLists.txt):
+# our warnings, as errors, cover our code and not the headers of Catch2,
+# RapidCheck or cpptrace. On in both toolchains.
+cc_feature(
+    name = "external_include_paths",
+    args = ["@rules_cc//cc/toolchains/args/external_include_paths"],
+    feature_name = "external_include_paths",
 )
 
 # (b) Bazel's own arguments: rules_cc's features for the inputs, the outputs,
@@ -212,10 +225,14 @@ cc_toolchain(
     args = [
         "@sq_apple_clang//:system",
         ":macos_minimum",
+        ":parse_headers_args",
     ] + _REPEATABLE + _REPEATABLE_ON_MACOS,
     compiler = "clang",
-    enabled_features = _BAZELS_OWN + [":module_maps"],
-    known_features = _BAZELS_OWN + _FEATURES,
+    enabled_features = _BAZELS_OWN + [
+        ":external_include_paths",
+        ":module_maps",
+    ],
+    known_features = _BAZELS_OWN + _FEATURES + [":external_include_paths"],
     module_map = "@sq_apple_clang//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,
@@ -226,13 +243,19 @@ cc_toolchain(
 
 cc_toolchain(
     name = "locked_llvm",
-    args = ["@sq_locked_llvm//:system"] + _REPEATABLE + select({
+    args = [
+        "@sq_locked_llvm//:system",
+        ":parse_headers_args",
+    ] + _REPEATABLE + select({
         "@platforms//os:macos": [":macos_minimum"] + _REPEATABLE_ON_MACOS,
         "//conditions:default": [],
     }),
     compiler = "clang",
-    enabled_features = _BAZELS_OWN + [":module_maps"],
-    known_features = _BAZELS_OWN + _FEATURES,
+    enabled_features = _BAZELS_OWN + [
+        ":external_include_paths",
+        ":module_maps",
+    ],
+    known_features = _BAZELS_OWN + _FEATURES + [":external_include_paths"],
     module_map = "@sq_locked_llvm//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,

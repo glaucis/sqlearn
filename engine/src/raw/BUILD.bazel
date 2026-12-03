@@ -1,0 +1,44 @@
+# The raw group, the one layer allowed raw memory (ADR 0065), so it takes
+# SQ_RAW_COPTS, without -Wunsafe-buffer-usage (engine/CMakeLists.txt, the
+# sq_add_group call for raw). Its BLAS and LAPACK files, and their tests,
+# are part 1's task 5. The Windows sources (stack_walk_windows.cpp, psapi)
+# wait for #89.
+
+load("//engine/bazel:flags.bzl", "SQ_RAW_COPTS")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "raw",
+    srcs = [
+        "buffer.cpp",
+        "demangle.cpp",
+        "fd_writer.cpp",
+        "fixed_text.cpp",
+        "images.cpp",
+        # The alternate signal stack is POSIX's alone.
+        "signal_stack.cpp",
+    ],
+    hdrs = [
+        "borrowed.hpp",
+        "buffer.hpp",
+        "demangle.hpp",
+        "fd_writer.hpp",
+        "fixed_text.hpp",
+        "images.hpp",
+        "signal_stack.hpp",
+        "stack_walk.hpp",
+    ],
+    copts = SQ_RAW_COPTS,
+    deps = ["//engine/src/core"],
+    tests = [
+        "//engine/tests/raw:test_borrowed.cpp",
+        "//engine/tests/raw:test_buffer.cpp",
+        "//engine/tests/raw:test_demangle.cpp",
+        "//engine/tests/raw:test_signal_safe.cpp",
+    ],
+)

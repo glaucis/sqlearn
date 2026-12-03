@@ -8,6 +8,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load(":allowed.bzl", "ALLOWED", "ALLOWED_WITH_ARCHIVE")
 load(":args_test.bzl", "sq_args_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 
@@ -22,90 +23,26 @@ cc_library(
     srcs = ["greeting.cpp"],
 )
 
-# Each entry is one of §6.2's three classes, named beside it. The paths of an
-# action's own inputs and outputs (the source, the object, the dependency
-# file, the program) are allowed by the test itself, class (b).
-_EVERYWHERE = [
-    # (b) Bazel's own arguments for inputs, outputs and include paths.
-    "-c",
-    "-o *",
-    "-MD",
-    "-MF *",
-    "-I *",
-    "-I*",
-    "-iquote *",
-    "-isystem *",
-    # (c) The settings that make a build's bytes repeatable.
-    "-frandom-seed=*",
-    "-ffile-prefix-map=__BAZEL_EXECUTION_ROOT__=.",
-    "-no-canonical-prefixes",
-]
-
-_MACOS = [
-    # (a) What finds the SDK: its folder, from xcrun, and the oldest macOS
-    # the program runs on (ADR 0062).
-    "-isysroot *",
-    "-mmacosx-version-min=27.0",
-    # (c) The link's debug map names objects relative to the execution root.
-    "-Wl,-oso_prefix,__BAZEL_EXECUTION_ROOT__/",
-]
-
-_LLVM_ON_MACOS = [
-    # (a) LLVM's own libc++, found and loaded from the locked environment
-    # (engine/cmake/toolchain-llvm.cmake).
-    "-L*/tools/.pixi/envs/default/lib",
-    "-Wl,-rpath,*/tools/.pixi/envs/default/lib",
-]
-
-_LLVM_ON_LINUX = [
-    # (a) The lock's libstdc++, loaded from the locked environment; glibc
-    # 2.28 keeps threads in a library of their own.
-    "-pthread",
-    "-Wl,-rpath,*/tools/.pixi/envs/default/lib",
-]
-
-# (b) Bazel's own arguments for a library's archive (rules_cc's
-# archiver_flags): Apple's libtool and llvm-libtool-darwin make a static
-# archive with deterministic member names (-D) and no warning for an object
-# of no symbols; llvm-ar on Linux replaces, creates, indexes and is
-# deterministic (rcsD). Held on the archive alone, not on a compile or link.
-_ARCHIVE_MACOS = [
-    "-D",
-    "-no_warning_for_no_symbols",
-    "-static",
-]
-
-_ARCHIVE_LINUX = ["rcsD"]
-
+# The allow-list, each entry one of §6.2's three classes: allowed.bzl. Its
+# selects read this setting, from any package that loads it.
 selects.config_setting_group(
     name = "llvm_on_macos",
     match_all = [
         "@platforms//os:macos",
         "//engine/bazel/toolchain:llvm_wanted",
     ],
+    visibility = ["//visibility:public"],
 )
 
 sq_args_test(
     name = "args_test",
-    allowed = _EVERYWHERE + select({
-        "@platforms//os:macos": _MACOS,
-        "//conditions:default": _LLVM_ON_LINUX,
-    }) + select({
-        ":llvm_on_macos": _LLVM_ON_MACOS,
-        "//conditions:default": [],
-    }),
+    allowed = ALLOWED,
     target = ":hello",
 )
 
 sq_args_test(
     name = "archive_args_test",
-    allowed = _EVERYWHERE + select({
-        "@platforms//os:macos": _MACOS + _ARCHIVE_MACOS,
-        "//conditions:default": _LLVM_ON_LINUX + _ARCHIVE_LINUX,
-    }) + select({
-        ":llvm_on_macos": _LLVM_ON_MACOS,
-        "//conditions:default": [],
-    }),
+    allowed = ALLOWED_WITH_ARCHIVE,
     target = ":greeting",
 )
 
