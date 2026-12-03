@@ -1,9 +1,9 @@
 ---
 type: spec
-tags: [native-engine, cpp, duckdb, python-bindings, phase-0]
-summary: "Spec for porting sqlearn to a C++ library embedding DuckDB with Python as nanobind bindings, recording the decisions and Phase 0."
+tags: [native-engine, cpp, duckdb, python-bindings, architecture]
+summary: "Spec for porting sqlearn to a C++ library embedding DuckDB with Python as thin nanobind bindings, plus Phase 0 and its decisions."
 related: [docs/architecture/overview.md, docs/questions/multi-engine-support.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0007-python-3-12-floor.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0015-duckdb-expressions-no-sqlglot.md]
-mdindex: [type=d4f02e, tags=9edc37, summary=0b7c5a]
+mdindex: [type=d4f02e, tags=3d6606, summary=fdd49d]
 ---
 # Native engine: the decisions, and Phase 0
 
@@ -353,6 +353,11 @@ what was weighed and why it lost.
 
 ### 3.6 Safety rules for the C++ (ADR 0065)
 
+**Changed on 2026-12-03 by
+[ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: the
+sanitizers, the leak check and fuzzing run in the full tier, only on Tomas's
+word (ADR 0065, amended). The rules below hold.
+
 Binding from the first commit.
 
 - **Coding:** the C++ Core Guidelines. No raw `new` or `delete`
@@ -401,6 +406,12 @@ Binding from the first commit.
   DuckDB as it is.
 
 ### 3.8 How the library is rewritten (ADR 0070, superseding 0067)
+
+**Replaced in part on 2026-12-03 by
+[ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: `just
+verify` runs only on Tomas's word, so it no longer runs after every merge by
+itself; an agent asks for a full run, saying its cost, before a group or a
+phase merges ([the Bazel spec](bazel.md), §5). The rest holds.
 
 Revised 2026-11-27 (Tomas): ADR 0067 ported the library under its Python
 tests, unchanged; ADR 0070 replaces that with a rewrite.

@@ -1,9 +1,9 @@
 ---
 type: adr
-tags: [just, task-runner, build, tooling, cmake]
-summary: "ADR accepting just as the single root task runner for formatting, checks, tests and docs, amended by the Phase 1 spec for C++ builds."
-mdindex: [type=0fc814, tags=085efd, summary=dab5b2, related=3d2e17]
-related: [docs/specs/native-engine-phase-1.md, docs/specs/foundation.md]
+tags: [just, task-runner, build, bazel, cmake, checks]
+summary: "ADR accepting just as the single root task runner for formatting, checks, tests and docs, amended by the Phase 1 spec for C++ builds and by ADR 0090 for Bazel and the two tiers of checks."
+mdindex: [type=0fc814, tags=f0df8f, related=de4fb0]
+related: [docs/specs/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-03-bazel.md, docs/specs/foundation.md]
 ---
 # 0008: just as the task runner
 
@@ -13,7 +13,10 @@ Status: accepted (decided 2026-10-01 in the earlier attempt; carried over
 stays the one entry point for the C++ too, and CMake, with Ninja, ccache and
 presets, builds it under `just` (§3.2); `just done` runs each check on what
 changed when work is done, and `just verify` runs everything in full, the
-release tier (§3.1).
+release tier (§3.1). Amended by
+[ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03):
+Bazel replaces CMake under `just` at the cut-over, and `verify` runs only on
+Tomas's word (below).
 
 ## Context
 
@@ -31,3 +34,14 @@ is in [specs/foundation.md](../specs/foundation.md).
 
 - Instructions and agents run `just <recipe>`, not the tools directly.
 - What runs on every commit changes in the `justfile`, never in the git hook.
+
+## Amended, 2026-12-03
+
+[ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) moves the build and
+the checks to Bazel, and `just` stays the one way in: at the cut-over (part 7 of
+[the plan](../plans/2026-12-03-bazel.md)) each recipe becomes a short call of
+Bazel, and CMake no longer builds sqlearn's own C++. The checks run in two
+tiers: by change at every commit, and in full only on Tomas's word. So `verify`
+no longer runs at every review, merge and release by itself: an agent asks for
+it. Until the cut-over the recipes run unchanged. One name for each job, and
+what a commit runs changed in the justfile and never in the hook, still hold.

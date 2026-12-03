@@ -1,9 +1,9 @@
 ---
 type: spec
-tags: [windows, msvc, ci, crash-handler, packaging]
-summary: "Spec for building, testing and packaging sqlearn on Windows x64 and arm64 with MSVC on GitHub runners, staged, with cache and crash handling."
+tags: [windows, msvc, ci, packaging, crash-handler, bazel]
+summary: "Spec for building, testing and packaging sqlearn on Windows with MSVC on GitHub runners, staged, with cache, crash handler and debugging plans."
 related: [docs/adr/0062-apple-silicon-first.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0069-the-crash-handler-hands-the-fault-on.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0063-the-engines-compute-libraries.md, docs/specs/native-engine-phase-1.md]
-mdindex: [type=d4f02e, tags=050186, summary=5f71bb]
+mdindex: [type=d4f02e, tags=b0b6f2, summary=43404a]
 ---
 # Windows: sqlearn built, tested and packaged with MSVC on GitHub
 
@@ -13,6 +13,15 @@ basically just follow a plan"), from the talk of that day.
 `docs/plans/2026-11-30-windows.md`; what goes wrong on the way is written down
 in `docs/questions/windows-what-works-and-what-fails.md`. Where this spec makes
 a call of its own, it says "(spec's call)".
+
+**Amended on 2026-12-03 by
+[ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: the build
+moves to Bazel. Part 8 of [the Bazel spec](bazel.md) (§8) tries the two stages
+green today (the engine's tests, the Python tests) under Bazel before part 7
+deletes the CMake build they use, and brings it to Tomas if Bazel with MSVC
+cannot carry them. What this spec decides on CMake, its presets and ccache
+(§4.4, §4.6, §4.7) is redone for Bazel then. The pause of #89 holds for
+everything beyond those two stages.
 
 ## 1. Why
 

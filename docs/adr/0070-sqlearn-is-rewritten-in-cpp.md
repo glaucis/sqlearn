@@ -15,6 +15,9 @@ Python moves to `old_python/` at once, never run. Amended by
 [ADR 0073](0073-the-old-python-moves-to-old-python.md): a group's Python is
 not deleted in its merge, and its benchmark is not compared with that Python.
 Its saving rule is restated in [ADR 0079](0079-saving-a-pipeline.md).
+Amended by [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)
+(2026-12-03): the gate's sanitizers and fuzzing run in the full tier, on
+Tomas's word (below).
 
 ## Context
 
@@ -88,3 +91,12 @@ fixed made the C++ copy the Python's shape and doubled the work on its tests.
   until the change is accepted in the same commit, so no change is silent.
 - The Python test suite shrinks group by group; how the checks select it is
   redrawn once its new shape is known, not before.
+
+## Amended, 2026-12-03
+
+[ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md): the sanitizers and
+fuzzing of a group's gate run in the full tier, only on Tomas's word, and an
+agent asks for a full run, saying its cost, before a group or a phase merges
+([the spec](../specs/bazel.md), §5, the agent's call). From the cut-over Bazel
+selects the Python tests, and every test that imports sqlearn depends on the one
+binary. The rest of the gate and of this record holds.

@@ -9,26 +9,33 @@ included); on GitHub the Linux tests (47149568492, 47149575871) and
 `validate_linalg` (47149760159, 47149768126) pass on `6633bcd`, x64 and arm64;
 the push of `main` starts the checks and the site
 
-Verify with: `just verify local` (`just verify local deep` is the release tier)
+Verify with: `just check local all` and the test types the work touches;
+`just verify local` and `just verify local deep` only on Tomas's word (ADR
+0090)
 
 ## In progress
 
-**The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106;
-Tomas, 2026-12-03: "C", everything to Bazel now). Its spec is being written;
-nothing of it is built.** The decision, the measurements behind it and each
-idea issue's place are in `docs/questions/before-phase-4.md`, open until the
-move's ADR (superseding ADR 0080) and spec are written. His rule for the
-checks: two tiers, by change at every commit ("all I want all is just based on
-changes to maximum") and a full run only on his word; it replaces the
-agreement of 2026-11-30 that `verify` always means everything, and the rules
-in `CLAUDE.md` are rewritten with the move. Measured the same day:
-`just verify local` took 17.4 minutes after three changed lines of one C++
-test, 9 s of it the C++ tests, 47 % the release proofs, 43 % the Python tests
-run twice (2,032 of the 2,209 test the tooling). The agent's calls, for the
-spec: the parts nobody tried go first and a missed pass mark is brought to him
-at once; DuckDB stays a CMake build inside Bazel; `just` stays the one way in;
-the tools stay locked by pixi; `main` stays green, CMake deleted in the last
-part.
+**The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106,
+ADR 0090; Tomas, 2026-12-03: "C", everything to Bazel now). The spec, the
+index plan and part 1's plan are written; nothing of Bazel is built yet.**
+Read, in this order: `docs/plans/2026-12-03-bazel.md` (the index: the nine
+parts, each one's pass mark and state, what is measured, what waits on him),
+`docs/specs/bazel.md` (the design, the agent's, on his word "I will approve
+... if you can just do it"), `docs/specs/bazel-inventory.md` (the build today,
+what becomes of each check, module and test, the properties that must still
+hold, Bazel as read that day). His rule for the checks: two tiers, by change at
+every commit ("all I want all is just based on changes to maximum") and a full
+run only on his word. For the weeks of the move `CLAUDE.md` has the rule: at a
+commit the tests of what it touches, `just check local all` before work is
+called done, `just verify local` only on his word. How the move is run: one
+part at a time on a branch `bazel-part-<n>` of this checkout, subagents task
+by task with a fresh reviewer each, the CMake build untouched until part 7, a
+missed pass mark stopped and brought to him. He is at work and asked for the
+job to be done without him where it can ("Use and abuse subagents. And keep
+track of everything in handoff and plans"); pushes, runs on GitHub and
+benchmarks still wait for his word. Why, measured: `just verify local` took
+17.4 minutes after three changed lines of one C++ test
+(`docs/questions/archived/before-phase-4.md`).
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
@@ -114,11 +121,11 @@ everything, the wheel users install included. How a tool's version moves:
   (since 2026-12-03)
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
-  `actions-redesign`, `justfile-rewrite` and `main_python` (here and on
-  GitHub), `balanced-scores`, `linux-wheel`, `remove-datasets` and
-  `workflows-and-site` (here only). Not merged: `locked-linux` and `pixi-probe`
-  (here and on GitHub), `tools-in-records` and `claude/bazel-prototype-266e9b`
-  (here only; the prototype is ADR 0080's evidence). `actions-redesign` and
+  `actions-redesign`, `justfile-rewrite` and `main_python` (here and on GitHub),
+  `balanced-scores`, `linux-wheel`, `remove-datasets` and `workflows-and-site`
+  (here only). Not merged: `locked-linux` and `pixi-probe` (here and on GitHub),
+  `tools-in-records` and `claude/bazel-prototype-266e9b` (here only; the
+  prototype is the archived ADR 0080's evidence). `actions-redesign` and
   `justfile-rewrite` hold `.idea/` in their history. (since 2026-12-01)
 - **`std::mdspan` and `std::flat_map`**: the rule against them came of GCC 14,
   which built the Linux wheels until 2026-12-01. May the C++ use them? Spec §3.8
@@ -169,17 +176,19 @@ everything, the wheel users install included. How a tool's version moves:
 ## Next up
 
 The order recommended. Each task: tests seen failing first, deliberate
-breakages, a fresh reviewer before the commit, `just check local all` and
-`just test local python engine sql`, then `just verify local`. Pushes and
+breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`
+(at a commit, the tests of what it touches; `just check local all` before work
+is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: its spec, with the ADR that supersedes ADR
-   0080 and the two tiers' rules; then an index plan and one plan a part, the
-   parts nobody tried first (sqlearn's extension and bindings outside DuckDB's
-   step, DuckDB built once (#91), the Python tests as targets, Linux). #103 is
-   the idea it carries out. The review of the tooling's size follows it, of
-   what is left.
+1. **The move to Bazel (#106)**: part 1 of `docs/plans/2026-12-03-bazel.md`
+   (Bazel in the lock, the two toolchains, the five groups and their tests on
+   macOS), then each next part, its plan written when the part before it is
+   done. #103 is the idea it carries out. The review of the tooling's size
+   follows it, of what is left. For the cut-over (part 7, listed in the index
+   plan): `docs/specs/foundation.md` still states the old rules, and ADRs 0071
+   and 0089 name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -199,19 +208,19 @@ Later, in no order: #89 Windows (stage 3, then 4;
 rewrite (`just verify local sweep`, up to an hour on every core, on his word);
 the module's fingerprint taken once a command (6 to 13 s each type); the long
 shell bodies into script files; the tools moved out of `validation/` (Tomas,
-2026-11-30, "A then C"); a sandbox around a sweep's checks (ADR 0080: not to be
-started until he says so); the first GPU kernel (#84) needs Metal on the runner.
-Ideas filed 2026-12-03 from a side chat: #99 (exact and fast aggregates of
-sqlearn's own, `sqlearn_sum`, `sqlearn_avg`, on the CPU and GPU, plain `SUM`
-rewritten by an optimizer rule, default or opt-in his ruling later; his ruling:
-"if gpu does not support that data type = auto fallback to cpu"; benchmarks
-first, on his go-ahead); #100 (a whole pipeline in two passes, learn then
-apply, the apply pass "the boost"); #101 (NVIDIA as an optional add-on,
-`sqlearn[cuda]`, its seam put in with #84's first Metal kernel; cuBLAS's
+2026-11-30, "A then C"); a sandbox around a sweep's checks (the archived ADR
+0080: not to be started until he says so); the first GPU kernel (#84) needs
+Metal on the runner. Ideas filed 2026-12-03 from a side chat: #99 (exact and
+fast aggregates of sqlearn's own, `sqlearn_sum`, `sqlearn_avg`, on the CPU and
+GPU, plain `SUM` rewritten by an optimizer rule, default or opt-in his ruling
+later; his ruling: "if gpu does not support that data type = auto fallback to
+cpu"; benchmarks first, on his go-ahead); #100 (a whole pipeline in two passes,
+learn then apply, the apply pass "the boost"); #101 (NVIDIA as an optional
+add-on, `sqlearn[cuda]`, its seam put in with #84's first Metal kernel; cuBLAS's
 licence his ruling then); #102 (validation in two layers, exact references in
-C++ first; test-only libraries under the conditions listed there). From the
-same chat: DuckDB stays built from source with ccache ("then lets compile
-it"), and the Bazel check-in stands.
+C++ first; test-only libraries under the conditions listed there). From the same
+chat: DuckDB stays built from source with ccache ("then lets compile it"), and
+the Bazel check-in stands.
 
 ## Dead ends and traps
 

@@ -6,6 +6,14 @@ related: [docs/specs/native-engine-phase-1.md, docs/architecture/testing.md, doc
 ---
 # Selecting by group
 
+**Status, 2026-12-03:** built (the manifest, the fingerprints, the Python sets,
+the audit and the benchmarks' due list; [testing](../architecture/testing.md)
+describes them), though the line below still says draft. The move to Bazel
+([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)) replaces it:
+Bazel's own record of what is up to date takes its place, and part 7 of
+[the plan](../plans/2026-12-03-bazel.md), the cut-over, deletes it and archives
+this spec. Until then it runs as built.
+
 Status: draft for Tomas's approval, from the design talk of 2026-11-27. Where
 this spec makes a call of its own, it says "(spec's call)".
 

@@ -16,7 +16,9 @@ with the C++ library. Amended by the
 [Phase 1 spec](../specs/native-engine-phase-1.md) (§3.3, 2026-11-23): one
 package. The wheel `sqlearn` holds `sqlearn/`, `duckdb/` and the `_duckdb`
 binary with sqlearn's C++ inside; the build generates the shipped
-`duckdb/_version.py` from DuckDB's own, with the pinned version.
+`duckdb/_version.py` from DuckDB's own, with the pinned version. Amended by
+[ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03): an
+upgrade's full run is on Tomas's word (below).
 
 ## Context
 
@@ -126,3 +128,13 @@ a new DuckDB. The list's outline is section A12 of
 - Each DuckDB release costs an upgrade branch.
 - DuckDB's third-party code ships in sqlearn's builds, so its licences come
   with them (ADR 0066).
+
+## Amended, 2026-12-03
+
+On an upgrade branch, the `just verify` named above is a full run, which runs
+only on Tomas's word
+([ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)): an agent asks for
+it, saying its cost, and the benchmarks still wait for his go-ahead (ADR 0072).
+DuckDB itself stays a CMake build, which Bazel starts
+([the spec](../specs/bazel.md), §6.5, the agent's call). The rest of this record
+holds.

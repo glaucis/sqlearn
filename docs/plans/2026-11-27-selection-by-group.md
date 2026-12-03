@@ -6,6 +6,12 @@ related: [docs/specs/selection-by-group.md, validation/_checks.py, validation/_c
 ---
 # Selecting by group Implementation Plan
 
+**Status, 2026-12-03:** built, though its boxes were never ticked. The move to
+Bazel ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md))
+replaces it, and part 7 of [the plan](2026-12-03-bazel.md), the cut-over,
+deletes what it built and archives this plan. Until then what it built runs
+unchanged.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Every Python test, validation runner and benchmark reruns only when

@@ -2,13 +2,13 @@
 type: question
 tags: [bazel, build-system, test-selection, sandbox, cmake]
 summary: "Bazel weighed again on 2026-12-01: what changed since ADR 0080, what its sandbox does not catch, and a third way, our own sandbox around each check."
-related: [docs/adr/0080-the-engine-stays-on-cmake-for-now.md, docs/questions/archived/bazel-prototype.md, docs/questions/test-selection.md, docs/questions/sqlearn-complete-setup.md, validation/_ctest.py, validation/_pytest_sets.py]
+related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/questions/archived/bazel-prototype.md, docs/questions/test-selection.md, docs/questions/sqlearn-complete-setup.md, validation/_ctest.py, validation/_pytest_sets.py]
 ---
 # Bazel, weighed again
 
 Answered by Tomas on 2026-12-01: **option C, not started for now** ("C but do
 not start for now"). Recorded in
-[ADR 0080](../../adr/0080-the-engine-stays-on-cmake-for-now.md).
+[ADR 0080](../../adr/archived/0080-the-engine-stays-on-cmake-for-now.md).
 
 Tomas, 2026-12-01: "weigh it again" (decision 2 of the brief, #92). Nothing was
 built for this: it rests on the prototype's report of 2026-11-28, Bazel's

@@ -9,6 +9,13 @@ mdindex: [type=4ca303]
 
 How the tests are written and run. The settings are in `pyproject.toml`.
 
+> **Until the cut-over to Bazel.** This page describes the checks as they run
+> until the move to Bazel cuts over
+> ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md), part 7 of
+> [the plan](../plans/2026-12-03-bazel.md)), and is rewritten then. When to run
+> what is `CLAUDE.md`'s "Checks": two tiers, by change at every commit and in
+> full only on Tomas's word.
+
 ## Writing a test
 
 - **One docstring per test**, one line saying what it checks and why. ruff
@@ -38,17 +45,19 @@ not declared.
 | `just python=all test local python` | the same on each Python of the matrix; the versions past 3.12 run every test each time |
 | `just test local coverage` | every test on 3.12, in the same passes, with coverage and the floor's gate; and the C++ coverage gate |
 
-`just test local python engine sql` is every agent's to run before a commit;
-`just verify local` is the check before work is done, and `just verify local
-deep` is the release tier.
+At every commit the tests of what the commit touches are every agent's to run;
+before work is called done, `just check local all` and every test type the
+work touches; `just verify local` and `just verify local deep` run only on
+Tomas's word (ADR 0090).
 
 | When | Command |
 |---|---|
-| A commit | the pre-commit hook: `just pre-commit` over the files committed |
+| A commit | the pre-commit hook: `just pre-commit` over the files committed; and the tests of what the commit touches: `just test local engine` for the C++, `just test local sql` for the extension, `just test local python` for the Python and the tooling, the Bazel targets of a Bazel file. A docs-only commit needs the hook alone |
 | A push | none: a push runs no suite |
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just verify local` on `main` runs nothing for a tree that passed |
-| Work is done | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered |
-| A release | `just verify local deep` on this Mac: the same, nothing skipped and every Python, by hand before `1.0.0`. `release.yml`, started by hand on a `vX.Y.0` tag: everything verified everywhere at sweep, its wheels compiled from source alone, and CodeQL; then the wheels and their maps on a GitHub Release. The pieces are [the actions' spec](../specs/archived/github-actions.md)'s; `tests/checks/test_actions.py` and `test_workflows.py` hold the files to it |
+| Work is done | `just check local all` and every test type the work touches, each command that ran and passed named |
+| A full run, on Tomas's word | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered. Asked for, with its cost, before a group or a phase merges, before a release, and after a change to flags, toolchains or tools |
+| A release | `just verify local deep` on this Mac, on Tomas's word: the same, nothing skipped and every Python, by hand before `1.0.0`. `release.yml`, started by hand on a `vX.Y.0` tag: everything verified everywhere at sweep, its wheels compiled from source alone, and CodeQL; then the wheels and their maps on a GitHub Release. The pieces are [the actions' spec](../specs/archived/github-actions.md)'s; `tests/checks/test_actions.py` and `test_workflows.py` hold the files to it |
 
 `just verify local` remembers each tree that passed in `sqlearn-passed`, in the
 git common directory (the 50 newest, shared by worktrees;

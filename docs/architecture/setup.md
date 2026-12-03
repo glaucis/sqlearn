@@ -1,9 +1,9 @@
 ---
-type: guide
-tags: [setup, tooling, git-hooks, just, pixi, onboarding]
+type: architecture
+tags: [setup, tooling, git-hooks, just, uv, pixi]
 summary: "How to set up a sqlearn clone: install the tools, run just setup, the just recipes and presets, the git hooks, and the editor tools."
 related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/architecture/testing.md, engine/CMakePresets.json, engine/cmake/ccache.cmake, pyproject.toml, commitlint.config.mjs]
-mdindex: [type=83ca68, tags=c45761]
+mdindex: [type=4ca303, tags=c7c706]
 ---
 # Setting up
 
@@ -195,12 +195,13 @@ committed). A failure refuses the commit, and the message names the recipe and
 the cure: `just fmt local all` for formatting, `uv lock` for the lockfile,
 `uv sync` for a missing tool. It checks the files in the commit, not the files
 on disk, so another agent's unfinished file in the same working tree refuses
-nothing. It runs no tests; `just test local python engine sql` is yours to run
-before a commit. A failure HEAD already carries refuses every commit on its
-branch but the one that mends it. Where `just` is not found, the commit is
-refused with the cure, `brew install just uv`. A checkout with no `.venv` is
-refused too, since the hook would have nothing to run the checks with; the cure
-is `just setup` in that checkout.
+nothing. It runs no tests; the tests of what the commit touches are yours to run
+before a commit (`CLAUDE.md`'s "Checks", ADR 0090). A failure HEAD already
+carries refuses every commit on its branch but the one that mends it. Where
+`just` is not found, the commit is refused with the cure,
+`brew install just uv`. A checkout with no `.venv` is refused too, since the
+hook would have nothing to run the checks with; the cure is `just setup` in that
+checkout.
 
 A merge that completes without conflicts runs git's `pre-merge-commit` hook
 instead of `pre-commit`. `.githooks/pre-merge-commit` hands over to

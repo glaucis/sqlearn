@@ -70,7 +70,9 @@ built.
   proven on GitHub alone (ADR 0083). The justfile's one grammar and GitHub's
   actions as its pieces are built: specs `docs/specs/justfile.md` and
   `docs/specs/archived/github-actions.md`, plans in `docs/plans/archived/`,
-  issue #92. **Next:** Phase 3 (#81), from `HANDOFF.md`'s "Next up".
+  issue #92. **Next:** the build and the checks move to Bazel (#106, ADR 0090,
+  spec `docs/specs/bazel.md`, plans `docs/plans/2026-12-03-bazel*.md`), then
+  Phase 3b (#81), from `HANDOFF.md`'s "Next up".
 
 Rules from the ADRs:
 
@@ -231,14 +233,28 @@ commit both of these into it, without being asked:
   `justfile`'s comment explains all of it, and each file under `just/` its own
   task. `fast`, the default, skips what passed on the same inputs; `deep` skips
   nothing; `sweep` proves the skipping.
-- **Before every commit, `just check local all` and `just test local python
-  engine sql` pass.** The pre-commit hook runs `just pre-commit` (lint, ty, the
+- **The checks run in two tiers (ADR 0090): by change at every commit, and in
+  full only on Tomas's word.** Until the move to Bazel cuts over (spec
+  `docs/specs/bazel.md` §5), the old commands serve them as follows.
+- **At every commit, the tests of what the commit touches pass:**
+  `just test local engine` for the C++, `just test local sql` for the
+  extension, `just test local python` for the Python and the tooling, the
+  Bazel targets of a Bazel file. A docs-only commit needs the hook alone. The
+  pre-commit hook runs `just pre-commit` (lint, ty, the
   spelling, the docstrings' signatures, the lockfile, gitleaks) over the files
   going into the commit and refuses the commit when it fails; the commit-msg
   hook runs commitlint. Never `--no-verify`. Run `just fmt local all` before
   you commit: it wraps the Markdown at 80 columns and formats the Python, the
   C++ and the CMake files, and nothing else reformats your files.
-- **Before you say any work is done, `just verify local` passes.** It runs every
+- **Before you say any work is done, `just check local all`, every test type the
+  work touches, and the validation runner of a group whose numbers it touches
+  (`just validate local <runner>`, ADR 0016) pass.** Name each command that ran
+  and passed.
+- **`just verify local` and `just verify local deep` run only on Tomas's
+  word**: `verify` still holds the release proofs (fuzzing, every sanitizer,
+  the leak check, mutation, coverage, the wheel), 17 minutes after one changed
+  C++ line. Ask, saying the cost, before a group or a phase merges, before a
+  release, and after a change to flags, toolchains or tools. `verify` runs every
   type of `check`, `test`, `validate` and `build`, each piece only when what it
   reads changed since it passed (by group: a comment, a CMake comment or a docs
   edit reruns almost nothing), every one even when another fails, and remembers
@@ -258,7 +274,8 @@ commit both of these into it, without being asked:
 ## Skills and routine work
 
 - TDD: follow superpowers test-driven-development. Watch each test fail for
-  the right reason, then run the whole suite and name every failure. Test
+  the right reason, then run the suite of what the change touches (the checks
+  above) and name every failure. Test
   through public seams in vertical slices (one test, then its code), and name
   tests in `GLOSSARY.md` terms. When mattpocock implement or implement-spec
   calls `tdd`, follow this line instead.
@@ -266,7 +283,7 @@ commit both of these into it, without being asked:
   that fails on this exact bug. Tag debug logs `[DEBUG-xxxx]` and remove them
   at the end. After 3 failed fixes, stop and rethink; if the bug still
   resists, offer a workflow with parallel hypotheses.
-- Before each commit: the checks above, and name every failure.
+- Before each commit: the commit's checks above, and name every failure.
 - GitHub: keep issues, milestones, labels and board status in sync as you work
   (github-pm skill).
 - Docs: when behaviour changes, update the docs that describe it; `/docs-sync`

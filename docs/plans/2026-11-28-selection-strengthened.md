@@ -2,10 +2,17 @@
 type: task
 tags: [testing, selection, cmake, layering, just]
 summary: "Implementation plan to make sqlearn's checks run exactly what a change affects, with a layering check, just affected report, and sweep verification."
-related: [docs/adr/0080-the-engine-stays-on-cmake-for-now.md, HANDOFF.md, docs/questions/archived/bazel-prototype.md, docs/questions/test-selection.md, docs/architecture/testing.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, HANDOFF.md, docs/questions/archived/bazel-prototype.md, docs/questions/test-selection.md, docs/architecture/testing.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
 mdindex: [type=0ebb42, tags=7e9068, summary=a4767e]
 ---
 # The selection, strengthened: implementation plan
+
+**Status, 2026-12-03:** built, though its boxes were never ticked; the
+justfile's rewrite renamed `just affected` to `just dry=yes verify local` and
+made `just sweep` the depth `sweep`. The move to Bazel
+([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)) replaces it,
+and part 7 of [the plan](2026-12-03-bazel.md), the cut-over, deletes what it
+built and archives this plan. Until then what it built runs unchanged.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development (recommended) or
@@ -32,8 +39,8 @@ preparation in `HANDOFF.md`.
 `validation/_pytest_sets.py`, `validation/_groups.py`.
 
 **Spec:**
-- [ADR 0080](../adr/0080-the-engine-stays-on-cmake-for-now.md): the decision
-  and the four pieces.
+- [ADR 0080](../adr/archived/0080-the-engine-stays-on-cmake-for-now.md): the
+  decision and the four pieces.
 - Tomas's aim of 2026-11-28, quoted in ADR 0080: never run a check on what
   already passed, never when nothing changed, and always when something it
   uses changed. Accuracy is the criterion, not speed.

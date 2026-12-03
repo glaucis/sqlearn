@@ -679,6 +679,15 @@ named in the actions' spec (§2, step 2).
 
 ## 7. `verify`, and what becomes of `done`
 
+**Replaced on 2026-12-03 by
+[ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: the
+agreement below that `verify` always means everything, run when work is done.
+The checks run in two tiers instead: by change at every commit, and in full only
+on Tomas's word. Until the cut-over to Bazel, `just verify local` still holds
+the release proofs and runs only on his word; after it, `just verify local` is
+the by-change tier and `just verify local deep` the full one
+([the Bazel spec](bazel.md), §5). The text is kept as the record of 2026-11-30.
+
 **Agreed** (Tomas, 2026-11-30):
 
 - `just done` goes as a word: it says when to run it, not what it does.
@@ -719,6 +728,14 @@ Today's ten tasks (`format`, `lint`, `links`, `docstrings`, `types`, `tidy`,
 default depth.
 
 ### 7.1 The slow tools learn to skip
+
+**Replaced on 2026-12-03 by
+[ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: the
+sanitizers, the leak check, fuzzing, the coverage gate and mutation are the full
+tier, run only on Tomas's word, not pieces of every `verify`. The skipping built
+here stays until the cut-over, when Bazel's own record of what is up to date
+replaces it ([the Bazel spec](bazel.md), §5 and §6.9). The text is kept as the
+record of 2026-11-30.
 
 **Agreed** (Tomas, 2026-11-30, choice A).
 

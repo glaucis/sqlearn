@@ -28,6 +28,9 @@ every Linux flavour. Where the compiler keeps a check, it costs a tight
 integer gather 4 to 6 %, and nothing measurable elsewhere. libstdc++'s cost
 is unmeasured. A kernel whose benchmark shows a real cost may still be
 exempted by an ADR of its own, as the rule below says.
+Amended by [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)
+(2026-12-03): the release proofs run in the full tier, only on Tomas's word
+(below).
 
 ## Context
 
@@ -79,3 +82,14 @@ The rules bind from the first commit.
 - Phase 1's spec names the thin layer for raw memory.
 - Phase 1 measures the cost of the hardened standard library, and Tomas
   rules on it. Done on 2026-12-02: it stays as it was (above).
+
+## Amended, 2026-12-03
+
+[ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) puts the release
+proofs in the full tier, run only on Tomas's word: every sanitizer, the leak
+check, fuzzing, mutation and coverage. A data race, a leak or a fuzzing find is
+then caught at the next full run, not at the commit that brought it; until the
+cut-over to Bazel the full run is `just verify local`.
+[The spec](../specs/bazel.md) keeps AddressSanitizer with
+UndefinedBehaviorSanitizer in the by-change tier, as the flavour the C++ tests
+run in (§5, the agent's call). Every rule above still holds.

@@ -7,8 +7,10 @@ mdindex: [type=0fc814, tags=af7e34]
 ---
 # 0080: The engine stays on CMake for now
 
-Status: accepted (2026-11-28). Decided by Tomas on 2026-11-28, after the
-[Bazel prototype](../questions/archived/bazel-prototype.md).
+Status: superseded (2026-12-03) by
+[ADR 0090](../0090-the-build-and-the-checks-move-to-bazel.md): Tomas ruled the
+move to Bazel. Accepted on 2026-11-28, decided by Tomas after the
+[Bazel prototype](../../questions/archived/bazel-prototype.md).
 
 ## Context
 
@@ -22,7 +24,7 @@ criterion; accuracy is.
 A prototype on the unmerged branch `claude/bazel-prototype-266e9b` built the
 engine's groups, their tests, DuckDB's module and the wheel with Bazel, and
 judged it item by item against today's selection
-([report](../questions/archived/bazel-prototype.md)). Bazel selected the C++
+([report](../../questions/archived/bazel-prototype.md)). Bazel selected the C++
 tests as well as today, or more finely. It caught some undeclared reads, which
 today nothing does. But only the C++ tests were tried: every other check would
 need Bazel rules written. The Python tests depend on the one binary under both.
@@ -35,8 +37,8 @@ and is not one.
 
 - **The engine stays on CMake under `just`**, with sqlearn's own selection
   (`validation/_checks.py`, `validation/_ctest.py`, `just done`), as
-  [ADR 0008](0008-just-task-runner.md) and
-  [testing](../architecture/testing.md) describe.
+  [ADR 0008](../0008-just-task-runner.md) and
+  [testing](../../architecture/testing.md) describe.
 - **The selection is strengthened with the tools already in use**, in
   `HANDOFF.md`'s order: the groups' test programs link static libraries, so
   a change reruns only the programs that use it; a check that each group's
@@ -57,7 +59,7 @@ does not declare, is to come from a sandbox of our own around the checks of a
 sweep (`sandbox-exec` on macOS), **not started for now**. When it is, a trial
 comes first: every set run once under it, counting what it catches. If it
 drowns in exceptions, Bazel is looked at again knowing that. The evidence:
-[Bazel, weighed again](../questions/archived/bazel-weighed-again.md). The
+[Bazel, weighed again](../../questions/archived/bazel-weighed-again.md). The
 moments above to look again still hold.
 
 ## Consequences

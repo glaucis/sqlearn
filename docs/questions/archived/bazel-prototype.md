@@ -6,7 +6,8 @@ related: [docs/plans/archived/2026-11-27-bazel-prototype.md, docs/questions/test
 ---
 # Can sqlearn's engine move from CMake to Bazel now?
 
-Answered by [ADR 0080](../../adr/0080-the-engine-stays-on-cmake-for-now.md)
+Answered by
+[ADR 0080](../../adr/archived/0080-the-engine-stays-on-cmake-for-now.md)
 (2026-11-28): the engine stays on CMake for now. The prototype of 2026-11-27 and
 28 ([plan](../../plans/archived/2026-11-27-bazel-prototype.md)) answers Tomas's
 question "why not adopt Bazel from the start?" and part B of the

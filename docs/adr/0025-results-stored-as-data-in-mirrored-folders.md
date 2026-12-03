@@ -10,7 +10,9 @@ Status: accepted (2026-11-04). Adds to [ADR 0016](0016-validation-method.md),
 which asks for validation pages generated from the runs. Amended by
 [ADR 0073](0073-the-old-python-moves-to-old-python.md): the Python modules,
 tests and runners its folders mirror are in `old_python/`, never run,
-imported or checked.
+imported or checked. Amended by
+[ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03):
+`just verify` runs only on Tomas's word (below).
 
 ## Context
 
@@ -64,3 +66,12 @@ or a step has no validation runner, and names the missing file.
   `benchmarks/**/*.results.json`; it is built with the validation and
   benchmark parts (overview 3.8, 3.9). DuckDB can query the JSON directly.
 - A changed number shows as a readable diff in git, with its history.
+
+## Amended, 2026-12-03
+
+`just verify`, which runs the validation with the other tasks, runs only on
+Tomas's word now ([ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)).
+[The spec](../specs/bazel.md) (§6.8) makes each runner a target of Bazel that
+runs when its inputs change, with its results copied into the tree by a command.
+A result outside its bound still fails the merge, and the results stay committed
+JSON in folders that mirror the package.

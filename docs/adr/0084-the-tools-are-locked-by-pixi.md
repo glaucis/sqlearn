@@ -9,7 +9,8 @@ related: [docs/questions/archived/tool-pinning.md, docs/adr/0001-uv-for-python-p
 Status: accepted (2026-12-01). Decided by Tomas on 2026-12-01 (#92, decision 6
 of [the complete-setup brief](../questions/sqlearn-complete-setup.md)), after
 the research and the trial in
-[how the tools are pinned](../questions/archived/tool-pinning.md).
+[how the tools are pinned](../questions/archived/tool-pinning.md). Amended
+on 2026-12-03 for Bazel (below).
 
 ## Context
 
@@ -52,3 +53,12 @@ check tried, and Apple clang's module was the same to the byte.
 - The lock proves the bytes are those first locked, not who built them: pixi
   checks no signature.
 - How an update is proposed is decision 7 of the brief, open.
+
+## Amended, 2026-12-03
+
+Bazel joins the lock as a tool (9.3.3, from conda-forge). The rule sets Bazel
+itself fetches are pinned by `MODULE.bazel` and `MODULE.bazel.lock`, which
+holds each one's checksum, and the Python it runs by rules_python's pinned
+interpreters; they are not in the pixi lock. The agent's call, in
+[the spec](../specs/bazel.md) (§6.1), under
+[ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md).

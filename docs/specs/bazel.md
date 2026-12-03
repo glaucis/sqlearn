@@ -1,0 +1,428 @@
+---
+type: spec
+tags: [bazel, build-system, checks, tiers, test-selection, cmake]
+summary: "Spec of the move of sqlearn's build and checks from CMake and its own selection to Bazel: two tiers (by change, and full on Tomas's word), what Bazel builds and what stays outside it, the eight parts with their pass marks, and what is deleted."
+related: [docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/before-phase-4.md, docs/questions/archived/bazel-prototype.md, docs/architecture/testing.md, docs/adr/0008-just-task-runner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, HANDOFF.md]
+---
+# The move to Bazel
+
+Status: the direction is Tomas's (2026-12-03, below); the design in this file
+is the agent's, written on his word to go on without waiting ("I will approve
+... if you can just do it"), and every choice marked "the agent's call" is
+open to his correction. ADR
+[0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md) records the
+ruling. Issue [#106](https://github.com/glaucis/sqlearn/issues/106). The plans:
+`docs/plans/2026-12-03-bazel.md` and one plan a part.
+
+## 1. Why
+
+After three changed lines of one C++ test, `just verify local` took 17.4
+minutes on 2026-12-03. The C++ tests of the engine took 9 s of it. The release
+proofs took 47 %, the Python tests run twice 43 % (2,032 of the 2,209 test the
+tooling), and seven pieces saying "unchanged" 8 %. The per-commit rule cost 5.6
+to 6.7 minutes after an engine edit, and 3.7 minutes for a docs-only commit.
+The measurements are in
+[the question](../questions/archived/before-phase-4.md).
+
+Tomas, 2026-12-03:
+
+- "i suggest lets move it all to bazel... i had enough of all of this... bazel
+  will be beneficial in long term"; and, of the three ways put to him, "C":
+  everything to Bazel now, before Phase 3b and Phase 4.
+- "all I want all is just based on changes to maximum. Why we have to check or
+  test and etc same over and over again."
+- "all full runs we would do only when it is requested by me."
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+1. Every build step, check and test is a target of Bazel with its inputs
+   declared. It runs again only when one of them changed.
+2. Two tiers: **by change** at every commit, **full** only on Tomas's word.
+3. One build of everything: the C++ groups, sqlearn's extension, the bindings,
+   the one binary, the wheel; DuckDB compiled once for the module and the SQL
+   tests' program (#91).
+4. The selection of our own and its tests are deleted, and so is the CMake
+   build of our code.
+5. The product keeps every flag and property the ADRs ask for, each proved by
+   a test (the list is in [the inventory](bazel-inventory.md), §5).
+6. macOS arm64 and Linux x64 and arm64 do all they do today.
+
+**Non-goals**
+
+- A cache server. A cache on disk here and one kept by GitHub's runners are
+  enough.
+- Bazel files for DuckDB's own 18,000 files. DuckDB stays a CMake build that
+  Bazel starts.
+- Compilers that Bazel downloads. The tools stay locked by pixi (ADR 0084).
+- Python tests picked more finely than the one binary allows.
+- Any new check.
+
+**Anti-goals**
+
+- Two build systems after the move ends.
+- A selection of our own growing again beside Bazel's.
+- A daily loop slower than today's for the same change.
+- A check dropped without a word because it was hard to move.
+
+## 3. Constraints
+
+- `just` stays the one way in (ADR 0008): a recipe becomes a short call of
+  Bazel.
+- uv stays the Python packaging (ADR 0001). Nothing needs the network after
+  `just setup` (ADR 0006).
+- The safety rules hold from the first Bazel build: warnings as errors, the
+  hardened standard library, no `-ffast-math`, no FMA contraction, the
+  sanitizers, no crash reaching the user (ADRs 0063, 0065, 0071).
+- One package, one binary (ADR 0060, 0061). Runtime licences as ADR 0066 has
+  them.
+- Every store has an owner, a bound and a cleaner (ADR 0082).
+- No benchmark is run by a check (ADR 0072). Pushes and runs on GitHub start
+  on Tomas's word.
+- `main` stays green through the move: the CMake build works until the part
+  that deletes it.
+
+## 4. The approaches
+
+Three were put to Tomas on 2026-12-03, with the measurements:
+
+| | Approach | Trade-off |
+|---|---|---|
+| A | The tiers on today's tools; Bazel parked | relief in a day; the selection of our own keeps growing |
+| B | The tiers first, a proof of Bazel on the parts nobody tried, the whole move only if it passes | relief in a day; four days lost if the proof fails |
+| C | Everything to Bazel now | no relief until the move ends; an untried part may be found in the middle |
+
+He chose **C**. The agent had recommended B. To keep what B guarded against,
+the parts nobody tried go first, each with a pass mark, and a missed mark is
+brought to him at once (§8).
+
+## 5. The two tiers
+
+| Tier | When | What |
+|---|---|---|
+| By change | every commit; `just verify local` | every target whose inputs changed, of the kinds below marked "change" |
+| Full | on Tomas's word; `just verify local deep` | every target of both kinds; every test and check runs again; compiles and links are taken from the cache |
+
+A target is "full" when a C++ change always touches it and it costs minutes:
+the thread, leak and type sanitizers, the SQL tests under sanitizers, `leaks`,
+fuzzing, mutation, both coverage gates, the wheel with its checks, the Python
+tests on 3.13 and 3.14, the slow tier. Everything else is "change". The
+address and undefined-behaviour sanitizers stay in "change": they are the
+`dev` flavour the C++ tests run in.
+
+"Full" means every test and every check runs again, none answered from the
+cache; compiles and links are still taken from the cache, so DuckDB is not
+rebuilt. So each check of §6.8 is a test target, which fails and reruns in a
+full run, not a bare build action. A cold proof, every cache emptied first, is
+done by hand before a release. The agent's call.
+
+**Flavours in the by-change run**, the agent's call: the C++ groups' tests run
+in `dev` at each commit, as `just test local engine` does today; the same tests
+in `release` belong to the full tier. The module, the SQL tests' program, the
+wheel and DuckDB's step are always built in `release`, whatever flavour the
+command names (§6.3).
+
+An agent asks for a full run, saying its cost, before a group or a phase
+merges, before a release, and after a change to flags, toolchains or tools.
+
+**The limits of "by change"**, said once so nothing more is promised:
+
+- Every Python test that imports sqlearn depends on the one binary, so any
+  C++ change reruns them all.
+- A compiler, an SDK or a locked tool that moves reruns everything.
+- A test that reads a file it does not declare is not rerun when that file
+  changes. On macOS the sandbox does not catch a read by an absolute path. The
+  net is the full run, and Linux's sandbox on GitHub.
+
+**Until the cut-over** (part 7) the old commands still run. The rule for those
+weeks, the agent's call: at a commit, the hook and the tests of what the commit
+touches; before work is called done, `just check local all`, the test types the
+work touches, and the validation runner of a group whose numbers it touches
+(`just validate local <runner>`, ADR 0016); `just verify local`, which still
+holds the release proofs, only on Tomas's word.
+
+## 6. The design
+
+Each choice here is the agent's call unless a ruling is named.
+
+### 6.1 Bazel itself
+
+Bazel 9.3.3, the current long-term release, pinned in `tools/pixi.lock` as
+every tool is (conda-forge has it for macOS arm64 and both Linux machines). No
+bazelisk. Where Bazel comes from on Windows, which the lock has no platform
+for, is part 8's to settle: Bazel's own release binary pinned by checksum in
+`tools/checksums.txt`, as pixi and gitleaks are. `MODULE.bazel.lock` is
+committed, and builds run with `--lockfile_mode=error`, which pins and does
+not fetch. So `just setup` fetches what the build needs (`bazel fetch //...`,
+or `bazel vendor` if fetch does not cover the registry's files, whichever part
+1 proves), and part 1 proves a build with the network off for Bazel
+(`--repository_disable_download`). A build then needs no network, as none does
+today after the tools and the packages are fetched (ADR 0006 binds what ships;
+the developer's tools have always been fetched once).
+
+Bazel's rule sets are pins like any other: `MODULE.bazel` names each version,
+`MODULE.bazel.lock` holds each one's checksum, and they move by hand in a
+commit of their own (ADRs 0084 and 0086, each amended for it). So are the
+Python interpreters of rules_python (§6.7).
+
+### 6.2 Toolchains
+
+Two C++ toolchains, both of compilers already on the machine: Apple clang, and
+the locked LLVM under `tools/.pixi`. They are written with rules_cc's
+rule-based toolchain rules and carry **no flag of their own**: no
+optimisation, warning, hardening, language-standard or sanitizer flag reaches
+a compile of ours from anywhere but `flags.bzl` (§6.3). A toolchain carries
+only (a) what finds the SDK and the standard library; (b) Bazel's own
+arguments for inputs, outputs and include paths (`-c`, `-o`, `-MD`, `-MF`,
+`-I`, `-iquote`, `-isystem`); and (c) the settings that make a build's bytes
+repeatable, each written down by name in the toolchain: `-frandom-seed`,
+`-ffile-prefix-map` or `-fdebug-prefix-map`, `-no-canonical-prefixes`, and on
+macOS `-oso_prefix` and `ZERO_AR_DATE=1`. Without (c) a relink of the same
+objects changes a program's bytes, and a test reruns for nothing. Each
+toolchain defines the features `parse_headers` and `layering_check` itself,
+and a repository rule makes each compiler outside the workspace visible to it.
+apple_support's and rules_cc's
+default toolchains add flags (`-fstack-protector`, `_FORTIFY_SOURCE=1`, `-O2`,
+`-std=c++17`) and hand them to DuckDB's step too, which is the largest row of
+the prototype's list of differences. On Linux the one toolchain is the locked
+Clang with the lock's glibc 2.28.
+
+Bazel does not track a tool outside the workspace. So the tools' identity (the
+lock's part for this machine, Xcode's build) is made an input of each
+toolchain by a repository rule: a tool that moves reruns everything, as today.
+
+### 6.3 Flags and flavours
+
+`engine/bazel/flags.bzl` is the one place the flags are written, taken over
+from `warnings.cmake` and `hardening.cmake` line by line (the inventory, §1.3).
+A flavour is a build setting, `//engine:flavor`, with one `--config` each in
+`.bazelrc`: `dev` (the default), `release`, `debug`, `profile`, `tsan`, `lsan`,
+`tysan`, `fuzzing`, `coverage`, `mutate`. Each configuration has its own output
+directory (`--platform_suffix`), so a switch recompiles nothing.
+
+Third-party code (Catch2, RapidCheck, cpptrace; later DuckDB) gets what CMake
+gives it today, not the toolchain's flags alone: its build type's defaults
+(as CMake's Release in `release`, debug-style in `dev`), its own language
+standard, and in the sanitizer flavours the flavour's sanitizer flags and the
+hardening define, as `sq_flavor_everywhere` does
+(`engine/cmake/hardening.cmake`), since a half-sanitized program gives false
+reports. `flags.bzl` writes them as `SQ_THIRD_PARTY_COPTS`.
+
+The module, the SQL tests' program, the wheel and DuckDB's step are built in
+`release` whatever flavour the command names, by a configuration transition,
+so one command builds both and DuckDB is compiled once, not once a flavour.
+Part 2 writes the transition; part 1 needs none.
+
+Analysis tests of the compile actions hold the flags to the list: the home
+for what `tests/engine/test_presets.py` pins today. The list is the plan's
+must and must-not lists, taken from the CMake files, and part 1 sets one
+compile line a group beside CMake's once, each difference explained.
+
+### 6.4 Our C++
+
+One macro, `sq_group`, as in the prototype: the group's static library, its
+copy for the module (every object kept), and its test program. The five groups,
+their tests, the must-not-compile cases with their controls, the canaries, the
+corpus replays, the fuzz targets (compiled in every flavour so they cannot
+rot), the benchmark programs. A group's dependencies are Bazel's `deps`, and
+`layering_check` with strict dependencies replaces the layering check of our
+own. The headers-alone check is the toolchain's `parse_headers`.
+
+### 6.5 DuckDB, once
+
+One step builds DuckDB, duckdb-python's objects, nanobind and DuckDB's test
+runner from the submodules with CMake and Ninja from the lock, and hands Bazel
+the archives, the headers and the runner's parts. It takes Python's headers,
+numpy's headers and nanobind from Bazel's Python (§6.7) and the `uv.lock`
+packages, as declared inputs, never from `.venv`. It is cached whole: it runs
+again when a pin, a flag it is given or its small CMake project changes, and
+ccache under it keeps such a rerun to minutes.
+
+**sqlearn's extension and bindings are not in that step.** Bazel compiles them
+file by file against the step's headers and links them with the step's
+archives, twice: into the module, and into the SQL tests' program. An edit of
+a `sqlearn_*` function then compiles one file and links.
+
+Whether the step is rules_foreign_cc's `cmake()` or a rule of our own is part
+2's to prove. rules_foreign_cc deletes its build folder at each run, hands it
+the toolchain's flags, and has no supported way to ccache; a rule of ours (run
+CMake and Ninja, declare the outputs) avoids all three and is small.
+
+The sanitized DuckDB of today's `sqllogic-sanitize` is the same step in
+another configuration, in the full tier, on macOS alone as today.
+
+### 6.6 The module, the wheel, and the environment
+
+The one binary is a target of Bazel: every group's objects, the bindings, the
+extension, the step's archives, with today's link options (the Linux map, the
+static libstdc++, nanobind's symbol list on macOS). The wheel is built from it
+with the tags of today (`cp312-abi3`, `macosx_27_0_arm64`,
+`manylinux_2_28`). Its checks stay ours (`_wheel.py`, `_manylinux.py`), and
+`_licences.py` reads the module's inputs from Bazel's graph where it read
+`compile_commands.json` and `build.ninja`.
+
+The version: an unstamped build says a fixed development version, so a commit
+changes no input. Only the release wheel is stamped with setuptools-scm's
+version.
+
+**Until the cut-over (part 7) `uv sync` keeps building the module with
+CMake**, and the old commands stay the judge of `main`. Part 3 builds the
+module, the wheel and the Python tests under Bazel beside that, in Bazel's own
+Python (§6.7), not into `.venv`.
+
+**At part 7 uv stops building sqlearn.** `uv sync` installs the dependencies
+and compiles nothing; one command (`just build local module`) builds the
+module with Bazel and puts it into `.venv`, where the hook, the editor and
+`uv run python` find it. How it gets there (an installed wheel, or links into
+the build's output) is part 7's to choose.
+
+### 6.7 The Python tests
+
+One target a test file, run by pytest, with the files it reads declared.
+Bazel uses rules_python's own interpreters, pinned by checksum in
+`MODULE.bazel.lock`: 3.12 by change, 3.13 and 3.14 in the full tier.
+rules_python reads `uv.lock` directly, so the packages are the lock's.
+`.venv` stays for the editor, the hook and `uv run`. A test that imports
+sqlearn depends on the module; a test of the tooling depends on the tooling's
+files alone. `serial` becomes Bazel's `exclusive`; the slow tier and the other
+Pythons are full. A test that starts `just`, `uv` or git declares the files it
+reads, and the versions of `just` and `uv` join the tools' identity, so such a
+test is cached like any other.
+
+The 15 test files the inventory marks as deleted are not ported; the 9 marked
+rewritten are rewritten in the part that owns their subject. Each property of
+the inventory's §5 is given a new home or retired: the builder may retire one
+whose subject is gone, with a line in the index plan under "Properties
+retired" saying which and why, shown to Tomas at the cut-over.
+
+A test that finds the repository by an absolute path (46 of 68 files do) is
+given what it reads as declared data. Where a test must read the working tree
+itself (the hook tests, the links, the workflow files), it says so, and its
+inputs name those files.
+
+### 6.8 The checks
+
+Each check below that Bazel runs is a test target, not a bare build action,
+so it fails, and reruns in a full run (§5).
+
+| Check | Becomes |
+|---|---|
+| clang-tidy with the analyser | a test a translation unit, by the locked clang-tidy; our sources alone, none skipped; by change, and a finding fails it (ADR 0065) |
+| include-what-you-use | a test a translation unit, macOS alone as today |
+| headers alone, the layering | toolchain features (§6.4) |
+| format, lint, spelling, docstrings | tests no coarser than a directory, each tool from the lock; Bazel's own files are formatted and linted too |
+| typing (ty, mypy) | one test over the Python and the stubs |
+| links, libraries, workflows, the stubs' comparison, devdata | one test each |
+| the docs and their doctests | one test on `docs/`, `src/` and the module |
+| the validation runners | one target a runner; the results files are copied into the tree by a run command, since a test writes nothing there |
+| lockfile, secrets, commits, attribution, leftovers, files | stay recipes and hooks: they read git, the index or uv |
+| vulnerabilities | stays a recipe: it needs the network |
+
+### 6.9 The full tier's proofs
+
+The sanitizers are configurations. `leaks`, fuzzing, mutation and the C++
+coverage gate keep their drivers (`_fuzz.py`, `_mutate.py`, `_coverage.py`,
+each smaller), which run programs Bazel built in the flavour for it. Bazel's
+own `bazel coverage` on macOS, rules_fuzzing on macOS and Mull under Bazel are
+each unproven, so part 5 tries each first and keeps the driver where the trial
+fails.
+
+### 6.10 The commands
+
+The grammar stays: `just <task> <where> <what ...> [fast | deep]`.
+
+- `fast` is by change; `deep` is full: every test and check runs again, none
+  answered from the cache, while compiles and links are taken from it (§5). A
+  cold proof, every cache emptied first, is done by hand before a release.
+- `sweep` stays, as Tomas agreed it in the justfile spec (§5.3), with Bazel's
+  cache in the place of our records: it runs everything by change, then
+  everything afresh, and a test that passed from the cache and fails afresh
+  is a missed rerun, named with the fix (an input it reads and does not
+  declare). It is the proof for the third limit of §5.
+- `dry=yes` stays, by Bazel's own check of what is up to date.
+- The closing table stays, read from Bazel's record of the build.
+- `preset=` becomes the flavour's name.
+- The tools are proved before each command, as today.
+
+### 6.11 Stores and GitHub
+
+New stores, each with its row on the stores page before it is first used:
+Bazel's output base, its disk cache (bounded by Bazel's own size and age
+limits), its vendored or fetched repositories, DuckDB's ccache. Gone at the
+cut-over: `engine/build/<preset>/`, `build/<tag>/`, `sqlearn-checks/` but the
+benchmarks' records and the logs, `sqlearn-passed`, `sqlearn-validation/`.
+
+On GitHub a run keeps Bazel's disk cache between runs, so a run there is by
+change too, where every run is whole today. The workflows keep calling `just`.
+
+### 6.12 What stays outside Bazel
+
+The git hooks; `fmt`, which writes files; the benchmark queue with its records
+of runs on an idle machine (Bazel builds the programs and never runs them as
+tests); `just setup`, `doctor`, `stores`, `upgrade`, `release`, the commands
+that start runs on GitHub; the crash report reader.
+
+## 7. What is deleted, changed and kept
+
+Counted on 2026-12-03 ([the inventory](bazel-inventory.md), §3 and §4):
+
+| | `validation/` | `tests/` |
+|---|---|---|
+| Deleted | 4,899 lines, 10 modules | 4,826 lines, 15 files |
+| Rewritten for Bazel | | 3,329 lines, 9 files |
+| Changed | 7,632 lines, 19 modules | 7,147 lines, 17 files |
+| Kept as they are | 2,268 lines, 10 modules | 9,778 lines, 38 files |
+
+Also deleted: `engine/CMakeLists.txt`, `engine/cmake/`, the presets, the CMake
+files of the tests, the fuzzers and the benchmarks, scikit-build-core as the
+wheel's builder. Kept: a small CMake project for DuckDB's step, and OpenBLAS's
+own build on Linux.
+
+So of `validation/` and `tests/` together (39,879 lines) about a quarter is
+deleted (9,725 lines) and 8 % rewritten (3,329). The review of what is left
+follows the move (`HANDOFF.md`).
+
+## 8. The parts
+
+One plan a part, written when the part before it is done. A part merges with
+`main` green. The first four are the ones nobody tried. **A missed pass mark
+stops the part and is brought to Tomas** with what was found and the ways on.
+
+| Part | What | Pass mark |
+|---|---|---|
+| 0 | The rule for the weeks of the move (§5), ADR 0090, this spec | done with this commit |
+| 1 | Bazel in the lock; the two toolchains with our flags alone; the five groups, their tests, the must-not-compile cases, the canaries and the replays in `dev` and `release`, on macOS, beside CMake | the same tests pass as CTest runs; the flags' test passes; `bazel test //engine/...` run a second time with nothing changed, the server warm, answers in under 5 s |
+| 2 | DuckDB's step; the extension and the bindings by Bazel; the module; the SQL tests' program and a target a `.test` file | one source of a `sqlearn_*` function edited: it is built and that function's SQL test file run in under 30 s, DuckDB's step untouched; DuckDB's step cold, with an empty ccache, in under 20 minutes on this Mac (today's cold build is 17, #91), and with a warm ccache in under 5; the module imports and the seven SQL files pass |
+| 3 | The Python tests as targets, in Bazel's own Python beside `uv sync`'s CMake build; the module and the wheel by Bazel, with the wheel's checks; the stubs | every Python test that survives the move passes under Bazel with the same counts of passed and skipped as today; an engine edit reruns only the tests that depend on the engine; the wheel Bazel builds passes the wheel's checks |
+| 4 | Linux x64 and arm64 on GitHub: the locked Clang, OpenBLAS, the manylinux wheel, the disk cache | both green; a second run with nothing changed runs no test |
+| 5 | The full tier: every sanitizer flavour, the sanitized SQL tests, `leaks`, fuzzing, mutation, both coverage gates, the benchmark programs | each proof passes on today's tree and fails on a planted fault of its kind; the full tier's command passes |
+| 6 | The checks as targets (§6.8) and the runners | each check fails on a planted fault and passes on the tree; a docs-only change runs the docs' checks alone |
+| 7 | The cut-over: `just` on Bazel, the hooks, the workflows, the module into `.venv`, the deletions of §7, the docs, `CLAUDE.md`, the stores page | no CMake file of ours is left but the project of DuckDB's step and OpenBLAS's own build; `uv sync` compiles nothing, and one command puts Bazel's module into `.venv`; after one changed line of a C++ test file `just verify local` takes under 30 s, and after one changed line of a group's source under 3 minutes, both measured; every property of the inventory's §5 has its test or its line under "Properties retired" |
+| 8 | Windows: where Bazel comes from there (§6.1); DuckDB's step under MSVC, since the Python tests stage needs the module | the two stages green today (the engine's tests, the Python tests) are green under Bazel; or, if Bazel with MSVC does not carry them, brought to Tomas before part 7 deletes their CMake |
+
+Part 8's order: its trial runs before part 7, since part 7 deletes the CMake
+build Windows uses today. #89's pause holds for everything beyond those two
+stages.
+
+## 9. Left to the builder
+
+- The versions of the rule sets, the newest when part 1 starts, pinned.
+- rules_foreign_cc or a rule of our own for DuckDB's step (§6.5).
+- How the module reaches `.venv`, at part 7 (§6.6).
+- The grain of the per-file checks, no coarser than a directory (§6.8).
+- Whether `bazel coverage`, rules_fuzzing and Mull under Bazel replace their
+  drivers (§6.9).
+- The sandbox on macOS: on, or local execution, by a measurement on the
+  largest actions.
+- Where clangd's `compile_commands.json` comes from.
+
+## 10. What would make this wrong
+
+- DuckDB's step cannot be kept from rebuilding at each small change, or
+  cannot hand its parts to Bazel's link. Part 2 finds out first.
+- Our flags cannot be made the only ones on our code. Part 1 finds out first.
+- Bazel's own time on macOS (its analysis, its sandbox) makes the daily loop
+  slower than today's. Parts 1 and 2 measure it.
+- Windows with MSVC cannot be carried. Part 8's trial finds out before
+  anything is deleted.

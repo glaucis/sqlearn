@@ -1,14 +1,19 @@
 ---
 type: architecture
-tags: [workflow, process, specs, plans, docs-layout, agents]
-summary: "Describes how sqlearn work moves from spec to plan to merge, where each document kind lives, what checks run when, and which agents and skills are used."
-mdindex: [type=4ca303, tags=811327, summary=c4019d, related=46a220]
-related: [docs/architecture/overview.md, docs/architecture/testing.md, docs/specs/archived/github-actions.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md, docs/questions/agents-and-skills.md, docs/agents/]
+tags: [workflow, process, docs-layout, checks, release, agents]
+summary: "Describes how work flows from spec to merge, where each document kind lives, the check tiers per change, archiving rules, and the agents and skills used."
+mdindex: [type=4ca303, tags=940949, summary=4014ce, related=b142bb]
+related: [docs/architecture/overview.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-03-bazel.md, docs/specs/archived/github-actions.md, docs/architecture/testing.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md]
 ---
 # How work runs
 
 How a part of [the overview](overview.md) goes from idea to merged code, where
 each kind of document goes, and which agents and skills do the work.
+
+> **Until the cut-over to Bazel.** What this page says of the checks holds
+> until the move to Bazel cuts over
+> ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md), part 7 of
+> [the plan](../plans/2026-12-03-bazel.md)), and is rewritten then.
 
 ## From idea to merge
 
@@ -25,15 +30,17 @@ each kind of document goes, and which agents and skills do the work.
 
 Small work outside a plan runs on `main`, done by one agent.
 
-What runs at each point:
+What runs at each point (two tiers, ADR 0090: by change at every commit, and in
+full only on Tomas's word):
 
 | When | Recipe |
 |---|---|
-| A commit | the pre-commit hook: `just pre-commit` over the files committed |
+| A commit | the pre-commit hook: `just pre-commit` over the files committed; and the tests of what the commit touches: `just test local engine` for the C++, `just test local sql` for the extension, `just test local python` for the Python and the tooling, the Bazel targets of a Bazel file. A docs-only commit needs the hook alone |
 | A push | none: a push runs no suite |
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just verify local` on `main` runs nothing for a tree that passed |
-| Work is done | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered |
-| A release | `just verify local deep` on this Mac: the same, nothing skipped and every Python, by hand before `1.0.0`. `release.yml`, started by hand on a `vX.Y.0` tag: everything verified everywhere at sweep, its wheels compiled from source alone, and CodeQL; then the wheels and their maps on a GitHub Release. The pieces are [the actions' spec](../specs/archived/github-actions.md)'s; on each push the checks that need no build run by themselves (`checks.yml`), and `just verify everywhere` starts the rest |
+| Work is done | `just check local all` and every test type the work touches, each command that ran and passed named |
+| A full run, on Tomas's word | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered. Asked for, with its cost, before a group or a phase merges, before a release, and after a change to flags, toolchains or tools |
+| A release | `just verify local deep` on this Mac, on Tomas's word: the same, nothing skipped and every Python, by hand before `1.0.0`. `release.yml`, started by hand on a `vX.Y.0` tag: everything verified everywhere at sweep, its wheels compiled from source alone, and CodeQL; then the wheels and their maps on a GitHub Release. The pieces are [the actions' spec](../specs/archived/github-actions.md)'s; on each push the checks that need no build run by themselves (`checks.yml`), and `just verify everywhere` starts the rest |
 
 `just verify local` remembers each tree that passed in `sqlearn-passed`, in the
 git common directory (the 50 newest, shared by worktrees), with the place it
