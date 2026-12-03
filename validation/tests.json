@@ -12734,6 +12734,18 @@
     },
     {
       "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_reference_out_of_memory_is_recorded_so[duckdb_sql]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_a_reference_out_of_memory_is_recorded_so[numpy]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
       "name": "tests/validation/test_gram_benchmark.py::test_a_reference_past_a_plain_sums_worst_case_is_refused",
       "outcome": "passed",
       "tier": "quick"
@@ -12812,6 +12824,12 @@
     },
     {
       "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_each_width_is_printed_as_soon_as_it_is_done",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
       "name": "tests/validation/test_gram_benchmark.py::test_numpy_past_its_guard_is_not_finished_not_beaten",
       "outcome": "passed",
       "tier": "quick"
@@ -12837,6 +12855,18 @@
     {
       "area": "validation/gram_benchmark",
       "name": "tests/validation/test_gram_benchmark.py::test_sqlearn_gram_is_refused_past_its_bound_where_a_reference_is_not",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_sqlearn_gram_out_of_memory_stops_the_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_child_replies_out_of_memory_instead_of_dying",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -12903,6 +12933,12 @@
     {
       "area": "validation/gram_benchmark",
       "name": "tests/validation/test_gram_benchmark.py::test_the_table_records_a_capped_run_as_beaten",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_the_tables_show_out_of_memory_and_count_duckdbs_as_beaten",
       "outcome": "passed",
       "tier": "quick"
     },

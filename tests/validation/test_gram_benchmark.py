@@ -4,6 +4,8 @@ The tests use a few thousand rows of three columns and fake children; they
 never make the benchmark's data nor time its workload (ADR 0072).
 """
 
+import io
+import json
 import sys
 import time
 from pathlib import Path
@@ -327,7 +329,7 @@ def test_the_table_records_a_capped_run_as_beaten():
     results = {
         50: {
             gram.GRAM: gram.Timed(gram.GRAM, 0.5, [0.5], 1.0),
-            gram.SQL: gram.Timed(gram.SQL, None, [], 1.0),
+            gram.SQL: gram.Timed(gram.SQL, None, [], 1.0, gram.NOT_FINISHED),
             gram.NUMPY: gram.Timed(gram.NUMPY, 1.0, [1.0], 1.0),
         }
     }
@@ -341,7 +343,7 @@ def test_numpy_past_its_guard_is_not_finished_not_beaten():
         500: {
             gram.GRAM: gram.Timed(gram.GRAM, 2.0, [2.0], 1.0),
             gram.SQL: gram.Timed(gram.SQL, 4.0, [4.0], 1.0),
-            gram.NUMPY: gram.Timed(gram.NUMPY, None, [], 1.0),
+            gram.NUMPY: gram.Timed(gram.NUMPY, None, [], 1.0, gram.NOT_FINISHED),
         }
     }
     lines = gram.table(results)
@@ -376,3 +378,93 @@ def test_where_sqlearn_gram_is_built_the_queue_lists_the_benchmark():
     names = [b.name for b in _bench._benchmarks(REPO, groups)]
     assert "gram" in names
     assert "gram" not in _bench.not_built(REPO, groups)
+
+
+OUT_OF_MEMORY = """
+import json, sys
+for k, line in enumerate(sys.stdin):
+    if k >= int(sys.argv[1]):
+        reply = {"seconds": 0.5, "answer": None, "out_of_memory": "Out of Memory"}
+    else:
+        reply = {"seconds": 0.01, "answer": None}
+    print(json.dumps(reply), flush=True)
+"""
+
+
+def _out_of_memory(fast_runs: int) -> list[str]:
+    return [sys.executable, "-I", "-c", OUT_OF_MEMORY, str(fast_runs)]
+
+
+@posix_only
+@pytest.mark.parametrize("method", [gram.SQL, gram.NUMPY])
+def test_a_reference_out_of_memory_is_recorded_so(method):
+    """DuckDB's own error ends the method's runs; the result says why."""
+    timed = gram.time_method(_out_of_memory(2), {"method": method}, cap=10, runs=4)
+    assert timed.status == gram.OUT_OF_MEMORY
+    assert timed.median is None
+    assert timed.runs == [0.01]
+
+
+@posix_only
+def test_sqlearn_gram_out_of_memory_stops_the_run():
+    """sqlearn_gram has no excuse: its out-of-memory error is a failure."""
+    with pytest.raises(gram.OwnOutOfMemoryError, match="Out of Memory"):
+        gram.time_method(_out_of_memory(0), {"method": gram.GRAM}, cap=None, runs=2)
+
+
+def test_the_child_replies_out_of_memory_instead_of_dying(monkeypatch, capsys):
+    """A method raising DuckDB's OutOfMemoryException gets a reply, with the
+    seconds until it gave up, and the child goes on to the next request."""
+
+    def short(*_):
+        raise duckdb.OutOfMemoryException("Out of Memory Error: failed to allocate")
+
+    monkeypatch.setitem(gram._METHODS, gram.SQL, short)
+    request = {"method": gram.SQL, "source": "parquet", "width": 1, "answer": True}
+    lines = "\n".join([json.dumps(request)] * 2) + "\n"
+    monkeypatch.setattr(sys, "stdin", io.StringIO(lines))
+    assert gram.child([json.dumps({"parquet": "never-read.parquet"})]) == 0
+    replies = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert len(replies) == 2
+    assert all(r["out_of_memory"].startswith("Out of Memory Error") for r in replies)
+    assert all(r["answer"] is None and r["seconds"] >= 0 for r in replies)
+
+
+def test_the_tables_show_out_of_memory_and_count_duckdbs_as_beaten():
+    """DuckDB's SQL out of memory is beaten, as past the cap; numpy's is not."""
+    results = {
+        200: {
+            gram.GRAM: gram.Timed(gram.GRAM, 2.0, [2.0], 1.0),
+            gram.SQL: gram.Timed(gram.SQL, None, [], 1.0, gram.OUT_OF_MEMORY),
+            gram.NUMPY: gram.Timed(gram.NUMPY, None, [], 1.0, gram.OUT_OF_MEMORY),
+        }
+    }
+    assert gram.table(results)[2] == (
+        "| 200 | 2.000 | out of memory | out of memory | beaten | out of memory |"
+    )
+
+
+def test_each_width_is_printed_as_soon_as_it_is_done(monkeypatch, capsys):
+    """A later failure loses no timing: the rows taken are already out."""
+    monkeypatch.setattr(validate_gram, "built", lambda: True)
+    monkeypatch.setattr(gram, "WIDTHS", (1, 2))
+
+    def width(_folder, w, anomalies):
+        anomalies.append(f"at {w} columns, an anomaly")
+        return {
+            gram.GRAM: gram.Timed(gram.GRAM, 1.0, [1.0], 1.0),
+            gram.SQL: gram.Timed(gram.SQL, 2.0, [2.0], 1.0),
+            gram.NUMPY: gram.Timed(gram.NUMPY, 3.0, [3.0], 1.0),
+        }
+
+    def larger(*_):
+        raise gram.ChildDiedError("{}")
+
+    monkeypatch.setattr(gram, "_width", width)
+    monkeypatch.setattr(gram, "_larger", larger)
+    assert gram.main() == 1
+    out = capsys.readouterr().out
+    assert "| 1 | 1.000 | 2.000 | 3.000 | 2.0 | 3.0 |" in out
+    assert "| 2 | 1.000 | 2.000 | 3.000 | 2.0 | 3.0 |" in out
+    assert "at 1 columns, an anomaly" in out
+    assert out.index("| 2 |") < out.index("A child stopped")

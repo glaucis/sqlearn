@@ -62,6 +62,11 @@ removed at the end.
   binding cannot be interrupted from within) and the run is recorded as *not
   finished*, counting as beaten. numpy has a guard of its own, 600 s a run,
   not part of the bar.
+- **Out of memory**: a reference that DuckDB stops with its out-of-memory error
+  is recorded as *out of memory*: DuckDB's SQL counts as beaten, as past the
+  cap; numpy says only that. sqlearn_gram out of memory is a failure that stops
+  the run. Each width's line is printed as soon as the width is done, so a later
+  failure loses none of the times taken.
 - **Same answers first.** Before a method is timed, its answer on the sample is
   measured against the exact values with the validation runner's own measures
   (`validation/sqlearn/gram/validate_gram.py`: a mean in its own ULPs, an entry
@@ -83,9 +88,10 @@ removed at the end.
   Welford's update row by row. numpy: 37.75 on the diagonal at both widths, 1.17
   off it at 20 columns and 51.5 at 50, the sample in one batch through numpy's
   matrix product. Both references are therefore expected among the anomalies.
-  The count must be exact for all. A refusal stops the run before any table is
-  printed. A sample on a part of the data past the cap is past it on all of it:
-  that method is recorded as not finished without being run on the full data.
+  The count must be exact for all. A refusal stops the run before that method is
+  timed; the widths already done are printed. A sample on a part of the data
+  past the cap is past it on all of it: that method is recorded as not finished
+  without being run on the full data.
 - **Times**: at each width, each method runs once as a warm-up and five
   times; the median is kept, on DuckDB's default threads.
 - **Larger than memory**: 200 columns of 2,686,976 rows written to Parquet

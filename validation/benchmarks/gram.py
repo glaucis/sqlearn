@@ -29,7 +29,7 @@ sqlearn_gram is refused past its bounds (``BOUNDS``); DuckDB's SQL and numpy
 are references, reported as anomalies past the runner's line
 (``_cases.ANOMALY_FACTOR`` times the bounds) and refused only past a plain
 sum's worst case (`plain_sum_line`); every count must be exact. A refusal
-stops the run before the table is printed. The data are
+stops the run before that method is timed. The data are
 multiples of 1/16 below 128, so every plain sum of values and of their
 products is exact in doubles, in any order: what is left to differ is each
 method's centring, which the runner's scale is made for.
@@ -394,10 +394,30 @@ class ChildDiedError(Exception):
 
 @dataclass(frozen=True)
 class Reply:
-    """A child's reply: the seconds its method took, and its answer if asked."""
+    """A child's reply: the seconds its method took, and its answer if asked.
+
+    `out_of_memory` holds DuckDB's error when the method ran out of memory
+    (``duckdb.OutOfMemoryException``), `seconds` then the time until it did.
+    """
 
     seconds: float
     answer: validate_gram.Answer | None
+    out_of_memory: str | None = None
+
+
+OUT_OF_MEMORY = "out of memory"
+NOT_FINISHED = "not finished"
+DONE = "done"
+
+
+class OwnOutOfMemoryError(Exception):
+    """sqlearn_gram ran out of memory: a failure, never a result."""
+
+
+def _own_failure(method: str, reply: Reply) -> None:
+    """Raise `OwnOutOfMemoryError` when sqlearn_gram's reply is out of memory."""
+    if method == GRAM and reply.out_of_memory is not None:
+        raise OwnOutOfMemoryError(reply.out_of_memory)
 
 
 class Child:
@@ -443,6 +463,7 @@ class Child:
         return Reply(
             seconds=float(got["seconds"]),
             answer=None if answer is None else validate_gram.Answer(**answer),
+            out_of_memory=got.get("out_of_memory"),
         )
 
     def close(self, *, kill: bool = False) -> float:
@@ -506,7 +527,13 @@ def child(argv: Sequence[str]) -> int:
         request = json.loads(line)
         method = _METHODS[request["method"]]
         start = time.perf_counter()
-        answer = method(con, int(request["width"]), sources[request["source"]])
+        try:
+            answer = method(con, int(request["width"]), sources[request["source"]])
+        except duckdb.OutOfMemoryException as error:
+            seconds = time.perf_counter() - start
+            reply = {"seconds": seconds, "answer": None, "out_of_memory": str(error)}
+            print(json.dumps(reply), flush=True)  # noqa: T201
+            continue
         seconds = time.perf_counter() - start
         reply: dict[str, Any] = {"seconds": seconds, "answer": None}
         if request.get("answer"):
@@ -520,12 +547,17 @@ def child(argv: Sequence[str]) -> int:
 
 @dataclass(frozen=True)
 class Timed:
-    """One method's times: the median, or None when a run passed its cap."""
+    """One method's times: the median, or None when it did not finish.
+
+    `status` says how it ended: `DONE`, `NOT_FINISHED` (a run past its cap)
+    or `OUT_OF_MEMORY` (DuckDB's error, a reference only).
+    """
 
     method: str
     median: float | None
     runs: list[float]
     peak_mb: float
+    status: str = DONE
 
 
 def time_method(
@@ -538,16 +570,26 @@ def time_method(
     """Run `request` once as a warm-up and `runs` times more in one child.
 
     A run past `cap` ends it: the method is recorded as not finished (median
-    None), and no later run is tried.
+    None), and no later run is tried. A run out of memory ends it too,
+    recorded so, for a reference; for sqlearn_gram it is a failure.
+
+    Raises
+    ------
+    OwnOutOfMemoryError
+        sqlearn_gram ran out of memory.
     """
     worker = Child(argv, cwd)
     times: list[float] = []
-    finished = True
+    status = DONE
     try:
         for _ in range(1 + runs):
             reply = worker.ask(request, cap)
             if reply is None:
-                finished = False
+                status = NOT_FINISHED
+                break
+            _own_failure(request["method"], reply)
+            if reply.out_of_memory is not None:
+                status = OUT_OF_MEMORY
                 break
             times.append(reply.seconds)
     finally:
@@ -555,9 +597,10 @@ def time_method(
     kept = times[1:]
     return Timed(
         request["method"],
-        statistics.median(kept) if finished else None,
+        statistics.median(kept) if status == DONE else None,
         kept,
         peak,
+        status,
     )
 
 
@@ -610,7 +653,11 @@ def _width(folder: Path, width: int, anomalies: list[str]) -> dict[str, Timed]:
             checker.close()
         if reply is None:
             # The sample is a part of the data: past the cap on it, past it on all.
-            found[method] = Timed(method, None, [], 0.0)
+            found[method] = Timed(method, None, [], 0.0, NOT_FINISHED)
+            continue
+        _own_failure(method, reply)
+        if reply.out_of_memory is not None:
+            found[method] = Timed(method, None, [], 0.0, OUT_OF_MEMORY)
             continue
         assert reply.answer is not None
         judged = agreement({method: reply.answer}, exact, width)
@@ -659,18 +706,24 @@ def _larger(folder: Path, anomalies: list[str]) -> tuple[dict[str, Timed], int]:
             "answer": True,
         }
         times = []
+        status = DONE
         try:
             for _ in range(2):
                 reply = worker.ask(request, cap)
                 if reply is None:
+                    status = NOT_FINISHED
+                    break
+                _own_failure(method, reply)
+                if reply.out_of_memory is not None:
+                    status = OUT_OF_MEMORY
                     break
                 times.append(reply.seconds)
                 assert reply.answer is not None
                 answers[method] = reply.answer
         finally:
             peak = worker.close()
-        done = len(times) == 2
-        found[method] = Timed(method, times[1] if done else None, times[1:], peak)
+        median = times[1] if status == DONE else None
+        found[method] = Timed(method, median, times[1:], peak, status)
     wrong = [
         f"{method}: counted {a.n:,} rows of {LARGER_ROWS:,}"
         for method, a in answers.items()
@@ -689,33 +742,40 @@ def _larger(folder: Path, anomalies: list[str]) -> tuple[dict[str, Timed], int]:
 
 
 def _shown(timed: Timed) -> str:
-    return "not finished" if timed.median is None else f"{timed.median:.3f}"
+    return timed.status if timed.median is None else f"{timed.median:.3f}"
 
 
 def _ratio(timed: Timed, own: Timed) -> str:
-    """Return `timed`'s time over sqlearn_gram's; a capped run of DuckDB's SQL
-    is beaten (the bar), numpy's past its guard only not finished."""
+    """Return `timed`'s time over sqlearn_gram's. DuckDB's SQL past its cap or
+    out of memory is beaten (the bar); numpy, outside the bar, says how it
+    ended."""
     assert own.median is not None  # sqlearn_gram has no cap
     if timed.median is None:
-        return "beaten" if timed.method == SQL else "not finished"
+        return "beaten" if timed.method == SQL else timed.status
     return f"{timed.median / own.median:.1f}"
+
+
+HEADER = [
+    "| Columns | sqlearn_gram (s) | DuckDB's SQL (s) | numpy (s) "
+    "| SQL / sqlearn_gram | numpy / sqlearn_gram |",
+    "|---|---|---|---|---|---|",
+]
+"""The width table's head."""
+
+
+def row(width: int, found: dict[str, Timed]) -> str:
+    """Return the width table's line for one width."""
+    own = found[GRAM]
+    return (
+        f"| {width} | {_shown(own)} | {_shown(found[SQL])} "
+        f"| {_shown(found[NUMPY])} | {_ratio(found[SQL], own)} "
+        f"| {_ratio(found[NUMPY], own)} |"
+    )
 
 
 def table(results: dict[int, dict[str, Timed]]) -> list[str]:
     """Return the page's table of the widths, a line each."""
-    out = [
-        "| Columns | sqlearn_gram (s) | DuckDB's SQL (s) | numpy (s) "
-        "| SQL / sqlearn_gram | numpy / sqlearn_gram |",
-        "|---|---|---|---|---|---|",
-    ]
-    for width, found in results.items():
-        own = found[GRAM]
-        out.append(
-            f"| {width} | {_shown(own)} | {_shown(found[SQL])} "
-            f"| {_shown(found[NUMPY])} | {_ratio(found[SQL], own)} "
-            f"| {_ratio(found[NUMPY], own)} |"
-        )
-    return out
+    return [*HEADER, *(row(width, found) for width, found in results.items())]
 
 
 def main() -> int:
@@ -724,8 +784,9 @@ def main() -> int:
     Returns
     -------
     int
-        0; 1 when sqlearn_gram is not built here, a child stops before it
-        answers, or an answer is past its bound.
+        0; 1 when sqlearn_gram is not built here or runs out of memory, a
+        child stops before it answers, or an answer is past its bound. Each
+        width's line is printed as soon as the width is done.
     """
     if not validate_gram.built():
         print(  # noqa: T201
@@ -734,11 +795,24 @@ def main() -> int:
         )
         return 1
     anomalies: list[str] = []
+    results: dict[int, dict[str, Timed]] = {}
     try:
         with tempfile.TemporaryDirectory(prefix="sqlearn-gram-") as own:
             folder = Path(own)
-            results = {width: _width(folder, width, anomalies) for width in WIDTHS}
+            _say(*HEADER)
+            for width in WIDTHS:
+                known = len(anomalies)
+                results[width] = _width(folder, width, anomalies)
+                # Out at once: a later failure loses none of the times taken.
+                _say(row(width, results[width]))
+                _say(*(f"  anomaly: {a}" for a in anomalies[known:]))
             larger, size = _larger(folder, anomalies)
+    except OwnOutOfMemoryError as error:
+        print(  # noqa: T201
+            f"sqlearn_gram ran out of memory: {error}\n"
+            "Fix: find why; it holds only its states, which must fit."
+        )
+        return 1
     except DisagreeError as error:
         print(f"The methods disagree {error}.\nFix: find why before any time is taken.")  # noqa: T201
         return 1
@@ -749,8 +823,7 @@ def main() -> int:
             "(a crash, or a machine out of memory)."
         )
         return 1
-    for line in table(results):
-        print(line)  # noqa: T201
+    _say("", "Every width again, together:", *table(results))
     print(  # noqa: T201
         f"\nOver Parquet, {LARGER_WIDTH} columns of {LARGER_ROWS:,} rows, "
         f"{size / 1e9:.2f} GB, memory_limit {LARGER_LIMIT}:\n"
@@ -763,6 +836,13 @@ def main() -> int:
     for line in anomalies or ["none"]:
         print(f"- {line}")  # noqa: T201
     return 0
+
+
+def _say(*lines: str) -> None:
+    """Print `lines` and flush them, so they are out whatever follows."""
+    for line in lines:
+        print(line)  # noqa: T201
+    sys.stdout.flush()
 
 
 if __name__ == "__main__":
