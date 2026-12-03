@@ -3,27 +3,27 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-03 · Branch: `phase-3a-linalg` (Phase 3a built but for the
-benchmark run; pushed to `6633bcd`, not merged) · Checks: `just verify local`
-passed on `0e44bec` (mutation included); on GitHub the Linux tests (47149568492,
-47149575871) and `validate_linalg` (47149760159, 47149768126) pass on `6633bcd`,
-x64 and arm64
+Updated: 2026-12-03 · Branch: `main` (Phase 3a merged and pushed, all but its
+benchmark run) · Checks: `just verify local` passed on `0e44bec` (mutation
+included); on GitHub the Linux tests (47149568492, 47149575871) and
+`validate_linalg` (47149760159, 47149768126) pass on `6633bcd`, x64 and arm64;
+the push of `main` starts the checks and the site
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 3a (the linear algebra) is built on the branch `phase-3a-linalg`, all
-but its benchmark run, which waits for Tomas's go-ahead; not merged.** Phase 3
-is split (Tomas, 2026-12-03: "Split as you want"): 3a is `sqlearn_eigh`,
-`sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
-`docs/specs/native-engine-phase-3a.md`, plan
-`docs/plans/2026-12-03-native-engine-phase-3a.md` (Tasks 1 to 8's code done,
-Task 9's documents and the final review done; the run, the archive moves and the
-merge left), ADR 0089; 3b, the distributions on Boost.Math, gets its own spec
-after; Spearman's ranks moved to G8. His brief: "squeeze maximum performance.
-But accuracy is priority." Open in the milestone: #81 (3b still on it), #84 (GPU
-kernels; the Ozaki idea is on it), #85, #89 (Windows).
+**Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
+all to main"), all but its benchmark run, which he put off ("no do not run
+benchmarks for now"); Phase 3b is next.** Phase 3 is split (Tomas, 2026-12-03:
+"Split as you want"): 3a is `sqlearn_eigh`, `sqlearn_cholesky`, `sqlearn_solve`
+and `sqlearn_inv` on LAPACK, spec `docs/specs/native-engine-phase-3a.md`, plan
+`docs/plans/2026-12-03-native-engine-phase-3a.md` (every task done but Task 8's
+run; the spec and plan stay unarchived until it runs), ADR 0089; 3b, the
+distributions on Boost.Math, gets its own spec after; Spearman's ranks moved to
+G8. His brief: "squeeze maximum performance. But accuracy is priority." Open in
+the milestone: #81 (3b still on it), #84 (GPU kernels; the Ozaki idea is on
+it), #85, #89 (Windows).
 
 What Phase 3a is, in one paragraph: four DuckDB scalar functions in the sqlearn
 extension, one matrix a row, a matrix a LIST of rows (`DOUBLE[][]`).
@@ -74,8 +74,7 @@ everything, the wheel users install included. How a tool's version moves:
   go-ahead? Not for now (Tomas, 2026-12-03: "no do not run benchmarks for
   now"). It decides Accelerate's threads for one large matrix and the cost
   of `dgesvx`; `docs/benchmarks/linalg.md` stays "not yet run" until then.
-  The final review is done (its fixes in `8a6cd38` to `6633bcd`); after the
-  run, the archive moves and the merge into `main`, on his word.
+  After it, the spec and plan are archived.
   (since 2026-12-03)
 - **Phase 3a's rulings for his review** (ADR 0089, the agent's): a NULL `b`
   gives NULL; `inv` refuses an inverse with a subnormal entry, so macOS and
@@ -154,11 +153,13 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 3a (#81)**: built and reviewed on `phase-3a-linalg`; the benchmark
-   run on his go-ahead, then the spec and plan archived, #81 and the board, and
-   the merge on his word; then 3b's spec (the distributions, brainstorming
-   first). Follow-ups filed: #104 (the review's later items, a constant `a`
-   factorised once), #105 (a check that `mull.yml` parses).
+1. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
+   distributions, Boost.Math tried first, each validated against mpmath; they
+   unlock the p-value selectors. Its own spec first (brainstorming, then the
+   spec, then the plan). Phase 3a's benchmark run, the spec's and plan's
+   archive moves after it, on his word. Follow-ups filed: #104 (the review's
+   later items, a constant `a` factorised once), #105 (a check that `mull.yml`
+   parses).
 2. **Before Phase 4 starts: two check-ins, and #103.** Bazel, as ADR 0080 asks
    ("Phase 4 is about to start": cheapest to move before it); the review of the
    tooling's size (below); and #103, run only what a change touches (C++
@@ -259,6 +260,15 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Phase 3a, merged into `main`** (2026-12-03, `02b77dc` onwards; spec
+  `docs/specs/native-engine-phase-3a.md`, plan
+  `docs/plans/2026-12-03-native-engine-phase-3a.md`, ADR 0089). His words:
+  "Split as you want", the spec "Yes", subagent-driven, "yes use lapack on
+  linux finish this phase", "no do not run benchmarks for now", "merge all to
+  main". The final review found and fixed cholesky's NaN pivot on Linux, the
+  infinite rcond of Linux's dgecon and the missing thread bound; dsyevr was
+  measured not eligible (`a42268f`). Follow-ups #104, #105.
 
 - **Phase 2, merged into `main`, #80 closed** (2026-12-02 to 2026-12-03,
   `431f682` onwards). His answers on 2026-12-03: every ruling kept, the
