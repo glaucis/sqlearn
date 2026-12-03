@@ -1,0 +1,277 @@
+# sqlearn's two C++ toolchains (docs/specs/bazel.md, §6.2): Xcode's clang
+# (apple_clang, the default on macOS) and the locked LLVM (locked_llvm, chosen
+# by --config=llvm; on Linux the only one). Neither carries an optimisation,
+# warning, hardening, language-standard or sanitizer flag: those are
+# engine/bazel/flags.bzl's alone (§6.3). A toolchain carries only (a) what finds
+# the SDK and the standard library (apple.bzl, llvm.bzl), (b) Bazel's own
+# arguments for inputs, outputs and include paths (rules_cc's, _BAZELS_OWN),
+# and (c) the settings below that make a build's bytes repeatable, each named
+# for what it does. The probe (probe/) holds the compile and link lines to that.
+
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
+load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
+load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
+
+package(default_visibility = ["//visibility:public"])
+
+# Which toolchain compiles on macOS: --config=llvm sets it to llvm (.bazelrc).
+string_flag(
+    name = "compiler",
+    build_setting_default = "apple",
+    values = [
+        "apple",
+        "llvm",
+    ],
+)
+
+config_setting(
+    name = "apple_wanted",
+    flag_values = {":compiler": "apple"},
+)
+
+config_setting(
+    name = "llvm_wanted",
+    flag_values = {":compiler": "llvm"},
+)
+
+# (c) The settings that make a build's bytes repeatable.
+
+# The seed of the names the compiler makes up, the object's own path. A
+# feature, in place of Bazel's legacy one of the same name, so it is given once.
+cc_args(
+    name = "random_seed_args",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = ["-frandom-seed={output_file}"],
+    format = {"output_file": "@rules_cc//cc/toolchains/variables:output_file"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:output_file",
+)
+
+cc_feature(
+    name = "random_seed",
+    args = [":random_seed_args"],
+    overrides = "@rules_cc//cc/toolchains/features/legacy:random_seed",
+)
+
+# The execution root out of every path the object records (the debug
+# information's compilation folder, __FILE__): the wrapper of repos.bzl puts
+# the root in place of the word when the action runs.
+cc_args(
+    name = "file_prefix_map",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = ["-ffile-prefix-map=__BAZEL_EXECUTION_ROOT__=."],
+)
+
+# The program's debug map names its objects relative to the execution root.
+cc_args(
+    name = "oso_prefix",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    args = ["-Wl,-oso_prefix,__BAZEL_EXECUTION_ROOT__/"],
+)
+
+# Apple's archiver and linker write each object's modification time unless
+# ZERO_AR_DATE is set, so a rebuilt object of the same bytes would change the
+# archive and the program (engine/cmake/groups.cmake, sq_stable_link).
+cc_args(
+    name = "zero_ar_date",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:ar_actions",
+        "@rules_cc//cc/toolchains/actions:link_actions",
+    ],
+    env = {"ZERO_AR_DATE": "1"},
+)
+
+# (a) The oldest macOS a program runs on (ADR 0062, the deployment target).
+cc_args(
+    name = "macos_minimum",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "@rules_cc//cc/toolchains/actions:link_actions",
+    ],
+    args = ["-mmacosx-version-min=27.0"],
+)
+
+_REPEATABLE = [":file_prefix_map"]
+
+_REPEATABLE_ON_MACOS = [":oso_prefix", ":zero_ar_date"]
+
+# The features each toolchain defines itself, off until a target or a flag
+# turns them on (--features=parse_headers, features = ["layering_check"]).
+
+# A header compiled alone, as if it were a source: what Bazel's
+# c++-header-parsing action runs, with no object written.
+cc_args(
+    name = "parse_headers_args",
+    actions = ["@rules_cc//cc/toolchains/actions:cpp_header_parsing"],
+    args = [
+        "-xc++-header",
+        "-fsyntax-only",
+    ],
+)
+
+cc_feature(
+    name = "parse_headers",
+    args = [":parse_headers_args"],
+    feature_name = "parse_headers",
+)
+
+# The module maps Bazel writes for each target, and the check that a target
+# includes only the headers of its own direct dependencies. Clang refuses a
+# private header from outside its module by itself (an error by default).
+cc_feature(
+    name = "module_maps",
+    feature_name = "module_maps",
+)
+
+cc_feature(
+    name = "use_module_maps",
+    args = ["@rules_cc//cc/toolchains/args/layering_check:dependent_module_map_files_args"],
+    feature_name = "use_module_maps",
+    requires_any_of = [":module_maps_set"],
+)
+
+cc_feature_set(
+    name = "module_maps_set",
+    all_of = [":module_maps"],
+)
+
+cc_args(
+    name = "strict_dependencies",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    args = ["-fmodules-strict-decluse"],
+)
+
+cc_feature(
+    name = "layering_check",
+    args = [
+        ":strict_dependencies",
+        "@rules_cc//cc/toolchains/args/layering_check:module_map_file_args",
+        "@rules_cc//cc/toolchains/args/layering_check:module_name_args",
+    ],
+    feature_name = "layering_check",
+    implies = [":use_module_maps"],
+)
+
+# (b) Bazel's own arguments: rules_cc's features for the inputs, the outputs,
+# the include paths, the defines, the dependency file, the libraries a link
+# takes and the copts a target gives, its experimental_replace_legacy_action_
+# config_features one by one, with our random_seed in place of its own. They
+# carry no optimisation, warning, hardening, standard or sanitizer flag.
+_BAZELS_OWN = [
+    ":bazels_own_legacy",
+    ":random_seed",
+] + ["@rules_cc//cc/toolchains/args/{}:feature".format(name) for name in [
+    "sanitize_pwd",
+    "archiver_flags",
+    "pic_flags",
+    "libraries_to_link",
+    "linker_param_file",
+    "preprocessor_defines",
+    "runtime_library_search_directories",
+    "shared_flag",
+    "strip_debug_symbols",
+    "strip_flags",
+    "objc_arc_flags",
+    "soname_flags",
+    "static_libgcc",
+    "include_flags",
+    "fission_flags",
+    "link_flags",
+    "linkstamp_flags",
+    "library_search_directories",
+    "dependency_file",
+    "cpp_modules",
+    # The copts and --copt: where engine/bazel/flags.bzl's flags arrive.
+    "compile_flags",
+    "compiler_input_flags",
+    "compiler_output_flags",
+]]
+
+# What that set of rules_cc's still takes from Bazel's legacy features: the
+# interface library and the tool that links a dynamic library.
+cc_feature(
+    name = "bazels_own_legacy",
+    feature_name = "sq_bazels_own_legacy",
+    implies = [
+        "@rules_cc//cc/toolchains/features/legacy:build_interface_libraries",
+        "@rules_cc//cc/toolchains/features/legacy:dynamic_library_linker_tool",
+    ],
+)
+
+_FEATURES = [
+    ":parse_headers",
+    ":module_maps",
+    ":use_module_maps",
+    ":layering_check",
+]
+
+cc_toolchain(
+    name = "apple_clang",
+    args = [
+        "@sq_apple_clang//:system",
+        ":macos_minimum",
+    ] + _REPEATABLE + _REPEATABLE_ON_MACOS,
+    compiler = "clang",
+    enabled_features = _BAZELS_OWN + [":module_maps"],
+    known_features = _BAZELS_OWN + _FEATURES,
+    module_map = "@sq_apple_clang//:module.modulemap",
+    supports_header_parsing = True,
+    # Xcode's clang is macOS's alone: elsewhere its repository is empty.
+    target_compatible_with = ["@platforms//os:macos"],
+    tool_map = "@sq_apple_clang//:tools",
+)
+
+cc_toolchain(
+    name = "locked_llvm",
+    args = ["@sq_locked_llvm//:system"] + _REPEATABLE + select({
+        "@platforms//os:macos": [":macos_minimum"] + _REPEATABLE_ON_MACOS,
+        "//conditions:default": [],
+    }),
+    compiler = "clang",
+    enabled_features = _BAZELS_OWN + [":module_maps"],
+    known_features = _BAZELS_OWN + _FEATURES,
+    module_map = "@sq_locked_llvm//:module.modulemap",
+    supports_header_parsing = True,
+    tool_map = "@sq_locked_llvm//:tools",
+)
+
+# The registrations (MODULE.bazel). On macOS the flag above chooses; on Linux
+# the locked LLVM is the one toolchain (ADR 0085).
+toolchain(
+    name = "apple_clang_on_macos",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_settings = [":apple_wanted"],
+    toolchain = ":apple_clang",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+toolchain(
+    name = "locked_llvm_on_macos",
+    exec_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+    target_settings = [":llvm_wanted"],
+    toolchain = ":locked_llvm",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+toolchain(
+    name = "locked_llvm_on_linux",
+    exec_compatible_with = ["@platforms//os:linux"],
+    target_compatible_with = ["@platforms//os:linux"],
+    toolchain = ":locked_llvm",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)

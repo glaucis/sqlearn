@@ -1,0 +1,76 @@
+# The toolchains' probe (docs/specs/bazel.md, §6.2): one program of one file,
+# and a test that its compile and link lines carry nothing outside (a), (b)
+# and (c) of §6.2. It runs under both toolchains:
+#   tools/bin/bazel test //engine/bazel/toolchain/...
+#   tools/bin/bazel test --config=llvm //engine/bazel/toolchain/...
+
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load(":args_test.bzl", "sq_args_test")
+
+cc_binary(
+    name = "hello",
+    srcs = ["hello.cpp"],
+)
+
+# Each entry is one of §6.2's three classes, named beside it. The paths of an
+# action's own inputs and outputs (the source, the object, the dependency
+# file, the program) are allowed by the test itself, class (b).
+_EVERYWHERE = [
+    # (b) Bazel's own arguments for inputs, outputs and include paths.
+    "-c",
+    "-o *",
+    "-MD",
+    "-MF *",
+    "-I *",
+    "-I*",
+    "-iquote *",
+    "-isystem *",
+    # (c) The settings that make a build's bytes repeatable.
+    "-frandom-seed=*",
+    "-ffile-prefix-map=__BAZEL_EXECUTION_ROOT__=.",
+    "-no-canonical-prefixes",
+]
+
+_MACOS = [
+    # (a) What finds the SDK: its folder, from xcrun, and the oldest macOS
+    # the program runs on (ADR 0062).
+    "-isysroot *",
+    "-mmacosx-version-min=27.0",
+    # (c) The link's debug map names objects relative to the execution root.
+    "-Wl,-oso_prefix,__BAZEL_EXECUTION_ROOT__/",
+]
+
+_LLVM_ON_MACOS = [
+    # (a) LLVM's own libc++, found and loaded from the locked environment
+    # (engine/cmake/toolchain-llvm.cmake).
+    "-L*/tools/.pixi/envs/default/lib",
+    "-Wl,-rpath,*/tools/.pixi/envs/default/lib",
+]
+
+_LLVM_ON_LINUX = [
+    # (a) The lock's libstdc++, loaded from the locked environment; glibc
+    # 2.28 keeps threads in a library of their own.
+    "-pthread",
+    "-Wl,-rpath,*/tools/.pixi/envs/default/lib",
+]
+
+selects.config_setting_group(
+    name = "llvm_on_macos",
+    match_all = [
+        "@platforms//os:macos",
+        "//engine/bazel/toolchain:llvm_wanted",
+    ],
+)
+
+sq_args_test(
+    name = "args_test",
+    allowed = _EVERYWHERE + select({
+        "@platforms//os:macos": _MACOS,
+        "//conditions:default": _LLVM_ON_LINUX,
+    }) + select({
+        ":llvm_on_macos": _LLVM_ON_MACOS,
+        "//conditions:default": [],
+    }),
+    target = ":hello",
+)

@@ -9,3 +9,26 @@ bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "rules_testing", version = "0.9.0")
+
+# sqlearn's two C++ toolchains, no flag of their own (docs/specs/bazel.md,
+# §6.2; engine/bazel/toolchain/). Each compiler outside the workspace is a
+# repository of its own, and the tools' identity an input of both.
+sq_apple_clang = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_apple_clang")
+
+sq_apple_clang(name = "sq_apple_clang")
+
+sq_locked_llvm = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_locked_llvm")
+
+sq_locked_llvm(name = "sq_locked_llvm")
+
+sq_tools_identity = use_repo_rule("//engine/bazel/toolchain:identity.bzl", "sq_tools_identity")
+
+sq_tools_identity(name = "sq_tools_identity")
+
+# Registered by the root module, so they come before any a dependency
+# registers; the target settings in engine/bazel/toolchain/BUILD.bazel choose.
+register_toolchains(
+    "//engine/bazel/toolchain:apple_clang_on_macos",
+    "//engine/bazel/toolchain:locked_llvm_on_macos",
+    "//engine/bazel/toolchain:locked_llvm_on_linux",
+)

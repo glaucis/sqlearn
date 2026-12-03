@@ -9872,13 +9872,13 @@
     },
     {
       "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_bazels_folders_are_those_bazelrc_names",
+      "name": "tests/validation/test__stores.py::test_bazels_folders_are_stores",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_stores",
-      "name": "tests/validation/test__stores.py::test_bazels_output_base_and_disk_cache_are_stores",
+      "name": "tests/validation/test__stores.py::test_bazels_folders_are_those_bazelrc_names",
       "outcome": "passed",
       "tier": "quick"
     },

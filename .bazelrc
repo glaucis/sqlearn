@@ -19,3 +19,12 @@ common --lockfile_mode=error
 
 # build:macos and build:linux lines apply on their own system.
 common --enable_platform_specific_config
+
+# The C++ toolchains (engine/bazel/toolchain/): Xcode's clang on macOS, unless
+# --config=llvm takes the locked LLVM. rules_cc's own toolchain, which detects
+# a compiler and adds flags of its own, is never made.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+build:llvm --//engine/bazel/toolchain:compiler=llvm
+# Bazel strips a fastbuild program's debug symbols by itself (-Wl,-S) unless
+# told not to: a flag no flavour asked for. engine/bazel/flags.bzl decides.
+build --strip=never

@@ -1,0 +1,95 @@
+"""The locked LLVM as a C++ toolchain's tools (docs/specs/bazel.md, §6.2): the
+macro the repository @sq_locked_llvm calls (repos.bzl), with what it found of
+this machine. It writes the tools and class (a) of §6.2, what finds the SDK and
+the standard library, as engine/cmake/toolchain-llvm.cmake does; the toolchain
+itself is //engine/bazel/toolchain:locked_llvm.
+"""
+
+load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
+load("@rules_cc//cc/toolchains:args_list.bzl", "cc_args_list")
+load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
+load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
+
+# Every tool's input: a changed tool's identity reruns every action of it.
+_IDENTITY = "@sq_tools_identity//:identity"
+
+def sq_llvm_tools(root, libcxx, includes, sdk = None):
+    """Declare the locked LLVM's tools, and what they compile and link against.
+
+    Args:
+        root: The environment's folder, holding bin/clang++.
+        libcxx: The folder of the standard library the program loads.
+        includes: The folders of the compiler's built-in headers, allowed to
+            Bazel's check of what a compile includes.
+        sdk: On macOS, the SDK's folder, as `xcrun --show-sdk-path` names it.
+    """
+    for tool in ["clang", "clang++", "archiver"]:
+        cc_tool(
+            name = tool,
+            src = "bin/" + tool,
+            data = [_IDENTITY],
+            visibility = ["//visibility:private"],
+        )
+
+    # The toolchain's own module, the system's headers (repos.bzl).
+    native.exports_files(["module.modulemap"])
+
+    cc_tool_map(
+        name = "tools",
+        tools = {
+            "@rules_cc//cc/toolchains/actions:assembly_actions": ":clang",
+            "@rules_cc//cc/toolchains/actions:c_compile": ":clang",
+            "@rules_cc//cc/toolchains/actions:cpp_compile_actions": ":clang++",
+            "@rules_cc//cc/toolchains/actions:link_actions": ":clang++",
+            "@rules_cc//cc/toolchains/actions:ar_actions": ":archiver",
+        },
+        visibility = ["//visibility:public"],
+    )
+
+    if sdk:
+        # (a) The SDK, Apple's system root: without it this clang finds no
+        # system headers.
+        cc_args(
+            name = "sdk",
+            actions = [
+                "@rules_cc//cc/toolchains/actions:compile_actions",
+                "@rules_cc//cc/toolchains/actions:link_actions",
+            ],
+            args = ["-isysroot", sdk],
+            allowlist_absolute_include_directories = includes,
+            visibility = ["//visibility:private"],
+        )
+
+        # (a) LLVM's own libc++, the library its headers are from, not the
+        # system's; it finds its libc++abi and libunwind through its own
+        # rpaths.
+        cc_args(
+            name = "standard_library",
+            actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+            args = ["-L" + libcxx, "-Wl,-rpath," + libcxx],
+            visibility = ["//visibility:private"],
+        )
+    else:
+        # (a) The compiler's built-in headers, allowed to Bazel's check.
+        cc_args(
+            name = "sdk",
+            actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+            args = [],
+            allowlist_absolute_include_directories = includes,
+            visibility = ["//visibility:private"],
+        )
+
+        # (a) The lock's libstdc++, which Clang takes by itself; glibc 2.28
+        # keeps threads in a library of their own.
+        cc_args(
+            name = "standard_library",
+            actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+            args = ["-pthread", "-Wl,-rpath," + libcxx],
+            visibility = ["//visibility:private"],
+        )
+
+    cc_args_list(
+        name = "system",
+        args = [":sdk", ":standard_library"],
+        visibility = ["//visibility:public"],
+    )

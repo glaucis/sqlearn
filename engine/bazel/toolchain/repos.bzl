@@ -1,0 +1,216 @@
+"""The repositories that make each compiler outside the workspace visible to
+cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang, and
+@sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084).
+
+Each writes, for each tool, a small wrapper that runs the tool by its absolute
+path, so the compiler finds its own resource folder and standard library as
+it does outside Bazel. The wrapper adds no argument: it only puts the
+execution root in place of the word __BAZEL_EXECUTION_ROOT__, which the
+toolchain's repeatable-build settings name (-ffile-prefix-map, -oso_prefix),
+since the root is known only when the action runs.
+
+What the compiler finds of the machine (the SDK, the folders of its built-in
+headers) is read here, once, and handed to the toolchain's own macro
+(apple.bzl, llvm.bzl), which writes the arguments by name.
+"""
+
+_WRAPPER = """#!/bin/sh
+# Written by engine/bazel/toolchain/repos.bzl: runs {tool} with the arguments
+# Bazel gives, the word __BAZEL_EXECUTION_ROOT__ replaced by the folder the
+# action runs in. Nothing else is added.
+root=$(pwd -P)
+PWD=$root
+export PWD
+output=
+previous=
+for argument do
+    shift
+    case $argument in
+    *__BAZEL_EXECUTION_ROOT__*)
+        argument=$(printf '%s\\n' "$argument" | sed "s|__BAZEL_EXECUTION_ROOT__|$root|g")
+        ;;
+    esac
+    if [ "$previous" = -o ]; then
+        output=$argument
+    fi
+    previous=$argument
+    set -- "$@" "$argument"
+done
+case $output in
+*.processed)
+    # A header parsed alone (-fsyntax-only) writes nothing, and Bazel wants
+    # the output it declared: an empty file, once the parse passed.
+    "{tool}" "$@" || exit
+    : >"$output"
+    ;;
+*)
+    exec "{tool}" "$@"
+    ;;
+esac
+"""
+
+def _run(rctx, command, environment = {}):
+    """Return a command's output, stripped; fail with a Fix: line when it fails."""
+    done = rctx.execute(command, environment = environment, timeout = 60)
+    if done.return_code != 0:
+        fail("{} failed: {}\nFix: install an Xcode of a build tools/expected.toml accepts, then sudo xcode-select --switch to it".format(
+            " ".join([str(c) for c in command]),
+            done.stderr.strip(),
+        ))
+    return done.stdout.strip()
+
+def _wrap(rctx, name, tool):
+    """Write the wrapper bin/<name> for the tool at an absolute path."""
+    rctx.file("bin/" + name, _WRAPPER.format(tool = tool), executable = True)
+
+def _builtin_includes(rctx, compiler, arguments):
+    """Return the folders the compiler searches for <...> headers by itself."""
+    done = rctx.execute(
+        [compiler, "-E", "-x", "c++", "-v", "/dev/null", "-o", "/dev/null"] + arguments,
+        timeout = 60,
+    )
+    if done.return_code != 0:
+        fail("{} found no headers of its own: {}".format(compiler, done.stderr.strip()))
+    folders = []
+    reading = False
+    for line in done.stderr.splitlines():
+        if line.startswith("#include <...> search starts here:"):
+            reading = True
+        elif line.startswith("End of search list."):
+            reading = False
+        elif reading:
+            # The path as the compiler names it in a dependency file, and the
+            # folder it leads to.
+            folder = line.strip().removesuffix(" (framework directory)")
+            for each in [folder, str(rctx.path(folder).realpath)]:
+                if each not in folders:
+                    folders.append(each)
+    if not folders:
+        fail("{} named no folders of its own headers".format(compiler))
+    return folders
+
+def _module_map(rctx, folders):
+    """Write module.modulemap, the toolchain's own module: every header of the
+    compiler's built-in folders, textual, so the layering check takes them as
+    the system's (as rules_cc's generate_system_module_map.sh does)."""
+    real = []
+    for folder in folders:
+        path = str(rctx.path(folder).realpath)
+        if path not in real:
+            real.append(path)
+    done = rctx.execute(
+        ["/bin/sh", "-c", """set -eu
+echo 'module "crosstool" [system] {'
+for folder do
+    find "$folder" -type f \\( -name "*.h" -o -name "*.def" -o -name "*.inc" -o -path "*/c++/*" \\)
+done | LC_ALL=C sort -u | sed 's/^\\(.*\\)$/  textual header "\\1"/'
+echo '}'
+""", "sh"] + real,
+        timeout = 120,
+    )
+    if done.return_code != 0:
+        fail("The toolchain's module map could not be written: {}".format(done.stderr.strip()))
+    rctx.file("module.modulemap", done.stdout)
+
+def _sdk_folders(rctx, sdk):
+    """Return the SDK's folder, as named and as it leads: a compile records its
+    SDKSettings.json among what it read."""
+    real = str(rctx.path(sdk).realpath)
+    return [sdk] if real == sdk else [sdk, real]
+
+def _developer(rctx):
+    """Return the developer folder xcrun takes: DEVELOPER_DIR, else xcode-select's."""
+    named = rctx.getenv("DEVELOPER_DIR", "")
+    if not named:
+        named = _run(rctx, ["xcode-select", "--print-path"])
+    if named.endswith(".app"):
+        named += "/Contents/Developer"
+
+    # Watched, so another Xcode in the same place makes the repository again.
+    rctx.watch(rctx.path(named).dirname.get_child("version.plist"))
+    return named
+
+def _write(rctx, macro, values):
+    """Write the repository's BUILD file: one call of the toolchain's macro."""
+    rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl from what this machine has.
+load("@@//engine/bazel/toolchain:{macro}.bzl", "sq_{macro}_tools")
+
+sq_{macro}_tools(
+{values}
+)
+""".format(macro = macro, values = "\n".join(["    {} = {},".format(k, repr(v)) for k, v in values.items()])))
+
+def _apple_clang_impl(rctx):
+    if rctx.os.name != "mac os x":
+        # Xcode's clang is macOS's alone: names for the toolchain's labels,
+        # which nothing builds elsewhere (it is incompatible there).
+        rctx.file("module.modulemap", "")
+        rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: Xcode's clang, macOS only.
+exports_files(["module.modulemap"])
+
+filegroup(name = "system", visibility = ["//visibility:public"])
+
+filegroup(name = "tools", visibility = ["//visibility:public"])
+""")
+        return
+    developer = _developer(rctx)
+    environment = {"DEVELOPER_DIR": developer}
+    sdk = _run(rctx, ["xcrun", "--sdk", "macosx", "--show-sdk-path"], environment)
+    clang = _run(rctx, ["xcrun", "--find", "clang"], environment)
+    tools = {
+        "clang": clang,
+        "clang++": _run(rctx, ["xcrun", "--find", "clang++"], environment),
+        "libtool": _run(rctx, ["xcrun", "--find", "libtool"], environment),
+    }
+    for name, tool in tools.items():
+        _wrap(rctx, name, tool)
+    includes = _builtin_includes(rctx, clang, ["-isysroot", sdk])
+    _module_map(rctx, includes)
+    _write(rctx, "apple", {
+        "sdk": sdk,
+        "includes": includes + _sdk_folders(rctx, sdk),
+    })
+
+sq_apple_clang = repository_rule(
+    implementation = _apple_clang_impl,
+    environ = ["DEVELOPER_DIR"],
+    local = True,
+    doc = "Xcode's clang, its libtool and the SDK, as xcrun finds them under DEVELOPER_DIR.",
+)
+
+def _locked_llvm_impl(rctx):
+    root = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default")
+    clang = root.get_child("bin").get_child("clang")
+    if not clang.exists:
+        fail("The locked LLVM is not at {}.\nFix: bash tools/fetch.sh".format(root))
+    rctx.watch(clang)
+    values = {"root": str(root)}
+    arguments = []
+    if rctx.os.name == "mac os x":
+        developer = _developer(rctx)
+        values["sdk"] = _run(rctx, ["xcrun", "--sdk", "macosx", "--show-sdk-path"], {"DEVELOPER_DIR": developer})
+        arguments = ["-isysroot", values["sdk"]]
+
+        # Homebrew keeps libc++ in lib/c++, conda-forge in lib
+        # (engine/cmake/toolchain-llvm.cmake).
+        libcxx = root.get_child("lib").get_child("c++")
+        values["libcxx"] = str(libcxx if libcxx.exists else root.get_child("lib"))
+        archiver = "llvm-libtool-darwin"
+    else:
+        values["libcxx"] = str(root.get_child("lib"))
+        archiver = "llvm-ar"
+    for name in ["clang", "clang++"]:
+        _wrap(rctx, name, str(root.get_child("bin").get_child(name)))
+    _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)))
+    values["includes"] = _builtin_includes(rctx, str(clang), arguments)
+    _module_map(rctx, values["includes"])
+    if "sdk" in values:
+        values["includes"] += _sdk_folders(rctx, values["sdk"])
+    _write(rctx, "llvm", values)
+
+sq_locked_llvm = repository_rule(
+    implementation = _locked_llvm_impl,
+    environ = ["DEVELOPER_DIR"],
+    local = True,
+    doc = "The locked LLVM of tools/.pixi/envs/default; on macOS the SDK as xcrun finds it.",
+)
