@@ -75,4 +75,18 @@ void gemv_transposed(std::span<const double> block, std::size_t rows, std::size_
 /// library is built without threads: OpenBLAS on Linux.
 void single_threaded_blas() noexcept;
 
+#ifdef SQ_LINALG_VARIANTS
+/// Overwrite `c` with the product a b of two n × n matrices (dgemm), for the
+/// benchmark's checks of its answers alone: a preset's build, never the
+/// module users get.
+/// @param a The left matrix, column-major, exactly n · n values.
+/// @param b The right matrix, column-major, exactly n · n values.
+/// @param n The order.
+/// @param c The product, column-major, exactly n · n values, overwritten.
+/// @throws sq::core::PreconditionError when a size disagrees, or a count is
+///         past what the library takes.
+void multiply(std::span<const double> a, std::span<const double> b, std::size_t n,
+              std::span<double> c);
+#endif
+
 } // namespace sq::raw

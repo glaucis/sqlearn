@@ -125,4 +125,20 @@ void single_threaded_blas() noexcept {
 #endif
 }
 
+#ifdef SQ_LINALG_VARIANTS
+void multiply(std::span<const double> a, std::span<const double> b, std::size_t n,
+              std::span<double> c) {
+    const auto order = blas_int(n);
+    SQ_EXPECTS(n == 0 || n <= a.size() / n);
+    SQ_EXPECTS(a.size() == n * n);
+    SQ_EXPECTS(b.size() == n * n);
+    SQ_EXPECTS(c.size() == n * n);
+    if (n == 0) {
+        return;
+    }
+    cblas_dgemm(CblasColMajor, CblasNoTrans, CblasNoTrans, order, order, order, 1.0, a.data(),
+                order, b.data(), order, 0.0, c.data(), order);
+}
+#endif
+
 } // namespace sq::raw

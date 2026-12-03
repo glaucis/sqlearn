@@ -226,3 +226,21 @@ TEST_CASE("a matrix whose order squared wraps around is refused", "[raw]") {
                                   sq::raw::Output::add);
           }) == limit_check);
 }
+
+// The benchmark's checks (SQ_LINALG_VARIANTS, a preset's build alone).
+
+TEST_CASE("multiply gives the product of two square matrices, column-major", "[raw]") {
+    // [[1, 2], [3, 4]] [[5, 6], [7, 8]] = [[19, 22], [43, 50]], column-major.
+    const std::array<double, 4> a{1, 3, 2, 4};
+    const std::array<double, 4> b{5, 7, 6, 8};
+    std::array<double, 4> c{-1, -1, -1, -1};
+    sq::raw::multiply(a, b, 2, c);
+    CHECK(c == std::array<double, 4>{19, 43, 22, 50});
+}
+
+TEST_CASE("multiply refuses sizes that disagree", "[raw]") {
+    const std::array<double, 4> a{};
+    const std::array<double, 3> short_b{};
+    std::array<double, 4> c{};
+    CHECK_THROWS_AS(sq::raw::multiply(a, short_b, 2, c), sq::core::PreconditionError);
+}

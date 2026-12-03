@@ -6,7 +6,6 @@ its workload (ADR 0072).
 """
 
 import json
-import os
 import subprocess
 from pathlib import Path
 from typing import cast
@@ -145,18 +144,56 @@ def test_eigenvalues_are_held_to_each_other():
     assert linalg.check_values([1.0, 2.0], values, grams=False) == float("inf")
 
 
-def _timed(method, answer, median=1.0):
-    return linalg.Timed(method, median, [median], 10.0, answer, None)
+def _timed(method, median=1.0):
+    return linalg.Timed(method, median, [median], 10.0, None, {})
 
 
 def test_methods_that_disagree_stop_the_run():
     """One group's eigenvalues off is named; the same answers pass."""
     same = [[1.0, 2.0], [3.0, 4.0]]
-    found = {m: _timed(m, same) for m in linalg.METHODS}
-    linalg.agree(found, "two groups", grams=True)
-    found[linalg.NUMPY_ONE] = _timed(linalg.NUMPY_ONE, [[1.0, 2.0], [3.0, 5.0]])
+    answers = dict.fromkeys(linalg.METHODS, same)
+    linalg.agree(answers, "two groups", grams=True)
+    answers[linalg.NUMPY_ONE] = [[1.0, 2.0], [3.0, 5.0]]
     with pytest.raises(linalg.DisagreeError, match="group 1"):
-        linalg.agree(found, "two groups", grams=True)
+        linalg.agree(answers, "two groups", grams=True)
+
+
+def _fake_children(monkeypatch, answers):
+    """Fake each child: a check reply gives `answers[method]`; a timed one is
+    recorded in the list returned."""
+    timed = []
+
+    def reply(method, request, folder):
+        if request.get("check"):
+            return {"answer": answers[method], "worst": None}
+        timed.append(method)
+        return {
+            "seconds": [1.0] * (1 + linalg.RUNS),
+            "peak_mb": 1.0,
+            "worst": None,
+            "answer": None,
+            "held": None,
+            "variables": {},
+        }
+
+    monkeypatch.setattr(linalg, "_reply", reply)
+    return timed
+
+
+def test_answers_are_held_to_each_other_before_any_method_is_timed(
+    monkeypatch, tmp_path
+):
+    """A disagreement stops the request with nothing timed; agreement times all."""
+    off = {m: [[1.0, 2.0]] for m in linalg.METHODS}
+    off[linalg.NUMPY_THREADS] = [[1.0, 3.0]]
+    timed = _fake_children(monkeypatch, off)
+    with pytest.raises(linalg.DisagreeError):
+        linalg.timed_after_check({"part": "stored"}, tmp_path, "stored", False)
+    assert timed == []
+    timed = _fake_children(monkeypatch, {m: [[1.0, 2.0]] for m in linalg.METHODS})
+    found = linalg.timed_after_check({"part": "stored"}, tmp_path, "stored", False)
+    assert timed == list(linalg.METHODS)
+    assert set(found) == set(linalg.METHODS)
 
 
 @needs_linalg
@@ -167,35 +204,61 @@ def test_pca_in_one_query_and_in_two_steps_agree(tmp_path, groups):
     con.execute(f"CREATE TABLE data AS {linalg.generator(3, 1_000)}")
     con.close()
     request = {"width": 3, "groups": groups}
-    found = {
-        m: _timed(m, linalg._pca_call(m, request, tmp_path)())
+    answers = {
+        m: linalg._pca_call(m, request, tmp_path)()
         for m in (linalg.SQLEARN, linalg.NUMPY_THREADS)
     }
-    assert len(found[linalg.SQLEARN].answer) == (1 if groups is None else groups)
-    linalg.agree(found, "PCA", grams=True)
+    assert len(cast(list[object], answers[linalg.SQLEARN])) == (
+        1 if groups is None else groups
+    )
+    linalg.agree(answers, "PCA", grams=True)
 
 
 @needs_linalg
-def test_stored_matrices_one_a_row_agree_with_numpys_loop(tmp_path):
+def test_stored_matrices_agree_with_numpys_loop(tmp_path):
     """Five stored matrices: sqlearn's rows and numpy's loop, the same values."""
     np.save(tmp_path / "stack-5.npy", np.stack([linalg.matrix(4, k) for k in range(5)]))
-    found = {
-        m: _timed(m, linalg._stored_call(m, {"groups": 5}, tmp_path)())
+    answers = {
+        m: linalg._stored_call(m, {"groups": 5}, tmp_path)()
         for m in (linalg.SQLEARN, linalg.NUMPY_THREADS)
     }
-    assert len(found[linalg.SQLEARN].answer) == 5
-    linalg.agree(found, "stored", grams=False)
+    assert len(cast(list[object], answers[linalg.SQLEARN])) == 5
+    linalg.agree(answers, "stored", grams=False)
 
 
-def test_numpy_on_one_thread_gets_the_variable_of_every_library():
-    """Accelerate's VECLIB_MAXIMUM_THREADS among them; the others keep the
-    environment as it is."""
+def test_each_stored_matrix_has_a_row_group_of_its_own():
+    """So DuckDB's threads share them: matrix k alone in row group k."""
+    stack = np.stack([linalg.matrix(3, k) for k in range(3)])
+    con = duckdb.connect()
+    linalg.spread_matrices(con, "spread", stack)
+    groups = con.execute(
+        "SELECT row_group_id, sum(count) FROM pragma_storage_info('spread') "
+        "WHERE column_name = 'g' AND segment_type <> 'VALIDITY' GROUP BY ALL ORDER BY 1"
+    ).fetchall()
+    assert groups == [(k, linalg.ROW_GROUP) for k in range(3)]
+    placed = con.execute(
+        f"SELECT g, rowid // {linalg.ROW_GROUP}, a FROM spread "
+        "WHERE a IS NOT NULL ORDER BY g"
+    ).fetchall()
+    assert [(g, k) for g, k, _ in placed] == [(0, 0), (1, 1), (2, 2)]
+    for g, _, a in placed:
+        assert np.array_equal(np.array(a), stack[g])
+
+
+def test_numpy_on_one_thread_gets_the_variable_of_every_library(monkeypatch):
+    """Accelerate's VECLIB_MAXIMUM_THREADS among them; the other children have
+    every one of them removed, whatever the shell set."""
+    for name in linalg.ONE_THREAD:
+        monkeypatch.setenv(name, "1")
+    monkeypatch.setenv("SQ_SOMETHING_ELSE", "kept")
     env = linalg.environment(linalg.NUMPY_ONE)
     for name, value in linalg.ONE_THREAD.items():
         assert env[name] == value
     assert "VECLIB_MAXIMUM_THREADS" in linalg.ONE_THREAD
     for method in (linalg.SQLEARN, linalg.NUMPY_THREADS):
-        assert linalg.environment(method) == dict(os.environ)
+        env = linalg.environment(method)
+        assert not set(linalg.ONE_THREAD) & set(env)
+        assert env["SQ_SOMETHING_ELSE"] == "kept"
 
 
 def _reply(monkeypatch, stdout, returncode=0):
@@ -213,18 +276,20 @@ def test_a_reply_gives_the_median_after_the_warm_up(monkeypatch, tmp_path):
         "worst": 0.5,
         "answer": None,
         "held": [],
+        "variables": {"OMP_NUM_THREADS": None},
     }
     _reply(monkeypatch, json.dumps(reply) + "\n")
     got = linalg.ask(linalg.SQLEARN, {"part": "function"}, tmp_path)
     assert got.median == 3.0
     assert got.runs == [1.0, 3.0, 2.0, 5.0, 4.0]
     assert got.peak_mb == 12.0
+    assert got.variables == {"OMP_NUM_THREADS": None}
 
 
 def test_sqlearn_past_its_residual_bound_stops_the_run(monkeypatch, tmp_path):
     """A worst residual above 1 is refused before any time is kept."""
     reply = {"seconds": [1.0] * 6, "peak_mb": 1.0, "worst": 2.5, "answer": None}
-    _reply(monkeypatch, json.dumps({**reply, "held": None}))
+    _reply(monkeypatch, json.dumps({**reply, "held": None, "variables": {}}))
     with pytest.raises(linalg.DisagreeError, match=r"2\.5 times its bound"):
         linalg.ask(linalg.SQLEARN, {"part": "function"}, tmp_path)
 
@@ -246,9 +311,9 @@ def test_a_child_that_fails_or_hangs_is_named(monkeypatch, tmp_path):
 def test_a_line_shows_sqlearn_over_each_numpy():
     """At most 1 against one-threaded numpy meets the bar."""
     found = {
-        linalg.SQLEARN: _timed(linalg.SQLEARN, None, 0.5),
-        linalg.NUMPY_ONE: _timed(linalg.NUMPY_ONE, None, 1.0),
-        linalg.NUMPY_THREADS: _timed(linalg.NUMPY_THREADS, None, 0.25),
+        linalg.SQLEARN: _timed(linalg.SQLEARN, 0.5),
+        linalg.NUMPY_ONE: _timed(linalg.NUMPY_ONE, 1.0),
+        linalg.NUMPY_THREADS: _timed(linalg.NUMPY_THREADS, 0.25),
     }
     assert (
         linalg.row("10 x 10", found)
@@ -268,3 +333,21 @@ def test_where_the_linear_algebra_is_not_built_nothing_is_measured(monkeypatch, 
     out = capsys.readouterr().out
     assert "Not measured:" in out
     assert "Fix:" in out
+
+
+@needs_linalg
+def test_a_check_request_answers_once_and_takes_no_time(tmp_path, capsys):
+    """The child's untimed side: the answer and its thread variables, no seconds."""
+    np.save(tmp_path / "stack-5.npy", np.stack([linalg.matrix(4, k) for k in range(5)]))
+    request = {
+        "method": linalg.SQLEARN,
+        "part": "stored",
+        "groups": 5,
+        "folder": str(tmp_path),
+        "check": True,
+    }
+    assert linalg.child([json.dumps(request)]) == 0
+    reply = json.loads(capsys.readouterr().out)
+    assert reply["seconds"] == []
+    assert len(reply["answer"]) == 5
+    assert set(reply["variables"]) == set(linalg.ONE_THREAD)

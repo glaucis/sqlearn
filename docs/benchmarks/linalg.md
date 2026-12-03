@@ -41,8 +41,13 @@ The script, `validation/benchmarks/linalg.py`, has three parts.
   `sqlearn_gram` fetched into numpy, then numpy's `eigh`.
 - **Many matrices at once**: the same per group, `GROUP BY` of 5 and of 64
   groups at 200 columns, against the groups' Gram matrices fetched and numpy's
-  `eigh` in a loop; and 5 and 64 stored matrices of order 500, one a row,
-  against numpy's `eigh` in a loop.
+  `eigh` in a loop; and 5 and 64 stored matrices of order 500 against
+  numpy's `eigh` in a loop. A table of 64 rows is one row group, which one
+  DuckDB thread scans, so its 64 calls would run one after another: each
+  matrix is stored in a row group of its own (122,880 rows, the others
+  NULL), and DuckDB hands its threads row groups, so the calls are shared
+  among its threads, each on one core. Whether the `GROUP BY` spreads its
+  groups' calls over the threads as well is for the run to show.
 
 numpy is measured twice: on **one thread**, the bar, since each sqlearn call
 runs on one core inside DuckDB's threads; and at **its defaults**, threaded,
@@ -51,14 +56,17 @@ for what a numpy user sees. On macOS numpy's library is Accelerate, which
 before numpy loads it (and `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`,
 `MKL_NUM_THREADS` for the other libraries), then held with
 `threadpoolctl.threadpool_limits(1)`; the script prints what `threadpoolctl`
-found.
+found. Threaded numpy and sqlearn run with every one of those variables
+removed from their environment, so a shell that sets one cannot hold them to
+one thread unseen; the script prints the variables each ran with.
 
-Each method runs in an interpreter of its own, on files the script writes
-once. Before a method is timed its answer is checked: sqlearn's residuals
-(A V − V Λ, Vᵀ V − I, L Lᵀ − A, A x − b, A X − I) within the linalg group's
-test bounds, 64 · p · ε times the norms; every method's eigenvalues held to
-sqlearn's. A refusal stops the run. Then each runs once as a warm-up and five
-times; the median is kept, with the interpreter's peak memory.
+Each method runs in an interpreter of its own, on files the script writes once.
+Before any method is timed its answer is checked: sqlearn's residuals (A V − V
+Λ, Vᵀ V − I, L Lᵀ − A, A x − b, A X − I) within the linalg group's test bounds,
+64 · p · ε times the norms, before its runs; for PCA, the groups and the stored
+matrices, every method's eigenvalues taken once, untimed, and held to sqlearn's
+before any method is timed. A refusal stops the run. Then each runs once as a
+warm-up and five times; the median is kept, with the interpreter's peak memory.
 
 ### The variants
 
@@ -75,15 +83,22 @@ What spec §4.2 leaves to measurement is timed by a C++ program,
 The variants exist only in a preset's build (the `SQ_LINALG_VARIANTS`
 definition, set under `SQ_ENGINE_ONLY`), never in the module users get. Their
 answers are held to the same bounds as sqlearn's by the linalg group's tests
-before a time can choose one. Each size is five calls after a warm-up from
+(clustered and repeated eigenvalues among them, MRRR's weak point), and by
+the program itself before each variant is timed, at the size and threading it
+is timed at: the full Vᵀ V − I and A V − V Λ, L Lᵀ − A, A x − b, A X − I. A
+wrong answer stops the program before any time of it is taken. The program's
+matrices are made like the script's (symmetric, the diagonal raised by
+p + 1) but by C++'s generator, not numpy's: the two tables are not on the
+same inputs. On Linux the threaded variant is skipped: OpenBLAS is built
+without threads of its own. Each size is five calls after a warm-up from
 order 500, eleven epochs of at least 20 ms below it.
 
 ## The bar
 
 At least single-threaded numpy's speed at every size, each function (a ratio
 sqlearn / numpy one thread at most 1). Against threaded numpy, many matrices at
-once should win (every core), and one large matrix on Linux is expected to lose
-(one core): that gap is shown and ruled on by Tomas.
+once should win (DuckDB's threads, one matrix a core), and one large matrix on
+Linux is expected to lose (one core): that gap is shown and ruled on by Tomas.
 
 ## Environment
 

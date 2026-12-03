@@ -13040,6 +13040,12 @@
     },
     {
       "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_a_check_request_answers_once_and_takes_no_time",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
       "name": "tests/validation/test_linalg_benchmark.py::test_a_child_that_fails_or_hangs_is_named",
       "outcome": "passed",
       "tier": "quick"
@@ -13077,6 +13083,18 @@
     {
       "area": "validation/linalg_benchmark",
       "name": "tests/validation/test_linalg_benchmark.py::test_an_answer_off_by_a_millionth_is_refused[solve]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_answers_are_held_to_each_other_before_any_method_is_timed",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/linalg_benchmark",
+      "name": "tests/validation/test_linalg_benchmark.py::test_each_stored_matrix_has_a_row_group_of_its_own",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -13172,7 +13190,7 @@
     },
     {
       "area": "validation/linalg_benchmark",
-      "name": "tests/validation/test_linalg_benchmark.py::test_stored_matrices_one_a_row_agree_with_numpys_loop",
+      "name": "tests/validation/test_linalg_benchmark.py::test_stored_matrices_agree_with_numpys_loop",
       "outcome": "passed",
       "tier": "quick"
     },

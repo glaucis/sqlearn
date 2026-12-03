@@ -469,3 +469,128 @@ TEST_CASE("Accelerate's own threads decompose one large matrix within the same b
     }
 }
 #endif
+
+namespace {
+
+/// Return Q Λ Q for the Householder reflector Q = I − 2 v vᵀ / (vᵀ v) of
+/// v(i) = 1 + i mod 7, column-major and mirrored from its upper triangle so it
+/// is exactly symmetric: a dense matrix whose eigenvalues are `lambda`.
+/// @param lambda The eigenvalues.
+/// @return The matrix.
+std::vector<double> reflected(const std::vector<double> &lambda) {
+    // v's entries cycle through 1 to 7: no two halves alike.
+    constexpr std::size_t cycle = 7;
+    const auto p = lambda.size();
+    std::vector<double> v(p);
+    double norm = 0;
+    for (std::size_t i = 0; i < p; ++i) {
+        v.at(i) = 1.0 + static_cast<double>(i % cycle);
+        norm += v.at(i) * v.at(i);
+    }
+    const auto q = [&](std::size_t i, std::size_t j) {
+        return (i == j ? 1.0 : 0.0) - (2 * v.at(i) * v.at(j) / norm);
+    };
+    std::vector<double> a(p * p);
+    for (std::size_t j = 0; j < p; ++j) {
+        for (std::size_t i = 0; i <= j; ++i) {
+            double sum = 0;
+            for (std::size_t k = 0; k < p; ++k) {
+                sum += q(i, k) * lambda.at(k) * q(k, j);
+            }
+            a.at((j * p) + i) = sum;
+            a.at((i * p) + j) = sum;
+        }
+    }
+    return a;
+}
+
+/// Return Wilkinson's W⁺ of order p (odd): diagonal |(p − 1) / 2 − i|, ones
+/// beside it. Its largest eigenvalues come in pairs that agree to many
+/// digits (about 1e-14 apart at order 21).
+/// @param p Its order.
+/// @return The matrix, column-major.
+std::vector<double> wilkinson(std::size_t p) {
+    std::vector<double> a(p * p);
+    const auto half = static_cast<double>(p - 1) / 2;
+    for (std::size_t i = 0; i < p; ++i) {
+        a.at((i * p) + i) = std::abs(half - static_cast<double>(i));
+        if (i + 1 < p) {
+            a.at(((i + 1) * p) + i) = 1;
+            a.at((i * p) + i + 1) = 1;
+        }
+    }
+    return a;
+}
+
+/// Check the MRRR driver on `a` with the full bounds: every residual, every
+/// entry of Vᵀ V − I, every value within the bound of dsyevd's.
+/// @param a The matrix, symmetric.
+/// @param p Its order.
+void check_mrrr_fully(const std::vector<double> &a, std::size_t p) {
+    const auto got = decompose_by(a, p, sq::linalg::EighDriver::mrrr);
+    const auto reference = decompose(a, p);
+    const double scale = norm_inf(a, p);
+    const auto bound = 64 * static_cast<double>(p) * eps;
+    CHECK(std::ranges::is_sorted(got.values));
+    double worst_residual = 0;
+    double worst_orthogonal = 0;
+    double worst_value = 0;
+    for (std::size_t k = 0; k < p; ++k) {
+        worst_residual = std::max(worst_residual, residual(a, p, got, k));
+        worst_value = std::max(worst_value, std::abs(got.values.at(k) - reference.values.at(k)));
+        for (std::size_t l = 0; l < p; ++l) {
+            worst_orthogonal = std::max(worst_orthogonal,
+                                        std::abs(dot(got.vectors, p, k, l) - (k == l ? 1.0 : 0.0)));
+        }
+    }
+    INFO("residual " << worst_residual << ", orthogonality " << worst_orthogonal << ", values "
+                     << worst_value << ", bound " << bound);
+    CHECK(worst_residual <= bound * scale);
+    CHECK(worst_orthogonal <= bound);
+    CHECK(worst_value <= bound * scale);
+}
+
+} // namespace
+
+TEST_CASE("the MRRR driver keeps clustered and repeated eigenvalues' vectors orthonormal",
+          "[linalg]") {
+    // MRRR's weak point: eigenvalues close together. Order 60, a cluster of
+    // 20 spaced 1e-12 apart from 1, 10 repeated exactly at 2, 30 spread
+    // from 3.
+    constexpr std::size_t clustered = 20;
+    constexpr double gap = 1e-12;
+    constexpr std::size_t repeated = 10;
+    constexpr double twice = 2;
+    constexpr std::size_t spread = 30;
+    constexpr double from = 3;
+    constexpr std::size_t p = clustered + repeated + spread;
+    std::vector<double> lambda(p);
+    for (std::size_t k = 0; k < p; ++k) {
+        const auto at = static_cast<double>(k);
+        lambda.at(k) = k < clustered ? 1.0 + (at * gap)
+                       : k < clustered + repeated
+                           ? twice
+                           : from + at - static_cast<double>(clustered + repeated);
+    }
+    SECTION("clustered, repeated and spread, behind a reflector") {
+        check_mrrr_fully(reflected(lambda), p);
+    }
+    SECTION("the identity plus 1e-10 times a matrix of ones in its corner") {
+        std::vector<double> a(p * p);
+        for (std::size_t i = 0; i < p; ++i) {
+            a.at((i * p) + i) = 1;
+        }
+        constexpr std::size_t corner = 10;
+        constexpr double tiny = 1e-10;
+        for (std::size_t j = 0; j < corner; ++j) {
+            for (std::size_t i = 0; i < corner; ++i) {
+                a.at((j * p) + i) += tiny;
+            }
+        }
+        check_mrrr_fully(a, p);
+    }
+    SECTION("Wilkinson's W⁺ of order 21, its pairs nearly equal") {
+        constexpr std::size_t order = 21;
+        check_mrrr_fully(wilkinson(order), order);
+    }
+}
