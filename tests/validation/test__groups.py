@@ -536,6 +536,9 @@ def test_lapack_and_the_linalg_group_are_another_platforms_off_macos(
         "/checkout/engine/src/linalg/eigh.cpp",
         "engine/src/linalg/",
         "engine/extension/src/linalg_functions.cpp",
+        "engine/fuzz/fuzz_linalg.cpp",
+        "engine/fuzz/replay_linalg.cpp",
+        "engine/fuzz/linalg_property.hpp",
     ):
         assert _groups.other_platform(name) is other, name
     assert not _groups.other_platform("engine/src/raw/lapack.hpp")

@@ -133,6 +133,9 @@ sees the number.
   ridge. An ill-conditioned matrix is answered with its `rcond`, as scipy's
   `solve` answers and warns;
 - in `solve`, b's length not p;
+- an answer past a double's range though the matrix is finite: an eigenvalue
+  (`[[max, max], [max, max]]`'s is 2 · max, found by the fuzzing), a solution
+  or an entry of the inverse; `Fix:` names scaling the matrix;
 - more than 4,096 columns, as `sqlearn_gram` (Phase 2, §4.1).
 
 ### 4.2 The algorithms

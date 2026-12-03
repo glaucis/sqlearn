@@ -34,7 +34,9 @@ namespace sq::linalg {
 ///        [k · p, k · p + p), its sign fixed by the rule: exactly a.order²
 ///        values, overwritten.
 /// @param scratch At least eigh_scratch(a.order), overwritten.
-/// @throws sq::core::Error when LAPACK does not converge.
+/// @throws sq::core::Error when LAPACK does not converge, or an eigenvalue
+///         or a vector's entry is not finite in a double (an eigenvalue of
+///         a finite matrix can be past ±1.8e308); its fix names scaling.
 /// @throws sq::core::PreconditionError when a size disagrees, or the order
 ///         is not 1 to max_columns.
 void eigh(Square a, std::span<double> values, std::span<double> vectors, Scratch scratch);

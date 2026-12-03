@@ -50,6 +50,21 @@ void eigh(Square a, std::span<double> values, std::span<double> vectors, Scratch
             "report the matrix to sqlearn's issues; meanwhile scale it, or add a small ridge "
             "(a + αI)");
     }
+    // A matrix of finite values can have an eigenvalue past a double:
+    // [[max, max], [max, max]]'s is 2 · max. dsyevd scales it back to
+    // infinity; refused, never answered so.
+    const auto finite = [](double v) { return std::isfinite(v); };
+    if (!std::ranges::all_of(values, finite) || !std::ranges::all_of(copy, finite)) {
+        throw core::Error(
+            std::format("sqlearn_eigh: an eigenvalue of the {} × {} matrix is not finite in a "
+                        "double",
+                        p, p),
+            "the matrix's values are finite, but an eigenvalue (at most p times its largest "
+            "value) is past ±1.8e308",
+            "scale the matrix by a factor s that brings its values nearer 1 (s · a), whose "
+            "eigenvalues are the true ones times s and whose eigenvectors are the same, and keep "
+            "s beside it");
+    }
 
     // The sign rule: each vector's entry of largest |·| positive, the first
     // such entry on a tie. A negation is exact.

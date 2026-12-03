@@ -332,3 +332,37 @@ TEST_CASE("a scratch below LAPACK's minimum is refused before the call", "[linal
     sq::linalg::eigh(square, values, vectors, {.doubles = doubles, .ints = ints});
     CHECK(values == std::vector<double>{1, 1, 1});
 }
+
+TEST_CASE("eigh answers values near a double's limits finite", "[linalg]") {
+    constexpr double huge = 1e300;
+    constexpr double tiny = 1e-300;
+    constexpr double most = std::numeric_limits<double>::max();
+    const std::vector<std::vector<double>> matrices{
+        {huge, huge, huge, huge}, {tiny, tiny, tiny, 2 * tiny},
+        {huge, 1, 1, tiny},       {std::numeric_limits<double>::denorm_min(), 0, 0, 1},
+        {most, 0, 0, most},
+    };
+    for (const auto &a : matrices) {
+        constexpr std::size_t p = 2;
+        INFO("a = [" << a.at(0) << ", " << a.at(1) << ", " << a.at(2) << ", " << a.at(3) << "]");
+        const auto got = decompose(a, p);
+        CHECK(std::ranges::all_of(got.values, [](double v) { return std::isfinite(v); }));
+        CHECK(std::ranges::all_of(got.vectors, [](double v) { return std::isfinite(v); }));
+    }
+}
+
+TEST_CASE("an eigenvalue past a double's range is refused, not answered infinite", "[linalg]") {
+    // [[max, max], [max, max]]: its eigenvalues are 0 and 2 · max, past a
+    // double. The fuzzer found it at order 56 (engine/fuzz/corpus/linalg/
+    // eigenvalue_past_a_double).
+    constexpr double most = std::numeric_limits<double>::max();
+    try {
+        const auto got = decompose({most, most, most, most}, 2);
+        FAIL("answered, values " << got.values.at(0) << " and " << got.values.at(1));
+    } catch (const sq::core::PreconditionError &) {
+        throw;
+    } catch (const sq::core::Error &error) {
+        check_named(error);
+        CHECK(error.fix().contains("scale"));
+    }
+}

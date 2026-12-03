@@ -324,7 +324,8 @@ a download; a C++ extension, which links DuckDB's symbols, hidden inside
 task for another time) builds the `fuzzing` preset (the locked LLVM, since Apple
 clang has no libFuzzer runtime; libFuzzer with AddressSanitizer and
 UndefinedBehaviorSanitizer) and runs each target (`engine/fuzz/`: the version
-parser's, and the moments' of `sqlearn_gram` in a build with BLAS) for that long
+parser's, the moments' of `sqlearn_gram` in a build with BLAS, and the linear
+algebra's core in a build with LAPACK) for that long
 on a scratch copy of its corpus, then merges the inputs that found new coverage
 into `engine/fuzz/corpus/<target>/` (`-merge=1`). The scratch copy leaves out
 any `crash-*`, `leak-*`, `oom-*` or `timeout-*` file kept there, and libFuzzer
@@ -340,6 +341,10 @@ required file of the test, so a new file or a change to the parser reruns the
 `core` group. The moments' corpus is replayed the same way (`replay_moments`,
 label `gram`, in every build with BLAS: macOS and Linux), the property one
 header for the target and the replay (`engine/fuzz/moments_property.hpp`). The
+linear algebra's likewise (`replay_linalg`, label `linalg`, in every build
+with LAPACK: macOS for now; `engine/fuzz/linalg_property.hpp`): eigh, cholesky,
+solve and inv each answer with every output finite or refuse with sqlearn's
+error. The
 target's source compiles in every preset, so clang-tidy checks it. The 1 MiB
 string of digits seed is built inside the replay, not kept as a file. The corpus
 has a cap (`validation/_fuzz.py`): libFuzzer makes no input longer than 4,096
