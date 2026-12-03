@@ -144,20 +144,25 @@ version in `MODULE.bazel`, then
 build folders, the environments, the tools and the submodules (which carry Bazel
 files of their own) out of the workspace.
 
-Bazel's output root is `~/.cache/sqlearn/bazel`, one output base a checkout,
-and its disk cache `~/.cache/sqlearn/bazel-disk-cache`, bounded by Bazel's own
-clean-up (10 GiB, 14 days unused): both are rows of
-[the stores](stores.md). Once fetched, a build needs no network:
+Bazel's output root is `~/.cache/sqlearn/bazel`, one output base a checkout
+beside the install base; its disk cache `~/.cache/sqlearn/bazel-disk-cache`,
+bounded by Bazel's own clean-up (10 GiB, 14 days unused); and its repository
+cache `~/.cache/sqlearn/bazel-repository-cache`, which holds the rule sets'
+downloads. Each is a row of [the stores](stores.md). Once fetched, a build
+needs no network:
 
 ```sh
 tools/bin/bazel fetch //...
 tools/bin/bazel build //... --repository_disable_download
 ```
 
-The first command fetches what the targets need into the repository cache,
-under the output root; the second builds with downloads refused. `just setup`
-runs the first from part 7. `bazel fetch --all` is not the way: it fetches every
-repository any rule set names, every platform's JDK among them, past 13 GB.
+The first command fetches what the targets need into the repository cache; the
+second builds with downloads refused. `just setup` runs the first from part 7.
+The proof proves something only once a target exists: with none, as after
+part 1's first task, there is nothing to fetch, and it is run again in task 4,
+when the engine's groups have targets. `bazel fetch --all` is not the way: it
+fetches every repository any rule set names, every platform's JDK among them,
+past 13 GB.
 
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool

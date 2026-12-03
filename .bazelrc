@@ -5,6 +5,9 @@
 # checkout and outside tools/, rows of docs/architecture/stores.md.
 startup --output_user_root=~/.cache/sqlearn/bazel
 common --disk_cache=~/.cache/sqlearn/bazel-disk-cache
+# The repository cache: the rule sets' downloads, and the repo contents cache
+# under it (contents/, cleared of entries unused for 14 days, Bazel's default).
+common --repository_cache=~/.cache/sqlearn/bazel-repository-cache
 # The disk cache's own clean-up, run when the server is idle (9.3.3's names).
 common --experimental_disk_cache_gc_max_size=10G
 common --experimental_disk_cache_gc_max_age=14d

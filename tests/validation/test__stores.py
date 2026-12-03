@@ -39,10 +39,15 @@ def test_every_store_of_the_page_is_listed(tmp_path: Path) -> None:
     assert names == _page_names()
 
 
-def test_bazels_output_base_and_disk_cache_are_stores(tmp_path: Path) -> None:
-    """Bazel's two folders outside the checkout have their rows."""
+def test_bazels_folders_are_stores(tmp_path: Path) -> None:
+    """Bazel's four folders outside the checkout have their rows."""
     names = [s.name for s in _stores.stores(tmp_path, **_caches(tmp_path))]
-    assert {"Bazel's output base", "Bazel's disk cache"} <= set(names)
+    assert {
+        "Bazel's output base",
+        "Bazel's install base",
+        "Bazel's disk cache",
+        "Bazel's repository cache",
+    } <= set(names)
 
 
 def test_bazels_folders_are_those_bazelrc_names() -> None:
@@ -50,6 +55,7 @@ def test_bazels_folders_are_those_bazelrc_names() -> None:
     lines = (REPO / ".bazelrc").read_text().splitlines()
     assert f"startup --output_user_root={_stores.BAZEL_OUTPUT_ROOT}" in lines
     assert f"common --disk_cache={_stores.BAZEL_DISK_CACHE}" in lines
+    assert f"common --repository_cache={_stores.BAZEL_REPOSITORY_CACHE}" in lines
 
 
 def test_bazels_output_base_is_the_checkouts_folder_of_its_root(
@@ -209,6 +215,7 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
         "pixi_cache": tmp_path / "pixi-cache",
         "bazel_output_base": tmp_path / "bazel-output-base",
         "bazel_disk_cache": tmp_path / "bazel-disk-cache",
+        "bazel_repository_cache": tmp_path / "bazel-repository-cache",
     }
 
 

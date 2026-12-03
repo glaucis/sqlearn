@@ -34,6 +34,10 @@ BAZEL_DISK_CACHE = "~/.cache/sqlearn/bazel-disk-cache"
 """Bazel's disk cache, as ``.bazelrc``'s ``--disk_cache`` gives it, shared by
 every checkout."""
 
+BAZEL_REPOSITORY_CACHE = "~/.cache/sqlearn/bazel-repository-cache"
+"""Bazel's repository cache, as ``.bazelrc``'s ``--repository_cache`` gives it:
+the rule sets' downloads, and the repo contents cache under ``contents/``."""
+
 _BLOCK = 512
 """The unit of ``st_blocks``, whatever the file system's block size."""
 
@@ -138,6 +142,7 @@ def stores(
     pixi_cache: Path | None = None,
     bazel_output_base: Path | None = None,
     bazel_disk_cache: Path | None = None,
+    bazel_repository_cache: Path | None = None,
 ) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
@@ -157,6 +162,8 @@ def stores(
         omitted.
     bazel_disk_cache : Path, optional
         Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
+    bazel_repository_cache : Path, optional
+        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
 
     Returns
     -------
@@ -171,6 +178,9 @@ def stores(
     output_root = Path(BAZEL_OUTPUT_ROOT).expanduser()
     output_base = bazel_output_base or _bazel_output_base(root, output_root)
     disk_cache = bazel_disk_cache or Path(BAZEL_DISK_CACHE).expanduser()
+    repository_cache = (
+        bazel_repository_cache or Path(BAZEL_REPOSITORY_CACHE).expanduser()
+    )
     return [
         Store(
             "build/",
@@ -253,11 +263,25 @@ def stores(
             "nothing yet (by hand: tools/bin/bazel clean --expunge)",
         ),
         Store(
+            "Bazel's install base",
+            output_base.parent / "install",
+            "the first command of each Bazel version",
+            "one a version, about 180 MB",
+            "nothing (by hand, an old version's folder: rm -rf)",
+        ),
+        Store(
             "Bazel's disk cache",
             disk_cache,
             "every build of tools/bin/bazel",
             "10 GiB, 14 days unused",
             "Bazel, at its limits, when its server is idle",
+        ),
+        Store(
+            "Bazel's repository cache",
+            repository_cache,
+            "tools/bin/bazel fetch, and any command that fetches",
+            "what MODULE.bazel.lock names (never fetch --all)",
+            "nothing (by hand: rm -rf; contents/ after 14 days unused)",
         ),
         Store(
             "the checks' records",
@@ -608,6 +632,7 @@ def report(
     pixi_cache: Path | None = None,
     bazel_output_base: Path | None = None,
     bazel_disk_cache: Path | None = None,
+    bazel_repository_cache: Path | None = None,
 ) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
@@ -629,6 +654,8 @@ def report(
         omitted.
     bazel_disk_cache : Path, optional
         Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
+    bazel_repository_cache : Path, optional
+        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
 
     Returns
     -------
@@ -638,7 +665,13 @@ def report(
     """
     lines = []
     for store in stores(
-        root, uv_cache, ccache, pixi_cache, bazel_output_base, bazel_disk_cache
+        root,
+        uv_cache,
+        ccache,
+        pixi_cache,
+        bazel_output_base,
+        bazel_disk_cache,
+        bazel_repository_cache,
     ):
         try:
             modified = datetime.date.fromtimestamp(store.path.lstat().st_mtime)

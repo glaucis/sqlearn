@@ -832,6 +832,8 @@ where 9.3.3 differs I say so. "Not confirmed" marks what no source settled.
   and win-64; `bazelisk` 1.31.0 for the same plus win-arm64.
   https://api.anaconda.org/package/conda-forge/bazel,
   https://api.anaconda.org/package/conda-forge/bazelisk
+  Tried on 2026-12-03: its package is a wrapper that needs a JDK package and
+  reports 9.3.2, so the binary is Bazel's own release (spec §6.1).
 - **Spec:** the pixi lock can pin `bazel` 9.3.3 directly, with no bazelisk; plan
   for 10.0 landing soon.
 
