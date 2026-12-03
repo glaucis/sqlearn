@@ -441,6 +441,9 @@ TEST_CASE("syevr_workspace is LAPACK's query, at least dsyevr's minimum", "[raw]
     const auto one = sq::raw::syevr_workspace(1);
     CHECK(one.doubles >= 26);
     CHECK(one.ints >= 10);
+    // LAPACK's own query, above the minimum at an order of 5: it asks for
+    // dsytrd's block size more per column, (nb + 1)n.
+    CHECK(sq::raw::syevr_workspace(5).doubles > 26 * 5);
     const auto two = sq::raw::syevr_workspace(2);
     CHECK(two.doubles >= 26 * 2);
     CHECK(two.ints >= 10 * 2);
