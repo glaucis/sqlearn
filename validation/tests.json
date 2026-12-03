@@ -12818,6 +12818,12 @@
     },
     {
       "area": "validation/gram_benchmark",
+      "name": "tests/validation/test_gram_benchmark.py::test_one_column_has_no_off_diagonal_and_still_agrees",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/gram_benchmark",
       "name": "tests/validation/test_gram_benchmark.py::test_only_duckdbs_sql_is_capped_at_ten_times_sqlearn_gram",
       "outcome": "passed",
       "tier": "quick"

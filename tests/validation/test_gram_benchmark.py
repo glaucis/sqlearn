@@ -114,6 +114,15 @@ def test_answers_at_the_exact_values_agree():
     assert gram.agreement(answers, exact, 3) == gram.Agreement([], [])
 
 
+def test_one_column_has_no_off_diagonal_and_still_agrees():
+    """At one column there is no off-diagonal entry to measure: not an error."""
+    con = _table(width=1)
+    exact = _exact(con, width=1)
+    nearest = _nearest(exact, width=1)
+    answers = {gram.GRAM: nearest, gram.SQL: nearest, gram.NUMPY: nearest}
+    assert gram.agreement(answers, exact, 1) == gram.Agreement([], [])
+
+
 @pytest.mark.parametrize("method", gram.METHODS)
 @pytest.mark.parametrize("entry", [(0, 1), (1, 1)])
 def test_an_answer_1e_6_off_is_refused_and_named(method, entry):

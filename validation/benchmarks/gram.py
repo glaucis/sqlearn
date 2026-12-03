@@ -346,6 +346,8 @@ def agreement(
     for method, answer in answers.items():
         for kind in KINDS:
             found = validate_gram.measures(kind, answer, exact, width)
+            if not found:  # one column has no off-diagonal entry
+                continue
             worst = max(found, key=lambda m: m.ulps)
             bound = validate_gram.BOUNDS[kind]
             line = f"{method}: {kind} {worst.entry} is {worst.ulps:.3g} ULPs off"
