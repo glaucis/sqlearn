@@ -224,6 +224,15 @@ extension beside `sqlearn_version`, of four parts:
   proving the answers.
 - **The same C++ everywhere**: only the library under `cblas_*` differs, chosen
   by the build.
+- **The libraries' own scratch** (the agent's call, after Task 4's review):
+  OpenBLAS keeps a work buffer per calling thread for the life of the process,
+  outside DuckDB's `memory_limit` (mapped lazily; about 2 MiB resident a
+  thread at 500 columns, about 9 MiB at 4,096, measured from its source), and
+  Accelerate has comparable scratch of its own, undocumented. It is accepted as
+  a bounded exception to "memory DuckDB does not see": it grows with the
+  threads and the width, never with the rows, and avoiding it would mean
+  patching the library. More than 512 calling threads is refused, as OpenBLAS
+  stops past 1,024.
 - **Numerics**: no `-ffast-math`, no FMA contraction in sqlearn's own code
   (ADR 0063, 0071); what the library does inside is the library's, and the
   validation bound covers it. Results are repeatable within rounding across
