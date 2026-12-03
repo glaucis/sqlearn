@@ -51,9 +51,10 @@ to `archived/` when it is empty.
    crashes past 1,024 calling threads. The check reads the setting at bind, so
    a statement prepared before `SET threads` is raised, or several connections
    at once, are not counted.
-8. **The xty bound is 0.6 ULPs** (it was 0.15). On the strongly correlated
-   data the old kernel already measured 0.209; the new one 0.296, from its
-   last addition moving. A C++ test with a mirror-image target guards it.
+8. **The validation's bounds, all on the plain scale since Task 8c**: means
+   2 ULPs, the diagonal, off-diagonal and xty 16, yty 10 (worst measured 9.09,
+   9.48 and 5.60). Before Task 8c xty briefly had 0.6 on the old scale; a C++
+   test with a mirror-image target guards it against summing into the state.
 9. **Centring is (x − shift) − block mean** (Task 8c, beyond its plan).
    Centring on one number near 1e9 still left an 11 % error in a precision
    test. One more subtraction per value: at most 2 % of the arithmetic at 50
@@ -78,6 +79,20 @@ to `archived/` when it is empty.
     static, no threads, `DYNAMIC_ARCH` on, its common code for `PRESCOTT`
     (x64) and `ARMV8` (arm64). conda-forge's package is shared only, threaded,
     and needs libgfortran.
+15. **The benchmark's bar at one column.** Spec §4.5 asks for faster than
+    DuckDB's SQL at every width. From 2 columns it is (1.7× rising to 64× at
+    200; DuckDB's SQL did not finish within 60 s at 500, and ran out of memory
+    over Parquet under 1 GB while sqlearn_gram took 1.0 s). At 1 column they
+    are level, 1.0× at about a millisecond. Spec §7: the shortfall shown and
+    ruled on by Tomas: accept, or ask for a small-width kernel (a plain loop,
+    no BLAS call). The run was under load (5 to 9.5); a rerun on an idle
+    machine is due.
+16. **ADR 0064's bit-for-bit rule for the GPU stands** beside ADR 0087 (which
+    covers threads, passes and kernels on the CPU). Changing it, for the Ozaki
+    idea on #84, is his ruling.
+17. **The benchmark's DuckDB cap has a floor of 60 s** (spec §4.5): ten times
+    sqlearn_gram's time was 10 ms at one column, which measured the process,
+    not the query.
 
 ## 2. Known limits and costs
 
@@ -95,19 +110,32 @@ to `archived/` when it is empty.
    build a sanitized DuckDB.
 6. **The OpenBLAS archive's contents are checked by hand only.** The licence
    check sees its headers' folder, not what is inside `libopenblas.a`.
-7. **Every validation bound was measured with Accelerate.** Linux (OpenBLAS)
-   has not been validated: section 4.
-8. **The benchmark page quotes figures on the old error scale**; the first
-   run replaces them.
+7. **Every validation bound was measured with Accelerate**; the Linux runs
+   (OpenBLAS, x64 47007987839 and arm64 47007991934) pass within them, on the
+   runners' two processors only.
+8. **The benchmark page keeps its first figures on the old error scale** as
+   history, beside the run.
 9. **The validation runner takes about 20 s**, up from 5 (the correlated
    dataset, 400,000 rows in exact fractions).
 10. **Past 4,096 columns** the call is refused; the ways past it are on #97
     (column bands, fewer threads, methods without XᵀX) with ADR 0087's
     planner, to be built with G7.
+11. **The working block is copied twice** (the values, then the centred copy):
+    centring in place would save 64 MiB per thread at 4,096 columns (3.2 MB at
+    200) and one pass over memory, but changes the memory estimate and its
+    tests: a design change for him.
+12. **Each slice takes a new block from the allocator** (18 MB per 2,048 rows
+    at 500 columns): the cost of the allocation is unmeasured; a block cached
+    per thread would remove it. To profile on the idle rerun.
+13. **A prepared statement's unknown parameter is bound as DOUBLE**, so a text
+    parameter is cast, not refused at bind.
 
 ## 3. Deferred minor findings
 
-From the per-task reviews; the whole-branch review at the end triages them.
+From the per-task reviews. The whole-branch review found none load-bearing;
+the target's NULL-in-x and memory-limit tests, the corpus replay, and the two
+messages and the comment below are fixed with the merge; the rest can wait
+(recorded on #80).
 
 - **Tests:** a 1e9 merge hand case and `add_block`/`merge` at 4,096 columns
   (`test_moments.cpp`); a refused merge checks the count, not the memory;
@@ -137,13 +165,12 @@ From the per-task reviews; the whole-branch review at the end triages them.
 
 ## 4. Waiting on Tomas's word
 
-1. **The Linux validation run** (`just validate linux all`, one GitHub run per
-   architecture, about 20 to 30 minutes each on the free runners).
-2. **The benchmark** (`just bench local gram`): about 10 minutes, every core
-   busy, about 6 GB of memory and up to 10 GB of temporary disk, best with the
-   Claude app closed.
-3. Then Task 9 (an ADR for the function's form, ADR 0058 archived, the docs)
-   and the whole-branch review.
+1. **This list**: keep or change each ruling in section 1 (above all 15, the
+   one-column bar, and 16, the GPU rule).
+2. **The merge** of `phase-2-gram` into `main` (#80 closed with its summary,
+   the plan and spec archived), once the whole-branch review's fixes are in
+   and `just verify local` passes.
+3. **An idle rerun of the benchmark**, with the Claude app closed.
 
 ## 5. Ideas raised in discussion (not built)
 
