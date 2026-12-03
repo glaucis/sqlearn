@@ -172,7 +172,8 @@ int getri(std::span<double> a, std::size_t n, std::span<const int> ipiv, std::sp
 // (docs/benchmarks/linalg.md).
 
 /// Return the workspace dsyevr asks for, eigenvalues and eigenvectors of a
-/// symmetric matrix of order `n`: LAPACK's own query.
+/// symmetric matrix of order `n`: LAPACK's own query, raised to
+/// syevr_upper's minimum (26n doubles and 10n integers) where it is below.
 /// @param n The matrix's order; 0 is allowed.
 /// @return The doubles and integers, each at least 1.
 /// @throws sq::core::PreconditionError when `n` is past what the library
@@ -191,8 +192,9 @@ int getri(std::span<double> a, std::size_t n, std::span<const int> ipiv, std::sp
 /// @param iwork At least syevr_workspace(n).ints integers.
 /// @return LAPACK's info: 0, or i > 0 for an internal failure.
 /// @throws sq::core::PreconditionError when a size disagrees, a workspace
-///         is below dsyevr's documented minimum (26n doubles, 10n
-///         integers from n = 2), or a count is past what the library takes.
+///         is below dsyevr's minimum (26n doubles and 10n integers, n = 1
+///         included, as Linux's dsyevr asks), or a count is past what the
+///         library takes.
 int syevr_upper(std::span<double> a, std::size_t n, std::span<double> w, std::span<double> z,
                 std::span<int> support, std::span<double> work, std::span<int> iwork);
 

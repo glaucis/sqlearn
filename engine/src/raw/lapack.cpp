@@ -305,6 +305,9 @@ namespace {
 
 /// Which eigenvalues dsyevr computes: all.
 constexpr char all_values = 'A';
+/// dsyevr's minimum workspace per unit of the order: doubles and integers.
+constexpr std::size_t syevr_doubles = 26;
+constexpr std::size_t syevr_ints = 10;
 
 } // namespace
 
@@ -324,7 +327,9 @@ Workspace syevr_workspace(std::size_t n) {
     SQ_EXPECTS(info == 0);
     SQ_EXPECTS(std::isfinite(lwork) && lwork >= 1 && lwork <= exact_below);
     SQ_EXPECTS(liwork >= 1);
-    return {.doubles = static_cast<std::size_t>(lwork), .ints = static_cast<std::size_t>(liwork)};
+    // At least syevr_upper's minimum, which Accelerate's query at n = 1 is below.
+    return {.doubles = std::max(static_cast<std::size_t>(lwork), syevr_doubles * n),
+            .ints = std::max(static_cast<std::size_t>(liwork), syevr_ints * n)};
 }
 
 int syevr_upper(std::span<double> a, std::size_t n, std::span<double> w, std::span<double> z,
@@ -334,11 +339,11 @@ int syevr_upper(std::span<double> a, std::size_t n, std::span<double> w, std::sp
     SQ_EXPECTS(z.size() == a.size());
     SQ_EXPECTS(w.size() == n);
     SQ_EXPECTS(support.size() == 2 * n);
-    // dsyevr's documented minimum: 26n doubles and 10n integers from n = 2,
-    // 1 and 1 below (its quick return).
-    const bool small = n <= 1;
-    SQ_EXPECTS(work.size() >= (small ? 1 : 26 * n));
-    SQ_EXPECTS(iwork.size() >= (small ? 1 : 10 * n));
+    // dsyevr's minimum: 26n doubles and 10n integers, n = 1 included (the C
+    // translation OpenBLAS builds on Linux, LAPACK 3.7.1's, refuses fewer;
+    // the Fortran of 3.12.0 takes 1 and 1 below n = 2), and 1 and 1 at 0.
+    SQ_EXPECTS(work.size() >= std::max<std::size_t>(syevr_doubles * n, 1));
+    SQ_EXPECTS(iwork.size() >= std::max<std::size_t>(syevr_ints * n, 1));
     if (n == 0) {
         return 0;
     }

@@ -432,11 +432,15 @@ TEST_CASE("gecon_one gives NaN when the rcond LAPACK computed is infinite", "[ra
 // The benchmark's variants (SQ_LINALG_VARIANTS, a preset's build alone).
 
 TEST_CASE("syevr_workspace is LAPACK's query, at least dsyevr's minimum", "[raw]") {
-    // dsyevr's documented sizes: 1 and 1 for an order of 0 or 1; from 2 on,
-    // at least 26n doubles and 10n integers.
+    // 1 and 1 for an order of 0; from 1 on, at least 26n doubles and 10n
+    // integers, which Linux's dsyevr asks for at n = 1 too, though
+    // Accelerate's query reports 1 and 1 there.
     const auto none = sq::raw::syevr_workspace(0);
     CHECK(none.doubles == 1);
     CHECK(none.ints == 1);
+    const auto one = sq::raw::syevr_workspace(1);
+    CHECK(one.doubles >= 26);
+    CHECK(one.ints >= 10);
     const auto two = sq::raw::syevr_workspace(2);
     CHECK(two.doubles >= 26 * 2);
     CHECK(two.ints >= 10 * 2);
@@ -461,16 +465,27 @@ TEST_CASE("syevr_upper gives the eigenvalues at dsyevr's minimum workspace", "[r
     CHECK(w == want);
 }
 
-TEST_CASE("syevr_upper takes one double and one integer for an order of 1", "[raw]") {
+TEST_CASE("syevr_upper takes 26 doubles and 10 integers for an order of 1", "[raw]") {
+    // Reference LAPACK's Fortran takes 1 and 1 below n = 2, but the C
+    // translation OpenBLAS builds on Linux (LAPACK 3.7.1's dsyevr) refuses
+    // fewer than 26n and 10n (info -18): the larger, on every platform.
     constexpr double value = 7;
     std::array<double, 1> a{value};
     std::array<double, 1> w{};
     std::array<double, 1> z{};
     std::array<int, 2> support{};
-    std::array<double, 1> work{};
-    std::array<int, 1> iwork{};
+    std::array<double, 26> work{};
+    std::array<int, 10> iwork{};
     CHECK(sq::raw::syevr_upper(a, 1, w, z, support, work, iwork) == 0);
     CHECK(w.at(0) == value);
+    std::array<double, 25> short_work{};
+    std::array<int, 9> short_iwork{};
+    CHECK(refusal([&] {
+              static_cast<void>(sq::raw::syevr_upper(a, 1, w, z, support, short_work, iwork));
+          }) == "work.size() >= std::max<std::size_t>(syevr_doubles * n, 1)");
+    CHECK(refusal([&] {
+              static_cast<void>(sq::raw::syevr_upper(a, 1, w, z, support, work, short_iwork));
+          }) == "iwork.size() >= std::max<std::size_t>(syevr_ints * n, 1)");
 }
 
 TEST_CASE("syevr_upper refuses a workspace below dsyevr's minimum", "[raw]") {
@@ -487,10 +502,10 @@ TEST_CASE("syevr_upper refuses a workspace below dsyevr's minimum", "[raw]") {
     std::vector<int> short_iwork(ints - 1);
     CHECK(refusal([&] {
               static_cast<void>(sq::raw::syevr_upper(a, n, w, z, support, short_work, iwork));
-          }) == "work.size() >= (small ? 1 : 26 * n)");
+          }) == "work.size() >= std::max<std::size_t>(syevr_doubles * n, 1)");
     CHECK(refusal([&] {
               static_cast<void>(sq::raw::syevr_upper(a, n, w, z, support, work, short_iwork));
-          }) == "iwork.size() >= (small ? 1 : 10 * n)");
+          }) == "iwork.size() >= std::max<std::size_t>(syevr_ints * n, 1)");
 }
 
 TEST_CASE("getrs solves two right-hand sides from getrf's LU", "[raw]") {
