@@ -401,12 +401,24 @@ moments' fuzz target, its replay and property, and the extension's
 macOS and OpenBLAS on Linux; Windows builds none until its port resumes (#89)."""
 
 
+LAPACK_ONLY = re.compile(
+    r"(^|/)engine/(src/raw/lapack\.cpp$|tests/raw/test_lapack\.cpp$|(src|tests)/linalg/)"
+)
+"""A source only a build with LAPACK compiles (``engine/CMakeLists.txt``,
+``sq_lapack``): ``raw/lapack.cpp``, the linalg group and their tests. LAPACK is
+Accelerate's on macOS alone until Linux's OpenBLAS is built with its LAPACK
+(Phase 3a's Task 5, ``docs/plans/2026-12-03-native-engine-phase-3a.md``)."""
+
+
 def other_platform(name: str) -> bool:
     """Whether the source `name` (a path from the repository's root, with
     ``/``) is compiled only on another platform than this one: a Windows
-    source on the Mac or Linux, or one of BLAS's on Windows, where no compile
-    entry builds it, so its text is read as a file's."""
+    source on the Mac or Linux, one of BLAS's on Windows, or one of LAPACK's
+    off macOS, where no compile entry builds it, so its text is read as a
+    file's."""
     if sys.platform != "win32" and WINDOWS_ONLY.search(name) is not None:
+        return True
+    if sys.platform != "darwin" and LAPACK_ONLY.search(name) is not None:
         return True
     return sys.platform == "win32" and BLAS_ONLY.search(name) is not None
 

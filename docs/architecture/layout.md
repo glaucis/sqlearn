@@ -34,7 +34,8 @@ sqlearn/
                          (ADR 0061): one CMake project, its presets
                          in CMakePresets.json
     src/                 our groups: core/, raw/ (the one layer for
-                         raw memory, ADR 0065), crash/, and bindings/
+                         raw memory, ADR 0065), crash/, gram/,
+                         linalg/ (macOS alone for now), and bindings/
                          (nanobind, built only in the wheel)
     tests/               each group's Catch2 program, the
                          must-not-compile tests, the canaries

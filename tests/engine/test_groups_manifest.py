@@ -46,13 +46,18 @@ def test_the_manifest_names_every_group() -> None:
     # Windows until its port resumes (SQ_BLAS, engine/CMakeLists.txt;
     # _groups.BLAS_ONLY).
     gram = [] if sys.platform == "win32" else ["gram"]
-    assert [g["name"] for g in groups] == ["core", "raw", "crash", *gram]
+    # The linalg group is built where LAPACK is, macOS alone until Linux's
+    # OpenBLAS has its LAPACK (_groups.LAPACK_ONLY).
+    linalg = ["linalg"] if sys.platform == "darwin" else []
+    assert [g["name"] for g in groups] == ["core", "raw", "crash", *gram, *linalg]
     by_name = {g["name"]: g for g in groups}
     assert by_name["core"]["depends"] == []
     assert by_name["raw"]["depends"] == ["core"]
     assert by_name["crash"]["depends"] == ["core", "raw"]
     if gram:
         assert by_name["gram"]["depends"] == ["core", "raw"]
+    if linalg:
+        assert by_name["linalg"]["depends"] == ["core", "raw"]
     for group in groups:
         assert group["dir"] == f"engine/src/{group['name']}"
         assert group["python_tests"] == []
@@ -67,7 +72,8 @@ def test_the_manifest_names_every_group() -> None:
 
 def test_every_source_directory_is_a_group_or_shared() -> None:
     """A directory under engine/src is a group's or a shared one, or holds
-    another platform's sources alone (the gram group on Windows)."""
+    another platform's sources alone (the gram group on Windows, the linalg
+    group off macOS)."""
     manifest = _manifest()
     known = {g["dir"] for g in manifest["groups"]} | set(manifest["shared"])
     on_disk = {

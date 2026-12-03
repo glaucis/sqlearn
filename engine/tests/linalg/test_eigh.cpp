@@ -1,0 +1,310 @@
+/// @file
+/// The linalg group's eigen-decomposition: matrices whose answer is known,
+/// the residual and orthogonality of random symmetric ones, the sign rule,
+/// a rank-deficient Gram matrix, and the refusals of a matrix that is not
+/// one eigh takes.
+#include "core/error.hpp"
+#include "linalg/eigh.hpp"
+#include "linalg/matrix.hpp"
+
+#include <catch2/catch_message.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <rapidcheck.h>
+#include <rapidcheck/catch.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <optional>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using sq::linalg::Square;
+
+/// The SQL name every refusal here is made for.
+constexpr std::string_view function = "sqlearn_eigh";
+
+/// The machine epsilon of a double.
+constexpr double eps = std::numeric_limits<double>::epsilon();
+
+/// The values and vectors of one decomposition, owned.
+struct Decomposition {
+    std::vector<double> values;
+    std::vector<double> vectors;
+};
+
+/// Return the eigen-decomposition of the p × p matrix `a` (column-major),
+/// with its scratch from eigh_scratch.
+/// @param a The matrix, symmetric and finite.
+/// @param p Its order.
+/// @return The values, ascending, and the vectors, vector k at [k·p, k·p + p).
+Decomposition decompose(const std::vector<double> &a, std::size_t p) {
+    const auto size = sq::linalg::eigh_scratch(p);
+    std::vector<double> doubles(size.doubles);
+    std::vector<int> ints(size.ints);
+    Decomposition out{.values = std::vector<double>(p), .vectors = std::vector<double>(p * p)};
+    sq::linalg::eigh(Square{.values = a, .order = p}, out.values, out.vectors,
+                     {.doubles = doubles, .ints = ints});
+    return out;
+}
+
+/// Return one unit in the last place of `scale`.
+/// @param scale A finite magnitude.
+/// @return The gap from it to the next double up.
+double ulp(double scale) {
+    return std::nextafter(scale, std::numeric_limits<double>::infinity()) - scale;
+}
+
+/// Return whether `found` is within `ulps` units in the last place of
+/// `expected`.
+/// @param found The value computed.
+/// @param expected The exact value, rounded.
+/// @param ulps How many units it may be off.
+/// @return True when |found − expected| ≤ ulps · ulp(|expected|).
+bool within(double found, double expected, double ulps) {
+    return std::abs(found - expected) <= ulps * ulp(std::abs(expected));
+}
+
+/// Return the largest absolute row sum of the p × p matrix `a`: ‖a‖∞.
+/// @param a The matrix, column-major.
+/// @param p Its order.
+/// @return The norm.
+double norm_inf(const std::vector<double> &a, std::size_t p) {
+    double most = 0;
+    for (std::size_t i = 0; i < p; ++i) {
+        double row = 0;
+        for (std::size_t j = 0; j < p; ++j) {
+            row += std::abs(a.at((j * p) + i));
+        }
+        most = std::max(most, row);
+    }
+    return most;
+}
+
+/// Return what eigh's refusal of `a` says, or nothing when every check
+/// passes: the order, then finiteness, then symmetry, as a caller checks.
+/// @param a The matrix, column-major.
+/// @param p Its order.
+/// @return The error, when one is thrown.
+std::optional<sq::core::Error> refusal(const std::vector<double> &a, std::size_t p) {
+    try {
+        sq::linalg::require_order(p, function);
+        const Square square{.values = a, .order = p};
+        sq::linalg::require_finite(square, function);
+        sq::linalg::require_symmetric(square, function);
+    } catch (const sq::core::PreconditionError &) {
+        throw;
+    } catch (const sq::core::Error &error) {
+        return error;
+    }
+    return std::nullopt;
+}
+
+/// Return eigh's refusal of `a`, which must be refused.
+/// @param a The matrix, column-major.
+/// @param p Its order.
+/// @return The error.
+/// @throws std::logic_error when every check passes, which fails the case.
+sq::core::Error refused(const std::vector<double> &a, std::size_t p) {
+    if (auto error = refusal(a, p)) {
+        return *error;
+    }
+    throw std::logic_error("the matrix passed every check");
+}
+
+/// Check that `error` is sqlearn's form: what failed, naming the function,
+/// then a non-empty Why: and Fix:.
+/// @param error The refusal.
+void check_named(const sq::core::Error &error) {
+    const std::string what = error.what();
+    INFO(what << "\nWhy: " << error.why() << "\nFix: " << error.fix());
+    CHECK(what.starts_with(function));
+    CHECK_FALSE(error.why().empty());
+    CHECK_FALSE(error.fix().empty());
+}
+
+/// Return the largest |A v − λ v| over the entries of vector k: its
+/// residual.
+/// @param a The matrix, column-major.
+/// @param p Its order.
+/// @param got Its decomposition.
+/// @param k Which vector.
+/// @return ‖A v_k − λ_k v_k‖∞.
+double residual(const std::vector<double> &a, std::size_t p, const Decomposition &got,
+                std::size_t k) {
+    double most = 0;
+    for (std::size_t i = 0; i < p; ++i) {
+        double av = 0;
+        for (std::size_t j = 0; j < p; ++j) {
+            av += a.at((j * p) + i) * got.vectors.at((k * p) + j);
+        }
+        most = std::max(most, std::abs(av - (got.values.at(k) * got.vectors.at((k * p) + i))));
+    }
+    return most;
+}
+
+/// Return the dot product of vectors k and l.
+/// @param vectors The vectors, vector k at [k·p, k·p + p).
+/// @param p Their length.
+/// @param k One vector.
+/// @param l The other.
+/// @return v_kᵀ v_l.
+double dot(const std::vector<double> &vectors, std::size_t p, std::size_t k, std::size_t l) {
+    double sum = 0;
+    for (std::size_t i = 0; i < p; ++i) {
+        sum += vectors.at((k * p) + i) * vectors.at((l * p) + i);
+    }
+    return sum;
+}
+
+/// Return a random symmetric p × p matrix, column-major, entries in ±1e3.
+/// @param p Its order.
+/// @return The generator.
+rc::Gen<std::vector<double>> symmetric(std::size_t p) {
+    return rc::gen::exec([p] {
+        std::vector<double> a(p * p);
+        for (std::size_t j = 0; j < p; ++j) {
+            for (std::size_t i = 0; i <= j; ++i) {
+                // Up to a million steps of 1e-3: every entry a double, with
+                // its sign, from −1e3 to 1e3.
+                const auto steps = *rc::gen::inRange(-1'000'000, 1'000'001);
+                const double value = steps * 1e-3;
+                a.at((j * p) + i) = value;
+                a.at((i * p) + j) = value;
+            }
+        }
+        return a;
+    });
+}
+
+/// The largest order the properties try.
+constexpr std::size_t most_order = 60;
+
+} // namespace
+
+TEST_CASE("the eigen-decomposition of [[2, 1], [1, 2]]", "[linalg]") {
+    const auto got = decompose({2, 1, 1, 2}, 2);
+    CHECK(within(got.values.at(0), 1, 2));
+    CHECK(within(got.values.at(1), 3, 2));
+    // The sign rule: both entries of each vector tie in |·|, so the first
+    // is positive.
+    const double half = std::sqrt(0.5);
+    CHECK(within(got.vectors.at(0), half, 2));
+    CHECK(within(got.vectors.at(1), -half, 2));
+    CHECK(within(got.vectors.at(2), half, 2));
+    CHECK(within(got.vectors.at(3), half, 2));
+}
+
+TEST_CASE("a 1 × 1 matrix is its own eigenvalue, with the vector {1}", "[linalg]") {
+    constexpr double value = -7.5;
+    const auto got = decompose({value}, 1);
+    CHECK(got.values == std::vector<double>{value});
+    CHECK(got.vectors == std::vector<double>{1});
+}
+
+TEST_CASE("a diagonal matrix gives its sorted diagonal and unit vectors", "[linalg]") {
+    // diag(3, −1, 2): values −1, 2, 3, the vectors e1, e2, e0.
+    const auto got = decompose({3, 0, 0, 0, -1, 0, 0, 0, 2}, 3);
+    CHECK(got.values == std::vector<double>{-1, 2, 3});
+    CHECK(got.vectors == std::vector<double>{0, 1, 0, 0, 0, 1, 1, 0, 0});
+}
+
+TEST_CASE("a repeated eigenvalue gives orthonormal vectors", "[linalg]") {
+    constexpr std::size_t p = 3;
+    const auto got = decompose({1, 0, 0, 0, 1, 0, 0, 0, 1}, p);
+    CHECK(got.values == std::vector<double>{1, 1, 1});
+    for (std::size_t k = 0; k < p; ++k) {
+        for (std::size_t l = 0; l < p; ++l) {
+            CHECK(std::abs(dot(got.vectors, p, k, l) - (k == l ? 1.0 : 0.0)) <= 64 * p * eps);
+        }
+    }
+}
+
+TEST_CASE("random symmetric matrices decompose", "[linalg]") {
+    rc::prop("A V = V Λ and Vᵀ V = I", [] {
+        const auto p = *rc::gen::inRange<std::size_t>(1, most_order + 1);
+        const auto a = *symmetric(p);
+        const auto got = decompose(a, p);
+        const double scale = norm_inf(a, p);
+        const auto bound = 64 * static_cast<double>(p) * eps;
+        RC_ASSERT(std::ranges::is_sorted(got.values));
+        for (std::size_t k = 0; k < p; ++k) {
+            RC_ASSERT(residual(a, p, got, k) <= bound * scale);
+            for (std::size_t l = 0; l < p; ++l) {
+                RC_ASSERT(std::abs(dot(got.vectors, p, k, l) - (k == l ? 1.0 : 0.0)) <= bound);
+            }
+        }
+    });
+}
+
+TEST_CASE("every vector's largest entry is positive", "[linalg]") {
+    rc::prop("the sign rule holds", [] {
+        const auto p = *rc::gen::inRange<std::size_t>(1, most_order + 1);
+        const auto a = *symmetric(p);
+        const auto got = decompose(a, p);
+        for (std::size_t k = 0; k < p; ++k) {
+            const auto v = std::span<const double>(got.vectors).subspan(k * p, p);
+            // max_element gives the first of the largest.
+            const auto largest = std::ranges::max_element(
+                v, [](double x, double y) { return std::abs(x) < std::abs(y); });
+            RC_ASSERT(*largest > 0);
+        }
+    });
+}
+
+TEST_CASE("a rank-deficient Gram matrix keeps its tiny eigenvalue", "[linalg]") {
+    // XᵀX of the columns (x, x, y), x and y below, is singular: its least
+    // eigenvalue is 0 exactly, computed as a rounding error of either sign,
+    // which eigh returns as it is, not refused nor clamped.
+    const std::vector<double> x{1, 2, 3, 4, 5};
+    const std::vector<double> y{2, -1, 0, 7, 3};
+    const std::vector<std::vector<double>> columns{x, x, y};
+    constexpr std::size_t p = 3;
+    std::vector<double> a(p * p);
+    for (std::size_t i = 0; i < p; ++i) {
+        for (std::size_t j = 0; j < p; ++j) {
+            for (std::size_t r = 0; r < x.size(); ++r) {
+                a.at((j * p) + i) += columns.at(i).at(r) * columns.at(j).at(r);
+            }
+        }
+    }
+    CHECK_FALSE(refusal(a, p).has_value());
+    const auto got = decompose(a, p);
+    const double scale = norm_inf(a, p);
+    CHECK(std::abs(got.values.at(0)) <= 64 * eps * scale);
+    CHECK(got.values.at(1) > 64 * eps * scale);
+}
+
+TEST_CASE("a matrix of order 0 or past 4,096 is refused", "[linalg]") {
+    check_named(refused({}, 0));
+    try {
+        sq::linalg::require_order(sq::linalg::max_columns + 1, function);
+        FAIL("an order of 4,097 passed");
+    } catch (const sq::core::PreconditionError &) {
+        throw;
+    } catch (const sq::core::Error &error) {
+        check_named(error);
+    }
+    CHECK_NOTHROW(sq::linalg::require_order(sq::linalg::max_columns, function));
+}
+
+TEST_CASE("a NaN or an infinite element is refused", "[linalg]") {
+    for (const double bad :
+         {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+          -std::numeric_limits<double>::infinity()}) {
+        check_named(refused({1, 0, 0, bad}, 2));
+    }
+}
+
+TEST_CASE("a matrix not exactly symmetric is refused, (a + aᵀ) / 2 its fix", "[linalg]") {
+    // a[0, 1] = 1 and a[1, 0] = 1 + ε: one rounding apart.
+    const auto error = refused({2, 1 + eps, 1, 2}, 2);
+    check_named(error);
+    CHECK(error.fix().contains("(a + aᵀ) / 2"));
+}

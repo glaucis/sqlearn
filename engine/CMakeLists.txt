@@ -305,6 +305,17 @@ if(SQ_BLAS)
   set(sq_raw_blas_sources src/raw/blas.cpp)
   list(APPEND sq_raw_tests tests/raw/test_blas.cpp)
 endif()
+# LAPACK (raw/lapack.cpp) and the linalg group are Accelerate's alone until
+# Linux's OpenBLAS is built with its LAPACK (Phase 3a's Task 5,
+# docs/plans/2026-12-03-native-engine-phase-3a.md); the checks know those
+# sources as another platform's elsewhere (validation/_groups.py,
+# LAPACK_ONLY).
+set(sq_lapack OFF)
+if(SQ_BLAS AND APPLE)
+  set(sq_lapack ON)
+  list(APPEND sq_raw_blas_sources src/raw/lapack.cpp)
+  list(APPEND sq_raw_tests tests/raw/test_lapack.cpp)
+endif()
 if(SQ_STDLIB_IS_LIBCXX)
   list(APPEND sq_raw_tests tests/raw/test_hardening_modes.cpp)
   list(APPEND sq_raw_bench hardening)
@@ -406,6 +417,18 @@ if(SQ_BLAS)
     DEPENDS core raw
     TESTS tests/gram/test_moments.cpp
     VALIDATION validate_gram
+  )
+endif()
+# The linear algebra over LAPACK (eigh), the pure core of sqlearn_eigh: a
+# matrix's checks and its decompositions on memory the caller owns, knowing
+# nothing of DuckDB (docs/specs/native-engine-phase-3a.md). Where raw has
+# LAPACK alone (above).
+if(sq_lapack)
+  sq_add_group(
+    linalg
+    SOURCES src/linalg/matrix.cpp src/linalg/eigh.cpp
+    DEPENDS core raw
+    TESTS tests/linalg/test_eigh.cpp
   )
 endif()
 sq_build_identity(src/core/version.cpp)

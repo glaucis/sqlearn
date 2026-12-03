@@ -515,6 +515,32 @@ def test_blas_and_the_gram_group_are_another_platforms_on_windows(
     assert not _groups.other_platform("engine/extension/src/sqlearn_extension.cpp")
 
 
+@pytest.mark.parametrize(
+    ("platform", "other"), [("darwin", False), ("linux", True), ("win32", True)]
+)
+def test_lapack_and_the_linalg_group_are_another_platforms_off_macos(
+    monkeypatch, platform, other
+):
+    """LAPACK is Accelerate's alone until Linux's OpenBLAS is built with its
+    LAPACK (Phase 3a's Task 5): ``raw/lapack.cpp``, the linalg group and
+    their tests are compiled on the Mac alone, so elsewhere no compile entry
+    builds them and they are another platform's. raw's header and BLAS stay
+    this platform's on Linux."""
+    monkeypatch.setattr(_groups.sys, "platform", platform)
+    for name in (
+        "engine/src/raw/lapack.cpp",
+        "engine/tests/raw/test_lapack.cpp",
+        "engine/src/linalg/eigh.cpp",
+        "engine/src/linalg/matrix.hpp",
+        "engine/tests/linalg/test_eigh.cpp",
+        "/checkout/engine/src/linalg/eigh.cpp",
+        "engine/src/linalg/",
+    ):
+        assert _groups.other_platform(name) is other, name
+    assert not _groups.other_platform("engine/src/raw/lapack.hpp")
+    assert _groups.other_platform("engine/src/raw/blas.cpp") is (platform == "win32")
+
+
 def test_a_missing_manifest_or_compile_database_is_unreadable(scratch):
     """Without what it reads, the fingerprint says what is missing."""
     (scratch.build / "compile_commands.json").unlink()
