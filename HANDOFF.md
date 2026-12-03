@@ -3,8 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-02 · Branch: `main` · Last pushed: `49cd11d` (`main` is
-ahead of it by the Phase 2 spec, its plan and handoff edits, docs only) ·
+Updated: 2026-12-03 · Branch: `phase-2-gram` (pushed; `main` at `49cd11d` on
+GitHub, ahead of it here by the Phase 2 spec and plan) ·
 Checks: passing (`just verify local` on this Mac; on GitHub, on `49cd11d`, the
 checks and the site; `just verify macos` on `2edcac4`, run 46861386859, which
 saved DuckDB's layer for Xcode 27.2)
@@ -13,20 +13,22 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Phase 2 is built on this Mac, on branch `phase-2-gram` (not pushed);
-`just verify local` passed on `ac55818`.** Built subagent-driven, each task
-reviewed: Tasks 1, 2, 3, 5, 6, 7, 8, a task for the extension under the
-sanitizers (it found a real use-after-scope, `fab0ac4`), 8b (each block's
-cross-products summed apart, and a one-thread memory check at bind; Tomas's
-choice B) and 8c (a shift per state: on mean-1e9 data the error fell from
-millions of ULPs to under 10, every bound back on the plain scale). Left: Task 4
-(OpenBLAS on Linux, GitHub runs), Task 7's Linux run, Task 9 (the benchmark on
-his go-ahead, the ADR for the function's form, the docs), then the whole-branch
-review. Rulings and deferred minor findings are in the git-ignored ledger
-`.superpowers/sdd/2026-12-02-native-engine-phase-2/progress.md`; a rebuilt
-ledger starts from `git log main..phase-2-gram`. Phase 1's four steps are merged
-(#79 closed 2026-12-02); open in the milestone: #85 (step 2's review follow-ups)
-and #89 (Windows).
+**Phase 2 is built and tested on macOS and Linux, on branch `phase-2-gram`
+(pushed).** Built subagent-driven, each task reviewed: Tasks 1 to 8, a task for
+the extension under the sanitizers (it found a real use-after-scope, `fab0ac4`),
+8b (each block's cross-products summed apart, a one-thread memory check at bind;
+Tomas's choice B), 8c (a shift per state: on mean-1e9 data the error fell from
+millions of ULPs to under 10) and Task 4 (OpenBLAS on Linux; the Linux engine,
+SQL and package runs passed on `486094f`). `just verify local` passed on
+`ac55818`, before Task 4. Left: the Linux validation run and the benchmark (both
+on his word), Task 9 (an ADR for the function's form, ADR 0058 archived, the
+docs), then the whole-branch review and the merge. **Everything to review** (the
+agent's rulings, limits, deferred findings): `docs/questions/phase-2-review.md`.
+The git-ignored ledger
+`.superpowers/sdd/2026-12-02-native-engine-phase-2/progress.md` has the per-task
+trail; a rebuilt one starts from `git log main..phase-2-gram`. Phase 1's four
+steps are merged (#79 closed 2026-12-02); open in the milestone: #85 (step 2's
+review follow-ups) and #89 (Windows).
 
 What Phase 2 is, in one paragraph: `sqlearn_gram(x1, ..., xp)`, a DuckDB
 aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean`
@@ -68,11 +70,15 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **Push the Phase 2 spec and plan?** `main` is ahead of `origin/main` by docs
-  commits alone; a push starts the checks and the site. (since 2026-12-02)
-- **Phase 2's GitHub runs**: Task 4 (OpenBLAS on Linux) and Task 7 (the runner
-  on Linux) each need a run; the benchmark (Task 9) his go-ahead. Asked when
-  each comes. (since 2026-12-02)
+- **Phase 2's review list** (`docs/questions/phase-2-review.md`): the
+  agent's rulings to confirm or overrule (moving windows refused, the 512-thread
+  refusal, the BLAS libraries' own memory, the one-thread memory check, and
+  more), known limits, deferred findings. He asked for them written down, to
+  review at home. (since 2026-12-03)
+- **Phase 2's Linux validation run and the benchmark**: each on his word
+  (section 4 of the review list). (since 2026-12-03)
+- **Push `main`'s Phase 2 spec and plan?** They reach GitHub with the branch
+  when it merges. (since 2026-12-02)
 
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
