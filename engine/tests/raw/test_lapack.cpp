@@ -3,6 +3,7 @@
 /// answers are exact, the info each returns for a matrix it cannot take,
 /// the workspace LAPACK asks for, and that BLAS's threading is a setting of
 /// the calling thread alone.
+#include "core/error.hpp"
 #include "raw/lapack.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -124,6 +125,86 @@ TEST_CASE("the workspaces are at least LAPACK's documented minimums", "[raw]") {
     const auto con = sq::raw::gecon_workspace(5);
     CHECK(con.doubles >= 4 * 5);
     CHECK(con.ints >= 5);
+}
+
+namespace {
+
+/// The order the short-workspace cases use: past 1, where each routine's
+/// documented minimum grows with it.
+constexpr std::size_t order = 3;
+
+/// Return the identity of `order`, column-major: a matrix every routine
+/// takes.
+/// @return The matrix.
+std::vector<double> identity() {
+    std::vector<double> a(order * order);
+    for (std::size_t i = 0; i < order; ++i) {
+        a.at((i * order) + i) = 1;
+    }
+    return a;
+}
+
+} // namespace
+
+TEST_CASE("syevd_upper refuses a workspace below dsyevd's minimum", "[raw]") {
+    // dsyevd with eigenvectors: 1 + 6n + 2n² doubles and 3 + 5n integers.
+    constexpr std::size_t doubles = 1 + (6 * order) + (2 * order * order);
+    constexpr std::size_t ints = 3 + (5 * order);
+    auto a = identity();
+    std::vector<double> w(order);
+    std::vector<double> work(doubles);
+    std::vector<int> iwork(ints);
+    std::vector<double> short_work(doubles - 1);
+    std::vector<int> short_iwork(ints - 1);
+    CHECK_THROWS_AS(sq::raw::syevd_upper(a, order, w, short_work, iwork),
+                    sq::core::PreconditionError);
+    CHECK_THROWS_AS(sq::raw::syevd_upper(a, order, w, work, short_iwork),
+                    sq::core::PreconditionError);
+    CHECK(sq::raw::syevd_upper(a, order, w, work, iwork) == 0);
+}
+
+TEST_CASE("gesvx refuses a workspace below its layout's", "[raw]") {
+    constexpr std::size_t rhs = 2;
+    const auto size = sq::raw::gesvx_workspace(order, rhs);
+    auto a = identity();
+    std::vector<double> b(order * rhs, 1);
+    std::vector<double> x(order * rhs);
+    std::vector<double> work(size.doubles);
+    std::vector<int> iwork(size.ints);
+    std::vector<double> short_work(size.doubles - 1);
+    std::vector<int> short_iwork(size.ints - 1);
+    CHECK_THROWS_AS(sq::raw::gesvx(a, order, b, rhs, x, short_work, iwork),
+                    sq::core::PreconditionError);
+    CHECK_THROWS_AS(sq::raw::gesvx(a, order, b, rhs, x, work, short_iwork),
+                    sq::core::PreconditionError);
+    CHECK(sq::raw::gesvx(a, order, b, rhs, x, work, iwork).info == 0);
+}
+
+TEST_CASE("getri refuses a workspace below dgetri's minimum", "[raw]") {
+    // dgetri: n doubles.
+    auto a = identity();
+    std::vector<int> ipiv(order);
+    REQUIRE(sq::raw::getrf(a, order, ipiv) == 0);
+    std::vector<double> short_work(order - 1);
+    CHECK_THROWS_AS(sq::raw::getri(a, order, ipiv, short_work), sq::core::PreconditionError);
+    std::vector<double> work(order);
+    CHECK(sq::raw::getri(a, order, ipiv, work) == 0);
+}
+
+TEST_CASE("gecon_one refuses a workspace below dgecon's minimum", "[raw]") {
+    // dgecon: 4n doubles and n integers.
+    auto a = identity();
+    std::vector<int> ipiv(order);
+    REQUIRE(sq::raw::getrf(a, order, ipiv) == 0);
+    std::vector<double> work(4 * order);
+    std::vector<int> iwork(order);
+    std::vector<double> short_work((4 * order) - 1);
+    std::vector<int> short_iwork(order - 1);
+    CHECK_THROWS_AS(sq::raw::gecon_one(a, order, 1, short_work, iwork),
+                    sq::core::PreconditionError);
+    CHECK_THROWS_AS(sq::raw::gecon_one(a, order, 1, work, short_iwork),
+                    sq::core::PreconditionError);
+    CHECK(sq::raw::gecon_one(a, order, 1, work, iwork) == 1);
 }
 
 TEST_CASE("BLAS threading is set per thread", "[raw]") {

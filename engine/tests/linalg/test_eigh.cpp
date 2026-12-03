@@ -308,3 +308,27 @@ TEST_CASE("a matrix not exactly symmetric is refused, (a + aᵀ) / 2 its fix", "
     check_named(error);
     CHECK(error.fix().contains("(a + aᵀ) / 2"));
 }
+
+TEST_CASE("a scratch below LAPACK's minimum is refused before the call", "[linalg]") {
+    // The copy, p², then dsyevd's documented minimum with eigenvectors:
+    // 1 + 6p + 2p² doubles and 3 + 5p integers.
+    constexpr std::size_t p = 3;
+    const std::vector<double> a{1, 0, 0, 0, 1, 0, 0, 0, 1};
+    std::vector<double> values(p);
+    std::vector<double> vectors(p * p);
+    constexpr std::size_t lapack_doubles = 1 + (6 * p) + (2 * p * p);
+    constexpr std::size_t lapack_ints = 3 + (5 * p);
+    std::vector<double> doubles((p * p) + lapack_doubles);
+    std::vector<int> ints(lapack_ints);
+    const Square square{.values = a, .order = p};
+    CHECK_THROWS_AS(
+        sq::linalg::eigh(square, values, vectors,
+                         {.doubles = std::span(doubles).first(doubles.size() - 1), .ints = ints}),
+        sq::core::PreconditionError);
+    CHECK_THROWS_AS(
+        sq::linalg::eigh(square, values, vectors,
+                         {.doubles = doubles, .ints = std::span(ints).first(ints.size() - 1)}),
+        sq::core::PreconditionError);
+    sq::linalg::eigh(square, values, vectors, {.doubles = doubles, .ints = ints});
+    CHECK(values == std::vector<double>{1, 1, 1});
+}

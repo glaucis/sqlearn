@@ -38,11 +38,15 @@ struct Workspace {
 ///        with the orthonormal eigenvectors, vector k in column k.
 /// @param n The order; 0 computes nothing.
 /// @param w The eigenvalues, ascending: exactly n values, overwritten.
-/// @param work At least syevd_workspace(n).doubles doubles, overwritten.
-/// @param iwork At least syevd_workspace(n).ints integers, overwritten.
+/// @param work At least syevd_workspace(n).doubles doubles, overwritten;
+///        dsyevd's documented minimum, 1 + 6n + 2n² (1 for n ≤ 1), is
+///        refused below.
+/// @param iwork At least syevd_workspace(n).ints integers, overwritten;
+///        the documented minimum, 3 + 5n (1 for n ≤ 1), is refused below.
 /// @return LAPACK's info: 0, or i > 0 when the algorithm failed to converge.
-/// @throws sq::core::PreconditionError when a size disagrees, or a count is
-///         past what the library takes.
+/// @throws sq::core::PreconditionError when a size disagrees, a workspace
+///         is below dsyevd's documented minimum, or a count is past what
+///         the library takes.
 int syevd_upper(std::span<double> a, std::size_t n, std::span<double> w, std::span<double> work,
                 std::span<int> iwork);
 

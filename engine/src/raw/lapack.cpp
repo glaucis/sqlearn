@@ -101,8 +101,13 @@ int syevd_upper(std::span<double> a, std::size_t n, std::span<double> w, std::sp
     SQ_EXPECTS(n == 0 || n <= a.size() / n);
     SQ_EXPECTS(a.size() == n * n);
     SQ_EXPECTS(w.size() == n);
-    SQ_EXPECTS(!work.empty());
-    SQ_EXPECTS(!iwork.empty());
+    // dsyevd's documented minimum with eigenvectors, checked here: below it
+    // LAPACK's xerbla prints to stderr (Accelerate's) or stops the process
+    // (the reference one's). 1 + 6n + 2n² doubles and 3 + 5n integers
+    // from n = 2, 1 and 1 below; n fits 32 bits, so neither overflows.
+    const bool small = n <= 1;
+    SQ_EXPECTS(work.size() >= (small ? 1 : 1 + (6 * n) + (2 * n * n)));
+    SQ_EXPECTS(iwork.size() >= (small ? 1 : 3 + (5 * n)));
     if (n == 0) {
         return 0;
     }
