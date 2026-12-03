@@ -96,7 +96,7 @@ SELECT sqlearn_gram(CASE WHEN a = 2.0 THEN '-inf'::DOUBLE ELSE a END, b) FROM t;
 statement error
 SELECT sqlearn_gram(x) FROM (VALUES (1e300), (-1e300), (0.0)) v(x);
 ----
-<REGEX>:Invalid Input Error: sqlearn_gram: .*overflow.*\nWhy: .*\nFix: .*
+<REGEX>:Invalid Input Error: sqlearn_gram: .*overflow.*\nWhy: .*\nFix: scale the columns first, as sqlearn_gram\(x1 / 1e150, \.\.\.\), .*
 
 # Refused at bind: no argument, text, a list, a date, a boolean
 statement error

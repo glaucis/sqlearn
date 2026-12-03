@@ -61,9 +61,6 @@ namespace sq::extension {
 
 namespace {
 
-/// The family's name, in the messages of an error of sqlearn's own C++.
-constexpr std::string_view function_name = "sqlearn_gram";
-
 /// Return the name of the function a shape belongs to.
 /// @param shape The moments' shape.
 /// @return sqlearn_gram_target with a target, else sqlearn_gram.
@@ -97,16 +94,21 @@ std::string message(gram::Shape shape, std::string_view what, std::string_view w
 }
 
 /// Run `body`, turning an error of sqlearn's own C++ (a precondition of its
-/// engine false: a bug in sqlearn) into DuckDB's InternalException, so that
-/// it reaches the user as DuckDB's error and never as a crash. DuckDB's own
-/// exceptions pass through.
+/// engine false) into DuckDB's InternalException, so that it reaches the user
+/// as DuckDB's error and never as a crash. DuckDB's own exceptions pass
+/// through. Only a bug in sqlearn reaches it, never the user's input, which
+/// is refused before with DuckDB's InvalidInputException or
+/// BinderException: DuckDB 2.0.1 invalidates the whole database on any
+/// INTERNAL error (client_context_execution.cpp:125), so every later query
+/// on it fails until it is opened again.
+/// @param function The function's name, which the message begins with.
 /// @param body What to run.
-template <class Body> void guarded(Body &&body) {
+template <class Body> void guarded(std::string_view function, Body &&body) {
     try {
         std::forward<Body>(body)();
     } catch (const core::Error &e) {
         throw duckdb::InternalException(
-            std::format("{}: {}\nWhy: {}\nFix: {}", function_name, e.what(), e.why(), e.fix()));
+            std::format("{}: {}\nWhy: {}\nFix: {}", function, e.what(), e.why(), e.fix()));
     }
 }
 
@@ -600,13 +602,13 @@ duckdb::idx_t gram_state_size(duckdb::AggregateStateInput &input) {
 }
 
 /// Start `count` states: no rows, no moments.
-/// @param input Unused: a fresh state is the same whatever the shape.
+/// @param input The bind data, for the function's name: a fresh state is the
+///              same whatever the shape.
 /// @param states The states' memory.
 /// @param count How many.
 void gram_initialize(duckdb::AggregateStateInput &input, duckdb::data_ptr_t *states,
                      duckdb::idx_t count) {
-    (void)input;
-    guarded([&] {
+    guarded(name_of(shape_of(input.bind_data)), [&] {
         for (auto *state : raw::borrow(states, count)) {
             StateMemory::initialize(state);
         }
@@ -621,7 +623,7 @@ void gram_initialize(duckdb::AggregateStateInput &input, duckdb::data_ptr_t *sta
 /// @param count The rows.
 void gram_update(duckdb::Vector *inputs, duckdb::AggregateInputData &aggr,
                  duckdb::idx_t input_count, duckdb::Vector &states, duckdb::idx_t count) {
-    guarded([&] {
+    guarded(name_of(shape_of(aggr.bind_data)), [&] {
         // Accelerate keeps the setting per thread (OpenBLAS is built
         // without threads), and DuckDB's threads are the only parallelism
         // (ADR 0063): cheap enough for every call.
@@ -648,7 +650,7 @@ void gram_update(duckdb::Vector *inputs, duckdb::AggregateInputData &aggr,
 /// @param count How many pairs.
 void gram_combine(duckdb::Vector &source, duckdb::Vector &target, duckdb::AggregateInputData &aggr,
                   duckdb::idx_t count) {
-    guarded([&] {
+    guarded(name_of(shape_of(aggr.bind_data)), [&] {
         // Repeated combines come only from an exported state (combine_aggr),
         // which this function does not export.
         SQ_EXPECTS(!aggr.combine_multiplicities);
@@ -746,8 +748,9 @@ void refuse_overflow(const gram::Moments &moments, gram::Shape shape) {
             shape, "the sums overflow a double",
             "the values are finite, but their squares or products, summed, pass the largest "
             "double (about 1.8e308)",
-            "scale the columns first, as sqlearn_gram(a / 1e150, ...), and scale the result "
-            "back"));
+            std::format("scale the columns first, as {}, and scale the result back",
+                        target ? "sqlearn_gram_target(y / 1e150, x1 / 1e150, ...)"
+                               : "sqlearn_gram(x1 / 1e150, ...)")));
     }
 }
 
@@ -941,7 +944,7 @@ void write_results(const duckdb::VectorIterator<duckdb::data_ptr_t> &state_of, s
 /// @throws duckdb::InvalidInputException when a state's sums overflowed.
 void gram_finalize(duckdb::Vector &states, duckdb::AggregateFinalizeInputData &data,
                    duckdb::Vector &result, duckdb::idx_t count, duckdb::idx_t offset) {
-    guarded([&] {
+    guarded(name_of(shape_of(data.bind_data)), [&] {
         write_results(states.Values<duckdb::data_ptr_t>(), count, shape_of(data.bind_data), result,
                       offset);
     });

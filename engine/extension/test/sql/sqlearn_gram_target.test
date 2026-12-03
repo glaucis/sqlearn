@@ -100,11 +100,19 @@ SELECT sqlearn_gram_target(y, a, CASE WHEN a = 2.0 THEN '-inf'::DOUBLE ELSE b EN
 ----
 <REGEX>:Invalid Input Error: sqlearn_gram_target: argument 3 \(x2\) holds an infinite value.*\nWhy: .*\nFix: .*
 
+statement ok
+CREATE TABLE missing_x AS SELECT * FROM t UNION ALL SELECT NULL, 3, 4;
+
+statement error
+SELECT sqlearn_gram_target(y, a, b) FROM missing_x;
+----
+<REGEX>:Invalid Input Error: sqlearn_gram_target: argument 2 \(x1\) holds a NULL.*\nWhy: .*\nFix: .*
+
 # Finite values whose products overflow: refused, in the target's terms too
 statement error
 SELECT sqlearn_gram_target(y, x) FROM (VALUES (1e300, 1.0), (-1e300, 2.0), (0.0, 3.0)) v(y, x);
 ----
-<REGEX>:Invalid Input Error: sqlearn_gram_target: .*overflow.*\nWhy: .*\nFix: .*
+<REGEX>:Invalid Input Error: sqlearn_gram_target: .*overflow.*\nWhy: .*\nFix: scale the columns first, as sqlearn_gram_target\(y / 1e150, x1 / 1e150, \.\.\.\), .*
 
 # Refused at bind: the target alone, no argument, text, a list
 statement error
