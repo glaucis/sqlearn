@@ -111,8 +111,9 @@ script, is reported beside it for context.
   - with a target, also `y_mean` DOUBLE, `xty` DOUBLE[p],
     Σ (x − mean)(y − y_mean), and `yty` DOUBLE, Σ (y − y_mean)²: what linear
     regression and R² need, and nearly free once the rest is summed.
-  - The width p is fixed per call, so DuckDB's fixed-size ARRAY type is used
-    where it binds cleanly; LIST where it does not (the builder's measurement).
+  - LIST, not DuckDB's fixed-size ARRAY (the builder's measurement, Task 2):
+    DuckDB allocates an ARRAY result for 2,048 rows at once, 655 MB at 200
+    columns, 275 GB at 4,096.
 - **No rows**: the result is NULL, as DuckDB's `covar_pop` gives (the agent's
   call).
 - **A missing value** (NULL or NaN) or an infinite one in any argument stops
