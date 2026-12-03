@@ -241,8 +241,10 @@ std::size_t getri_workspace(std::size_t n) {
     dgetri_(&order, nullptr, &lda, nullptr, &lwork, &query, &info);
     SQ_EXPECTS(info == 0);
     // LAPACK reports the doubles as a double: an integer, exact below 2^53.
-    SQ_EXPECTS(std::isfinite(lwork) && lwork >= 1 && lwork <= exact_below);
-    return static_cast<std::size_t>(lwork);
+    // Reference LAPACK's dgetri reports n · nb, 0 at n = 0, below its own
+    // documented minimum of max(1, n), which is taken where it is larger.
+    SQ_EXPECTS(std::isfinite(lwork) && lwork >= 0 && lwork <= exact_below);
+    return std::max({static_cast<std::size_t>(lwork), n, std::size_t{1}});
 }
 
 int getri(std::span<double> a, std::size_t n, std::span<const int> ipiv, std::span<double> work) {
