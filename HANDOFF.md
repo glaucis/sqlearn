@@ -13,6 +13,23 @@ Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
+**The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106;
+Tomas, 2026-12-03: "C", everything to Bazel now). Its spec is being written;
+nothing of it is built.** The decision, the measurements behind it and each
+idea issue's place are in `docs/questions/before-phase-4.md`, open until the
+move's ADR (superseding ADR 0080) and spec are written. His rule for the
+checks: two tiers, by change at every commit ("all I want all is just based on
+changes to maximum") and a full run only on his word; it replaces the
+agreement of 2026-11-30 that `verify` always means everything, and the rules
+in `CLAUDE.md` are rewritten with the move. Measured the same day:
+`just verify local` took 17.4 minutes after three changed lines of one C++
+test, 9 s of it the C++ tests, 47 % the release proofs, 43 % the Python tests
+run twice (2,032 of the 2,209 test the tooling). The agent's calls, for the
+spec: the parts nobody tried go first and a missed pass mark is brought to him
+at once; DuckDB stays a CMake build inside Bazel; `just` stays the one way in;
+the tools stay locked by pixi; `main` stays green, CMake deleted in the last
+part.
+
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
 benchmarks for now"); Phase 3b is next, not started ("Not now", 2026-12-03). No
@@ -112,8 +129,9 @@ everything, the wheel users install included. How a tool's version moves:
   lines in `validation/` and 23,681 of Python tests, against 2,723 of C++ in
   `engine/src` (6,336 with its tests, benchmarks and fuzzers), counted
   2026-12-02.
-  Offered: a review, piece by piece, of what each saves and costs, before more
-  is built. (since 2026-12-01)
+  Offered: a review, piece by piece, of what each saves and costs. It follows
+  the move to Bazel (#106), which replaces the selection and its memory (4,805
+  lines, 292 tests). (since 2026-12-01)
 - **clangd**: `docs/architecture/setup.md` now links `~/.local/bin/clangd` to
   the locked one; this Mac's link still leads to Homebrew's. Relink it? (since
   2026-12-01)
@@ -156,20 +174,24 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
+1. **The move to Bazel (#106)**: its spec, with the ADR that supersedes ADR
+   0080 and the two tiers' rules; then an index plan and one plan a part, the
+   parts nobody tried first (sqlearn's extension and bindings outside DuckDB's
+   step, DuckDB built once (#91), the Python tests as targets, Linux). #103 is
+   the idea it carries out. The review of the tooling's size follows it, of
+   what is left.
+2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
-   spec, then the plan). Phase 3a's benchmark run, the spec's and plan's
-   archive moves after it, on his word. Follow-ups filed: #104 (the review's
-   later items, a constant `a` factorised once), #105 (a check that `mull.yml`
-   parses).
-2. **Before Phase 4 starts: two check-ins, and #103.** Bazel, as ADR 0080 asks
-   ("Phase 4 is about to start": cheapest to move before it); the review of the
-   tooling's size (below); and #103, run only what a change touches (C++
-   first, then Python by coverage; tiers for commit, push and release; the
-   per-commit rule, the task template, plans and briefs reviewed with an ADR).
-   Tomas: "I am so tired of all the time waiting." Its first step is read-only:
-   measure where the minutes go. Then Phase 4, G1 to G12, one spec each.
+   spec, then the plan), with the first exact references in C++ (#102). Phase
+   3a's benchmark run, the spec's and plan's archive moves after it, on his
+   word. Follow-ups filed: #104 (the review's later items, a constant `a`
+   factorised once), #105 (a check that `mull.yml` parses).
+3. **Phase 4 (#82), G1 to G12, one spec each**, in the inventory's order: G3
+   brings `scale.standard`, `impute` and `encode.onehot` with it (the agent's
+   call, left to it by Tomas, 2026-12-03). Before G1's spec, his word on C++26
+   and `std::mdspan` (below). The seams for G2's and G3's specs are on #82,
+   #99 and #100.
 
 Later, in no order: #89 Windows (stage 3, then 4;
 `docs/plans/2026-11-30-windows.md`);

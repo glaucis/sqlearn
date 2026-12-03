@@ -167,14 +167,19 @@ the groups into numbered phases; that is theirs to decide.
 3. **G3, the step contract, the compositor and the planner:** `_step.py`,
    `_compose.py`, `_plan.py`, `_diagnose.py`, `_output.py`, `out.py`. They
    import only G1, G2 and each other; `_diagnose.py` reads `__version__` from
-   the package, which the bindings answer. **This group relies on the seam**
-   (the agent's call, spec §3.1): every built-in step is still Python when the
-   compositor becomes C++, and reaches it as a user's own step does.
+   the package, which the bindings answer. **This group brings three steps of
+   G6 with it**, one of each kind: `scale.standard` (learns), `impute` (learns,
+   and feeds the next step) and `encode.onehot` (dynamic). No built-in step
+   stays Python during the rewrite (ADR 0060), so without them the compositor
+   would have nothing to compose, and no whole pipeline could be validated
+   (ADR 0016) before G6. The agent's call of 2026-12-03, left to it by Tomas;
+   the group's spec may split it into numbered parts.
 4. **G4, the hand-overs:** `_model.py`, `_feed.py`. They import only G1 to G3.
    The outside model's side stays in the bindings.
 5. **G5, the pipeline and the store:** `_pipeline.py`, `_store.py`. They import
    G1 to G4 and `_gram.py`, already C++ from Phase 2. With G5 the core is done.
-6. **G6, preprocessing:** the twelve modules of `preprocessing/`. They import
+6. **G6, preprocessing:** the twelve modules of `preprocessing/`, but the
+   three steps G3 brought. They import
    G1 and G3 (`target.py` imports `_compose.py`). Inside the group,
    `scale.py` goes before `bin.py`, `features.py` and `transform.py`, which
    import its `_numeric_inputs`.
