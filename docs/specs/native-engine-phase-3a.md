@@ -6,7 +6,7 @@ related: [docs/specs/native-engine.md, docs/specs/archived/native-engine-phase-2
 ---
 # Native engine, Phase 3a: the linear algebra
 
-Status: draft, for Tomas's approval. Issue
+Status: approved by Tomas (2026-12-03: "Yes"). Issue
 [#81](https://github.com/glaucis/sqlearn/issues/81). It is the first half of
 Phase 3 of the [native engine spec](native-engine.md) (§4); the distribution
 functions are Phase 3b, with a spec of their own.

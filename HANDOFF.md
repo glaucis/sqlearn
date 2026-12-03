@@ -3,25 +3,26 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-03 · Branch: `main` (Phase 2 merged and pushed) · Checks:
-passing (`just verify local` on `770750b`, Phase 2's last code; on GitHub the
-Linux engine, SQL and package runs on `486094f` and the Linux validation on
-`3760571`, x64 and arm64; the push of `main` starts the checks and the site)
+Updated: 2026-12-03 · Branch: `main` (Phase 3a's spec and plan, not pushed) ·
+Checks: passing (`just verify local` on `770750b`, Phase 2's last code; on
+GitHub the Linux engine, SQL and package runs on `486094f` and the Linux
+validation on `3760571`, x64 and arm64; the push of `main` starts the checks and
+the site)
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
 ## In progress
 
-**Nothing is half done; Phase 3 is next.** Phase 2 is merged (#80 closed):
-spec `docs/specs/archived/native-engine-phase-2.md`, plan
-`docs/plans/archived/2026-12-02-native-engine-phase-2.md`, ADRs 0087–0088,
-the benchmark page `docs/benchmarks/gram.md`, Tomas's answers in
-`docs/questions/archived/phase-2-review.md` (every ruling kept, the one-column
-tie accepted, ADR 0064's bit for bit kept). Phase 3 (#81, the numeric
-functions, `eigh` first, which PCA needs on top of `sqlearn_gram`) has no spec
-yet: start with superpowers:brainstorming, then the spec, then the plan. Open
-in the milestone: #81, #84 (GPU kernels; the Ozaki idea is on it), #85, #89
-(Windows). No agent or background task is alive (checked 2026-12-03).
+**Phase 3a (the linear algebra) is planned, not started.** Phase 3 is split
+(Tomas, 2026-12-03: "Split as you want"): 3a is `sqlearn_eigh`,
+`sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
+`docs/specs/native-engine-phase-3a.md` (approved: "Yes"), plan
+`docs/plans/2026-12-03-native-engine-phase-3a.md` (waiting for his review and
+the execution method); 3b, the distributions on Boost.Math, gets its own spec
+after; Spearman's ranks move to G8. His brief: "squeeze maximum performance.
+But accuracy is priority." Open in the milestone: #81, #84 (GPU kernels; the
+Ozaki idea is on it), #85, #89 (Windows). No agent or background task is alive
+(checked 2026-12-03).
 
 What Phase 2 is, in one paragraph: `sqlearn_gram(x1, ..., xp)`, a DuckDB
 aggregate in C++ in the sqlearn extension, returning a STRUCT of `n`, `mean` and
@@ -127,8 +128,9 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 3 (#81), the numeric functions**: its own spec first (brainstorming,
-   then the spec, then the plan); `eigh` is what PCA needs on `sqlearn_gram`.
+1. **Phase 3a (#81)**: build it from the plan, on the branch
+   `phase-3a-linalg`, once Tomas has reviewed the plan; then 3b's spec (the
+   distributions, brainstorming first).
 2. **Before Phase 4 starts: two check-ins.** Bazel, as ADR 0080 asks ("Phase 4
    is about to start": cheapest to move before it); and the review of the
    tooling's size (below). Then Phase 4, G1 to G12, one spec each.
