@@ -18,7 +18,9 @@ The measures are those LAPACK's error analysis bounds, not entry by entry
   |λ|: a backward stable method moves each eigenvalue by about that, however
   near zero it is (an eigenvalue of 0 comes out as ±ε ‖A‖₂).
 - eigh's ``residual``: ‖A v̂ₖ - λ̂ₖ v̂ₖ‖₂ in ε ‖A‖₂; ``orthogonality``:
-  |v̂ⱼ · v̂ₖ - δⱼₖ| in ε, over every pair.
+  |v̂ⱼ · v̂ₖ - δⱼₖ| in ε, entry by entry over every pair, the largest
+  entry of V̂ V̂ᵀ - I (not a norm of it, which would be up to p times
+  larger).
 - eigh's ``vectors``: the largest |v̂ₖᵢ - vₖᵢ| in units of ε ‖A‖₂ / gapₖ, the
   gap the distance to the nearest other eigenvalue, only where it is above
   1e-6 ‖A‖₂ (``SEPARATED``): an eigenvector of a cluster is not determined,
@@ -30,15 +32,28 @@ The measures are those LAPACK's error analysis bounds, not entry by entry
   exactly): the closer of ±v̂ is measured, and the note counts them.
 - cholesky's ``residual``: |(L̂ L̂ᵀ - A)ᵢⱼ| in ε ‖A‖₂; ``factor``: |L̂ᵢⱼ - Lᵢⱼ|
   in ε κ₂(A) ‖L‖₂, κ₂ = λ_max / λ_min, ‖L‖₂ = √‖A‖₂.
-- solve's ``forward``: ‖x̂ - x‖∞ / ‖x‖∞ in units of ε / rcond, rcond the one
-  the function returned (the equilibrated matrix's); ``residual``:
-  ‖A x̂ - b‖∞ in ε ‖A‖∞ ‖x̂‖∞. b is a matrix of three random rows
-  (``RIGHT_HAND_SIDES``), and its first row is solved alone too, as a vector.
-- inv's ``forward``: max |X̂ᵢⱼ - Xᵢⱼ| / max |Xᵢⱼ| in ε / rcond, rcond A's,
-  returned; ``residual``: max |(A X̂ - I)ᵢⱼ| in ε ‖A‖∞ ‖X̂‖∞; ``rcond``:
-  dgecon's estimate against the true one, max(r̂ / r, r / r̂). A forward
-  bound in ε / rcond is only as honest as the rcond: an rcond too large would
-  hide an error.
+- solve's ``forward``: ‖x̂ - x‖∞ / ‖x‖∞ in units of ε / r_E, r_E the true
+  rcond (1 / (‖E‖₁ ‖E⁻¹‖₁), at 50 digits) of the matrix dgesvx factors,
+  E = R A C: its row and column scales computed and chosen as LAPACK's
+  ``dgeequ`` and ``dlaqge`` do (`equilibration`), ones where it scales none;
+  ``residual``: ‖A x̂ - b‖∞ in ε ‖A‖∞ ‖x̂‖∞; ``rcond``: the rcond solve
+  returns (dgesvx's estimate of E's) against r_E, max(r̂ / r_E, r_E / r̂).
+  b is a matrix of three random rows (``RIGHT_HAND_SIDES``), and its first
+  row is solved alone too, as a vector.
+- inv's ``forward``: max |X̂ᵢⱼ - Xᵢⱼ| / max |Xᵢⱼ| in ε / r, r A's true rcond,
+  1 / (‖A‖₁ ‖A⁻¹‖₁) at 50 digits; ``residual``: max |(A X̂ - I)ᵢⱼ| in
+  ε ‖A‖∞ ‖X̂‖∞; ``rcond``: dgecon's estimate (returned) against r,
+  max(r̂ / r, r / r̂).
+- Neither forward error is measured in the rcond a function returns: an
+  rcond too small would widen the unit, ε / rcond, and hide an error. Each
+  returned rcond is judged on its own (the ``rcond`` kinds), so one too
+  small or too large fails there.
+- ``singular`` (cholesky, solve, inv, on ``gram-duplicate``): refused, 0;
+  solve or inv answered, its rcond in units of ε, against a bound of 1 (spec
+  §4.1: refused, or answered with an rcond at most ε); cholesky answered is
+  recorded, not judged, and its residual judged (`_singular_cases`).
+- A refusal of a matrix the reference answers is a failed case for each of
+  that function's kinds, its note the refusal's first line, never a crash.
 - ``refusal`` (eigh and cholesky): a matrix of order 5 whose entry [3][1] is
   one ULP above [1][3], so its lower triangle differs. Refused with ``Why:``
   and ``Fix:``, 0; answered, 1, against a bound of 0. LAPACK reads one
@@ -52,17 +67,20 @@ the large matrices are measured by residual and orthogonality alone, their
 ‖A‖₂ from sqlearn's own eigenvalues.
 
 The datasets are made here from `_cases.SEED` (ADR 0053: sqlearn ships and
-fetches none): ``spd-5``, ``spd-20``, ``spd-50`` and ``spd-100`` (M Mᵀ / p
-+ I, M normal); ``gram`` (XᵀX of 8 centred columns of 1,000 rows near 1,000
+fetches none): ``spd-5``, ``spd-20``, ``spd-50`` and ``spd-100`` (M Mᵀ / p +
+I, M normal); ``gram`` (XᵀX of 8 centred columns of 1,000 rows near 1,000
 sharing a factor) and ``gram-duplicate`` (the same with column 0 again: rank
-8, eigenvalue 0, eigh's kinds alone, the other functions skipped as
-singular); ``hilbert-6`` to ``hilbert-12`` (condition about 1e7 to 1e16 in
-doubles); ``clustered`` (order 12, four eigenvalues within 1 ± 1e-10, so no
-vector of theirs is compared directly) and ``repeated`` (order 12, the
-eigenvalue 3 four times), both Q diag(λ) Qᵀ in doubles; ``scaled-1e+150``
-and ``scaled-1e-150`` (an SPD of order 20 times each, where a square would
-overflow or underflow); ``spd-200`` and ``spd-1000``, residual and
-orthogonality alone.
+8, eigenvalue 0: eigh's kinds, and the ``singular`` kinds of the others);
+``hilbert-6`` to ``hilbert-12`` (condition about 1e7 to 1e16 in doubles);
+``clustered`` (order 12, four eigenvalues within 1 ± 1e-10, so no vector of
+theirs is compared directly) and ``repeated`` (order 12, the eigenvalue 3
+four times), both Q diag(λ) Qᵀ in doubles; ``scaled-1e+150`` and
+``scaled-1e-150`` (an SPD of order 20 times each, where a square would
+overflow or underflow); ``scaled-columns`` (order 10, N + 4I, N normal, its
+columns times 1 to 1e12: not symmetric, so solve and inv alone, the case
+solve's equilibration is for; its norm-wise residuals are near 0 in their
+units, as ‖A‖∞ is the largest column's); ``spd-200`` and ``spd-1000``,
+residual and orthogonality alone.
 
 Time, the trade-off: mpmath's eigsy at 50 digits takes about 10 s at order
 100 and 1.3 s at 50 (inverse 2 s and LU 1 s at 100), so the mpmath orders
@@ -78,6 +96,7 @@ recorded as skipped, saying so.
 """
 
 import math
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -118,6 +137,18 @@ EPS = 2.0**-52
 # - inv's rcond [1.144, spd-20's: dgecon's estimate 14 % above the true
 #   rcond, as its estimate of ‖A⁻¹‖₁ is a lower bound]: 2.3.
 # - refusal: 0, a matrix whose triangles differ is refused or the case fails.
+# Added in Task 7's first fix round, measured 2026-12-03:
+# - solve's rcond [1.144, spd-20's, where nothing is equilibrated, the same as
+#   inv's; 1.12 on scaled-columns, whose columns dgesvx scales]: 2.3.
+# - solve's and inv's singular [0: both refuse gram-duplicate]: 1, an answer
+#   allowed only with an rcond at most ε (spec §4.1); the rule's, not
+#   measured, as no answer was.
+# - cholesky's singular [answered, L[p][p] about √ε √‖A‖₂]: recorded, not
+#   judged (``_singular_cases``); its residual on it, 0.189, is judged by
+#   cholesky's residual bound.
+# Since the same round solve's and inv's forward errors are in units of the
+# true rcond (r_E, r), never the returned one; the worsts and bounds did not
+# move (solve's 0.173, inv's 0.135, from 0.142 against the returned rcond).
 BOUNDS: dict[tuple[str, str], float] = {
     (EIGH, "eigenvalues"): 9,
     (EIGH, "residual"): 14,
@@ -127,8 +158,12 @@ BOUNDS: dict[tuple[str, str], float] = {
     (CHOLESKY, "residual"): 4,
     (CHOLESKY, "factor"): 0.6,
     (CHOLESKY, "refusal"): 0,
+    (CHOLESKY, "singular"): 0,
     (SOLVE, "forward"): 0.4,
     (SOLVE, "residual"): 0.9,
+    (SOLVE, "rcond"): 2.3,
+    (SOLVE, "singular"): 1,
+    (INV, "singular"): 1,
     (INV, "forward"): 0.3,
     (INV, "residual"): 0.6,
     (INV, "rcond"): 2.3,
@@ -144,9 +179,16 @@ FORMULAS: dict[tuple[str, str], str] = {
     (CHOLESKY, "residual"): "|(L̂ L̂ᵀ - A)_ij| / (ε ‖A‖₂)",
     (CHOLESKY, "factor"): "|L̂_ij - L_ij| / (ε κ₂(A) ‖L‖₂)",
     (CHOLESKY, "refusal"): "a matrix not exactly symmetric is refused (1 if answered)",
-    (SOLVE, "forward"): "(‖x̂ - x‖∞ / ‖x‖∞) / (ε / rcond)",
+    (
+        CHOLESKY,
+        "singular",
+    ): "a singular matrix is refused (0) or answered (1, recorded)",
+    (SOLVE, "forward"): "(‖x̂ - x‖∞ / ‖x‖∞) / (ε / r_E), r_E the equilibrated matrix's",
     (SOLVE, "residual"): "‖A x̂ - b‖∞ / (ε ‖A‖∞ ‖x̂‖∞)",
-    (INV, "forward"): "(max_ij |X̂_ij - X_ij| / max_ij |X_ij|) / (ε / rcond)",
+    (SOLVE, "rcond"): "max(r̂ / r_E, r_E / r̂), r_E = 1 / (‖E‖₁ ‖E⁻¹‖₁), E = R A C",
+    (SOLVE, "singular"): "a singular matrix is refused (0) or answered, rcond / ε",
+    (INV, "singular"): "a singular matrix is refused (0) or answered, rcond / ε",
+    (INV, "forward"): "(max_ij |X̂_ij - X_ij| / max_ij |X_ij|) / (ε / r)",
     (INV, "residual"): "max_ij |(A X̂ - I)_ij| / (ε ‖A‖∞ ‖X̂‖∞)",
     (INV, "rcond"): "max(r̂ / r, r / r̂), r = 1 / (‖A‖₁ ‖A⁻¹‖₁)",
 }
@@ -158,17 +200,27 @@ UNITS: dict[str, str] = {
     "vectors": "ε ‖A‖₂ / gap",
     "refusal": "answers",
     "factor": "ε κ₂(A) ‖L‖₂",
-    "forward": "ε / rcond",
+    "forward": "ε / rcond, the true one",
     "rcond": "ratio",
+    "singular": "answers",
 }
 
 KINDS: dict[str, tuple[str, ...]] = {
     EIGH: ("eigenvalues", "residual", "orthogonality", "vectors"),
     CHOLESKY: ("residual", "factor"),
-    SOLVE: ("forward", "residual"),
+    SOLVE: ("forward", "residual", "rcond"),
     INV: ("forward", "residual", "rcond"),
 }
 """The kinds measured against mpmath, on matrices of orders up to 100."""
+
+SINGULAR_KINDS: dict[str, tuple[str, ...]] = {
+    CHOLESKY: ("singular",),
+    SOLVE: ("singular",),
+    INV: ("singular",),
+}
+"""The kinds of a singular matrix beside eigh's: refused, or answered."""
+
+UNSYMMETRIC = "not symmetric: eigh and cholesky refuse it, as the refusal cases check"
 
 LARGE_KINDS: tuple[str, ...] = ("residual", "orthogonality")
 """The kinds measured on the large matrices, eigh's alone, with no mpmath."""
@@ -193,13 +245,14 @@ NOT_BUILT = (
 
 @dataclass(frozen=True)
 class Matrix:
-    """A dataset: one exactly symmetric matrix of doubles."""
+    """A dataset: one matrix of doubles, exactly symmetric unless it says."""
 
     name: str
     note: str
     a: np.ndarray
     singular: bool = False
     large: bool = False
+    symmetric: bool = True
 
     @property
     def order(self) -> int:
@@ -293,6 +346,20 @@ def matrices() -> list[Matrix]:
         )
         for p in (200, 1_000)
     ]
+    # its own generator, so the matrices before it stay as they were (the
+    # comment above BOUNDS)
+    general = np.random.default_rng([_cases.SEED, 1]).normal(
+        0.0, 1.0, (10, 10)
+    ) + 4.0 * np.eye(10)
+    out.append(
+        Matrix(
+            "scaled-columns",
+            "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to "
+            "1e12, what solve's equilibration is for; solve and inv alone",
+            general * np.logspace(0, 12, 10),
+            symmetric=False,
+        )
+    )
     return out
 
 
@@ -406,16 +473,15 @@ def inv(con: duckdb.DuckDBPyConnection, a: np.ndarray) -> tuple[np.ndarray, floa
     return np.array(got["inv"]), float(got["rcond"])
 
 
-def refused(call: Callable[[], object]) -> str | None:
-    """Return the refusal's first line when `call` is refused with Why: and
-    Fix:, None when it answers."""
+def attempt(call: Callable[[], object]) -> tuple[object, str | None]:
+    """Return `call`'s answer and None, or None and the refusal's first line
+    (marked when it lacks ``Why:`` or ``Fix:``)."""
     try:
-        call()
+        return call(), None
     except duckdb.Error as exc:
         text = str(exc)
-        assert "Why:" in text and "Fix:" in text, text
-        return _cases.first_line(exc)
-    return None
+        mark = "" if "Why:" in text and "Fix:" in text else " (no Why:/Fix:)"
+        return None, _cases.first_line(exc) + mark
 
 
 # The references, at 50 digits.
@@ -425,12 +491,13 @@ def refused(call: Callable[[], object]) -> str | None:
 class Reference:
     """mpmath's answers on the same doubles, at `_cases.DIGITS` digits."""
 
-    values: list[mpmath.mpf]
-    vectors: list[list[mpmath.mpf]]  # vectors[k], sign by the rule
-    norm2: mpmath.mpf  # ‖A‖₂, the largest |eigenvalue|
+    values: list[mpmath.mpf] | None  # where A is symmetric
+    vectors: list[list[mpmath.mpf]] | None  # vectors[k], sign by the rule
+    norm2: mpmath.mpf | None  # ‖A‖₂, the largest |eigenvalue|
     lower: list[list[mpmath.mpf]] | None  # L, where A is positive definite
     inverse: list[list[mpmath.mpf]] | None
     rcond: mpmath.mpf | None  # 1 / (‖A‖₁ ‖A⁻¹‖₁)
+    rcond_equilibrated: mpmath.mpf | None  # the same of R A C, as dgesvx's
 
 
 def _signed(v: list[mpmath.mpf]) -> list[mpmath.mpf]:
@@ -440,29 +507,73 @@ def _signed(v: list[mpmath.mpf]) -> list[mpmath.mpf]:
     return [-x for x in v] if v[largest] < 0 else v
 
 
+def equilibration(a: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the row and column scales R and C that dgesvx applies, as LAPACK
+    computes them (``dgeequ``) and decides on them (``dlaqge``), in doubles:
+    ones where it scales none.
+
+    dgeequ: rᵢ = 1 / maxⱼ |aᵢⱼ|, then cⱼ = 1 / maxᵢ rᵢ |aᵢⱼ|, each clamped to
+    [smlnum, 1 / smlnum] (smlnum the smallest normal double); rowcnd and
+    colcnd the ratios of the smallest to the largest. dlaqge scales the rows
+    when rowcnd < 0.1 or the largest |aᵢⱼ| is outside [small, 1 / small]
+    (small = smlnum / 2⁻⁵²), and the columns when colcnd < 0.1, with the c
+    dgeequ computed, rows scaled or not.
+    """
+    smlnum = sys.float_info.min
+    bignum = 1.0 / smlnum
+    small = smlnum / EPS
+    rows = np.abs(a).max(axis=1)
+    r = 1.0 / np.minimum(np.maximum(rows, smlnum), bignum)
+    rowcnd = max(rows.min(), smlnum) / min(rows.max(), bignum)
+    columns = (np.abs(a) * r[:, None]).max(axis=0)
+    c = 1.0 / np.minimum(np.maximum(columns, smlnum), bignum)
+    colcnd = max(columns.min(), smlnum) / min(columns.max(), bignum)
+    amax = rows.max()
+    thresh = 0.1
+    scale_rows = rowcnd < thresh or amax < small or amax > 1.0 / small
+    scale_columns = colcnd < thresh
+    ones = np.ones(len(a))
+    return (r if scale_rows else ones), (c if scale_columns else ones)
+
+
+def _one_norm(m: mpmath.matrix, p: int) -> mpmath.mpf:
+    return max(sum(abs(m[i, j]) for i in range(p)) for j in range(p))
+
+
 def reference(m: Matrix) -> Reference:
     """Return mpmath's decompositions of the matrix."""
     p = m.order
     with mpmath.workdps(_cases.DIGITS):
         a = mpmath.matrix(m.a.tolist())
-        values, q = mpmath.eigsy(a)
-        order = sorted(range(p), key=lambda k: values[k])
-        sorted_values = [values[k] for k in order]
-        vectors = [_signed([q[i, k] for i in range(p)]) for k in order]
-        norm2 = max(abs(v) for v in sorted_values)
+        sorted_values = vectors = norm2 = None
+        if m.symmetric:
+            values, q = mpmath.eigsy(a)
+            order = sorted(range(p), key=lambda k: values[k])
+            sorted_values = [values[k] for k in order]
+            vectors = [_signed([q[i, k] for i in range(p)]) for k in order]
+            norm2 = max(abs(v) for v in sorted_values)
         if m.singular:
-            return Reference(sorted_values, vectors, norm2, None, None, None)
-        lower = mpmath.cholesky(a, tol=0)
+            return Reference(sorted_values, vectors, norm2, None, None, None, None)
+        lower = mpmath.cholesky(a, tol=0) if m.symmetric else None
         inverse = mpmath.inverse(a)
-        one = max(sum(abs(a[i, j]) for i in range(p)) for j in range(p))
-        one_inv = max(sum(abs(inverse[i, j]) for i in range(p)) for j in range(p))
+        r, c = equilibration(m.a)
+        scaled = mpmath.matrix(p)
+        scaled_inverse = mpmath.matrix(p)
+        for i in range(p):
+            for j in range(p):
+                scaled[i, j] = mpmath.mpf(r[i]) * a[i, j] * mpmath.mpf(c[j])
+                # (R A C)⁻¹ = C⁻¹ A⁻¹ R⁻¹
+                scaled_inverse[i, j] = inverse[i, j] / (mpmath.mpf(c[i]) * r[j])
         return Reference(
             sorted_values,
             vectors,
             norm2,
-            [[lower[i, j] for j in range(p)] for i in range(p)],
+            None
+            if lower is None
+            else [[lower[i, j] for j in range(p)] for i in range(p)],
             [[inverse[i, j] for j in range(p)] for i in range(p)],
-            1 / (one * one_inv),
+            1 / (_one_norm(a, p) * _one_norm(inverse, p)),
+            1 / (_one_norm(scaled, p) * _one_norm(scaled_inverse, p)),
         )
 
 
@@ -513,6 +624,7 @@ def eigh_orthogonality(vectors: np.ndarray, ks: list[int]) -> Worst:
 
 def eigh_values(values: np.ndarray, ref: Reference) -> Worst:
     """Return the worst |λ̂_k - λ_k| / (ε ‖A‖₂)."""
+    assert ref.values is not None and ref.norm2 is not None
     with mpmath.workdps(_cases.DIGITS):
         d = [
             _float(abs(mpmath.mpf(v) - r))
@@ -532,6 +644,8 @@ def eigh_vectors(vectors: np.ndarray, ref: Reference) -> tuple[Worst | None, int
     choice cannot be read from doubles: a computed vector within its bound
     may pick either. There the closer of ±v is measured, and counted.
     """
+    assert ref.values is not None and ref.vectors is not None
+    assert ref.norm2 is not None
     p = len(ref.values)
     worst: Worst | None = None
     count = 0
@@ -578,6 +692,7 @@ def cholesky_residual(a: np.ndarray, lower: np.ndarray, norm2: float) -> Worst:
 def cholesky_factor(lower: np.ndarray, ref: Reference) -> Worst:
     """Return the worst |L̂_ij - L_ij| / (ε κ₂(A) ‖L‖₂)."""
     assert ref.lower is not None
+    assert ref.values is not None and ref.norm2 is not None
     with mpmath.workdps(_cases.DIGITS):
         kappa = ref.norm2 / min(abs(v) for v in ref.values)
         unit = EPS * _float(kappa * mpmath.sqrt(ref.norm2))
@@ -591,12 +706,15 @@ def cholesky_factor(lower: np.ndarray, ref: Reference) -> Worst:
 
 
 def solve_forward(
-    xs: list[tuple[np.ndarray, float]], exact: list[list[mpmath.mpf]]
+    xs: list[np.ndarray], exact: list[list[mpmath.mpf]], ref: Reference
 ) -> Worst:
-    """Return the worst (‖x̂ - x‖∞ / ‖x‖∞) / (ε / rcond) over the solutions."""
+    """Return the worst (‖x̂ - x‖∞ / ‖x‖∞) / (ε / r_E) over the solutions, r_E
+    the equilibrated matrix's true rcond: never the one solve returns."""
+    assert ref.rcond_equilibrated is not None
+    rcond = _float(ref.rcond_equilibrated)
     worst: Worst = (-1.0, "", len(xs))
     with mpmath.workdps(_cases.DIGITS):
-        for n, ((x, rcond), e) in enumerate(zip(xs, exact, strict=True)):
+        for n, (x, e) in enumerate(zip(xs, exact, strict=True)):
             d = max(abs(mpmath.mpf(v) - r) for v, r in zip(x.tolist(), e, strict=True))
             size = max(abs(r) for r in e)
             measure = _float(d / size) / (EPS / rcond)
@@ -617,9 +735,20 @@ def solve_residual(a: np.ndarray, b: np.ndarray, xs: list[np.ndarray]) -> Worst:
     return worst
 
 
-def inv_forward(x: np.ndarray, rcond: float, ref: Reference) -> Worst:
-    """Return (max |X̂ - X| / max |X|) / (ε / rcond)."""
+def solve_rcond(rconds: list[float], ref: Reference) -> Worst:
+    """Return the worst max(r̂ / r_E, r_E / r̂) of solve's returned rconds."""
+    assert ref.rcond_equilibrated is not None
+    true = _float(ref.rcond_equilibrated)
+    ratios = [max(r / true, true / r) for r in rconds]
+    k = int(np.argmax(ratios))
+    return ratios[k], f"rcond[{k}]", len(ratios)
+
+
+def inv_forward(x: np.ndarray, ref: Reference) -> Worst:
+    """Return (max |X̂ - X| / max |X|) / (ε / r), r A's true rcond."""
     assert ref.inverse is not None
+    assert ref.rcond is not None
+    rcond = _float(ref.rcond)
     with mpmath.workdps(_cases.DIGITS):
         d = np.array(
             [
@@ -703,28 +832,33 @@ def _large_cases(con: duckdb.DuckDBPyConnection, m: Matrix) -> list[dict]:
     ]
 
 
-def matrix_cases(con: duckdb.DuckDBPyConnection, m: Matrix, have: bool) -> list[dict]:
-    """Return every case of one matrix: each step and kind."""
-    if m.large:
-        if not have:
-            return [_skipped(EIGH, kind, m, NOT_BUILT) for kind in LARGE_KINDS]
-        return _large_cases(con, m)
-    if not have:
-        return [
-            _skipped(step, kind, m, NOT_BUILT) for step in STEPS for kind in KINDS[step]
-        ]
-    ref = reference(m)
+def _refused(step: str, m: Matrix, why: str) -> list[dict]:
+    """Return a failed case per kind of `step`: a matrix with an answer was
+    refused."""
+    note = f"{m.note}; refused, though the reference answers: {why}"
+    return [
+        _case(step, kind, m, (math.inf, "the call", 1), note) for kind in KINDS[step]
+    ]
+
+
+def _eigh_cases(
+    con: duckdb.DuckDBPyConnection, m: Matrix, ref: Reference
+) -> list[dict]:
+    got, why = attempt(lambda: eigh(con, m.a))
+    if why is not None:
+        return _refused(EIGH, m, why)
+    assert isinstance(got, tuple)
+    values, vectors = got
+    assert ref.norm2 is not None
     norm2 = _float(ref.norm2)
-    out = []
-    values, vectors = eigh(con, m.a)
     ks = list(range(m.order))
-    out.append(_case(EIGH, "eigenvalues", m, eigh_values(values, ref), m.note))
-    out.append(
+    out = [
+        _case(EIGH, "eigenvalues", m, eigh_values(values, ref), m.note),
         _case(
             EIGH, "residual", m, eigh_residuals(m.a, values, vectors, norm2, ks), m.note
-        )
-    )
-    out.append(_case(EIGH, "orthogonality", m, eigh_orthogonality(vectors, ks), m.note))
+        ),
+        _case(EIGH, "orthogonality", m, eigh_orthogonality(vectors, ks), m.note),
+    ]
     separated, ties = eigh_vectors(vectors, ref)
     if separated is None:
         out.append(
@@ -733,36 +867,154 @@ def matrix_cases(con: duckdb.DuckDBPyConnection, m: Matrix, have: bool) -> list[
     else:
         tied = f"; {ties} a tie under the sign rule, either sign taken" if ties else ""
         out.append(_case(EIGH, "vectors", m, separated, m.note + tied))
-    if m.singular:
-        reason = f"{m.note}; singular: no Cholesky factor, solution or inverse"
-        return out + [
-            _skipped(step, kind, m, reason)
-            for step in (CHOLESKY, SOLVE, INV)
-            for kind in KINDS[step]
-        ]
-    lower = cholesky(con, m.a)
-    out.append(
-        _case(CHOLESKY, "residual", m, cholesky_residual(m.a, lower, norm2), m.note)
-    )
-    out.append(_case(CHOLESKY, "factor", m, cholesky_factor(lower, ref), m.note))
+    return out
+
+
+def _singular_cases(
+    con: duckdb.DuckDBPyConnection, m: Matrix, ref: Reference
+) -> list[dict]:
+    """Return cholesky's, solve's and inv's cases of a singular matrix.
+
+    Each is refused (0), or answered. Cholesky answered is recorded, not
+    judged (its last pivot rounded positive: dpotrf refuses only a pivot that
+    is not, and an exactly singular semi-definite matrix's last pivot is 0
+    only in exact arithmetic), and its residual measured against its bound.
+    solve's and inv's answer is judged by its rcond in units of ε, against a
+    bound of 1: an answer only with an rcond at most ε (spec §4.1).
+    """
+    out = []
+    got, why = attempt(lambda: cholesky(con, m.a))
+    if why is not None:
+        out.append(
+            _case(
+                CHOLESKY,
+                "singular",
+                m,
+                (0.0, "the call", 1),
+                f"{m.note}; refused: {why}",
+            )
+        )
+    else:
+        assert isinstance(got, np.ndarray)
+        assert ref.norm2 is not None
+        last = float(got[-1, -1]) / math.sqrt(_float(ref.norm2))
+        note = (
+            f"{m.note}; answered, not refused: its last pivot rounded positive, "
+            f"L[p][p] = {last:.3g} √‖A‖₂ (about √ε), as LAPACK's dpotrf may on a "
+            "singular positive semi-definite matrix; recorded, not judged"
+        )
+        answered = _case(CHOLESKY, "singular", m, (1.0, "the call", 1), note)
+        answered |= {"result": "recorded", "bound_ulps": None}
+        out.append(answered)
+        out.append(
+            _case(
+                CHOLESKY,
+                "residual",
+                m,
+                cholesky_residual(m.a, got, _float(ref.norm2)),
+                note,
+            )
+        )
+    b = np.ones(m.order)
+    for step, call in (
+        (SOLVE, lambda: solve(con, m.a, b)),
+        (INV, lambda: inv(con, m.a)),
+    ):
+        got, why = attempt(call)
+        if why is not None:
+            out.append(
+                _case(
+                    step,
+                    "singular",
+                    m,
+                    (0.0, "the call", 1),
+                    f"{m.note}; refused: {why}",
+                )
+            )
+        else:
+            assert isinstance(got, tuple)
+            rcond = got[1]
+            out.append(
+                _case(
+                    step,
+                    "singular",
+                    m,
+                    (rcond / EPS, "rcond", 1),
+                    f"{m.note}; answered, rcond {rcond:.3g}",
+                )
+            )
+    return out
+
+
+def _solve_inv_cases(
+    con: duckdb.DuckDBPyConnection, m: Matrix, ref: Reference
+) -> list[dict]:
+    out = []
     rng = np.random.default_rng([_cases.SEED, m.order])
     b = rng.normal(0.0, 1.0, (RIGHT_HAND_SIDES, m.order))
-    rows, rcond = solve(con, m.a, b)
-    alone, rcond_alone = solve(con, m.a, b[0])
-    xs = [(alone, rcond_alone), *((row, rcond) for row in rows)]
-    exact = lu_solutions(m, b)
-    exact = [exact[0], *exact]
-    rhs = np.vstack([b[0], b])
-    note = f"{m.note}; b one vector and a matrix of {RIGHT_HAND_SIDES} rows"
-    out.append(_case(SOLVE, "forward", m, solve_forward(xs, exact), note))
-    out.append(
-        _case(SOLVE, "residual", m, solve_residual(m.a, rhs, [x for x, _ in xs]), note)
-    )
-    x, rcond = inv(con, m.a)
-    out.append(_case(INV, "forward", m, inv_forward(x, rcond, ref), m.note))
+    both, why = attempt(lambda: (solve(con, m.a, b), solve(con, m.a, b[0])))
+    if why is not None:
+        out += _refused(SOLVE, m, why)
+    else:
+        assert isinstance(both, tuple)
+        (rows, rcond), (alone, rcond_alone) = both
+        xs = [alone, *rows]
+        exact = lu_solutions(m, b)
+        exact = [exact[0], *exact]
+        rhs = np.vstack([b[0], b])
+        note = f"{m.note}; b one vector and a matrix of {RIGHT_HAND_SIDES} rows"
+        out.append(_case(SOLVE, "forward", m, solve_forward(xs, exact, ref), note))
+        out.append(_case(SOLVE, "residual", m, solve_residual(m.a, rhs, xs), note))
+        out.append(
+            _case(SOLVE, "rcond", m, solve_rcond([rcond_alone, rcond], ref), note)
+        )
+    got, why = attempt(lambda: inv(con, m.a))
+    if why is not None:
+        return out + _refused(INV, m, why)
+    assert isinstance(got, tuple)
+    x, rcond = got
+    out.append(_case(INV, "forward", m, inv_forward(x, ref), m.note))
     out.append(_case(INV, "residual", m, inv_residual(m.a, x), m.note))
     out.append(_case(INV, "rcond", m, inv_rcond(rcond, ref), m.note))
     return out
+
+
+def matrix_cases(con: duckdb.DuckDBPyConnection, m: Matrix, have: bool) -> list[dict]:
+    """Return every case of one matrix: each step and kind."""
+    if m.large:
+        if not have:
+            return [_skipped(EIGH, kind, m, NOT_BUILT) for kind in LARGE_KINDS]
+        return _large_cases(con, m)
+    kinds = SINGULAR_KINDS if m.singular else KINDS
+    if not have:
+        return [_skipped(EIGH, kind, m, NOT_BUILT) for kind in KINDS[EIGH]] + [
+            _skipped(step, kind, m, NOT_BUILT)
+            for step in (CHOLESKY, SOLVE, INV)
+            for kind in kinds[step]
+        ]
+    ref = reference(m)
+    if not m.symmetric:
+        out = [
+            _skipped(step, kind, m, f"{m.note}; {UNSYMMETRIC}")
+            for step in (EIGH, CHOLESKY)
+            for kind in KINDS[step]
+        ]
+        return out + _solve_inv_cases(con, m, ref)
+    out = _eigh_cases(con, m, ref)
+    if m.singular:
+        return out + _singular_cases(con, m, ref)
+    got, why = attempt(lambda: cholesky(con, m.a))
+    if why is not None:
+        out += _refused(CHOLESKY, m, why)
+    else:
+        assert isinstance(got, np.ndarray)
+        assert ref.norm2 is not None
+        norm2 = _float(ref.norm2)
+        out.append(
+            _case(CHOLESKY, "residual", m, cholesky_residual(m.a, got, norm2), m.note)
+        )
+        out.append(_case(CHOLESKY, "factor", m, cholesky_factor(got, ref), m.note))
+    return out + _solve_inv_cases(con, m, ref)
 
 
 def refusal_cases(con: duckdb.DuckDBPyConnection, have: bool) -> list[dict]:
@@ -774,9 +1026,10 @@ def refusal_cases(con: duckdb.DuckDBPyConnection, have: bool) -> list[dict]:
         if not have:
             out.append(_skipped(step, "refusal", m, NOT_BUILT))
             continue
-        why = refused(lambda call=call: call(con, a))
+        _, why = attempt(lambda call=call: call(con, a))
+        proper = why is not None and "(no Why:/Fix:)" not in why
         note = m.note + (f"; refused: {why}" if why else "; answered, not refused")
-        out.append(_case(step, "refusal", m, (0.0 if why else 1.0, "a", 1), note))
+        out.append(_case(step, "refusal", m, (0.0 if proper else 1.0, "a", 1), note))
     return out
 
 

@@ -101,7 +101,7 @@
       "dataset": "spd-5",
       "entries": 4,
       "entry": "x[3]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 5; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -110,7 +110,7 @@
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
       "ulps": 0.17309339082262143,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -129,11 +129,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "spd-5",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "random SPD, M M\u1d40 / p + I, order 5; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 5,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "spd-5",
       "entries": 25,
       "entry": "inv[3][3]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 5",
       "reference": "sqlearn",
@@ -142,7 +158,7 @@
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
       "ulps": 0.10330112338638024,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -277,7 +293,7 @@
       "dataset": "spd-20",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 20; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -285,8 +301,8 @@
       "rows": 20,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.09157095871850553,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.08005823292095832,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -305,11 +321,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "spd-20",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "random SPD, M M\u1d40 / p + I, order 20; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 20,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.143804395594314,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "spd-20",
       "entries": 400,
       "entry": "inv[19][19]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 20",
       "reference": "sqlearn",
@@ -317,8 +349,8 @@
       "rows": 20,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.09549902624042761,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.08349244556872581,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -453,7 +485,7 @@
       "dataset": "spd-50",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 50; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -461,8 +493,8 @@
       "rows": 50,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.15027561982718274,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.13896289211541443,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -481,11 +513,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "spd-50",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "random SPD, M M\u1d40 / p + I, order 50; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 50,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0814082633108455,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "spd-50",
       "entries": 2500,
       "entry": "inv[23][23]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 50",
       "reference": "sqlearn",
@@ -493,8 +541,8 @@
       "rows": 50,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.11565688866212923,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.10695025420652278,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -629,7 +677,7 @@
       "dataset": "spd-100",
       "entries": 4,
       "entry": "x[0]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 100; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -637,8 +685,8 @@
       "rows": 100,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.09079820133271728,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.0865148375426466,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -657,11 +705,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "spd-100",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "random SPD, M M\u1d40 / p + I, order 100; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 100,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0495101639410604,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "spd-100",
       "entries": 10000,
       "entry": "inv[72][72]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "random SPD, M M\u1d40 / p + I, order 100",
       "reference": "sqlearn",
@@ -669,8 +733,8 @@
       "rows": 100,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.14187727764638483,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.13518428169729715,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -805,7 +869,7 @@
       "dataset": "gram",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "X\u1d40X of 8 centred columns of 1,000 rows near 1,000 sharing a factor; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -813,8 +877,8 @@
       "rows": 8,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.15386322115167148,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.15260467073244524,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -833,11 +897,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "gram",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "X\u1d40X of 8 centred columns of 1,000 rows near 1,000 sharing a factor; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 8,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0082471290897301,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "gram",
       "entries": 64,
       "entry": "inv[1][1]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "X\u1d40X of 8 centred columns of 1,000 rows near 1,000 sharing a factor",
       "reference": "sqlearn",
@@ -845,8 +925,8 @@
       "rows": 8,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.1045250438332845,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.10367006343737593,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -945,130 +1025,68 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082 / gap"
     },
     {
-      "abs_error": null,
-      "bound_ulps": 4,
-      "canonical": null,
+      "bound_ulps": null,
       "dataset": "gram-duplicate",
+      "entries": 1,
+      "entry": "the call",
+      "formula": "a singular matrix is refused (0) or answered (1, recorded)",
+      "kind": "singular",
+      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; answered, not refused: its last pivot rounded positive, L[p][p] = 1.63e-09 \u221a\u2016A\u2016\u2082 (about \u221a\u03b5), as LAPACK's dpotrf may on a singular positive semi-definite matrix; recorded, not judged",
+      "reference": "sqlearn",
+      "result": "recorded",
+      "rows": 9,
+      "step": "sqlearn_cholesky",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0,
+      "ulps_of": "answers"
+    },
+    {
+      "bound_ulps": 4,
+      "dataset": "gram-duplicate",
+      "entries": 81,
+      "entry": "[3][3]",
       "formula": "|(L\u0302 L\u0302\u1d40 - A)_ij| / (\u03b5 \u2016A\u2016\u2082)",
       "kind": "residual",
-      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; singular: no Cholesky factor, solution or inverse",
+      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; answered, not refused: its last pivot rounded positive, L[p][p] = 1.63e-09 \u221a\u2016A\u2016\u2082 (about \u221a\u03b5), as LAPACK's dpotrf may on a singular positive semi-definite matrix; recorded, not judged",
       "reference": "sqlearn",
-      "rel_error": null,
-      "result": "skipped",
+      "result": "pass",
       "rows": 9,
       "step": "sqlearn_cholesky",
       "type": "DOUBLE[][]",
-      "ulps": null,
-      "ulps_of": "\u03b5 \u2016A\u2016\u2082",
-      "value": null
+      "ulps": 0.18910877832771378,
+      "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
-      "abs_error": null,
-      "bound_ulps": 0.6,
-      "canonical": null,
+      "bound_ulps": 1,
       "dataset": "gram-duplicate",
-      "formula": "|L\u0302_ij - L_ij| / (\u03b5 \u03ba\u2082(A) \u2016L\u2016\u2082)",
-      "kind": "factor",
-      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; singular: no Cholesky factor, solution or inverse",
+      "entries": 1,
+      "entry": "the call",
+      "formula": "a singular matrix is refused (0) or answered, rcond / \u03b5",
+      "kind": "singular",
+      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; refused: InvalidInputException: Invalid Input Error: sqlearn_solve: the 9 \u00d7 9 matrix is singular",
       "reference": "sqlearn",
-      "rel_error": null,
-      "result": "skipped",
-      "rows": 9,
-      "step": "sqlearn_cholesky",
-      "type": "DOUBLE[][]",
-      "ulps": null,
-      "ulps_of": "\u03b5 \u03ba\u2082(A) \u2016L\u2016\u2082",
-      "value": null
-    },
-    {
-      "abs_error": null,
-      "bound_ulps": 0.4,
-      "canonical": null,
-      "dataset": "gram-duplicate",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
-      "kind": "forward",
-      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; singular: no Cholesky factor, solution or inverse",
-      "reference": "sqlearn",
-      "rel_error": null,
-      "result": "skipped",
+      "result": "pass",
       "rows": 9,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": null,
-      "ulps_of": "\u03b5 / rcond",
-      "value": null
+      "ulps": 0.0,
+      "ulps_of": "answers"
     },
     {
-      "abs_error": null,
-      "bound_ulps": 0.9,
-      "canonical": null,
+      "bound_ulps": 1,
       "dataset": "gram-duplicate",
-      "formula": "\u2016A x\u0302 - b\u2016\u221e / (\u03b5 \u2016A\u2016\u221e \u2016x\u0302\u2016\u221e)",
-      "kind": "residual",
-      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; singular: no Cholesky factor, solution or inverse",
+      "entries": 1,
+      "entry": "the call",
+      "formula": "a singular matrix is refused (0) or answered, rcond / \u03b5",
+      "kind": "singular",
+      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; refused: InvalidInputException: Invalid Input Error: sqlearn_inv: the 9 \u00d7 9 matrix is singular",
       "reference": "sqlearn",
-      "rel_error": null,
-      "result": "skipped",
-      "rows": 9,
-      "step": "sqlearn_solve",
-      "type": "DOUBLE[][]",
-      "ulps": null,
-      "ulps_of": "\u03b5 \u2016A\u2016\u2082",
-      "value": null
-    },
-    {
-      "abs_error": null,
-      "bound_ulps": 0.3,
-      "canonical": null,
-      "dataset": "gram-duplicate",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
-      "kind": "forward",
-      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; singular: no Cholesky factor, solution or inverse",
-      "reference": "sqlearn",
-      "rel_error": null,
-      "result": "skipped",
+      "result": "pass",
       "rows": 9,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": null,
-      "ulps_of": "\u03b5 / rcond",
-      "value": null
-    },
-    {
-      "abs_error": null,
-      "bound_ulps": 0.6,
-      "canonical": null,
-      "dataset": "gram-duplicate",
-      "formula": "max_ij |(A X\u0302 - I)_ij| / (\u03b5 \u2016A\u2016\u221e \u2016X\u0302\u2016\u221e)",
-      "kind": "residual",
-      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; singular: no Cholesky factor, solution or inverse",
-      "reference": "sqlearn",
-      "rel_error": null,
-      "result": "skipped",
-      "rows": 9,
-      "step": "sqlearn_inv",
-      "type": "DOUBLE[][]",
-      "ulps": null,
-      "ulps_of": "\u03b5 \u2016A\u2016\u2082",
-      "value": null
-    },
-    {
-      "abs_error": null,
-      "bound_ulps": 2.3,
-      "canonical": null,
-      "dataset": "gram-duplicate",
-      "formula": "max(r\u0302 / r, r / r\u0302), r = 1 / (\u2016A\u2016\u2081 \u2016A\u207b\u00b9\u2016\u2081)",
-      "kind": "rcond",
-      "note": "X\u1d40X of 9 centred columns, the last column 0 again: rank 8; singular: no Cholesky factor, solution or inverse",
-      "reference": "sqlearn",
-      "rel_error": null,
-      "result": "skipped",
-      "rows": 9,
-      "step": "sqlearn_inv",
-      "type": "DOUBLE[][]",
-      "ulps": null,
-      "ulps_of": "ratio",
-      "value": null
+      "ulps": 0.0,
+      "ulps_of": "answers"
     },
     {
       "bound_ulps": 9,
@@ -1171,7 +1189,7 @@
       "dataset": "hilbert-6",
       "entries": 4,
       "entry": "x[0]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "Hilbert of order 6, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -1179,8 +1197,8 @@
       "rows": 6,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.025556537832196777,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.02555653783634291,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -1199,11 +1217,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "hilbert-6",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "Hilbert of order 6, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 6,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0000000001622338,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "hilbert-6",
       "entries": 36,
       "entry": "inv[4][4]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "Hilbert of order 6, 1 / (i + j + 1)",
       "reference": "sqlearn",
@@ -1211,8 +1245,8 @@
       "rows": 6,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.005960593851178758,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.005960593850949919,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -1347,7 +1381,7 @@
       "dataset": "hilbert-7",
       "entries": 4,
       "entry": "x[0]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "Hilbert of order 7, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -1355,8 +1389,8 @@
       "rows": 7,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.005709958027039338,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.005709958019908405,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -1375,11 +1409,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "hilbert-7",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "Hilbert of order 7, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 7,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.000000001248859,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "hilbert-7",
       "entries": 49,
       "entry": "inv[4][4]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "Hilbert of order 7, 1 / (i + j + 1)",
       "reference": "sqlearn",
@@ -1387,8 +1437,8 @@
       "rows": 7,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.008998891999445568,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.008998891981724709,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -1523,7 +1573,7 @@
       "dataset": "hilbert-8",
       "entries": 4,
       "entry": "x[3]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "Hilbert of order 8, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -1531,8 +1581,8 @@
       "rows": 8,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.008433145640290912,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.008433146175182954,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -1551,11 +1601,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "hilbert-8",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "Hilbert of order 8, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 8,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0000000634273456,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "hilbert-8",
       "entries": 64,
       "entry": "inv[5][5]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "Hilbert of order 8, 1 / (i + j + 1)",
       "reference": "sqlearn",
@@ -1563,8 +1629,8 @@
       "rows": 8,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.007417155530471875,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.007417155116387443,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -1699,7 +1765,7 @@
       "dataset": "hilbert-9",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "Hilbert of order 9, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -1707,8 +1773,8 @@
       "rows": 9,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.007514409530473072,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.007514423345337958,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -1727,11 +1793,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "hilbert-9",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "Hilbert of order 9, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 9,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0000018384498248,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "hilbert-9",
       "entries": 81,
       "entry": "inv[6][6]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "Hilbert of order 9, 1 / (i + j + 1)",
       "reference": "sqlearn",
@@ -1739,8 +1821,8 @@
       "rows": 9,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.006614047028781871,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.0066140363245508335,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -1875,7 +1957,7 @@
       "dataset": "hilbert-10",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "Hilbert of order 10, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -1883,8 +1965,8 @@
       "rows": 10,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.00503266365695599,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.005032466719162109,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -1903,11 +1985,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "hilbert-10",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "Hilbert of order 10, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 10,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0000391334518182,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "hilbert-10",
       "entries": 100,
       "entry": "inv[6][6]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "Hilbert of order 10, 1 / (i + j + 1)",
       "reference": "sqlearn",
@@ -1915,8 +2013,8 @@
       "rows": 10,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.004683046046594136,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.004682873953315833,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -2051,7 +2149,7 @@
       "dataset": "hilbert-11",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "Hilbert of order 11, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -2059,8 +2157,8 @@
       "rows": 11,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.003199864834359531,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.0032011311163091787,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -2079,11 +2177,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "hilbert-11",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "Hilbert of order 11, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 11,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.000395729824601,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "hilbert-11",
       "entries": 121,
       "entry": "inv[7][7]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "Hilbert of order 11, 1 / (i + j + 1)",
       "reference": "sqlearn",
@@ -2091,8 +2205,8 @@
       "rows": 11,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.002907737857662988,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.00290542688896271,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -2227,7 +2341,7 @@
       "dataset": "hilbert-12",
       "entries": 4,
       "entry": "x[0]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "Hilbert of order 12, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -2235,8 +2349,8 @@
       "rows": 12,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.00973535932837931,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.01010847083489758,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -2255,11 +2369,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "hilbert-12",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "Hilbert of order 12, 1 / (i + j + 1); b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 12,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0383253965193273,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "hilbert-12",
       "entries": 144,
       "entry": "inv[8][8]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "Hilbert of order 12, 1 / (i + j + 1)",
       "reference": "sqlearn",
@@ -2267,8 +2397,8 @@
       "rows": 12,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.003412567187881677,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.0033111752560522133,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -2403,7 +2533,7 @@
       "dataset": "clustered",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "order 12, four eigenvalues within 1 \u00b1 1e-10, the rest 2 to 9; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -2411,8 +2541,8 @@
       "rows": 12,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.03318056392632137,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.03318056392632136,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -2431,11 +2561,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "clustered",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "order 12, four eigenvalues within 1 \u00b1 1e-10, the rest 2 to 9; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 12,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0000000000000002,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "clustered",
       "entries": 144,
       "entry": "inv[5][5]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "order 12, four eigenvalues within 1 \u00b1 1e-10, the rest 2 to 9",
       "reference": "sqlearn",
@@ -2443,8 +2589,8 @@
       "rows": 12,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.07273191305821926,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.07273191305821923,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -2579,7 +2725,7 @@
       "dataset": "repeated",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "order 12, eigenvalue 3 four times, the rest 1, 2 and 4 to 9; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -2587,8 +2733,8 @@
       "rows": 12,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.07185383501966063,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.07185383501966061,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -2607,11 +2753,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "repeated",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "order 12, eigenvalue 3 four times, the rest 1, 2 and 4 to 9; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 12,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0000000000000002,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "repeated",
       "entries": 144,
       "entry": "inv[2][2]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "order 12, eigenvalue 3 four times, the rest 1, 2 and 4 to 9",
       "reference": "sqlearn",
@@ -2619,8 +2781,8 @@
       "rows": 12,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.0505033012894622,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.050503301289462205,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -2755,7 +2917,7 @@
       "dataset": "scaled-1e+150",
       "entries": 4,
       "entry": "x[2]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "random SPD of order 20 times 1e+150; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -2763,8 +2925,8 @@
       "rows": 20,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.08380582321515623,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.07444783188434397,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -2783,11 +2945,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "scaled-1e+150",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "random SPD of order 20 times 1e+150; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 20,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.1256986415044306,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "scaled-1e+150",
       "entries": 400,
       "entry": "inv[10][10]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "random SPD of order 20 times 1e+150",
       "reference": "sqlearn",
@@ -2795,8 +2973,8 @@
       "rows": 20,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.12750317561762337,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.11326581637090972,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -2931,7 +3109,7 @@
       "dataset": "scaled-1e-150",
       "entries": 4,
       "entry": "x[0]",
-      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / rcond)",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
       "kind": "forward",
       "note": "random SPD of order 20 times 1e-150; b one vector and a matrix of 3 rows",
       "reference": "sqlearn",
@@ -2939,8 +3117,8 @@
       "rows": 20,
       "step": "sqlearn_solve",
       "type": "DOUBLE[][]",
-      "ulps": 0.07311261712246055,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.06494865892771251,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.9,
@@ -2959,11 +3137,27 @@
       "ulps_of": "\u03b5 \u2016A\u2016\u2082"
     },
     {
+      "bound_ulps": 2.3,
+      "dataset": "scaled-1e-150",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "random SPD of order 20 times 1e-150; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 20,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.12569864150443,
+      "ulps_of": "ratio"
+    },
+    {
       "bound_ulps": 0.3,
       "dataset": "scaled-1e-150",
       "entries": 400,
       "entry": "inv[9][9]",
-      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / rcond)",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
       "kind": "forward",
       "note": "random SPD of order 20 times 1e-150",
       "reference": "sqlearn",
@@ -2971,8 +3165,8 @@
       "rows": 20,
       "step": "sqlearn_inv",
       "type": "DOUBLE[][]",
-      "ulps": 0.1091402385568517,
-      "ulps_of": "\u03b5 / rcond"
+      "ulps": 0.09695333593988542,
+      "ulps_of": "\u03b5 / rcond, the true one"
     },
     {
       "bound_ulps": 0.6,
@@ -3069,6 +3263,210 @@
       "type": "DOUBLE[][]",
       "ulps": 9.239498856799678,
       "ulps_of": "\u03b5"
+    },
+    {
+      "abs_error": null,
+      "bound_ulps": 9,
+      "canonical": null,
+      "dataset": "scaled-columns",
+      "formula": "|\u03bb\u0302_k - \u03bb_k| / (\u03b5 \u2016A\u2016\u2082)",
+      "kind": "eigenvalues",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; not symmetric: eigh and cholesky refuse it, as the refusal cases check",
+      "reference": "sqlearn",
+      "rel_error": null,
+      "result": "skipped",
+      "rows": 10,
+      "step": "sqlearn_eigh",
+      "type": "DOUBLE[][]",
+      "ulps": null,
+      "ulps_of": "\u03b5 \u2016A\u2016\u2082",
+      "value": null
+    },
+    {
+      "abs_error": null,
+      "bound_ulps": 14,
+      "canonical": null,
+      "dataset": "scaled-columns",
+      "formula": "\u2016A v\u0302_k - \u03bb\u0302_k v\u0302_k\u2016\u2082 / (\u03b5 \u2016A\u2016\u2082)",
+      "kind": "residual",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; not symmetric: eigh and cholesky refuse it, as the refusal cases check",
+      "reference": "sqlearn",
+      "rel_error": null,
+      "result": "skipped",
+      "rows": 10,
+      "step": "sqlearn_eigh",
+      "type": "DOUBLE[][]",
+      "ulps": null,
+      "ulps_of": "\u03b5 \u2016A\u2016\u2082",
+      "value": null
+    },
+    {
+      "abs_error": null,
+      "bound_ulps": 21,
+      "canonical": null,
+      "dataset": "scaled-columns",
+      "formula": "|v\u0302_j \u00b7 v\u0302_k - \u03b4_jk| / \u03b5",
+      "kind": "orthogonality",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; not symmetric: eigh and cholesky refuse it, as the refusal cases check",
+      "reference": "sqlearn",
+      "rel_error": null,
+      "result": "skipped",
+      "rows": 10,
+      "step": "sqlearn_eigh",
+      "type": "DOUBLE[][]",
+      "ulps": null,
+      "ulps_of": "\u03b5",
+      "value": null
+    },
+    {
+      "abs_error": null,
+      "bound_ulps": 3,
+      "canonical": null,
+      "dataset": "scaled-columns",
+      "formula": "max_i |v\u0302_ki - v_ki| / (\u03b5 \u2016A\u2016\u2082 / gap_k), gap_k > 1e-6 \u2016A\u2016\u2082",
+      "kind": "vectors",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; not symmetric: eigh and cholesky refuse it, as the refusal cases check",
+      "reference": "sqlearn",
+      "rel_error": null,
+      "result": "skipped",
+      "rows": 10,
+      "step": "sqlearn_eigh",
+      "type": "DOUBLE[][]",
+      "ulps": null,
+      "ulps_of": "\u03b5 \u2016A\u2016\u2082 / gap",
+      "value": null
+    },
+    {
+      "abs_error": null,
+      "bound_ulps": 4,
+      "canonical": null,
+      "dataset": "scaled-columns",
+      "formula": "|(L\u0302 L\u0302\u1d40 - A)_ij| / (\u03b5 \u2016A\u2016\u2082)",
+      "kind": "residual",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; not symmetric: eigh and cholesky refuse it, as the refusal cases check",
+      "reference": "sqlearn",
+      "rel_error": null,
+      "result": "skipped",
+      "rows": 10,
+      "step": "sqlearn_cholesky",
+      "type": "DOUBLE[][]",
+      "ulps": null,
+      "ulps_of": "\u03b5 \u2016A\u2016\u2082",
+      "value": null
+    },
+    {
+      "abs_error": null,
+      "bound_ulps": 0.6,
+      "canonical": null,
+      "dataset": "scaled-columns",
+      "formula": "|L\u0302_ij - L_ij| / (\u03b5 \u03ba\u2082(A) \u2016L\u2016\u2082)",
+      "kind": "factor",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; not symmetric: eigh and cholesky refuse it, as the refusal cases check",
+      "reference": "sqlearn",
+      "rel_error": null,
+      "result": "skipped",
+      "rows": 10,
+      "step": "sqlearn_cholesky",
+      "type": "DOUBLE[][]",
+      "ulps": null,
+      "ulps_of": "\u03b5 \u03ba\u2082(A) \u2016L\u2016\u2082",
+      "value": null
+    },
+    {
+      "bound_ulps": 0.4,
+      "dataset": "scaled-columns",
+      "entries": 4,
+      "entry": "x[0]",
+      "formula": "(\u2016x\u0302 - x\u2016\u221e / \u2016x\u2016\u221e) / (\u03b5 / r_E), r_E the equilibrated matrix's",
+      "kind": "forward",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 10,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 0.007142981689439302,
+      "ulps_of": "\u03b5 / rcond, the true one"
+    },
+    {
+      "bound_ulps": 0.9,
+      "dataset": "scaled-columns",
+      "entries": 4,
+      "entry": "x[0]",
+      "formula": "\u2016A x\u0302 - b\u2016\u221e / (\u03b5 \u2016A\u2016\u221e \u2016x\u0302\u2016\u221e)",
+      "kind": "residual",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 10,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 2.7146408636034055e-12,
+      "ulps_of": "\u03b5 \u2016A\u2016\u2082"
+    },
+    {
+      "bound_ulps": 2.3,
+      "dataset": "scaled-columns",
+      "entries": 2,
+      "entry": "rcond[0]",
+      "formula": "max(r\u0302 / r_E, r_E / r\u0302), r_E = 1 / (\u2016E\u2016\u2081 \u2016E\u207b\u00b9\u2016\u2081), E = R A C",
+      "kind": "rcond",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone; b one vector and a matrix of 3 rows",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 10,
+      "step": "sqlearn_solve",
+      "type": "DOUBLE[][]",
+      "ulps": 1.1173409713761007,
+      "ulps_of": "ratio"
+    },
+    {
+      "bound_ulps": 0.3,
+      "dataset": "scaled-columns",
+      "entries": 100,
+      "entry": "inv[0][0]",
+      "formula": "(max_ij |X\u0302_ij - X_ij| / max_ij |X_ij|) / (\u03b5 / r)",
+      "kind": "forward",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 10,
+      "step": "sqlearn_inv",
+      "type": "DOUBLE[][]",
+      "ulps": 3.343982274770313e-13,
+      "ulps_of": "\u03b5 / rcond, the true one"
+    },
+    {
+      "bound_ulps": 0.6,
+      "dataset": "scaled-columns",
+      "entries": 100,
+      "entry": "[9][7]",
+      "formula": "max_ij |(A X\u0302 - I)_ij| / (\u03b5 \u2016A\u2016\u221e \u2016X\u0302\u2016\u221e)",
+      "kind": "residual",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 10,
+      "step": "sqlearn_inv",
+      "type": "DOUBLE[][]",
+      "ulps": 3.2076196848510234e-13,
+      "ulps_of": "\u03b5 \u2016A\u2016\u2082"
+    },
+    {
+      "bound_ulps": 2.3,
+      "dataset": "scaled-columns",
+      "entries": 1,
+      "entry": "rcond",
+      "formula": "max(r\u0302 / r, r / r\u0302), r = 1 / (\u2016A\u2016\u2081 \u2016A\u207b\u00b9\u2016\u2081)",
+      "kind": "rcond",
+      "note": "order 10, N + 4I times diag(1, ..., 1e12): its columns scaled 1 to 1e12, what solve's equilibration is for; solve and inv alone",
+      "reference": "sqlearn",
+      "result": "pass",
+      "rows": 10,
+      "step": "sqlearn_inv",
+      "type": "DOUBLE[][]",
+      "ulps": 1.0,
+      "ulps_of": "ratio"
     },
     {
       "bound_ulps": 0,

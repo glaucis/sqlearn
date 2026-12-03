@@ -87,12 +87,18 @@ same doubles. Its matrices, made from seed 0: random symmetric positive definite
 ones of orders 5, 20, 50 and 100, the Gram matrix of 8 generated columns and the
 same with a column twice (rank-deficient), Hilbert matrices of orders 6 to 12,
 clustered eigenvalues (four within 1 ± 1e-10), a fourfold eigenvalue, and an
-order 20 scaled by 1e150 and by 1e-150. Each is measured as LAPACK's error
+order 20 scaled by 1e150 and by 1e-150, and a matrix of order 10 whose columns
+run from 1 to 1e12 (solve and inv alone: what solve's equilibration is for).
+Each is measured as LAPACK's error
 analysis bounds it, not entry by entry: eigenvalues in units of ε · ‖A‖₂, the
 residual ‖A v − λ v‖ and the orthogonality of the vectors, the vectors compared
 directly only where their eigenvalue's gap is above 1e-6 · ‖A‖₂, the Cholesky
 factor's residual and forward error, solve's and inv's forward errors in units
-of ε / rcond and their residuals, and inv's rcond against the true one. Orders
+of ε / rcond, the true rcond at 50 digits (for solve, the matrix's as LAPACK
+equilibrates it), their residuals, and the rcond each returns against the true
+one. On the rank-deficient matrix `solve` and `inv` must refuse, or answer with
+an rcond at most ε; `cholesky`'s answer there is recorded. A refusal of a matrix
+the reference answers is a failed case. Orders
 200 and 1,000, past mpmath's time, are measured by eigh's residual and
 orthogonality alone. Every residual is computed with its entries correctly
 rounded (two-products and `math.fsum`). A matrix whose triangles differ must be
