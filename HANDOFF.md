@@ -4,10 +4,10 @@ Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
 Updated: 2026-12-03 · Branch: `phase-3a-linalg` (Phase 3a built but for the
-benchmark run; on GitHub up to `b354a95`) · Checks: see the commit that wrote
-this line (`just verify local`); on GitHub the Linux tests (47108396608,
-47108401812) and `validate_linalg` (47108396384, 47108401572) pass on
-`b354a95`, x64 and arm64
+benchmark run; pushed to `6633bcd`, not merged) · Checks: `just verify local`
+passed on `0e44bec` (mutation included); on GitHub the Linux tests (47149568492,
+47149575871) and `validate_linalg` (47149760159, 47149768126) pass on `6633bcd`,
+x64 and arm64
 
 Verify with: `just verify local` (`just verify local deep` is the release tier)
 
@@ -19,11 +19,11 @@ is split (Tomas, 2026-12-03: "Split as you want"): 3a is `sqlearn_eigh`,
 `sqlearn_cholesky`, `sqlearn_solve` and `sqlearn_inv` on LAPACK, spec
 `docs/specs/native-engine-phase-3a.md`, plan
 `docs/plans/2026-12-03-native-engine-phase-3a.md` (Tasks 1 to 8's code done,
-Task 9's documents done; the run, the final review, the archive moves and the
+Task 9's documents and the final review done; the run, the archive moves and the
 merge left), ADR 0089; 3b, the distributions on Boost.Math, gets its own spec
 after; Spearman's ranks moved to G8. His brief: "squeeze maximum performance.
-But accuracy is priority." Open in the milestone: #81 (3b still on it), #84
-(GPU kernels; the Ozaki idea is on it), #85, #89 (Windows).
+But accuracy is priority." Open in the milestone: #81 (3b still on it), #84 (GPU
+kernels; the Ozaki idea is on it), #85, #89 (Windows).
 
 What Phase 3a is, in one paragraph: four DuckDB scalar functions in the sqlearn
 extension, one matrix a row, a matrix a LIST of rows (`DOUBLE[][]`).
@@ -69,11 +69,12 @@ everything, the wheel users install included. How a tool's version moves:
 ## Waiting on the user
 
 - **Phase 3a's benchmark run** (`just bench local linalg deep` and
-  `just bench local bench_linalg deep`, about 10 to 15 minutes and 5 to 6, 1
-  to 8 cores, about 1.5 GB, up to 4 GB of temporary disk, the machine idle):
-  his go-ahead? It decides Accelerate's threads for one large matrix, and
-  `docs/benchmarks/linalg.md` stays "not yet run" until then; after it, the
-  final review, the archive moves and the merge into `main`, on his word.
+  `just bench local bench_linalg deep`, about 20 to 25 minutes in all, 1 to 8
+  cores, about 1.5 GB, up to 4 GB of temporary disk, the machine idle): his
+  go-ahead? It decides Accelerate's threads for one large matrix and the cost
+  of `dgesvx`; `docs/benchmarks/linalg.md` stays "not yet run" until then.
+  The final review is done (its fixes in `8a6cd38` to `6633bcd`); after the
+  run, the archive moves and the merge into `main`, on his word.
   (since 2026-12-03)
 - **Phase 3a's rulings for his review** (ADR 0089, the agent's): a NULL `b`
   gives NULL; `inv` refuses an inverse with a subnormal entry, so macOS and
@@ -152,12 +153,11 @@ breakages, a fresh reviewer before the commit, `just check local all` and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **Phase 3a (#81)**: built on `phase-3a-linalg`; the benchmark run on his
-   go-ahead, then the plan's Task 9 Steps 3 to 5 (a fresh review of the
-   branch, the spec and plan archived, #81 and the board), and the merge on his
-   word; then 3b's spec (the distributions, brainstorming first). A follow-up
-   for later: a constant `a` with varying `b` is factorised once a row, not
-   once.
+1. **Phase 3a (#81)**: built and reviewed on `phase-3a-linalg`; the benchmark
+   run on his go-ahead, then the spec and plan archived, #81 and the board, and
+   the merge on his word; then 3b's spec (the distributions, brainstorming
+   first). Follow-ups filed: #104 (the review's later items, a constant `a`
+   factorised once), #105 (a check that `mull.yml` parses).
 2. **Before Phase 4 starts: two check-ins, and #103.** Bazel, as ADR 0080 asks
    ("Phase 4 is about to start": cheapest to move before it); the review of the
    tooling's size (below); and #103, run only what a change touches (C++
@@ -258,11 +258,6 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
-
-- **Phase 3a built, all but the benchmark run** (2026-12-03, `02b77dc` to
-  `a42268f`, and the documents' commit, ADR 0089). His words: "Split as you
-  want", the spec "Yes", subagent-driven, "yes use lapack on linux" and to
-  finish the phase (the pushes and the Linux runs). Linux green on `b354a95`.
 
 - **Phase 2, merged into `main`, #80 closed** (2026-12-02 to 2026-12-03,
   `431f682` onwards). His answers on 2026-12-03: every ruling kept, the
