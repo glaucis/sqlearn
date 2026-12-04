@@ -17,14 +17,17 @@ A target of ours takes:
     linkopts = SQ_LINKOPTS,      # on a program; a library passes it on
 
 and third-party code takes `copts = SQ_THIRD_PARTY_COPTS` beside its own.
+A sanitizer's canary takes `copts = SQ_CANARY_COPTS` (the flavour without
+our warnings), and a must-not-compile case's control adds
+`sq_warning_off(<warning>)` to SQ_COPTS (engine/bazel/compile_test.bzl).
 """
 
 # The language (groups.cmake, lines 11-23): C++23 without extensions, hidden
 # symbols and hidden inline functions (the module exports DuckDB's alone),
 # position-independent code. The include root engine/src is the group's
 # `includes`, not a flag.
-_LANGUAGE = [
-    "-std=c++23",
+_STANDARD = ["-std=c++23"]
+_LANGUAGE = _STANDARD + [
     "-fPIC",
     "-fvisibility=hidden",
     "-fvisibility-inlines-hidden",
@@ -213,6 +216,27 @@ SQ_COPTS = _LANGUAGE + _WARNINGS + _BUFFER_WARNING + _FP_OPTIONS + _by_flavor("c
 
 # The raw memory layer's: SQ_COPTS without -Wunsafe-buffer-usage.
 SQ_RAW_COPTS = _LANGUAGE + _WARNINGS + _FP_OPTIONS + _by_flavor("copts")
+
+# A canary's (engine/tests/canary; sq_add_canary, hardening.cmake): the
+# language standard and the flavour (its sanitizers, optimisation and debug
+# levels), never our warnings: a canary breaks them on purpose, as it holds
+# the one fault its sanitizer finds. It takes SQ_DEFINES and SQ_LINKOPTS as
+# any program of ours.
+SQ_CANARY_COPTS = _STANDARD + _by_flavor("copts")
+
+def sq_warning_off(warning):
+    """Return the options that turn one of our warnings off, as `-Wno-<warning>`.
+
+    For a must-not-compile case's control alone (engine/bazel/compile_test.bzl):
+    the same source and SQ_COPTS, with the one warning the case breaks off.
+
+    Args:
+        warning: The warning's name without `-W` ("conversion").
+
+    Returns:
+        The list of the one option.
+    """
+    return ["-Wno-" + warning]
 
 # Our sources' definitions, for `local_defines`: the hardened standard
 # library, and NDEBUG where the build type turns assert off.

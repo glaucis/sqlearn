@@ -1,0 +1,30 @@
+# The canaries of the dev flavour (engine/tests/CMakeLists.txt, lines 64-78;
+# sq_add_canary, engine/cmake/hardening.cmake): one program a sanitizer,
+# holding the one fault it finds, built with the flavour and not our
+# warnings. Its test passes only when the program failed with the
+# sanitizer's report (expect_finding.sh), so a flavour whose sanitizer is
+# off, or lets a finding pass, fails. dev carries AddressSanitizer and
+# UndefinedBehaviorSanitizer; in a flavour without them a canary is not
+# built (engine/bazel/compile_test.bzl). The leak, thread and type
+# sanitizers' canaries come with their flavours (part 5).
+
+load("//engine/bazel:compile_test.bzl", "sq_canary")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+exports_files(["expect_finding.sh"])
+
+sq_canary(
+    name = "asan",
+    src = "asan.cpp",
+    sanitizer = "address",
+)
+
+sq_canary(
+    name = "ubsan",
+    src = "ubsan.cpp",
+    sanitizer = "undefined",
+)

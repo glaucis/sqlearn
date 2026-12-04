@@ -10,7 +10,9 @@ the test's own, so the replay writes nothing of the target's. The target
 itself is tagged `manual`, so `bazel build //...` never compiles it.
 
 Used by engine/bazel/tests/features/ to hold what the layering_check and
-parse_headers features catch, with a control for each that compiles.
+parse_headers features catch, with a control for each that compiles, and
+by sq_must_not_compile (engine/bazel/compile_test.bzl) for the
+must-not-compile cases and their controls.
 """
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
@@ -76,6 +78,10 @@ def _impl(ctx):
         for output in action.outputs.to_list():
             argument = argument.replace(output.path, scratch.path + "/" + output.basename)
         argv.append(argument)
+    # What the replayed line must carry: a case that lacks one of our flags
+    # could fail, or compile, for a reason the real build never has.
+    wanted = ctx.attr.carries + ["-D" + d for d in ctx.attr.defines]
+    missing = [w for w in wanted if w not in action.argv[1:]]
     outcome = ctx.actions.declare_file(ctx.label.name + ".outcome")
     log = ctx.actions.declare_file(ctx.label.name + ".log")
     ctx.actions.run_shell(
@@ -94,6 +100,10 @@ def _impl(ctx):
         content = """#!/bin/sh
 outcome=$(cat "{outcome}")
 cat "{log}"
+if [ -n "{missing}" ]; then
+  echo "{source} of {target} is compiled without {missing}: our flags in full, or the outcome means nothing." >&2
+  exit 1
+fi
 if [ "{fails}" = 1 ]; then
   if [ "$outcome" != 1 ]; then
     echo "{source} of {target} compiled; it must fail ({message})." >&2
@@ -116,6 +126,7 @@ fi
             log = log.short_path,
             fails = "1" if ctx.attr.fails else "0",
             message = ctx.attr.message,
+            missing = " ".join(missing),
             source = ctx.attr.source,
             target = ctx.attr.target.label,
         ),
@@ -126,6 +137,8 @@ _compile_outcome_test = rule(
     implementation = _impl,
     test = True,
     attrs = {
+        "carries": attr.string_list(doc = "Arguments the replayed compile must carry."),
+        "defines": attr.string_list(doc = "Definitions the replayed compile must carry, each as -D<definition>."),
         "fails": attr.bool(mandatory = True),
         "message": attr.string(),
         "source": attr.string(mandatory = True),
@@ -133,7 +146,7 @@ _compile_outcome_test = rule(
     },
 )
 
-def sq_compile_outcome_test(name, target, source, fails, message = "", **kwargs):
+def sq_compile_outcome_test(name, target, source, fails, message = "", carries = [], defines = [], **kwargs):
     """A test that the compile of `source` in `target` fails with `message`, or succeeds.
 
     Args:
@@ -142,6 +155,10 @@ def sq_compile_outcome_test(name, target, source, fails, message = "", **kwargs)
         source: The file name (a source or a header) whose compile is replayed.
         fails: True when the compile must fail, False when it must succeed.
         message: Text the compiler's output must hold when it fails.
+        carries: Arguments the replayed compile must carry (SQ_COPTS): the
+            test fails without one.
+        defines: Definitions it must carry as -D<definition> (SQ_DEFINES,
+            the hardening define among them): the test fails without one.
         **kwargs: Common test attributes.
     """
     if fails and not message:
@@ -152,5 +169,7 @@ def sq_compile_outcome_test(name, target, source, fails, message = "", **kwargs)
         source = source,
         fails = fails,
         message = message,
+        carries = carries,
+        defines = defines,
         **kwargs
     )

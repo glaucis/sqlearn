@@ -59,9 +59,13 @@ _TEST_LIBRARIES = [
 
 _NO_TEST = "a group without a test: say `tests = None` and why"
 
-# The tests' copies are for the groups' test programs and tested copies
-# alone: nothing outside engine/src/ links one.
-_TESTED_VISIBILITY = ["//engine/src:__subpackages__"]
+# The tests' copies are for the groups' test programs and tested copies, and
+# for the fuzz targets' replays (engine/fuzz), which are test programs too:
+# nothing else links one.
+_TESTED_VISIBILITY = [
+    "//engine/fuzz:__pkg__",
+    "//engine/src:__subpackages__",
+]
 
 def _is_group(label):
     """Return whether a label is a group's library, under engine/src/."""

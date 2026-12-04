@@ -1,4 +1,4 @@
-# The gram group's Catch2 sources, compiled into //engine/src/gramest_gram by
+# The gram group's Catch2 sources, compiled into //engine/src/gram:test_gram by
 # sq_group (engine/bazel/group.bzl).
 
 exports_files(

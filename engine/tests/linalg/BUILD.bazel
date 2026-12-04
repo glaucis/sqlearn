@@ -1,5 +1,5 @@
-# The linalg group's Catch2 sources, compiled into //engine/src/linalgest_linalg by
-# sq_group (engine/bazel/group.bzl).
+# The linalg group's Catch2 sources, compiled into
+# //engine/src/linalg:test_linalg by sq_group (engine/bazel/group.bzl).
 
 exports_files(
     glob(["*.cpp"]),
