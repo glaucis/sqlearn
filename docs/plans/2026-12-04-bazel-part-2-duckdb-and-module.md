@@ -359,22 +359,22 @@ commits: the helpers and the small findings, then the copies.
   `:numpy_include`, the files of numpy's `_core/include`; `:interpreter`, the
   interpreter's executable, for the step.
 
-- [ ] **Step 1: Write the failing test** `lock_test`, a `py_test` on Bazel's
+- [x] **Step 1: Write the failing test** `lock_test`, a `py_test` on Bazel's
   Python: `sys.version_info[:2] == (3, 12)`; `importlib.metadata.version` of
   `nanobind` and `numpy` equal the versions `uv.lock` names (read from the
   lock, a data file: 3.1.0 and 2.5.4 today); `sys.prefix` is not under
   `.venv`; `cmake/nanobind-config.cmake` and `cmake/darwin-ld-cpython.sym`
   exist in the package.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/bazel/python:all` → fails:
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/bazel/python:all` → fails:
   no rules_python.
-- [ ] **Step 3: Add rules_python and the hub**, then
+- [x] **Step 3: Add rules_python and the hub**, then
   `tools/bin/bazel mod deps --lockfile_mode=update`. This fetches the rule
   set, the interpreter and the two packages once; say so in the handoff.
-- [ ] **Step 4: Write the targets.**
-- [ ] **Step 5: Run** → `lock_test` passes; `tools/bin/bazel build
+- [x] **Step 4: Write the targets.**
+- [x] **Step 5: Run** → `lock_test` passes; `tools/bin/bazel build
   //engine/bazel/python:all --repository_disable_download` succeeds after one
   fetch; `just check local libraries` passes with the new rows.
-- [ ] **Step 6: Commit**: `build: Bazel's own Python and the lock's nanobind
+- [x] **Step 6: Commit**: `build: Bazel's own Python and the lock's nanobind
   and numpy (#106)`.
 
 If `pip.parse` cannot read `uv.lock` here (nanobind is in a dependency group;
