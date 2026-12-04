@@ -24,6 +24,12 @@ set -u
 
 clangxx=$1
 sysroot=$2
+# A runfiles path is relative to where the test starts; the runs below are
+# in a scratch folder (run 47431053750 found clang++ "not found" there).
+case $clangxx in
+/*) ;;
+*) clangxx=$PWD/$clangxx ;;
+esac
 failed=0
 fail() {
     printf 'FAIL: %s\n' "$@" >&2
