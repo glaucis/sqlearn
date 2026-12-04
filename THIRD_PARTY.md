@@ -34,16 +34,17 @@ none to pin: a dash); and numpy, the one runtime dependency, declares licences
 it allows too (ADR 0066's amendment allows its 0BSD and CC0-1.0 for numpy
 alone). A digest pins the licence file alone: a licence stated only in a
 library's source headers (Redis's sds in HyperLogLog) is not covered by it. The
-paths are those of the build's compile database
-(`build/<cache tag>/compile_commands.json`): `<build>` is that build directory,
-and a path holding `*` is a pattern for a directory outside the repository, such
-as the build environment's `site-packages`.
+paths are those of CMake's compile database
+(`build/<cache tag>/compile_commands.json`) or of Bazel's facts of the module
+(`compiled.txt` and `link.txt`, `engine/bazel/licences.bzl`): `<build>` is that
+build directory, and a path holding `*` is a pattern for a directory outside
+the repository, such as the build environment's `site-packages`.
 
 ## Compiled into the wheel
 
 | Library | Version | Licence | Licence text | Compiled from | Licence text's SHA-256 |
 | --- | --- | --- | --- | --- | --- |
-| DuckDB | 2.0.1 (`8d78114e90`) | MIT | [LICENSE](engine/duckdb-python/external/duckdb/LICENSE) | `engine/duckdb-python/external/duckdb/src` `engine/duckdb-python/external/duckdb/extension/core_functions` `engine/duckdb-python/external/duckdb/extension/json` `engine/duckdb-python/external/duckdb/extension/parquet` `engine/duckdb-python/external/duckdb/extension/icu` `engine/duckdb-python/external/duckdb/extension/loader` `engine/duckdb-python/external/duckdb/tools` `<build>/duckdb-python/duckdb` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
+| DuckDB | 2.0.1 (`8d78114e90`) | MIT | [LICENSE](engine/duckdb-python/external/duckdb/LICENSE) | `engine/duckdb-python/external/duckdb/src` `engine/duckdb-python/external/duckdb/extension/core_functions` `engine/duckdb-python/external/duckdb/extension/json` `engine/duckdb-python/external/duckdb/extension/parquet` `engine/duckdb-python/external/duckdb/extension/icu` `engine/duckdb-python/external/duckdb/extension/loader` `engine/duckdb-python/external/duckdb/tools` `<build>/duckdb-python/duckdb` `<build>/engine/extension/sqlearn_describe.c` `<build>/engine/module/registration_loader.c` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
 | Unicode CLDR 48 and UCD 17.0.0 data, Unicode's time zone data (IANA 2026f), in DuckDB's icu extension | DuckDB 2.0.1's | Unicode-3.0 | [Unicode License v3](https://www.unicode.org/license.txt) | `engine/duckdb-python/external/duckdb/extension/icu/collation/generated` `engine/duckdb-python/external/duckdb/extension/icu/datetime/generated` | — |
 | duckdb-python | 2.0.1 (`de8eed7`) | MIT | [LICENSE](engine/duckdb-python/LICENSE) | `engine/duckdb-python/src` `<build>/duckdb-python` | 075c33400ffcb0c586dd106a029d3e733e9da3693f8fcb9cebfc651c8a2f14e3 |
 | Brotli | 1.1.0 | MIT | [LICENSE](engine/duckdb-python/external/duckdb/third_party/brotli/LICENSE) | `engine/duckdb-python/external/duckdb/third_party/brotli` | 3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94 |
@@ -75,7 +76,7 @@ as the build environment's `site-packages`.
 | nanobind | 3.1.0 | BSD-3-Clause | [LICENSE](https://github.com/wjakob/nanobind/blob/v3.1.0/LICENSE) | `*/site-packages/nanobind` | — |
 | robin-map (nanobind's) | 1.4.0 | MIT | [LICENSE](https://github.com/Tessil/robin-map/blob/v1.4.0/LICENSE) | `*/site-packages/nanobind/ext/robin_map` | — |
 | NumPy's C headers | 2.5.4 | BSD-3-Clause | [LICENSE.txt](https://github.com/numpy/numpy/blob/v2.5.4/LICENSE.txt) | `*/site-packages/numpy` | — |
-| CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` | — |
+| CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` `python_3_12_aarch64-apple-darwin/include` | — |
 | cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
 | OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/third_party/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
 | Reference LAPACK (OpenBLAS's) | the C translation OpenBLAS 0.3.34's `lapack-netlib` ships, of several versions (3.7.0's for the routines called; its Fortran 3.12.0's); Linux alone | BSD-3-Clause | [LICENSE](engine/third_party/openblas/lapack-netlib/LICENSE) | `engine/third_party/openblas/lapack-netlib` | 978539245c405775bf347b1256c36df4daf8b69a64b099e94b1d53742201621e |
@@ -85,6 +86,15 @@ as the build environment's `site-packages`.
 
 Notes:
 
+- **Under Bazel** (`engine/bazel/licences.bzl`) the places are named as
+  Bazel builds them. DuckDB's static-extension describe file and loader are
+  rendered from DuckDB's templates (`extension/loader/*.c.in`, MIT) into
+  `<build>/engine/extension/sqlearn_describe.c` and
+  `<build>/engine/module/registration_loader.c`, where CMake renders them
+  under `<build>/duckdb-python/duckdb`. CPython's headers come from
+  rules_python's interpreter, whose include root
+  `python_3_12_aarch64-apple-darwin/include` holds them alone
+  (`python3.12/`); the facts place nothing else of that repository.
 - **DuckDB's icu extension** no longer builds ICU: it carries its own code
   (DuckDB's, MIT) and tables generated from Unicode's data
   (`extension/icu/README.md`, and the headers of

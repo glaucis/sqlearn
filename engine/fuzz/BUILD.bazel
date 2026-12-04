@@ -34,3 +34,11 @@ sq_fuzz_target(
     ],
     label = "linalg",
 )
+
+# Every target's kept corpus, which the fuzz cap's Python test reads
+# (tests/validation:test__fuzz).
+filegroup(
+    name = "corpus",
+    srcs = glob(["corpus/**"]),
+    visibility = ["//tests/validation:__pkg__"],
+)

@@ -1,15 +1,24 @@
 """The tools' identity as an input of both C++ toolchains (docs/specs/bazel.md,
 §6.2): the repository @sq_tools_identity holds one file, `identity`, the
 SHA-256 of this machine's part of tools/pixi.lock (each package's URL and
-SHA-256), of tools/expected.toml and of `xcodebuild -version`. Every tool of
-the toolchains has it among its inputs, so a tool that moves reruns every
-compile and link, as validation/_tools.py's identity does for the checks.
+SHA-256), of the packages installed under tools/.pixi (one line a package,
+`installed <name>`), of tools/expected.toml and of `xcodebuild -version`.
+Every tool of the toolchains has it among its inputs, so a tool that moves
+reruns every compile and link, as validation/_tools.py's identity does for
+the checks.
 
 Bazel does not track a tool outside the workspace by itself: the compiler's
 bytes behind its 190 KB starter, the SDK's headers. The repository is made
 again when one of the files it reads changes (each is watched), or when
 DEVELOPER_DIR does.
+
+The tools that run are those installed, not those the lock names: a package
+installed and not locked, or locked and not installed, fails the repository
+with `Fix: bash tools/fetch.sh` (installed.bzl), and the folder conda-meta,
+one file a package installed, is watched.
 """
+
+load(":installed.bzl", "sq_installed_problems")
 
 # pixi's name for this machine's platform, as validation/_tools.py's place().
 _PLACES = {
@@ -47,7 +56,7 @@ def _locked(text, place):
         lines.append("{} {}".format(each, digests[each]))
     return lines
 
-def _digest(rctx, path):
+def sq_digest(rctx, path):
     """Return the SHA-256 of a file, by the system's own program."""
     if rctx.os.name == "mac os x":
         command = ["/usr/bin/shasum", "-a", "256", str(path)]
@@ -58,6 +67,20 @@ def _digest(rctx, path):
         fail("{} failed: {}".format(" ".join(command), done.stderr.strip()))
     return done.stdout.split(" ")[0]
 
+def _installed(rctx, tools, locked):
+    """Return the packages installed under tools/.pixi, sorted; fail when they are not the lock's."""
+    meta = tools.get_child(".pixi").get_child("envs").get_child("default").get_child("conda-meta")
+    if not meta.exists:
+        fail("No tools are installed: {} is missing.\nFix: bash tools/fetch.sh".format(meta))
+
+    # A package installed or taken away makes the repository again.
+    rctx.watch_tree(meta)
+    installed = sorted([each.basename for each in meta.readdir() if each.basename.endswith(".json")])
+    problems = sq_installed_problems(locked, installed)
+    if problems:
+        fail("The tools installed are not tools/pixi.lock's:\n" + "\n".join(problems))
+    return [name.removesuffix(".json") for name in installed]
+
 def _impl(rctx):
     place = _PLACES.get((rctx.os.name, rctx.os.arch))
     if place == None:
@@ -67,7 +90,8 @@ def _impl(rctx):
     expected = tools.get_child("expected.toml")
     rctx.watch(lock)
     rctx.watch(expected)
-    material = [place] + _locked(rctx.read(lock), place)
+    locked = _locked(rctx.read(lock), place)
+    material = [place] + locked + ["installed " + name for name in _installed(rctx, tools, locked)]
     material.append("tools/expected.toml " + rctx.read(expected))
     if rctx.os.name == "mac os x":
         environment = {}
@@ -85,7 +109,7 @@ def _impl(rctx):
             fail("xcodebuild -version failed: {}\nFix: install an Xcode of a build tools/expected.toml accepts, then sudo xcode-select --switch to it".format(done.stderr.strip()))
         material.append("xcodebuild -version " + done.stdout.strip())
     rctx.file("material", "\n".join(material) + "\n")
-    identity = _digest(rctx, rctx.path("material"))
+    identity = sq_digest(rctx, rctx.path("material"))
     rctx.delete("material")
     rctx.file("identity", identity + "\n")
     rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/identity.bzl.

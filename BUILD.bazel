@@ -1,7 +1,25 @@
 # The repository's root package. The engine's packages are under engine/
 # (docs/specs/bazel.md); uv.lock is read by //engine/bazel/python's lock test.
+# README.md and the licence files are what the wheel carries beside sqlearn
+# (pyproject.toml's readme and license-files).
 
-exports_files(["uv.lock"])
+exports_files(
+    [
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+        "THIRD_PARTY.md",
+        "uv.lock",
+    ],
+)
+
+# pyproject.toml alone: the pytest settings every Python test runs with
+# (engine/bazel/pytest.bzl's SQ_SUITE).
+filegroup(
+    name = "pyproject",
+    srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)
 
 # sqlearn's Python package, which the folder a Python imports it from
 # (//engine/module:site) holds as sqlearn/.
@@ -16,4 +34,108 @@ filegroup(
         ],
     ),
     visibility = ["//engine/module:__pkg__"],
+)
+
+# The justfile and its parts under just/: what the tests of the commands and
+# of the wheel's recipe read.
+filegroup(
+    name = "justfiles",
+    srcs = ["justfile"] + glob(["just/*.just"]),
+    visibility = ["//visibility:public"],
+)
+
+# What the tooling's Python tests read of the root (tests/validation).
+exports_files(
+    [
+        ".bazelrc",
+        ".gitmodules",
+        "commitlint.config.mjs",
+        "docs/benchmarks/gram.md",
+        "docs/benchmarks/linalg.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "github_actions",
+    srcs = glob([".github/actions/**"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "libraries",
+    srcs = [
+        ".gitmodules",
+        "THIRD_PARTY.md",
+        "docs/architecture/libraries.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "licences",
+    srcs = [
+        "NOTICE",
+        "THIRD_PARTY.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "stores",
+    srcs = [
+        ".bazelrc",
+        "docs/architecture/stores.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+# What the checks', the docs' and the hooks' Python tests read of the root
+# (tests/checks, tests/docs, tests/githooks).
+exports_files(
+    [
+        ".bazelversion",
+        "CLAUDE.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The git hooks, which the hooks' tests install in scratch repositories.
+filegroup(
+    name = "githooks",
+    srcs = glob([".githooks/*"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The workflows, which the tests of the workflows and of the commands read.
+filegroup(
+    name = "github_workflows",
+    srcs = glob([".github/workflows/*.yml"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The pages that describe the build as it is (tests/docs/test_commands.py).
+filegroup(
+    name = "architecture",
+    srcs = glob(["docs/architecture/*.md"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The site's settings and pages (docs/conf.py, the version switcher, the
+# root's redirect), which the tests of the site read.
+filegroup(
+    name = "site",
+    srcs = [
+        "docs/_redirect/index.html",
+        "docs/_static/switcher.json",
+        "docs/conf.py",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+# sqlearn._native's committed stubs, which the stubs' comparison reads
+# (tests/engine/test_bindings.py).
+exports_files(
+    ["src/sqlearn/_native.pyi"],
+    visibility = ["//tests:__subpackages__"],
 )

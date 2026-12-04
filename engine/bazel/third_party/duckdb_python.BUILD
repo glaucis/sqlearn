@@ -58,7 +58,16 @@ cc_library(
             "ipp",
         ]],
         allow_empty = True,
-        exclude = _NOT_SOURCES + [_DUCKDB + "src/include/duckdb.hpp"],
+        # DuckDB's test framework and its IMDB data lie under third_party/
+        # too, but no compile of sqlearn's reads them and the wheel holds
+        # neither (THIRD_PARTY.md, "Not compiled in"): undeclared, a compile
+        # that reached for one would fail, and the licence check reads
+        # every declared header.
+        exclude = _NOT_SOURCES + [
+            _DUCKDB + "src/include/duckdb.hpp",
+            _DUCKDB + "third_party/catch/**",
+            _DUCKDB + "third_party/imdb/**",
+        ],
     ),
     includes = [_DUCKDB + folder for folder in _DUCKDB_INCLUDES],
 )
@@ -82,6 +91,17 @@ exports_files([
     _DUCKDB + "extension/loader/static_extension_loader.c.in",
 ])
 
+# The licence files THIRD_PARTY.md's rows link, which the licence check
+# reads (tests/validation/BUILD.bazel).
+filegroup(
+    name = "licences",
+    srcs = glob([
+        "LICENSE",
+        _DUCKDB + "LICENSE",
+        _DUCKDB + "third_party/**/LICENSE",
+    ]),
+)
+
 # DuckDB's Python packages, installed beside sqlearn/ in the wheel
 # (engine/cmake/duckdb_package.cmake).
 filegroup(
@@ -94,4 +114,17 @@ filegroup(
         ],
         exclude = _NOT_SOURCES,
     ),
+)
+
+# What a user's own extension is built with (tests/engine/test_extension.py):
+# DuckDB's headers, and the files of its metadata footer's CMake script.
+filegroup(
+    name = "extension_kit",
+    srcs = glob(
+        [_DUCKDB + "src/include/**"],
+        exclude = _NOT_SOURCES,
+    ) + [
+        _DUCKDB + "scripts/append_metadata.cmake",
+        _DUCKDB + "scripts/null.txt",
+    ],
 )

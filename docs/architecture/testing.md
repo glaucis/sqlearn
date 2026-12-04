@@ -45,6 +45,16 @@ not declared.
 | `just python=all test local python` | the same on each Python of the matrix; the versions past 3.12 run every test each time |
 | `just test local coverage` | every test on 3.12, in the same passes, with coverage and the floor's gate; and the C++ coverage gate |
 
+**Under Bazel, beside these** (part 3 of the move): one target a test file,
+`tools/bin/bazel test //tests/... --test_tag_filters=-full` for the tests on
+3.12 by change, `tools/bin/bazel test //tests/...` with the full tier (the slow
+tier and Python 3.13 and 3.14). A target runs from a copy of what it declares,
+so a test that reads an undeclared file fails; a skip or a deselection its
+target does not list fails it; pytest's temporary folders and `HOME` are Bazel's
+`TEST_TMPDIR`. The commands above stay the judge until the cut-over;
+[setup](setup.md), section "Bazel, beside CMake until the cut-over", has the
+rest.
+
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the
 work touches; `just verify local` and `just verify local deep` run only on

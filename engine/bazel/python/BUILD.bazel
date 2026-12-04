@@ -9,7 +9,10 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":package.bzl", "sq_on_macos", "sq_package_files", "sq_package_headers", "sq_python_interpreter")
 
-package(default_visibility = ["//engine:__subpackages__"])
+package(default_visibility = [
+    "//engine:__subpackages__",
+    "//tests:__subpackages__",
+])
 
 # Python's limited-API headers, of the interpreter the toolchain names: the
 # module is built for the stable ABI (cp312-abi3), as the wheel is.

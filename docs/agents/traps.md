@@ -414,3 +414,10 @@ past 10 GB; storage is 2.3 GB.
   Read the log, and run the command twice. (2026-11-30)
 - `--no-project` in `command` (the root `justfile`) is needed: with the project,
   uv builds DuckDB first, on runners whose jobs build nothing. (2026-11-30)
+- A bare `uv run` (or `uv run --locked`) outside `just` syncs the project,
+  and its build configures `build/cpython-*` with the first CMake on the
+  `PATH`, Homebrew's in an agent's shell: the next `just` command then fails
+  ("was made with other tools … and remembers them"), and
+  `test_no_build_folder_here_names_homebrews_tools` fails. Run a script with
+  `uv run --no-sync`, or put `tools/bin` first on the `PATH`; to repair,
+  remove that folder and run `just build local module`. (2026-12-04)

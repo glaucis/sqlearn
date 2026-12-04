@@ -305,9 +305,18 @@ with the tags of today (`cp312-abi3`, `macosx_27_0_arm64`,
 `_licences.py` reads the module's inputs from Bazel's graph where it read
 `compile_commands.json` and `build.ninja`.
 
-The version: an unstamped build says a fixed development version, so a commit
-changes no input. Only the release wheel is stamped with setuptools-scm's
-version.
+The version: an unstamped build says a fixed development version, `0+unknown`,
+so a commit changes no input. Only the release wheel is stamped with
+setuptools-scm's version, given on the command line as the string flag
+`//engine:version` (`tools/bin/bazel build --//engine:version=<version>
+//engine/wheel:wheel`); the release recipe passes it at part 7. The build
+identity, the extension's describe file and the site's `METADATA` read the
+flag, and the wheel's name takes the site's version. No transition sets it:
+a flag given on the command line keeps the release folder
+(`darwin_arm64-fastbuild-release`), and a stamped build reruns the few
+actions that read the version (the identity, `version.cpp`, the describe
+file, the module's link, the site, the wheel), never DuckDB's step
+(measured, `docs/plans/2026-12-03-bazel.md`).
 
 **Until the cut-over (part 7) `uv sync` keeps building the module with
 CMake**, and the old commands stay the judge of `main`. Part 3 builds the
@@ -343,6 +352,25 @@ A test that finds the repository by an absolute path (46 of 68 files do) is
 given what it reads as declared data. Where a test must read the working tree
 itself (the hook tests, the links, the workflow files), it says so, and its
 inputs name those files.
+
+As built in part 3 (`engine/bazel/pytest.bzl`, `pytest_main.py`,
+`tree.bzl`): one `py_test` a test file, made by `sq_pytest_files`, run by a
+pytest main of ours, never rules_python's `pytest_test`. **The copy**: a target
+runs from a folder Bazel makes of the files it declares, real files at their
+places, so a test's `Path(__file__).resolve().parents[n]` finds that folder
+and an undeclared file is missing there; a test that writes under the root is
+`writable`, run from a copy of the copy in `TEST_TMPDIR`. **Tree mode**: a test
+whose reads are the installed tools runs from the checkout itself (`tree`),
+its inputs declared and the tests' tools' identity among them; one whose reads
+are git's state of the checkout, or no narrower than the repository, is also
+`external` and runs every time. **The skip rule**: a skip the target does not
+list fails it, and so do a listed one that no longer skips, a deselection
+that names no test, a test the marks deselected with no slow twin, and a run
+that ran none. pytest's temporary folders, a child pytest's among them,
+`HOME` and the main's own scratch files are in the test's own `TEST_TMPDIR`;
+a test's `tempfile` still uses the system's temporary folder, which the
+darwin sandbox lets it write. The lists of each (deselections, tree mode,
+`external`) are in the index plan's "Measured", part 3.
 
 ### 6.8 The checks
 

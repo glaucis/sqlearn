@@ -12,15 +12,25 @@ has DuckDB's official extensions loaded without the network (ADR 0006,
 
 The wheel is installed in an environment of uv's, made for the check and thrown
 away. On Linux it comes here tagged, and tried in the manylinux image
-(``validation/_manylinux.py``).
+(``validation/_manylinux.py``). Under Bazel, where uv has neither its cache nor
+the network, ``--site-packages`` installs it without uv (`install`): a
+``venv`` of this Python, each member checked against the wheel's ``RECORD``,
+the dependencies' folders named in a ``.pth`` file.
 """
 
+import base64
+import csv
+import hashlib
+import io
 import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
+import venv
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 
 NAME = re.compile(
@@ -154,6 +164,131 @@ def _smoke(wheel: Path, version: str) -> list[str]:
     return _failed("installed", done)
 
 
+def _record_hash(data: bytes) -> str:
+    """A RECORD's hash of `data`: sha256, urlsafe base64 without padding."""
+    digest = hashlib.sha256(data).digest()
+    return "sha256=" + base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+def _checked_members(archive: zipfile.ZipFile, wheel: Path) -> dict[str, bytes]:
+    """Each member of `archive` and its bytes, checked against its RECORD."""
+    fix = "Fix: build the wheel again (tools/bin/bazel build //engine/wheel:wheel)"
+    names = [n for n in archive.namelist() if not n.endswith("/")]
+    records = [n for n in names if re.fullmatch(r"[^/]+\.dist-info/RECORD", n)]
+    if len(records) != 1:
+        raise ValueError(
+            f"{wheel.name} holds {len(records)} RECORD files, not one.\n{fix}"
+        )
+    rows = csv.reader(io.StringIO(archive.read(records[0]).decode("utf-8")))
+    recorded = {row[0]: row[1:] for row in rows if row}
+    members = {}
+    for name in names:
+        if name.startswith("/") or ".." in name.split("/"):
+            raise ValueError(f"{wheel.name} holds {name}, outside its folder.\n{fix}")
+        data = archive.read(name)
+        if name == records[0]:
+            members[name] = data
+            continue
+        if name not in recorded:
+            raise ValueError(
+                f"{wheel.name} holds {name}, which its RECORD does not name.\n{fix}"
+            )
+        digest, size = (recorded[name] + ["", ""])[:2]
+        if digest != _record_hash(data) or size != str(len(data)):
+            raise ValueError(
+                f"{wheel.name}'s {name} is not what its RECORD says "
+                f"({digest}, {size} bytes; it is {_record_hash(data)}, "
+                f"{len(data)} bytes).\n{fix}"
+            )
+        members[name] = data
+    missing = sorted(set(recorded) - set(names) - {records[0]})
+    if missing:
+        raise ValueError(
+            f"{wheel.name}'s RECORD names {', '.join(missing)}, which it does "
+            f"not hold.\n{fix}"
+        )
+    return members
+
+
+def install(wheel: Path, into: Path, site_packages: Sequence[Path]) -> Path:
+    """Install `wheel` into a new environment at `into`, without uv or pip.
+
+    The environment is a ``venv`` of this Python's base interpreter. Every
+    member of the wheel is checked against its ``RECORD`` before anything is
+    written; then each is written into the environment's site-packages, and
+    ``sq_dependencies.pth`` there names `site_packages`, so the wheel's
+    dependencies are imported from where they already are.
+
+    Parameters
+    ----------
+    wheel : Path
+        The wheel.
+    into : Path
+        The environment's folder; it must not exist yet.
+    site_packages : sequence of Path
+        The folders the wheel's dependencies are imported from.
+
+    Returns
+    -------
+    Path
+        The environment's Python.
+
+    Raises
+    ------
+    ValueError
+        When a member is missing from ``RECORD`` or differs from it, or a
+        file ``RECORD`` names is missing from the wheel, with a ``Fix:``
+        line; nothing is installed then.
+    FileExistsError
+        When `into` exists, with a ``Fix:`` line; it is left as it was.
+    """
+    if into.exists():
+        raise FileExistsError(
+            f"{into} exists: install makes the environment itself.\n"
+            "Fix: name a folder that does not exist yet"
+        )
+    with zipfile.ZipFile(wheel) as archive:
+        members = _checked_members(archive, wheel)
+    venv.EnvBuilder(symlinks=True, with_pip=False).create(into)
+    site = Path(
+        sysconfig.get_path(
+            "purelib", scheme="venv", vars={"base": str(into), "platbase": str(into)}
+        )
+    )
+    for name, data in members.items():
+        path = site / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    (site / "sq_dependencies.pth").write_text(
+        "".join(f"{Path(folder).absolute()}\n" for folder in site_packages),
+        encoding="utf-8",
+    )
+    return into / "bin" / "python"
+
+
+def _installed_smoke(wheel: Path, version: str, site_packages: list[Path]) -> list[str]:
+    """Install `wheel` with `install` and run `SMOKE` in it, isolated."""
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            python = install(wheel, Path(scratch) / "env", site_packages)
+        except ValueError as refused:
+            return [f"installed: {line}" for line in str(refused).splitlines()]
+        # An empty folder, and -I: nothing of the checkout or of the
+        # environment's PYTHONPATH is imported instead of the wheel.
+        away = Path(scratch) / "away"
+        away.mkdir()
+        done = subprocess.run(
+            [str(python), "-I", "-c", SMOKE, version],
+            cwd=away,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    if done.returncode == 0:
+        return []
+    return _failed("installed", done)
+
+
 def asset_stem(name: str) -> str:
     """Return the release name of the map beside the wheel named `name`.
 
@@ -215,7 +350,9 @@ def main(argv: list[str]) -> int:
     ----------
     argv : list of str
         ``[wheel]``, or ``["--assets", wheel, map, out]`` to write the
-        release's map and build line (`asset_stem`) into ``out``.
+        release's map and build line (`asset_stem`) into ``out``. Before the
+        wheel, ``--site-packages <folder>`` (once a folder) installs it with
+        `install`, those folders its dependencies', in place of uv.
 
     Returns
     -------
@@ -224,6 +361,10 @@ def main(argv: list[str]) -> int:
     """
     if argv[:1] == ["--assets"] and len(argv) == 4:
         return _assets(Path(argv[1]), Path(argv[2]), Path(argv[3]))
+    site_packages = []
+    while argv[:1] == ["--site-packages"] and len(argv) > 2:
+        site_packages.append(Path(argv[1]))
+        argv = argv[2:]
     if len(argv) != 1:
         print("Fix: just build local package, or name a wheel's path")  # noqa: T201
         return 1
@@ -234,7 +375,12 @@ def main(argv: list[str]) -> int:
     if not findings:
         tags = NAME.match(wheel.name)
         version = tags["version"] if tags else ""
-        findings = _abi3audit(wheel) + _smoke(wheel, version)
+        smoke = (
+            _installed_smoke(wheel, version, site_packages)
+            if site_packages
+            else _smoke(wheel, version)
+        )
+        findings = _abi3audit(wheel) + smoke
     for finding in findings:
         print(finding)  # noqa: T201
     if findings:

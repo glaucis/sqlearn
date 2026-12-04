@@ -1,0 +1,10 @@
+# The licence facts' aspect (engine/bazel/licences.bzl) refuses the srcs of
+# a rule it does not know to compile them, rather than leaving them out, and
+# reads the include flags of a library's copts, which no provider gives.
+#   tools/bin/bazel test //engine/bazel/tests/licences:all
+
+load(":licences_test.bzl", "sq_licence_facts_copts_test", "sq_licence_facts_refused_test")
+
+sq_licence_facts_refused_test(name = "unknown_srcs_test")
+
+sq_licence_facts_copts_test(name = "copts_test")

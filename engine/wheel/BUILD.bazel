@@ -1,0 +1,110 @@
+# sqlearn's wheel, packed by Bazel from the site folder (docs/specs/bazel.md
+# §6.6; engine/bazel/wheel.bzl), and its checks: what it holds, its
+# METADATA, the release check of validation/_wheel.py, and the wheel
+# installed without uv. macOS arm64 alone: Linux's wheel is part 4.
+#   tools/bin/bazel test //engine/wheel:all
+# The two tagged full install the wheel and run it (about 2 s each, measured
+# 2026-12-04, load 6: wheel_test 2.3 to 2.5 s, installed_test 1.6 to 1.7 s):
+# they run by their labels, or in the full tier.
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:wheel.bzl", "sq_wheel")
+load("//engine/bazel/python:package.bzl", "sq_on_macos")
+
+sq_wheel(
+    name = "wheel",
+    licences = [
+        "//:LICENSE",
+        "//:NOTICE",
+        "//:THIRD_PARTY.md",
+    ],
+    platform_tag = sq_on_macos("macosx_27_0_arm64"),
+    site = "//engine/module:site",
+)
+
+# No __init__.py is made in any: the tests import nothing of this package.
+py_test(
+    name = "wheel_members_test",
+    srcs = ["wheel_members_test.py"],
+    args = [
+        "$(rootpath :wheel)",
+        "$(rootpath //engine/module:site)",
+        "$(rootpath //engine/module:_duckdb.abi3.so)",
+    ],
+    data = [
+        ":wheel",
+        "//engine/module:_duckdb.abi3.so",
+        "//engine/module:site",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+)
+
+py_test(
+    name = "metadata_test",
+    srcs = ["metadata_test.py"],
+    args = [
+        "$(rootpath //engine/module:site)",
+        "$(rootpath //:pyproject)",
+        "$(rootpath //:README.md)",
+    ],
+    data = [
+        "//:README.md",
+        "//:pyproject",
+        "//engine/module:site",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+)
+
+# validation/_wheel.py's check, as just build local package runs it, but its
+# smoke installed without uv (--site-packages).
+py_test(
+    name = "wheel_test",
+    srcs = ["wheel_test.py"],
+    args = ["$(rootpath :wheel)"],
+    data = [":wheel"],
+    legacy_create_init = 0,
+    size = "medium",
+    tags = ["full"],
+    deps = ["//validation:lib"] + sq_on_macos([
+        "@sqlearn_pypi//abi3audit",
+        "@sqlearn_pypi//numpy",
+    ]),
+)
+
+# tests/engine/test_build.py's rows on the installed package
+# (installed_checks.py), run by the installed wheel's own Python.
+py_test(
+    name = "installed_test",
+    srcs = ["installed_test.py"],
+    args = [
+        "$(rootpath :wheel)",
+        "$(rootpath :installed_checks.py)",
+    ],
+    data = [
+        ":installed_checks.py",
+        ":wheel",
+    ],
+    legacy_create_init = 0,
+    size = "medium",
+    tags = ["full"],
+    deps = ["//validation:lib"] + sq_on_macos(["@sqlearn_pypi//numpy"]),
+)
+
+# The packer's and metadata.py's refusals, each on a scratch input.
+py_test(
+    name = "writers_test",
+    srcs = ["writers_test.py"],
+    args = [
+        "$(rootpath //engine/bazel:wheel.py)",
+        "$(rootpath //engine/bazel:metadata.py)",
+    ],
+    data = [
+        "//engine/bazel:metadata.py",
+        "//engine/bazel:wheel.py",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+    deps = sq_on_macos(["@sqlearn_pypi//pytest"]),
+)

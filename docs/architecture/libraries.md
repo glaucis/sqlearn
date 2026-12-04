@@ -200,9 +200,10 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 The newest version of each in the Bazel Central Registry on 2026-12-03, each
 pinned by `MODULE.bazel.lock`; all Apache-2.0, development only. What
 rules_python fetches is development only too: the wheel ships no interpreter,
-and the nanobind and numpy Bazel takes are the packages of the two rows
-under Python packages, at the versions `uv.lock` names
-(`//engine/bazel/python:lock_test` holds them).
+and the packages Bazel takes are those of `uv.lock`, at the versions it names:
+nanobind and numpy are the two rows under Python packages
+(`//engine/bazel/python:lock_test` holds them), and the Python tests' packages
+are development dependencies there.
 
 | Rule set | Version | Why |
 | --- | --- | --- |
@@ -211,4 +212,4 @@ under Python packages, at the versions `uv.lock` names
 | bazel_skylib | 1.9.2 | Build settings, such as the flavour (spec §6.3). |
 | rules_shell | 0.10.0 | Shell tests, for the must-not-compile cases and the canaries. |
 | rules_testing | 0.9.0 | Analysis tests of the toolchains' arguments. |
-| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12 interpreter (python-build-standalone, PSF licence and the libraries it bundles), and nanobind and numpy read from `uv.lock` by `pip.parse`, for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5). |
+| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12, 3.13 and 3.14 interpreters (python-build-standalone, PSF licence and the libraries it bundles; 3.12 the default, 3.13 and 3.14 for the Python tests of the full tier, `python_versions` in `engine/bazel/pytest.bzl`), and the packages of `uv.lock` read by `pip.parse`, one hub with each package's wheel for each version, at the version the lock names and under its licence: nanobind and numpy for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5); for the Python tests (`//tests:requirements`, spec §6.7) pytest, pyyaml, mpmath, hypothesis, pandas, abi3audit and ruff too, with the 25 packages they depend on in the lock; scikit-learn for the tests that record the results' environment (`//tests/validation`), with scipy, joblib and threadpoolctl; pytest-xdist for the test of a parallel run's report, with execnet; Sphinx and docutils for the test of the site's settings (`//tests/docs:test_conf`), with alabaster, babel, imagesize, jinja2, markupsafe, roman-numerals, snowballstemmer and the six sphinxcontrib packages. |

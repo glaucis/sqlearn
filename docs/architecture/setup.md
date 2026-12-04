@@ -1,9 +1,9 @@
 ---
-type: architecture
-tags: [setup, tooling, bazel, git-hooks, locked-tools]
+type: guide
+tags: [setup, tooling, bazel, toolchain, hooks]
 summary: "How to set up a sqlearn clone: install the tools, run just setup, the just recipes and presets, the git hooks, and the editor tools."
 related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/architecture/testing.md, engine/CMakePresets.json, engine/cmake/ccache.cmake, pyproject.toml, commitlint.config.mjs]
-mdindex: [type=4ca303, tags=c3a930]
+mdindex: [type=83ca68, tags=eaabc2]
 ---
 # Setting up
 
@@ -175,26 +175,58 @@ fetched), and the wheels `uv.lock` names for nanobind (1.3 MB) and numpy
 downloads refused. The two wheels' SHA-256 are `uv.lock`'s, not
 `MODULE.bazel.lock`'s: `pip.parse` reads them from it, and a wheel whose
 bytes differ fails its fetch on the checksum (tried 2026-12-04).
+Python 3.13 and 3.14 joined the same day, for the Python tests of the full
+tier (`tools/bin/bazel test --test_tag_filters=full //tests/...`): their
+interpreters (the repositories `python_3_13_aarch64-apple-darwin` and
+`python_3_14_aarch64-apple-darwin`, about 120 and 130 MB unpacked) and each
+package's wheel for them in the same hub, pinned as 3.12's are: the
+interpreters by rules_python's own checksums, which `MODULE.bazel.lock`'s
+checksum of rules_python holds, the wheels by `uv.lock`'s. The module is one
+for every version (`cp312-abi3`), built at 3.12 whatever version a test runs
+on (`engine/bazel/release.bzl`). The by-change tier needs them fetched
+too: `//engine/bazel/tests:python_versions_test` and the analysis tests of
+3.13's and 3.14's folders are not tagged `full`.
 `bazel fetch --all` is not the way: it
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 147 in `dev` (the
-default), and in `--config=release` the same but the two canaries, reported as
-skipped; under `--config=llvm` 20 are skipped, those of DuckDB's step, the
-extension, the module and the SQL tests. DuckDB's step
-(`//engine/bazel/duckdb:step`) builds DuckDB, its extensions, duckdb-python's
-objects, nanobind and DuckDB's test runner from the submodules with the locked
-CMake, Ninja and ccache, outside Bazel's sandbox (ccache writes to its store,
-outside the action's folders), in the release flavour whatever the command
-names, with Xcode's clang alone (skipped under `--config=llvm`, so DuckDB is
-never compiled by a second compiler). It hands Bazel DuckDB's archives and
-CMake's own records; it reruns when a pin, a flag it is given, its tools or
+Bazel does not see a tool outside the workspace by itself, so the tools'
+identity stands for them: the repository `@sq_tools_identity`
+(`engine/bazel/toolchain/identity.bzl`) holds the SHA-256 of this machine's part
+of `tools/pixi.lock` (each package's URL and SHA-256), of the packages installed
+under `tools/.pixi` (one line a package, from the files of
+`tools/.pixi/envs/default/conda-meta`), of `tools/expected.toml` and of
+`xcodebuild -version`. Every C++ tool and DuckDB's step have it among their
+inputs, so a tool that moves reruns them. The tools that run are those
+installed: a package installed and not locked, or locked and not installed (the
+same name and version of another build among them), fails every build with
+`Fix: bash tools/fetch.sh`, and the folder is watched, so a package installed or
+taken away is seen at the next command. The tests take two more tools that are
+outside the lock, `just` and `uv`, found on the `PATH` Bazel's client sees
+(Homebrew's on this Mac): the repository `@sq_test_tools`
+(`engine/bazel/toolchain/test_tools.bzl`) links them, links the checkout's
+`tools/bin`, writes the versions they print, and writes an identity of its own,
+the SHA-256 of the tools' identity and those versions. The tests have it among
+their inputs and the C++ does not, so a moved uv reruns the tests and recompiles
+nothing. When `just` or `uv` is missing, every target that takes them fails with
+the `brew install` line that installs it.
+
+`tools/bin/bazel test //engine/...` runs the engine's tests: 178 targets in
+`dev` (the default), 172 of them not tagged `full`, and in `--config=release`
+the same but the two canaries, reported as skipped; under `--config=llvm` 20 are
+skipped, those of DuckDB's step, the extension, the module and the SQL tests.
+DuckDB's step (`//engine/bazel/duckdb:step`) builds DuckDB, its extensions,
+duckdb-python's objects, nanobind and DuckDB's test runner from the submodules
+with the locked CMake, Ninja and ccache, outside Bazel's sandbox (ccache writes
+to its store, outside the action's folders), in the release flavour whatever the
+command names, with Xcode's clang alone (skipped under `--config=llvm`, so
+DuckDB is never compiled by a second compiler). It hands Bazel DuckDB's archives
+and CMake's own records; it reruns when a pin, a flag it is given, its tools or
 its CMake project change, and never for an edit of ours. Its ccache is a store
 of its own, `~/.cache/sqlearn/duckdb-ccache` (2 GiB): measured on 2026-12-04
 under load, the first build took 3.8 minutes, a rerun after a change to its
-CMake project 8.5 seconds, all from ccache. A fresh clone's first build
-compiles DuckDB once.
+CMake project 8.5 seconds, all from ccache. A fresh clone's first build compiles
+DuckDB once.
 
 Bazel builds the rest of the module itself, file by file, against DuckDB's
 headers from the submodules: sqlearn's extension
@@ -227,6 +259,26 @@ CTest test of the `dev` and `release` presets with no Bazel twin, or with one
 Bazel would skip in that flavour, and holds CTest's one SQL test of the
 `sqllogic` preset to the SQL test files' targets; it reads CMake's build
 folders, so it is run by hand until the cut-over.
+
+The Python tests run under Bazel too, beside `just test local python`, which
+stays the judge until the cut-over: `tools/bin/bazel test //tests/...
+--test_tag_filters=-full` runs the by-change tier (51 targets, one a test
+file, on Bazel's Python 3.12), and `tools/bin/bazel test //tests/...` adds the
+full tier (the slow twins, `<name>_slow`, and each file on 3.13 and 3.14,
+`<name>_py313`, `<name>_py314`): 151 targets. Each runs from a copy of the
+files it declares, with the network off and `HOME` its own; a test that skips
+without its target allowing it fails (the spec's §6.7). After an engine edit
+only the tests that import sqlearn rerun, and the six marked `external`, which
+run every time. `tools/bin/bazel build //engine/wheel:wheel` packs the wheel,
+`sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl` in
+`bazel-out/darwin_arm64-fastbuild-release/bin/engine/wheel/`, from the module's
+site folder; `--//engine:version=<version>` stamps it, rebuilding the few
+actions that read the version and never DuckDB's step.
+`tools/bin/bazel test //engine/wheel:all //tests/validation:test__licences`
+runs its checks: its members, its metadata, an install with our own installer
+and the smoke test (`validation/_wheel.py --site-packages`, without uv), and the
+licence check read from what Bazel compiled and linked. `just build local
+package` still builds the wheel users get, with uv and CMake, until part 7.
 
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool

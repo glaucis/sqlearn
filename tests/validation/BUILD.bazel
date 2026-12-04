@@ -1,0 +1,187 @@
+# The tooling's Python tests under Bazel (engine/bazel/pytest.bzl): one
+# target a test file, run from a copy of what it declares.
+#   tools/bin/bazel test //tests/validation:all
+# The files of fate D (docs/specs/bazel-inventory.md §4) are not ported: their
+# modules go when Bazel replaces them. conftest.py (D) is not a test file; the
+# targets of test___main__.py, test__bench.py and test__profile.py declare it
+# for its scratch fixture. The files of engine/ a target reads are each named
+# in its comment.
+
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+load("//engine/bazel/python:package.bzl", "sq_on_macos")
+
+# The groups' manifest the bench queue reads is CMake's configured build's
+# (build/<cache tag>/sq_groups.json), which Bazel's tests never read; it goes
+# with the queue's move at part 7.
+# The results' environment names scikit-learn's version
+# (validation/_cases.py's environment()), which the runners' records and the
+# cases read.
+_SCIKIT_LEARN = sq_on_macos(["@sqlearn_pypi//scikit_learn"])
+
+# The licence files THIRD_PARTY.md's rows link, each at its place in the
+# checkout (engine/bazel/tree.bzl's local repositories).
+_LICENCE_TEXTS = [
+    "@cpptrace//:licences",
+    "@duckdb_python//:licences",
+    "@openblas//:licences",
+]
+
+_MANIFEST = (
+    "it reads the groups' manifest of CMake's configured build " +
+    "(build/cpython-312/sq_groups.json), whose queue moves to Bazel at part 7"
+)
+
+sq_pytest_files(
+    files = glob(["test_*.py"]),
+    not_ported = {
+        "test__audit.py": "D: the audit, which Bazel's graph replaces",
+        "test__checks.py": "D: records and digests, which Bazel's cache replaces",
+        "test__ctest.py": "D: a group's identity under CTest, which Bazel's targets replace",
+        "test__groups.py": "D: the groups' fingerprints, which Bazel's cache replaces",
+        "test__memory.py": "D: what a check type remembers, which Bazel's cache replaces",
+        "test__pytest_sets.py": "D: the pytest sets, which one target a test file replaces",
+        "test__record.py": "D: the runners' records, which Bazel's cache replaces",
+        "test__sweep.py": "D: the last sweep, which Bazel's --nocache_test_results run replaces",
+        "test__tidy.py": "D: the tidy compile database, which Bazel's clang-tidy (part 6) replaces",
+        "test__tree.py": "D: the passed tree, which Bazel's cache replaces",
+    },
+    options = {
+        # It runs the validation runners, which import duckdb and record
+        # the results' environment (scikit-learn's version among it), in the
+        # scratch repository of conftest.py.
+        "test___main__.py": {
+            "data": [
+                "conftest.py",
+                "//:justfiles",
+            ],
+            "deps": _SCIKIT_LEARN,
+            "imports_sqlearn": True,
+        },
+        "test__bench.py": {"data": ["conftest.py"]},
+        # ccache comes from the locked tools' folder on PATH.
+        "test__build_cache.py": {},
+        # The cases import duckdb and name the results' environment.
+        "test__cases.py": {
+            "deps": _SCIKIT_LEARN,
+            "imports_sqlearn": True,
+        },
+        # Its commands prove the installed tools (tools/.pixi, every file at
+        # deep) before they run: it reads the checkout's tools.
+        "test__command.py": {
+            "data": ["//:justfiles"],
+            "tree": True,
+        },
+        "test__coverage.py": {},
+        # It reads the installed sqlearn's build line. The one test that reads
+        # the module's map is deselected, so the map is not placed
+        # (//engine/module:_duckdb.map at build/cpython-312/_duckdb.map, when
+        # the deselection goes). When it goes, each version's twin needs the
+        # map at its own cache tag (build/cpython-313/, build/cpython-314/):
+        # a copy a version, task 8's deferred {cache_tag} place in sq_pytest
+        # (docs/plans/2026-12-03-bazel.md, "What each later part must
+        # settle").
+        "test__crash_report.py": {
+            "deselect": {
+                "test__crash_report.py::test_a_real_crash_is_read_with_sqlearns_frames_named": (
+                    "owner_of_object in validation/_crash_report.py knows only " +
+                    "CMake's object paths; the module is not named by part 3"
+                ),
+            },
+            "imports_sqlearn": True,
+        },
+        # The engine's kept corpora: the cap holds for each.
+        "test__fuzz.py": {
+            "data": [
+                "//:justfiles",
+                "//engine/fuzz:corpus",
+            ],
+        },
+        "test__github_caches.py": {"data": ["//:github_actions"]},
+        "test__hygiene.py": {"data": ["//:commitlint.config.mjs"]},
+        "test__layering.py": {
+            "deselect": {
+                "test__layering.py::test_the_real_engine_has_no_problems": (
+                    "its subject is CMake's configured build (engine/build/llvm-dev), " +
+                    "which goes at part 7; Bazel's layering_check holds the property " +
+                    "(docs/specs/bazel.md §6.4)"
+                ),
+            },
+        },
+        "test__libraries.py": {"data": ["//:libraries"]},
+        # The real check reads Bazel's facts of the module as a build of
+        # the wheel (build/bazel), THIRD_PARTY.md, NOTICE and each row's
+        # licence file.
+        "test__licences.py": {
+            "data": ["//:licences"] + _LICENCE_TEXTS,
+            "placed": {"//engine/module:licence_facts": "build/bazel"},
+        },
+        "test__llvm.py": {},
+        "test__load.py": {},
+        # It runs the locked ld.lld, clang and llvm-readelf of the checkout's
+        # tools, and imports sqlearn.
+        "test__manylinux.py": {
+            # Its pins are read from uv.lock (validation/_manylinux.py, LOCK).
+            "data": ["//:uv.lock"],
+            "imports_sqlearn": True,
+            "tree": True,
+        },
+        # Mull's settings, of the engine's sources.
+        "test__mutate.py": {"data": ["//engine:mull.yml"]},
+        "test__places.py": {"data": ["//:justfiles"]},
+        "test__profile.py": {
+            "data": [
+                "conftest.py",
+                "data/samply-small.json",
+                "data/samply-small.json.syms.json",
+            ],
+        },
+        "test__queue.py": {},
+        "test__remote.py": {"data": ["//:justfiles"]},
+        # Its recipes start validation._command, which proves the installed
+        # tools (tools/.pixi) before it runs: it reads the checkout's tools.
+        "test__runner.py": {"tree": True},
+        # The repository rule that gives DuckDB's step its ccache folder.
+        "test__stores.py": {
+            "data": [
+                "//:justfiles",
+                "//:stores",
+                "//engine/bazel/toolchain:repos.bzl",
+            ],
+        },
+        # A child pytest imports duckdb, and runs with -n 2 (pytest-xdist).
+        "test__tests_report.py": {
+            "deps": sq_on_macos(["@sqlearn_pypi//pytest_xdist"]),
+            "imports_sqlearn": True,
+        },
+        # It proves the checkout's installed tools, every file of tools/.pixi.
+        "test__tools.py": {"tree": True},
+        "test__wheel.py": {"data": ["//:justfiles"]},
+        # Hypothesis writes its examples' database, .hypothesis/, under the
+        # root.
+        "test__words.py": {"writable": True},
+        "test_duckdb_builds.py": {"imports_sqlearn": True},
+        # The benchmarks' pages, and the groups CMake declares (the engine's
+        # CMakeLists.txt), which the bench queue reads; the benchmark runs
+        # DuckDB.
+        "test_gram_benchmark.py": {
+            "data": [
+                "//:docs/benchmarks/gram.md",
+                "//engine:CMakeLists.txt",
+            ],
+            "deselect": {
+                "test_gram_benchmark.py::test_where_sqlearn_gram_is_built_the_queue_lists_the_benchmark": _MANIFEST,
+            },
+            "imports_sqlearn": True,
+        },
+        "test_linalg_benchmark.py": {
+            "data": [
+                "//:docs/benchmarks/linalg.md",
+                "//engine:CMakeLists.txt",
+            ],
+            "deselect": {
+                "test_linalg_benchmark.py::test_where_the_linear_algebra_is_built_the_queue_lists_both_benchmarks": _MANIFEST,
+            },
+            "imports_sqlearn": True,
+        },
+    },
+)

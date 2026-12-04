@@ -67,3 +67,14 @@ sq_args_test(
     in_release = True,
     target = ":bindings",
 )
+
+# The bindings' sources, which tests/engine/test_bound_types.py reads for a
+# nanobind type of sqlearn's own.
+filegroup(
+    name = "sources",
+    srcs = glob([
+        "**/*.cpp",
+        "**/*.hpp",
+    ]),
+    visibility = ["//tests/engine:__pkg__"],
+)

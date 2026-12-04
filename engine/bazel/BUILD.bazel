@@ -1,6 +1,45 @@
 # The package of sqlearn's Bazel helpers: flags.bzl (the one place our
 # flags are written) and flags_test.bzl (their analysis test), loaded as
-# //engine/bazel:flags.bzl. Its one file used as a target: the script each
-# SQL test runs (sql_test.bzl).
+# //engine/bazel:flags.bzl. Its files used as targets: the script each SQL
+# test runs (sql_test.bzl), the main each Python test runs (pytest.bzl), and
+# tree.bzl, as data of its own test.
+
+load("@rules_python//python:py_test.bzl", "py_test")
 
 exports_files(["sql_test.sh"])
+
+# The copy's rule, an input of its own test, so a change to it reruns that test.
+exports_files(
+    ["tree.bzl"],
+    visibility = ["//engine/bazel/tests/pytest:__pkg__"],
+)
+
+# The main, seen by the packages whose Python tests run it.
+exports_files(
+    ["pytest_main.py"],
+    visibility = [
+        "//engine/bazel/tests/pytest:__pkg__",
+        "//tests:__subpackages__",
+    ],
+)
+
+# The writers run by sq_site (METADATA), sq_wheel (the wheel) and
+# sq_licence_facts (the licence check's facts).
+exports_files([
+    "licence_facts.py",
+    "metadata.py",
+    "wheel.py",
+])
+
+# The licence facts' mapper held to made-up compiles and a made-up map: an
+# entry the link did not take is dropped, an include folder with no
+# declared file under it left out.
+py_test(
+    name = "licence_facts_cases_test",
+    srcs = [
+        "licence_facts.py",
+        "licence_facts_cases_test.py",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+)

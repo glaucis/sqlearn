@@ -2,15 +2,29 @@
 engine/CMakeLists.txt's sq_build_identity, from the same template
 (engine/cmake/build_identity.hpp.in).
 
-Each field as a preset's CMake build writes it: sqlearn's version
-0+unknown (a preset's build has no version from scikit-build-core),
-DuckDB's version and commit read from engine/cmake/pins.cmake when the
-action runs (one place for the pins), the compiler as CMake names it
+Each field as a preset's CMake build writes it: sqlearn's version, the
+flag //engine:version's (0+unknown unless the command line gives one, as a
+preset's build has no version from scikit-build-core), DuckDB's version and
+commit read from engine/cmake/pins.cmake when the action runs (one place
+for the pins), the compiler as CMake names it
 (AppleClang <version>.<build> or Clang <version>) from the C++ toolchain's
 own compiler, the build type of the flavour's preset, and the system and
 processor built for.
+
+- `SQ_VERSION`: the flag's label, an attribute's default for each reader:
+  the build identity, the extension's describe file
+  (engine/bazel/duckdb/static_extensions.bzl) and the site's METADATA
+  (engine/bazel/site.bzl), whose version the wheel's name carries.
+- `sq_version(ctx, attribute)`: the flag's value, refused unless it is a
+  normalised PEP 440 version (a digit first; lower-case letters, digits,
+  `.`, `+`, `!`), which a wheel's name, a C string literal, sed's
+  replacement with its `|` delimiter and a shell word all hold as they are;
+  so a typo fails at analysis.
+- `sq_version_file(name)`: `<name>`, a file holding the value and a line
+  break, which the tests take as the version they expect.
 """
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -39,10 +53,44 @@ _TARGETS = {
     "linux_aarch64": "Linux aarch64",
 }
 
-# The version an unstamped build says (docs/specs/bazel.md, §6.6): in the
-# build identity, the extension's describe file and the package's metadata
-# alike. Only the release wheel is stamped, by a later part.
+# The version an unstamped build says (docs/specs/bazel.md, §6.6): the
+# default of the flag //engine:version, which the build identity, the
+# extension's describe file and the package's metadata read alike. The
+# release recipe (part 7) gives setuptools-scm's on the command line.
 SQ_UNSTAMPED_VERSION = "0+unknown"
+
+SQ_VERSION = Label("//engine:version")
+
+# A version starts with a digit and holds these alone: a normalised PEP 440
+# version's characters, which a wheel's name, a C string literal, sed's
+# replacement with its `|` delimiter and a shell word all hold as they are.
+_VERSION_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789.+!"
+
+def sq_version(ctx, attribute = "_version"):
+    """Return the flag //engine:version's value, checked.
+
+    Args:
+        ctx: The rule's context.
+        attribute: The attribute holding the flag.
+
+    Returns:
+        The version.
+    """
+    version = getattr(ctx.attr, attribute)[BuildSettingInfo].value
+    if not version or not version[0].isdigit() or [c for c in version.elems() if c not in _VERSION_CHARACTERS]:
+        fail("--//engine:version={} is no version sqlearn's build can carry.\nFix: give a normalised PEP 440 version, as setuptools-scm writes it: a digit first, then lower-case letters, digits, '.', '+' and '!'".format(version))
+    return version
+
+def _version_file_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name)
+    ctx.actions.write(out, sq_version(ctx) + "\n")
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+sq_version_file = rule(
+    implementation = _version_file_impl,
+    doc = "A file holding the flag //engine:version's value, for the tests that expect it.",
+    attrs = {"_version": attr.label(default = SQ_VERSION)},
+)
 
 # The one reader of engine/cmake/pins.cmake in an action's shell: `pin NAME`
 # prints the value of the line set(NAME "value") of the file at $pins, and
@@ -51,11 +99,12 @@ SQ_UNSTAMPED_VERSION = "0+unknown"
 SQ_PIN_READER = r"""pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }"""
 
 # $1 the compiler, $2 the template, $3 pins.cmake, $4 the header, $5 the
-# build type, $6 the target. Each value is refused, as CMake refuses it,
-# when a C++ string literal cannot hold it as it is.
+# build type, $6 the target, $7 sqlearn's version (checked by sq_version).
+# Each other value is refused, as CMake refuses it, when a C++ string
+# literal cannot hold it as it is.
 _COMMAND = r"""
 set -eu
-cxx=$1 template=$2 pins=$3 header=$4 build_type=$5 target=$6
+cxx=$1 template=$2 pins=$3 header=$4 build_type=$5 target=$6 sqlearn_version=$7
 macros=$("$cxx" -x c++ -dM -E /dev/null)
 macro() { printf '%s\n' "$macros" | sed -n "s/^#define $1 //p"; }
 version="$(macro __clang_major__).$(macro __clang_minor__).$(macro __clang_patchlevel__)"
@@ -82,7 +131,7 @@ for value in "$compiler" "$tag" "$commit" "$build_type" "$target"; do
       ;;
   esac
 done
-sed -e "s|@SQ_SQLEARN_VERSION@|""" + SQ_UNSTAMPED_VERSION + r"""|" \
+sed -e "s|@SQ_SQLEARN_VERSION@|$sqlearn_version|" \
     -e "s|@SQ_DUCKDB_VERSION@|${tag#v}|" \
     -e "s|@SQ_DUCKDB_COMMIT@|$commit|" \
     -e "s|@SQ_COMPILER@|$compiler|" \
@@ -121,6 +170,7 @@ def _header_impl(ctx):
             header.path,
             ctx.attr.build_type,
             ctx.attr.target,
+            sq_version(ctx),
         ],
         env = env,
         mnemonic = "BuildIdentity",
@@ -135,6 +185,7 @@ _header = rule(
         "pins": attr.label(allow_single_file = True, mandatory = True),
         "target": attr.string(mandatory = True),
         "template": attr.label(allow_single_file = True, mandatory = True),
+        "_version": attr.label(default = SQ_VERSION),
     },
     toolchains = use_cc_toolchain(),
     fragments = ["cpp"],
