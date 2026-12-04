@@ -17,13 +17,16 @@ site-packages folder:
   SQ_PIN_READER, the one reader);
 - `sqlearn/`, from src/sqlearn;
 - `sqlearn-<version>.dist-info/METADATA`, which `sqlearn.__version__`
-  reads (importlib.metadata): its name and version alone, until part 3's
-  wheel writes the rest.
+  and `importlib.metadata` read: written whole by engine/bazel/metadata.py
+  from pyproject.toml's `[project]` and README.md, in today's wheel's fields
+  and order, so the site folder and the installed wheel
+  (engine/bazel/wheel.bzl) read the same text.
 
 It is made in the release flavour whatever the command names
 (engine/bazel/release.bzl), as the binary is, so once.
 
-- `sq_site(name, module, packages, sqlearn, version)`: the folder `<name>`.
+- `sq_site(name, module, packages, sqlearn, version)`: the folder `<name>`,
+  and `SqSiteInfo`, its version, which the wheel's name carries.
 """
 
 load(":identity.bzl", "SQ_PIN_READER")
@@ -52,11 +55,11 @@ _SQLEARN = "src/sqlearn/"
 
 # $1 the folder, $2 the binary, $3 pins.cmake, $4 duckdb-python's
 # _version.py, $5 the version line, $6 sqlearn's version, $7 the copies, one
-# "<source> <place in the folder>" a line. Each value is refused when a
-# Python string literal cannot hold it as it is.
+# "<source> <place in the folder>" a line, $8 sqlearn's METADATA. Each value
+# is refused when a Python string literal cannot hold it as it is.
 _COMMAND = r"""
 set -eu
-site=$1 module=$2 pins=$3 version_py=$4 line=$5 version=$6 copies=$7
+site=$1 module=$2 pins=$3 version_py=$4 line=$5 version=$6 copies=$7 metadata=$8
 """ + SQ_PIN_READER + r"""
 tag=$(pin SQ_DUCKDB_TAG)
 duckdb_commit=$(pin SQ_DUCKDB_COMMIT)
@@ -107,12 +110,13 @@ DUCKDB_COMMIT = "$duckdb_commit"
 EOF
 
 mkdir -p "$site/sqlearn-$version.dist-info"
-cat > "$site/sqlearn-$version.dist-info/METADATA" <<EOF
-Metadata-Version: 2.4
-Name: sqlearn
-Version: $version
-EOF
+cp "$metadata" "$site/sqlearn-$version.dist-info/METADATA"
 """
+
+SqSiteInfo = provider(
+    doc = "The site folder's sqlearn version, the name of its dist-info.",
+    fields = {"version": "sqlearn's version, as the dist-info folder's name says it."},
+)
 
 def _in_repository(file):
     """Return a source file's path in its own repository's tree."""
@@ -161,13 +165,34 @@ def _site_impl(ctx):
                     path,
                 ))
 
+    metadata = ctx.actions.declare_file(ctx.label.name + ".METADATA")
+    python = ctx.attr._python[DefaultInfo]
+    ctx.actions.run(
+        executable = ctx.file._python,
+        arguments = [
+            "-I",
+            ctx.file._metadata.path,
+            ctx.file._pyproject.path,
+            ctx.file._readme.path,
+            ctx.attr.version,
+            metadata.path,
+        ],
+        inputs = depset(
+            [ctx.file._metadata, ctx.file._pyproject, ctx.file._readme],
+            transitive = [python.files, python.default_runfiles.files],
+        ),
+        outputs = [metadata],
+        mnemonic = "SqMetadata",
+        progress_message = "Writing sqlearn's METADATA from pyproject.toml (%{label})",
+    )
+
     listed = ctx.actions.declare_file(ctx.label.name + ".copies")
     ctx.actions.write(listed, "".join(["{} {}\n".format(f.path, place) for f, place in copies]))
 
     site = ctx.actions.declare_directory(ctx.label.name)
     ctx.actions.run_shell(
         outputs = [site],
-        inputs = [ctx.file.module, ctx.file._pins, version_py, listed] + [f for f, _ in copies],
+        inputs = [ctx.file.module, ctx.file._pins, version_py, listed, metadata] + [f for f, _ in copies],
         command = _COMMAND,
         arguments = [
             site.path,
@@ -177,14 +202,18 @@ def _site_impl(ctx):
             _VERSION_LINE,
             ctx.attr.version,
             listed.path,
+            metadata.path,
         ],
         mnemonic = "SqSite",
         progress_message = "Making the folder sqlearn and duckdb import from %{output}",
     )
-    return [DefaultInfo(
-        files = depset([site]),
-        runfiles = ctx.runfiles(files = [site]),
-    )]
+    return [
+        DefaultInfo(
+            files = depset([site]),
+            runfiles = ctx.runfiles(files = [site]),
+        ),
+        SqSiteInfo(version = ctx.attr.version),
+    ]
 
 sq_site = rule(
     implementation = _site_impl,
@@ -209,9 +238,28 @@ sq_site = rule(
             doc = "sqlearn's version, in its metadata: 0+unknown, unstamped.",
             mandatory = True,
         ),
+        "_metadata": attr.label(
+            allow_single_file = True,
+            default = Label("//engine/bazel:metadata.py"),
+        ),
         "_pins": attr.label(
             allow_single_file = True,
             default = Label("//engine:cmake/pins.cmake"),
+        ),
+        "_pyproject": attr.label(
+            allow_single_file = True,
+            default = Label("//:pyproject"),
+        ),
+        # The writer's Python, Bazel's own (never .venv's), run on the
+        # machine that builds.
+        "_python": attr.label(
+            allow_single_file = True,
+            cfg = "exec",
+            default = Label("//engine/bazel/python:interpreter"),
+        ),
+        "_readme": attr.label(
+            allow_single_file = True,
+            default = Label("//:README.md"),
         ),
     },
     cfg = sq_release_transition,

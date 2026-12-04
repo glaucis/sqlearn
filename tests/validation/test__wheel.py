@@ -1,6 +1,8 @@
 """The release wheel: one abi3 wheel per platform, built in isolation, holding
 sqlearn, its DuckDB and the one module."""
 
+import base64
+import hashlib
 import os
 import subprocess
 import sys
@@ -365,3 +367,197 @@ def test_the_release_assets_recipe_reaches_the_copy(tmp_path):
     )
     assert done.returncode != 0
     assert "FileNotFoundError" in done.stderr, done.stderr
+
+
+STAND_IN = {
+    "_duckdb.abi3.so": "",
+    "duckdb/__init__.py": (
+        "class _Result:\n"
+        "    def fetchall(self):\n"
+        "        return [(n,) for n in ('core_functions', 'json', 'parquet', 'icu')]\n"
+        "\n\n"
+        "class _Connection:\n"
+        "    def execute(self, query):\n"
+        "        return _Result()\n"
+        "\n\n"
+        "def connect():\n"
+        "    return _Connection()\n"
+    ),
+    "sqlearn/__init__.py": (
+        "import sq_dependency\n\n\n"
+        "def version():\n"
+        "    return 'sqlearn 0.1.dev9, DuckDB 2.0.1'\n"
+    ),
+    "sqlearn-0.1.dev9.dist-info/METADATA": (
+        "Metadata-Version: 2.4\nName: sqlearn\nVersion: 0.1.dev9\n"
+    ),
+}
+"""A stand-in sqlearn and duckdb that answer `_wheel.SMOKE`; sqlearn imports
+a dependency, found only through the site-packages folders given."""
+
+STAND_IN_NAME = "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl"
+
+
+def _hash(data: bytes) -> str:
+    """A RECORD's hash of `data`: sha256, urlsafe base64 without padding."""
+    digest = hashlib.sha256(data).digest()
+    return "sha256=" + base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+def _recorded_wheel(
+    tmp_path: Path,
+    members: dict[str, str],
+    unrecorded: dict[str, str] | None = None,
+    hashes: dict[str, str] | None = None,
+) -> Path:
+    """A wheel of `members` with its RECORD, and `unrecorded` beside them.
+
+    `hashes` gives a member a hash in RECORD other than its own.
+    """
+    path = tmp_path / STAND_IN_NAME
+    record = "sqlearn-0.1.dev9.dist-info/RECORD"
+    lines = []
+    with zipfile.ZipFile(path, "w") as archive:
+        for member, text in members.items():
+            data = text.encode()
+            archive.writestr(member, data)
+            lines.append(
+                f"{member},{(hashes or {}).get(member, _hash(data))},{len(data)}"
+            )
+        for member, text in (unrecorded or {}).items():
+            archive.writestr(member, text)
+        archive.writestr(record, "".join(f"{x}\n" for x in [*lines, f"{record},,"]))
+    return path
+
+
+def _dependency(tmp_path: Path) -> Path:
+    """A site-packages folder holding the stand-in's one dependency."""
+    folder = tmp_path / "dependencies"
+    folder.mkdir()
+    (folder / "sq_dependency.py").write_text("")
+    return folder
+
+
+def _failing_uv(tmp_path: Path, monkeypatch) -> Path:
+    """A `uv` first on PATH that fails and leaves a mark when it is run."""
+    folder = tmp_path / "uv_bin"
+    folder.mkdir()
+    mark = tmp_path / "uv_ran"
+    uv = folder / "uv"
+    uv.write_text(f"#!/bin/sh\ntouch '{mark}'\nexit 97\n")
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+    return mark
+
+
+def test_a_wheel_is_installed_from_its_record_without_uv(tmp_path, capsys, monkeypatch):
+    """With --site-packages the wheel is installed from its RECORD into an
+    environment of this Python's, its dependencies beside it, and the smoke
+    runs there: no uv is started."""
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
+    mark = _failing_uv(tmp_path, monkeypatch)
+    # The stand-in's module is no binary abi3audit can read.
+    monkeypatch.setattr(_wheel, "_abi3audit", lambda path: [])
+    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
+    assert _wheel.main(argv) == 0, capsys.readouterr().out
+    assert capsys.readouterr().out == f"{STAND_IN_NAME}: sound\n"
+    assert not mark.exists()
+
+
+def test_an_installed_wheel_is_its_members_and_its_dependencies(tmp_path):
+    """install writes each member into the environment's site-packages and
+    names the folders given in sq_dependencies.pth; it returns its Python."""
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
+    dependencies = _dependency(tmp_path)
+    python = _wheel.install(wheel, tmp_path / "env", [dependencies])
+    done = subprocess.run(
+        [
+            str(python),
+            "-I",
+            "-c",
+            "import sqlearn, sq_dependency; print(sqlearn.__file__); "
+            "print(sq_dependency.__file__)",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    sqlearn_file, dependency_file = done.stdout.splitlines()
+    site = Path(sqlearn_file).parents[1]
+    assert site.parts[-1] == "site-packages"
+    assert Path(sqlearn_file).is_relative_to(tmp_path / "env")
+    assert Path(dependency_file) == dependencies / "sq_dependency.py"
+    assert (site / "sq_dependencies.pth").read_text() == f"{dependencies}\n"
+    for member, text in STAND_IN.items():
+        assert (site / member).read_text() == text
+
+
+def test_a_member_not_in_the_record_is_refused(tmp_path):
+    """A member RECORD does not name is refused, naming it, before anything
+    is installed."""
+    wheel = _recorded_wheel(tmp_path, STAND_IN, unrecorded={"sqlearn/extra.py": ""})
+    with pytest.raises(ValueError, match="Fix:") as raised:
+        _wheel.install(wheel, tmp_path / "env", [])
+    assert "sqlearn/extra.py" in str(raised.value)
+    assert not (tmp_path / "env").exists()
+
+
+def test_a_member_whose_hash_differs_is_refused(tmp_path):
+    """A member whose bytes are not RECORD's hash is refused, naming it,
+    before anything is installed."""
+    wrong = _hash(b"something else")
+    wheel = _recorded_wheel(tmp_path, STAND_IN, hashes={"sqlearn/__init__.py": wrong})
+    with pytest.raises(ValueError, match="Fix:") as raised:
+        _wheel.install(wheel, tmp_path / "env", [])
+    assert "sqlearn/__init__.py" in str(raised.value)
+    assert not (tmp_path / "env").exists()
+
+
+def test_a_record_row_whose_file_is_missing_is_refused(tmp_path):
+    """A file RECORD names but the wheel does not hold is refused, naming
+    it, before anything is installed."""
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
+    with zipfile.ZipFile(wheel) as archive:
+        kept = {n: archive.read(n) for n in archive.namelist()}
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name, data in kept.items():
+            if name != "sqlearn/__init__.py":
+                archive.writestr(name, data)
+    with pytest.raises(ValueError, match="Fix:") as raised:
+        _wheel.install(wheel, tmp_path / "env", [])
+    assert "sqlearn/__init__.py" in str(raised.value)
+    assert not (tmp_path / "env").exists()
+
+
+def test_an_environment_that_exists_is_not_installed_into(tmp_path):
+    """install makes its environment: a folder already there is refused,
+    and left as it was."""
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
+    there = tmp_path / "env"
+    there.mkdir()
+    (there / "kept").write_text("kept")
+    with pytest.raises(FileExistsError, match="Fix:"):
+        _wheel.install(wheel, there, [])
+    assert [p.name for p in there.iterdir()] == ["kept"]
+
+
+def test_the_installed_check_imports_nothing_of_the_checkout(
+    tmp_path, capsys, monkeypatch
+):
+    """A sqlearn/ and a duckdb/ in the current folder, as in the checkout,
+    are not the ones the smoke imports."""
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
+    here = tmp_path / "checkout"
+    for package in ("sqlearn", "duckdb"):
+        (here / package).mkdir(parents=True)
+        (here / package / "__init__.py").write_text(
+            f"raise SystemExit('the checkout\\'s {package} was imported')\n"
+        )
+    monkeypatch.chdir(here)
+    # A PYTHONPATH naming the checkout too: the smoke's -I ignores it.
+    monkeypatch.setenv("PYTHONPATH", str(here))
+    monkeypatch.setattr(_wheel, "_abi3audit", lambda path: [])
+    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
+    assert _wheel.main(argv) == 0, capsys.readouterr().out

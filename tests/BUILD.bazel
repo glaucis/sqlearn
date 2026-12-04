@@ -57,12 +57,6 @@ sq_pytest_files(
     not_ported = {},
     options = {
         "test_environment.py": {
-            "deselect": {
-                "test_environment.py::test_the_runtime_dependency_is_numpy_alone": (
-                    "the site folder's METADATA names sqlearn and its version alone " +
-                    "until task 6 of part 3 writes it whole (Requires-Dist among it)"
-                ),
-            },
             "imports_sqlearn": True,
             "slow": True,
             # The linter's test runs ruff with the root's pyproject.toml, and

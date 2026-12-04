@@ -85,6 +85,8 @@ sq_site(
     packages = "@duckdb_python//:python_packages",
     sqlearn = "//:sqlearn_sources",
     version = SQ_UNSTAMPED_VERSION,
+    # The wheel packs it, and its tests read it.
+    visibility = ["//engine/wheel:__pkg__"],
 )
 
 py_library(

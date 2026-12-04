@@ -12494,6 +12494,24 @@
     },
     {
       "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_member_not_in_the_record_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_member_whose_hash_differs_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_record_row_whose_file_is_missing_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_a_release_map_is_named_after_its_wheel[sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl-sqlearn-1.0.0-macosx_27_0_arm64]",
       "outcome": "passed",
       "tier": "quick"
@@ -12542,7 +12560,25 @@
     },
     {
       "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_a_wheel_is_installed_from_its_record_without_uv",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_a_wheel_that_is_wrong_is_built_again_by_the_one_command",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_an_environment_that_exists_is_not_installed_into",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_an_installed_wheel_is_its_members_and_its_dependencies",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -12621,6 +12657,12 @@
     {
       "area": "validation/_wheel",
       "name": "tests/validation/test__wheel.py::test_release_assets_copy_the_map_and_write_its_build_line",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_wheel",
+      "name": "tests/validation/test__wheel.py::test_the_installed_check_imports_nothing_of_the_checkout",
       "outcome": "passed",
       "tier": "quick"
     },

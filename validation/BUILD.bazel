@@ -2,6 +2,8 @@
 # them (engine/bazel/pytest.bzl's SQ_SUITE). Never tests.json or
 # environment.json, which the checks write.
 
+load("@rules_python//python:py_library.bzl", "py_library")
+
 package(default_visibility = ["//visibility:public"])
 
 # Every Python module of validation/, its sub-packages' too.
@@ -11,4 +13,12 @@ filegroup(
         ["**/*.py"],
         exclude = ["**/__pycache__/**"],
     ),
+)
+
+# The same files as a library, so a py_test imports `validation` (the wheel's
+# check, //engine/wheel): the repository's root is on its import path.
+py_library(
+    name = "lib",
+    srcs = [":sources"],
+    imports = [".."],
 )

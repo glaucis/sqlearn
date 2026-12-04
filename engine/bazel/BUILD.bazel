@@ -20,3 +20,9 @@ exports_files(
         "//tests:__subpackages__",
     ],
 )
+
+# The writers run by sq_site (METADATA) and sq_wheel (the wheel).
+exports_files([
+    "metadata.py",
+    "wheel.py",
+])

@@ -804,7 +804,7 @@ home here (the Python file stays until part 7 deletes its subject):
 | `test_the_module_needs_no_libstdcxx`, `test_the_module_keeps_its_library_to_itself` | part 4 (Linux) |
 | the stamp's, the build pins', `test_only_clangs_module_holds_its_library` | no home: CMake's and uv's, gone at part 7 |
 
-- [ ] **Step 1: Write the failing tests of the first commit.**
+- [x] **Step 1: Write the failing tests of the first commit.**
   - In `tests/validation/test__wheel.py`:
     `test_a_wheel_is_installed_from_its_record_without_uv` (a small wheel
     made in the test, holding a stand-in `sqlearn` and `duckdb` that answer
@@ -815,15 +815,15 @@ home here (the Python file stays until part 7 deletes its subject):
     `test_the_installed_check_imports_nothing_of_the_checkout` (a `sqlearn/`
     in the current folder is not the one imported).
   - The four tests of `engine/wheel/`, as their interfaces say.
-- [ ] **Step 2: Run** `just test local python` (the four new ones fail:
+- [x] **Step 2: Run** `just test local python` (the four new ones fail:
   no `install`) and `tools/bin/bazel test //engine/wheel:all` (fails to
   load: no `wheel.bzl`).
-- [ ] **Step 3: Write `metadata.py`, the full `METADATA` in `sq_site`,
+- [x] **Step 3: Write `metadata.py`, the full `METADATA` in `sq_site`,
   `sq_wheel`, its packer, `install` and the option.**
-- [ ] **Step 4: Run both** → pass. Then `tools/bin/bazel test
+- [x] **Step 4: Run both** → pass. Then `tools/bin/bazel test
   //engine/module:all //tests/...` → as before: the site's new `METADATA`
   changes nothing a test reads but its fields.
-- [ ] **Step 5: Bazel's wheel beside today's**, once: `unzip -l` and the
+- [x] **Step 5: Bazel's wheel beside today's**, once: `unzip -l` and the
   `dist-info` texts of `bazel-bin/engine/wheel/*.whl` beside `dist/*.whl`
   (`just build local package` makes one when it is missing or stale). The
   same 74 members but the `dist-info` folder's name; `METADATA` equal but its
@@ -831,12 +831,12 @@ home here (the Python file stays until part 7 deletes its subject):
   same bytes but `_duckdb.abi3.so` (part 2's `-O3` finding) and
   `duckdb/_version.py` if its version line differs. Write each difference,
   explained, into the index plan's "Measured".
-- [ ] **Step 6: Break on purpose**: `sq_wheel` made to strip the binary
+- [x] **Step 6: Break on purpose**: `sq_wheel` made to strip the binary
   (`strip -x` on its copy) → `wheel_members_test` fails; the platform tag
   `macosx_26_0_arm64` → `wheel_test` fails on the static findings; one byte
   of a member's hash in `RECORD` → `installed_test` fails, "Fix:"; one
   classifier dropped by `metadata.py` → `metadata_test` fails. Put each back.
-- [ ] **Step 7: Commit**: `build: the wheel packed by Bazel and checked
+- [x] **Step 7: Commit**: `build: the wheel packed by Bazel and checked
   without uv (#106)`.
 - [ ] **Step 8: Write the failing test of the second commit**:
   `module_imports_test` and `//engine/extension:describe_test` take
