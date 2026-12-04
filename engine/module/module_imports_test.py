@@ -3,19 +3,17 @@
 The imports test (//engine/module:module_imports_test): the site folder
 (engine/bazel/site.bzl) is one a Python imports from as it is, with the one
 binary Bazel links (engine/bazel/module.bzl). sqlearn and duckdb import from
-it, unstamped: sqlearn says 0+unknown, duckdb the pinned 2.0.1; the binary
+it: sqlearn says the build's version (the flag //engine:version's, from
+//engine:version_file), duckdb the pinned 2.0.1; the binary
 registers its five extensions when it loads, sqlearn's among them, which
 the loader's list must name; and nothing comes from .venv.
 
-    module_imports_test.py <the site folder>
+    module_imports_test.py <the site folder> <the version file>
 """
 
 import os
 import sys
 from pathlib import Path
-
-UNSTAMPED = "0+unknown"
-"""The version of an unstamped build (docs/specs/bazel.md, §6.6)."""
 
 DUCKDB = "2.0.1"
 """DuckDB's tag in engine/cmake/pins.cmake, without its "v"."""
@@ -30,8 +28,9 @@ two capabilities (httplib, loadable_extensions) are not extensions it
 shows."""
 
 
-def main(site: str) -> int:
+def main(site: str, version_file: str) -> int:
     """Return 0 when every check passes, 1 when one fails, each said."""
+    version = Path(version_file).read_text(encoding="utf-8").strip()
     import _duckdb
     import duckdb
 
@@ -46,10 +45,10 @@ def main(site: str) -> int:
             failures.append(f"Not so: {said}\nFix: {fix}")
 
     check(
-        sqlearn.__version__ == UNSTAMPED,
-        f"sqlearn.__version__ is {UNSTAMPED!r} (it is {sqlearn.__version__!r})",
+        sqlearn.__version__ == version,
+        f"sqlearn.__version__ is {version!r} (it is {sqlearn.__version__!r})",
         "the site folder's sqlearn-<version>.dist-info/METADATA says the "
-        "unstamped version (sq_site, engine/bazel/site.bzl)",
+        "flag's version (sq_site, engine/bazel/site.bzl)",
     )
     check(
         duckdb.__version__ == DUCKDB,
@@ -60,12 +59,12 @@ def main(site: str) -> int:
 
     connection = duckdb.connect()
     line = connection.sql("SELECT sqlearn_version()").fetchall()[0][0]
-    start = f"sqlearn {UNSTAMPED}, DuckDB {DUCKDB} ({DUCKDB_COMMIT})"
+    start = f"sqlearn {version}, DuckDB {DUCKDB} ({DUCKDB_COMMIT})"
     check(
         line.startswith(start),
         f"SELECT sqlearn_version() starts {start!r} (it is {line!r})",
         "the loader registers sqlearn (//engine/module:registration_loader) and the "
-        "build identity is unstamped",
+        "build identity reads the flag //engine:version",
     )
     loaded = {
         name
@@ -117,4 +116,4 @@ def main(site: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv[1], sys.argv[2]))

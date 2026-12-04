@@ -838,7 +838,7 @@ home here (the Python file stays until part 7 deletes its subject):
   classifier dropped by `metadata.py` → `metadata_test` fails. Put each back.
 - [x] **Step 7: Commit**: `build: the wheel packed by Bazel and checked
   without uv (#106)`.
-- [ ] **Step 8: Write the failing test of the second commit**:
+- [x] **Step 8: Write the failing test of the second commit**:
   `module_imports_test` and `//engine/extension:describe_test` take
   `$(rootpath //engine:version_file)` as their expected version, in place of
   the constant `0+unknown`. Run `tools/bin/bazel test //engine/module:all
@@ -846,8 +846,8 @@ home here (the Python file stays until part 7 deletes its subject):
   test target builds under a transition that sets the flag (see "Settled
   before this plan"): the stamped build is proved from the command line in
   step 10.
-- [ ] **Step 9: Write the flag, `:version_file` and the three readers.**
-- [ ] **Step 10: The flag's folder and its reruns, measured.** After a warm
+- [x] **Step 9: Write the flag, `:version_file` and the three readers.**
+- [x] **Step 10: The flag's folder and its reruns, measured.** After a warm
   `tools/bin/bazel build //engine/wheel:wheel`:
   `tools/bin/bazel test --//engine:version=9.9.9 //engine/wheel:all
   //engine/module:module_imports_test //engine/extension:describe_test
@@ -860,11 +860,11 @@ home here (the Python file stays until part 7 deletes its subject):
   "Measured". If the step ran, or the folder has `-ST-`, stop and bring it
   to Tomas. Then `tools/bin/bazel build //engine/wheel:wheel`, the flag
   gone, answers from the disk cache.
-- [ ] **Step 11: Break on purpose**: `sq_extension_describe` made to keep
+- [x] **Step 11: Break on purpose**: `sq_extension_describe` made to keep
   `SQ_UNSTAMPED_VERSION` → step 10's stamped `describe_test` fails; put it
   back. Then run `tools/bin/bazel test --test_tag_filters=-full
   //engine/... //tests/...` → pass, the unstamped version everywhere.
-- [ ] **Step 12: Commit**: `build: the release's version, one flag read by
+- [x] **Step 12: Commit**: `build: the release's version, one flag read by
   the identity, the extension and the wheel (#106)`.
 
 ### Task 7: The licence check, read from Bazel's graph

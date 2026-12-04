@@ -3,10 +3,11 @@ templates (external/duckdb/extension/loader/, exported by @duckdb_python), as
 DuckDB's extension_build_tools.cmake renders them: what lets sqlearn's
 extension be compiled outside DuckDB's step (docs/specs/bazel.md §6.5).
 
-- `sq_extension_describe(name, extension, version)`: `<name>.c`, from
+- `sq_extension_describe(name, extension)`: `<name>.c`, from
   extension_describe.c.in, the function duckdb_extension_<extension>_describe
   for a C++ extension (duckdb_add_extension_describe's CPP kind): its entry
-  <extension>_duckdb_cpp_init in the field entry_cpp, its version `version`,
+  <extension>_duckdb_cpp_init in the field entry_cpp, its version sqlearn's,
+  the flag //engine:version's (engine/bazel/identity.bzl),
   and the DuckDB it is built against, DuckDB's tag read from
   engine/cmake/pins.cmake when the action runs (one place for the pins).
 - `sq_static_extension_loader(name, extensions)`: `<name>.c`, from
@@ -24,7 +25,7 @@ code (SQ_THIRD_PARTY_COPTS), since the text is DuckDB's.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
-load("//engine/bazel:identity.bzl", "SQ_PIN_READER")
+load("//engine/bazel:identity.bzl", "SQ_PIN_READER", "SQ_VERSION", "sq_version")
 
 _LOADER = "@duckdb_python//:external/duckdb/extension/loader/"
 
@@ -67,9 +68,7 @@ sed -e "s|@NAME@|$name|g" \
 
 def _describe_impl(ctx):
     _check_name("sq_extension_describe", ctx.label.name, ctx.attr.extension)
-    version = ctx.attr.version
-    if not version or [c for c in ['"', "\\", "|", "&"] if c in version]:
-        fail("sq_extension_describe(name = \"{}\"): \"{}\" is no version a C string literal holds as it is.\nFix: give a version with no quote, backslash, bar or ampersand".format(ctx.label.name, version))
+    version = sq_version(ctx)
     out = ctx.actions.declare_file(ctx.label.name + ".c")
     ctx.actions.run_shell(
         outputs = [out],
@@ -95,10 +94,6 @@ sq_extension_describe = rule(
             doc = "The extension's name, as its entry DUCKDB_CPP_EXTENSION_ENTRY(<name>, ...) gives it.",
             mandatory = True,
         ),
-        "version": attr.string(
-            doc = "The extension's version, as duckdb_extensions() shows it.",
-            mandatory = True,
-        ),
         "_pins": attr.label(
             allow_single_file = True,
             default = Label("//engine:cmake/pins.cmake"),
@@ -107,6 +102,8 @@ sq_extension_describe = rule(
             allow_single_file = True,
             default = Label(_LOADER + "extension_describe.c.in"),
         ),
+        # The extension's version, as duckdb_extensions() shows it.
+        "_version": attr.label(default = SQ_VERSION),
     },
 )
 

@@ -305,9 +305,18 @@ with the tags of today (`cp312-abi3`, `macosx_27_0_arm64`,
 `_licences.py` reads the module's inputs from Bazel's graph where it read
 `compile_commands.json` and `build.ninja`.
 
-The version: an unstamped build says a fixed development version, so a commit
-changes no input. Only the release wheel is stamped with setuptools-scm's
-version.
+The version: an unstamped build says a fixed development version, `0+unknown`,
+so a commit changes no input. Only the release wheel is stamped with
+setuptools-scm's version, given on the command line as the string flag
+`//engine:version` (`tools/bin/bazel build --//engine:version=<version>
+//engine/wheel:wheel`); the release recipe passes it at part 7. The build
+identity, the extension's describe file and the site's `METADATA` read the
+flag, and the wheel's name takes the site's version. No transition sets it:
+a flag given on the command line keeps the release folder
+(`darwin_arm64-fastbuild-release`), and a stamped build reruns the few
+actions that read the version (the identity, `version.cpp`, the describe
+file, the module's link, the site, the wheel), never DuckDB's step
+(measured, `docs/plans/2026-12-03-bazel.md`).
 
 **Until the cut-over (part 7) `uv sync` keeps building the module with
 CMake**, and the old commands stay the judge of `main`. Part 3 builds the

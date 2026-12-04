@@ -9,7 +9,6 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_THIRD_PARTY_COPTS")
-load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
@@ -82,12 +81,11 @@ cc_library(
 )
 
 # duckdb_extension_sqlearn_describe, which the loader registers, from
-# DuckDB's template: sqlearn's version is 0+unknown until a stamped build
-# gives it one (docs/specs/bazel.md §6.6).
+# DuckDB's template: sqlearn's version is the flag //engine:version's,
+# 0+unknown unless the command line gives one (docs/specs/bazel.md §6.6).
 sq_extension_describe(
     name = "sqlearn_describe",
     extension = "sqlearn",
-    version = SQ_UNSTAMPED_VERSION,
 )
 
 # DuckDB's text, so compiled as third-party code is: its build type's flags
@@ -131,8 +129,14 @@ sq_args_test(
 sh_test(
     name = "describe_test",
     srcs = ["//engine/bazel/duckdb:describe_test.sh"],
-    args = ["$(rootpath :sqlearn_describe)"],
-    data = [":sqlearn_describe"],
+    args = [
+        "$(rootpath :sqlearn_describe)",
+        "$(rootpath //engine:version_file)",
+    ],
+    data = [
+        ":sqlearn_describe",
+        "//engine:version_file",
+    ],
     size = "small",
 )
 

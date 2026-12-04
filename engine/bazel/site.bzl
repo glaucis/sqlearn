@@ -25,11 +25,12 @@ site-packages folder:
 It is made in the release flavour whatever the command names
 (engine/bazel/release.bzl), as the binary is, so once.
 
-- `sq_site(name, module, packages, sqlearn, version)`: the folder `<name>`,
-  and `SqSiteInfo`, its version, which the wheel's name carries.
+- `sq_site(name, module, packages, sqlearn)`: the folder `<name>`, its
+  version the flag //engine:version's (engine/bazel/identity.bzl), and
+  `SqSiteInfo`, that version, which the wheel's name carries.
 """
 
-load(":identity.bzl", "SQ_PIN_READER")
+load(":identity.bzl", "SQ_PIN_READER", "SQ_VERSION", "sq_version")
 load(":release.bzl", "sq_release_transition")
 
 # duckdb/_version.py's line that reads the version of a distribution named
@@ -165,6 +166,7 @@ def _site_impl(ctx):
                     path,
                 ))
 
+    version = sq_version(ctx)
     metadata = ctx.actions.declare_file(ctx.label.name + ".METADATA")
     python = ctx.attr._python[DefaultInfo]
     ctx.actions.run(
@@ -174,7 +176,7 @@ def _site_impl(ctx):
             ctx.file._metadata.path,
             ctx.file._pyproject.path,
             ctx.file._readme.path,
-            ctx.attr.version,
+            version,
             metadata.path,
         ],
         inputs = depset(
@@ -200,7 +202,7 @@ def _site_impl(ctx):
             ctx.file._pins.path,
             version_py.path,
             _VERSION_LINE,
-            ctx.attr.version,
+            version,
             listed.path,
             metadata.path,
         ],
@@ -212,7 +214,7 @@ def _site_impl(ctx):
             files = depset([site]),
             runfiles = ctx.runfiles(files = [site]),
         ),
-        SqSiteInfo(version = ctx.attr.version),
+        SqSiteInfo(version = version),
     ]
 
 sq_site = rule(
@@ -232,10 +234,6 @@ sq_site = rule(
         "sqlearn": attr.label(
             doc = "sqlearn's Python package, the files of src/sqlearn.",
             allow_files = True,
-            mandatory = True,
-        ),
-        "version": attr.string(
-            doc = "sqlearn's version, in its metadata: 0+unknown, unstamped.",
             mandatory = True,
         ),
         "_metadata": attr.label(
@@ -261,6 +259,8 @@ sq_site = rule(
             allow_single_file = True,
             default = Label("//:README.md"),
         ),
+        # sqlearn's version, in its metadata and its dist-info's name.
+        "_version": attr.label(default = SQ_VERSION),
     },
     cfg = sq_release_transition,
 )

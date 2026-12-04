@@ -2,15 +2,17 @@
 # The describe test (//engine/extension:describe_test): the describe file
 # Bazel renders from DuckDB's template extension_describe.c.in
 # (engine/bazel/duckdb/static_extensions.bzl) names sqlearn's describe
-# function, the extension, DuckDB's tag, sqlearn's unstamped version and the
-# C++ entry, and leaves no @WORD@ of the template unfilled. A template DuckDB
-# changed, with a word our rule does not fill, fails here rather than at the
-# module's compile or, worse, at its load.
+# function, the extension, DuckDB's tag, sqlearn's version (the flag
+# //engine:version's, from //engine:version_file) and the C++ entry, and
+# leaves no @WORD@ of the template unfilled. A template DuckDB changed, with
+# a word our rule does not fill, fails here rather than at the module's
+# compile or, worse, at its load.
 #
-#   describe_test.sh <sqlearn_describe.c>
+#   describe_test.sh <sqlearn_describe.c> <the version file>
 set -u
 
 file=$1
+version=$(cat "$2")
 failed=0
 missing=0
 
@@ -18,7 +20,7 @@ for word in \
     'duckdb_extension_sqlearn_describe' \
     '"sqlearn"' \
     '"v2.0.1"' \
-    '"0+unknown"' \
+    "\"$version\"" \
     'sqlearn_duckdb_cpp_init'; do
     if grep -qF -- "$word" "$file"; then
         echo "$file names $word."

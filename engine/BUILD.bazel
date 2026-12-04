@@ -3,6 +3,8 @@
 # flavour gives are engine/bazel/flags.bzl's; .bazelrc has one --config each.
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -114,3 +116,20 @@ selects.config_setting_group(
         "linux_aarch64",
     ]
 ]
+
+# sqlearn's version (docs/specs/bazel.md §6.6), read by the build identity,
+# the extension's describe file and the site's METADATA, whose version the
+# wheel's name carries: 0+unknown unless the command line gives one. The
+# release recipe (part 7) passes setuptools-scm's:
+#   tools/bin/bazel build --//engine:version=<version> //engine/wheel:wheel
+# No transition sets it: a transition that changes a Starlark setting builds
+# in a folder of its own, where DuckDB's step would run a second time
+# (engine/bazel/release.bzl).
+string_flag(
+    name = "version",
+    build_setting_default = SQ_UNSTAMPED_VERSION,
+)
+
+# The flag's value in a file, the version the tests expect
+# (//engine/module:module_imports_test, //engine/extension:describe_test).
+sq_version_file(name = "version_file")

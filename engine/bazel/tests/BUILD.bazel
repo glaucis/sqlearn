@@ -19,6 +19,7 @@ load(
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
+load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -352,3 +353,19 @@ sh_test(
         "@sq_test_tools//:versions",
     ],
 )
+
+# The flag //engine:version's reader (engine/bazel/version_test.bzl):
+# setuptools-scm's normalised version passes; a typo fails at analysis.
+sq_version_accepted_test(name = "version_accepted_test")
+
+[
+    sq_version_refused_test(
+        name = "version_refused_{}_test".format(shape),
+        version = shape,
+    )
+    for shape in [
+        "upper_case",
+        "leading_letter",
+        "hyphen",
+    ]
+]
