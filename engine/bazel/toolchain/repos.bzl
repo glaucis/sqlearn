@@ -2,8 +2,8 @@
 cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang, and
 @sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084); and
 @sq_build_tools, the locked CMake, Ninja and ccache that DuckDB's step runs
-(engine/bazel/duckdb/step.bzl), with this machine's cores and the step's
-ccache store.
+(engine/bazel/duckdb/step.bzl), with this machine's cores (for the step's
+resource_set) and the step's ccache store.
 
 Each writes, for each tool, a small wrapper (wrapper.sh, its @TOOL@ the
 tool) that runs the tool by its absolute path, so the compiler finds its own resource folder and standard library as
@@ -260,6 +260,8 @@ def _build_tools_impl(rctx):
         fail("This machine's cores could not be counted (getconf _NPROCESSORS_ONLN): {}\nFix: run Bazel with a PATH that holds getconf, the system's own (/usr/bin/getconf)".format(done.stderr.strip()))
     cores = int(done.stdout.strip())
     rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl.
+# The step's resource_set alone, never its command line: step.sh counts the
+# cores itself, so the action's key is the same on any machine.
 CORES = {cores}
 CCACHE_STORE = "{store}"
 """.format(cores = cores, store = _DUCKDB_CCACHE.replace("~", home, 1)))

@@ -3,9 +3,11 @@
 The step's records cannot be planted cheaply (each plant reruns DuckDB's
 step), so the reader of paths is tested here on made-up compile entries and
 cache lines: each place outside what the step may read is refused, in every
-shape a compile line gives it (a whole argument, glued to a flag, after a
-flag, a definition's value, a relative path that escapes), and the shapes of
-the real records are taken.
+shape a compile line gives it (a whole argument, glued to a flag, a flag the
+reader does not know with a path glued to it, after a flag, a definition's
+value, a relative path that escapes), the system's named tools are taken
+only as whole paths, a path through the execution root only under the
+folders the step declares, and the shapes of the real records are taken.
 
     step_paths_cases_test.py
 """
@@ -35,6 +37,9 @@ GOOD = (
     '-DDUCKDB_BUILD_DIRECTORY=\\"' + BUILD + '\\"',
     "-DDUCKDB_MAJOR_VERSION=2 -mmacosx-version-min=27.0",
     "-o duckdb-python/src/CMakeFiles/python_src.dir/x.cpp.o",
+    f"-I{BASE}/execroot/_main/external/duckdb_python/src/include",
+    f"-include {BASE}/execroot/_main/engine/bazel/duckdb/x.h",
+    f"-I{BASE}/execroot/_main/bazel-out/cfg/bin/x",
 )
 """Shapes the real records hold, each one compile's extra arguments."""
 
@@ -49,6 +54,20 @@ BAD = {
     "a relative path that escapes": "-I../../../../../../../../../../../Users/x/y",
     "a framework folder": "-F/Library/Frameworks",
     "a forced include": "-include/tmp/x.h",
+    "a response file": "@/some/new/place/args.rsp",
+    "a glued -B": "-B/some/new/place",
+    "a glued -working-directory": "-working-directory/some/new/place",
+    "a glued -cxx-isystem": "-cxx-isystem/some/new/place",
+    "a response file given the linker": "-Wl,@/some/new/place/args",
+    "a variable's value": "NAME=/some/new/place",
+    "the system's headers, glued": "-I/usr/include",
+    "a named tool as a folder": "-I/usr/bin/git",
+    "the checkout through the execution root": (
+        f"-include {BASE}/execroot/_main/engine/build/x.h"
+    ),
+    "an undeclared engine/ folder through the execution root": (
+        f"-I{BASE}/execroot/_main/engine/src"
+    ),
 }
 """Each a place outside PLACES, in one shape of a compile's arguments."""
 
@@ -93,6 +112,8 @@ def main() -> int:
     good_cache = (
         f"CMAKE_AR:FILEPATH={XCODE}/Toolchains/usr/bin/ar\n"
         "CMAKE_BUILD_TYPE:STRING=Release\n"
+        "GIT_EXECUTABLE:FILEPATH=/usr/bin/git\n"
+        "CMAKE_INSTALL_OLDINCLUDEDIR:PATH=/usr/include\n"
     )
     if found := refused({"CMakeCache.txt": good_cache}):
         failures.append(f"refused a real cache: {found}")

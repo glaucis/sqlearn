@@ -13,6 +13,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:platforms.bzl", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load(":step.bzl", "sq_duckdb_step")
+load(":step_key_test.bzl", "sq_step_key_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(default_visibility = ["//engine:__subpackages__"])
@@ -118,6 +119,13 @@ cc_import(
 # (review focus 2 of the part's plan).
 sq_release_folder_test(
     name = "step_folder_test",
+    target_under_test = ":step",
+)
+
+# The step's action is keyed on its inputs alone: its command line names
+# nothing of the machine's (its cores), so machines of other sizes share it.
+sq_step_key_test(
+    name = "step_key_test",
     target_under_test = ":step",
 )
 

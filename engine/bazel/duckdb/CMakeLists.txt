@@ -53,13 +53,18 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include("${SQ_ENGINE_CMAKE_DIR}/pins.cmake")
 include("${SQ_ENGINE_CMAKE_DIR}/ccache.cmake")
-# Every submodule the CMake build uses, as engine/CMakeLists.txt checks them:
-# five of them (catch2, rapidcheck, nanobench, cpptrace, openblas) are not this
-# step's inputs, read through the execution root's links into the checkout's
-# git. So an edited openblas fails a run of the step, while a run that Bazel
-# serves from its cache does not check at all
-# (//engine/bazel/tests:pins_test holds them every time).
-sq_check_pins()
+# The two submodules this step builds from, at their pins with no local edit:
+# duckdb-python and its DuckDB, read through the execution root's link into
+# the checkout's git. The other five (catch2, rapidcheck, nanobench, cpptrace,
+# openblas) are no input of this step, so a moved one never reruns or fails
+# it; //engine/bazel/tests:pins_test holds all seven every time.
+get_filename_component(sq_engine "${SQ_ENGINE_CMAKE_DIR}/.." ABSOLUTE)
+sq_check_submodule("${sq_engine}/duckdb-python" "engine/duckdb-python" "${SQ_DUCKDB_PYTHON_COMMIT}")
+sq_check_submodule(
+  "${sq_engine}/duckdb-python/external/duckdb"
+  "engine/duckdb-python/external/duckdb"
+  "${SQ_DUCKDB_COMMIT}"
+)
 # ccache with engine/cmake/ccache.cmake's compiler check, so an object of one
 # compiler never serves another; set before duckdb-python looks for a bare one.
 sq_ccache("${SQ_BUILD_TOOLS_DIR}")

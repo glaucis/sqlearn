@@ -117,10 +117,11 @@ def _impl(ctx):
     arguments.add("--cmake", cmake)
     arguments.add("--ninja", ninja)
     arguments.add("--ccache", ccache)
-    # Both are this machine's (its cores, its user's home), so the action's
-    # key differs from one machine or user to another (part 4 takes it up).
+    # The user's home is in the store's path, the same on every runner; the
+    # machine's cores are not given: step.sh counts them, so machines of
+    # other sizes share the action's key (step_key_test), and the action asks
+    # for every core through its resource_set, which is no part of the key.
     arguments.add("--store", CCACHE_STORE)
-    arguments.add("--cores", str(CORES))
     arguments.add("--project", ctx.file._project.dirname)
     arguments.add("--engine-cmake", pins.dirname)
     arguments.add("--duckdb-python", root)

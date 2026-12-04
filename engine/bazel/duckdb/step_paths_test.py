@@ -4,7 +4,8 @@ The step's paths test (//engine/bazel/duckdb:step_paths_test). The step runs
 outside Bazel's sandbox, so nothing stops it reading what it does not
 declare: this test reads its own records (CMake's cache and compile
 database) and fails on any path outside the places it may read (`allowed`):
-Bazel's output base (the execution root under it), Bazel's repository cache
+Bazel's repositories and the execution root's declared folders, Bazel's
+repository cache
 (where the output base's external repositories really are), the locked
 tools and the toolchain's Xcode, and the system's few tools it names, each by
 name (step_records.py reads every path, by its shape). A few places are
@@ -79,9 +80,15 @@ def forbidden(checkout: Path) -> dict[str, str]:
 
 
 def allowed(base: str, checkout: Path, xcode: str) -> tuple[str, ...]:
-    """Return the folders the step may read, each ending with /."""
+    """Return the folders the step may read, each ending with /.
+
+    Of Bazel's output base, its repositories and its execution root alone,
+    never the whole base; of the root, the reader takes only the folders the
+    step declares (step_records.THROUGH_EXECUTION_ROOT).
+    """
     return (
-        f"{base}/",
+        f"{base}/external/",
+        f"{base}/execroot/",
         f"{home()}/.cache/sqlearn/bazel-repository-cache/contents/",
         f"{checkout}/tools/.pixi/",
         f"{xcode}/",

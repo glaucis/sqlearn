@@ -20,7 +20,6 @@ while [ $# -gt 0 ]; do
     --c) c=$2 ;;
     --ccache) ccache=$2 ;;
     --cmake) cmake=$2 ;;
-    --cores) cores=$2 ;;
     --cxx) cxx=$2 ;;
     --deployment-target) deployment_target=$2 ;;
     --duckdb-python) duckdb_python=$2 ;;
@@ -45,6 +44,14 @@ while [ $# -gt 0 ]; do
 done
 
 root=$(pwd -P)
+
+# Every core of this machine, counted here, not given: a count on the command
+# line would key the action on the machine (step.bzl).
+cores=$(getconf _NPROCESSORS_ONLN) || {
+    echo "This machine's cores could not be counted (getconf _NPROCESSORS_ONLN)." >&2
+    echo "Fix: run the step where /usr/bin/getconf is, as Bazel's PATH for it names (step.bzl)" >&2
+    exit 1
+}
 
 # absolute PATH: PATH under the execution root, unless it is absolute.
 absolute() {
