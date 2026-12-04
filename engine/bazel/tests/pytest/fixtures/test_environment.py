@@ -36,3 +36,19 @@ def test_the_tools_come_first_on_the_path() -> None:
     """PATH starts with the tools' folder."""
     first = os.environ["PATH"].split(os.pathsep)[0]
     assert Path(first).resolve() == Path(os.environ["SQ_EXPECTED_TOOLS"]).resolve()
+
+
+def test_uv_runs_the_tests_python() -> None:
+    """`uv run --no-project python` is the test's own Python.
+
+    As in `uv run`'s environment today: never one uv would download or find
+    elsewhere.
+    """
+    done = subprocess.run(
+        ["uv", "run", "--no-project", "python", "-c", "import sys; print(sys.prefix)"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert Path(done.stdout.strip()).resolve() == Path(sys.prefix).resolve()

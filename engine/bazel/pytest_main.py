@@ -13,12 +13,14 @@ real path lies in; with `--writable`, a copy of the copy made in
 TEST_TMPDIR, for a test that writes under the root. It sets the tests'
 environment (docs/plans/2026-12-04-bazel-part-3-python-tests-and-wheel.md,
 "Settled before this plan"): PATH the tests' tools (just and uv, then the
-locked tools), the programs of the packages imported (a folder of links in
-TEST_TMPDIR, also PYTHONUSERBASE's, where `python -m ruff` finds its binary),
-then the system's folders; HOME the test's own TEST_TMPDIR (a run without
-it fails); git's configuration tests/bazel.gitconfig alone; PYTHONPATH the
-root, then the test's import path, so a child started as sys.executable
-imports what the test does; SQ_TOOLS the locked tools. Then it runs pytest
+locked tools, then the environment's bin/), the programs of the packages
+imported (a folder of links in TEST_TMPDIR, also PYTHONUSERBASE's, where
+`python -m ruff` finds its binary), then the system's folders; HOME the
+test's own TEST_TMPDIR (a run without it fails); git's configuration
+tests/bazel.gitconfig alone; PYTHONPATH the root, then the test's import
+path, so a child started as sys.executable imports what the test does, and
+no PYTHONSAFEPATH; VIRTUAL_ENV the test's Python's environment, as `uv run`
+sets it; SQ_TOOLS the locked tools. Then it runs pytest
 on the one file from the root, with the root's pyproject.toml, and a guard
 that fails the run, each with a `Fix:` line, on:
 
@@ -221,9 +223,15 @@ def _scripts(imports: list[str], base: Path) -> Path:
 def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> None:
     """Set the tests' environment, before the run starts.
 
-    The root comes first on PYTHONPATH: rules_python's PYTHONSAFEPATH=1
-    reaches the children too, so a child started as `python -m validation`
-    in the root would not find it in its current folder, as it does today.
+    The root is on PYTHONPATH, so a child imports `validation` from any
+    folder. rules_python's PYTHONSAFEPATH=1 is taken away: a child started as
+    `python -m <package>` then finds its current folder's package first, as a
+    `.venv` interpreter does today, before the root's.
+
+    VIRTUAL_ENV is the test's own environment (rules_python's venv, its
+    `pyvenv.cfg`), and its `bin/` is on PATH after the tests' tools, as
+    `uv run` sets them today: `uv run --no-project python` in a recipe then
+    runs the test's Python, never one uv would download or find elsewhere.
     """
     tools = Path(arguments.tools).absolute().parent
     tools_bin = Path(arguments.tools_bin).resolve()
@@ -234,11 +242,27 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
         if entry and Path(entry).absolute() != here
     ]
     scripts = _scripts(imports, scratch / "python")
+    environment = Path(sys.prefix).absolute()
+    if not (environment / "pyvenv.cfg").is_file():
+        sys.exit(
+            f"The test's Python ({sys.executable}) is not in an environment of "
+            f"its own: {environment} holds no pyvenv.cfg.\n"
+            "Fix: run it as a py_test of rules_python, which makes one "
+            "(engine/bazel/pytest.bzl)"
+        )
+    os.environ.pop("PYTHONSAFEPATH", None)
     os.environ.update(
         {
             "PATH": os.pathsep.join(
-                [str(tools), str(tools_bin), str(scripts), *SYSTEM_PATH]
+                [
+                    str(tools),
+                    str(tools_bin),
+                    str(environment / "bin"),
+                    str(scripts),
+                    *SYSTEM_PATH,
+                ]
             ),
+            "VIRTUAL_ENV": str(environment),
             "PYTHONUSERBASE": str(scripts.parent),
             "HOME": str(scratch),
             "GIT_CONFIG_GLOBAL": str(Path(arguments.gitconfig).absolute()),

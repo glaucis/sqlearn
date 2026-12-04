@@ -246,11 +246,11 @@ def test_a_writable_run_writes_into_a_copy_of_the_copy(tmp_path: Path) -> None:
 
 
 def test_the_environment_is_the_tests_own(tmp_path: Path) -> None:
-    """HOME, git's configuration, a child Python and PATH, as the main sets them."""
+    """HOME, git's configuration, a child Python, PATH and uv's Python."""
     run = _run(tmp_path, _copy(tmp_path, "test_environment.py"))
     assert run.code == 0, run.output
     assert set(run.outcomes().values()) == {"passed"}, run.output
-    assert len(run.outcomes()) == 4, run.output
+    assert len(run.outcomes()) == 5, run.output
 
 
 def test_a_deselection_drops_no_test_it_does_not_name(tmp_path: Path) -> None:
@@ -292,7 +292,10 @@ def test_a_run_without_test_tmpdir_fails(tmp_path: Path) -> None:
 
 
 def test_a_child_python_finds_a_package_of_the_root(tmp_path: Path) -> None:
-    """The root is on a child's PYTHONPATH: `python -m <package of the root>`."""
+    """The root is on a child's PYTHONPATH: `python -m <package of the root>`.
+
+    A package of the child's own folder comes first, as today.
+    """
     root = _copy(
         tmp_path,
         "test_child_finds_the_root.py",

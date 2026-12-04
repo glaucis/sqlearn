@@ -599,25 +599,25 @@ Known before the run, from the facts file (each confirmed or corrected):
 | `test_gram_benchmark.py`, `test_linalg_benchmark.py`, `test_duckdb_builds.py` | the module | `imports_sqlearn` |
 | `test__wheel.py`, `test___main__.py`, `test__command.py` | `justfile`, `just/*.just`, `just` | declared; `just` through `@sq_test_tools` |
 
-- [ ] **Step 1: Port the 29 files** by the loop above, folder by folder,
+- [x] **Step 1: Port the 29 files** by the loop above, folder by folder,
   committing nothing until all pass.
-- [ ] **Step 2: Run** `tools/bin/bazel test //tests/validation:all` → every
+- [x] **Step 2: Run** `tools/bin/bazel test //tests/validation:all` → every
   target passes; `part-3-counts.py` over this folder → today's ids and counts,
   but the two deselections, which go into a file of deselections
   (`.superpowers/sdd/part-3-deselected.txt`) and, with their reasons, into the
   index plan's "Waiting on Tomas" at task 9.
-- [ ] **Step 3: No file of the engine**: `tools/bin/bazel query
+- [x] **Step 3: No file of the engine**: `tools/bin/bazel query
   'kind("source file", deps(//tests/validation:all) except
   deps(//engine/module:_duckdb)) intersect //engine/...'` (the module's own
   sources taken out: an importer depends on them, as it should) lists
   `//engine/bazel:pytest_main.py` and only what a comment in the BUILD file
   names; write the list for task 9.
-- [ ] **Step 4: Break on purpose**: take `justfile` out of `test__wheel`'s
+- [x] **Step 4: Break on purpose**: take `justfile` out of `test__wheel`'s
   data → it fails naming the file; take `placed` off `test__crash_report` →
   it fails on its unlisted skip, "no map here yet". Put both back.
-- [ ] **Step 5: Run** `just test local python` → passes: the old command still
+- [x] **Step 5: Run** `just test local python` → passes: the old command still
   judges, and nothing it reads changed but the BUILD files.
-- [ ] **Step 6: Commit**: `test: the tooling's Python tests under Bazel
+- [x] **Step 6: Commit**: `test: the tooling's Python tests under Bazel
   (#106)`.
 
 ### Task 4: The checks', the docs' and the hooks' tests

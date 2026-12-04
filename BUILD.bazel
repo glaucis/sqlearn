@@ -35,3 +35,57 @@ filegroup(
     ),
     visibility = ["//engine/module:__pkg__"],
 )
+
+# The justfile and its parts under just/: what the tests of the commands and
+# of the wheel's recipe read.
+filegroup(
+    name = "justfiles",
+    srcs = ["justfile"] + glob(["just/*.just"]),
+    visibility = ["//visibility:public"],
+)
+
+# What the tooling's Python tests read of the root (tests/validation).
+exports_files(
+    [
+        ".bazelrc",
+        ".gitmodules",
+        "commitlint.config.mjs",
+        "docs/benchmarks/gram.md",
+        "docs/benchmarks/linalg.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "github_actions",
+    srcs = glob([".github/actions/**"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "libraries",
+    srcs = [
+        ".gitmodules",
+        "THIRD_PARTY.md",
+        "docs/architecture/libraries.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "licences",
+    srcs = [
+        "NOTICE",
+        "THIRD_PARTY.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+filegroup(
+    name = "stores",
+    srcs = [
+        ".bazelrc",
+        "docs/architecture/stores.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)

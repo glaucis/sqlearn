@@ -18,6 +18,17 @@ exports_files([
     "cmake/tools.cmake",
 ])
 
+# What the tooling's Python tests read of the engine's sources
+# (tests/validation): the groups CMake declares (the benchmarks' queue) and
+# Mull's settings (the mutation run).
+exports_files(
+    [
+        "CMakeLists.txt",
+        "mull.yml",
+    ],
+    visibility = ["//tests/validation:__pkg__"],
+)
+
 # The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
 # dev and release are filled in (engine/bazel/flags.bzl); any other fails the
 # build with "not built yet: part 5".
