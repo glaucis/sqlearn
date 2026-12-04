@@ -16,6 +16,10 @@ load(":step.bzl", "sq_duckdb_step")
 
 package(default_visibility = ["//engine:__subpackages__"])
 
+# The describe file's test, run where the extension's describe file is
+# rendered (//engine/extension:describe_test).
+exports_files(["describe_test.sh"])
+
 # The archives the module links: the ones CMake's own _duckdb links (step.sh
 # fails when DuckDB's list moves; it compares them as a set, not their order).
 _MODULE = [

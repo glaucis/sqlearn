@@ -5,6 +5,7 @@
 # nanobind from here, never from .venv. lock_test holds the versions:
 #   tools/bin/bazel test //engine/bazel/python:all
 
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":package.bzl", "sq_on_macos", "sq_package_files", "sq_package_headers", "sq_python_interpreter")
 
@@ -22,13 +23,25 @@ alias(
 sq_python_interpreter(name = "interpreter")
 
 # nanobind's headers, its own and those of the robin_map it carries, for the
-# bindings' compile.
+# bindings' compile: their folders as system includes, and a cc_library over
+# them, which gives them the module map the layering check reads (a package
+# with `layering_check` refuses an include of a header no module holds).
 sq_package_headers(
-    name = "nanobind_headers",
+    name = "nanobind_include_folders",
     srcs = sq_on_macos(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
     includes = [
         "nanobind/include",
         "nanobind/ext/robin_map/include",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+cc_library(
+    name = "nanobind_headers",
+    hdrs = [":nanobind_include_folders"],
+    deps = [
+        ":headers",
+        ":nanobind_include_folders",
     ],
 )
 

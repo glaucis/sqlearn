@@ -39,6 +39,12 @@ _TARGETS = {
     "linux_aarch64": "Linux aarch64",
 }
 
+# The one reader of engine/cmake/pins.cmake in an action's shell: `pin NAME`
+# prints the value of the line set(NAME "value") of the file at $pins, and
+# nothing when there is none. The build identity and DuckDB's describe files
+# (engine/bazel/duckdb/static_extensions.bzl) read the pins with it.
+SQ_PIN_READER = r"""pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }"""
+
 # $1 the compiler, $2 the template, $3 pins.cmake, $4 the header, $5 the
 # build type, $6 the target. Each value is refused, as CMake refuses it,
 # when a C++ string literal cannot hold it as it is.
@@ -54,7 +60,7 @@ if [ -n "$apple" ]; then
 else
   compiler="Clang $version"
 fi
-pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }
+""" + SQ_PIN_READER + r"""
 tag=$(pin SQ_DUCKDB_TAG)
 commit=$(pin SQ_DUCKDB_COMMIT)
 if [ -z "$tag" ] || [ -z "$commit" ]; then
