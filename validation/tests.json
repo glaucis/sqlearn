@@ -4172,6 +4172,12 @@
     },
     {
       "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_build_event_file_not_written_is_said_plainly",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
       "name": "tests/validation/test__bazel_runs.py::test_a_file_that_grew_changed",
       "outcome": "passed",
       "tier": "quick"
@@ -4179,6 +4185,12 @@
     {
       "area": "validation/_bazel_runs",
       "name": "tests/validation/test__bazel_runs.py::test_a_flaky_retry_is_cached_only_when_every_attempt_was",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_flaky_test_is_counted_as_flaky",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6680,6 +6692,24 @@
     },
     {
       "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_revert_of_a_bad_subject_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_revert_of_a_revert_passes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_a_revert_without_gits_body_line_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_hygiene",
       "name": "tests/validation/test__hygiene.py::test_a_subject_is_read_for_attribution",
       "outcome": "passed",
       "tier": "quick"
@@ -6729,6 +6759,12 @@
     {
       "area": "validation/_hygiene",
       "name": "tests/validation/test__hygiene.py::test_an_ignored_file_is_not_read",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_hygiene",
+      "name": "tests/validation/test__hygiene.py::test_gits_own_revert_of_a_good_subject_passes",
       "outcome": "passed",
       "tier": "quick"
     },

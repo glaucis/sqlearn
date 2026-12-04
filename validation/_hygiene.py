@@ -109,6 +109,29 @@ def _tool(name: str) -> str | None:
     return found
 
 
+REVERT = re.compile(r'Revert "(?P<inner>.+)"')
+"""The subject git gives a revert."""
+
+REVERTS = re.compile(r"^This reverts commit [0-9a-f]{40}\.$", re.MULTILINE)
+"""The line git writes into a revert's body."""
+
+
+def _linted(message: str) -> str:
+    """Return the text commitlint is to read for `message`.
+
+    Git's own revert (``Revert "<subject>"``, with ``This reverts commit
+    <sha>.`` in its body) is not ``type: subject``, and the commit-msg hook
+    lets it through; what it reverted is read instead, so a revert of a bad
+    subject still fails. Anything else is read whole.
+    """
+    subject, _, body = message.partition("\n")
+    found = REVERT.fullmatch(subject)
+    if found is None or not REVERTS.search(body):
+        return message
+    inner = found["inner"]
+    return _linted(inner + "\n" + body) if REVERT.fullmatch(inner) else inner
+
+
 def commits(root: Path) -> int:
     """Check that each new commit's message has the project's form.
 
@@ -129,6 +152,7 @@ def commits(root: Path) -> int:
         return 1
     code = 0
     for name, message in messages:
+        subject = _linted(message)
         done = subprocess.run(
             [
                 tool,
@@ -138,7 +162,7 @@ def commits(root: Path) -> int:
                 "--no-color",
             ],
             cwd=root,
-            input=message,
+            input=subject,
             check=False,
             capture_output=True,
             text=True,
