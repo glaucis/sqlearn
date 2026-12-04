@@ -39,6 +39,11 @@ _TARGETS = {
     "linux_aarch64": "Linux aarch64",
 }
 
+# The version an unstamped build says (docs/specs/bazel.md, §6.6): in the
+# build identity, the extension's describe file and the package's metadata
+# alike. Only the release wheel is stamped, by a later part.
+SQ_UNSTAMPED_VERSION = "0+unknown"
+
 # The one reader of engine/cmake/pins.cmake in an action's shell: `pin NAME`
 # prints the value of the line set(NAME "value") of the file at $pins, and
 # nothing when there is none. The build identity and DuckDB's describe files
@@ -77,7 +82,7 @@ for value in "$compiler" "$tag" "$commit" "$build_type" "$target"; do
       ;;
   esac
 done
-sed -e "s|@SQ_SQLEARN_VERSION@|0+unknown|" \
+sed -e "s|@SQ_SQLEARN_VERSION@|""" + SQ_UNSTAMPED_VERSION + r"""|" \
     -e "s|@SQ_DUCKDB_VERSION@|${tag#v}|" \
     -e "s|@SQ_DUCKDB_COMMIT@|$commit|" \
     -e "s|@SQ_COMPILER@|$compiler|" \

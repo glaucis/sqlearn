@@ -2,3 +2,18 @@
 # (docs/specs/bazel.md); uv.lock is read by //engine/bazel/python's lock test.
 
 exports_files(["uv.lock"])
+
+# sqlearn's Python package, which the folder a Python imports it from
+# (//engine/module:site) holds as sqlearn/.
+filegroup(
+    name = "sqlearn_sources",
+    srcs = glob(
+        ["src/sqlearn/**"],
+        exclude = [
+            "**/__pycache__/**",
+            "**/*.pyc",
+            "**/.DS_Store",
+        ],
+    ),
+    visibility = ["//engine/module:__pkg__"],
+)

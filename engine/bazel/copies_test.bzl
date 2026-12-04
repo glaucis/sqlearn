@@ -22,6 +22,10 @@ load(":actions.bzl", "LINK", "cpp_actions")
 
 _MODULE = "_module"
 
+# The folders under engine/src/ that hold no group: the bindings, which have
+# one copy, the module's alone (engine/src/bindings/BUILD.bazel).
+_NOT_GROUPS = ["bindings"]
+
 def _owner(base):
     """Return the library an input under a group's folder belongs to, or None.
 
@@ -37,7 +41,7 @@ def _owner(base):
 def _group_of(path):
     """Return the group of an input under engine/src/<group>/, or None."""
     parts = path.split("/")
-    if len(parts) > 3 and parts[0] == "engine" and parts[1] == "src":
+    if len(parts) > 3 and parts[0] == "engine" and parts[1] == "src" and parts[2] not in _NOT_GROUPS:
         return parts[2]
     return None
 
@@ -55,8 +59,8 @@ def _impl(ctx):
         # wrong copy is looked for in every group, listed or not, so a copy
         # that came in by a dependency nobody listed is found too. The
         # target's own package is read only when it is a listed group (raw's
-        # test program lives beside raw; the bindings live under engine/src/
-        # and are no group).
+        # test program lives beside raw); the bindings live under engine/src/
+        # and are no group (_NOT_GROUPS).
         owners = {}
         for path in inputs:
             group = _group_of(path)

@@ -9,6 +9,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_THIRD_PARTY_COPTS")
+load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -85,7 +86,7 @@ cc_library(
 sq_extension_describe(
     name = "sqlearn_describe",
     extension = "sqlearn",
-    version = "0+unknown",
+    version = SQ_UNSTAMPED_VERSION,
 )
 
 # DuckDB's text, so compiled as third-party code is: its build type's flags
