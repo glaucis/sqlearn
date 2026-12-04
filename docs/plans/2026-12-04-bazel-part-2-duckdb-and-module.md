@@ -461,7 +461,7 @@ archives CMake's own `_duckdb` target would link, and `step.sh` fails with a
 `Fix:` line when that list is not the rule's (a moved DuckDB that links one
 more archive).
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `step_flags_test` (a `py_test` on `report/compile_commands.json`): every
     compile of a file under `external/duckdb` carries `-O3`, `-DNDEBUG`,
     `-std=c++17`, `-mmacosx-version-min=27.0` and `-mcpu=apple-m1`; no compile
@@ -476,24 +476,24 @@ more archive).
     output base; the compiler is the toolchain's.
   - in `tests/validation/test__stores.py`: DuckDB's ccache is a store of the
     page.
-- [ ] **Step 2: Run** → the two Bazel tests fail to load (no step); the store
+- [x] **Step 2: Run** → the two Bazel tests fail to load (no step); the store
   test fails.
-- [ ] **Step 3: Write the repository's BUILD file, the project, the rule and
+- [x] **Step 3: Write the repository's BUILD file, the project, the rule and
   its script, the store's row.**
-- [ ] **Step 4: Build it, cold, and time it**: `uptime`, then
+- [x] **Step 4: Build it, cold, and time it**: `uptime`, then
   `/usr/bin/time -p tools/bin/bazel build //engine/bazel/duckdb:step`. This
   is about 17 minutes on every core, once (the main session has told
   Tomas). The store is new, so ccache is empty: this run is the pass mark's cold
   measure, under 20 minutes. Write the time and the load into the index
   plan's "Measured".
-- [ ] **Step 5: Run the tests** → pass. `ccache --show-stats` with
+- [x] **Step 5: Run the tests** → pass. `ccache --show-stats` with
   `CCACHE_DIR` on the store shows the misses of the build.
-- [ ] **Step 6: The warm measure, and that a change reruns the step**: add a
+- [x] **Step 6: The warm measure, and that a change reruns the step**: add a
   comment line to `engine/bazel/duckdb/CMakeLists.txt`, time the build again
   → the step runs, ccache answers, under 5 minutes. Take the line out →
   nothing runs: the disk cache has the first build. Write both into
   "Measured".
-- [ ] **Step 7: One action, two flavours, no second compiler.**
+- [x] **Step 7: One action, two flavours, no second compiler.**
   `tools/bin/bazel aquery 'mnemonic("SqDuckdbStep", //engine/...)'
   --output=summary` and the same with `--config=release` each count one
   action, in the folder `darwin_arm64-fastbuild-release`;
@@ -501,11 +501,11 @@ more archive).
   it skipped. The action's inputs (`aquery --output=text`) name
   `@sq_tools_identity`'s `identity`, `engine/cmake/pins.cmake`, the project,
   the toolchain's files and the three build tools.
-- [ ] **Step 8: Break on purpose**: give the project
+- [x] **Step 8: Break on purpose**: give the project
       `-DCMAKE_CXX_FLAGS=-Wconversion` in a scratch edit → `step_flags_test`
       fails (warm, minutes); point `Python_EXECUTABLE` at `.venv/bin/python` →
       `step_paths_test` fails. Put both back.
-- [ ] **Step 9: Commit**: `build: DuckDB built once, by a CMake step under
+- [x] **Step 9: Commit**: `build: DuckDB built once, by a CMake step under
   Bazel (#106)`.
 
 If the cold build takes 20 minutes or more, or the warm one 5 or more, on an
