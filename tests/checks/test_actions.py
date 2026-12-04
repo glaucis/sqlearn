@@ -799,6 +799,8 @@ def test_the_files_are_those_of_the_plan():
     assert {p.stem for p in WORKFLOWS.glob("*.yml")} == {
         *("run", "verify", "wheels", "scan", "release", "clean"),
         *("site", "checks", "weekly"),
+        # Bazel's trial, until the workflows move to it at part 7.
+        "bazel",
     }
     assert {p.parent.name for p in ACTIONS.glob("*/action.yml")} == {
         "prepare",

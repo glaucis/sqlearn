@@ -1,0 +1,45 @@
+# Bazel's workflow on Linux (#106, part 4 of the move to Bazel): its real file
+# lives on the branch bazel-part-4 until that part merges. GitHub starts a run
+# by hand only of a workflow the default branch has, so this stub carries the
+# name; a run with --ref bazel-part-4 runs the branch's file, never this one.
+name: Bazel
+
+on:
+  workflow_dispatch:
+    inputs:
+      place:
+        description: "linux-x64 or linux-arm64"
+        required: true
+        type: string
+      patterns:
+        description: "Bazel target patterns"
+        required: false
+        default: "//engine/... //tests/..."
+        type: string
+      wheel:
+        description: "build and check the wheel"
+        required: false
+        default: true
+        type: boolean
+      today:
+        description: "run today's commands beside Bazel"
+        required: false
+        default: false
+        type: boolean
+      lock:
+        description: "update MODULE.bazel.lock and upload it"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  stub:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Refuse
+        shell: bash
+        run: 'echo "Fix: start it with --ref bazel-part-4" >&2 && exit 1'
