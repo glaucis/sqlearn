@@ -747,26 +747,26 @@ here (the Python file stays until part 7 deletes its subject):
 
 - Consumes: every target of tasks 1 to 7.
 
-- [ ] **Step 1: The edit loop, the pass mark's first line.** `uptime`; then
+- [x] **Step 1: The edit loop, the pass mark's first line.** `uptime`; then
   one line added inside a function of `engine/extension/src/gram_function.cpp`
   and `/usr/bin/time -p tools/bin/bazel test
   //engine/extension:sql_sqlearn_gram` → under 30 s, and the build's summary
   shows one compile, the runner's link, one test and no `SqDuckdbStep`. The
   same for one line of `engine/src/gram/moments.cpp` (a group's source: the
   module copy recompiles), recorded without a mark. Take the lines out.
-- [ ] **Step 2: The sandbox, by the measurement.** The loop of step 1 again
+- [x] **Step 2: The sandbox, by the measurement.** The loop of step 1 again
   with `--spawn_strategy=local`. The sandbox stays on unless it costs more
   than 5 s of the loop; if it does, `.bazelrc` takes local execution for the
   mnemonics that cost it (`--strategy=<mnemonic>=local`), each with its
   numbers in a comment. Write both times into "Measured".
-- [ ] **Step 3: Part 1's mark still holds.** `tools/bin/bazel test
+- [x] **Step 3: Part 1's mark still holds.** `tools/bin/bazel test
   //engine/...` a second time with nothing changed, the server warm → under
   5 s, with the 18,255 files of `@duckdb_python` now in the graph. Then
   after `tools/bin/bazel shutdown`, once, recorded without a mark.
-- [ ] **Step 4: The module imports and the seven SQL files pass**: the
+- [x] **Step 4: The module imports and the seven SQL files pass**: the
   commands and their lines, into "Measured", with task 4's cold and warm
   times.
-- [ ] **Step 5: Set the compile lines beside CMake's**, once: one source
+- [x] **Step 5: Set the compile lines beside CMake's**, once: one source
   each of the extension, the bindings, the registration, DuckDB, duckdb-python
   and nanobind, Bazel's line (`aquery`, or the step's compile database)
   beside the same file's in `build/cpython-312/compile_commands.json`. List
@@ -776,16 +776,16 @@ here (the Python file stays until part 7 deletes its subject):
   file is compiled as third-party code; cpptrace in the module carries the
   hardening define, which the wheel's does not; the extension's version is
   `0+unknown` where the wheel's is git's.
-- [ ] **Step 6: The old commands still judge `main`**: `just check local
+- [x] **Step 6: The old commands still judge `main`**: `just check local
   all`, `just test local python`, `just test local engine`, `just test local
   sql` → pass. Name each in the report.
-- [ ] **Step 7: Write the pages**: the index plan's "Part 2, as built" with
+- [x] **Step 7: Write the pages**: the index plan's "Part 2, as built" with
   every departure from this plan's text and its reason, the tick, and under
   "What each later part must settle" what parts 3 to 5 inherit (the site
   folder and the version for the wheel; the reports for the licence check;
   the Linux branches of `sq_module` and the step; the step under the
   sanitizers); the setup page's section on Bazel; `HANDOFF.md`.
-- [ ] **Step 8: Commit**: `docs: part 2 of the move to Bazel, measured
+- [x] **Step 8: Commit**: `docs: part 2 of the move to Bazel, measured
   (#106)`.
 
 Then the main session: a fresh reviewer over the whole branch; Tomas asked
