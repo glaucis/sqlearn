@@ -10,7 +10,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:wheel.bzl", "sq_wheel")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
-load("//engine/bazel:platforms.bzl", "sq_not_built", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "sq_macos_alone", "sq_not_built", "sq_on_our_platforms")
 
 sq_wheel(
     name = "wheel",
@@ -30,6 +30,10 @@ sq_wheel(
         ),
     ),
     site = "//engine/module:site",
+    # A stopgap of part 4: skipped on Linux, where the tag has no branch
+    # yet, so Linux's analysis of //engine/... never fails on it; task 8
+    # builds Linux's wheel.
+    target_compatible_with = sq_macos_alone("the wheel", "task 8 of part 4"),
 )
 
 # No __init__.py is made in any: the tests import nothing of this package.

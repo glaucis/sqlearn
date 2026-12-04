@@ -8,14 +8,32 @@ runner's), the pin as SQ_OPENBLAS_COMMIT, and no compiler launcher: no test
 of the library reads which processor OpenBLAS was built for, so this one
 does.
 
-    openblas_records_test.py <CMakeCache.txt> <pins.cmake> <TARGET>
+The step runs outside Bazel's sandbox, as DuckDB's does, so the same reads
+hold it (engine/bazel/duckdb/step_records.py, as step_paths_test uses them):
+every path its cache names is under a place it may read, and its compiler,
+archiver, index and linker are the toolchain's and the lock's under Bazel's
+output base, never the system's.
+
+    openblas_records_test.py <CMakeCache.txt> <pins.cmake> <cc> <TARGET>
+
+`cc` is the toolchain's C compiler, as Bazel names it ($(CC)); `pins.cmake`
+is engine/cmake's, whose real path names the checkout.
 """
 
+import os
 import re
 import sys
 from pathlib import Path
 
-from engine.bazel.duckdb.step_records import cache
+from engine.bazel.duckdb.step_records import (
+    allowed,
+    cache,
+    compiler_failures,
+    forbidden,
+    output_base,
+    path_failures,
+    tool_failures,
+)
 
 ARGUMENTS = {
     "CMAKE_BUILD_TYPE": "Release",
@@ -61,32 +79,50 @@ def failures(values: dict[str, str], pin: str, target: str) -> list[str]:
     return found
 
 
+def place_failures(record: Path, pins: Path, compiler: str) -> list[str]:
+    """Return each path or tool of the cache outside what the step may use."""
+    base = output_base(record)
+    checkout = Path(os.path.realpath(pins)).parents[2]
+    values = cache(record)
+    texts = {"CMakeCache.txt": record.read_text(encoding="utf-8")}
+    return (
+        path_failures(texts, allowed(base, checkout, None), forbidden(checkout))
+        + compiler_failures(values, base, compiler, ("C",))
+        + tool_failures(values, base, None)
+    )
+
+
 def main(argv: list[str]) -> int:
     """Return 0 when the cache holds blas.cmake's arguments; print each that differs."""
-    values = cache(Path(argv[1]))
-    pinned = PIN.search(Path(argv[2]).read_text(encoding="utf-8"))
+    record, pins = Path(argv[1]), Path(argv[2])
+    values = cache(record)
+    pinned = PIN.search(pins.read_text(encoding="utf-8"))
     if pinned is None:
-        print(f"{argv[2]} names no SQ_OPENBLAS_COMMIT", file=sys.stderr)  # noqa: T201
+        print(f"{pins} names no SQ_OPENBLAS_COMMIT", file=sys.stderr)  # noqa: T201
         return 1
-    if len(argv) < 4:
+    if len(argv) < 5:
         print(  # noqa: T201
-            "No TARGET was given for this place.\n"
-            "Fix: name it in the test's args (engine/bazel/blas/BUILD.bazel)",
+            "No compiler or no TARGET was given for this place.\n"
+            "Fix: name both in the test's args (engine/bazel/blas/BUILD.bazel)",
             file=sys.stderr,
         )
         return 1
-    found = failures(values, pinned[1], argv[3])
+    found = failures(values, pinned[1], argv[4]) + place_failures(record, pins, argv[3])
     for failure in found:
         print(failure, file=sys.stderr)  # noqa: T201
     if found:
         print(  # noqa: T201
             f"{len(found)} failures in all.\n"
-            "Fix: give OpenBLAS's step engine/cmake/blas.cmake's arguments "
-            "(engine/bazel/blas/step.sh)",
+            "Fix: give OpenBLAS's step engine/cmake/blas.cmake's arguments, "
+            "and each tool and path from Bazel (engine/bazel/blas/step.bzl, "
+            "step.sh)",
             file=sys.stderr,
         )
         return 1
-    print(f"OpenBLAS was built with blas.cmake's arguments, TARGET {argv[3]}")  # noqa: T201
+    print(  # noqa: T201
+        f"OpenBLAS was built with blas.cmake's arguments, TARGET {argv[4]}, "
+        "by Bazel's tools alone"
+    )
     return 0
 
 

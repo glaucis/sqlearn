@@ -25,7 +25,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load(":platforms.bzl", "sq_cc_toolchain")
+load(":platforms.bzl", "sq_cc_toolchain", "sq_macos_alone")
 load(":release.bzl", "sq_release_transition")
 load(":tree.bzl", "SQ_LOCAL_REPOSITORIES")
 
@@ -314,5 +314,8 @@ def sq_licence_facts(name, module, step_report, **kwargs):
         name = name,
         module = module,
         step_report = step_report,
+        # A stopgap of part 4: the facts read macOS's SDK (-isysroot); their
+        # Linux branch, the lock's sysroot, is task 8's.
+        target_compatible_with = sq_macos_alone("the licence facts", "task 8 of part 4"),
         **kwargs
     )

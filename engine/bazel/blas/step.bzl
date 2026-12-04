@@ -10,7 +10,8 @@ engine/cmake/blas.cmake's ExternalProject, with its arguments.
   twelve thousand files costs more than the build's own reads) and asks for
   every core; step.sh counts them itself, so the action's key is the same on
   any machine. It has no ccache: its outputs are cached whole, by Bazel, and
-  a moved pin or tool builds it again (about 15 minutes on a runner).
+  a moved pin or tool builds it again (2 to 3 minutes on a runner,
+  measured 2026-12-04).
 - Its build folder is made afresh at each run, beside the configuration's
   bin/, and removed when the step passes.
 - Its compiler is the toolchain's C compiler, the locked Clang, with no

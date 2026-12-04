@@ -14,6 +14,11 @@ second copy comes back.
   target is built for.
 - `sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64)`: a value for
   each of `SQ_PLATFORMS`, a select that fails elsewhere naming `what`.
+- `sq_macos_alone(what, until)`: the compatibility of what is built on
+  macOS alone so far: skipped on Linux until `until` (a task of part 4)
+  builds it there, never left to fail Linux's analysis. Its users, each a
+  stopgap: the licence facts and their tests (task 8) and the wheel
+  (task 8).
 - `sq_with_the_step(what, on_linux = False)`: what DuckDB's step, the
   extension and the module are compatible with: built by the release's
   compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
@@ -93,6 +98,26 @@ def sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64):
             Label("//engine/bazel/platforms:linux_aarch64"): linux_aarch64,
         },
         no_match_error = sq_not_built(what, _BUILD_THERE),
+    )
+
+def sq_macos_alone(what, until):
+    """Return the compatibility of what is built on macOS alone so far, skipped on Linux.
+
+    A stopgap of part 4: what a later task gives its Linux branch is skipped
+    there until then, never left to fail Linux's analysis.
+
+    Args:
+        what: What is not built on Linux yet, for the message elsewhere.
+        until: The task or part that builds it on Linux, for the reader.
+
+    Returns:
+        A select for target_compatible_with.
+    """
+    return sq_by_place(
+        "{} (on Linux from {})".format(what, until),
+        macos_arm64 = [],
+        linux_x86_64 = ["@platforms//:incompatible"],
+        linux_aarch64 = ["@platforms//:incompatible"],
     )
 
 def sq_with_the_step(what, on_linux = False):

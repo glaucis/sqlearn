@@ -220,7 +220,9 @@ def _locked_llvm_impl(rctx):
         # them from the compiler's folder, and checks the compiler by its
         # packages there (sq_compiler_packages), never by --version alone,
         # which a package built again need not move. DuckDB's step compiles
-        # through these wrappers on Linux.
+        # through these wrappers on Linux. The link is no input of the step:
+        # a moved package still reruns it, through the tools' identity
+        # (@sq_tools_identity) its tools carry.
         rctx.symlink(root.get_child("conda-meta"), "conda-meta")
         triple = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "aarch64"}.get(rctx.os.arch, rctx.os.arch)
         sysroot = str(root.get_child(triple + "-conda-linux-gnu").get_child("sysroot"))
@@ -291,7 +293,9 @@ def _build_tools_impl(rctx):
                 fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
 
             # Another the lock lacks is left out: CMake then finds the
-            # system's, which DuckDB's step's paths test refuses by name.
+            # system's, which the steps' paths tests refuse unless
+            # step_records.SYSTEM_TOOLS names it (it names /usr/bin/nm,
+            # objdump and strip, found and never run).
             if tool.exists:
                 rctx.watch(tool)
                 rctx.symlink(tool, "bin/" + name)
