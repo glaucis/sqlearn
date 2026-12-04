@@ -3,17 +3,19 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-04 · Branch: `main` (part 1 of the move to Bazel merged, and
-pushed with the branch `bazel-part-1` on Tomas's word of 2026-12-03: "when
-part 1 will be done. Update handoff commit and push all"; Phase 3a merged, all
-but its benchmark run) · Checks: `just verify local` passed on the merge
-`17e69f8` (2026-12-04, on his word "Run it now", 16.6 minutes, every piece
-passed, the release proofs among them), though not remembered as a passed
-tree: the docs tagger had edited three files while it ran; all 108 Bazel
-tests passed on part 1's last commit; on GitHub the push's checks and site
-passed on `17e69f8`, and the Linux tests (47149568492, 47149575871) and
-`validate_linalg` (47149760159, 47149768126) on `6633bcd`, x64 and arm64,
-before the move
+Updated: 2026-12-04 · Branch: `bazel-part-2` (part 2 of the move to Bazel, built
+and reviewed, cut from `main` at `269f039`, not merged: the merge waits for him;
+`main` holds part 1, merged and pushed on his word of 2026-12-03, and Phase 3a,
+all but its benchmark run) · Checks: on `bazel-part-2`'s last code commit
+`c0e7076`, all 147 Bazel tests pass in `dev` (145 and the two canaries skipped
+with `--config=release`; 127 and 20 skipped with `--config=llvm`), and
+`just check local all` passes; on `44dd325`, before the review's fixes,
+`just test local python` (2,210 passed, 17 skipped), `just test local engine`
+and `just test local sql` passed; `just verify local` last passed on `main`'s
+merge `17e69f8` (2026-12-04, 16.6 minutes), before part 2; on GitHub the push's
+checks and site passed on `17e69f8`, and the Linux tests (47149568492,
+47149575871) and `validate_linalg` (47149760159, 47149768126) on `6633bcd`, x64
+and arm64, before the move
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -24,9 +26,10 @@ Verify with: `just check local all` and the test types the work touches;
 **The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106, ADR
 0090; Tomas, 2026-12-03: "C", everything to Bazel now). Part 1 is done and
 merged into `main` (2026-12-04), its pass mark met: 108 Bazel tests pass in
-`dev`, and a second run with nothing changed answers in 0.45 s. Part 2 is next:
-its plan is written (2026-12-04, on his word "write part 2 plan"), nothing of
-it is built.** Read, in this order: `docs/plans/2026-12-03-bazel.md` (the index:
+`dev`, and a second run with nothing changed answers in 0.45 s. Part 2 is built
+on the branch `bazel-part-2` (2026-12-04), every line of its pass mark met, and
+is not merged: the merge waits for him. Part 3 is next, its plan not yet
+written.** Read, in this order: `docs/plans/2026-12-03-bazel.md` (the index:
 the nine parts, each one's pass mark and state, what is measured, what waits on
 him), `docs/specs/bazel.md` (the design, the agent's, on his word "I will
 approve ... if you can just do it"), `docs/specs/bazel-inventory.md` (the build
@@ -52,16 +55,37 @@ are in the index plan (`docs/plans/2026-12-03-bazel.md`: "Part 1, as built",
 "Measured", "Found by part 1's review"). The ledger of part 1 was scratch and
 is gone.
 
-**Part 2's plan is `docs/plans/2026-12-04-bazel-part-2-duckdb-and-module.md`**:
-eight tasks, the first the changes to `sq_group`. A session carries it out on
-a branch `bazel-part-2` cut from `main`, with
-superpowers:subagent-driven-development. What the agent settled in it is under
-its "Settled before this plan", his to overrule; the one thing measured for
-it, where a transition's outputs land, is in the index plan's "Measured".
-What it asks of the machine: one cold build of DuckDB, about 17 minutes on
-every core (task 4, told to him when that task is dispatched), three warm
-rebuilds under 5 minutes each, and one fetch from the network (rules_python,
-its Python 3.12, the wheels of nanobind and numpy).
+**Part 2 is built on the branch `bazel-part-2`, cut from `main` at `269f039`:
+its eight tasks are done, each reviewed before its commit, and a fresh reviewer
+read the whole branch.** Its plan is
+`docs/plans/2026-12-04-bazel-part-2-duckdb-and-module.md`, every step ticked;
+it is archived when the branch is merged. What it built, every departure from
+the plan, what was measured and what later parts inherit are in the index plan
+(`docs/plans/2026-12-03-bazel.md`: "Part 2, as built", "Measured", "What each
+later part must settle"). In one paragraph: on macOS, beside the untouched
+CMake build, Bazel builds DuckDB once by a CMake step of our own rule (outside
+the sandbox, ccache under it, the store `~/.cache/sqlearn/duckdb-ccache`),
+compiles sqlearn's extension and bindings file by file, links the one binary
+`_duckdb.abi3.so` and DuckDB's test runner, imports the module from Bazel's own
+Python 3.12 (rules_python, the nanobind and numpy of `uv.lock`), and runs each
+of the seven SQL test files as a target of its own. The flavour is the output
+folder's suffix, and a transition builds all of that in `release` whatever the
+command names. The pass mark, each line met, every number taken above the idle
+bound: one edited `sqlearn_*` source built and its SQL test run in 9.1 to
+9.6 s (the mark is 30 s), DuckDB's step untouched; the step cold in 228 s and
+warm in 8.5 s (20 and 5 minutes); the module imports and the seven SQL files
+pass. The plan's "about 17 minutes" was GitHub's runner's time, never this
+Mac's. Bazel's module has the same 31,382 exported symbols as today's and is
+1.6 MB larger, and DuckDB's objects are byte for byte the wheel build's.
+
+**His word for the run that built it, as the session that started this one
+relayed it** (2026-12-04; this session did not hear it from him): "i give you
+full permission... use github actions and etc... so use to maximum subagents
+so it saves your context... and just keep going... if i am not back... just
+keep going". Taken to cover, for part 2: `just verify local` after the
+whole-branch review, and the push of `bazel-part-2`. Not the merge into `main`,
+and no benchmark. Parts 3 to 5 are cut from the tip of the branch before them,
+and each merge waits for him.
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
@@ -150,13 +174,36 @@ everything, the wheel users install included. How a tool's version moves:
   test presets build for the SDK's 27.2; and the layering check's three extra
   arguments are on Bazel's line alone. His to overrule (the index plan,
   "Measured"). (since 2026-12-04)
-- **Part 2's plan, for his review, and what the agent settled in it**: the
+- **The merge of `bazel-part-2` into `main`**: his word? Every task is done
+  and reviewed, the pass mark met. With it rides `48244be`, another session's
+  plan (`docs/plans/2026-12-04-bazel-audit-by-change.md`), committed while
+  this branch was out. (since 2026-12-04)
+- **What the agent settled in part 2's plan, now built, his to overrule**: the
   flavour carried by `--platform_suffix` in place of the setting
   `//engine:flavor` (a transition that changes a Starlark setting builds in
   a second folder, measured); DuckDB's step a rule of our own, outside the
   sandbox, with a ccache store of its own; the headers taken from the
   submodules; the module and the SQL tests skipped under `--config=llvm`.
   (since 2026-12-04)
+- **The rulings made while part 2 was built, his to overrule** (each with its
+  reason in the index plan, "Part 2, as built" and "Waiting on Tomas"): Bazel
+  itself puts `-g0` and `-Wl,-S` on anything built as a tool, so one test
+  allows those two there and nowhere else; the checksums of the nanobind and
+  numpy wheels are `uv.lock`'s, not `MODULE.bazel.lock`'s (a changed one
+  fails the fetch, proven); the hub of the lock's packages is named
+  `@sqlearn_pypi`, since rules_python keeps `pypi` for itself; the SQL tests'
+  runner is built in `release` alone, since in `dev` it cannot link; the tests
+  of what ships read the `release` build from any command. (since 2026-12-04)
+- **Four differences between Bazel's module and today's wheel, left as built
+  for his ruling** (measured, in the index plan): no `-O3` on the module's link,
+  which CMake has, so the linker folds no identical functions and the binary is
+  1.6 MB (3 %) larger; cpptrace compiled with no language standard, so C++14,
+  where the wheel's build gives it C++17 (part 3's first task, the reviewer's
+  advice); three small files of DuckDB's text (the loader, the registration,
+  the describe file) without `-mcpu=apple-m1`, two of them at `-O3` where
+  CMake ends at `-Os`; the hardening define on cpptrace, which the wheel's
+  lacks. The wheel is part 3's, so nothing ships with them yet. (since
+  2026-12-04)
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
   `actions-redesign`, `justfile-rewrite` and `main_python` (here and on GitHub),
@@ -220,15 +267,16 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 2 (DuckDB's step, the extension and the
-   bindings by Bazel, the module, the SQL tests), by its plan
-   `docs/plans/2026-12-04-bazel-part-2-duckdb-and-module.md`, on a branch
-   `bazel-part-2`, its first task the changes to `sq_group`; then each next
-   part, its plan written when the part before it is done. #103 is the idea it
-   carries out. The review of the tooling's size follows it, of what is left.
-   For the cut-over (part 7, listed in the index plan):
-   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
-   name CMake files.
+1. **The move to Bazel (#106)**: part 3 (the Python tests in Bazel's own Python,
+   the module and the wheel by Bazel with the wheel's checks, the stubs), its
+   plan to write from the index plan's "What each later part must settle", on a
+   branch `bazel-part-3` cut from the tip of `bazel-part-2`; its first task is
+   what part 2's review left it (cpptrace's language standard, the visibility of
+   the site folder and of the step's reports). Then each next part, its plan
+   written when the part before it is done. #103 is the idea it carries out. The
+   review of the tooling's size follows it, of what is left. For the cut-over
+   (part 7, listed in the index plan): `docs/specs/foundation.md` still states
+   the old rules, and ADRs 0071 and 0089 name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -270,6 +318,24 @@ question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. He decided Clang for Linux and was asked again: do not
 reopen what he has ruled.
 
+- **A bare `uv run python` starts a sync of the project**: one such command,
+  meant only to read a file, pointed `build/cpython-312/CMakeCache.txt` at
+  Homebrew's cmake and ninja before the tools' check stopped the configure; the
+  next `just test local python` put the locked ones back. For a throwaway
+  script use `/usr/bin/python3`, or go through `just`. (2026-12-04)
+- **Two sessions wrote to this checkout at once** when part 2 started: the
+  session that started the work and the one it started each ran an implementer
+  on task 1. One checkout, one writer: a session that hands work over stops
+  its own first. (2026-12-04)
+- **An analysis test made with skylib's `config_settings` reads its target in
+  a configuration of its own** (`…-ST-<hash>`, "evaluating for analysis
+  test"), not the one that is built: it analysed DuckDB's step a second time.
+  A test that must read the built target reaches it through the transition
+  itself (`engine/bazel/actions.bzl`'s aspect). (2026-12-04)
+- **DuckDB's test runner exits 0 for a file with no assertion, and for one
+  wholly skipped** ("All tests were skipped"): Bazel's SQL tests ask for "All
+  tests passed" with at least one assertion; CTest's of today do not, until
+  part 7. (2026-12-04)
 - **`just verify macos` (any `<where>` but local) refuses an uncommitted
   tree, and the docs tagger edits frontmatter in the background**, so the tree
   can turn dirty between two commands. Commit the tagger's edits first (check
@@ -334,6 +400,18 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Part 2 of the move to Bazel, built on `bazel-part-2`, not merged**
+  (2026-12-04, `0d87127` to this commit; plan
+  `docs/plans/2026-12-04-bazel-part-2-duckdb-and-module.md`). `sq_group`'s two
+  copies and the tests of their flags (`0d87127`, `6978728`); the flavour as
+  the folder's suffix and the transition to `release` (`d0969ea`); Bazel's own
+  Python and the lock's packages (`761da69`); DuckDB's step (`0a3515b`); the
+  extension and the bindings (`eeadac0`); the one binary and its import
+  (`4a2a332`); the runner and one target a SQL test file (`3726e83`); the pass
+  mark and the pages (`44dd325`); then the fixes of the whole-branch review
+  (`c0e7076`).
+  What it settled, measured and left to later parts: the index plan.
 
 - **Part 1 of the move to Bazel, merged into `main`** (2026-12-04, `61c38c8`
   to `393c033` and the commit that archived its plan; plan
