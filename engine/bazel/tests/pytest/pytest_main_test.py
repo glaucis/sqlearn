@@ -348,10 +348,10 @@ def test_git_finds_no_repository_above_a_copy(tmp_path: Path) -> None:
 def test_uv_runs_the_tests_python_whatever_python_version_names(
     tmp_path: Path,
 ) -> None:
-    """A test on 3.13 meets the root's .python-version, which names 3.12.
+    """A test meets a .python-version naming a version it does not run on.
 
-    `--uv-python` is the target's version, as `just/test.just` exports
-    UV_PYTHON for a version other than 3.12: `uv run` takes the test's own
+    `--uv-python` is the target's version, which the macro passes on every
+    target (uv_python_test holds 3.12's): `uv run` takes the test's own
     Python, never one it would download. Without it, uv looks for the version
     the file names, here one no test runs on.
     """
@@ -365,6 +365,23 @@ def test_uv_runs_the_tests_python_whatever_python_version_names(
     without = _run(tmp_path / "without", root)
     assert without.code != 0, without.output
     assert without.outcomes()["test_uv_runs_the_tests_python"] == "failure"
+
+
+def test_a_child_pytest_keeps_its_folders_in_the_tests_own(tmp_path: Path) -> None:
+    """A child `pytest -n 2` makes no folder in the shared temporary root."""
+    run = _run(tmp_path, _copy(tmp_path, "test_child_pytest.py"))
+    assert run.code == 0, run.output
+    assert set(run.outcomes().values()) == {"passed"}, run.output
+
+
+def test_a_tree_root_that_is_writable_is_refused(tmp_path: Path) -> None:
+    """The main refuses `--root tree` with `--writable`, as the macro does."""
+    run = _run(
+        tmp_path, _copy(tmp_path, "test_two_pass.py"), "--root", "tree", "--writable"
+    )
+    assert run.code != 0 and "Fix:" in run.output and "--writable" in run.output, (
+        run.output
+    )
 
 
 if __name__ == "__main__":

@@ -5,7 +5,9 @@ cheaply: each plant reruns DuckDB's step or the module's link. So the
 mapper's two filters are tested here: an entry of the step's compile
 database whose object the link did not take is dropped, with its sources
 and include folders, and one it took is kept; an include folder under which
-no declared file lies is left out, and one holding a declared file is kept.
+no declared file lies is left out, and one holding a declared file is kept,
+but a main-repository folder the step names with no declared file fails,
+unless allowed by name; and every include flag, joined or not, is placed.
 
     licence_facts_cases_test.py
 """
@@ -16,6 +18,7 @@ from collections.abc import Callable
 from pathlib import PurePosixPath
 
 from engine.bazel.licence_facts import (
+    STEP_MISSING_ALLOWED,
     Placer,
     UnplacedError,
     compiled,
@@ -229,6 +232,55 @@ def place_cases(failures: list[str], placer: Placer) -> None:
         failures.append("placed a path of the interpreter outside include/")
 
 
+def flag_cases(failures: list[str], placer: Placer) -> None:
+    """Check that every include flag of a compile is placed.
+
+    A library's copts reach the facts as its compile's flags
+    (licences.bzl, _flagged); the step's entries name theirs in its
+    database. Either way a folder or file outside every row is refused.
+    """
+    if not refused(lambda: compiled(placer, [], ["/opt/homebrew/include"], [])):
+        failures.append("took a library's include folder /opt/homebrew/include")
+    for flags in (
+        "-isystem/opt/homebrew/include",
+        "-isystem /opt/homebrew/include",
+        "-iquote /opt/homebrew/include",
+        "-idirafter /opt/homebrew/include",
+        "-F/opt/homebrew/Frameworks",
+        "-iframework /opt/homebrew/Frameworks",
+        "--sysroot=/opt/homebrew",
+        "--sysroot /opt/homebrew",
+        "-isysroot /opt/homebrew",
+        "-include /opt/homebrew/include/forced.h",
+        "-imacros /opt/homebrew/include/macros.h",
+    ):
+        step = {**LINKED, "command": f"c++ {flags} -c x.cpp"}
+        if not refused(lambda step=step: compiled(placer, [], [], [step])):
+            failures.append(f"took the step's {flags}")
+    sdk = {**LINKED, "command": f"c++ -isysroot {XCODE_SDK} -c x.cpp"}
+    if XCODE_SDK not in compiled(placer, [], [], [sdk]):
+        failures.append("did not keep the step's SDK, its -isysroot, as it is")
+
+
+def step_folder_cases(failures: list[str], placer: Placer) -> None:
+    """Check that the step's main-repository folders need a declared file.
+
+    Its compiles run outside the sandbox, so a folder of the main
+    repository it names with no declared file under it could hold one it
+    reads unseen: refused, but for the two allowed by name.
+    """
+    for folder in ("engine/bazel/duckdb/third_party/new/include", "engine/src"):
+        step = {**LINKED, "command": f"c++ -I{ROOT}/{folder} -c x.cpp"}
+        if not refused(lambda step=step: compiled(placer, [], [], [step])):
+            failures.append(f"left out the step's folder {folder}, undeclared")
+    for folder in STEP_MISSING_ALLOWED:
+        step = {**LINKED, "command": f"c++ -I{ROOT}/{folder} -c x.cpp"}
+        if refused(lambda step=step: compiled(placer, [], [], [step])):
+            failures.append(f"refused the step's folder {folder}, allowed by name")
+    if refused(lambda: compiled(placer, [], ["engine/src/none"], [])):
+        failures.append("refused a library's folder with no declared file")
+
+
 def main() -> int:
     """Print each case that fails; 1 when one does."""
     failures: list[str] = []
@@ -257,6 +309,8 @@ def main() -> int:
         failures.append("placed /opt/homebrew/include")
     except UnplacedError:
         pass
+    flag_cases(failures, placer)
+    step_folder_cases(failures, placer)
 
     for failure in failures:
         print(failure, file=sys.stderr)  # noqa: T201
@@ -267,7 +321,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    print("an entry not linked dropped, a missing include folder left out")  # noqa: T201
+    print("an entry not linked dropped, every include flag placed")  # noqa: T201
     return 0
 
 

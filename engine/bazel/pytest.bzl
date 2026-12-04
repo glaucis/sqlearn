@@ -190,17 +190,18 @@ def sq_pytest(
         legacy_create_init = 0,
     )
     for version in python_versions:
+        # uv runs the test's Python on every version, the default's too:
+        # from a copy, its search for .python-version climbs into Bazel's
+        # execution root and reads what lies there, never the copy's own.
+        uv = ["--uv-python", version]
         if version == _DEFAULT_PYTHON:
             suffix = ""
             on = {}
             tier = []
-            uv = []
         else:
             suffix = "_py" + version.replace(".", "")
             on = {"python_version": version}
             tier = ["full"]
-            # uv runs the test's Python, not .python-version's (3.12).
-            uv = ["--uv-python", version]
         if not slow_only:
             py_test(
                 name = name + suffix,

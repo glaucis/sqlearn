@@ -24,15 +24,16 @@ A place, by where the path lies:
 - a local repository (``--local <canonical name>=<place>``): under its place;
   an include folder of it or of the main repository under which no declared
   file lies (``--declared``) is left out, as the check leaves a missing one
-  out of CMake's compile database: nothing can be read through it. That
-  holds for a folder the step names too, whose compiles run outside the
-  sandbox and could read an undeclared file there: the step's sources are
-  every file of duckdb-python (``@duckdb_python//:sources``), so a folder of
-  that repository with no declared file under it is empty or missing; and
-  of the main repository the step reads only its project and pins, so the
-  folders it names there (``engine/bazel/duckdb/third_party/...``, DuckDB's
-  own relative paths) do not exist today. A folder the step names that
-  holds an undeclared file would be missed: none does;
+  out of CMake's compile database: nothing can be read through it. A
+  folder DuckDB's step names is another matter, since its compiles run
+  outside the sandbox and could read an undeclared file there. Of
+  duckdb-python the step's sources are every file
+  (``@duckdb_python//:sources``), so a folder of that repository with no
+  declared file under it is empty or missing, and is left out. Of the main
+  repository the step reads only its project and pins, so a folder it
+  names there with no declared file under it fails the action, but for
+  the two of :data:`STEP_MISSING_ALLOWED`, DuckDB's own relative paths
+  resolved from the project, which do not exist;
 - Bazel's output folder ``bazel-out/<configuration>/bin/``: ``<build>/<rest>``,
   and Bazel's ``_virtual_includes/<target>`` its package's folder; what it
   makes for an external repository (``bin/external/<repository>/``), as that
@@ -84,8 +85,31 @@ SYSTEM = (
 )
 """The SDK's and the compiler's folders, kept as they are."""
 
-INCLUDE_FLAGS = ("-I", "-isystem", "-iquote", "-idirafter")
-"""The flags whose value is an include folder."""
+FOLDER_FLAGS = (
+    "-I",
+    "-isystem",
+    "-iquote",
+    "-idirafter",
+    "-F",
+    "-iframework",
+    "-isysroot",
+    "--sysroot",
+)
+"""The flags whose value is a folder a compile reads headers from; the same
+as engine/bazel/licences.bzl's ``_FOLDER_FLAGS``, which reads a library's."""
+
+FILE_FLAGS = ("-include", "-imacros")
+"""The flags whose value is a file a compile reads; licences.bzl's
+``_FILE_FLAGS``."""
+
+STEP_MISSING_ALLOWED = (
+    "engine/bazel/duckdb/third_party/zstd/include",
+    "engine/bazel/duckdb/tools/cpp",
+)
+"""The folders of the main repository DuckDB's step names that do not exist:
+DuckDB's own relative paths, resolved from the step's project under
+engine/bazel/duckdb/. Any other folder of it the step names must hold a
+declared file."""
 
 LIBRARY_SUFFIXES = (".a", ".lo", ".o", ".so", ".dylib")
 """What a library's srcs give the link, not a compile."""
@@ -99,6 +123,10 @@ CONTENTS_CACHE = re.compile(r"/contents/[0-9a-f]{64}/[^/]+/site-packages/(.*)$")
 
 class UnplacedError(Exception):
     """A path no rule places."""
+
+
+class UndeclaredFolderError(UnplacedError):
+    """A main-repository folder DuckDB's step names, with no declared file."""
 
 
 def _normal(path: str) -> str:
@@ -175,11 +203,17 @@ class Placer:
             return f"{repository.removeprefix('rules_python++python+')}/{rest}"
         raise UnplacedError(f"external/{repository}/{rest}")
 
-    def place(self, path: str, *, include: bool = False) -> str | None:
+    def place(
+        self, path: str, *, include: bool = False, step: bool = False
+    ) -> str | None:
         """Return where `path` lies, as the rows name places.
 
         None when it is a root no library is read through, or a missing
-        include folder of the main or a local repository.
+        include folder of the main or a local repository. A main-repository
+        include folder DuckDB's step names (`step`) with no declared file
+        under it is refused instead (:class:`UndeclaredFolderError`), but
+        for :data:`STEP_MISSING_ALLOWED`: the step's compiles run outside
+        the sandbox, and could read an undeclared file there.
         """
         shown = path
         path = _normal(path)
@@ -228,22 +262,44 @@ class Placer:
         if relative.startswith(("bazel-out/", "../")):
             raise UnplacedError(shown)
         if include and self._missing(relative):
+            if step and _normal(relative) not in STEP_MISSING_ALLOWED:
+                raise UndeclaredFolderError(shown)
             return None
         return relative
 
 
-def _includes(arguments: list[str]) -> list[str]:
-    """Return the include folders a compile command names."""
-    found = []
+def _flag_value(argument: str, flag: str) -> str | None:
+    """Return the value `argument` joins to `flag`, "" for the flag alone, or None."""
+    if argument == flag:
+        return ""
+    if argument.startswith(flag + "="):
+        return argument[len(flag) + 1 :]
+    if argument.startswith(flag) and not flag.startswith("--"):
+        return argument[len(flag) :]
+    return None
+
+
+def flagged(arguments: list[str]) -> tuple[list[str], list[str]]:
+    """Return the folders and the files a compile command's include flags name.
+
+    Each flag is read separate from its value (``-I x``), joined to it
+    (``-Ix``), or with ``=`` (``--sysroot=x``), as licences.bzl's
+    ``_flagged`` reads a library's.
+    """
+    folders: list[str] = []
+    files: list[str] = []
     it = iter(arguments)
     for argument in it:
-        if argument in INCLUDE_FLAGS:
-            following = next(it, None)
-            if following is not None:
-                found.append(following)
-        elif argument.startswith("-I") and len(argument) > 2:
-            found.append(argument[2:])
-    return found
+        for flag in FILE_FLAGS + FOLDER_FLAGS:
+            value = _flag_value(argument, flag)
+            if value is None:
+                continue
+            if not value:
+                value = next(it, "")
+            if value:
+                (files if flag in FILE_FLAGS else folders).append(value)
+            break
+    return folders, files
 
 
 def _step_build(report: list[dict]) -> tuple[str, str]:
@@ -274,10 +330,14 @@ def compiled(
     """Return every place the compiles read; fail on one no rule places."""
     found: set[str] = set()
     unplaced: list[str] = []
+    undeclared: list[str] = []
 
-    def add(path: str, *, include: bool) -> None:
+    def add(path: str, *, include: bool, step: bool = False) -> None:
         try:
-            place = placer.place(path, include=include)
+            place = placer.place(path, include=include, step=step)
+        except UndeclaredFolderError as error:
+            undeclared.append(str(error))
+            return
         except UnplacedError as error:
             unplaced.append(str(error))
             return
@@ -295,8 +355,23 @@ def compiled(
         directory = entry["directory"]
         arguments = entry.get("arguments") or shlex.split(entry["command"])
         add(str(PurePosixPath(directory, entry["file"])), include=False)
-        for include in _includes(arguments):
-            add(str(PurePosixPath(directory, include)), include=True)
+        folders, files = flagged(arguments)
+        for include in folders:
+            add(str(PurePosixPath(directory, include)), include=True, step=True)
+        for file in files:
+            add(str(PurePosixPath(directory, file)), include=False)
+    if undeclared:
+        listed = "\n".join(f"  {p}" for p in sorted(set(undeclared)))
+        msg = (
+            f"DuckDB's step names these folders of the main repository, with "
+            f"no declared file under them:\n{listed}\nIts compiles run "
+            "outside the sandbox, so a file there would be read unseen.\nFix: "
+            "make the step's sources hold the folder's files "
+            "(engine/bazel/duckdb/step.bzl), or, when the folder does not "
+            "exist, name it in STEP_MISSING_ALLOWED "
+            "(engine/bazel/licence_facts.py)"
+        )
+        raise SystemExit(msg)
     if unplaced:
         listed = "\n".join(f"  {p}" for p in sorted(set(unplaced)))
         msg = (

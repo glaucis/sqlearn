@@ -6,8 +6,9 @@ places.
 
 - `sq_licence_facts(name, module, step_report)`: the folder `<name>`, with
   `compiled.txt` (every source and include folder of Bazel's compiles under
-  `module`, from every C and C++ library's `srcs` and its CcInfo's include
-  folders, and of DuckDB's step, from its compile database `step_report`)
+  `module`, from every C and C++ library's `srcs`, its CcInfo's include
+  folders and the include flags of its compiles' command lines, which hold
+  its copts, and of DuckDB's step, from its compile database `step_report`)
   and `link.txt` (the module's link inputs, its output group `link`,
   engine/bazel/module.bzl). Of the step's database only the entries whose
   object the module's link took are read (its output group `map`, the
@@ -42,11 +43,59 @@ _HEADERS_ONLY = {
 _CompiledInfo = provider(
     doc = "What the compiles under a target read.",
     fields = {
+        "flagged_files": "A depset of the files a compile's -include or -imacros names.",
+        "flagged_folders": "A depset of the folders a compile's own flags name.",
         "headers": "A depset of the headers the compiles may read.",
         "includes": "A depset of include folders, as the compile names them.",
         "sources": "A depset of source files.",
     },
 )
+
+# The actions whose command lines the facts read: a flag given through a
+# library's copts reaches its compile's line, and no provider.
+_COMPILE_MNEMONICS = ["CppCompile", "ObjcCompile", "ObjcppCompile"]
+
+# The flags whose value is a folder the compile reads headers from, and
+# those whose value is a file it reads; licence_facts.py's own lists, which
+# read DuckDB's step's compile database, are the same.
+_FOLDER_FLAGS = ["-I", "-isystem", "-iquote", "-idirafter", "-F", "-iframework", "-isysroot", "--sysroot"]
+_FILE_FLAGS = ["-include", "-imacros"]
+
+def _flag_value(argument, flag):
+    """Return the value `argument` joins to `flag`, "" when it is the flag alone, or None."""
+    if argument == flag:
+        return ""
+    if argument.startswith(flag + "="):
+        return argument[len(flag) + 1:]
+    if argument.startswith(flag) and not flag.startswith("--"):
+        return argument[len(flag):]
+    return None
+
+def _flagged(argv):
+    """Return (folders, files) the include flags of a command line name.
+
+    Each flag is read separate from its value (`-I x`), joined to it
+    (`-Ix`), or with `=` (`--sysroot=x`).
+    """
+    folders = []
+    files = []
+    following = None
+    for argument in argv:
+        if following != None:
+            following.append(argument)
+            following = None
+            continue
+        for flag in _FILE_FLAGS + _FOLDER_FLAGS:
+            value = _flag_value(argument, flag)
+            if value == None:
+                continue
+            found = files if flag in _FILE_FLAGS else folders
+            if value:
+                found.append(value)
+            else:
+                following = found
+            break
+    return folders, files
 
 # The attributes a C or C++ library reaches the libraries under it through.
 _DEPS = ["deps", "implementation_deps"]
@@ -78,6 +127,15 @@ def _compiled_aspect_impl(target, ctx):
             context.framework_includes,
             context.external_includes,
         ]
+    folders = []
+    files = []
+    for action in target.actions:
+        if action.mnemonic in _COMPILE_MNEMONICS:
+            if action.argv == None:
+                fail("{}'s {} action gives no command line, so the include flags of its copts cannot be read.\nFix: read them as this Bazel gives them (engine/bazel/licences.bzl)".format(target.label, action.mnemonic))
+            found = _flagged(action.argv)
+            folders.extend(found[0])
+            files.extend(found[1])
     under = [
         dep[_CompiledInfo]
         for attr in _DEPS
@@ -88,6 +146,8 @@ def _compiled_aspect_impl(target, ctx):
         sources = depset(sources, transitive = [u.sources for u in under]),
         headers = depset(transitive = headers + [u.headers for u in under]),
         includes = depset(transitive = includes + [u.includes for u in under]),
+        flagged_folders = depset(folders, transitive = [u.flagged_folders for u in under]),
+        flagged_files = depset(files, transitive = [u.flagged_files for u in under]),
     )]
 
 _compiled_aspect = aspect(
@@ -133,10 +193,15 @@ def _impl(ctx):
     placed.set_param_file_format("multiline")
     placed.add_all(compiled.sources)
     placed.add_all(compiled.headers)
+    # A file a compile's -include or -imacros names, as a source is.
+    placed.add_all(compiled.flagged_files)
     ctx.actions.write(sources, placed)
     includes = ctx.actions.args()
     includes.set_param_file_format("multiline")
     includes.add_all(compiled.includes)
+    # Every folder the compiles' own command lines name, a library's copts
+    # among them, which no provider gives.
+    includes.add_all(compiled.flagged_folders)
     includes_file = ctx.actions.declare_file(ctx.label.name + ".includes")
     ctx.actions.write(includes_file, includes)
 

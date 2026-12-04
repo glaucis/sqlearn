@@ -4,7 +4,7 @@
 (engine/bazel/site.bzl), byte for byte, the binary among them equal to the
 module Bazel links (//engine/module:_duckdb.abi3.so: the wheel strips
 nothing), and the six files of its dist-info: METADATA, WHEEL, RECORD and
-the three licences.
+the three licences, which METADATA's `License-File` lines name, one each.
 
     wheel_members_test.py <the wheel> <the site folder> <the binary>
 """
@@ -66,6 +66,25 @@ def main(wheel: str, site: str, binary: str) -> int:
             "Fix: the wheel strips nothing: the module's link does "
             "(engine/bazel/module.bzl)"
         )
+    for info in infos:
+        metadata = members.get(f"{info}/METADATA", b"").decode()
+        named = sorted(
+            line.partition(":")[2].strip()
+            for line in metadata.splitlines()
+            if line.startswith("License-File:")
+        )
+        held = sorted(
+            m.removeprefix(f"{info}/licenses/")
+            for m in members
+            if m.startswith(f"{info}/licenses/")
+        )
+        if named != held:
+            failures.append(
+                "Not so: METADATA's License-File lines name the wheel's "
+                f"licenses/ members (named: {named}; held: {held})\n"
+                "Fix: write a License-File line for each licence the wheel "
+                "packs (engine/bazel/metadata.py, engine/bazel/wheel.py)"
+            )
     for failure in failures:
         print(failure, file=sys.stderr)  # noqa: T201
     if not failures:

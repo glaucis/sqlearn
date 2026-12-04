@@ -24,7 +24,12 @@ reruns the test.
 - The copy is built at the default Python whatever version its test runs on
   (sq_default_python_transition): it holds the same files on each, so a
   test's twins on 3.13 and 3.14 share its one copy, with no folder of their
-  own (//engine/bazel/tests:tree_folder_py313_test).
+  own (//engine/bazel/tests:tree_folder_py313_test). That is correct today
+  because nothing a copy holds differs by version: the main repository's
+  and the local repositories' files are sources, and what Bazel builds into
+  one (the module, its site folder) is built at 3.12 for every version, an
+  abi3 binary. A package of the pip hub, built per version, is refused
+  (_place): a twin would get 3.12's.
 """
 
 load(":release.bzl", "sq_default_python_transition")
@@ -84,6 +89,12 @@ def _place(file):
         return in_repository
     if repository in _PLACES:
         return _PLACES[repository] + "/" + in_repository
+    if repository.startswith("rules_python++pip+"):
+        fail(("{} is a file of a package of the pip hub (@{}), whose files differ by " +
+              "Python version, while the copy is built at the default Python for " +
+              "every version's twin: a test on 3.13 or 3.14 would read 3.12's.\n" +
+              "Fix: take the package through the target's deps, which follow the " +
+              "test's own version, not its data").format(file.short_path, repository))
     fail(("{} is a file of the repository @{}, which has no place in the checkout.\n" +
           "Fix: declare a file of this repository or of a local repository of " +
           "MODULE.bazel, or give it a place of its own (placed); a new local " +

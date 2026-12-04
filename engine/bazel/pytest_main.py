@@ -20,8 +20,9 @@ test's own TEST_TMPDIR (a run without it fails); git's configuration
 tests/bazel.gitconfig alone; PYTHONPATH the root, then the test's import
 path, so a child started as sys.executable imports what the test does, and
 no PYTHONSAFEPATH; VIRTUAL_ENV the test's Python's environment, as `uv run`
-sets it; UV_PYTHON the test's version when it is not the root's
-`.python-version` (`--uv-python`), as just/test.just exports it, and
+sets it; UV_PYTHON the test's version (`--uv-python`, which the macro
+passes on every target, 3.12's too: from a copy, uv's search for
+`.python-version` climbs into Bazel's execution root), and
 UV_PYTHON_DOWNLOADS never; SQ_TOOLS
 the locked tools; in a copy, GIT_CEILING_DIRECTORIES the
 root's parent, so git never reads the checkout through Bazel's execroot;
@@ -29,7 +30,8 @@ sys.executable a Python made in
 TEST_TMPDIR that imports what the test does even in an environment of its
 own. Then it runs pytest
 on the one file from the root, with the root's pyproject.toml, its temporary
-folders (`--basetemp`) in TEST_TMPDIR, and a guard
+folders (`--basetemp`) in TEST_TMPDIR, and a child pytest's too (its
+temporary root, PYTEST_DEBUG_TEMPROOT, TEST_TMPDIR), and a guard
 that fails the run, each with a `Fix:` line, on:
 
 - a skip not allowed (an xfail is not a skip);
@@ -203,6 +205,12 @@ def _root(given: str, place: str, scratch: Path, writable: bool) -> Path:
     is the folder its real path lies in at its place, so the test's own
     `Path(__file__).resolve().parents[n]` finds the same folder.
     """
+    if given == TREE and writable:
+        sys.exit(
+            "--root tree runs from the checkout, which a test may not write, "
+            "and --writable copies a copy.\n"
+            "Fix: drop one, as the macro asks (engine/bazel/pytest.bzl)"
+        )
     real = (Path(place) if given == TREE else Path(given) / place).resolve()
     root = real.parents[len(Path(place).parts) - 1]
     if real != (root / place).resolve() or not real.is_file():
@@ -319,12 +327,16 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "PYTHONPATH": os.pathsep.join([str(root), *imports]),
             "PYTHONDONTWRITEBYTECODE": "1",
             "SQ_TOOLS": str(tools_bin),
+            # pytest's temporary root for a child pytest, which gets no
+            # --basetemp: `pytest -n 2`'s controller makes its base folder
+            # there, never in the shared pytest-of-<user>.
+            "PYTEST_DEBUG_TEMPROOT": str(scratch),
         }
     )
     if arguments.uv_python:
-        # A test on a Python other than the root's .python-version (3.12):
-        # `uv run` takes that version, the test's own Python, as
-        # just/test.just exports UV_PYTHON for it, never one it would fetch.
+        # `uv run` takes the test's own Python, never one it would fetch,
+        # nor the version a `.python-version` above the root names: from a
+        # copy, uv's upward search for one reaches Bazel's execution root.
         os.environ["UV_PYTHON"] = arguments.uv_python
     # Never a Python uv would download: one it cannot find fails at once.
     os.environ["UV_PYTHON_DOWNLOADS"] = "never"

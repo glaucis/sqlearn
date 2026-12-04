@@ -366,8 +366,10 @@ are git's state of the checkout, or no narrower than the repository, is also
 `external` and runs every time. **The skip rule**: a skip the target does not
 list fails it, and so do a listed one that no longer skips, a deselection
 that names no test, a test the marks deselected with no slow twin, and a run
-that ran none. pytest's temporary folders, `HOME` and every scratch file are
-the test's own `TEST_TMPDIR`. The lists of each (deselections, tree mode,
+that ran none. pytest's temporary folders, a child pytest's among them,
+`HOME` and the main's own scratch files are in the test's own `TEST_TMPDIR`;
+a test's `tempfile` still uses the system's temporary folder, which the
+darwin sandbox lets it write. The lists of each (deselections, tree mode,
 `external`) are in the index plan's "Measured", part 3.
 
 ### 6.8 The checks

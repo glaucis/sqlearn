@@ -3,8 +3,9 @@
 # METADATA, the release check of validation/_wheel.py, and the wheel
 # installed without uv. macOS arm64 alone: Linux's wheel is part 4.
 #   tools/bin/bazel test //engine/wheel:all
-# The two tagged full install the wheel and run it (about 20 s each): they
-# run by their labels, or in the full tier.
+# The two tagged full install the wheel and run it (about 2 s each, measured
+# 2026-12-04, load 6: wheel_test 2.3 to 2.5 s, installed_test 1.6 to 1.7 s):
+# they run by their labels, or in the full tier.
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:wheel.bzl", "sq_wheel")

@@ -120,6 +120,8 @@ sq_pytest_files(
         # It runs the locked ld.lld, clang and llvm-readelf of the checkout's
         # tools, and imports sqlearn.
         "test__manylinux.py": {
+            # Its pins are read from uv.lock (validation/_manylinux.py, LOCK).
+            "data": ["//:uv.lock"],
             "imports_sqlearn": True,
             "tree": True,
         },

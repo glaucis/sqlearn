@@ -5,7 +5,9 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:pytest.bzl", "sq_pytest")
+load("//engine/bazel/python:package.bzl", "sq_on_macos")
 load("//engine/bazel:tree.bzl", "sq_tree")
+load(":tree_refused_test.bzl", "sq_tree_refused_test")
 
 # One small test file a case of pytest_main_test.
 filegroup(
@@ -35,7 +37,9 @@ py_test(
     },
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
-    deps = ["//tests:requirements"],
+    # A case's child pytest runs with -n 2 (pytest-xdist), as
+    # test__tests_report's does.
+    deps = ["//tests:requirements"] + sq_on_macos(["@sqlearn_pypi//pytest_xdist"]),
 )
 
 # A copy of one file of this package, one of tools/ and one of a local
@@ -76,4 +80,20 @@ sq_pytest(
     size = "small",
     src = "fixtures/test_in_the_checkout.py",
     tree = True,
+)
+
+# Every target passes its Python to uv, the default's (3.12) too: a copy has
+# no .python-version, and uv's upward search would read the checkout's.
+sq_pytest(
+    name = "uv_python_test",
+    size = "small",
+    src = "fixtures/test_uv_python.py",
+)
+
+# A package of the pip hub has no place in a copy, which is built at 3.12 for
+# every version's twin: the refusal says why.
+sq_tree_refused_test(
+    name = "tree_refuses_a_hub_package_test",
+    srcs = sq_on_macos(["@sqlearn_pypi//pytest"]),
+    message = "whose files differ by Python version",
 )

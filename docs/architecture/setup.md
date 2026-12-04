@@ -211,22 +211,22 @@ their inputs and the C++ does not, so a moved uv reruns the tests and recompiles
 nothing. When `just` or `uv` is missing, every target that takes them fails with
 the `brew install` line that installs it.
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 152 in `dev` (the
-default), and in `--config=release` the same but the two canaries, reported as
-skipped; under `--config=llvm` 20 are skipped, those of DuckDB's step, the
-extension, the module and the SQL tests. DuckDB's step
-(`//engine/bazel/duckdb:step`) builds DuckDB, its extensions, duckdb-python's
-objects, nanobind and DuckDB's test runner from the submodules with the locked
-CMake, Ninja and ccache, outside Bazel's sandbox (ccache writes to its store,
-outside the action's folders), in the release flavour whatever the command
-names, with Xcode's clang alone (skipped under `--config=llvm`, so DuckDB is
-never compiled by a second compiler). It hands Bazel DuckDB's archives and
-CMake's own records; it reruns when a pin, a flag it is given, its tools or
+`tools/bin/bazel test //engine/...` runs the engine's tests: 178 targets in
+`dev` (the default), 172 of them not tagged `full`, and in `--config=release`
+the same but the two canaries, reported as skipped; under `--config=llvm` 20 are
+skipped, those of DuckDB's step, the extension, the module and the SQL tests.
+DuckDB's step (`//engine/bazel/duckdb:step`) builds DuckDB, its extensions,
+duckdb-python's objects, nanobind and DuckDB's test runner from the submodules
+with the locked CMake, Ninja and ccache, outside Bazel's sandbox (ccache writes
+to its store, outside the action's folders), in the release flavour whatever the
+command names, with Xcode's clang alone (skipped under `--config=llvm`, so
+DuckDB is never compiled by a second compiler). It hands Bazel DuckDB's archives
+and CMake's own records; it reruns when a pin, a flag it is given, its tools or
 its CMake project change, and never for an edit of ours. Its ccache is a store
 of its own, `~/.cache/sqlearn/duckdb-ccache` (2 GiB): measured on 2026-12-04
 under load, the first build took 3.8 minutes, a rerun after a change to its
-CMake project 8.5 seconds, all from ccache. A fresh clone's first build
-compiles DuckDB once.
+CMake project 8.5 seconds, all from ccache. A fresh clone's first build compiles
+DuckDB once.
 
 Bazel builds the rest of the module itself, file by file, against DuckDB's
 headers from the submodules: sqlearn's extension
