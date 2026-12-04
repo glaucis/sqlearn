@@ -8,7 +8,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load(":allowed.bzl", "ALLOWED", "ALLOWED_WITH_ARCHIVE")
+load(":allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "LINK_ALLOWED")
 load(":args_test.bzl", "sq_args_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 
@@ -36,13 +36,15 @@ selects.config_setting_group(
 
 sq_args_test(
     name = "args_test",
-    allowed = ALLOWED,
+    compile = COMPILE_ALLOWED,
+    link = LINK_ALLOWED,
     target = ":hello",
 )
 
 sq_args_test(
     name = "archive_args_test",
-    allowed = ALLOWED_WITH_ARCHIVE,
+    archive = ARCHIVE_ALLOWED,
+    compile = COMPILE_ALLOWED,
     target = ":greeting",
 )
 

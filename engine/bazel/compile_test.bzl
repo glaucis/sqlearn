@@ -17,8 +17,9 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
 - sq_fuzz_target: a fuzz target's source compiled in every flavour, and the
   replay of its kept corpus.
 
-Every test has CTest's timeout (300 s, `moderate`), the tag `change`, and
-CTest's label as a tag.
+Every test has CTest's timeout (300 s, `moderate`) and CTest's label as a
+tag; none carries a tier's tag, so each runs by change (docs/specs/bazel.md,
+§5).
 """
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
@@ -77,10 +78,7 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
             defines = SQ_DEFINES,
             size = "small",
             timeout = "moderate",
-            tags = [
-                "change",
-                "must_not_compile",
-            ],
+            tags = ["must_not_compile"],
         )
 
 # What each sanitizer's canary reports (engine/tests/CMakeLists.txt), and the
@@ -128,10 +126,7 @@ def sq_canary(name, src, sanitizer):
         target_compatible_with = compatible,
         size = "small",
         timeout = "moderate",
-        tags = [
-            "canary",
-            "change",
-        ],
+        tags = ["canary"],
     )
 
 def sq_fuzz_target(name, groups, label, tested_copies = []):
@@ -181,12 +176,11 @@ def sq_fuzz_target(name, groups, label, tested_copies = []):
         args = ["$(rootpath {})".format(f) for f in corpus],
         data = corpus,
         deps = tested,
+        # The groups linked into the program, as every test program's.
+        linkstatic = True,
         size = "small",
         timeout = "moderate",
-        tags = [
-            "change",
-            label,
-        ],
+        tags = [label],
     )
 
     # The replay links the tests' copies alone, never a plain one beside.

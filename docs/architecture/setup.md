@@ -131,7 +131,11 @@ binary, pinned in `tools/checksums.txt` and fetched into `tools/.pixi-bin/` by
 `bash tools/fetch.sh`, as pixi and gitleaks are, and proved before each command
 with them. It embeds its own JDK and runs as a server, as Bazel is meant to.
 conda-forge's package was not taken: it is a wrapper that needs a JDK package,
-runs every command in `--batch` and reports 9.3.2. The move is
+runs every command in `--batch` and reports 9.3.2. `.bazelversion` at the root
+names the same version, so a Bazel started some other way (bazelisk, an
+editor's plug-in) asks for it; `tests/checks/test_tools_fetch.py` holds it to
+`tools/checksums.txt`'s three Bazel lines, so a move of Bazel moves both in
+one commit. The move is
 [the spec's](../specs/bazel.md) (ADR 0090); until its part 7 no `just` recipe
 calls Bazel, and the CMake build is the one the checks run.
 

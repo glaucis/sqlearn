@@ -7,6 +7,7 @@ would not compile, under either build.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load(":actions.bzl", "COMPILE", "arguments", "cpp_actions")
 
 # What a compile's line holds when the identity library is among its
 # dependencies: its include folder (_virtual_includes/build_identity) and its
@@ -26,12 +27,12 @@ def _compiled(argv):
 def _impl(ctx):
     env = analysistest.begin(ctx)
     seeing = []
-    compiles = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppCompile"]
+    compiles = cpp_actions(env, [COMPILE])
     if not compiles:
         analysistest.fail(env, "{} has no C++ compile".format(ctx.attr.target_under_test.label))
     for action in compiles:
-        if [a for a in action.argv if _TOKEN in a]:
-            seeing.append(_compiled(action.argv))
+        if [a for a in arguments(action) if _TOKEN in a]:
+            seeing.append(_compiled(arguments(action)))
     for name in seeing:
         if name not in ctx.attr.seen_by:
             analysistest.fail(env, "{} of {} sees the build identity, which {}.\nFix: give :build_identity to version.cpp alone, in sq_group's isolated_srcs (engine/src/core/BUILD.bazel)".format(

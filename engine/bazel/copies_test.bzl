@@ -13,11 +13,12 @@ compiled for one.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load(":actions.bzl", "LINK", "cpp_actions")
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
     label = analysistest.target_under_test(env).label
-    links = [a for a in analysistest.target_actions(env) if a.mnemonic == "CppLink"]
+    links = cpp_actions(env, [LINK])
     if not links:
         analysistest.fail(env, "{} has no link".format(label))
     for action in links:

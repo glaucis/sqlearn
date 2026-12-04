@@ -201,9 +201,11 @@ def sq_group(
         args = test_args,
         data = data,
         deps = [":" + name + "_tested"] + tested_deps + _TEST_LIBRARIES + test_deps,
+        # Our groups and the test libraries linked into the program, as
+        # CMake's static libraries are, never as shared libraries beside it.
+        linkstatic = True,
         # CTest's TIMEOUT of 300 s (groups.cmake, SQ_TEST_TIMEOUT) is
         # `moderate`'s.
         size = "small",
         timeout = "moderate",
-        tags = ["change"],
     )

@@ -1,7 +1,7 @@
 """sq_flags_test: an analysis test of the flags a target's actions carry under
 one flavour of //engine:flavor (docs/specs/bazel.md, §6.3), the home of what
 tests/engine/test_presets.py pins for CMake. It reads each action's arguments
-as the toolchains' probe does (engine/bazel/toolchain/probe/args_test.bzl):
+with the helpers every analysis test shares (engine/bazel/actions.bzl):
 `must` is held on every C++ compile, `must_not` on every compile, archive
 and link, `link_must` on every link, and `once` on every compile.
 
@@ -11,39 +11,31 @@ expect_failure does not catch), so it has no test here.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
 
 _FLAVOR = str(Label("//engine:flavor"))
-
-# The actions a C++ target runs: its compiles (C++ and C alike), the archive
-# of a library and the link of a program.
-_COMPILE = "CppCompile"
-_ARCHIVE = "CppArchive"
-_LINK = "CppLink"
-
-def _line(action):
-    return " ".join(action.argv)
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
     label = analysistest.target_under_test(env).label
-    actions = [a for a in analysistest.target_actions(env) if a.mnemonic in [_COMPILE, _ARCHIVE, _LINK]]
-    compiles = [a for a in actions if a.mnemonic == _COMPILE]
-    links = [a for a in actions if a.mnemonic == _LINK]
+    actions = cpp_actions(env, [COMPILE, ARCHIVE, LINK])
+    compiles = [a for a in actions if a.mnemonic == COMPILE]
+    links = [a for a in actions if a.mnemonic == LINK]
     if not compiles:
         analysistest.fail(env, "{} has no C++ compile action".format(label))
     if ctx.attr.link_must and not links:
         analysistest.fail(env, "{} has no link action to hold link_must to".format(label))
     for action in compiles:
-        missing = [f for f in ctx.attr.must if f not in action.argv[1:]]
+        missing = [f for f in ctx.attr.must if f not in arguments(action)]
         if missing:
             analysistest.fail(env, "{} of {} lacks {}\nThe whole line: {}".format(
                 action.mnemonic,
                 label,
                 " ".join(missing),
-                _line(action),
+                line(action),
             ))
         for prefix in ctx.attr.once:
-            found = [a for a in action.argv[1:] if a.startswith(prefix)]
+            found = [a for a in arguments(action) if a.startswith(prefix)]
             if len(found) != 1:
                 analysistest.fail(env, "{} of {} has {} arguments starting {}, not one: {}\nThe whole line: {}".format(
                     action.mnemonic,
@@ -51,25 +43,25 @@ def _impl(ctx):
                     len(found),
                     prefix,
                     " ".join(found),
-                    _line(action),
+                    line(action),
                 ))
     for action in links:
-        missing = [f for f in ctx.attr.link_must if f not in action.argv[1:]]
+        missing = [f for f in ctx.attr.link_must if f not in arguments(action)]
         if missing:
             analysistest.fail(env, "{} of {} lacks {}\nThe whole line: {}".format(
                 action.mnemonic,
                 label,
                 " ".join(missing),
-                _line(action),
+                line(action),
             ))
     for action in actions:
-        found = [f for f in ctx.attr.must_not if f in action.argv[1:]]
+        found = [f for f in ctx.attr.must_not if f in arguments(action)]
         if found:
             analysistest.fail(env, "{} of {} carries {}\nThe whole line: {}".format(
                 action.mnemonic,
                 label,
                 " ".join(found),
-                _line(action),
+                line(action),
             ))
     return analysistest.end(env)
 
