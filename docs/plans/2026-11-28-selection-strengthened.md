@@ -1,9 +1,9 @@
 ---
 type: task
-tags: [testing, selection, cmake, layering, just]
-summary: "Implementation plan to make sqlearn's checks run exactly what a change affects, with a layering check, just affected report, and sweep verification."
+tags: [selection, testing, ctest, pytest, layering, cmake]
+summary: "Implementation plan to make sqlearn's checks rerun only what a change affects: static-archive test links, a layering check, just affected, and just sweep."
 related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, HANDOFF.md, docs/questions/archived/bazel-prototype.md, docs/questions/test-selection.md, docs/architecture/testing.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
-mdindex: [type=0ebb42, tags=7e9068, summary=a4767e]
+mdindex: [type=0ebb42, tags=1b09e6, summary=5784db]
 ---
 # The selection, strengthened: implementation plan
 
