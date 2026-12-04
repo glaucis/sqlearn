@@ -71,7 +71,8 @@ built.
   actions as its pieces are built: specs `docs/specs/justfile.md` and
   `docs/specs/archived/github-actions.md`, plans in `docs/plans/archived/`,
   issue #92. **Next:** the build and the checks move to Bazel (#106, ADR 0090,
-  spec `docs/specs/bazel.md`, plans `docs/plans/2026-12-03-bazel*.md`), then
+  spec `docs/specs/bazel.md`, the index plan `docs/plans/2026-12-03-bazel.md`
+  and one plan a part), then
   Phase 3b (#81), from `HANDOFF.md`'s "Next up".
 
 Rules from the ADRs:

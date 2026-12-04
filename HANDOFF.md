@@ -24,8 +24,9 @@ Verify with: `just check local all` and the test types the work touches;
 **The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106, ADR
 0090; Tomas, 2026-12-03: "C", everything to Bazel now). Part 1 is done and
 merged into `main` (2026-12-04), its pass mark met: 108 Bazel tests pass in
-`dev`, and a second run with nothing changed answers in 0.45 s. Part 2 is next,
-not started.** Read, in this order: `docs/plans/2026-12-03-bazel.md` (the index:
+`dev`, and a second run with nothing changed answers in 0.45 s. Part 2 is next:
+its plan is written (2026-12-04, on his word "write part 2 plan"), nothing of
+it is built.** Read, in this order: `docs/plans/2026-12-03-bazel.md` (the index:
 the nine parts, each one's pass mark and state, what is measured, what waits on
 him), `docs/specs/bazel.md` (the design, the agent's, on his word "I will
 approve ... if you can just do it"), `docs/specs/bazel-inventory.md` (the build
@@ -49,10 +50,18 @@ fix wave after the whole-branch review), and its plan is archived. What it
 settled and measured, and what its review found with each finding's owner,
 are in the index plan (`docs/plans/2026-12-03-bazel.md`: "Part 1, as built",
 "Measured", "Found by part 1's review"). The ledger of part 1 was scratch and
-is gone. A fresh session starts part 2 by writing its plan from the index
-plan's "What each later part must settle" (part 2's first task is the changes
-to `sq_group`), with superpowers:writing-plans and then
-superpowers:subagent-driven-development.
+is gone.
+
+**Part 2's plan is `docs/plans/2026-12-04-bazel-part-2-duckdb-and-module.md`**:
+eight tasks, the first the changes to `sq_group`. A session carries it out on
+a branch `bazel-part-2` cut from `main`, with
+superpowers:subagent-driven-development. What the agent settled in it is under
+its "Settled before this plan", his to overrule; the one thing measured for
+it, where a transition's outputs land, is in the index plan's "Measured".
+What it asks of the machine: one cold build of DuckDB, about 17 minutes on
+every core (task 4, told to him when that task is dispatched), three warm
+rebuilds under 5 minutes each, and one fetch from the network (rules_python,
+its Python 3.12, the wheels of nanobind and numpy).
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
@@ -141,6 +150,13 @@ everything, the wheel users install included. How a tool's version moves:
   test presets build for the SDK's 27.2; and the layering check's three extra
   arguments are on Bazel's line alone. His to overrule (the index plan,
   "Measured"). (since 2026-12-04)
+- **Part 2's plan, for his review, and what the agent settled in it**: the
+  flavour carried by `--platform_suffix` in place of the setting
+  `//engine:flavor` (a transition that changes a Starlark setting builds in
+  a second folder, measured); DuckDB's step a rule of our own, outside the
+  sandbox, with a ccache store of its own; the headers taken from the
+  submodules; the module and the SQL tests skipped under `--config=llvm`.
+  (since 2026-12-04)
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
   `actions-redesign`, `justfile-rewrite` and `main_python` (here and on GitHub),
@@ -204,14 +220,15 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 2 of `docs/plans/2026-12-03-bazel.md`
-   (DuckDB's step, the extension and the bindings by Bazel, the module, the SQL
-   tests), its plan written first from the index plan's "What each later part
-   must settle", its first task the changes to `sq_group`; then each next part,
-   its plan written when the part before it is done. #103 is the idea it carries
-   out. The review of the tooling's size follows it, of what is left. For the
-   cut-over (part 7, listed in the index plan): `docs/specs/foundation.md` still
-   states the old rules, and ADRs 0071 and 0089 name CMake files.
+1. **The move to Bazel (#106)**: part 2 (DuckDB's step, the extension and the
+   bindings by Bazel, the module, the SQL tests), by its plan
+   `docs/plans/2026-12-04-bazel-part-2-duckdb-and-module.md`, on a branch
+   `bazel-part-2`, its first task the changes to `sq_group`; then each next
+   part, its plan written when the part before it is done. #103 is the idea it
+   carries out. The review of the tooling's size follows it, of what is left.
+   For the cut-over (part 7, listed in the index plan):
+   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
+   name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
