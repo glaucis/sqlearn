@@ -6,12 +6,14 @@ versions.
 Updated: 2026-12-04 · Branch: `main` (part 1 of the move to Bazel merged, and
 pushed with the branch `bazel-part-1` on Tomas's word of 2026-12-03: "when
 part 1 will be done. Update handoff commit and push all"; Phase 3a merged, all
-but its benchmark run) · Checks: on part 1's last commit `just check local
-all`, `just test local python engine sql` and all 108 Bazel tests passed; no
-`just verify local` since `0e44bec`, before the move (it waits on his word,
-below); on GitHub the Linux tests (47149568492, 47149575871) and
-`validate_linalg` (47149760159, 47149768126) passed on `6633bcd`, x64 and
-arm64, before the move; this push of `main` starts the checks and the site
+but its benchmark run) · Checks: `just verify local` passed on the merge
+`17e69f8` (2026-12-04, on his word "Run it now", 16.6 minutes, every piece
+passed, the release proofs among them), though not remembered as a passed
+tree: the docs tagger had edited three files while it ran; all 108 Bazel
+tests passed on part 1's last commit; on GitHub the push's checks and site
+passed on `17e69f8`, and the Linux tests (47149568492, 47149575871) and
+`validate_linalg` (47149760159, 47149768126) on `6633bcd`, x64 and arm64,
+before the move
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -134,13 +136,6 @@ everything, the wheel users install included. How a tool's version moves:
 - **Branches `phase-2-gram` and `phase-3a-linalg`**: merged; still on GitHub
   and here. Delete both?
   (since 2026-12-03)
-- **A full run before part 1 of the move to Bazel merged**: `just verify
-  local` (an estimate: 20 minutes or more of this Mac; it took 17.4 after
-  three changed lines on 2026-12-03, and every record is new
-  since the tools' list changed) was not made before the merge, the agent's
-  call: the CMake build and every C++ source are untouched, and the checks,
-  the tooling and engine tests and all 108 Bazel tests passed. His word to run
-  it? (since 2026-12-04)
 - **Two findings of part 1's compile-line comparison, kept by the agent**:
   Bazel compiles the tests for macOS 27.0, as the wheel does, where CMake's
   test presets build for the SDK's 27.2; and the layering check's three extra
