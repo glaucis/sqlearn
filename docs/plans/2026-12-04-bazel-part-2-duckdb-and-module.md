@@ -707,18 +707,18 @@ here (the Python file stays until part 7 deletes its subject):
 | `test_the_extension_carries_an_sql_test` | the empty glob's failure |
 | `test_the_sqllogic_preset_builds_the_sql_tests_alone` | no home: its subject, the preset, goes in part 7; a line under "Properties retired" then |
 
-- [ ] **Step 1: Write the BUILD files** (they are the failing test), and in
+- [x] **Step 1: Write the BUILD files** (they are the failing test), and in
   `engine/sqllogic/BUILD.bazel` the runner's own two: `unittest_copies_test`
   (`sq_copies_test`, `copy = "module"`, over core, raw, gram and linalg) and
   `unittest_link_test` (`sq_args_test` on its link: `LINK_ALLOWED`,
   `-framework Accelerate` and the form the toolchain gives an `alwayslink`
   archive, nothing else).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/extension:sql
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/extension:sql
   //engine/sqllogic:all` → fails to load: no `sql_test.bzl`.
-- [ ] **Step 3: Write the rule, its script and the runner's target.**
-- [ ] **Step 4: Run** → the seven pass. One log shows the runner's own count
+- [x] **Step 3: Write the rule, its script and the runner's target.**
+- [x] **Step 4: Run** → the seven pass. One log shows the runner's own count
   of assertions, not "No tests ran".
-- [ ] **Step 5: Break each on purpose and see it fail**, then put it back:
+- [x] **Step 5: Break each on purpose and see it fail**, then put it back:
   - `sqlearn` out of the runner's loader → all seven fail on `require
     sqlearn`, none skipped;
   - a target's file argument changed to a name that does not exist → it
@@ -727,10 +727,10 @@ here (the Python file stays until part 7 deletes its subject):
     alone runs and fails, the other six answered from the cache;
   - a scratch `test/sql/scratch.test` added → `sql_scratch` exists and runs;
     a scratch `test/data.csv` added → all seven run again.
-- [ ] **Step 6: Run** `engine/bazel/tests/parity.sh` → it names no CTest
+- [x] **Step 6: Run** `engine/bazel/tests/parity.sh` → it names no CTest
   test of `dev` or `release` without its twin, and `sqllogic`'s are the
   seven.
-- [ ] **Step 7: Commit**: `test: DuckDB's runner linked by Bazel, one target
+- [x] **Step 7: Commit**: `test: DuckDB's runner linked by Bazel, one target
   a SQL test file (#106)`.
 
 ### Task 8: The pass mark, the compile lines, and the pages
