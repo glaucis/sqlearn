@@ -14,10 +14,11 @@ with `--config=release`; 127 and 20 skipped with `--config=llvm`), and
 and `just test local sql` passed; `just verify local` passed on `ab68e69`
 (2026-12-04, on his word as relayed, 16.0 minutes: every piece passed or was
 skipped as unchanged, the release proofs among them, and the tree is
-remembered); the branch was pushed after it, which starts `checks.yml` on
-GitHub, its result not yet read; on GitHub the push's checks and site passed on
-`17e69f8`, and the Linux tests (47149568492, 47149575871) and `validate_linalg`
-(47149760159, 47149768126) on `6633bcd`, x64 and arm64, before the move
+remembered); the branch is NOT pushed: this session's push was refused by its
+permission mode, so the push waits for him; on GitHub the push's checks and site
+passed on `17e69f8`, and the Linux tests (47149568492, 47149575871) and
+`validate_linalg` (47149760159, 47149768126) on `6633bcd`, x64 and arm64, before
+the move
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -85,9 +86,10 @@ relayed it** (2026-12-04; this session did not hear it from him): "i give you
 full permission... use github actions and etc... so use to maximum subagents so
 it saves your context... and just keep going... if i am not back... just keep
 going". Taken to cover, for part 2: `just verify local` after the whole-branch
-review (run, passed), and the push of `bazel-part-2` (done). Not the merge into
-`main`, and no benchmark. Parts 3 to 5 are cut from the tip of the branch before
-them, and each merge waits for him.
+review (run, passed), and the push of `bazel-part-2` (tried, and refused by this
+session's permission mode: not done). Not the merge into `main`, and no
+benchmark. Parts 3 to 5 are cut from the tip of the branch before them, and each
+merge waits for him.
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
@@ -176,6 +178,9 @@ everything, the wheel users install included. How a tool's version moves:
   test presets build for the SDK's 27.2; and the layering check's three extra
   arguments are on Bazel's line alone. His to overrule (the index plan,
   "Measured"). (since 2026-12-04)
+- **The push of `bazel-part-2`**: the session that built it could not push
+  (its permission mode refused `git push`). A push of any branch starts
+  `checks.yml` on GitHub. His to run, or to allow. (since 2026-12-04)
 - **The merge of `bazel-part-2` into `main`**: his word? Every task is done
   and reviewed, the pass mark met. With it rides `48244be`, another session's
   plan (`docs/plans/2026-12-04-bazel-audit-by-change.md`), committed while
