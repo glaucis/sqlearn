@@ -179,7 +179,28 @@ bytes differ fails its fetch on the checksum (tried 2026-12-04).
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 147 in `dev` (the
+Bazel does not see a tool outside the workspace by itself, so the tools'
+identity stands for them: the repository `@sq_tools_identity`
+(`engine/bazel/toolchain/identity.bzl`) holds the SHA-256 of this machine's part
+of `tools/pixi.lock` (each package's URL and SHA-256), of the packages installed
+under `tools/.pixi` (one line a package, from the files of
+`tools/.pixi/envs/default/conda-meta`), of `tools/expected.toml` and of
+`xcodebuild -version`. Every C++ tool and DuckDB's step have it among their
+inputs, so a tool that moves reruns them. The tools that run are those
+installed: a package installed and not locked, or locked and not installed (the
+same name and version of another build among them), fails every build with
+`Fix: bash tools/fetch.sh`, and the folder is watched, so a package installed or
+taken away is seen at the next command. The tests take two more tools that are
+outside the lock, `just` and `uv`, found on the `PATH` Bazel's client sees
+(Homebrew's on this Mac): the repository `@sq_test_tools`
+(`engine/bazel/toolchain/test_tools.bzl`) links them, links the checkout's
+`tools/bin`, writes the versions they print, and writes an identity of its own,
+the SHA-256 of the tools' identity and those versions. The tests have it among
+their inputs and the C++ does not, so a moved uv reruns the tests and recompiles
+nothing. When `just` or `uv` is missing, every target that takes them fails with
+the `brew install` line that installs it.
+
+`tools/bin/bazel test //engine/...` runs the engine's tests: 152 in `dev` (the
 default), and in `--config=release` the same but the two canaries, reported as
 skipped; under `--config=llvm` 20 are skipped, those of DuckDB's step, the
 extension, the module and the SQL tests. DuckDB's step

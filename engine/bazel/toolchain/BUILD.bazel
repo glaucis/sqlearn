@@ -14,6 +14,7 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
+load(":installed_test.bzl", "sq_installed_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -301,3 +302,7 @@ toolchain(
     toolchain = ":locked_llvm",
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
 )
+
+# The packages installed under tools/.pixi against the lock's
+# (installed.bzl), which the tools' identity checks (identity.bzl).
+sq_installed_test_suite(name = "installed_tests")

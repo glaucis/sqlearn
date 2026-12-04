@@ -335,7 +335,7 @@ costs if it is wrong.
   - the targets `:bin` (the two links), `:tools_bin`, `:versions`,
     `:identity`, visible to all.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `installed_test.bzl` (bazel_skylib's `unittest`):
     `same_packages_test` (no problem); `missing_package_test` (a locked
     `clang-21.1.0-h1234_0` not installed: one line naming it, then the `Fix:`
@@ -347,19 +347,19 @@ costs if it is wrong.
     and `bin/uv --version` print the two lines of `versions`; `identity` is
     64 hexadecimal digits and a line; `tools_bin` leads to a folder holding
     `cmake`, `ccache` and `gitleaks`.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/bazel/toolchain:all
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/bazel/toolchain:all
   //engine/bazel/tests:test_tools_test` → fail to load: no `installed.bzl`,
   no `@sq_test_tools`.
-- [ ] **Step 3: Write `installed.bzl`, change `identity.bzl`, write
+- [x] **Step 3: Write `installed.bzl`, change `identity.bzl`, write
   `test_tools.bzl`, add `@sq_test_tools` to `MODULE.bazel`**, then
   `tools/bin/bazel mod deps --lockfile_mode=update` (no download: the rule is
   local).
-- [ ] **Step 4: Run** the tests of step 2 → pass. Then
+- [x] **Step 4: Run** the tests of step 2 → pass. Then
   `uptime; /usr/bin/time -p tools/bin/bazel build //engine/...` → everything
   recompiles once, since the identity changed; write the time, the load and
   the step's ccache hits (`CCACHE_DIR=~/.cache/sqlearn/duckdb-ccache
   tools/bin/ccache --show-stats`) for task 9's "Measured".
-- [ ] **Step 5: Break on purpose**: make `sq_installed_problems` ignore an
+- [x] **Step 5: Break on purpose**: make `sq_installed_problems` ignore an
   extra package → `extra_package_test` fails; point `test_tools.bzl`'s
   `versions` at `just --help` → `test_tools_test` fails. Put both back. Then
   the watch, which no unit test reaches (`tools/.pixi` is in `.bazelignore`):
@@ -368,9 +368,9 @@ costs if it is wrong.
   //engine/src/core:all` fails with the extra package and
   `Fix: bash tools/fetch.sh`; delete it → the build passes, nothing
   recompiled.
-- [ ] **Step 6: Run** `tools/bin/bazel test //engine/...` → as many pass as
+- [x] **Step 6: Run** `tools/bin/bazel test //engine/...` → as many pass as
   before this task, plus the new ones.
-- [ ] **Step 7: Commit**: `build: the tests' tools and what is installed in
+- [x] **Step 7: Commit**: `build: the tests' tools and what is installed in
   the tools' identity (#106)`.
 
 ### Task 2: One target a test file, run from a copy of what it declares

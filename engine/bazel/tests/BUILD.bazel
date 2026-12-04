@@ -332,3 +332,23 @@ sh_test(
     args = ["$(rootpaths @cpptrace)"],
     data = ["@cpptrace"],
 )
+
+# The tests' tools (engine/bazel/toolchain/test_tools.bzl): just and uv, whose
+# versions `versions` names, the identity, and the checkout's tools/bin.
+sh_test(
+    name = "test_tools_test",
+    size = "small",
+    srcs = ["test_tools_test.sh"],
+    args = [
+        "$(rootpaths @sq_test_tools//:bin)",
+        "$(rootpath @sq_test_tools//:versions)",
+        "$(rootpath @sq_test_tools//:identity)",
+        "$(rootpath @sq_test_tools//:tools_bin)",
+    ],
+    data = [
+        "@sq_test_tools//:bin",
+        "@sq_test_tools//:identity",
+        "@sq_test_tools//:tools_bin",
+        "@sq_test_tools//:versions",
+    ],
+)

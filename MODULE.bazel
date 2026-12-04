@@ -32,6 +32,12 @@ sq_build_tools = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_build_t
 
 sq_build_tools(name = "sq_build_tools")
 
+# The tests' tools: just and uv from the PATH, the checkout's tools/bin, and
+# an identity of them with the tools' (engine/bazel/toolchain/test_tools.bzl).
+sq_test_tools = use_repo_rule("//engine/bazel/toolchain:test_tools.bzl", "sq_test_tools")
+
+sq_test_tools(name = "sq_test_tools")
+
 # Registered by the root module, so they come before any a dependency
 # registers; the target settings in engine/bazel/toolchain/BUILD.bazel choose.
 register_toolchains(
