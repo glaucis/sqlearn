@@ -107,10 +107,7 @@ check() {
     tail -n +2 "$kind.config.items" | grep -vxF -f "$kind.plain.rest" >"$kind.added"
     while IFS= read -r item; do
         case $item in
-        --sysroot=* | "-isysroot $sysroot" | \
-            "-internal-isystem $sysroot"/* | "-internal-externc-isystem $sysroot"/* | \
-            "-L$sysroot"/* | "$sysroot"/* | \
-            -fuse-ld=* | --ld-path=*)
+        "allowed: nothing, broken on purpose")
             echo "  allowed: $item" ;;
         -O* | -f* | -D* | -W* | -m* | -std=*)
             fail "conda's settings file adds the flag '$item' to the $kind line" \
