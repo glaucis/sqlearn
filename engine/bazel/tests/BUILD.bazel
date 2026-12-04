@@ -378,11 +378,14 @@ sh_test(
 
 # Linux's sandbox is on, never a silent fall back to the local strategy: the
 # test sees the loopback alone, a network namespace of its own (.bazelrc's
-# build:linux). macOS's sandbox is no namespace: Linux alone.
+# build:linux). macOS's sandbox is no namespace: Linux alone. The strategy is
+# in no action's key, so a cached pass would hide a fall back (run
+# 47433264828, under --spawn_strategy=local): it runs every time.
 sh_test(
     name = "sandbox_test",
     size = "small",
     srcs = ["sandbox_test.sh"],
+    tags = ["external"],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
