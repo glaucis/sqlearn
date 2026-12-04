@@ -53,6 +53,20 @@ mark: 3.12 ran 1,673 passed, none skipped; 3.13 and 3.14 1,616 each; one engine
 edit reruns 22 of 51 targets; the daily loop takes 75.6 s under Bazel against
 312.5 s for `just test local python`.
 
+**His word of 2026-12-04, for parts 4 onward**: "I want you to manage all of
+it. So mes new session. It implements part 4. When all is done and good you
+will spawn subagents to write plan for 5. Then nested new session to implement
+it and so on. Do not use fable agents. If any issues or faults document all of
+it. ... if you need permissions on GitHub like actions or change adr. Just do
+it". Taken to allow, for each part: the pushes and GitHub runs its plan asks
+for (the ask before part 4's task 4 is answered by it), ADR edits, `just
+verify local` at the part's end, and the merge into `main` once the part's pass
+mark is met and a fresh whole-branch review is clean; never benchmarks, and no
+agent or session on a Fable model. A coordinating session (the one he spoke
+to) starts one nested session per part, waits for it, checks its result, has
+subagents write the next part's plan, then starts the next. Every fault or
+missed pass mark is written into the index plan and this file.
+
 **His word for the night of 2026-12-04**: "i give you full permission... use
 github actions and etc... so use to maximum subagents so it saves your
 context... and just keep going...". Taken to allow pushes, GitHub runs and
