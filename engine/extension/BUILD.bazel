@@ -8,7 +8,7 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_THIRD_PARTY_COPTS")
+load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:platforms.bzl", "sq_with_the_step")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
@@ -24,8 +24,8 @@ package(features = [
 # What CMake gives the extension beside our flags: DuckDB's
 # DUCKDB_BUILD_LIBRARY (build_static_extension), and SQ_GRAM and SQ_LINALG,
 # which tell its entry to register sqlearn_gram and the linear algebra
-# (engine/extension/CMakeLists.txt). Bazel builds macOS alone for now, where
-# both groups are built; Linux and Windows come later (#106, #89).
+# (engine/extension/CMakeLists.txt). Bazel builds macOS and Linux, where both
+# groups are built (on Accelerate, or OpenBLAS); Windows waits for #89.
 _DEFINES = [
     "DUCKDB_BUILD_LIBRARY",
     "SQ_GRAM",
@@ -35,7 +35,8 @@ _DEFINES = [
 # The extension is linked before DuckDB's archive, which only DuckDB's step
 # makes: built by the release's compiler alone, as the step is. Under
 # --config=llvm on macOS it is skipped, never compiled against a DuckDB of
-# another compiler (engine/bazel/duckdb/BUILD.bazel).
+# another compiler (engine/bazel/duckdb/BUILD.bazel); on Linux the locked
+# Clang compiles both.
 _WITH_THE_STEP = sq_with_the_step("the extension")
 
 # The objects the module and the SQL tests' program take whole: the entry
@@ -52,7 +53,7 @@ cc_library(
         "src/messages.hpp",
         "src/sqlearn_extension.cpp",
     ],
-    copts = SQ_COPTS,
+    copts = SQ_COPTS + SQ_EXTENSION_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
     alwayslink = True,
     tags = ["manual"],
@@ -103,7 +104,7 @@ cc_library(
 sq_args_test(
     name = "sqlearn_extension_args_test",
     archive = ARCHIVE_ALLOWED,
-    compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS,
+    compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS + SQ_EXTENSION_COPTS,
     defines = SQ_DEFINES + _DEFINES,
     in_release = True,
     target = ":sqlearn_extension",

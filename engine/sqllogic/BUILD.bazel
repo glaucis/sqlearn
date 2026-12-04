@@ -10,7 +10,7 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
-load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_FORCE_LOAD_ALLOWED")
+load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -51,7 +51,8 @@ constraint_value(
 
 # The runner. Each archive reaches the link through one target alone
 # (engine/bazel/duckdb/BUILD.bazel), which puts it after what calls it.
-# Under --config=llvm on macOS it is skipped, as the extension is.
+# Under --config=llvm on macOS it is skipped, as the extension is; on Linux
+# the locked Clang links it.
 cc_binary(
     name = "unittest",
     tags = ["manual"],
@@ -70,14 +71,14 @@ cc_binary(
 )
 
 # The link's line, read in release, where the runner is built, whatever
-# flavour the command names: the toolchain's allow-list, with Accelerate,
-# which raw's BLAS gives, and the form the toolchain gives a library whose
-# every object is kept (alwayslink), rules_cc's for Apple's linker; nothing
-# else.
+# flavour the command names: the toolchain's allow-list, with the BLAS
+# raw links (Accelerate, or OpenBLAS's libm), glibc's libdl on Linux, which
+# DuckDB calls, and the form the toolchain gives the place's linker for a
+# library whose every object is kept (alwayslink); nothing else.
 sq_args_test(
     name = "unittest_link_test",
     in_release = True,
-    link = LINK_ALLOWED + SQ_ACCELERATE_LINK + SQ_FORCE_LOAD_ALLOWED,
+    link = LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED,
     target = ":unittest",
 )
 

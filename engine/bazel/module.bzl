@@ -7,41 +7,55 @@ It is built in the release flavour whatever the command names
 (engine/bazel/release.bzl), so one command builds it once, and DuckDB under
 it is compiled once.
 
-On macOS its link carries today's options (build/<python>/build.ninja, the
-_duckdb.abi3.so edge), each for the reason beside it in `_macos_options`,
-but CMake's build type's `-O3 -DNDEBUG`, which today's link carries too and
-this one does not: an optimisation flag outside flags.bzl, left for Tomas's
-ruling (docs/plans/2026-12-03-bazel.md, "Bazel's module beside today's":
-1.6 MB larger without it). The toolchain's `-shared` is turned off for this
-link alone, so `-bundle` makes a bundle, as CMake's MODULE library is.
-Elsewhere the module is not built yet (engine/bazel/platforms.bzl).
+Its link carries today's options (build/<python>/build.ninja, the
+_duckdb.abi3.so edge), each for the reason beside it in `_macos_options`
+and `_linux_options`, but CMake's build type's `-O3 -DNDEBUG`, which
+today's link carries too and this one does not: an optimisation flag
+outside flags.bzl, left for Tomas's ruling (docs/plans/2026-12-03-bazel.md,
+"Bazel's module beside today's": 1.6 MB larger without it on macOS). On
+macOS the toolchain's `-shared` is turned off for this link alone, so
+`-bundle` makes a bundle, as CMake's MODULE library is; on Linux `-shared`
+stays, as today's line has it, and the toolchain's run path and the soname
+rules_cc gives a shared object are turned off, as today's line has
+neither. Elsewhere it fails with a Fix: line (engine/bazel/platforms.bzl).
 
 - `sq_module(name, deps, symbols, out, map)`: the binary `out` and the
   linker's map `map`, from `deps`; its output group `link` is the file
   `<name>.link`, one input of the link a line, as the linker gets it (each
-  object and archive, an archive kept whole by `-Wl,-force_load,` named
-  alone, `-framework <name>`, `-l<name>`, `-L` and `-F` folders), which the
-  licence check reads (engine/bazel/licences.bzl).
-- `SQ_MODULE_LINK_ALLOWED`: the options it adds to a link, as the patterns
-  sq_args_test reads (engine/bazel/toolchain/probe/args_test.bzl), for the
-  module's link test.
+  object and archive, an archive kept whole by `-Wl,-force_load,` or the
+  whole-archive pair named alone, `-framework <name>`, `-l<name>`, `-L` and
+  `-F` folders), which the licence check reads (engine/bazel/licences.bzl).
+- `SQ_MODULE_LINK_ALLOWED`: the options it adds to a link on the place it
+  is built, as the patterns sq_args_test reads
+  (engine/bazel/toolchain/probe/args_test.bzl), for the module's link test.
 """
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load(":platforms.bzl", "sq_cc_toolchain", "sq_with_the_step")
+load(":platforms.bzl", "sq_by_place", "sq_cc_toolchain", "sq_with_the_step")
 load(":release.bzl", "sq_release_transition")
 
-# The toolchain's features this link goes without: rules_cc's `-shared` on
-# a dynamic library's link, in place of which the module is a bundle
-# (`-bundle`), as CMake's MODULE library is on macOS; and the install name a
-# dynamic library is given, which a bundle has none of (ld refuses
+# The toolchain's features this link goes without on macOS: rules_cc's
+# `-shared` on a dynamic library's link, in place of which the module is a
+# bundle (`-bundle`), as CMake's MODULE library is on macOS; and the install
+# name a dynamic library is given, which a bundle has none of (ld refuses
 # -install_name without -dylib).
-_UNSUPPORTED = [
+_UNSUPPORTED_ON_MACOS = [
     "shared_flag",
     "set_install_name",
+]
+
+# And on Linux, where `-shared` stays: the soname rules_cc gives a shared
+# object, which today's line has none of (a module is loaded by its path,
+# never linked against); and the toolchain's run path to the locked
+# environment's standard library (engine/bazel/toolchain/llvm.bzl), which
+# the module, holding libstdc++ inside it, does not load, and which would
+# name a folder of this checkout in its dynamic section.
+_UNSUPPORTED_ON_LINUX = [
+    "set_soname",
+    "sq_standard_library_run_path",
 ]
 
 def _macos_options(symbols, map):
@@ -66,7 +80,31 @@ def _macos_options(symbols, map):
         "-Wl,-map," + map.path,
     ]
 
-SQ_MODULE_LINK_ALLOWED = [
+def _linux_options(map):
+    """Return today's options of the module's link on Linux, in its order, but -O3 -DNDEBUG."""
+    return [
+        # Every symbol but the dynamic ones dropped (nanobind_strip's, in a
+        # release build).
+        "-Wl,-s",
+        # libstdc++ and libgcc linked inside it, so a user's machine needs
+        # neither (ADR 0085).
+        "-static-libstdc++",
+        "-static-libgcc",
+        # And kept to itself: seen from outside, its libstdc++ could take
+        # the place of another module's.
+        "-Wl,--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a",
+        # The linker's map, which names each object the link took: a crash
+        # report's frames (GNU ld's map names them by section, the reason
+        # for -ffunction-sections, engine/bazel/flags.bzl).
+        "-Wl,-Map=" + map.path,
+        # OpenBLAS kept to itself too: no other module's BLAS takes its
+        # place, nor it theirs.
+        "-Wl,--exclude-libs,libopenblas.a",
+        # What nothing reaches is dropped (nanobind's, in a release build).
+        "-Wl,--gc-sections",
+    ]
+
+_ALLOWED_ON_MACOS = [
     "-bundle",
     "-Wl,-headerpad_max_install_names",
     "-Wl,@*/darwin-ld-cpython.sym",
@@ -75,6 +113,25 @@ SQ_MODULE_LINK_ALLOWED = [
     "-Wl,-S",
     "-Wl,-map,*/_duckdb.map",
 ]
+
+_ALLOWED_ON_LINUX = [
+    # The toolchain's own, which this link keeps on Linux.
+    "-shared",
+    "-Wl,-s",
+    "-static-libstdc++",
+    "-static-libgcc",
+    "-Wl,--exclude-libs,libstdc++.a:libgcc.a:libgcc_eh.a",
+    "-Wl,-Map=*/_duckdb.map",
+    "-Wl,--exclude-libs,libopenblas.a",
+    "-Wl,--gc-sections",
+]
+
+SQ_MODULE_LINK_ALLOWED = sq_by_place(
+    "the module's link options",
+    macos_arm64 = _ALLOWED_ON_MACOS,
+    linux_x86_64 = _ALLOWED_ON_LINUX,
+    linux_aarch64 = _ALLOWED_ON_LINUX,
+)
 
 def _library_paths(library):
     """Return the files of one library the link takes, as it names them."""
@@ -124,10 +181,18 @@ def _link_inputs(cc, features, linking_contexts):
     return {i: None for i in inputs}.keys()
 
 def _module_impl(ctx):
-    found = sq_cc_toolchain(ctx, unsupported = _UNSUPPORTED)
+    on_macos = ctx.attr.system == "macos"
+    if on_macos and not ctx.file.symbols:
+        fail("sq_module(name = \"{}\"): no symbols on macOS.\nFix: give it nanobind's darwin-ld-cpython.sym (//engine/bazel/python:nanobind_cpython_symbols)".format(ctx.label.name))
+    found = sq_cc_toolchain(ctx, unsupported = _UNSUPPORTED_ON_MACOS if on_macos else _UNSUPPORTED_ON_LINUX)
     cc = found.toolchain
     features = found.features
-    symbols = ctx.file.symbols
+    if on_macos:
+        options = _macos_options(ctx.file.symbols, ctx.outputs.map)
+        additional_inputs = [ctx.file.symbols]
+    else:
+        options = _linux_options(ctx.outputs.map)
+        additional_inputs = []
     linking_contexts = [dep[CcInfo].linking_context for dep in ctx.attr.deps]
     link = ctx.actions.declare_file(ctx.label.name + ".link")
     ctx.actions.write(link, "".join([i + "\n" for i in _link_inputs(cc, features, linking_contexts)]))
@@ -140,8 +205,8 @@ def _module_impl(ctx):
         output_type = "dynamic_library",
         link_deps_statically = True,
         linking_contexts = linking_contexts,
-        user_link_flags = _macos_options(symbols, ctx.outputs.map),
-        additional_inputs = [symbols],
+        user_link_flags = options,
+        additional_inputs = additional_inputs,
         additional_outputs = [ctx.outputs.map],
         main_output = ctx.outputs.out,
     )
@@ -165,9 +230,16 @@ _module = rule(
         "map": attr.output(doc = "The linker's map.", mandatory = True),
         "out": attr.output(doc = "The binary.", mandatory = True),
         "symbols": attr.label(
-            doc = "nanobind's darwin-ld-cpython.sym, the symbols left to the interpreter.",
+            doc = "nanobind's darwin-ld-cpython.sym, the symbols left to the interpreter, on macOS alone.",
             allow_single_file = True,
+        ),
+        "system": attr.string(
+            doc = "The system it is linked for, whose options it takes.",
             mandatory = True,
+            values = [
+                "linux",
+                "macos",
+            ],
         ),
     },
     cfg = sq_release_transition,
@@ -177,22 +249,34 @@ _module = rule(
 
 # Built by the release's compiler alone, as DuckDB's step is: under
 # --config=llvm on macOS it is skipped, never linked against a DuckDB of
-# another compiler (engine/bazel/duckdb/BUILD.bazel).
+# another compiler (engine/bazel/duckdb/BUILD.bazel); on Linux by the locked
+# Clang, the one toolchain there.
 _WITH_THE_STEP = sq_with_the_step("the module")
+
+# The system whose options the link takes.
+_SYSTEM = sq_by_place(
+    "the system of the module's link",
+    macos_arm64 = "macos",
+    linux_x86_64 = "linux",
+    linux_aarch64 = "linux",
+)
 
 def sq_module(name, deps, symbols, out = "_duckdb.abi3.so", map = "_duckdb.map", **kwargs):
     """The one binary `out`, linked statically from `deps`, and the linker's map `map`.
 
     Built in the release flavour whatever the command names, on macOS arm64
-    with Xcode's clang alone (skipped under --config=llvm, failing
-    elsewhere with a Fix: line).
+    with Xcode's clang alone (skipped under --config=llvm) and on Linux
+    x86-64 and aarch64 with the locked Clang, failing elsewhere with a Fix:
+    line.
 
     Args:
         name: The target's name.
         deps: The libraries the binary links: every object of an
             alwayslink library, what is called of the others.
         symbols: nanobind's darwin-ld-cpython.sym
-            (//engine/bazel/python:nanobind_cpython_symbols).
+            (//engine/bazel/python:nanobind_cpython_symbols), read on macOS
+            alone: on Linux a shared object leaves what it does not define
+            to the interpreter without a list.
         out: The binary's name.
         map: The linker's map's name.
         **kwargs: Common attributes.
@@ -200,7 +284,13 @@ def sq_module(name, deps, symbols, out = "_duckdb.abi3.so", map = "_duckdb.map",
     _module(
         name = name,
         deps = deps,
-        symbols = symbols,
+        symbols = sq_by_place(
+            "the module's symbols file",
+            macos_arm64 = symbols,
+            linux_x86_64 = None,
+            linux_aarch64 = None,
+        ),
+        system = _SYSTEM,
         out = out,
         map = map,
         target_compatible_with = _WITH_THE_STEP,

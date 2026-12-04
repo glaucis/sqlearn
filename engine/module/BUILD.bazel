@@ -15,7 +15,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:licences.bzl", "sq_licence_facts")
 load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
-load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_FORCE_LOAD_ALLOWED", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK", "sq_by_place", "sq_on_our_platforms")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:site.bzl", "sq_site")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
@@ -35,7 +35,12 @@ _GROUPS = [
 # The registration of what the module links, in duckdb-python's order
 # (duckdb_python_link_extensions): the two capabilities, then the
 # extensions, sqlearn's last. Each name pulls its archive into the link
-# through its describe function.
+# through its describe function. The same on Linux: DuckDB's jemalloc is
+# inside libduckdb_static.a there, and duckdb-python's loader leaves it out,
+# an interface-only target with no describe function
+# (engine/duckdb-python/cmake/duckdb_loader.cmake; the wheel's link on
+# Linux compiles the describe files of these five extensions alone, read
+# 2026-12-04).
 sq_static_extension_registration(
     name = "registration",
     extensions = [
@@ -121,13 +126,15 @@ py_library(
     visibility = ["//visibility:public"],
 )
 
-# The link's line: the toolchain's allow-list and today's options alone
-# (SQ_MODULE_LINK_ALLOWED), with Accelerate, which raw's BLAS gives, and
-# the form the toolchain gives a library whose every object is kept
-# (alwayslink), rules_cc's for Apple's linker.
+# The link's line: the toolchain's allow-list and today's options of the
+# place alone (SQ_MODULE_LINK_ALLOWED: `-bundle` on macOS alone, `-shared`
+# and libstdc++ linked inside on Linux alone), with the BLAS raw links
+# (Accelerate, or OpenBLAS's libm), glibc's libdl on Linux, which DuckDB
+# and cpptrace call, and the form the toolchain gives the place's linker
+# for a library whose every object is kept (alwayslink).
 sq_args_test(
     name = "module_link_test",
-    link = LINK_ALLOWED + SQ_MODULE_LINK_ALLOWED + SQ_ACCELERATE_LINK + SQ_FORCE_LOAD_ALLOWED,
+    link = LINK_ALLOWED + SQ_MODULE_LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED,
     target = ":_duckdb",
 )
 
@@ -151,6 +158,9 @@ sq_release_folder_test(
     target_under_test = ":site",
 )
 
+# The module's shape on macOS: a Mach-O bundle, what it loads, its entries,
+# and its map (module_shape_test.sh). Mach-O's alone: Linux's shape is
+# module_linux_test's.
 sh_test(
     name = "module_shape_test",
     srcs = ["module_shape_test.sh"],
@@ -165,6 +175,39 @@ sh_test(
         "@sq_locked_llvm//:nm",
     ],
     size = "small",
+    target_compatible_with = sq_by_place(
+        "the module's shape on macOS",
+        macos_arm64 = [],
+        linux_x86_64 = ["@platforms//:incompatible"],
+        linux_aarch64 = ["@platforms//:incompatible"],
+    ),
+)
+
+# The module on Linux (module_linux_test.sh): it needs libc and no C++
+# runtime from the system, names no folder of this checkout, exports
+# PyInit__duckdb and nothing of libstdc++'s, libgcc's or OpenBLAS's
+# (tests/engine/test_build.py's two Linux rows), read by the locked LLVM's
+# readers. Linux's alone.
+sh_test(
+    name = "module_linux_test",
+    srcs = ["module_linux_test.sh"],
+    args = [
+        "$(rootpath :_duckdb.abi3.so)",
+        "$(rootpath @sq_locked_llvm//:readelf)",
+        "$(rootpath @sq_locked_llvm//:nm)",
+    ],
+    data = [
+        ":_duckdb.abi3.so",
+        "@sq_locked_llvm//:nm",
+        "@sq_locked_llvm//:readelf",
+    ],
+    size = "small",
+    target_compatible_with = sq_by_place(
+        "the module's shape on Linux",
+        macos_arm64 = ["@platforms//:incompatible"],
+        linux_x86_64 = [],
+        linux_aarch64 = [],
+    ),
 )
 
 py_test(

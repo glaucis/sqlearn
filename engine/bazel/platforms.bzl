@@ -19,14 +19,12 @@ second copy comes back.
   builds it there, never left to fail Linux's analysis. Its users, each a
   stopgap: the licence facts and their tests (task 8) and the wheel
   (task 8).
-- `sq_with_the_step(what, on_linux = False)`: what DuckDB's step, the
-  extension and the module are compatible with: built by the release's
-  compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
-  never compiled or linked against a DuckDB of another compiler; on Linux
-  the locked Clang, the one toolchain there, for what says `on_linux`, and
-  skipped for the rest until it is built there (the extension and the
-  module, task 6 of part 4). Elsewhere it fails with one message naming
-  `what`.
+- `sq_with_the_step(what)`: what DuckDB's step, the extension and the
+  module are compatible with: built by the release's compiler alone,
+  Xcode's clang on macOS, and skipped under --config=llvm, never compiled
+  or linked against a DuckDB of another compiler; on Linux the locked
+  Clang, the one toolchain there. Elsewhere it fails with one message
+  naming `what`.
 - `sq_not_built(what, fix, built)`: the message of a select with no branch
   for the place it is built on, naming `what` and where it is `built`,
   ending with the `Fix:` line `fix` and the one constant every such line
@@ -36,9 +34,16 @@ second copy comes back.
 - `SQ_OPENBLAS_LINK`: the link option OpenBLAS, Linux's BLAS and LAPACK,
   gives whatever links it (//engine/bazel/blas:openblas): libm, as
   engine/cmake/blas.cmake's `m`; its archive is an input, not an option.
-- `SQ_FORCE_LOAD_ALLOWED`: the form, as a pattern of sq_args_test
-  (engine/bazel/toolchain/probe/args_test.bzl), that rules_cc gives Apple's
-  linker for a library whose every object is kept (alwayslink).
+- `SQ_BLAS_LINK`: the link options of the BLAS of each place, which every
+  program linking raw carries: `SQ_ACCELERATE_LINK` on macOS,
+  `SQ_OPENBLAS_LINK` on Linux.
+- `SQ_LIBDL_LINK`: on Linux, glibc 2.28's libdl, which keeps dlopen and
+  dladdr1 in a library of their own, for what calls them (DuckDB, as its
+  `CMAKE_DL_LIBS`; cpptrace); nothing on macOS.
+- `SQ_ALWAYSLINK_ALLOWED`: the form, as patterns of sq_args_test
+  (engine/bazel/toolchain/probe/args_test.bzl), that rules_cc gives the
+  linker of each place for a library whose every object is kept
+  (alwayslink): `-force_load` on macOS, the whole-archive pair on Linux.
 - `SQ_CPPTRACE_DEFINES`: the definitions cpptrace passes on to whatever
   compiles against it (engine/bazel/third_party/cpptrace.BUILD).
 - `sq_cc_toolchain(ctx, unsupported = [])`: the C++ toolchain in force, its
@@ -120,23 +125,21 @@ def sq_macos_alone(what, until):
         linux_aarch64 = ["@platforms//:incompatible"],
     )
 
-def sq_with_the_step(what, on_linux = False):
+def sq_with_the_step(what):
     """Return the compatibility of what is built with DuckDB's step, `what` naming it.
 
     Args:
         what: What is built with the step, for the message elsewhere.
-        on_linux: Whether it is built on Linux yet; skipped there when not.
 
     Returns:
         A select for target_compatible_with.
     """
-    linux = [] if on_linux else ["@platforms//:incompatible"]
     return select(
         {
             Label("//engine/bazel/platforms:apple_on_macos"): [],
             Label("//engine/bazel/platforms:llvm_on_macos"): ["@platforms//:incompatible"],
-            Label("//engine/bazel/platforms:linux_x86_64"): linux,
-            Label("//engine/bazel/platforms:linux_aarch64"): linux,
+            Label("//engine/bazel/platforms:linux_x86_64"): [],
+            Label("//engine/bazel/platforms:linux_aarch64"): [],
         },
         no_match_error = sq_not_built(what, _BUILD_THERE),
     )
@@ -148,7 +151,32 @@ SQ_ACCELERATE_LINK = [
 
 SQ_OPENBLAS_LINK = ["-lm"]
 
-SQ_FORCE_LOAD_ALLOWED = ["-Wl,-force_load,*"]
+SQ_BLAS_LINK = sq_by_place(
+    "the BLAS a program linking raw links (//engine/bazel/blas)",
+    macos_arm64 = SQ_ACCELERATE_LINK,
+    linux_x86_64 = SQ_OPENBLAS_LINK,
+    linux_aarch64 = SQ_OPENBLAS_LINK,
+)
+
+SQ_LIBDL_LINK = sq_by_place(
+    "glibc's libdl",
+    macos_arm64 = [],
+    linux_x86_64 = ["-ldl"],
+    linux_aarch64 = ["-ldl"],
+)
+
+SQ_ALWAYSLINK_ALLOWED = sq_by_place(
+    "the linker's form of a library kept whole",
+    macos_arm64 = ["-Wl,-force_load,*"],
+    linux_x86_64 = [
+        "-Wl,-whole-archive",
+        "-Wl,-no-whole-archive",
+    ],
+    linux_aarch64 = [
+        "-Wl,-whole-archive",
+        "-Wl,-no-whole-archive",
+    ],
+)
 
 SQ_CPPTRACE_DEFINES = ["CPPTRACE_STATIC_DEFINE"]
 

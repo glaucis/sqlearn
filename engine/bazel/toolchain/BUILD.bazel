@@ -278,8 +278,12 @@ cc_toolchain(
     enabled_features = _BAZELS_OWN + [
         ":external_include_paths",
         ":module_maps",
+        "@sq_locked_llvm//:standard_library_run_path",
     ],
-    known_features = _BAZELS_OWN + _FEATURES + [":external_include_paths"],
+    known_features = _BAZELS_OWN + _FEATURES + [
+        ":external_include_paths",
+        "@sq_locked_llvm//:standard_library_run_path",
+    ],
     module_map = "@sq_locked_llvm//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,

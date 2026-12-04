@@ -11,7 +11,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_with_the_step")
+load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load(":step.bzl", "sq_duckdb_step")
 load(":step_key_test.bzl", "sq_step_key_test")
@@ -53,20 +53,24 @@ sq_duckdb_step(
     # DuckDB 2.0.1 links jemalloc on Linux inside libduckdb_static.a, not as
     # an extension of its own (the wheel's link, read 2026-12-04), so the
     # module's archives are the same on both; step.sh fails when they are not.
-    target_compatible_with = sq_with_the_step("DuckDB's step", on_linux = True),
+    target_compatible_with = sq_with_the_step("DuckDB's step"),
 )
 
 # One target an archive, so each reaches a link once: an archive given twice,
 # once plainly, loses its alwayslink (the prototype's finding). Each depends
 # on what it calls, so it comes before it on a link.
 
-# DuckDB itself, with the zstd it calls.
+# DuckDB itself, with the zstd it calls, and on Linux the libdl its loader
+# of extensions calls (dlopen), as DuckDB's own target passes CMake's
+# CMAKE_DL_LIBS on to whatever links it (the wheel's link: `-ldl` after
+# libduckdb_static.a, read 2026-12-04).
 cc_library(
     name = "duckdb",
     srcs = [
         "lib/libduckdb_static.a",
         "lib/libduckdb_zstd.a",
     ],
+    linkopts = SQ_LIBDL_LINK,
     tags = ["manual"],
 )
 
