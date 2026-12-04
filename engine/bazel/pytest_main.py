@@ -20,7 +20,10 @@ test's own TEST_TMPDIR (a run without it fails); git's configuration
 tests/bazel.gitconfig alone; PYTHONPATH the root, then the test's import
 path, so a child started as sys.executable imports what the test does, and
 no PYTHONSAFEPATH; VIRTUAL_ENV the test's Python's environment, as `uv run`
-sets it; SQ_TOOLS the locked tools; in a copy, GIT_CEILING_DIRECTORIES the
+sets it; UV_PYTHON the test's version when it is not the root's
+`.python-version` (`--uv-python`), as just/test.just exports it, and
+UV_PYTHON_DOWNLOADS never; SQ_TOOLS
+the locked tools; in a copy, GIT_CEILING_DIRECTORIES the
 root's parent, so git never reads the checkout through Bazel's execroot;
 sys.executable a Python made in
 TEST_TMPDIR that imports what the test does even in an environment of its
@@ -184,6 +187,7 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--gitconfig", required=True)
     parser.add_argument("--slow-twin", action="store_true")
     parser.add_argument("--writable", action="store_true")
+    parser.add_argument("--uv-python")
     parser.add_argument("--allowed-skip", action="append", default=[])
     parser.add_argument("--deselect", action="append", default=[])
     return parser.parse_args(argv)
@@ -316,6 +320,13 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "SQ_TOOLS": str(tools_bin),
         }
     )
+    if arguments.uv_python:
+        # A test on a Python other than the root's .python-version (3.12):
+        # `uv run` takes that version, the test's own Python, as
+        # just/test.just exports UV_PYTHON for it, never one it would fetch.
+        os.environ["UV_PYTHON"] = arguments.uv_python
+    # Never a Python uv would download: one it cannot find fails at once.
+    os.environ["UV_PYTHON_DOWNLOADS"] = "never"
     if arguments.root != TREE:
         # The copy lies under Bazel's execroot, whose links lead to the
         # checkout's .git: git's search for a repository stops at the root,

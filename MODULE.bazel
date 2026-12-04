@@ -47,24 +47,50 @@ register_toolchains(
 )
 
 # Bazel's own Python (docs/specs/bazel.md, §6.5 and §6.7): rules_python's
-# interpreter for 3.12, pinned by checksum in MODULE.bazel.lock, the default
-# over rules_python's own 3.14. A runtime repository is fetched only when a
-# build resolves to it, so this machine's alone is downloaded.
+# interpreters for 3.12, 3.13 and 3.14, each pinned by rules_python's own
+# checksum, which MODULE.bazel.lock's checksum of rules_python holds; 3.12 is
+# the default, over rules_python's own 3.14, and builds the module and
+# DuckDB's step whatever version a test asks for (engine/bazel/release.bzl).
+# 3.13 and 3.14 run the Python tests of the full tier (engine/bazel/pytest.bzl,
+# python_versions). A runtime repository is fetched only when a build resolves
+# to it, so this machine's alone is downloaded.
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.defaults(python_version = "3.12")
-python.toolchain(python_version = "3.12")
+
+# The same versions as pip.parse's below and SQ_PYTHON_VERSIONS
+# (engine/bazel/python/package.bzl): keep the three lists in step.
+[
+    python.toolchain(python_version = version)
+    for version in [
+        "3.12",
+        "3.13",
+        "3.14",
+    ]
+]
 
 # The packages, read from uv.lock, so Bazel's nanobind and numpy are the
-# versions .venv has (//engine/bazel/python:lock_test holds them). A package's
-# wheel is fetched only when a target names it. The hub is not named pypi:
-# rules_python reserves that name for a hub of its own, and would rename ours
-# to this one.
+# versions .venv has (//engine/bazel/python:lock_test holds them): one hub,
+# one pip.parse a Python version, each reading the lock's packages for that
+# version. A package's wheel is fetched only when a target names it. The hub
+# is not named pypi: rules_python reserves that name for a hub of its own,
+# and would rename ours to this one.
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
-pip.parse(
-    hub_name = "sqlearn_pypi",
-    python_version = "3.12",
-    uv_lock = "//:uv.lock",
-)
+
+# The same versions as python.toolchain's above and SQ_PYTHON_VERSIONS
+# (engine/bazel/python/package.bzl): keep the three lists in step.
+[
+    pip.parse(
+        hub_name = "sqlearn_pypi",
+        python_version = version,
+        uv_lock = "//:uv.lock",
+    )
+    for version in [
+        "3.12",
+        "3.13",
+        "3.14",
+    ]
+]
+
 use_repo(pip, "sqlearn_pypi")
 
 # The third-party libraries the groups and their tests compile, from their git

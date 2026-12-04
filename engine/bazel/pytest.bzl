@@ -12,7 +12,10 @@ and the tests' tools (`@sq_test_tools`).
   and the locked tools' files. None of them is a file of engine/.
 - `sq_pytest(name, src, ...)`: the target `<name>` of the test file `src`,
   run with the marks `not slow`, and `<name>_slow`, its slow tier, when
-  `slow`. A file whose every test is slow is `slow_only`: `<name>_slow`
+  `slow`. Each runs on Python 3.12, the default, by change; for each other
+  version of `python_versions` it has a twin, `<name>_py313` and
+  `<name>_slow_py313`, on that version and in the full tier, from the same
+  copy. A file whose every test is slow is `slow_only`: `<name>_slow`
   alone, since a target that runs no test fails, and a `not slow` target of
   it would run none; its main fails on a test not marked slow, which no tier
   would then run.
@@ -22,6 +25,7 @@ and the tests' tools (`@sq_test_tools`).
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS")
 load(":tree.bzl", "sq_tree")
 
 SQ_SUITE = [
@@ -38,6 +42,11 @@ _TOOLS_PROGRAM = "@sq_test_tools//:bin/just"
 _TOOLS_BIN = "@sq_test_tools//:tools_bin"
 _IDENTITY = "@sq_test_tools//:identity"
 _GITCONFIG = "//tests:bazel.gitconfig"
+
+# The default's targets set no python_version: py_test's transition would
+# set the Starlark setting, and a test that changes one is built in a folder
+# of its own.
+_DEFAULT_PYTHON = SQ_DEFAULT_PYTHON
 
 def _quoted(id):
     """Return an id quoted, as Bazel splits args as a shell does."""
@@ -73,6 +82,7 @@ def sq_pytest(
         allowed_skips = {},
         deselect = {},
         placed = {},
+        python_versions = SQ_PYTHON_VERSIONS,
         size = "medium"):
     """One test file, run by pytest from a copy of what it declares.
 
@@ -102,6 +112,9 @@ def sq_pytest(
         deselect: `<file>::<test>` to the reason it is not run.
         placed: A label of one file or folder to a place of its own in the
             copy (engine/bazel/tree.bzl).
+        python_versions: The Pythons it runs on, 3.12 among them: 3.12's
+            targets by change, each other's, `<name>_py313` (and
+            `<name>_slow_py313`), in the full tier.
         size: Bazel's size of `<name>`.
     """
     if tree and placed:
@@ -112,6 +125,15 @@ def sq_pytest(
         fail(("{}: writable copies the copy, and tree = True runs from the checkout, " +
               "which a test may not write.\nFix: drop tree, declaring what the test " +
               "reads, or drop writable").format(name))
+    unknown = [v for v in python_versions if v not in SQ_PYTHON_VERSIONS]
+    if unknown or _DEFAULT_PYTHON not in python_versions:
+        fail(("{}: python_versions is {}; each must be one of {}, {} among them.\n" +
+              "Fix: name the versions MODULE.bazel gives a toolchain and a hub").format(
+            name,
+            python_versions,
+            SQ_PYTHON_VERSIONS,
+            _DEFAULT_PYTHON,
+        ))
     place = native.package_name() + "/" + src
     skips = _ids("allowed_skips", src, allowed_skips)
     deselected = _ids("deselect", src, deselect)
@@ -167,24 +189,36 @@ def sq_pytest(
         # No __init__.py is made: the tests import by the copy's own layout.
         legacy_create_init = 0,
     )
-    if not slow_only:
-        py_test(
-            name = name,
-            # Bazel splits args as a shell does: the quotes keep the marks one.
-            args = args + ["--marks", "'not slow'"],
-            size = size,
-            tags = tags,
-            **common
-        )
-    if slow or slow_only:
-        py_test(
-            name = name + "_slow",
-            args = args + ["--marks", "slow"],
-            size = "large",
-            timeout = "long",
-            tags = tags + ["full"],
-            **common
-        )
+    for version in python_versions:
+        if version == _DEFAULT_PYTHON:
+            suffix = ""
+            on = {}
+            tier = []
+            uv = []
+        else:
+            suffix = "_py" + version.replace(".", "")
+            on = {"python_version": version}
+            tier = ["full"]
+            # uv runs the test's Python, not .python-version's (3.12).
+            uv = ["--uv-python", version]
+        if not slow_only:
+            py_test(
+                name = name + suffix,
+                # Bazel splits args as a shell does: the quotes keep the marks one.
+                args = args + uv + ["--marks", "'not slow'"],
+                size = size,
+                tags = tags + tier,
+                **(common | on)
+            )
+        if slow or slow_only:
+            py_test(
+                name = name + "_slow" + suffix,
+                args = args + uv + ["--marks", "slow"],
+                size = "large",
+                timeout = "long",
+                tags = tags + ["full"],
+                **(common | on)
+            )
 
 def sq_pytest_files(files, not_ported, options = {}):
     """One sq_pytest a ported test file, named as the file without `.py`.

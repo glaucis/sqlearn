@@ -175,6 +175,17 @@ fetched), and the wheels `uv.lock` names for nanobind (1.3 MB) and numpy
 downloads refused. The two wheels' SHA-256 are `uv.lock`'s, not
 `MODULE.bazel.lock`'s: `pip.parse` reads them from it, and a wheel whose
 bytes differ fails its fetch on the checksum (tried 2026-12-04).
+Python 3.13 and 3.14 joined the same day, for the Python tests of the full
+tier (`tools/bin/bazel test --test_tag_filters=full //tests/...`): their
+interpreters (the repositories `python_3_13_aarch64-apple-darwin` and
+`python_3_14_aarch64-apple-darwin`, about 120 and 130 MB unpacked) and each
+package's wheel for them in the same hub, pinned as 3.12's are: the
+interpreters by rules_python's own checksums, which `MODULE.bazel.lock`'s
+checksum of rules_python holds, the wheels by `uv.lock`'s. The module is one
+for every version (`cp312-abi3`), built at 3.12 whatever version a test runs
+on (`engine/bazel/release.bzl`). The by-change tier needs them fetched
+too: `//engine/bazel/tests:python_versions_test` and the analysis tests of
+3.13's and 3.14's folders are not tagged `full`.
 `bazel fetch --all` is not the way: it
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.

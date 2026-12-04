@@ -21,7 +21,13 @@ reruns the test.
   which `just` refuses to read, naming the fix: the copy lies under Bazel's
   execroot, whose links lead to the checkout, so a `just` searching upward
   from it would otherwise read the checkout's justfile.
+- The copy is built at the default Python whatever version its test runs on
+  (sq_default_python_transition): it holds the same files on each, so a
+  test's twins on 3.13 and 3.14 share its one copy, with no folder of their
+  own (//engine/bazel/tests:tree_folder_py313_test).
 """
+
+load(":release.bzl", "sq_default_python_transition")
 
 # Not a justfile: `just` refuses it at its parse, whatever it was asked,
 # and shows the line that names the fix.
@@ -131,6 +137,7 @@ def _impl(ctx):
 
 sq_tree = rule(
     implementation = _impl,
+    cfg = sq_default_python_transition,
     doc = "A copy of the files of srcs, each at its place in the repository, in the folder <name>.",
     attrs = {
         "placed": attr.label_keyed_string_dict(

@@ -345,5 +345,27 @@ def test_git_finds_no_repository_above_a_copy(tmp_path: Path) -> None:
     assert len(run.outcomes()) == 2, run.output
 
 
+def test_uv_runs_the_tests_python_whatever_python_version_names(
+    tmp_path: Path,
+) -> None:
+    """A test on 3.13 meets the root's .python-version, which names 3.12.
+
+    `--uv-python` is the target's version, as `just/test.just` exports
+    UV_PYTHON for a version other than 3.12: `uv run` takes the test's own
+    Python, never one it would download. Without it, uv looks for the version
+    the file names, here one no test runs on.
+    """
+    root = _copy(tmp_path, "test_environment.py", files={".python-version": "3.11\n"})
+    version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    run = _run(tmp_path, root, "--uv-python", version)
+    assert run.code == 0, run.output
+    assert set(run.outcomes().values()) == {"passed"}, run.output
+
+    (tmp_path / "without").mkdir()
+    without = _run(tmp_path / "without", root)
+    assert without.code != 0, without.output
+    assert without.outcomes()["test_uv_runs_the_tests_python"] == "failure"
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-p", "no:cacheprovider", "-q"]))

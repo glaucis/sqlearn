@@ -16,7 +16,10 @@
 
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
-_INDEX = {
+# On 3.12 alone, as just/test.just runs them.
+_ON = {"python_versions": ["3.12"]}
+
+_INDEX = _ON | {
     "external": True,
     "tree": True,
 }
@@ -34,7 +37,7 @@ sq_pytest_files(
         "test_pre_commit.py": _INDEX | {"data": ["//:githooks"]},
         # The hook meets the justfile's _secrets recipe, run by the real just
         # with gitleaks.
-        "test_pre_commit_secrets.py": {
+        "test_pre_commit_secrets.py": _ON | {
             "data": [
                 "//:githooks",
                 "//:justfiles",

@@ -973,13 +973,13 @@ home here (the Python file stays until part 7 deletes its subject):
   `tests/githooks` passes `python_versions =
   ["3.12"]`, as `just/test.just` leaves them out on the others.
 
-- [ ] **Step 1: Write the failing test**: in `tests/BUILD.bazel`,
+- [x] **Step 1: Write the failing test**: in `tests/BUILD.bazel`,
   `test_environment` with the three versions, and
   `//engine/bazel/tests:python_versions_test`, a `py_test` with
   `python_version = "3.13"` asserting `sys.version_info[:2] == (3, 13)` and
   that `importlib.metadata.version("numpy")` is the lock's for 3.13. Run →
   fails to load: no toolchain for 3.13.
-- [ ] **Step 2: Where the module lands, measured first.** Add the toolchains
+- [x] **Step 2: Where the module lands, measured first.** Add the toolchains
   and the hubs, `tools/bin/bazel mod deps --lockfile_mode=update` (the
   fetch), then, nothing built, `tools/bin/bazel cquery
   'deps(//tests:test_environment_py313)' --output=files | grep
@@ -995,8 +995,8 @@ home here (the Python file stays until part 7 deletes its subject):
   `//tests:test_environment_py313` reaches it, and the query is asked again;
   if it still has `-ST-`, stop and bring it to Tomas. Write the table into
   the index plan's "Measured".
-- [ ] **Step 3: Write `python_versions`.**
-- [ ] **Step 4: Today's counts on 3.13 and 3.14.** For each version `v`:
+- [x] **Step 3: Write `python_versions`.**
+- [x] **Step 4: Today's counts on 3.13 and 3.14.** For each version `v`:
   `UV_PROJECT_ENVIRONMENT=.venvs/py$v UV_PYTHON=$v uv sync --locked`, then
   the two runs of task 2's step 1 in the same environment
   (`UV_PROJECT_ENVIRONMENT=.venvs/py$v UV_PYTHON=$v uv run --locked pytest
@@ -1004,7 +1004,7 @@ home here (the Python file stays until part 7 deletes its subject):
   `part-3-baseline-$v-slow.xml`) over the 52 files less `tests/githooks/`.
   (`uv sync` builds the module with
   CMake when that environment's build is missing: minutes.)
-- [ ] **Step 5: Run** `tools/bin/bazel test //tests/... --test_tag_filters=full`
+- [x] **Step 5: Run** `tools/bin/bazel test //tests/... --test_tag_filters=full`
   → every `_py313` and `_py314` target passes; `part-3-counts.py` against
   each version's baseline → the same ids and counts, less the deselections.
   `tools/bin/bazel aquery 'mnemonic("SqDuckdbStep|CppLink",
@@ -1012,12 +1012,12 @@ home here (the Python file stays until part 7 deletes its subject):
   //tests:test_environment_py314))' --output=summary` counts one
   `SqDuckdbStep` and one link of `_duckdb.abi3.so` across the three
   versions.
-- [ ] **Step 6: Break on purpose**: `python_version` dropped from
+- [x] **Step 6: Break on purpose**: `python_version` dropped from
   `python_versions_test` → it fails on the version; the map of
   `test__crash_report_py313` placed at `cpython-312` in place of
   `{cache_tag}` → it fails on its unlisted skip, "no map here yet". Put both
   back.
-- [ ] **Step 7: Commit**: `test: the Python tests on 3.13 and 3.14 in the
+- [x] **Step 7: Commit**: `test: the Python tests on 3.13 and 3.14 in the
   full tier (#106)`.
 
 ### Task 9: The pass mark, the measurements, and the pages

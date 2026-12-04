@@ -8,6 +8,7 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "//engine/bazel:flags.bzl",
@@ -17,8 +18,10 @@ load(
     "SQ_RAW_COPTS",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS", "sq_on_macos")
 load("//engine/bazel:release.bzl", "sq_in_release")
-load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
+load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
+load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
@@ -312,6 +315,47 @@ sq_release_folder_test(
     target_under_test = ":release_folder_test_subject",
 )
 
+# A test on 3.13 or 3.14 (engine/bazel/pytest.bzl, python_versions) has
+# py_test's transition set Python's version, a Starlark setting; the
+# transition to release sets it back, so the site, the module and DuckDB's
+# step it reaches land in the one release folder, built once for every
+# version. Its copy is built at the default Python, and shared with the twin
+# on 3.12.
+[
+    sq_on_python(
+        name = "site_on_py{}".format(version.replace(".", "")),
+        srcs = ["//engine/module:site"],
+        version = version,
+    )
+    for version in SQ_PYTHON_VERSIONS[1:]
+]
+
+[
+    sq_release_folder_test(
+        name = "release_folder_py{}_test".format(version.replace(".", "")),
+        target_under_test = ":site_on_py{}".format(version.replace(".", "")),
+    )
+    for version in SQ_PYTHON_VERSIONS[1:]
+]
+
+sq_tree(
+    name = "tree_subject",
+    srcs = ["python_versions_test.py"],
+    testonly = True,
+)
+
+sq_on_python(
+    name = "tree_on_py313",
+    testonly = True,
+    srcs = [":tree_subject"],
+    version = "3.13",
+)
+
+sq_shared_folder_test(
+    name = "tree_folder_py313_test",
+    target_under_test = ":tree_on_py313",
+)
+
 # Every submodule at the commit engine/cmake/pins.cmake names, with no local
 # edit: the third-party code is compiled from them in place (MODULE.bazel).
 # It reads git's state, which Bazel does not see, so it runs every time.
@@ -369,3 +413,20 @@ sq_version_accepted_test(name = "version_accepted_test")
         "hyphen",
     ]
 ]
+
+# A test on Python 3.13 (MODULE.bazel: one python.toolchain and one pip.parse
+# into the hub a version) runs Bazel's 3.13 with the lock's numpy for it.
+py_test(
+    name = "python_versions_test",
+    size = "small",
+    srcs = ["python_versions_test.py"],
+    args = [
+        "$(rootpath //:uv.lock)",
+        "3.13",
+    ],
+    data = ["//:uv.lock"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+    python_version = "3.13",
+    deps = sq_on_macos(["@sqlearn_pypi//numpy"]),
+)

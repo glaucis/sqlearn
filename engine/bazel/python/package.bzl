@@ -10,8 +10,15 @@ take them from there, so nothing is read from .venv.
 - `sq_package_files(srcs, prefix)`: the files of a wheel's repository whose
   path under `site-packages/` starts with `prefix`.
 - `sq_on_macos(labels)`: the labels on macOS, a `Fix:` line elsewhere: the
-  hub holds each package for this machine alone (macOS arm64, Python 3.12),
-  since pip.parse reads uv.lock for the host platform.
+  hub holds each package for this machine alone (macOS arm64), since
+  pip.parse reads uv.lock for the host platform. It is one hub of three
+  versions, 3.12, 3.13 and 3.14 (MODULE.bazel, one pip.parse a version): a
+  label of it gives the package of the version the target is built for.
+- `SQ_DEFAULT_PYTHON` and `SQ_PYTHON_VERSIONS`: the version a target runs on
+  when it names none, and every version MODULE.bazel gives a toolchain and a
+  hub, the default first. The default must be `python.defaults`'s in
+  MODULE.bazel, the flag's value at the top level: the transition to release
+  sets the flag back to it (engine/bazel/release.bzl).
 - `sq_package_headers(srcs, includes)`: the headers under each of `includes`
   (paths under `site-packages/`), each folder a system include, as a
   cc_library of the package's headers would give them.
@@ -21,6 +28,12 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
 _SITE = "/site-packages/"
+
+SQ_DEFAULT_PYTHON = "3.12"
+
+# The versions of python.toolchain and pip.parse in MODULE.bazel: keep the
+# three lists in step.
+SQ_PYTHON_VERSIONS = [SQ_DEFAULT_PYTHON, "3.13", "3.14"]
 
 _MACOS_ONLY = ("The lock's packages are macOS arm64's alone under Bazel: Linux is part 4 " +
                "(docs/plans/2026-12-03-bazel.md), Windows waits for #89.\n" +

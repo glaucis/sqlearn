@@ -84,8 +84,12 @@ sq_site(
     module = ":_duckdb",
     packages = "@duckdb_python//:python_packages",
     sqlearn = "//:sqlearn_sources",
-    # The wheel packs it, and its tests read it.
-    visibility = ["//engine/wheel:__pkg__"],
+    # The wheel packs it, and its tests read it; the release folder's tests
+    # reach it as a test on 3.13 or 3.14 does.
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//engine/wheel:__pkg__",
+    ],
 )
 
 # What the licence check reads of the module (validation/_licences.py):
