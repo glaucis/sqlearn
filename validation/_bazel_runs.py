@@ -349,7 +349,7 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
         _say(f"changed={'true' if _changed(saved, home) else 'false'}")
         return 0
     if args.what == "prune":
-        files, size = prune(stores["disk"], args.file.stat().st_mtime)
+        files, size = prune(stores["disk"], __import__("time").time())
         _say(f"pruned {files} files, {size / 10**9:.2f} GB, of {stores['disk']}")
         return 0
     if args.what == "tested":
