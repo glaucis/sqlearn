@@ -1,5 +1,5 @@
 # DuckDB's step (engine/bazel/duckdb/step.bzl, docs/specs/bazel.md §6.5): the
-# small CMake project the rule sq_duckdb_step runs over the submodules. It
+# small CMake project the rule sq_duckdb_step runs over the submodules (scratch). It
 # configures duckdb-python's whole tree as the wheel's build does
 # (engine/CMakeLists.txt, pyproject.toml's [tool.scikit-build]): CMake's
 # Release defaults and DuckDB's own flags, none of ours. Bazel builds only the
