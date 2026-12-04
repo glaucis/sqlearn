@@ -43,7 +43,9 @@ build --process_headers_in_dependencies
 # --config=release says otherwise. A flavour is the output folder's suffix,
 # read by //engine:flavor_<name>, so a switch between flavours recompiles
 # nothing, and the transition to release (engine/bazel/release.bzl) lands in
-# the folder --config=release builds in. Nothing else sets the suffix.
+# the folder --config=release builds in. Nothing else on a command line or
+# in this file sets the suffix; in the graph, two set it: that transition,
+# and sq_flags_test's config_settings (engine/bazel/flags_test.bzl).
 build --config=dev
 build:dev --platform_suffix=dev
 build:release --platform_suffix=release

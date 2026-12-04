@@ -13,7 +13,12 @@ everything under it is compiled a second time. So no Starlark setting may
 join this transition (//engine/bazel/tests:release_folder_test holds it).
 
 - `sq_release_transition`: sets `//command_line_option:platform_suffix` to
-  `release`, and nothing else.
+  `release`, and nothing else. A test of what is built in release alone
+  goes through it too (sq_analysis_test_rule, engine/bazel/actions.bzl): an
+  analysistest.make test with `config_settings`, when the command names
+  another flavour, reads its target in `…-release-ST-<hash>` (Bazel's
+  "evaluating for analysis test" marker), where it would analyse DuckDB's
+  step a second time.
 - `sq_in_release(name, srcs)`: builds `srcs` under it and forwards their
   files and runfiles; the transition's smallest user, for any file that must
   come from the release.

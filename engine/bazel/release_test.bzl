@@ -1,7 +1,8 @@
-"""sq_release_folder_test: an analysis test that what an sq_in_release target
-forwards (engine/bazel/release.bzl) was built in the release's own output
-folder, the one `--config=release` builds in, whatever flavour the command
-names.
+"""sq_release_folder_test: an analysis test that the files a target built
+through the transition to release gives (engine/bazel/release.bzl: an
+sq_in_release target, DuckDB's step, the module, the site) were built in the
+release's own output folder, the one `--config=release` builds in, whatever
+flavour the command names.
 
 A transition that changed a Starlark setting would land in a folder of its
 own, `<platform>-fastbuild-release-ST-<hash>`, and compile everything under
@@ -20,11 +21,11 @@ def _impl(ctx):
     target = analysistest.target_under_test(env)
     files = target[DefaultInfo].files.to_list()
     if not files:
-        analysistest.fail(env, "{} forwards no file".format(target.label))
+        analysistest.fail(env, "{} forwards no file.\nFix: name a target that builds files as the target under test".format(target.label))
     for file in files:
         folder = _folder(file)
         if not folder.endswith("-release") or "-ST-" in folder:
-            analysistest.fail(env, "{} was built in {}, not the release's folder (<platform>-fastbuild-release)".format(
+            analysistest.fail(env, "{} was built in {}, not the release's folder (<platform>-fastbuild-release).\nFix: build it through sq_release_transition, which sets the folder's suffix alone (engine/bazel/release.bzl), and add no Starlark setting to it".format(
                 file.short_path,
                 folder,
             ))

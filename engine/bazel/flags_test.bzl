@@ -13,8 +13,19 @@ expect_failure does not catch), so it has no test here.
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
 
-# A flavour is the output folder's suffix (engine/BUILD.bazel): the test
-# analyses its target in the folder --config=<flavour> builds in.
+# A flavour is the output folder's suffix (engine/BUILD.bazel). The test
+# reads its target with the flavour's settings. When the command names
+# another flavour, it reads it in a configuration of its own:
+# analysistest.make's config_settings also sets Bazel's "evaluating for
+# analysis test" marker, so the target is analysed in
+# `…-<flavour>-ST-<hash>`, never built, and not the configured target
+# --config=<flavour> builds (when the command names the test's own flavour,
+# Bazel drops the transition, which changes nothing, and the target is the
+# built one). That is enough for the flags: they are the flavour's either
+# way. Its targets are groups, the probe's and third-party
+# libraries, nothing of DuckDB's; a test of a target built in release alone
+# reads the very configured target the release builds through the transition
+# instead (sq_analysis_test_rule, engine/bazel/actions.bzl).
 _FLAVOR = "//command_line_option:platform_suffix"
 
 def _impl(ctx):

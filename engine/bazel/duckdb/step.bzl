@@ -39,7 +39,7 @@ def _one(files, suffix, what):
     """Return the one file whose path ends with suffix; fail naming `what`."""
     found = [f for f in files if f.path.endswith(suffix)]
     if len(found) != 1:
-        fail("DuckDB's step found {} files ending {} for {}, not one".format(len(found), suffix, what))
+        fail("DuckDB's step found {} files ending {} for {}, not one.\nFix: point the step's attribute for {} at a target holding one such file (engine/bazel/duckdb/step.bzl)".format(len(found), suffix, what, what))
     return found[0]
 
 def _value_after(line, flag, what):
@@ -105,18 +105,18 @@ def _impl(ctx):
     numpy = _one(ctx.files._numpy, "/numpy/_core/include/numpy/ndarrayobject.h", "numpy's headers")
     python_h = [f for f in headers.to_list() if f.basename == "Python.h"]
     if len(python_h) != 1:
-        fail("DuckDB's step found {} Python.h among Python's headers, not one".format(len(python_h)))
+        fail("DuckDB's step found {} Python.h among Python's headers, not one.\nFix: give //engine/bazel/python:headers one Python's headers alone".format(len(python_h)))
 
     archives = [f for f in ctx.outputs.outs if f.dirname.endswith("/lib")]
     records = {f.basename: f for f in ctx.outputs.outs if f.dirname.endswith("/report")}
     if sorted(records.keys()) != ["CMakeCache.txt", "compile_commands.json"]:
-        fail("DuckDB's step writes report/CMakeCache.txt and report/compile_commands.json, not {}".format(sorted(records.keys())))
+        fail("DuckDB's step writes report/CMakeCache.txt and report/compile_commands.json, not {}.\nFix: name those two under report/ in the step's outs, and no other (engine/bazel/duckdb/BUILD.bazel)".format(sorted(records.keys())))
     if len(archives) + len(records) != len(ctx.outputs.outs):
-        fail("Each output of DuckDB's step is lib/<archive>.a or report/<record>")
+        fail("Each output of DuckDB's step is lib/<archive>.a or report/<record>.\nFix: name each of the step's outs under lib/ or report/ (engine/bazel/duckdb/BUILD.bazel)")
     names = [f.basename for f in archives]
     for name in ctx.attr.module_archives:
         if name.removeprefix("lib/") not in names:
-            fail("{} is one of the module's archives but not an output of the step".format(name))
+            fail("{} is one of the module's archives but not an output of the step.\nFix: name it in the step's outs too, or take it out of module_archives (engine/bazel/duckdb/BUILD.bazel)".format(name))
 
     arguments = ctx.actions.args()
     arguments.add("--cmake", cmake)

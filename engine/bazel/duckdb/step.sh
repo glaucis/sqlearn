@@ -37,6 +37,7 @@ while [ $# -gt 0 ]; do
     --store) store=$2 ;;
     *)
         echo "step.sh: unknown argument $1" >&2
+        echo "Fix: give step.sh the arguments its rule passes, each read above (engine/bazel/duckdb/step.bzl)" >&2
         exit 2
         ;;
     esac
@@ -75,6 +76,7 @@ fi
 xcode_tool() {
     /usr/bin/xcrun --find "$1" || {
         echo "Xcode at $DEVELOPER_DIR has no $1." >&2
+        echo "Fix: install the Xcode tools/expected.toml names, its command line tools with it" >&2
         exit 1
     }
 }

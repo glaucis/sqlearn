@@ -1,4 +1,4 @@
-"""Hold DuckDB's step to the flags the wheel's CMake build gives DuckDB.
+"""Hold DuckDB's step to the flags the wheel's CMake build gives each part.
 
 The step's flags test (//engine/bazel/duckdb:step_flags_test), on the step's
 own records: DuckDB, duckdb-python and nanobind get CMake's Release defaults
@@ -28,6 +28,33 @@ target (ADR 0062) and DuckDB's own architecture profile."""
 
 DUCKDB_CXX_NEEDS = ("-std=c++17",)
 """What every C++ compile of DuckDB's carries besides: duckdb-python's standard."""
+
+DUCKDB_PYTHON_NEEDS = (
+    *DUCKDB_NEEDS,
+    *DUCKDB_CXX_NEEDS,
+    "-fPIC",
+    "-DDUCKDB_STATIC_BUILD",
+    "-DNB_DOMAIN=duckdb",
+    "-DPy_LIMITED_API=0x030C0000",
+)
+"""What every compile of duckdb-python's carries, as the wheel's build gives
+each of its 41 (build/cpython-312/compile_commands.json, 2026-12-04): DuckDB's
+flags, and its interface's definitions (_duckdb_dependencies)."""
+
+NANOBIND_NEEDS = (
+    *DUCKDB_NEEDS,
+    *DUCKDB_CXX_NEEDS,
+    "-fPIC",
+    "-fvisibility=hidden",
+    "-fno-strict-aliasing",
+    "-fno-stack-protector",
+    "-DNB_BUILD",
+    "-DNB_COMPACT_ASSERTIONS",
+    "-DPy_LIMITED_API=0x030C0000",
+)
+"""What every compile of nanobind's carries, as the wheel's build gives each
+of its 11 (the same file): DuckDB's flags and nanobind's own
+(nanobind_build_library)."""
 
 NEVER_EXACT = ("-Wconversion", "-std=c++23", "-ffast-math", "-fstack-protector-strong")
 """Flags of ours (or never anyone's) that no compile of the step may carry."""
@@ -87,6 +114,20 @@ def is_duckdb(entry: dict) -> bool:
     )
 
 
+def needs(entry: dict) -> tuple[str, ...] | None:
+    """Return the flags a compile must carry, or None for one of no part held."""
+    name = entry["file"]
+    if PARTS["nanobind"](name, output(entry)):
+        return NANOBIND_NEEDS
+    if PARTS["duckdb-python's objects"](name, output(entry)):
+        return DUCKDB_PYTHON_NEEDS
+    if is_duckdb(entry):
+        if name.endswith(CXX_SUFFIXES):
+            return DUCKDB_NEEDS + DUCKDB_CXX_NEEDS
+        return DUCKDB_NEEDS
+    return None
+
+
 def flag_failures(entries: list[dict]) -> list[str]:
     """Return what the compiles carry that they must not, or lack."""
     failures = []
@@ -102,14 +143,13 @@ def flag_failures(entries: list[dict]) -> list[str]:
                 failures.append(
                     f"{name}: the step compiles nothing of sqlearn's ({word})"
                 )
-        if not is_duckdb(entry):
+        if is_duckdb(entry):
+            duckdb += 1
+        wanted = needs(entry)
+        if wanted is None:
             continue
-        duckdb += 1
-        needs = DUCKDB_NEEDS
-        if name.endswith(CXX_SUFFIXES):
-            needs += DUCKDB_CXX_NEEDS
         failures.extend(
-            f"{name} is compiled without {flag}" for flag in needs if flag not in args
+            f"{name} is compiled without {flag}" for flag in wanted if flag not in args
         )
     for part, belongs in PARTS.items():
         if not any(belongs(e["file"], output(e)) for e in entries):

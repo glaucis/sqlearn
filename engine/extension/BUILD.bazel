@@ -105,12 +105,15 @@ cc_library(
 
 # Each library's compile and archive lines: the toolchain's allow-lists, the
 # package's features, and the flags and definitions given above, nothing
-# else, in whichever flavour the command names.
+# else, read in release whatever flavour the command names, the one flavour
+# they are built in (the module and the SQL tests' program take them through
+# the transition to release).
 sq_args_test(
     name = "sqlearn_extension_args_test",
     archive = ARCHIVE_ALLOWED,
     compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS,
     defines = SQ_DEFINES + _DEFINES,
+    in_release = True,
     target = ":sqlearn_extension",
 )
 
@@ -118,6 +121,7 @@ sq_args_test(
     name = "sqlearn_describe_args_test",
     archive = ARCHIVE_ALLOWED,
     compile = COMPILE_ALLOWED + FEATURES + SQ_THIRD_PARTY_COPTS,
+    in_release = True,
     target = ":sqlearn_describe_objects",
 )
 

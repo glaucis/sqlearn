@@ -23,7 +23,8 @@ The first element of the command line is the tool, not an argument
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
-load("//engine/bazel:actions.bzl", "ACTIONS_ASPECT", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
+load("//engine/bazel:actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line", "sq_analysis_test_rule")
+load("//engine/bazel:release.bzl", "sq_release_transition")
 
 def _parse(allowed):
     """Return the exact entries, the patterns (start, end) and the options with a value."""
@@ -106,36 +107,18 @@ _ATTRS = {
 
 _args_test = analysistest.make(_impl, attrs = _ATTRS)
 
-# The same check on the target in the release flavour, whatever the command
-# names (the folder's suffix, as sq_flags_test reaches a flavour), for a
-# target built in release alone (engine/bazel/release.bzl).
-_release_args_test = analysistest.make(
-    _impl,
-    attrs = _ATTRS,
-    config_settings = {"//command_line_option:platform_suffix": "release"},
-)
+# The same check in the release flavour, whatever the command names, for a
+# target built in release alone (engine/bazel/release.bzl): the test itself
+# goes through the transition, so its lists' selects resolve in release and
+# its target is the very configured target the release builds. Made by hand:
+# analysistest.make's config_settings would read a configuration of its own
+# (engine/bazel/actions.bzl, sq_analysis_test_rule).
+_release_args_test = sq_analysis_test_rule(_impl, _ATTRS, cfg = sq_release_transition)
 
 # The same check on the target built for the exec configuration, as a tool
-# another action runs. analysistest.make configures its target only by a
-# change of settings, which cannot reach that configuration, so this test is
-# made by hand: an analysis test whose target is built for exec and read by
-# ACTIONS_ASPECT (engine/bazel/actions.bzl).
-_exec_args_test = rule(
-    _impl,
-    attrs = dict(
-        _ATTRS,
-        # analysistest.fail names the test by it, as analysistest.make sets.
-        _impl_name = attr.string(default = "_impl"),
-        target_under_test = attr.label(
-            aspects = [ACTIONS_ASPECT],
-            cfg = "exec",
-            mandatory = True,
-        ),
-    ),
-    analysis_test = True,
-    test = True,
-    toolchains = ["@bazel_skylib//toolchains/unittest:toolchain_type"],
-)
+# another action runs, which analysistest.make cannot configure: made by
+# hand too.
+_exec_args_test = sq_analysis_test_rule(_impl, _ATTRS, target_cfg = "exec")
 
 def _lists(macro, name, compile, archive, link, defines):
     """Return the mnemonics whose list was given; fail when none is, or defines lack a compile."""
@@ -192,9 +175,9 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
         archive: The allow-list of every archive; None, not looked at.
         link: The allow-list of every link; None, not looked at.
         defines: Definitions allowed on a compile, each as -D<define>.
-        in_release: Read `target` in the release flavour, whatever flavour
-            the command names: for a target built in release alone. False,
-            the command's flavour.
+        in_release: Read `target`, and resolve the lists, in the release
+            flavour, whatever flavour the command names: for a target built
+            in release alone. False, the command's flavour.
         **kwargs: Common test attributes.
     """
     rule = _release_args_test if in_release else _args_test

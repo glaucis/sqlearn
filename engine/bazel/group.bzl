@@ -33,7 +33,9 @@ And the tests that hold them, made here so no group can leave one out:
   hold the toolchains' allow-lists (engine/bazel/toolchain/probe/allowed.bzl),
   the package's features' arguments and exactly the flags and definitions
   engine/bazel/flags.bzl gives a group in the flavour built: a flag that
-  reaches a group from anywhere else fails it.
+  reaches a group from anywhere else fails it. The development copies are
+  read in the flavour the command names; the module's in release, the one
+  flavour they are built in, whatever the command names.
 - `test_<name>_copies_test`: the program links the development copies of
   its group and of the groups it depends on, never a module's
   (sq_copies_test, engine/bazel/copies_test.bzl).
@@ -185,14 +187,19 @@ def sq_group(
         dependency_defines += _DEPENDENCY_DEFINES.get(dep, [])
 
     # The two copies of the group, each with its group dependencies' copies
-    # of the same kind: the development one (the test-only definitions) and
-    # the module's (every object kept, none of them).
+    # of the same kind: the development one (the test-only definitions),
+    # held in the flavour the command names; and the module's (every object
+    # kept, none of them), held in release whatever the command names, the
+    # one flavour it is built in (the module and the SQL tests' program take
+    # it through the transition to release), so every commit's run holds the
+    # lines that ship.
     copies = [
         struct(
             suffix = "",
             deps = deps,
             alwayslink = False,
             defines = defines,
+            in_release = False,
             tags = [],
             visibility = ["//visibility:public"],
         ),
@@ -201,6 +208,7 @@ def sq_group(
             deps = [_copy_label(d, "_module") for d in deps],
             alwayslink = True,
             defines = [],
+            in_release = True,
             tags = ["manual"],
             visibility = _MODULE_VISIBILITY,
         ),
@@ -242,6 +250,7 @@ def sq_group(
                 archive = ARCHIVE_ALLOWED,
                 compile = COMPILE_ALLOWED + FEATURES + copts,
                 defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+                in_release = copy.in_release,
                 target = ":{}_{}{}".format(name, stem, copy.suffix),
             )
         cc_library(
@@ -266,6 +275,7 @@ def sq_group(
             archive = ARCHIVE_ALLOWED,
             compile = COMPILE_ALLOWED + FEATURES + copts,
             defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+            in_release = copy.in_release,
             target = ":" + name + copy.suffix,
         )
     if tests == None:

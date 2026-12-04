@@ -18,7 +18,8 @@ group linked as a shared library.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
-load(":actions.bzl", "LINK", "cpp_actions")
+load(":actions.bzl", "LINK", "cpp_actions", "sq_analysis_test_rule")
+load(":release.bzl", "sq_release_transition")
 
 _MODULE = "_module"
 
@@ -51,7 +52,7 @@ def _impl(ctx):
     module = ctx.attr.copy == "module"
     links = cpp_actions(env, [LINK])
     if not links:
-        analysistest.fail(env, "{} has no link".format(label))
+        analysistest.fail(env, "{} has no link.\nFix: name a program, the module or a library's link as the target (sq_copies_test)".format(label))
     for action in links:
         inputs = [f.short_path for f in action.inputs.to_list()]
 
@@ -123,14 +124,12 @@ _ATTRS = {
 
 _copies_test = analysistest.make(_impl, attrs = _ATTRS)
 
-# The same check on the program in the release flavour, whatever the command
-# names (the folder's suffix, as sq_flags_test reaches a flavour), for a
-# program built in release alone (engine/bazel/release.bzl).
-_release_copies_test = analysistest.make(
-    _impl,
-    attrs = _ATTRS,
-    config_settings = {"//command_line_option:platform_suffix": "release"},
-)
+# The same check in the release flavour, whatever the command names, for a
+# program built in release alone (engine/bazel/release.bzl): made by hand,
+# so it reads the very configured target the release builds, never one of
+# analysistest.make's own configurations (sq_analysis_test_rule,
+# engine/bazel/actions.bzl).
+_release_copies_test = sq_analysis_test_rule(_impl, _ATTRS, cfg = sq_release_transition)
 
 def sq_copies_test(name, target, groups, copy, in_release = False, **kwargs):
     """Fail when `target` links the other copy of one of `groups`, or not `copy`.

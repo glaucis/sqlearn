@@ -15,6 +15,12 @@ its own copy.
   `target_under_test` analysistest.make cannot configure (the exec
   configuration): put on that attribute, it hands `cpp_actions` the
   target's actions, as analysistest's own aspect does for its tests.
+- `sq_analysis_test_rule(implementation, attrs, cfg, target_cfg)`: such a
+  test, made by hand around an implementation analysistest.make's tests
+  share. analysistest.make's `config_settings` would configure the target
+  in a configuration of its own (Bazel's "evaluating for analysis test"
+  marker set, `…-ST-<hash>`), never the one that is built; a transition
+  here reaches the very configured target a build makes.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
@@ -35,6 +41,40 @@ ACTIONS_ASPECT = aspect(
     implementation = _actions_aspect_impl,
     attr_aspects = [],
 )
+
+def sq_analysis_test_rule(implementation, attrs, cfg = None, target_cfg = None):
+    """Return an analysis test rule made by hand, its target read by ACTIONS_ASPECT.
+
+    Args:
+        implementation: The test's implementation, named `_impl`, as for
+            analysistest.make: it begins, fails and ends through analysistest.
+        attrs: The test's own attributes.
+        cfg: The test's own transition, so its attributes' selects resolve
+            in the configuration it sets, and its target is read there too;
+            None, the command's configuration.
+        target_cfg: The target under test's transition alone ("exec");
+            None, the test's own configuration.
+
+    Returns:
+        The rule.
+    """
+    return rule(
+        implementation,
+        attrs = dict(
+            attrs,
+            # analysistest.fail names the test by it, as analysistest.make sets.
+            _impl_name = attr.string(default = "_impl"),
+            target_under_test = attr.label(
+                aspects = [ACTIONS_ASPECT],
+                cfg = target_cfg,
+                mandatory = True,
+            ),
+        ),
+        analysis_test = True,
+        cfg = cfg,
+        test = True,
+        toolchains = ["@bazel_skylib//toolchains/unittest:toolchain_type"],
+    )
 
 def cpp_actions(env, mnemonics):
     """Return the target under test's actions whose mnemonic is one of `mnemonics`.

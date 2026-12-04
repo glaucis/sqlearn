@@ -7,11 +7,14 @@ It is built in the release flavour whatever the command names
 (engine/bazel/release.bzl), so one command builds it once, and DuckDB under
 it is compiled once.
 
-On macOS its link carries what today's does (build/<python>/build.ninja, the
-_duckdb.abi3.so edge), each option for the reason beside it in
-`_MACOS_OPTIONS`; the toolchain's `-shared` is turned off for this link
-alone, so `-bundle` makes a bundle, as CMake's MODULE library is. Linux is
-part 4: elsewhere the module is not built.
+On macOS its link carries today's options (build/<python>/build.ninja, the
+_duckdb.abi3.so edge), each for the reason beside it in `_macos_options`,
+but CMake's build type's `-O3 -DNDEBUG`, which today's link carries too and
+this one does not: an optimisation flag outside flags.bzl, left for Tomas's
+ruling (docs/plans/2026-12-03-bazel.md, "Bazel's module beside today's":
+1.6 MB larger without it). The toolchain's `-shared` is turned off for this
+link alone, so `-bundle` makes a bundle, as CMake's MODULE library is. Linux
+is part 4: elsewhere the module is not built.
 
 - `sq_module(name, deps, symbols, out, map)`: the binary `out` and the
   linker's map `map`, from `deps`.
@@ -36,7 +39,7 @@ _UNSUPPORTED = [
 ]
 
 def _macos_options(symbols, map):
-    """Return today's options of the module's link on macOS, in its order."""
+    """Return today's options of the module's link on macOS, in its order, but -O3 -DNDEBUG."""
     return [
         # A loadable module, not a library another links against.
         "-bundle",

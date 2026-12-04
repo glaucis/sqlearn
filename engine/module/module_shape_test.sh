@@ -4,9 +4,9 @@
 # Mach-O bundle for arm64, built for macOS 27.0 (ADR 0062), loading
 # Accelerate, libc++ and libSystem alone, with the entries of DuckDB's
 # _duckdb and sqlearn's _native. Nothing of the test builds is in it: no
-# function that only SQ_CRASH_TEST_HOOKS or SQ_LINALG_VARIANTS declares,
-# among its symbols or anywhere in the linker's map, which names the
-# objects the link took, the dead-stripped ones too. And the map names an
+# function that only SQ_CRASH_TEST_HOOKS or SQ_LINALG_VARIANTS declares
+# anywhere in the linker's map, which names the objects the link took, the
+# dead-stripped ones too. And the map names an
 # object of each group, of the extension and of DuckDB, so the link took
 # all of them.
 #
@@ -65,19 +65,17 @@ done
 
 # One function each test build alone declares: crash/handler.hpp's hook
 # under SQ_CRASH_TEST_HOOKS, raw/lapack.hpp's variant under
-# SQ_LINALG_VARIANTS.
-symbols=$(nm "$module")
+# SQ_LINALG_VARIANTS. Looked for in the map alone: the binary's own symbol
+# table could never show them, our symbols being hidden and its local
+# symbols dropped (-Wl,-x, engine/bazel/module.bzl), so a search of `nm`'s
+# list would pass whatever the link took.
 for test_only in fault_in_report syevr_workspace; do
-    if printf '%s\n' "$symbols" | grep -qF -- "$test_only"; then
-        fail "$module holds $test_only, of a test build:" \
-            "$(printf '%s\n' "$symbols" | grep -F -- "$test_only" | sed 's/^/  /')"
-    fi
     if grep -qF -- "$test_only" "$map"; then
         fail "$map names $test_only, of a test build:" \
             "$(grep -F -- "$test_only" "$map" | sed 's/^/  /')" \
             "Fix: link the groups' module copies alone (:<group>_module, engine/bazel/group.bzl), which carry no test-only definition"
     else
-        echo "Neither $module nor its map names $test_only."
+        echo "$map names no $test_only."
     fi
 done
 

@@ -129,6 +129,13 @@ for preset in "${presets[@]}"; do
         fi
     done
     echo "$preset: $count CTest tests, ${#twins[@]} Bazel twins"
+    # A preset whose CTest lists nothing proves nothing: a build configured
+    # without its tests would pass every check below.
+    if [ "$count" -eq 0 ]; then
+        echo "$preset: CTest lists no test in $builds/$preset." >&2
+        echo "Fix: configure and build the preset again (just test local engine for dev and release, just test local sql for sqllogic)" >&2
+        failed=1
+    fi
 
     # Each twin must run in the preset's own flavour, not be skipped by a
     # select on the flavour, //engine:flavor_<name> (target_compatible_with).

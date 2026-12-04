@@ -56,12 +56,14 @@ cc_library(
 )
 
 # Its compile and archive lines: the toolchain's allow-lists, the package's
-# features, and the flags and definitions given above, nothing else, in
-# whichever flavour the command names.
+# features, and the flags and definitions given above, nothing else, read in
+# release whatever flavour the command names, the one flavour they are built
+# in (the module takes them through the transition to release).
 sq_args_test(
     name = "bindings_args_test",
     archive = ARCHIVE_ALLOWED,
     compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS,
     defines = SQ_DEFINES + _DEFINES + _DEPENDENCY_DEFINES,
+    in_release = True,
     target = ":bindings",
 )
