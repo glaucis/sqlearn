@@ -166,6 +166,16 @@ refused (the submodules are local repositories, never downloaded).
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
+`tools/bin/bazel test //engine/...` runs the engine's tests: 108 in `dev`
+(the default), and in `--config=release` the same but the two canaries,
+reported as skipped. A command that names no test fails: a target that does
+not exist exits 1, as does a pattern matching nothing; a pattern matching
+targets but no test (`//engine/src/core:core`) exits 4, "No test targets were
+found". `bash engine/bazel/tests/parity.sh` names each CTest test of the
+`dev` and `release` presets with no Bazel twin, or with one Bazel would skip
+in that flavour; it reads CMake's build folders, so it is run by hand until
+the cut-over.
+
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool
 ([ADR 0001](../adr/0001-uv-for-python-packaging.md)); `just` runs the recipes
