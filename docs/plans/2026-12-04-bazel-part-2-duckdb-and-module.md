@@ -613,7 +613,7 @@ written with its load and measured again idle, on his word.
   `py_library` with that folder on the import path. Part 3's wheel packs the
   same folder.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `module_link_test`: `sq_args_test` on the module's link, allowing
     `LINK_ALLOWED`, the seven options above, `-framework Accelerate`, and the
     form the toolchain gives an `alwayslink` archive; nothing else.
@@ -634,16 +634,16 @@ written with its load and measured again idle, on his word.
     (8d78114e90)`; `duckdb_extensions()` gives `core_functions`, `json`,
     `parquet`, `icu` and `sqlearn` as loaded; `_duckdb.__file__` is under the
     site folder and `sys.prefix` not under `.venv`.
-- [ ] **Step 2: Run** → fail to load: no `module.bzl`.
-- [ ] **Step 3: Write `sq_module`, `sq_site` and the BUILD file.**
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/module:all` → pass, from
+- [x] **Step 2: Run** → fail to load: no `module.bzl`.
+- [x] **Step 3: Write `sq_module`, `sq_site` and the BUILD file.**
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/module:all` → pass, from
   the default flavour and with `--config=release`; the second builds
   nothing again.
-- [ ] **Step 5: Set the binary beside today's**, once: `nm -gU`, `otool -L`
+- [x] **Step 5: Set the binary beside today's**, once: `nm -gU`, `otool -L`
   and the size of Bazel's `_duckdb.abi3.so` against
   `.venv/lib/python3.12/site-packages/_duckdb.abi3.so`. Write each
   difference, explained, into the index plan's "Measured".
-- [ ] **Step 6: Break on purpose**: `//engine/src/raw` (the development copy)
+- [x] **Step 6: Break on purpose**: `//engine/src/raw` (the development copy)
       added to the module's `deps` → `module_copies_test` and
       `module_shape_test` fail; `sqlearn` left out of the loader's list →
       `module_imports_test` fails on `sqlearn_version`; the version line
@@ -651,7 +651,7 @@ written with its load and measured again idle, on his word.
       `site.bzl` → the build of `:site` fails and names the line, the home of
       `tests/engine/test_build.py::test_the_version_substitution_refuses_a_changed_file`.
       Put each back.
-- [ ] **Step 7: Commit**: `build: the one binary linked by Bazel, and
+- [x] **Step 7: Commit**: `build: the one binary linked by Bazel, and
   imported from Bazel's Python (#106)`.
 
 If the toolchain's link cannot make a bundle (rules_cc gives `-shared` to
