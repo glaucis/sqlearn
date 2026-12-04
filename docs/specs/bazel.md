@@ -200,10 +200,20 @@ toolchain by a repository rule: a tool that moves reruns everything, as today.
 
 `engine/bazel/flags.bzl` is the one place the flags are written, taken over
 from `warnings.cmake` and `hardening.cmake` line by line (the inventory, §1.3).
-A flavour is a build setting, `//engine:flavor`, with one `--config` each in
-`.bazelrc`: `dev` (the default), `release`, `debug`, `profile`, `tsan`, `lsan`,
-`tysan`, `fuzzing`, `coverage`, `mutate`. Each configuration has its own output
-directory (`--platform_suffix`), so a switch recompiles nothing.
+A flavour is the output folder's suffix, `--platform_suffix`, with one
+`--config` each in `.bazelrc` that sets it and nothing else: `dev` (the
+default), `release`, `debug`, `profile`, `tsan`, `lsan`, `tysan`, `fuzzing`,
+`coverage`, `mutate`. `//engine:flavor_<name>` reads it
+(`config_setting(values = {"platform_suffix": ...})`), and nothing else sets
+it. Each flavour has its own output folder, so a switch recompiles nothing.
+It is not a Starlark build setting, as this section first said, because of
+the transition below: measured with Bazel 9.3.3 (the index plan's "A
+transition's output folder"), a transition that sets the suffix alone lands in
+the folder `--config=release` builds in, from `dev` and from `--config=llvm`
+alike, while one that also changes a Starlark setting lands in a folder of its
+own (`…-release-ST-<hash>`), where everything under it, DuckDB among it, would
+be compiled a second time. The exec configuration's suffix is `exec`, which no
+flavour fills in yet: a target of ours built as a tool fails until it does.
 
 Third-party code (Catch2, RapidCheck, cpptrace; later DuckDB) gets what CMake
 gives it today, not the toolchain's flags alone: its build type's defaults
@@ -216,7 +226,10 @@ false reports. `flags.bzl` writes them as `SQ_THIRD_PARTY_COPTS`.
 The module, the SQL tests' program, the wheel and DuckDB's step are built in
 `release` whatever flavour the command names, by a configuration transition,
 so one command builds both and DuckDB is compiled once, not once a flavour.
-Part 2 writes the transition; part 1 needs none.
+Part 2 writes the transition (`engine/bazel/release.bzl`): it sets
+`--platform_suffix` to `release` and touches nothing else, and
+`//engine/bazel/tests:release_folder_test` holds that what it builds lands in
+the release's own folder. Part 1 needs none.
 
 Analysis tests of the compile actions hold the flags to the list: the home
 for what `tests/engine/test_presets.py` pins today. The list is the plan's

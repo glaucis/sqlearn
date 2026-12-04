@@ -1,5 +1,5 @@
 """sq_flags_test: an analysis test of the flags a target's actions carry under
-one flavour of //engine:flavor (docs/specs/bazel.md, §6.3), the home of what
+one flavour (docs/specs/bazel.md, §6.3), the home of what
 tests/engine/test_presets.py pins for CMake. It reads each action's arguments
 with the helpers every analysis test shares (engine/bazel/actions.bzl):
 `must` is held on every C++ compile, `must_not` on every compile, archive
@@ -13,7 +13,9 @@ expect_failure does not catch), so it has no test here.
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
 
-_FLAVOR = str(Label("//engine:flavor"))
+# A flavour is the output folder's suffix (engine/BUILD.bazel): the test
+# analyses its target in the folder --config=<flavour> builds in.
+_FLAVOR = "//command_line_option:platform_suffix"
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
@@ -88,7 +90,8 @@ def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], lin
     Args:
         name: The test's name.
         target: The C++ target whose actions are read.
-        flavor: The value of //engine:flavor the target is analysed under.
+        flavor: The flavour, the output folder's suffix, the target is
+            analysed under.
         must: The arguments every compile must carry.
         must_not: The arguments no compile, archive or link may carry.
         once: Prefixes of which every compile carries exactly one argument,

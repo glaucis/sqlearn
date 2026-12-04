@@ -170,15 +170,21 @@ refused (the submodules are local repositories, never downloaded).
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 108 in `dev`
-(the default), and in `--config=release` the same but the two canaries,
-reported as skipped. A command that names no test fails: a target that does
-not exist exits 1, as does a pattern matching nothing; a pattern matching
-targets but no test (`//engine/src/core:core`) exits 4, "No test targets were
-found". `bash engine/bazel/tests/parity.sh` names each CTest test of the
-`dev` and `release` presets with no Bazel twin, or with one Bazel would skip
-in that flavour; it reads CMake's build folders, so it is run by hand until
-the cut-over.
+`tools/bin/bazel test //engine/...` runs the engine's tests: 122 in `dev` (the
+default), and in `--config=release` the same but the two canaries, reported as
+skipped. A flavour is the output folder's suffix (`--platform_suffix`, set by
+`--config=dev` or `--config=release` alone), so each flavour builds in a folder
+of its own, `bazel-out/darwin_arm64-fastbuild-dev` or `…-release`. What must
+come from the release whatever the flavour (DuckDB and the module, once part 2
+builds them) goes through the transition of `engine/bazel/release.bzl`, which
+lands in that same `…-release` folder. Never pass `--platform_suffix` yourself:
+an unknown flavour fails the build with a `Fix:` line. A command that names no
+test fails: a target that does not exist exits 1, as does a pattern matching
+nothing; a pattern matching targets but no test (`//engine/src/core:core`) exits
+4, "No test targets were found". `bash engine/bazel/tests/parity.sh` names each
+CTest test of the `dev` and `release` presets with no Bazel twin, or with one
+Bazel would skip in that flavour; it reads CMake's build folders, so it is run
+by hand until the cut-over.
 
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool

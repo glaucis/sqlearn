@@ -99,7 +99,7 @@ for preset in "${presets[@]}"; do
     echo "$preset: $count CTest tests, ${#twins[@]} with their Bazel twin"
 
     # Each twin must run in the preset's own flavour, not be skipped by a
-    # select on //engine:flavor (target_compatible_with).
+    # select on the flavour, //engine:flavor_<name> (target_compatible_with).
     if [ "${#twins[@]}" -gt 0 ]; then
         expression=$(printf ' + %s' "${twins[@]}")
         skipped=$("$bazel" cquery "--config=$preset" "${expression# + }" \

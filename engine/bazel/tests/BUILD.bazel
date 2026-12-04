@@ -17,6 +17,8 @@ load(
     "SQ_RAW_COPTS",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load("//engine/bazel:release.bzl", "sq_in_release")
+load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -295,6 +297,19 @@ _NEVER_IN_THIRD_PARTY = [
     for target in _THIRD_PARTY
     for flavor in _FLAVORS
 ]
+
+# The transition to release lands in the folder --config=release builds in,
+# from any flavour and either toolchain: what a later part builds through it
+# (DuckDB, the module) is compiled once, not once a flavour.
+sq_in_release(
+    name = "release_folder_test_subject",
+    srcs = [":ours"],
+)
+
+sq_release_folder_test(
+    name = "release_folder_test",
+    target_under_test = ":release_folder_test_subject",
+)
 
 # Every submodule at the commit engine/cmake/pins.cmake names, with no local
 # edit: the third-party code is compiled from them in place (MODULE.bazel).

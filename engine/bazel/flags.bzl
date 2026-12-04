@@ -4,10 +4,13 @@ engine/cmake/warnings.cmake, engine/cmake/hardening.cmake and
 engine/cmake/groups.cmake (docs/specs/bazel-inventory.md, §1.3). The
 toolchains (engine/bazel/toolchain/) add none of these.
 
-A flavour is //engine:flavor (engine/BUILD.bazel), chosen by --config=dev
-(the default) or --config=release (.bazelrc). Only dev and release are filled
-in; any other flavour, or a place other than Apple silicon's macOS and Linux
-on x86-64 or arm64, fails the build with _NOT_BUILT.
+A flavour is the output folder's suffix, `--platform_suffix`, read by
+//engine:flavor_<name> (engine/BUILD.bazel) and set by --config=dev (the
+default) or --config=release (.bazelrc), or by the transition to release
+(engine/bazel/release.bzl). Only dev and release are filled in; any other
+flavour, the exec configuration's `exec` among them, or a place other than
+Apple silicon's macOS and Linux on x86-64 or arm64, fails the build with
+_NOT_BUILT.
 
 A target of ours takes:
 
@@ -193,11 +196,18 @@ _FLAVORS = {
     },
 }
 
+# A flavour is the output folder's suffix (engine/BUILD.bazel). The exec
+# configuration, where a target is built as a tool another action runs, has
+# the suffix `exec`: no target of ours is a tool yet, so it has no flavour.
 _NOT_BUILT = (
     "This flavour, or this place, is not built yet: part 5 fills in debug, " +
     "profile, tsan, lsan, tysan, fuzzing, coverage and mutate; the places are " +
-    "Apple silicon's macOS and Linux on x86-64 or arm64 (ADR 0062).\n" +
-    "Fix: --config=dev (the default) or --config=release, on one of those places"
+    "Apple silicon's macOS and Linux on x86-64 or arm64 (ADR 0062). A target " +
+    "of ours built as a tool is in the exec configuration, whose flavour, " +
+    "exec, is not written either.\n" +
+    "Fix: --config=dev (the default) or --config=release, on one of those " +
+    "places, and no other --platform_suffix; for a tool of ours, write the " +
+    "flavour exec in engine/bazel/flags.bzl and its setting in engine/BUILD.bazel"
 )
 
 def _by_flavor(field):

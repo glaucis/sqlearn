@@ -23,7 +23,7 @@ The first element of the command line is the tool, not an argument
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
-load("//engine/bazel:actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
+load("//engine/bazel:actions.bzl", "ACTIONS_ASPECT", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
 
 def _parse(allowed):
     """Return the exact entries, the patterns (start, end) and the options with a value."""
@@ -69,12 +69,22 @@ def _impl(ctx):
         COMPILE: ctx.attr.compile + ["-D" + d for d in ctx.attr.defines],
         LINK: ctx.attr.link,
     }
+    _, tool_patterns, _ = _parse(ctx.attr.tools)
     for mnemonic in ctx.attr.checked:
         exact, patterns, options = _parse(allowed[mnemonic])
         actions = cpp_actions(env, [mnemonic])
         if not actions:
             analysistest.fail(env, "{} has no {} action to hold its list to".format(label, mnemonic))
         for action in actions:
+            tool = action.argv[0]
+            if ctx.attr.tools and not [t for t in tool_patterns if _matches(tool, t[0], t[1])]:
+                analysistest.fail(env, "{} of {} is run by {}, no compiler of ours ({})\nThe whole line: {}".format(
+                    mnemonic,
+                    label,
+                    tool,
+                    ", ".join(ctx.attr.tools),
+                    line(action),
+                ))
             strays = _strays(action, exact, patterns, options)
             if strays:
                 analysistest.fail(env, "{} of {} carries arguments outside its allow-list: {}\nThe whole line: {}".format(
@@ -85,16 +95,82 @@ def _impl(ctx):
                 ))
     return analysistest.end(env)
 
-_args_test = analysistest.make(
+_ATTRS = {
+    "archive": attr.string_list(doc = "The arguments allowed on an archive."),
+    "checked": attr.string_list(doc = "The mnemonics whose list was given, each held."),
+    "compile": attr.string_list(doc = "The arguments allowed on a compile."),
+    "defines": attr.string_list(doc = "Definitions allowed on a compile, each as -D<define>."),
+    "link": attr.string_list(doc = "The arguments allowed on a link."),
+    "tools": attr.string_list(doc = "Patterns of the tools a held line may be run by; empty, not looked at."),
+}
+
+_args_test = analysistest.make(_impl, attrs = _ATTRS)
+
+# The same check on the target built for the exec configuration, as a tool
+# another action runs. analysistest.make configures its target only by a
+# change of settings, which cannot reach that configuration, so this test is
+# made by hand: an analysis test whose target is built for exec and read by
+# ACTIONS_ASPECT (engine/bazel/actions.bzl).
+_exec_args_test = rule(
     _impl,
-    attrs = {
-        "archive": attr.string_list(doc = "The arguments allowed on an archive."),
-        "checked": attr.string_list(doc = "The mnemonics whose list was given, each held."),
-        "compile": attr.string_list(doc = "The arguments allowed on a compile."),
-        "defines": attr.string_list(doc = "Definitions allowed on a compile, each as -D<define>."),
-        "link": attr.string_list(doc = "The arguments allowed on a link."),
-    },
+    attrs = dict(
+        _ATTRS,
+        # analysistest.fail names the test by it, as analysistest.make sets.
+        _impl_name = attr.string(default = "_impl"),
+        target_under_test = attr.label(
+            aspects = [ACTIONS_ASPECT],
+            cfg = "exec",
+            mandatory = True,
+        ),
+    ),
+    analysis_test = True,
+    test = True,
+    toolchains = ["@bazel_skylib//toolchains/unittest:toolchain_type"],
 )
+
+def _lists(macro, name, compile, archive, link, defines):
+    """Return the mnemonics whose list was given; fail when none is, or defines lack a compile."""
+    lists = {COMPILE: compile, ARCHIVE: archive, LINK: link}
+    checked = [m for m, allowed in lists.items() if allowed != None]
+    if not checked:
+        fail("{}(name = \"{}\"): no list given.\nFix: give {}, the lines to hold".format(
+            macro,
+            name,
+            "compile or link" if macro == "sq_exec_args_test" else "compile, archive or link",
+        ))
+    if defines and compile == None:
+        fail("{}(name = \"{}\"): defines are allowed on a compile, and no compile list is given.\nFix: give compile, or leave defines out".format(macro, name))
+    return checked
+
+def sq_exec_args_test(name, target, tools, compile = None, link = None, **kwargs):
+    """Fail when `target`, built for the exec configuration, carries an argument outside its list.
+
+    sq_args_test's check on a target built as a tool, and that each line it
+    holds is run by one of `tools`: so a C++ tool another action runs is
+    compiled and linked by a compiler of ours, with no flag from elsewhere.
+
+    Args:
+        name: The test's name.
+        target: The C++ program whose actions are read, built for exec.
+        tools: Patterns, each with one `*`, of the compilers that may run
+            its compiles and links: ours.
+        compile: The allow-list of every compile; None, not looked at.
+        link: The allow-list of every link; None, not looked at.
+        **kwargs: Common test attributes.
+    """
+    if not tools:
+        fail("sq_exec_args_test(name = \"{}\"): no tools given, so no line's compiler would be looked at.\nFix: give tools, the patterns of our compilers (TOOLS in allowed.bzl)".format(name))
+    _exec_args_test(
+        name = name,
+        target_under_test = target,
+        checked = _lists("sq_exec_args_test", name, compile, None, link, []),
+        compile = [] if compile == None else compile,
+        archive = [],
+        link = [] if link == None else link,
+        defines = [],
+        tools = tools,
+        **kwargs
+    )
 
 def sq_args_test(name, target, compile = None, archive = None, link = None, defines = [], **kwargs):
     """Fail when a compile, archive or link of `target` carries an argument outside its own list.
@@ -109,16 +185,10 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
         defines: Definitions allowed on a compile, each as -D<define>.
         **kwargs: Common test attributes.
     """
-    lists = {COMPILE: compile, ARCHIVE: archive, LINK: link}
-    checked = [m for m, allowed in lists.items() if allowed != None]
-    if not checked:
-        fail("sq_args_test(name = \"{}\"): no list given.\nFix: give compile, archive or link, the lines to hold".format(name))
-    if defines and compile == None:
-        fail("sq_args_test(name = \"{}\"): defines are allowed on a compile, and no compile list is given.\nFix: give compile, or leave defines out".format(name))
     _args_test(
         name = name,
         target_under_test = target,
-        checked = checked,
+        checked = _lists("sq_args_test", name, compile, archive, link, defines),
         compile = [] if compile == None else compile,
         archive = [] if archive == None else archive,
         link = [] if link == None else link,

@@ -113,3 +113,25 @@ LINK_ALLOWED = _LINK + _by_place(
     linux = _LINK_LINUX,
     llvm_on_macos = _LINK_LLVM_ON_MACOS,
 )
+
+# The exec configuration's alone, where a target is built as a tool another
+# action runs (//engine/bazel/toolchain/probe:exec_args_test), and nothing
+# else's: a compile or link in the target configuration still refuses both.
+# Bazel puts them there itself, and no flag of ours takes them away: that
+# configuration has `copt` and `cxxopt` [-g0] and `strip` always (Bazel
+# 9.3.3, `bazel config` on darwin_arm64-opt-exec; .bazelrc's --strip=never
+# does not reach it), so rules_cc's compile_flags give -g0 twice and its
+# strip_flags once more, and its strip_debug_symbols give -Wl,-S. Neither is
+# an optimisation, warning, hardening, language-standard or sanitizer flag:
+# a tool has no debug information, and is stripped.
+EXEC_COMPILE_EXTRA = ["-g0"]
+EXEC_LINK_EXTRA = ["-Wl,-S"]
+
+# The compilers of ours, the first element of a compile's and a link's line:
+# the toolchains' repositories (engine/bazel/toolchain/repos.bzl), Apple
+# clang's and the locked LLVM's. A line run by any other is another
+# toolchain's.
+TOOLS = [
+    "external/+sq_apple_clang+sq_apple_clang/bin/*",
+    "external/+sq_locked_llvm+sq_locked_llvm/bin/*",
+]

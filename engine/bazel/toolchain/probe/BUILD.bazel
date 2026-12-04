@@ -8,8 +8,16 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load(":allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "LINK_ALLOWED")
-load(":args_test.bzl", "sq_args_test")
+load(
+    ":allowed.bzl",
+    "ARCHIVE_ALLOWED",
+    "COMPILE_ALLOWED",
+    "EXEC_COMPILE_EXTRA",
+    "EXEC_LINK_EXTRA",
+    "LINK_ALLOWED",
+    "TOOLS",
+)
+load(":args_test.bzl", "sq_args_test", "sq_exec_args_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 
 cc_binary(
@@ -46,6 +54,19 @@ sq_args_test(
     archive = ARCHIVE_ALLOWED,
     compile = COMPILE_ALLOWED,
     target = ":greeting",
+)
+
+# The same program built as a tool, for the exec configuration (a later part's
+# DuckDB step or code generator): compiled and linked by a compiler of ours,
+# with no flag from elsewhere but the two Bazel's exec configuration puts there
+# itself (allowed.bzl). That configuration has a flavour of its own, `exec`,
+# which flags.bzl does not fill in: hello takes none of its flags.
+sq_exec_args_test(
+    name = "exec_args_test",
+    compile = COMPILE_ALLOWED + EXEC_COMPILE_EXTRA,
+    link = LINK_ALLOWED + EXEC_LINK_EXTRA,
+    target = ":hello",
+    tools = TOOLS,
 )
 
 # No other toolchain stands in for ours: on a platform none of ours is
