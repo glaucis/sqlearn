@@ -1,9 +1,9 @@
 ---
-type: architecture
-tags: [setup, tooling, git-hooks, just, uv, pixi]
+type: guide
+tags: [setup, tooling, bazel, just, uv, pixi]
 summary: "How to set up a sqlearn clone: install the tools, run just setup, the just recipes and presets, the git hooks, and the editor tools."
 related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/architecture/testing.md, engine/CMakePresets.json, engine/cmake/ccache.cmake, pyproject.toml, commitlint.config.mjs]
-mdindex: [type=4ca303, tags=c7c706]
+mdindex: [type=83ca68, tags=026411]
 ---
 # Setting up
 
