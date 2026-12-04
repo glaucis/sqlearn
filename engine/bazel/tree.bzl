@@ -17,10 +17,11 @@ reruns the test.
   makes, with what it holds. `placed` maps a label of one file or one folder
   to a place of its own. Analysis fails on a file of any other repository,
   and on two files given one place.
-- A copy whose target declares no `justfile` holds a placeholder there,
-  which `just` refuses to read, naming the fix: the copy lies under Bazel's
-  execroot, whose links lead to the checkout, so a `just` searching upward
-  from it would otherwise read the checkout's justfile.
+- The copy holds what its target declares, nothing else: it lies under
+  Bazel's execroot, whose links lead to the checkout, so the main runs the
+  test from a copy of it in a folder with no checkout file above
+  (engine/bazel/pytest_main.py's run_root), and a `just`, git or uv
+  searching upward from there finds nothing of the checkout's.
 - The copy is built at the default Python whatever version its test runs on
   (sq_default_python_transition): it holds the same files on each, so a
   test's twins on 3.13 and 3.14 share its one copy, with no folder of their
@@ -33,12 +34,6 @@ reruns the test.
 """
 
 load(":release.bzl", "sq_default_python_transition")
-
-# Not a justfile: `just` refuses it at its parse, whatever it was asked,
-# and shows the line that names the fix.
-_PLACEHOLDER = """# The copy of a Bazel test target (engine/bazel/tree.bzl).
-this target declares no justfile. Fix: add //:justfiles to its data
-"""
 
 # The local repositories of MODULE.bazel and their paths in the checkout: a
 # file of one is copied where the repository lies, as a test reading it by
@@ -121,11 +116,6 @@ def _impl(ctx):
                   "given to a target of one file or one folder ({} has {}).\n" +
                   "Fix: name one file or folder, at a relative path without ..").format(target.label, place, target.label, len(files)))
         give(files[0], place, "placed")
-
-    if "justfile" not in places:
-        placeholder = ctx.actions.declare_file(ctx.label.name + ".justfile")
-        ctx.actions.write(placeholder, _PLACEHOLDER)
-        give(placeholder, "justfile", "the placeholder")
 
     tree = ctx.actions.declare_directory(ctx.label.name)
     copies = ctx.actions.declare_file(ctx.label.name + ".copies")

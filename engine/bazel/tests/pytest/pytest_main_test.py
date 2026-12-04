@@ -6,8 +6,9 @@ with a pyproject.toml of one `[tool.pytest.ini_options]` line, and reads its
 exit code, its output and its JUnit file. The guard fails a run on a skip not
 allowed, an allowed skip that did not skip, a deselection or allowed skip of
 no collected test, a test the marks deselected without a slow twin, and a run
-that ran no test, each with a `Fix:` line; a test writing under a read-only
-copy passes only with `--writable`; and the environment is the tests' own.
+that ran no test, each with a `Fix:` line; a copy runs from a copy of itself
+with no checkout's file above it, read-only unless `--writable`; a Python
+outside Bazel's outputs is refused; and the environment is the tests' own.
 
 The paths come from the target's environment: SQ_MAIN, SQ_FIXTURE (one
 fixture, beside the others), SQ_TOOLS_PROGRAM (a program of the tests' tools'
@@ -19,6 +20,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,14 +91,18 @@ def _run(
     *options: str,
     marks: str = "not slow",
     test_tmpdir: bool = True,
+    scratch: Path | None = None,
+    prefix: Path | None = None,
 ) -> Run:
     """Run the main on the copy's PLACE as a test target does.
 
-    Without `test_tmpdir`, TEST_TMPDIR is not set, as outside Bazel.
+    Without `test_tmpdir`, TEST_TMPDIR is not set, as outside Bazel;
+    `scratch` is the TEST_TMPDIR given, `tmp_path / "test_tmpdir"` unless
+    named. With `prefix`, the main runs with that folder as its sys.prefix.
     """
     junit = tmp_path / "junit.xml"
-    scratch = tmp_path / "test_tmpdir"
-    scratch.mkdir(exist_ok=True)
+    scratch = scratch or tmp_path / "test_tmpdir"
+    scratch.mkdir(parents=True, exist_ok=True)
     environment = {
         **os.environ,
         "PYTHONPATH": os.pathsep.join(p for p in sys.path if p),
@@ -106,10 +112,19 @@ def _run(
     }
     if not test_tmpdir:
         del environment["TEST_TMPDIR"]
+    main = str(_given("SQ_MAIN"))
+    start = [sys.executable, main]
+    if prefix is not None:
+        start = [
+            sys.executable,
+            "-c",
+            "import runpy, sys; "
+            f"sys.prefix = {str(prefix)!r}; sys.argv[0] = {main!r}; "
+            f"runpy.run_path({main!r}, run_name='__main__')",
+        ]
     done = subprocess.run(
         [
-            sys.executable,
-            str(_given("SQ_MAIN")),
+            *start,
             "--root",
             str(root),
             "--file",
@@ -253,6 +268,86 @@ def test_a_write_under_a_read_only_copy_fails(tmp_path: Path) -> None:
         _writable_again(root)
     assert run.code == 1, run.output
     assert not (root / "written.txt").exists()
+
+
+def _checkout(folder: Path) -> Path:
+    """Return a folder holding each file a tool searches upward for.
+
+    A justfile with a recipe, a repository, `.python-version`,
+    `pyproject.toml` and `uv.lock`, as a checkout above Bazel's execution
+    root offers them.
+    """
+    folder.mkdir(parents=True)
+    (folder / "justfile").write_text("checkouts-recipe:\n    echo checkout\n")
+    subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
+    (folder / ".python-version").write_text("3.12\n")
+    (folder / "pyproject.toml").write_text("[project]\nname = 'checkout'\n")
+    (folder / "uv.lock").write_text("version = 1\n")
+    return folder
+
+
+def test_no_checkout_file_lies_above_the_root(tmp_path: Path) -> None:
+    """A copy given under a checkout runs where none of its files lie above.
+
+    Inside the test, no ancestor of the root holds a justfile, `.git`,
+    `.python-version`, `pyproject.toml` or `uv.lock`, and `just --summary`
+    fails with "No justfile found", not the checkout's recipes.
+    """
+    root = _copy(_checkout(tmp_path / "checkout"), "test_no_checkout_above.py")
+    run = _run(tmp_path, root)
+    assert run.code == 0, run.output
+    assert run.outcomes() == {
+        "test_no_checkout_file_lies_above_the_root": "passed",
+        "test_just_finds_no_justfile_from_the_root": "passed",
+    }, run.output
+
+
+def test_a_test_tmpdir_under_a_checkout_is_not_where_the_copy_runs(
+    tmp_path: Path,
+) -> None:
+    """A TEST_TMPDIR with a checkout's files above it is passed over.
+
+    As where the execution root holds the checkout's links above it: the
+    copy of the copy goes into a folder of tempfile's instead.
+    """
+    checkout = _checkout(tmp_path / "checkout")
+    root = _copy(checkout, "test_no_checkout_above.py")
+    run = _run(tmp_path, root, scratch=checkout / "_tmp" / "test_tmpdir")
+    assert run.code == 0, run.output
+    assert run.outcomes() == {
+        "test_no_checkout_file_lies_above_the_root": "passed",
+        "test_just_finds_no_justfile_from_the_root": "passed",
+    }, run.output
+
+
+def test_a_read_only_copy_stays_read_only(tmp_path: Path) -> None:
+    """A write at the root fails without --writable, the copy given writable."""
+    run = _run(tmp_path, _copy(tmp_path, "test_read_only_root.py"))
+    assert run.code == 0, run.output
+    assert run.outcomes() == {
+        "test_a_new_file_at_the_root_is_refused": "passed",
+        "test_a_file_of_the_root_is_refused": "passed",
+    }, run.output
+
+
+def test_a_python_outside_bazels_outputs_is_refused(tmp_path: Path) -> None:
+    """A Python whose environment lies outside Bazel's outputs is refused.
+
+    The stand-in environment has its own pyvenv.cfg, of a Python whose home
+    is /usr, in a folder of tempfile's: neither in the test's runfiles nor
+    in Bazel's output base.
+    """
+    outside = Path(tempfile.mkdtemp(prefix="sq-stand-in-"))
+    try:
+        (outside / "pyvenv.cfg").write_text("home = /usr/bin\n")
+        run = _run(tmp_path, _copy(tmp_path, "test_two_pass.py"), prefix=outside)
+    finally:
+        shutil.rmtree(outside)
+    assert run.code != 0, run.output
+    assert f"The test's Python ({outside})" in run.output, run.output
+    assert "Bazel's output base" in run.output, run.output
+    assert "Fix:" in run.output, run.output
+    assert not run.junit.exists(), run.output
 
 
 def test_a_writable_run_writes_into_a_copy_of_the_copy(tmp_path: Path) -> None:

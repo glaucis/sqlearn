@@ -58,17 +58,13 @@ py_test(
     name = "tree_test",
     size = "small",
     srcs = ["tree_test.py"],
-    args = [
-        "$(rootpath :tree_test_subject)",
-        "$(rootpath @sq_test_tools//:bin/just)",
-    ],
+    args = ["$(rootpath :tree_test_subject)"],
     # The rule too: a change to it reruns the test, whose result a copy
     # turned into links would otherwise keep (Bazel digests a folder of
     # links as the files they lead to).
     data = [
         ":tree_test_subject",
         "//engine/bazel:tree.bzl",
-        "@sq_test_tools//:bin/just",
     ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
