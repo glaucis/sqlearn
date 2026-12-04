@@ -3,12 +3,15 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-04 · Branch: `main` (part 1 of the move to Bazel merged and
-pushed; Phase 3a merged, all but its benchmark run) · Checks:
-`just verify local` passed on `0e44bec` (mutation included); on GitHub the Linux
-tests (47149568492, 47149575871) and `validate_linalg` (47149760159,
-47149768126) pass on `6633bcd`, x64 and arm64; the push of `main` starts the
-checks and the site
+Updated: 2026-12-04 · Branch: `main` (part 1 of the move to Bazel merged, and
+pushed with the branch `bazel-part-1` on Tomas's word of 2026-12-03: "when
+part 1 will be done. Update handoff commit and push all"; Phase 3a merged, all
+but its benchmark run) · Checks: on part 1's last commit `just check local
+all`, `just test local python engine sql` and all 108 Bazel tests passed; no
+`just verify local` since `0e44bec`, before the move (it waits on his word,
+below); on GitHub the Linux tests (47149568492, 47149575871) and
+`validate_linalg` (47149760159, 47149768126) passed on `6633bcd`, x64 and
+arm64, before the move; this push of `main` starts the checks and the site
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -132,7 +135,8 @@ everything, the wheel users install included. How a tool's version moves:
   and here. Delete both?
   (since 2026-12-03)
 - **A full run before part 1 of the move to Bazel merged**: `just verify
-  local` (about 20 minutes of this Mac, more now that every record is new
+  local` (an estimate: 20 minutes or more of this Mac; it took 17.4 after
+  three changed lines on 2026-12-03, and every record is new
   since the tools' list changed) was not made before the merge, the agent's
   call: the CMake build and every C++ source are untouched, and the checks,
   the tooling and engine tests and all 108 Bazel tests passed. His word to run
