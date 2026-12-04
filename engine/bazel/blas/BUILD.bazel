@@ -1,0 +1,24 @@
+# BLAS and LAPACK, the libraries under raw/blas.cpp and raw/lapack.cpp:
+# Bazel's form of engine/cmake/blas.cmake's sq_blas, the one target that
+# whatever calls or links them links. On macOS Apple's Accelerate, the
+# system's framework: nothing is built, its headers come from the SDK the
+# toolchain names (-isysroot), and the framework is this target's link
+# option alone. CMake's SQ_BLAS and SQ_LAPACK are options of the build, not
+# definitions on any compile, so this target gives none. Linux's OpenBLAS,
+# from its submodule, is part 4.
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+cc_library(
+    name = "blas",
+    linkopts = select(
+        {"@platforms//os:macos": [
+            "-framework",
+            "Accelerate",
+        ]},
+        no_match_error = "BLAS and LAPACK are Accelerate's on macOS alone under Bazel: Linux is part 4 " +
+                         "(OpenBLAS from engine/third_party/openblas), Windows waits for #89.\n" +
+                         "Fix: build on macOS, or with CMake (engine/cmake/blas.cmake)",
+    ),
+    visibility = ["//engine/src/raw:__pkg__"],
+)

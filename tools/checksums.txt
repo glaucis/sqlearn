@@ -10,3 +10,6 @@ b2541b1715525db9f6387869caa3166c2939e16a6763157c374359fedea9c7b8  pixi-aarch64-u
 ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f  gitleaks_8.30.1_darwin_arm64.tar.gz:gitleaks
 00e91bbe655bd7c47753e8cfe61cb76ea1a5d7e7702fe161ee40102b46b3823b  gitleaks_8.30.1_linux_arm64.tar.gz:gitleaks
 88f91962aa2f93ac6ab281d553b9e125f5197bbbce38f9f2437f7299c32e5509  gitleaks_8.30.1_linux_x64.tar.gz:gitleaks
+5bcb76f9e94651f1eeec72243a69b03b4cd589c104611c583a59d4abbf9ea15a  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-darwin-arm64
+41349440c343005f0531ad128df3d3da58e39d5b50bda3eb495e186c2e0bd23b  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-arm64
+24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-x86_64

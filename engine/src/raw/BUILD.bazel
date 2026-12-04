@@ -1,0 +1,119 @@
+# The raw group, the one layer allowed raw memory (ADR 0065), so it takes
+# SQ_RAW_COPTS, without -Wunsafe-buffer-usage (engine/CMakeLists.txt, the
+# sq_add_group call for raw). It calls BLAS and LAPACK (blas.cpp,
+# lapack.cpp), and links them through //engine/bazel/blas: Accelerate on
+# macOS. The Windows sources (stack_walk_windows.cpp, psapi) wait for #89.
+
+load("//engine/bazel:flags.bzl", "SQ_RAW_COPTS")
+load("//engine/bazel:copies_test.bzl", "sq_tested_copies_test")
+load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "raw",
+    srcs = [
+        "blas.cpp",
+        "buffer.cpp",
+        "demangle.cpp",
+        "fd_writer.cpp",
+        "fixed_text.cpp",
+        "images.cpp",
+        "lapack.cpp",
+        # The alternate signal stack is POSIX's alone.
+        "signal_stack.cpp",
+    ],
+    hdrs = [
+        "blas.hpp",
+        "borrowed.hpp",
+        "buffer.hpp",
+        "demangle.hpp",
+        "fd_writer.hpp",
+        "fixed_text.hpp",
+        "images.hpp",
+        "lapack.hpp",
+        "signal_stack.hpp",
+        "stack_walk.hpp",
+    ],
+    copts = SQ_RAW_COPTS,
+    # The benchmark's variants and checks (blas.hpp, lapack.hpp), on the
+    # tests' build of the group alone: :raw_module, which the module takes,
+    # never has them (CMake gives them to a preset's build alone). Every
+    # test program links :raw_tested, as every preset's program links the
+    # raw that carries them.
+    defines = ["SQ_LINALG_VARIANTS"],
+    deps = [
+        "//engine/bazel/blas",
+        "//engine/src/core",
+    ],
+    # The hardening modes' test is libc++'s alone, macOS's standard library
+    # under both toolchains (engine/bench/BUILD.bazel).
+    test_deps = select({
+        "@platforms//os:macos": ["//engine/bench:hardening_modes"],
+        "//conditions:default": [],
+    }),
+    tests = [
+        "//engine/tests/raw:test_blas.cpp",
+        "//engine/tests/raw:test_borrowed.cpp",
+        "//engine/tests/raw:test_buffer.cpp",
+        "//engine/tests/raw:test_demangle.cpp",
+        "//engine/tests/raw:test_lapack.cpp",
+        "//engine/tests/raw:test_signal_safe.cpp",
+    ] + select({
+        "@platforms//os:macos": ["//engine/tests/raw:test_hardening_modes.cpp"],
+        "//conditions:default": [],
+    }),
+)
+
+# The test-only definition reaches the tests' copy alone, never the module's.
+[
+    sq_flags_test(
+        name = "variants_on_{}_{}_test".format(target, flavor),
+        flavor = flavor,
+        must = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_tested") else [],
+        must_not = [] if target.endswith("_tested") else ["-DSQ_LINALG_VARIANTS"],
+        target = ":" + target,
+    )
+    for target in [
+        "raw",
+        "raw_module",
+        "raw_tested",
+    ]
+    for flavor in [
+        "dev",
+        "release",
+    ]
+]
+
+# test_raw links the tests' copy of raw alone.
+sq_tested_copies_test(
+    name = "test_raw_links_tested_copies_test",
+    groups = ["raw"],
+    target = ":test_raw",
+)
+
+# raw's test program compiles with the flavour's hardening mode, the test of
+# the modes among its files (only the modes' library goes without it,
+# engine/bench/BUILD.bazel), and links Accelerate through
+# //engine/bazel/blas, its one link option.
+[
+    sq_flags_test(
+        name = "test_raw_flags_{}_test".format(flavor),
+        flavor = flavor,
+        link_must = [
+            "-framework",
+            "Accelerate",
+        ],
+        must = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_" + mode],
+        target = ":test_raw",
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for flavor, mode in [
+        ("dev", "EXTENSIVE"),
+        ("release", "FAST"),
+    ]
+]

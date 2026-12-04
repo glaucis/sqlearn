@@ -1,0 +1,260 @@
+"""The one place sqlearn's compile and link flags are written for Bazel
+(docs/specs/bazel.md, §6.3), taken over line by line from
+engine/cmake/warnings.cmake, engine/cmake/hardening.cmake and
+engine/cmake/groups.cmake (docs/specs/bazel-inventory.md, §1.3). The
+toolchains (engine/bazel/toolchain/) add none of these.
+
+A flavour is //engine:flavor (engine/BUILD.bazel), chosen by --config=dev
+(the default) or --config=release (.bazelrc). Only dev and release are filled
+in; any other flavour, or a place other than Apple silicon's macOS and Linux
+on x86-64 or arm64, fails the build with _NOT_BUILT.
+
+A target of ours takes:
+
+    copts = SQ_COPTS,            # SQ_RAW_COPTS for engine/src/raw/ alone
+    local_defines = SQ_DEFINES,  # SQ_DEFINES_OWN_HARDENING for engine/bench's
+                                 # hardening modes alone
+    linkopts = SQ_LINKOPTS,      # on a program; a library passes it on
+
+and third-party code takes `copts = SQ_THIRD_PARTY_COPTS` beside its own.
+A sanitizer's canary takes `copts = SQ_CANARY_COPTS` (the flavour without
+our warnings), and a must-not-compile case's control adds
+`sq_warning_off(<warning>)` to SQ_COPTS (engine/bazel/compile_test.bzl).
+"""
+
+# The language (groups.cmake, lines 11-23): C++23 without extensions, hidden
+# symbols and hidden inline functions (the module exports DuckDB's alone),
+# position-independent code. The include root engine/src is not a flag: each
+# group's headers are given with `strip_include_prefix = "/engine/src"`
+# (engine/bazel/group.bzl).
+_STANDARD = ["-std=c++23"]
+_LANGUAGE = _STANDARD + [
+    "-fPIC",
+    "-fvisibility=hidden",
+    "-fvisibility-inlines-hidden",
+]
+
+# warnings.cmake, lines 8-21, then Clang's additions (lines 51-53): both
+# toolchains are Clang.
+#
+# -Wlifetime-safety (lines 54-77) was a probe in CMake: added where a compile
+# with -Werror=unknown-warning-option accepts it. Asked again on 2026-12-03,
+# compiling a one-line file: Apple clang 21.0.0 (clang-2100.4.1.1) accepts it,
+# and the locked LLVM 23.1.6 accepts it (the same LLVM on Linux). So both
+# toolchains get it; a compiler that refuses it fails every compile of ours.
+_WARNINGS = [
+    "-Wall",
+    "-Wextra",
+    "-Wconversion",
+    "-Wsign-conversion",
+    "-Wshadow",
+    "-Wold-style-cast",
+    "-Wnon-virtual-dtor",
+    "-Wimplicit-fallthrough",
+    "-Wswitch-enum",
+    "-Wdouble-promotion",
+    "-Werror",
+    "-Wdocumentation",
+    "-Wthread-safety",
+    "-Wlifetime-safety",
+]
+
+# Everywhere but engine/src/raw/, the one layer for raw memory (ADR 0065;
+# warnings.cmake, lines 6-7 and 53).
+_BUFFER_WARNING = ["-Wunsafe-buffer-usage"]
+
+# Never -ffast-math (ADR 0063). FMA contraction off, so every compiler and
+# platform gives the same bits; a kernel that wants FMA calls std::fma,
+# validated (ADR 0071). Contraction is turned on only for one target or
+# kernel whose benchmark shows a gain and whose validation passes, with the
+# reason and the benchmark written here (warnings.cmake, lines 79-84).
+_FP_OPTIONS = ["-ffp-contract=off"]
+
+# The debug flavours (hardening.cmake, line 156), then dev's sanitizers (line
+# 179). A finding fails the program: -fno-sanitize-recover=all.
+_DEBUG_OPTIONS = [
+    "-O1",
+    "-g",
+    "-fno-omit-frame-pointer",
+    "-ftrivial-auto-var-init=pattern",
+]
+_DEV_SANITIZERS = [
+    "-fsanitize=address,undefined",
+    "-fno-sanitize-recover=all",
+]
+
+# The release's levels (lines 273-280): line tables alone for crash reports'
+# file and line (GCC's -g1 is never needed: both toolchains are Clang), and
+# uninitialised locals zeroed. No ThinLTO: no build with it has been measured.
+_RELEASE_LEVELS = [
+    "-O2",
+    "-gline-tables-only",
+    "-ftrivial-auto-var-init=zero",
+]
+
+# The release hardening of OpenSSF's compiler options guide (lines 46-79):
+# _FORTIFY_SOURCE needs optimisation, and is undefined first in case another
+# level was set.
+#
+# -fstack-clash-protection was a probe in CMake: added where a compile and
+# link with -Werror=unused-command-line-argument accepts it. Asked again on
+# 2026-12-03: on Apple silicon's macOS Apple clang 21.0.0 and the locked LLVM
+# 23.1.6 both refuse it ("argument unused during compilation"), so macOS goes
+# without; on Linux the locked LLVM takes it, as
+# tests/engine/test_presets.py::test_the_stack_clash_probe_asks_each_compiler_its_own_way
+# holds on GitHub's runners (the Mac builds macOS only, ADR 0083).
+#
+# Branch protection signs return addresses on arm64; on macOS it holds the
+# floor at macOS 27 (ADR 0062's amendment).
+_FORTIFY = [
+    "-U_FORTIFY_SOURCE",
+    "-D_FORTIFY_SOURCE=3",
+    "-fstack-protector-strong",
+]
+_BRANCH_PROTECTION = ["-mbranch-protection=standard"]
+_STACK_CLASH = ["-fstack-clash-protection"]
+
+# CPU targets as ADR 0062 (lines 31-36): Apple silicon gets apple-m1;
+# elsewhere the compiler's safe default.
+_APPLE_CPU = ["-mcpu=apple-m1"]
+
+# On Linux each function in its own section, every flavour (lines 411-416):
+# GNU ld's map names a crash report's frames by them.
+_LINUX_SECTIONS = ["-ffunction-sections"]
+
+# The hardened standard library (lines 28-29, 301-314), a definition before
+# any header. On macOS libc++: extensive everywhere but release and profile,
+# which take fast. On Linux the locked LLVM compiles against the lock's
+# libstdc++, whose own checks are _GLIBCXX_ASSERTIONS in every flavour
+# (_GLIBCXX_DEBUG never: it changes the ABI). CMake asks the compiler which
+# library it gives; here the place says it.
+_LIBCXX_EXTENSIVE = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"
+_LIBCXX_FAST = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"
+_LIBSTDCXX = "_GLIBCXX_ASSERTIONS"
+
+# CMake's build types' defaults, which our presets keep: dev is Debug (`-g`,
+# assert on), release is Release (`-O3 -DNDEBUG`). Ours take the flavour's
+# levels in place of the build type's, keeping -DNDEBUG
+# (sq_flavor_levels_only, lines 383-401); third-party code keeps all of them.
+_DEBUG_BUILD_TYPE = ["-g"]
+_RELEASE_BUILD_TYPE = ["-O3", "-DNDEBUG"]
+
+def _flavor(copts, defines, linkopts, third_party, hardening):
+    """One flavour at one place: what ours and third-party code get.
+
+    `defines` ends with the hardening define, `hardening`; the hardening
+    modes' library alone takes them without it (SQ_DEFINES_OWN_HARDENING).
+    """
+    return struct(
+        copts = copts,
+        defines = defines,
+        own_hardening = [d for d in defines if d != hardening],
+        linkopts = linkopts,
+        third_party = third_party,
+    )
+
+def _dev(hardening, extra):
+    # The sanitizers reach the link, and third-party code with the hardening
+    # define (sq_flavor_everywhere, lines 430-438): a sanitizer that sees half
+    # a program misses errors and reports false ones.
+    return _flavor(
+        copts = _DEBUG_OPTIONS + _DEV_SANITIZERS + extra,
+        defines = [hardening],
+        linkopts = _DEV_SANITIZERS,
+        third_party = _DEBUG_BUILD_TYPE + _DEV_SANITIZERS + ["-D" + hardening],
+        hardening = hardening,
+    )
+
+def _release(hardening, extra):
+    # The hardening define reaches third-party code in release too, as every
+    # preset gives it (sq_flavor_everywhere); the wheel's DuckDB is not
+    # compiled with these flags (a later part's step).
+    return _flavor(
+        copts = _RELEASE_LEVELS + extra,
+        defines = ["NDEBUG", hardening],
+        linkopts = [],
+        third_party = _RELEASE_BUILD_TYPE + ["-D" + hardening],
+        hardening = hardening,
+    )
+
+# Each place, each flavour that is built.
+_FLAVORS = {
+    "linux_aarch64": {
+        "dev": _dev(_LIBSTDCXX, _LINUX_SECTIONS),
+        "release": _release(_LIBSTDCXX, _FORTIFY + _STACK_CLASH + _BRANCH_PROTECTION + _LINUX_SECTIONS),
+    },
+    "linux_x86_64": {
+        "dev": _dev(_LIBSTDCXX, _LINUX_SECTIONS),
+        "release": _release(_LIBSTDCXX, _FORTIFY + _STACK_CLASH + _LINUX_SECTIONS),
+    },
+    "macos_arm64": {
+        "dev": _dev(_LIBCXX_EXTENSIVE, []),
+        "release": _release(_LIBCXX_FAST, _APPLE_CPU + _FORTIFY + _BRANCH_PROTECTION),
+    },
+}
+
+_NOT_BUILT = (
+    "This flavour, or this place, is not built yet: part 5 fills in debug, " +
+    "profile, tsan, lsan, tysan, fuzzing, coverage and mutate; the places are " +
+    "Apple silicon's macOS and Linux on x86-64 or arm64 (ADR 0062).\n" +
+    "Fix: --config=dev (the default) or --config=release, on one of those places"
+)
+
+def _by_flavor(field):
+    """A select of one field of _FLAVORS, keyed on //engine:<flavour>_on_<place>."""
+    return select(
+        {
+            Label("//engine:{}_on_{}".format(flavor, place)): getattr(entry, field)
+            for place, flavors in _FLAVORS.items()
+            for flavor, entry in flavors.items()
+        },
+        no_match_error = _NOT_BUILT,
+    )
+
+# Our sources' compile options: the language, the warnings, the floating-point
+# rule, then the flavour's own.
+SQ_COPTS = _LANGUAGE + _WARNINGS + _BUFFER_WARNING + _FP_OPTIONS + _by_flavor("copts")
+
+# The raw memory layer's: SQ_COPTS without -Wunsafe-buffer-usage.
+SQ_RAW_COPTS = _LANGUAGE + _WARNINGS + _FP_OPTIONS + _by_flavor("copts")
+
+# A canary's (engine/tests/canary; sq_add_canary, hardening.cmake): the
+# language standard and the flavour (its sanitizers, optimisation and debug
+# levels), never our warnings: a canary breaks them on purpose, as it holds
+# the one fault its sanitizer finds. It takes SQ_DEFINES and SQ_LINKOPTS as
+# any program of ours.
+SQ_CANARY_COPTS = _STANDARD + _by_flavor("copts")
+
+def sq_warning_off(warning):
+    """Return the options that turn one of our warnings off, as `-Wno-<warning>`.
+
+    For a must-not-compile case's control alone (engine/bazel/compile_test.bzl):
+    the same source and SQ_COPTS, with the one warning the case breaks off.
+
+    Args:
+        warning: The warning's name without `-W` ("conversion").
+
+    Returns:
+        The list of the one option.
+    """
+    return ["-Wno-" + warning]
+
+# Our sources' definitions, for `local_defines`: the hardened standard
+# library, and NDEBUG where the build type turns assert off.
+SQ_DEFINES = _by_flavor("defines")
+
+# SQ_DEFINES without the hardened standard library's define, for one target
+# alone: engine/bench's hardening modes, three files each of which sets
+# libc++'s mode itself before any header (a second definition would fail it
+# as a redefinition), as engine/bench/CMakeLists.txt takes SQ_HARDENING off
+# sq_hardening_modes. Everything else of ours takes SQ_DEFINES
+# (//engine/bench:hardening_modes_flags_* hold both).
+SQ_DEFINES_OWN_HARDENING = _by_flavor("own_hardening")
+
+# What a program of ours links with: the flavour's sanitizers' runtime.
+SQ_LINKOPTS = _by_flavor("linkopts")
+
+# Third-party code's: its build type's defaults as CMake's, and the
+# flavour's sanitizers and hardening define; never our warnings, -Werror,
+# language standard or floating-point rule (its own standard stays its own).
+SQ_THIRD_PARTY_COPTS = _by_flavor("third_party")

@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Bazel runs what CTest runs (docs/plans/2026-12-03-bazel.md, part 1): for the
+# CMake presets dev and release, lists CTest's tests and Bazel's
+# (tests(//engine/...)), and names each CTest test with no Bazel twin, or
+# whose twin Bazel would skip in that flavour (a canary's select could skip it
+# in dev unseen). Run by hand until part 7: it reads CMake's build folders,
+# which are not Bazel's inputs.
+#
+#   bash engine/bazel/tests/parity.sh [<workspace>] [<CMake build root>]
+#
+# The workspace defaults to this checkout, the build root to its engine/build
+# (each preset's folder must have been configured: just test local engine).
+# Exits 0 when every test has its twin, 1 when one has none, 2 on bad input.
+#
+# It runs Bazel with --config=release, which discards Bazel's analysis cache:
+# do not run it just before a warm timing.
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+root=$(cd "${1:-$here/../../..}" && pwd -P)
+builds=${2:-$root/engine/build}
+bazel=$root/tools/bin/bazel
+ctest=$root/tools/bin/ctest
+presets=(dev release)
+
+# CTest's tests with no twin in part 1, each with the part that brings it.
+not_in_this_part() {
+    case $1 in
+        sqllogic) echo "part 2" ;;
+        tysan_hook.*) echo "part 5" ;;
+        canary.tsan | canary.lsan | canary.tysan) echo "part 5" ;;
+        *) return 1 ;;
+    esac
+}
+
+# The Bazel label of a CTest test, or nothing when no rule names one.
+twin() {
+    case $1 in
+        test_*) echo "//engine/src/${1#test_}:$1" ;;
+        must_not_compile.*) echo "//engine/tests/must_not_compile:${1#must_not_compile.}" ;;
+        canary.*) echo "//engine/tests/canary:${1#canary.}" ;;
+        replay_*) echo "//engine/fuzz:$1" ;;
+        *) return 1 ;;
+    esac
+}
+
+for tool in "$bazel" "$ctest" jq; do
+    if ! command -v "$tool" >/dev/null; then
+        echo "parity: $tool is not found." >&2
+        echo "Fix: run bash tools/fetch.sh (jq is macOS's own /usr/bin/jq)" >&2
+        exit 2
+    fi
+done
+for preset in "${presets[@]}"; do
+    if [ ! -f "$builds/$preset/CTestTestfile.cmake" ]; then
+        echo "parity: $builds/$preset holds no configured CTest build." >&2
+        echo "Fix: just test local engine (it configures dev and release)" >&2
+        exit 2
+    fi
+done
+
+cd "$root"
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+# Bazel's own lines go to the log, shown only when the query fails.
+query_failed() {
+    cat "$log" >&2
+    echo "parity: bazel $1 failed (above)." >&2
+    echo "Fix: run tools/bin/bazel build //engine/... and mend what it reports" >&2
+    exit 2
+}
+bazel_tests=$("$bazel" query 'tests(//engine/...)' --output=label 2>"$log") ||
+    query_failed query
+
+failed=0
+for preset in "${presets[@]}"; do
+    names=$("$ctest" --test-dir "$builds/$preset" --show-only=json-v1 |
+        jq -r '.tests[].name')
+    twins=()
+    count=0
+    for name in $names; do
+        count=$((count + 1))
+        if part=$(not_in_this_part "$name"); then
+            echo "$preset: $name: not in part 1 ($part)"
+            continue
+        fi
+        if ! label=$(twin "$name"); then
+            echo "$preset: $name: no rule names its Bazel twin" >&2
+            failed=1
+            continue
+        fi
+        if ! grep -q -x -F -e "$label" <<<"$bazel_tests"; then
+            echo "$preset: $name: its Bazel twin $label is not among Bazel's tests" >&2
+            failed=1
+            continue
+        fi
+        twins+=("$label")
+    done
+    echo "$preset: $count CTest tests, ${#twins[@]} with their Bazel twin"
+
+    # Each twin must run in the preset's own flavour, not be skipped by a
+    # select on //engine:flavor (target_compatible_with).
+    if [ "${#twins[@]}" -gt 0 ]; then
+        expression=$(printf ' + %s' "${twins[@]}")
+        skipped=$("$bazel" cquery "--config=$preset" "${expression# + }" \
+            --output=starlark \
+            --starlark:expr='str(target.label) if "IncompatiblePlatformProvider" in providers(target) else ""' \
+            2>"$log") || query_failed cquery
+        for label in $skipped; do
+            echo "$preset: $label is skipped in $preset, where CTest runs its test" >&2
+            failed=1
+        done
+    fi
+done
+
+if [ "$failed" -ne 0 ]; then
+    echo "parity: Bazel does not run every test CTest runs (above)." >&2
+    echo "Fix: give each test named above its Bazel twin, in the flavour CTest runs it in, or list it under not_in_this_part with the part that brings it" >&2
+    exit 1
+fi
+echo "parity: every CTest test of ${presets[*]} has its Bazel twin, run in its flavour"

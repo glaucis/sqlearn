@@ -1,0 +1,7 @@
+# The core group's Catch2 sources, compiled into //engine/src/core:test_core by
+# sq_group (engine/bazel/group.bzl).
+
+exports_files(
+    glob(["*.cpp"]),
+    visibility = ["//engine/src/core:__pkg__"],
+)

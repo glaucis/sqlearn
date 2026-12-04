@@ -1,0 +1,36 @@
+# A link long enough that Bazel writes its arguments to a params file: 400
+# objects of long names, compiled with debug information so the program has a
+# debug map. The test reads the map back: every object it names is relative to
+# the execution root, so -oso_prefix reached the linker through the params file
+# (docs/specs/bazel.md, §6.2, class (c)). macOS only: the debug map is Apple's.
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":units.bzl", "sq_units")
+
+sq_units(
+    name = "units",
+    count = 400,
+)
+
+cc_binary(
+    name = "long_link",
+    srcs = [
+        "main.cpp",
+        ":units",
+    ],
+    # The debug map is written only for objects with debug information.
+    copts = ["-g"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+sh_test(
+    name = "debug_map_test",
+    srcs = ["debug_map_test.sh"],
+    args = [
+        "$(rootpath :long_link)",
+        "400",
+    ],
+    data = [":long_link"],
+    target_compatible_with = ["@platforms//os:macos"],
+)

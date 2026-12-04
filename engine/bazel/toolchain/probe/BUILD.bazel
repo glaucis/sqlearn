@@ -1,0 +1,59 @@
+# The toolchains' probe (docs/specs/bazel.md, §6.2): one program of one file
+# and one library of one file, and tests that their compile, archive and link
+# lines carry nothing outside (a), (b) and (c) of §6.2. It runs under both
+# toolchains:
+#   tools/bin/bazel test //engine/bazel/toolchain/...
+#   tools/bin/bazel test --config=llvm //engine/bazel/toolchain/...
+
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load(":allowed.bzl", "ALLOWED", "ALLOWED_WITH_ARCHIVE")
+load(":args_test.bzl", "sq_args_test")
+load(":resolution_test.bzl", "sq_no_other_toolchain_test")
+
+cc_binary(
+    name = "hello",
+    srcs = ["hello.cpp"],
+)
+
+# A library, so the archive's line is held too.
+cc_library(
+    name = "greeting",
+    srcs = ["greeting.cpp"],
+)
+
+# The allow-list, each entry one of §6.2's three classes: allowed.bzl. Its
+# selects read this setting, from any package that loads it.
+selects.config_setting_group(
+    name = "llvm_on_macos",
+    match_all = [
+        "@platforms//os:macos",
+        "//engine/bazel/toolchain:llvm_wanted",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+sq_args_test(
+    name = "args_test",
+    allowed = ALLOWED,
+    target = ":hello",
+)
+
+sq_args_test(
+    name = "archive_args_test",
+    allowed = ALLOWED_WITH_ARCHIVE,
+    target = ":greeting",
+)
+
+# No other toolchain stands in for ours: on a platform none of ours is
+# registered for, no C++ toolchain is found.
+platform(
+    name = "macos_x86_64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+sq_no_other_toolchain_test(name = "no_other_toolchain_test")

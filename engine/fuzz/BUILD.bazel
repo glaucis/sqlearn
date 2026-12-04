@@ -1,0 +1,44 @@
+# The fuzz targets and the replays of their kept corpora
+# (engine/fuzz/CMakeLists.txt). A target's source compiles in every flavour,
+# so it cannot rot, as `:fuzz_<target>_objects`; no fuzzer is linked or run
+# here (part 5). Each replay, CTest's replay_<target>, runs every file of
+# corpus/<target>/ through the target's property: each file is in its data
+# and on its command line, so a file added or edited reruns it, and it keeps
+# CTest's label as a tag (engine/bazel/compile_test.bzl).
+
+load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_fuzz_target(
+    name = "parse_version",
+    groups = ["//engine/src/core"],
+    label = "core",
+)
+
+sq_fuzz_target(
+    name = "moments",
+    groups = ["//engine/src/gram"],
+    label = "gram",
+    tested_copies = [
+        "gram",
+        "raw",
+    ],
+)
+
+sq_fuzz_target(
+    name = "linalg",
+    groups = [
+        "//engine/src/core",
+        "//engine/src/linalg",
+        "//engine/src/raw",
+    ],
+    label = "linalg",
+    tested_copies = [
+        "linalg",
+        "raw",
+    ],
+)

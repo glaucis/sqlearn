@@ -56,9 +56,12 @@ check tried, and Apple clang's module was the same to the byte.
 
 ## Amended, 2026-12-03
 
-Bazel joins the lock as a tool (9.3.3, from conda-forge). The rule sets Bazel
-itself fetches are pinned by `MODULE.bazel` and `MODULE.bazel.lock`, which
-holds each one's checksum, and the Python it runs by rules_python's pinned
+Bazel joins the tools (9.3.3) as its own release binary, pinned by checksum in
+`tools/checksums.txt` and fetched into `tools/.pixi-bin/`, as pixi and gitleaks
+are, on every platform. conda-forge's package is a wrapper that needs a JDK and
+reports another version (9.3.2); the release binary embeds its own JDK. The rule
+sets Bazel itself fetches are pinned by `MODULE.bazel` and `MODULE.bazel.lock`,
+which holds each one's checksum, and the Python it runs by rules_python's pinned
 interpreters; they are not in the pixi lock. The agent's call, in
 [the spec](../specs/bazel.md) (§6.1), under
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md).

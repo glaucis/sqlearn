@@ -1,0 +1,52 @@
+# The crash group: a handler for the fatal signals, writing a report with
+# cpptrace's signal-safe stack trace to a local file, never sent anywhere
+# (ADR 0006; engine/CMakeLists.txt, the sq_add_group call for crash). The
+# Windows handler waits for #89.
+
+load("//engine/bazel:copies_test.bzl", "sq_tested_copies_test")
+load("//engine/bazel:group.bzl", "sq_group")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+sq_group(
+    name = "crash",
+    srcs = [
+        "handler.cpp",
+        "report_directory.cpp",
+    ],
+    hdrs = ["handler.hpp"],
+    # The tests' hook into the report (handler.hpp), on the tests' build of
+    # the group alone: :crash and :crash_module, which the module takes, never
+    # have it (CMake gives it to a preset's build alone).
+    defines = ["SQ_CRASH_TEST_HOOKS"],
+    deps = [
+        "//engine/src/core",
+        "//engine/src/raw",
+        "@cpptrace",
+    ],
+    # ThreadSanitizer intercepts signals and delivers them late, so the tsan
+    # flavour (part 5) leaves out the cases tagged [signals]. Under coverage
+    # (part 5) the test program takes SQ_COVERAGE; under tysan (part 5) the
+    # group has no tests.
+    test_args = select({
+        "//engine:flavor_tsan": ["~[signals]"],
+        "//conditions:default": [],
+    }),
+    tests = [
+        "//engine/tests/crash:test_report_directory.cpp",
+        "//engine/tests/crash:test_handler.cpp",
+    ],
+)
+
+# test_crash links the tests' copies of raw and crash alone.
+sq_tested_copies_test(
+    name = "test_crash_links_tested_copies_test",
+    groups = [
+        "crash",
+        "raw",
+    ],
+    target = ":test_crash",
+)

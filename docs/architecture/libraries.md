@@ -15,7 +15,7 @@ are in `THIRD_PARTY.md`). `just check local libraries`
 row, or a row for one that is gone, fails it, so a new dependency, submodule or
 tool cannot arrive without a verdict.
 
-The four tables are the four places a library is named, each headed by its
+The five tables are the five places a library is named, each headed by its
 source and each name spelled as the source spells it. A name two sources hold
 (nanobind, duckdb-python) has a row in each table, and the check compares each
 table with its own source:
@@ -24,7 +24,12 @@ table with its own source:
   what builds and tests the C++;
 - the paths of `.gitmodules`;
 - the tools of `tools/pixi.toml`, the lock's (ADR 0084);
-- the packages of `pyproject.toml`'s dependencies and groups.
+- the packages of `pyproject.toml`'s dependencies and groups;
+- the programs `tools/checksums.txt` pins, each by its project's name on
+  GitHub (pixi, gitleaks, Bazel).
+
+Bazel's rule sets, the `bazel_dep` lines of `MODULE.bazel`, are listed below the
+five tables: the check does not read them yet.
 
 **Kept or replaced** is the verdict. **Issue** is a dash when nothing is to be
 done. No row is a replacement: none of the libraries is unmaintained or has a
@@ -181,3 +186,24 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | sphinxcontrib-bibtex | Kept | The site's bibliography (docs/bibliography.md); the latest tag, 2.7.0, is of 2026-05-06. | — |
 | ty | Kept | The fast type checker, first of two (`just check local typing`); 1.0.0 of 2026-12-01 is the latest release. | — |
 | typos | Kept | The spelling check of every file (`just check local spelling`); v1.53.0 of 2026-12-01 is the latest release. | — |
+
+## Pinned programs
+
+| Library | Kept or replaced | Why | Issue |
+| --- | --- | --- | --- |
+| bazel | Kept | The build of the move to Bazel (ADR 0090, `docs/specs/bazel.md`), beside CMake until the cut-over; 9.3.3 of 2026-11-19 is the current long-term release. Its own release binary, which embeds its JDK: conda-forge's package is a wrapper that needs a JDK package and reports 9.3.2. | #106 |
+| gitleaks | Kept | Looks for secrets in each commit (the pre-commit hook); 8.30.1 is pinned. | — |
+| pixi | Kept | Installs what `tools/pixi.lock` names (ADR 0084); 0.85.0 is pinned. | — |
+
+## Bazel's rule sets
+
+The newest version of each in the Bazel Central Registry on 2026-12-03, each
+pinned by `MODULE.bazel.lock`; all Apache-2.0, development only.
+
+| Rule set | Version | Why |
+| --- | --- | --- |
+| rules_cc | 0.2.29 | The C++ rules and the rule-based toolchains (spec §6.2). |
+| platforms | 1.1.0 | The constraints a toolchain is chosen by. |
+| bazel_skylib | 1.9.2 | Build settings, such as the flavour (spec §6.3). |
+| rules_shell | 0.10.0 | Shell tests, for the must-not-compile cases and the canaries. |
+| rules_testing | 0.9.0 | Analysis tests of the toolchains' arguments. |

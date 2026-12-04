@@ -1,0 +1,50 @@
+# The must-not-compile cases (engine/tests/CMakeLists.txt, lines 4-62): each
+# file breaks one rule of sqlearn's warnings and nothing else. Compiled with
+# a group's options (SQ_COPTS, outside raw/), the hardening define included,
+# it must fail with its own warning's diagnostic; its control, the same file
+# with only that warning turned off, must compile, so the failure is the
+# warning's and not the file's (engine/bazel/compile_test.bzl).
+
+load("//engine/bazel:compile_test.bzl", "sq_must_not_compile")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+# An implicit narrowing from 64 to 32 bits. Clang names the diagnostic by
+# -Wconversion's member for that narrowing, which -Wno-conversion turns off
+# with the rest of its group.
+sq_must_not_compile(
+    name = "conversion",
+    src = "conversion.cpp",
+    diagnostic = "[-Werror,-Wshorten-64-to-32]",
+    warning = "conversion",
+)
+
+# A switch case falling into the next without [[fallthrough]].
+sq_must_not_compile(
+    name = "fallthrough",
+    src = "fallthrough.cpp",
+    warning = "implicit-fallthrough",
+)
+
+# Pointer arithmetic outside engine/src/raw/, the one layer for raw memory.
+sq_must_not_compile(
+    name = "buffer",
+    src = "buffer.cpp",
+    warning = "unsafe-buffer-usage",
+)
+
+# A span of a temporary Buffer kept past its statement: Buffer::span() is
+# [[clang::lifetimebound]] (raw/buffer.hpp). The locked LLVM's
+# -Wlifetime-safety refuses the same span (Apple clang 21 takes the flag and
+# finds nothing), so the control turns off both, as CMake's does where the
+# compiler takes -Wlifetime-safety (both of ours, engine/bazel/flags.bzl).
+sq_must_not_compile(
+    name = "dangling",
+    src = "dangling.cpp",
+    same_fault = ["lifetime-safety"],
+    warning = "dangling",
+    deps = ["//engine/src/raw"],
+)

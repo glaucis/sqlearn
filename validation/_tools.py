@@ -14,7 +14,8 @@ name (ADR 0084). pixi does not look at a file again once it is there, so
 - each program of the environment's ``bin`` can run, and the environment was
   installed in this folder: pixi writes the folder's path into files, so a copied
   checkout's tools are the first one's;
-- pixi and gitleaks have the SHA-256 ``checksums.txt`` gives their programs;
+- pixi, gitleaks and Bazel have the SHA-256 ``checksums.txt`` gives their
+  programs (Bazel's is its release binary itself, no archive);
 - ``tools/bin`` holds the chosen links alone, each leading where the fetch led
   it, to a program that can run;
 - on macOS, the Xcode xcrun takes (``DEVELOPER_DIR``, else xcode-select's) is of
@@ -71,6 +72,18 @@ ARCHIVES = {
     "linux-aarch64": ("pixi-aarch64-unknown-linux-musl.tar.gz", "linux_arm64.tar.gz"),
 }
 """Each place's pixi archive, and how its gitleaks archive's name ends."""
+
+BAZEL = {
+    "osx-arm64": "darwin-arm64",
+    "linux-64": "linux-x86_64",
+    "linux-aarch64": "linux-arm64",
+}
+"""How each place's Bazel release binary's name ends: the binary is the program,
+pinned as it is served."""
+
+PROGRAMS = ("pixi", "gitleaks", "bazel")
+"""The programs of ``tools/.pixi-bin``: pixi, which the fetch runs, then those
+``tools/bin`` links to."""
 
 ENVIRONMENT = "tools/.pixi/envs/default"
 """Where pixi installs, in the checkout."""
@@ -228,24 +241,30 @@ def _locked(root: Path, where: str) -> dict[str, str]:
 
 
 def _programs(root: Path, where: str) -> dict[str, str]:
-    """Return the SHA-256 of pixi's and gitleaks' programs for a place."""
+    """Return the SHA-256 of pixi's, gitleaks' and Bazel's programs for a
+    place."""
     name = "tools/checksums.txt"
     pixi, gitleaks = ARCHIVES[where]
     found: dict[str, str] = {}
     for line in _text(root, name).splitlines():
         digest, _, rest = line.partition("  ")
-        archive, _, program = rest.partition(":")
-        mine = (program == "pixi" and archive == pixi) or (
-            program == "gitleaks"
-            and archive.startswith("gitleaks_")
-            and archive.endswith(f"_{gitleaks}")
-        )
+        if rest.startswith("https://"):
+            served = rest.rsplit("/", 1)[-1]
+            program = "bazel"
+            mine = served.startswith("bazel-") and served.endswith(f"-{BAZEL[where]}")
+        else:
+            archive, _, program = rest.partition(":")
+            mine = (program == "pixi" and archive == pixi) or (
+                program == "gitleaks"
+                and archive.startswith("gitleaks_")
+                and archive.endswith(f"_{gitleaks}")
+            )
         if not mine:
             continue
         if not _SHA256.fullmatch(digest) or program in found:
             raise _UnreadableError(f"{name} has a line it cannot have: {line}")
         found[program] = digest
-    for program in ("pixi", "gitleaks"):
+    for program in PROGRAMS:
         if program not in found:
             raise _UnreadableError(f"{name} has no SHA-256 of {program} for {where}")
     return found
@@ -463,7 +482,7 @@ def _first(root: Path) -> bool:
         return False
     return all(
         shutil.which(name) == str(folder / name)
-        for name in (*LINKED, "gitleaks", "commitlint")
+        for name in (*LINKED, *PROGRAMS[1:], "commitlint")
     )
 
 
@@ -756,7 +775,7 @@ def _remember(path: Path, proved: dict[str, list[Any]]) -> None:
 
 
 def _program_problems(root: Path, programs: dict[str, str]) -> list[str]:
-    """Return what is wrong with pixi and gitleaks."""
+    """Return what is wrong with the programs of ``tools/.pixi-bin``."""
     found = []
     for name, digest in programs.items():
         path = root / "tools" / ".pixi-bin" / name
@@ -777,7 +796,8 @@ def _link_problems(root: Path) -> list[str]:
     if folder.is_symlink() or not folder.is_dir():
         return ["tools/bin is missing, or is a link"]
     wanted = {tool: f"../.pixi/envs/default/bin/{tool}" for tool in LINKED}
-    wanted |= {"gitleaks": "../.pixi-bin/gitleaks", "commitlint": "../commitlint"}
+    wanted |= {name: f"../.pixi-bin/{name}" for name in PROGRAMS[1:]}
+    wanted |= {"commitlint": "../commitlint"}
     script = root / "tools" / "commitlint"
     if script.is_symlink() or not script.is_file():
         return ["tools/commitlint is missing, or is a link"]

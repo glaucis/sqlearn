@@ -1,0 +1,49 @@
+# sqlearn's Bazel settings (docs/specs/bazel.md, §6.1). Bazel is tools/bin/bazel,
+# its release binary pinned in tools/checksums.txt.
+
+# Bazel's output root and its disk cache: one named place each, outside the
+# checkout and outside tools/, rows of docs/architecture/stores.md.
+startup --output_user_root=~/.cache/sqlearn/bazel
+common --disk_cache=~/.cache/sqlearn/bazel-disk-cache
+# The repository cache: the rule sets' downloads, and the repo contents cache
+# under it (contents/, cleared of entries unused for 14 days, Bazel's default).
+common --repository_cache=~/.cache/sqlearn/bazel-repository-cache
+# The disk cache's own clean-up, run when the server is idle (9.3.3's names).
+common --experimental_disk_cache_gc_max_size=10G
+common --experimental_disk_cache_gc_max_age=14d
+
+# MODULE.bazel.lock is committed and read, never rewritten: a build pins the
+# rule sets and resolves nothing anew. Move a pin by hand, then:
+#   tools/bin/bazel mod deps --lockfile_mode=update
+common --lockfile_mode=error
+
+# build:macos and build:linux lines apply on their own system.
+common --enable_platform_specific_config
+
+# The C++ toolchains (engine/bazel/toolchain/): Xcode's clang on macOS, unless
+# --config=llvm takes the locked LLVM. Two other modules register a C++
+# toolchain with flags of its own: rules_cc (one it detects) and apple_support
+# (through rules_apple). Each is made empty here, so a platform none of ours
+# is registered for finds no toolchain at all, never theirs
+# (engine/bazel/toolchain/probe:no_other_toolchain_test holds it).
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+common --repo_env=BAZEL_NO_APPLE_CPP_TOOLCHAIN=1
+build:llvm --//engine/bazel/toolchain:compiler=llvm
+# Bazel strips a fastbuild program's debug symbols by itself (-Wl,-S) unless
+# told not to: a flag no flavour asked for. engine/bazel/flags.bzl decides.
+build --strip=never
+
+# Bazel creates a header-parsing action for each header of a target with the
+# parse_headers feature (turned on per package in our own BUILD files, never
+# here), but runs them only with this flag: a header that does not compile
+# alone then fails the build. Third-party targets have no such action.
+build --process_headers_in_dependencies
+
+# The flavour of our sources (//engine:flavor, engine/bazel/flags.bzl): dev
+# unless --config=release says otherwise. Each flavour has its own output
+# folder, so a switch between them recompiles nothing.
+build --config=dev
+build:dev --//engine:flavor=dev
+build:dev --platform_suffix=dev
+build:release --//engine:flavor=release
+build:release --platform_suffix=release

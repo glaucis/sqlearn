@@ -42,3 +42,6 @@ htmlcov/
 /tools/.pixi-bin/
 /tools/.fetch*
 /tools/bin/
+
+# Bazel's links to its output folders
+/bazel-*

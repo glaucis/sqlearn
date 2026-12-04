@@ -52,11 +52,18 @@ THIRD_PARTY = """# Third-party code
 | Catch2 | 3.16.1 | BSL-1.0 | [LICENSE](x) |
 """
 
+CHECKSUMS = """\
+0000000000000000000000000000000000000000000000000000000000000000  https://github.com/prefix-dev/pixi/releases/download/v1/pixi-x.tar.gz
+1111111111111111111111111111111111111111111111111111111111111111  pixi-x.tar.gz:pixi
+2222222222222222222222222222222222222222222222222222222222222222  https://github.com/bazelbuild/bazel/releases/download/9/bazel-9-x
+"""
+
 NAMES = {
     "THIRD_PARTY.md": {"DuckDB", "Catch2"},
     "Submodules": {"catch2"},
     "Locked tools": {"cmake", "libcxx-devel"},
     "Python packages": {"numpy", "catboost", "pytest", "ruff", "rich"},
+    "Pinned programs": {"pixi", "bazel"},
 }
 
 
@@ -84,12 +91,13 @@ def without(source, name):
 
 @pytest.fixture
 def tree(tmp_path):
-    """A repository with each of the four sources, and a page naming all."""
+    """A repository with each of the five sources, and a page naming all."""
     (tmp_path / "pyproject.toml").write_text(PYPROJECT)
     (tmp_path / ".gitmodules").write_text(GITMODULES)
     (tmp_path / "THIRD_PARTY.md").write_text(THIRD_PARTY)
     (tmp_path / "tools").mkdir()
     (tmp_path / "tools" / "pixi.toml").write_text(PIXI)
+    (tmp_path / "tools" / "checksums.txt").write_text(CHECKSUMS)
     (tmp_path / "docs" / "architecture").mkdir(parents=True)
     write_page(tmp_path, NAMES)
     return tmp_path
@@ -103,8 +111,9 @@ def problems(tree, monkeypatch, capsys):
     return code, out.out + out.err
 
 
-def test_the_four_sources_are_read_each_as_it_spells_the_name(tree):
-    """THIRD_PARTY.md, the submodules, the locked tools and the packages."""
+def test_the_five_sources_are_read_each_as_it_spells_the_name(tree):
+    """THIRD_PARTY.md, the submodules, the locked tools, the packages and the
+    programs ``tools/checksums.txt`` pins, each by its project's name."""
     assert _libraries.used(tree) == NAMES
 
 
@@ -161,3 +170,10 @@ def test_a_page_with_a_row_for_each_library_passes(tree, monkeypatch, capsys):
 def test_the_repository_page_names_every_library():
     """The real page, against the real files."""
     assert _libraries.used(ROOT) == _libraries.reviewed(ROOT)
+
+
+def test_bazel_has_a_row_among_the_pinned_programs():
+    """Bazel 9.3.3, its release binary pinned beside pixi and gitleaks, has its
+    verdict."""
+    assert "bazel" in _libraries.used(ROOT)[_libraries.PROGRAMS]
+    assert "bazel" in _libraries.reviewed(ROOT)[_libraries.PROGRAMS]

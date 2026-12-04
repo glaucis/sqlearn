@@ -3,11 +3,15 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-03 · Branch: `main` (Phase 3a merged and pushed, all but its
-benchmark run) · Checks: `just verify local` passed on `0e44bec` (mutation
-included); on GitHub the Linux tests (47149568492, 47149575871) and
-`validate_linalg` (47149760159, 47149768126) pass on `6633bcd`, x64 and arm64;
-the push of `main` starts the checks and the site
+Updated: 2026-12-04 · Branch: `main` (part 1 of the move to Bazel merged, and
+pushed with the branch `bazel-part-1` on Tomas's word of 2026-12-03: "when
+part 1 will be done. Update handoff commit and push all"; Phase 3a merged, all
+but its benchmark run) · Checks: on part 1's last commit `just check local
+all`, `just test local python engine sql` and all 108 Bazel tests passed; no
+`just verify local` since `0e44bec`, before the move (it waits on his word,
+below); on GitHub the Linux tests (47149568492, 47149575871) and
+`validate_linalg` (47149760159, 47149768126) passed on `6633bcd`, x64 and
+arm64, before the move; this push of `main` starts the checks and the site
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -15,27 +19,38 @@ Verify with: `just check local all` and the test types the work touches;
 
 ## In progress
 
-**The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106,
-ADR 0090; Tomas, 2026-12-03: "C", everything to Bazel now). The spec, the
-index plan and part 1's plan are written; nothing of Bazel is built yet.**
-Read, in this order: `docs/plans/2026-12-03-bazel.md` (the index: the nine
-parts, each one's pass mark and state, what is measured, what waits on him),
-`docs/specs/bazel.md` (the design, the agent's, on his word "I will approve
-... if you can just do it"), `docs/specs/bazel-inventory.md` (the build today,
-what becomes of each check, module and test, the properties that must still
-hold, Bazel as read that day). His rule for the checks: two tiers, by change at
-every commit ("all I want all is just based on changes to maximum") and a full
-run only on his word. For the weeks of the move `CLAUDE.md` has the rule: at a
-commit the tests of what it touches, `just check local all` before work is
-called done, `just verify local` only on his word. How the move is run: one
-part at a time on a branch `bazel-part-<n>` of this checkout, subagents task
+**The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106, ADR
+0090; Tomas, 2026-12-03: "C", everything to Bazel now). Part 1 is done and
+merged into `main` (2026-12-04), its pass mark met: 108 Bazel tests pass in
+`dev`, and a second run with nothing changed answers in 0.45 s. Part 2 is next,
+not started.** Read, in this order: `docs/plans/2026-12-03-bazel.md` (the index:
+the nine parts, each one's pass mark and state, what is measured, what waits on
+him), `docs/specs/bazel.md` (the design, the agent's, on his word "I will
+approve ... if you can just do it"), `docs/specs/bazel-inventory.md` (the build
+today, what becomes of each check, module and test, the properties that must
+still hold, Bazel as read that day). His rule for the checks: two tiers, by
+change at every commit ("all I want all is just based on changes to maximum")
+and a full run only on his word. For the weeks of the move `CLAUDE.md` has the
+rule: at a commit the tests of what it touches, `just check local all` before
+work is called done, `just verify local` only on his word. How the move is run:
+one part at a time on a branch `bazel-part-<n>` of this checkout, subagents task
 by task with a fresh reviewer each, the CMake build untouched until part 7, a
-missed pass mark stopped and brought to him. He is at work and asked for the
-job to be done without him where it can ("Use and abuse subagents. And keep
-track of everything in handoff and plans"); pushes, runs on GitHub and
-benchmarks still wait for his word. Why, measured: `just verify local` took
-17.4 minutes after three changed lines of one C++ test
+missed pass mark stopped and brought to him. He is at work and asked for the job
+to be done without him where it can ("Use and abuse subagents. And keep track of
+everything in handoff and plans"); pushes, runs on GitHub and benchmarks still
+wait for his word. Why, measured: `just verify local` took 17.4 minutes after
+three changed lines of one C++ test
 (`docs/questions/archived/before-phase-4.md`).
+
+**Part 1 was built on the branch `bazel-part-1`** (twelve commits and the
+fix wave after the whole-branch review), and its plan is archived. What it
+settled and measured, and what its review found with each finding's owner,
+are in the index plan (`docs/plans/2026-12-03-bazel.md`: "Part 1, as built",
+"Measured", "Found by part 1's review"). The ledger of part 1 was scratch and
+is gone. A fresh session starts part 2 by writing its plan from the index
+plan's "What each later part must settle" (part 2's first task is the changes
+to `sq_group`), with superpowers:writing-plans and then
+superpowers:subagent-driven-development.
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
@@ -119,6 +134,18 @@ everything, the wheel users install included. How a tool's version moves:
 - **Branches `phase-2-gram` and `phase-3a-linalg`**: merged; still on GitHub
   and here. Delete both?
   (since 2026-12-03)
+- **A full run before part 1 of the move to Bazel merged**: `just verify
+  local` (an estimate: 20 minutes or more of this Mac; it took 17.4 after
+  three changed lines on 2026-12-03, and every record is new
+  since the tools' list changed) was not made before the merge, the agent's
+  call: the CMake build and every C++ source are untouched, and the checks,
+  the tooling and engine tests and all 108 Bazel tests passed. His word to run
+  it? (since 2026-12-04)
+- **Two findings of part 1's compile-line comparison, kept by the agent**:
+  Bazel compiles the tests for macOS 27.0, as the wheel does, where CMake's
+  test presets build for the SDK's 27.2; and the layering check's three extra
+  arguments are on Bazel's line alone. His to overrule (the index plan,
+  "Measured"). (since 2026-12-04)
 
 - **Branches to delete?** Merged into `main` (checked 2026-12-02):
   `actions-redesign`, `justfile-rewrite` and `main_python` (here and on GitHub),
@@ -182,13 +209,14 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 1 of `docs/plans/2026-12-03-bazel.md`
-   (Bazel in the lock, the two toolchains, the five groups and their tests on
-   macOS), then each next part, its plan written when the part before it is
-   done. #103 is the idea it carries out. The review of the tooling's size
-   follows it, of what is left. For the cut-over (part 7, listed in the index
-   plan): `docs/specs/foundation.md` still states the old rules, and ADRs 0071
-   and 0089 name CMake files.
+1. **The move to Bazel (#106)**: part 2 of `docs/plans/2026-12-03-bazel.md`
+   (DuckDB's step, the extension and the bindings by Bazel, the module, the SQL
+   tests), its plan written first from the index plan's "What each later part
+   must settle", its first task the changes to `sq_group`; then each next part,
+   its plan written when the part before it is done. #103 is the idea it carries
+   out. The review of the tooling's size follows it, of what is left. For the
+   cut-over (part 7, listed in the index plan): `docs/specs/foundation.md` still
+   states the old rules, and ADRs 0071 and 0089 name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -294,6 +322,15 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Part 1 of the move to Bazel, merged into `main`** (2026-12-04, `61c38c8`
+  to `393c033` and the commit that archived its plan; plan
+  `docs/plans/archived/2026-12-03-bazel-part-1-foundations.md`). Bazel 9.3.3
+  in the pinned tools, two toolchains with no flag of their own, the flags in
+  one file, the five groups and their tests, the must-not-compile cases, the
+  canaries and the replays; 108 tests, every CTest test of `dev` and
+  `release` with its twin. What it settled, measured and left to later parts:
+  the index plan.
 
 - **Phase 3a, merged into `main`** (2026-12-03, `02b77dc` onwards; spec
   `docs/specs/native-engine-phase-3a.md`, plan
