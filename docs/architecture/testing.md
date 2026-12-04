@@ -50,9 +50,10 @@ not declared.
 3.12 by change, `tools/bin/bazel test //tests/...` with the full tier (the slow
 tier and Python 3.13 and 3.14). A target runs from a copy of what it declares,
 so a test that reads an undeclared file fails; a skip or a deselection its
-target does not list fails it; pytest's temporary folders and `HOME` are
-Bazel's `TEST_TMPDIR`. The commands above stay the judge until the cut-over;
-[setup](setup.md#bazel-beside-cmake-until-the-cut-over) has the rest.
+target does not list fails it; pytest's temporary folders and `HOME` are Bazel's
+`TEST_TMPDIR`. The commands above stay the judge until the cut-over;
+[setup](setup.md), section "Bazel, beside CMake until the cut-over", has the
+rest.
 
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the
