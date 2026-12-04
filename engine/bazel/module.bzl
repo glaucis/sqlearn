@@ -88,7 +88,6 @@ def _linux_options(map):
         "-Wl,-s",
         # libstdc++ and libgcc linked inside it, so a user's machine needs
         # neither (ADR 0085).
-        "-static-libstdc++",
         "-static-libgcc",
         # And kept to itself: seen from outside, its libstdc++ could take
         # the place of another module's.
@@ -99,9 +98,9 @@ def _linux_options(map):
         "-Wl,-Map=" + map.path,
         # OpenBLAS kept to itself too: no other module's BLAS takes its
         # place, nor it theirs.
-        "-Wl,--exclude-libs,libopenblas.a",
         # What nothing reaches is dropped (nanobind's, in a release build).
         "-Wl,--gc-sections",
+        "-Wl,-z,lazy",
     ]
 
 _ALLOWED_ON_MACOS = [
