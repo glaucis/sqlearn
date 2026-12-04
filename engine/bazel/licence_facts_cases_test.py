@@ -269,12 +269,13 @@ def flag_cases(failures: list[str], placer: Placer) -> None:
         failures.append("did not keep the step's SDK, its -isysroot, as it is")
 
 
-def unconsumed_cases(failures: list[str]) -> None:
+def unconsumed_cases(failures: list[str], placer: Placer) -> None:
     """Check that an absolute path no include flag consumed is refused.
 
-    Clang's long and glued forms of an include flag (and a flag passed on
-    by -Xclang) are not the flags of FOLDER_FLAGS or FILE_FLAGS: read as
-    nothing, the folder or file they name would be read unseen.
+    Clang's long and glued forms of an include flag are not the flags of
+    FOLDER_FLAGS or FILE_FLAGS: read as nothing, the folder or file they
+    name would be read unseen. A flag passed on by -Xclang is read, and
+    what it names placed: refused outside every place.
     """
     for flags in (
         "-cxx-isystem/abs/x",
@@ -283,11 +284,28 @@ def unconsumed_cases(failures: list[str]) -> None:
         "-iframeworkwithsysroot/abs",
         "-isystem-after/abs",
     ):
+        step = {**LINKED, "command": f"c++ {flags} -c x.cpp"}
+        if not refused(lambda step=step: compiled(placer, [], [], [step])):
+            failures.append(f"took {flags}, an absolute path no flag consumed")
+    for flags in ("-include-pch /abs/x.pch", "-isystem-after rel/x"):
         try:
             flagged(shlex.split(f"c++ {flags} -c x.cpp"))
-            failures.append(f"took {flags}, an absolute path no flag consumed")
+            failures.append(f"took {flags}, a longer flag the facts do not read")
         except UnplacedError:
             pass
+    # A value joined to a long flag is the flag's, as clang reads it: placed,
+    # never dropped.
+    for flags, expected in (
+        ("-includeconfig.h", ([], ["config.h"])),
+        ("-isystemthird_party/x", (["third_party/x"], [])),
+        ("-Xclang -include -Xclang /usr/include/x.h", ([], ["/usr/include/x.h"])),
+    ):
+        try:
+            found = flagged(shlex.split(f"c++ {flags} -c x.cpp"))
+            if found != expected:
+                failures.append(f"read {flags} as {found}, not {expected}")
+        except UnplacedError as error:
+            failures.append(f"refused {flags}: {error}")
     sdk = ["c++", "-cxx-isystem", f"{XCODE_SDK}/usr/include/c++/v1", "-c", "x.cpp"]
     try:
         flagged(sdk)
@@ -370,7 +388,7 @@ def main() -> int:
     except UnplacedError:
         pass
     flag_cases(failures, placer)
-    unconsumed_cases(failures)
+    unconsumed_cases(failures, placer)
     system_cases(failures, placer)
     step_folder_cases(failures, placer)
 

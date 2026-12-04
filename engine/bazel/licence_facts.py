@@ -104,12 +104,20 @@ FILE_FLAGS = ("-include", "-imacros")
 """The flags whose value is a file a compile reads; licences.bzl's
 ``_FILE_FLAGS``."""
 
+LONGER_FLAGS = ("-isystem-after", "-iframeworkwithsysroot", "-include-pch")
+"""Clang's flags whose names begin with one of FOLDER_FLAGS or FILE_FLAGS:
+clang reads the longest name, so these are not those flags with a value.
+The facts do not read them, and refuse them; licences.bzl's
+``_LONGER_FLAGS``."""
+
 NOT_PATHS = ("-D", "-U")
-"""The flags whose joined value is no path read, a macro's definition."""
+"""The flags whose joined value is no path read, a macro's definition. A
+computed include (``-DHDR="/x.h"`` with ``#include HDR``) goes unseen."""
 
 GLUED_ABSOLUTE = re.compile(r"^-[^=/]*=?(/.*)$")
-"""A flag joined to an absolute path, with ``=`` or without:
-``-cxx-isystem/x``, ``--include-directory=/x``."""
+"""A flag joined to a path holding ``/``, with ``=`` or without:
+``-cxx-isystem/x``, ``--include-directory=/x``; errs on the side of
+refusing."""
 
 STEP_SOURCES = "duckdb_python"
 """The local repository every file of which DuckDB's step declares
@@ -302,19 +310,16 @@ class Placer:
 def _flag_value(argument: str, flag: str) -> str | None:
     """Return the value `argument` joins to `flag`, "" for the flag alone, or None.
 
-    A value joined to a flag of more than one letter starts with ``/`` or
-    ``.``, else the argument is another flag of a longer name
-    (``-iframeworkwithsysroot``, ``-isystem-after``), as clang reads it;
-    licences.bzl's ``_flag_value`` reads them alike.
+    Any value joined to a flag is the flag's (``-includeconfig.h``), as
+    clang reads it, but for the flags of :data:`LONGER_FLAGS`, which
+    :func:`flagged` refuses first.
     """
     if argument == flag:
         return ""
     if argument.startswith(flag + "="):
         return argument[len(flag) + 1 :]
     if argument.startswith(flag) and not flag.startswith("--"):
-        value = argument[len(flag) :]
-        if len(flag) == 2 or value.startswith(("/", ".")):
-            return value
+        return argument[len(flag) :]
     return None
 
 
@@ -333,7 +338,9 @@ def flagged(arguments: list[str], source: str = "") -> tuple[list[str], list[str
 
     Each flag is read separate from its value (``-I x``), joined to it
     (``-Ix``), or with ``=`` (``--sysroot=x``), as licences.bzl's
-    ``_flagged`` reads a library's. Any other absolute path, alone or joined
+    ``_flagged`` reads a library's; ``-Xclang`` passes its next argument
+    on, read as an argument. A flag of :data:`LONGER_FLAGS` is refused
+    (:class:`UnplacedError`). Any other absolute path, alone or joined
     to another flag (clang's long and glued forms, ``-cxx-isystem/x``,
     ``--include-directory=/x``, a path passed on by ``-Xclang``), is
     refused (:class:`UnplacedError`) unless it is the system's
@@ -345,12 +352,21 @@ def flagged(arguments: list[str], source: str = "") -> tuple[list[str], list[str
     unconsumed: list[str] = []
     it = iter(arguments[1:])
     for argument in it:
+        if argument == "-Xclang":
+            # It passes the next argument on; read that as an argument.
+            continue
+        if argument.startswith(LONGER_FLAGS):
+            raise UnplacedError(
+                f"{argument} (a longer flag the licence facts do not read)"
+            )
         for flag in FILE_FLAGS + FOLDER_FLAGS:
             value = _flag_value(argument, flag)
             if value is None:
                 continue
             if not value:
                 value = next(it, "")
+                if value == "-Xclang":
+                    value = next(it, "")
             if value:
                 (files if flag in FILE_FLAGS else folders).append(value)
             break
@@ -359,7 +375,9 @@ def flagged(arguments: list[str], source: str = "") -> tuple[list[str], list[str
             if path and argument != source and not SYSTEM.match(_normal(path)):
                 unconsumed.append(argument)
     if unconsumed:
-        raise UnplacedError(", ".join(unconsumed))
+        raise UnplacedError(
+            f"{', '.join(unconsumed)} (a path no include flag consumed)"
+        )
     return folders, files
 
 
@@ -419,7 +437,7 @@ def compiled(
         try:
             folders, files = flagged(arguments, entry["file"])
         except UnplacedError as error:
-            unplaced.append(f"{error} (no include flag consumed it)")
+            unplaced.append(str(error))
             continue
         for include in folders:
             add(str(PurePosixPath(directory, include)), include=True, step=True)

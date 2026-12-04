@@ -355,7 +355,8 @@ def _bazels(environment: Path) -> bool:
     """Whether the environment lies in the test's runfiles or the output base.
 
     Each path is taken as given and as resolved, since a sandbox stages its
-    inputs as links.
+    inputs as links. Only sys.prefix is read: an environment under the
+    output base whose `home` is another Python's passes.
     """
     given = os.environ.get("RUNFILES_DIR") or os.environ.get("TEST_SRCDIR")
     if not given:

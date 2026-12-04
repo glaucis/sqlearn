@@ -62,38 +62,51 @@ _COMPILE_MNEMONICS = ["CppCompile", "ObjcCompile", "ObjcppCompile"]
 _FOLDER_FLAGS = ["-I", "-isystem", "-iquote", "-idirafter", "-F", "-iframework", "-isysroot", "--sysroot"]
 _FILE_FLAGS = ["-include", "-imacros"]
 
+# Clang's flags whose names begin with one of those: clang reads the longest
+# name, so these are no include flag with a value. The facts refuse them;
+# licence_facts.py's LONGER_FLAGS.
+_LONGER_FLAGS = ["-isystem-after", "-iframeworkwithsysroot", "-include-pch"]
+
 def _flag_value(argument, flag):
     """Return the value `argument` joins to `flag`, "" when it is the flag alone, or None.
 
-    A value joined to a flag of more than one letter starts with `/` or `.`,
-    else the argument is another flag of a longer name
-    (`-iframeworkwithsysroot`, `-isystem-after`), as clang reads it and
-    licence_facts.py's `_flag_value` does.
+    Any value joined to a flag is the flag's (`-includeconfig.h`), as clang
+    reads it, but for the flags of _LONGER_FLAGS, which _flagged refuses
+    first.
     """
     if argument == flag:
         return ""
     if argument.startswith(flag + "="):
         return argument[len(flag) + 1:]
     if argument.startswith(flag) and not flag.startswith("--"):
-        value = argument[len(flag):]
-        if len(flag) == 2 or value.startswith("/") or value.startswith("."):
-            return value
+        return argument[len(flag):]
     return None
 
-def _flagged(argv):
+def _flagged(argv, label):
     """Return (folders, files) the include flags of a command line name.
 
     Each flag is read separate from its value (`-I x`), joined to it
-    (`-Ix`), or with `=` (`--sysroot=x`).
+    (`-Ix`), or with `=` (`--sysroot=x`); `-Xclang` passes its next
+    argument on, read as an argument. A flag of _LONGER_FLAGS fails the
+    analysis, naming `label`.
     """
     folders = []
     files = []
     following = None
     for argument in argv:
+        if argument == "-Xclang":
+            continue
         if following != None:
             following.append(argument)
             following = None
             continue
+        for longer in _LONGER_FLAGS:
+            if argument.startswith(longer):
+                fail(("{}'s compile names {}, a longer flag the licence facts do not read: " +
+                      "clang reads it as no include flag with a value, and what it names would " +
+                      "go unchecked.\nFix: use -isystem, -iframework or -include in the " +
+                      "library's copts, or read the flag in engine/bazel/licences.bzl and " +
+                      "licence_facts.py").format(label, argument))
         for flag in _FILE_FLAGS + _FOLDER_FLAGS:
             value = _flag_value(argument, flag)
             if value == None:
@@ -142,7 +155,7 @@ def _compiled_aspect_impl(target, ctx):
         if action.mnemonic in _COMPILE_MNEMONICS:
             if action.argv == None:
                 fail("{}'s {} action gives no command line, so the include flags of its copts cannot be read.\nFix: read them as this Bazel gives them (engine/bazel/licences.bzl)".format(target.label, action.mnemonic))
-            found = _flagged(action.argv)
+            found = _flagged(action.argv, target.label)
             folders.extend(found[0])
             files.extend(found[1])
     under = [
