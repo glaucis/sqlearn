@@ -32,6 +32,19 @@ def test_a_child_python_imports_what_the_test_does() -> None:
     subprocess.run([sys.executable, "-c", "import pytest"], check=True)
 
 
+def test_a_child_python_with_an_environment_of_its_own_imports_it_too() -> None:
+    """A child given an environment of its own still imports pytest.
+
+    As a `.venv` interpreter does: tests/checks/test_tools_by_path.py starts
+    one with PATH and SQ_TOOLS alone.
+    """
+    subprocess.run(
+        [sys.executable, "-c", "import pytest"],
+        env={"PATH": "/usr/bin:/bin"},
+        check=True,
+    )
+
+
 def test_the_tools_come_first_on_the_path() -> None:
     """PATH starts with the tools' folder."""
     first = os.environ["PATH"].split(os.pathsep)[0]

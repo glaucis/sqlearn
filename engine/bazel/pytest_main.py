@@ -20,7 +20,11 @@ test's own TEST_TMPDIR (a run without it fails); git's configuration
 tests/bazel.gitconfig alone; PYTHONPATH the root, then the test's import
 path, so a child started as sys.executable imports what the test does, and
 no PYTHONSAFEPATH; VIRTUAL_ENV the test's Python's environment, as `uv run`
-sets it; SQ_TOOLS the locked tools. Then it runs pytest
+sets it; SQ_TOOLS the locked tools; in a copy, GIT_CEILING_DIRECTORIES the
+root's parent, so git never reads the checkout through Bazel's execroot;
+sys.executable a Python made in
+TEST_TMPDIR that imports what the test does even in an environment of its
+own. Then it runs pytest
 on the one file from the root, with the root's pyproject.toml, and a guard
 that fails the run, each with a `Fix:` line, on:
 
@@ -41,6 +45,7 @@ import os
 import shutil
 import stat
 import sys
+import venv
 from pathlib import Path
 
 import pytest
@@ -220,6 +225,33 @@ def _scripts(imports: list[str], base: Path) -> Path:
     return scripts
 
 
+def _child_python(imports: list[str], base: Path) -> Path:
+    """Return a Python that imports what the test does, whatever its environment.
+
+    rules_python's environment finds the test's packages through the runfiles'
+    variables (RUNFILES_DIR), which a child given an environment of its own
+    has not. This environment, made in TEST_TMPDIR, names the same import
+    path in a `.pth` file, as a `.venv` interpreter finds its packages: it is
+    the tests' sys.executable.
+
+    Two differences from a `.venv`: sys.executable no longer lies under
+    VIRTUAL_ENV (rules_python's environment, which `uv run` takes); and the
+    root is not in the `.pth`, so a child given an environment of its own
+    imports `validation` or `tests` only through its working folder, as a
+    `.venv` interpreter does.
+    """
+    folder = base / "child"
+    venv.EnvBuilder(symlinks=True, with_pip=False).create(folder)
+    packages = sorted((folder / "lib").glob("python3.*/site-packages"))
+    if len(packages) != 1:
+        sys.exit(
+            f"{folder} holds no one site-packages folder: {packages}.\n"
+            "Fix: the Python of the test is CPython 3, as rules_python's is"
+        )
+    (packages[0] / "sq_imports.pth").write_text("".join(f"{e}\n" for e in imports))
+    return folder / "bin" / "python3"
+
+
 def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> None:
     """Set the tests' environment, before the run starts.
 
@@ -242,6 +274,7 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
         if entry and Path(entry).absolute() != here
     ]
     scripts = _scripts(imports, scratch / "python")
+    child = _child_python(imports, scratch / "python")
     environment = Path(sys.prefix).absolute()
     if not (environment / "pyvenv.cfg").is_file():
         sys.exit(
@@ -272,7 +305,14 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "SQ_TOOLS": str(tools_bin),
         }
     )
+    if arguments.root != TREE:
+        # The copy lies under Bazel's execroot, whose links lead to the
+        # checkout's .git: git's search for a repository stops at the root,
+        # so a git read there fails, never reading the checkout. A repository
+        # a test makes below the root is still found.
+        os.environ["GIT_CEILING_DIRECTORIES"] = str(root.parent)
     sys.dont_write_bytecode = True
+    sys.executable = str(child)
 
 
 def main(argv: list[str]) -> int:

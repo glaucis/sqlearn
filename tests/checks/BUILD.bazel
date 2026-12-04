@@ -1,0 +1,64 @@
+# The checks' Python tests under Bazel (engine/bazel/pytest.bzl): one target a
+# test file, run from a copy of what it declares.
+#   tools/bin/bazel test //tests/checks:all
+# The files of fate R and D (docs/specs/bazel-inventory.md §4) are not
+# ported. The files of engine/ a target reads are each named in its comment.
+
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+
+sq_pytest_files(
+    files = glob(["test_*.py"]),
+    not_ported = {
+        "test_actions.py": (
+            "R: the workflows' shape and their cache layers, rewritten when the " +
+            "workflows run Bazel (part 4, then part 7)"
+        ),
+        "test_engine_groups.py": "D: CMake's groups, which Bazel's targets replace",
+        "test_pins_check.py": (
+            "R: sq_check_pins() by cmake -P, whose Bazel twin is " +
+            "//engine/bazel/tests:pins_test (part 2); rewritten at part 7"
+        ),
+        "test_tasks.py": (
+            "D: the tasks' recipes as they are (the stamp, doctor, setup's " +
+            "submodules, the tests' report), which move to Bazel"
+        ),
+    },
+    options = {
+        # The benchmarks' C++ programs (engine/bench/bench_*.cpp), which the
+        # bench types name one each.
+        "test_justfile.py": {
+            "data": [
+                "//:justfiles",
+                "//engine/bench:programs",
+            ],
+        },
+        # It proves the checkout's installed tools (tools/bin, tools/.pixi) and
+        # copies the root conftest.py beside them; it runs `git grep` over the
+        # checkout: its reads are the repository's, so it runs every time. It
+        # reads the engine's CMake files, which take the tools.
+        "test_tools_by_path.py": {
+            "data": [
+                "//:githooks",
+                "//:github_workflows",
+                "//:justfiles",
+                "//engine:cmake_files",
+            ],
+            "deselect": {
+                "test_tools_by_path.py::test_no_build_folder_here_names_homebrews_tools": (
+                    "reads CMake's build folders (build/, engine/build/), which go " +
+                    "at part 7"
+                ),
+            },
+            "external": True,
+            "tree": True,
+        },
+        "test_tools_fetch.py": {"data": ["//:.bazelversion"]},
+        "test_workflows.py": {
+            "data": [
+                "//:github_actions",
+                "//:github_workflows",
+                "//:justfiles",
+            ],
+        },
+    },
+)

@@ -1,0 +1,58 @@
+# The docs' Python tests under Bazel (engine/bazel/pytest.bzl): one target a
+# test file, run from a copy of what it declares.
+#   tools/bin/bazel test //tests/docs:all
+# The files of engine/ a target reads are each named in its comment.
+
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+load("//engine/bazel/python:package.bzl", "sq_on_macos")
+
+sq_pytest_files(
+    files = glob(["test_*.py"]),
+    not_ported = {},
+    options = {
+        # What describes the commands as they are (the test's CURRENT): a
+        # file it globs and the copy lacks is not seen, so each is declared.
+        # The engine's CMake files are among them.
+        "test_commands.py": {
+            "data": [
+                "//:CLAUDE.md",
+                "//:README.md",
+                "//:THIRD_PARTY.md",
+                "//:architecture",
+                "//:githooks",
+                "//:github_actions",
+                "//:github_workflows",
+                "//:justfiles",
+                "//engine:cmake_files",
+            ],
+        },
+        # docs/conf.py imports sqlearn and Sphinx; DuckDB's pinned tag is read
+        # from the engine's pins (engine/cmake/pins.cmake).
+        "test_conf.py": {
+            "data": [
+                "//:justfiles",
+                "//:site",
+                "//engine:cmake/pins.cmake",
+            ],
+            "deps": sq_on_macos([
+                "@sqlearn_pypi//docutils",
+                "@sqlearn_pypi//sphinx",
+            ]),
+            "imports_sqlearn": True,
+        },
+        # It reads every Markdown file git tracks (git ls-files, git
+        # check-ignore) and every file a link names: its reads are the
+        # repository's and git's state of the checkout, so it runs every time.
+        "test_links.py": {
+            "external": True,
+            "tree": True,
+        },
+        "test_site.py": {
+            "data": [
+                "//:README.md",
+                "//:github_workflows",
+                "//:site",
+            ],
+        },
+    },
+)

@@ -1,0 +1,45 @@
+# The git hooks' Python tests under Bazel (engine/bazel/pytest.bzl): one
+# target a test file.
+#   tools/bin/bazel test //tests/githooks:all
+# They run on Python 3.12 alone, as just/test.just runs them.
+#
+# test_commit_msg, test_pre_commit and test_pre_merge_commit run from the
+# checkout and run every time (tree, external): each one's last test reads
+# git's index of the checkout (`git ls-files -s .githooks/<hook>`, the
+# executable bit), which no copy holds. test_commit_msg also lends its scratch
+# checkout this one's tools/bin by path (REPO/tools/bin), for commitlint.
+# A tree target reads the checkout, not what it declares: taking a hook out of
+# its data cannot make it fail (step 3's breakage 2 cannot fail here, by
+# design); `external` reruns it every time instead, so a changed hook is
+# still tested. test_pre_commit_secrets runs from a copy: it reads the hook
+# and the justfile, and takes just and gitleaks from PATH.
+
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+
+_INDEX = {
+    "external": True,
+    "tree": True,
+}
+
+sq_pytest_files(
+    files = glob(["test_*.py"]),
+    not_ported = {},
+    options = {
+        "test_commit_msg.py": _INDEX | {
+            "data": [
+                "//:commitlint.config.mjs",
+                "//:githooks",
+            ],
+        },
+        "test_pre_commit.py": _INDEX | {"data": ["//:githooks"]},
+        # The hook meets the justfile's _secrets recipe, run by the real just
+        # with gitleaks.
+        "test_pre_commit_secrets.py": {
+            "data": [
+                "//:githooks",
+                "//:justfiles",
+            ],
+        },
+        "test_pre_merge_commit.py": _INDEX | {"data": ["//:githooks"]},
+    },
+)

@@ -20,6 +20,14 @@ package(features = [
     "parse_headers",
 ])
 
+# The benchmarks' programs, which the justfile's bench types name one each
+# (tests/checks/test_justfile.py).
+filegroup(
+    name = "programs",
+    srcs = glob(["bench_*.cpp"]),
+    visibility = ["//tests/checks:__pkg__"],
+)
+
 cc_library(
     name = "hardening_modes",
     srcs = [

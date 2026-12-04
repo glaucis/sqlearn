@@ -29,6 +29,15 @@ exports_files(
     visibility = ["//tests/validation:__pkg__"],
 )
 
+# The CMake files, which the tests of the docs' commands and of the tools by
+# path read (tests/docs, tests/checks): the commands they name, the tools
+# they take.
+filegroup(
+    name = "cmake_files",
+    srcs = ["CMakeLists.txt"] + glob(["cmake/*.cmake"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
 # The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
 # dev and release are filled in (engine/bazel/flags.bzl); any other fails the
 # build with "not built yet: part 5".

@@ -89,3 +89,46 @@ filegroup(
     ],
     visibility = ["//tests:__subpackages__"],
 )
+
+# What the checks', the docs' and the hooks' Python tests read of the root
+# (tests/checks, tests/docs, tests/githooks).
+exports_files(
+    [
+        ".bazelversion",
+        "CLAUDE.md",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The git hooks, which the hooks' tests install in scratch repositories.
+filegroup(
+    name = "githooks",
+    srcs = glob([".githooks/*"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The workflows, which the tests of the workflows and of the commands read.
+filegroup(
+    name = "github_workflows",
+    srcs = glob([".github/workflows/*.yml"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The pages that describe the build as it is (tests/docs/test_commands.py).
+filegroup(
+    name = "architecture",
+    srcs = glob(["docs/architecture/*.md"]),
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The site's settings and pages (docs/conf.py, the version switcher, the
+# root's redirect), which the tests of the site read.
+filegroup(
+    name = "site",
+    srcs = [
+        "docs/_redirect/index.html",
+        "docs/_static/switcher.json",
+        "docs/conf.py",
+    ],
+    visibility = ["//tests:__subpackages__"],
+)

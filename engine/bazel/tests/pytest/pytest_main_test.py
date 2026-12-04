@@ -246,11 +246,15 @@ def test_a_writable_run_writes_into_a_copy_of_the_copy(tmp_path: Path) -> None:
 
 
 def test_the_environment_is_the_tests_own(tmp_path: Path) -> None:
-    """HOME, git's configuration, a child Python, PATH and uv's Python."""
+    """HOME, git's configuration, a child Python, PATH and uv's Python.
+
+    The child Python imports the test's packages in the test's environment
+    and in one of its own.
+    """
     run = _run(tmp_path, _copy(tmp_path, "test_environment.py"))
     assert run.code == 0, run.output
     assert set(run.outcomes().values()) == {"passed"}, run.output
-    assert len(run.outcomes()) == 5, run.output
+    assert len(run.outcomes()) == 6, run.output
 
 
 def test_a_deselection_drops_no_test_it_does_not_name(tmp_path: Path) -> None:
@@ -306,6 +310,18 @@ def test_a_child_python_finds_a_package_of_the_root(tmp_path: Path) -> None:
     )
     run = _run(tmp_path, root)
     assert run.code == 0, run.output
+
+
+def test_git_finds_no_repository_above_a_copy(tmp_path: Path) -> None:
+    """A copy inside a repository: git from its root does not read it."""
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=outer, check=True)
+    root = _copy(outer, "test_no_repository_above.py")
+    run = _run(tmp_path, root)
+    assert run.code == 0, run.output
+    assert set(run.outcomes().values()) == {"passed"}, run.output
+    assert len(run.outcomes()) == 2, run.output
 
 
 if __name__ == "__main__":

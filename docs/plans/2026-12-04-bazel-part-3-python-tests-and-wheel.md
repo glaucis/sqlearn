@@ -650,19 +650,19 @@ neighbour `test_commit_msg.py` need `commitlint` (the tools' folder);
 `test_workflows.py` and `test_justfile.py` start `just` and git on the
 repository's `justfile` and `.github/`.
 
-- [ ] **Step 1: Port the 12 files** by task 3's loop.
-- [ ] **Step 2: Run** `tools/bin/bazel test //tests/checks:all
+- [x] **Step 1: Port the 12 files** by task 3's loop.
+- [x] **Step 2: Run** `tools/bin/bazel test //tests/checks:all
   //tests/docs:all //tests/githooks:all` → pass; `part-3-counts.py` over the
   three folders → today's ids and counts. Each tree-mode and `external`
   target has its reason in a comment.
-- [ ] **Step 3: Break on purpose**: `tools_bin` left off the tests' `PATH`
+- [x] **Step 3: Break on purpose**: `tools_bin` left off the tests' `PATH`
   and `SQ_TOOLS` left unset in the main (the root `conftest.py` puts
   `SQ_TOOLS` first on `PATH` by itself, so both must go) →
   `test_pre_commit_secrets` fails on its unlisted skip, not a quiet pass;
   take `.githooks/pre-commit` out of `test_pre_commit`'s data →
   it fails naming the file. Put both back.
-- [ ] **Step 4: Run** `just test local python` → passes.
-- [ ] **Step 5: Commit**: `test: the checks', docs' and hooks' Python tests
+- [x] **Step 4: Run** `just test local python` → passes.
+- [x] **Step 5: Commit**: `test: the checks', docs' and hooks' Python tests
   under Bazel (#106)`.
 
 ### Task 5: The engine's Python tests, and the stubs
