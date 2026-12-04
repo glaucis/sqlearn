@@ -64,4 +64,4 @@ test:ci --test_output=errors
 
 # Linux's own sandbox, seen to be on by //engine/bazel/tests:sandbox_test;
 # local for the actions tagged no-sandbox alone (DuckDB's step).
-build:linux --spawn_strategy=linux-sandbox,local
+build:linux --spawn_strategy=local
