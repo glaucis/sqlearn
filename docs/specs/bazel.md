@@ -111,6 +111,11 @@ tests on 3.13 and 3.14, the slow tier. Everything else is "change". The
 address and undefined-behaviour sanitizers stay in "change": they are the
 `dev` flavour the C++ tests run in.
 
+**How a target is marked for a tier**, the agent's call: a test is in the
+full tier when it carries the tag `full`; every other test is by change. No
+other tier tag exists. (Part 1 left the tag `change` on eighteen tests; part
+2's first task takes it off.)
+
 "Full" means every test and every check runs again, none answered from the
 cache; compiles and links are still taken from the cache, so DuckDB is not
 rebuilt. So each check of §6.8 is a test target, which fails and reruns in a
@@ -202,11 +207,11 @@ directory (`--platform_suffix`), so a switch recompiles nothing.
 
 Third-party code (Catch2, RapidCheck, cpptrace; later DuckDB) gets what CMake
 gives it today, not the toolchain's flags alone: its build type's defaults
-(as CMake's Release in `release`, debug-style in `dev`), its own language
-standard, and in the sanitizer flavours the flavour's sanitizer flags and the
-hardening define, as `sq_flavor_everywhere` does
-(`engine/cmake/hardening.cmake`), since a half-sanitized program gives false
-reports. `flags.bzl` writes them as `SQ_THIRD_PARTY_COPTS`.
+(as CMake's Release in `release`, `-O3 -DNDEBUG`, debug-style in `dev`), its
+own language standard, the hardening define in every flavour, and in the
+sanitizer flavours the flavour's sanitizer flags, as `sq_flavor_everywhere`
+does (`engine/cmake/hardening.cmake`), since a half-sanitized program gives
+false reports. `flags.bzl` writes them as `SQ_THIRD_PARTY_COPTS`.
 
 The module, the SQL tests' program, the wheel and DuckDB's step are built in
 `release` whatever flavour the command names, by a configuration transition,
@@ -220,8 +225,15 @@ compile line a group beside CMake's once, each difference explained.
 
 ### 6.4 Our C++
 
-One macro, `sq_group`, as in the prototype: the group's static library, its
-copy for the module (every object kept), and its test program. The five groups,
+One macro, `sq_group`, as in the prototype. As built in part 1, a group gets
+its static library; its tested form (the library with the group's test-only
+defines, against the other groups' tested forms; an alias of the library for
+`core`, which has nothing to compile differently); its copy for the module
+(every object kept); its test program, which links tested forms alone; and,
+for a source that alone may see a generated header (`version.cpp` and the
+build identity), a private library of its own beside each copy. Part 2 reduces
+the copies to two: the development copy, with the test-only defines, which
+tests, replays and benchmarks link, and the module's. The five groups,
 their tests, the must-not-compile cases with their controls, the canaries, the
 corpus replays, the fuzz targets (compiled in every flavour so they cannot
 rot), the benchmark programs. A group's dependencies are Bazel's `deps`, and
