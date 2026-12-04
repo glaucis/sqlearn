@@ -28,6 +28,10 @@ if ! dynamic=$("$readelf" -d "$module"); then
     echo "$readelf -d could not read $module." >&2
     exit 1
 fi
+# The record, for setting it beside today's module: its size in bytes and
+# its dynamic section.
+echo "$module is $(wc -c < "$module" | tr -d ' ') bytes; its dynamic section:"
+printf '%s\n' "$dynamic" | sed 's/^/  /'
 
 needed=$(printf '%s\n' "$dynamic" | sed -n 's/.*(NEEDED).*\[\(.*\)\].*/\1/p')
 if printf '%s\n' "$needed" | grep -q '^libc\.so'; then
@@ -60,6 +64,7 @@ if ! defined=$("$nm" -D --defined-only "$module"); then
 fi
 # The last field of each line, its symbol version (@...) cut.
 names=$(printf '%s\n' "$defined" | awk 'NF { print $NF }' | sed 's/@.*//' | sort -u)
+echo "$module defines $(printf '%s\n' "$names" | grep -c .) dynamic symbols."
 
 if printf '%s\n' "$names" | grep -qx 'PyInit__duckdb'; then
     echo "$module exports PyInit__duckdb."
