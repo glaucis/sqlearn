@@ -1,4 +1,4 @@
-# The BUILD files of the three third-party libraries compiled from their git
+# The BUILD files of the third-party libraries taken from their git
 # submodules (engine/third_party/, MODULE.bazel): ours, outside the
 # submodules, which are never edited.
 

@@ -36,8 +36,13 @@ _LOCAL_REPOSITORIES = {
     "catch2": "engine/third_party/catch2",
     "cpptrace": "engine/third_party/cpptrace",
     "duckdb_python": "engine/duckdb-python",
+    "openblas": "engine/third_party/openblas",
     "rapidcheck": "engine/third_party/rapidcheck",
 }
+
+# Public, for the licence facts, which place a local repository's paths as
+# the copy does (engine/bazel/licences.bzl).
+SQ_LOCAL_REPOSITORIES = _LOCAL_REPOSITORIES
 
 # The same, by each repository's canonical name, which a file's owner holds.
 _PLACES = {

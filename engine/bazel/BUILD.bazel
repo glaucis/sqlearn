@@ -4,6 +4,8 @@
 # test runs (sql_test.bzl), the main each Python test runs (pytest.bzl), and
 # tree.bzl, as data of its own test.
 
+load("@rules_python//python:py_test.bzl", "py_test")
+
 exports_files(["sql_test.sh"])
 
 # The copy's rule, an input of its own test, so a change to it reruns that test.
@@ -21,8 +23,23 @@ exports_files(
     ],
 )
 
-# The writers run by sq_site (METADATA) and sq_wheel (the wheel).
+# The writers run by sq_site (METADATA), sq_wheel (the wheel) and
+# sq_licence_facts (the licence check's facts).
 exports_files([
+    "licence_facts.py",
     "metadata.py",
     "wheel.py",
 ])
+
+# The licence facts' mapper held to made-up compiles and a made-up map: an
+# entry the link did not take is dropped, an include folder with no
+# declared file under it left out.
+py_test(
+    name = "licence_facts_cases_test",
+    srcs = [
+        "licence_facts.py",
+        "licence_facts_cases_test.py",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+)

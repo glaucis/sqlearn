@@ -17,12 +17,17 @@ link alone, so `-bundle` makes a bundle, as CMake's MODULE library is. Linux
 is part 4: elsewhere the module is not built.
 
 - `sq_module(name, deps, symbols, out, map)`: the binary `out` and the
-  linker's map `map`, from `deps`.
+  linker's map `map`, from `deps`; its output group `link` is the file
+  `<name>.link`, one input of the link a line, as the linker gets it (each
+  object and archive, an archive kept whole by `-Wl,-force_load,` named
+  alone, `-framework <name>`, `-l<name>`, `-L` and `-F` folders), which the
+  licence check reads (engine/bazel/licences.bzl).
 - `SQ_MODULE_LINK_ALLOWED`: the options it adds to a link, as the patterns
   sq_args_test reads (engine/bazel/toolchain/probe/args_test.bzl), for the
   module's link test.
 """
 
+load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
@@ -70,6 +75,53 @@ SQ_MODULE_LINK_ALLOWED = [
     "-Wl,-map,*/_duckdb.map",
 ]
 
+def _library_paths(library):
+    """Return the files of one library the link takes, as it names them."""
+    for file in [library.pic_static_library, library.static_library]:
+        if file:
+            return [file.path]
+    for file in [library.dynamic_library, library.interface_library]:
+        if file:
+            return [file.path]
+    return [f.path for f in (library.pic_objects or library.objects or [])]
+
+def _link_flag_inputs(flags):
+    """Return the inputs a link's flags name: frameworks, libraries and folders."""
+    inputs = []
+    pending = None
+    for flag in flags:
+        if pending:
+            inputs.append(pending + flag)
+            pending = None
+        elif flag == "-framework":
+            pending = "-framework "
+        elif flag in ("-l", "-L", "-F"):
+            pending = flag
+        elif flag.startswith(("-l", "-L", "-F")):
+            inputs.append(flag)
+    return inputs
+
+def _link_inputs(cc, features, linking_contexts):
+    """Return every input of the module's link, once each, its libraries first."""
+    toolchain_flags = cc_common.get_memory_inefficient_command_line(
+        feature_configuration = features,
+        action_name = ACTION_NAMES.cpp_link_dynamic_library,
+        variables = cc_common.create_link_variables(
+            cc_toolchain = cc,
+            feature_configuration = features,
+            is_linking_dynamic_library = True,
+        ),
+    )
+    inputs = []
+    flags = []
+    for context in linking_contexts:
+        for linker_input in context.linker_inputs.to_list():
+            for library in linker_input.libraries:
+                inputs += _library_paths(library)
+            flags += linker_input.user_link_flags
+    inputs += _link_flag_inputs(flags) + _link_flag_inputs(toolchain_flags)
+    return {i: None for i in inputs}.keys()
+
 def _module_impl(ctx):
     cc = find_cc_toolchain(ctx)
     features = cc_common.configure_features(
@@ -79,6 +131,9 @@ def _module_impl(ctx):
         unsupported_features = ctx.disabled_features + _UNSUPPORTED,
     )
     symbols = ctx.file.symbols
+    linking_contexts = [dep[CcInfo].linking_context for dep in ctx.attr.deps]
+    link = ctx.actions.declare_file(ctx.label.name + ".link")
+    ctx.actions.write(link, "".join([i + "\n" for i in _link_inputs(cc, features, linking_contexts)]))
     cc_common.link(
         actions = ctx.actions,
         name = ctx.label.name,
@@ -87,7 +142,7 @@ def _module_impl(ctx):
         language = "c++",
         output_type = "dynamic_library",
         link_deps_statically = True,
-        linking_contexts = [dep[CcInfo].linking_context for dep in ctx.attr.deps],
+        linking_contexts = linking_contexts,
         user_link_flags = _macos_options(symbols, ctx.outputs.map),
         additional_inputs = [symbols],
         additional_outputs = [ctx.outputs.map],
@@ -95,7 +150,10 @@ def _module_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([ctx.outputs.out])),
-        OutputGroupInfo(map = depset([ctx.outputs.map])),
+        OutputGroupInfo(
+            map = depset([ctx.outputs.map]),
+            link = depset([link]),
+        ),
     ]
 
 _module = rule(

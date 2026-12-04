@@ -18,6 +18,14 @@ load("//engine/bazel/python:package.bzl", "sq_on_macos")
 # cases read.
 _SCIKIT_LEARN = sq_on_macos(["@sqlearn_pypi//scikit_learn"])
 
+# The licence files THIRD_PARTY.md's rows link, each at its place in the
+# checkout (engine/bazel/tree.bzl's local repositories).
+_LICENCE_TEXTS = [
+    "@cpptrace//:licences",
+    "@duckdb_python//:licences",
+    "@openblas//:licences",
+]
+
 _MANIFEST = (
     "it reads the groups' manifest of CMake's configured build " +
     "(build/cpython-312/sq_groups.json), whose queue moves to Bazel at part 7"
@@ -96,14 +104,12 @@ sq_pytest_files(
             },
         },
         "test__libraries.py": {"data": ["//:libraries"]},
+        # The real check reads Bazel's facts of the module as a build of
+        # the wheel (build/bazel), THIRD_PARTY.md, NOTICE and each row's
+        # licence file.
         "test__licences.py": {
-            "data": ["//:licences"],
-            "deselect": {
-                "test__licences.py::test_the_real_file_passes_against_the_wheels_build": (
-                    "it reads build/*/compile_commands.json, CMake's build of the " +
-                    "wheel, until task 7 of part 3 gives it Bazel's facts folder"
-                ),
-            },
+            "data": ["//:licences"] + _LICENCE_TEXTS,
+            "placed": {"//engine/module:licence_facts": "build/bazel"},
         },
         "test__llvm.py": {},
         "test__load.py": {},

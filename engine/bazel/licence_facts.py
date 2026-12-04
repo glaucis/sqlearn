@@ -1,0 +1,528 @@
+"""Write the licence check's facts (engine/bazel/licences.bzl).
+
+Run by Bazel's own Python with ``-I``, it reads what the module's compiles
+read (the libraries' sources and include folders, one a line, and DuckDB's
+step's compile database), the paths of every file those compiles are
+declared to read, the module's link inputs and its linker's map, and writes
+into ``--out``:
+
+- ``compiled.txt``: each source, header and include folder, placed as
+  THIRD_PARTY.md's rows name places, one a line, sorted; a library's
+  headers are placed file by file, as its sources are, so a header read
+  through no include folder of its own (a repository's root) still needs
+  its row;
+- ``link.txt``: each input of the link, an output of Bazel relative to bin,
+  so it lies inside the folder, the build; any other relative path, a file
+  of the source tree, as ``../../<path>``, so it lies outside, where the
+  check refuses it as it refuses a library from outside CMake's build, and
+  a relative ``-L`` or ``-F`` folder likewise; other flags and absolute
+  paths as the link names them.
+
+A place, by where the path lies:
+
+- the main repository: its path there;
+- a local repository (``--local <canonical name>=<place>``): under its place;
+  an include folder of it or of the main repository under which no declared
+  file lies (``--declared``) is left out, as the check leaves a missing one
+  out of CMake's compile database: nothing can be read through it. That
+  holds for a folder the step names too, whose compiles run outside the
+  sandbox and could read an undeclared file there: the step's sources are
+  every file of duckdb-python (``@duckdb_python//:sources``), so a folder of
+  that repository with no declared file under it is empty or missing; and
+  of the main repository the step reads only its project and pins, so the
+  folders it names there (``engine/bazel/duckdb/third_party/...``, DuckDB's
+  own relative paths) do not exist today. A folder the step names that
+  holds an undeclared file would be missed: none does;
+- Bazel's output folder ``bazel-out/<configuration>/bin/``: ``<build>/<rest>``,
+  and Bazel's ``_virtual_includes/<target>`` its package's folder; what it
+  makes for an external repository (``bin/external/<repository>/``), as that
+  repository's own path is placed;
+- DuckDB's step's own CMake build (``bazel-out/<configuration>/_sq_duckdb_step/
+  <package>/<name>/``): ``<build>/<rest>``, as CMake's build of the wheel names
+  the same files today;
+- a package of the pip hub ``--hub`` (its repositories, or Bazel's
+  repository contents cache they lie in): ``<hub>/site-packages/<rest>``;
+- rules_python's interpreter: ``<its name>/include/<rest>``, its headers;
+  any other path of it is refused, since nothing else of it is compiled;
+- the SDK's and the compiler's folders, absolute: as they are.
+
+Of the step's compile database only the entries whose object the module's
+link took are read (``--map``, the linker's map: each archive member it
+loaded): the step also compiles DuckDB's test runner and its demo
+extensions, which the module never links. An entry is matched by its
+object's name, so two objects of one name keep both entries: the check may
+read more than is linked, never less. The action fails when the map names
+no member (its format moved) or none of the step's archives (they moved),
+when a member of the step's archives matches no entry, and when the map
+names a file the link took, an archive, an object or a library, that the
+link's facts do not: module.bzl's ``link`` group rebuilds them from the
+libraries, so a file a library's options name (a bare ``libx.dylib``, an
+``x.o``, a ``-Wl,`` path) would reach the module unchecked. Only the SDK's
+files (``--sdk``, the toolchain's ``-isysroot``) and the compiler's runtime
+in the same Xcode's toolchain are excused, each folder anchored by its
+``/``; a line of the object list it cannot read fails too.
+
+The roots Bazel puts on every compile's quote path (the main repository's,
+each external repository's and their twins under ``bin``) are no library's:
+no file is read through them but by its path in a library's folder below.
+Any other path fails, naming it, with a ``Fix:`` line.
+"""
+
+import argparse
+import json
+import os
+import re
+import shlex
+import sys
+from pathlib import Path, PurePosixPath
+
+SYSTEM = (
+    "/Applications/Xcode",
+    "/Library/Developer/",
+    "/usr/include/",
+    "/usr/lib/clang/",
+)
+"""The SDK's and the compiler's folders, kept as they are."""
+
+INCLUDE_FLAGS = ("-I", "-isystem", "-iquote", "-idirafter")
+"""The flags whose value is an include folder."""
+
+LIBRARY_SUFFIXES = (".a", ".lo", ".o", ".so", ".dylib")
+"""What a library's srcs give the link, not a compile."""
+
+BAZEL_OUT = re.compile(r"^bazel-out/[^/]+/(bin|_sq_duckdb_step)(?:/(.*))?$")
+"""Bazel's output folder of one configuration, its bin or the step's build."""
+
+CONTENTS_CACHE = re.compile(r"/contents/[0-9a-f]{64}/[^/]+/site-packages/(.*)$")
+"""A repository's files in Bazel's repository contents cache."""
+
+
+class UnplacedError(Exception):
+    """A path no rule places."""
+
+
+def _normal(path: str) -> str:
+    """Return a path with ``.`` and ``..`` folded, as the compiler reads it."""
+    parts: list[str] = []
+    for part in PurePosixPath(path).parts:
+        if part == "..":
+            if parts and parts[-1] not in ("/", ".."):
+                parts.pop()
+            else:
+                parts.append(part)
+        elif part != ".":
+            parts.append(part)
+    if not parts:
+        return "."
+    return str(PurePosixPath(*parts))
+
+
+class Placer:
+    """Places paths of one execution root, relative or absolute."""
+
+    def __init__(
+        self,
+        local: dict[str, str],
+        hub: str,
+        execroot: str,
+        step_build: str,
+        declared: list[str],
+    ) -> None:
+        """Keep what places a path.
+
+        The local repositories' places, the hub's name, the execution root,
+        the step's build (``<package>/<name>`` under ``_sq_duckdb_step``)
+        and the declared files' paths, relative to the execution root.
+        """
+        self.local = local
+        self.hub = hub
+        self.execroot = execroot.rstrip("/")
+        self.step_build = step_build.strip("/")
+        self.folders = {
+            str(folder) for path in declared for folder in PurePosixPath(path).parents
+        }
+
+    def _missing(self, relative: str) -> bool:
+        """Return whether no declared file lies under an include folder.
+
+        Nothing can be read through such a folder, so it is left out, as the
+        check leaves a missing one out of CMake's compile database.
+        """
+        return _normal(relative) not in self.folders
+
+    def _external(self, repository: str, rest: str, *, include: bool) -> str | None:
+        """Place a path of an external repository.
+
+        None for its root as an include folder, which Bazel puts on every
+        compile's quote path, and for a missing include folder of a local one.
+        """
+        if include and not rest:
+            return None
+        if repository in self.local:
+            if include and self._missing(f"external/{repository}/{rest}"):
+                return None
+            return (
+                f"{self.local[repository]}/{rest}" if rest else self.local[repository]
+            )
+        if repository.startswith(f"rules_python++pip+{self.hub}_"):
+            head, _, tail = rest.partition("site-packages/")
+            if not head and tail:
+                return f"{self.hub}/site-packages/{tail}"
+        if repository.startswith("rules_python++python+") and (
+            rest == "include" or rest.startswith("include/")
+        ):
+            # The interpreter's headers alone: nothing else of it is compiled.
+            return f"{repository.removeprefix('rules_python++python+')}/{rest}"
+        raise UnplacedError(f"external/{repository}/{rest}")
+
+    def place(self, path: str, *, include: bool = False) -> str | None:
+        """Return where `path` lies, as the rows name places.
+
+        None when it is a root no library is read through, or a missing
+        include folder of the main or a local repository.
+        """
+        shown = path
+        path = _normal(path)
+        if path.startswith("/"):
+            cached = CONTENTS_CACHE.search(path)
+            if cached:
+                return f"{self.hub}/site-packages/{cached.group(1)}"
+            if path.startswith(SYSTEM):
+                return path
+            if not path.startswith(self.execroot + "/"):
+                raise UnplacedError(shown)
+            relative = path[len(self.execroot) + 1 :]
+        else:
+            relative = path
+        if relative == ".":
+            if include:
+                return None
+            raise UnplacedError(shown)
+        out = BAZEL_OUT.match(relative)
+        if out:
+            kind, rest = out.group(1), out.group(2) or ""
+            if kind == "_sq_duckdb_step":
+                build = self.step_build
+                if rest != build and not rest.startswith(build + "/"):
+                    raise UnplacedError(shown)
+                inside = rest[len(build) + 1 :]
+                return f"<build>/{inside}" if inside else "<build>"
+            if "/_virtual_includes/" in f"/{rest}":
+                rest = rest.partition("_virtual_includes/")[0].rstrip("/")
+                if not rest.startswith("external/"):
+                    return rest or None
+            if rest.startswith("external/"):
+                # What Bazel makes for an external repository is that
+                # repository's: its generated files, its include folders'
+                # twins, its packages' virtual includes.
+                repository, _, inside = rest.removeprefix("external/").partition("/")
+                return self._external(repository, inside, include=include)
+            if not rest:
+                if include:
+                    return None
+                raise UnplacedError(shown)
+            return f"<build>/{rest}"
+        if relative.startswith("external/"):
+            repository, _, rest = relative.removeprefix("external/").partition("/")
+            return self._external(repository, rest, include=include)
+        if relative.startswith(("bazel-out/", "../")):
+            raise UnplacedError(shown)
+        if include and self._missing(relative):
+            return None
+        return relative
+
+
+def _includes(arguments: list[str]) -> list[str]:
+    """Return the include folders a compile command names."""
+    found = []
+    it = iter(arguments)
+    for argument in it:
+        if argument in INCLUDE_FLAGS:
+            following = next(it, None)
+            if following is not None:
+                found.append(following)
+        elif argument.startswith("-I") and len(argument) > 2:
+            found.append(argument[2:])
+    return found
+
+
+def _step_build(report: list[dict]) -> tuple[str, str]:
+    """Return the execution root and the step's build under it.
+
+    The build is ``<package>/<name>`` after ``_sq_duckdb_step/``, the folder
+    each entry of the step's compile database runs in.
+    """
+    folders = {entry["directory"] for entry in report}
+    marker = "/bazel-out/"
+    if len(folders) == 1:
+        (folder,) = folders
+        execroot, _, rest = folder.partition(marker)
+        build = rest.partition("/_sq_duckdb_step/")[2]
+        if execroot and build:
+            return execroot, build
+    msg = (
+        f"DuckDB's step's compile database runs in {sorted(folders)}, not in "
+        "one folder under bazel-out/<configuration>/_sq_duckdb_step/.\nFix: "
+        "build the step again (bazel build //engine/bazel/duckdb:step)"
+    )
+    raise SystemExit(msg)
+
+
+def compiled(
+    placer: Placer, sources: list[str], includes: list[str], report: list[dict]
+) -> set[str]:
+    """Return every place the compiles read; fail on one no rule places."""
+    found: set[str] = set()
+    unplaced: list[str] = []
+
+    def add(path: str, *, include: bool) -> None:
+        try:
+            place = placer.place(path, include=include)
+        except UnplacedError as error:
+            unplaced.append(str(error))
+            return
+        if place is not None:
+            found.add(place.rstrip("/") if place != "/" else place)
+
+    for source in sources:
+        # A library's srcs give the link its archives and objects, which the
+        # link's facts hold; every other kind is read by a compile.
+        if not source.endswith(LIBRARY_SUFFIXES):
+            add(source, include=False)
+    for include in includes:
+        add(include, include=True)
+    for entry in report:
+        directory = entry["directory"]
+        arguments = entry.get("arguments") or shlex.split(entry["command"])
+        add(str(PurePosixPath(directory, entry["file"])), include=False)
+        for include in _includes(arguments):
+            add(str(PurePosixPath(directory, include)), include=True)
+    if unplaced:
+        listed = "\n".join(f"  {p}" for p in sorted(set(unplaced)))
+        msg = (
+            f"These paths of the module's compiles have no place the licence "
+            f"check reads:\n{listed}\nFix: place them in engine/bazel/"
+            "licence_facts.py, by the kind of folder they lie in (a local "
+            "repository joins _LOCAL_REPOSITORIES in engine/bazel/tree.bzl)"
+        )
+        raise SystemExit(msg)
+    return found
+
+
+OBJECT_LINE = re.compile(r"^\[\s*\d+\]\s+(.+?)(?:\(([^()]+)\))?$")
+"""A line of the object list of ld64's map: ``[ n] <file>`` or
+``[ n] <archive>(<member>)``; a path may hold spaces."""
+
+SYNTHESIZED = "linker synthesized"
+"""The object list's line for what the linker makes itself."""
+
+
+def _object_lines(text: str) -> list[tuple[str, str | None]]:
+    """Return each line of the map's object list as (file, member or None).
+
+    Fail on a line it cannot read, so no file of the link is skipped unseen.
+    """
+    objects = text.partition("# Object files:")[2].partition("# Sections:")[0]
+    found = []
+    for line in objects.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parsed = OBJECT_LINE.match(line)
+        if not parsed:
+            msg = (
+                f"A line of the module's linker map's object list is not one "
+                f"ld64 writes: {line!r}.\nFix: read the map's lines as ld "
+                "writes them (engine/bazel/licence_facts.py, OBJECT_LINE)"
+            )
+            raise SystemExit(msg)
+        if parsed.group(1) != SYNTHESIZED:
+            found.append((parsed.group(1), parsed.group(2)))
+    return found
+
+
+def map_members(text: str) -> list[tuple[str, str]]:
+    """Return each archive member a linker's map loaded, with its archive.
+
+    Read from the map's object list.
+    """
+    return [(f, m) for f, m in _object_lines(text) if m is not None]
+
+
+def linked_entries(
+    report: list[dict], members: list[tuple[str, str]], step_lib: str
+) -> list[dict]:
+    """Return the entries of the step's compile database the link took.
+
+    Fail when the map names no member, none of the step's archives (under
+    `step_lib`), or a member of them that no entry compiles.
+    """
+    if not members:
+        msg = (
+            "The module's linker map names no archive member, so what it "
+            "linked of DuckDB's step cannot be read.\nFix: read the map's "
+            "object list as ld writes it (engine/bazel/licence_facts.py, OBJECT_LINE)"
+        )
+        raise SystemExit(msg)
+    if not any(archive.startswith(step_lib) for archive, _ in members):
+        msg = (
+            f"The module's linker map names no member of DuckDB's step's "
+            f"archives ({step_lib}), so the step's compile database cannot be "
+            "matched to the link.\nFix: find where the step's archives now "
+            "lie (engine/bazel/duckdb/step.bzl), and read them from there"
+        )
+        raise SystemExit(msg)
+    names = {PurePosixPath(entry["output"]).name for entry in report}
+    orphans = sorted(
+        f"{archive}({member})"
+        for archive, member in members
+        if archive.startswith(step_lib) and member not in names
+    )
+    if orphans:
+        listed = "\n".join(f"  {o}" for o in orphans)
+        msg = (
+            f"These members of DuckDB's step's archives were linked, but no "
+            f"entry of its compile database compiles them:\n{listed}\nFix: "
+            "match the members to the database's objects "
+            "(engine/bazel/licence_facts.py, linked_entries)"
+        )
+        raise SystemExit(msg)
+    linked = {member for _, member in members}
+    return [e for e in report if PurePosixPath(e["output"]).name in linked]
+
+
+def map_files(text: str) -> list[str]:
+    """Return each file the map's object list names.
+
+    An archive a member was taken from, an object, a library; never the
+    linker's own.
+    """
+    return [f for f, _ in _object_lines(text)]
+
+
+RUNTIME = re.compile(
+    r"^(?P<developer>/.+?)/Toolchains/[^/]+\.xctoolchain/usr/lib/clang/[0-9][^/]*/lib/darwin/"
+)
+"""The compiler's own runtime folder in an Xcode's toolchain."""
+
+
+def excused(path: str, sdk: str) -> bool:
+    """Return whether a file the link took is the system's own.
+
+    The SDK's (`sdk`, the toolchain's ``-isysroot``), or the compiler's
+    runtime in the toolchain of the same Xcode as the SDK
+    (``<developer>/Toolchains/<name>.xctoolchain/usr/lib/clang/<version>/
+    lib/darwin/``); each folder ends with ``/``, so a sibling of its name
+    is not excused, and the path is normalised first, so ``..`` cannot
+    lead out of one.
+    """
+    if not sdk:
+        return False
+    # Folded first: a ``..`` after the SDK's or the runtime's folder leads
+    # out of it.
+    path = os.path.normpath(path)
+    if path.startswith(sdk.rstrip("/") + "/"):
+        return True
+    developer = sdk.partition("/Platforms/")[0]
+    runtime = RUNTIME.match(path)
+    return bool(runtime and runtime.group("developer") == developer)
+
+
+def unlisted_files(files: list[str], lines: list[str], sdk: str) -> list[str]:
+    """Return the files of the map that the link's facts do not name.
+
+    The SDK's and the compiler's runtime are left out (:func:`excused`); the
+    facts are the module's ``link`` output group, before link() writes them.
+    """
+    named = set(lines)
+    return sorted({f for f in files if f not in named and not excused(f, sdk)})
+
+
+def link(lines: list[str]) -> list[str]:
+    """Return the link's inputs as the check reads them against the folder.
+
+    An output of Bazel (under ``bazel-out/<configuration>/bin/``) is written
+    relative to bin, so it lies inside the folder, the build; any other
+    relative path is a file of the source tree, a prebuilt library, written
+    ``../../<path>``, so it lies outside, where it is in the checkout, and
+    the check refuses it as it refuses one of CMake's from outside its
+    build; flags and absolute paths as the link names them.
+    """
+    found = []
+    for line in lines:
+        out = BAZEL_OUT.match(line)
+        if out and out.group(1) == "bin" and out.group(2):
+            found.append(out.group(2))
+        elif line.startswith("bazel-out/"):
+            msg = (
+                f"{line} is an input of the module's link outside Bazel's bin "
+                "folder.\nFix: link only what a target builds"
+            )
+            raise SystemExit(msg)
+        elif line.startswith(("-L", "-F")) and not line[2:].startswith("/"):
+            # A folder of the source tree, as a file of it is written.
+            folder = BAZEL_OUT.match(line[2:])
+            if folder and folder.group(1) == "bin" and folder.group(2):
+                found.append(line[:2] + folder.group(2))
+            else:
+                found.append(f"{line[:2]}../../{line[2:]}")
+        elif line.startswith(("-", "/")):
+            found.append(line)
+        else:
+            found.append(f"../../{line}")
+    return found
+
+
+def main(argv: list[str]) -> int:
+    """Write compiled.txt and link.txt into --out."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sources", type=Path, required=True)
+    parser.add_argument("--includes", type=Path, required=True)
+    parser.add_argument("--step-report", type=Path, required=True)
+    parser.add_argument("--link", type=Path, required=True)
+    parser.add_argument("--map", type=Path, required=True)
+    parser.add_argument("--declared", type=Path, required=True)
+    parser.add_argument("--hub", required=True)
+    parser.add_argument("--sdk", required=True)
+    parser.add_argument("--local", action="append", default=[])
+    parser.add_argument("--out", type=Path, required=True)
+    options = parser.parse_args(argv)
+
+    report = json.loads(options.step_report.read_text(encoding="utf-8"))
+    local = dict(entry.split("=", 1) for entry in options.local)
+    execroot, step_build = _step_build(report)
+    declared = options.declared.read_text(encoding="utf-8").split()
+    placer = Placer(local, options.hub, execroot, step_build, declared)
+    map_text = options.map.read_text(encoding="utf-8", errors="replace")
+    members = map_members(map_text)
+    # The step's archives lie in lib/ beside its report/ (step.bzl).
+    step_lib = f"{options.step_report.parent.parent.as_posix()}/lib/"
+    found = compiled(
+        placer,
+        options.sources.read_text(encoding="utf-8").split(),
+        options.includes.read_text(encoding="utf-8").split(),
+        linked_entries(report, members, step_lib),
+    )
+    lines = options.link.read_text(encoding="utf-8").splitlines()
+    missing = unlisted_files(map_files(map_text), lines, options.sdk)
+    if missing:
+        listed = "\n".join(f"  {m}" for m in missing)
+        msg = (
+            f"The module's linker map names files its link facts lack:\n"
+            f"{listed}\nFix: name every library the link takes in sq_module's "
+            "link output group (engine/bazel/module.bzl, _link_inputs)"
+        )
+        raise SystemExit(msg)
+    inputs = link(lines)
+    options.out.mkdir(parents=True, exist_ok=True)
+    (options.out / "compiled.txt").write_text(
+        "".join(f"{p}\n" for p in sorted(found)), encoding="utf-8"
+    )
+    (options.out / "link.txt").write_text(
+        "".join(f"{i}\n" for i in inputs), encoding="utf-8"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -12,6 +12,13 @@ load("@sqlearn//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
 
 package(default_visibility = ["//visibility:public"])
 
+# Its licence, which THIRD_PARTY.md's row links and the licence check reads
+# (tests/validation/BUILD.bazel).
+filegroup(
+    name = "licences",
+    srcs = ["LICENSE"],
+)
+
 # cpptrace/version.hpp as its CMakeLists.txt writes it from
 # cmake/in/version-hpp.in, for its project(VERSION 1.0.4).
 genrule(

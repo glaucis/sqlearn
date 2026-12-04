@@ -1,0 +1,275 @@
+"""Hold the licence facts' mapper to made-up compiles and a made-up map.
+
+The real facts (//engine/module:licence_facts_test) cannot be planted
+cheaply: each plant reruns DuckDB's step or the module's link. So the
+mapper's two filters are tested here: an entry of the step's compile
+database whose object the link did not take is dropped, with its sources
+and include folders, and one it took is kept; an include folder under which
+no declared file lies is left out, and one holding a declared file is kept.
+
+    licence_facts_cases_test.py
+"""
+
+import posixpath
+import sys
+from collections.abc import Callable
+from pathlib import PurePosixPath
+
+from engine.bazel.licence_facts import (
+    Placer,
+    UnplacedError,
+    compiled,
+    link,
+    linked_entries,
+    map_files,
+    map_members,
+    unlisted_files,
+)
+
+ROOT = "/Users/x/.cache/sqlearn/bazel/0123/execroot/_main"
+"""A made-up execution root."""
+
+STEP = "engine/bazel/duckdb/step"
+"""The step's build under ``_sq_duckdb_step``."""
+
+BUILD = f"{ROOT}/bazel-out/cfg/_sq_duckdb_step/{STEP}"
+"""Its folder, where every entry of its database runs."""
+
+DUCKDB = f"{ROOT}/external/+new_local_repository+duckdb_python/external/duckdb"
+"""DuckDB's sources, through the execution root."""
+
+LOCAL = {
+    "+new_local_repository+duckdb_python": "engine/duckdb-python",
+    "+new_local_repository+newlib": "engine/third_party/newlib",
+}
+"""The local repositories of the cases."""
+
+XCODE_SDK = (
+    "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/"
+    "Developer/SDKs/MacOSX27.2.sdk"
+)
+"""A made-up SDK, whose libraries the map names and the facts need not."""
+
+TOOLCHAIN = (
+    "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain"
+)
+"""The made-up SDK's Xcode's toolchain, whose clang runtime the map may name."""
+
+STEP_LIB = "bazel-out/cfg/bin/engine/bazel/duckdb/lib/"
+"""Where the step's archives lie."""
+
+MAP = f"""# Path: bazel-out/cfg/bin/engine/module/_duckdb.abi3.so
+# Arch: arm64
+# Object files:
+[  0] linker synthesized
+[  1] bazel-out/cfg/bin/engine/module/libregistration.lo(registration_loader.o)
+[  2] bazel-out/cfg/bin/engine/bazel/duckdb/lib/libduckdb_static.a(ub_src_common.cpp.o)
+# Sections:
+# Address\tSize\tSegment\tSection
+[  3] {BUILD}/not/an/object(listed_after_the_objects.cpp.o)
+"""
+"""A made-up ld64 map: one member of a step's archive linked."""
+
+
+def entry(source: str, output: str, include: str) -> dict:
+    """One made-up entry of the step's compile database."""
+    return {
+        "directory": BUILD,
+        "command": f"clang++ -I{include} -o {output} -c {source}",
+        "file": source,
+        "output": output,
+    }
+
+
+LINKED = entry(
+    f"{DUCKDB}/src/common/ub_src_common.cpp",
+    "duckdb-python/duckdb/src/common/CMakeFiles/x.dir/ub_src_common.cpp.o",
+    f"{DUCKDB}/src/include",
+)
+"""An entry whose object the link took."""
+
+NOT_LINKED = entry(
+    f"{DUCKDB}/test/unittest.cpp",
+    "duckdb-python/duckdb/test/CMakeFiles/unittest.dir/unittest.cpp.o",
+    f"{DUCKDB}/third_party/catch",
+)
+"""A stand-in entry of DuckDB's test runner, which the module never links."""
+
+DECLARED = [
+    "external/+new_local_repository+duckdb_python/external/duckdb/src/include/duckdb.hpp",
+    "external/+new_local_repository+duckdb_python/external/duckdb/test/unittest.cpp",
+    "external/+new_local_repository+duckdb_python/external/duckdb/third_party/catch/catch.hpp",
+]
+"""The declared files: none under ``third_party/libpg_query/include``."""
+
+
+def refused(call: Callable[[], object]) -> bool:
+    """Return whether `call` fails the action (SystemExit) or refuses a path."""
+    try:
+        call()
+    except (SystemExit, UnplacedError):
+        return True
+    return False
+
+
+def link_cases(failures: list[str]) -> None:
+    """Check that a prebuilt archive of the source tree lands outside."""
+    for prebuilt in (
+        "external/+new_local_repository+foo/lib/libz.a",
+        "engine/third_party/x/libgpl.a",
+    ):
+        (written,) = link([prebuilt])
+        inside = posixpath.normpath(posixpath.join("/f", written))
+        if inside.startswith("/f/"):
+            failures.append(f"wrote {prebuilt} as {written}, inside the facts folder")
+    (built,) = link(["bazel-out/cfg/bin/engine/libx.a"])
+    if built != "engine/libx.a":
+        failures.append(f"wrote a built archive as {built}")
+    folders = link(["-Lthird_party/lib", "-Fsome/frameworks", "-L/usr/lib"])
+    if folders != ["-L../../third_party/lib", "-F../../some/frameworks", "-L/usr/lib"]:
+        failures.append(f"wrote the link's folders as {folders}")
+    files = map_files(MAP)
+    registration = "bazel-out/cfg/bin/engine/module/libregistration.lo"
+    static = f"{STEP_LIB}libduckdb_static.a"
+    if unlisted_files(files, [registration], XCODE_SDK) != [static]:
+        failures.append("missed an archive of the map that the link facts lack")
+    if unlisted_files(
+        files, [registration, "-framework Accelerate", static], XCODE_SDK
+    ):
+        failures.append("refused link facts holding every file of the map")
+    dylib = "bazel-out/cfg/bin/engine/x/libextra.dylib"
+    plain = "engine/x/extra.o"
+    excused = [
+        f"{XCODE_SDK}/usr/lib/libc++.tbd",
+        f"{TOOLCHAIN}/usr/lib/clang/21/lib/darwin/libclang_rt.osx.a",
+    ]
+    foreign = [
+        dylib,
+        plain,
+        "/Applications/XcodeOther/usr/lib/libfoo.dylib",
+        f"{XCODE_SDK}Other/usr/lib/libbar.tbd",
+        "/Library/Developer/CommandLineTools/usr/lib/libbaz.a",
+        f"{TOOLCHAIN}/usr/lib/libLTO.dylib",
+        f"{TOOLCHAIN}/usr/lib/clang/21/lib/libqux.a",
+        f"{XCODE_SDK}/../../../../../../../../opt/homebrew/lib/libz.a",
+        f"{TOOLCHAIN}/usr/lib/clang/21/lib/darwin/../../../libLTO.dylib",
+    ]
+    lines = "".join(f"[ {n}] {f}\n" for n, f in enumerate(excused + foreign, start=10))
+    more = MAP.replace("# Sections:", lines + "# Sections:")
+    reported = unlisted_files(map_files(more), [registration, static], XCODE_SDK)
+    if reported != sorted(foreign):
+        failures.append(
+            "did not report exactly the files outside the SDK and the compiler's "
+            f"runtime: {reported}"
+        )
+    spaced = MAP.replace(
+        "# Sections:", "[  8] bazel-out/cfg/bin/my dir/libx.a(m.o)\n# Sections:"
+    )
+    if "bazel-out/cfg/bin/my dir/libx.a" not in map_files(spaced):
+        failures.append("did not read a map line whose path holds a space")
+    broken = MAP.replace("# Sections:", "an object line ld never wrote\n# Sections:")
+    if not refused(lambda: map_files(broken)):
+        failures.append("skipped an object line it could not read")
+
+
+def map_cases(failures: list[str]) -> None:
+    """Check that the map's filter refuses to empty itself."""
+    members = map_members(MAP)
+    if {m for _, m in members} != {"registration_loader.o", "ub_src_common.cpp.o"}:
+        failures.append(f"read the map's members as {sorted(members)}")
+    kept = linked_entries([LINKED, NOT_LINKED], members, STEP_LIB)
+    if kept != [LINKED]:
+        failures.append(f"kept {[e['file'] for e in kept]}, not the linked entry")
+    if not refused(
+        lambda: linked_entries([LINKED], map_members("# Object files:\n"), STEP_LIB)
+    ):
+        failures.append("took a map with no member")
+    orphan = MAP.replace(
+        "# Sections:",
+        f"[  9] {STEP_LIB}libduckdb_static.a(orphan.cpp.o)\n# Sections:",
+    )
+    if not refused(lambda: linked_entries([LINKED], map_members(orphan), STEP_LIB)):
+        failures.append("took a step archive's member that no entry compiles")
+    elsewhere = MAP.replace(STEP_LIB, "bazel-out/cfg/bin/engine/moved/lib/")
+    if not refused(lambda: linked_entries([LINKED], map_members(elsewhere), STEP_LIB)):
+        failures.append("took a map with no member of the step's archives")
+
+
+def place_cases(failures: list[str], placer: Placer) -> None:
+    """Check that headers are placed as sources, the interpreter's includes alone."""
+    found = compiled(placer, ["external/+new_local_repository+newlib/x.h"], [], [])
+    if found != {"engine/third_party/newlib/x.h"}:
+        failures.append(f"placed a header as {sorted(found)}")
+    srcs = [
+        f"external/+new_local_repository+newlib/{name}"
+        for name in (
+            "a.inl",
+            "b.tcc",
+            "c.def",
+            "d.cppm",
+            "e.a",
+            "f.lo",
+            "g.o",
+            "h.dylib",
+        )
+    ]
+    kinds = {PurePosixPath(p).suffix for p in compiled(placer, srcs, [], [])}
+    if kinds != {".inl", ".tcc", ".def", ".cppm"}:
+        failures.append(
+            f"kept the srcs of kinds {sorted(kinds)}, not every compiled one"
+        )
+    if not refused(lambda: compiled(placer, ["external/+unknown+lib/y.h"], [], [])):
+        failures.append("placed a header of an unknown repository")
+    interpreter = "external/rules_python++python+python_3_12_x"
+    if placer.place(f"{interpreter}/include/python3.12", include=True) != (
+        "python_3_12_x/include/python3.12"
+    ):
+        failures.append("did not place the interpreter's include folder")
+    if not refused(lambda: placer.place(f"{interpreter}/lib/libpython3.12.a")):
+        failures.append("placed a path of the interpreter outside include/")
+
+
+def main() -> int:
+    """Print each case that fails; 1 when one does."""
+    failures: list[str] = []
+    link_cases(failures)
+    map_cases(failures)
+    members = map_members(MAP)
+    kept = linked_entries([LINKED, NOT_LINKED], members, STEP_LIB)
+
+    placer = Placer(LOCAL, "sqlearn_pypi", ROOT, STEP, DECLARED)
+    place_cases(failures, placer)
+    missing = f"{DUCKDB}/third_party/libpg_query/include"
+    found = compiled(placer, [], [], [{**LINKED, "command": f"c++ -I{missing}"}])
+    if any("libpg_query" in p for p in found):
+        failures.append("kept an include folder under which no declared file lies")
+    found = compiled(placer, [], [], kept)
+    for place in (
+        "engine/duckdb-python/external/duckdb/src/common/ub_src_common.cpp",
+        "engine/duckdb-python/external/duckdb/src/include",
+    ):
+        if place not in found:
+            failures.append(f"lost {place} of the linked entry")
+    if any("/test/" in p or "catch" in p for p in found):
+        failures.append(f"kept a place of the entry not linked: {sorted(found)}")
+    try:
+        placer.place("/opt/homebrew/include")
+        failures.append("placed /opt/homebrew/include")
+    except UnplacedError:
+        pass
+
+    for failure in failures:
+        print(failure, file=sys.stderr)  # noqa: T201
+    if failures:
+        print(  # noqa: T201
+            "Fix: read the link's members and the declared files "
+            "(engine/bazel/licence_facts.py)",
+            file=sys.stderr,
+        )
+        return 1
+    print("an entry not linked dropped, a missing include folder left out")  # noqa: T201
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

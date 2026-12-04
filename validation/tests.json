@@ -6812,6 +6812,18 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_facts_folder_is_read_as_a_build",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_foreign_archive_in_the_facts_link_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_a_foreign_archive_linked_into_duckdb_fails",
       "outcome": "passed",
       "tier": "quick"
@@ -6867,6 +6879,12 @@
     {
       "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_a_permissive_file_passes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_a_place_of_the_facts_in_no_row_fails",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6981,6 +6999,12 @@
     {
       "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_on_linux_only_libc_and_the_compiler_runtime_pass",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_only_the_build_identity_is_ours_of_what_bazel_generates",
       "outcome": "passed",
       "tier": "quick"
     },

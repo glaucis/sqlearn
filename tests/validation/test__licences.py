@@ -331,6 +331,77 @@ def test_on_linux_only_libc_and_the_compiler_runtime_pass(tmp_path, monkeypatch)
     assert "libssl" in found[0]
 
 
+def facts(tmp_path, rows, compiled, link):
+    """A scratch repository whose one build is Bazel's facts folder,
+    ``build/bazel``: `compiled` its compiled.txt, `link` its link.txt."""
+    repo = tmp_path / "repo"
+    build = repo / "build" / "bazel"
+    build.mkdir(parents=True)
+    (repo / "LICENSE").write_text(LICENCE)
+    (repo / "THIRD_PARTY.md").write_text(HEADER + "".join(rows))
+    names = [r.split("|")[1].strip() for r in rows]
+    (repo / "NOTICE").write_text("".join(f"## {n}\n\ntext\n\n" for n in names))
+    (build / "compiled.txt").write_text("".join(f"{p}\n" for p in compiled))
+    (build / "link.txt").write_text("".join(f"{i}\n" for i in link))
+    return repo
+
+
+def test_a_facts_folder_is_read_as_a_build(tmp_path, monkeypatch):
+    """Bazel's facts, a source of a row and one archive inside the build,
+    pass as CMake's compile database and link do."""
+    monkeypatch.setattr(_licences.sys, "platform", "darwin")
+    repo = facts(
+        tmp_path,
+        [row("fmt", "MIT", ["third_party/fmt"])],
+        ["engine/src/core/a.cpp", "third_party/fmt/format.cc"],
+        ["engine/bazel/duckdb/lib/libduckdb_static.a", "-framework Accelerate"],
+    )
+    assert _licences.problems(repo, "MIT") == []
+
+
+def test_a_place_of_the_facts_in_no_row_fails(tmp_path, monkeypatch):
+    """A place of compiled.txt that no row holds is named, with its fix."""
+    monkeypatch.setattr(_licences.sys, "platform", "darwin")
+    repo = facts(
+        tmp_path,
+        [row("fmt", "MIT", ["third_party/fmt"])],
+        ["third_party/fmt/format.cc", "third_party/zlib/inflate.c"],
+        ["engine/bazel/duckdb/lib/libduckdb_static.a"],
+    )
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert "third_party/zlib/inflate.c" in found[0]
+    assert "Fix:" in found[0]
+
+
+def test_only_the_build_identity_is_ours_of_what_bazel_generates(tmp_path, monkeypatch):
+    """Bazel's build identity header is sqlearn's own; another file Bazel
+    generates under engine/src is not, and needs its row."""
+    monkeypatch.setattr(_licences.sys, "platform", "darwin")
+    identity = "<build>/engine/src/core/build_identity_header/build_identity.hpp"
+    other = "<build>/engine/src/core/generated_elsewhere.c"
+    repo = facts(tmp_path, [], [identity, other], [])
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert other in found[0]
+
+
+def test_a_foreign_archive_in_the_facts_link_fails(tmp_path, monkeypatch):
+    """An archive from outside the build in link.txt fails as build.ninja's
+    does."""
+    monkeypatch.setattr(_licences.sys, "platform", "darwin")
+    repo = facts(
+        tmp_path,
+        [],
+        ["engine/src/core/a.cpp"],
+        ["engine/bazel/duckdb/lib/libduckdb_static.a", "/opt/homebrew/lib/libz.a"],
+    )
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert "/opt/homebrew/lib/libz.a is linked into _duckdb (bazel)" in found[0]
+    assert "Fix:" in found[0]
+
+
 def test_a_build_without_the_link_statement_fails(tmp_path):
     """No _duckdb link in build.ninja is a problem, not a pass."""
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])

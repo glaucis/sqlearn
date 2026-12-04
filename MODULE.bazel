@@ -93,6 +93,17 @@ new_local_repository(
     path = "engine/third_party/cpptrace",
 )
 
+# OpenBLAS's submodule, for its two licence files alone, which
+# THIRD_PARTY.md's OpenBLAS and Reference LAPACK rows link and the licence
+# check reads (tests/validation/BUILD.bazel): engine/third_party is in
+# .bazelignore, so no label of the main repository reaches them. Nothing of
+# it is compiled here; Linux, which builds it, is part 4.
+new_local_repository(
+    name = "openblas",
+    build_file = "//engine/bazel/third_party:openblas.BUILD",
+    path = "engine/third_party/openblas",
+)
+
 # duckdb-python with its DuckDB (nested submodule external/duckdb), at the
 # commits engine/cmake/pins.cmake names: the sources of DuckDB's step, and the
 # headers, templates and Python packages Bazel takes from them

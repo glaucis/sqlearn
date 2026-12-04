@@ -13,6 +13,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
+load("//engine/bazel:licences.bzl", "sq_licence_facts")
 load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:site.bzl", "sq_site")
@@ -85,6 +86,27 @@ sq_site(
     sqlearn = "//:sqlearn_sources",
     # The wheel packs it, and its tests read it.
     visibility = ["//engine/wheel:__pkg__"],
+)
+
+# What the licence check reads of the module (validation/_licences.py):
+# every place its compiles read and every input of its link, placed as
+# THIRD_PARTY.md's rows name places. The licence check's test reads it as a
+# build of the wheel (build/bazel, tests/validation/BUILD.bazel).
+sq_licence_facts(
+    name = "licence_facts",
+    module = ":_duckdb",
+    step_report = "//engine/bazel/duckdb:report/compile_commands.json",
+    visibility = ["//tests:__subpackages__"],
+)
+
+# The facts hold what the check needs, and nothing of Bazel's own folders.
+py_test(
+    name = "licence_facts_test",
+    srcs = ["licence_facts_test.py"],
+    args = ["$(rootpath :licence_facts)"],
+    data = [":licence_facts"],
+    legacy_create_init = 0,
+    size = "small",
 )
 
 py_library(

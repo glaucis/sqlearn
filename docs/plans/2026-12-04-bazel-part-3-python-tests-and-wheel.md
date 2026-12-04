@@ -911,7 +911,7 @@ home here (the Python file stays until part 7 deletes its subject):
   `build/*/` holding either `compile_commands.json` or `compiled.txt`.
   Everything else is today's.
 
-- [ ] **Step 1: Write the failing tests** in `test__licences.py`:
+- [x] **Step 1: Write the failing tests** in `test__licences.py`:
   `test_a_facts_folder_is_read_as_a_build` (a scratch `build/bazel/` with
   `compiled.txt` naming a source of a row and `link.txt` of one archive inside
   it: no problem); `test_a_place_of_the_facts_in_no_row_fails`;
@@ -923,11 +923,11 @@ home here (the Python file stays until part 7 deletes its subject):
   `engine/duckdb-python/external/duckdb/src`, nanobind's `src`; holds no
   `bazel-out/` and no `external/`; `link.txt` holds no absolute path but
   under `/usr/lib`, `/System/` or Xcode.
-- [ ] **Step 2: Run** `just test local python` (the three fail) and
+- [x] **Step 2: Run** `just test local python` (the three fail) and
   `tools/bin/bazel test //engine/module:licence_facts_test` (fails to load).
-- [ ] **Step 3: Write the output group, the aspect, the rule, the mapper and
+- [x] **Step 3: Write the output group, the aspect, the rule, the mapper and
   `_licences.py`'s reads.**
-- [ ] **Step 4: The real check under Bazel**: in
+- [x] **Step 4: The real check under Bazel**: in
   `tests/validation/BUILD.bazel`, `test__licences` loses its deselection and
   gains `placed = {"//engine/module:licence_facts": "build/bazel"}`, with the
   licence texts it reads declared (`THIRD_PARTY.md`, `NOTICE`, each row's
@@ -937,14 +937,14 @@ home here (the Python file stays until part 7 deletes its subject):
   `THIRD_PARTY.md` does not cover, is a finding: brought to the main session,
   which writes the row only after the licence is read (the one edit of
   `THIRD_PARTY.md` this task may make), never a row to make it pass.
-- [ ] **Step 5: Break on purpose**: one row of `THIRD_PARTY.md` deleted in a
+- [x] **Step 5: Break on purpose**: one row of `THIRD_PARTY.md` deleted in a
   scratch edit → `test__licences` fails under Bazel naming its files; the
   mapper made to keep `external/` paths → `licence_facts_test` fails; an
   absolute archive appended to `link.txt` by the mapper → the real check
   fails, "linked into _duckdb". Put each back.
-- [ ] **Step 6: Run** `just test local python` and `just build local package`
+- [x] **Step 6: Run** `just test local python` and `just build local package`
   → pass: the CMake build's licence check is today's.
-- [ ] **Step 7: Commit**: `build: the licence check reads what Bazel compiled
+- [x] **Step 7: Commit**: `build: the licence check reads what Bazel compiled
   and linked (#106)`.
 
 ### Task 8: Python 3.13 and 3.14, in the full tier
