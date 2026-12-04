@@ -11,6 +11,9 @@
 # The workspace defaults to this checkout, the build root to its engine/build
 # (each preset's folder must have been configured: just test local engine).
 # Exits 0 when every test has its twin, 1 when one has none, 2 on bad input.
+#
+# It runs Bazel with --config=release, which discards Bazel's analysis cache:
+# do not run it just before a warm timing.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)

@@ -78,6 +78,9 @@ _WARNINGS = [
     "-Werror",
     "-Wdocumentation",
     "-Wthread-safety",
+    # A probe in CMake (warnings.cmake, lines 54-77); both toolchains accept
+    # it today: see the note above _WARNINGS in engine/bazel/flags.bzl.
+    "-Wlifetime-safety",
 ]
 
 _BUFFER_WARNING = ["-Wunsafe-buffer-usage"]

@@ -132,8 +132,9 @@ _header = rule(
 def sq_build_identity(name, visibility = None):
     """`name`, a library of the one header build_identity.hpp, included as "build_identity.hpp".
 
-    Give it to the one library whose file includes it, as an
-    `implementation_deps`, so that nothing depending on that library sees
+    Give it to the one source that includes it through sq_group's
+    `isolated_srcs` (core's {"version.cpp": [":build_identity"]}), so that
+    no other source of the group, and nothing depending on the group, sees
     it (CMake puts it on version.cpp's include path alone).
 
     Args:

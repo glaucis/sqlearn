@@ -24,8 +24,9 @@ our warnings), and a must-not-compile case's control adds
 
 # The language (groups.cmake, lines 11-23): C++23 without extensions, hidden
 # symbols and hidden inline functions (the module exports DuckDB's alone),
-# position-independent code. The include root engine/src is the group's
-# `includes`, not a flag.
+# position-independent code. The include root engine/src is not a flag: each
+# group's headers are given with `strip_include_prefix = "/engine/src"`
+# (engine/bazel/group.bzl).
 _STANDARD = ["-std=c++23"]
 _LANGUAGE = _STANDARD + [
     "-fPIC",

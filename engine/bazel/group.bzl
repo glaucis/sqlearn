@@ -2,7 +2,7 @@
 (docs/specs/bazel.md, §6.4): Bazel's form of engine/cmake/groups.cmake's
 sq_add_group.
 
-A group gives four targets in its package:
+A group gives these targets in its package:
 
 - `:<name>`, the static library, with our flags, from which a program takes
   only the objects it uses (as CMake's archive);
@@ -21,7 +21,13 @@ A group gives four targets in its package:
   copy of its group and of every group it depends on, as every program of a
   CMake preset links the libraries that carry the test-only definitions, so
   no program links a plain and a tested copy of one group
-  (sq_tested_copies_test, engine/bazel/copies_test.bzl, holds it).
+  (sq_tested_copies_test, engine/bazel/copies_test.bzl, holds it);
+- for a group with `isolated_srcs` (core alone, for version.cpp), private
+  libraries beside each copy that is compiled: `:<name>_<stem>` for each
+  isolated source, with its `_module` and `_tested` twins, and
+  `:<name>_isolated_headers` with the same twins, the group's headers for
+  those sources alone. Where `:<name>_tested` is an alias, no `_tested`
+  twin is made.
 
 A group dependency is a label under engine/src/; any other (a third-party
 library, //engine/bazel/blas) is the same for every copy.
@@ -90,7 +96,10 @@ def sq_group(
         test_args = [],
         data = [],
         isolated_srcs = {}):
-    """A group of engine/src/: its library, its module copy and its test program.
+    """A group of engine/src/: its library, module and tested copies, test program.
+
+    Each copy comes with the private libraries of its `isolated_srcs`; the
+    module's docstring lists every target by name.
 
     Args:
         name: The group's name, its directory under engine/src/.
