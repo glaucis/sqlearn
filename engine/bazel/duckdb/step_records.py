@@ -68,6 +68,9 @@ SYSTEM_TOOLS = {
     "/usr/bin/install_name_tool": "CMake's binutils, found and never run",
     "/usr/bin/gcov": "CMake's coverage tool, found and never run",
     "/usr/include": "CMAKE_INSTALL_OLDINCLUDEDIR, a name: nothing installs",
+    "/usr/bin/nproc": "CMake's ProcessorCount, which OpenBLAS's configure runs "
+    "for its default NUM_THREADS; the step gives NUM_THREADS=256",
+    "/usr/sbin/sysctl": "CMake's ProcessorCount, found and never run on Linux",
 }
 """The system's paths the records may name, each with why, each as a whole
 argument or value alone (`/usr/bin/git`, never `-I/usr/bin/git`); any other
