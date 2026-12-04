@@ -550,7 +550,7 @@ written with its load and measured again idle, on his word.
   and the extension's headers compile alone, the home of
   `tests/engine/test_presets.py::test_headers_alone_builds_the_bindings_headers`.
 
-- [ ] **Step 1: Write the BUILD files and the failing tests**:
+- [x] **Step 1: Write the BUILD files and the failing tests**:
   `sqlearn_extension_args_test` and `bindings_args_test` (`sq_args_test`:
   the toolchain's allow-lists, `FEATURES`, `SQ_COPTS` and the definitions
   named above, nothing else; they hold in whichever flavour the command
@@ -558,19 +558,19 @@ written with its load and measured again idle, on his word.
   `duckdb_extension_sqlearn_describe`, `"sqlearn"`, `"v2.0.1"`,
   `"0+unknown"` and `sqlearn_duckdb_cpp_init`, and holds no `@NAME@`-style
   word left unfilled, so a template DuckDB changed fails here.
-- [ ] **Step 2: Run** → fail to load: no `static_extensions.bzl`.
-- [ ] **Step 3: Write the two rules.**
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/extension:all
+- [x] **Step 2: Run** → fail to load: no `static_extensions.bzl`.
+- [x] **Step 3: Write the two rules.**
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/extension:all
   //engine/src/bindings:all`, and with `--config=release` → pass. The five
   compiles wait for no CMake build: `tools/bin/bazel aquery --config=release
   'mnemonic("CppCompile", //engine/extension:sqlearn_extension +
   //engine/src/bindings:bindings)'` lists no input under
   `engine/bazel/duckdb/lib`.
-- [ ] **Step 5: Break on purpose**: an include of `crash/handler.hpp` in
+- [x] **Step 5: Break on purpose**: an include of `crash/handler.hpp` in
   `gram_function.cpp` without the dependency → the layering check fails it;
   a header of the extension that needs another → `parse_headers` fails it.
   Put both back.
-- [ ] **Step 6: Commit**: `build: sqlearn's extension and bindings compiled
+- [x] **Step 6: Commit**: `build: sqlearn's extension and bindings compiled
   by Bazel (#106)`.
 
 ### Task 6: The module
