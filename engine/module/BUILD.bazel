@@ -1,0 +1,148 @@
+# The module (docs/specs/bazel.md §6.6): the one binary _duckdb.abi3.so,
+# DuckDB's _duckdb and sqlearn's _native, linked by Bazel from DuckDB's
+# step's archives, duckdb-python's objects, nanobind, sqlearn's extension,
+# its bindings and the module's copies of its groups, as CMake's _duckdb
+# target links them today (docs/plans/2026-12-04-bazel-part-2-duckdb-and-
+# module.md, "Today's link of the module"); and the folder a Python imports
+# it from, which part 3's wheel packs. Both are built in the release
+# flavour whatever the command names, so once. Its tests:
+#   tools/bin/bazel test //engine/module:all
+#   tools/bin/bazel test --config=release //engine/module:all
+
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:copies_test.bzl", "sq_copies_test")
+load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION")
+load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
+load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
+load("//engine/bazel:site.bzl", "sq_site")
+load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
+load("//engine/bazel/python:package.bzl", "sq_on_macos")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+
+# The groups, each linked through its module copy, `:<group>_module`.
+_GROUPS = [
+    "core",
+    "crash",
+    "gram",
+    "linalg",
+    "raw",
+]
+
+# The registration of what the module links, in duckdb-python's order
+# (duckdb_python_link_extensions): the two capabilities, then the
+# extensions, sqlearn's last. Each name pulls its archive into the link
+# through its describe function.
+sq_static_extension_registration(
+    name = "registration",
+    extensions = [
+        "httplib",
+        "loadable_extensions",
+        "core_functions",
+        "json",
+        "parquet",
+        "icu",
+        "sqlearn",
+    ],
+)
+
+# The one binary. Each archive reaches the link through one target alone
+# (engine/bazel/duckdb/BUILD.bazel), which puts it after what calls it.
+sq_module(
+    name = "_duckdb",
+    symbols = "//engine/bazel/python:nanobind_cpython_symbols",
+    deps = [
+        ":registration",
+        "//engine/src/bindings",
+        "//engine/extension:sqlearn_extension",
+    ] + ["//engine/src/{0}:{0}_module".format(group) for group in _GROUPS] + [
+        "//engine/bazel/duckdb:duckdb_python_objects",
+        "//engine/bazel/duckdb:nanobind",
+        "//engine/bazel/duckdb:httplib",
+        "//engine/bazel/duckdb:loadable_extensions",
+        "//engine/bazel/duckdb:core_functions",
+        "//engine/bazel/duckdb:json",
+        "//engine/bazel/duckdb:parquet",
+        "//engine/bazel/duckdb:icu",
+        "//engine/bazel/duckdb:duckdb",
+        "@cpptrace",
+    ],
+)
+
+# The folder a Python imports sqlearn and duckdb from, and a library that
+# puts it on the import path.
+sq_site(
+    name = "site",
+    module = ":_duckdb",
+    packages = "@duckdb_python//:python_packages",
+    sqlearn = "//:sqlearn_sources",
+    version = SQ_UNSTAMPED_VERSION,
+)
+
+py_library(
+    name = "site_lib",
+    data = [":site"],
+    imports = ["site"],
+    visibility = ["//visibility:public"],
+)
+
+# The link's line: the toolchain's allow-list and today's options alone
+# (SQ_MODULE_LINK_ALLOWED), with Accelerate, which raw's BLAS gives, and
+# the form the toolchain gives a library whose every object is kept
+# (alwayslink), rules_cc's for Apple's linker.
+sq_args_test(
+    name = "module_link_test",
+    link = LINK_ALLOWED + SQ_MODULE_LINK_ALLOWED + [
+        "-framework",
+        "Accelerate",
+        "-Wl,-force_load,*",
+    ],
+    target = ":_duckdb",
+)
+
+# The module's copy of every group, and no development copy of any.
+sq_copies_test(
+    name = "module_copies_test",
+    copy = "module",
+    groups = _GROUPS,
+    target = ":_duckdb",
+)
+
+# The binary and the folder are the release folder's, whatever flavour the
+# command names: DuckDB, under them, is compiled once (review focus 2).
+sq_release_folder_test(
+    name = "module_folder_test",
+    target_under_test = ":_duckdb",
+)
+
+sq_release_folder_test(
+    name = "site_folder_test",
+    target_under_test = ":site",
+)
+
+sh_test(
+    name = "module_shape_test",
+    srcs = ["module_shape_test.sh"],
+    args = [
+        "$(rootpath :_duckdb.abi3.so)",
+        "$(rootpath :_duckdb.map)",
+    ],
+    data = [
+        ":_duckdb.abi3.so",
+        ":_duckdb.map",
+    ],
+    size = "small",
+)
+
+py_test(
+    name = "module_imports_test",
+    srcs = ["module_imports_test.py"],
+    args = ["$(rootpath :site)"],
+    data = [":site"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+    size = "small",
+    deps = [":site_lib"] + sq_on_macos(["@sqlearn_pypi//numpy"]),
+)

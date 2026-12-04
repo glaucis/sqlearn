@@ -1,6 +1,9 @@
 """The repositories that make each compiler outside the workspace visible to
 cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang, and
-@sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084).
+@sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084); and
+@sq_build_tools, the locked CMake, Ninja and ccache that DuckDB's step runs
+(engine/bazel/duckdb/step.bzl), with this machine's cores and the step's
+ccache store.
 
 Each writes, for each tool, a small wrapper that runs the tool by its absolute
 path, so the compiler finds its own resource folder and standard library as
@@ -295,4 +298,56 @@ sq_locked_llvm = repository_rule(
     environ = ["DEVELOPER_DIR"],
     local = True,
     doc = "The locked LLVM of tools/.pixi/envs/default; on macOS the SDK as xcrun finds it.",
+)
+
+# The store of DuckDB's step's ccache (docs/architecture/stores.md), bounded
+# by ccache itself (step.sh); validation/_stores.py's DUCKDB_CCACHE names it.
+_DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
+
+def _build_tools_impl(rctx):
+    root = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default").get_child("bin")
+    for name in ["cmake", "ninja", "ccache"]:
+        tool = root.get_child(name)
+        if not tool.exists:
+            fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
+        rctx.watch(tool)
+
+        # A link, so the tool finds its own files by its real path, and
+        # engine/cmake/tools.cmake knows it for the locked one.
+        rctx.symlink(tool, "bin/" + name)
+
+    # The lock names the tools' packages: a moved lock makes this again.
+    rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
+    home = rctx.getenv("HOME", "")
+    if not home:
+        fail("HOME is not set, so DuckDB's ccache ({}) has no place.\nFix: run Bazel with HOME set".format(_DUCKDB_CCACHE))
+    done = rctx.execute(["getconf", "_NPROCESSORS_ONLN"], timeout = 60)
+    if done.return_code != 0 or not done.stdout.strip().isdigit():
+        fail("This machine's cores could not be counted (getconf _NPROCESSORS_ONLN): {}".format(done.stderr.strip()))
+    cores = int(done.stdout.strip())
+    rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl.
+CORES = {cores}
+CCACHE_STORE = "{store}"
+""".format(cores = cores, store = _DUCKDB_CCACHE.replace("~", home, 1)))
+    rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake, Ninja and
+# ccache (tools/.pixi/envs/default/bin), for DuckDB's step. Each carries the
+# tools' identity, so a tool that moves reruns the step.
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["defs.bzl"])
+""" + "".join(["""
+filegroup(
+    name = "{name}",
+    srcs = [
+        "bin/{name}",
+        "@sq_tools_identity//:identity",
+    ],
+)
+""".format(name = name) for name in ["cmake", "ninja", "ccache"]]))
+
+sq_build_tools = repository_rule(
+    implementation = _build_tools_impl,
+    environ = ["HOME"],
+    local = True,
+    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; its cores and ccache's store.",
 )

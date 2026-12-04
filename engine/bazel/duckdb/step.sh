@@ -1,0 +1,183 @@
+#!/bin/sh
+# DuckDB's step (engine/bazel/duckdb/step.bzl): configure the CMake project
+# beside this file over the submodules, build the targets behind the archives
+# Bazel declared, and copy them and CMake's records to their outputs.
+#
+# Run by Bazel outside its sandbox, in the execution root: every path it is
+# given is relative to it, or absolute. The build folder is made afresh at
+# each run, in one place, so ccache's records (its store, the one thing kept
+# between runs) name the same paths every time and answer a rerun. It is
+# removed when the step passes, and kept when it fails, for its logs.
+set -eu
+
+archives=
+modules=
+while [ $# -gt 0 ]; do
+    case $1 in
+    --archive) archives="$archives $2" ;;
+    --module-archive) modules="$modules $2" ;;
+    --build) build=$2 ;;
+    --c) c=$2 ;;
+    --ccache) ccache=$2 ;;
+    --cmake) cmake=$2 ;;
+    --cores) cores=$2 ;;
+    --cxx) cxx=$2 ;;
+    --deployment-target) deployment_target=$2 ;;
+    --duckdb-python) duckdb_python=$2 ;;
+    --engine-cmake) engine_cmake=$2 ;;
+    --lib) lib=$2 ;;
+    --nanobind) nanobind=$2 ;;
+    --ninja) ninja=$2 ;;
+    --numpy-include) numpy_include=$2 ;;
+    --project) project=$2 ;;
+    --python) python=$2 ;;
+    --python-include) python_include=$2 ;;
+    --report) report=$2 ;;
+    --sdk) sdk=$2 ;;
+    --store) store=$2 ;;
+    *)
+        echo "step.sh: unknown argument $1" >&2
+        echo "Fix: give step.sh the arguments its rule passes, each read above (engine/bazel/duckdb/step.bzl)" >&2
+        exit 2
+        ;;
+    esac
+    shift 2
+done
+
+root=$(pwd -P)
+
+# absolute PATH: PATH under the execution root, unless it is absolute.
+absolute() {
+    case $1 in
+    /*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "$root" "$1" ;;
+    esac
+}
+
+# The store of DuckDB's ccache (docs/architecture/stores.md), bounded by ccache
+# itself: the bound is written into the store's own settings, so `ccache
+# --show-stats` on it says it too. Its compiler check is set by the launcher
+# (engine/cmake/ccache.cmake).
+CCACHE_DIR=$store
+# Apple's archiver writes each member's time unless told not to: the same
+# objects then give the same archive, which Bazel's cache keeps once.
+ZERO_AR_DATE=1
+export CCACHE_DIR ZERO_AR_DATE
+mkdir -p "$CCACHE_DIR"
+"$(absolute "$ccache")" --set-config max_size=2GiB
+
+# Xcode's own archiver and linker, the toolchain's (DEVELOPER_DIR, given by the
+# rule), never xcrun's shims in /usr/bin, which follow xcode-select's.
+if [ -z "${DEVELOPER_DIR:-}" ]; then
+    echo "DuckDB's step was given no DEVELOPER_DIR, so its archiver would be xcode-select's." >&2
+    echo "Fix: run it through Bazel (engine/bazel/duckdb/step.bzl)" >&2
+    exit 1
+fi
+xcode_tool() {
+    /usr/bin/xcrun --find "$1" || {
+        echo "Xcode at $DEVELOPER_DIR has no $1." >&2
+        echo "Fix: install the Xcode tools/expected.toml names, its command line tools with it" >&2
+        exit 1
+    }
+}
+ar=$(xcode_tool ar)
+ranlib=$(xcode_tool ranlib)
+ld=$(xcode_tool ld)
+
+build=$(absolute "$build")
+rm -rf "$build"
+mkdir -p "$build"
+tools=$(absolute "$(dirname "$ccache")")
+PATH=$tools:$PATH
+export PATH
+
+"$(absolute "$cmake")" -G Ninja -S "$(absolute "$project")" -B "$build" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_MAKE_PROGRAM="$(absolute "$ninja")" \
+    -DCMAKE_C_COMPILER="$(absolute "$c")" \
+    -DCMAKE_CXX_COMPILER="$(absolute "$cxx")" \
+    -DCMAKE_AR="$ar" \
+    -DCMAKE_RANLIB="$ranlib" \
+    -DCMAKE_LINKER="$ld" \
+    -DCMAKE_OSX_SYSROOT="$sdk" \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="$deployment_target" \
+    -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    "-DBUILD_EXTENSIONS=core_functions;json;parquet;icu" \
+    -DBUILD_UNITTESTS=ON \
+    -DENABLE_UNITTEST_CPP_TESTS=OFF \
+    -DBUILD_SHELL=OFF \
+    -DBUILD_BENCHMARKS=OFF \
+    -DENABLE_SANITIZER=OFF \
+    -DENABLE_UBSAN=OFF \
+    -DSKBUILD_SABI_COMPONENT=Development.SABIModule \
+    -DPython_EXECUTABLE="$(absolute "$python")" \
+    -DPython_INCLUDE_DIR="$(absolute "$python_include")" \
+    -DPython_NumPy_INCLUDE_DIR="$(absolute "$numpy_include")" \
+    -Dnanobind_ROOT="$(absolute "$nanobind")" \
+    -DSQ_DUCKDB_PYTHON_DIR="$(absolute "$duckdb_python")" \
+    -DSQ_ENGINE_CMAKE_DIR="$(absolute "$engine_cmake")" \
+    -DSQ_BUILD_TOOLS_DIR="$tools" \
+    >"$build/configure.log" 2>&1 || {
+    tail -n 40 "$build/configure.log" >&2
+    echo "Fix: read $build/configure.log" >&2
+    exit 1
+}
+
+# The archives CMake's own _duckdb would link, read from its link line, which
+# is printed, not run: a DuckDB that links one more (or one fewer) must be
+# handed to Bazel the same way before it is built.
+"$(absolute "$ninja")" -C "$build" -t commands _duckdb >"$build/module_commands.txt" || {
+    echo "Ninja could not print the commands of CMake's _duckdb, whose link names the module's archives." >&2
+    echo "Fix: read $build/build.ninja; duckdb-python may have renamed its module's target" >&2
+    exit 1
+}
+tail -n 1 "$build/module_commands.txt" | tr ' ' '\n' |
+    sed -n 's|.*/\([^/]*\.a\)$|\1|p' | LC_ALL=C sort -u >"$build/module_archives.txt"
+if [ ! -s "$build/module_archives.txt" ]; then
+    echo "The last command of CMake's _duckdb links no archive: it is not the module's link." >&2
+    echo "Fix: read $build/module_commands.txt" >&2
+    exit 1
+fi
+printf '%s\n' $modules | LC_ALL=C sort -u >"$build/declared_archives.txt"
+if ! cmp -s "$build/module_archives.txt" "$build/declared_archives.txt"; then
+    echo "CMake's _duckdb links other archives than DuckDB's step declares for the module:" >&2
+    diff "$build/declared_archives.txt" "$build/module_archives.txt" >&2 || true
+    echo "Fix: name each archive _duckdb links among the step's outputs and the module's archives (engine/bazel/duckdb/BUILD.bazel), and give it a target of its own" >&2
+    exit 1
+fi
+
+"$(absolute "$ninja")" -C "$build" -j "$cores" sq_step >"$build/build.log" 2>&1 || {
+    tail -n 60 "$build/build.log" >&2
+    echo "Fix: read $build/build.log" >&2
+    exit 1
+}
+
+# Each archive the project hands over, to the output Bazel declared for it:
+# the two lists must be the same.
+lib=$(absolute "$lib")
+mkdir -p "$lib"
+for name in $archives; do
+    found=$(grep "/$name\$" "$build/sq_archives.txt" || true)
+    if [ -z "$found" ]; then
+        echo "DuckDB's step declares $name, which its CMake project does not hand over." >&2
+        echo "Fix: add its target to sq_handed_over (engine/bazel/duckdb/CMakeLists.txt), or take it out of the step's outputs" >&2
+        exit 1
+    fi
+    cp "$found" "$lib/$name"
+done
+while IFS= read -r found; do
+    case " $archives " in
+    *" $(basename "$found") "*) ;;
+    *)
+        echo "DuckDB's CMake project hands over $found, which the step does not declare." >&2
+        echo "Fix: add lib/$(basename "$found") to its outputs (engine/bazel/duckdb/BUILD.bazel)" >&2
+        exit 1
+        ;;
+    esac
+done <"$build/sq_archives.txt"
+
+report=$(absolute "$report")
+mkdir -p "$report"
+cp "$build/compile_commands.json" "$build/CMakeCache.txt" "$report/"
+
+rm -rf "$build"

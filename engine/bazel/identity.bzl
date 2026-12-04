@@ -39,6 +39,17 @@ _TARGETS = {
     "linux_aarch64": "Linux aarch64",
 }
 
+# The version an unstamped build says (docs/specs/bazel.md, §6.6): in the
+# build identity, the extension's describe file and the package's metadata
+# alike. Only the release wheel is stamped, by a later part.
+SQ_UNSTAMPED_VERSION = "0+unknown"
+
+# The one reader of engine/cmake/pins.cmake in an action's shell: `pin NAME`
+# prints the value of the line set(NAME "value") of the file at $pins, and
+# nothing when there is none. The build identity and DuckDB's describe files
+# (engine/bazel/duckdb/static_extensions.bzl) read the pins with it.
+SQ_PIN_READER = r"""pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }"""
+
 # $1 the compiler, $2 the template, $3 pins.cmake, $4 the header, $5 the
 # build type, $6 the target. Each value is refused, as CMake refuses it,
 # when a C++ string literal cannot hold it as it is.
@@ -54,7 +65,7 @@ if [ -n "$apple" ]; then
 else
   compiler="Clang $version"
 fi
-pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }
+""" + SQ_PIN_READER + r"""
 tag=$(pin SQ_DUCKDB_TAG)
 commit=$(pin SQ_DUCKDB_COMMIT)
 if [ -z "$tag" ] || [ -z "$commit" ]; then
@@ -71,7 +82,7 @@ for value in "$compiler" "$tag" "$commit" "$build_type" "$target"; do
       ;;
   esac
 done
-sed -e "s|@SQ_SQLEARN_VERSION@|0+unknown|" \
+sed -e "s|@SQ_SQLEARN_VERSION@|""" + SQ_UNSTAMPED_VERSION + r"""|" \
     -e "s|@SQ_DUCKDB_VERSION@|${tag#v}|" \
     -e "s|@SQ_DUCKDB_COMMIT@|$commit|" \
     -e "s|@SQ_COMPILER@|$compiler|" \

@@ -113,8 +113,8 @@ address and undefined-behaviour sanitizers stay in "change": they are the
 
 **How a target is marked for a tier**, the agent's call: a test is in the
 full tier when it carries the tag `full`; every other test is by change. No
-other tier tag exists. (Part 1 left the tag `change` on eighteen tests; part
-2's first task takes it off.)
+other tier tag exists. (The tag `change` that part 1 put on eighteen tests
+was taken off by part 2's first task.)
 
 "Full" means every test and every check runs again, none answered from the
 cache; compiles and links are still taken from the cache, so DuckDB is not
@@ -200,10 +200,20 @@ toolchain by a repository rule: a tool that moves reruns everything, as today.
 
 `engine/bazel/flags.bzl` is the one place the flags are written, taken over
 from `warnings.cmake` and `hardening.cmake` line by line (the inventory, §1.3).
-A flavour is a build setting, `//engine:flavor`, with one `--config` each in
-`.bazelrc`: `dev` (the default), `release`, `debug`, `profile`, `tsan`, `lsan`,
-`tysan`, `fuzzing`, `coverage`, `mutate`. Each configuration has its own output
-directory (`--platform_suffix`), so a switch recompiles nothing.
+A flavour is the output folder's suffix, `--platform_suffix`, with one
+`--config` each in `.bazelrc` that sets it and nothing else: `dev` (the
+default), `release`, `debug`, `profile`, `tsan`, `lsan`, `tysan`, `fuzzing`,
+`coverage`, `mutate`. `//engine:flavor_<name>` reads it
+(`config_setting(values = {"platform_suffix": ...})`), and nothing else sets
+it. Each flavour has its own output folder, so a switch recompiles nothing.
+It is not a Starlark build setting, as this section first said, because of
+the transition below: measured with Bazel 9.3.3 (the index plan's "A
+transition's output folder"), a transition that sets the suffix alone lands in
+the folder `--config=release` builds in, from `dev` and from `--config=llvm`
+alike, while one that also changes a Starlark setting lands in a folder of its
+own (`…-release-ST-<hash>`), where everything under it, DuckDB among it, would
+be compiled a second time. The exec configuration's suffix is `exec`, which no
+flavour fills in yet: a target of ours built as a tool fails until it does.
 
 Third-party code (Catch2, RapidCheck, cpptrace; later DuckDB) gets what CMake
 gives it today, not the toolchain's flags alone: its build type's defaults
@@ -216,7 +226,10 @@ false reports. `flags.bzl` writes them as `SQ_THIRD_PARTY_COPTS`.
 The module, the SQL tests' program, the wheel and DuckDB's step are built in
 `release` whatever flavour the command names, by a configuration transition,
 so one command builds both and DuckDB is compiled once, not once a flavour.
-Part 2 writes the transition; part 1 needs none.
+Part 2 writes the transition (`engine/bazel/release.bzl`): it sets
+`--platform_suffix` to `release` and touches nothing else, and
+`//engine/bazel/tests:release_folder_test` holds that what it builds lands in
+the release's own folder. Part 1 needs none.
 
 Analysis tests of the compile actions hold the flags to the list: the home
 for what `tests/engine/test_presets.py` pins today. The list is the plan's
@@ -259,6 +272,25 @@ Whether the step is rules_foreign_cc's `cmake()` or a rule of our own is part
 2's to prove. rules_foreign_cc deletes its build folder at each run, hands it
 the toolchain's flags, and has no supported way to ccache; a rule of ours (run
 CMake and Ninja, declare the outputs) avoids all three and is small.
+
+As built in part 2 (2026-12-04), two points of the text above changed:
+
+- **The headers come from the submodules, not from the step.** The step
+  hands Bazel the archives, the runner's parts and CMake's own records;
+  DuckDB's and duckdb-python's headers are source files, which Bazel reads
+  from `@duckdb_python` (`:duckdb_headers`, `:binding_headers`). So a
+  compile of the extension or the bindings waits for no CMake build.
+- **The step runs outside Bazel's sandbox** (`no-sandbox`), and it is a rule
+  of our own. ccache writes to a store outside the action's folders. Two
+  more reasons are the agent's reasoning, given in the part's plan under
+  "Settled before this plan" and not measured: a sandbox of DuckDB's 18,000
+  source files would have a new path at each run, on which ccache would
+  miss; and on macOS a sandbox does not stop a read by an absolute path
+  anyway. Tests of the step's own records hold what a
+  sandbox would not: each compile's flags, and every path a compile names
+  against an allow-list. The rest of the build stays in the sandbox: on the
+  edit loop it cost less than the runs' own spread (the index plan's
+  "Measured").
 
 The sanitized DuckDB of today's `sqllogic-sanitize` is the same step in
 another configuration, in the full tier, on macOS alone as today.
@@ -411,6 +443,12 @@ stops the part and is brought to Tomas** with what was found and the ways on.
 | 6 | The checks as targets (§6.8) and the runners | each check fails on a planted fault and passes on the tree; a docs-only change runs the docs' checks alone |
 | 7 | The cut-over: `just` on Bazel, the hooks, the workflows, the module into `.venv`, the deletions of §7, the docs, `CLAUDE.md`, the stores page | no CMake file of ours is left but the project of DuckDB's step and OpenBLAS's own build; `uv sync` compiles nothing, and one command puts Bazel's module into `.venv`; after one changed line of a C++ test file `just verify local` takes under 30 s, and after one changed line of a group's source under 3 minutes, both measured; every property of the inventory's §5 has its test or its line under "Properties retired" |
 | 8 | Windows: where Bazel comes from there (§6.1); DuckDB's step under MSVC, since the Python tests stage needs the module | the two stages green today (the engine's tests, the Python tests) are green under Bazel; or, if Bazel with MSVC does not carry them, brought to Tomas before part 7 deletes their CMake |
+
+A correction to part 2's row, measured on 2026-12-04: "today's cold build is
+17" is the wheel's cold build on GitHub's macOS runner (#91, run 46259918209),
+not this Mac's. On this Mac, under load, the step's cold build took 3.8
+minutes, compiling what the wheel's build compiles of DuckDB, the same way
+(the index plan's "Measured"). The pass mark stands as written.
 
 Part 8's order: its trial runs before part 7, since part 7 deletes the CMake
 build Windows uses today. #89's pause holds for everything beyond those two

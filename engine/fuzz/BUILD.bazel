@@ -23,10 +23,6 @@ sq_fuzz_target(
     name = "moments",
     groups = ["//engine/src/gram"],
     label = "gram",
-    tested_copies = [
-        "gram",
-        "raw",
-    ],
 )
 
 sq_fuzz_target(
@@ -37,8 +33,4 @@ sq_fuzz_target(
         "//engine/src/raw",
     ],
     label = "linalg",
-    tested_copies = [
-        "linalg",
-        "raw",
-    ],
 )

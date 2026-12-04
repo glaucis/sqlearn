@@ -282,6 +282,19 @@ def test_bazel_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
     assert os.access(scratch.tools / ".pixi-bin" / "bazel", os.X_OK)
 
 
+def test_bazelversion_names_the_pinned_bazel() -> None:
+    """``.bazelversion``'s one line is the version of the three Bazel binaries
+    ``tools/checksums.txt`` pins, so a Bazel started some other way (bazelisk,
+    an editor's plug-in) asks for the same one."""
+    pinned = re.findall(
+        r"/bazelbuild/bazel/releases/download/([^/\s]+)/bazel-",
+        (TOOLS / "checksums.txt").read_text(),
+    )
+    assert len(pinned) == 3
+    assert len(set(pinned)) == 1
+    assert (REPO / ".bazelversion").read_text() == f"{pinned[0]}\n"
+
+
 def test_commitlint_runs_by_the_environments_node(scratch: Scratch) -> None:
     """Its own script looks for node and for a variable that only an activated
     environment sets: ours calls the locked node, whatever the PATH."""

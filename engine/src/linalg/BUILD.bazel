@@ -3,7 +3,6 @@
 # raw's LAPACK, the pure core of the sqlearn_* linear algebra. Its validation
 # runner is CMake's for now (validation/sqlearn/linalg/validate_linalg.py).
 
-load("//engine/bazel:copies_test.bzl", "sq_tested_copies_test")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
 
@@ -27,8 +26,8 @@ sq_group(
         "solve.hpp",
     ],
     # The benchmark's variants (dsyevr beside dsyevd, dgesv and dgecon
-    # beside dgesvx; docs/benchmarks/linalg.md), on the tests' build of the
-    # group alone, as raw's: :linalg_module, which the module takes, never
+    # beside dgesvx; docs/benchmarks/linalg.md), on the development copy
+    # alone, as raw's: :linalg_module, which the module takes, never
     # has them (CMake gives them to a preset's build alone).
     defines = ["SQ_LINALG_VARIANTS"],
     deps = [
@@ -42,32 +41,22 @@ sq_group(
     ],
 )
 
-# The test-only definition reaches the tests' copy alone, never the module's.
+# The test-only definition reaches the development copy alone, never the
+# module's.
 [
     sq_flags_test(
         name = "variants_on_{}_{}_test".format(target, flavor),
         flavor = flavor,
-        must = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_tested") else [],
-        must_not = [] if target.endswith("_tested") else ["-DSQ_LINALG_VARIANTS"],
+        must = [] if target.endswith("_module") else ["-DSQ_LINALG_VARIANTS"],
+        must_not = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_module") else [],
         target = ":" + target,
     )
     for target in [
         "linalg",
         "linalg_module",
-        "linalg_tested",
     ]
     for flavor in [
         "dev",
         "release",
     ]
 ]
-
-# test_linalg links the tests' copies of raw and linalg alone.
-sq_tested_copies_test(
-    name = "test_linalg_links_tested_copies_test",
-    groups = [
-        "linalg",
-        "raw",
-    ],
-    target = ":test_linalg",
-)

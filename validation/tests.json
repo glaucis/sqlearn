@@ -2048,6 +2048,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_bazelversion_names_the_pinned_bazel",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_cdpath_does_not_break_commitlint",
       "outcome": "passed",
       "tier": "quick"
@@ -9897,6 +9903,12 @@
     {
       "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_clean_stale_runs_no_uv_and_names_uvs_cached_builds",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_duckdbs_ccache_is_a_store",
       "outcome": "passed",
       "tier": "quick"
     },

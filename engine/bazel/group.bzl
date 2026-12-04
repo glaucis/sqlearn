@@ -4,38 +4,49 @@ sq_add_group.
 
 A group gives these targets in its package:
 
-- `:<name>`, the static library, with our flags, from which a program takes
-  only the objects it uses (as CMake's archive);
-- `:<name>_module`, the same sources with every object kept (alwayslink), for
-  the one binary of part 2, as sq_add_to_module compiles every object of a
-  group into _duckdb; its dependencies are the other groups' `_module`
-  copies, and it never carries a test-only definition;
-- `:<name>_tested`, the tests' copy: the library compiled with the group's
-  test-only `defines` (SQ_CRASH_TEST_HOOKS, SQ_LINALG_VARIANTS), and against
-  the other groups' `_tested` copies, whose definitions reach it as CMake's
-  PUBLIC ones do. A group with no such definition and no group dependency
-  (core) has nothing to compile differently: its `_tested` is an alias of
-  `:<name>`;
+- `:<name>`, the development copy: the static library, with our flags and
+  the group's test-only `defines` (SQ_CRASH_TEST_HOOKS, SQ_LINALG_VARIANTS),
+  compiled against the other groups' development copies, whose definitions
+  reach it as CMake's PUBLIC ones do. A program takes only the objects it
+  uses (as CMake's archive). Tests, replays and benchmarks link it, as every
+  program of a CMake preset links the libraries that carry the test-only
+  definitions.
+- `:<name>_module`, the shipped objects: the same sources with no test-only
+  definition and every object kept (alwayslink), against the other groups'
+  `_module` copies, as sq_add_to_module compiles every object of a group
+  into _duckdb. Tagged `manual`, so `bazel build //...` compiles it only
+  for what links it (the module, part 2); seen by the groups, the
+  extension, the bindings, the module and the SQL tests alone.
 - `:test_<name>`, the Catch2 program of its tests, with RapidCheck, linked
-  with the flavour's link options (SQ_LINKOPTS). It links the `_tested`
-  copy of its group and of every group it depends on, as every program of a
-  CMake preset links the libraries that carry the test-only definitions, so
-  no program links a plain and a tested copy of one group
-  (sq_tested_copies_test, engine/bazel/copies_test.bzl, holds it);
+  statically with the flavour's link options (SQ_LINKOPTS), against the
+  development copies;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
-  libraries beside each copy that is compiled: `:<name>_<stem>` for each
-  isolated source, with its `_module` and `_tested` twins, and
-  `:<name>_isolated_headers` with the same twins, the group's headers for
-  those sources alone. Where `:<name>_tested` is an alias, no `_tested`
-  twin is made.
+  libraries beside each copy: `:<name>_<stem>` for each isolated source,
+  with its `_module` twin, and `:<name>_isolated_headers` with its twin,
+  the group's headers for those sources alone.
+
+And the tests that hold them, made here so no group can leave one out:
+
+- `<name>_args_test`, `<name>_module_args_test`, `test_<name>_args_test`,
+  and `<name>_<stem>_args_test` with its `_module` twin for each isolated
+  source: each library's and the program's compile, archive and link lines
+  hold the toolchains' allow-lists (engine/bazel/toolchain/probe/allowed.bzl),
+  the package's features' arguments and exactly the flags and definitions
+  engine/bazel/flags.bzl gives a group in the flavour built: a flag that
+  reaches a group from anywhere else fails it. The development copies are
+  read in the flavour the command names; the module's in release, the one
+  flavour they are built in, whatever the command names.
+- `test_<name>_copies_test`: the program links the development copies of
+  its group and of the groups it depends on, never a module's
+  (sq_copies_test, engine/bazel/copies_test.bzl).
+
+The compile options are chosen by the group's name, as CMake does: raw, the
+one layer allowed raw memory (ADR 0065), takes SQ_RAW_COPTS, without
+-Wunsafe-buffer-usage; every other group SQ_COPTS. A group cannot give its
+own.
 
 A group dependency is a label under engine/src/; any other (a third-party
 library, //engine/bazel/blas) is the same for every copy.
-
-`bazel build //...` builds every copy: each group's sources compile two
-or three times (`:<name>`, `:<name>_module`, and `:<name>_tested` where it
-is not an alias), the cost of keeping the module's and the tests' objects
-apart from the library's.
 
 Its headers are found from the include root engine/src ("core/error.hpp"),
 on a `-I` path as CMake's, never `-isystem`: our warnings still reach our
@@ -50,7 +61,10 @@ includes, and the test program gets them too.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
-load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS")
+load(":copies_test.bzl", "sq_copies_test")
+load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_RAW_COPTS")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
 # What every test program links besides its group: Catch2 with its main,
 # and RapidCheck with its Catch2 header (engine/CMakeLists.txt,
@@ -65,11 +79,43 @@ _TEST_LIBRARIES = [
 
 _NO_TEST = "a group without a test: say `tests = None` and why"
 
-# The tests' copies are for the groups' test programs and tested copies, and
-# for the fuzz targets' replays (engine/fuzz), which are test programs too:
-# nothing else links one.
-_TESTED_VISIBILITY = [
-    "//engine/fuzz:__pkg__",
+# The group allowed raw memory, which takes SQ_RAW_COPTS (CMake's choice by
+# name, engine/CMakeLists.txt).
+_RAW = "raw"
+
+# The test-only definitions a group may give its development copy. Each
+# reaches the copies built on it, as CMake's PUBLIC definitions do, so a
+# development copy's lines may carry any of them; the module's carry none,
+# and the variants_on_* tests hold which copy carries which.
+_TEST_ONLY_DEFINES = [
+    "SQ_CRASH_TEST_HOOKS",
+    "SQ_LINALG_VARIANTS",
+]
+
+# The definitions a third-party library passes on to whatever compiles
+# against it (engine/bazel/third_party/), allowed on the lines of a group
+# that names it in `deps`.
+_DEPENDENCY_DEFINES = {
+    "@cpptrace": ["CPPTRACE_STATIC_DEFINE"],
+}
+
+# The link options a library outside our flags gives a program that links
+# a group: Accelerate, from //engine/bazel/blas, which raw links and so
+# every group's program.
+_DEPENDENCY_LINKOPTS = select({
+    "@platforms//os:macos": [
+        "-framework",
+        "Accelerate",
+    ],
+    "//conditions:default": [],
+})
+
+# The module's copies are for the other groups' module copies and the four
+# packages of part 2 that build the one binary from them.
+_MODULE_VISIBILITY = [
+    "//engine/extension:__pkg__",
+    "//engine/module:__pkg__",
+    "//engine/sqllogic:__pkg__",
     "//engine/src:__subpackages__",
 ]
 
@@ -91,30 +137,27 @@ def sq_group(
         deps = [],
         tests = [],
         test_deps = [],
-        copts = SQ_COPTS,
         defines = [],
         test_args = [],
         data = [],
         isolated_srcs = {}):
-    """A group of engine/src/: its library, module and tested copies, test program.
+    """A group of engine/src/: its two copies, its test program and their tests.
 
     Each copy comes with the private libraries of its `isolated_srcs`; the
     module's docstring lists every target by name.
 
     Args:
-        name: The group's name, its directory under engine/src/.
+        name: The group's name, its directory under engine/src/. raw takes
+            SQ_RAW_COPTS, every other group SQ_COPTS.
         srcs: Its sources, but those of `isolated_srcs`.
         hdrs: Its headers, included as "<name>/<header>".
         deps: The groups and libraries its headers or sources include.
         tests: Its Catch2 sources, or None for a group with no test (say
             why beside it); an empty list fails.
         test_deps: What the test program needs beyond its group's.
-        copts: The group's compile options: SQ_COPTS, or SQ_RAW_COPTS for
-            the raw memory layer alone.
-        defines: Definitions on the tests' build of the group alone (as
-            SQ_CRASH_TEST_HOOKS): `:<name>_tested` has them, and passes
-            them on to whatever links it; neither `:<name>` nor
-            `:<name>_module` has them.
+        defines: Test-only definitions (one of _TEST_ONLY_DEFINES), on the
+            development copy alone: `:<name>` has them and passes them on to
+            whatever links it; `:<name>_module` never has them.
         test_args: The arguments the test program is run with (a Catch2
             test filter).
         data: The files the test program reads when it runs.
@@ -122,34 +165,54 @@ def sq_group(
             each mapped to those libraries (core's {"version.cpp":
             [":build_identity"]}, as CMake gives one source an include path
             of its own). Each is compiled in a private library of its own,
-            `:<name>_<stem>` (with its `_module` and `_tested` twins), which
-            the group's library links; no other source of the group, and
-            nothing depending on it, sees those libraries.
+            `:<name>_<stem>` (with its `_module` twin), which the group's
+            library links; no other source of the group, and nothing
+            depending on it, sees those libraries.
     """
     if tests == None:
         pass
     elif not tests:
         fail("sq_group(name = \"{}\"): {}".format(name, _NO_TEST))
+    unknown = [d for d in defines if d not in _TEST_ONLY_DEFINES]
+    if unknown:
+        fail("sq_group(name = \"{}\"): {} is no test-only definition.\nFix: one of {}; a definition of every build goes in engine/bazel/flags.bzl".format(
+            name,
+            ", ".join(unknown),
+            ", ".join(_TEST_ONLY_DEFINES),
+        ))
 
-    # The copies of the group, each with its group dependencies' copies of
-    # the same kind: the static library, the module's (every object kept)
-    # and the tests' (with the test-only definitions). The tests' copy is
-    # compiled only when something in it differs from the library: its own
-    # definitions, or a group dependency's tested copy, whose definitions
-    # reach it.
-    tested_deps = [_copy_label(d, "_tested") for d in deps]
+    copts = SQ_RAW_COPTS if name == _RAW else SQ_COPTS
+    dependency_defines = []
+    for dep in deps:
+        dependency_defines += _DEPENDENCY_DEFINES.get(dep, [])
+
+    # The two copies of the group, each with its group dependencies' copies
+    # of the same kind: the development one (the test-only definitions),
+    # held in the flavour the command names; and the module's (every object
+    # kept, none of them), held in release whatever the command names, the
+    # one flavour it is built in (the module and the SQL tests' program take
+    # it through the transition to release), so every commit's run holds the
+    # lines that ship.
     copies = [
-        struct(suffix = "", deps = deps, alwayslink = False, defines = []),
-        struct(suffix = "_module", deps = [_copy_label(d, "_module") for d in deps], alwayslink = True, defines = []),
+        struct(
+            suffix = "",
+            deps = deps,
+            alwayslink = False,
+            defines = defines,
+            in_release = False,
+            tags = [],
+            visibility = ["//visibility:public"],
+        ),
+        struct(
+            suffix = "_module",
+            deps = [_copy_label(d, "_module") for d in deps],
+            alwayslink = True,
+            defines = [],
+            in_release = True,
+            tags = ["manual"],
+            visibility = _MODULE_VISIBILITY,
+        ),
     ]
-    if defines or [d for d in deps if _is_group(native.package_relative_label(d))]:
-        copies.append(struct(suffix = "_tested", deps = tested_deps, alwayslink = False, defines = defines))
-    else:
-        native.alias(
-            name = name + "_tested",
-            actual = ":" + name,
-            visibility = _TESTED_VISIBILITY,
-        )
 
     for copy in copies:
         isolated = []
@@ -161,6 +224,7 @@ def sq_group(
                 textual_hdrs = hdrs,
                 strip_include_prefix = "/engine/src",
                 deps = copy.deps,
+                tags = copy.tags,
                 visibility = ["//visibility:private"],
             )
         for src, sees in isolated_srcs.items():
@@ -175,7 +239,19 @@ def sq_group(
                 implementation_deps = sees + [":{}_isolated_headers{}".format(name, copy.suffix)],
                 deps = copy.deps,
                 alwayslink = copy.alwayslink,
+                tags = copy.tags,
                 visibility = ["//visibility:private"],
+            )
+
+            # Its lines, as its copy's: the group's args test reads the
+            # group's own actions alone, never this library's.
+            sq_args_test(
+                name = "{}_{}{}_args_test".format(name, stem, copy.suffix),
+                archive = ARCHIVE_ALLOWED,
+                compile = COMPILE_ALLOWED + FEATURES + copts,
+                defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+                in_release = copy.in_release,
+                target = ":{}_{}{}".format(name, stem, copy.suffix),
             )
         cc_library(
             name = name + copy.suffix,
@@ -187,7 +263,20 @@ def sq_group(
             strip_include_prefix = "/engine/src",
             deps = copy.deps + isolated,
             alwayslink = copy.alwayslink,
-            visibility = _TESTED_VISIBILITY if copy.suffix == "_tested" else ["//visibility:public"],
+            tags = copy.tags,
+            visibility = copy.visibility,
+        )
+
+        # Its compile and archive lines: the allow-lists and our flags alone.
+        # A development copy may carry the test-only definitions, its own or
+        # a dependency's; the module's none.
+        sq_args_test(
+            name = "{}{}_args_test".format(name, copy.suffix),
+            archive = ARCHIVE_ALLOWED,
+            compile = COMPILE_ALLOWED + FEATURES + copts,
+            defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+            in_release = copy.in_release,
+            target = ":" + name + copy.suffix,
         )
     if tests == None:
         return
@@ -200,10 +289,34 @@ def sq_group(
         linkopts = SQ_LINKOPTS,
         args = test_args,
         data = data,
-        deps = [":" + name + "_tested"] + tested_deps + _TEST_LIBRARIES + test_deps,
+        deps = [":" + name] + deps + _TEST_LIBRARIES + test_deps,
+        # Our groups and the test libraries linked into the program, as
+        # CMake's static libraries are, never as shared libraries beside it.
+        linkstatic = True,
         # CTest's TIMEOUT of 300 s (groups.cmake, SQ_TEST_TIMEOUT) is
         # `moderate`'s.
         size = "small",
         timeout = "moderate",
-        tags = ["change"],
+    )
+
+    # The program's compile and link lines, as its group's.
+    sq_args_test(
+        name = "test_{}_args_test".format(name),
+        compile = COMPILE_ALLOWED + FEATURES + copts,
+        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS,
+        defines = SQ_DEFINES + dependency_defines + _TEST_ONLY_DEFINES,
+        target = ":test_" + name,
+    )
+
+    # It links the development copies alone: of its group and of each group
+    # it depends on.
+    sq_copies_test(
+        name = "test_{}_copies_test".format(name),
+        copy = "dev",
+        groups = [name] + [
+            native.package_relative_label(d).name
+            for d in deps
+            if _is_group(native.package_relative_label(d))
+        ],
+        target = ":test_" + name,
     )

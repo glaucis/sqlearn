@@ -1,3 +1,6 @@
 # The package of sqlearn's Bazel helpers: flags.bzl (the one place our
 # flags are written) and flags_test.bzl (their analysis test), loaded as
-# //engine/bazel:flags.bzl. It holds no target.
+# //engine/bazel:flags.bzl. Its one file used as a target: the script each
+# SQL test runs (sql_test.bzl).
+
+exports_files(["sql_test.sh"])

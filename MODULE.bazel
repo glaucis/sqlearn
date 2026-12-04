@@ -9,6 +9,7 @@ bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "rules_testing", version = "0.9.0")
+bazel_dep(name = "rules_python", version = "2.5.2")
 
 # sqlearn's two C++ toolchains, no flag of their own (docs/specs/bazel.md,
 # §6.2; engine/bazel/toolchain/). Each compiler outside the workspace is a
@@ -25,6 +26,12 @@ sq_tools_identity = use_repo_rule("//engine/bazel/toolchain:identity.bzl", "sq_t
 
 sq_tools_identity(name = "sq_tools_identity")
 
+# The locked CMake, Ninja and ccache, for DuckDB's step (engine/bazel/duckdb/),
+# each with the tools' identity, as the compilers have it.
+sq_build_tools = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_build_tools")
+
+sq_build_tools(name = "sq_build_tools")
+
 # Registered by the root module, so they come before any a dependency
 # registers; the target settings in engine/bazel/toolchain/BUILD.bazel choose.
 register_toolchains(
@@ -32,6 +39,27 @@ register_toolchains(
     "//engine/bazel/toolchain:locked_llvm_on_macos",
     "//engine/bazel/toolchain:locked_llvm_on_linux",
 )
+
+# Bazel's own Python (docs/specs/bazel.md, §6.5 and §6.7): rules_python's
+# interpreter for 3.12, pinned by checksum in MODULE.bazel.lock, the default
+# over rules_python's own 3.14. A runtime repository is fetched only when a
+# build resolves to it, so this machine's alone is downloaded.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.defaults(python_version = "3.12")
+python.toolchain(python_version = "3.12")
+
+# The packages, read from uv.lock, so Bazel's nanobind and numpy are the
+# versions .venv has (//engine/bazel/python:lock_test holds them). A package's
+# wheel is fetched only when a target names it. The hub is not named pypi:
+# rules_python reserves that name for a hub of its own, and would rename ours
+# to this one.
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+pip.parse(
+    hub_name = "sqlearn_pypi",
+    python_version = "3.12",
+    uv_lock = "//:uv.lock",
+)
+use_repo(pip, "sqlearn_pypi")
 
 # The third-party libraries the groups and their tests compile, from their git
 # submodules at the commits engine/cmake/pins.cmake names (never downloaded,
@@ -57,4 +85,14 @@ new_local_repository(
     name = "cpptrace",
     build_file = "//engine/bazel/third_party:cpptrace.BUILD",
     path = "engine/third_party/cpptrace",
+)
+
+# duckdb-python with its DuckDB (nested submodule external/duckdb), at the
+# commits engine/cmake/pins.cmake names: the sources of DuckDB's step, and the
+# headers, templates and Python packages Bazel takes from them
+# (engine/bazel/third_party/duckdb_python.BUILD).
+new_local_repository(
+    name = "duckdb_python",
+    build_file = "//engine/bazel/third_party:duckdb_python.BUILD",
+    path = "engine/duckdb-python",
 )

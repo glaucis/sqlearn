@@ -1,9 +1,9 @@
 ---
-type: guide
-tags: [setup, tooling, bazel, just, uv, pixi]
+type: architecture
+tags: [setup, tooling, bazel, git-hooks, locked-tools]
 summary: "How to set up a sqlearn clone: install the tools, run just setup, the just recipes and presets, the git hooks, and the editor tools."
 related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/architecture/testing.md, engine/CMakePresets.json, engine/cmake/ccache.cmake, pyproject.toml, commitlint.config.mjs]
-mdindex: [type=83ca68, tags=026411]
+mdindex: [type=4ca303, tags=c3a930]
 ---
 # Setting up
 
@@ -131,7 +131,11 @@ binary, pinned in `tools/checksums.txt` and fetched into `tools/.pixi-bin/` by
 `bash tools/fetch.sh`, as pixi and gitleaks are, and proved before each command
 with them. It embeds its own JDK and runs as a server, as Bazel is meant to.
 conda-forge's package was not taken: it is a wrapper that needs a JDK package,
-runs every command in `--batch` and reports 9.3.2. The move is
+runs every command in `--batch` and reports 9.3.2. `.bazelversion` at the root
+names the same version, so a Bazel started some other way (bazelisk, an
+editor's plug-in) asks for it; `tests/checks/test_tools_fetch.py` holds it to
+`tools/checksums.txt`'s three Bazel lines, so a move of Bazel moves both in
+one commit. The move is
 [the spec's](../specs/bazel.md) (ADR 0090); until its part 7 no `just` recipe
 calls Bazel, and the CMake build is the one the checks run.
 
@@ -162,19 +166,67 @@ It was run on 2026-12-03 once the groups core, raw and crash had targets,
 with a fresh output base and an empty repository cache: the fetch took 130 MB
 of rule sets, and the build of every target then passed with downloads
 refused (the submodules are local repositories, never downloaded).
+Bazel's own Python joined on 2026-12-04 (`//engine/bazel/python`): rules_python
+(14 MB), its Python 3.12 for this machine alone (120 MB unpacked, the
+repository `python_3_12_aarch64-apple-darwin`; no other platform's is
+fetched), and the wheels `uv.lock` names for nanobind (1.3 MB) and numpy
+(39 MB unpacked), in the hub `sqlearn_pypi`. The repository cache grew from
+162 MB to 328 MB, and a fresh output base then fetched all of it with
+downloads refused. The two wheels' SHA-256 are `uv.lock`'s, not
+`MODULE.bazel.lock`'s: `pip.parse` reads them from it, and a wheel whose
+bytes differ fails its fetch on the checksum (tried 2026-12-04).
 `bazel fetch --all` is not the way: it
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 108 in `dev`
-(the default), and in `--config=release` the same but the two canaries,
-reported as skipped. A command that names no test fails: a target that does
-not exist exits 1, as does a pattern matching nothing; a pattern matching
-targets but no test (`//engine/src/core:core`) exits 4, "No test targets were
-found". `bash engine/bazel/tests/parity.sh` names each CTest test of the
-`dev` and `release` presets with no Bazel twin, or with one Bazel would skip
-in that flavour; it reads CMake's build folders, so it is run by hand until
-the cut-over.
+`tools/bin/bazel test //engine/...` runs the engine's tests: 147 in `dev` (the
+default), and in `--config=release` the same but the two canaries, reported as
+skipped; under `--config=llvm` 20 are skipped, those of DuckDB's step, the
+extension, the module and the SQL tests. DuckDB's step
+(`//engine/bazel/duckdb:step`) builds DuckDB, its extensions, duckdb-python's
+objects, nanobind and DuckDB's test runner from the submodules with the locked
+CMake, Ninja and ccache, outside Bazel's sandbox (ccache writes to its store,
+outside the action's folders), in the release flavour whatever the command
+names, with Xcode's clang alone (skipped under `--config=llvm`, so DuckDB is
+never compiled by a second compiler). It hands Bazel DuckDB's archives and
+CMake's own records; it reruns when a pin, a flag it is given, its tools or
+its CMake project change, and never for an edit of ours. Its ccache is a store
+of its own, `~/.cache/sqlearn/duckdb-ccache` (2 GiB): measured on 2026-12-04
+under load, the first build took 3.8 minutes, a rerun after a change to its
+CMake project 8.5 seconds, all from ccache. A fresh clone's first build
+compiles DuckDB once.
+
+Bazel builds the rest of the module itself, file by file, against DuckDB's
+headers from the submodules: sqlearn's extension
+(`//engine/extension:sqlearn_extension`) and the bindings
+(`//engine/src/bindings:bindings`) with our flags, then the module
+`//engine/module:_duckdb` (`_duckdb.abi3.so`) and the folder
+`//engine/module:site`, which puts it beside `duckdb/` and `sqlearn/` for
+`module_imports_test`, under Bazel's own Python (`//engine/bazel/python`:
+rules_python's Python 3.12, and nanobind and numpy from `uv.lock`). Each SQL
+test file of `engine/extension/test/sql` is a target of its own,
+`//engine/extension:sql_<file>`, run by DuckDB's runner
+`//engine/sqllogic:unittest`. After one changed line of an extension's source,
+`tools/bin/bazel test //engine/extension:sql_sqlearn_gram` compiles that file,
+relinks the runner and runs the file, in about 9 seconds (2026-12-04, under
+load), DuckDB's step untouched. Until part 7 the module in `.venv` is still the
+CMake build's: Bazel's stays in `bazel-out`.
+
+A flavour is the output folder's
+suffix (`--platform_suffix`, set by `--config=dev` or `--config=release` alone),
+so each flavour builds in a folder of its own,
+`bazel-out/darwin_arm64-fastbuild-dev` or `…-release`. What must come from the
+release whatever the flavour (DuckDB's step, the module, the site and the SQL
+tests' runner) goes through the transition of `engine/bazel/release.bzl`, which
+lands in that same `…-release` folder. Never pass `--platform_suffix` yourself:
+an unknown flavour fails the build with a `Fix:` line. A command that names no
+test fails: a target that does not exist exits 1, as does a pattern matching
+nothing; a pattern matching targets but no test (`//engine/src/core:core`) exits
+4, "No test targets were found". `bash engine/bazel/tests/parity.sh` names each
+CTest test of the `dev` and `release` presets with no Bazel twin, or with one
+Bazel would skip in that flavour, and holds CTest's one SQL test of the
+`sqllogic` preset to the SQL test files' targets; it reads CMake's build
+folders, so it is run by hand until the cut-over.
 
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool

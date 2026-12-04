@@ -234,6 +234,8 @@ TOOLING_INPUTS = (
     # output root and disk cache are two of its stores.
     "docs/architecture/stores.md",
     ".bazelrc",
+    # Bazel's version, which the tools' test holds to tools/checksums.txt.
+    ".bazelversion",
     # The package: the engine's tests import it.
     "src/sqlearn",
     # The whole engine as text: its build files and other files (presets,

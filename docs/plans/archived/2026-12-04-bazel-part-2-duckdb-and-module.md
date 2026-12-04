@@ -27,10 +27,11 @@ output folder's suffix alone, so DuckDB is compiled once.
 the packages of `uv.lock`), CMake, Ninja and ccache from the tools' lock,
 DuckDB 2.0.1, duckdb-python, nanobind 3.1.0.
 
-**Spec:** [the move to Bazel](../specs/bazel.md), §5, §6.3, §6.5, §6.6 and
-§8's row 2; [the inventory](../specs/bazel-inventory.md), §1.1, §1.4, §1.5,
-§5 and §8.3; [the index plan](2026-12-03-bazel.md), "What each later part must
-settle", part 2. The prototype's step is the starting point, not the answer:
+**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.3, §6.5, §6.6 and
+§8's row 2; [the inventory](../../specs/bazel-inventory.md), §1.1, §1.4, §1.5,
+§5 and §8.3; [the index plan](../2026-12-03-bazel.md), "What each later part
+must settle", part 2. The prototype's step is the starting point, not the
+answer:
 `git show claude/bazel-prototype-266e9b:engine/bazel/duckdb/CMakeLists.txt`.
 
 ## Global constraints
@@ -226,48 +227,48 @@ commits: the helpers and the small findings, then the copies.
   archive or object of a `_module` copy of one of `groups`; `copy = "module"`
   fails when it takes one of a development copy. Tasks 6 and 7 use the second.
 
-- [ ] **Step 1: Write the failing tests of the first commit.** In
+- [x] **Step 1: Write the failing tests of the first commit.** In
   `tests/checks/test_tools_fetch.py`,
   `test_bazelversion_names_the_pinned_bazel`: `.bazelversion`'s one line is
   the version in the three Bazel lines of `tools/checksums.txt`. In the
   probe's and core's BUILD files, each `sq_args_test` rewritten with one list
   a mnemonic (`compile`, `archive`, `link`).
-- [ ] **Step 2: Run them, see each fail**: `just test local python` for the
+- [x] **Step 2: Run them, see each fail**: `just test local python` for the
   missing `.bazelversion`; `tools/bin/bazel test //engine/...` fails at
   loading on `sq_args_test`'s unknown arguments.
-- [ ] **Step 3: Write `actions.bzl`, the per-mnemonic allow-lists, and
+- [x] **Step 3: Write `actions.bzl`, the per-mnemonic allow-lists, and
   `.bazelversion`**; take `tags = ["change"]` off `group.bzl` and the three
   places of `compile_test.bzl`, and give every `cc_test` `linkstatic = True`.
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/...`, then with
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/...`, then with
   `--config=llvm` and with `--config=release` → as many tests pass as before
   this task. `tools/bin/bazel query 'attr(tags, "change", //...)'` prints
   nothing.
-- [ ] **Step 5: Commit**: `test: one home for the action helpers, an allow-list
+- [x] **Step 5: Commit**: `test: one home for the action helpers, an allow-list
   a mnemonic (#106)`.
-- [ ] **Step 6: Write the failing tests of the second commit.** In each
+- [x] **Step 6: Write the failing tests of the second commit.** In each
   group's BUILD file: `variants_on_<target>_<flavour>_test` over `:<name>`
   (must carry `-DSQ_LINALG_VARIANTS`) and `:<name>_module` (must not), and no
   longer over `_tested`; `core_args_test`,
   `test_<name>_links_tested_copies_test` and raw's `copts` argument deleted,
   since `sq_group` makes or chooses them itself; core's identity tests over
   its two copies.
-- [ ] **Step 7: Run** `tools/bin/bazel test //engine/...` → fails at loading
+- [x] **Step 7: Run** `tools/bin/bazel test //engine/...` → fails at loading
   on raw's `copts` and the targets `sq_group` does not make yet.
-- [ ] **Step 8: Rewrite `sq_group` for two copies**, with the tests it makes;
+- [x] **Step 8: Rewrite `sq_group` for two copies**, with the tests it makes;
   `compile_test.bzl`'s replays link development copies, and their
   `tested_copies` argument goes.
-- [ ] **Step 9: Break each new test on purpose and see it fail**: a
+- [x] **Step 9: Break each new test on purpose and see it fail**: a
   `copts = ["-O3"]` added inside `sq_group` to one library
   (`<name>_args_test`); `defines` given to the `_module` copy
   (`variants_on_raw_module_*`); a test program made to depend on
   `:raw_module` (`test_raw_copies_test`). Put each back.
-- [ ] **Step 10: Run** the three commands of step 4 → all pass. Each group's
+- [x] **Step 10: Run** the three commands of step 4 → all pass. Each group's
   program runs the cases of the index plan's table (19, 95, 23, 15, 46).
   The module copies are built by nothing yet: after one line added to
   `engine/src/core/parse_version.cpp`, `tools/bin/bazel build -s //engine/...`
   compiles that file once, where it compiled it twice before this task. Take
   the line out.
-- [ ] **Step 11: Commit**: `build: two copies of a group, and its own flags'
+- [x] **Step 11: Commit**: `build: two copies of a group, and its own flags'
   tests (#106)`.
 
 ### Task 2: The flavour is the folder's suffix; the transition to release
@@ -305,7 +306,7 @@ commits: the helpers and the small findings, then the copies.
   `_NOT_BUILT`, which now names that case and its fix (write the flavour
   `exec` in `flags.bzl` when the first tool of ours needs it).
 
-- [ ] **Step 1: Write the failing tests** in `engine/bazel/tests/BUILD.bazel`
+- [x] **Step 1: Write the failing tests** in `engine/bazel/tests/BUILD.bazel`
   and the probe:
   - `release_folder_test`: an analysis test of
     `release_folder_test_subject`, an `sq_in_release` over `:ours`; each
@@ -315,22 +316,22 @@ commits: the helpers and the small findings, then the copies.
   - `probe:exec_args_test`: `sq_exec_args_test` on `:hello` with the
     toolchain's allow-lists; so a C++ tool built for the exec configuration
     is compiled by a toolchain of ours with no flag from elsewhere.
-- [ ] **Step 2: Run** → `release_folder_test` fails to load (no
+- [x] **Step 2: Run** → `release_folder_test` fails to load (no
   `release.bzl`).
-- [ ] **Step 3: Write `release.bzl`, change the settings and `.bazelrc`.**
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/...`, with
+- [x] **Step 3: Write `release.bzl`, change the settings and `.bazelrc`.**
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/...`, with
   `--config=release`, and with `--config=llvm` → pass. Then, by hand, the
   proof that the two ways are one folder:
   `tools/bin/bazel cquery //engine/bazel/tests:release_folder_test_subject
   --output=files` (the `sq_in_release` target) and
   `tools/bin/bazel cquery --config=release //engine/bazel/tests:ours
   --output=files` print the same paths.
-- [ ] **Step 5: See an unknown flavour fail**: `tools/bin/bazel build
+- [x] **Step 5: See an unknown flavour fail**: `tools/bin/bazel build
   --platform_suffix=nonesuch //engine/src/core` → the build fails with
   `_NOT_BUILT`'s `Fix:` line.
-- [ ] **Step 6: Amend the spec's §6.3**: the flavour is the output folder's
+- [x] **Step 6: Amend the spec's §6.3**: the flavour is the output folder's
   suffix, why (the measurement), and that the transition touches it alone.
-- [ ] **Step 7: Commit**: `build: the flavour is the output folder's suffix,
+- [x] **Step 7: Commit**: `build: the flavour is the output folder's suffix,
   and the transition to release (#106)`.
 
 ### Task 3: Bazel's own Python, and the lock's packages
@@ -359,22 +360,22 @@ commits: the helpers and the small findings, then the copies.
   `:numpy_include`, the files of numpy's `_core/include`; `:interpreter`, the
   interpreter's executable, for the step.
 
-- [ ] **Step 1: Write the failing test** `lock_test`, a `py_test` on Bazel's
+- [x] **Step 1: Write the failing test** `lock_test`, a `py_test` on Bazel's
   Python: `sys.version_info[:2] == (3, 12)`; `importlib.metadata.version` of
   `nanobind` and `numpy` equal the versions `uv.lock` names (read from the
   lock, a data file: 3.1.0 and 2.5.4 today); `sys.prefix` is not under
   `.venv`; `cmake/nanobind-config.cmake` and `cmake/darwin-ld-cpython.sym`
   exist in the package.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/bazel/python:all` → fails:
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/bazel/python:all` → fails:
   no rules_python.
-- [ ] **Step 3: Add rules_python and the hub**, then
+- [x] **Step 3: Add rules_python and the hub**, then
   `tools/bin/bazel mod deps --lockfile_mode=update`. This fetches the rule
   set, the interpreter and the two packages once; say so in the handoff.
-- [ ] **Step 4: Write the targets.**
-- [ ] **Step 5: Run** → `lock_test` passes; `tools/bin/bazel build
+- [x] **Step 4: Write the targets.**
+- [x] **Step 5: Run** → `lock_test` passes; `tools/bin/bazel build
   //engine/bazel/python:all --repository_disable_download` succeeds after one
   fetch; `just check local libraries` passes with the new rows.
-- [ ] **Step 6: Commit**: `build: Bazel's own Python and the lock's nanobind
+- [x] **Step 6: Commit**: `build: Bazel's own Python and the lock's nanobind
   and numpy (#106)`.
 
 If `pip.parse` cannot read `uv.lock` here (nanobind is in a dependency group;
@@ -461,7 +462,7 @@ archives CMake's own `_duckdb` target would link, and `step.sh` fails with a
 `Fix:` line when that list is not the rule's (a moved DuckDB that links one
 more archive).
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `step_flags_test` (a `py_test` on `report/compile_commands.json`): every
     compile of a file under `external/duckdb` carries `-O3`, `-DNDEBUG`,
     `-std=c++17`, `-mmacosx-version-min=27.0` and `-mcpu=apple-m1`; no compile
@@ -476,24 +477,24 @@ more archive).
     output base; the compiler is the toolchain's.
   - in `tests/validation/test__stores.py`: DuckDB's ccache is a store of the
     page.
-- [ ] **Step 2: Run** → the two Bazel tests fail to load (no step); the store
+- [x] **Step 2: Run** → the two Bazel tests fail to load (no step); the store
   test fails.
-- [ ] **Step 3: Write the repository's BUILD file, the project, the rule and
+- [x] **Step 3: Write the repository's BUILD file, the project, the rule and
   its script, the store's row.**
-- [ ] **Step 4: Build it, cold, and time it**: `uptime`, then
+- [x] **Step 4: Build it, cold, and time it**: `uptime`, then
   `/usr/bin/time -p tools/bin/bazel build //engine/bazel/duckdb:step`. This
   is about 17 minutes on every core, once (the main session has told
   Tomas). The store is new, so ccache is empty: this run is the pass mark's cold
   measure, under 20 minutes. Write the time and the load into the index
   plan's "Measured".
-- [ ] **Step 5: Run the tests** → pass. `ccache --show-stats` with
+- [x] **Step 5: Run the tests** → pass. `ccache --show-stats` with
   `CCACHE_DIR` on the store shows the misses of the build.
-- [ ] **Step 6: The warm measure, and that a change reruns the step**: add a
+- [x] **Step 6: The warm measure, and that a change reruns the step**: add a
   comment line to `engine/bazel/duckdb/CMakeLists.txt`, time the build again
   → the step runs, ccache answers, under 5 minutes. Take the line out →
   nothing runs: the disk cache has the first build. Write both into
   "Measured".
-- [ ] **Step 7: One action, two flavours, no second compiler.**
+- [x] **Step 7: One action, two flavours, no second compiler.**
   `tools/bin/bazel aquery 'mnemonic("SqDuckdbStep", //engine/...)'
   --output=summary` and the same with `--config=release` each count one
   action, in the folder `darwin_arm64-fastbuild-release`;
@@ -501,11 +502,11 @@ more archive).
   it skipped. The action's inputs (`aquery --output=text`) name
   `@sq_tools_identity`'s `identity`, `engine/cmake/pins.cmake`, the project,
   the toolchain's files and the three build tools.
-- [ ] **Step 8: Break on purpose**: give the project
+- [x] **Step 8: Break on purpose**: give the project
       `-DCMAKE_CXX_FLAGS=-Wconversion` in a scratch edit → `step_flags_test`
       fails (warm, minutes); point `Python_EXECUTABLE` at `.venv/bin/python` →
       `step_paths_test` fails. Put both back.
-- [ ] **Step 9: Commit**: `build: DuckDB built once, by a CMake step under
+- [x] **Step 9: Commit**: `build: DuckDB built once, by a CMake step under
   Bazel (#106)`.
 
 If the cold build takes 20 minutes or more, or the warm one 5 or more, on an
@@ -550,7 +551,7 @@ written with its load and measured again idle, on his word.
   and the extension's headers compile alone, the home of
   `tests/engine/test_presets.py::test_headers_alone_builds_the_bindings_headers`.
 
-- [ ] **Step 1: Write the BUILD files and the failing tests**:
+- [x] **Step 1: Write the BUILD files and the failing tests**:
   `sqlearn_extension_args_test` and `bindings_args_test` (`sq_args_test`:
   the toolchain's allow-lists, `FEATURES`, `SQ_COPTS` and the definitions
   named above, nothing else; they hold in whichever flavour the command
@@ -558,19 +559,19 @@ written with its load and measured again idle, on his word.
   `duckdb_extension_sqlearn_describe`, `"sqlearn"`, `"v2.0.1"`,
   `"0+unknown"` and `sqlearn_duckdb_cpp_init`, and holds no `@NAME@`-style
   word left unfilled, so a template DuckDB changed fails here.
-- [ ] **Step 2: Run** → fail to load: no `static_extensions.bzl`.
-- [ ] **Step 3: Write the two rules.**
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/extension:all
+- [x] **Step 2: Run** → fail to load: no `static_extensions.bzl`.
+- [x] **Step 3: Write the two rules.**
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/extension:all
   //engine/src/bindings:all`, and with `--config=release` → pass. The five
   compiles wait for no CMake build: `tools/bin/bazel aquery --config=release
   'mnemonic("CppCompile", //engine/extension:sqlearn_extension +
   //engine/src/bindings:bindings)'` lists no input under
   `engine/bazel/duckdb/lib`.
-- [ ] **Step 5: Break on purpose**: an include of `crash/handler.hpp` in
+- [x] **Step 5: Break on purpose**: an include of `crash/handler.hpp` in
   `gram_function.cpp` without the dependency → the layering check fails it;
   a header of the extension that needs another → `parse_headers` fails it.
   Put both back.
-- [ ] **Step 6: Commit**: `build: sqlearn's extension and bindings compiled
+- [x] **Step 6: Commit**: `build: sqlearn's extension and bindings compiled
   by Bazel (#106)`.
 
 ### Task 6: The module
@@ -613,7 +614,7 @@ written with its load and measured again idle, on his word.
   `py_library` with that folder on the import path. Part 3's wheel packs the
   same folder.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `module_link_test`: `sq_args_test` on the module's link, allowing
     `LINK_ALLOWED`, the seven options above, `-framework Accelerate`, and the
     form the toolchain gives an `alwayslink` archive; nothing else.
@@ -634,16 +635,16 @@ written with its load and measured again idle, on his word.
     (8d78114e90)`; `duckdb_extensions()` gives `core_functions`, `json`,
     `parquet`, `icu` and `sqlearn` as loaded; `_duckdb.__file__` is under the
     site folder and `sys.prefix` not under `.venv`.
-- [ ] **Step 2: Run** → fail to load: no `module.bzl`.
-- [ ] **Step 3: Write `sq_module`, `sq_site` and the BUILD file.**
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/module:all` → pass, from
+- [x] **Step 2: Run** → fail to load: no `module.bzl`.
+- [x] **Step 3: Write `sq_module`, `sq_site` and the BUILD file.**
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/module:all` → pass, from
   the default flavour and with `--config=release`; the second builds
   nothing again.
-- [ ] **Step 5: Set the binary beside today's**, once: `nm -gU`, `otool -L`
+- [x] **Step 5: Set the binary beside today's**, once: `nm -gU`, `otool -L`
   and the size of Bazel's `_duckdb.abi3.so` against
   `.venv/lib/python3.12/site-packages/_duckdb.abi3.so`. Write each
   difference, explained, into the index plan's "Measured".
-- [ ] **Step 6: Break on purpose**: `//engine/src/raw` (the development copy)
+- [x] **Step 6: Break on purpose**: `//engine/src/raw` (the development copy)
       added to the module's `deps` → `module_copies_test` and
       `module_shape_test` fail; `sqlearn` left out of the loader's list →
       `module_imports_test` fails on `sqlearn_version`; the version line
@@ -651,7 +652,7 @@ written with its load and measured again idle, on his word.
       `site.bzl` → the build of `:site` fails and names the line, the home of
       `tests/engine/test_build.py::test_the_version_substitution_refuses_a_changed_file`.
       Put each back.
-- [ ] **Step 7: Commit**: `build: the one binary linked by Bazel, and
+- [x] **Step 7: Commit**: `build: the one binary linked by Bazel, and
   imported from Bazel's Python (#106)`.
 
 If the toolchain's link cannot make a bundle (rules_cc gives `-shared` to
@@ -707,18 +708,18 @@ here (the Python file stays until part 7 deletes its subject):
 | `test_the_extension_carries_an_sql_test` | the empty glob's failure |
 | `test_the_sqllogic_preset_builds_the_sql_tests_alone` | no home: its subject, the preset, goes in part 7; a line under "Properties retired" then |
 
-- [ ] **Step 1: Write the BUILD files** (they are the failing test), and in
+- [x] **Step 1: Write the BUILD files** (they are the failing test), and in
   `engine/sqllogic/BUILD.bazel` the runner's own two: `unittest_copies_test`
   (`sq_copies_test`, `copy = "module"`, over core, raw, gram and linalg) and
   `unittest_link_test` (`sq_args_test` on its link: `LINK_ALLOWED`,
   `-framework Accelerate` and the form the toolchain gives an `alwayslink`
   archive, nothing else).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/extension:sql
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/extension:sql
   //engine/sqllogic:all` → fails to load: no `sql_test.bzl`.
-- [ ] **Step 3: Write the rule, its script and the runner's target.**
-- [ ] **Step 4: Run** → the seven pass. One log shows the runner's own count
+- [x] **Step 3: Write the rule, its script and the runner's target.**
+- [x] **Step 4: Run** → the seven pass. One log shows the runner's own count
   of assertions, not "No tests ran".
-- [ ] **Step 5: Break each on purpose and see it fail**, then put it back:
+- [x] **Step 5: Break each on purpose and see it fail**, then put it back:
   - `sqlearn` out of the runner's loader → all seven fail on `require
     sqlearn`, none skipped;
   - a target's file argument changed to a name that does not exist → it
@@ -727,10 +728,10 @@ here (the Python file stays until part 7 deletes its subject):
     alone runs and fails, the other six answered from the cache;
   - a scratch `test/sql/scratch.test` added → `sql_scratch` exists and runs;
     a scratch `test/data.csv` added → all seven run again.
-- [ ] **Step 6: Run** `engine/bazel/tests/parity.sh` → it names no CTest
+- [x] **Step 6: Run** `engine/bazel/tests/parity.sh` → it names no CTest
   test of `dev` or `release` without its twin, and `sqllogic`'s are the
   seven.
-- [ ] **Step 7: Commit**: `test: DuckDB's runner linked by Bazel, one target
+- [x] **Step 7: Commit**: `test: DuckDB's runner linked by Bazel, one target
   a SQL test file (#106)`.
 
 ### Task 8: The pass mark, the compile lines, and the pages
@@ -747,26 +748,26 @@ here (the Python file stays until part 7 deletes its subject):
 
 - Consumes: every target of tasks 1 to 7.
 
-- [ ] **Step 1: The edit loop, the pass mark's first line.** `uptime`; then
+- [x] **Step 1: The edit loop, the pass mark's first line.** `uptime`; then
   one line added inside a function of `engine/extension/src/gram_function.cpp`
   and `/usr/bin/time -p tools/bin/bazel test
   //engine/extension:sql_sqlearn_gram` → under 30 s, and the build's summary
   shows one compile, the runner's link, one test and no `SqDuckdbStep`. The
   same for one line of `engine/src/gram/moments.cpp` (a group's source: the
   module copy recompiles), recorded without a mark. Take the lines out.
-- [ ] **Step 2: The sandbox, by the measurement.** The loop of step 1 again
+- [x] **Step 2: The sandbox, by the measurement.** The loop of step 1 again
   with `--spawn_strategy=local`. The sandbox stays on unless it costs more
   than 5 s of the loop; if it does, `.bazelrc` takes local execution for the
   mnemonics that cost it (`--strategy=<mnemonic>=local`), each with its
   numbers in a comment. Write both times into "Measured".
-- [ ] **Step 3: Part 1's mark still holds.** `tools/bin/bazel test
+- [x] **Step 3: Part 1's mark still holds.** `tools/bin/bazel test
   //engine/...` a second time with nothing changed, the server warm → under
   5 s, with the 18,255 files of `@duckdb_python` now in the graph. Then
   after `tools/bin/bazel shutdown`, once, recorded without a mark.
-- [ ] **Step 4: The module imports and the seven SQL files pass**: the
+- [x] **Step 4: The module imports and the seven SQL files pass**: the
   commands and their lines, into "Measured", with task 4's cold and warm
   times.
-- [ ] **Step 5: Set the compile lines beside CMake's**, once: one source
+- [x] **Step 5: Set the compile lines beside CMake's**, once: one source
   each of the extension, the bindings, the registration, DuckDB, duckdb-python
   and nanobind, Bazel's line (`aquery`, or the step's compile database)
   beside the same file's in `build/cpython-312/compile_commands.json`. List
@@ -776,16 +777,16 @@ here (the Python file stays until part 7 deletes its subject):
   file is compiled as third-party code; cpptrace in the module carries the
   hardening define, which the wheel's does not; the extension's version is
   `0+unknown` where the wheel's is git's.
-- [ ] **Step 6: The old commands still judge `main`**: `just check local
+- [x] **Step 6: The old commands still judge `main`**: `just check local
   all`, `just test local python`, `just test local engine`, `just test local
   sql` → pass. Name each in the report.
-- [ ] **Step 7: Write the pages**: the index plan's "Part 2, as built" with
+- [x] **Step 7: Write the pages**: the index plan's "Part 2, as built" with
   every departure from this plan's text and its reason, the tick, and under
   "What each later part must settle" what parts 3 to 5 inherit (the site
   folder and the version for the wheel; the reports for the licence check;
   the Linux branches of `sq_module` and the step; the step under the
   sanitizers); the setup page's section on Bazel; `HANDOFF.md`.
-- [ ] **Step 8: Commit**: `docs: part 2 of the move to Bazel, measured
+- [x] **Step 8: Commit**: `docs: part 2 of the move to Bazel, measured
   (#106)`.
 
 Then the main session: a fresh reviewer over the whole branch; Tomas asked

@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Bazel runs what CTest runs (docs/plans/2026-12-03-bazel.md, part 1): for the
-# CMake presets dev and release, lists CTest's tests and Bazel's
+# CMake presets dev, release and sqllogic, lists CTest's tests and Bazel's
 # (tests(//engine/...)), and names each CTest test with no Bazel twin, or
 # whose twin Bazel would skip in that flavour (a canary's select could skip it
-# in dev unseen). Run by hand until part 7: it reads CMake's build folders,
-# which are not Bazel's inputs.
+# in dev unseen). CTest's one sqllogic test has one twin a SQL test file, the
+# tests of //engine/extension:sql, as many as the files its runner takes.
+# Run by hand until part 7: it reads CMake's build folders, which are not
+# Bazel's inputs.
 #
 #   bash engine/bazel/tests/parity.sh [<workspace>] [<CMake build root>]
 #
 # The workspace defaults to this checkout, the build root to its engine/build
-# (each preset's folder must have been configured: just test local engine).
+# (each preset's folder must have been configured: just test local engine
+# for dev and release, just test local sql for sqllogic).
 # Exits 0 when every test has its twin, 1 when one has none, 2 on bad input.
 #
 # It runs Bazel with --config=release, which discards Bazel's analysis cache:
@@ -21,25 +24,37 @@ root=$(cd "${1:-$here/../../..}" && pwd -P)
 builds=${2:-$root/engine/build}
 bazel=$root/tools/bin/bazel
 ctest=$root/tools/bin/ctest
-presets=(dev release)
+presets=(dev release sqllogic)
 
-# CTest's tests with no twin in part 1, each with the part that brings it.
+# The flavour a preset builds, which its twins must run in: the sqllogic
+# preset builds the release's, as the runner the SQL tests run is.
+flavor() {
+    case $1 in
+        sqllogic) echo release ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# CTest's tests with no twin yet, each with the part that brings it.
 not_in_this_part() {
     case $1 in
-        sqllogic) echo "part 2" ;;
         tysan_hook.*) echo "part 5" ;;
         canary.tsan | canary.lsan | canary.tysan) echo "part 5" ;;
         *) return 1 ;;
     esac
 }
 
-# The Bazel label of a CTest test, or nothing when no rule names one.
+# The Bazel labels of a CTest test, one a line, or nothing when no rule names
+# one: one label, but for sqllogic, whose twins are the SQL tests.
 twin() {
     case $1 in
         test_*) echo "//engine/src/${1#test_}:$1" ;;
         must_not_compile.*) echo "//engine/tests/must_not_compile:${1#must_not_compile.}" ;;
         canary.*) echo "//engine/tests/canary:${1#canary.}" ;;
         replay_*) echo "//engine/fuzz:$1" ;;
+        # No SQL test is no twin: the caller, `if ! labels=$(twin ...)`, reads
+        # the failure.
+        sqllogic) [ -n "$sql_tests" ] || return 1; echo "$sql_tests" ;;
         *) return 1 ;;
     esac
 }
@@ -54,7 +69,7 @@ done
 for preset in "${presets[@]}"; do
     if [ ! -f "$builds/$preset/CTestTestfile.cmake" ]; then
         echo "parity: $builds/$preset holds no configured CTest build." >&2
-        echo "Fix: just test local engine (it configures dev and release)" >&2
+        echo "Fix: just test local engine (it configures dev and release), and just test local sql (sqllogic)" >&2
         exit 2
     fi
 done
@@ -71,6 +86,13 @@ query_failed() {
 }
 bazel_tests=$("$bazel" query 'tests(//engine/...)' --output=label 2>"$log") ||
     query_failed query
+sql_tests=$("$bazel" query 'tests(//engine/extension:sql)' --output=label 2>"$log") ||
+    query_failed query
+# The files DuckDB's runner takes, as engine/cmake/sql_tests.cmake selects
+# them: one SQL test each.
+sql_files=$(find engine/extension/test/sql -type f \
+    \( -name '*.test' -o -name '*.test_slow' -o -name '*.test_coverage' \) | wc -l)
+sql_files=$((sql_files))
 
 failed=0
 for preset in "${presets[@]}"; do
@@ -81,28 +103,45 @@ for preset in "${presets[@]}"; do
     for name in $names; do
         count=$((count + 1))
         if part=$(not_in_this_part "$name"); then
-            echo "$preset: $name: not in part 1 ($part)"
+            echo "$preset: $name: not yet ($part)"
             continue
         fi
-        if ! label=$(twin "$name"); then
+        if ! labels=$(twin "$name"); then
             echo "$preset: $name: no rule names its Bazel twin" >&2
             failed=1
             continue
         fi
-        if ! grep -q -x -F -e "$label" <<<"$bazel_tests"; then
-            echo "$preset: $name: its Bazel twin $label is not among Bazel's tests" >&2
-            failed=1
-            continue
+        for label in $labels; do
+            if ! grep -q -x -F -e "$label" <<<"$bazel_tests"; then
+                echo "$preset: $name: its Bazel twin $label is not among Bazel's tests" >&2
+                failed=1
+                continue
+            fi
+            twins+=("$label")
+        done
+        if [ "$name" = sqllogic ]; then
+            found=$(wc -l <<<"$labels")
+            echo "$preset: sqllogic: $((found)) twins, one a SQL test file:" $labels
+            if [ "$((found))" -ne "$sql_files" ]; then
+                echo "$preset: sqllogic: $((found)) SQL tests for $sql_files files under engine/extension/test/sql" >&2
+                failed=1
+            fi
         fi
-        twins+=("$label")
     done
-    echo "$preset: $count CTest tests, ${#twins[@]} with their Bazel twin"
+    echo "$preset: $count CTest tests, ${#twins[@]} Bazel twins"
+    # A preset whose CTest lists nothing proves nothing: a build configured
+    # without its tests would pass every check below.
+    if [ "$count" -eq 0 ]; then
+        echo "$preset: CTest lists no test in $builds/$preset." >&2
+        echo "Fix: configure and build the preset again (just test local engine for dev and release, just test local sql for sqllogic)" >&2
+        failed=1
+    fi
 
     # Each twin must run in the preset's own flavour, not be skipped by a
-    # select on //engine:flavor (target_compatible_with).
+    # select on the flavour, //engine:flavor_<name> (target_compatible_with).
     if [ "${#twins[@]}" -gt 0 ]; then
         expression=$(printf ' + %s' "${twins[@]}")
-        skipped=$("$bazel" cquery "--config=$preset" "${expression# + }" \
+        skipped=$("$bazel" cquery "--config=$(flavor "$preset")" "${expression# + }" \
             --output=starlark \
             --starlark:expr='str(target.label) if "IncompatiblePlatformProvider" in providers(target) else ""' \
             2>"$log") || query_failed cquery

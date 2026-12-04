@@ -3,20 +3,31 @@
 # flavour gives are engine/bazel/flags.bzl's; .bazelrc has one --config each.
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 
 package(default_visibility = ["//visibility:public"])
 
 # The pins and the build identity's template, read by the build identity
-# (engine/bazel/identity.bzl) and the pins test (engine/bazel/tests).
+# (engine/bazel/identity.bzl) and the pins test (engine/bazel/tests); the pins
+# and the two files of engine/cmake/ beside them that DuckDB's step includes
+# (ccache.cmake's compiler check, tools.cmake's locked tools), its inputs
+# (engine/bazel/duckdb/).
 exports_files([
     "cmake/build_identity.hpp.in",
+    "cmake/ccache.cmake",
     "cmake/pins.cmake",
+    "cmake/tools.cmake",
 ])
 
 # The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
 # dev and release are filled in (engine/bazel/flags.bzl); any other fails the
 # build with "not built yet: part 5".
+#
+# A flavour is the output folder's suffix, --platform_suffix, which .bazelrc's
+# --config=<flavour> sets and nothing else does, not a Starlark setting: the
+# transition to release (engine/bazel/release.bzl) then lands in the folder
+# --config=release builds in, where a Starlark setting would make a second
+# one and compile everything under it again (docs/specs/bazel.md, §6.3). The
+# exec configuration's suffix is `exec`, which no setting here names.
 _FLAVORS = [
     "dev",
     "release",
@@ -30,16 +41,10 @@ _FLAVORS = [
     "mutate",
 ]
 
-string_flag(
-    name = "flavor",
-    build_setting_default = "dev",
-    values = _FLAVORS,
-)
-
 [
     config_setting(
         name = "flavor_" + flavor,
-        flag_values = {":flavor": flavor},
+        values = {"platform_suffix": flavor},
     )
     for flavor in _FLAVORS
 ]

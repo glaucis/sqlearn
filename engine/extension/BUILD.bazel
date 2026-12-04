@@ -1,0 +1,158 @@
+# The sqlearn DuckDB extension (engine/extension/CMakeLists.txt): its SQL
+# functions and its load-time settings, compiled by Bazel file by file
+# against the submodules' headers, outside DuckDB's step, so an edit of a
+# sqlearn_* function compiles one file. It is linked into the module and the
+# SQL tests' program, never made a loadable .duckdb_extension. Its tests:
+#   tools/bin/bazel test //engine/extension:all
+#   tools/bin/bazel test --config=release //engine/extension:all
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_THIRD_PARTY_COPTS")
+load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION")
+load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
+load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+# What CMake gives the extension beside our flags: DuckDB's
+# DUCKDB_BUILD_LIBRARY (build_static_extension), and SQ_GRAM and SQ_LINALG,
+# which tell its entry to register sqlearn_gram and the linear algebra
+# (engine/extension/CMakeLists.txt). Bazel builds macOS alone for now, where
+# both groups are built; Linux is part 4, Windows waits for #89.
+_DEFINES = [
+    "DUCKDB_BUILD_LIBRARY",
+    "SQ_GRAM",
+    "SQ_LINALG",
+]
+
+# The extension is linked before DuckDB's archive, which only DuckDB's step
+# makes: built by the release's compiler alone, as the step is. Under
+# --config=llvm on macOS it is skipped, never compiled against a DuckDB of
+# another compiler (engine/bazel/duckdb/BUILD.bazel).
+_WITH_THE_STEP = select(
+    {
+        "//engine/bazel/duckdb:apple_on_macos": [],
+        "//engine/bazel/duckdb:llvm_on_macos": ["@platforms//:incompatible"],
+    },
+    no_match_error = "The extension is macOS arm64's alone under Bazel: Linux is part 4 " +
+                     "(docs/plans/2026-12-03-bazel.md), Windows waits for #89.\n" +
+                     "Fix: build on macOS, or with CMake (engine/CMakeLists.txt)",
+)
+
+# The objects the module and the SQL tests' program take whole: the entry
+# and the functions. Every object is kept (alwayslink), as every object of
+# sqlearn's is in the module: its describe file, which the loader names,
+# comes after it on a link and calls its entry.
+cc_library(
+    name = "sqlearn_extension",
+    srcs = [
+        "src/gram_function.cpp",
+        "src/gram_function.hpp",
+        "src/linalg_functions.cpp",
+        "src/linalg_functions.hpp",
+        "src/messages.hpp",
+        "src/sqlearn_extension.cpp",
+    ],
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES + _DEFINES,
+    alwayslink = True,
+    tags = ["manual"],
+    target_compatible_with = _WITH_THE_STEP,
+    visibility = [
+        "//engine/module:__pkg__",
+        "//engine/sqllogic:__pkg__",
+    ],
+    deps = [
+        ":sqlearn_describe_objects",
+        "//engine/src/core:core_module",
+        "//engine/src/gram:gram_module",
+        "//engine/src/linalg:linalg_module",
+        "//engine/src/raw:raw_module",
+        "@duckdb_python//:duckdb_headers",
+        # For the link's order alone: the extension comes before DuckDB.
+        # Its compiles read no file of the step (the archives give no header).
+        "//engine/bazel/duckdb:duckdb",
+    ],
+)
+
+# duckdb_extension_sqlearn_describe, which the loader registers, from
+# DuckDB's template: sqlearn's version is 0+unknown until a stamped build
+# gives it one (docs/specs/bazel.md §6.6).
+sq_extension_describe(
+    name = "sqlearn_describe",
+    extension = "sqlearn",
+    version = SQ_UNSTAMPED_VERSION,
+)
+
+# DuckDB's text, so compiled as third-party code is: its build type's flags
+# and the flavour's, never our warnings (CMake compiled it with the
+# extension's flags, ours).
+cc_library(
+    name = "sqlearn_describe_objects",
+    srcs = [":sqlearn_describe"],
+    copts = SQ_THIRD_PARTY_COPTS,
+    alwayslink = True,
+    tags = ["manual"],
+    visibility = ["//visibility:private"],
+    deps = ["@duckdb_python//:duckdb_headers"],
+)
+
+# Each library's compile and archive lines: the toolchain's allow-lists, the
+# package's features, and the flags and definitions given above, nothing
+# else, read in release whatever flavour the command names, the one flavour
+# they are built in (the module and the SQL tests' program take them through
+# the transition to release).
+sq_args_test(
+    name = "sqlearn_extension_args_test",
+    archive = ARCHIVE_ALLOWED,
+    compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS,
+    defines = SQ_DEFINES + _DEFINES,
+    in_release = True,
+    target = ":sqlearn_extension",
+)
+
+sq_args_test(
+    name = "sqlearn_describe_args_test",
+    archive = ARCHIVE_ALLOWED,
+    compile = COMPILE_ALLOWED + FEATURES + SQ_THIRD_PARTY_COPTS,
+    in_release = True,
+    target = ":sqlearn_describe_objects",
+)
+
+# The rendered describe file names the extension, its entry, its version and
+# DuckDB's, and leaves no word of the template unfilled: a template DuckDB
+# changed fails here.
+sh_test(
+    name = "describe_test",
+    srcs = ["//engine/bazel/duckdb:describe_test.sh"],
+    args = ["$(rootpath :sqlearn_describe)"],
+    data = [":sqlearn_describe"],
+    size = "small",
+)
+
+# The SQL tests (engine/sqllogic/CMakeLists.txt): one test a file DuckDB's
+# runner takes (every .test, .test_slow and .test_coverage at any depth, as
+# engine/cmake/sql_tests.cmake selects them), each run by the runner built in
+# the release flavour, with every file under test/ beside it (a data file a
+# test reads), so an edit to one reruns the tests that may read it.
+sq_sql_tests(
+    name = "sql",
+    # An ending no file has yet is no error, and no file at all is
+    # sq_sql_tests' own, with its Fix: line.
+    srcs = glob(
+        [
+            "test/sql/**/*.test",
+            "test/sql/**/*.test_slow",
+            "test/sql/**/*.test_coverage",
+        ],
+        allow_empty = True,
+    ),
+    data = glob(["test/**"]),
+    runner = "//engine/sqllogic:unittest",
+)

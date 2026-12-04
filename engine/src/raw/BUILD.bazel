@@ -1,11 +1,10 @@
-# The raw group, the one layer allowed raw memory (ADR 0065), so it takes
-# SQ_RAW_COPTS, without -Wunsafe-buffer-usage (engine/CMakeLists.txt, the
-# sq_add_group call for raw). It calls BLAS and LAPACK (blas.cpp,
-# lapack.cpp), and links them through //engine/bazel/blas: Accelerate on
-# macOS. The Windows sources (stack_walk_windows.cpp, psapi) wait for #89.
+# The raw group, the one layer allowed raw memory (ADR 0065), so sq_group
+# gives it SQ_RAW_COPTS, without -Wunsafe-buffer-usage, by its name
+# (engine/CMakeLists.txt, the sq_add_group call for raw). It calls BLAS and
+# LAPACK (blas.cpp, lapack.cpp), and links them through //engine/bazel/blas:
+# Accelerate on macOS. The Windows sources (stack_walk_windows.cpp, psapi)
+# wait for #89.
 
-load("//engine/bazel:flags.bzl", "SQ_RAW_COPTS")
-load("//engine/bazel:copies_test.bzl", "sq_tested_copies_test")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
 
@@ -39,12 +38,10 @@ sq_group(
         "signal_stack.hpp",
         "stack_walk.hpp",
     ],
-    copts = SQ_RAW_COPTS,
     # The benchmark's variants and checks (blas.hpp, lapack.hpp), on the
-    # tests' build of the group alone: :raw_module, which the module takes,
-    # never has them (CMake gives them to a preset's build alone). Every
-    # test program links :raw_tested, as every preset's program links the
-    # raw that carries them.
+    # development copy alone: :raw_module, which the module takes, never has
+    # them (CMake gives them to a preset's build alone). Every test program
+    # links :raw, as every preset's program links the raw that carries them.
     defines = ["SQ_LINALG_VARIANTS"],
     deps = [
         "//engine/bazel/blas",
@@ -69,32 +66,25 @@ sq_group(
     }),
 )
 
-# The test-only definition reaches the tests' copy alone, never the module's.
+# The test-only definition reaches the development copy alone, never the
+# module's.
 [
     sq_flags_test(
         name = "variants_on_{}_{}_test".format(target, flavor),
         flavor = flavor,
-        must = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_tested") else [],
-        must_not = [] if target.endswith("_tested") else ["-DSQ_LINALG_VARIANTS"],
+        must = [] if target.endswith("_module") else ["-DSQ_LINALG_VARIANTS"],
+        must_not = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_module") else [],
         target = ":" + target,
     )
     for target in [
         "raw",
         "raw_module",
-        "raw_tested",
     ]
     for flavor in [
         "dev",
         "release",
     ]
 ]
-
-# test_raw links the tests' copy of raw alone.
-sq_tested_copies_test(
-    name = "test_raw_links_tested_copies_test",
-    groups = ["raw"],
-    target = ":test_raw",
-)
 
 # raw's test program compiles with the flavour's hardening mode, the test of
 # the modes among its files (only the modes' library goes without it,
