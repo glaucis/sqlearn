@@ -353,6 +353,23 @@ given what it reads as declared data. Where a test must read the working tree
 itself (the hook tests, the links, the workflow files), it says so, and its
 inputs name those files.
 
+As built in part 3 (`engine/bazel/pytest.bzl`, `pytest_main.py`,
+`tree.bzl`): one `py_test` a test file, made by `sq_pytest_files`, run by a
+pytest main of ours, never rules_python's `pytest_test`. **The copy**: a target
+runs from a folder Bazel makes of the files it declares, real files at their
+places, so a test's `Path(__file__).resolve().parents[n]` finds that folder
+and an undeclared file is missing there; a test that writes under the root is
+`writable`, run from a copy of the copy in `TEST_TMPDIR`. **Tree mode**: a test
+whose reads are the installed tools runs from the checkout itself (`tree`),
+its inputs declared and the tests' tools' identity among them; one whose reads
+are git's state of the checkout, or no narrower than the repository, is also
+`external` and runs every time. **The skip rule**: a skip the target does not
+list fails it, and so do a listed one that no longer skips, a deselection
+that names no test, a test the marks deselected with no slow twin, and a run
+that ran none. pytest's temporary folders, `HOME` and every scratch file are
+the test's own `TEST_TMPDIR`. The lists of each (deselections, tree mode,
+`external`) are in the index plan's "Measured", part 3.
+
 ### 6.8 The checks
 
 Each check below that Bazel runs is a test target, not a bare build action,

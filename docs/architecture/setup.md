@@ -260,6 +260,26 @@ Bazel would skip in that flavour, and holds CTest's one SQL test of the
 `sqllogic` preset to the SQL test files' targets; it reads CMake's build
 folders, so it is run by hand until the cut-over.
 
+The Python tests run under Bazel too, beside `just test local python`, which
+stays the judge until the cut-over: `tools/bin/bazel test //tests/...
+--test_tag_filters=-full` runs the by-change tier (51 targets, one a test
+file, on Bazel's Python 3.12), and `tools/bin/bazel test //tests/...` adds the
+full tier (the slow twins, `<name>_slow`, and each file on 3.13 and 3.14,
+`<name>_py313`, `<name>_py314`): 151 targets. Each runs from a copy of the
+files it declares, with the network off and `HOME` its own; a test that skips
+without its target allowing it fails (the spec's §6.7). After an engine edit
+only the tests that import sqlearn rerun, and the six marked `external`, which
+run every time. `tools/bin/bazel build //engine/wheel:wheel` packs the wheel,
+`sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl` in
+`bazel-out/darwin_arm64-fastbuild-release/bin/engine/wheel/`, from the module's
+site folder; `--//engine:version=<version>` stamps it, rebuilding the few
+actions that read the version and never DuckDB's step.
+`tools/bin/bazel test //engine/wheel:all //tests/validation:test__licences`
+runs its checks: its members, its metadata, an install with our own installer
+and the smoke test (`validation/_wheel.py --site-packages`, without uv), and the
+licence check read from what Bazel compiled and linked. `just build local
+package` still builds the wheel users get, with uv and CMake, until part 7.
+
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool
 ([ADR 0001](../adr/0001-uv-for-python-packaging.md)); `just` runs the recipes

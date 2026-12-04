@@ -1038,13 +1038,13 @@ home here (the Python file stays until part 7 deletes its subject):
 
 - Consumes: every target of tasks 1 to 8.
 
-- [ ] **Step 1: Every surviving test passes, with today's counts.**
+- [x] **Step 1: Every surviving test passes, with today's counts.**
   `tools/bin/bazel test //tests/...` (every tier) → every target passes;
   `part-3-counts.py` against the three baselines → the same ids passed and
   skipped as today, but the deselections. Write the totals a version, and
   the lists of deselected tests, allowed skips, tree-mode and `external`
   targets, each with its reason, into "Measured" and "Waiting on Tomas".
-- [ ] **Step 2: An engine edit reruns only what depends on the engine.** The
+- [x] **Step 2: An engine edit reruns only what depends on the engine.** The
   tests warm, change one character of the message "the matrix is 0 × 0" in
   `engine/src/linalg/matrix.cpp` (`gram/moments.cpp` has no message);
   `uptime`; `/usr/bin/time -p tools/bin/bazel test //tests/...
@@ -1056,21 +1056,21 @@ home here (the Python file stays until part 7 deletes its subject):
   sources; every other target answered from the cache. No `SqDuckdbStep`
   ran. Then the same after one line of `validation/_load.py`: only the
   targets that declare it ran. Take both edits out.
-- [ ] **Step 3: The daily loop beside today's**, both after the same edit of
+- [x] **Step 3: The daily loop beside today's**, both after the same edit of
   step 2, the load recorded: Bazel's run of step 2 against `just test local
   python` (which rebuilds the module with `uv sync`, then runs every test).
   If Bazel's is the slower, it is brought to Tomas (spec §2's anti-goal).
   Then `tools/bin/bazel test //tests/...` a second time, nothing changed.
-- [ ] **Step 4: A missed input, looked for.** `tools/bin/bazel test
+- [x] **Step 4: A missed input, looked for.** `tools/bin/bazel test
   //tests/... --nocache_test_results` → every target passes as it did from
   the cache.
-- [ ] **Step 5: Bazel's wheel passes the wheel's checks**:
+- [x] **Step 5: Bazel's wheel passes the wheel's checks**:
   `tools/bin/bazel test //engine/wheel:all //tests/validation:test__licences`
   → pass; the commands and their lines into "Measured".
-- [ ] **Step 6: The old commands still judge**: `just check local all`,
+- [x] **Step 6: The old commands still judge**: `just check local all`,
   `just test local python`, `just test local engine`, `just test local sql`,
   `tools/bin/bazel test //engine/...` → pass. Name each in the report.
-- [ ] **Step 7: Write the pages**: the index plan's "Part 3, as built" with
+- [x] **Step 7: Write the pages**: the index plan's "Part 3, as built" with
   every departure from this plan's text and its reason, the tick; under
   "Properties retired", `test_the_wheel_is_built_in_isolation`'s line for
   part 7; the new home of each inventory §5 property part 3 touched whose
@@ -1085,7 +1085,7 @@ home here (the Python file stays until part 7 deletes its subject):
   the stubs' writer, the release recipe passing `--//engine:version`, uv's
   smoke path deleted, `validation/_tests_report.py` and `tests.json`); the
   setup and testing pages; `HANDOFF.md`.
-- [ ] **Step 8: Commit**: `docs: part 3 of the move to Bazel, measured
+- [x] **Step 8: Commit**: `docs: part 3 of the move to Bazel, measured
   (#106)`.
 
 Then the main session: a fresh reviewer over the whole branch; Tomas asked
