@@ -198,7 +198,11 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 ## Bazel's rule sets
 
 The newest version of each in the Bazel Central Registry on 2026-12-03, each
-pinned by `MODULE.bazel.lock`; all Apache-2.0, development only.
+pinned by `MODULE.bazel.lock`; all Apache-2.0, development only. What
+rules_python fetches is development only too: the wheel ships no interpreter,
+and the nanobind and numpy Bazel takes are the packages of the two rows
+under Python packages, at the versions `uv.lock` names
+(`//engine/bazel/python:lock_test` holds them).
 
 | Rule set | Version | Why |
 | --- | --- | --- |
@@ -207,3 +211,4 @@ pinned by `MODULE.bazel.lock`; all Apache-2.0, development only.
 | bazel_skylib | 1.9.2 | Build settings, such as the flavour (spec §6.3). |
 | rules_shell | 0.10.0 | Shell tests, for the must-not-compile cases and the canaries. |
 | rules_testing | 0.9.0 | Analysis tests of the toolchains' arguments. |
+| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12 interpreter (python-build-standalone, PSF licence and the libraries it bundles), and nanobind and numpy read from `uv.lock` by `pip.parse`, for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5). |

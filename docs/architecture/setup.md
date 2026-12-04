@@ -166,11 +166,20 @@ It was run on 2026-12-03 once the groups core, raw and crash had targets,
 with a fresh output base and an empty repository cache: the fetch took 130 MB
 of rule sets, and the build of every target then passed with downloads
 refused (the submodules are local repositories, never downloaded).
+Bazel's own Python joined on 2026-12-04 (`//engine/bazel/python`): rules_python
+(14 MB), its Python 3.12 for this machine alone (120 MB unpacked, the
+repository `python_3_12_aarch64-apple-darwin`; no other platform's is
+fetched), and the wheels `uv.lock` names for nanobind (1.3 MB) and numpy
+(39 MB unpacked), in the hub `sqlearn_pypi`. The repository cache grew from
+162 MB to 328 MB, and a fresh output base then fetched all of it with
+downloads refused. The two wheels' SHA-256 are `uv.lock`'s, not
+`MODULE.bazel.lock`'s: `pip.parse` reads them from it, and a wheel whose
+bytes differ fails its fetch on the checksum (tried 2026-12-04).
 `bazel fetch --all` is not the way: it
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 122 in `dev` (the
+`tools/bin/bazel test //engine/...` runs the engine's tests: 123 in `dev` (the
 default), and in `--config=release` the same but the two canaries, reported as
 skipped. A flavour is the output folder's suffix (`--platform_suffix`, set by
 `--config=dev` or `--config=release` alone), so each flavour builds in a folder

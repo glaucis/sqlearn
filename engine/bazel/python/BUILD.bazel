@@ -1,0 +1,69 @@
+# Bazel's own Python and the lock's packages (docs/specs/bazel.md, §6.5): the
+# interpreter rules_python pins (3.12, MODULE.bazel), and nanobind and numpy
+# at the versions uv.lock names, read by pip.parse into the hub @sqlearn_pypi.
+# DuckDB's step and the bindings take Python's headers, numpy's headers and
+# nanobind from here, never from .venv. lock_test holds the versions:
+#   tools/bin/bazel test //engine/bazel/python:all
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":package.bzl", "sq_on_macos", "sq_package_files", "sq_package_headers", "sq_python_interpreter")
+
+package(default_visibility = ["//engine:__subpackages__"])
+
+# Python's limited-API headers, of the interpreter the toolchain names: the
+# module is built for the stable ABI (cp312-abi3), as the wheel is.
+alias(
+    name = "headers",
+    actual = "@rules_python//python/cc:current_py_cc_headers_abi3",
+)
+
+# The interpreter's executable, its runtime the runfiles: CMake's
+# Python_EXECUTABLE in DuckDB's step.
+sq_python_interpreter(name = "interpreter")
+
+# nanobind's headers, its own and those of the robin_map it carries, for the
+# bindings' compile.
+sq_package_headers(
+    name = "nanobind_headers",
+    srcs = sq_on_macos(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
+    includes = [
+        "nanobind/include",
+        "nanobind/ext/robin_map/include",
+    ],
+)
+
+# Every file of nanobind's package (cmake/, src/, include/, ext/ and its Python
+# files), for DuckDB's step, whose CMake finds nanobind through its config.
+sq_package_files(
+    name = "nanobind_files",
+    srcs = sq_on_macos(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
+    prefix = "nanobind/",
+)
+
+# The CPython symbols a macOS module leaves for the interpreter to resolve,
+# passed to the module's link.
+sq_package_files(
+    name = "nanobind_cpython_symbols",
+    srcs = sq_on_macos(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
+    prefix = "nanobind/cmake/darwin-ld-cpython.sym",
+)
+
+# numpy's C headers, for the step's Python_NumPy_INCLUDE_DIR.
+sq_package_files(
+    name = "numpy_include",
+    srcs = sq_on_macos(["@sqlearn_pypi//numpy:extracted_whl_files"]),
+    prefix = "numpy/_core/include/",
+)
+
+py_test(
+    name = "lock_test",
+    srcs = ["lock_test.py"],
+    args = ["$(rootpath //:uv.lock)"],
+    data = ["//:uv.lock"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+    deps = sq_on_macos([
+        "@sqlearn_pypi//nanobind",
+        "@sqlearn_pypi//numpy",
+    ]),
+)

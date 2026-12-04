@@ -1,2 +1,4 @@
-# The repository's root package: no target yet. The engine's packages are under
-# engine/ (docs/specs/bazel.md).
+# The repository's root package. The engine's packages are under engine/
+# (docs/specs/bazel.md); uv.lock is read by //engine/bazel/python's lock test.
+
+exports_files(["uv.lock"])
