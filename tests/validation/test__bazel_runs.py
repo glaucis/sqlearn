@@ -122,8 +122,37 @@ def test_tested_prints_each_test_and_the_counts(
     assert out == [
         "//tests:a PASSED (cached)",
         "//tests:b FAILED",
-        "2 tests: 1 passed, 1 failed, 1 cached, 1 run",
+        "2 tests: 1 passed, 0 flaky, 1 failed, 1 cached, 1 run",
     ]
+
+
+def test_a_flaky_test_is_counted_as_flaky(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It passed on a retry: neither a pass nor a failure."""
+    a, b = "//tests:a", "//tests:b"
+    bep = _bep(
+        tmp_path,
+        _attempt(a, "FAILED"),
+        _attempt(a, attempt=2),
+        _summary(a, "FLAKY"),
+        _attempt(b),
+        _summary(b),
+    )
+    assert br.cli(["tested", str(bep)]) == 0
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last == "2 tests: 1 passed, 1 flaky, 0 failed, 0 cached, 2 run"
+
+
+def test_a_build_event_file_not_written_is_said_plainly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The step that writes it was skipped: no traceback, a Fix: line."""
+    assert br.cli(["tested", str(tmp_path / "bep-wheel.json")]) == 1
+    captured = capsys.readouterr()
+    assert "was not written" in captured.err
+    assert "Fix:" in captured.err
+    assert "Traceback" not in captured.err
 
 
 def test_a_run_that_names_no_test_fails(

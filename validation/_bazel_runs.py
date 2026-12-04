@@ -276,7 +276,16 @@ def _say(text: str, *, err: bool = False) -> None:
 
 
 def _tested(bep: Path) -> int:
-    """Print each test of `bep` and the counts; 1 when none is named."""
+    """Print each test of `bep` and the counts; 1 when none is named, or
+    when `bep` was not written."""
+    if not bep.is_file():
+        _say(
+            f"{bep} was not written: the step that tests did not run, or "
+            "Bazel stopped before it began\nFix: read the step before this "
+            "one in the run's log",
+            err=True,
+        )
+        return 1
     outcomes = tested(bep)
     for o in outcomes:
         _say(f"{o.label} {o.status}{' (cached)' if o.cached else ''}")
@@ -288,9 +297,11 @@ def _tested(bep: Path) -> int:
         )
         return 1
     passed = sum(o.status == "PASSED" for o in outcomes)
+    flaky = sum(o.status == "FLAKY" for o in outcomes)
+    failed = len(outcomes) - passed - flaky
     hits = sum(o.cached for o in outcomes)
     _say(
-        f"{len(outcomes)} tests: {passed} passed, {len(outcomes) - passed} failed, "
+        f"{len(outcomes)} tests: {passed} passed, {flaky} flaky, {failed} failed, "
         f"{hits} cached, {len(outcomes) - hits} run"
     )
     return 0
