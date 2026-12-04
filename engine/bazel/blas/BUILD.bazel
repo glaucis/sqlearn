@@ -29,6 +29,8 @@ _LINUX_ALONE = sq_by_place(
     linux_aarch64 = [],
 )
 
+cc_library(name = "nothing")
+
 _OPENBLAS_HEADERS = [
     "include/openblas/cblas.h",
     "include/openblas/openblas_config.h",
@@ -48,15 +50,15 @@ cc_library(
     hdrs = sq_by_place(
         "BLAS and LAPACK (engine/cmake/blas.cmake)",
         macos_arm64 = [],
-        linux_x86_64 = _OPENBLAS_HEADERS,
-        linux_aarch64 = _OPENBLAS_HEADERS,
+        linux_x86_64 = [],
+        linux_aarch64 = [],
     ),
     visibility = ["//engine/src/raw:__pkg__"],
     deps = sq_by_place(
         "BLAS and LAPACK (engine/cmake/blas.cmake)",
         macos_arm64 = [],
-        linux_x86_64 = [":openblas"],
-        linux_aarch64 = [":openblas"],
+        linux_x86_64 = [":nothing"],
+        linux_aarch64 = [":nothing"],
     ),
 )
 
