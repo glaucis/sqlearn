@@ -2,7 +2,8 @@
 # The wrapper's test (//engine/bazel/toolchain/tests:wrapper_test): the
 # wrapper of engine/bazel/toolchain/wrapper.sh, written with a stand-in tool,
 # copies a params file that holds the execution root's word into TMPDIR, and
-# leaves no copy there however it ends: killed (TERM) while the tool runs, or
+# leaves no copy there however it ends: killed (TERM) while the tool runs,
+# killed before the tool starts (it then exits 143, the tool never run), or
 # after a tool that fails, whose exit it keeps.
 #
 #   wrapper_test.sh <wrapper.sh>
@@ -33,15 +34,29 @@ copies() {
     find "$1" -name 'sq_params.*' 2>/dev/null
 }
 
+# made FOLDER: wait up to 10 s for the wrapper's params copy in FOLDER (a
+# loaded machine is slow to start it); fail when none is made.
+made() {
+    tries=0
+    while [ -z "$(copies "$1")" ]; do
+        tries=$((tries + 1))
+        if [ "$tries" -gt 100 ]; then
+            return 1
+        fi
+        sleep 0.1
+    done
+}
+
 # Killed while the tool runs.
 write sleeps 'exec sleep 30'
 mkdir "$scratch/killed"
 TMPDIR=$scratch/killed "$scratch/sleeps.wrapper" "@$scratch/args.params" &
 wrapper=$!
-sleep 1
-if [ -z "$(copies "$scratch/killed")" ]; then
-    fail "the wrapper made no params copy in TMPDIR, so the case tests nothing"
+if ! made "$scratch/killed"; then
+    fail "the wrapper made no params copy in TMPDIR in 10 s, so the case tests nothing"
 fi
+# The copy is made before the tool starts: give the tool a moment to start.
+sleep 1
 kill -TERM "$wrapper"
 wait "$wrapper"
 status=$?
@@ -50,6 +65,35 @@ if [ -n "$left" ]; then
     fail "the wrapper, killed by TERM (exit $status), left its params copy: $left"
 else
     echo "Killed by TERM (exit $status), the wrapper left no params copy."
+fi
+
+# Killed before the tool starts: a params file long enough that the
+# wrapper is still copying it (seconds) when TERM comes. It exits 143, with
+# no copy left, and never starts the tool, which would leave its mark.
+write marks "touch '$scratch/started'"
+i=0
+while [ $i -lt 2000 ]; do
+    printf '__BAZEL_EXECUTION_ROOT__/unit_%s.o\n' "$i"
+    i=$((i + 1))
+done >"$scratch/long.params"
+mkdir "$scratch/early"
+TMPDIR=$scratch/early "$scratch/marks.wrapper" "@$scratch/long.params" &
+wrapper=$!
+if ! made "$scratch/early"; then
+    fail "the wrapper made no params copy in TMPDIR in 10 s, so the case tests nothing"
+fi
+kill -TERM "$wrapper"
+wait "$wrapper"
+status=$?
+left=$(copies "$scratch/early")
+if [ -e "$scratch/started" ]; then
+    fail "the wrapper, killed by TERM before the tool started, started it (exit $status)"
+elif [ "$status" -ne 143 ]; then
+    fail "the wrapper, killed by TERM before the tool started, exited $status, not 143"
+elif [ -n "$left" ]; then
+    fail "the wrapper, killed by TERM before the tool started, left its params copy: $left"
+else
+    echo "Killed by TERM before the tool started, the wrapper exits 143, the tool not run, no copy left."
 fi
 
 # A tool that fails: its exit, and no copy.

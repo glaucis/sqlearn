@@ -10,6 +10,7 @@ load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:platforms.bzl", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load(":step.bzl", "sq_duckdb_step")
@@ -120,6 +121,16 @@ cc_import(
 sq_release_folder_test(
     name = "step_folder_test",
     target_under_test = ":step",
+)
+
+# step.sh counts the cores itself, and stops with a Fix: line when getconf
+# gives no number.
+sh_test(
+    name = "step_cores_test",
+    size = "small",
+    srcs = ["step_cores_test.sh"],
+    args = ["$(rootpath :step.sh)"],
+    data = [":step.sh"],
 )
 
 # The step's action is keyed on its inputs alone: its command line names

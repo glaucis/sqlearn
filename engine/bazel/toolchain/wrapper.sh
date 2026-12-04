@@ -4,7 +4,7 @@
 # the arguments Bazel gives, the word __BAZEL_EXECUTION_ROOT__ replaced by
 # the folder the action runs in, in the arguments and in a params file
 # (@file) an argument names, which is read from a copy. Nothing else is
-# added. The copies are removed however it ends, killed too (the trap).
+# added. The copies are removed however it ends, killed too (the traps).
 set -u
 root=$(pwd -P)
 PWD=$root
@@ -26,7 +26,12 @@ cleanup() {
         copies=
     fi
 }
-trap 'cleanup' EXIT HUP INT TERM
+# A signal stops the wrapper where it is, the tool unstarted or stopped,
+# with the shell's exit for it (128 + the signal), never going on.
+trap 'cleanup' EXIT
+trap 'cleanup; exit 129' HUP
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 # replace TEXT NEEDLE WITH: TEXT with every NEEDLE replaced by WITH, by the
 # shell alone, so no character of WITH (as & or |) is read as syntax.
