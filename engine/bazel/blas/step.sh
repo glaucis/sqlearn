@@ -81,7 +81,7 @@ export PATH
 "$(absolute "$cmake")" -G Ninja -S "$(absolute "$source")" -B "$build/build" \
     "-DSQ_OPENBLAS_COMMIT=$commit" \
     -DCMAKE_C_COMPILER="$(absolute "$c")" \
-    -DCMAKE_AR="$(absolute "$ar")" \
+    -DCMAKE_AR=/usr/bin/ar \
     -DCMAKE_RANLIB="$(absolute "$ranlib")" \
     -DCMAKE_MAKE_PROGRAM="$(absolute "$ninja")" \
     -DCMAKE_BUILD_TYPE=Release \
