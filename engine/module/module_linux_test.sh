@@ -65,6 +65,7 @@ fi
 # The last field of each line, its symbol version (@...) cut.
 names=$(printf '%s\n' "$defined" | awk 'NF { print $NF }' | sed 's/@.*//' | sort -u)
 echo "$module defines $(printf '%s\n' "$names" | grep -c .) dynamic symbols."
+printf '%s\n' "$names" | sed 's/^/  defined: /'
 
 if printf '%s\n' "$names" | grep -qx 'PyInit__duckdb'; then
     echo "$module exports PyInit__duckdb."
