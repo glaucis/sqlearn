@@ -162,7 +162,9 @@ def test_the_place_is_handed_over_as_data():
 def test_every_place_gets_its_tools():
     """Each builds on its runner, the Linux wheel too."""
     prepare = load("actions/prepare")
-    assert list(prepare["inputs"]) == ["place"]
+    # uv-version: bazel.yml's alone, empty for the old workflows.
+    assert list(prepare["inputs"]) == ["place", "uv-version"]
+    assert prepare["inputs"]["uv-version"]["default"] == ""
     conditions = {
         step["run"].split()[2]: step.get("if")
         for step in prepare["runs"]["steps"]
@@ -424,6 +426,8 @@ def test_the_proof_alone_fills_duckdbs_layer():
         ("run", "${{ inputs.types == 'proof' }}"),
         ("wheels", "false"),
         ("site", "false"),
+        # Today's commands beside Bazel's (bazel.yml's job today).
+        ("bazel", "false"),
     }
 
 
@@ -651,6 +655,10 @@ def test_a_right_is_given_to_the_one_job_that_needs_it():
         ("release", "scan"): scan,
         ("release", "release"): {"contents": "write"},
         ("release", "clean"): clean,
+        # Bazel's trial beside the old workflows (part 4 of the move to
+        # Bazel): its job lists the cache it saved.
+        ("bazel", "bazel"): {"contents": "read", "actions": "read"},
+        ("bazel", "clean"): clean,
     }
     for path in WORKFLOWS.glob("*.yml"):
         assert load(path.stem)["permissions"] == {"contents": "read"}
@@ -799,6 +807,8 @@ def test_the_files_are_those_of_the_plan():
     assert {p.stem for p in WORKFLOWS.glob("*.yml")} == {
         *("run", "verify", "wheels", "scan", "release", "clean"),
         *("site", "checks", "weekly"),
+        # Bazel's trial, until the workflows move to it at part 7.
+        "bazel",
     }
     assert {p.parent.name for p in ACTIONS.glob("*/action.yml")} == {
         "prepare",

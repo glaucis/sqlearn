@@ -376,6 +376,16 @@ sh_test(
     tags = ["external"],
 )
 
+# Linux's sandbox is on, never a silent fall back to the local strategy: the
+# test sees the loopback alone, a network namespace of its own (.bazelrc's
+# build:linux). macOS's sandbox is no namespace: Linux alone.
+sh_test(
+    name = "sandbox_test",
+    size = "small",
+    srcs = ["sandbox_test.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
 # cpptrace is compiled with the back-ends engine/cmake/cpptrace.cmake chooses
 # and nothing of libdwarf or zstd: its archive's symbols say so.
 sh_test(

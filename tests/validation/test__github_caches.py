@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -421,3 +422,90 @@ def test_the_cli_fails_when_gh_cannot_name_the_repository() -> None:
         return subprocess.CompletedProcess(args, 1, "", "no")
 
     assert gc.cli([], gh=gh) == 1
+
+
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
+BRANCH = "refs/heads/bazel-part-4"
+
+
+def _bazel(
+    id: int,
+    place: str = "linux-x64",
+    *,
+    ref: str = BRANCH,
+    created: str = "2026-12-04T10:00:00Z",
+    accessed: str = "2026-12-04T10:00:00Z",
+) -> Cache:
+    """Return one of bazel.yml's entries, saved by run `id`."""
+    return _cache(
+        id, f"bazel-{place}-{id}-1", ref=ref, created=created, accessed=accessed
+    )
+
+
+def test_the_newest_bazel_entry_of_a_place_and_ref_stays() -> None:
+    """A run restores the newest of its place by the prefix, on any ref: a
+    branch keeps it too, since part 4 is proven on one."""
+    old = _bazel(1, created="2026-12-04T09:00:00Z")
+    new = _bazel(2, created="2026-12-04T11:00:00Z")
+    for order in ([old, new], [new, old]):
+        assert gc.plan(order, now=NOW) == ([old], [])
+    on_main = [
+        _bazel(3, ref=gc.MAIN),
+        _bazel(4, ref=gc.MAIN, created="2026-12-04T11:00Z"),
+    ]
+    assert _ids(gc.plan(on_main, now=NOW)[0]) == [3]
+
+
+def test_older_bazel_entries_go() -> None:
+    """All but the newest of each place on each ref, read lately or not."""
+    caches = [
+        _bazel(1, created="2026-12-04T08:00:00Z", accessed="2026-12-04T11:59:00Z"),
+        _bazel(2, created="2026-12-04T09:00:00Z"),
+        _bazel(3, created="2026-12-04T10:00:00Z"),
+        _bazel(4, "linux-arm64", created="2026-12-04T08:00:00Z"),
+        _bazel(5, ref="refs/heads/other", created="2026-12-04T08:00:00Z"),
+    ]
+    delete, unowned = gc.plan(caches, now=NOW)
+    assert _ids(delete) == [1, 2]
+    assert unowned == []
+
+
+def test_a_bazel_entry_of_an_unknown_place_goes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A place the table no longer has: no run would restore it."""
+    places = {k: v for k, v in _places.PLACES.items() if k != "linux-arm64"}
+    monkeypatch.setattr(_places, "PLACES", places)
+    caches = [_bazel(1), _bazel(2, "linux-arm64")]
+    assert _ids(gc.plan(caches, now=NOW)[0]) == [2]
+
+
+def test_a_bazel_entry_unread_for_a_week_goes() -> None:
+    """Wherever it is, so a merged branch's entry does not stay for good.
+    ASSUMPTION: read exactly 7 days before is unread for 7 days."""
+    week = "2026-11-27T12:00:00Z"
+    just_within = "2026-11-27T12:00:01Z"
+    for ref in (BRANCH, gc.MAIN):
+        assert _ids(gc.plan([_bazel(1, ref=ref, accessed=week)], now=NOW)[0]) == [1]
+        kept = _bazel(2, ref=ref, accessed=just_within)
+        assert gc.plan([kept], now=NOW) == ([], [])
+
+
+def test_a_bazel_entry_of_no_known_form_is_left_and_reported() -> None:
+    """On main, as any key nobody owns."""
+    cache = _cache(1, "bazel-linux-x64-12")
+    assert gc.plan([cache], now=NOW) == ([], [cache])
+
+
+def test_the_age_is_the_clocks_when_run() -> None:
+    """`run` gives `plan` the time it runs at."""
+    gh = _Gh(
+        [
+            {
+                **_record(1, "bazel-linux-x64-7-1", ref=BRANCH),
+                "last_accessed_at": "2020-01-01T00:00:00Z",
+            }
+        ]
+    )
+    assert gc.run("o/r", gh=gh) == 0
+    assert gh.deleted() == [1]
