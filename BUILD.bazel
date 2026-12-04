@@ -1,7 +1,25 @@
 # The repository's root package. The engine's packages are under engine/
 # (docs/specs/bazel.md); uv.lock is read by //engine/bazel/python's lock test.
+# README.md and the licence files are what the wheel carries beside sqlearn
+# (pyproject.toml's readme and license-files).
 
-exports_files(["uv.lock"])
+exports_files(
+    [
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+        "THIRD_PARTY.md",
+        "uv.lock",
+    ],
+)
+
+# pyproject.toml alone: the pytest settings every Python test runs with
+# (engine/bazel/pytest.bzl's SQ_SUITE).
+filegroup(
+    name = "pyproject",
+    srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)
 
 # sqlearn's Python package, which the folder a Python imports it from
 # (//engine/module:site) holds as sqlearn/.

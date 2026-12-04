@@ -49,3 +49,10 @@ build --process_headers_in_dependencies
 build --config=dev
 build:dev --platform_suffix=dev
 build:release --platform_suffix=release
+
+# The Python tests (engine/bazel/pytest.bzl) run with the network off (ADR
+# 0006), and with Xcode's DEVELOPER_DIR when it is set, which the tools'
+# identity reads too. Each is a test option alone, so a test after a build
+# keeps the build's analysis.
+test --sandbox_default_allow_network=false
+test --test_env=DEVELOPER_DIR

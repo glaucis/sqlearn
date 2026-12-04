@@ -53,6 +53,12 @@ sq_static_extension_registration(
 sq_module(
     name = "_duckdb",
     symbols = "//engine/bazel/python:nanobind_cpython_symbols",
+    # Its outputs, the binary and its map, are read by the wheel and by the
+    # Python tests that place the map where the checks look for it.
+    visibility = [
+        "//engine/wheel:__pkg__",
+        "//tests:__subpackages__",
+    ],
     deps = [
         ":registration",
         "//engine/src/bindings",

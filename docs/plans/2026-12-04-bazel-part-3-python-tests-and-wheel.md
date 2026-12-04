@@ -460,7 +460,7 @@ costs if it is wrong.
   `not slow` deselected when `--slow-twin` is not given, and a run that
   collected or ran no test (pytest's exit 5 is 1). xfails are not skips.
 
-- [ ] **Step 1: Today's counts, before anything changes.** On the branch's
+- [x] **Step 1: Today's counts, before anything changes.** On the branch's
   first commit, with today's commands (`uv run`, the module of `uv sync`):
 
   ```
@@ -484,7 +484,7 @@ costs if it is wrong.
   any difference. Expected today: no skip among the 52 files on this Mac
   (all 17 of `validation/tests.json`'s skips are in R files); if some, they
   are listed. Write the totals for task 9.
-- [ ] **Step 2: Write the failing tests** in `engine/bazel/tests/pytest/`:
+- [x] **Step 2: Write the failing tests** in `engine/bazel/tests/pytest/`:
   - `pytest_main_test` (a `py_test` that runs the main as a child on fixture
     files, each in a scratch copy with a `pyproject.toml` of one
     `[tool.pytest.ini_options]` line): a file of two passing tests → exit 0
@@ -507,18 +507,18 @@ costs if it is wrong.
     the copy holds exactly those three paths, the third at
     `engine/duckdb-python/external/duckdb/extension/loader/`; none is a link; a
     file's `Path.resolve().parents` reach the copy's folder before the checkout.
-- [ ] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests/pytest:all` →
+- [x] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests/pytest:all` →
   fail to load: no `pytest.bzl`.
-- [ ] **Step 4: Write `tree.bzl`, `pytest.bzl`, the main, the filegroups and
+- [x] **Step 4: Write `tree.bzl`, `pytest.bzl`, the main, the filegroups and
   the `.bazelrc` lines**, then `tools/bin/bazel mod deps
   --lockfile_mode=update`: this fetches the wheels `//tests:requirements`
   names, once.
-- [ ] **Step 5: Run** → both pass. Then `tools/bin/bazel build //engine/...`
+- [x] **Step 5: Run** → both pass. Then `tools/bin/bazel build //engine/...`
   followed by `tools/bin/bazel test //engine/bazel/tests/pytest:all`: the
   second prints no "discarding analysis cache" line (the new `test` lines of
   `.bazelrc` must not split `build` from `test`; if they do, write them as
   `common` lines and ask again).
-- [ ] **Step 6: The two first targets.** In `tests/BUILD.bazel`:
+- [x] **Step 6: The two first targets.** In `tests/BUILD.bazel`:
   `sq_pytest_files(files = glob(["test_*.py"]), options =
   {"test_environment.py": {"imports_sqlearn": True, "slow": True}})`. In
   `tests/validation/BUILD.bazel`: `sq_pytest_files` with every file of fate D
@@ -527,7 +527,7 @@ costs if it is wrong.
   `tools/bin/bazel test //tests:all //tests/validation:test__load` → three
   targets pass (`test_environment`, `test_environment_slow`, `test__load`),
   and `part-3-counts.py` finds their ids and counts equal to today's.
-- [ ] **Step 7: Break on purpose and see each fail**, then put it back:
+- [x] **Step 7: Break on purpose and see each fail**, then put it back:
   - the main's guard made to pass every skip → `pytest_main_test` fails;
   - the guard's slow-twin check taken out → `pytest_main_test` fails;
   - `sq_tree` made to symlink in place of copying → `tree_test` fails;
@@ -535,9 +535,9 @@ costs if it is wrong.
     `import sqlearn`;
   - `tests/validation/test__scratch.py` added, holding one test, and named
     nowhere → loading `//tests/validation:all` fails naming it; deleted.
-- [ ] **Step 8: Run** `tools/bin/bazel test //engine/...` → as before, with
+- [x] **Step 8: Run** `tools/bin/bazel test //engine/...` → as before, with
   the new tests.
-- [ ] **Step 9: Commit**: `test: one Bazel target a Python test file, run from
+- [x] **Step 9: Commit**: `test: one Bazel target a Python test file, run from
   a copy of what it declares (#106)`.
 
 If a copy cannot keep `Path(__file__).resolve()` inside it (Bazel hands a

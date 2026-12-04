@@ -1,0 +1,125 @@
+"""sq_tree: a copy of the files a Python test declares, each at its place in
+the repository (docs/plans/2026-12-04-bazel-part-3-python-tests-and-wheel.md,
+"Settled before this plan").
+
+The test files and the validation modules find the repository by
+`Path(__file__).resolve().parents[n]`. Run from Bazel's runfiles, that line
+resolves through the runfiles' links into the checkout, where every file is
+there whether the target declared it or not. Run from this copy, it finds the
+copy: real files in one folder, an output of Bazel, so a file not declared is
+missing there and the test fails naming it, and a declared file that changes
+reruns the test.
+
+- `sq_tree(name, srcs, placed = {})`: the folder `<name>`, holding each file
+  of `srcs` copied (a regular file, never a link) at its place: a file of the
+  main repository at its path there; a file of a local repository at that
+  repository's path in MODULE.bazel (_LOCAL_REPOSITORIES); a folder Bazel
+  makes, with what it holds. `placed` maps a label of one file or one folder
+  to a place of its own. Analysis fails on a file of any other repository,
+  and on two files given one place.
+"""
+
+# The local repositories of MODULE.bazel and their paths in the checkout: a
+# file of one is copied where the repository lies, as a test reading it by
+# its path in the checkout expects.
+_LOCAL_REPOSITORIES = {
+    "catch2": "engine/third_party/catch2",
+    "cpptrace": "engine/third_party/cpptrace",
+    "duckdb_python": "engine/duckdb-python",
+    "rapidcheck": "engine/third_party/rapidcheck",
+}
+
+# The same, by each repository's canonical name, which a file's owner holds.
+_PLACES = {
+    Label("@{}//:BUILD.bazel".format(name)).repo_name: place
+    for name, place in _LOCAL_REPOSITORIES.items()
+}
+
+# $1 the folder, $2 a file of "<source>\t<place>" lines. A folder is copied
+# with what it holds, links followed, so the copy holds files alone.
+_COMMAND = r"""
+set -eu
+tree=$1
+mkdir -p "$tree"
+while IFS="$(printf '\t')" read -r source place; do
+  mkdir -p "$tree/$(dirname "$place")"
+  if [ -d "$source" ]; then
+    mkdir -p "$tree/$place"
+    cp -RL "$source/." "$tree/$place/"
+  else
+    cp -L "$source" "$tree/$place"
+  fi
+done < "$2"
+"""
+
+def _place(file):
+    """Return a file's place in the repository, or fail naming its repository."""
+    repository = file.owner.repo_name if file.owner else ""
+    in_repository = file.short_path
+    if in_repository.startswith("../"):
+        # ../<canonical name>/<path in that repository>
+        in_repository = in_repository.split("/", 2)[2]
+    if not repository:
+        return in_repository
+    if repository in _PLACES:
+        return _PLACES[repository] + "/" + in_repository
+    fail(("{} is a file of the repository @{}, which has no place in the checkout.\n" +
+          "Fix: declare a file of this repository or of a local repository of " +
+          "MODULE.bazel, or give it a place of its own (placed); a new local " +
+          "repository joins _LOCAL_REPOSITORIES (engine/bazel/tree.bzl)").format(file.short_path, repository))
+
+def _impl(ctx):
+    places = {}
+
+    def give(file, place, why):
+        if place in places and places[place][0] != file:
+            fail(("Two files are given one place, {}: {} ({}) and {} ({}).\n" +
+                  "Fix: give one of them a place of its own (placed), or declare " +
+                  "one of them alone").format(place, places[place][0].path, places[place][1], file.path, why))
+        places[place] = (file, why)
+
+    for target in ctx.attr.srcs:
+        for file in target[DefaultInfo].files.to_list():
+            give(file, _place(file), str(target.label))
+
+    for target, place in ctx.attr.placed.items():
+        files = target[DefaultInfo].files.to_list()
+        if len(files) != 1 or not place or place.startswith("/") or ".." in place.split("/"):
+            fail(("placed gives {} the place \"{}\": a place is a path in the repository, " +
+                  "given to a target of one file or one folder ({} has {}).\n" +
+                  "Fix: name one file or folder, at a relative path without ..").format(target.label, place, target.label, len(files)))
+        give(files[0], place, "placed")
+
+    tree = ctx.actions.declare_directory(ctx.label.name)
+    copies = ctx.actions.declare_file(ctx.label.name + ".copies")
+    ctx.actions.write(
+        copies,
+        "".join(["{}\t{}\n".format(places[place][0].path, place) for place in sorted(places)]),
+    )
+    ctx.actions.run_shell(
+        command = _COMMAND,
+        arguments = [tree.path, copies.path],
+        inputs = [copies] + [file for file, _ in places.values()],
+        outputs = [tree],
+        mnemonic = "SqTree",
+        progress_message = "Copying %{label}'s files",
+    )
+    return [DefaultInfo(
+        files = depset([tree]),
+        runfiles = ctx.runfiles(files = [tree]),
+    )]
+
+sq_tree = rule(
+    implementation = _impl,
+    doc = "A copy of the files of srcs, each at its place in the repository, in the folder <name>.",
+    attrs = {
+        "placed": attr.label_keyed_string_dict(
+            doc = "A target of one file or folder and its place in the copy, a path in the repository.",
+            allow_files = True,
+        ),
+        "srcs": attr.label_list(
+            doc = "The files the copy holds, each at its place in the repository.",
+            allow_files = True,
+        ),
+    },
+)

@@ -1,0 +1,38 @@
+"""The environment the main gives a test (engine/bazel/pytest_main.py).
+
+The tools' folder the main was given is in `SQ_EXPECTED_TOOLS`, which the
+test that starts the main sets.
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def test_home_is_the_tests_own() -> None:
+    """HOME is under Bazel's TEST_TMPDIR, never the user's."""
+    home = Path(os.environ["HOME"]).resolve()
+    assert home.is_relative_to(Path(os.environ["TEST_TMPDIR"]).resolve())
+
+
+def test_git_reads_the_tests_configuration() -> None:
+    """Git's global configuration is tests/bazel.gitconfig, not the user's."""
+    email = subprocess.run(
+        ["git", "config", "user.email"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert email == "t@t"
+
+
+def test_a_child_python_imports_what_the_test_does() -> None:
+    """A child started as sys.executable imports pytest, as the test does."""
+    subprocess.run([sys.executable, "-c", "import pytest"], check=True)
+
+
+def test_the_tools_come_first_on_the_path() -> None:
+    """PATH starts with the tools' folder."""
+    first = os.environ["PATH"].split(os.pathsep)[0]
+    assert Path(first).resolve() == Path(os.environ["SQ_EXPECTED_TOOLS"]).resolve()

@@ -1,0 +1,12 @@
+# git's global configuration for the Python tests Bazel runs
+# (engine/bazel/pytest_main.py sets GIT_CONFIG_GLOBAL to this file, and
+# GIT_CONFIG_NOSYSTEM): a test's git reads this alone, never the user's own.
+[user]
+	name = t
+	email = t@t
+[init]
+	defaultBranch = main
+[commit]
+	gpgsign = false
+[tag]
+	gpgsign = false

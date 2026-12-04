@@ -1,0 +1,14 @@
+# The checks' and runners' modules (validation/), as the Python tests read
+# them (engine/bazel/pytest.bzl's SQ_SUITE). Never tests.json or
+# environment.json, which the checks write.
+
+package(default_visibility = ["//visibility:public"])
+
+# Every Python module of validation/, its sub-packages' too.
+filegroup(
+    name = "sources",
+    srcs = glob(
+        ["**/*.py"],
+        exclude = ["**/__pycache__/**"],
+    ),
+)

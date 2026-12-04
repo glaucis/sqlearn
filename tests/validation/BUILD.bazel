@@ -1,0 +1,60 @@
+# The tooling's Python tests under Bazel (engine/bazel/pytest.bzl): one
+# target a test file, run from a copy of what it declares.
+#   tools/bin/bazel test //tests/validation:all
+# The files of fate D (docs/specs/bazel-inventory.md §4) are not ported: their
+# modules go when Bazel replaces them. conftest.py (D) is not a test file; the
+# targets of test__bench.py and test__profile.py declare it for its scratch
+# fixture.
+
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+
+# The files the next task ports, each named until it is.
+_TASK_3 = "ported by task 3 of part 3"
+
+sq_pytest_files(
+    files = glob(["test_*.py"]),
+    not_ported = {
+        "test___main__.py": _TASK_3,
+        "test__audit.py": "D: the audit, which Bazel's graph replaces",
+        "test__bench.py": _TASK_3,
+        "test__build_cache.py": _TASK_3,
+        "test__cases.py": _TASK_3,
+        "test__checks.py": "D: records and digests, which Bazel's cache replaces",
+        "test__command.py": _TASK_3,
+        "test__coverage.py": _TASK_3,
+        "test__crash_report.py": _TASK_3,
+        "test__ctest.py": "D: a group's identity under CTest, which Bazel's targets replace",
+        "test__fuzz.py": _TASK_3,
+        "test__github_caches.py": _TASK_3,
+        "test__groups.py": "D: the groups' fingerprints, which Bazel's cache replaces",
+        "test__hygiene.py": _TASK_3,
+        "test__layering.py": _TASK_3,
+        "test__libraries.py": _TASK_3,
+        "test__licences.py": _TASK_3,
+        "test__llvm.py": _TASK_3,
+        "test__manylinux.py": _TASK_3,
+        "test__memory.py": "D: what a check type remembers, which Bazel's cache replaces",
+        "test__mutate.py": _TASK_3,
+        "test__places.py": _TASK_3,
+        "test__profile.py": _TASK_3,
+        "test__pytest_sets.py": "D: the pytest sets, which one target a test file replaces",
+        "test__queue.py": _TASK_3,
+        "test__record.py": "D: the runners' records, which Bazel's cache replaces",
+        "test__remote.py": _TASK_3,
+        "test__runner.py": _TASK_3,
+        "test__stores.py": _TASK_3,
+        "test__sweep.py": "D: the last sweep, which Bazel's --nocache_test_results run replaces",
+        "test__tests_report.py": _TASK_3,
+        "test__tidy.py": "D: the tidy compile database, which Bazel's clang-tidy (part 6) replaces",
+        "test__tools.py": _TASK_3,
+        "test__tree.py": "D: the passed tree, which Bazel's cache replaces",
+        "test__wheel.py": _TASK_3,
+        "test__words.py": _TASK_3,
+        "test_duckdb_builds.py": _TASK_3,
+        "test_gram_benchmark.py": _TASK_3,
+        "test_linalg_benchmark.py": _TASK_3,
+    },
+    options = {
+        "test__load.py": {},
+    },
+)

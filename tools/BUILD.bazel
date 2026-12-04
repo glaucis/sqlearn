@@ -1,0 +1,31 @@
+# The locked tools' files (ADR 0084, docs/architecture/setup.md): what the
+# Python tests read of tools/ (engine/bazel/pytest.bzl's SQ_SUITE). Never
+# bin/ or .pixi/, what tools/fetch.sh installs: a test that runs the installed
+# tools takes them through @sq_test_tools (.bazelignore hides .pixi/).
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "checksums.txt",
+    "commitlint",
+    "expected.toml",
+    "fetch.sh",
+    "images.txt",
+    "links.txt",
+    "pixi.lock",
+    "pixi.toml",
+])
+
+filegroup(
+    name = "locked",
+    srcs = [
+        "checksums.txt",
+        "commitlint",
+        "expected.toml",
+        "fetch.sh",
+        "images.txt",
+        "links.txt",
+        "pixi.lock",
+        "pixi.toml",
+    ],
+)

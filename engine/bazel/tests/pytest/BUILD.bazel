@@ -1,0 +1,75 @@
+# The tests of what every Python test target is made of
+# (engine/bazel/pytest.bzl): the main it runs (pytest_main.py) and the copy
+# it runs from (engine/bazel/tree.bzl).
+#   tools/bin/bazel test //engine/bazel/tests/pytest:all
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:pytest.bzl", "sq_pytest")
+load("//engine/bazel:tree.bzl", "sq_tree")
+
+# One small test file a case of pytest_main_test.
+filegroup(
+    name = "fixtures",
+    srcs = glob(["fixtures/test_*.py"]),
+)
+
+py_test(
+    name = "pytest_main_test",
+    size = "small",
+    srcs = ["pytest_main_test.py"],
+    data = [
+        ":fixtures",
+        "fixtures/test_two_pass.py",
+        "//engine/bazel:pytest_main.py",
+        "//tests:bazel.gitconfig",
+        "@sq_test_tools//:bin",
+        "@sq_test_tools//:bin/just",
+        "@sq_test_tools//:tools_bin",
+    ],
+    env = {
+        "SQ_FIXTURE": "$(rootpath fixtures/test_two_pass.py)",
+        "SQ_GITCONFIG": "$(rootpath //tests:bazel.gitconfig)",
+        "SQ_MAIN": "$(rootpath //engine/bazel:pytest_main.py)",
+        "SQ_TOOLS_BIN": "$(rootpath @sq_test_tools//:tools_bin)",
+        "SQ_TOOLS_PROGRAM": "$(rootpath @sq_test_tools//:bin/just)",
+    },
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+    deps = ["//tests:requirements"],
+)
+
+# A copy of one file of this package, one of tools/ and one of a local
+# repository's, which sq_tree places at that repository's path.
+sq_tree(
+    name = "tree_test_subject",
+    srcs = [
+        "fixtures/test_two_pass.py",
+        "//tools:pixi.lock",
+        "@duckdb_python//:external/duckdb/extension/loader/static_extension_autoregister.cpp",
+    ],
+)
+
+py_test(
+    name = "tree_test",
+    size = "small",
+    srcs = ["tree_test.py"],
+    args = ["$(rootpath :tree_test_subject)"],
+    # The rule too: a change to it reruns the test, whose result a copy
+    # turned into links would otherwise keep (Bazel digests a folder of
+    # links as the files they lead to).
+    data = [
+        ":tree_test_subject",
+        "//engine/bazel:tree.bzl",
+    ],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# The macro's tree mode, which runs a test from the checkout: one that finds
+# itself there, never in a copy.
+sq_pytest(
+    name = "tree_mode_test",
+    size = "small",
+    src = "fixtures/test_in_the_checkout.py",
+    tree = True,
+)
