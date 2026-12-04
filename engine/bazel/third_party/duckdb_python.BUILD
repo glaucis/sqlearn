@@ -1,0 +1,97 @@
+# duckdb-python and the DuckDB under it (external/duckdb), from their git
+# submodules at the commits engine/cmake/pins.cmake names, never edited:
+# the step's sources, DuckDB's headers, the templates of its static
+# extensions and DuckDB's Python packages (docs/specs/bazel.md §6.5).
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# Not the step's inputs: git's own files, and what a Python or Finder leaves.
+_NOT_SOURCES = [
+    ".git",
+    "**/.git",
+    "**/.git/**",
+    "**/.DS_Store",
+    "**/__pycache__/**",
+    "**/*.pyc",
+]
+
+# Every file of duckdb-python and of DuckDB under it: DuckDB's step's input,
+# opaque to Bazel, so any change in either reruns it.
+filegroup(
+    name = "sources",
+    srcs = glob(
+        ["**"],
+        exclude = _NOT_SOURCES,
+    ),
+)
+
+_DUCKDB = "external/duckdb/"
+
+# DuckDB's headers, from the seven include folders duckdb-python's
+# cmake/duckdb_loader.cmake gives whatever links DuckDB (its third-party
+# headers leak through DuckDB's own).
+_DUCKDB_INCLUDES = [
+    "src/include",
+    "third_party",
+    "third_party/re2",
+    "third_party/fast_float",
+    "third_party/utf8proc/include",
+    "third_party/libpg_query/include",
+    "third_party/fmt/include",
+]
+
+cc_library(
+    name = "duckdb_headers",
+    # DuckDB's own headers, which must be there (a moved layout fails here),
+    # and every header-like file of the seven folders, of whatever kind each
+    # third-party library uses.
+    hdrs = glob(
+        [_DUCKDB + "src/include/duckdb.hpp"],
+    ) + glob(
+        [_DUCKDB + folder + "/**/*." + kind for folder in _DUCKDB_INCLUDES for kind in [
+            "h",
+            "hh",
+            "hpp",
+            "inc",
+            "ipp",
+        ]],
+        allow_empty = True,
+        exclude = _NOT_SOURCES + [_DUCKDB + "src/include/duckdb.hpp"],
+    ),
+    includes = [_DUCKDB + folder for folder in _DUCKDB_INCLUDES],
+)
+
+# duckdb-python's own headers (src/include), for sqlearn's bindings.
+cc_library(
+    name = "binding_headers",
+    hdrs = glob(
+        ["src/include/**/*.hpp"],
+        exclude = _NOT_SOURCES,
+    ),
+    includes = ["src/include"],
+    deps = [":duckdb_headers"],
+)
+
+# The templates of DuckDB's static-extension contract, and its
+# autoregistration, which the module and the SQL tests' program compile.
+exports_files([
+    _DUCKDB + "extension/loader/extension_describe.c.in",
+    _DUCKDB + "extension/loader/static_extension_autoregister.cpp",
+    _DUCKDB + "extension/loader/static_extension_loader.c.in",
+])
+
+# DuckDB's Python packages, installed beside sqlearn/ in the wheel
+# (engine/cmake/duckdb_package.cmake).
+filegroup(
+    name = "python_packages",
+    srcs = glob(
+        [
+            "duckdb/**",
+            "adbc_driver_duckdb/**",
+            "_duckdb-stubs/**",
+        ],
+        exclude = _NOT_SOURCES,
+    ),
+)

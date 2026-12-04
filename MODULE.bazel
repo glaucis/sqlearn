@@ -26,6 +26,12 @@ sq_tools_identity = use_repo_rule("//engine/bazel/toolchain:identity.bzl", "sq_t
 
 sq_tools_identity(name = "sq_tools_identity")
 
+# The locked CMake, Ninja and ccache, for DuckDB's step (engine/bazel/duckdb/),
+# each with the tools' identity, as the compilers have it.
+sq_build_tools = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_build_tools")
+
+sq_build_tools(name = "sq_build_tools")
+
 # Registered by the root module, so they come before any a dependency
 # registers; the target settings in engine/bazel/toolchain/BUILD.bazel choose.
 register_toolchains(
@@ -79,4 +85,14 @@ new_local_repository(
     name = "cpptrace",
     build_file = "//engine/bazel/third_party:cpptrace.BUILD",
     path = "engine/third_party/cpptrace",
+)
+
+# duckdb-python with its DuckDB (nested submodule external/duckdb), at the
+# commits engine/cmake/pins.cmake names: the sources of DuckDB's step, and the
+# headers, templates and Python packages Bazel takes from them
+# (engine/bazel/third_party/duckdb_python.BUILD).
+new_local_repository(
+    name = "duckdb_python",
+    build_file = "//engine/bazel/third_party:duckdb_python.BUILD",
+    path = "engine/duckdb-python",
 )

@@ -179,21 +179,30 @@ bytes differ fails its fetch on the checksum (tried 2026-12-04).
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 123 in `dev` (the
+`tools/bin/bazel test //engine/...` runs the engine's tests: 127 in `dev` (the
 default), and in `--config=release` the same but the two canaries, reported as
-skipped. A flavour is the output folder's suffix (`--platform_suffix`, set by
-`--config=dev` or `--config=release` alone), so each flavour builds in a folder
-of its own, `bazel-out/darwin_arm64-fastbuild-dev` or `…-release`. What must
-come from the release whatever the flavour (DuckDB and the module, once part 2
-builds them) goes through the transition of `engine/bazel/release.bzl`, which
-lands in that same `…-release` folder. Never pass `--platform_suffix` yourself:
-an unknown flavour fails the build with a `Fix:` line. A command that names no
-test fails: a target that does not exist exits 1, as does a pattern matching
-nothing; a pattern matching targets but no test (`//engine/src/core:core`) exits
-4, "No test targets were found". `bash engine/bazel/tests/parity.sh` names each
-CTest test of the `dev` and `release` presets with no Bazel twin, or with one
-Bazel would skip in that flavour; it reads CMake's build folders, so it is run
-by hand until the cut-over.
+skipped; under `--config=llvm` the three of DuckDB's step are skipped. That step
+(`//engine/bazel/duckdb:step`) builds DuckDB, its extensions, duckdb-python's
+objects and DuckDB's test runner with the locked CMake, Ninja and ccache,
+outside Bazel's sandbox, in the release flavour whatever the command names, with
+Xcode's clang alone (skipped under `--config=llvm`, so DuckDB is never compiled
+by a second compiler). Its ccache is a store of its own,
+`~/.cache/sqlearn/duckdb-ccache` (2 GiB): measured on 2026-12-04 under load, the
+first build took 3.8 minutes, a rerun after a change to its CMake project 8.5
+seconds, all from ccache. A flavour is the output folder's suffix
+(`--platform_suffix`, set by `--config=dev` or `--config=release` alone), so
+each flavour builds in a folder of its own,
+`bazel-out/darwin_arm64-fastbuild-dev` or `…-release`. What must come from the
+release whatever the flavour (DuckDB and the module, once part 2 builds them)
+goes through the transition of `engine/bazel/release.bzl`, which lands in that
+same `…-release` folder. Never pass `--platform_suffix` yourself: an unknown
+flavour fails the build with a `Fix:` line. A command that names no test fails:
+a target that does not exist exits 1, as does a pattern matching nothing; a
+pattern matching targets but no test (`//engine/src/core:core`) exits 4, "No
+test targets were found". `bash engine/bazel/tests/parity.sh` names each CTest
+test of the `dev` and `release` presets with no Bazel twin, or with one Bazel
+would skip in that flavour; it reads CMake's build folders, so it is run by hand
+until the cut-over.
 
 `libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
 system's OpenMP library; uv cannot provide it. uv is the only package tool

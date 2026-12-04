@@ -1,0 +1,194 @@
+# DuckDB's step (docs/specs/bazel.md §6.5): DuckDB, its four extensions, its
+# two capabilities, duckdb-python's binding objects, nanobind and DuckDB's
+# test runner, built once by the small CMake project beside this file, in the
+# release flavour whatever the command names, and handed to Bazel as
+# archives. Everything of sqlearn's is compiled by Bazel itself, against the
+# submodules' headers (@duckdb_python). Its tests:
+#   tools/bin/bazel test //engine/bazel/duckdb:all
+
+load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
+load(":step.bzl", "sq_duckdb_step")
+
+package(default_visibility = ["//engine:__subpackages__"])
+
+# The archives the module links: the ones CMake's own _duckdb links (step.sh
+# fails when DuckDB's list moves; it compares them as a set, not their order).
+_MODULE = [
+    "lib/libduckdb_static.a",
+    "lib/libduckdb_zstd.a",
+    "lib/libduckdb_httplib.a",
+    "lib/libduckdb_loadable_extensions.a",
+    "lib/libcore_functions_extension.a",
+    "lib/libjson_extension.a",
+    "lib/libparquet_extension.a",
+    "lib/libicu_extension.a",
+    "lib/libnanobind-static-abi3.a",
+]
+
+# Which compiler macOS builds with (//engine/bazel/toolchain:compiler).
+[
+    selects.config_setting_group(
+        name = compiler + "_on_macos",
+        match_all = [
+            "@platforms//os:macos",
+            "//engine/bazel/toolchain:{}_wanted".format(compiler),
+        ],
+    )
+    for compiler in [
+        "apple",
+        "llvm",
+    ]
+]
+
+sq_duckdb_step(
+    name = "step",
+    module_archives = _MODULE,
+    outs = _MODULE + [
+        "lib/libsq_duckdb_python.a",
+        "lib/libsq_duckdb_runner.a",
+        "lib/libtest_helpers.a",
+        "report/compile_commands.json",
+        "report/CMakeCache.txt",
+    ],
+    # Xcode's clang alone on macOS: under --config=llvm the step is skipped,
+    # so DuckDB is never compiled by a second compiler (the sanitized DuckDB
+    # is part 5's).
+    target_compatible_with = select(
+        {
+            ":apple_on_macos": [],
+            ":llvm_on_macos": ["@platforms//:incompatible"],
+        },
+        no_match_error = "DuckDB's step is macOS arm64's alone under Bazel: Linux is part 4 " +
+                         "(docs/plans/2026-12-03-bazel.md), Windows waits for #89.\n" +
+                         "Fix: build on macOS, or with CMake (engine/CMakeLists.txt)",
+    ),
+)
+
+# One target an archive, so each reaches a link once: an archive given twice,
+# once plainly, loses its alwayslink (the prototype's finding). Each depends
+# on what it calls, so it comes before it on a link.
+
+# DuckDB itself, with the zstd it calls.
+cc_library(
+    name = "duckdb",
+    srcs = [
+        "lib/libduckdb_static.a",
+        "lib/libduckdb_zstd.a",
+    ],
+    tags = ["manual"],
+)
+
+[
+    cc_import(
+        name = name,
+        static_library = "lib/lib{}.a".format(archive),
+        tags = ["manual"],
+        deps = [":duckdb"],
+    )
+    for name, archive in [
+        ("httplib", "duckdb_httplib"),
+        ("loadable_extensions", "duckdb_loadable_extensions"),
+        ("core_functions", "core_functions_extension"),
+        ("json", "json_extension"),
+        ("parquet", "parquet_extension"),
+        ("icu", "icu_extension"),
+        ("test_helpers", "test_helpers"),
+    ]
+]
+
+cc_import(
+    name = "nanobind",
+    static_library = "lib/libnanobind-static-abi3.a",
+    tags = ["manual"],
+)
+
+# Every object kept: nothing calls into duckdb-python's objects or the
+# runner's by name, so a plain archive would give the link none of them.
+cc_import(
+    name = "duckdb_python_objects",
+    alwayslink = True,
+    static_library = "lib/libsq_duckdb_python.a",
+    tags = ["manual"],
+    deps = [
+        ":duckdb",
+        ":nanobind",
+    ],
+)
+
+cc_import(
+    name = "runner_objects",
+    alwayslink = True,
+    static_library = "lib/libsq_duckdb_runner.a",
+    tags = ["manual"],
+    deps = [
+        ":duckdb",
+        ":test_helpers",
+    ],
+)
+
+# DuckDB is compiled once: whatever flavour the command names, the step's
+# outputs are the release folder's, never a second folder of their own
+# (review focus 2 of the part's plan).
+sq_release_folder_test(
+    name = "step_folder_test",
+    target_under_test = ":step",
+)
+
+# The step's records hold what its sandbox-less action cannot be stopped
+# from doing (review focus 1 and 5 of the part's plan).
+py_library(
+    name = "step_records",
+    srcs = ["step_records.py"],
+    visibility = ["//visibility:private"],
+)
+py_test(
+    name = "step_flags_test",
+    srcs = ["step_flags_test.py"],
+    args = [
+        "$(rootpath :report/compile_commands.json)",
+        "$(rootpath :report/CMakeCache.txt)",
+    ],
+    data = [
+        ":report/CMakeCache.txt",
+        ":report/compile_commands.json",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+    deps = [":step_records"],
+)
+
+py_test(
+    name = "step_paths_test",
+    srcs = ["step_paths_test.py"],
+    args = [
+        "$(rootpath :report/compile_commands.json)",
+        "$(rootpath :report/CMakeCache.txt)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+        "$(CC)",
+    ],
+    data = [
+        ":report/CMakeCache.txt",
+        ":report/compile_commands.json",
+        "//engine:cmake/pins.cmake",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+    deps = [":step_records"],
+    toolchains = ["@rules_cc//cc:current_cc_toolchain"],
+)
+
+# The paths test's reader of paths, held to made-up records: each shape a
+# compile gives a path (glued to a flag, after one, a definition's value, a
+# relative escape) is refused outside the places the step may read.
+py_test(
+    name = "step_paths_cases_test",
+    srcs = ["step_paths_cases_test.py"],
+    legacy_create_init = 0,
+    size = "small",
+    deps = [":step_records"],
+)

@@ -38,6 +38,10 @@ BAZEL_REPOSITORY_CACHE = "~/.cache/sqlearn/bazel-repository-cache"
 """Bazel's repository cache, as ``.bazelrc``'s ``--repository_cache`` gives it:
 the rule sets' downloads, and the repo contents cache under ``contents/``."""
 
+DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
+"""The ccache of DuckDB's step under Bazel, as ``engine/bazel/toolchain/repos.bzl``
+gives it (``@sq_build_tools``), used by the step alone."""
+
 _BLOCK = 512
 """The unit of ``st_blocks``, whatever the file system's block size."""
 
@@ -143,6 +147,7 @@ def stores(
     bazel_output_base: Path | None = None,
     bazel_disk_cache: Path | None = None,
     bazel_repository_cache: Path | None = None,
+    duckdb_ccache: Path | None = None,
 ) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
@@ -164,6 +169,8 @@ def stores(
         Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
     bazel_repository_cache : Path, optional
         Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
+    duckdb_ccache : Path, optional
+        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` when omitted.
 
     Returns
     -------
@@ -181,6 +188,7 @@ def stores(
     repository_cache = (
         bazel_repository_cache or Path(BAZEL_REPOSITORY_CACHE).expanduser()
     )
+    duckdb = duckdb_ccache or Path(DUCKDB_CCACHE).expanduser()
     return [
         Store(
             "build/",
@@ -282,6 +290,13 @@ def stores(
             "tools/bin/bazel fetch, and any command that fetches",
             "what MODULE.bazel.lock names (never fetch --all)",
             "nothing (by hand: rm -rf; contents/ after 14 days unused)",
+        ),
+        Store(
+            "DuckDB's ccache",
+            duckdb,
+            "DuckDB's step under Bazel (//engine/bazel/duckdb:step)",
+            "2 GiB",
+            "ccache, at its limit",
         ),
         Store(
             "the checks' records",
@@ -633,6 +648,7 @@ def report(
     bazel_output_base: Path | None = None,
     bazel_disk_cache: Path | None = None,
     bazel_repository_cache: Path | None = None,
+    duckdb_ccache: Path | None = None,
 ) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
@@ -656,6 +672,8 @@ def report(
         Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
     bazel_repository_cache : Path, optional
         Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
+    duckdb_ccache : Path, optional
+        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` when omitted.
 
     Returns
     -------
@@ -672,6 +690,7 @@ def report(
         bazel_output_base,
         bazel_disk_cache,
         bazel_repository_cache,
+        duckdb_ccache,
     ):
         try:
             modified = datetime.date.fromtimestamp(store.path.lstat().st_mtime)

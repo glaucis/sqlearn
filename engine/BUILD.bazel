@@ -7,10 +7,15 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 package(default_visibility = ["//visibility:public"])
 
 # The pins and the build identity's template, read by the build identity
-# (engine/bazel/identity.bzl) and the pins test (engine/bazel/tests).
+# (engine/bazel/identity.bzl) and the pins test (engine/bazel/tests); the pins
+# and the two files of engine/cmake/ beside them that DuckDB's step includes
+# (ccache.cmake's compiler check, tools.cmake's locked tools), its inputs
+# (engine/bazel/duckdb/).
 exports_files([
     "cmake/build_identity.hpp.in",
+    "cmake/ccache.cmake",
     "cmake/pins.cmake",
+    "cmake/tools.cmake",
 ])
 
 # The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
