@@ -9,17 +9,15 @@
 #   tools/bin/bazel test //engine/module:all
 #   tools/bin/bazel test --config=release //engine/module:all
 
-load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
-load("//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION")
 load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:site.bzl", "sq_site")
-load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_loader")
+load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/python:package.bzl", "sq_on_macos")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -33,12 +31,12 @@ _GROUPS = [
     "raw",
 ]
 
-# duckdb_register_static_extensions over what the module links, in
-# duckdb-python's order (duckdb_python_link_extensions): the two
-# capabilities, then the extensions, sqlearn's last. Each name pulls its
-# archive into the link through its describe function.
-sq_static_extension_loader(
-    name = "loader",
+# The registration of what the module links, in duckdb-python's order
+# (duckdb_python_link_extensions): the two capabilities, then the
+# extensions, sqlearn's last. Each name pulls its archive into the link
+# through its describe function.
+sq_static_extension_registration(
+    name = "registration",
     extensions = [
         "httplib",
         "loadable_extensions",
@@ -48,22 +46,6 @@ sq_static_extension_loader(
         "icu",
         "sqlearn",
     ],
-)
-
-# The loader and DuckDB's static_extension_autoregister.cpp, which calls it
-# when the binary loads: DuckDB's text, so compiled as third-party code, and
-# every object kept, since nothing calls either by name.
-cc_library(
-    name = "registration",
-    srcs = [
-        ":loader",
-        "@duckdb_python//:external/duckdb/extension/loader/static_extension_autoregister.cpp",
-    ],
-    copts = SQ_THIRD_PARTY_COPTS,
-    alwayslink = True,
-    tags = ["manual"],
-    visibility = ["//visibility:private"],
-    deps = ["@duckdb_python//:duckdb_headers"],
 )
 
 # The one binary. Each archive reaches the link through one target alone

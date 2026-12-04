@@ -10,6 +10,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION")
+load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -129,4 +130,25 @@ sh_test(
     args = ["$(rootpath :sqlearn_describe)"],
     data = [":sqlearn_describe"],
     size = "small",
+)
+
+# The SQL tests (engine/sqllogic/CMakeLists.txt): one test a file DuckDB's
+# runner takes (every .test, .test_slow and .test_coverage at any depth, as
+# engine/cmake/sql_tests.cmake selects them), each run by the runner built in
+# the release flavour, with every file under test/ beside it (a data file a
+# test reads), so an edit to one reruns the tests that may read it.
+sq_sql_tests(
+    name = "sql",
+    # An ending no file has yet is no error, and no file at all is
+    # sq_sql_tests' own, with its Fix: line.
+    srcs = glob(
+        [
+            "test/sql/**/*.test",
+            "test/sql/**/*.test_slow",
+            "test/sql/**/*.test_coverage",
+        ],
+        allow_empty = True,
+    ),
+    data = glob(["test/**"]),
+    runner = "//engine/sqllogic:unittest",
 )

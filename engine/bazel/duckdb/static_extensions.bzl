@@ -13,11 +13,17 @@ extension be compiled outside DuckDB's step (docs/specs/bazel.md §6.5).
   static_extension_loader.c.in, duckdb_register_static_extensions, which
   registers `extensions` in the order given, their load order
   (duckdb_write_static_extension_loader).
+- `sq_static_extension_registration(name, extensions)`: the library a
+  program links to register `extensions` when it loads: the loader and
+  DuckDB's static_extension_autoregister.cpp, as the module and the SQL
+  tests' program take them.
 
-Both are C sources for a program's link: compile them as third-party code
-(SQ_THIRD_PARTY_COPTS), since the text is DuckDB's.
+The two files are C sources for a program's link: compiled as third-party
+code (SQ_THIRD_PARTY_COPTS), since the text is DuckDB's.
 """
 
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:identity.bzl", "SQ_PIN_READER")
 
 _LOADER = "@duckdb_python//:external/duckdb/extension/loader/"
@@ -153,3 +159,36 @@ sq_static_extension_loader = rule(
         ),
     },
 )
+
+def sq_static_extension_registration(name, extensions, **kwargs):
+    """A library that registers `extensions` when the program loads.
+
+    The loader over `extensions` (`<name>_loader`) and DuckDB's
+    static_extension_autoregister.cpp, which calls it before main: DuckDB's
+    text, so compiled as third-party code, and every object kept, since
+    nothing calls either by name. The module and the SQL tests' program
+    each link one.
+
+    Args:
+        name: The library's name.
+        extensions: The extensions the program links, in their load order.
+        **kwargs: Common attributes, as `tags`.
+    """
+    sq_static_extension_loader(
+        name = name + "_loader",
+        extensions = extensions,
+        visibility = ["//visibility:private"],
+    )
+    cc_library(
+        name = name,
+        srcs = [
+            ":" + name + "_loader",
+            Label(_LOADER + "static_extension_autoregister.cpp"),
+        ],
+        copts = SQ_THIRD_PARTY_COPTS,
+        alwayslink = True,
+        tags = kwargs.pop("tags", []) + ["manual"],
+        visibility = kwargs.pop("visibility", ["//visibility:private"]),
+        deps = [Label("@duckdb_python//:duckdb_headers")],
+        **kwargs
+    )

@@ -1,0 +1,95 @@
+# The SQL tests' program (engine/sqllogic/CMakeLists.txt): DuckDB's own
+# unittest, whose sqllogictest runner runs the extension's SQL tests, linked
+# by Bazel from DuckDB's step's archives with sqlearn's extension and the
+# module's copies of the groups it calls, as the module takes them. The
+# tests themselves are //engine/extension:sql (engine/bazel/sql_test.bzl),
+# which build it in the release flavour whatever the command names, so
+# DuckDB under it is compiled once. Its own tests:
+#   tools/bin/bazel test //engine/sqllogic:all
+#   tools/bin/bazel test --config=release //engine/sqllogic:all
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("//engine/bazel:copies_test.bzl", "sq_copies_test")
+load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+
+# The groups the extension calls, each linked through its module copy.
+_GROUPS = [
+    "core",
+    "gram",
+    "linalg",
+    "raw",
+]
+
+# The extensions the runner registers, as the sqllogic preset links them
+# (STATICALLY_LINK_EXTENSIONS): core_functions, which DuckDB's SQL needs,
+# then sqlearn. Each name pulls its archive into the link through its
+# describe function.
+sq_static_extension_registration(
+    name = "registration",
+    extensions = [
+        "core_functions",
+        "sqlearn",
+    ],
+)
+
+# The runner is built in the release flavour alone, as DuckDB's archives
+# under it are: in another flavour our objects would carry its sanitizers,
+# DuckDB's none, and the link would miss their runtime. Asked for in
+# another flavour it is skipped, Bazel naming this constraint as the reason;
+# the SQL tests build it in release from any flavour
+# (//engine/extension:sql_runner). No platform carries it.
+constraint_setting(name = "runner_flavor")
+
+constraint_value(
+    name = "built_in_the_release_flavour_alone",
+    constraint_setting = ":runner_flavor",
+)
+
+# The runner. Each archive reaches the link through one target alone
+# (engine/bazel/duckdb/BUILD.bazel), which puts it after what calls it.
+# Under --config=llvm on macOS it is skipped, as the extension is.
+cc_binary(
+    name = "unittest",
+    tags = ["manual"],
+    target_compatible_with = select({
+        "//engine:flavor_release": [],
+        "//conditions:default": [":built_in_the_release_flavour_alone"],
+    }),
+    visibility = ["//engine/extension:__pkg__"],
+    deps = [
+        ":registration",
+        "//engine/extension:sqlearn_extension",
+    ] + ["//engine/src/{0}:{0}_module".format(group) for group in _GROUPS] + [
+        "//engine/bazel/duckdb:runner_objects",
+        "//engine/bazel/duckdb:core_functions",
+    ],
+)
+
+# The link's line, read in release, where the runner is built, whatever
+# flavour the command names: the toolchain's allow-list, with Accelerate,
+# which raw's BLAS gives, and the form the toolchain gives a library whose
+# every object is kept (alwayslink), rules_cc's for Apple's linker; nothing
+# else.
+sq_args_test(
+    name = "unittest_link_test",
+    in_release = True,
+    link = LINK_ALLOWED + [
+        "-framework",
+        "Accelerate",
+        "-Wl,-force_load,*",
+    ],
+    target = ":unittest",
+)
+
+# The module's copy of every group the extension calls, and no development
+# copy of any, read in release as the link is: the SQL tests test the
+# objects the module ships.
+sq_copies_test(
+    name = "unittest_copies_test",
+    copy = "module",
+    groups = _GROUPS,
+    in_release = True,
+    target = ":unittest",
+)

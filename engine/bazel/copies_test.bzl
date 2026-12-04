@@ -113,18 +113,26 @@ def _impl(ctx):
                 ))
     return analysistest.end(env)
 
-_copies_test = analysistest.make(
+_ATTRS = {
+    "copy": attr.string(
+        doc = "The copy the program links: dev or module.",
+        values = ["dev", "module"],
+    ),
+    "groups": attr.string_list(doc = "The groups, by name, whose one copy the program links."),
+}
+
+_copies_test = analysistest.make(_impl, attrs = _ATTRS)
+
+# The same check on the program in the release flavour, whatever the command
+# names (the folder's suffix, as sq_flags_test reaches a flavour), for a
+# program built in release alone (engine/bazel/release.bzl).
+_release_copies_test = analysistest.make(
     _impl,
-    attrs = {
-        "copy": attr.string(
-            doc = "The copy the program links: dev or module.",
-            values = ["dev", "module"],
-        ),
-        "groups": attr.string_list(doc = "The groups, by name, whose one copy the program links."),
-    },
+    attrs = _ATTRS,
+    config_settings = {"//command_line_option:platform_suffix": "release"},
 )
 
-def sq_copies_test(name, target, groups, copy, **kwargs):
+def sq_copies_test(name, target, groups, copy, in_release = False, **kwargs):
     """Fail when `target` links the other copy of one of `groups`, or not `copy`.
 
     Args:
@@ -136,9 +144,13 @@ def sq_copies_test(name, target, groups, copy, **kwargs):
             replay and benchmark; or "module", the module's
             (`:<group>_module`), as the module and the programs built from
             its objects.
+        in_release: Read `target` in the release flavour, whatever flavour
+            the command names: for a program built in release alone. False,
+            the command's flavour.
         **kwargs: Common test attributes.
     """
-    _copies_test(
+    rule = _release_copies_test if in_release else _copies_test
+    rule(
         name = name,
         target_under_test = target,
         groups = groups,

@@ -64,7 +64,7 @@ def main(site: str) -> int:
     check(
         line.startswith(start),
         f"SELECT sqlearn_version() starts {start!r} (it is {line!r})",
-        "the loader registers sqlearn (//engine/module:loader) and the "
+        "the loader registers sqlearn (//engine/module:registration_loader) and the "
         "build identity is unstamped",
     )
     loaded = {
@@ -78,7 +78,7 @@ def main(site: str) -> int:
         not missing,
         f"duckdb_extensions() gives {', '.join(LOADED)} as loaded "
         f"(missing: {', '.join(missing) or 'none'})",
-        "name each in the loader's list (//engine/module:loader)",
+        "name each in the loader's list (//engine/module:registration_loader)",
     )
 
     folder = os.path.realpath(site)

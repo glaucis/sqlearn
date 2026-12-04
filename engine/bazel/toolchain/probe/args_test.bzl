@@ -63,7 +63,7 @@ def _strays(action, exact, patterns, options):
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
-    label = ctx.attr.target_under_test.label
+    label = analysistest.target_under_test(env).label
     allowed = {
         ARCHIVE: ctx.attr.archive,
         COMPILE: ctx.attr.compile + ["-D" + d for d in ctx.attr.defines],
@@ -105,6 +105,15 @@ _ATTRS = {
 }
 
 _args_test = analysistest.make(_impl, attrs = _ATTRS)
+
+# The same check on the target in the release flavour, whatever the command
+# names (the folder's suffix, as sq_flags_test reaches a flavour), for a
+# target built in release alone (engine/bazel/release.bzl).
+_release_args_test = analysistest.make(
+    _impl,
+    attrs = _ATTRS,
+    config_settings = {"//command_line_option:platform_suffix": "release"},
+)
 
 # The same check on the target built for the exec configuration, as a tool
 # another action runs. analysistest.make configures its target only by a
@@ -172,7 +181,7 @@ def sq_exec_args_test(name, target, tools, compile = None, link = None, **kwargs
         **kwargs
     )
 
-def sq_args_test(name, target, compile = None, archive = None, link = None, defines = [], **kwargs):
+def sq_args_test(name, target, compile = None, archive = None, link = None, defines = [], in_release = False, **kwargs):
     """Fail when a compile, archive or link of `target` carries an argument outside its own list.
 
     Args:
@@ -183,9 +192,13 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
         archive: The allow-list of every archive; None, not looked at.
         link: The allow-list of every link; None, not looked at.
         defines: Definitions allowed on a compile, each as -D<define>.
+        in_release: Read `target` in the release flavour, whatever flavour
+            the command names: for a target built in release alone. False,
+            the command's flavour.
         **kwargs: Common test attributes.
     """
-    _args_test(
+    rule = _release_args_test if in_release else _args_test
+    rule(
         name = name,
         target_under_test = target,
         checked = _lists("sq_args_test", name, compile, archive, link, defines),
