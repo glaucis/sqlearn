@@ -305,7 +305,7 @@ commits: the helpers and the small findings, then the copies.
   `_NOT_BUILT`, which now names that case and its fix (write the flavour
   `exec` in `flags.bzl` when the first tool of ours needs it).
 
-- [ ] **Step 1: Write the failing tests** in `engine/bazel/tests/BUILD.bazel`
+- [x] **Step 1: Write the failing tests** in `engine/bazel/tests/BUILD.bazel`
   and the probe:
   - `release_folder_test`: an analysis test of
     `release_folder_test_subject`, an `sq_in_release` over `:ours`; each
@@ -315,22 +315,22 @@ commits: the helpers and the small findings, then the copies.
   - `probe:exec_args_test`: `sq_exec_args_test` on `:hello` with the
     toolchain's allow-lists; so a C++ tool built for the exec configuration
     is compiled by a toolchain of ours with no flag from elsewhere.
-- [ ] **Step 2: Run** → `release_folder_test` fails to load (no
+- [x] **Step 2: Run** → `release_folder_test` fails to load (no
   `release.bzl`).
-- [ ] **Step 3: Write `release.bzl`, change the settings and `.bazelrc`.**
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/...`, with
+- [x] **Step 3: Write `release.bzl`, change the settings and `.bazelrc`.**
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/...`, with
   `--config=release`, and with `--config=llvm` → pass. Then, by hand, the
   proof that the two ways are one folder:
   `tools/bin/bazel cquery //engine/bazel/tests:release_folder_test_subject
   --output=files` (the `sq_in_release` target) and
   `tools/bin/bazel cquery --config=release //engine/bazel/tests:ours
   --output=files` print the same paths.
-- [ ] **Step 5: See an unknown flavour fail**: `tools/bin/bazel build
+- [x] **Step 5: See an unknown flavour fail**: `tools/bin/bazel build
   --platform_suffix=nonesuch //engine/src/core` → the build fails with
   `_NOT_BUILT`'s `Fix:` line.
-- [ ] **Step 6: Amend the spec's §6.3**: the flavour is the output folder's
+- [x] **Step 6: Amend the spec's §6.3**: the flavour is the output folder's
   suffix, why (the measurement), and that the transition touches it alone.
-- [ ] **Step 7: Commit**: `build: the flavour is the output folder's suffix,
+- [x] **Step 7: Commit**: `build: the flavour is the output folder's suffix,
   and the transition to release (#106)`.
 
 ### Task 3: Bazel's own Python, and the lock's packages
