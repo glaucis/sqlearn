@@ -100,6 +100,19 @@ _DEPENDENCY_DEFINES = {
     "@cpptrace": SQ_CPPTRACE_DEFINES,
 }
 
+# The link options a third-party library gives whatever links it, allowed on
+# the link of a group's program that names it in `deps`: cpptrace's libdl
+# on Linux (engine/bazel/third_party/cpptrace.BUILD), where glibc 2.28 keeps
+# dladdr1 in a library of its own; none on macOS.
+_DEPENDENCY_LINKS = {
+    "@cpptrace": sq_by_place(
+        "cpptrace's link options",
+        macos_arm64 = [],
+        linux_x86_64 = ["-ldl"],
+        linux_aarch64 = ["-ldl"],
+    ),
+}
+
 # The link options a library outside our flags gives a program that links
 # a group: those of //engine/bazel/blas, which raw links and so every
 # group's program: Accelerate on macOS, and OpenBLAS's libm on Linux (its
@@ -184,8 +197,10 @@ def sq_group(
 
     copts = SQ_RAW_COPTS if name == _RAW else SQ_COPTS
     dependency_defines = []
+    dependency_links = []
     for dep in deps:
         dependency_defines += _DEPENDENCY_DEFINES.get(dep, [])
+        dependency_links += _DEPENDENCY_LINKS.get(dep, [])
 
     # The two copies of the group, each with its group dependencies' copies
     # of the same kind: the development one (the test-only definitions),
@@ -304,7 +319,7 @@ def sq_group(
     sq_args_test(
         name = "test_{}_args_test".format(name),
         compile = COMPILE_ALLOWED + FEATURES + copts,
-        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS,
+        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links,
         defines = SQ_DEFINES + dependency_defines + _TEST_ONLY_DEFINES,
         target = ":test_" + name,
     )

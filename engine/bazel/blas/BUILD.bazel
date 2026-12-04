@@ -29,6 +29,11 @@ _LINUX_ALONE = sq_by_place(
     linux_aarch64 = [],
 )
 
+_OPENBLAS_HEADERS = [
+    "include/openblas/cblas.h",
+    "include/openblas/openblas_config.h",
+]
+
 cc_library(
     name = "blas",
     linkopts = sq_by_place(
@@ -36,6 +41,15 @@ cc_library(
         macos_arm64 = SQ_ACCELERATE_LINK,
         linux_x86_64 = [],
         linux_aarch64 = [],
+    ),
+    # OpenBLAS's headers on Linux, so the layering check finds them in the
+    # module of the target raw names (strict: a dependency's dependency's
+    # module is not raw's). Accelerate's are the SDK's, the system's.
+    hdrs = sq_by_place(
+        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        macos_arm64 = [],
+        linux_x86_64 = _OPENBLAS_HEADERS,
+        linux_aarch64 = _OPENBLAS_HEADERS,
     ),
     visibility = ["//engine/src/raw:__pkg__"],
     deps = sq_by_place(
@@ -70,10 +84,7 @@ sq_openblas_step(
 cc_library(
     name = "openblas",
     srcs = ["lib/libopenblas.a"],
-    hdrs = [
-        "include/openblas/cblas.h",
-        "include/openblas/openblas_config.h",
-    ],
+    hdrs = _OPENBLAS_HEADERS,
     linkopts = SQ_OPENBLAS_LINK,
     target_compatible_with = _LINUX_ALONE,
     deps = [":step"],
