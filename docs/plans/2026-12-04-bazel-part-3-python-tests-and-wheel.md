@@ -699,24 +699,24 @@ the locked `cmake`, and DuckDB's `src/include`, `scripts/null.txt` and
 `sys.executable -m nanobind.stubgen` and `-m ruff` with the copy as its
 folder, and needs `src/sqlearn/_native.pyi` declared.
 
-- [ ] **Step 1: Port the 9 files** by task 3's loop. If the test's
+- [x] **Step 1: Port the 9 files** by task 3's loop. If the test's
   `sys.executable -m ruff` finds no ruff binary in Bazel's hub, the fix is
   in the main or
   `//tests:requirements` (the wheel's script folder on `PATH`), named in the
   commit, never in the test.
-- [ ] **Step 2: Run** `tools/bin/bazel test //tests/engine:all` → pass;
+- [x] **Step 2: Run** `tools/bin/bazel test //tests/engine:all` → pass;
   `part-3-counts.py` → today's ids and counts.
-- [ ] **Step 3: The stubs, broken on purpose**: one character of a signature
+- [x] **Step 3: The stubs, broken on purpose**: one character of a signature
   changed in `src/sqlearn/_native.pyi` → `//tests/engine:test_bindings`
   fails, "Fix: just build local stubs", and no other target of
   `//tests/...` reruns but those that declare the file and those with
   `imports_sqlearn` (the site holds `sqlearn/_native.pyi`, as the wheel
   does). Put it back.
-- [ ] **Step 4: Run** `tools/bin/bazel test //tests/...` → every target of
+- [x] **Step 4: Run** `tools/bin/bazel test //tests/...` → every target of
   tasks 2 to 5 passes; `part-3-counts.py` over all of them → today's ids and
   counts, less the deselections.
-- [ ] **Step 5: Run** `just test local python` → passes.
-- [ ] **Step 6: Commit**: `test: the engine's Python tests and the stubs'
+- [x] **Step 5: Run** `just test local python` → passes.
+- [x] **Step 6: Commit**: `test: the engine's Python tests and the stubs'
   comparison under Bazel (#106)`.
 
 ### Task 6: The wheel, its checks, and the release's version

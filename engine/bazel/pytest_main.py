@@ -34,7 +34,8 @@ that fails the run, each with a `Fix:` line, on:
   deselected it (pytest's `--deselect` matches ids by their start);
 - an `--allowed-skip` or `--deselect` id that names no collected test
   (pytest ignores an unknown deselection silently);
-- a test the marks deselected, when the target has no slow twin to run it;
+- a test the marks deselected, when the target has no slow twin to run it
+  (under `slow` with no twin, a slow_only target: a test not marked slow);
 - a run that collected or ran no test (pytest's exit 5 is 1 here).
 
 An id is pytest's, under the root: `<file>::<test>`, with its parameters.
@@ -153,7 +154,17 @@ class Guard:
                 f"{id} no longer skips, though its target allows it to.\n"
                 "Fix: take it out of the target's allowed_skips"
             )
-        if not self.twin:
+        if not self.twin and self.marks == "slow":
+            # The slow tier alone: a slow_only target, whose file no fast
+            # tier runs.
+            for id in sorted(self.by_marks):
+                self.problems.append(
+                    f"{id} is not marked slow, and its target runs the slow tier "
+                    "alone (slow_only), so no tier runs it.\n"
+                    "Fix: mark it slow, or use slow = True instead of slow_only, "
+                    "so <name> runs it (engine/bazel/pytest.bzl)"
+                )
+        elif not self.twin:
             for id in sorted(self.by_marks):
                 self.problems.append(
                     f"{id} was deselected by the marks, and its target has no "

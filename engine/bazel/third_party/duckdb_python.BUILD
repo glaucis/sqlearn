@@ -95,3 +95,16 @@ filegroup(
         exclude = _NOT_SOURCES,
     ),
 )
+
+# What a user's own extension is built with (tests/engine/test_extension.py):
+# DuckDB's headers, and the files of its metadata footer's CMake script.
+filegroup(
+    name = "extension_kit",
+    srcs = glob(
+        [_DUCKDB + "src/include/**"],
+        exclude = _NOT_SOURCES,
+    ) + [
+        _DUCKDB + "scripts/append_metadata.cmake",
+        _DUCKDB + "scripts/null.txt",
+    ],
+)

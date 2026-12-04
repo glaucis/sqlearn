@@ -12,7 +12,10 @@ and the tests' tools (`@sq_test_tools`).
   and the locked tools' files. None of them is a file of engine/.
 - `sq_pytest(name, src, ...)`: the target `<name>` of the test file `src`,
   run with the marks `not slow`, and `<name>_slow`, its slow tier, when
-  `slow`.
+  `slow`. A file whose every test is slow is `slow_only`: `<name>_slow`
+  alone, since a target that runs no test fails, and a `not slow` target of
+  it would run none; its main fails on a test not marked slow, which no tier
+  would then run.
 - `sq_pytest_files(files, not_ported, options = {})`: one `sq_pytest` a file
   of `options`, named as the file without `.py`; a file of `not_ported` gets
   none, and loading fails when a file of `files` is in neither.
@@ -64,6 +67,7 @@ def sq_pytest(
         external = False,
         imports_sqlearn = False,
         slow = False,
+        slow_only = False,
         exclusive = False,
         writable = False,
         allowed_skips = {},
@@ -86,6 +90,10 @@ def sq_pytest(
             and site folder are its inputs.
         slow: The file has tests marked slow: `<name>_slow` runs them, in the
             full tier.
+        slow_only: Every test of the file is marked slow: `<name>_slow` alone
+            is made, in the full tier, and no `<name>`, which would run no
+            test (a target that runs none fails); a test not marked slow
+            fails it.
         exclusive: The test runs alone (`serial` today).
         writable: The test writes under the repository's root: the main runs
             it from a copy of the copy in TEST_TMPDIR (never with tree).
@@ -98,6 +106,8 @@ def sq_pytest(
     """
     if tree and placed:
         fail("{}: placed is for a copy, and tree = True runs from the checkout.\nFix: drop one".format(name))
+    if slow and slow_only:
+        fail("{}: slow_only makes the slow tier alone, and slow a twin beside <name>.\nFix: drop one".format(name))
     if tree and writable:
         fail(("{}: writable copies the copy, and tree = True runs from the checkout, " +
               "which a test may not write.\nFix: drop tree, declaring what the test " +
@@ -157,15 +167,16 @@ def sq_pytest(
         # No __init__.py is made: the tests import by the copy's own layout.
         legacy_create_init = 0,
     )
-    py_test(
-        name = name,
-        # Bazel splits args as a shell does: the quotes keep the marks one.
-        args = args + ["--marks", "'not slow'"],
-        size = size,
-        tags = tags,
-        **common
-    )
-    if slow:
+    if not slow_only:
+        py_test(
+            name = name,
+            # Bazel splits args as a shell does: the quotes keep the marks one.
+            args = args + ["--marks", "'not slow'"],
+            size = size,
+            tags = tags,
+            **common
+        )
+    if slow or slow_only:
         py_test(
             name = name + "_slow",
             args = args + ["--marks", "slow"],

@@ -1,0 +1,64 @@
+# The engine's Python tests under Bazel (engine/bazel/pytest.bzl): one target
+# a test file, run from a copy of what it declares.
+#   tools/bin/bazel test //tests/engine:all
+# The files of fate R and D (docs/specs/bazel-inventory.md §4) are not
+# ported. The files of engine/ a target reads are each named in its comment.
+
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+
+sq_pytest_files(
+    files = glob(["test_*.py"]),
+    not_ported = {
+        "test_build.py": (
+            "R: the module, the wheel and the build's line under CMake; its rows " +
+            "on the module and the wheel get their Bazel homes in task 6 of part 3"
+        ),
+        "test_coverage.py": "R: coverage under CMake's presets, rewritten at part 6",
+        "test_groups_manifest.py": "D: CMake's groups' manifest, which Bazel's targets replace",
+        "test_pins.py": (
+            "R: the pins under CMake, whose Bazel twin is " +
+            "//engine/bazel/tests:pins_test (part 2); rewritten at part 7"
+        ),
+        "test_presets.py": "R: CMake's presets, rewritten as Bazel's configs at part 7",
+        "test_sanitizers.py": "R: the sanitizers under CMake's presets, rewritten at part 6",
+        "test_sqllogic.py": "R: the SQL tests under CTest, run by Bazel since part 2",
+        "test_tidy.py": "R: clang-tidy over CMake's compile database, rewritten at part 6",
+    },
+    options = {
+        # The stubs' comparison: nanobind's stubgen over Bazel's module,
+        # formatted by the lock's ruff, against the committed stubs.
+        "test_bindings.py": {
+            "data": ["//:src/sqlearn/_native.pyi"],
+            "imports_sqlearn": True,
+        },
+        # The bindings' sources (engine/src/bindings), for a nanobind type of
+        # sqlearn's own.
+        "test_bound_types.py": {"data": ["//engine/src/bindings:sources"]},
+        "test_crash_report.py": {"imports_sqlearn": True},
+        # It builds a user's extension (data/answer.c) with the system's cc and
+        # the locked cmake, against DuckDB's headers and its metadata footer's
+        # script, copied where the submodule lies.
+        "test_extension.py": {
+            "data": [
+                "data/answer.c",
+                "@duckdb_python//:extension_kit",
+            ],
+            "imports_sqlearn": True,
+        },
+        "test_gram_memory.py": {"imports_sqlearn": True},
+        "test_linalg_memory.py": {"imports_sqlearn": True},
+        "test_package.py": {"imports_sqlearn": True},
+        # It asks git for every file of engine/ it knows, tracked or not, and
+        # reads each: git's state of the checkout, which no copy holds, and
+        # reads no narrower than engine/ whole, so it runs every time.
+        "test_raw_layer.py": {
+            "external": True,
+            "tree": True,
+        },
+        # Its one test is slow: the slow tier alone, :test_steady_memory_slow.
+        "test_steady_memory.py": {
+            "imports_sqlearn": True,
+            "slow_only": True,
+        },
+    },
+)

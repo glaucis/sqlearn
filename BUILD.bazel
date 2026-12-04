@@ -132,3 +132,10 @@ filegroup(
     ],
     visibility = ["//tests:__subpackages__"],
 )
+
+# sqlearn._native's committed stubs, which the stubs' comparison reads
+# (tests/engine/test_bindings.py).
+exports_files(
+    ["src/sqlearn/_native.pyi"],
+    visibility = ["//tests:__subpackages__"],
+)

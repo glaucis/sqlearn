@@ -223,6 +223,27 @@ def test_a_slow_test_with_a_twin_passes(tmp_path: Path) -> None:
     assert run.outcomes() == {"test_fast": "passed"}
 
 
+def test_a_slow_only_file_runs_in_its_slow_tier_alone(tmp_path: Path) -> None:
+    """A file whose every test is slow passes its slow tier with no twin.
+
+    As a slow_only target runs it.
+    """
+    run = _run(tmp_path, _copy(tmp_path, "test_slow_only.py"), marks="slow")
+    assert run.code == 0, run.output
+    assert run.outcomes() == {"test_slow_one": "passed", "test_slow_two": "passed"}
+
+
+def test_a_test_not_slow_in_a_slow_only_target_fails(tmp_path: Path) -> None:
+    """A slow_only target fails on a test not marked slow, naming the fix.
+
+    The slow tier with no twin: no tier would run that test.
+    """
+    run = _run(tmp_path, _copy(tmp_path, "test_slow.py"), marks="slow")
+    assert run.code == 1, run.output
+    assert f"{PLACE}::test_fast is not marked slow" in run.output
+    assert "use slow = True instead of slow_only, so <name> runs it" in run.output
+
+
 def test_a_write_under_a_read_only_copy_fails(tmp_path: Path) -> None:
     """A test writing at the root of a read-only copy fails without --writable."""
     root = _copy(tmp_path, "test_writes_root.py", read_only=True)
