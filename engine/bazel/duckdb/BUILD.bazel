@@ -11,7 +11,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//engine/bazel:platforms.bzl", "sq_with_the_step")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load(":step.bzl", "sq_duckdb_step")
 load(":step_key_test.bzl", "sq_step_key_test")
@@ -49,8 +49,11 @@ sq_duckdb_step(
     ],
     # Xcode's clang alone on macOS: under --config=llvm the step is skipped,
     # so DuckDB is never compiled by a second compiler (the sanitized DuckDB
-    # is part 5's).
-    target_compatible_with = sq_with_the_step("DuckDB's step"),
+    # is part 5's). On Linux the locked Clang, the one compiler there.
+    # DuckDB 2.0.1 links jemalloc on Linux inside libduckdb_static.a, not as
+    # an extension of its own (the wheel's link, read 2026-12-04), so the
+    # module's archives are the same on both; step.sh fails when they are not.
+    target_compatible_with = sq_with_the_step("DuckDB's step", on_linux = True),
 )
 
 # One target an archive, so each reaches a link once: an archive given twice,
@@ -145,7 +148,8 @@ sq_step_key_test(
 py_library(
     name = "step_records",
     srcs = ["step_records.py"],
-    visibility = ["//visibility:private"],
+    # And OpenBLAS's records test (//engine/bazel/blas), which reads a cache too.
+    visibility = ["//engine/bazel/blas:__pkg__"],
 )
 py_test(
     name = "step_flags_test",
@@ -153,7 +157,14 @@ py_test(
     args = [
         "$(rootpath :report/compile_commands.json)",
         "$(rootpath :report/CMakeCache.txt)",
-    ],
+    ] + sq_by_place(
+        # The place, whose architecture profile and deployment target
+        # DuckDB's compiles carry.
+        "the place of DuckDB's step's flags",
+        macos_arm64 = ["macos_arm64"],
+        linux_x86_64 = ["linux_x86_64"],
+        linux_aarch64 = ["linux_aarch64"],
+    ),
     data = [
         ":report/CMakeCache.txt",
         ":report/compile_commands.json",

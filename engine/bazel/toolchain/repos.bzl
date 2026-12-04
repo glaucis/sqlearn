@@ -215,6 +215,13 @@ def _locked_llvm_impl(rctx):
     # (probe:conda_config_test); none on macOS.
     sysroot = ""
     if rctx.os.name == "linux":
+        # The environment's records of its packages, beside the wrappers, as
+        # they are beside the locked clang: engine/cmake/ccache.cmake finds
+        # them from the compiler's folder, and checks the compiler by its
+        # packages there (sq_compiler_packages), never by --version alone,
+        # which a package built again need not move. DuckDB's step compiles
+        # through these wrappers on Linux.
+        rctx.symlink(root.get_child("conda-meta"), "conda-meta")
         triple = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "aarch64"}.get(rctx.os.arch, rctx.os.arch)
         sysroot = str(root.get_child(triple + "-conda-linux-gnu").get_child("sysroot"))
     rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl.
@@ -234,6 +241,27 @@ sq_locked_llvm = repository_rule(
     doc = "The locked LLVM of tools/.pixi/envs/default; on macOS the SDK as xcrun finds it.",
 )
 
+# The locked LLVM's binary tools on Linux, @sq_build_tools' :binutils: the
+# names CMake looks for beside a Clang (CMakeFindBinUtils), the linker among
+# them, so it finds none of the system's.
+_LINUX_BINUTILS = [
+    "llvm-ar",
+    "llvm-ranlib",
+    "llvm-nm",
+    "llvm-objdump",
+    "llvm-objcopy",
+    "llvm-readelf",
+    "llvm-strip",
+    "llvm-addr2line",
+    "llvm-dlltool",
+    "ld.lld",
+    # Which CMake looks for beside a Clang for C++ modules.
+    "clang-scan-deps",
+]
+
+# Of those, what the steps name: the archiver and its index.
+_LINUX_ARCHIVER = ["llvm-ar", "llvm-ranlib"]
+
 # The store of DuckDB's step's ccache (docs/architecture/stores.md), bounded
 # by ccache itself (step.sh); validation/_stores.py's DUCKDB_CCACHE names it.
 _DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
@@ -249,6 +277,25 @@ def _build_tools_impl(rctx):
         # A link, so the tool finds its own files by its real path, and
         # engine/cmake/tools.cmake knows it for the locked one.
         rctx.symlink(tool, "bin/" + name)
+
+    # On Linux the locked LLVM's archiver and binary tools too, which CMake
+    # finds beside the locked Clang outside Bazel (engine/cmake/blas.cmake's
+    # build, the wheel's): the steps give the archiver and its index
+    # by name, and DuckDB's finds the rest on its PATH, where this folder comes
+    # first. None on macOS, whose steps take Xcode's.
+    binutils = []
+    if rctx.os.name == "linux":
+        for name in _LINUX_BINUTILS:
+            tool = root.get_child(name)
+            if not tool.exists and name in _LINUX_ARCHIVER:
+                fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
+
+            # Another the lock lacks is left out: CMake then finds the
+            # system's, which DuckDB's step's paths test refuses by name.
+            if tool.exists:
+                rctx.watch(tool)
+                rctx.symlink(tool, "bin/" + name)
+                binutils.append(name)
 
     # The lock names the tools' packages: a moved lock makes this again.
     rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
@@ -279,7 +326,13 @@ filegroup(
         "@sq_tools_identity//:identity",
     ],
 )
-""".format(name = name) for name in ["cmake", "ninja", "ccache"]]))
+""".format(name = name) for name in ["cmake", "ninja", "ccache"]]) + """
+# The locked LLVM's binary tools, on Linux alone; empty on macOS.
+filegroup(
+    name = "binutils",
+    srcs = {srcs},
+)
+""".format(srcs = repr(["bin/" + name for name in binutils] + (["@sq_tools_identity//:identity"] if binutils else []))))
 
 sq_build_tools = repository_rule(
     implementation = _build_tools_impl,

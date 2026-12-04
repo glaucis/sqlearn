@@ -71,6 +71,19 @@ carries, built from the C translation it ships (`C_LAPACK`): a Fortran compiler
 would bring libgfortran into the wheel, and OpenBLAS puts its own routines in
 place of reference ones where it has them (`dpotrf`, `dgetrf`).
 
+Under Bazel (part 4 of [the move to Bazel](../specs/bazel.md)) the same build is
+OpenBLAS's step, `//engine/bazel/blas:step` (`engine/bazel/blas/step.bzl`): one
+action that runs OpenBLAS's own CMake with the locked CMake and Ninja over the
+submodule, with exactly `blas.cmake`'s arguments, by the locked Clang with no
+launcher, and hands Bazel its static archive and its two installed headers
+(`cblas.h`, `openblas_config.h`), a system include of
+`//engine/bazel/blas:openblas`. It has no ccache: Bazel caches its outputs
+whole, and a moved pin or tool builds it again. Its CMake cache is an output
+too, which `//engine/bazel/blas:openblas_records_test` holds to `blas.cmake`'s
+arguments, the place's `TARGET` among them. The Python packages Bazel takes
+from `uv.lock` (the hub, `rules_python`'s row below) are the host's: Linux
+x86-64's or aarch64's wheels on a runner, macOS arm64's on the Mac.
+
 ## THIRD_PARTY.md
 
 Most of the first rows are DuckDB's own vendored libraries: sqlearn builds
@@ -212,4 +225,4 @@ are development dependencies there.
 | bazel_skylib | 1.9.2 | Build settings, such as the flavour (spec §6.3). |
 | rules_shell | 0.10.0 | Shell tests, for the must-not-compile cases and the canaries. |
 | rules_testing | 0.9.0 | Analysis tests of the toolchains' arguments. |
-| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12, 3.13 and 3.14 interpreters (python-build-standalone, PSF licence and the libraries it bundles; 3.12 the default, 3.13 and 3.14 for the Python tests of the full tier, `python_versions` in `engine/bazel/pytest.bzl`), and the packages of `uv.lock` read by `pip.parse`, one hub with each package's wheel for each version, at the version the lock names and under its licence: nanobind and numpy for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5); for the Python tests (`//tests:requirements`, spec §6.7) pytest, pyyaml, mpmath, hypothesis, pandas, abi3audit and ruff too, with the 25 packages they depend on in the lock; scikit-learn for the tests that record the results' environment (`//tests/validation`), with scipy, joblib and threadpoolctl; pytest-xdist for the test of a parallel run's report, with execnet; Sphinx and docutils for the test of the site's settings (`//tests/docs:test_conf`), with alabaster, babel, imagesize, jinja2, markupsafe, roman-numerals, snowballstemmer and the six sphinxcontrib packages. |
+| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12, 3.13 and 3.14 interpreters (python-build-standalone, PSF licence and the libraries it bundles; 3.12 the default, 3.13 and 3.14 for the Python tests of the full tier, `python_versions` in `engine/bazel/pytest.bzl`), and the packages of `uv.lock` read by `pip.parse`, one hub with each package's wheel for each version and for the machine it runs on (macOS arm64's, Linux x86-64's or aarch64's), at the version the lock names and under its licence: nanobind and numpy for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5); for the Python tests (`//tests:requirements`, spec §6.7) pytest, pyyaml, mpmath, hypothesis, pandas, abi3audit and ruff too, with the 25 packages they depend on in the lock; scikit-learn for the tests that record the results' environment (`//tests/validation`), with scipy, joblib and threadpoolctl; pytest-xdist for the test of a parallel run's report, with execnet; Sphinx and docutils for the test of the site's settings (`//tests/docs:test_conf`), with alabaster, babel, imagesize, jinja2, markupsafe, roman-numerals, snowballstemmer and the six sphinxcontrib packages. |

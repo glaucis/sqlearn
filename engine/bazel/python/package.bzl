@@ -11,7 +11,9 @@ take them from there, so nothing is read from .venv.
   path under `site-packages/` starts with `prefix`.
 - A label of the hub is taken through engine/bazel/platforms.bzl's
   `sq_on_our_platforms`: the hub holds each package for the machine it runs
-  on, since pip.parse reads uv.lock for the host platform.
+  on, since pip.parse reads uv.lock for the host platform: macOS arm64's
+  wheels on the Mac, Linux x86-64's or aarch64's on a runner, with no
+  change to MODULE.bazel.
 - `SQ_DEFAULT_PYTHON` and `SQ_PYTHON_VERSIONS`: the version a target runs on
   when it names none, and every version MODULE.bazel gives a toolchain and a
   hub, the default first. The default must be `python.defaults`'s in

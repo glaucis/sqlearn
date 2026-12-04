@@ -69,6 +69,13 @@ run keeps; `engine/build/<preset>/` or `build/<cache tag>/` elsewhere, with
 `clean local builds`). Its objects go through ccache like every other, so they
 are saved with sqlearn's layer. The Mac builds none: its BLAS is Accelerate.
 
+Under Bazel it is no store either: OpenBLAS's step (`//engine/bazel/blas:step`)
+builds in a folder of Bazel's output base made afresh at each run
+(`_sq_openblas_step/`, beside the release configuration's `bin/`) and removes
+it when the step passes. Its outputs, the archive and the headers, are kept by
+Bazel's caches (the output base and the disk cache, rows below), with no ccache
+of their own.
+
 ### The two layers
 
 Both are ccache's, and no build folder is kept

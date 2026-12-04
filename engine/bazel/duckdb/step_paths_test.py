@@ -7,11 +7,12 @@ database) and fails on any path outside the places it may read (`allowed`):
 Bazel's repositories and the execution root's declared folders, Bazel's
 repository cache
 (where the output base's external repositories really are), the locked
-tools and the toolchain's Xcode, and the system's few tools it names, each by
-name (step_records.py reads every path, by its shape). A few places are
-named on their own (`forbidden`) for a clearer message. It also fails when
-Python, numpy, nanobind, the compiler or the archiver is not the one Bazel
-gave it (docs/specs/bazel.md §6.5).
+tools, the toolchain's Xcode on macOS, and the system's few tools it names,
+each by name (step_records.py reads every path, by its shape). A few places
+are named on their own (`forbidden`) for a clearer message. It also fails
+when Python, numpy, nanobind, the compiler or the archiver is not the one
+Bazel gave it (docs/specs/bazel.md §6.5): Xcode's archiver and linker on
+macOS, the locked LLVM's on Linux (@sq_build_tools' links).
 
     step_paths_test.py <compile_commands.json> <CMakeCache.txt> <pins.cmake> <cc>
 
@@ -37,8 +38,16 @@ UNDER_OUTPUT_BASE = (
 """The cache entries that must name Bazel's own files."""
 
 TOOLCHAIN_TOOLS = ("CMAKE_AR", "CMAKE_RANLIB", "CMAKE_LINKER")
-"""The cache entries that must be the toolchain's Xcode's own tools, not
-xcrun's shims, which follow xcode-select's Xcode."""
+"""The cache entries that must be the toolchain's Xcode's own tools on macOS,
+not xcrun's shims, which follow xcode-select's Xcode."""
+
+LINUX_TOOLS = {
+    "CMAKE_AR": "llvm-ar",
+    "CMAKE_RANLIB": "llvm-ranlib",
+    "CMAKE_LINKER": "ld.lld",
+}
+"""The same entries on Linux, each the locked LLVM's tool as @sq_build_tools
+links it under Bazel's output base, never the system's."""
 
 
 def home() -> Path:
@@ -79,20 +88,44 @@ def forbidden(checkout: Path) -> dict[str, str]:
     }
 
 
-def allowed(base: str, checkout: Path, xcode: str) -> tuple[str, ...]:
+def allowed(base: str, checkout: Path, xcode: str | None) -> tuple[str, ...]:
     """Return the folders the step may read, each ending with /.
 
     Of Bazel's output base, its repositories and its execution root alone,
     never the whole base; of the root, the reader takes only the folders the
-    step declares (step_records.THROUGH_EXECUTION_ROOT).
+    step declares (step_records.THROUGH_EXECUTION_ROOT). The toolchain's
+    Xcode on macOS; on Linux none, the system root being the lock's, under
+    tools/.pixi.
     """
-    return (
+    places = (
         f"{base}/external/",
         f"{base}/execroot/",
         f"{home()}/.cache/sqlearn/bazel-repository-cache/contents/",
         f"{checkout}/tools/.pixi/",
-        f"{xcode}/",
     )
+    return (*places, f"{xcode}/") if xcode else places
+
+
+def tool_failures(values: dict[str, str], base: str, xcode: str | None) -> list[str]:
+    """Return each archiver or linker of the cache that is not the toolchain's."""
+    failures = []
+    if xcode:
+        for name in TOOLCHAIN_TOOLS:
+            value = values.get(name, "")
+            if not value.startswith(xcode + "/"):
+                failures.append(
+                    f"{name} is {value or 'not set'}, "
+                    f"not a tool of the toolchain's Xcode {xcode}"
+                )
+        return failures
+    for name, tool in LINUX_TOOLS.items():
+        value = values.get(name, "")
+        if not (value.startswith(base + "/") and value.endswith("/bin/" + tool)):
+            failures.append(
+                f"{name} is {value or 'not set'}, not the locked {tool} "
+                f"under Bazel's output base {base}"
+            )
+    return failures
 
 
 def main(argv: list[str]) -> int:
@@ -107,7 +140,7 @@ def main(argv: list[str]) -> int:
     }
     json.loads(texts["compile_commands.json"])
     values = cache(cache_file)
-    xcode = developer(values)
+    xcode = None if sys.platform.startswith("linux") else developer(values)
     failures = path_failures(texts, allowed(base, checkout, xcode), forbidden(checkout))
     for name in UNDER_OUTPUT_BASE:
         value = values.get(name, "")
@@ -125,13 +158,7 @@ def main(argv: list[str]) -> int:
             failures.append(
                 f"{name} is {value or 'not set'}, not the toolchain's {tool}"
             )
-    for name in TOOLCHAIN_TOOLS:
-        value = values.get(name, "")
-        if not value.startswith(xcode + "/"):
-            failures.append(
-                f"{name} is {value or 'not set'}, "
-                f"not a tool of the toolchain's Xcode {xcode}"
-            )
+    failures += tool_failures(values, base, xcode)
     for failure in failures[:40]:
         print(failure, file=sys.stderr)  # noqa: T201
     if failures:

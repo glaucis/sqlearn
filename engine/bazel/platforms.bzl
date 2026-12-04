@@ -5,22 +5,32 @@ wrote each of these twice or more. The settings are
 second copy comes back.
 
 - `SQ_PLATFORMS`: the places Bazel builds on, each a setting of
-  //engine/bazel/platforms. macOS arm64 alone for now; Linux x86-64 and
-  aarch64 join when they are built.
+  //engine/bazel/platforms: macOS arm64, Linux x86-64 and Linux aarch64.
 - `sq_on_our_platforms(labels)`: `labels` on each of `SQ_PLATFORMS`, a
   select that fails elsewhere with a `Fix:` line. The pip hub holds each
   package for the machine it runs on (pip.parse reads uv.lock for the host
-  platform), one hub of three Pythons (MODULE.bazel): a label of it gives
-  the package of the version the target is built for.
-- `sq_with_the_step(what)`: what DuckDB's step, the extension and the module
-  are compatible with: built by the release's compiler alone, Xcode's clang
-  on macOS, and skipped under --config=llvm, never compiled or linked
-  against a DuckDB of another compiler. Elsewhere it fails with one message
-  naming `what`.
-- `sq_not_built(what, fix)`: the message of a select with no branch for the
-  place it is built on, naming `what`, ending with the `Fix:` line `fix`.
+  platform, Linux's wheels on Linux), one hub of three Pythons
+  (MODULE.bazel): a label of it gives the package of the version the
+  target is built for.
+- `sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64)`: a value for
+  each of `SQ_PLATFORMS`, a select that fails elsewhere naming `what`.
+- `sq_with_the_step(what, on_linux = False)`: what DuckDB's step, the
+  extension and the module are compatible with: built by the release's
+  compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
+  never compiled or linked against a DuckDB of another compiler; on Linux
+  the locked Clang, the one toolchain there, for what says `on_linux`, and
+  skipped for the rest until it is built there (the extension and the
+  module, task 6 of part 4). Elsewhere it fails with one message naming
+  `what`.
+- `sq_not_built(what, fix, built)`: the message of a select with no branch
+  for the place it is built on, naming `what` and where it is `built`,
+  ending with the `Fix:` line `fix` and the one constant every such line
+  ends with: Windows waits for #89.
 - `SQ_ACCELERATE_LINK`: the link option of Accelerate, macOS's BLAS and
   LAPACK (//engine/bazel/blas), which every program linking raw carries.
+- `SQ_OPENBLAS_LINK`: the link option OpenBLAS, Linux's BLAS and LAPACK,
+  gives whatever links it (//engine/bazel/blas:openblas): libm, as
+  engine/cmake/blas.cmake's `m`; its archive is an input, not an option.
 - `SQ_FORCE_LOAD_ALLOWED`: the form, as a pattern of sq_args_test
   (engine/bazel/toolchain/probe/args_test.bzl), that rules_cc gives Apple's
   linker for a library whose every object is kept (alwayslink).
@@ -36,15 +46,33 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
-SQ_PLATFORMS = ["//engine/bazel/platforms:macos_arm64"]
+SQ_PLATFORMS = [
+    "//engine/bazel/platforms:macos_arm64",
+    "//engine/bazel/platforms:linux_x86_64",
+    "//engine/bazel/platforms:linux_aarch64",
+]
 
-# What every select with no branch for Linux says, until Linux is built.
-_LINUX_LATER = ("Linux is part 4 (docs/plans/2026-12-03-bazel.md), " +
-                "Windows waits for #89")
+# Where everything of SQ_PLATFORMS is built, as a message names it.
+_EVERY_PLACE = "macOS arm64, Linux x86-64 and Linux aarch64"
 
-def sq_not_built(what, fix):
-    """Return the message of a select with no branch for this place, naming `what`."""
-    return "Not built here under Bazel: {}, macOS arm64's alone so far. {}.\n{}".format(what, _LINUX_LATER, fix)
+# What every Fix: line of a select with no branch for the place ends with.
+_ELSEWHERE = "Windows waits for #89 (docs/plans/2026-11-30-windows.md)"
+
+def sq_not_built(what, fix, built = _EVERY_PLACE):
+    """Return the message of a select with no branch for this place, naming `what`.
+
+    Args:
+        what: What is not built here.
+        fix: The `Fix:` line, without a full stop.
+        built: Where it is built.
+
+    Returns:
+        The message, its last line `fix` and the one constant every such
+        line ends with.
+    """
+    return "Not built here under Bazel: {}, built on {} alone.\n{}; {}.".format(what, built, fix, _ELSEWHERE)
+
+_BUILD_THERE = "Fix: build on one of them, or with CMake (engine/CMakeLists.txt)"
 
 def sq_on_our_platforms(labels):
     """Return `labels` on each of SQ_PLATFORMS, and a select that fails elsewhere."""
@@ -52,27 +80,48 @@ def sq_on_our_platforms(labels):
         {Label(platform): labels for platform in SQ_PLATFORMS},
         no_match_error = sq_not_built(
             "what the lock gives (its packages, the wheel's platform tag)",
-            "Fix: build on macOS, or with CMake and uv (engine/CMakeLists.txt)",
+            _BUILD_THERE,
         ),
     )
 
-def sq_with_the_step(what):
-    """Return the compatibility of what is built with DuckDB's step, `what` naming it."""
+def sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64):
+    """Return a select of one value for each of SQ_PLATFORMS, failing elsewhere naming `what`."""
+    return select(
+        {
+            Label("//engine/bazel/platforms:macos_arm64"): macos_arm64,
+            Label("//engine/bazel/platforms:linux_x86_64"): linux_x86_64,
+            Label("//engine/bazel/platforms:linux_aarch64"): linux_aarch64,
+        },
+        no_match_error = sq_not_built(what, _BUILD_THERE),
+    )
+
+def sq_with_the_step(what, on_linux = False):
+    """Return the compatibility of what is built with DuckDB's step, `what` naming it.
+
+    Args:
+        what: What is built with the step, for the message elsewhere.
+        on_linux: Whether it is built on Linux yet; skipped there when not.
+
+    Returns:
+        A select for target_compatible_with.
+    """
+    linux = [] if on_linux else ["@platforms//:incompatible"]
     return select(
         {
             Label("//engine/bazel/platforms:apple_on_macos"): [],
             Label("//engine/bazel/platforms:llvm_on_macos"): ["@platforms//:incompatible"],
+            Label("//engine/bazel/platforms:linux_x86_64"): linux,
+            Label("//engine/bazel/platforms:linux_aarch64"): linux,
         },
-        no_match_error = sq_not_built(
-            what,
-            "Fix: build on macOS, or with CMake (engine/CMakeLists.txt)",
-        ),
+        no_match_error = sq_not_built(what, _BUILD_THERE),
     )
 
 SQ_ACCELERATE_LINK = [
     "-framework",
     "Accelerate",
 ]
+
+SQ_OPENBLAS_LINK = ["-lm"]
 
 SQ_FORCE_LOAD_ALLOWED = ["-Wl,-force_load,*"]
 

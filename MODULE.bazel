@@ -119,11 +119,12 @@ new_local_repository(
     path = "engine/third_party/cpptrace",
 )
 
-# OpenBLAS's submodule, for its two licence files alone, which
+# OpenBLAS's submodule: on Linux its sources, which OpenBLAS's step builds
+# (//engine/bazel/blas:step), and everywhere its two licence files, which
 # THIRD_PARTY.md's OpenBLAS and Reference LAPACK rows link and the licence
-# check reads (tests/validation/BUILD.bazel): engine/third_party is in
-# .bazelignore, so no label of the main repository reaches them. Nothing of
-# it is compiled here; Linux, which builds it, is part 4.
+# check reads (tests/validation/BUILD.bazel). engine/third_party is in
+# .bazelignore, so no label of the main repository reaches them. macOS
+# compiles none of it: its BLAS is Accelerate.
 new_local_repository(
     name = "openblas",
     build_file = "//engine/bazel/third_party:openblas.BUILD",

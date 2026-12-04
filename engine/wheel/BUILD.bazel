@@ -10,7 +10,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:wheel.bzl", "sq_wheel")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "sq_not_built", "sq_on_our_platforms")
 
 sq_wheel(
     name = "wheel",
@@ -19,7 +19,16 @@ sq_wheel(
         "//:NOTICE",
         "//:THIRD_PARTY.md",
     ],
-    platform_tag = sq_on_our_platforms("macosx_27_0_arm64"),
+    # macOS's alone so far: Linux's manylinux_2_28 tags are task 8 of part 4
+    # (docs/plans/2026-12-04-bazel-part-4-linux-on-github.md).
+    platform_tag = select(
+        {"//engine/bazel/platforms:macos_arm64": "macosx_27_0_arm64"},
+        no_match_error = sq_not_built(
+            "the wheel's platform tag",
+            "Fix: build the wheel on macOS, or with CMake and uv (pyproject.toml)",
+            built = "macOS arm64",
+        ),
+    ),
     site = "//engine/module:site",
 )
 

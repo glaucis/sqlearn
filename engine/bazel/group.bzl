@@ -63,7 +63,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_RAW_COPTS")
-load(":platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_CPPTRACE_DEFINES")
+load(":platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_CPPTRACE_DEFINES", "SQ_OPENBLAS_LINK", "sq_by_place")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
@@ -101,12 +101,15 @@ _DEPENDENCY_DEFINES = {
 }
 
 # The link options a library outside our flags gives a program that links
-# a group: Accelerate, from //engine/bazel/blas, which raw links and so
-# every group's program.
-_DEPENDENCY_LINKOPTS = select({
-    "@platforms//os:macos": SQ_ACCELERATE_LINK,
-    "//conditions:default": [],
-})
+# a group: those of //engine/bazel/blas, which raw links and so every
+# group's program: Accelerate on macOS, and OpenBLAS's libm on Linux (its
+# archive is an input of the link, not an option).
+_DEPENDENCY_LINKOPTS = sq_by_place(
+    "the BLAS a group's program links (//engine/bazel/blas)",
+    macos_arm64 = SQ_ACCELERATE_LINK,
+    linux_x86_64 = SQ_OPENBLAS_LINK,
+    linux_aarch64 = SQ_OPENBLAS_LINK,
+)
 
 # The module's copies are for the other groups' module copies and the four
 # packages of part 2 that build the one binary from them.

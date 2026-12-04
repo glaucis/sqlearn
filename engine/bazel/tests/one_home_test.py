@@ -44,8 +44,8 @@ CALLS = ("find_cc_toolchain",)
 GONE = ("sq_on_macos",)
 
 # Text in platforms.bzl alone, once, inside one string: the constant every
-# Linux no_match_error reads until Linux is built.
-ONE_CONSTANT = "Linux is part 4"
+# no_match_error's Fix: line ends with, for the places not built.
+ONE_CONSTANT = "Windows waits for #89 (docs/plans/2026-11-30-windows.md)"
 
 _OPEN = {"(", "[", "{"}
 _CLOSE = {")", "]", "}"}
@@ -237,7 +237,8 @@ def problems(files: dict[str, str]) -> list[str]:
     if places and len(in_strings) != 1:
         found.append(
             f'the text "{ONE_CONSTANT}" must be one string literal of '
-            f"{PLATFORMS_BZL}, the constant every Linux no_match_error reads"
+            f"{PLATFORMS_BZL}, the constant every no_match_error's Fix: line "
+            "ends with"
         )
     return found + missing_loads(files)
 
