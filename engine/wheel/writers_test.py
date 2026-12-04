@@ -141,6 +141,17 @@ if __name__ == "__main__":
     here = Path(__file__).absolute()
     sys.exit(
         pytest.main(
-            [str(here), "-p", "no:cacheprovider", "--rootdir", str(here.parent)]
+            [
+                str(here),
+                "-p",
+                "no:cacheprovider",
+                "--rootdir",
+                str(here.parent),
+                # pytest's temporary folders in the test's own, as
+                # engine/bazel/pytest_main.py puts them: the shared default
+                # root's clean-up races other runs.
+                "--basetemp",
+                str(Path(os.environ["TEST_TMPDIR"]) / "pytest"),
+            ]
         )
     )

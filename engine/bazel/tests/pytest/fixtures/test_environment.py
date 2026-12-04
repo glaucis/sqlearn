@@ -65,3 +65,14 @@ def test_uv_runs_the_tests_python() -> None:
     )
     assert done.returncode == 0, done.stderr
     assert Path(done.stdout.strip()).resolve() == Path(sys.prefix).resolve()
+
+
+def test_pytests_temporary_folders_are_the_tests_own(tmp_path: Path) -> None:
+    """tmp_path lies under TEST_TMPDIR, never in a folder other runs share.
+
+    pytest's default root, pytest-of-<user> in the system's temporary folder,
+    is shared by every target running at once, and each run's clean-up of it
+    removes the others' old folders under them.
+    """
+    scratch = Path(os.environ["TEST_TMPDIR"]).resolve()
+    assert tmp_path.resolve().is_relative_to(scratch)

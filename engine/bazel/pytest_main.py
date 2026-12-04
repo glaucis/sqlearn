@@ -28,7 +28,8 @@ root's parent, so git never reads the checkout through Bazel's execroot;
 sys.executable a Python made in
 TEST_TMPDIR that imports what the test does even in an environment of its
 own. Then it runs pytest
-on the one file from the root, with the root's pyproject.toml, and a guard
+on the one file from the root, with the root's pyproject.toml, its temporary
+folders (`--basetemp`) in TEST_TMPDIR, and a guard
 that fails the run, each with a `Fix:` line, on:
 
 - a skip not allowed (an xfail is not a skip);
@@ -359,6 +360,12 @@ def main(argv: list[str]) -> int:
         str(root),
         "-p",
         "no:cacheprovider",
+        # pytest's temporary folders in the test's own: its default root,
+        # pytest-of-<user> in the system's temporary folder, is shared by
+        # every target running at once, and each run's clean-up there removes
+        # the others' folders under them, failing a passed run at its end.
+        "--basetemp",
+        str(scratch / "pytest"),
         "-m",
         arguments.marks,
     ]

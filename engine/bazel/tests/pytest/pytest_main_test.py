@@ -275,7 +275,7 @@ def test_the_environment_is_the_tests_own(tmp_path: Path) -> None:
     run = _run(tmp_path, _copy(tmp_path, "test_environment.py"))
     assert run.code == 0, run.output
     assert set(run.outcomes().values()) == {"passed"}, run.output
-    assert len(run.outcomes()) == 6, run.output
+    assert len(run.outcomes()) == 7, run.output
 
 
 def test_a_deselection_drops_no_test_it_does_not_name(tmp_path: Path) -> None:
@@ -368,4 +368,11 @@ def test_uv_runs_the_tests_python_whatever_python_version_names(
 
 
 if __name__ == "__main__":
-    sys.exit(pytest.main([__file__, "-p", "no:cacheprovider", "-q"]))
+    # pytest's temporary folders in the test's own, as the main puts them:
+    # the shared default root's clean-up races other runs.
+    basetemp = Path(os.environ["TEST_TMPDIR"]) / "pytest"
+    sys.exit(
+        pytest.main(
+            [__file__, "-p", "no:cacheprovider", "-q", "--basetemp", str(basetemp)]
+        )
+    )
