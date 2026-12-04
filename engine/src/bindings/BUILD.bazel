@@ -8,8 +8,10 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:platforms.bzl", "SQ_CPPTRACE_DEFINES")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -27,7 +29,7 @@ _DEFINES = [
 
 # The definitions a library they depend on passes on: cpptrace's, through
 # crash (engine/bazel/group.bzl, _DEPENDENCY_DEFINES).
-_DEPENDENCY_DEFINES = ["CPPTRACE_STATIC_DEFINE"]
+_DEPENDENCY_DEFINES = SQ_CPPTRACE_DEFINES
 
 # Every object kept (alwayslink): nothing calls the module's entry by name.
 # Against the module's copies of the groups alone, never a development copy.
@@ -78,3 +80,7 @@ filegroup(
     ]),
     visibility = ["//tests/engine:__pkg__"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

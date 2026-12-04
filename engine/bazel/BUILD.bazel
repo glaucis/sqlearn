@@ -5,6 +5,7 @@
 # tree.bzl, as data of its own test.
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 exports_files(["sql_test.sh"])
 
@@ -43,3 +44,7 @@ py_test(
     legacy_create_init = 0,
     size = "small",
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

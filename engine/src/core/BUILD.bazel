@@ -8,6 +8,7 @@
 load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:identity.bzl", "sq_build_identity")
 load("//engine/bazel:identity_test.bzl", "sq_identity_seen_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -55,3 +56,7 @@ sq_group(
         "core_version_module",
     ]
 ]
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

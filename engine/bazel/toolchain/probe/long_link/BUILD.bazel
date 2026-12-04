@@ -7,6 +7,7 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":units.bzl", "sq_units")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 sq_units(
     name = "units",
@@ -34,3 +35,7 @@ sh_test(
     data = [":long_link"],
     target_compatible_with = ["@platforms//os:macos"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

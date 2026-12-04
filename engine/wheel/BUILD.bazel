@@ -9,7 +9,8 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:wheel.bzl", "sq_wheel")
-load("//engine/bazel/python:package.bzl", "sq_on_macos")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 sq_wheel(
     name = "wheel",
@@ -18,7 +19,7 @@ sq_wheel(
         "//:NOTICE",
         "//:THIRD_PARTY.md",
     ],
-    platform_tag = sq_on_macos("macosx_27_0_arm64"),
+    platform_tag = sq_on_our_platforms("macosx_27_0_arm64"),
     site = "//engine/module:site",
 )
 
@@ -67,7 +68,7 @@ py_test(
     legacy_create_init = 0,
     size = "medium",
     tags = ["full"],
-    deps = ["//validation:lib"] + sq_on_macos([
+    deps = ["//validation:lib"] + sq_on_our_platforms([
         "@sqlearn_pypi//abi3audit",
         "@sqlearn_pypi//numpy",
     ]),
@@ -89,7 +90,7 @@ py_test(
     legacy_create_init = 0,
     size = "medium",
     tags = ["full"],
-    deps = ["//validation:lib"] + sq_on_macos(["@sqlearn_pypi//numpy"]),
+    deps = ["//validation:lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
 
 # The packer's and metadata.py's refusals, each on a scratch input.
@@ -106,5 +107,9 @@ py_test(
     ],
     legacy_create_init = 0,
     size = "small",
-    deps = sq_on_macos(["@sqlearn_pypi//pytest"]),
+    deps = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

@@ -6,7 +6,7 @@
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
-load("//engine/bazel/python:package.bzl", "sq_on_macos")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 package(default_visibility = ["//tests:__subpackages__"])
 
@@ -39,7 +39,7 @@ exports_files(
 py_library(
     name = "requirements",
     visibility = ["//visibility:public"],
-    deps = sq_on_macos([
+    deps = sq_on_our_platforms([
         "@sqlearn_pypi//abi3audit",
         "@sqlearn_pypi//hypothesis",
         "@sqlearn_pypi//mpmath",

@@ -1,7 +1,13 @@
 # The linalg group's Catch2 sources, compiled into
 # //engine/src/linalg:test_linalg by sq_group (engine/bazel/group.bzl).
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
 exports_files(
     glob(["*.cpp"]),
     visibility = ["//engine/src/linalg:__pkg__"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

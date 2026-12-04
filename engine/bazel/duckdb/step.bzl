@@ -25,10 +25,11 @@ supported way to ccache (docs/specs/bazel-inventory.md §8.3).
 """
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@sq_build_tools//:defs.bzl", "CCACHE_STORE", "CORES")
+load("//engine/bazel:platforms.bzl", "sq_cc_toolchain")
 load("//engine/bazel:release.bzl", "sq_release_transition")
 
 def _every_core(_os, _inputs):
@@ -65,25 +66,19 @@ def _sdk(line):
 
 def _toolchain(ctx):
     """Return the toolchain, its compilers, its SDK and its deployment target."""
-    toolchain = find_cc_toolchain(ctx)
-    features = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
-    )
+    found = sq_cc_toolchain(ctx)
     line = cc_common.get_memory_inefficient_command_line(
-        feature_configuration = features,
+        feature_configuration = found.features,
         action_name = ACTION_NAMES.cpp_compile,
         variables = cc_common.create_compile_variables(
-            feature_configuration = features,
-            cc_toolchain = toolchain,
+            feature_configuration = found.features,
+            cc_toolchain = found.toolchain,
         ),
     )
     return struct(
-        files = toolchain.all_files,
-        c = cc_common.get_tool_for_action(feature_configuration = features, action_name = ACTION_NAMES.c_compile),
-        cxx = cc_common.get_tool_for_action(feature_configuration = features, action_name = ACTION_NAMES.cpp_compile),
+        files = found.toolchain.all_files,
+        c = found.c,
+        cxx = found.cxx,
         sdk = _sdk(line),
         deployment_target = _value_of(line, "-mmacosx-version-min=", "the deployment target"),
     )

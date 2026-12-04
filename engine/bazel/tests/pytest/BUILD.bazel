@@ -5,9 +5,10 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:pytest.bzl", "sq_pytest")
-load("//engine/bazel/python:package.bzl", "sq_on_macos")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load(":tree_refused_test.bzl", "sq_tree_refused_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 # One small test file a case of pytest_main_test.
 filegroup(
@@ -39,7 +40,7 @@ py_test(
     legacy_create_init = 0,
     # A case's child pytest runs with -n 2 (pytest-xdist), as
     # test__tests_report's does.
-    deps = ["//tests:requirements"] + sq_on_macos(["@sqlearn_pypi//pytest_xdist"]),
+    deps = ["//tests:requirements"] + sq_on_our_platforms(["@sqlearn_pypi//pytest_xdist"]),
 )
 
 # A copy of one file of this package, one of tools/ and one of a local
@@ -94,6 +95,10 @@ sq_pytest(
 # every version's twin: the refusal says why.
 sq_tree_refused_test(
     name = "tree_refuses_a_hub_package_test",
-    srcs = sq_on_macos(["@sqlearn_pypi//pytest"]),
+    srcs = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
     message = "whose files differ by Python version",
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

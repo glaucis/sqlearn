@@ -97,7 +97,7 @@ def _by_place(macos = [], linux = [], llvm_on_macos = []):
         "@platforms//os:macos": macos,
         "//conditions:default": linux,
     }) + select({
-        Label(":llvm_on_macos"): llvm_on_macos,
+        Label("//engine/bazel/platforms:llvm_on_macos"): llvm_on_macos,
         "//conditions:default": [],
     })
 

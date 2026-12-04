@@ -4,7 +4,12 @@
 #   tools/bin/bazel test //engine/bazel/tests/licences:all
 
 load(":licences_test.bzl", "sq_licence_facts_copts_test", "sq_licence_facts_refused_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 sq_licence_facts_refused_test(name = "unknown_srcs_test")
 
 sq_licence_facts_copts_test(name = "copts_test")
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

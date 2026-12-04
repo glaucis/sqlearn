@@ -7,6 +7,7 @@
 # CTest's label as a tag (engine/bazel/compile_test.bzl).
 
 load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -42,3 +43,7 @@ filegroup(
     srcs = glob(["corpus/**"]),
     visibility = ["//tests/validation:__pkg__"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

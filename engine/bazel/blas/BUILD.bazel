@@ -8,17 +8,21 @@
 # from its submodule, is part 4.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "sq_not_built")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 cc_library(
     name = "blas",
     linkopts = select(
-        {"@platforms//os:macos": [
-            "-framework",
-            "Accelerate",
-        ]},
-        no_match_error = "BLAS and LAPACK are Accelerate's on macOS alone under Bazel: Linux is part 4 " +
-                         "(OpenBLAS from engine/third_party/openblas), Windows waits for #89.\n" +
-                         "Fix: build on macOS, or with CMake (engine/cmake/blas.cmake)",
+        {"@platforms//os:macos": SQ_ACCELERATE_LINK},
+        no_match_error = sq_not_built(
+            "BLAS and LAPACK (OpenBLAS from engine/third_party/openblas on Linux)",
+            "Fix: build on macOS, or with CMake (engine/cmake/blas.cmake)",
+        ),
     ),
     visibility = ["//engine/src/raw:__pkg__"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

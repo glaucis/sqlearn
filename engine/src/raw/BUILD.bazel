@@ -7,6 +7,8 @@
 
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
+load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -94,10 +96,7 @@ sq_group(
     sq_flags_test(
         name = "test_raw_flags_{}_test".format(flavor),
         flavor = flavor,
-        link_must = [
-            "-framework",
-            "Accelerate",
-        ],
+        link_must = SQ_ACCELERATE_LINK,
         must = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_" + mode],
         target = ":test_raw",
         target_compatible_with = ["@platforms//os:macos"],
@@ -107,3 +106,7 @@ sq_group(
         ("release", "FAST"),
     ]
 ]
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

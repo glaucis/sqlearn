@@ -15,6 +15,7 @@ load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load(":installed_test.bzl", "sq_installed_test_suite")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -313,3 +314,7 @@ toolchain(
 # The packages installed under tools/.pixi against the lock's
 # (installed.bzl), which the tools' identity checks (identity.bzl).
 sq_installed_test_suite(name = "installed_tests")
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

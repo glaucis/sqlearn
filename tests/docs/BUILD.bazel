@@ -4,7 +4,7 @@
 # The files of engine/ a target reads are each named in its comment.
 
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
-load("//engine/bazel/python:package.bzl", "sq_on_macos")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
@@ -34,7 +34,7 @@ sq_pytest_files(
                 "//:site",
                 "//engine:cmake/pins.cmake",
             ],
-            "deps": sq_on_macos([
+            "deps": sq_on_our_platforms([
                 "@sqlearn_pypi//docutils",
                 "@sqlearn_pypi//sphinx",
             ]),

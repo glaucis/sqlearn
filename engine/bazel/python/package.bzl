@@ -9,11 +9,9 @@ take them from there, so nothing is read from .venv.
   its executable the target's one file, the runtime's files its runfiles.
 - `sq_package_files(srcs, prefix)`: the files of a wheel's repository whose
   path under `site-packages/` starts with `prefix`.
-- `sq_on_macos(labels)`: the labels on macOS, a `Fix:` line elsewhere: the
-  hub holds each package for this machine alone (macOS arm64), since
-  pip.parse reads uv.lock for the host platform. It is one hub of three
-  versions, 3.12, 3.13 and 3.14 (MODULE.bazel, one pip.parse a version): a
-  label of it gives the package of the version the target is built for.
+- A label of the hub is taken through engine/bazel/platforms.bzl's
+  `sq_on_our_platforms`: the hub holds each package for the machine it runs
+  on, since pip.parse reads uv.lock for the host platform.
 - `SQ_DEFAULT_PYTHON` and `SQ_PYTHON_VERSIONS`: the version a target runs on
   when it names none, and every version MODULE.bazel gives a toolchain and a
   hub, the default first. The default must be `python.defaults`'s in
@@ -34,14 +32,6 @@ SQ_DEFAULT_PYTHON = "3.12"
 # The versions of python.toolchain and pip.parse in MODULE.bazel: keep the
 # three lists in step.
 SQ_PYTHON_VERSIONS = [SQ_DEFAULT_PYTHON, "3.13", "3.14"]
-
-_MACOS_ONLY = ("The lock's packages are macOS arm64's alone under Bazel: Linux is part 4 " +
-               "(docs/plans/2026-12-03-bazel.md), Windows waits for #89.\n" +
-               "Fix: build on macOS, or with CMake and uv (engine/CMakeLists.txt)")
-
-def sq_on_macos(labels):
-    """Return `labels` on macOS, and a select that fails elsewhere with a Fix: line."""
-    return select({"@platforms//os:macos": labels}, no_match_error = _MACOS_ONLY)
 
 def _in_site(path):
     """Return a path's part under its repository's site-packages/, or None."""

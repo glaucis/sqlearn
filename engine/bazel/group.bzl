@@ -63,6 +63,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_RAW_COPTS")
+load(":platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_CPPTRACE_DEFINES")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
@@ -96,17 +97,14 @@ _TEST_ONLY_DEFINES = [
 # against it (engine/bazel/third_party/), allowed on the lines of a group
 # that names it in `deps`.
 _DEPENDENCY_DEFINES = {
-    "@cpptrace": ["CPPTRACE_STATIC_DEFINE"],
+    "@cpptrace": SQ_CPPTRACE_DEFINES,
 }
 
 # The link options a library outside our flags gives a program that links
 # a group: Accelerate, from //engine/bazel/blas, which raw links and so
 # every group's program.
 _DEPENDENCY_LINKOPTS = select({
-    "@platforms//os:macos": [
-        "-framework",
-        "Accelerate",
-    ],
+    "@platforms//os:macos": SQ_ACCELERATE_LINK,
     "//conditions:default": [],
 })
 

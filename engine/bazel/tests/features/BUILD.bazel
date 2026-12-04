@@ -9,6 +9,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:compile_outcome_test.bzl", "sq_compile_outcome_test")
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -111,3 +112,7 @@ sh_test(
     args = ["$(rootpaths :core_compilation_outputs)"],
     data = [":core_compilation_outputs"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

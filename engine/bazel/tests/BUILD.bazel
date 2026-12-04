@@ -18,11 +18,13 @@ load(
     "SQ_RAW_COPTS",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
-load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS", "sq_on_macos")
+load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -201,16 +203,16 @@ _FAST = select({
             "-fstack-protector-strong",
             "-DNDEBUG",
         ] + _FAST + select({
-            "//engine:macos_arm64": [
+            "//engine/bazel/platforms:macos_arm64": [
                 "-mcpu=apple-m1",
                 "-mbranch-protection=standard",
             ],
-            "//engine:linux_aarch64": [
+            "//engine/bazel/platforms:linux_aarch64": [
                 "-fstack-clash-protection",
                 "-mbranch-protection=standard",
                 "-ffunction-sections",
             ],
-            "//engine:linux_x86_64": [
+            "//engine/bazel/platforms:linux_x86_64": [
                 "-fstack-clash-protection",
                 "-ffunction-sections",
             ],
@@ -428,5 +430,22 @@ py_test(
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
     python_version = "3.13",
-    deps = sq_on_macos(["@sqlearn_pypi//numpy"]),
+    deps = sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
+
+# What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
+# //engine/bazel/platforms): a second copy of a setting, a literal, the
+# toolchain's search or the message of a place not built yet fails here.
+py_test(
+    name = "one_home_test",
+    size = "small",
+    srcs = ["one_home_test.py"],
+    args = ["$(rootpaths //engine:bazel_files)"],
+    data = ["//engine:bazel_files"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

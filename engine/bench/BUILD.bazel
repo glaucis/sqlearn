@@ -14,6 +14,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES_OWN_HARDENING")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -76,3 +77,7 @@ sq_flags_test(
     must_not = _MODES,
     target = ":hardening_modes",
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

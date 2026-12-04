@@ -22,9 +22,10 @@ the step are (engine/bazel/release.bzl).
 """
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load(":platforms.bzl", "sq_cc_toolchain")
 load(":release.bzl", "sq_release_transition")
 load(":tree.bzl", "SQ_LOCAL_REPOSITORIES")
 
@@ -158,19 +159,13 @@ _compiled_aspect = aspect(
 
 def _sdk(ctx):
     """Return the SDK the toolchain compiles against, its -isysroot."""
-    toolchain = find_cc_toolchain(ctx)
-    features = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
-    )
+    found = sq_cc_toolchain(ctx)
     line = cc_common.get_memory_inefficient_command_line(
-        feature_configuration = features,
+        feature_configuration = found.features,
         action_name = ACTION_NAMES.cpp_compile,
         variables = cc_common.create_compile_variables(
-            feature_configuration = features,
-            cc_toolchain = toolchain,
+            feature_configuration = found.features,
+            cc_toolchain = found.toolchain,
         ),
     )
     for i in range(len(line) - 1):

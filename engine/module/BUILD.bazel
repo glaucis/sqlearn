@@ -15,12 +15,13 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:licences.bzl", "sq_licence_facts")
 load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
+load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_FORCE_LOAD_ALLOWED", "sq_on_our_platforms")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:site.bzl", "sq_site")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
-load("//engine/bazel/python:package.bzl", "sq_on_macos")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 # The groups, each linked through its module copy, `:<group>_module`.
 _GROUPS = [
@@ -126,11 +127,7 @@ py_library(
 # (alwayslink), rules_cc's for Apple's linker.
 sq_args_test(
     name = "module_link_test",
-    link = LINK_ALLOWED + SQ_MODULE_LINK_ALLOWED + [
-        "-framework",
-        "Accelerate",
-        "-Wl,-force_load,*",
-    ],
+    link = LINK_ALLOWED + SQ_MODULE_LINK_ALLOWED + SQ_ACCELERATE_LINK + SQ_FORCE_LOAD_ALLOWED,
     target = ":_duckdb",
 )
 
@@ -182,5 +179,9 @@ py_test(
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
     size = "small",
-    deps = [":site_lib"] + sq_on_macos(["@sqlearn_pypi//numpy"]),
+    deps = [":site_lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

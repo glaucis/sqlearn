@@ -1,7 +1,13 @@
 # The gram group's Catch2 sources, compiled into //engine/src/gram:test_gram by
 # sq_group (engine/bazel/group.bzl).
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
 exports_files(
     glob(["*.cpp"]),
     visibility = ["//engine/src/gram:__pkg__"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

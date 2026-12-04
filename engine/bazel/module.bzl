@@ -13,8 +13,8 @@ but CMake's build type's `-O3 -DNDEBUG`, which today's link carries too and
 this one does not: an optimisation flag outside flags.bzl, left for Tomas's
 ruling (docs/plans/2026-12-03-bazel.md, "Bazel's module beside today's":
 1.6 MB larger without it). The toolchain's `-shared` is turned off for this
-link alone, so `-bundle` makes a bundle, as CMake's MODULE library is. Linux
-is part 4: elsewhere the module is not built.
+link alone, so `-bundle` makes a bundle, as CMake's MODULE library is.
+Elsewhere the module is not built yet (engine/bazel/platforms.bzl).
 
 - `sq_module(name, deps, symbols, out, map)`: the binary `out` and the
   linker's map `map`, from `deps`; its output group `link` is the file
@@ -28,9 +28,10 @@ is part 4: elsewhere the module is not built.
 """
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load(":platforms.bzl", "sq_cc_toolchain", "sq_with_the_step")
 load(":release.bzl", "sq_release_transition")
 
 # The toolchain's features this link goes without: rules_cc's `-shared` on
@@ -123,13 +124,9 @@ def _link_inputs(cc, features, linking_contexts):
     return {i: None for i in inputs}.keys()
 
 def _module_impl(ctx):
-    cc = find_cc_toolchain(ctx)
-    features = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = cc,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features + _UNSUPPORTED,
-    )
+    found = sq_cc_toolchain(ctx, unsupported = _UNSUPPORTED)
+    cc = found.toolchain
+    features = found.features
     symbols = ctx.file.symbols
     linking_contexts = [dep[CcInfo].linking_context for dep in ctx.attr.deps]
     link = ctx.actions.declare_file(ctx.label.name + ".link")
@@ -181,15 +178,7 @@ _module = rule(
 # Built by the release's compiler alone, as DuckDB's step is: under
 # --config=llvm on macOS it is skipped, never linked against a DuckDB of
 # another compiler (engine/bazel/duckdb/BUILD.bazel).
-_WITH_THE_STEP = select(
-    {
-        Label("//engine/bazel/duckdb:apple_on_macos"): [],
-        Label("//engine/bazel/duckdb:llvm_on_macos"): ["@platforms//:incompatible"],
-    },
-    no_match_error = "The module is macOS arm64's alone under Bazel: Linux is part 4 " +
-                     "(docs/plans/2026-12-03-bazel.md), Windows waits for #89.\n" +
-                     "Fix: build on macOS, or with CMake (engine/CMakeLists.txt)",
-)
+_WITH_THE_STEP = sq_with_the_step("the module")
 
 def sq_module(name, deps, symbols, out = "_duckdb.abi3.so", map = "_duckdb.map", **kwargs):
     """The one binary `out`, linked statically from `deps`, and the linker's map `map`.
