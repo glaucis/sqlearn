@@ -11,11 +11,13 @@ all but its benchmark run) · Checks: on `bazel-part-2`'s last code commit
 with `--config=release`; 127 and 20 skipped with `--config=llvm`), and
 `just check local all` passes; on `44dd325`, before the review's fixes,
 `just test local python` (2,210 passed, 17 skipped), `just test local engine`
-and `just test local sql` passed; `just verify local` last passed on `main`'s
-merge `17e69f8` (2026-12-04, 16.6 minutes), before part 2; on GitHub the push's
-checks and site passed on `17e69f8`, and the Linux tests (47149568492,
-47149575871) and `validate_linalg` (47149760159, 47149768126) on `6633bcd`, x64
-and arm64, before the move
+and `just test local sql` passed; `just verify local` passed on `ab68e69`
+(2026-12-04, on his word as relayed, 16.0 minutes: every piece passed or was
+skipped as unchanged, the release proofs among them, and the tree is
+remembered); the branch was pushed after it, which starts `checks.yml` on
+GitHub, its result not yet read; on GitHub the push's checks and site passed on
+`17e69f8`, and the Linux tests (47149568492, 47149575871) and `validate_linalg`
+(47149760159, 47149768126) on `6633bcd`, x64 and arm64, before the move
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -80,12 +82,12 @@ Mac's. Bazel's module has the same 31,382 exported symbols as today's and is
 
 **His word for the run that built it, as the session that started this one
 relayed it** (2026-12-04; this session did not hear it from him): "i give you
-full permission... use github actions and etc... so use to maximum subagents
-so it saves your context... and just keep going... if i am not back... just
-keep going". Taken to cover, for part 2: `just verify local` after the
-whole-branch review, and the push of `bazel-part-2`. Not the merge into `main`,
-and no benchmark. Parts 3 to 5 are cut from the tip of the branch before them,
-and each merge waits for him.
+full permission... use github actions and etc... so use to maximum subagents so
+it saves your context... and just keep going... if i am not back... just keep
+going". Taken to cover, for part 2: `just verify local` after the whole-branch
+review (run, passed), and the push of `bazel-part-2` (done). Not the merge into
+`main`, and no benchmark. Parts 3 to 5 are cut from the tip of the branch before
+them, and each merge waits for him.
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
