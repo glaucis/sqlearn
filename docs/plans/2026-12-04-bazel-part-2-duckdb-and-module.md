@@ -226,48 +226,48 @@ commits: the helpers and the small findings, then the copies.
   archive or object of a `_module` copy of one of `groups`; `copy = "module"`
   fails when it takes one of a development copy. Tasks 6 and 7 use the second.
 
-- [ ] **Step 1: Write the failing tests of the first commit.** In
+- [x] **Step 1: Write the failing tests of the first commit.** In
   `tests/checks/test_tools_fetch.py`,
   `test_bazelversion_names_the_pinned_bazel`: `.bazelversion`'s one line is
   the version in the three Bazel lines of `tools/checksums.txt`. In the
   probe's and core's BUILD files, each `sq_args_test` rewritten with one list
   a mnemonic (`compile`, `archive`, `link`).
-- [ ] **Step 2: Run them, see each fail**: `just test local python` for the
+- [x] **Step 2: Run them, see each fail**: `just test local python` for the
   missing `.bazelversion`; `tools/bin/bazel test //engine/...` fails at
   loading on `sq_args_test`'s unknown arguments.
-- [ ] **Step 3: Write `actions.bzl`, the per-mnemonic allow-lists, and
+- [x] **Step 3: Write `actions.bzl`, the per-mnemonic allow-lists, and
   `.bazelversion`**; take `tags = ["change"]` off `group.bzl` and the three
   places of `compile_test.bzl`, and give every `cc_test` `linkstatic = True`.
-- [ ] **Step 4: Run** `tools/bin/bazel test //engine/...`, then with
+- [x] **Step 4: Run** `tools/bin/bazel test //engine/...`, then with
   `--config=llvm` and with `--config=release` → as many tests pass as before
   this task. `tools/bin/bazel query 'attr(tags, "change", //...)'` prints
   nothing.
-- [ ] **Step 5: Commit**: `test: one home for the action helpers, an allow-list
+- [x] **Step 5: Commit**: `test: one home for the action helpers, an allow-list
   a mnemonic (#106)`.
-- [ ] **Step 6: Write the failing tests of the second commit.** In each
+- [x] **Step 6: Write the failing tests of the second commit.** In each
   group's BUILD file: `variants_on_<target>_<flavour>_test` over `:<name>`
   (must carry `-DSQ_LINALG_VARIANTS`) and `:<name>_module` (must not), and no
   longer over `_tested`; `core_args_test`,
   `test_<name>_links_tested_copies_test` and raw's `copts` argument deleted,
   since `sq_group` makes or chooses them itself; core's identity tests over
   its two copies.
-- [ ] **Step 7: Run** `tools/bin/bazel test //engine/...` → fails at loading
+- [x] **Step 7: Run** `tools/bin/bazel test //engine/...` → fails at loading
   on raw's `copts` and the targets `sq_group` does not make yet.
-- [ ] **Step 8: Rewrite `sq_group` for two copies**, with the tests it makes;
+- [x] **Step 8: Rewrite `sq_group` for two copies**, with the tests it makes;
   `compile_test.bzl`'s replays link development copies, and their
   `tested_copies` argument goes.
-- [ ] **Step 9: Break each new test on purpose and see it fail**: a
+- [x] **Step 9: Break each new test on purpose and see it fail**: a
   `copts = ["-O3"]` added inside `sq_group` to one library
   (`<name>_args_test`); `defines` given to the `_module` copy
   (`variants_on_raw_module_*`); a test program made to depend on
   `:raw_module` (`test_raw_copies_test`). Put each back.
-- [ ] **Step 10: Run** the three commands of step 4 → all pass. Each group's
+- [x] **Step 10: Run** the three commands of step 4 → all pass. Each group's
   program runs the cases of the index plan's table (19, 95, 23, 15, 46).
   The module copies are built by nothing yet: after one line added to
   `engine/src/core/parse_version.cpp`, `tools/bin/bazel build -s //engine/...`
   compiles that file once, where it compiled it twice before this task. Take
   the line out.
-- [ ] **Step 11: Commit**: `build: two copies of a group, and its own flags'
+- [x] **Step 11: Commit**: `build: two copies of a group, and its own flags'
   tests (#106)`.
 
 ### Task 2: The flavour is the folder's suffix; the transition to release
