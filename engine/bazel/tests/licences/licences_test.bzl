@@ -61,6 +61,7 @@ _FLAGGED = {
     "/opt/Frameworks": "includes",
     "/opt/iframeworks": "includes",
     "/opt/root": "includes",
+    "/opt/sdk": "includes",
     "/opt/forced.h": "sources",
     "/opt/macros.h": "sources",
 }
@@ -79,6 +80,8 @@ _COPTS = [
     "-iframework",
     "/opt/iframeworks",
     "--sysroot=/opt/root",
+    "-isysroot",
+    "/opt/sdk",
     "-include",
     "/opt/forced.h",
     "-imacros",

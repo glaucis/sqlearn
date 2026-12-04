@@ -102,12 +102,12 @@ some rows alone: each with the rows (THIRD_PARTY.md's names, or :data:`NUMPY`)
 it passes for, the ruling and its date; it fails for any other, and is printed
 with its row on every run."""
 
-SYSTEM_LINK = (
-    "/usr/lib/",
-    "/System/",
-    "/Library/Developer/",
-    "/Applications/Xcode",
-)
+XCODE = r"^/Applications/Xcode[^/]*\.app/"
+"""An Xcode's folders: of /Applications an Xcode's ``.app`` alone, so a
+folder named like one (``XcodeEvil/``) is not the system's; the same as
+engine/bazel/licence_facts.py's SYSTEM."""
+
+SYSTEM_LINK = re.compile(rf"^/usr/lib/|^/System/|^/Library/Developer/|{XCODE}")
 """On macOS, where a library linked into ``_duckdb`` may come from outside
 the build: the system's (its shared cache, under ``/usr/lib``) and the
 SDK's."""
@@ -141,12 +141,8 @@ headers it writes (the build identity, engine/cmake/build_identity.hpp.in;
 under Bazel, engine/bazel/identity.bzl's one file, and no other file Bazel
 generates under engine/src)."""
 
-SYSTEM = (
-    "/Library/Developer/",
-    "/Applications/Xcode",
-    "/usr/include/",
-    "/usr/lib/clang/",
-    "/usr/lib/gcc/",
+SYSTEM = re.compile(
+    rf"^/Library/Developer/|{XCODE}|^/usr/include/|^/usr/lib/clang/|^/usr/lib/gcc/"
 )
 """The system's SDK and compiler headers."""
 
@@ -529,7 +525,7 @@ def _system_link(path: str) -> bool:
     macOS, under :data:`SYSTEM_LINK`; elsewhere, libc's or the compiler
     runtime's (:data:`LINUX_RUNTIME`)."""
     if sys.platform == "darwin":
-        return path.startswith(SYSTEM_LINK)
+        return bool(SYSTEM_LINK.match(path))
     return bool(LINUX_RUNTIME.search(path))
 
 
@@ -674,7 +670,7 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
         for path in sorted(compiled(build, repo)):
             if (
                 any(_matches(path, p) for p in OURS)
-                or path.startswith(SYSTEM)
+                or SYSTEM.match(path)
                 or path in IGNORED
                 or owner(path, table)
             ):

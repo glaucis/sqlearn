@@ -7,12 +7,17 @@ database whose object the link did not take is dropped, with its sources
 and include folders, and one it took is kept; an include folder under which
 no declared file lies is left out, and one holding a declared file is kept,
 but a main-repository folder the step names with no declared file fails,
-unless allowed by name; and every include flag, joined or not, is placed.
+unless allowed by name, as does the execution root itself and a folder of
+a local repository other than the step's own sources; every include flag,
+joined or not, is placed; an absolute path no include flag consumed (a long
+or glued form of one) is refused; and of /Applications only an Xcode's
+`.app` is the system's.
 
     licence_facts_cases_test.py
 """
 
 import posixpath
+import shlex
 import sys
 from collections.abc import Callable
 from pathlib import PurePosixPath
@@ -20,8 +25,10 @@ from pathlib import PurePosixPath
 from engine.bazel.licence_facts import (
     STEP_MISSING_ALLOWED,
     Placer,
+    UndeclaredFolderError,
     UnplacedError,
     compiled,
+    flagged,
     link,
     linked_entries,
     map_files,
@@ -262,6 +269,52 @@ def flag_cases(failures: list[str], placer: Placer) -> None:
         failures.append("did not keep the step's SDK, its -isysroot, as it is")
 
 
+def unconsumed_cases(failures: list[str]) -> None:
+    """Check that an absolute path no include flag consumed is refused.
+
+    Clang's long and glued forms of an include flag (and a flag passed on
+    by -Xclang) are not the flags of FOLDER_FLAGS or FILE_FLAGS: read as
+    nothing, the folder or file they name would be read unseen.
+    """
+    for flags in (
+        "-cxx-isystem/abs/x",
+        "--include-directory=/abs/x",
+        "-Xclang -include -Xclang /abs/x.h",
+        "-iframeworkwithsysroot/abs",
+        "-isystem-after/abs",
+    ):
+        try:
+            flagged(shlex.split(f"c++ {flags} -c x.cpp"))
+            failures.append(f"took {flags}, an absolute path no flag consumed")
+        except UnplacedError:
+            pass
+    sdk = ["c++", "-cxx-isystem", f"{XCODE_SDK}/usr/include/c++/v1", "-c", "x.cpp"]
+    try:
+        flagged(sdk)
+    except UnplacedError:
+        failures.append("refused an unconsumed path of the SDK, the system's")
+    source = f"{DUCKDB}/src/x.cpp"
+    try:
+        flagged([f"{ROOT}/bin/clang++", "-o", "x.o", "-c", source], source)
+    except UnplacedError:
+        failures.append("refused the compiler or the entry's own source")
+
+
+def system_cases(failures: list[str], placer: Placer) -> None:
+    """Check that of /Applications only an Xcode's `.app` is kept as it is."""
+    try:
+        placer.place("/Applications/XcodeEvil/x.h")
+        failures.append("kept /Applications/XcodeEvil/x.h as the system's")
+    except UnplacedError:
+        pass
+    path = "/Applications/Xcode_27.2.app/Contents/x.h"
+    try:
+        if placer.place(path) != path:
+            failures.append(f"did not keep {path} as it is")
+    except UnplacedError:
+        failures.append(f"refused {path}, an Xcode's")
+
+
 def step_folder_cases(failures: list[str], placer: Placer) -> None:
     """Check that the step's main-repository folders need a declared file.
 
@@ -279,6 +332,13 @@ def step_folder_cases(failures: list[str], placer: Placer) -> None:
             failures.append(f"refused the step's folder {folder}, allowed by name")
     if refused(lambda: compiled(placer, [], ["engine/src/none"], [])):
         failures.append("refused a library's folder with no declared file")
+    for folder in (ROOT, f"{ROOT}/external/+new_local_repository+newlib/include"):
+        try:
+            placer.place(folder, include=True, step=True)
+            failures.append(f"left out the step's folder {folder}, undeclared")
+        except UnplacedError as error:
+            if not isinstance(error, UndeclaredFolderError):
+                failures.append(f"refused {folder}, but not as undeclared")
 
 
 def main() -> int:
@@ -310,6 +370,8 @@ def main() -> int:
     except UnplacedError:
         pass
     flag_cases(failures, placer)
+    unconsumed_cases(failures)
+    system_cases(failures, placer)
     step_folder_cases(failures, placer)
 
     for failure in failures:

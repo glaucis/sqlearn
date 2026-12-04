@@ -6962,6 +6962,12 @@
     },
     {
       "area": "validation/_licences",
+      "name": "tests/validation/test__licences.py::test_an_xcode_like_folder_is_not_the_sdk",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_licences",
       "name": "tests/validation/test__licences.py::test_glibcs_start_files_pass_by_their_row",
       "outcome": "passed",
       "tier": "quick"

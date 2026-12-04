@@ -63,13 +63,21 @@ _FOLDER_FLAGS = ["-I", "-isystem", "-iquote", "-idirafter", "-F", "-iframework",
 _FILE_FLAGS = ["-include", "-imacros"]
 
 def _flag_value(argument, flag):
-    """Return the value `argument` joins to `flag`, "" when it is the flag alone, or None."""
+    """Return the value `argument` joins to `flag`, "" when it is the flag alone, or None.
+
+    A value joined to a flag of more than one letter starts with `/` or `.`,
+    else the argument is another flag of a longer name
+    (`-iframeworkwithsysroot`, `-isystem-after`), as clang reads it and
+    licence_facts.py's `_flag_value` does.
+    """
     if argument == flag:
         return ""
     if argument.startswith(flag + "="):
         return argument[len(flag) + 1:]
     if argument.startswith(flag) and not flag.startswith("--"):
-        return argument[len(flag):]
+        value = argument[len(flag):]
+        if len(flag) == 2 or value.startswith("/") or value.startswith("."):
+            return value
     return None
 
 def _flagged(argv):
