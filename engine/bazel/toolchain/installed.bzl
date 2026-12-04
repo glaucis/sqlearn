@@ -13,7 +13,7 @@ def _locked_package(line):
     for extension in _ARCHIVES:
         if package.endswith(extension):
             return package.removesuffix(extension)
-    fail("tools/pixi.lock names a package of no known archive: {}".format(url))
+    fail("tools/pixi.lock names a package of no known archive: {}.\nFix: lock the tools again as docs/architecture/setup.md says (pixi writes .conda or .tar.bz2), then bash tools/fetch.sh".format(url))
 
 def sq_installed_problems(locked, installed):
     """Return what differs between the packages locked and those installed.

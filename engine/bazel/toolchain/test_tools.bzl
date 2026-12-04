@@ -5,8 +5,11 @@ the Python tests what they run by name beside Bazel's own Python:
 - `bin/just` and `bin/uv`, links to the programs found on the PATH Bazel's
   client sees (Homebrew's on this Mac: both start everything else, so they
   are outside tools/pixi.lock);
+- `git`, a link to the git found there, which //engine/bazel/tests:pins_test
+  runs (the system's: the checkout needs it before any lock);
 - `tools_bin`, a link to the checkout's tools/bin, the locked tools;
-- `versions`, the two lines `just --version` and `uv --version` print;
+- `versions`, the three lines `just --version`, `uv --version` and
+  `git --version` print;
 - `identity`, the SHA-256 of the tools' identity (@sq_tools_identity) and of
   `versions`: every Python test has it among its inputs, so a moved tool
   reruns them.
@@ -23,6 +26,7 @@ load(":identity.bzl", "sq_digest")
 _PROGRAMS = {
     "just": "brew install just",
     "uv": "brew install uv",
+    "git": "install git",
 }
 
 def _impl(rctx):
@@ -62,6 +66,14 @@ filegroup(
     ],
 )
 
+# git, for the tests that read the checkout's state, the identity in its
+# runfiles.
+filegroup(
+    name = "git",
+    srcs = ["bin/git"],
+    data = ["identity"],
+)
+
 # The link itself is the target: a folder, as a source file is.
 exports_files([
     "identity",
@@ -84,5 +96,5 @@ sq_test_tools = repository_rule(
         "DEVELOPER_DIR",
     ],
     local = True,
-    doc = "just and uv from the PATH, the checkout's tools/bin, their versions and an identity, for the tests.",
+    doc = "just, uv and git from the PATH, the checkout's tools/bin, their versions and an identity, for the tests.",
 )

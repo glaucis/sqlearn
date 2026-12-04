@@ -155,12 +155,14 @@ sh_test(
     name = "module_shape_test",
     srcs = ["module_shape_test.sh"],
     args = [
+        "$(rootpath @sq_locked_llvm//:nm)",
         "$(rootpath :_duckdb.abi3.so)",
         "$(rootpath :_duckdb.map)",
     ],
     data = [
         ":_duckdb.abi3.so",
         ":_duckdb.map",
+        "@sq_locked_llvm//:nm",
     ],
     size = "small",
 )

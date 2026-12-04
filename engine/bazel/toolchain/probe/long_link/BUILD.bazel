@@ -29,10 +29,14 @@ sh_test(
     name = "debug_map_test",
     srcs = ["debug_map_test.sh"],
     args = [
+        "$(rootpath @sq_locked_llvm//:nm)",
         "$(rootpath :long_link)",
         "400",
     ],
-    data = [":long_link"],
+    data = [
+        ":long_link",
+        "@sq_locked_llvm//:nm",
+    ],
     target_compatible_with = ["@platforms//os:macos"],
 )
 

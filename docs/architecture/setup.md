@@ -201,15 +201,21 @@ inputs, so a tool that moves reruns them. The tools that run are those
 installed: a package installed and not locked, or locked and not installed (the
 same name and version of another build among them), fails every build with
 `Fix: bash tools/fetch.sh`, and the folder is watched, so a package installed or
-taken away is seen at the next command. The tests take two more tools that are
-outside the lock, `just` and `uv`, found on the `PATH` Bazel's client sees
-(Homebrew's on this Mac): the repository `@sq_test_tools`
-(`engine/bazel/toolchain/test_tools.bzl`) links them, links the checkout's
-`tools/bin`, writes the versions they print, and writes an identity of its own,
-the SHA-256 of the tools' identity and those versions. The tests have it among
-their inputs and the C++ does not, so a moved uv reruns the tests and recompiles
-nothing. When `just` or `uv` is missing, every target that takes them fails with
-the `brew install` line that installs it.
+taken away is seen at the next command. The tests take three more tools that
+are outside the lock, `just`, `uv` and `git`, found on the `PATH` Bazel's
+client sees (Homebrew's `just` and `uv` on this Mac): the repository
+`@sq_test_tools` (`engine/bazel/toolchain/test_tools.bzl`) links them, links
+the checkout's `tools/bin`, writes the versions they print, and writes an
+identity of its own, the SHA-256 of the tools' identity and those versions. The
+tests have it among their inputs and the C++ does not, so a moved uv reruns the
+tests and recompiles nothing. When one is missing, every target that takes it
+fails with the line that installs it (`brew install just`, `brew install uv`,
+`install git`). `//engine/bazel/tests:pins_test` runs that `git`. The tests
+that read a binary's symbols or its ELF headers run the lock's `llvm-nm` and
+`llvm-readelf` (`@sq_locked_llvm//:nm` and `:readelf`, each with the tools'
+identity), which read Mach-O and ELF alike, never the system's `nm`. Every
+failure of these repositories ends with a `Fix:` line for the system it failed
+on (`//engine/bazel/toolchain/tests:toolchain_failures_test`).
 
 `tools/bin/bazel test //engine/...` runs the engine's tests: 178 targets in
 `dev` (the default), 172 of them not tagged `full`, and in `--config=release`

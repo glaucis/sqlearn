@@ -31,8 +31,23 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
             visibility = ["//visibility:private"],
         )
 
-    # The toolchain's own module, the system's headers (repos.bzl).
-    native.exports_files(["module.modulemap"])
+    # The toolchain's own module, the system's headers (repos.bzl); the
+    # wrapped clang++, which probe:conda_config_test runs.
+    native.exports_files([
+        "bin/clang++",
+        "module.modulemap",
+    ])
+
+    # The locked readers, for the tests that read a binary: one file each,
+    # for $(rootpath), the tools' identity in its runfiles, so a moved tool
+    # reruns them.
+    for name in ["nm", "readelf"]:
+        native.filegroup(
+            name = name,
+            srcs = ["bin/llvm-" + name],
+            data = [_IDENTITY],
+            visibility = ["//visibility:public"],
+        )
 
     cc_tool_map(
         name = "tools",

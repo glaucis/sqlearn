@@ -5,8 +5,14 @@
 # symbols through dladdr and, on macOS, its stack through the system's
 # libunwind, the back-ends that file chooses.
 #
-#   cpptrace_test.sh <the files of @cpptrace>...
+#   cpptrace_test.sh <llvm-nm> <the files of @cpptrace>...
+#
+# The symbols are read by the locked llvm-nm (@sq_locked_llvm//:nm), which
+# reads Mach-O and ELF alike.
 set -u
+
+nm=$1
+shift
 
 archive=
 for file do
@@ -20,7 +26,7 @@ if [ -z "$archive" ]; then
     exit 1
 fi
 
-symbols=$(nm "$archive" 2>/dev/null)
+symbols=$("$nm" "$archive" 2>/dev/null)
 failed=0
 foreign=$(printf '%s\n' "$symbols" | grep -E ' [TtUu] _?(dwarf_|ZSTD_)' | sort -u | head -5)
 if [ -n "$foreign" ]; then

@@ -10,11 +10,15 @@
 # object of each group, of the extension and of DuckDB, so the link took
 # all of them.
 #
-#   module_shape_test.sh <_duckdb.abi3.so> <_duckdb.map>
+#   module_shape_test.sh <llvm-nm> <_duckdb.abi3.so> <_duckdb.map>
+#
+# The symbols are read by the locked llvm-nm (@sq_locked_llvm//:nm), given
+# options Apple's nm and llvm-nm both take.
 set -u
 
-module=$1
-map=$2
+nm=$1
+module=$2
+map=$3
 failed=0
 
 fail() {
@@ -53,7 +57,7 @@ else
         "Fix: link every library of ours statically (sq_module, engine/bazel/module.bzl)"
 fi
 
-exported=$(nm -gU "$module")
+exported=$("$nm" -g -U "$module")
 for entry in _PyInit__duckdb _PyInit__native; do
     if printf '%s\n' "$exported" | grep -qE " $entry\$"; then
         echo "$module exports $entry."
