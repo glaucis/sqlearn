@@ -1,69 +1,143 @@
-"""sq_tested_copies_test: an analysis test that a test program links the
-tests' copy of each group it names, `:<group>_tested`, and no other copy of
-it (engine/bazel/group.bzl). CMake's presets put the test-only definitions
-(SQ_LINALG_VARIANTS, SQ_CRASH_TEST_HOOKS) on the groups' libraries
-themselves, so every program of a preset links the copy that carries them;
-a program linking both a plain and a tested copy of one group would hold two
-definitions of its functions, compiled two ways.
+"""sq_copies_test: an analysis test that a program links one copy of each
+group it names, and never the other (engine/bazel/group.bzl).
 
-It reads the program's link: its inputs under engine/src/<group>/ must
-include lib<group>_tested.a, and no other archive of the group (lib<group>.a,
-its `_module` copy, its isolated sources' plain libraries) nor any object
-compiled for one.
+A group has two copies: the development one, `:<group>`, with the test-only
+definitions (SQ_LINALG_VARIANTS, SQ_CRASH_TEST_HOOKS), which the tests,
+replays and benchmarks link, as every program of a CMake preset links the
+libraries that carry them; and the module's, `:<group>_module`, the shipped
+objects, which carry none. A test program that took a module copy would
+test objects compiled another way; the module, if it took a development
+copy, would ship the test hooks; a program holding both would hold two
+definitions of the group's functions.
+
+It reads the program's link: for each group named, an archive of the wanted
+copy must be among its inputs under engine/src/<group>/; and of every group,
+named or not, no archive or object of the other copy (its isolated sources'
+libraries, as core_version, count with the copy they belong to), nor any
+group linked as a shared library.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load(":actions.bzl", "LINK", "cpp_actions")
 
+_MODULE = "_module"
+
+def _owner(base):
+    """Return the library an input under a group's folder belongs to, or None.
+
+    `lib<owner>.a` (or `.lo`, an alwayslink archive) is an archive;
+    `_objs/<owner>/…` an object compiled for one.
+    """
+    if base.startswith("_objs/"):
+        return base.split("/")[1]
+    if base.startswith("lib"):
+        return base.removeprefix("lib").partition(".")[0]
+    return None
+
+def _group_of(path):
+    """Return the group of an input under engine/src/<group>/, or None."""
+    parts = path.split("/")
+    if len(parts) > 3 and parts[0] == "engine" and parts[1] == "src":
+        return parts[2]
+    return None
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     label = analysistest.target_under_test(env).label
+    module = ctx.attr.copy == "module"
     links = cpp_actions(env, [LINK])
     if not links:
         analysistest.fail(env, "{} has no link".format(label))
     for action in links:
         inputs = [f.short_path for f in action.inputs.to_list()]
+
+        # Every group's libraries among the inputs, by group and owner: the
+        # wrong copy is looked for in every group, listed or not, so a copy
+        # that came in by a dependency nobody listed is found too. The
+        # target's own package is read only when it is a listed group (raw's
+        # test program lives beside raw; the bindings live under engine/src/
+        # and are no group).
+        owners = {}
+        for path in inputs:
+            group = _group_of(path)
+            if group == None:
+                continue
+            if label.package == "engine/src/" + group and group not in ctx.attr.groups:
+                continue
+            owner = _owner(path.removeprefix("engine/src/{}/".format(group)))
+
+            # The group's libraries alone: `<group>`, its isolated sources'
+            # `<group>_<stem>`, and their `_module` twins; a program of the
+            # same package (test_<group>) is not one.
+            if owner != None and (owner == group or owner.startswith(group + "_")):
+                owners.setdefault(group, {}).setdefault(owner, []).append(path)
+
+        # A group's library linked as a shared library lies under _solib_,
+        # its name mangled; a group is linked statically, whichever copy.
+        shared = [p for p in inputs if "_solib_" in p and "engine_Ssrc_S" in p]
+        if shared:
+            analysistest.fail(env, "{} links a group as a shared library: {}\nFix: link it statically (linkstatic = True, sq_group, engine/bazel/group.bzl)".format(
+                label,
+                " ".join(sorted(shared)),
+            ))
+
         for group in ctx.attr.groups:
+            wanted = group + _MODULE if module else group
             folder = "engine/src/{}/".format(group)
-            tested = "{}lib{}_tested.a".format(folder, group)
-            if tested not in inputs:
-                analysistest.fail(env, "{} does not link {}, the tests' copy of {}".format(label, tested, group))
-            plain = []
-            for path in inputs:
-                if not path.startswith(folder):
-                    continue
-                base = path.removeprefix(folder)
-                if base.startswith("_objs/"):
-                    owner = base.split("/")[1]
-                    if owner.startswith(group) and not owner.endswith("_tested"):
-                        plain.append(path)
-                elif base.startswith("lib") and not base.partition(".")[0].endswith("_tested"):
-                    plain.append(path)
-            if plain:
-                analysistest.fail(env, "{} links a copy of {} other than its tests' copy: {}\nFix: map the group to its _tested label (sq_group, engine/bazel/group.bzl)".format(
+            found = owners.get(group, {}).get(wanted, [])
+            if not [p for p in found if not p.removeprefix(folder).startswith("_objs/")]:
+                analysistest.fail(env, "{} does not link {}, the {} copy of {}\nFix: depend on //{}:{} (sq_group, engine/bazel/group.bzl)".format(
                     label,
+                    ":" + wanted,
+                    "module's" if module else "development",
                     group,
-                    " ".join(plain),
+                    folder.removesuffix("/"),
+                    wanted,
+                ))
+        for group, by_owner in owners.items():
+            other = []
+            for owner, paths in by_owner.items():
+                if owner.endswith(_MODULE) != module:
+                    other += paths
+            if other:
+                analysistest.fail(env, "{} links the {} copy of {}: {}\nFix: depend on {} (sq_group, engine/bazel/group.bzl)".format(
+                    label,
+                    "development" if module else "module's",
+                    group,
+                    " ".join(sorted(other)),
+                    ":" + (group + _MODULE if module else group),
                 ))
     return analysistest.end(env)
 
-_tested_copies_test = analysistest.make(
+_copies_test = analysistest.make(
     _impl,
-    attrs = {"groups": attr.string_list(doc = "The groups whose tests' copy alone the program links.")},
+    attrs = {
+        "copy": attr.string(
+            doc = "The copy the program links: dev or module.",
+            values = ["dev", "module"],
+        ),
+        "groups": attr.string_list(doc = "The groups, by name, whose one copy the program links."),
+    },
 )
 
-def sq_tested_copies_test(name, target, groups, **kwargs):
-    """Fail when `target` links a copy of one of `groups` other than `:<group>_tested`.
+def sq_copies_test(name, target, groups, copy, **kwargs):
+    """Fail when `target` links the other copy of one of `groups`, or not `copy`.
 
     Args:
         name: The test's name.
-        target: The test program whose link is read.
-        groups: The groups, by name ("raw"), whose tests' copy alone it links.
+        target: The program whose link is read.
+        groups: The groups, by name ("raw"), whose wanted copy it must
+            link. The other copy is refused of every group, named or not.
+        copy: "dev", the development copies (`:<group>`), as every test,
+            replay and benchmark; or "module", the module's
+            (`:<group>_module`), as the module and the programs built from
+            its objects.
         **kwargs: Common test attributes.
     """
-    _tested_copies_test(
+    _copies_test(
         name = name,
         target_under_test = target,
         groups = groups,
+        copy = copy,
         **kwargs
     )

@@ -113,6 +113,8 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
     checked = [m for m, allowed in lists.items() if allowed != None]
     if not checked:
         fail("sq_args_test(name = \"{}\"): no list given.\nFix: give compile, archive or link, the lines to hold".format(name))
+    if defines and compile == None:
+        fail("sq_args_test(name = \"{}\"): defines are allowed on a compile, and no compile list is given.\nFix: give compile, or leave defines out".format(name))
     _args_test(
         name = name,
         target_under_test = target,

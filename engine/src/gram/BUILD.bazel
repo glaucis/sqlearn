@@ -3,7 +3,6 @@
 # the pure core of sqlearn_gram, over raw's BLAS. Its validation runner is
 # CMake's for now (validation/sqlearn/gram/validate_gram.py).
 
-load("//engine/bazel:copies_test.bzl", "sq_tested_copies_test")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
 
@@ -23,34 +22,23 @@ sq_group(
     tests = ["//engine/tests/gram:test_moments.cpp"],
 )
 
-# gram has no test-only definition of its own, but its tests' copy is
+# gram has no test-only definition of its own, but its development copy is
 # compiled against raw's, which carries SQ_LINALG_VARIANTS (as CMake's
 # PUBLIC definition reaches it); the module's copy never.
 [
     sq_flags_test(
         name = "variants_on_{}_{}_test".format(target, flavor),
         flavor = flavor,
-        must = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_tested") else [],
-        must_not = [] if target.endswith("_tested") else ["-DSQ_LINALG_VARIANTS"],
+        must = [] if target.endswith("_module") else ["-DSQ_LINALG_VARIANTS"],
+        must_not = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_module") else [],
         target = ":" + target,
     )
     for target in [
         "gram",
         "gram_module",
-        "gram_tested",
     ]
     for flavor in [
         "dev",
         "release",
     ]
 ]
-
-# test_gram links the tests' copies of raw and gram alone.
-sq_tested_copies_test(
-    name = "test_gram_links_tested_copies_test",
-    groups = [
-        "gram",
-        "raw",
-    ],
-    target = ":test_gram",
-)

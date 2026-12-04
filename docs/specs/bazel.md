@@ -113,8 +113,8 @@ address and undefined-behaviour sanitizers stay in "change": they are the
 
 **How a target is marked for a tier**, the agent's call: a test is in the
 full tier when it carries the tag `full`; every other test is by change. No
-other tier tag exists. (Part 1 left the tag `change` on eighteen tests; part
-2's first task takes it off.)
+other tier tag exists. (The tag `change` that part 1 put on eighteen tests
+was taken off by part 2's first task.)
 
 "Full" means every test and every check runs again, none answered from the
 cache; compiles and links are still taken from the cache, so DuckDB is not

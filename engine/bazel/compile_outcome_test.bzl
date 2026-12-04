@@ -16,6 +16,7 @@ must-not-compile cases and their controls.
 """
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load(":actions.bzl", "COMPILE", "arguments")
 
 _CompileActionsInfo = provider(
     doc = "A target's C++ compile actions, as Bazel wrote them.",
@@ -27,7 +28,7 @@ _CompileActionsInfo = provider(
 
 def _actions_aspect_impl(target, _ctx):
     return [_CompileActionsInfo(
-        actions = [a for a in target.actions if a.mnemonic == "CppCompile"],
+        actions = [a for a in target.actions if a.mnemonic == COMPILE],
         headers = target[CcInfo].compilation_context.headers,
     )]
 
@@ -81,7 +82,7 @@ def _impl(ctx):
     # What the replayed line must carry: a case that lacks one of our flags
     # could fail, or compile, for a reason the real build never has.
     wanted = ctx.attr.carries + ["-D" + d for d in ctx.attr.defines]
-    missing = [w for w in wanted if w not in action.argv[1:]]
+    missing = [w for w in wanted if w not in arguments(action)]
     outcome = ctx.actions.declare_file(ctx.label.name + ".outcome")
     log = ctx.actions.declare_file(ctx.label.name + ".log")
     ctx.actions.run_shell(

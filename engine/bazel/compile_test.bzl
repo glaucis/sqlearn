@@ -27,7 +27,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":compile_outcome_test.bzl", "sq_compile_outcome_test")
-load(":copies_test.bzl", "sq_tested_copies_test")
+load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_CANARY_COPTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "sq_warning_off")
 
 def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_fault = []):
@@ -129,25 +129,22 @@ def sq_canary(name, src, sanitizer):
         tags = ["canary"],
     )
 
-def sq_fuzz_target(name, groups, label, tested_copies = []):
+def sq_fuzz_target(name, groups, label):
     """A fuzz target's objects, `:fuzz_<name>_objects`, and its replay, `:replay_<name>`.
 
     The objects are fuzz_<name>.cpp compiled with our flags in every
-    flavour, against the plain groups, and linked into nothing: libFuzzer's
-    program comes with the fuzzing flavour (part 5). The replay is
-    replay_<name>.cpp linked with the tests' copies of `groups`, as every
-    test program, and run on every file of corpus/<name>/: each is in its
-    data and on its command line.
+    flavour, against the groups' development copies, and linked into
+    nothing: libFuzzer's program comes with the fuzzing flavour (part 5).
+    The replay is replay_<name>.cpp linked with the development copies of
+    `groups`, as every test program, and run on every file of
+    corpus/<name>/: each is in its data and on its command line.
+    `:replay_<name>_copies_test` holds that it links no module copy of them.
 
     Args:
         name: The target's name: fuzz_<name>.cpp, replay_<name>.cpp,
             <name>_property.hpp and corpus/<name>/ are its files.
         groups: The groups the property's header includes.
         label: CTest's label of the replay (its group), kept as a tag.
-        tested_copies: The groups, by name ("raw"), whose tests' copy the
-            replay links and no other copy of (sq_tested_copies_test): every
-            group it links that has a tests' copy of its own (core's is an
-            alias of core).
     """
     header = name + "_property.hpp"
     cc_library(
@@ -163,7 +160,6 @@ def sq_fuzz_target(name, groups, label, tested_copies = []):
     corpus = native.glob(["corpus/{}/*".format(name)])
     if not corpus:
         fail("sq_fuzz_target(name = \"{}\"): corpus/{}/ holds no file.\nFix: keep the target's corpus there".format(name, name))
-    tested = [g + "_tested" if ":" in g else "{}:{}_tested".format(g, g.rpartition("/")[2]) for g in groups]
     cc_test(
         name = "replay_" + name,
         srcs = [
@@ -175,7 +171,7 @@ def sq_fuzz_target(name, groups, label, tested_copies = []):
         linkopts = SQ_LINKOPTS,
         args = ["$(rootpath {})".format(f) for f in corpus],
         data = corpus,
-        deps = tested,
+        deps = groups,
         # The groups linked into the program, as every test program's.
         linkstatic = True,
         size = "small",
@@ -183,10 +179,10 @@ def sq_fuzz_target(name, groups, label, tested_copies = []):
         tags = [label],
     )
 
-    # The replay links the tests' copies alone, never a plain one beside.
-    if tested_copies:
-        sq_tested_copies_test(
-            name = "replay_{}_links_tested_copies_test".format(name),
-            groups = tested_copies,
-            target = ":replay_" + name,
-        )
+    # The replay links the development copies alone, never a module's.
+    sq_copies_test(
+        name = "replay_{}_copies_test".format(name),
+        copy = "dev",
+        groups = [native.package_relative_label(g).name for g in groups],
+        target = ":replay_" + name,
+    )

@@ -5,12 +5,9 @@
 # a library of its own, :core_version, which the group's library links
 # (sq_group's isolated_srcs); the identity_seen_by_*_test hold it.
 
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
 load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:identity.bzl", "sq_build_identity")
 load("//engine/bazel:identity_test.bzl", "sq_identity_seen_test")
-load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
-load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
 package(features = [
     "layering_check",
@@ -42,21 +39,9 @@ sq_group(
     ],
 )
 
-# A real group's compile and archive lines hold the toolchain probe's
-# allow-list, this package's features' arguments, and exactly the flags
-# engine/bazel/flags.bzl gives a group in the flavour built: a flag that
-# reaches a group from anywhere else fails it.
-sq_args_test(
-    name = "core_args_test",
-    archive = ARCHIVE_ALLOWED,
-    compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS,
-    defines = SQ_DEFINES,
-    target = ":core",
-)
-
-# The build identity reaches version.cpp's compile alone, in each copy of the
-# group: no other file of core, nor anything depending on it, could include
-# it (CMake's rule).
+# The build identity reaches version.cpp's compile alone, in both copies of
+# the group (the development one and the module's): no other file of core,
+# nor anything depending on it, could include it (CMake's rule).
 [
     sq_identity_seen_test(
         name = "identity_seen_by_{}_test".format(target),
