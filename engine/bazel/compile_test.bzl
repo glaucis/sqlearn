@@ -85,7 +85,9 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
         )
 
 # Each sanitizer's canary: its name in engine/tests/canary/, what it reports
-# (engine/tests/CMakeLists.txt) and the flavours that carry the sanitizer
+# (engine/tests/CMakeLists.txt), where the report must say the fault is (its
+# source's name: a report that found no debug information names an address,
+# main+0x2dc, not the file and line) and the flavours that carry the sanitizer
 # (engine/bazel/flags.bzl). A canary is built in those alone: in another, its
 # test would fail for the flavour, not the program. A key is the sanitizer's
 # name in -fsanitize=, which canaries_test reads off the canary's own compile
@@ -93,8 +95,8 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
 # that does not must not (engine/bazel/tests/canaries_test.bzl). Task 5 of
 # part 5 adds leak, thread and type with their flavours.
 _SANITIZERS = {
-    "address": struct(canary = "asan", report = "ERROR: AddressSanitizer: heap-buffer-overflow", flavors = ["dev"]),
-    "undefined": struct(canary = "ubsan", report = "runtime error: signed integer overflow", flavors = ["dev"]),
+    "address": struct(canary = "asan", report = "ERROR: AddressSanitizer: heap-buffer-overflow", where = "asan.cpp:", flavors = ["dev"]),
+    "undefined": struct(canary = "ubsan", report = "runtime error: signed integer overflow", where = "ubsan.cpp:", flavors = ["dev"]),
 }
 
 # The canary of each sanitizer, by its name in -fsanitize=, for canaries_test.
@@ -173,13 +175,36 @@ def sq_canary(name, src, sanitizer):
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
         target_compatible_with = compatible,
+        # Read by report_lines_test, for its .dSYM.
+        visibility = ["//engine/bazel/tests:__pkg__"],
     )
+
+    # The program's .dSYM, which the toolchain makes at its link on macOS
+    # (engine/bazel/toolchain/BUILD.bazel, generate_dsym_file), and nothing
+    # on Linux, where the program holds its own debug lines.
+    native.filegroup(
+        name = "canary_{}_dsym".format(name),
+        srcs = [":canary_" + name],
+        output_group = "dsyms",
+        target_compatible_with = compatible,
+    )
+    symbolizer = Label("//engine/bazel/toolchain:symbolizer")
     sh_test(
         name = name,
         srcs = [Label("//engine/tests/canary:expect_finding.sh")],
         args = ["$(rootpath :canary_{})".format(name)],
-        data = [":canary_" + name],
-        env = {"REPORT": entry.report},
+        # The .dSYM beside the program, and the symbolizer that reads it: the
+        # report names the fault's file and line (WHERE).
+        data = [
+            ":canary_" + name,
+            ":canary_{}_dsym".format(name),
+            symbolizer,
+        ],
+        env = {
+            "ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(symbolizer),
+            "REPORT": entry.report,
+            "WHERE": entry.where,
+        },
         target_compatible_with = compatible,
         size = "small",
         timeout = "moderate",
@@ -242,6 +267,8 @@ def sq_fuzz_target(name, groups, label):
         size = "small",
         timeout = "moderate",
         tags = [label],
+        # Read by report_lines_test, for its .dSYM.
+        visibility = ["//engine/bazel/tests:__pkg__"],
     )
 
     # The replay links the development copies alone, never a module's.

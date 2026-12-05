@@ -15,6 +15,7 @@ load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load(":installed_test.bzl", "sq_installed_test_suite")
+load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(default_visibility = ["//visibility:public"])
@@ -93,6 +94,42 @@ cc_args(
     name = "oso_prefix",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     args = ["-Wl,-oso_prefix,__BAZEL_EXECUTION_ROOT__/"],
+)
+
+# A program's debug information beside it, <program>.dSYM, made at the link
+# (finding 1 of part 1's review): on macOS the program keeps no debug lines
+# of its own, only the debug map naming its objects relative to the
+# execution root (-oso_prefix), which a test, run elsewhere, cannot follow,
+# so AddressSanitizer's reports named an address (main+0x2dc) and no line.
+# rules_cc declares the .dSYM when this feature is on, as the link's
+# output; the wrapper (wrapper.sh) runs dsymutil after the link, in the
+# execution root, where those paths lead. Only the action's environment
+# names it: the link's line is unchanged. A canary's test places the .dSYM
+# beside its program in its runfiles (compile_test.bzl, sq_canary), and
+# //engine/bazel/tests:report_lines_test every test program's; a cc_test's
+# own runfiles cannot hold its link's output, so a group's test finds it
+# beside the program in bazel-out, where the symbolizer looks (the program's
+# real path), once Bazel has fetched it there.
+cc_args(
+    name = "dsym_args",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    env = {"SQ_DSYM_PATH": "{dsym_path}"},
+    format = {"dsym_path": "@rules_cc//cc/toolchains/variables:dsym_path"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:dsym_path",
+)
+
+cc_feature(
+    name = "generate_dsym_file",
+    args = [":dsym_args"],
+    overrides = "@rules_cc//cc/toolchains/features/legacy:generate_dsym_file",
+)
+
+# The feature where the program keeps no debug lines of its own: macOS.
+_DSYM_ON_MACOS = sq_by_place(
+    "the .dSYM made at a program's link",
+    macos_arm64 = [":generate_dsym_file"],
+    linux_x86_64 = [],
+    linux_aarch64 = [],
 )
 
 # Apple's archiver and linker write each object's modification time unless
@@ -254,9 +291,13 @@ cc_toolchain(
     compiler = "clang",
     enabled_features = _BAZELS_OWN + [
         ":external_include_paths",
+        ":generate_dsym_file",
         ":module_maps",
     ],
-    known_features = _BAZELS_OWN + _FEATURES + [":external_include_paths"],
+    known_features = _BAZELS_OWN + _FEATURES + [
+        ":external_include_paths",
+        ":generate_dsym_file",
+    ],
     module_map = "@sq_apple_clang//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,
@@ -279,11 +320,11 @@ cc_toolchain(
         ":external_include_paths",
         ":module_maps",
         "@sq_locked_llvm//:standard_library_run_path",
-    ],
+    ] + _DSYM_ON_MACOS,
     known_features = _BAZELS_OWN + _FEATURES + [
         ":external_include_paths",
         "@sq_locked_llvm//:standard_library_run_path",
-    ],
+    ] + _DSYM_ON_MACOS,
     module_map = "@sq_locked_llvm//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,
@@ -328,6 +369,20 @@ toolchain(
     target_compatible_with = ["@platforms//os:linux"],
     toolchain = ":locked_llvm",
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+# AddressSanitizer's symbolizer, of the compiler that built the program
+# (ASAN_SYMBOLIZER_PATH; engine/bazel/compile_test.bzl, sq_canary): Xcode's
+# atos under Xcode's clang, the locked llvm-symbolizer under the locked LLVM.
+# Each reads a program's .dSYM beside it on macOS, the program itself on
+# Linux.
+alias(
+    name = "symbolizer",
+    actual = sq_by_compiler(
+        "AddressSanitizer's symbolizer",
+        apple = "@sq_apple_clang//:symbolizer",
+        llvm = "@sq_locked_llvm//:symbolizer",
+    ),
 )
 
 # The packages installed under tools/.pixi against the lock's

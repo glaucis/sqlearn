@@ -343,6 +343,8 @@ def sq_group(
         # `moderate`'s.
         size = "small",
         timeout = "moderate",
+        # Read by report_lines_test, for its .dSYM.
+        visibility = ["//engine/bazel/tests:__pkg__"],
     )
 
     # The program's compile and link lines, as its group's.

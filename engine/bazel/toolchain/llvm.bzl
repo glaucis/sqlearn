@@ -42,7 +42,9 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
     # The locked readers, for the tests that read a binary: one file each,
     # for $(rootpath), the tools' identity in its runfiles, so a moved tool
     # reruns them.
-    for name in ["nm", "readelf"]:
+    # llvm-symbolizer is AddressSanitizer's symbolizer under this compiler
+    # (//engine/bazel/toolchain:symbolizer).
+    for name in ["nm", "readelf", "symbolizer"]:
         native.filegroup(
             name = name,
             srcs = ["bin/llvm-" + name],

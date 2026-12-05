@@ -30,6 +30,16 @@ def sq_apple_tools(sdk, includes):
     # The toolchain's own module, the system's headers (repos.bzl).
     native.exports_files(["module.modulemap"])
 
+    # AddressSanitizer's symbolizer under this compiler, Xcode's atos, which
+    # reads the .dSYM beside a program (//engine/bazel/toolchain:symbolizer);
+    # the tools' identity in its runfiles, so a moved Xcode reruns its tests.
+    native.filegroup(
+        name = "symbolizer",
+        srcs = ["bin/atos"],
+        data = [_IDENTITY],
+        visibility = ["//visibility:public"],
+    )
+
     cc_tool_map(
         name = "tools",
         tools = {

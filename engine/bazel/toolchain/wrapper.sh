@@ -5,7 +5,15 @@
 # the folder the action runs in, in the arguments and in a params file
 # (@file) an argument names, which is read from a copy. Nothing else is
 # added. The copies are removed however it ends, killed too (the traps).
+#
+# On macOS a link whose environment names SQ_DSYM_PATH (the toolchain's
+# generate_dsym_file feature, engine/bazel/toolchain/BUILD.bazel) is
+# followed, once the link passed, by @DSYMUTIL@ writing the program's debug
+# information there, a .dSYM: run here, in the execution root, where the
+# debug map's relative paths (-oso_prefix) lead to the objects. The link's
+# own line is unchanged.
 set -u
+dsymutil="@DSYMUTIL@"
 root=$(pwd -P)
 PWD=$root
 export PWD
@@ -96,7 +104,7 @@ done
 case $output in
 *.processed) ;;
 *)
-    if [ -z "$copies" ]; then
+    if [ -z "$copies" ] && [ -z "${SQ_DSYM_PATH:-}" ]; then
         exec "@TOOL@" "$@"
     fi
     ;;
@@ -121,4 +129,17 @@ case $output in
     fi
     ;;
 esac
+if [ "$status" -eq 0 ] && [ -n "${SQ_DSYM_PATH:-}" ]; then
+    if [ ! -x "$dsymutil" ]; then
+        echo "The link asks for a .dSYM ($SQ_DSYM_PATH), but this tool's wrapper has no dsymutil." >&2
+        echo "Fix: the toolchain's repository names dsymutil on macOS alone (engine/bazel/toolchain/repos.bzl); turn generate_dsym_file off elsewhere" >&2
+        exit 1
+    fi
+    # rules_cc names it <program>.dSYM, beside the program; the program's
+    # -o may be in a params file.
+    "$dsymutil" -o "$SQ_DSYM_PATH" "${SQ_DSYM_PATH%.dSYM}" &
+    child=$!
+    wait "$child" || status=$?
+    child=
+fi
 exit "$status"

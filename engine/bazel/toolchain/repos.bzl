@@ -37,13 +37,14 @@ def _run(rctx, command, fix, environment = {}):
         ))
     return done.stdout.strip()
 
-def _wrap(rctx, name, tool):
-    """Write the wrapper bin/<name> for the tool at an absolute path."""
+def _wrap(rctx, name, tool, dsymutil = ""):
+    """Write the wrapper bin/<name> for the tool at an absolute path, and the
+    dsymutil a link that asks for a .dSYM runs after it (macOS alone)."""
     template = Label("//engine/bazel/toolchain:wrapper.sh")
 
     # Watched, so an edit of the wrapper writes every wrapper again.
     rctx.watch(template)
-    rctx.file("bin/" + name, rctx.read(template).replace("@TOOL@", tool), executable = True)
+    rctx.file("bin/" + name, rctx.read(template).replace("@TOOL@", tool).replace("@DSYMUTIL@", dsymutil), executable = True)
 
 def _builtin_includes(rctx, compiler, arguments, fix):
     """Return the folders the compiler searches for <...> headers by itself."""
@@ -145,6 +146,8 @@ exports_files(["module.modulemap"])
 filegroup(name = "system", visibility = ["//visibility:public"])
 
 filegroup(name = "tools", visibility = ["//visibility:public"])
+
+filegroup(name = "symbolizer", visibility = ["//visibility:public"])
 """)
         return
     developer = _developer(rctx, _XCODE_FIX)
@@ -156,8 +159,15 @@ filegroup(name = "tools", visibility = ["//visibility:public"])
         "clang++": _run(rctx, ["xcrun", "--find", "clang++"], _XCODE_FIX, environment),
         "libtool": _run(rctx, ["xcrun", "--find", "libtool"], _XCODE_FIX, environment),
     }
+
+    # Xcode's dsymutil, which a link run by a wrapper may ask for (wrapper.sh),
+    # and its atos, AddressSanitizer's symbolizer under Xcode's clang
+    # (engine/bazel/compile_test.bzl, sq_canary), linked to as the readers of
+    # the locked LLVM are (llvm.bzl).
+    dsymutil = _run(rctx, ["xcrun", "--find", "dsymutil"], _XCODE_FIX, environment)
     for name, tool in tools.items():
-        _wrap(rctx, name, tool)
+        _wrap(rctx, name, tool, dsymutil)
+    rctx.symlink(_run(rctx, ["xcrun", "--find", "atos"], _XCODE_FIX, environment), "bin/atos")
     includes = _builtin_includes(rctx, clang, ["-isysroot", sdk], _XCODE_FIX)
     _module_map(rctx, includes, _XCODE_FIX)
     _write(rctx, "apple", {
@@ -198,13 +208,22 @@ def _locked_llvm_impl(rctx):
     else:
         values["libcxx"] = str(root.get_child("lib"))
         archiver = "llvm-ar"
+
+    # On macOS the locked dsymutil, which a link run by a wrapper may ask for
+    # (wrapper.sh); none elsewhere, where a program holds its own debug lines.
+    dsymutil = ""
+    if rctx.os.name == "mac os x":
+        dsymutil = str(root.get_child("bin").get_child("dsymutil"))
+        if not rctx.path(dsymutil).exists:
+            fail("The locked dsymutil is not at {}.\nFix: bash tools/fetch.sh".format(dsymutil))
     for name in ["clang", "clang++"]:
-        _wrap(rctx, name, str(root.get_child("bin").get_child(name)))
-    _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)))
+        _wrap(rctx, name, str(root.get_child("bin").get_child(name)), dsymutil)
+    _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)), dsymutil)
 
     # The readers the tests take (:nm, :readelf), links to the locked ones:
-    # llvm-nm and llvm-readelf read Mach-O and ELF alike.
-    for name in ["llvm-nm", "llvm-readelf"]:
+    # llvm-nm and llvm-readelf read Mach-O and ELF alike; llvm-symbolizer,
+    # AddressSanitizer's symbolizer under the locked LLVM (:symbolizer).
+    for name in ["llvm-nm", "llvm-readelf", "llvm-symbolizer"]:
         tool = root.get_child("bin").get_child(name)
         if not tool.exists:
             fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))

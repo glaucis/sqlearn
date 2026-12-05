@@ -20,6 +20,10 @@ second copy comes back.
   or linked against a DuckDB of another compiler; on Linux the locked
   Clang, the one toolchain there. Elsewhere it fails with one message
   naming `what`.
+- `sq_by_compiler(what, apple, llvm)`: `apple` where Xcode's clang
+  compiles (macOS, the default), `llvm` where the locked LLVM does (macOS
+  under --config=llvm, and Linux, where it is the one toolchain); elsewhere
+  it fails naming `what`.
 - `sq_not_built(what, fix, built)`: the message of a select with no branch
   for the place it is built on, naming `what` and where it is `built`,
   ending with the `Fix:` line `fix` and the one constant every such line
@@ -115,6 +119,18 @@ def sq_with_the_step(what):
             Label("//engine/bazel/platforms:llvm_on_macos"): ["@platforms//:incompatible"],
             Label("//engine/bazel/platforms:linux_x86_64"): [],
             Label("//engine/bazel/platforms:linux_aarch64"): [],
+        },
+        no_match_error = sq_not_built(what, _BUILD_THERE),
+    )
+
+def sq_by_compiler(what, apple, llvm):
+    """Return a select of `apple` under Xcode's clang and `llvm` under the locked LLVM, failing elsewhere naming `what`."""
+    return select(
+        {
+            Label("//engine/bazel/platforms:apple_on_macos"): apple,
+            Label("//engine/bazel/platforms:llvm_on_macos"): llvm,
+            Label("//engine/bazel/platforms:linux_x86_64"): llvm,
+            Label("//engine/bazel/platforms:linux_aarch64"): llvm,
         },
         no_match_error = sq_not_built(what, _BUILD_THERE),
     )

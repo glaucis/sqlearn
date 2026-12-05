@@ -25,7 +25,7 @@ load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test"
 load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -418,6 +418,60 @@ sh_test(
         "@cpptrace",
         "@sq_locked_llvm//:nm",
     ],
+)
+
+# Each test program and canary of ours, in dev, names main's file and line to
+# the symbolizer at its runfiles path (report_lines_test.sh; finding 1 of
+# part 1's review): on macOS from its .dSYM beside it, which the toolchain
+# makes at the link (engine/bazel/toolchain/BUILD.bazel, generate_dsym_file);
+# on Linux from the program's own debug lines.
+_REPORT_LINES_PROGRAMS = [
+    "//engine/src/core:test_core",
+    "//engine/src/crash:test_crash",
+    "//engine/src/gram:test_gram",
+    "//engine/src/linalg:test_linalg",
+    "//engine/src/raw:test_raw",
+    "//engine/fuzz:replay_linalg",
+    "//engine/fuzz:replay_moments",
+    "//engine/fuzz:replay_parse_version",
+    "//engine/tests/canary:canary_asan",
+    "//engine/tests/canary:canary_ubsan",
+]
+
+_REPORT_LINES_COMPATIBLE = select({
+    "//engine:flavor_dev": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+[
+    filegroup(
+        name = "dsym_" + program.rpartition(":")[2],
+        srcs = [program],
+        output_group = "dsyms",
+        target_compatible_with = _REPORT_LINES_COMPATIBLE,
+        testonly = True,
+    )
+    for program in _REPORT_LINES_PROGRAMS
+]
+
+sh_test(
+    name = "report_lines_test",
+    size = "small",
+    srcs = ["report_lines_test.sh"],
+    args = sq_by_place(
+        "where a program's debug lines are",
+        macos_arm64 = ["dsym"],
+        linux_x86_64 = ["elf"],
+        linux_aarch64 = ["elf"],
+    ) + [
+        "$(rootpath @sq_locked_llvm//:symbolizer)",
+        "$(rootpath @sq_locked_llvm//:nm)",
+    ] + ["$(rootpath {})".format(program) for program in _REPORT_LINES_PROGRAMS],
+    data = [
+        "@sq_locked_llvm//:nm",
+        "@sq_locked_llvm//:symbolizer",
+    ] + _REPORT_LINES_PROGRAMS + [":dsym_" + program.rpartition(":")[2] for program in _REPORT_LINES_PROGRAMS],
+    target_compatible_with = _REPORT_LINES_COMPATIBLE,
 )
 
 # The tests' tools (engine/bazel/toolchain/test_tools.bzl): just, uv and git,
