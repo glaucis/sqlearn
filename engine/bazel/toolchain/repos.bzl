@@ -291,6 +291,11 @@ _LINUX_ARCHIVER = ["llvm-ar", "llvm-ranlib"]
 # by ccache itself (step.sh); validation/_stores.py's DUCKDB_CCACHE names it.
 _DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
 
+# The sanitized DuckDB's (//engine/bazel/duckdb:step_sanitized, macOS alone),
+# a store of its own with its own bound, so neither step's objects evict the
+# other's; validation/_stores.py's DUCKDB_SANITIZE_CCACHE names it.
+_DUCKDB_SANITIZE_CCACHE = "~/.cache/sqlearn/duckdb-sanitize-ccache"
+
 def _build_tools_impl(rctx):
     root = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default").get_child("bin")
     for name in ["cmake", "ninja", "ccache"]:
@@ -338,7 +343,12 @@ def _build_tools_impl(rctx):
 # cores itself, so the action's key is the same on any machine.
 CORES = {cores}
 CCACHE_STORE = "{store}"
-""".format(cores = cores, store = _DUCKDB_CCACHE.replace("~", home, 1)))
+CCACHE_SANITIZE_STORE = "{sanitize_store}"
+""".format(
+        cores = cores,
+        store = _DUCKDB_CCACHE.replace("~", home, 1),
+        sanitize_store = _DUCKDB_SANITIZE_CCACHE.replace("~", home, 1),
+    ))
     rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake, Ninja and
 # ccache (tools/.pixi/envs/default/bin), for DuckDB's step. Each carries the
 # tools' identity, so a tool that moves reruns the step.
@@ -365,5 +375,5 @@ sq_build_tools = repository_rule(
     implementation = _build_tools_impl,
     environ = ["HOME"],
     local = True,
-    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; its cores and ccache's store.",
+    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; its cores and ccache's two stores.",
 )

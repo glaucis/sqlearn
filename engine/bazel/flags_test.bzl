@@ -6,7 +6,7 @@ with the helpers every analysis test shares (engine/bazel/actions.bzl):
 and link, `link_must` on every link, and `once` on every compile.
 
 A flavour that needs the locked LLVM on macOS (lsan, tysan, fuzzing, coverage,
-mutate: SQ_NEEDS_LLVM) is read with the locked LLVM's toolchain, as
+mutate, sanitize: SQ_NEEDS_LLVM) is read with the locked LLVM's toolchain, as
 `--config=llvm --config=<flavour>` builds it. Under Xcode's clang each
 fails analysis with its `Fix:` line (sq_flavor_guard, engine/bazel/flags.bzl,
 reached through both toolchains), which sq_needs_llvm_test holds: a
@@ -137,6 +137,7 @@ _tysan_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _
 _fuzzing_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("fuzzing"))
 _coverage_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("coverage"))
 _mutate_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("mutate"))
+_sanitize_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("sanitize"))
 
 _FLAGS_TESTS = {
     "dev": _dev_flags_test,
@@ -149,6 +150,7 @@ _FLAGS_TESTS = {
     "fuzzing": _fuzzing_flags_test,
     "coverage": _coverage_flags_test,
     "mutate": _mutate_flags_test,
+    "sanitize": _sanitize_flags_test,
 }
 
 def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], link_must = [], **kwargs):
@@ -197,6 +199,7 @@ _tysan_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, e
 _fuzzing_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("fuzzing"))
 _coverage_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("coverage"))
 _mutate_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("mutate"))
+_sanitize_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("sanitize"))
 
 _REFUSED_TESTS = {
     "lsan": _lsan_refused_test,
@@ -204,6 +207,7 @@ _REFUSED_TESTS = {
     "fuzzing": _fuzzing_refused_test,
     "coverage": _coverage_refused_test,
     "mutate": _mutate_refused_test,
+    "sanitize": _sanitize_refused_test,
 }
 
 # Xcode's clang's toolchain, which every C++ target resolves to on macOS

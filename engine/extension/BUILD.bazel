@@ -154,6 +154,9 @@ sq_sql_tests(
     ),
     data = glob(["test/**"]),
     runner = "//engine/sqllogic:unittest",
+    # The same files under the sanitized DuckDB (macOS alone, the full
+    # tier): `sql_<file>_sanitized`, with that build's canaries.
+    sanitized_runner = "//engine/sqllogic:unittest_sanitized",
 )
 
 # Its Bazel files and those below it, for //engine:bazel_files

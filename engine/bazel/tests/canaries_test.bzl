@@ -98,6 +98,7 @@ _tsan_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings =
 _lsan_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("lsan", "llvm"))
 _tysan_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("tysan", "llvm"))
 _fuzzing_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("fuzzing", "llvm"))
+_sanitize_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("sanitize", "llvm"))
 
 _TESTS = {
     "dev": _dev_canaries_test,
@@ -106,6 +107,7 @@ _TESTS = {
     "lsan": _lsan_canaries_test,
     "tysan": _tysan_canaries_test,
     "fuzzing": _fuzzing_canaries_test,
+    "sanitize": _sanitize_canaries_test,
 }
 
 def sq_canaries_test(flavor, **kwargs):

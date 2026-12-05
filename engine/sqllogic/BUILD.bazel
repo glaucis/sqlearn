@@ -4,12 +4,17 @@
 # module's copies of the groups it calls, as the module takes them. The
 # tests themselves are //engine/extension:sql (engine/bazel/sql_test.bzl),
 # which build it in the release flavour whatever the command names, so
-# DuckDB under it is compiled once. Its own tests:
+# DuckDB under it is compiled once. Its twin, :unittest_sanitized, is the
+# same program in the sanitized DuckDB's configuration (engine/bazel/
+# sanitize.bzl), every object under the sanitizers, for the SQL tests'
+# sanitized twins (macOS alone, the full tier). Its own tests:
 #   tools/bin/bazel test //engine/sqllogic:all
 #   tools/bin/bazel test --config=release //engine/sqllogic:all
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
+load("//engine/bazel:flags.bzl", "SQ_LINKOPTS")
+load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
 load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
@@ -36,12 +41,14 @@ sq_static_extension_registration(
     ],
 )
 
-# The runner is built in the release flavour alone, as DuckDB's archives
-# under it are: in another flavour our objects would carry its sanitizers,
-# DuckDB's none, and the link would miss their runtime. Asked for in
-# another flavour it is skipped, Bazel naming this constraint as the reason;
-# the SQL tests build it in release from any flavour
-# (//engine/extension:sql_runner). No platform carries it.
+# The runner is built in the release flavour, as DuckDB's archives under it
+# are, and in sanitize, the sanitized DuckDB's, whose archives carry the
+# same sanitizers as our objects: in another flavour our objects would carry
+# its sanitizers, DuckDB's none, and the link would miss their runtime.
+# Asked for in another flavour it is skipped, Bazel naming this constraint
+# as the reason; the SQL tests build it in release from any flavour
+# (//engine/extension:sql_runner), and their twins in sanitize
+# (:unittest_sanitized). No platform carries it.
 constraint_setting(name = "runner_flavor")
 
 constraint_value(
@@ -55,9 +62,12 @@ constraint_value(
 # the locked Clang links it.
 cc_binary(
     name = "unittest",
+    # The flavour's sanitizers' runtime: none in release.
+    linkopts = SQ_LINKOPTS,
     tags = ["manual"],
     target_compatible_with = select({
         "//engine:flavor_release": [],
+        "//engine:flavor_sanitize": [],
         "//conditions:default": [":built_in_the_release_flavour_alone"],
     }),
     visibility = ["//engine/extension:__pkg__"],
@@ -68,6 +78,20 @@ cc_binary(
         "//engine/bazel/duckdb:runner_objects",
         "//engine/bazel/duckdb:core_functions",
     ],
+)
+
+# The runner in the sanitized DuckDB's configuration (engine/bazel/
+# sanitize.bzl): linked by the locked LLVM from :step_sanitized's archives
+# (//engine/bazel/duckdb), the extension and the groups' module copies, every
+# object under AddressSanitizer and UndefinedBehaviorSanitizer, as CMake's
+# sqllogic-sanitize preset links it. macOS alone; `manual`, so only the
+# sanitized SQL tests build it (//engine/extension:sql_*_sanitized).
+sq_in_sanitize(
+    name = "unittest_sanitized",
+    srcs = [":unittest"],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//engine/extension:__pkg__"],
 )
 
 # The link's line, read in release, where the runner is built, whatever

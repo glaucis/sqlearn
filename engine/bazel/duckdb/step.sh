@@ -12,6 +12,7 @@ set -eu
 
 archives=
 modules=
+flags=
 while [ $# -gt 0 ]; do
     case $1 in
     --ar) ar=$2 ;;
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
     --deployment-target) deployment_target=$2 ;;
     --duckdb-python) duckdb_python=$2 ;;
     --engine-cmake) engine_cmake=$2 ;;
+    --flag) flags="${flags:+$flags }$2" ;;
     --lib) lib=$2 ;;
     --nanobind) nanobind=$2 ;;
     --ninja) ninja=$2 ;;
@@ -156,6 +158,14 @@ fi
 tools=$(absolute "$(dirname "$ccache")")
 PATH=$tools:$PATH
 export PATH
+
+# The flavour's flags on every compile of the step's, beyond Release's
+# defaults: none for the release's DuckDB, dev's sanitizers for the sanitized
+# one (step.bzl). Given only when there are some, so the release's configure
+# is CMake's own.
+if [ -n "$flags" ]; then
+    set -- "$@" "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags"
+fi
 
 "$(absolute "$cmake")" -G Ninja -S "$(absolute "$project")" -B "$build" \
     -DCMAKE_BUILD_TYPE=Release \

@@ -6,11 +6,16 @@ and their own flags, none of ours (docs/specs/bazel.md §6.5), and every
 compile goes through the locked ccache with engine/cmake/ccache.cmake's
 compiler check, so an object of one compiler never serves another.
 
-    step_flags_test.py <compile_commands.json> <CMakeCache.txt> <place>
+    step_flags_test.py <compile_commands.json> <CMakeCache.txt> <place> [<flavour>]
 
 `place` is the platforms package's name of the place built on
 (`macos_arm64`, `linux_x86_64`, `linux_aarch64`): DuckDB's architecture
 profile, the deployment target on macOS and the compiler check are its own.
+`flavour` is the step's, `release` by default, or `sanitize`: the sanitized
+DuckDB (//engine/bazel/duckdb:step_sanitized, macOS alone), whose every
+compile carries dev's sanitizers beside Release's levels, as CMake's
+sqllogic-sanitize preset gives every object (engine/sqllogic/CMakeLists.txt,
+lines 41-58), compiled by the locked LLVM, whose check is its packages'.
 """
 
 import json
@@ -67,6 +72,24 @@ NANOBIND_OWN = (
 """What every compile of nanobind's carries besides DuckDB's flags, as the
 wheel's build gives each of its 11: nanobind's own
 (nanobind_build_library)."""
+
+SANITIZERS = ("-fsanitize=address,undefined", "-fno-sanitize-recover=all")
+"""What every compile of the sanitized step carries besides: dev's sanitizers
+(engine/bazel/flags.bzl's _DEV_SANITIZERS), a finding failing the program."""
+
+LOCKED_LLVM = "/tools/.pixi/envs/default/bin/clang"
+"""The locked LLVM's clang (ADR 0084), as the sanitized step's compiler runs
+it: that compiler is the locked LLVM toolchain's wrapper
+(@sq_locked_llvm//:bin/clang, engine/bazel/toolchain/repos.bzl), which
+`exec`s the locked clang (or clang++) by its absolute path."""
+
+SANITIZE_CHECK = "CCACHE_COMPILERCHECK=%compiler% --version"
+"""The sanitized step's compiler check on macOS: the wrapper has no conda-meta
+beside it, so engine/cmake/ccache.cmake knows it by its --version, which the
+locked clang prints, as the release's knows Xcode's clang."""
+
+FLAVOURS = ("release", "sanitize")
+"""The step's flavours: the release's DuckDB, and the sanitized one."""
 
 NEVER_EXACT = ("-Wconversion", "-std=c++23", "-ffast-math", "-fstack-protector-strong")
 """Flags of ours (or never anyone's) that no compile of the step may carry."""
@@ -133,10 +156,12 @@ def is_duckdb(entry: dict) -> bool:
     )
 
 
-def needs(entry: dict, place: str) -> tuple[str, ...] | None:
+def needs(entry: dict, place: str, flavour: str = "release") -> tuple[str, ...] | None:
     """Return the flags a compile must carry, or None for one of no part held."""
     name = entry["file"]
     duckdb = RELEASE + PLACE_NEEDS[place]
+    if flavour == "sanitize":
+        duckdb += SANITIZERS
     if PARTS["nanobind"](name, output(entry)):
         return duckdb + DUCKDB_CXX_NEEDS + NANOBIND_OWN
     if PARTS["duckdb-python's objects"](name, output(entry)):
@@ -148,15 +173,22 @@ def needs(entry: dict, place: str) -> tuple[str, ...] | None:
     return None
 
 
-def flag_failures(entries: list[dict], place: str) -> list[str]:
+def flag_failures(
+    entries: list[dict], place: str, flavour: str = "release"
+) -> list[str]:
     """Return what the compiles carry that they must not, or lack."""
     failures = []
     duckdb = 0
-    never = NEVER_PREFIX + PLACE_NEVER[place]
+    prefixes = NEVER_PREFIX
+    if flavour == "sanitize":
+        prefixes = tuple(p for p in NEVER_PREFIX if p != "-fsanitize")
+    never = prefixes + PLACE_NEVER[place]
     for entry in entries:
         args = arguments(entry)
         name = entry["file"]
         for flag in args:
+            if flavour == "sanitize" and flag in SANITIZERS:
+                continue
             if flag in NEVER_EXACT or flag.startswith(never):
                 failures.append(f"{name} is compiled with {flag}")
         for word in ("/engine/extension/", "/engine/src/"):
@@ -166,7 +198,7 @@ def flag_failures(entries: list[dict], place: str) -> list[str]:
                 )
         if is_duckdb(entry):
             duckdb += 1
-        wanted = needs(entry, place)
+        wanted = needs(entry, place, flavour)
         if wanted is None:
             continue
         failures.extend(
@@ -181,17 +213,35 @@ def flag_failures(entries: list[dict], place: str) -> list[str]:
 
 
 def launcher_failures(
-    entries: list[dict], values: dict[str, str], place: str
+    entries: list[dict], values: dict[str, str], place: str, flavour: str = "release"
 ) -> list[str]:
-    """Return how a compile could miss the locked ccache or its compiler check."""
+    """Return how a compile could miss the locked ccache or its compiler check.
+
+    The sanitized step's compilers are the locked LLVM's, known to ccache by
+    the lock's packages (engine/cmake/ccache.cmake) on macOS too.
+    """
     failures = []
+    check = COMPILER_CHECK[place]
+    if flavour == "sanitize":
+        check = SANITIZE_CHECK
+        for language, tool in (("C", "clang"), ("CXX", "clang++")):
+            compiler = values.get(f"CMAKE_{language}_COMPILER", "")
+            runs = f'{LOCKED_LLVM.removesuffix("clang")}{tool}" "$@"'
+            text = Path(compiler).read_text(errors="replace") if compiler else ""
+            if not any(
+                line.strip().startswith('exec "') and line.strip().endswith(runs)
+                for line in text.splitlines()
+            ):
+                failures.append(
+                    f"the sanitized step's {language} compiler is "
+                    f"{compiler or 'none'}, which runs no locked {tool}"
+                )
     ccache = values.get("SQ_CCACHE", "")
     if not Path(ccache).resolve().as_posix().endswith(LOCKED_CCACHE):
         failures.append(f"the step's ccache is {ccache or 'none'}, not the locked one")
     compilers = {}
     for language in ("C", "CXX"):
         launcher = values.get(f"CMAKE_{language}_COMPILER_LAUNCHER", "").split(";")
-        check = COMPILER_CHECK[place]
         if check.endswith(":"):
             found = any(w.startswith(check) and w != check for w in launcher)
         else:
@@ -218,6 +268,14 @@ def main(argv: list[str]) -> int:
     entries = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
     values = cache(Path(argv[2]))
     place = argv[3] if len(argv) > 3 else ""
+    flavour = argv[4] if len(argv) > 4 else "release"
+    if flavour not in FLAVOURS:
+        print(  # noqa: T201
+            f"The flavour {flavour} is not one of {', '.join(FLAVOURS)}.\n"
+            "Fix: give the test the step's flavour (engine/bazel/duckdb/BUILD.bazel)",
+            file=sys.stderr,
+        )
+        return 1
     if place not in PLACE_NEEDS:
         print(  # noqa: T201
             f"The place {place or '(none)'} is not one of {', '.join(PLACE_NEEDS)}.\n"
@@ -225,7 +283,9 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
-    failures = flag_failures(entries, place) + launcher_failures(entries, values, place)
+    failures = flag_failures(entries, place, flavour) + launcher_failures(
+        entries, values, place, flavour
+    )
     for failure in failures[:40]:
         print(failure, file=sys.stderr)  # noqa: T201
     if failures:
@@ -238,10 +298,12 @@ def main(argv: list[str]) -> int:
         )
         return 1
     count = sum(1 for e in entries if is_duckdb(e))
-    print(  # noqa: T201
-        f"{len(entries)} compiles, {count} of DuckDB's, "
-        "each as the wheel's build gives it"
+    how = (
+        "each with Release's levels and dev's sanitizers"
+        if flavour == "sanitize"
+        else "each as the wheel's build gives it"
     )
+    print(f"{len(entries)} compiles, {count} of DuckDB's, {how}")  # noqa: T201
     return 0
 
 

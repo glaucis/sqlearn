@@ -7,9 +7,14 @@ It is a rule of our own, not rules_foreign_cc's cmake(): that one deletes its
 build folder at each run, hands CMake the toolchain's flags, and has no
 supported way to ccache (docs/specs/bazel-inventory.md §8.3).
 
-- Its own configuration is `sq_release_transition`: built in the release
-  flavour whatever the command names, so one command that builds both
-  flavours compiles DuckDB once (engine/bazel/release.bzl).
+- Its own configuration is its `flavor`'s: `release` (the default) is
+  `sq_release_transition`'s, built in the release flavour whatever the
+  command names, so one command that builds both flavours compiles DuckDB
+  once (engine/bazel/release.bzl); `sanitize` is the sanitized DuckDB's
+  (engine/bazel/sanitize.bzl), built by the locked LLVM with `flags` on
+  every compile (CMAKE_C_FLAGS, CMAKE_CXX_FLAGS: flags.bzl's SQ_STEP_FLAGS,
+  dev's sanitizers) and its own ccache store, so neither step's objects
+  evict the other's.
 - Its action, `SqDuckdbStep`, runs outside the sandbox (ccache writes to its
   store, docs/architecture/stores.md, and a sandbox of every source file has
   a new path at each run, which ccache would miss on) and asks for every core.
@@ -34,9 +39,41 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@sq_build_tools//:defs.bzl", "CCACHE_STORE", "CORES")
+load("@sq_build_tools//:defs.bzl", "CCACHE_SANITIZE_STORE", "CCACHE_STORE", "CORES")
 load("//engine/bazel:platforms.bzl", "sq_cc_toolchain")
-load("//engine/bazel:release.bzl", "sq_release_transition")
+load("//engine/bazel:sanitize.bzl", "SQ_SANITIZE_SETTINGS")
+load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON")
+
+_SUFFIX = "//command_line_option:platform_suffix"
+_PYTHON = "@rules_python//python/config_settings:python_version"
+_COMPILER = str(Label("//engine/bazel/toolchain:compiler"))
+
+# Each flavour of the step: its ccache store (docs/architecture/stores.md).
+_STORES = {
+    "release": CCACHE_STORE,
+    "sanitize": CCACHE_SANITIZE_STORE,
+}
+
+def _to_flavor(settings, attr):
+    """The step's configuration: its flavour's.
+
+    The release's is sq_release_transition's (engine/bazel/release.bzl),
+    with the compiler set back to the value it had, which adds no folder of
+    its own: release.bzl's tests hold the folder (step_folder_test).
+    """
+    if attr.flavor == "sanitize":
+        return SQ_SANITIZE_SETTINGS
+    return {
+        _SUFFIX: "release",
+        _PYTHON: SQ_DEFAULT_PYTHON,
+        _COMPILER: settings[_COMPILER],
+    }
+
+_step_transition = transition(
+    implementation = _to_flavor,
+    inputs = [_COMPILER],
+    outputs = [_SUFFIX, _PYTHON, _COMPILER],
+)
 
 def _every_core(_os, _inputs):
     """The step's resources: every core, which its Ninja runs on (-j)."""
@@ -138,10 +175,11 @@ def _impl(ctx):
     # machine's cores are not given: step.sh counts them, so machines of
     # other sizes share the action's key (step_key_test), and the action asks
     # for every core through its resource_set, which is no part of the key.
-    arguments.add("--store", CCACHE_STORE)
+    arguments.add("--store", _STORES[ctx.attr.flavor])
     arguments.add("--project", ctx.file._project.dirname)
     arguments.add("--engine-cmake", pins.dirname)
     arguments.add("--duckdb-python", root)
+    arguments.add_all(ctx.attr.flags, before_each = "--flag")
     arguments.add("--c", toolchain.c)
     arguments.add("--cxx", toolchain.cxx)
     if toolchain.sdk:
@@ -185,9 +223,19 @@ def _impl(ctx):
 
 sq_duckdb_step = rule(
     implementation = _impl,
-    cfg = sq_release_transition,
+    cfg = _step_transition,
     doc = "DuckDB's step: the CMake project beside it run over the submodules, its archives handed to Bazel.",
     attrs = {
+        "flags": attr.string_list(
+            doc = "What every compile of the step carries beyond Release's defaults: flags.bzl's SQ_STEP_FLAGS, " +
+                  "read in the step's own configuration.",
+        ),
+        "flavor": attr.string(
+            doc = "The step's flavour: `release`, the wheel's DuckDB, or `sanitize`, the sanitized one " +
+                  "(engine/bazel/sanitize.bzl), each with its configuration and its ccache store.",
+            default = "release",
+            values = ["release", "sanitize"],
+        ),
         "module_archives": attr.string_list(
             doc = "The outputs CMake's own _duckdb would link, `lib/<archive>.a`; step.sh fails when DuckDB's list differs.",
             mandatory = True,
@@ -220,3 +268,36 @@ sq_duckdb_step = rule(
     fragments = ["cpp"],
     toolchains = use_cc_toolchain(),
 )
+
+def sq_step_archive(name):
+    """Return one step's archive `name`, by the flavour it is linked in.
+
+    The sanitized DuckDB's (`sanitized/lib/<name>`, :step_sanitized) in
+    sanitize, the release's (`lib/<name>`, :step) everywhere else: the
+    targets of engine/bazel/duckdb/BUILD.bazel that hand the archives on
+    take the one of the configuration that links them.
+
+    Args:
+        name: The archive's file name, as `libduckdb_static.a`.
+
+    Returns:
+        A select of its label in the package.
+    """
+    return select({
+        Label("//engine:flavor_sanitize"): "sanitized/lib/" + name,
+        "//conditions:default": "lib/" + name,
+    })
+
+def sq_step_archives(names):
+    """Return the step's archives `names`, a list, by the flavour they are linked in (sq_step_archive).
+
+    Args:
+        names: The archives' file names.
+
+    Returns:
+        A select of their labels in the package.
+    """
+    return select({
+        Label("//engine:flavor_sanitize"): ["sanitized/lib/" + name for name in names],
+        "//conditions:default": ["lib/" + name for name in names],
+    })

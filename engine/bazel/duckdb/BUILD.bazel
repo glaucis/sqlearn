@@ -3,17 +3,23 @@
 # test runner, built once by the small CMake project beside this file, in the
 # release flavour whatever the command names, and handed to Bazel as
 # archives. Everything of sqlearn's is compiled by Bazel itself, against the
-# submodules' headers (@duckdb_python). Its tests:
+# submodules' headers (@duckdb_python). A second, the sanitized DuckDB
+# (:step_sanitized), is the same project in a configuration of its own
+# (engine/bazel/sanitize.bzl), for the SQL tests under the sanitizers: macOS
+# alone, the full tier. Its tests:
 #   tools/bin/bazel test //engine/bazel/duckdb:all
+#   tools/bin/bazel test --test_tag_filters=full //engine/bazel/duckdb:all
 
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:flags.bzl", "SQ_STEP_FLAGS")
 load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
-load(":step.bzl", "sq_duckdb_step")
+load("//engine/bazel:sanitize.bzl", "sq_sanitize_folder_test", "sq_sanitized_toolchain")
+load(":step.bzl", "sq_duckdb_step", "sq_step_archive", "sq_step_archives")
 load(":step_key_test.bzl", "sq_step_key_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
@@ -37,16 +43,21 @@ _MODULE = [
     "lib/libnanobind-static-abi3.a",
 ]
 
+# Every output of a step, the module's archives first: lib/<archive>.a and
+# report/<record>, the sanitized step's under sanitized/.
+_OUTS = _MODULE + [
+    "lib/libsq_duckdb_python.a",
+    "lib/libsq_duckdb_runner.a",
+    "lib/libtest_helpers.a",
+    "report/compile_commands.json",
+    "report/CMakeCache.txt",
+]
+
 sq_duckdb_step(
     name = "step",
+    flags = SQ_STEP_FLAGS,
     module_archives = _MODULE,
-    outs = _MODULE + [
-        "lib/libsq_duckdb_python.a",
-        "lib/libsq_duckdb_runner.a",
-        "lib/libtest_helpers.a",
-        "report/compile_commands.json",
-        "report/CMakeCache.txt",
-    ],
+    outs = _OUTS,
     # Xcode's clang alone on macOS: under --config=llvm the step is skipped,
     # so DuckDB is never compiled by a second compiler (the sanitized DuckDB
     # is part 5's). On Linux the locked Clang, the one compiler there.
@@ -54,6 +65,30 @@ sq_duckdb_step(
     # an extension of its own (the wheel's link, read 2026-12-04), so the
     # module's archives are the same on both; step.sh fails when they are not.
     target_compatible_with = sq_with_the_step("DuckDB's step"),
+)
+
+# The sanitized DuckDB (engine/bazel/sanitize.bzl): the same project, every
+# compile carrying dev's sanitizers beside Release's levels, built by the
+# locked LLVM through its own ccache store, as CMake's sqllogic-sanitize
+# preset builds DuckDB (engine/sqllogic/CMakeLists.txt, lines 41-58). The
+# SQL tests' sanitized runner links it (//engine/sqllogic:unittest_sanitized).
+# macOS alone; `manual`, so only what links it builds it.
+sq_duckdb_step(
+    name = "step_sanitized",
+    flags = SQ_STEP_FLAGS,
+    flavor = "sanitize",
+    module_archives = _MODULE,
+    outs = ["sanitized/" + out for out in _OUTS],
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+# The C++ toolchain's $(CC) in the sanitized DuckDB's configuration, the
+# compiler its paths test expects: the locked LLVM's.
+sq_sanitized_toolchain(
+    name = "step_sanitized_toolchain",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # One target an archive, so each reaches a link once: an archive given twice,
@@ -66,10 +101,10 @@ sq_duckdb_step(
 # libduckdb_static.a, read 2026-12-04).
 cc_library(
     name = "duckdb",
-    srcs = [
-        "lib/libduckdb_static.a",
-        "lib/libduckdb_zstd.a",
-    ],
+    srcs = sq_step_archives([
+        "libduckdb_static.a",
+        "libduckdb_zstd.a",
+    ]),
     linkopts = SQ_LIBDL_LINK,
     tags = ["manual"],
 )
@@ -77,7 +112,7 @@ cc_library(
 [
     cc_import(
         name = name,
-        static_library = "lib/lib{}.a".format(archive),
+        static_library = sq_step_archive("lib{}.a".format(archive)),
         tags = ["manual"],
         deps = [":duckdb"],
     )
@@ -94,7 +129,7 @@ cc_library(
 
 cc_import(
     name = "nanobind",
-    static_library = "lib/libnanobind-static-abi3.a",
+    static_library = sq_step_archive("libnanobind-static-abi3.a"),
     tags = ["manual"],
 )
 
@@ -103,7 +138,7 @@ cc_import(
 cc_import(
     name = "duckdb_python_objects",
     alwayslink = True,
-    static_library = "lib/libsq_duckdb_python.a",
+    static_library = sq_step_archive("libsq_duckdb_python.a"),
     tags = ["manual"],
     deps = [
         ":duckdb",
@@ -114,7 +149,7 @@ cc_import(
 cc_import(
     name = "runner_objects",
     alwayslink = True,
-    static_library = "lib/libsq_duckdb_runner.a",
+    static_library = sq_step_archive("libsq_duckdb_runner.a"),
     tags = ["manual"],
     deps = [
         ":duckdb",
@@ -196,6 +231,65 @@ py_test(
     size = "small",
     deps = [":step_records"],
     toolchains = ["@rules_cc//cc:current_cc_toolchain"],
+)
+
+# The sanitized DuckDB's records (macOS alone, the full tier): every compile
+# of DuckDB's carries dev's sanitizers beside Release's levels, compiled by
+# the locked LLVM through its own ccache (step_flags_test.py's `sanitize`),
+# and reads nothing the step does not declare, its compiler the sanitized
+# configuration's (step_sanitized_toolchain).
+py_test(
+    name = "step_sanitized_flags_test",
+    srcs = ["step_flags_test.py"],
+    main = "step_flags_test.py",
+    args = [
+        "$(rootpath :sanitized/report/compile_commands.json)",
+        "$(rootpath :sanitized/report/CMakeCache.txt)",
+        "macos_arm64",
+        "sanitize",
+    ],
+    data = [
+        ":sanitized/report/CMakeCache.txt",
+        ":sanitized/report/compile_commands.json",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+    tags = ["full"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":step_records"],
+)
+
+py_test(
+    name = "step_sanitized_paths_test",
+    srcs = ["step_paths_test.py"],
+    main = "step_paths_test.py",
+    args = [
+        "$(rootpath :sanitized/report/compile_commands.json)",
+        "$(rootpath :sanitized/report/CMakeCache.txt)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+        "$(CC)",
+    ],
+    data = [
+        ":sanitized/report/CMakeCache.txt",
+        ":sanitized/report/compile_commands.json",
+        "//engine:cmake/pins.cmake",
+    ],
+    legacy_create_init = 0,
+    size = "small",
+    tags = ["full"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":step_records"],
+    toolchains = [":step_sanitized_toolchain"],
+)
+
+# The sanitized step's outputs are its own folder's
+# (`…-sanitize-ST-<hash>`), never the release's: a second DuckDB, built
+# once, whatever flavour the command names.
+sq_sanitize_folder_test(
+    name = "step_sanitized_folder_test",
+    tags = ["full"],
+    target_compatible_with = ["@platforms//os:macos"],
+    target_under_test = ":step_sanitized",
 )
 
 # The paths test's reader of paths, held to made-up records: each shape a

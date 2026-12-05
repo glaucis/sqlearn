@@ -25,7 +25,13 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
   (flags.bzl's SQ_TEST_ENVIRONMENT) before the user's, with the program's
   .dSYM beside it and the symbolizer of the compiler in force. Every test
   program and canary of ours runs so (sq_group's too), as CMake's
-  sq_test_environment gives every test of a preset its options.
+  sq_test_environment gives every test of a preset its options. With
+  `sanitized`, the program is of the sanitized DuckDB's configuration
+  (engine/bazel/sanitize.bzl): its options and its symbolizer, the locked
+  LLVM's, are that flavour's.
+- sq_sanitized_canary_test: a canary of the sanitized DuckDB's build
+  (`:canary_<name>_sanitized`, which sq_canary makes for each sanitizer that
+  flavour carries, SQ_SANITIZED_CANARIES), run as its canary's test is.
 
 Every test has CTest's timeout (300 s, `moderate`) and CTest's label as a
 tag; none carries a tier's tag, so each runs by change (docs/specs/bazel.md,
@@ -37,6 +43,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":compile_outcome_test.bzl", "sq_compile_outcome_test")
 load(":copies_test.bzl", "sq_copies_test")
+load(":sanitize.bzl", "sq_in_sanitize")
 load(
     ":flags.bzl",
     "SQ_CANARY_COPTS",
@@ -45,6 +52,7 @@ load(
     "SQ_LINKOPTS",
     "SQ_PROGRAM_DEPS",
     "SQ_TEST_ENVIRONMENT",
+    "sq_sanitized_env",
     "sq_sanitizer_env",
     "sq_warning_off",
 )
@@ -119,7 +127,9 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
 # never reached the link fails a canary, not a fuzz run that found nothing.
 # LeakSanitizer's is built in lsan and in dev wherever its leak check is on
 # (//engine:dev_with_leak_check: the locked LLVM's dev, on macOS under
-# --config=llvm and on Linux always).
+# --config=llvm and on Linux always). The sanitized DuckDB's flavour,
+# sanitize, carries all three, as CMake's sqllogic-sanitize preset adds
+# them (engine/sqllogic/CMakeLists.txt, lines 162-168).
 #
 # On a Mac the canary's `where` alone is a weak guard of the .dSYM: Xcode's
 # atos also finds a .dSYM anywhere Spotlight has indexed (~/.cache among
@@ -131,19 +141,19 @@ _SANITIZERS = {
         canary = "asan",
         report = "ERROR: AddressSanitizer: heap-buffer-overflow",
         where = "asan.cpp:",
-        settings = ["//engine:flavor_dev", "//engine:flavor_fuzzing"],
+        settings = ["//engine:flavor_dev", "//engine:flavor_fuzzing", "//engine:flavor_sanitize"],
     ),
     "undefined": struct(
         canary = "ubsan",
         report = "runtime error: signed integer overflow",
         where = "ubsan.cpp:",
-        settings = ["//engine:flavor_dev", "//engine:flavor_fuzzing"],
+        settings = ["//engine:flavor_dev", "//engine:flavor_fuzzing", "//engine:flavor_sanitize"],
     ),
     "leak": struct(
         canary = "lsan",
         report = "ERROR: LeakSanitizer: detected memory leaks",
         where = "lsan.cpp:",
-        settings = ["//engine:flavor_lsan", "//engine:dev_with_leak_check"],
+        settings = ["//engine:flavor_lsan", "//engine:dev_with_leak_check", "//engine:flavor_sanitize"],
     ),
     "thread": struct(
         canary = "tsan",
@@ -193,7 +203,11 @@ _SYMBOLIZER_VARIABLES = [
 # The launcher (engine/bazel/sanitizer_env.sh).
 _LAUNCHER = Label("//engine/bazel:sanitizer_env.sh")
 
-def sq_launched_test(name, run, programs, args = [], data = [], env = {}, **kwargs):
+# The sanitized DuckDB's symbolizer: its compiler is the locked LLVM
+# whatever the command's is (engine/bazel/sanitize.bzl).
+_LOCKED_SYMBOLIZER = Label("@sq_locked_llvm//:symbolizer")
+
+def sq_launched_test(name, run, programs, args = [], data = [], env = {}, sanitized = False, **kwargs):
     """A test, `:<name>`, that runs `run` through engine/bazel/sanitizer_env.sh.
 
     The launcher puts the flavour's entries of SQ_TEST_ENVIRONMENT before
@@ -211,6 +225,11 @@ def sq_launched_test(name, run, programs, args = [], data = [], env = {}, **kwar
         args: What follows `run` on its command line.
         data: What else it reads when it runs.
         env: Its other variables.
+        sanitized: Whether `programs` are of the sanitized DuckDB's
+            configuration (sq_in_sanitize targets, which forward their
+            .dSYM): the options are that flavour's (sq_sanitized_env) and
+            the symbolizer the locked LLVM's, whatever the command's
+            flavour and compiler.
         **kwargs: The sh_test's other attributes (size, timeout, tags,
             target_compatible_with, which the .dSYM's filegroup takes too).
     """
@@ -219,20 +238,34 @@ def sq_launched_test(name, run, programs, args = [], data = [], env = {}, **kwar
         srcs = programs,
         output_group = "dsyms",
         testonly = True,
+        # The test's data alone: a build of //engine/... reaches it through
+        # its test, never by itself (a sanitized twin's would build the
+        # sanitized DuckDB in a by-change command, engine/bazel/sql_test.bzl).
+        tags = ["manual"],
         target_compatible_with = kwargs.get("target_compatible_with", []),
     )
-    symbolizer = "$(rootpath {})".format(_SYMBOLIZER)
+    found = _LOCKED_SYMBOLIZER if sanitized else _SYMBOLIZER
+    symbolizer = "$(rootpath {})".format(found)
+    variables = env | {v: symbolizer for v in _SYMBOLIZER_VARIABLES}
     sh_test(
         name = name,
         srcs = [_LAUNCHER],
         args = ["$(rootpath {})".format(run)] + args,
-        data = [run, ":{}_dsyms".format(name), _SYMBOLIZER] + [p for p in programs if p != run] + data,
-        env = sq_sanitizer_env(env | {v: symbolizer for v in _SYMBOLIZER_VARIABLES}),
+        data = [run, ":{}_dsyms".format(name), found] + [p for p in programs if p != run] + data,
+        env = sq_sanitized_env(variables) if sanitized else sq_sanitizer_env(variables),
         **kwargs
     )
 
 # The canary of each sanitizer, by its name in -fsanitize=, for canaries_test.
 SQ_CANARIES = {sanitizer: entry.canary for sanitizer, entry in _SANITIZERS.items()}
+
+# The sanitized DuckDB's flavour, whose canaries sq_canary also builds there.
+_SANITIZE = "//engine:flavor_sanitize"
+
+# The canaries of the sanitized DuckDB's build, by name: those of the
+# sanitizers its flavour carries (address, undefined and leak), each
+# `//engine/tests/canary:canary_<name>_sanitized` (sq_sanitized_canary_test).
+SQ_SANITIZED_CANARIES = [entry.canary for entry in _SANITIZERS.values() if _SANITIZE in entry.settings]
 
 SqCanaryInfo = provider(
     doc = "Whether a canary is built in the flavour at hand, and which sanitizers it is compiled with there.",
@@ -334,6 +367,17 @@ def sq_canary(name, src, sanitizer):
         timeout = "moderate",
         tags = ["canary"],
     )
+    if _SANITIZE in entry.settings:
+        # The canary of the sanitized DuckDB's build (engine/bazel/
+        # sanitize.bzl), for the SQL tests' sanitized twins (sq_sql_tests):
+        # macOS alone, as that flavour.
+        sq_in_sanitize(
+            name = "canary_{}_sanitized".format(name),
+            srcs = [":canary_" + name],
+            tags = ["manual"],
+            target_compatible_with = ["@platforms//os:macos"],
+            visibility = ["//engine/extension:__pkg__"],
+        )
     _canary_flavours(
         name = name + "_flavours",
         canary = name,
@@ -342,6 +386,42 @@ def sq_canary(name, src, sanitizer):
         environment = SQ_TEST_ENVIRONMENT,
         sanitizer = sanitizer,
         visibility = ["//engine/bazel/tests:__pkg__"],
+    )
+
+def sq_sanitized_canary_test(name, canary, **kwargs):
+    """`:<name>`, the test of a canary of the sanitized DuckDB's build.
+
+    The program `//engine/tests/canary:canary_<canary>_sanitized`, built in
+    sanitize whatever the command names, must exit non-zero with its
+    sanitizer's report and the fault's file, run with that flavour's
+    options and the locked LLVM's symbolizer (sq_launched_test's
+    `sanitized`), as its canary's test in a flavour of its own.
+
+    Args:
+        name: The test's name.
+        canary: One of SQ_SANITIZED_CANARIES ("asan").
+        **kwargs: The sh_test's other attributes (size, timeout, tags,
+            target_compatible_with).
+    """
+    entry = [e for e in _SANITIZERS.values() if e.canary == canary]
+    if canary not in SQ_SANITIZED_CANARIES or len(entry) != 1:
+        fail("sq_sanitized_canary_test(name = \"{}\"): {} is no canary of the sanitized DuckDB's build.\nFix: one of {}".format(
+            name,
+            canary,
+            ", ".join(SQ_SANITIZED_CANARIES),
+        ))
+    program = Label("//engine/tests/canary:canary_{}_sanitized".format(canary))
+    sq_launched_test(
+        name = name,
+        run = Label("//engine/tests/canary:expect_finding.sh"),
+        programs = [program],
+        args = ["$(rootpath {})".format(program)],
+        env = {
+            "REPORT": entry[0].report,
+            "WHERE": entry[0].where,
+        },
+        sanitized = True,
+        **kwargs
     )
 
 def sq_fuzz_target(name, groups, label):

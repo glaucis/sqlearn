@@ -89,6 +89,7 @@ _WHERE = {
         "fuzzing",
         "coverage",
         "mutate",
+        "sanitize",
     ]
 }
 
@@ -306,6 +307,10 @@ _SANITIZERS_OF = {
         "undefined",
         "fuzzer-no-link",
     ],
+    "sanitize": [
+        "address",
+        "undefined",
+    ],
 }
 
 _EVERY_SANITIZER = [
@@ -484,6 +489,38 @@ _FLAVOUR = {
             "-fcoverage-mapping",
         ],
     ),
+    # The sanitized DuckDB's (engine/bazel/sanitize.bzl): CMake's
+    # sqllogic-sanitize preset, dev's options and sanitizers on ours with
+    # Release's -DNDEBUG, which ours keep (sq_flavor_levels_only),
+    # Release's levels and the sanitizers on third-party code, as the
+    # preset's add_compile_options gives every object
+    # (engine/sqllogic/CMakeLists.txt, lines 41-58).
+    "sanitize": dict(
+        ours = _SANITIZER_LEVELS + [
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+            "-DNDEBUG",
+        ] + _EXTENSIVE,
+        link = [
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ],
+        third_party = [
+            "-O3",
+            "-DNDEBUG",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ] + _EXTENSIVE,
+        ours_not = [
+            "-O2",
+            "-O3",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = [
+            "-O1",
+            "-g",
+        ],
+    ),
     # Lines 235-265; Mull's plugin and engine/mull.yml come with task 9.
     "mutate": dict(
         ours = [
@@ -512,13 +549,19 @@ _NEEDS_LLVM = [
     "fuzzing",
     "coverage",
     "mutate",
+    "sanitize",
 ]
 
 
 # Mutate's tests wait for Mull's plugin (task 9 of part 5): until then its
 # flavour fails analysis on purpose, so they are left out of `:all` and the
 # wildcards (manual), and run by name.
-_WAITING = {"mutate": ["manual"]}
+_WAITING = {
+    "mutate": ["manual"],
+    # The sanitized DuckDB's flavour is the full tier's alone, as its SQL
+    # tests are (engine/bazel/sql_test.bzl).
+    "sanitize": ["full"],
+}
 
 # The targets each flavour's two suites hold: a group's development copy,
 # its test program (its compiles and its link), and the three third-party
@@ -603,6 +646,7 @@ _OURS_KINDS = [
         name = "{}_needs_llvm_test".format(flavor),
         size = "small",
         flavor = flavor,
+        tags = _WAITING.get(flavor, []) if flavor == "sanitize" else [],
     )
     for flavor in _NEEDS_LLVM
 ]
@@ -704,6 +748,15 @@ sq_canaries_test(flavor = "lsan")
         "fuzzing",
     ]
 ]
+
+# The sanitized DuckDB's flavour carries AddressSanitizer (its leak check
+# on) and UndefinedBehaviorSanitizer: their three canaries, which its SQL
+# tests' twins run (engine/bazel/sql_test.bzl). The full tier's, as they are.
+sq_canaries_test(
+    flavor = "sanitize",
+    tags = ["full"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
 
 # The sanitizers' options go before the user's, who wins
 # (engine/bazel/sanitizer_env.sh): its cases, then the flavour's own, whose
