@@ -41,7 +41,12 @@ py_test(
     legacy_create_init = 0,
     # A case's child pytest runs with -n 2 (pytest-xdist), as
     # test__tests_report's does.
-    deps = ["//tests:requirements"] + sq_on_our_platforms(["@sqlearn_pypi//pytest_xdist"]),
+    # And its --coverage cases run under pytest-cov, as the Python coverage
+    # gate does (//tests:coverage_test).
+    deps = ["//tests:requirements"] + sq_on_our_platforms([
+        "@sqlearn_pypi//pytest_cov",
+        "@sqlearn_pypi//pytest_xdist",
+    ]),
 )
 
 # A copy of one file of this package, one of tools/ and one of a local

@@ -5,8 +5,9 @@
 # cut-over (part 7).
 
 load("@rules_python//python:py_library.bzl", "py_library")
-load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+load("//engine/bazel:pytest.bzl", "sq_pytest_coverage_test", "sq_pytest_files")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(default_visibility = ["//tests:__subpackages__"])
 
@@ -64,4 +65,22 @@ sq_pytest_files(
             "writable": True,
         },
     },
+)
+
+# The Python coverage gate (engine/bazel/pytest.bzl, sq_pytest_coverage_test):
+# every test file of this package and of each package below it whose 3.12
+# target runs by change from a copy, in one pytest under pytest-cov, from one
+# copy of every file they declare, with pyproject.toml's
+# [tool.coverage.report] floor. The full tier's, on 3.12 and macOS:
+#   tools/bin/bazel test --test_tag_filters= //tests:coverage_test
+sq_pytest_coverage_test(
+    name = "coverage_test",
+    packages = ["//tests"] + ["//tests/" + p for p in subpackages(include = ["*"])],
+)
+
+# The gate is the full tier's alone, never by change.
+sq_tier_test(
+    name = "coverage_tier_test",
+    tag = "full",
+    targets = ["coverage_test"],
 )

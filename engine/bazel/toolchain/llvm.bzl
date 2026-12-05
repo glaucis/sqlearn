@@ -44,8 +44,9 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
     # for $(rootpath), the tools' identity in its runfiles, so a moved tool
     # reruns them.
     # llvm-symbolizer is AddressSanitizer's symbolizer under this compiler
-    # (//engine/bazel/toolchain:symbolizer).
-    for name in ["nm", "objdump", "readelf", "symbolizer"]:
+    # (//engine/bazel/toolchain:symbolizer); llvm-cov and llvm-profdata read
+    # the coverage flavour's profiles (//engine:coverage_test).
+    for name in ["cov", "nm", "objdump", "profdata", "readelf", "symbolizer"]:
         native.filegroup(
             name = name,
             srcs = ["bin/llvm-" + name],

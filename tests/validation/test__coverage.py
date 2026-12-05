@@ -127,3 +127,91 @@ def test_the_report_leaves_out_the_bindings_tests_and_libraries():
         "/p/b",
         "/e/src",
     ]
+
+
+def test_a_header_of_the_virtual_includes_counts_under_its_source_path():
+    """Bazel compiles a group's header from its _virtual_includes folder, so
+    llvm-cov names it there; each such folder maps back to the group's own
+    folder under engine/src, and nothing else is mapped."""
+    root = Path("/r")
+    built = "/r/bazel-out/darwin_arm64-fastbuild-coverage/bin/engine/src"
+    names = [
+        f"{built}/raw/_virtual_includes/raw/raw/borrowed.hpp",
+        f"{built}/raw/_virtual_includes/raw/raw/buffer.hpp",
+        f"{built}/core/_virtual_includes/core_isolated_headers/core/version.hpp",
+        f"{built}/core/_virtual_includes/build_identity/build_identity.hpp",
+        "/r/engine/src/raw/buffer.cpp",
+        "/r/engine/tests/raw/test_buffer.cpp",
+    ]
+    assert _coverage.equivalences(names, root) == [
+        f"-path-equivalence={built}/core/_virtual_includes/core_isolated_headers/core,"
+        "/r/engine/src/core",
+        f"-path-equivalence={built}/raw/_virtual_includes/raw/raw,/r/engine/src/raw",
+    ]
+
+
+def test_a_profile_folder_with_no_profile_fails_as_nothing_ran(tmp_path, capsys):
+    """No program wrote a profile, so nothing was measured: the gate fails
+    before it reads anything, rather than pass on no line."""
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    program = tmp_path / "test_core"
+    program.write_text("")
+    found = _coverage.measure(
+        profiles, [program], tmp_path / "engine" / "src", tmp_path / "work"
+    )
+    assert found == 1
+    assert "nothing was measured" in capsys.readouterr().err
+
+
+def test_a_gate_with_no_program_fails_as_nothing_ran(tmp_path, capsys):
+    """A profile with no program to read it measures nothing either."""
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    (profiles / "1-2.profraw").write_text("")
+    found = _coverage.measure(profiles, [], tmp_path / "src", tmp_path / "work")
+    assert found == 1
+    assert "nothing was measured" in capsys.readouterr().err
+
+
+def test_a_report_of_no_line_says_it_measured_no_file():
+    """llvm-cov's totals of no line (no file of engine/src matched) fail with
+    their own reason, not as a share below the floor."""
+    assert _coverage.why_failed({"lines": (0, 0)}) == "no file"
+    assert _coverage.why_failed({"lines": (94, 100)}) == "below the floor"
+    assert _coverage.why_failed({"lines": (95, 100)}) is None
+
+
+def test_the_programs_run_with_their_profiles_and_without_bazels_protocol(
+    tmp_path, monkeypatch
+):
+    """Each program runs with its arguments, its profile in the folder given
+    (one file a process and a module), and without Bazel's test protocol,
+    whose one XML report and exit file every program would share."""
+    monkeypatch.setenv("XML_OUTPUT_FILE", str(tmp_path / "test.xml"))
+    monkeypatch.setenv("TEST_PREMATURE_EXIT_FILE", str(tmp_path / "exit"))
+    seen = tmp_path / "seen"
+    program = tmp_path / "program"
+    program.write_text(
+        "#!/bin/sh\n"
+        f'echo "$* ${{LLVM_PROFILE_FILE}} ${{XML_OUTPUT_FILE:-none}} '
+        f'${{TEST_PREMATURE_EXIT_FILE:-none}}" >> {seen}\n'
+    )
+    program.chmod(0o755)
+    profiles = tmp_path / "profiles"
+    assert _coverage.run_programs([[program], [program, "a", "b"]], profiles) == 0
+    profile = profiles / "%p-%m.profraw"
+    assert seen.read_text().splitlines() == [
+        f" {profile} none none",
+        f"a b {profile} none none",
+    ]
+
+
+def test_a_program_that_fails_fails_the_gate(tmp_path, capsys):
+    """A failing test program fails the gate with its code, naming it."""
+    program = tmp_path / "test_raw"
+    program.write_text("#!/bin/sh\nexit 3\n")
+    program.chmod(0o755)
+    found = _coverage.run_programs([[program]], tmp_path / "profiles")
+    assert found == 3
+    assert "test_raw" in capsys.readouterr().err

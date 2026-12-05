@@ -30,6 +30,11 @@ A group gives these targets in its package:
 - `:test_<name>_flavours`, which says whether the two are built in the
   flavour at hand, and whether `:leaks_<name>` is, for
   //engine/bazel/tests:crash_out_of_tysan_test and crash_out_of_leaks_test;
+- `:<name>_sources`, every C++ source and header in the group's folder,
+  compiled or not, which the C++ coverage gate reads
+  (//engine:coverage_test, engine/bazel/coverage.bzl): a `.cpp` there that
+  no program compiles is named unmeasured, and the headers are what
+  llvm-cov's report of engine/src finds;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -211,6 +216,7 @@ def sq_group(
         defines = [],
         test_args = [],
         test_args_by_flavor = {},
+        test_defines_by_flavor = {},
         skip_flavors = {},
         skip_leaks = None,
         data = [],
@@ -236,6 +242,9 @@ def sq_group(
             test filter).
         test_args_by_flavor: More arguments in one flavour, after
             `test_args`: {"tsan": ["~[signals]"]}. Say why beside it.
+        test_defines_by_flavor: Definitions of the test program's own
+            sources in one flavour: {"coverage": ["SQ_COVERAGE"]}, as CMake
+            gives test_crash. Say why beside it.
         skip_flavors: The flavours that build neither the test program
             nor its test, each with why: {"tysan": "<why>"}. Every other
             flavour runs it (//engine/bazel/tests:crash_out_of_tysan_test
@@ -265,7 +274,11 @@ def sq_group(
             ", ".join(_TEST_ONLY_DEFINES),
         ))
 
-    for flavors, what in [(skip_flavors, "skip_flavors"), (test_args_by_flavor, "test_args_by_flavor")]:
+    for flavors, what in [
+        (skip_flavors, "skip_flavors"),
+        (test_args_by_flavor, "test_args_by_flavor"),
+        (test_defines_by_flavor, "test_defines_by_flavor"),
+    ]:
         unknown = [f for f in flavors if f not in SQ_FLAVORS]
         if unknown:
             fail("sq_group(name = \"{}\"): {} names {}, no flavour.\nFix: one of {}".format(name, what, ", ".join(unknown), ", ".join(SQ_FLAVORS)))
@@ -396,6 +409,17 @@ def sq_group(
             in_release = copy.in_release,
             target = ":" + name + copy.suffix,
         )
+
+    # Every source and header of the folder, compiled or not, for the
+    # coverage gate (engine/bazel/coverage.bzl).
+    native.filegroup(
+        name = name + "_sources",
+        srcs = native.glob(
+            ["**/*.cpp", "**/*.hpp"],
+            allow_empty = True,
+        ),
+        visibility = ["//engine:__pkg__"],
+    )
     if tests == None:
         return
 
@@ -406,12 +430,16 @@ def sq_group(
         {"//conditions:default": []},
     )
     program = "test_" + name
+    program_defines = select(
+        {Label("//engine:flavor_" + f): d for f, d in test_defines_by_flavor.items()} |
+        {"//conditions:default": []},
+    )
     cc_binary(
         name = program,
         srcs = tests,
         additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = copts,
-        local_defines = SQ_DEFINES,
+        local_defines = SQ_DEFINES + program_defines,
         linkopts = SQ_LINKOPTS,
         deps = [":" + name] + deps + _TEST_LIBRARIES + test_deps + SQ_PROGRAM_DEPS,
         # Our groups and the test libraries linked into the program, as
@@ -466,7 +494,7 @@ def sq_group(
         name = "test_{}_args_test".format(name),
         compile = COMPILE_ALLOWED + FEATURES + copts,
         link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links + SQ_PROGRAM_DEPS_LINK,
-        defines = SQ_DEFINES + dependency_defines + reaching,
+        defines = SQ_DEFINES + dependency_defines + reaching + program_defines,
         target = ":" + program,
     )
 

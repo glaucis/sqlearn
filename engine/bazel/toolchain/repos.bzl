@@ -226,8 +226,9 @@ def _locked_llvm_impl(rctx):
     # locked ones: llvm-nm and llvm-readelf read Mach-O and ELF alike, and
     # llvm-objdump a Mach-O program's libraries (hook_loaded_test);
     # llvm-symbolizer, AddressSanitizer's symbolizer under the locked LLVM
-    # (:symbolizer).
-    for name in ["llvm-nm", "llvm-objdump", "llvm-readelf", "llvm-symbolizer"]:
+    # (:symbolizer); llvm-cov and llvm-profdata, which read the coverage
+    # flavour's profiles (:cov, :profdata; //engine:coverage_test).
+    for name in ["llvm-cov", "llvm-nm", "llvm-objdump", "llvm-profdata", "llvm-readelf", "llvm-symbolizer"]:
         tool = root.get_child("bin").get_child(name)
         if not tool.exists:
             fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))

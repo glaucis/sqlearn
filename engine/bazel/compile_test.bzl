@@ -445,8 +445,9 @@ def sq_fuzz_target(name, groups, label):
     `:replay_<name>`, is replay_<name>.cpp linked with the development
     copies of `groups`, as every test program; its test,
     `:replay_<name>_test` (CTest's replay_<name>), runs it through the
-    launcher (sq_launched_test) on every file of corpus/<name>/: each is in
-    its data and on its command line. `:replay_<name>_copies_test` holds that it
+    launcher (sq_launched_test) on every file of corpus/<name>/
+    (`:corpus_<name>`): each is in its data and on its command line, as on
+    the coverage gate's (//engine:coverage_test). `:replay_<name>_copies_test` holds that it
     links no module copy of them.
 
     Args:
@@ -481,6 +482,14 @@ def sq_fuzz_target(name, groups, label):
     corpus = native.glob(["corpus/{}/*".format(name)])
     if not corpus:
         fail("sq_fuzz_target(name = \"{}\"): corpus/{}/ holds no file.\nFix: keep the target's corpus there".format(name, name))
+
+    # The kept corpus, which the replay's test and the C++ coverage gate
+    # (//engine:coverage_test) run the replay on.
+    native.filegroup(
+        name = "corpus_" + name,
+        srcs = corpus,
+        visibility = ["//engine:__pkg__"],
+    )
 
     # libFuzzer's program, in the fuzzing flavour alone (engine/bazel/fuzz.bzl):
     # the objects with libFuzzer's main, -fsanitize=fuzzer on the link alone,
@@ -524,8 +533,12 @@ def sq_fuzz_target(name, groups, label):
         # The groups linked into the program, as every test program's.
         linkstatic = True,
         testonly = True,
-        # Read by report_lines_test and hook_loaded_test.
-        visibility = ["//engine/bazel/tests:__pkg__"],
+        # Read by report_lines_test and hook_loaded_test, and run by the
+        # coverage gate (//engine:coverage_test).
+        visibility = [
+            "//engine:__pkg__",
+            "//engine/bazel/tests:__pkg__",
+        ],
     )
     sq_launched_test(
         name = "replay_{}_test".format(name),
