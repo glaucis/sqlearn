@@ -17,7 +17,7 @@ load(
     "SQ_LINKOPTS",
     "SQ_RAW_COPTS",
 )
-load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_llvm_test")
 load(":canaries_test.bzl", "sq_canaries_test")
 load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load("//engine/bazel:release.bzl", "sq_in_release")
@@ -230,6 +230,321 @@ _FAST = select({
         target = target,
     )
     for target in _OURS
+]
+
+# The eight other flavours (hardening.cmake, lines 149-292; part 5), each held
+# on a group's development copy (core), its test program (test_core: its
+# compiles and its link) and a third-party library (cpptrace), in two suites:
+# `<flavour>_flavour_must_test`, what CMake's line for it gives, and
+# `<flavour>_flavour_must_not_test`, never fast math or FMA contraction
+# turned on, never another flavour's sanitizer or instrumentation. The
+# lists are written here from hardening.cmake, not read from flags.bzl.
+
+# The sanitizer flavours' levels: CMake's SQ_DEBUG_OPTIONS (line 156).
+_SANITIZER_LEVELS = [
+    "-O1",
+    "-g",
+    "-fno-omit-frame-pointer",
+    "-ftrivial-auto-var-init=pattern",
+]
+
+# Each flavour's sanitizers (lines 185-220), on the compile and the link of
+# ours and on the compile of third-party code (sq_flavor_everywhere).
+_SANITIZER_OF = {
+    "tsan": ["-fsanitize=thread"],
+    "lsan": ["-fsanitize=leak"],
+    "tysan": ["-fsanitize=type"],
+    "fuzzing": ["-fsanitize=address,undefined,fuzzer-no-link"],
+}
+
+# Every flavour's sanitizer or instrumentation, none of which another
+# flavour may carry.
+_INSTRUMENTS = {
+    "dev": ["-fsanitize=address,undefined"],
+    "tsan": ["-fsanitize=thread"],
+    "lsan": ["-fsanitize=leak"],
+    "tysan": ["-fsanitize=type"],
+    "fuzzing": [
+        "-fsanitize=address,undefined,fuzzer-no-link",
+        "-fsanitize=fuzzer",
+    ],
+    "coverage": [
+        "-fprofile-instr-generate",
+        "-fcoverage-mapping",
+    ],
+}
+
+# Never, in any flavour, on any action (ADR 0063, ADR 0071).
+_NEVER = [
+    "-ffast-math",
+    "-Ofast",
+    "-ffp-contract=fast",
+    "-ffp-contract=on",
+]
+
+_LINUX_SECTIONS = select({
+    "@platforms//os:linux": ["-ffunction-sections"],
+    "//conditions:default": [],
+})
+
+# The release hardening, in release and profile (lines 46-79).
+_RELEASE_HARDENING = [
+    "-U_FORTIFY_SOURCE",
+    "-D_FORTIFY_SOURCE=3",
+    "-fstack-protector-strong",
+] + select({
+    "//engine/bazel/platforms:macos_arm64": [
+        "-mcpu=apple-m1",
+        "-mbranch-protection=standard",
+    ],
+    "//engine/bazel/platforms:linux_aarch64": [
+        "-fstack-clash-protection",
+        "-mbranch-protection=standard",
+    ],
+    "//engine/bazel/platforms:linux_x86_64": ["-fstack-clash-protection"],
+})
+
+# What a flavour gives ours (`ours`), the link of a program of ours
+# (`link`), third-party code (`third_party`: its build type's defaults, the
+# flavour's sanitizers and the hardening define, sq_flavor_everywhere), and
+# what neither may carry beyond _NEVER and the other flavours' instruments
+# (`ours_not`, `third_party_not`).
+_FLAVOUR = {
+    # Line 266-268; CMake's Debug build type.
+    "debug": dict(
+        ours = [
+            "-O0",
+            "-g",
+            "-ftrivial-auto-var-init=pattern",
+        ] + _EXTENSIVE + _LINUX_SECTIONS,
+        link = [],
+        third_party = ["-g"] + _EXTENSIVE,
+        ours_not = [
+            "-O1",
+            "-O2",
+            "-O3",
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = [
+            "-O2",
+            "-O3",
+            "-DNDEBUG",
+        ],
+    ),
+    # Lines 282-292; CMake's RelWithDebInfo build type (-O2 -g -DNDEBUG),
+    # whose -DNDEBUG ours keep (sq_flavor_levels_only).
+    "profile": dict(
+        ours = [
+            "-O2",
+            "-g",
+            "-fno-omit-frame-pointer",
+            "-ftrivial-auto-var-init=zero",
+            "-DNDEBUG",
+        ] + _RELEASE_HARDENING + _FAST + _LINUX_SECTIONS,
+        link = [],
+        third_party = [
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+        ] + _FAST,
+        ours_not = [
+            "-gline-tables-only",
+            "-ftrivial-auto-var-init=pattern",
+            "-O3",
+        ],
+        third_party_not = ["-O3"],
+    ),
+    # Lines 185-189.
+    "tsan": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
+        link = _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+    # Lines 190-193.
+    "lsan": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
+        link = _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+    # Lines 194-198; cpptrace without TypeSanitizer (engine/cmake/cpptrace.cmake,
+    # lines 57-59), so third_party here is cpptrace's.
+    "tysan": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        link = _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["tysan"] + [
+            "-fno-sanitize-recover=all",
+            "-fno-sanitize=type",
+        ] + _EXTENSIVE,
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+            "-fno-sanitize=type",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+    # Lines 211-220: the link takes the same options (SQ_SANITIZER_LINK_OPTIONS);
+    # libFuzzer's main is linked by the fuzz targets alone.
+    "fuzzing": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        link = _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+    # Lines 221-234: the instrumentation on ours alone, not on third-party
+    # code (sq_flavor_everywhere gives it no sanitizer).
+    "coverage": dict(
+        ours = [
+            "-O0",
+            "-g",
+            "-ftrivial-auto-var-init=pattern",
+            "-fprofile-instr-generate",
+            "-fcoverage-mapping",
+        ] + _EXTENSIVE,
+        link = ["-fprofile-instr-generate"],
+        third_party = ["-g"] + _EXTENSIVE,
+        ours_not = [
+            "-O1",
+            "-O2",
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = [
+            "-DNDEBUG",
+            "-fprofile-instr-generate",
+            "-fcoverage-mapping",
+        ],
+    ),
+    # Lines 235-265; Mull's plugin and engine/mull.yml come with task 9.
+    "mutate": dict(
+        ours = [
+            "-O0",
+            "-g",
+            "-grecord-command-line",
+            "-ftrivial-auto-var-init=pattern",
+        ] + _EXTENSIVE,
+        link = [],
+        third_party = ["-g"] + _EXTENSIVE,
+        ours_not = [
+            "-O1",
+            "-O2",
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+}
+
+# The flavours CMake builds with the locked LLVM alone (hardening.cmake, lines
+# 160-173), and the flavours Linux builds (engine/bazel/flags.bzl): the rest
+# are macOS's alone.
+_NEEDS_LLVM = [
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+]
+
+_ON_LINUX = [
+    "debug",
+    "profile",
+    "tsan",
+    "lsan",
+]
+
+# Mutate's tests wait for Mull's plugin (task 9 of part 5): until then its
+# flavour fails analysis on purpose, so they are left out of `:all` and the
+# wildcards (manual), and run by name.
+_WAITING = {"mutate": ["manual"]}
+
+[
+    [
+        sq_flags_test(
+            name = "{}_flavour_must_{}".format(flavor, kind),
+            flavor = flavor,
+            link_must = _FLAVOUR[flavor]["link"] if kind == "test_core" else [],
+            must = _FLAVOUR[flavor]["third_party"] if kind == "cpptrace" else _FLAVOUR[flavor]["ours"],
+            # One optimisation level on each compile of ours.
+            once = [] if kind == "cpptrace" else ["-O"],
+            tags = _WAITING.get(flavor, []),
+            target = target,
+            target_compatible_with = [] if flavor in _ON_LINUX else ["@platforms//os:macos"],
+        )
+        for kind, target in [
+            ("core", "//engine/src/core"),
+            ("test_core", "//engine/src/core:test_core"),
+            ("cpptrace", "@cpptrace"),
+        ]
+    ]
+    for flavor in _FLAVOUR
+]
+
+[
+    [
+        sq_flags_test(
+            name = "{}_flavour_must_not_{}".format(flavor, kind),
+            flavor = flavor,
+            must_not = _NEVER + [
+                instrument
+                for other, instruments in _INSTRUMENTS.items()
+                if other != flavor
+                for instrument in instruments
+            ] + (_FLAVOUR[flavor]["third_party_not"] if kind == "cpptrace" else _FLAVOUR[flavor]["ours_not"]),
+            tags = _WAITING.get(flavor, []),
+            target = target,
+            target_compatible_with = [] if flavor in _ON_LINUX else ["@platforms//os:macos"],
+        )
+        for kind, target in [
+            ("core", "//engine/src/core"),
+            ("test_core", "//engine/src/core:test_core"),
+            ("cpptrace", "@cpptrace"),
+        ]
+    ]
+    for flavor in _FLAVOUR
+]
+
+[
+    test_suite(
+        name = "{}_flavour_{}_test".format(flavor, suite),
+        tags = _WAITING.get(flavor, []),
+        tests = [":{}_flavour_{}_{}".format(flavor, suite, kind) for kind in [
+            "core",
+            "test_core",
+            "cpptrace",
+        ]],
+    )
+    for flavor in _FLAVOUR
+    for suite in [
+        "must",
+        "must_not",
+    ]
+]
+
+# Under Xcode's clang, a flavour of the locked LLVM fails analysis with its
+# Fix: line (`--config=lsan` without `--config=llvm`): Xcode's clang's
+# toolchain fails, which every C++ target, ours and third-party, resolves.
+[
+    sq_needs_llvm_test(
+        name = "{}_needs_llvm_test".format(flavor),
+        size = "small",
+        flavor = flavor,
+    )
+    for flavor in _NEEDS_LLVM
 ]
 
 # One optimisation level on each compile of ours, in every flavour.

@@ -5,12 +5,15 @@ engine/cmake/groups.cmake (docs/specs/bazel-inventory.md, §1.3). The
 toolchains (engine/bazel/toolchain/) add none of these.
 
 A flavour is the output folder's suffix, `--platform_suffix`, read by
-//engine:flavor_<name> (engine/BUILD.bazel) and set by --config=dev (the
-default) or --config=release (.bazelrc), or by the transition to release
-(engine/bazel/release.bzl). Only dev and release are filled in; any other
-flavour, the exec configuration's `exec` among them, or a place other than
-Apple silicon's macOS and Linux on x86-64 or arm64, fails the build with
-_NOT_BUILT.
+//engine:flavor_<name> (engine/BUILD.bazel) and set by --config=<flavour>
+(.bazelrc; dev the default), or by the transition to release
+(engine/bazel/release.bzl). The ten flavours of CMake's presets are filled
+in on Apple silicon's macOS; dev, release, debug, profile, tsan and lsan on
+Linux on x86-64 or arm64. Any other flavour, the exec configuration's
+`exec` among them, or any other place, fails the build with _NOT_BUILT; on
+macOS a flavour of SQ_NEEDS_LLVM under Xcode's clang fails with its own
+`Fix: --config=llvm --config=<flavour>` (sq_flavor_guard, which both
+toolchains reach).
 
 A target of ours takes:
 
@@ -26,7 +29,7 @@ our warnings), and a must-not-compile case's control adds
 `sq_warning_off(<warning>)` to SQ_COPTS (engine/bazel/compile_test.bzl).
 """
 
-load(":platforms.bzl", "sq_by_place")
+load(":platforms.bzl", "sq_by_place", "sq_not_built")
 
 # The language (groups.cmake, lines 11-23): C++23 without extensions, hidden
 # symbols and hidden inline functions (the module exports DuckDB's alone),
@@ -89,6 +92,54 @@ _DEV_SANITIZERS = [
     "-fno-sanitize-recover=all",
 ]
 
+# The other sanitizer flavours' (lines 185-220): each its one sanitizer, a
+# finding failing the program. fuzzing takes dev's with libFuzzer's coverage
+# instrumentation on every object (fuzzer-no-link: the fuzz targets alone
+# link libFuzzer's main).
+_NO_RECOVER = ["-fno-sanitize-recover=all"]
+_TSAN = ["-fsanitize=thread"] + _NO_RECOVER
+_LSAN = ["-fsanitize=leak"] + _NO_RECOVER
+_TYSAN = ["-fsanitize=type"] + _NO_RECOVER
+_FUZZING = ["-fsanitize=address,undefined,fuzzer-no-link"] + _NO_RECOVER
+
+# debug (lines 266-268): no optimisation at all, for the debugger.
+_DEBUG_LEVELS = [
+    "-O0",
+    "-g",
+    "-ftrivial-auto-var-init=pattern",
+]
+
+# coverage (lines 221-234): Clang's source-based coverage at -O0, so every
+# line keeps its own counter; a program writes its counts at exit, so the
+# link takes the runtime.
+_COVERAGE_LEVELS = [
+    "-O0",
+    "-g",
+    "-ftrivial-auto-var-init=pattern",
+    "-fprofile-instr-generate",
+    "-fcoverage-mapping",
+]
+_COVERAGE_LINK = ["-fprofile-instr-generate"]
+
+# mutate (lines 235-265): at -O0, and the command line in the debug
+# information, which Mull's junk detection reads. Mull's plugin
+# (-fpass-plugin) is _MULL_PLUGIN, below.
+_MUTATE_LEVELS = [
+    "-O0",
+    "-g",
+    "-grecord-command-line",
+    "-ftrivial-auto-var-init=pattern",
+]
+
+# profile (lines 282-292): the release's, with full debug information and
+# frame pointers for the profiler's stacks.
+_PROFILE_LEVELS = [
+    "-O2",
+    "-g",
+    "-fno-omit-frame-pointer",
+    "-ftrivial-auto-var-init=zero",
+]
+
 # The release's levels (lines 273-280): line tables alone for crash reports'
 # file and line (GCC's -g1 is never needed: both toolchains are Clang), and
 # uninitialised locals zeroed. No ThinLTO: no build with it has been measured.
@@ -148,12 +199,14 @@ _LIBCXX_EXTENSIVE = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"
 _LIBCXX_FAST = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"
 _LIBSTDCXX = "_GLIBCXX_ASSERTIONS"
 
-# CMake's build types' defaults, which our presets keep: dev is Debug (`-g`,
-# assert on), release is Release (`-O3 -DNDEBUG`). Ours take the flavour's
-# levels in place of the build type's, keeping -DNDEBUG
+# CMake's build types' defaults, which our presets keep: release is Release
+# (`-O3 -DNDEBUG`), profile RelWithDebInfo (`-O2 -g -DNDEBUG`), and every
+# other preset Debug (`-g`, assert on; engine/CMakePresets.json). Ours take
+# the flavour's levels in place of the build type's, keeping -DNDEBUG
 # (sq_flavor_levels_only, lines 383-401); third-party code keeps all of them.
 _DEBUG_BUILD_TYPE = ["-g"]
 _RELEASE_BUILD_TYPE = ["-O3", "-DNDEBUG"]
+_RELWITHDEBINFO_BUILD_TYPE = ["-O2", "-g", "-DNDEBUG"]
 
 def _flavor(copts, defines, linkopts, third_party, hardening):
     """One flavour at one place: what ours and third-party code get.
@@ -169,17 +222,25 @@ def _flavor(copts, defines, linkopts, third_party, hardening):
         third_party = third_party,
     )
 
-def _dev(hardening, extra):
-    # The sanitizers reach the link, and third-party code with the hardening
-    # define (sq_flavor_everywhere, lines 430-438): a sanitizer that sees half
-    # a program misses errors and reports false ones.
+def _debug_like(copts, sanitizers, hardening, extra, linkopts = None):
+    """A flavour of CMake's Debug build type: assert on, Debug's -g on third-party code.
+
+    The flavour's sanitizers reach the link (or `linkopts` when given), and
+    third-party code with the hardening define (sq_flavor_everywhere, lines
+    430-438): a sanitizer that sees half a program misses errors and
+    reports false ones. Other instrumentation (coverage's, Mull's) is ours
+    alone, as sq_target_flavor gives it.
+    """
     return _flavor(
-        copts = _DEBUG_OPTIONS + _DEV_SANITIZERS + extra,
+        copts = copts + sanitizers + extra,
         defines = [hardening],
-        linkopts = _DEV_SANITIZERS,
-        third_party = _DEBUG_BUILD_TYPE + _DEV_SANITIZERS + ["-D" + hardening],
+        linkopts = sanitizers if linkopts == None else linkopts,
+        third_party = _DEBUG_BUILD_TYPE + sanitizers + ["-D" + hardening],
         hardening = hardening,
     )
+
+def _dev(hardening, extra):
+    return _debug_like(_DEBUG_OPTIONS, _DEV_SANITIZERS, hardening, extra)
 
 def _release(hardening, extra):
     # The hardening define reaches third-party code in release too, as every
@@ -193,34 +254,91 @@ def _release(hardening, extra):
         hardening = hardening,
     )
 
+def _profile(hardening, extra):
+    # The release's hardening and CPU target, RelWithDebInfo on third-party
+    # code.
+    return _flavor(
+        copts = _PROFILE_LEVELS + extra,
+        defines = ["NDEBUG", hardening],
+        linkopts = [],
+        third_party = _RELWITHDEBINFO_BUILD_TYPE + ["-D" + hardening],
+        hardening = hardening,
+    )
+
+def _place(hardening, release_hardening, sections, release_extra):
+    """The flavours every place builds.
+
+    `hardening` is the standard library's define in the debug flavours,
+    `release_hardening` in release and profile; `sections` goes on every
+    flavour of ours (Linux's -ffunction-sections), `release_extra` on
+    release and profile (the CPU target and the release hardening).
+    """
+    return {
+        "dev": _dev(hardening, sections),
+        "release": _release(release_hardening, release_extra + sections),
+        "debug": _debug_like(_DEBUG_LEVELS, [], hardening, sections),
+        "profile": _profile(release_hardening, release_extra + sections),
+        "tsan": _debug_like(_DEBUG_OPTIONS, _TSAN, hardening, sections),
+        "lsan": _debug_like(_DEBUG_OPTIONS, _LSAN, hardening, sections),
+    }
+
+# The flavours CMake builds with the locked LLVM alone (lines 160-173):
+# Apple clang has no LeakSanitizer on Apple silicon, no TypeSanitizer and no
+# libFuzzer runtime; coverage is read by the locked llvm-profdata and
+# llvm-cov, which read their own clang's profiles; Mull's plugin is built for
+# LLVM 23. On macOS each needs --config=llvm (sq_flavor_guard).
+SQ_NEEDS_LLVM = [
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+]
+
 # Each place, each flavour that is built.
+#
+# Linux builds dev, release, debug, profile, tsan and lsan, as today's
+# places (validation/_places.py); TypeSanitizer, fuzzing, coverage and Mull
+# are macOS's alone. libstdc++'s define in every Linux flavour; on macOS
+# libc++'s extensive mode but in release and profile, which take fast.
 _FLAVORS = {
-    "linux_aarch64": {
-        "dev": _dev(_LIBSTDCXX, _LINUX_SECTIONS),
-        "release": _release(_LIBSTDCXX, _FORTIFY + _STACK_CLASH + _BRANCH_PROTECTION + _LINUX_SECTIONS),
-    },
-    "linux_x86_64": {
-        "dev": _dev(_LIBSTDCXX, _LINUX_SECTIONS),
-        "release": _release(_LIBSTDCXX, _FORTIFY + _STACK_CLASH + _LINUX_SECTIONS),
-    },
-    "macos_arm64": {
-        "dev": _dev(_LIBCXX_EXTENSIVE, []),
-        "release": _release(_LIBCXX_FAST, _APPLE_CPU + _FORTIFY + _BRANCH_PROTECTION),
+    "linux_aarch64": _place(_LIBSTDCXX, _LIBSTDCXX, _LINUX_SECTIONS, _FORTIFY + _STACK_CLASH + _BRANCH_PROTECTION),
+    "linux_x86_64": _place(_LIBSTDCXX, _LIBSTDCXX, _LINUX_SECTIONS, _FORTIFY + _STACK_CLASH),
+    "macos_arm64": _place(_LIBCXX_EXTENSIVE, _LIBCXX_FAST, [], _APPLE_CPU + _FORTIFY + _BRANCH_PROTECTION) | {
+        "tysan": _debug_like(_DEBUG_OPTIONS, _TYSAN, _LIBCXX_EXTENSIVE, []),
+        "fuzzing": _debug_like(_DEBUG_OPTIONS, _FUZZING, _LIBCXX_EXTENSIVE, []),
+        "coverage": _debug_like(_COVERAGE_LEVELS, [], _LIBCXX_EXTENSIVE, [], linkopts = _COVERAGE_LINK),
+        "mutate": _debug_like(_MUTATE_LEVELS, [], _LIBCXX_EXTENSIVE, []),
     },
 }
+
+# The ten flavours of CMake's presets (hardening.cmake, SQ_FLAVOR), each a
+# --config of .bazelrc and a setting of engine/BUILD.bazel.
+SQ_FLAVORS = [
+    "dev",
+    "release",
+    "debug",
+    "profile",
+    "tsan",
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+]
 
 # A flavour is the output folder's suffix (engine/BUILD.bazel). The exec
 # configuration, where a target is built as a tool another action runs, has
 # the suffix `exec`: no target of ours is a tool yet, so it has no flavour.
-_NOT_BUILT = (
-    "This flavour, or this place, is not built yet: part 5 fills in debug, " +
-    "profile, tsan, lsan, tysan, fuzzing, coverage and mutate; the places are " +
-    "Apple silicon's macOS and Linux on x86-64 or arm64 (ADR 0062). A target " +
-    "of ours built as a tool is in the exec configuration, whose flavour, " +
-    "exec, is not written either.\n" +
-    "Fix: --config=dev (the default) or --config=release, on one of those " +
-    "places, and no other --platform_suffix; for a tool of ours, write the " +
-    "flavour exec in engine/bazel/flags.bzl and its setting in engine/BUILD.bazel"
+_NOT_BUILT = sq_not_built(
+    "this flavour at this place (Linux builds dev, release, debug, profile, " +
+    "tsan and lsan; TypeSanitizer, fuzzing, coverage and Mull are macOS's), " +
+    "or the exec configuration's flavour, exec, where a target of ours is " +
+    "built as a tool (none is yet)",
+    "Fix: --config=<flavour>, one of .bazelrc's ten, and no other " +
+    "--platform_suffix; for a tool of ours, write the flavour exec in " +
+    "engine/bazel/flags.bzl and its setting in engine/BUILD.bazel",
+    built = "macOS arm64 (all ten) and Linux x86-64 and aarch64 (six)",
 )
 
 def _by_flavor(field):
@@ -234,19 +352,73 @@ def _by_flavor(field):
         no_match_error = _NOT_BUILT,
     )
 
+# Mull's frontend plugin, on ours in mutate (hardening.cmake, line 262),
+# with engine/mull.yml a declared input of each compile: task 9 of part 5
+# fills it in (docs/plans/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md).
+# Until then mutate fails here, on purpose, rather than build without the
+# mutants; its tests are manual (engine/bazel/tests/BUILD.bazel).
+_MULL_PLUGIN = select(
+    {Label("//engine:flavor_" + flavor): [] for flavor in SQ_FLAVORS if flavor != "mutate"},
+    no_match_error = (
+        "mutate's Mull plugin (-fpass-plugin) and engine/mull.yml are not " +
+        "given yet: task 9 of part 5 fills them in; build another flavour " +
+        "until then. A flavour other than mutate that fails here is not " +
+        "built at all: " + _NOT_BUILT
+    ),
+)
+
+# The flavour's own compile options of ours, Mull's plugin among them.
+_FLAVOR_COPTS = _by_flavor("copts") + _MULL_PLUGIN
+
+def _needs_llvm(flavor, why):
+    return (
+        "The flavour {} needs the locked LLVM on macOS: {}.\n" +
+        "Fix: --config=llvm --config={}"
+    ).format(flavor, why, flavor)
+
+# What a flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS fails with
+# (hardening.cmake, lines 160-173), read by sq_flavor_guard; empty
+# elsewhere. The keys are engine/BUILD.bazel's <flavour>_under_apple_clang.
+SQ_FLAVOR_REFUSAL = select(
+    {
+        Label("//engine:{}_under_apple_clang".format(flavor)): _needs_llvm(flavor, why)
+        for flavor, why in {
+            "lsan": "Apple clang has no LeakSanitizer on Apple silicon",
+            "tysan": "Apple clang has no TypeSanitizer",
+            "fuzzing": "Apple clang has no libFuzzer runtime",
+            "coverage": "the locked llvm-profdata and llvm-cov read their own clang's profiles alone",
+            "mutate": "Mull's plugin is built for LLVM 23",
+        }.items()
+    } | {"//conditions:default": ""},
+)
+
+def _guard_impl(ctx):
+    if ctx.attr.refusal:
+        fail(ctx.attr.refusal)
+    return [DefaultInfo()]
+
+sq_flavor_guard = rule(
+    implementation = _guard_impl,
+    doc = "Fail analysis with `refusal` when it is not empty: SQ_FLAVOR_REFUSAL, " +
+          "reached through both toolchains (engine/bazel/toolchain/BUILD.bazel), so " +
+          "every C++ target fails, ours and third-party, and an analysis test can " +
+          "catch the failure (a select's no_match_error it cannot).",
+    attrs = {"refusal": attr.string(doc = "The message to fail with, or empty.")},
+)
+
 # Our sources' compile options: the language, the warnings, the floating-point
 # rule, then the flavour's own.
-SQ_COPTS = _LANGUAGE + _WARNINGS + _BUFFER_WARNING + _FP_OPTIONS + _by_flavor("copts")
+SQ_COPTS = _LANGUAGE + _WARNINGS + _BUFFER_WARNING + _FP_OPTIONS + _FLAVOR_COPTS
 
 # The raw memory layer's: SQ_COPTS without -Wunsafe-buffer-usage.
-SQ_RAW_COPTS = _LANGUAGE + _WARNINGS + _FP_OPTIONS + _by_flavor("copts")
+SQ_RAW_COPTS = _LANGUAGE + _WARNINGS + _FP_OPTIONS + _FLAVOR_COPTS
 
 # A canary's (engine/tests/canary; sq_add_canary, hardening.cmake): the
 # language standard and the flavour (its sanitizers, optimisation and debug
 # levels), never our warnings: a canary breaks them on purpose, as it holds
 # the one fault its sanitizer finds. It takes SQ_DEFINES and SQ_LINKOPTS as
 # any program of ours.
-SQ_CANARY_COPTS = _STANDARD + _by_flavor("copts")
+SQ_CANARY_COPTS = _STANDARD + _FLAVOR_COPTS
 
 def sq_warning_off(warning):
     """Return the options that turn one of our warnings off, as `-Wno-<warning>`.

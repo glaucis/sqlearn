@@ -6,6 +6,7 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -41,9 +42,9 @@ filegroup(
     visibility = ["//tests:__subpackages__"],
 )
 
-# The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
-# dev and release are filled in (engine/bazel/flags.bzl); any other fails the
-# build with "not built yet: part 5".
+# The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2;
+# engine/bazel/flags.bzl's SQ_FLAVORS), each filled in at the places
+# flags.bzl names; any other fails the build.
 #
 # A flavour is the output folder's suffix, --platform_suffix, which .bazelrc's
 # --config=<flavour> sets and nothing else does, not a Starlark setting: the
@@ -51,25 +52,12 @@ filegroup(
 # --config=release builds in, where a Starlark setting would make a second
 # one and compile everything under it again (docs/specs/bazel.md, §6.3). The
 # exec configuration's suffix is `exec`, which no setting here names.
-_FLAVORS = [
-    "dev",
-    "release",
-    "debug",
-    "profile",
-    "tsan",
-    "lsan",
-    "tysan",
-    "fuzzing",
-    "coverage",
-    "mutate",
-]
-
 [
     config_setting(
         name = "flavor_" + flavor,
         values = {"platform_suffix": flavor},
     )
-    for flavor in _FLAVORS
+    for flavor in SQ_FLAVORS
 ]
 
 # One setting a flavour and a place (the places are
@@ -82,15 +70,25 @@ _FLAVORS = [
             "//engine/bazel/platforms:" + place,
         ],
     )
-    for flavor in [
-        "dev",
-        "release",
-    ]
+    for flavor in SQ_FLAVORS
     for place in [
         "macos_arm64",
         "linux_x86_64",
         "linux_aarch64",
     ]
+]
+
+# A flavour of the locked LLVM under Xcode's clang on macOS, the keys of
+# flags.bzl's SQ_FLAVOR_REFUSAL: each fails with its Fix: line.
+[
+    selects.config_setting_group(
+        name = flavor + "_under_apple_clang",
+        match_all = [
+            ":flavor_" + flavor,
+            "//engine/bazel/platforms:apple_on_macos",
+        ],
+    )
+    for flavor in SQ_NEEDS_LLVM
 ]
 
 # sqlearn's version (docs/specs/bazel.md §6.6), read by the build identity,

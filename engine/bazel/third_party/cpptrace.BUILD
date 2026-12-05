@@ -111,7 +111,15 @@ cc_library(
         "-Wextra",
         "-Werror=return-type",
         "-Wundef",
-    ],
+    ] + select({
+        # TypeSanitizer is experimental, and it finds strict aliasing broken
+        # inside cpptrace's own string_view (src/utils/string_view.hpp),
+        # third-party code and not ours to fix: tysan builds cpptrace without
+        # it, after the flavour's -fsanitize=type, and our code, which calls
+        # it, stays instrumented (engine/cmake/cpptrace.cmake, lines 54-59).
+        "@sqlearn//engine:flavor_tysan": ["-fno-sanitize=type"],
+        "//conditions:default": [],
+    }),
     defines = ["CPPTRACE_STATIC_DEFINE"],
     implementation_deps = [":private_headers"],
     includes = [

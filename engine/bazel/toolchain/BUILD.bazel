@@ -17,6 +17,7 @@ load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load(":installed_test.bzl", "sq_installed_test_suite")
 load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:flags.bzl", "SQ_FLAVOR_REFUSAL", "sq_flavor_guard")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -155,6 +156,25 @@ cc_args(
     args = ["-mmacosx-version-min=27.0"],
 )
 
+# A flavour of the locked LLVM (SQ_NEEDS_LLVM) under Xcode's clang fails here,
+# on every C++ target, ours and third-party, with the flavour's Fix: line
+# (engine/bazel/flags.bzl, SQ_FLAVOR_REFUSAL): never built by another
+# compiler. Both toolchains carry it, the locked LLVM's for one home; it
+# gives no argument, and its guard no file.
+sq_flavor_guard(
+    name = "flavor_guard",
+    refusal = SQ_FLAVOR_REFUSAL,
+)
+
+cc_args(
+    name = "flavor_guard_args",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "@rules_cc//cc/toolchains/actions:link_actions",
+    ],
+    data = [":flavor_guard"],
+)
+
 _REPEATABLE = [":file_prefix_map"]
 
 _REPEATABLE_ON_MACOS = [":oso_prefix", ":zero_ar_date"]
@@ -286,6 +306,7 @@ cc_toolchain(
     name = "apple_clang",
     args = [
         "@sq_apple_clang//:system",
+        ":flavor_guard_args",
         ":macos_minimum",
         ":parse_headers_args",
     ] + _REPEATABLE + _REPEATABLE_ON_MACOS,
@@ -311,6 +332,7 @@ cc_toolchain(
     name = "locked_llvm",
     args = [
         "@sq_locked_llvm//:system",
+        ":flavor_guard_args",
         ":parse_headers_args",
     ] + _REPEATABLE + select({
         "@platforms//os:macos": [":macos_minimum"] + _REPEATABLE_ON_MACOS,

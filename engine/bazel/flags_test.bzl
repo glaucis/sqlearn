@@ -5,12 +5,18 @@ with the helpers every analysis test shares (engine/bazel/actions.bzl):
 `must` is held on every C++ compile, `must_not` on every compile, archive
 and link, `link_must` on every link, and `once` on every compile.
 
-A flavour not yet filled in fails the build in its configuration, before any
-test can see it (a select's no_match_error, which analysistest's
-expect_failure does not catch), so it has no test here.
+A flavour that needs the locked LLVM on macOS (lsan, tysan, fuzzing, coverage,
+mutate: SQ_NEEDS_LLVM) is read with the locked LLVM's toolchain, as
+`--config=llvm --config=<flavour>` builds it. Under Xcode's clang each
+fails analysis with its `Fix:` line (sq_flavor_guard, engine/bazel/flags.bzl,
+reached through both toolchains), which sq_needs_llvm_test holds: a
+rule's fail(), which analysistest's expect_failure catches. A select's
+no_match_error (a flavour or place not built) fails the build before any
+test can see it, so that has no test here.
 """
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load(":flags.bzl", "SQ_NEEDS_LLVM")
 load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
 
 # A flavour is the output folder's suffix (engine/BUILD.bazel). The test
@@ -85,14 +91,43 @@ _ATTRS = {
     "once": attr.string_list(doc = "Prefixes of which every compile carries exactly one argument."),
 }
 
+# Which toolchain compiles on macOS (.bazelrc's --config=llvm sets it): the
+# flavours of SQ_NEEDS_LLVM are read with the locked LLVM's, the one they
+# build with there. On Linux the locked LLVM is the one toolchain and the
+# setting changes nothing.
+_COMPILER = str(Label("//engine/bazel/toolchain:compiler"))
+
+def _settings(flavor):
+    """The configuration a flavour's flags are read in."""
+    if flavor in SQ_NEEDS_LLVM:
+        return {_COMPILER: "llvm", _FLAVOR: flavor}
+    return {_FLAVOR: flavor}
+
 # One rule a flavour that is built: the flavour is a configuration
-# transition, fixed when the rule is made.
-_dev_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = {_FLAVOR: "dev"})
-_release_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = {_FLAVOR: "release"})
+# transition, fixed when the rule is made, and a rule is made only by a
+# name of its own at the top of the file.
+_dev_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("dev"))
+_release_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("release"))
+_debug_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("debug"))
+_profile_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("profile"))
+_tsan_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("tsan"))
+_lsan_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("lsan"))
+_tysan_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("tysan"))
+_fuzzing_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("fuzzing"))
+_coverage_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("coverage"))
+_mutate_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("mutate"))
 
 _FLAGS_TESTS = {
     "dev": _dev_flags_test,
     "release": _release_flags_test,
+    "debug": _debug_flags_test,
+    "profile": _profile_flags_test,
+    "tsan": _tsan_flags_test,
+    "lsan": _lsan_flags_test,
+    "tysan": _tysan_flags_test,
+    "fuzzing": _fuzzing_flags_test,
+    "coverage": _coverage_flags_test,
+    "mutate": _mutate_flags_test,
 }
 
 def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], link_must = [], **kwargs):
@@ -119,5 +154,62 @@ def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], lin
         must_not = must_not,
         once = once,
         link_must = link_must,
+        **kwargs
+    )
+
+# A flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS: analysis fails
+# with the flavour's own Fix: line (sq_flavor_guard, which both toolchains
+# carry), never a build by another compiler.
+def _refused_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "needs the locked LLVM")
+    asserts.expect_failure(env, "Fix: --config=llvm --config=" + ctx.attr.flavor)
+    return analysistest.end(env)
+
+_REFUSED_ATTRS = {"flavor": attr.string(doc = "The flavour, whose Fix: line is expected.")}
+
+def _apple(flavor):
+    return {_COMPILER: "apple", _FLAVOR: flavor}
+
+_lsan_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("lsan"))
+_tysan_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("tysan"))
+_fuzzing_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("fuzzing"))
+_coverage_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("coverage"))
+_mutate_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("mutate"))
+
+_REFUSED_TESTS = {
+    "lsan": _lsan_refused_test,
+    "tysan": _tysan_refused_test,
+    "fuzzing": _fuzzing_refused_test,
+    "coverage": _coverage_refused_test,
+    "mutate": _mutate_refused_test,
+}
+
+# Xcode's clang's toolchain, which every C++ target resolves to on macOS
+# unless --config=llvm: its guard fails, so they all do.
+_APPLE_TOOLCHAIN = Label("//engine/bazel/toolchain:apple_clang")
+
+def sq_needs_llvm_test(name, flavor, **kwargs):
+    """Hold that Xcode's clang's toolchain fails analysis in `flavor`, with its Fix: line.
+
+    Each C++ target resolves that toolchain on macOS, so each fails with
+    it. The test reads the toolchain itself: with analysis failures
+    allowed (expect_failure), a target whose resolved toolchain failed is
+    refused by toolchain resolution instead ("does not provide
+    ToolchainInfo"), not passed the failure. macOS's alone: Xcode's clang
+    is there alone.
+
+    Args:
+        name: The test's name.
+        flavor: One of SQ_NEEDS_LLVM.
+        **kwargs: Common test attributes.
+    """
+    if flavor not in _REFUSED_TESTS:
+        fail("sq_needs_llvm_test: flavour {} does not need the locked LLVM; one of {}".format(flavor, ", ".join(_REFUSED_TESTS)))
+    _REFUSED_TESTS[flavor](
+        name = name,
+        target_under_test = _APPLE_TOOLCHAIN,
+        flavor = flavor,
+        target_compatible_with = ["@platforms//os:macos"],
         **kwargs
     )

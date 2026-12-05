@@ -48,17 +48,29 @@ build --strip=never
 build --process_headers_in_dependencies
 
 # The flavour of our sources (engine/bazel/flags.bzl): dev unless
-# --config=release says otherwise. A flavour is the output folder's suffix,
-# read by //engine:flavor_<name>, so a switch between flavours recompiles
-# nothing, and the transition to release (engine/bazel/release.bzl) lands in
-# the folder --config=release builds in. Nothing else on a command line or
-# in this file sets the suffix; in the graph, that transition sets it, and
-# the config_settings of two analysis tests, sq_flags_test
-# (engine/bazel/flags_test.bzl) and sq_canaries_test
+# --config=<flavour> names another of CMake's presets' ten. A flavour is the
+# output folder's suffix, read by //engine:flavor_<name>, so a switch between
+# flavours recompiles nothing, and the transition to release
+# (engine/bazel/release.bzl) lands in the folder --config=release builds in.
+# Each config sets the suffix and nothing else. On macOS lsan, tysan,
+# fuzzing, coverage and mutate build with the locked LLVM alone: name both,
+# --config=llvm --config=lsan; under Xcode's clang they fail with that Fix:
+# line, and --config=llvm still builds in the folder of the flavour it
+# names. Nothing else on a command line or in this file sets the suffix; in
+# the graph, that transition sets it, and the config_settings of the
+# analysis tests of engine/bazel/flags_test.bzl and sq_canaries_test
 # (engine/bazel/tests/canaries_test.bzl).
 build --config=dev
 build:dev --platform_suffix=dev
 build:release --platform_suffix=release
+build:debug --platform_suffix=debug
+build:profile --platform_suffix=profile
+build:tsan --platform_suffix=tsan
+build:lsan --platform_suffix=lsan
+build:tysan --platform_suffix=tysan
+build:fuzzing --platform_suffix=fuzzing
+build:coverage --platform_suffix=coverage
+build:mutate --platform_suffix=mutate
 
 # The Python tests (engine/bazel/pytest.bzl) run with the network off (ADR
 # 0006), and with Xcode's DEVELOPER_DIR when it is set, which the tools'
