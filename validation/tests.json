@@ -2528,6 +2528,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_run_skips_the_wheels_cached_tests",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_bazels_full_tier_checks_each_rows_skips",
       "outcome": "passed",
       "tier": "quick"
