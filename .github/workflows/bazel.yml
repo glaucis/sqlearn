@@ -108,7 +108,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       # Linux's sandbox gives each test a /tmp of its own: what a test still
-      # wrote into the runner's /tmp is listed after the tests.
+      # wrote into the runner's /tmp is listed after the tests, with its time
+      # and owner; a folder find may not read is no failure.
       - name: The time the tests start, marked
         run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests
@@ -122,7 +123,7 @@ jobs:
         if: always()
         run: >-
           { echo "What the tests wrote into /tmp:"; echo '```';
-          find /tmp -xdev -newer "$RUNNER_TEMP/tests-start" 2> /dev/null | head -n 200;
+          { find /tmp -xdev -newer "$RUNNER_TEMP/tests-start" -printf '%TT %u %p\n' 2> /dev/null || true; } | head -n 200;
           echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: What was tested, and what came from a cache
         if: always()
