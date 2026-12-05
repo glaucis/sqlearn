@@ -378,7 +378,12 @@ sh_test(
         "//engine:cmake/pins.cmake",
         "@sq_test_tools//:git",
     ],
-    tags = ["external"],
+    # Its results never enter the disk cache (no-cache), which a test run
+    # every time would grow on every run.
+    tags = [
+        "external",
+        "no-cache",
+    ],
 )
 
 # Linux's sandbox is on, never a silent fall back to the local strategy: the
@@ -390,7 +395,12 @@ sh_test(
     name = "sandbox_test",
     size = "small",
     srcs = ["sandbox_test.sh"],
-    tags = ["external"],
+    # Its results never enter the disk cache (no-cache), which a test run
+    # every time would grow on every run.
+    tags = [
+        "external",
+        "no-cache",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -467,13 +477,21 @@ py_test(
 
 # What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
 # //engine/bazel/platforms): a second copy of a setting, a literal, the
-# toolchain's search or the message of a place not built yet fails here.
+# toolchain's search or the message of a place not built yet fails here; so
+# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt.
 py_test(
     name = "one_home_test",
     size = "small",
     srcs = ["one_home_test.py"],
-    args = ["$(rootpaths //engine:bazel_files)"],
-    data = ["//engine:bazel_files"],
+    args = [
+        "--skips",
+        "$(rootpath //engine/bazel:skipped_on_linux.txt)",
+        "$(rootpaths //engine:bazel_files)",
+    ],
+    data = [
+        "//engine:bazel_files",
+        "//engine/bazel:skipped_on_linux.txt",
+    ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )

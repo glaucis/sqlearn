@@ -7,11 +7,14 @@ now has one home, in `engine/bazel/platforms/BUILD.bazel` or
 `engine/bazel/platforms.bzl`, and this test fails, naming each second copy,
 when one comes back.
 
-    one_home_test.py <every BUILD.bazel and .bzl under engine/ ...>
+    one_home_test.py --skips <skipped_on_linux.txt> <every BUILD.bazel and
+        .bzl under engine/ ...>
 
-The files are //engine:bazel_files. String literals and calls are read with
-Python's tokenize (Starlark's tokens are Python's), so a comment that names
-one is not counted.
+The files are //engine:bazel_files. The tests a Linux run skips as
+incompatible are listed in engine/bazel/skipped_on_linux.txt alone: no Bazel
+file writes one of its labels (the workflow's test holds bazel.yml to it).
+String literals and calls are read with Python's tokenize (Starlark's tokens
+are Python's), so a comment that names one is not counted.
 """
 
 import ast
@@ -199,6 +202,26 @@ def _once(what: str, places: list[Place], home: str) -> list[str]:
     return [f"{what} must be written once, in {home}; found: {found}"]
 
 
+SKIPS = "engine/bazel/skipped_on_linux.txt"
+
+
+def skip_labels(text: str) -> list[str]:
+    """Return the labels of the skip list's lines, every row's."""
+    return [line.split()[0] for line in text.splitlines() if line.startswith("//")]
+
+
+def second_skip_lists(files: dict[str, str], skips: str) -> list[str]:
+    """Return each place a Bazel file writes a label of the skip list."""
+    listed = set(skip_labels(skips))
+    return [
+        f"{place}: {value} is listed in {SKIPS}, the one list of the tests "
+        "skipped on Linux"
+        for path, text in files.items()
+        for value, place in literals(path, text)
+        if value in listed
+    ]
+
+
 def problems(files: dict[str, str]) -> list[str]:
     """Return what is written more than once, or outside its one home."""
     found: list[str] = []
@@ -245,7 +268,22 @@ def problems(files: dict[str, str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     """Return 0 when everything written once has one home."""
-    files = {path: Path(path).read_text(encoding="utf-8") for path in argv[1:]}
+    if argv[1:2] != ["--skips"] or len(argv) < 3:
+        print(  # noqa: T201
+            f"one_home_test.py takes --skips <{SKIPS}> first.\n"
+            "Fix: give it $(rootpath //engine/bazel:skipped_on_linux.txt) "
+            "after --skips in its BUILD.bazel",
+            file=sys.stderr,
+        )
+        return 1
+    skips = Path(argv[2]).read_text(encoding="utf-8")
+    if not skip_labels(skips):
+        print(  # noqa: T201
+            f"{argv[2]} lists no test.\nFix: give one_home_test {SKIPS}",
+            file=sys.stderr,
+        )
+        return 1
+    files = {path: Path(path).read_text(encoding="utf-8") for path in argv[3:]}
     if "engine/BUILD.bazel" not in files:
         print(  # noqa: T201
             "//engine:bazel_files holds no engine/BUILD.bazel.\n"
@@ -254,13 +292,13 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
-    found = problems(files)
+    found = problems(files) + second_skip_lists(files, skips)
     for problem in found:
         print(problem, file=sys.stderr)  # noqa: T201
     if found:
         print(  # noqa: T201
-            f"Fix: read the one home ({PLATFORMS_BZL}, //engine/bazel/platforms) "
-            "in place of each second copy",
+            f"Fix: read the one home ({PLATFORMS_BZL}, //engine/bazel/platforms, "
+            f"{SKIPS}) in place of each second copy",
             file=sys.stderr,
         )
         return 1

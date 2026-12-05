@@ -839,6 +839,108 @@ def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
     )
 
 
+def _fake_just(folder: Path, lines: str, code: int) -> Path:
+    """A `just` that records its arguments, prints `lines` and exits `code`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    just = folder / "just"
+    just.write_text(
+        '#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\n'
+        f"printf '%s' '{lines}'\nexit {code}\n"
+    )
+    just.chmod(0o755)
+    return folder
+
+
+def _run_bazel_step(name: str, tmp_path: Path, **env: str) -> tuple[int, str]:
+    """Run bazel.yml's step `name` with a fake `just`; return its exit code
+    and the step summary it wrote."""
+    summary = tmp_path / "summary"
+    summary.touch()
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", _bazel_step(name)["run"]],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_STEP_SUMMARY": str(summary),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+    return done.returncode, summary.read_text()
+
+
+SKIP_CHECK = "What was skipped as incompatible, beside the list"
+
+
+def test_bazels_skip_check_reads_the_list_after_the_tests():
+    """However the tests ended, from their build events, with the
+    by-change row of the one list."""
+    step = _bazel_step(SKIP_CHECK)
+    assert step["if"] == "always()"
+    assert (
+        'just runner bazel skipped "$RUNNER_TEMP/bep.json" '
+        "--expected engine/bazel/skipped_on_linux.txt --row change"
+    ) in step["run"]
+    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
+    assert names.index("The tests") < names.index(SKIP_CHECK)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
+    """Its answer is the step's, and the summary shows what it said."""
+    _fake_just(tmp_path / "bin", "skipped, not listed: //a:b_test\n", code)
+    found, summary = _run_bazel_step(
+        SKIP_CHECK, tmp_path, PATTERNS="//engine/... //tests/..."
+    )
+    assert found == code
+    assert "skipped, not listed: //a:b_test" in summary
+    assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel skipped")
+
+
+def test_bazels_skip_check_says_it_did_not_run_on_narrowed_patterns(tmp_path):
+    """Fewer tests named are fewer skipped: no check, said in the summary."""
+    _fake_just(tmp_path / "bin", "", 1)
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, PATTERNS="//engine/...")
+    assert found == 0
+    assert "The skip check did not run" in summary
+    assert not (tmp_path / "bin" / "args").exists()
+
+
+def test_bazels_changed_gives_its_answer_alone_to_the_outputs(tmp_path):
+    """The files it names are for the log: a line without `=` in
+    GITHUB_OUTPUT fails the step."""
+    _fake_just(
+        tmp_path / "bin",
+        "1 files added or resized:\n  disk/ac/aa/x: added, 3 bytes\nchanged=true\n",
+        0,
+    )
+    output = tmp_path / "output"
+    found, _ = _run_bazel_step(
+        "Whether the caches gained a file", tmp_path, GITHUB_OUTPUT=str(output)
+    )
+    assert found == 0
+    assert output.read_text() == "changed=true\n"
+
+
+def test_bazel_names_no_test_of_the_skip_list():
+    """engine/bazel/skipped_on_linux.txt is the one list: the workflow
+    names none of its tests."""
+    listed = [
+        line.split()[0]
+        for line in (REPO / "engine/bazel/skipped_on_linux.txt")
+        .read_text()
+        .splitlines()
+        if line.startswith("//")
+    ]
+    assert listed
+    text = (WORKFLOWS / "bazel.yml").read_text()
+    assert [label for label in listed if label.split(":")[1] in text] == []
+
+
 @pytest.mark.parametrize(
     ("place", "code"),
     [("linux-x64", 0), ("linux-arm64", 0), ("macos-arm64", 1), ("windows-x64", 1)],

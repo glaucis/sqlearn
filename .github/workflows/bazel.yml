@@ -166,6 +166,20 @@ jobs:
       - name: What the wheel's tests were
         if: always() && inputs.wheel
         run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep-wheel.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
+      # A test skipped as incompatible is a check this place lost: the
+      # by-change tier's skips must be the [change] row of the one list,
+      # engine/bazel/skipped_on_linux.txt, no more and no fewer. Narrowed
+      # patterns name fewer tests, so the check runs on the default ones
+      # alone, and says so otherwise. The full tier (part 5, task 11) reads
+      # its own rows once they are written; until then it runs no check.
+      - name: What was skipped as incompatible, beside the list
+        if: always()
+        env:
+          PATTERNS: ${{ inputs.patterns }}
+        run: >-
+          if [ "$PATTERNS" != "//engine/... //tests/..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
+          s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected engine/bazel/skipped_on_linux.txt --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
+          cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       # Files, not links into the output base, so the artifact holds them;
       # every configuration's, the release flavour's tests among them. A run
       # stopped before it built anything has none.
@@ -188,10 +202,12 @@ jobs:
       - name: The disk cache, pruned of what this run did not use
         if: success() && inputs.patterns == '//engine/... //tests/...' && inputs.wheel
         run: just runner bazel prune "$RUNNER_TEMP/listing.json"
+      # The files it counts are printed before its answer, so a `true` says
+      # why; the answer's line alone goes into the step's outputs.
       - name: Whether the caches gained a file
         id: changed
         if: always()
-        run: just runner bazel changed "$RUNNER_TEMP/listing.json" | tee -a "$GITHUB_OUTPUT"
+        run: just runner bazel changed "$RUNNER_TEMP/listing.json" | tee "$RUNNER_TEMP/changed.txt" && grep '^changed=' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
       # Past 10 GB the repository's caches turn read-only
       # (docs/architecture/stores.md).
       - name: The repository's cache usage, before the save

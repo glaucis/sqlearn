@@ -144,8 +144,9 @@ def sq_pytest(
         tree: Run from the checkout, not a copy, for a test that reads the
             working tree itself (the installed tools, git's state): `data`
             names what it reads, and the tools' identity is among its inputs.
-        external: Tag it `external`, so it runs every time: for a test whose
-            reads cannot be named more narrowly than the repository.
+        external: Tag it `external`, so it runs every time, and `no-cache`,
+            so its results never enter a cache: for a test whose reads
+            cannot be named more narrowly than the repository.
         imports_sqlearn: The test imports sqlearn or duckdb: Bazel's module
             and site folder are its inputs.
         slow: The file has tests marked slow: `<name>_slow` runs them, in the
@@ -243,7 +244,9 @@ def sq_pytest(
 
     tags = []
     if external:
-        tags.append("external")
+        # no-cache: its results never enter the disk cache, which it would
+        # grow on every run (part 5's two-run probe, bazel.yml's `changed`).
+        tags.extend(["external", "no-cache"])
     if exclusive:
         tags.append("exclusive")
 

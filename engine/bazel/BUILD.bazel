@@ -9,6 +9,18 @@ load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 exports_files(["sql_test.sh"])
 
+# The tests a Linux run skips as incompatible, a section a row: read by
+# bazel.yml's skip check (validation/_bazel_runs.py skipped), held by its
+# test and by one_home_test to be the one list.
+exports_files(
+    ["skipped_on_linux.txt"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests/checks:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
+)
+
 # The copy's rule, an input of its own test, so a change to it reruns that test.
 exports_files(
     ["tree.bzl"],

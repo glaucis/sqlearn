@@ -1,0 +1,15 @@
+# The tests a run of bazel.yml on Linux skips as incompatible, and why: the
+# one list of them (//engine/bazel/tests:one_home_test). A section a tier and
+# row: [change] for the by-change tier, then one a row of full.sh's Linux
+# rows (dev, release, tsan, lsan), written from their first full runs (part
+# 5, task 11). A line is a test's label, a space and the reason.
+# `python -m validation._bazel_runs skipped <bep> --expected <this file> --row
+# <row>` fails a run whose skipped tests are not its row's, either way: a test
+# skipped and not listed is a check Linux lost.
+
+[change]
+//engine/module:module_shape_test the Mach-O bundle's shape (its minimum macOS, its loads, its entries); its map checks run everywhere as module_map_test
+//engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
+//engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
