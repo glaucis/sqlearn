@@ -3,15 +3,22 @@
 # debug map. The test reads the map back: every object it names is relative to
 # the execution root, so -oso_prefix reached the linker through the params file
 # (docs/specs/bazel.md, §6.2, class (c)). macOS only: the debug map is Apple's.
+# The full tier's alone (`full`): its 400 compiles were about 28 s of a cold
+# by-change run's action time, for a property of the toolchain that a change
+# of ours seldom moves. `bazel test --test_tag_filters=-full` still builds
+# the fixture, as it builds a filtered test's data, unless --build_tests_only
+# is given (bazel.yml's build step gives it).
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":units.bzl", "sq_units")
+load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 sq_units(
     name = "units",
     count = 400,
+    tags = ["full"],
 )
 
 cc_binary(
@@ -22,6 +29,7 @@ cc_binary(
     ],
     # The debug map is written only for objects with debug information.
     copts = ["-g"],
+    tags = ["full"],
     target_compatible_with = ["@platforms//os:macos"],
 )
 
@@ -37,7 +45,19 @@ sh_test(
         ":long_link",
         "@sq_locked_llvm//:nm",
     ],
+    tags = ["full"],
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+# The fixture and its test are the full tier's alone (docs/specs/bazel.md, §5).
+sq_tier_test(
+    name = "long_link_tier_test",
+    tag = "full",
+    targets = [
+        "units",
+        "long_link",
+        "debug_map_test",
+    ],
 )
 
 # Its Bazel files and those below it, for //engine:bazel_files

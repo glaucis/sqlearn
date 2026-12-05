@@ -13,14 +13,20 @@ sq_pytest_files(
             "R: the module, the wheel and the build's line under CMake; its rows " +
             "on the module and the wheel get their Bazel homes in task 6 of part 3"
         ),
-        "test_coverage.py": "R: coverage under CMake's presets, rewritten at part 6",
+        "test_coverage.py": (
+            "R: coverage under CMake's presets; part 5 gives each of its " +
+            "properties a Bazel home, and part 7 deletes the file with CMake"
+        ),
         "test_groups_manifest.py": "D: CMake's groups' manifest, which Bazel's targets replace",
         "test_pins.py": (
             "R: the pins under CMake, whose Bazel twin is " +
             "//engine/bazel/tests:pins_test (part 2); rewritten at part 7"
         ),
         "test_presets.py": "R: CMake's presets, rewritten as Bazel's configs at part 7",
-        "test_sanitizers.py": "R: the sanitizers under CMake's presets, rewritten at part 6",
+        "test_sanitizers.py": (
+            "R: the sanitizers under CMake's presets; part 5 gives each of its " +
+            "properties a Bazel home, and part 7 deletes the file with CMake"
+        ),
         "test_sqllogic.py": "R: the SQL tests under CTest, run by Bazel since part 2",
         "test_tidy.py": "R: clang-tidy over CMake's compile database, rewritten at part 6",
     },

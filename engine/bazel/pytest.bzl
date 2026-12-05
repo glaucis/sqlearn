@@ -133,7 +133,7 @@ def sq_pytest(
         deselect = {},
         placed = {},
         python_versions = SQ_PYTHON_VERSIONS,
-        size = "medium"):
+        size = None):
     """One test file, run by pytest from a copy of what it declares.
 
     Args:
@@ -168,7 +168,9 @@ def sq_pytest(
         python_versions: The Pythons it runs on, 3.12 among them: 3.12's
             targets by change, each other's, `<name>_py313` (and
             `<name>_slow_py313`), in the full tier.
-        size: Bazel's size of `<name>`.
+        size: Bazel's size of `<name>` and of `<name>_slow`, each test's
+            timeout the size's own; None, `<name>` is medium and its slow
+            tier large.
     """
     if tree and placed:
         fail("{}: placed is for a copy, and tree = True runs from the checkout.\nFix: drop one".format(name))
@@ -273,7 +275,7 @@ def sq_pytest(
                 name = name + suffix,
                 # Bazel splits args as a shell does: the quotes keep the marks one.
                 args = args + uv + ["--marks", "'not slow'"] + system_skips,
-                size = size,
+                size = size or "medium",
                 tags = tags + tier,
                 **(common | on)
             )
@@ -281,8 +283,9 @@ def sq_pytest(
             py_test(
                 name = name + "_slow" + suffix,
                 args = args + uv + ["--marks", "slow"] + system_skips,
-                size = "large",
-                timeout = "long",
+                # A slow tier is large unless given a size; its timeout is
+                # the size's own (large's long), as `<name>`'s is.
+                size = size or "large",
                 tags = tags + ["full"],
                 **(common | on)
             )

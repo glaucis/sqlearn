@@ -88,6 +88,17 @@ sq_pytest(
     src = "fixtures/test_uv_python.py",
 )
 
+# A slow_only target takes the size it is given, and the size's timeout: a
+# slow twin is large only when no size is given. In the full tier, as every
+# slow tier: run it by name.
+sq_pytest(
+    name = "slow_only_size_test",
+    size = "medium",
+    src = "fixtures/test_slow_only_size.py",
+    python_versions = ["3.12"],
+    slow_only = True,
+)
+
 # A package of the pip hub has no place in a copy, which is built at 3.12 for
 # every version's twin: the refusal says why.
 sq_tree_refused_test(

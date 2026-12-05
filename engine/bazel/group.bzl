@@ -33,7 +33,10 @@ And the tests that hold them, made here so no group can leave one out:
   hold the toolchains' allow-lists (engine/bazel/toolchain/probe/allowed.bzl),
   the package's features' arguments and exactly the flags and definitions
   engine/bazel/flags.bzl gives a group in the flavour built: a flag that
-  reaches a group from anywhere else fails it. The development copies are
+  reaches a group from anywhere else fails it. A development copy and its
+  program may carry the test-only definitions when one can reach them (the
+  group's own `defines`, or any group dependency's); a group with neither
+  (core) may carry none. The development copies are
   read in the flavour the command names; the module's in release, the one
   flavour they are built in, whatever the command names.
 - `test_<name>_copies_test`: the program links the development copies of
@@ -186,6 +189,15 @@ def sq_group(
         ))
 
     copts = SQ_RAW_COPTS if name == _RAW else SQ_COPTS
+
+    # The test-only definitions that may reach the development copy's lines:
+    # its own, or a group dependency's, passed on as CMake's PUBLIC ones are.
+    # A group with neither (core) may carry none.
+    reaching = _TEST_ONLY_DEFINES if defines or [
+        d
+        for d in deps
+        if _is_group(native.package_relative_label(d))
+    ] else []
     dependency_defines = []
     dependency_links = []
     for dep in deps:
@@ -255,7 +267,7 @@ def sq_group(
                 name = "{}_{}{}_args_test".format(name, stem, copy.suffix),
                 archive = ARCHIVE_ALLOWED,
                 compile = COMPILE_ALLOWED + FEATURES + copts,
-                defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+                defines = SQ_DEFINES + dependency_defines + (reaching if copy.suffix == "" else []),
                 in_release = copy.in_release,
                 target = ":{}_{}{}".format(name, stem, copy.suffix),
             )
@@ -274,13 +286,13 @@ def sq_group(
         )
 
         # Its compile and archive lines: the allow-lists and our flags alone.
-        # A development copy may carry the test-only definitions, its own or
-        # a dependency's; the module's none.
+        # A development copy may carry the test-only definitions that reach
+        # it, its own or a group dependency's; the module's none.
         sq_args_test(
             name = "{}{}_args_test".format(name, copy.suffix),
             archive = ARCHIVE_ALLOWED,
             compile = COMPILE_ALLOWED + FEATURES + copts,
-            defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+            defines = SQ_DEFINES + dependency_defines + (reaching if copy.suffix == "" else []),
             in_release = copy.in_release,
             target = ":" + name + copy.suffix,
         )
@@ -310,7 +322,7 @@ def sq_group(
         name = "test_{}_args_test".format(name),
         compile = COMPILE_ALLOWED + FEATURES + copts,
         link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links,
-        defines = SQ_DEFINES + dependency_defines + _TEST_ONLY_DEFINES,
+        defines = SQ_DEFINES + dependency_defines + reaching,
         target = ":test_" + name,
     )
 

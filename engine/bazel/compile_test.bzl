@@ -13,7 +13,10 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
   header) fails the control too, so the case cannot pass for the wrong
   reason, as the prototype's first one did.
 - sq_canary: a program holding the one fault a sanitizer finds must exit
-  non-zero with that sanitizer's report in its output.
+  non-zero with that sanitizer's report in its output. Each canary also
+  gives `:<name>_flavours`, which says whether it is built in the flavour
+  at hand and which sanitizers that flavour compiles it with, for
+  canaries_test (engine/bazel/tests/canaries_test.bzl).
 - sq_fuzz_target: a fuzz target's source compiled in every flavour, and the
   replay of its kept corpus.
 
@@ -81,13 +84,62 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
             tags = ["must_not_compile"],
         )
 
-# What each sanitizer's canary reports (engine/tests/CMakeLists.txt), and the
-# flavours that carry it (engine/bazel/flags.bzl). A canary is built in those
-# alone: in another, its test would fail for the flavour, not the program.
+# Each sanitizer's canary: its name in engine/tests/canary/, what it reports
+# (engine/tests/CMakeLists.txt) and the flavours that carry the sanitizer
+# (engine/bazel/flags.bzl). A canary is built in those alone: in another, its
+# test would fail for the flavour, not the program. A key is the sanitizer's
+# name in -fsanitize=, which canaries_test reads off the canary's own compile
+# options: a flavour that carries a sanitizer must build its canary, and one
+# that does not must not (engine/bazel/tests/canaries_test.bzl). Task 5 of
+# part 5 adds leak, thread and type with their flavours.
 _SANITIZERS = {
-    "address": struct(report = "ERROR: AddressSanitizer: heap-buffer-overflow", flavors = ["dev"]),
-    "undefined": struct(report = "runtime error: signed integer overflow", flavors = ["dev"]),
+    "address": struct(canary = "asan", report = "ERROR: AddressSanitizer: heap-buffer-overflow", flavors = ["dev"]),
+    "undefined": struct(canary = "ubsan", report = "runtime error: signed integer overflow", flavors = ["dev"]),
 }
+
+# The canary of each sanitizer, by its name in -fsanitize=, for canaries_test.
+SQ_CANARIES = {sanitizer: entry.canary for sanitizer, entry in _SANITIZERS.items()}
+
+SqCanaryInfo = provider(
+    doc = "Whether a canary is built in the flavour at hand, and which sanitizers it is compiled with there.",
+    fields = {
+        "built": "Whether the canary's program and test are compatible here.",
+        "canary": "The canary's name, as `:canary_<canary>` and its test `:<canary>`.",
+        "carried": "The sanitizers its compile options turn on here, each as -fsanitize= names it.",
+        "sanitizer": "The sanitizer it is the canary of.",
+    },
+)
+
+_INCOMPATIBLE = Label("@platforms//:incompatible")
+
+def _sanitizers_of(copts):
+    """Return the sanitizers a list of compile options turns on, as -fsanitize= names them."""
+    carried = []
+    for option in copts:
+        if option.startswith("-fsanitize="):
+            carried.extend([s for s in option.removeprefix("-fsanitize=").split(",") if s])
+    return carried
+
+def _flavours_impl(ctx):
+    return [SqCanaryInfo(
+        built = _INCOMPATIBLE not in [c.label for c in ctx.attr.constraints],
+        canary = ctx.attr.canary,
+        carried = _sanitizers_of(ctx.attr.copts),
+        sanitizer = ctx.attr.sanitizer,
+    )]
+
+# Never incompatible itself: it reads the very constraints and options the
+# canary is given, so canaries_test sees a canary the flavour skips.
+_canary_flavours = rule(
+    implementation = _flavours_impl,
+    doc = "A canary's constraints and compile options, as they resolve in the flavour at hand.",
+    attrs = {
+        "canary": attr.string(mandatory = True),
+        "constraints": attr.label_list(doc = "The canary's target_compatible_with."),
+        "copts": attr.string_list(doc = "The canary's compile options."),
+        "sanitizer": attr.string(mandatory = True),
+    },
+)
 
 def sq_canary(name, src, sanitizer):
     """A sanitizer's canary: the program `:canary_<name>` and its test `:<name>`.
@@ -96,15 +148,20 @@ def sq_canary(name, src, sanitizer):
     holds the sanitizer's report (expect_finding.sh). In a flavour without
     the sanitizer neither is built, as CMake adds a canary to its
     sanitizer's presets alone; `bazel test //engine/...` skips them there.
+    `:<name>_flavours` reads the two's constraints and the program's compile
+    options in the flavour at hand, for canaries_test.
 
     Args:
-        name: The canary's name, CTest's canary.<name>.
+        name: The canary's name, CTest's canary.<name>; _SANITIZERS names
+            it for its sanitizer.
         src: The program, holding the one fault the sanitizer finds.
         sanitizer: The sanitizer, a key of _SANITIZERS ("address").
     """
     if sanitizer not in _SANITIZERS:
         fail("sq_canary(name = \"{}\"): no canary for the sanitizer {}.\nFix: one of {}".format(name, sanitizer, ", ".join(_SANITIZERS)))
     entry = _SANITIZERS[sanitizer]
+    if name != entry.canary:
+        fail("sq_canary(name = \"{}\"): the canary of {} is named {} in _SANITIZERS.\nFix: name it so, or rename it there (engine/bazel/compile_test.bzl)".format(name, sanitizer, entry.canary))
     compatible = select(dict(
         [(Label("//engine:flavor_" + f), []) for f in entry.flavors] +
         [("//conditions:default", ["@platforms//:incompatible"])],
@@ -127,6 +184,14 @@ def sq_canary(name, src, sanitizer):
         size = "small",
         timeout = "moderate",
         tags = ["canary"],
+    )
+    _canary_flavours(
+        name = name + "_flavours",
+        canary = name,
+        constraints = compatible,
+        copts = SQ_CANARY_COPTS,
+        sanitizer = sanitizer,
+        visibility = ["//engine/bazel/tests:__pkg__"],
     )
 
 def sq_fuzz_target(name, groups, label):

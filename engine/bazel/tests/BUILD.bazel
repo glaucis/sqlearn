@@ -18,6 +18,7 @@ load(
     "SQ_RAW_COPTS",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load(":canaries_test.bzl", "sq_canaries_test")
 load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
@@ -303,6 +304,10 @@ _NEVER_IN_THIRD_PARTY = [
     for target in _THIRD_PARTY
     for flavor in _FLAVORS
 ]
+
+# Each sanitizer's canary is built in every flavour that carries its
+# sanitizer, and in no other (engine/bazel/tests/canaries_test.bzl).
+sq_canaries_test(flavor = "dev")
 
 # The transition to release lands in the folder --config=release builds in,
 # from any flavour and either toolchain: what a later part builds through it
