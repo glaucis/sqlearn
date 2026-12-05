@@ -9,6 +9,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@sq_locked_llvm//:defs.bzl", "SYSROOT")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load(
     ":allowed.bzl",
     "ARCHIVE_ALLOWED",
@@ -20,7 +21,6 @@ load(
 )
 load(":args_test.bzl", "sq_args_test", "sq_exec_args_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 cc_binary(
     name = "hello",

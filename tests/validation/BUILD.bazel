@@ -7,8 +7,8 @@
 # for its scratch fixture. The files of engine/ a target reads are each named
 # in its comment.
 
-load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 # The groups' manifest the bench queue reads is CMake's configured build's
 # (build/<cache tag>/sq_groups.json), which Bazel's tests never read; it goes

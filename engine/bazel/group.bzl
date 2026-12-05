@@ -79,13 +79,13 @@ includes, and the test program gets them too.
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
 load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
 load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
-load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
-load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
 # What every test program links besides its group: Catch2 with its main,
 # and RapidCheck with its Catch2 header (engine/CMakeLists.txt,
@@ -469,6 +469,7 @@ def sq_group(
         timeout = "moderate",
         target_compatible_with = compatible,
     )
+
     # macOS's leaks on the release program, but where the group says why
     # not (skip_leaks), as just/slow.just's _leaks-run.
     if skip_leaks == None:

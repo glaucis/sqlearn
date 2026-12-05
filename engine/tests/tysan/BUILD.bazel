@@ -11,9 +11,9 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:compile_test.bzl", "sq_launched_test")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -51,13 +51,13 @@ cc_import(
 [
     cc_binary(
         name = name,
+        testonly = True,
         srcs = ["exception_reuse.cpp"],
         additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = SQ_COPTS,
         linkopts = SQ_LINKOPTS,
         local_defines = SQ_DEFINES,
         target_compatible_with = _TYSAN_ON_MACOS,
-        testonly = True,
         visibility = ["//engine/bazel/tests:__pkg__"],
         deps = deps,
     )
@@ -70,25 +70,25 @@ cc_import(
 # CTest's tysan_hook.exceptions: the hooked program passes.
 sq_launched_test(
     name = "tysan_hook_exceptions",
-    run = ":tysan_exception_reuse",
-    programs = [":tysan_exception_reuse"],
     size = "small",
+    timeout = "moderate",
+    programs = [":tysan_exception_reuse"],
+    run = ":tysan_exception_reuse",
     tags = ["tysan_hook"],
     target_compatible_with = _TYSAN_ON_MACOS,
-    timeout = "moderate",
 )
 
 # CTest's tysan_hook.needed: the unhooked one fails with TypeSanitizer's
 # report; the day it does not, its message says to delete the hook.
 sq_launched_test(
     name = "tysan_hook_needed",
-    run = ":expect_gap.sh",
-    programs = [":tysan_exception_reuse_unhooked"],
-    args = ["$(rootpath :tysan_exception_reuse_unhooked)"],
     size = "small",
+    timeout = "moderate",
+    args = ["$(rootpath :tysan_exception_reuse_unhooked)"],
+    programs = [":tysan_exception_reuse_unhooked"],
+    run = ":expect_gap.sh",
     tags = ["tysan_hook"],
     target_compatible_with = _TYSAN_ON_MACOS,
-    timeout = "moderate",
 )
 
 # Its Bazel files and those below it, for //engine:bazel_files

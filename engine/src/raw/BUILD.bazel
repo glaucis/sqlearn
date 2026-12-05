@@ -5,11 +5,11 @@
 # Accelerate on macOS, OpenBLAS on Linux. The Windows sources
 # (stack_walk_windows.cpp, psapi) wait for #89.
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
 load("//engine/bazel/blas:link_test.bzl", "sq_blas_link_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -46,17 +46,13 @@ sq_group(
     # them (CMake gives them to a preset's build alone). Every test program
     # links :raw, as every preset's program links the raw that carries them.
     defines = ["SQ_LINALG_VARIANTS"],
-    deps = [
-        "//engine/bazel/blas",
-        "//engine/src/core",
-    ],
     # The hardening modes' test is libc++'s alone, macOS's standard library
     # under both toolchains (engine/bench/BUILD.bazel).
     test_deps = sq_by_place(
         "the hardening modes' library",
-        macos_arm64 = ["//engine/bench:hardening_modes"],
-        linux_x86_64 = [],
         linux_aarch64 = [],
+        linux_x86_64 = [],
+        macos_arm64 = ["//engine/bench:hardening_modes"],
     ),
     tests = [
         "//engine/tests/raw:test_blas.cpp",
@@ -67,10 +63,14 @@ sq_group(
         "//engine/tests/raw:test_signal_safe.cpp",
     ] + sq_by_place(
         "the hardening modes' test",
-        macos_arm64 = ["//engine/tests/raw:test_hardening_modes.cpp"],
-        linux_x86_64 = [],
         linux_aarch64 = [],
+        linux_x86_64 = [],
+        macos_arm64 = ["//engine/tests/raw:test_hardening_modes.cpp"],
     ),
+    deps = [
+        "//engine/bazel/blas",
+        "//engine/src/core",
+    ],
 )
 
 # The test-only definition reaches the development copy alone, never the
@@ -119,15 +119,15 @@ sq_blas_link_test(
     name = "blas_link_test",
     must = sq_by_place(
         "the BLAS raw's test program links",
-        macos_arm64 = SQ_ACCELERATE_LINK,
-        linux_x86_64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
         linux_aarch64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
+        linux_x86_64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
+        macos_arm64 = SQ_ACCELERATE_LINK,
     ),
     must_not = sq_by_place(
         "the BLAS raw's test program links",
-        macos_arm64 = ["*/libopenblas.a"],
-        linux_x86_64 = SQ_ACCELERATE_LINK,
         linux_aarch64 = SQ_ACCELERATE_LINK,
+        linux_x86_64 = SQ_ACCELERATE_LINK,
+        macos_arm64 = ["*/libopenblas.a"],
     ),
     target_under_test = ":test_raw",
 )

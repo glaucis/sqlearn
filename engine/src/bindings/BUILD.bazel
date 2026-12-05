@@ -7,11 +7,11 @@
 #   tools/bin/bazel test --config=release //engine/src/bindings:all
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
 load("//engine/bazel:platforms.bzl", "SQ_CPPTRACE_DEFINES")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -44,7 +44,6 @@ cc_library(
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
     strip_include_prefix = "/engine/src",
-    alwayslink = True,
     tags = ["manual"],
     # The module takes them; //engine/bazel/tests:mull_paths_test reads
     # their objects in mutate, where Mull's config leaves them unmutated.
@@ -61,6 +60,7 @@ cc_library(
         "@duckdb_python//:binding_headers",
         "@duckdb_python//:duckdb_headers",
     ],
+    alwayslink = True,
 )
 
 # Its compile and archive lines: the toolchain's allow-lists, the package's

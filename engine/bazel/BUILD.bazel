@@ -89,12 +89,12 @@ exports_files([
 # declared file under it left out.
 py_test(
     name = "licence_facts_cases_test",
+    size = "small",
     srcs = [
         "licence_facts.py",
         "licence_facts_cases_test.py",
     ],
     legacy_create_init = 0,
-    size = "small",
 )
 
 # Its Bazel files and those below it, for //engine:bazel_files

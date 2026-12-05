@@ -10,8 +10,8 @@
 # in tsan, tysan in tysan; in a flavour without its sanitizer it is not
 # built, which //engine/bazel/tests:canaries_test_<flavour> holds.
 
-load("//engine/bazel:compile_test.bzl", "sq_canary")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:compile_test.bzl", "sq_canary")
 
 package(features = [
     "layering_check",

@@ -47,8 +47,6 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":compile_outcome_test.bzl", "sq_compile_outcome_test")
 load(":copies_test.bzl", "sq_copies_test")
-load(":fuzz.bzl", "SQ_FUZZING_ONLY", "sq_fuzz_merge")
-load(":sanitize.bzl", "sq_in_sanitize")
 load(
     ":flags.bzl",
     "SQ_CANARY_COPTS",
@@ -62,6 +60,8 @@ load(
     "sq_sanitizer_env",
     "sq_warning_off",
 )
+load(":fuzz.bzl", "SQ_FUZZING_ONLY", "sq_fuzz_merge")
+load(":sanitize.bzl", "sq_in_sanitize")
 
 def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_fault = []):
     """A must-not-compile case, `:<name>`, and its control, `:<name>.control`.

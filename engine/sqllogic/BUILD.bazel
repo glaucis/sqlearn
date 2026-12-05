@@ -12,14 +12,14 @@
 #   tools/bin/bazel test --config=release //engine/sqllogic:all
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:flags.bzl", "SQ_LINKOPTS")
-load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
 load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK")
+load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 # The groups the extension calls, each linked through its module copy.
 _GROUPS = [
@@ -75,8 +75,8 @@ cc_binary(
         ":registration",
         "//engine/extension:sqlearn_extension",
     ] + ["//engine/src/{0}:{0}_module".format(group) for group in _GROUPS] + [
-        "//engine/bazel/duckdb:runner_objects",
         "//engine/bazel/duckdb:core_functions",
+        "//engine/bazel/duckdb:runner_objects",
     ],
 )
 

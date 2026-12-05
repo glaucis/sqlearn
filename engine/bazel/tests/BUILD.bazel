@@ -10,6 +10,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load(
     "//engine/bazel:flags.bzl",
     "SQ_COMPILER_INPUTS",
@@ -20,14 +21,13 @@ load(
     "sq_sanitizer_env",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_llvm_test")
-load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
-load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
-load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
+load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
+load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -131,29 +131,32 @@ _BUFFER_WARNING = ["-Wunsafe-buffer-usage"]
 # assertions on Linux (hardening.cmake, lines 28-29 and 306-314).
 _EXTENSIVE = sq_by_place(
     "the hardened standard library's extensive mode",
-    macos_arm64 = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"],
-    linux_x86_64 = ["-D_GLIBCXX_ASSERTIONS"],
     linux_aarch64 = ["-D_GLIBCXX_ASSERTIONS"],
+    linux_x86_64 = ["-D_GLIBCXX_ASSERTIONS"],
+    macos_arm64 = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"],
 )
 
 _FAST = sq_by_place(
     "the hardened standard library's fast mode",
-    macos_arm64 = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
-    linux_x86_64 = ["-D_GLIBCXX_ASSERTIONS"],
     linux_aarch64 = ["-D_GLIBCXX_ASSERTIONS"],
+    linux_x86_64 = ["-D_GLIBCXX_ASSERTIONS"],
+    macos_arm64 = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
 )
 
 # Never fast math (ADR 0063), in any flavour, on any action.
 [
     sq_flags_test(
-        name = "no_fast_math_%s_%s" % (target.lstrip(":@"), flavor),
+        name = "no_fast_math_%s_%s" % (
+            target.lstrip(":@"),
+            flavor,
+        ),
         flavor = flavor,
         must_not = [
             "-ffast-math",
             "-Ofast",
         ],
-        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
+        target_compatible_with = _WHERE.get(flavor, []),
     )
     for target in _OURS + [":ours_raw"] + _THIRD_PARTY
     for flavor in _EVERY_FLAVOUR
@@ -162,11 +165,14 @@ _FAST = sq_by_place(
 # No FMA contraction in our sources (ADR 0071).
 [
     sq_flags_test(
-        name = "no_fma_contraction_%s_%s" % (target.lstrip(":"), flavor),
+        name = "no_fma_contraction_%s_%s" % (
+            target.lstrip(":"),
+            flavor,
+        ),
         flavor = flavor,
         must = ["-ffp-contract=off"],
-        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
+        target_compatible_with = _WHERE.get(flavor, []),
     )
     for target in _OURS + [":ours_raw"]
     for flavor in _EVERY_FLAVOUR
@@ -175,11 +181,14 @@ _FAST = sq_by_place(
 # The strict warnings, as errors, in every flavour.
 [
     sq_flags_test(
-        name = "strict_warnings_%s_%s" % (target.lstrip(":"), flavor),
+        name = "strict_warnings_%s_%s" % (
+            target.lstrip(":"),
+            flavor,
+        ),
         flavor = flavor,
         must = _WARNINGS + _BUFFER_WARNING,
-        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
+        target_compatible_with = _WHERE.get(flavor, []),
     )
     for target in _OURS
     for flavor in _EVERY_FLAVOUR
@@ -192,8 +201,8 @@ _FAST = sq_by_place(
         flavor = flavor,
         must = _WARNINGS,
         must_not = _BUFFER_WARNING,
-        target_compatible_with = _WHERE.get(flavor, []),
         target = ":ours_raw",
+        target_compatible_with = _WHERE.get(flavor, []),
     )
     for flavor in _EVERY_FLAVOUR
 ]
@@ -218,9 +227,9 @@ _FAST = sq_by_place(
             "-fno-sanitize-recover=all",
         ] + _EXTENSIVE + sq_by_place(
             "the dev flavour's sections",
-            macos_arm64 = [],
-            linux_x86_64 = ["-ffunction-sections"],
             linux_aarch64 = ["-ffunction-sections"],
+            linux_x86_64 = ["-ffunction-sections"],
+            macos_arm64 = [],
         ),
         must_not = [
             "-DNDEBUG",
@@ -268,9 +277,9 @@ _FAST = sq_by_place(
             "-ftrivial-auto-var-init=pattern",
         ] + sq_by_place(
             "the release flavour's stack clash protection",
-            macos_arm64 = ["-fstack-clash-protection"],
-            linux_x86_64 = [],
             linux_aarch64 = [],
+            linux_x86_64 = [],
+            macos_arm64 = ["-fstack-clash-protection"],
         ),
         target = target,
     )
@@ -355,9 +364,9 @@ _NEVER = [
 
 _LINUX_SECTIONS = sq_by_place(
     "the functions' sections of every flavour of ours",
-    macos_arm64 = [],
-    linux_x86_64 = ["-ffunction-sections"],
     linux_aarch64 = ["-ffunction-sections"],
+    linux_x86_64 = ["-ffunction-sections"],
+    macos_arm64 = [],
 )
 
 # The release hardening, in release and profile (lines 46-79).
@@ -367,13 +376,13 @@ _RELEASE_HARDENING = [
     "-fstack-protector-strong",
 ] + sq_by_place(
     "the release hardening's CPU target and probes",
-    macos_arm64 = [
-        "-mcpu=apple-m1",
+    linux_aarch64 = [
+        "-fstack-clash-protection",
         "-mbranch-protection=standard",
     ],
     linux_x86_64 = ["-fstack-clash-protection"],
-    linux_aarch64 = [
-        "-fstack-clash-protection",
+    macos_arm64 = [
+        "-mcpu=apple-m1",
         "-mbranch-protection=standard",
     ],
 )
@@ -386,13 +395,12 @@ _RELEASE_HARDENING = [
 _FLAVOUR = {
     # Line 266-268; CMake's Debug build type.
     "debug": dict(
+        link = [],
         ours = [
             "-O0",
             "-g",
             "-ftrivial-auto-var-init=pattern",
         ] + _EXTENSIVE + _LINUX_SECTIONS,
-        link = [],
-        third_party = ["-g"] + _EXTENSIVE,
         ours_not = [
             "-O1",
             "-O2",
@@ -400,6 +408,7 @@ _FLAVOUR = {
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
         ],
+        third_party = ["-g"] + _EXTENSIVE,
         third_party_not = [
             "-O2",
             "-O3",
@@ -409,6 +418,7 @@ _FLAVOUR = {
     # Lines 282-292; CMake's RelWithDebInfo build type (-O2 -g -DNDEBUG),
     # whose -DNDEBUG ours keep (sq_flavor_levels_only).
     "profile": dict(
+        link = [],
         ours = [
             "-O2",
             "-g",
@@ -416,72 +426,72 @@ _FLAVOUR = {
             "-ftrivial-auto-var-init=zero",
             "-DNDEBUG",
         ] + _RELEASE_HARDENING + _FAST + _LINUX_SECTIONS,
-        link = [],
-        third_party = [
-            "-O2",
-            "-g",
-            "-DNDEBUG",
-        ] + _FAST,
         ours_not = [
             "-gline-tables-only",
             "-ftrivial-auto-var-init=pattern",
             "-O3",
         ],
+        third_party = [
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+        ] + _FAST,
         third_party_not = ["-O3"],
     ),
     # Lines 185-189.
     "tsan": dict(
-        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
         link = _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"],
-        third_party = ["-g"] + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
         ours_not = [
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
         ],
+        third_party = ["-g"] + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         third_party_not = ["-DNDEBUG"],
     ),
     # Lines 190-193.
     "lsan": dict(
-        ours = _SANITIZER_LEVELS + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
         link = _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"],
-        third_party = ["-g"] + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
         ours_not = [
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
         ],
+        third_party = ["-g"] + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         third_party_not = ["-DNDEBUG"],
     ),
     # Lines 194-198; cpptrace without TypeSanitizer (engine/cmake/cpptrace.cmake,
     # lines 57-59), after the flavour's -fsanitize=type.
     "tysan": dict(
-        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
-        link = _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"],
-        third_party = ["-g"] + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        # Catch2 and RapidCheck keep TypeSanitizer: cpptrace alone leaves it.
+        catch2_not = ["-fno-sanitize=type"],
         cpptrace = ["-fno-sanitize=type"],
+        link = _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"],
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         ours_not = [
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
             "-fno-sanitize=type",
         ],
+        third_party = ["-g"] + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         third_party_not = ["-DNDEBUG"],
-        # Catch2 and RapidCheck keep TypeSanitizer: cpptrace alone leaves it.
-        catch2_not = ["-fno-sanitize=type"],
     ),
     # Lines 211-220: the link takes the same options (SQ_SANITIZER_LINK_OPTIONS);
     # libFuzzer's main is linked by the fuzz targets alone.
     "fuzzing": dict(
-        ours = _SANITIZER_LEVELS + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         link = _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"],
-        third_party = ["-g"] + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         ours_not = [
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
         ],
+        third_party = ["-g"] + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         third_party_not = ["-DNDEBUG"],
     ),
     # Lines 221-234: the instrumentation on ours alone, not on third-party
     # code (sq_flavor_everywhere gives it no sanitizer).
     "coverage": dict(
+        link = ["-fprofile-instr-generate"],
         ours = [
             "-O0",
             "-g",
@@ -489,14 +499,13 @@ _FLAVOUR = {
             "-fprofile-instr-generate",
             "-fcoverage-mapping",
         ] + _EXTENSIVE,
-        link = ["-fprofile-instr-generate"],
-        third_party = ["-g"] + _EXTENSIVE,
         ours_not = [
             "-O1",
             "-O2",
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
         ],
+        third_party = ["-g"] + _EXTENSIVE,
         third_party_not = [
             "-DNDEBUG",
             "-fprofile-instr-generate",
@@ -510,14 +519,19 @@ _FLAVOUR = {
     # preset's add_compile_options gives every object
     # (engine/sqllogic/CMakeLists.txt, lines 41-58).
     "sanitize": dict(
+        link = [
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ],
         ours = _SANITIZER_LEVELS + [
             "-fsanitize=address,undefined",
             "-fno-sanitize-recover=all",
             "-DNDEBUG",
         ] + _EXTENSIVE,
-        link = [
-            "-fsanitize=address,undefined",
-            "-fno-sanitize-recover=all",
+        ours_not = [
+            "-O2",
+            "-O3",
+            "-D_FORTIFY_SOURCE=3",
         ],
         third_party = [
             "-O3",
@@ -525,11 +539,6 @@ _FLAVOUR = {
             "-fsanitize=address,undefined",
             "-fno-sanitize-recover=all",
         ] + _EXTENSIVE,
-        ours_not = [
-            "-O2",
-            "-O3",
-            "-D_FORTIFY_SOURCE=3",
-        ],
         third_party_not = [
             "-O1",
             "-g",
@@ -539,25 +548,25 @@ _FLAVOUR = {
     # plugin and engine/mull.yml among its inputs (an edit recompiles it),
     # never on third-party code, which CMake gives no plugin.
     "mutate": dict(
+        link = [],
         ours = [
             "-O0",
             "-g",
             "-grecord-command-line",
             "-ftrivial-auto-var-init=pattern",
         ] + _EXTENSIVE,
-        ours_once = ["-fpass-plugin="],
         ours_inputs = [
             "@sq_mull//:plugin",
             "//engine:mull.yml",
         ],
-        link = [],
-        third_party = ["-g"] + _EXTENSIVE,
         ours_not = [
             "-O1",
             "-O2",
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
         ],
+        ours_once = ["-fpass-plugin="],
+        third_party = ["-g"] + _EXTENSIVE,
         third_party_not = [
             "-DNDEBUG",
             "-fpass-plugin=",
@@ -575,7 +584,6 @@ _NEEDS_LLVM = [
     "mutate",
     "sanitize",
 ]
-
 
 _WAITING = {
     # The sanitized DuckDB's flavour is the full tier's alone, as its SQL
@@ -604,13 +612,13 @@ _OURS_KINDS = [
         sq_flags_test(
             name = "{}_flavour_must_{}".format(flavor, kind),
             flavor = flavor,
+            inputs = _FLAVOUR[flavor].get("ours_inputs", []) if kind in _OURS_KINDS else [],
             link_must = _FLAVOUR[flavor]["link"] if kind == "test_core" else [],
             must = _FLAVOUR[flavor]["ours"] if kind in _OURS_KINDS else _FLAVOUR[flavor]["third_party"] + (
                 _FLAVOUR[flavor].get("cpptrace", []) if kind == "cpptrace" else []
             ),
             # One optimisation level on each compile of ours.
             once = ["-O"] + _FLAVOUR[flavor].get("ours_once", []) if kind in _OURS_KINDS else [],
-            inputs = _FLAVOUR[flavor].get("ours_inputs", []) if kind in _OURS_KINDS else [],
             tags = _WAITING.get(flavor, []),
             target = target,
             target_compatible_with = _WHERE.get(flavor, []),
@@ -675,11 +683,14 @@ _OURS_KINDS = [
 # One optimisation level on each compile of ours, in every flavour.
 [
     sq_flags_test(
-        name = "one_optimisation_level_%s_%s" % (target.lstrip(":"), flavor),
+        name = "one_optimisation_level_%s_%s" % (
+            target.lstrip(":"),
+            flavor,
+        ),
         flavor = flavor,
         once = ["-O"],
-        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
+        target_compatible_with = _WHERE.get(flavor, []),
     )
     for target in _OURS + [":ours_raw"]
     for flavor in _EVERY_FLAVOUR
@@ -689,7 +700,10 @@ _OURS_KINDS = [
 # independent code (groups.cmake, lines 11-23).
 [
     sq_flags_test(
-        name = "cxx23_%s_%s" % (target.lstrip(":"), flavor),
+        name = "cxx23_%s_%s" % (
+            target.lstrip(":"),
+            flavor,
+        ),
         flavor = flavor,
         must = [
             "-std=c++23",
@@ -698,8 +712,8 @@ _OURS_KINDS = [
             "-fPIC",
         ],
         must_not = ["-std=gnu++23"],
-        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
+        target_compatible_with = _WHERE.get(flavor, []),
     )
     for target in _OURS + [":ours_raw"]
     for flavor in _EVERY_FLAVOUR
@@ -730,7 +744,10 @@ _NEVER_IN_THIRD_PARTY = [
 
 [
     sq_flags_test(
-        name = "third_party_%s_%s" % (target.lstrip(":@"), flavor),
+        name = "third_party_%s_%s" % (
+            target.lstrip(":@"),
+            flavor,
+        ),
         flavor = flavor,
         must = _THIRD_PARTY_MUST[flavor],
         must_not = _NEVER_IN_THIRD_PARTY + (_WARNINGS if target == "@catch2" else [
@@ -866,8 +883,8 @@ sq_release_folder_test(
 
 sq_tree(
     name = "tree_subject",
-    srcs = ["python_versions_test.py"],
     testonly = True,
+    srcs = ["python_versions_test.py"],
 )
 
 sq_on_python(
@@ -1033,10 +1050,10 @@ _REPORT_LINES_COMPATIBLE = select({
 [
     filegroup(
         name = "dsym_" + program.rpartition(":")[2],
+        testonly = True,
         srcs = [program],
         output_group = "dsyms",
         target_compatible_with = _REPORT_LINES_COMPATIBLE,
-        testonly = True,
     )
     for program in _REPORT_LINES_PROGRAMS
 ]
@@ -1047,9 +1064,9 @@ sh_test(
     srcs = ["report_lines_test.sh"],
     args = sq_by_place(
         "where a program's debug lines are",
-        macos_arm64 = ["dsym"],
-        linux_x86_64 = ["elf"],
         linux_aarch64 = ["elf"],
+        linux_x86_64 = ["elf"],
+        macos_arm64 = ["dsym"],
     ) + [
         "$(rootpath @sq_locked_llvm//:symbolizer)",
         "$(rootpath @sq_locked_llvm//:nm)",
@@ -1075,9 +1092,9 @@ sh_test(
     srcs = ["report_lines_test.sh"],
     args = sq_by_place(
         "where a program's debug lines are",
-        macos_arm64 = ["real"],
-        linux_x86_64 = ["elf"],
         linux_aarch64 = ["elf"],
+        linux_x86_64 = ["elf"],
+        macos_arm64 = ["real"],
     ) + [
         "$(rootpath @sq_locked_llvm//:symbolizer)",
         "$(rootpath @sq_locked_llvm//:nm)",

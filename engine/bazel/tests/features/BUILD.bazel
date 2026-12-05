@@ -7,9 +7,9 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:compile_outcome_test.bzl", "sq_compile_outcome_test")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",

@@ -176,6 +176,7 @@ def _compiled_aspect_impl(target, ctx):
     sources = []
     includes = []
     headers = []
+
     # A library's srcs, of the rules that compile them: another rule giving
     # CcInfo (a package's headers, sq_package_headers) holds in its srcs
     # what no compile reads, and gives its headers through CcInfo.
@@ -252,6 +253,7 @@ def _impl(ctx):
         fail("{} gives {} files in its output group link, not one.\nFix: name the module, sq_module's target (engine/bazel/module.bzl)".format(module.label, len(link)))
 
     sources = ctx.actions.declare_file(ctx.label.name + ".sources")
+
     # Each library's headers are placed as its sources are, so a header
     # reached through no include folder (a repository's root) still needs
     # its row.
@@ -259,12 +261,14 @@ def _impl(ctx):
     placed.set_param_file_format("multiline")
     placed.add_all(compiled.sources)
     placed.add_all(compiled.headers)
+
     # A file a compile's -include or -imacros names, as a source is.
     placed.add_all(compiled.flagged_files)
     ctx.actions.write(sources, placed)
     includes = ctx.actions.args()
     includes.set_param_file_format("multiline")
     includes.add_all(compiled.includes)
+
     # Every folder the compiles' own command lines name, a library's copts
     # among them, which no provider gives.
     includes.add_all(compiled.flagged_folders)

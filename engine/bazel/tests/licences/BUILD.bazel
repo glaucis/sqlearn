@@ -4,6 +4,7 @@
 # refuses an absolute path in them that no include flag consumes.
 #   tools/bin/bazel test //engine/bazel/tests/licences:all
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load(
     ":licences_test.bzl",
     "sq_licence_facts_bazels_own_test",
@@ -12,7 +13,6 @@ load(
     "sq_licence_facts_loose_path_test",
     "sq_licence_facts_refused_test",
 )
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 sq_licence_facts_refused_test(name = "unknown_srcs_test")
 

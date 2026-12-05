@@ -11,8 +11,8 @@
 #   tools/bin/bazel test --config=llvm --config=fuzzing --test_tag_filters=full //engine/fuzz:all
 #   tools/bin/bazel run //engine/fuzz:merge_parse_version -- 60
 
-load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(features = [

@@ -140,6 +140,7 @@ def _environment(toolchain):
 def _impl(ctx):
     toolchain = _toolchain(ctx)
     python = ctx.attr._python[DefaultInfo]
+
     # The interpreter, and its runtime (its standard library) among its
     # runfiles: a moved Python reruns the step.
     python_files = depset(transitive = [python.files, python.default_runfiles.files])
@@ -171,6 +172,7 @@ def _impl(ctx):
     arguments.add("--cmake", cmake)
     arguments.add("--ninja", ninja)
     arguments.add("--ccache", ccache)
+
     # The user's home is in the store's path, the same on every runner; the
     # machine's cores are not given: step.sh counts them, so machines of
     # other sizes share the action's key (step_key_test), and the action asks
@@ -192,6 +194,7 @@ def _impl(ctx):
     arguments.add("--python-include", python_h[0].dirname)
     arguments.add("--numpy-include", numpy.path.removesuffix("/numpy/ndarrayobject.h"))
     arguments.add("--nanobind", nanobind.dirname)
+
     # Beside bin/, never inside it: no target's output can land there.
     arguments.add("--build", "{}/_sq_duckdb_step/{}/{}".format(ctx.bin_dir.path.rpartition("/")[0], ctx.label.package, ctx.label.name))
     arguments.add("--lib", archives[0].dirname)

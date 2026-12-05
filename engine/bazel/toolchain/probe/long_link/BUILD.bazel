@@ -11,9 +11,9 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load(":units.bzl", "sq_units")
-load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:tier_test.bzl", "sq_tier_test")
+load(":units.bzl", "sq_units")
 
 sq_units(
     name = "units",

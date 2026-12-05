@@ -5,8 +5,8 @@
 # with only that warning turned off, must compile, so the failure is the
 # warning's and not the file's (engine/bazel/compile_test.bzl).
 
-load("//engine/bazel:compile_test.bzl", "sq_must_not_compile")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:compile_test.bzl", "sq_must_not_compile")
 
 package(features = [
     "layering_check",

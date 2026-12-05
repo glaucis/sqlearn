@@ -8,9 +8,9 @@
 # they run by their labels, or in the full tier.
 
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel:wheel.bzl", "sq_wheel")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
+load("//engine/bazel:wheel.bzl", "sq_wheel")
 
 sq_wheel(
     name = "wheel",
@@ -26,9 +26,9 @@ sq_wheel(
     # --tried has auditwheel show it and the image try it (bazel.yml).
     platform_tag = sq_by_place(
         "the wheel's platform tag",
-        macos_arm64 = "macosx_27_0_arm64",
-        linux_x86_64 = "manylinux_2_28_x86_64",
         linux_aarch64 = "manylinux_2_28_aarch64",
+        linux_x86_64 = "manylinux_2_28_x86_64",
+        macos_arm64 = "macosx_27_0_arm64",
     ),
     site = "//engine/module:site",
 )
@@ -36,6 +36,7 @@ sq_wheel(
 # No __init__.py is made in any: the tests import nothing of this package.
 py_test(
     name = "wheel_members_test",
+    size = "small",
     srcs = ["wheel_members_test.py"],
     args = [
         "$(rootpath :wheel)",
@@ -48,11 +49,11 @@ py_test(
         "//engine/module:site",
     ],
     legacy_create_init = 0,
-    size = "small",
 )
 
 py_test(
     name = "metadata_test",
+    size = "small",
     srcs = ["metadata_test.py"],
     args = [
         "$(rootpath //engine/module:site)",
@@ -65,7 +66,6 @@ py_test(
         "//engine/module:site",
     ],
     legacy_create_init = 0,
-    size = "small",
 )
 
 # validation/_wheel.py's check, as just build local package runs it, but its
@@ -73,6 +73,7 @@ py_test(
 # _manylinux.py's reads of its ELF and its tag, by the locked llvm-readelf.
 py_test(
     name = "wheel_test",
+    size = "medium",
     srcs = ["wheel_test.py"],
     args = [
         "$(rootpath :wheel)",
@@ -83,7 +84,6 @@ py_test(
         "@sq_locked_llvm//:readelf",
     ],
     legacy_create_init = 0,
-    size = "medium",
     tags = ["full"],
     deps = ["//validation:lib"] + sq_on_our_platforms([
         "@sqlearn_pypi//abi3audit",
@@ -95,6 +95,7 @@ py_test(
 # (installed_checks.py), run by the installed wheel's own Python.
 py_test(
     name = "installed_test",
+    size = "medium",
     srcs = ["installed_test.py"],
     args = [
         "$(rootpath :wheel)",
@@ -105,7 +106,6 @@ py_test(
         ":wheel",
     ],
     legacy_create_init = 0,
-    size = "medium",
     tags = ["full"],
     deps = ["//validation:lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
@@ -113,6 +113,7 @@ py_test(
 # The packer's and metadata.py's refusals, each on a scratch input.
 py_test(
     name = "writers_test",
+    size = "small",
     srcs = ["writers_test.py"],
     args = [
         "$(rootpath //engine/bazel:wheel.py)",
@@ -123,7 +124,6 @@ py_test(
         "//engine/bazel:wheel.py",
     ],
     legacy_create_init = 0,
-    size = "small",
     deps = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 

@@ -3,9 +3,9 @@
 # raw's LAPACK, the pure core of the sqlearn_* linear algebra. Its validation
 # runner is CMake's for now (validation/sqlearn/linalg/validate_linalg.py).
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -31,14 +31,14 @@ sq_group(
     # alone, as raw's: :linalg_module, which the module takes, never
     # has them (CMake gives them to a preset's build alone).
     defines = ["SQ_LINALG_VARIANTS"],
+    tests = [
+        "//engine/tests/linalg:test_cholesky.cpp",
+        "//engine/tests/linalg:test_eigh.cpp",
+        "//engine/tests/linalg:test_solve.cpp",
+    ],
     deps = [
         "//engine/src/core",
         "//engine/src/raw",
-    ],
-    tests = [
-        "//engine/tests/linalg:test_eigh.cpp",
-        "//engine/tests/linalg:test_cholesky.cpp",
-        "//engine/tests/linalg:test_solve.cpp",
     ],
 )
 

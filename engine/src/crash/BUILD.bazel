@@ -3,8 +3,8 @@
 # (ADR 0006; engine/CMakeLists.txt, the sq_add_group call for crash). The
 # Windows handler waits for #89.
 
-load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:group.bzl", "sq_group")
 
 package(features = [
     "layering_check",
@@ -22,24 +22,6 @@ sq_group(
     # alone: :crash_module, which the module takes, never has it (CMake gives
     # it to a preset's build alone).
     defines = ["SQ_CRASH_TEST_HOOKS"],
-    deps = [
-        "//engine/src/core",
-        "//engine/src/raw",
-        "@cpptrace",
-    ],
-    # ThreadSanitizer intercepts signals and delivers them late, so the
-    # cases tagged [signals], which test how the handler chains a signal
-    # (delivery, masks, SA_NODEFER, SA_RESETHAND, re-entry), cannot be
-    # trusted under it: the tsan flavour runs the rest of the group
-    # (engine/CMakeLists.txt, lines 359-366).
-    test_args_by_flavor = {"tsan": ["~[signals]"]},
-    # Its cases crash forked children, which die before the coverage
-    # runtime writes their profile at exit: in the coverage flavour the
-    # program writes it first (engine/tests/crash/test_handler.cpp), as
-    # CMake gives test_crash SQ_COVERAGE (engine/CMakeLists.txt, lines
-    # 404-409). Without it handler.cpp counts no line
-    # (//engine:coverage_test).
-    test_defines_by_flavor = {"coverage": ["SQ_COVERAGE"]},
     # The one group a flavour leaves (//engine/bazel/tests:crash_out_of_tysan_test).
     skip_flavors = {
         "tysan": "TypeSanitizer cannot see the kernel's writes of siginfo and " +
@@ -53,9 +35,27 @@ sq_group(
                  "so its cases fail for the tool's sake; its leaks are " +
                  "LeakSanitizer's, in the lsan flavour (just/slow.just, " +
                  "_leaks-run)",
+    # ThreadSanitizer intercepts signals and delivers them late, so the
+    # cases tagged [signals], which test how the handler chains a signal
+    # (delivery, masks, SA_NODEFER, SA_RESETHAND, re-entry), cannot be
+    # trusted under it: the tsan flavour runs the rest of the group
+    # (engine/CMakeLists.txt, lines 359-366).
+    test_args_by_flavor = {"tsan": ["~[signals]"]},
+    # Its cases crash forked children, which die before the coverage
+    # runtime writes their profile at exit: in the coverage flavour the
+    # program writes it first (engine/tests/crash/test_handler.cpp), as
+    # CMake gives test_crash SQ_COVERAGE (engine/CMakeLists.txt, lines
+    # 404-409). Without it handler.cpp counts no line
+    # (//engine:coverage_test).
+    test_defines_by_flavor = {"coverage": ["SQ_COVERAGE"]},
     tests = [
-        "//engine/tests/crash:test_report_directory.cpp",
         "//engine/tests/crash:test_handler.cpp",
+        "//engine/tests/crash:test_report_directory.cpp",
+    ],
+    deps = [
+        "//engine/src/core",
+        "//engine/src/raw",
+        "@cpptrace",
     ],
 )
 

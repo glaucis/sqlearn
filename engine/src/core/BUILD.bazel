@@ -5,10 +5,10 @@
 # a library of its own, :core_version, which the group's library links
 # (sq_group's isolated_srcs); the identity_seen_by_*_test hold it.
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:identity.bzl", "sq_build_identity")
 load("//engine/bazel:identity_test.bzl", "sq_identity_seen_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -34,9 +34,9 @@ sq_group(
     ],
     isolated_srcs = {"version.cpp": [":build_identity"]},
     tests = [
-        "//engine/tests/core:test_version.cpp",
-        "//engine/tests/core:test_parse_version.cpp",
         "//engine/tests/core:test_error.cpp",
+        "//engine/tests/core:test_parse_version.cpp",
+        "//engine/tests/core:test_version.cpp",
     ],
 )
 

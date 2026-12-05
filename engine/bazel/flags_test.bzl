@@ -17,8 +17,8 @@ test can see it, so that has no test here.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load(":flags.bzl", "SQ_NEEDS_LLVM")
 load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
+load(":flags.bzl", "SQ_NEEDS_LLVM")
 
 # A flavour is the output folder's suffix (engine/BUILD.bazel). The test
 # reads its target with the flavour's settings. When the command names

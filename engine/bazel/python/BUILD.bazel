@@ -7,9 +7,9 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load(":package.bzl", "sq_package_files", "sq_package_headers", "sq_python_interpreter")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load(":package.bzl", "sq_package_files", "sq_package_headers", "sq_python_interpreter")
 
 package(default_visibility = [
     "//engine:__subpackages__",
@@ -35,8 +35,8 @@ sq_package_headers(
     name = "nanobind_include_folders",
     srcs = sq_on_our_platforms(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
     includes = [
-        "nanobind/include",
         "nanobind/ext/robin_map/include",
+        "nanobind/include",
     ],
     visibility = ["//visibility:private"],
 )

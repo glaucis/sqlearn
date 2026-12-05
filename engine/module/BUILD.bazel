@@ -12,6 +12,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:licences.bzl", "sq_licence_facts")
 load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
@@ -21,7 +22,6 @@ load("//engine/bazel:site.bzl", "sq_site")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED_WITHOUT_RUN_PATH")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 # The groups, each linked through its module copy, `:<group>_module`.
 _GROUPS = [
@@ -67,18 +67,18 @@ sq_module(
     ],
     deps = [
         ":registration",
-        "//engine/src/bindings",
         "//engine/extension:sqlearn_extension",
+        "//engine/src/bindings",
     ] + ["//engine/src/{0}:{0}_module".format(group) for group in _GROUPS] + [
-        "//engine/bazel/duckdb:duckdb_python_objects",
-        "//engine/bazel/duckdb:nanobind",
-        "//engine/bazel/duckdb:httplib",
-        "//engine/bazel/duckdb:loadable_extensions",
+        "//engine/bazel/duckdb",
         "//engine/bazel/duckdb:core_functions",
-        "//engine/bazel/duckdb:json",
-        "//engine/bazel/duckdb:parquet",
+        "//engine/bazel/duckdb:duckdb_python_objects",
+        "//engine/bazel/duckdb:httplib",
         "//engine/bazel/duckdb:icu",
-        "//engine/bazel/duckdb:duckdb",
+        "//engine/bazel/duckdb:json",
+        "//engine/bazel/duckdb:loadable_extensions",
+        "//engine/bazel/duckdb:nanobind",
+        "//engine/bazel/duckdb:parquet",
         "@cpptrace",
     ],
 )
@@ -112,11 +112,11 @@ sq_licence_facts(
 # The facts hold what the check needs, and nothing of Bazel's own folders.
 py_test(
     name = "licence_facts_test",
+    size = "small",
     srcs = ["licence_facts_test.py"],
     args = ["$(rootpath :licence_facts)"],
     data = [":licence_facts"],
     legacy_create_init = 0,
-    size = "small",
 )
 
 py_library(
@@ -164,10 +164,10 @@ sq_release_folder_test(
 # extension and of DuckDB.
 sh_test(
     name = "module_map_test",
+    size = "small",
     srcs = ["module_map_test.sh"],
     args = ["$(rootpath :_duckdb.map)"],
     data = [":_duckdb.map"],
-    size = "small",
 )
 
 # The module's shape on macOS: a Mach-O bundle, what it loads, its entries
@@ -175,6 +175,7 @@ sh_test(
 # module_linux_test's.
 sh_test(
     name = "module_shape_test",
+    size = "small",
     srcs = ["module_shape_test.sh"],
     args = [
         "$(rootpath @sq_locked_llvm//:nm)",
@@ -184,12 +185,11 @@ sh_test(
         ":_duckdb.abi3.so",
         "@sq_locked_llvm//:nm",
     ],
-    size = "small",
     target_compatible_with = sq_by_place(
         "the module's shape on macOS",
-        macos_arm64 = [],
-        linux_x86_64 = ["@platforms//:incompatible"],
         linux_aarch64 = ["@platforms//:incompatible"],
+        linux_x86_64 = ["@platforms//:incompatible"],
+        macos_arm64 = [],
     ),
 )
 
@@ -200,6 +200,7 @@ sh_test(
 # readers. Linux's alone.
 sh_test(
     name = "module_linux_test",
+    size = "small",
     srcs = ["module_linux_test.sh"],
     args = [
         "$(rootpath :_duckdb.abi3.so)",
@@ -211,17 +212,17 @@ sh_test(
         "@sq_locked_llvm//:nm",
         "@sq_locked_llvm//:readelf",
     ],
-    size = "small",
     target_compatible_with = sq_by_place(
         "the module's shape on Linux",
-        macos_arm64 = ["@platforms//:incompatible"],
-        linux_x86_64 = [],
         linux_aarch64 = [],
+        linux_x86_64 = [],
+        macos_arm64 = ["@platforms//:incompatible"],
     ),
 )
 
 py_test(
     name = "module_imports_test",
+    size = "small",
     srcs = ["module_imports_test.py"],
     args = [
         "$(rootpath :site)",
@@ -233,7 +234,6 @@ py_test(
     ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
-    size = "small",
     deps = [":site_lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
 

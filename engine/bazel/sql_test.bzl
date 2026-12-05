@@ -142,6 +142,7 @@ def sq_sql_tests(name, runner, srcs, data = [], sanitized_runner = None):
             **_SANITIZED
         )
         twins.append(test)
+
     # By name alone (`bazel test //engine/extension:sql_sanitized`): a suite
     # in //engine/... would be a target outside the full tier that builds
     # the sanitized DuckDB.

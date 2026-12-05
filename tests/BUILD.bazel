@@ -5,8 +5,8 @@
 # cut-over (part 7).
 
 load("@rules_python//python:py_library.bzl", "py_library")
-load("//engine/bazel:pytest.bzl", "sq_pytest_coverage_test", "sq_pytest_files")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:pytest.bzl", "sq_pytest_coverage_test", "sq_pytest_files")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(default_visibility = ["//tests:__subpackages__"])

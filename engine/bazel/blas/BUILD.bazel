@@ -16,17 +16,17 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
 load(":step.bzl", "sq_openblas_step")
 
 # Built on Linux alone: macOS's BLAS is Accelerate, so OpenBLAS is never
 # built there, whatever the command names.
 _LINUX_ALONE = sq_by_place(
     "OpenBLAS (Linux's BLAS)",
-    macos_arm64 = ["@platforms//:incompatible"],
-    linux_x86_64 = [],
     linux_aarch64 = [],
+    linux_x86_64 = [],
+    macos_arm64 = ["@platforms//:incompatible"],
 )
 
 _OPENBLAS_HEADERS = [
@@ -36,27 +36,27 @@ _OPENBLAS_HEADERS = [
 
 cc_library(
     name = "blas",
-    linkopts = sq_by_place(
-        "BLAS and LAPACK (engine/cmake/blas.cmake)",
-        macos_arm64 = SQ_ACCELERATE_LINK,
-        linux_x86_64 = [],
-        linux_aarch64 = [],
-    ),
     # OpenBLAS's headers on Linux, so the layering check finds them in the
     # module of the target raw names (strict: a dependency's dependency's
     # module is not raw's). Accelerate's are the SDK's, the system's.
     hdrs = sq_by_place(
         "BLAS and LAPACK (engine/cmake/blas.cmake)",
-        macos_arm64 = [],
-        linux_x86_64 = _OPENBLAS_HEADERS,
         linux_aarch64 = _OPENBLAS_HEADERS,
+        linux_x86_64 = _OPENBLAS_HEADERS,
+        macos_arm64 = [],
+    ),
+    linkopts = sq_by_place(
+        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        linux_aarch64 = [],
+        linux_x86_64 = [],
+        macos_arm64 = SQ_ACCELERATE_LINK,
     ),
     visibility = ["//engine/src/raw:__pkg__"],
     deps = sq_by_place(
         "BLAS and LAPACK (engine/cmake/blas.cmake)",
-        macos_arm64 = [],
-        linux_x86_64 = [":openblas"],
         linux_aarch64 = [":openblas"],
+        linux_x86_64 = [":openblas"],
+        macos_arm64 = [],
     ),
 )
 
@@ -65,16 +65,16 @@ cc_library(
 sq_openblas_step(
     name = "step",
     outs = [
-        "lib/libopenblas.a",
         "include/openblas/cblas.h",
         "include/openblas/openblas_config.h",
+        "lib/libopenblas.a",
         "report/CMakeCache.txt",
     ],
     target = sq_by_place(
         "OpenBLAS's TARGET",
-        macos_arm64 = "",
-        linux_x86_64 = "PRESCOTT",
         linux_aarch64 = "ARMV8",
+        linux_x86_64 = "PRESCOTT",
+        macos_arm64 = "",
     ),
     target_compatible_with = _LINUX_ALONE,
 )
@@ -104,9 +104,9 @@ py_test(
         "$(CC)",
     ] + sq_by_place(
         "OpenBLAS's TARGET",
-        macos_arm64 = [],
-        linux_x86_64 = ["PRESCOTT"],
         linux_aarch64 = ["ARMV8"],
+        linux_x86_64 = ["PRESCOTT"],
+        macos_arm64 = [],
     ),
     data = [
         ":report/CMakeCache.txt",

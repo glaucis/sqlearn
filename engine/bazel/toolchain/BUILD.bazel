@@ -14,10 +14,10 @@ load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
-load(":installed_test.bzl", "sq_installed_test_suite")
-load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:flags.bzl", "SQ_FLAVOR_REFUSAL", "sq_flavor_guard")
+load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
+load(":installed_test.bzl", "sq_installed_test_suite")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -136,9 +136,9 @@ cc_feature(
 # The feature where the program keeps no debug lines of its own: macOS.
 _DSYM_ON_MACOS = sq_by_place(
     "the .dSYM made at a program's link",
-    macos_arm64 = [":generate_dsym_file"],
-    linux_x86_64 = [],
     linux_aarch64 = [],
+    linux_x86_64 = [],
+    macos_arm64 = [":generate_dsym_file"],
 )
 
 # Apple's archiver and linker write each object's modification time unless
@@ -204,7 +204,10 @@ cc_args(
 
 _REPEATABLE = [":file_prefix_map"]
 
-_REPEATABLE_ON_MACOS = [":oso_prefix", ":zero_ar_date"]
+_REPEATABLE_ON_MACOS = [
+    ":oso_prefix",
+    ":zero_ar_date",
+]
 
 # The features each toolchain defines itself, off until a target or a flag
 # turns them on (--features=parse_headers, features = ["layering_check"]).
@@ -364,9 +367,9 @@ cc_toolchain(
         ":parse_headers_args",
     ] + _REPEATABLE + sq_by_place(
         "the locked LLVM's arguments of the place",
-        macos_arm64 = [":macos_minimum"] + _REPEATABLE_ON_MACOS,
-        linux_x86_64 = [],
         linux_aarch64 = [],
+        linux_x86_64 = [],
+        macos_arm64 = [":macos_minimum"] + _REPEATABLE_ON_MACOS,
     ),
     compiler = "clang",
     enabled_features = _BAZELS_OWN + [
