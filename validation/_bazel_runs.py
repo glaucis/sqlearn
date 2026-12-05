@@ -6,15 +6,14 @@ tests skipped as incompatible beside one row of
 ``engine/bazel/skipped_on_linux.txt``, the one list of them. ``listing``,
 ``changed`` and ``prune`` keep the three paths of the run's one Actions cache
 entry (``STORES``, docs/architecture/stores.md): the entry is saved only when
-the run added a file (``changed`` names the first it counts), and Bazel's
-disk cache is pruned, after a whole run that passed (bazel.yml's default
-patterns and the wheel), of each entry the run did not read or write, since
-Bazel refreshes an entry's time when it reads it.
-``ported`` and ``today`` run the test files Bazel has targets for as ``just
-test local python`` runs them, to set today's Linux beside Bazel's. Run as
-``python -m validation._bazel_runs <what> ...`` (``just runner bazel``). It
-imports the standard library only: a runner reads it before it has an
-environment.
+the run added a file (``changed`` names each store's first it counts), and
+Bazel's disk cache is pruned, after a whole run that passed (bazel.yml's
+default patterns and the wheel), of each entry the run did not read or write,
+since Bazel refreshes an entry's time when it reads it. ``ported`` and
+``today`` run the test files Bazel has targets for as ``just test local
+python`` runs them, to set today's Linux beside Bazel's. Run as ``python -m
+validation._bazel_runs <what> ...`` (``just runner bazel``). It imports the
+standard library only: a runner reads it before it has an environment.
 """
 
 import argparse
@@ -182,8 +181,7 @@ def skipped(bep: Path) -> list[str]:
             filters = given
         if "targetConfigured" in key and "configured" in event:
             configured = event["configured"]
-            assert isinstance(configured, dict)
-            if "testSize" in configured:
+            if isinstance(configured, dict) and "testSize" in configured:
                 label = str(key["targetConfigured"]["label"])
                 tests[label] = [str(t) for t in configured.get("tag", [])]
         elif "targetCompleted" in key:
@@ -220,7 +218,8 @@ def expected(path: Path, row: str) -> dict[str, str]:
     ------
     ValueError
         When a line is no label with its reason, a label is listed twice in
-        one row, a line comes before any row, or `row` has no section.
+        one row, a row's header twice, a line comes before any row, or `row`
+        has no section.
     """
     rows: dict[str, dict[str, str]] = {}
     here: dict[str, str] | None = None
@@ -230,7 +229,10 @@ def expected(path: Path, row: str) -> dict[str, str]:
             continue
         place = f"{path}:{number}"
         if text.startswith("[") and text.endswith("]"):
-            here = rows.setdefault(text[1:-1], {})
+            if text[1:-1] in rows:
+                msg = f"{place}: {text} twice: one section a row"
+                raise ValueError(msg)
+            here = rows[text[1:-1]] = {}
             continue
         label, _, reason = text.partition(" ")
         if here is None:
@@ -308,12 +310,12 @@ def _stores(home: Path) -> dict[str, Path]:
 
 
 SHOWN = 20
-"""How many of the files ``changed`` counts it names."""
+"""How many of a store's files ``changed`` counts it names."""
 
 
-def resized(saved: dict[str, dict[str, int]], home: Path) -> list[str]:
-    """Return each file of `home`'s stores that `saved` does not hold, or
-    whose size moved, sorted.
+def resized(saved: dict[str, dict[str, int]], home: Path) -> dict[str, list[str]]:
+    """Return, a store, each file of `home`'s stores that `saved` does not
+    hold, or whose size moved, sorted.
 
     Parameters
     ----------
@@ -324,20 +326,24 @@ def resized(saved: dict[str, dict[str, int]], home: Path) -> list[str]:
 
     Returns
     -------
-    list of str
-        One line a file: ``<store>/<path>: added, <n> bytes`` or
+    dict of str to list of str
+        Each store that has one, with one line a file:
+        ``<store>/<path>: added, <n> bytes`` or
         ``<store>/<path>: <before> bytes, now <after>``.
     """
-    found = []
-    for name, store in _stores(home).items():
+    found: dict[str, list[str]] = {}
+    for name, store in sorted(_stores(home).items()):
         before = saved.get(name, {})
+        lines = []
         for path, size in listing(store).items():
             was = before.get(path)
             if was is None:
-                found.append(f"{name}/{path}: added, {size} bytes")
+                lines.append(f"{name}/{path}: added, {size} bytes")
             elif was != size:
-                found.append(f"{name}/{path}: {was} bytes, now {size}")
-    return sorted(found)
+                lines.append(f"{name}/{path}: {was} bytes, now {size}")
+        if lines:
+            found[name] = sorted(lines)
+    return found
 
 
 def ported(root: Path) -> list[str]:
@@ -545,12 +551,11 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
         found = resized(json.loads(args.file.read_text()), home)
         if not found:
             _say("0 files added or resized")
-        elif len(found) <= SHOWN:
-            _say(f"{len(found)} files added or resized:")
-        else:
-            _say(f"{len(found)} files added or resized, the first {SHOWN}:")
-        for line in found[:SHOWN]:
-            _say(f"  {line}")
+        for name, lines in found.items():
+            first = f", the first {SHOWN}" if len(lines) > SHOWN else ""
+            _say(f"{name}: {len(lines)} files added or resized{first}:")
+            for line in lines[:SHOWN]:
+                _say(f"  {line}")
         _say(f"changed={'true' if found else 'false'}")
         return 0
     if args.what == "prune":

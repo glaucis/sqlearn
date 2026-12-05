@@ -357,8 +357,9 @@ def test_changed_names_the_files_it_counts(
     capsys.readouterr()
     assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
     assert capsys.readouterr().out.splitlines() == [
-        "2 files added or resized:",
+        "ccache: 1 files added or resized:",
         "  ccache/stats: 4 bytes, now 5",
+        "disk: 1 files added or resized:",
         "  disk/ac/bb/new: added, 11 bytes",
         "changed=true",
     ]
@@ -376,9 +377,35 @@ def test_changed_names_twenty_at_most(
     capsys.readouterr()
     assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == "25 files added or resized, the first 20:"
+    assert out[0] == "disk: 25 files added or resized, the first 20:"
     assert out[1:21] == [f"  disk/cas/{n:02d}: added, 1 bytes" for n in range(20)]
     assert out[21:] == ["changed=true"]
+
+
+def test_changed_names_twenty_a_store(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ccache's many files never hide the disk cache's few: each store
+    has its count and its own first 20."""
+    stores = _home(tmp_path)
+    marker = tmp_path / "listing.json"
+    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    for n in range(30):
+        _file(stores["ccache"] / f"{n:02d}", 1)
+    _file(stores["disk"] / "ac" / "zz", 2)
+    _file(stores["repository"] / "sha256" / "ab", 3)
+    capsys.readouterr()
+    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "ccache: 30 files added or resized, the first 20:"
+    assert len([line for line in out if line.startswith("  ccache/")]) == 20
+    assert out[21:] == [
+        "disk: 1 files added or resized:",
+        "  disk/ac/zz: added, 2 bytes",
+        "repository: 1 files added or resized:",
+        "  repository/sha256/ab: added, 3 bytes",
+        "changed=true",
+    ]
 
 
 def test_changed_with_nothing_new_says_none(
@@ -615,6 +642,7 @@ def test_the_expected_skips_are_one_row(tmp_path: Path) -> None:
         ("//a:b_test  before any row\n", "before any [row]"),
         ("[change]\na:b_test  not a label\n", "not a label"),
         ("[release]\n//a:b_test  r\n", "no [change]"),
+        ("[change]\n//a:b_test  r\n[change]\n//a:c_test  s\n", "[change] twice"),
     ],
 )
 def test_a_skip_list_written_wrong_is_refused(

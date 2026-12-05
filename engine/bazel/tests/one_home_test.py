@@ -13,6 +13,7 @@ when one comes back.
 The files are //engine:bazel_files. The tests a Linux run skips as
 incompatible are listed in engine/bazel/skipped_on_linux.txt alone: no Bazel
 file writes one of its labels (the workflow's test holds bazel.yml to it).
+The tag "external" is written with "no-cache" beside it, in the same brackets.
 String literals and calls are read with Python's tokenize (Starlark's tokens
 are Python's), so a comment that names one is not counted.
 """
@@ -222,6 +223,35 @@ def second_skip_lists(files: dict[str, str], skips: str) -> list[str]:
     ]
 
 
+def external_without_no_cache(files: dict[str, str]) -> list[str]:
+    """Return each place a Bazel file writes "external" alone.
+
+    The tag "external" goes with "no-cache" in the same brackets: a test run
+    every time must never put its results into the disk cache, which every
+    run would then save again.
+    """
+    found = []
+    for path, text in files.items():
+        groups: list[list[tuple[str, int]]] = [[]]
+        for token in _tokens(text):
+            if token.string in _OPEN:
+                groups.append([])
+            elif token.string in _CLOSE and len(groups) > 1:
+                group = groups.pop()
+                values = {value for value, _ in group}
+                found += [
+                    f'{Place(path, line)}: the tag "external" without '
+                    '"no-cache" beside it'
+                    for value, line in group
+                    if value == "external" and "no-cache" not in values
+                ]
+            else:
+                value = _string(token)
+                if value is not None:
+                    groups[-1].append((value, token.start[0]))
+    return found
+
+
 def problems(files: dict[str, str]) -> list[str]:
     """Return what is written more than once, or outside its one home."""
     found: list[str] = []
@@ -292,13 +322,18 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
-    found = problems(files) + second_skip_lists(files, skips)
+    found = (
+        problems(files)
+        + second_skip_lists(files, skips)
+        + external_without_no_cache(files)
+    )
     for problem in found:
         print(problem, file=sys.stderr)  # noqa: T201
     if found:
         print(  # noqa: T201
             f"Fix: read the one home ({PLATFORMS_BZL}, //engine/bazel/platforms, "
-            f"{SKIPS}) in place of each second copy",
+            f'{SKIPS}) in place of each second copy, and write "no-cache" '
+            'beside each "external"',
             file=sys.stderr,
         )
         return 1

@@ -478,7 +478,8 @@ py_test(
 # What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
 # //engine/bazel/platforms): a second copy of a setting, a literal, the
 # toolchain's search or the message of a place not built yet fails here; so
-# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt.
+# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt,
+# or the tag "external" without "no-cache" beside it.
 py_test(
     name = "one_home_test",
     size = "small",
