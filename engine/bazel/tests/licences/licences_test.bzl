@@ -19,11 +19,6 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//engine/bazel:licences.bzl", "sq_licence_facts")
-load("//engine/bazel:platforms.bzl", "sq_macos_alone")
-
-# A stopgap of part 4: the facts are skipped on Linux until task 8 writes
-# their Linux branch (sq_licence_facts), and so are their tests.
-_MACOS_ALONE = sq_macos_alone("the licence facts' tests", "task 8 of part 4")
 
 def _stand_in_impl(_ctx):
     return [CcInfo(compilation_context = cc_common.create_compilation_context())]
@@ -55,7 +50,7 @@ def sq_licence_facts_refused_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _refused_test(name = name, target_under_test = ":" + name + "_facts", target_compatible_with = _MACOS_ALONE)
+    _refused_test(name = name, target_under_test = ":" + name + "_facts")
 
 # What the library's copts name, each through another flag, and the file
 # of the facts that must hold it.
@@ -134,7 +129,7 @@ def sq_licence_facts_longer_flag_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _longer_test(name = name, target_under_test = ":" + name + "_facts", target_compatible_with = _MACOS_ALONE)
+    _longer_test(name = name, target_under_test = ":" + name + "_facts")
 
 def _module_stand_in_impl(ctx):
     return [OutputGroupInfo(link = depset([ctx.file.link]), map = depset([ctx.file.link]))]
@@ -191,4 +186,4 @@ def sq_licence_facts_copts_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _copts_test(name = name, target_under_test = ":" + name + "_facts", target_compatible_with = _MACOS_ALONE)
+    _copts_test(name = name, target_under_test = ":" + name + "_facts")

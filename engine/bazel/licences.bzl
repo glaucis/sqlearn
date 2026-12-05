@@ -15,7 +15,10 @@ places.
   linker's map), and an include folder of the main or a local repository is
   kept only when a declared file (a library's source or header, a source of
   the step) lies under it. engine/bazel/licence_facts.py writes both and
-  places each path; a path it cannot place fails the build, naming it.
+  places each path; a path it cannot place fails the build, naming it. On
+  Linux the folder holds the linker's map too, `_duckdb.map`, from which
+  the check reads what the locked Clang added to the link by itself (the
+  lock's sysroot and libstdc++, libgcc), as it reads CMake's map.
 
 Built in the release flavour whatever the command names, as the module and
 the step are (engine/bazel/release.bzl).
@@ -25,7 +28,8 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load(":platforms.bzl", "sq_cc_toolchain", "sq_macos_alone")
+load("@sq_locked_llvm//:defs.bzl", "SYSROOT")
+load(":platforms.bzl", "sq_by_place", "sq_cc_toolchain")
 load(":release.bzl", "sq_release_transition")
 load(":tree.bzl", "SQ_LOCAL_REPOSITORIES")
 
@@ -248,9 +252,17 @@ def _impl(ctx):
     arguments.add("--map", linker_map[0])
     arguments.add("--declared", declared_file)
     arguments.add("--hub", _HUB)
-    # The files of the link the check need not hold to link.txt: the SDK's,
-    # and the compiler's runtime in the same Xcode.
-    arguments.add("--sdk", _sdk(ctx))
+    arguments.add("--map-format", ctx.attr.map_format)
+    if ctx.attr.system:
+        # On Linux the files of the link the check need not hold to
+        # link.txt: the lock's sysroot and the compiler's runtime, which
+        # the locked Clang adds by itself. The check reads them from the
+        # map instead, copied into the facts (_licences._static_problems).
+        arguments.add_all(ctx.attr.system, before_each = "--system")
+        arguments.add("--copy-map")
+    else:
+        # On macOS: the SDK's, and the compiler's runtime in the same Xcode.
+        arguments.add("--sdk", _sdk(ctx))
     for name, place in SQ_LOCAL_REPOSITORIES.items():
         arguments.add("--local", "{}={}".format(Label("@{}//:BUILD.bazel".format(name)).repo_name, place))
     arguments.add("--out", facts.path)
@@ -280,6 +292,14 @@ _licence_facts = rule(
             doc = "DuckDB's step's compile database, report/compile_commands.json.",
             allow_single_file = [".json"],
             mandatory = True,
+        ),
+        "map_format": attr.string(
+            doc = "Who wrote the linker's map: ld64 (macOS) or gnu (GNU ld, Linux).",
+            values = ["ld64", "gnu"],
+            mandatory = True,
+        ),
+        "system": attr.string_list(
+            doc = "On Linux, the absolute folders of the lock's sysroot and compiler runtime.",
         ),
         "_mapper": attr.label(
             allow_single_file = True,
@@ -314,8 +334,32 @@ def sq_licence_facts(name, module, step_report, **kwargs):
         name = name,
         module = module,
         step_report = step_report,
-        # A stopgap of part 4: the facts read macOS's SDK (-isysroot); their
-        # Linux branch, the lock's sysroot, is task 8's.
-        target_compatible_with = sq_macos_alone("the licence facts", "task 8 of part 4"),
+        map_format = sq_by_place(
+            "the licence facts' linker map",
+            macos_arm64 = "ld64",
+            linux_x86_64 = "gnu",
+            linux_aarch64 = "gnu",
+        ),
+        system = sq_by_place(
+            "the licence facts' system folders",
+            macos_arm64 = [],
+            linux_x86_64 = _lock_folders(),
+            linux_aarch64 = _lock_folders(),
+        ),
         **kwargs
     )
+
+def _lock_folders():
+    """Return the lock's sysroot and its compiler runtime's folder, on Linux.
+
+    The sysroot is @sq_locked_llvm's (repos.bzl), `<root>/<triple>/sysroot`;
+    the runtime, libstdc++ and libgcc, is `<root>/lib/gcc/<triple>/`, where
+    the locked Clang finds them. Empty where there is no sysroot (macOS):
+    the mapper then excuses nothing, and a Linux build fails on every file
+    of them, never passes unseen.
+    """
+    if not SYSROOT:
+        return []
+    triple_folder = SYSROOT.rpartition("/")[0]
+    root, _, triple = triple_folder.rpartition("/")
+    return [SYSROOT + "/", "{}/lib/gcc/{}/".format(root, triple)]

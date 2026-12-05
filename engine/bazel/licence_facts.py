@@ -61,7 +61,12 @@ libraries, so a file a library's options name (a bare ``libx.dylib``, an
 ``x.o``, a ``-Wl,`` path) would reach the module unchecked. Only the SDK's
 files (``--sdk``, the toolchain's ``-isysroot``) and the compiler's runtime
 in the same Xcode's toolchain are excused, each folder anchored by its
-``/``; a line of the object list it cannot read fails too.
+``/``; a line of the object list it cannot read fails too. On Linux the map
+is GNU ld's (``--map-format gnu``): its members are every ``archive(member)``
+it names, its files its ``LOAD`` lines; the lock's sysroot and compiler
+runtime (``--system``) are excused, and the map is copied into the folder as
+``_duckdb.map`` (``--copy-map``), where the check reads them, each needing
+its row of THIRD_PARTY.md.
 
 The roots Bazel puts on every compile's quote path (the main repository's,
 each external repository's and their twins under ``bin``) are no library's:
@@ -558,27 +563,69 @@ def map_files(text: str) -> list[str]:
     return [f for f, _ in _object_lines(text)]
 
 
+GNU_HEADING = "Linker script and memory map"
+"""The heading of GNU ld's map that its ``LOAD`` lines follow."""
+
+GNU_LOAD = re.compile(r"^LOAD (.+?)\s*$", re.MULTILINE)
+"""A file GNU ld opened: an object, an archive, a library."""
+
+GNU_MEMBER = re.compile(r"(?<!\S)([^\s()]+\.a)\(([^\s()]+)\)")
+"""An archive member GNU ld's map names, anywhere in it: as included to
+satisfy a reference, as the file an input section came from (a member
+loaded whole names no reference), or as one whose sections it dropped."""
+
+GNU_OWN = ("linker stubs",)
+"""What GNU ld's ``LOAD`` lines name that it makes itself."""
+
+
+def _gnu(text: str) -> str:
+    """Return GNU ld's map, failing on text that is not one."""
+    if GNU_HEADING not in text or not GNU_LOAD.search(text):
+        msg = (
+            f"The module's linker map has no {GNU_HEADING!r} with LOAD lines, "
+            "so it is not a map GNU ld writes and what the link took cannot "
+            "be read.\nFix: read the map as the linker writes it "
+            "(engine/bazel/licence_facts.py, GNU_LOAD)"
+        )
+        raise SystemExit(msg)
+    return text
+
+
+def gnu_members(text: str) -> list[tuple[str, str]]:
+    """Return each archive member GNU ld's map names, with its archive, once."""
+    return list(dict.fromkeys(GNU_MEMBER.findall(_gnu(text))))
+
+
+def gnu_files(text: str) -> list[str]:
+    """Return each file GNU ld's map says it opened (its ``LOAD`` lines)."""
+    return [f for f in dict.fromkeys(GNU_LOAD.findall(_gnu(text))) if f not in GNU_OWN]
+
+
 RUNTIME = re.compile(
     r"^(?P<developer>/.+?)/Toolchains/[^/]+\.xctoolchain/usr/lib/clang/[0-9][^/]*/lib/darwin/"
 )
 """The compiler's own runtime folder in an Xcode's toolchain."""
 
 
-def excused(path: str, sdk: str) -> bool:
+def excused(path: str, sdk: str, system: tuple[str, ...] = ()) -> bool:
     """Return whether a file the link took is the system's own.
 
-    The SDK's (`sdk`, the toolchain's ``-isysroot``), or the compiler's
-    runtime in the toolchain of the same Xcode as the SDK
+    On macOS the SDK's (`sdk`, the toolchain's ``-isysroot``), or the
+    compiler's runtime in the toolchain of the same Xcode as the SDK
     (``<developer>/Toolchains/<name>.xctoolchain/usr/lib/clang/<version>/
-    lib/darwin/``); each folder ends with ``/``, so a sibling of its name
-    is not excused, and the path is normalised first, so ``..`` cannot
-    lead out of one.
+    lib/darwin/``); on Linux one under a folder of `system`, the lock's
+    sysroot and compiler runtime, which the check reads from the map
+    instead. Each folder ends with ``/``, so a sibling of its name is not
+    excused, and the path is normalised first, so ``..`` cannot lead out
+    of one.
     """
-    if not sdk:
-        return False
     # Folded first: a ``..`` after the SDK's or the runtime's folder leads
     # out of it.
     path = os.path.normpath(path)
+    if any(path.startswith(os.path.normpath(f) + "/") for f in system if f):
+        return True
+    if not sdk:
+        return False
     if path.startswith(sdk.rstrip("/") + "/"):
         return True
     developer = sdk.partition("/Platforms/")[0]
@@ -586,14 +633,16 @@ def excused(path: str, sdk: str) -> bool:
     return bool(runtime and runtime.group("developer") == developer)
 
 
-def unlisted_files(files: list[str], lines: list[str], sdk: str) -> list[str]:
+def unlisted_files(
+    files: list[str], lines: list[str], sdk: str, system: tuple[str, ...] = ()
+) -> list[str]:
     """Return the files of the map that the link's facts do not name.
 
-    The SDK's and the compiler's runtime are left out (:func:`excused`); the
-    facts are the module's ``link`` output group, before link() writes them.
+    The system's are left out (:func:`excused`); the facts are the module's
+    ``link`` output group, before link() writes them.
     """
     named = set(lines)
-    return sorted({f for f in files if f not in named and not excused(f, sdk)})
+    return sorted({f for f in files if f not in named and not excused(f, sdk, system)})
 
 
 def link(lines: list[str]) -> list[str]:
@@ -641,7 +690,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--map", type=Path, required=True)
     parser.add_argument("--declared", type=Path, required=True)
     parser.add_argument("--hub", required=True)
-    parser.add_argument("--sdk", required=True)
+    parser.add_argument("--sdk", default="")
+    parser.add_argument("--system", action="append", default=[])
+    parser.add_argument("--map-format", choices=("ld64", "gnu"), required=True)
+    parser.add_argument("--copy-map", action="store_true")
     parser.add_argument("--local", action="append", default=[])
     parser.add_argument("--out", type=Path, required=True)
     options = parser.parse_args(argv)
@@ -652,7 +704,8 @@ def main(argv: list[str]) -> int:
     declared = options.declared.read_text(encoding="utf-8").split()
     placer = Placer(local, options.hub, execroot, step_build, declared)
     map_text = options.map.read_text(encoding="utf-8", errors="replace")
-    members = map_members(map_text)
+    gnu = options.map_format == "gnu"
+    members = gnu_members(map_text) if gnu else map_members(map_text)
     # The step's archives lie in lib/ beside its report/ (step.bzl).
     step_lib = f"{options.step_report.parent.parent.as_posix()}/lib/"
     found = compiled(
@@ -662,7 +715,8 @@ def main(argv: list[str]) -> int:
         linked_entries(report, members, step_lib),
     )
     lines = options.link.read_text(encoding="utf-8").splitlines()
-    missing = unlisted_files(map_files(map_text), lines, options.sdk)
+    files = gnu_files(map_text) if gnu else map_files(map_text)
+    missing = unlisted_files(files, lines, options.sdk, tuple(options.system))
     if missing:
         listed = "\n".join(f"  {m}" for m in missing)
         msg = (
@@ -679,6 +733,10 @@ def main(argv: list[str]) -> int:
     (options.out / "link.txt").write_text(
         "".join(f"{i}\n" for i in inputs), encoding="utf-8"
     )
+    if options.copy_map:
+        # validation/_licences.py reads it as CMake's map on Linux: what the
+        # compiler added to the link by itself, each needing its row.
+        (options.out / "_duckdb.map").write_text(map_text, encoding="utf-8")
     return 0
 
 

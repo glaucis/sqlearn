@@ -1,7 +1,8 @@
 # Bazel's build and tests on one Linux place (docs/specs/bazel.md, part 4 of
 # docs/plans/2026-12-03-bazel.md): the by-change tier under --config=ci, the
-# wheel's tests, and, when asked, today's commands on the same runner, to set
-# beside it. Bazel's disk cache, its downloads and DuckDB's ccache are one
+# wheel's tests, the wheel shown by auditwheel and tried in the manylinux
+# image, and, when asked, today's commands on the same runner, to set beside
+# it. Bazel's disk cache, its downloads and DuckDB's ccache are one
 # Actions cache entry a run (docs/architecture/stores.md), restored as the
 # newest of the place, pruned only after a whole run that passed (the default
 # patterns and the wheel), saved however the run ended when it added a file. By hand alone, on a branch too (ADR 0086);
@@ -125,6 +126,34 @@ jobs:
       - name: The wheel's tests
         if: inputs.wheel
         run: tools/bin/bazel test --config=ci --build_event_json_file="$RUNNER_TEMP/bep-wheel.json" //engine/wheel:all //tests/validation:test__licences
+      # Bazel's wheel is tagged manylinux_2_28 by its build and never
+      # repaired: auditwheel shows it in the pinned image, which must agree
+      # with wheel_test's reads of its ELF and tag, and the image tries it on
+      # CPython 3.12, 3.13 and 3.14 (validation/_manylinux.py --tried); the
+      # wheel is left as it is. It and the module's map are kept, to set
+      # beside wheels.yml's.
+      - name: The wheel and the module's map, copied out
+        if: inputs.wheel
+        run: >-
+          mkdir -p "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map" &&
+          for pair in "//engine/wheel:wheel wheel" "//engine/module:_duckdb.map map"; do
+          read -r target folder <<< "$pair";
+          mapfile -t files < <(tools/bin/bazel cquery --config=ci --output=files "$target");
+          if [ "${#files[@]}" -ne 1 ]; then echo "$target gives ${#files[@]} files, not one: ${files[*]}"; echo "Fix: read what bazel cquery --output=files gives it"; exit 1; fi;
+          cp "${files[0]}" "$RUNNER_TEMP/$folder/" || exit 1;
+          done && ls -l "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map"
+      - name: The wheel shown by auditwheel and tried in the manylinux image
+        if: inputs.wheel
+        run: uv run --locked --only-group test python -m validation._manylinux --tried "$RUNNER_TEMP"/wheel/*.whl
+      - if: always() && inputs.wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ inputs.place }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/wheel
+            ${{ runner.temp }}/map
+          if-no-files-found: warn
+          retention-days: 7
       - name: What the tests wrote into the runner's /tmp
         if: always()
         run: >-

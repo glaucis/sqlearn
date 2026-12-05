@@ -33,6 +33,24 @@ NEWER = SOUND + "    11: 0 0 FUNC GLOBAL DEFAULT UND __isoc23_strtol@GLIBC_2.38\
 
 PYTHONS = ("3.12", "3.13", "3.14")
 
+SHOWN = f"""
+{TAGGED} is consistent with
+the following platform tag: "manylinux_2_28_x86_64".
+
+The wheel references external versioned symbols in these system-provided
+shared libraries: libc.so.6 with versions {{'GLIBC_2.2.5', 'GLIBC_2.28'}},
+libm.so.6 with versions {{'GLIBC_2.2.5'}}
+
+This constrains the platform tag to "manylinux_2_28_x86_64". In order to
+achieve a more compatible tag, you would need to recompile a new wheel from
+source on a system with earlier versions of these libraries, such as a
+recent manylinux image.
+
+The following external shared libraries are required by the wheel:
+{{"libc.so.6": "/lib64/libc.so.6", "libm.so.6": "/lib64/libm.so.6"}}
+"""
+"""What ``auditwheel -v show`` says of a sound wheel, wrapped as it wraps."""
+
 DOCKER = """#!{python} -I
 import json, sys
 from pathlib import Path
@@ -53,6 +71,9 @@ for i, word in enumerate(argv):
     if word == "--mount":
         given = dict(x.split("=", 1) for x in argv[i + 1].split(",") if "=" in x)
         mounts[given["target"]] = Path(given["source"])
+if "auditwheel" in argv and "show" in argv:
+    print(told["show"], end="")
+    sys.exit(told["shown"])
 if "auditwheel" in argv:
     print("auditwheel: cannot repair", file=sys.stderr)
     for name in told["repaired"]:
@@ -117,7 +138,7 @@ class Scene:
         self.dist.mkdir()
         self.tools = root / "bin"
         self.tools.mkdir()
-        self.say(pull=0, repair=0, repaired=[TAGGED], tried={})
+        self.say(pull=0, repair=0, repaired=[TAGGED], tried={}, show=SHOWN, shown=0)
         self.program("docker", DOCKER)
         self.program("curl", CURL)
         llvm = root / "llvm" / "bin"
@@ -980,3 +1001,115 @@ def test_the_trial_is_the_smoke_and_more():
     done = _trial("", "0.0.1")
     assert done.returncode != 0
     assert "not sqlearn 0.0.1" in done.stderr
+
+
+def _shown(scene: Scene) -> list[list[str]]:
+    """The calls of Docker that ran auditwheel."""
+    return [call for call in scene.calls() if "auditwheel" in call]
+
+
+def test_a_tried_wheel_is_not_repaired(scene, capsys):
+    """Tagged by Bazel already: auditwheel shows it, the image tries it, and the
+    wheel is left as it was, under its own name."""
+    wheel = scene.make(scene.dist / TAGGED, SOUND)
+    scene.wheel.unlink()
+    before = wheel.read_bytes()
+    assert _manylinux.main(["--tried", str(wheel)]) == 0
+    (show,) = _shown(scene)
+    at = show.index(IMAGE)
+    assert show[at + 1 :] == ["auditwheel", "-v", "show", f"/in/{TAGGED}"]
+    (mount,) = [show[i + 1] for i, x in enumerate(show) if x == "--mount"]
+    assert mount == f"type=bind,source={scene.dist.resolve()},target=/in,readonly"
+    assert not any("repair" in call for call in scene.calls())
+    assert len(scene.lines("held")) == 3
+    assert wheel.read_bytes() == before
+    assert scene.left() == [TAGGED]
+    assert f"{TAGGED}: tried on CPython 3.12, 3.13 and 3.14" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "name",
+    [BUILT, "sqlearn-0.1.dev9-cp312-abi3-manylinux_2_34_x86_64.whl"],
+)
+def test_tried_refuses_a_linux_tag(scene, capsys, name):
+    """A wheel not tagged manylinux_2_28 by its build is never retagged here: it
+    reaches no image."""
+    wheel = scene.make(scene.dist / name, SOUND)
+    assert _manylinux.main(["--tried", str(wheel)]) == 1
+    out = capsys.readouterr().out
+    assert (
+        f"{name} is not tagged manylinux_2_28_x86_64 or manylinux_2_28_aarch64" in out
+    )
+    assert "Fix: tag it by its build (sq_wheel's platform_tag, " in out
+    assert scene.calls() == []
+
+
+def test_tried_reads_the_wheels_own_symbols_first(scene, capsys):
+    """A newer glibc's symbol is refused before any image runs."""
+    wheel = scene.make(scene.dist / TAGGED, NEWER)
+    assert _manylinux.main(["--tried", str(wheel)]) == 1
+    out = capsys.readouterr().out
+    assert "_duckdb.abi3.so: __isoc23_strtol needs GLIBC_2.38" in out
+    assert "Fix:" in out
+    assert scene.calls() == []
+
+
+@pytest.mark.parametrize(
+    ("show", "shown", "said"),
+    [
+        (
+            SHOWN.replace('tag: "manylinux_2_28', 'tag: "manylinux_2_34'),
+            0,
+            "auditwheel names manylinux_2_34_x86_64 as its platform, not "
+            "manylinux_2_28_x86_64",
+        ),
+        (
+            SHOWN.replace(
+                '"libm.so.6": "/lib64/libm.so.6"',
+                '"libm.so.6": "/lib64/libm.so.6", "libgomp.so.1": "/usr/lib64/x.so"',
+            ),
+            0,
+            "auditwheel lists libgomp.so.1, a library not glibc's, as one it needs",
+        ),
+        (SHOWN, 1, "auditwheel show exited 1"),
+        ("", 0, "auditwheel names no platform of the wheel"),
+    ],
+)
+def test_tried_refuses_what_show_does_not_name(scene, capsys, show, shown, said):
+    """Two reads must agree: another tag, a library to graft, a failure or no
+    answer at all is refused, and nothing is tried."""
+    wheel = scene.make(scene.dist / TAGGED, SOUND)
+    scene.say(show=show, shown=shown)
+    assert _manylinux.main(["--tried", str(wheel)]) == 1
+    out = capsys.readouterr().out
+    assert f"{TAGGED}: {said}" in out
+    assert "Fix:" in out
+    assert len(_shown(scene)) == 1
+    assert scene.lines("held") == []
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "The wheel requires no external shared libraries! :)",
+        "The following external shared libraries are required by the wheel:\n"
+        '{"libc.so.6": null}',
+    ],
+)
+def test_what_show_says_of_a_sound_wheel_passes(words):
+    """Its tag, and glibc's libraries alone or none, in either of auditwheel's
+    words."""
+    said = SHOWN.partition("The following")[0] + words + "\n"
+    assert _manylinux.show_findings(said, "x86_64") == []
+
+
+def test_a_library_to_eliminate_is_refused():
+    """A more compatible tag's library to drop is a library outside glibc."""
+    said = (
+        SHOWN
+        + "\nIn order to achieve the tag platform tag 'manylinux_2_17_x86_64' the\n"
+        "following shared library dependencies will need to be eliminated:\n\n"
+        "libz.so.1\n"
+    )
+    (found,) = _manylinux.show_findings(said, "x86_64")
+    assert "libz.so.1" in found

@@ -9,13 +9,17 @@ from an empty folder:
 The rows of tests/engine/test_build.py on the installed package, at home
 here under Bazel (docs/plans/2026-12-04-bazel-part-3-python-tests-and-
 wheel.md, task 6): DuckDB is sqlearn's build and sqlearn's files; the four
-official extensions are compiled in and answer; the wheel's tag is macOS
-27's; and import sqlearn says why and how to fix when the module is missing
-or is not sqlearn's build. Prints each check passed; exits 1 when one fails,
-each with a `Fix:` line.
+official extensions are compiled in and answer; the wheel's tag is that of
+the platform it runs on (macOS 27's, or manylinux_2_28's); and import
+sqlearn says why and how to fix when the module is missing or is not
+sqlearn's build. On Linux DuckDB 2.0.1 holds jemalloc as its allocator
+(src/common/allocator), inside libduckdb_static.a, not as an extension, so
+duckdb_extensions() lists no jemalloc to check. Prints each check passed;
+exits 1 when one fails, each with a `Fix:` line.
 """
 
 import importlib.metadata
+import platform
 import re
 import subprocess
 import sys
@@ -31,8 +35,17 @@ DUCKDB_COMMIT = "8d78114e90"
 OFFICIAL = ("core_functions", "json", "parquet", "icu")
 """DuckDB's official extensions the wheel compiles in."""
 
-PLATFORM = "-macosx_27_0_arm64"
-"""The end of the wheel's tag: macOS 27 on arm64 (ADR 0062)."""
+PLATFORMS = {
+    ("darwin", "arm64"): "-macosx_27_0_arm64",
+    ("linux", "x86_64"): "-manylinux_2_28_x86_64",
+    ("linux", "aarch64"): "-manylinux_2_28_aarch64",
+}
+"""The end of the wheel's tag on each place it is built for: macOS 27 on
+arm64, manylinux_2_28 on Linux (ADR 0062; engine/wheel/BUILD.bazel)."""
+
+PLATFORM = PLATFORMS.get((sys.platform, platform.machine()), "")
+"""The end of the tag of a wheel for the platform this runs on; empty on
+any other, where the check of the tags fails."""
 
 FAILURES: list[str] = []
 
@@ -134,14 +147,16 @@ def _the_official_extensions_are_compiled_in() -> None:
     check(bool(zone and zone[0]), f"a time zone answers (it is {zone})", "link icu")
 
 
-def _the_wheel_targets_macos_27() -> None:
-    """Check the installed WHEEL's every tag ends -macosx_27_0_arm64."""
+def _the_wheel_targets_this_platform() -> None:
+    """Check the installed WHEEL's every tag ends with this platform's tag."""
     wheel = importlib.metadata.distribution("sqlearn").read_text("WHEEL") or ""
     tags = re.findall(r"^Tag: (\S+)$", wheel, re.M)
     check(
-        bool(tags) and all(t.endswith(PLATFORM) for t in tags),
-        f"the installed WHEEL's tags end {PLATFORM} (they are {tags})",
-        "pack the wheel for macosx_27_0_arm64 (sq_wheel's platform_tag)",
+        bool(PLATFORM) and bool(tags) and all(t.endswith(PLATFORM) for t in tags),
+        f"the installed WHEEL's tags end {PLATFORM or '(no tag of ours here)'} "
+        f"on {sys.platform} {platform.machine()} (they are {tags})",
+        "pack the wheel for this platform (sq_wheel's platform_tag, "
+        "engine/wheel/BUILD.bazel), on macOS arm64 or Linux x86-64 or aarch64",
     )
 
 
@@ -200,7 +215,7 @@ def main() -> int:
     _from_the_environment()
     _duckdb_is_sqlearns_build()
     _the_official_extensions_are_compiled_in()
-    _the_wheel_targets_macos_27()
+    _the_wheel_targets_this_platform()
     _without_the_module_import_sqlearn_says_why_and_how_to_fix()
     _a_module_that_is_not_sqlearns_build_is_refused()
     for failure in FAILURES:

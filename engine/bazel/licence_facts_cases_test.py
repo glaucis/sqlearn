@@ -10,8 +10,10 @@ but a main-repository folder the step names with no declared file fails,
 unless allowed by name, as does the execution root itself and a folder of
 a local repository other than the step's own sources; every include flag,
 joined or not, is placed; an absolute path no include flag consumed (a long
-or glued form of one) is refused; and of /Applications only an Xcode's
-`.app` is the system's.
+or glued form of one) is refused; of /Applications only an Xcode's
+`.app` is the system's; and of GNU ld's map (Linux) every member is read,
+one of an archive kept whole too, its LOAD lines are the files, and the
+lock's sysroot and compiler runtime alone are excused.
 
     licence_facts_cases_test.py
 """
@@ -29,6 +31,8 @@ from engine.bazel.licence_facts import (
     UnplacedError,
     compiled,
     flagged,
+    gnu_files,
+    gnu_members,
     link,
     linked_entries,
     map_files,
@@ -79,6 +83,41 @@ MAP = f"""# Path: bazel-out/cfg/bin/engine/module/_duckdb.abi3.so
 [  3] {BUILD}/not/an/object(listed_after_the_objects.cpp.o)
 """
 """A made-up ld64 map: one member of a step's archive linked."""
+
+
+LOCK = "/home/runner/work/sqlearn/sqlearn/tools/.pixi/envs/default"
+"""A made-up lock's environment."""
+
+LOCK_SYSTEM = (
+    f"{LOCK}/x86_64-conda-linux-gnu/sysroot/",
+    f"{LOCK}/lib/gcc/x86_64-conda-linux-gnu/",
+)
+"""Its sysroot and compiler runtime, as licences.bzl gives them."""
+
+GNU_MAP = f"""Archive member included to satisfy reference by file (symbol)
+
+{STEP_LIB}libduckdb_static.a(ub_src_common.cpp.o)
+                              bazel-out/cfg/bin/engine/x.o (duckdb::Foo(int))
+{LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a(new_op.o)
+                              {STEP_LIB}libduckdb_static.a(ub_src_common.cpp.o) (f())
+
+Discarded input sections
+
+Memory Configuration
+
+Linker script and memory map
+
+LOAD {LOCK}/x86_64-conda-linux-gnu/sysroot/usr/lib64/crti.o
+LOAD bazel-out/cfg/bin/engine/x.o
+LOAD bazel-out/cfg/bin/engine/libwhole.a
+LOAD {STEP_LIB}libduckdb_static.a
+LOAD {LOCK}/x86_64-conda-linux-gnu/sysroot/usr/lib64/libdl.so
+LOAD {LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a
+LOAD linker stubs
+ .text          0x1000       0x10 bazel-out/cfg/bin/engine/libwhole.a(kept.o)
+"""
+"""A made-up GNU ld map: a step member included for a reference, one of an
+archive loaded whole named only by its section, the lock's files."""
 
 
 def entry(source: str, output: str, include: str) -> dict:
@@ -180,6 +219,55 @@ def link_cases(failures: list[str]) -> None:
     broken = MAP.replace("# Sections:", "an object line ld never wrote\n# Sections:")
     if not refused(lambda: map_files(broken)):
         failures.append("skipped an object line it could not read")
+
+
+def gnu_cases(failures: list[str]) -> None:
+    """Check GNU ld's map: its members, its files, the lock's folders excused."""
+    members = set(gnu_members(GNU_MAP))
+    expected = {
+        (f"{STEP_LIB}libduckdb_static.a", "ub_src_common.cpp.o"),
+        (
+            f"{LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a",
+            "new_op.o",
+        ),
+        ("bazel-out/cfg/bin/engine/libwhole.a", "kept.o"),
+    }
+    if members != expected:
+        failures.append(f"read GNU ld's members as {sorted(members)}")
+    files = gnu_files(GNU_MAP)
+    if "linker stubs" in files or len(files) != 6:
+        failures.append(f"read GNU ld's files as {files}")
+    named = [
+        "bazel-out/cfg/bin/engine/x.o",
+        "bazel-out/cfg/bin/engine/libwhole.a",
+        f"{STEP_LIB}libduckdb_static.a",
+    ]
+    if unlisted_files(files, named, "", LOCK_SYSTEM):
+        failures.append("refused the lock's sysroot and runtime, which are excused")
+    if unlisted_files(files, named, "") != sorted(
+        f for f in files if f.startswith("/")
+    ):
+        failures.append("excused the lock's files with no system folder given")
+    foreign = [
+        f"{LOCK}/x86_64-conda-linux-gnu/sysrootevil/usr/lib64/libz.a",
+        f"{LOCK}/x86_64-conda-linux-gnu/sysroot/../../lib/libz.a",
+        f"{LOCK}/lib/gcc/x86_64-conda-linux-gnu/../../libssl.a",
+        "/usr/lib64/libssl.a",
+        "bazel-out/cfg/bin/engine/libextra.a",
+    ]
+    more = GNU_MAP + "".join(f"LOAD {f}\n" for f in foreign)
+    reported = unlisted_files(gnu_files(more), named, "", LOCK_SYSTEM)
+    if reported != sorted(foreign):
+        failures.append(
+            f"did not report exactly the files outside the lock's folders: {reported}"
+        )
+    if not refused(lambda: gnu_files(MAP)):
+        failures.append("read ld64's map as GNU ld's")
+    if not refused(lambda: gnu_members("Linker script and memory map\n")):
+        failures.append("read a GNU map with no LOAD line")
+    kept = linked_entries([LINKED, NOT_LINKED], gnu_members(GNU_MAP), STEP_LIB)
+    if kept != [LINKED]:
+        failures.append(f"kept {[e['file'] for e in kept]} of GNU ld's map")
 
 
 def map_cases(failures: list[str]) -> None:
@@ -364,6 +452,7 @@ def main() -> int:
     failures: list[str] = []
     link_cases(failures)
     map_cases(failures)
+    gnu_cases(failures)
     members = map_members(MAP)
     kept = linked_entries([LINKED, NOT_LINKED], members, STEP_LIB)
 
