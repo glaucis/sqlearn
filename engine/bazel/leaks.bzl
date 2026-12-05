@@ -8,8 +8,8 @@ built in release on macOS alone, where `leaks` is and where CMake's
 `_leaks-run` reads its programs; elsewhere it is incompatible. Tagged
 `full`: the full tier runs it, never the by-change tier. It runs in
 Bazel's sandbox: leaks starts the program itself and reads its heap there
-(the planted leak of task 6 of part 5 was found inside it), so no
-`no-sandbox` is needed.
+(the planted leak of task 6 of part 5 was found inside it: the index
+plan's "Part 5a, as built"), so no `no-sandbox` is needed.
 
 sq_group makes one for each group with tests (engine/bazel/group.bzl), but
 for a group that says why not in its `skip_leaks` (crash, whose forked
@@ -22,7 +22,8 @@ before the user's options. No MallocNanoZone=0 either, which the macOS leak
 checks of the sanitizer flavours need (engine/bazel/flags.bzl): leaks reads
 every malloc zone, the nano zone among them, so the blocks Accelerate's
 dispatch threads hold are reached as they are (gram's and linalg's tests
-pass with the zone on; task 6 of part 5).
+pass with the zone on; task 6 of part 5, the index plan's "Part 5a, as
+built").
 """
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")

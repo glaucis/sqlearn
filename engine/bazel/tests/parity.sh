@@ -40,8 +40,8 @@ configs() {
     esac
 }
 
-# CTest's tests with no twin yet, each with the part that brings it: none
-# since part 5's task 5.
+# CTest's tests with no twin yet, each with the part that brings it: none,
+# part 5 having given the last ones theirs.
 not_in_this_part() {
     return 1
 }
@@ -84,7 +84,7 @@ trap 'rm -f "$log"' EXIT
 query_failed() {
     cat "$log" >&2
     echo "parity: bazel $1 failed (above)." >&2
-    echo "Fix: run tools/bin/bazel build //engine/... and mend what it reports" >&2
+    echo "Fix: run tools/bin/bazel $1 'tests(//engine/...)' and mend what it reports" >&2
     exit 2
 }
 bazel_tests=$("$bazel" query 'tests(//engine/...)' --output=label 2>"$log") ||

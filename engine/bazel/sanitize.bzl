@@ -12,7 +12,9 @@ does (engine/bazel/release.bzl). The compiler is a Starlark setting, so from a
 command under Xcode's clang the configuration is a folder of its own,
 `<platform>-fastbuild-sanitize-ST-<hash>` (under --config=llvm, where the
 compiler already is the locked LLVM, `…-sanitize`): a second DuckDB, never
-the release's, built once whatever flavour the command names.
+the release's, built once for each compiler the command names, whatever its
+flavour (so once under Xcode's clang and once more under --config=llvm:
+engine/bazel/full.sh keeps the llvm rows off it).
 
 - `sq_sanitize_transition`: that transition.
 - `SQ_SANITIZE_SETTINGS`: the settings it sets, for a rule's own transition

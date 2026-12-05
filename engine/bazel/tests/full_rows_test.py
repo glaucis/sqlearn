@@ -17,6 +17,12 @@ fault:
   `--config=llvm`;
 - no row runs a benchmark: `//engine/bench` is built by name, in the
   release row, never named to `bazel test`, and no row is a `bazel run`;
+- every target a row leaves out by name (`-//x:y`, not a `-//x/...` that a
+  wider pattern of another row holds) is a pattern of another row of the
+  same place, or, on Linux, of a row of macOS's, a proof of macOS's alone:
+  so a deleted or mistyped row of its own (`sanitized-sql`,
+  `python-coverage`) leaves no proof out of the tier unseen; a planted
+  deletion of each such row is checked to fail;
 - `full.sh --rows` names the rows `--dry` gives, in its order (bazel.yml
   reads each row's build events by it);
 - with a stand-in Bazel whose tsan row fails, the script runs every later
@@ -123,6 +129,32 @@ def configs(words: list[str]) -> list[str]:
     return [w.removeprefix("--config=") for w in words if w.startswith("--config=")]
 
 
+def patterns(words: list[str]) -> list[str]:
+    """Return a command's target patterns, the words after `--`."""
+    return words[words.index("--") + 1 :] if "--" in words else []
+
+
+def left_out(lines: list[str], elsewhere: list[str] | None = None) -> list[str]:
+    """Return the faults of the targets a place's rows leave out by name.
+
+    Each `-//x:y` of a row must be a pattern of another row of the place,
+    or of `elsewhere` (macOS's rows' patterns, for Linux): the row of its
+    own that runs it. A `-//x/...` is a package a flavour's row leaves to
+    the rows that run everything, not a proof of its own.
+    """
+    rows = [(row, patterns(words)) for row, words in commands(lines)]
+    faults = []
+    for row, own in rows:
+        for pattern in own:
+            if not pattern.startswith("-") or pattern.endswith("/..."):
+                continue
+            target = pattern[1:]
+            others = {p for r, ps in rows if r != row for p in ps}
+            if target not in others and target not in (elsewhere or []):
+                faults.append(f"{row}: leaves out {target}, which no other row runs")
+    return faults
+
+
 def check_place(
     place: str, lines: list[str], every: list[str], alone: list[str]
 ) -> list[str]:
@@ -142,12 +174,10 @@ def check_place(
                 f"{place} {row}: not a bazel test or build: {' '.join(words)}"
             )
             continue
-        patterns = words[words.index("--") + 1 :] if "--" in words else []
+        given = patterns(words)
         if words[1] == "build":
-            if patterns != ["//engine/bench:all"]:
-                faults.append(
-                    f"{place} {row}: builds {patterns}, not //engine/bench:all"
-                )
+            if given != ["//engine/bench:all"]:
+                faults.append(f"{place} {row}: builds {given}, not //engine/bench:all")
             continue
         if "--nocache_test_results" not in words:
             faults.append(f"{place} {row}: no --nocache_test_results")
@@ -156,9 +186,9 @@ def check_place(
             faults.append(
                 f"{place} {row}: tag filters {filters}, not [{NO_FILTER}] alone"
             )
-        if not patterns:
+        if not given:
             faults.append(f"{place} {row}: no target pattern after --")
-        if any(p.lstrip("-").startswith("//engine/bench") for p in patterns):
+        if any(p.lstrip("-").startswith("//engine/bench") for p in given):
             faults.append(f"{place} {row}: names //engine/bench to bazel test")
         flavour = [c for c in configs(words) if c in every]
         if len(flavour) != 1:
@@ -222,6 +252,34 @@ def check_failure(script: str) -> list[str]:
     return faults
 
 
+def check_planted(macos: list[str], linux: list[str]) -> list[str]:
+    """Return the faults of left_out on the rows with a row of its own gone.
+
+    Each row that runs a target another row leaves out by name is deleted
+    in turn from macOS's lines: left_out must then find the target left
+    out, on macOS and on Linux, or the check above proves nothing.
+    """
+    faults = []
+    rows = commands(macos)
+    named = {
+        p[1:]
+        for _, words in rows
+        for p in patterns(words)
+        if p.startswith("-") and not p.endswith("/...")
+    }
+    planted = [row for row, words in rows if set(patterns(words)) & named]
+    if not planted:
+        faults.append("planted: no row of macOS's runs a target another leaves out")
+    for row in planted:
+        kept = [line for line in macos if not line.startswith(f"{row}: ")]
+        remaining = [p for _, w in commands(kept) for p in patterns(w)]
+        if not left_out(kept):
+            faults.append(f"planted: macOS without its {row} row passes left_out")
+        if not left_out(linux, remaining):
+            faults.append(f"planted: Linux without macOS's {row} row passes left_out")
+    return faults
+
+
 def main(argv: list[str]) -> int:
     """Check full.sh's rows for each place; 0 when every rule holds."""
     if len(argv) != 3:
@@ -243,13 +301,17 @@ def main(argv: list[str]) -> int:
             f"flags.bzl's SQ_FLAVORS {sorted(configured)} (but sanitize) are "
             f"not .bazelrc's flavours {sorted(every)}"
         )
+    macos = [p for _, words in commands(dry(script, "macos")) for p in patterns(words)]
     for place in PLACES:
         lines = dry(script, place)
         faults += check_place(place, lines, every, alone)
+        elsewhere = macos if place != "macos" else None
+        faults += [f"{place} {f}" for f in left_out(lines, elsewhere)]
         names = list(dict.fromkeys(row for row, _ in commands(lines)))
         if dry(script, place, "--rows") != names:
             faults.append(f"{place}: --rows is not --dry's rows {names}")
     faults += check_failure(script)
+    faults += check_planted(dry(script, "macos"), dry(script, "linux"))
     for fault in faults:
         sys.stderr.write(fault + "\n")
     if faults:

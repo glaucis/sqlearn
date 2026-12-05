@@ -1240,8 +1240,9 @@ sq_bazel_files()
 
 # The full tier's one command (engine/bazel/full.sh): every row's test run
 # afresh with no tag filter, every flavour of .bazelrc in a row of macOS's or
-# named as having none, Linux's rows its flavours, no benchmark run, and a
-# failed row followed by every later one (full_rows_test.py).
+# named as having none, Linux's rows its flavours, every target a row leaves
+# out by name run by a row of its own, no benchmark run, and a failed row
+# followed by every later one (full_rows_test.py).
 py_test(
     name = "full_rows_test",
     size = "small",

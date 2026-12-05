@@ -15,8 +15,8 @@ the transition of engine/bazel/sanitize.bzl alone reaches it. Any other
 flavour, the exec configuration's `exec` among them, or any other place,
 fails the build with _NOT_BUILT; on
 macOS a flavour of SQ_NEEDS_LLVM under Xcode's clang fails with its own
-`Fix: --config=llvm --config=<flavour>` (sq_flavor_guard, which both
-toolchains reach).
+`Fix: --config=llvm --config=<flavour>` (sanitize's names its transition;
+sq_flavor_guard, which both toolchains reach).
 
 A target of ours takes:
 
@@ -369,7 +369,7 @@ _NOT_BUILT = sq_not_built(
     "Fix: --config=<flavour>, one of .bazelrc's ten, and no other " +
     "--platform_suffix; for a tool of ours, write the flavour exec in " +
     "engine/bazel/flags.bzl and its setting in engine/BUILD.bazel",
-    built = "macOS arm64 (all ten) and Linux x86-64 and aarch64 (six)",
+    built = "macOS arm64 (all eleven) and Linux x86-64 and aarch64 (six)",
 )
 
 def _by_flavor(field):
@@ -417,11 +417,17 @@ SQ_COMPILER_INPUTS = select({
 # The flavour's own compile options of ours, Mull's plugin among them.
 _FLAVOR_COPTS = _by_flavor("copts") + _MULL_PLUGIN
 
+# The fix of a flavour with no --config of .bazelrc: sanitize, which its
+# transition alone reaches (engine/bazel/sanitize.bzl).
+_FIX_BY_TRANSITION = {
+    "sanitize": "reach it through its transition alone (//engine/extension:sql_sanitized), never a --config",
+}
+
 def _needs_llvm(flavor, why):
     return (
         "The flavour {} needs the locked LLVM on macOS: {}.\n" +
-        "Fix: --config=llvm --config={}"
-    ).format(flavor, why, flavor)
+        "Fix: {}"
+    ).format(flavor, why, _FIX_BY_TRANSITION.get(flavor, "--config=llvm --config=" + flavor))
 
 # What a flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS fails with
 # (hardening.cmake, lines 160-173), read by sq_flavor_guard; empty
@@ -531,7 +537,8 @@ SQ_THIRD_PARTY_COPTS = _by_flavor("third_party")
 # ask the same). Each entry is NAME=options. They go before the user's,
 # who wins: engine/bazel/sanitizer_env.sh puts NAME=options:<the user's>
 # (sq_sanitizer_env, below). A Bazel `env` alone would not: the target's
-# value takes the place of a --test_env one (task 5 of part 5, its report).
+# value takes the place of a --test_env one (part 5, task 5: the index plan,
+# docs/plans/2026-12-03-bazel.md, "Part 5a, as built").
 _ASAN_LEAKS = ["ASAN_OPTIONS=detect_leaks=1"]
 
 # On macOS a leak check (lsan's LeakSanitizer, dev's under the locked LLVM)

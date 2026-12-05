@@ -5,9 +5,9 @@
 # (docs/specs/bazel.md, §6.2, class (c)). macOS only: the debug map is Apple's.
 # The full tier's alone (`full`): its 400 compiles were about 28 s of a cold
 # by-change run's action time, for a property of the toolchain that a change
-# of ours seldom moves. `bazel test --test_tag_filters=-full` still builds
-# the fixture, as it builds a filtered test's data, unless --build_tests_only
-# is given (bazel.yml's build step gives it).
+# of ours seldom moves. `bazel test --test_tag_filters=-full` builds no
+# fixture of a filtered test: .bazelrc gives every `bazel test`
+# --build_tests_only.
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")

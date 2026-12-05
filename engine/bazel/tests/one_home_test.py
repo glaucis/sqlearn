@@ -33,6 +33,7 @@ PLATFORMS_BZL = "engine/bazel/platforms.bzl"
 SETTINGS = (
     "apple_on_macos",
     "llvm_on_macos",
+    "sanitize_on_llvm_on_macos",
     "macos_arm64",
     "linux_x86_64",
     "linux_aarch64",

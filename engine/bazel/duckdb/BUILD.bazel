@@ -60,7 +60,7 @@ sq_duckdb_step(
     outs = _OUTS,
     # Xcode's clang alone on macOS: under --config=llvm the step is skipped,
     # so DuckDB is never compiled by a second compiler (the sanitized DuckDB
-    # is part 5's). On Linux the locked Clang, the one compiler there.
+    # is :step_sanitized, below). On Linux the locked Clang, the one compiler there.
     # DuckDB 2.0.1 links jemalloc on Linux inside libduckdb_static.a, not as
     # an extension of its own (the wheel's link, read 2026-12-04), so the
     # module's archives are the same on both; step.sh fails when they are not.

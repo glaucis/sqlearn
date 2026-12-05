@@ -28,7 +28,8 @@ rules_fuzzing was tried first (task 8 of part 5) and not kept: its
 the kept corpus, but it brings Python packages outside uv.lock (absl-py and
 six, by a pip.parse of its own) and puts flags of its own on our objects
 (-DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION and its own -fsanitize= options,
-on core's objects too); the task's report has every answer.
+on core's objects too); the index plan (docs/plans/2026-12-03-bazel.md,
+"Part 5b, as built") has every answer.
 """
 
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")

@@ -122,7 +122,7 @@ def sq_with_the_step(what):
             # The sanitized DuckDB's configuration (engine/bazel/sanitize.bzl),
             # which refines llvm_on_macos: its own step, built by the locked
             # LLVM, and what links it.
-            Label("//engine:sanitize_under_locked_llvm_on_mac"): [],
+            Label("//engine/bazel/platforms:sanitize_on_llvm_on_macos"): [],
             Label("//engine/bazel/platforms:linux_x86_64"): [],
             Label("//engine/bazel/platforms:linux_aarch64"): [],
         },

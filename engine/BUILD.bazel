@@ -120,19 +120,6 @@ selects.config_setting_group(
     ],
 )
 
-# sanitize where its configuration puts it (engine/bazel/sanitize.bzl): the
-# locked LLVM on macOS, the sanitized DuckDB's step, extension and runner
-# compatible there alone (engine/bazel/platforms.bzl, sq_with_the_step). A
-# setting of its own, not a group: it refines
-# //engine/bazel/platforms:llvm_on_macos, under which the release's are
-# skipped, so the one select may name both.
-config_setting(
-    name = "sanitize_under_locked_llvm_on_mac",
-    constraint_values = ["@platforms//os:macos"],
-    flag_values = {"//engine/bazel/toolchain:compiler": "llvm"},
-    values = {"platform_suffix": "sanitize"},
-)
-
 # sqlearn's version (docs/specs/bazel.md §6.6), read by the build identity,
 # the extension's describe file and the site's METADATA, whose version the
 # wheel's name carries: 0+unknown unless the command line gives one. The

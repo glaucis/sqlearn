@@ -36,8 +36,9 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
   flavour carries, SQ_SANITIZED_CANARIES), run as its canary's test is.
 
 Every test has CTest's timeout (300 s, `moderate`) and CTest's label as a
-tag; none but the fuzz tests (`full`) carries a tier's tag, so each runs by
-change (docs/specs/bazel.md, §5).
+tag; none but the fuzz tests and the sanitized canaries' tests (`full`)
+carries a tier's tag, so each other runs by change (docs/specs/bazel.md,
+§5).
 """
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -505,7 +506,8 @@ def sq_fuzz_target(name, groups, label):
     )
 
     # libFuzzer on a copy of the kept corpus (engine/bazel/fuzz.sh), in the
-    # fuzzing flavour alone, the full tier's.
+    # fuzzing flavour alone, the full tier's. A run fuzzes afresh each time
+    # (`no-cache`), so a hand command never answers from a cache.
     sq_launched_test(
         name = "fuzz_{}_test".format(name),
         run = _FUZZ_SCRIPT,
@@ -514,7 +516,7 @@ def sq_fuzz_target(name, groups, label):
         data = corpus,
         size = "medium",
         timeout = "moderate",
-        tags = ["full", label],
+        tags = ["full", "no-cache", label],
         target_compatible_with = SQ_FUZZING_ONLY,
     )
 

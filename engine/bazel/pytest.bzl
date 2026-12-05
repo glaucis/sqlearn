@@ -43,7 +43,8 @@ and the tests' tools (`@sq_test_tools`).
   `packages` in one pytest under pytest-cov, from their copies merged into
   one root, then the slow tests of each `--slow-file` in a second pass into
   the same data, with `[tool.coverage.report]`'s floor judged after it. `bazel coverage` was tried
-  for this (task 10 of part 5) and not kept: it found no coverage at all, and
+  for this (task 10 of part 5; the index plan's "Part 5b, as built") and
+  not kept: it found no coverage at all, and
   failed every target that imports the module (its C++ coverage step wants
   gcov).
 """

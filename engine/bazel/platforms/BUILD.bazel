@@ -51,6 +51,18 @@ config_setting(
     flag_values = {"//engine/bazel/toolchain:compiler": "llvm"},
 )
 
+# sanitize where its configuration puts it (engine/bazel/sanitize.bzl): the
+# locked LLVM on macOS, the sanitized DuckDB's step, extension and runner
+# compatible there alone (sq_with_the_step). A setting of its own, not a
+# group: it refines llvm_on_macos, under which the release's are skipped,
+# so the one select may name both.
+config_setting(
+    name = "sanitize_on_llvm_on_macos",
+    constraint_values = ["@platforms//os:macos"],
+    flag_values = {"//engine/bazel/toolchain:compiler": "llvm"},
+    values = {"platform_suffix": "sanitize"},
+)
+
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).
 sq_bazel_files()

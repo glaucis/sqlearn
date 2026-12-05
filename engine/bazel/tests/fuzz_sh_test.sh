@@ -9,7 +9,8 @@
 # program wrote fails, named, kept in the test's outputs and never in the
 # tree, under the test's own outputs' path; a failure with no input fails;
 # a log with no Done line fails; SQ_FUZZ_SECONDS reaches the program, and
-# one that is no number or past the timeout's room is refused. The merge
+# one that is no number or past the room the test's timeout (TEST_TIMEOUT)
+# leaves is refused, and a longer timeout gives more room. The merge
 # mode leaves kept failures out of what it fuzzes; a corpus that keeps the
 # cap is merged into the workspace's; one the merge takes past the cap is
 # refused with _fuzz.py's problem and the fix naming the program; a failing
@@ -70,12 +71,13 @@ corpus_of() {
     for i in $(seq 1 "$n"); do printf '7' >"$dir/input-$i"; done
 }
 
-# Runs the test mode in a case's own TEST_TMPDIR; its output in $case/out.
+# Runs the test mode in a case's own TEST_TMPDIR, under a test's timeout of
+# TIMEOUT seconds (300, moderate's, by default); its output in $case/out.
 test_mode() {
     local case="$1"
     shift
     mkdir -p "$case/tmp" "$case/outputs"
-    STUB_LOG="$case/log" TEST_TMPDIR="$case/tmp" \
+    STUB_LOG="$case/log" TEST_TMPDIR="$case/tmp" TEST_TIMEOUT="${TIMEOUT:-300}" \
         TEST_UNDECLARED_OUTPUTS_DIR="$case/outputs" \
         "$script" test "$stub" "$@" >"$case/out" 2>&1
 }
@@ -115,11 +117,16 @@ c="$root/too_long"
 if STUB=clean SQ_FUZZ_SECONDS=281 test_mode "$c" "$given"/*; then
     fail "too_long: passed"
 else
-    grep -q "Fix: --test_timeout=341" "$c/out" || fail "too_long: no Fix: $(cat "$c/out")"
+    grep -q "Fix: --test_timeout=301" "$c/out" || fail "too_long: no Fix: $(cat "$c/out")"
     [ ! -e "$c/log" ] || fail "too_long: the program ran"
 fi
 c="$root/at_most"
 STUB=clean SQ_FUZZ_SECONDS=280 test_mode "$c" "$given"/* || fail "at_most: 280 s refused: $(cat "$c/out")"
+# The Fix's longer timeout gives the room it names.
+c="$root/longer_timeout"
+STUB=clean TIMEOUT=301 SQ_FUZZ_SECONDS=281 test_mode "$c" "$given"/* ||
+    fail "longer_timeout: 281 s under a 301 s timeout refused: $(cat "$c/out")"
+grep -q -- "-max_total_time=281 " "$c/log" || fail "longer_timeout: not 281 seconds: $(cat "$c/log")"
 
 # A log with no Done line at all fails as no input run.
 c="$root/silent"

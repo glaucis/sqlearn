@@ -28,9 +28,10 @@ set -euo pipefail
 
 max_len=4096
 
-# The most seconds the test mode fuzzes: the test's timeout is `moderate`'s
-# 300 s, and the copy, the start and the report need some of it.
-most_seconds=280
+# The seconds of the test's timeout the copy, the start and the report
+# keep: the test mode fuzzes at most the rest of TEST_TIMEOUT (Bazel's;
+# `moderate`'s 300 s by default, so 280 s), and --test_timeout gives more.
+spare_seconds=20
 
 usage() {
     echo "fuzz.sh: $1" >&2
@@ -95,9 +96,11 @@ case "$mode" in
             echo "Fix: --test_env=SQ_FUZZ_SECONDS=120, or leave it out for 60" >&2
             exit 2
         fi
+        timeout="${TEST_TIMEOUT:-300}"
+        most_seconds=$((timeout - spare_seconds))
         if [ "$seconds" -gt "$most_seconds" ]; then
-            echo "SQ_FUZZ_SECONDS=$seconds is past the $most_seconds s the test's timeout (300 s) leaves for fuzzing." >&2
-            echo "Fix: --test_timeout=$((seconds + 60)) beside --test_env=SQ_FUZZ_SECONDS=$seconds, or fuzz at most $most_seconds s" >&2
+            echo "SQ_FUZZ_SECONDS=$seconds is past the $most_seconds s the test's timeout ($timeout s) leaves for fuzzing." >&2
+            echo "Fix: --test_timeout=$((seconds + spare_seconds)) beside --test_env=SQ_FUZZ_SECONDS=$seconds, or fuzz at most $most_seconds s" >&2
             exit 2
         fi
         work="${TEST_TMPDIR:?}/corpus"

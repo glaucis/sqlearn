@@ -8,8 +8,8 @@ compile.
 
 A flavour that needs the locked LLVM on macOS (lsan, tysan, fuzzing, coverage,
 mutate, sanitize: SQ_NEEDS_LLVM) is read with the locked LLVM's toolchain, as
-`--config=llvm --config=<flavour>` builds it. Under Xcode's clang each
-fails analysis with its `Fix:` line (sq_flavor_guard, engine/bazel/flags.bzl,
+`--config=llvm --config=<flavour>` builds it (sanitize, by its transition
+alone). Under Xcode's clang each fails analysis with its `Fix:` line (sq_flavor_guard, engine/bazel/flags.bzl,
 reached through both toolchains), which sq_needs_llvm_test holds: a
 rule's fail(), which analysistest's expect_failure catches. A select's
 no_match_error (a flavour or place not built) fails the build before any
@@ -194,13 +194,20 @@ def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], lin
         **kwargs
     )
 
+# The Fix: line of a flavour of no --config: sanitize, reached by its
+# transition alone (engine/bazel/sanitize.bzl).
+_TRANSITION_FIX = "Fix: reach it through its transition alone (//engine/extension:sql_sanitized), never a --config"
+
 # A flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS: analysis fails
 # with the flavour's own Fix: line (sq_flavor_guard, which both toolchains
 # carry), never a build by another compiler.
 def _refused_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.expect_failure(env, "needs the locked LLVM")
-    asserts.expect_failure(env, "Fix: --config=llvm --config=" + ctx.attr.flavor)
+    if ctx.attr.flavor == "sanitize":
+        asserts.expect_failure(env, _TRANSITION_FIX)
+    else:
+        asserts.expect_failure(env, "Fix: --config=llvm --config=" + ctx.attr.flavor)
     return analysistest.end(env)
 
 _REFUSED_ATTRS = {"flavor": attr.string(doc = "The flavour, whose Fix: line is expected.")}

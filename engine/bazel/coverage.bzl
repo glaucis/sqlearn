@@ -28,8 +28,8 @@ names for them.
 `bazel coverage` was tried first (task 10 of part 5) and not kept: its
 totals were not CMake's gate's (its lcov counted no header line, and the
 crash group's children went unmeasured), and it put the coverage flags on
-the module's release objects too, failing their args tests; the task's
-report has every number.
+the module's release objects too, failing their args tests; the index plan
+(docs/plans/2026-12-03-bazel.md, "Part 5b, as built") has every number.
 
 Built in coverage alone (`--config=llvm --config=coverage`, macOS's), and
 tagged `full`: the full tier runs it, never the by-change tier. It reruns
