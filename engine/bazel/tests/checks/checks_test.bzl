@@ -4,7 +4,8 @@
   function, as data: a package with files in two directories gets a test of
   a kind in each; a directory with no file of a kind gets none of it (no
   format and no lint for a directory of text alone); every file is
-  spelt; the package's own folder is `""`; and the names, `<kind>_<dir>`
+  spelt; docstrings take the `.py` files under the repository's src/ alone;
+  the package's own folder is `""`; and the names, `<kind>_<dir>`
   with each `/` a `_`, `<kind>` for the package's own folder.
 - `sq_checks_observed(name)`: after `sq_checks()` in the same BUILD file,
   a JSON file of each test the macro made, its tags and its arguments,
@@ -40,6 +41,14 @@ def _plan_impl(ctx):
     # C++ and CMake are formatted, never linted here (clang-tidy is task 4's).
     asserts.equals(env, ["format", "spelling"], sorted(plan["c/d"]))
     asserts.equals(env, (["c/d/CMakeLists.txt", "c/d/e.cpp"], ["cmake", "cxx"]), plan["c/d"]["format"])
+
+    # Docstrings: the .py files under src/ of the repository alone.
+    plan = sq_check_plan(["src/pkg/a.py", "src/pkg/b.pyi", "tools/c.py"])
+    asserts.equals(env, (["src/pkg/a.py"], ["python"]), plan["src/pkg"]["docstrings"])
+    asserts.false(env, "docstrings" in plan["tools"])
+    plan = sq_check_plan(["src/a.py"], package = "engine")
+    asserts.false(env, "docstrings" in plan["src"])
+    asserts.equals(env, "docstrings_src_sqlearn", sq_check_name("docstrings", "src/sqlearn"))
 
     asserts.equals(env, "format", sq_check_name("format", ""))
     asserts.equals(env, "lint_docs_adr", sq_check_name("lint", "docs/adr"))

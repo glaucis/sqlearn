@@ -15,17 +15,25 @@ py_test(
     srcs = ["check_main_test.py"],
     data = [
         "//engine/bazel:check_main.py",
+        "@sq_build_tools//:actionlint",
         "@sq_build_tools//:buildifier",
+        "@sq_build_tools//:zizmor",
         "@sq_locked_llvm//:clang-format",
     ],
     env = {
+        "SQ_ACTIONLINT": "$(rootpath @sq_build_tools//:actionlint)",
         "SQ_BUILDIFIER": "$(rootpath @sq_build_tools//:buildifier)",
         "SQ_CLANG_FORMAT": "$(rootpath @sq_locked_llvm//:clang-format)",
         "SQ_MAIN": "$(rootpath //engine/bazel:check_main.py)",
+        "SQ_ZIZMOR": "$(rootpath @sq_build_tools//:zizmor)",
     },
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
-    deps = ["//engine/bazel:check_tools"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+    deps = [
+        "//engine/bazel:check_tools",
+        "//engine/bazel:docstring_tools",
+        "//engine/bazel:typing_tools",
+    ] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
 sq_check_plan_test(name = "check_plan_test")

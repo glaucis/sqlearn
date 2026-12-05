@@ -4,7 +4,8 @@
 # (pyproject.toml's readme and license-files).
 
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:checks.bzl", "sq_check", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 exports_files(
     [
@@ -169,12 +170,72 @@ sq_checks(
     },
 )
 
+# The types (just check local typing until part 7): ty over src, tests and
+# docs ([tool.ty.src]), then mypy strict over src ([tool.mypy] files), in an
+# environment with the module and the stubs, and every package of the lock
+# their Python imports. It declares every Python file of those folders and
+# of validation/, which they import (ty and mypy follow imports);
+# //:checks_cover_test holds that none is left out.
+filegroup(
+    name = "typing_files",
+    srcs = glob([
+        "docs/**/*.py",
+        "src/**/*.py",
+        "src/**/*.pyi",
+    ]) + [
+        "//tests:python_files",
+        "//validation:python_files",
+    ],
+)
+
+sq_check(
+    name = "typing_test",
+    size = "medium",
+    files = [":typing_files"],
+    kind = "typing",
+    settings = [":pyproject"],
+    tools = {"--site": "//engine/module:site"},
+    deps = [
+        "//engine/bazel:typing_tools",
+        "//tests:requirements",
+    ] + sq_on_our_platforms([
+        "@sqlearn_pypi//docutils",
+        "@sqlearn_pypi//sphinx",
+    ]),
+)
+
+# The development data's name in no module of the package (ADR 0053; just
+# check local devdata until part 7).
+sq_check(
+    name = "devdata_test",
+    files = glob(["src/sqlearn/**/*.py"]),
+    kind = "devdata",
+)
+
+# GitHub's workflow files (just check local workflows until part 7): the
+# locked actionlint, then zizmor offline at today's level, over .github/.
+sq_check(
+    name = "workflows_test",
+    files = glob(
+        [".github/**"],
+        exclude = ["**/.DS_Store"],
+    ),
+    kind = "workflows",
+    settings = [".github/actionlint.yaml"],
+    tools = {
+        "--actionlint": "@sq_build_tools//:actionlint",
+        "--zizmor": "@sq_build_tools//:zizmor",
+    },
+)
+
 # Every file of ours is checked or named as left out (engine/bazel/checks.bzl,
 # engine/bazel/checks_cover.py): the union of each package's checked and
 # excluded files against git's listing of the checkout, both ways. It reads
 # git's state of the checkout itself, so it runs every time and is never
 # cached. The folders Bazel never sees whose files git lists, each with why;
-# and every .clang-format git lists is one the C++ format checks copy.
+# every .clang-format git lists is one the C++ format checks copy; and every
+# Python file of src, tests, docs and validation is one //:typing_test
+# declares.
 py_test(
     name = "checks_cover_test",
     size = "small",
@@ -194,11 +255,14 @@ py_test(
         "$(rootpaths :excluded_files)",
         "--clang-format-settings",
         "$(rootpaths //engine:clang_format_settings)",
+        "--typed",
+        "$(rootpaths :typing_files)",
     ],
     data = [
         ":checked_files",
         ":excluded_files",
         ":pyproject",
+        ":typing_files",
         "//engine:clang_format_settings",
     ],
     # No __init__.py is made: the body imports nothing of ours.

@@ -1,6 +1,7 @@
-"""sq_checks: format, lint and spelling, one test a kind a directory
-(docs/specs/bazel.md §6.8; docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md,
-"The grain").
+"""sq_checks: format, lint, spelling and docstrings, one test a kind a
+directory; sq_check: one test of a check of the whole repository (typing,
+devdata, the workflows) (docs/specs/bazel.md §6.8;
+docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, "The grain").
 
 - `sq_checks(exclude = {})`: for each directory of the package's files (a
   glob of the package, `**`, less `exclude`, a dictionary of a glob pattern to
@@ -13,7 +14,9 @@
   `check_<kind>`, so `--test_tag_filters=check_format` runs every format
   test. It also makes `:checked_files`, every file it takes, and
   `:excluded_files`, every file `exclude` leaves out, each with the same
-  filegroup of every package directly below it, for //:checks_cover_test.
+  filegroup of every package directly below it, for //:checks_cover_test;
+  and `:python_files`, its Python files and those of the packages below,
+  which //:typing_test declares.
   A package below one that calls it and does not call it itself fails the
   analysis of its parent's filegroups, naming it: Bazel's own message, "no
   such target '//<package>:excluded_files'" (or `:checked_files`),
@@ -26,7 +29,13 @@ What each kind takes, by the file's name (check_main.py's STEPS):
   (`CMakeLists.txt`, `.cmake`) and Bazel's own files (`BUILD.bazel`, `.bzl`,
   `MODULE.bazel`, `REPO.bazel`);
 - lint: Python, Markdown and Bazel's own files;
-- spelling: every file.
+- spelling: every file;
+- docstrings: the `.py` files under src/ (numpydoc, pydoclint).
+
+- `sq_check(name, kind, files, settings = [], tools = {}, deps = [],
+  size = "small")`: one test of the main's kind over `files`, from an
+  `sq_tree` copy of them and of `settings`, tagged `check` and
+  `check_<kind>`: //:typing_test, //:devdata_test, //:workflows_test.
 
 The settings a test's copy holds are those of the tools it runs alone, so a
 setting's change reruns the tests that read it: pyproject.toml (ruff, rumdl,
@@ -40,6 +49,7 @@ load(":tree.bzl", "sq_tree")
 
 _MAIN = "//engine/bazel:check_main.py"
 _PYTHON_TOOLS = "//engine/bazel:check_tools"
+_DOCSTRING_TOOLS = "//engine/bazel:docstring_tools"
 _CLANG_FORMAT = "@sq_locked_llvm//:clang-format"
 _BUILDIFIER = "@sq_build_tools//:buildifier"
 
@@ -49,7 +59,7 @@ _GERSEMI_SETTINGS = "//:gersemi_settings"
 _WARNINGS = "//engine/bazel:buildifier_warnings.txt"
 _WARNINGS_PLACE = "engine/bazel/buildifier_warnings.txt"
 
-_KINDS = ("format", "lint", "spelling")
+_KINDS = ("format", "lint", "spelling", "docstrings")
 
 _BAZEL_NAMES = ("BUILD", "BUILD.bazel", "MODULE.bazel", "REPO.bazel", "WORKSPACE", "WORKSPACE.bazel")
 
@@ -91,7 +101,16 @@ _SETTINGS = {
     },
 }
 
-def sq_check_plan(files):
+def _takes(kind, sort, path):
+    """Whether a kind's test takes a file of the sort at the repository's path."""
+    if kind == "spelling":
+        return True
+    if kind == "docstrings":
+        # today's `src/*.py`: the .py files under src/ alone.
+        return path.startswith("src/") and path.endswith(".py")
+    return sort in _TAKES[kind]
+
+def sq_check_plan(files, package = ""):
     """Return each directory's files of each kind.
 
     A pure function of the package's files, so its cases are data
@@ -99,6 +118,8 @@ def sq_check_plan(files):
 
     Args:
         files: The files of the package, each a path under it.
+        package: The package's path, `""` for the root: docstrings take the
+            `.py` files under the repository's src/ alone.
 
     Returns:
         A dict of each directory (`""` for the package's own folder) to a
@@ -111,7 +132,7 @@ def sq_check_plan(files):
         kinds = plan.setdefault(folder, {})
         sort = _sort(path)
         for kind in _KINDS:
-            if kind != "spelling" and sort not in _TAKES[kind]:
+            if not _takes(kind, sort, (package + "/" + path) if package else path):
                 continue
             taken, sorts = kinds.setdefault(kind, ([], []))
             taken.append(path)
@@ -130,7 +151,7 @@ def _settings(kind, sorts):
         for label in _SETTINGS.get(kind, {}).get(sort, []):
             if label not in found:
                 found.append(label)
-    if kind == "spelling":
+    if kind in ("spelling", "docstrings"):
         found.append(_PYPROJECT)
     return found
 
@@ -156,7 +177,7 @@ def sq_checks(exclude = {}):
     patterns = list(exclude) + list(_EVERYWHERE)
     files = native.glob(["**"], exclude = patterns, allow_empty = True)
     package = native.package_name()
-    plan = sq_check_plan(files)
+    plan = sq_check_plan(files, package)
     names = {}
     for folder in sorted(plan):
         for kind in _KINDS:
@@ -203,7 +224,7 @@ def sq_checks(exclude = {}):
                 main = _MAIN,
                 args = args,
                 data = data,
-                deps = [_PYTHON_TOOLS],
+                deps = [_PYTHON_TOOLS] + ([_DOCSTRING_TOOLS] if kind == "docstrings" else []),
                 tags = ["check", "check_" + kind],
                 # No __init__.py is made: the main imports nothing of ours.
                 legacy_create_init = 0,
@@ -222,7 +243,62 @@ def sq_checks(exclude = {}):
         visibility = ["//:__subpackages__"],
     )
     native.filegroup(
+        name = "python_files",
+        srcs = [f for f in files if f.endswith(".py") or f.endswith(".pyi")] +
+               [prefix + b + ":python_files" for b in below],
+        visibility = ["//:__subpackages__"],
+    )
+    native.filegroup(
         name = "excluded_files",
         srcs = native.glob(patterns, allow_empty = True) + [prefix + b + ":excluded_files" for b in below],
         visibility = ["//:__subpackages__"],
+    )
+
+def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "small"):
+    """One test of a check of the whole repository, run by check_main.py.
+
+    Args:
+        name: The test's name.
+        kind: The main's kind (typing, devdata, workflows).
+        files: Labels of the files checked, each given as --file.
+        settings: Labels of the settings files its tools read, each given as
+            --settings and copied beside the files.
+        tools: An option of the main, as `--actionlint`, to the label of the
+            program or folder it names.
+        deps: Python libraries the main needs beyond ruff's, rumdl's, typos'
+            and gersemi's: the kind's own tools.
+        size: Bazel's size of the test.
+    """
+    sq_tree(
+        name = name + "_tree",
+        # A settings file may be among the files checked (actionlint's).
+        srcs = files + [s for s in settings if s not in files],
+        testonly = True,
+    )
+    args = [
+        "--kind",
+        kind,
+        "--root",
+        "$(rootpath :{}_tree)".format(name),
+    ]
+    for label in files:
+        args += ["--file", "$(rootpaths {})".format(label)]
+    for label in settings:
+        args += ["--settings", "$(rootpaths {})".format(label)]
+    for option, label in tools.items():
+        args += [option, "$(rootpath {})".format(label)]
+    py_test(
+        name = name,
+        size = size,
+        srcs = [_MAIN],
+        main = _MAIN,
+        args = args,
+        # The files' and settings' labels for their places alone
+        # ($(rootpaths)): the tools read the copy's.
+        data = [":" + name + "_tree"] + files + [s for s in settings if s not in files] +
+               list(tools.values()),
+        deps = [_PYTHON_TOOLS] + deps,
+        tags = ["check", "check_" + kind],
+        # No __init__.py is made: the main imports nothing of ours.
+        legacy_create_init = 0,
     )

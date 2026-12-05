@@ -35,10 +35,28 @@ line-length = 80
 code-blocks = false
 tables = false
 reflow = true
+
+[tool.numpydoc_validation]
+checks = ["PR01", "SS03"]
+
+[tool.pydoclint]
+style = "numpy"
+arg-type-hints-in-docstring = false
+check-return-types = false
+skip-checking-raises = true
+
+[tool.ty.src]
+include = ["src"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
 """
-"""The copy's settings: ruff's and rumdl's, and typos' defaults."""
+"""The copy's settings: ruff's, rumdl's, numpydoc's, pydoclint's, ty's and
+mypy's, and typos' defaults."""
 
 CLANG_FORMAT = "BasedOnStyle: LLVM\n"
+ACTIONLINT = "self-hosted-runner:\n  labels: []\n"
 GERSEMIRC = "indent: 2\nline_length: 100\n"
 WARNINGS = "load\nunused-variable  # a reason, after a hash\n"
 
@@ -97,6 +115,7 @@ def _run(
         "engine/.clang-format": CLANG_FORMAT,
         ".gersemirc": GERSEMIRC,
         "engine/bazel/buildifier_warnings.txt": WARNINGS,
+        ".github/actionlint.yaml": ACTIONLINT,
         **(settings or {}),
     }
     root = _copy(tmp_path / "copy", {**every, **files})
@@ -116,7 +135,16 @@ def _run(
         _given("SQ_CLANG_FORMAT"),
         "--buildifier",
         _given("SQ_BUILDIFIER"),
+        "--actionlint",
+        _given("SQ_ACTIONLINT"),
+        "--zizmor",
+        _given("SQ_ZIZMOR"),
     ]
+    if kind == "typing":
+        # No module here: the cases' Python imports nothing of sqlearn's.
+        site = tmp_path / "site"
+        site.mkdir(exist_ok=True)
+        command += ["--site", str(site)]
     if warnings:
         command += ["--buildifier-warnings", "engine/bazel/buildifier_warnings.txt"]
     named = list(every) if declared is None else declared
@@ -138,6 +166,37 @@ def _run(
     )
     return Run(done.returncode, done.stdout + done.stderr)
 
+
+DOCUMENTED = '''"""A module."""
+
+
+def f(a: int, b: int) -> None:
+    """Do nothing.
+
+    Parameters
+    ----------
+    a : the first.
+    b : the second.
+    """
+'''
+"""A function whose docstring names each parameter: numpydoc's PR01 and
+pydoclint's DOC101 refuse it with one left out."""
+
+WORKFLOW = """\
+name: w
+on: push
+permissions: {{}}
+jobs:
+  j:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@{ref}
+        with:
+          persist-credentials: false
+"""
+"""A workflow of one action: zizmor refuses it at a tag, takes it at a commit."""
+
+PINNED = "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1"
 
 # Each tool's case: the kind, the file's place, its text out of form, in form.
 CASES = {
@@ -196,6 +255,30 @@ CASES = {
         "T" + "eh word.\n",
         "The word.\n",
     ),
+    "docstrings": (
+        "docstrings",
+        "src/pkg/mod.py",
+        DOCUMENTED.replace("    b : the second.\n", ""),
+        DOCUMENTED,
+    ),
+    "typing": (
+        "typing",
+        "src/pkg/mod.py",
+        'x: int = "a"\n',
+        "x: int = 1\n",
+    ),
+    "devdata": (
+        "devdata",
+        "src/sqlearn/mod.py",
+        "# " + "dev" + "data\n",
+        "# data\n",
+    ),
+    "workflows": (
+        "workflows",
+        ".github/workflows/w.yml",
+        WORKFLOW.format(ref="v4"),
+        WORKFLOW.format(ref=PINNED),
+    ),
 }
 
 
@@ -217,7 +300,10 @@ def test_the_same_file_in_form_passes(tmp_path: Path, tool: str) -> None:
     assert f"{kind}: 1 files passed" in run.output, run.output
 
 
-@pytest.mark.parametrize("kind", ["format", "lint", "spelling"])
+@pytest.mark.parametrize(
+    "kind",
+    ["format", "lint", "spelling", "docstrings", "typing", "devdata", "workflows"],
+)
 def test_a_run_given_no_file_fails(tmp_path: Path, kind: str) -> None:
     """A check that checked nothing never passes."""
     run = _run(tmp_path, kind, {})
@@ -312,6 +398,40 @@ SETTINGS_READ = {
         "indent: 2\nline_length: 20\n",
         GERSEMIRC,
     ),
+    "numpydoc lint": (
+        "docstrings",
+        "src/pkg/mod.py",
+        '"""A module."""\n\n\ndef f() -> None:\n    """Do nothing"""\n',
+        "pyproject.toml",
+        PYPROJECT,
+        PYPROJECT.replace('checks = ["PR01", "SS03"]', 'checks = ["PR01"]'),
+    ),
+    "pydoclint": (
+        "docstrings",
+        "src/pkg/mod.py",
+        DOCUMENTED.replace('    """\n', '    """\n    raise ValueError(a + b)\n'),
+        "pyproject.toml",
+        PYPROJECT.replace(
+            "skip-checking-raises = true", "skip-checking-raises = false"
+        ),
+        PYPROJECT,
+    ),
+    "mypy": (
+        "typing",
+        "src/pkg/mod.py",
+        "def f(a):\n    return a\n",
+        "pyproject.toml",
+        PYPROJECT,
+        PYPROJECT.replace("strict = true", "strict = false"),
+    ),
+    "actionlint": (
+        "workflows",
+        ".github/workflows/w.yml",
+        WORKFLOW.format(ref=PINNED).replace("ubuntu-24.04", "xcode-27"),
+        ".github/actionlint.yaml",
+        ACTIONLINT,
+        "self-hosted-runner:\n  labels: [xcode-27]\n",
+    ),
     "buildifier lint": (
         "lint",
         "engine/defs.bzl",
@@ -374,6 +494,52 @@ def test_a_program_not_among_the_lock_packages_is_refused(
     assert run.code == 1, run.output
     assert f"{package} is not among the lock's packages" in run.output, run.output
     assert "Fix:" in run.output, run.output
+
+
+def test_ty_reads_the_settings_of_the_copy(tmp_path: Path) -> None:
+    """Ty checks the folders the copy's [tool.ty.src] names, and no other.
+
+    A wrong annotation under docs/ fails once docs/ is among them; mypy
+    reads src/ alone, so the verdict is ty's.
+    """
+    files = {"src/pkg/__init__.py": "", "docs/x.py": 'x: int = "a"\n'}
+    run = _run(tmp_path / "a", "typing", files)
+    assert run.code == 0, run.output
+    wider = PYPROJECT.replace('include = ["src"]', 'include = ["src", "docs"]')
+    run = _run(tmp_path / "b", "typing", files, pyproject=wider)
+    assert run.code == 1 and "docs/x.py" in run.output, run.output
+
+
+def test_a_parameter_type_in_the_docstring_alone_passes(tmp_path: Path) -> None:
+    """Pydoclint's DOC111 is numpydoc's own style, never a finding."""
+    typed = DOCUMENTED.replace("a : the first.", "a : int\n        The first.")
+    run = _run(tmp_path, "docstrings", {"src/pkg/mod.py": typed})
+    assert "DOC111" not in run.output or run.code == 0, run.output
+    assert run.code == 0, run.output
+
+
+def test_the_docstring_tools_import_nothing_they_check(tmp_path: Path) -> None:
+    """Numpydoc and pydoclint read the file with ast: they never import it.
+
+    The file imports a module that is nowhere and stops whoever runs it,
+    yet passes: so the docstrings checks need no module of sqlearn's.
+    """
+    text = DOCUMENTED.replace(
+        '"""A module."""\n',
+        '"""A module."""\n\nimport not_a_module_anywhere  # noqa: F401\n\n'
+        "raise SystemExit(3)\n",
+    )
+    run = _run(tmp_path, "docstrings", {"src/pkg/mod.py": text})
+    assert run.code == 0, run.output
+
+
+def test_the_development_data_named_is_refused_as_today(tmp_path: Path) -> None:
+    """Today's _devdata message: the line, then ADR 0053's rule."""
+    word = "dev" + "data"
+    run = _run(tmp_path, "devdata", {"src/sqlearn/mod.py": f"x = 1\n# {word}\n"})
+    assert run.code == 1, run.output
+    assert f"src/sqlearn/mod.py:2:# {word}" in run.output, run.output
+    assert f"src/ names {word}/, which never ships (ADR 0053)" in run.output
 
 
 def test_no_tool_writes_the_copy(tmp_path: Path) -> None:

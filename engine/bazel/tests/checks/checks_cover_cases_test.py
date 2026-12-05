@@ -51,6 +51,7 @@ def _run(
     excluded: Sequence[str] = (),
     left_out: Sequence[str] = (),
     clang_format: Sequence[str] = (),
+    typed: Sequence[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     command = [
         sys.executable,
@@ -66,6 +67,8 @@ def _run(
         command += ["--left-out", entry]
     if clang_format:
         command += ["--clang-format-settings", *clang_format]
+    if typed is not None:
+        command += ["--typed", *typed]
     return subprocess.run(
         command,
         env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(root.parent)},
@@ -186,6 +189,32 @@ def test_a_clang_format_the_format_checks_do_not_copy_fails(tmp_path: Path) -> N
     assert "Fix:" in done.stderr, done.stderr
     done = _run(root, _all(root), clang_format=sorted(files))
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_python_file_the_typing_test_does_not_declare_fails(
+    tmp_path: Path,
+) -> None:
+    """A Python file of src, tests, docs or validation left out fails, named.
+
+    //:typing_test declares each (validation/ because they import it); a
+    Python file elsewhere is not the typing test's.
+    """
+    files = {
+        "src/pkg/a.py": "",
+        "src/pkg/a.pyi": "",
+        "tests/t.py": "",
+        "docs/conf.py": "",
+        "validation/v.py": "",
+        "engine/bazel/x.py": "",
+    }
+    root = _tree(tmp_path / "t", files)
+    typed = sorted(p for p in files if not p.startswith("engine/"))
+    done = _run(root, _all(root), typed=typed)
+    assert done.returncode == 0, done.stdout + done.stderr
+    for left in ("tests/t.py", "src/pkg/a.pyi", "validation/v.py"):
+        done = _run(root, _all(root), typed=[p for p in typed if p != left])
+        assert done.returncode == 1, done.stdout + done.stderr
+        assert left in done.stderr and "Fix:" in done.stderr, done.stderr
 
 
 def test_a_run_given_nothing_taken_fails(tmp_path: Path) -> None:

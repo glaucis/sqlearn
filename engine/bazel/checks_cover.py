@@ -5,7 +5,7 @@ Run as:
     checks_cover.py --checkout-of <a file of the checkout>
         --taken <place> ... [--excluded <place> ...]
         [--left-out <folder>=<reason> ...]
-        [--clang-format-settings <place> ...]
+        [--clang-format-settings <place> ...] [--typed <place> ...]
 
 Every file of ours is checked or named as left out. The files git lists in
 the checkout (`git ls-files --cached --others --exclude-standard`: committed,
@@ -19,7 +19,10 @@ build's output, a file of one machine) fails too, named. A `--left-out`
 folder git lists no file of, or given with no reason, fails: the list never
 outlives its folders. A `.clang-format` git lists that is not among
 `--clang-format-settings` (//engine:clang_format_settings, what the C++
-format checks copy) fails, named: those checks would not read it.
+format checks copy) fails, named: those checks would not read it. When
+`--typed` is given (//:typing_test's files), a Python file git lists under
+src/, tests/, docs/ or validation/ that is not among them fails, named:
+ty and mypy would not see it.
 
 The checkout is the folder `--checkout-of`'s real path lies in, at its
 place: the test reads git's state of the checkout itself, so its target is
@@ -53,6 +56,7 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--clang-format-settings", action="extend", nargs="*", default=[]
     )
+    parser.add_argument("--typed", action="extend", nargs="*")
     return parser.parse_args(argv)
 
 
@@ -90,6 +94,27 @@ def listed(checkout: Path) -> set[str]:
 
 CLANG_FORMAT = (".clang-format", "_clang-format")
 """clang-format's settings files, which it searches upward for."""
+
+TYPED = ("src/", "tests/", "docs/", "validation/")
+"""The folders whose Python //:typing_test declares: ty's and mypy's, and
+validation/, which their Python imports."""
+
+
+def untyped(found: set[str], typed: set[str]) -> list[str]:
+    """Return a refusal of each Python file of TYPED the typing test lacks."""
+    missing = sorted(
+        p
+        for p in found
+        if p.startswith(TYPED) and p.endswith((".py", ".pyi")) and p not in typed
+    )
+    if not missing:
+        return []
+    listed_ = "".join(f"  {p}\n" for p in missing)
+    return [
+        f"{len(missing)} Python files //:typing_test does not declare:\n{listed_}"
+        "Fix: give them to //:typing_files (BUILD.bazel), through the "
+        ":python_files of their package (engine/bazel/checks.bzl)"
+    ]
 
 
 def problems(
@@ -172,6 +197,8 @@ def main(argv: list[str]) -> int:
         os.path.normpath(p) for p in arguments.clang_format_settings
     )
     lines = problems(found, taken, excluded, left_out, clang_format)
+    if arguments.typed is not None:
+        lines += untyped(found, {os.path.normpath(p) for p in arguments.typed})
     for line in lines:
         print(line, file=sys.stderr)  # noqa: T201
     if lines:

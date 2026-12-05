@@ -35,6 +35,27 @@ py_library(
     ]),
 )
 
+# The docstrings checks' tools (numpydoc, pydoclint), each run on this
+# Python as `python -m`; and the typing test's (ty, mypy), run in an
+# environment of their own (check_main.py's typing kind).
+py_library(
+    name = "docstring_tools",
+    visibility = ["//visibility:public"],
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//numpydoc",
+        "@sqlearn_pypi//pydoclint",
+    ]),
+)
+
+py_library(
+    name = "typing_tools",
+    visibility = ["//visibility:public"],
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//mypy",
+        "@sqlearn_pypi//ty",
+    ]),
+)
+
 exports_files(["sql_test.sh"])
 
 # The launcher every test program and canary of ours runs through, which puts

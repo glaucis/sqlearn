@@ -681,21 +681,21 @@ report. Three commits.
   `MODULE.bazel`, against the page's table "Bazel's rule sets"; the old
   `just check local libraries` reads it too.
 
-- [ ] **Step 1: Write the failing tests**: cases of each kind in
+- [x] **Step 1: Write the failing tests**: cases of each kind in
   `check_main_test.py` (a docstring missing a parameter fails, DOC111 alone
   passes; `x: int = "a"` fails typing; the word fails devdata; an action at
   a tag fails the workflows); in `test__libraries.py`, a `bazel_dep` with no
   row fails and a row with no `bazel_dep` fails; the analysis case that
   `typing_test` declares every Python file of `src`, `tests` and `docs` and
   of what they import.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all
   //tests/validation:test__libraries` → the new cases fail.
-- [ ] **Step 3: Write** the kinds, the targets, the sixth source.
-- [ ] **Step 4: Run** step 2's command → pass; `tools/bin/bazel test
+- [x] **Step 3: Write** the kinds, the targets, the sixth source.
+- [x] **Step 4: Run** step 2's command → pass; `tools/bin/bazel test
   --test_tag_filters=check //...` → pass on the tree; each answer equal to
   today's `just check local docstrings typing devdata workflows libraries`
   on the same tree (none). Write the typing test's time cold and warm.
-- [ ] **Step 5: Break on purpose**: a parameter dropped from a docstring of
+- [x] **Step 5: Break on purpose**: a parameter dropped from a docstring of
   `src/sqlearn/errors.py` → its docstrings test fails; a wrong return
   annotation there → `//:typing_test` fails, naming ty's or mypy's finding;
   `devdata` in a comment of `src/sqlearn/__init__.py` → `//:devdata_test`

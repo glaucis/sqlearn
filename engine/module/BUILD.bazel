@@ -92,8 +92,10 @@ sq_site(
     packages = "@duckdb_python//:python_packages",
     sqlearn = "//:sqlearn_sources",
     # The wheel packs it, and its tests read it; the release folder's tests
-    # reach it as a test on 3.13 or 3.14 does.
+    # reach it as a test on 3.13 or 3.14 does; //:typing_test reads its
+    # packages and stubs.
     visibility = [
+        "//:__pkg__",
         "//engine/bazel/tests:__pkg__",
         "//engine/wheel:__pkg__",
     ],

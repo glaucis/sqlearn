@@ -2,10 +2,12 @@
 
 Run as:
 
-    check_main.py --kind <format | lint | spelling> --root <copy>
+    check_main.py --kind <format | lint | spelling | docstrings | typing
+            | devdata | workflows> --root <copy>
         --file <place> ... [--settings <place> ...]
         [--clang-format <program>] [--buildifier <program>]
-        [--buildifier-warnings <place>]
+        [--buildifier-warnings <place>] [--site <folder>]
+        [--actionlint <program>] [--zizmor <program>]
 
 `--root` is the copy of what the target declares (engine/bazel/tree.bzl):
 its files and its settings, each at its place in the repository. The copy
@@ -23,7 +25,26 @@ gave, as `validation/_checks.py`'s `run` does today:
 - lint: `ruff check --force-exclude`, `rumdl check`, `buildifier -lint=warn
   -mode=check --warnings=<the list>`, the list read from
   `--buildifier-warnings` (a warning a line, `#` and what follows a reason);
-- spelling: `typos --force-exclude`, every file.
+- spelling: `typos --force-exclude`, every file;
+- docstrings: `numpydoc lint`, then pydoclint through today's filter
+  (`just/parts.just`'s `_docstring-args`): a line naming a DOC code other
+  than DOC111 (types written in the docstring, numpydoc's own style) is a
+  finding, and a failure with no DOC line at all is one too. Both read the
+  files with `ast` and import nothing, so no module is needed;
+- typing: `ty check`, then `mypy`, each with no file named, as today: ty
+  checks what `[tool.ty.src]` names, mypy what `[tool.mypy] files` names.
+  They read the packages from an environment made in TEST_TMPDIR, a
+  `site-packages/` of links to each package of the test's import path and
+  to `--site` (the module, duckdb and its stubs), less `sqlearn/`, which is
+  src/'s, as today's editable install has it; mypy runs on that
+  environment's Python, its cache in TEST_TMPDIR;
+- devdata: the word `devdata` in no `.py` file given (ADR 0053): each line
+  that holds it printed as `<file>:<line>:<text>`, then today's message,
+  exit 1; a file it cannot read, exit 2, as grep's;
+- workflows: the locked `actionlint -no-color` on the workflow files, with
+  `.github/actionlint.yaml` (a copy has no `.git` for it to find its project
+  by) and with no shellcheck or pyflakes (no lock holds them), then the
+  locked `zizmor --offline` over `.github` at today's level.
 
 ruff, rumdl and typos are the programs of the lock's packages (uv.lock,
 through the pip hub), found in the `bin/` folder rules_python puts beside each
@@ -44,6 +65,7 @@ every tool's output kept.
 
 import argparse
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -59,6 +81,10 @@ SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 UPWARD = (
     ".git",
     "pyproject.toml",
+    "ty.toml",
+    "mypy.ini",
+    ".mypy.ini",
+    "setup.cfg",
     "ruff.toml",
     ".ruff.toml",
     ".rumdl.toml",
@@ -74,9 +100,15 @@ UPWARD = (
 """The settings files a tool searches upward for. None may lie in a folder
 above the root the checks run from."""
 
-KINDS = ("format", "lint", "spelling")
+KINDS = ("format", "lint", "spelling", "docstrings", "typing", "devdata", "workflows")
 
 PYPROJECT = "pyproject.toml"
+ACTIONLINT_SETTINGS = ".github/actionlint.yaml"
+DEVDATA = "devdata"
+DEVDATA_FIX = (
+    "src/ names devdata/, which never ships (ADR 0053): move what uses it out of src/."
+)
+"""Today's message (just/parts.just, _devdata)."""
 GERSEMIRC = ".gersemirc"
 CLANG_FORMAT = (".clang-format", "_clang-format")
 
@@ -86,6 +118,24 @@ FIX_MACRO = "Fix: declare it in sq_checks (engine/bazel/checks.bzl)"
 def is_python(path: PurePosixPath) -> bool:
     """Whether ruff takes the file."""
     return path.suffix in {".py", ".pyi"}
+
+
+def is_py(path: PurePosixPath) -> bool:
+    """Whether the file is a Python module (the devdata check's, as grep's)."""
+    return path.suffix == ".py"
+
+
+def is_workflow(path: PurePosixPath) -> bool:
+    """Whether actionlint takes the file: a workflow of .github/workflows."""
+    return path.parent == PurePosixPath(".github/workflows") and path.suffix in {
+        ".yml",
+        ".yaml",
+    }
+
+
+def is_github(path: PurePosixPath) -> bool:
+    """Whether zizmor reads the file: GitHub's own, under .github."""
+    return path.parts[:1] == (".github",)
 
 
 def is_markdown(path: PurePosixPath) -> bool:
@@ -147,6 +197,19 @@ STEPS = {
         Step("buildifier lint", is_bazel),
     ),
     "spelling": (Step("typos", every, (PYPROJECT,)),),
+    "docstrings": (
+        Step("numpydoc lint", is_python, (PYPROJECT,)),
+        Step("pydoclint", is_python, (PYPROJECT,)),
+    ),
+    "typing": (
+        Step("ty", is_python, (PYPROJECT,)),
+        Step("mypy", is_python, (PYPROJECT,)),
+    ),
+    "devdata": (Step("devdata", is_py),),
+    "workflows": (
+        Step("actionlint", is_workflow, (ACTIONLINT_SETTINGS,)),
+        Step("zizmor", is_github),
+    ),
 }
 """Each kind's steps, in the order they run."""
 
@@ -164,13 +227,16 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--clang-format")
     parser.add_argument("--buildifier")
     parser.add_argument("--buildifier-warnings")
+    parser.add_argument("--site")
+    parser.add_argument("--actionlint")
+    parser.add_argument("--zizmor")
     arguments = parser.parse_args(argv)
     # A place of the root package is given as ./<name> ($(rootpaths)).
     arguments.file = [os.path.normpath(p) for p in arguments.file]
     arguments.settings = [os.path.normpath(p) for p in arguments.settings]
     # The programs given are run from the copy: their paths are made whole
     # here, where they are the runfiles' own.
-    for name in ("clang_format", "buildifier"):
+    for name in ("clang_format", "buildifier", "site", "actionlint", "zizmor"):
         if getattr(arguments, name):
             setattr(arguments, name, str(Path(getattr(arguments, name)).absolute()))
     return arguments
@@ -252,6 +318,15 @@ def _clang_format_settings(root: Path, place: str) -> bool:
         folder = folder.parent
 
 
+# The steps that need an option given, and the option.
+_OPTION_OF = {
+    "ty": "site",
+    "mypy": "site",
+    "actionlint": "actionlint",
+    "zizmor": "zizmor",
+}
+
+
 def problems(arguments: argparse.Namespace, root: Path) -> list[str]:
     """Return what keeps the checks from running as declared."""
     found = []
@@ -294,6 +369,12 @@ def problems(arguments: argparse.Namespace, root: Path) -> list[str]:
                 "buildifier's lint runs with no list of warnings.\n"
                 "Fix: give --buildifier-warnings (engine/bazel/checks.bzl)"
             )
+        option = _OPTION_OF.get(step.name)
+        if option and not getattr(arguments, option):
+            found.append(
+                f"{step.name} runs with no --{option}.\n"
+                f"Fix: give --{option} (engine/bazel/checks.bzl)"
+            )
     return found
 
 
@@ -304,6 +385,7 @@ _PROGRAM_OF = {
     "rumdl fmt": "rumdl",
     "rumdl check": "rumdl",
     "typos": "typos",
+    "ty": "ty",
 }
 
 
@@ -335,6 +417,8 @@ def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[
         return str(programs[name]) if name in programs else name
 
     python = [sys.executable, "-m"]
+    level = ["--min-severity", "medium", "--min-confidence", "medium"]
+    environment = _scratch() / "typing-environment"
     argv = {
         "ruff format": [program("ruff"), "format", "--check", "--force-exclude"],
         "rumdl fmt": [program("rumdl"), "fmt", "--check"],
@@ -344,6 +428,35 @@ def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[
         "ruff check": [program("ruff"), "check", "--force-exclude"],
         "rumdl check": [program("rumdl"), "check"],
         "typos": [program("typos"), "--force-exclude"],
+        "numpydoc lint": [*python, "numpydoc", "lint"],
+        "pydoclint": [*python, "pydoclint.main"],
+        "actionlint": [
+            str(arguments.actionlint),
+            "-no-color",
+            "-shellcheck=",
+            "-pyflakes=",
+            "-config-file",
+            ACTIONLINT_SETTINGS,
+        ],
+    }
+    # Each with no file named: today's commands, which read their files from
+    # pyproject.toml ([tool.ty.src], [tool.mypy] files) or a folder.
+    whole = {
+        "ty": [program("ty"), "check", "--python", str(environment)],
+        "mypy": [
+            str(environment / "bin" / "python"),
+            "-m",
+            "mypy",
+            "--cache-dir",
+            str(_scratch() / "mypy-cache"),
+        ],
+        "zizmor": [
+            str(arguments.zizmor),
+            "--offline",
+            "--no-progress",
+            *level,
+            ".github",
+        ],
     }
     if arguments.buildifier_warnings:
         warnings = _warnings(root / arguments.buildifier_warnings)
@@ -356,9 +469,132 @@ def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[
     found = []
     for step in STEPS[arguments.kind]:
         taken = [p for p in arguments.file if step.takes(PurePosixPath(p))]
-        if taken:
+        if not taken:
+            continue
+        if step.name in whole:
+            found.append((step.name, whole[step.name]))
+        elif step.name in argv:
             found.append((step.name, [*argv[step.name], *taken]))
+        else:
+            # Run here, not as a program (devdata).
+            found.append((step.name, taken))
     return found
+
+
+def _scratch() -> Path:
+    """Return the test's own folder."""
+    return Path(os.environ["TEST_TMPDIR"]).absolute()
+
+
+def _hub_folders() -> list[Path]:
+    """Return each package's `site-packages/` on this Python's import path.
+
+    Not the interpreter's own, nor the test's environment's: rules_python
+    puts each package of the lock in a folder of its own.
+    """
+    own = {Path(sys.prefix).absolute(), Path(sys.base_prefix).absolute()}
+    found = []
+    for entry in sys.path:
+        folder = Path(entry).absolute() if entry else None
+        if folder is None or folder.name != "site-packages" or not folder.is_dir():
+            continue
+        if any(prefix in folder.parents for prefix in own) or folder in found:
+            continue
+        found.append(folder)
+    return found
+
+
+def _link_into(target: Path, entry: Path) -> None:
+    """Link `entry` into the folder `target`, merging a folder two share."""
+    place = target / entry.name
+    if not place.exists() and not place.is_symlink():
+        place.symlink_to(entry)
+        return
+    if not (place.is_dir() and entry.is_dir()):
+        return
+    if place.is_symlink():
+        # A folder two packages share (a namespace): a real one of links.
+        first = place.resolve()
+        place.unlink()
+        place.mkdir()
+        for child in sorted(first.iterdir()):
+            _link_into(place, child)
+    for child in sorted(entry.iterdir()):
+        _link_into(place, child)
+
+
+def typing_environment(folder: Path, site: Path) -> Path:
+    """Make an environment for ty and mypy: today's `.venv`, of links.
+
+    Its `site-packages/` holds each package of this Python's import path and
+    the module's site folder (duckdb, its stubs, the binary), less
+    `sqlearn/`, which ty and mypy read from src/ as the editable install
+    gives it today. Its Python is this one's base interpreter, a venv's.
+    """
+    version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    packages = folder / "lib" / version / "site-packages"
+    packages.mkdir(parents=True)
+    for source in [*_hub_folders(), site]:
+        for entry in sorted(source.iterdir()):
+            if entry.name == "sqlearn" or entry.name == "__pycache__":
+                continue
+            _link_into(packages, entry)
+    base = Path(sys.base_prefix).absolute()
+    (folder / "bin").mkdir()
+    (folder / "bin" / "python").symlink_to(base / "bin" / version)
+    (folder / "pyvenv.cfg").write_text(
+        f"home = {base / 'bin'}\n"
+        "include-system-site-packages = false\n"
+        f"version = {'.'.join(map(str, sys.version_info[:3]))}\n",
+        encoding="utf-8",
+    )
+    return folder
+
+
+def pydoclint_findings(code: int, output: str) -> tuple[int, str]:
+    """Return today's verdict of pydoclint's answer, and what to print.
+
+    0 is clean and 1 findings; anything else is pydoclint failing. A line
+    naming a DOC code other than DOC111 is a finding, printed under its
+    file; a failure with no DOC line at all fails, its output whole.
+    """
+    if code > 1:
+        return code, output
+    bad, current = [], ""
+    for line in output.splitlines():
+        if line.startswith("src/"):
+            current = line
+        if re.search(r"DOC[0-9]+", line) and "DOC111" not in line:
+            bad.append(f"{current}: {line}")
+    if bad:
+        return 1, "\n".join(bad) + "\n"
+    if code == 1 and "DOC111" not in output:
+        return 1, output
+    return 0, ""
+
+
+def devdata(root: Path, taken: list[str]) -> int:
+    """Print each line of `taken` naming the development data; return grep's code.
+
+    0 none, 1 found (today's message after the lines), 2 a file unread.
+    """
+    found = []
+    for place in taken:
+        try:
+            text = (root / place).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            print(f"devdata: {place}: {error}", file=sys.stderr)  # noqa: T201
+            return 2
+        found += [
+            f"{place}:{number}:{line}"
+            for number, line in enumerate(text.splitlines(), start=1)
+            if DEVDATA in line
+        ]
+    if found:
+        print("\n".join(found))  # noqa: T201
+        print(DEVDATA_FIX)  # noqa: T201
+        return 1
+    return 0
 
 
 def _environment(scratch: Path, root: Path) -> dict[str, str]:
@@ -400,13 +636,34 @@ def main(argv: list[str]) -> int:
                 print(problem, file=sys.stderr)  # noqa: T201
             return 1
         environment = _environment(scratch, root)
+        if arguments.kind == "typing":
+            typing_environment(scratch / "typing-environment", Path(arguments.site))
+            # ty and mypy read the environment's packages alone, never the
+            # test's import path.
+            del environment["PYTHONPATH"]
         failed = []
         for name, command in commands(arguments, root):
             print(f"== {name}: {len(command)} arguments", flush=True)  # noqa: T201
             try:
-                code = subprocess.run(
-                    command, cwd=root, env=environment, check=False
-                ).returncode
+                if name == "devdata":
+                    code = devdata(root, command)
+                elif name == "pydoclint":
+                    done = subprocess.run(
+                        command,
+                        cwd=root,
+                        env=environment,
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    code, text = pydoclint_findings(
+                        done.returncode, done.stdout + done.stderr
+                    )
+                    print(text, end="")  # noqa: T201
+                else:
+                    code = subprocess.run(
+                        command, cwd=root, env=environment, check=False
+                    ).returncode
             except OSError as error:
                 print(  # noqa: T201
                     f"{name}: could not start {command[0]} ({error.strerror}).\n"
