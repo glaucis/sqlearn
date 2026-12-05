@@ -1,5 +1,5 @@
 """sq_step_key_test: an analysis test that DuckDB's step's action is keyed on
-its inputs alone (docs/plans/2026-12-04-bazel-part-4-linux-on-github.md,
+its inputs alone (docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md,
 "The step's action key loses the machine's cores"): its command line names
 no `--cores`, so two machines of other sizes share the step's entry in a
 cache. step.sh counts the cores itself; the action asks for every core

@@ -3,16 +3,17 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-04 · Branch: `main` (parts 2 and 3 of the move to Bazel
-merged: `9b3291e` and `2f694b1`, on Tomas's word of 2026-12-04; the branches
-`bazel-part-2` and `bazel-part-3` are pushed; `main` holds part 1 and Phase 3a,
-all but its benchmark run) · Checks: `just verify local` passed on `e74735f`,
-part 3's tip (2026-12-04, after one failure on a docs anchor link, fixed in that
-commit), and on `ab68e69`, part 2's own; under Bazel 151 Python targets pass in
-every tier, 147 engine targets in `dev`; on GitHub the push's checks and site
-passed on `17e69f8`, and the Linux tests (47149568492, 47149575871) and
-`validate_linalg` (47149760159, 47149768126) on `6633bcd`, x64 and arm64, before
-the move
+Updated: 2026-12-05 · Branch: `main` (part 4 of the move to Bazel merged on
+2026-12-05, after parts 1 to 3 on 2026-12-04; the branches `bazel-part-2`,
+`bazel-part-3` and `bazel-part-4` are pushed; `main` holds Phase 3a, all but
+its benchmark run) · Checks: `just verify local` passed on `8e4e2fa`, part 4's
+tip (2026-12-05, after one failure of `build package` while the network was
+down, which passed on its own and in the rerun); under Bazel on GitHub's
+runners both Linux places green on part 4's last code commit (x64 47470478059,
+arm64 47470480318: 235 tests pass, 6 incompatible skipped, the wheel's 6, the
+wheel tried on 3.12 to 3.14 in the manylinux image), and the second run with
+nothing changed ran the eight `external` tests alone (47471501207,
+47471504003)
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -22,23 +23,23 @@ Verify with: `just check local all` and the test types the work touches;
 
 **The build and the checks move to Bazel, before Phase 3b and Phase 4 (#106, ADR
 0090; Tomas, 2026-12-03: "C", everything to Bazel now). Parts 1, 2 and 3 are
-built, reviewed and merged into `main` (2026-12-04), each pass mark met. Part 4,
-Linux x64 and arm64 on GitHub, is next: its plan is written and reviewed,
-nothing of it is built.** Read, in this order: `docs/plans/2026-12-03-bazel.md`
-(the index: the nine parts, each one's pass mark and state, what is measured,
-what waits on him), `docs/specs/bazel.md` (the design, the agent's, on his word
-"I will approve ... if you can just do it"), `docs/specs/bazel-inventory.md`
-(the build today, what becomes of each check, module and test, the properties
-that must still hold, Bazel as read that day). His rule for the checks: two
-tiers, by change at every commit ("all I want all is just based on changes to
-maximum") and a full run only on his word. For the weeks of the move
-`CLAUDE.md` has the rule: at a commit the tests of what it touches, `just check
-local all` before work is called done, `just verify local` only on his word.
-How the move is run: one part at a time on a branch `bazel-part-<n>` of this
-checkout, subagents task by task with a fresh reviewer each, the CMake build
-untouched until part 7, a missed pass mark stopped and brought to him. Why,
-measured: `just verify local` took 17.4 minutes after three changed lines of
-one C++ test (`docs/questions/archived/before-phase-4.md`).
+built, reviewed and merged into `main` (2026-12-04), each pass mark met; part 4,
+Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
+(below). Part 5's plan is next: none is written.** Read, in this order:
+`docs/plans/2026-12-03-bazel.md` (the index: the nine parts, each one's pass
+mark and state, what is measured, what waits on him), `docs/specs/bazel.md` (the
+design, the agent's, on his word "I will approve ... if you can just do it"),
+`docs/specs/bazel-inventory.md` (the build today, what becomes of each check,
+module and test, the properties that must still hold, Bazel as read that day).
+His rule for the checks: two tiers, by change at every commit ("all I want all
+is just based on changes to maximum") and a full run only on his word. For the
+weeks of the move `CLAUDE.md` has the rule: at a commit the tests of what it
+touches, `just check local all` before work is called done, `just verify local`
+only on his word. How the move is run: one part at a time on a branch
+`bazel-part-<n>` of this checkout, subagents task by task with a fresh reviewer
+each, the CMake build untouched until part 7, a missed pass mark stopped and
+brought to him. Why, measured: `just verify local` took 17.4 minutes after three
+changed lines of one C++ test (`docs/questions/archived/before-phase-4.md`).
 
 **What each part built, settled and measured is in the index plan** ("Part 1,
 as built", "Part 2, as built", "Part 3, as built", "Measured", "What each later
@@ -81,15 +82,26 @@ session per part, with subagents inside it, since a coordinator's context grows
 with every task. So part 4 onward runs that way, and Tomas starts each part's
 session himself (or asks for it in his own words, in a turn of his).
 
-**Part 4's plan is `docs/plans/2026-12-04-bazel-part-4-linux-on-github.md`**,
-written by subagents and reviewed, committed with this file. Its rulings are
-for him to look at first, notably the changed pass mark: a second run with
-nothing changed runs no test but the six `external` targets (part 3 found that
-"runs no test" cannot hold with them). It asks once before its first push. Its
-inputs are the index plan's "Part 4" items (the Linux branches of every
-`select` of parts 2 and 3, conda clang's settings file, the hub's Linux
-platforms, `manylinux_2_28` and auditwheel, Linux's sandbox, part 3's parked
-minors of the licence check). [assumed: the plan's contents, not read here]
+**Part 4 in one line**: on GitHub's `ubuntu-24.04` and `ubuntu-24.04-arm`,
+`bazel.yml` (started by hand, `gh workflow run bazel.yml --ref <branch> -f
+place=linux-x64|linux-arm64`) fetches the locked tools, restores Bazel's disk
+cache, the repository cache and DuckDB's ccache from one GitHub entry a place,
+and Bazel builds OpenBLAS, DuckDB's step, the module and the manylinux wheel
+with the locked Clang and runs the by-change tier and the wheel's checks; the
+wheel is tried in the manylinux image (`_manylinux.py --tried`, no repair).
+Cold, DuckDB's step took about 14 minutes on x64 and 7 on arm64; a warm run
+about 9. Its plan is archived
+(`docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md`); what it
+built, measured and left is in the index plan ("Part 4, as built",
+"Measured", "What each later part must settle", "Waiting on Tomas").
+
+**His rule for work a later part owns** (relayed 2026-12-04 by the
+coordinating session): "Build now improve later can be ambiguous... make
+proper know. And when that part will come. We will proceed as normal. And if
+it will find flaws and etc it will try to fix or improve. Otherwise leave as
+it is." So a step a later part owns, needed now, is built properly now, and
+listed (name, file, owning part) in the index plan; the owning part's plan
+looks at it and fixes or improves it only where it finds flaws.
 
 **Phase 3a (the linear algebra) is merged into `main` (Tomas, 2026-12-03: "merge
 all to main"), all but its benchmark run, which he put off ("no do not run
@@ -178,11 +190,23 @@ everything, the wheel users install included. How a tool's version moves:
   test presets build for the SDK's 27.2; and the layering check's three extra
   arguments are on Bazel's line alone. His to overrule (the index plan,
   "Measured"). (since 2026-12-04)
-- **Part 4's plan and its rulings, before its first task**
-  (`docs/plans/2026-12-04-bazel-part-4-linux-on-github.md`), above all the
-  changed pass mark: a second run with nothing changed runs no test but the six
-  `external` targets. His word, and a session started by him for it? (since
-  2026-12-04)
+- **Part 4's rulings, built, his to overrule** (the index plan, "Waiting on
+  Tomas"): the pass mark read as changed (a second run reruns the eight
+  `external` tests: the plan's six, `pins_test` and `sandbox_test`); that
+  second run still saves its entry (`changed=true`; a remedy for part 5); the
+  Linux wheel not repaired by auditwheel, and `--tried` taking auditwheel's
+  tag for manylinux 2_n with n ≤ 28; the clean at the end of every run, with
+  Bazel's newest entry kept on a branch; the AppArmor setting on the throwaway
+  runner; uv pinned at 0.13.13 in `bazel.yml`; the six Linux `skips_on`
+  entries; the stub `bazel.yml` put on `main` (`26e9a2e`), replaced at the
+  merge. (since 2026-12-05)
+- **Today's Linux wheel is compiled with `-march=x86-64-v3`** (an AVX2
+  floor), found by part 4's review, where ADR 0062 says the safe CPU build;
+  Bazel's Linux build has no `-march`. Which is right? (the index plan;
+  since 2026-12-05)
+- **Branch `bazel-part-4`**: merged; on GitHub and here. Delete it, with the
+  others below? Its GitHub cache entries (about 1.5 GB) go by `clean.yml`'s
+  rule after 7 days unread. (since 2026-12-05)
 - **Part 2's rulings, built, his to overrule** (the index plan, "Part 2, as
   built" and "Waiting on Tomas"): Bazel's exec configuration's own `-g0` and
   `-Wl,-S` allowed in the exec test alone; the nanobind and numpy wheels'
@@ -285,15 +309,15 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 4 (Linux x64 and arm64 on GitHub), by
-   its plan `docs/plans/2026-12-04-bazel-part-4-linux-on-github.md`, on a
-   branch `bazel-part-4` cut from `main`, in a fresh session Tomas starts, with
-   subagents inside it; it asks once before its first push. Then parts 5, 6, 8
-   and 7, each plan written when the part before it is done. #103 is the idea
-   it carries out. The review of the tooling's size follows it, of what is
-   left. For the cut-over (part 7, listed in the index plan):
-   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
-   name CMake files.
+1. **The move to Bazel (#106)**: part 5's plan (the full tier: Python 3.13
+   and 3.14 and the release flavour on Linux, tsan and lsan there, the full
+   tier's command on the runner; the index plan's part 5 items, among them
+   the `no-cache` probe and the check of Linux's incompatible skips), written
+   by subagents, then built in a nested session; then parts 6, 8 and 7, each
+   plan written when the part before it is done. #103 is the idea it carries
+   out. The review of the tooling's size follows it, of what is left. For the
+   cut-over (part 7, listed in the index plan): `docs/specs/foundation.md`
+   still states the old rules, and ADRs 0071 and 0089 name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -421,6 +445,18 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Part 4 of the move to Bazel, merged into `main`** (2026-12-05, branch
+  `bazel-part-4`, `2ed80f7` to `8e4e2fa`; plan
+  `docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md`), run on
+  his word of 2026-12-04 ("I want you to manage all of it ... Just do it") by
+  a nested session with subagents, each task reviewed and fixed. Linux x64
+  and arm64 green under Bazel on GitHub; the mark met as changed; faults
+  found and fixed on the way: a race in `tools/fetch.sh` (a signal before
+  pixi started left it running, then a `set -u` abort; `acd8060`,
+  `b15ee82`), the commits check refusing git's own reverts (`f97b3f9`), the
+  prune after a narrow run emptying the cache (`a183a4f`), the map checks
+  lost on Linux (`e603903`). `just verify local` passed on `8e4e2fa`.
 
 - **Parts 2 and 3 of the move to Bazel, merged into `main`** (2026-12-04,
   `9b3291e` and `2f694b1`, on his word: "when part 3 is done. merge all to

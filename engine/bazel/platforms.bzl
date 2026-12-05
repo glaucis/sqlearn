@@ -1,5 +1,5 @@
 """The one home of what the build writes once for the places it builds on
-(docs/plans/2026-12-04-bazel-part-4-linux-on-github.md, task 1): part 2
+(docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md, task 1): part 2
 wrote each of these twice or more. The settings are
 //engine/bazel/platforms's; //engine/bazel/tests:one_home_test fails when a
 second copy comes back.
