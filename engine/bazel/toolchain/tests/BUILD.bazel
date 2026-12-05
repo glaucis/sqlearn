@@ -28,6 +28,42 @@ py_test(
     legacy_create_init = 0,
 )
 
+# The locked check tools as labels (repos.bzl): each runs, prints the lock's
+# version (tools/pixi.toml), and is a link to the lock's environment; the
+# mappings include-what-you-use ships are there too.
+sh_test(
+    name = "check_tools_test",
+    size = "small",
+    srcs = ["check_tools_test.sh"],
+    args = [
+        "clang-tidy",
+        "'LLVM version 23.1.6'",
+        "$(rootpath @sq_locked_llvm//:clang-tidy)",
+        "clang-format",
+        "'clang-format version 23.1.6'",
+        "$(rootpath @sq_locked_llvm//:clang-format)",
+        "include-what-you-use",
+        "'include-what-you-use 0.27 '",
+        "$(rootpath @sq_build_tools//:include-what-you-use)",
+        "actionlint",
+        "1.7.12",
+        "$(rootpath @sq_build_tools//:actionlint)",
+        "zizmor",
+        "'zizmor 1.33.1'",
+        "$(rootpath @sq_build_tools//:zizmor)",
+        "--",
+        "$(rootpaths @sq_build_tools//:iwyu_mappings)",
+    ],
+    data = [
+        "@sq_build_tools//:actionlint",
+        "@sq_build_tools//:include-what-you-use",
+        "@sq_build_tools//:iwyu_mappings",
+        "@sq_build_tools//:zizmor",
+        "@sq_locked_llvm//:clang-format",
+        "@sq_locked_llvm//:clang-tidy",
+    ],
+)
+
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).
 sq_bazel_files()

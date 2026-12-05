@@ -1,0 +1,62 @@
+#!/bin/sh
+# The locked check tools as labels (//engine/bazel/toolchain/tests:check_tools_test):
+# each runs, prints the lock's version, and lies under the lock's environment
+# (tools/.pixi/envs/default), never a copy or another install; the
+# include-what-you-use mappings shipped with it are there too.
+#
+#   check_tools_test.sh <name> <version text> <file> ... -- <mapping> ...
+set -u
+
+failed=0
+fail() {
+    echo "FAIL: $*" >&2
+    failed=1
+}
+
+# The lock's environment, as the real path of what it holds names it.
+ENV=/tools/.pixi/envs/default/
+
+checked=0
+while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+    if [ $# -lt 3 ]; then
+        fail "a tool is given without its version text and file: $*"
+        break
+    fi
+    name=$1 version=$2 file=$3
+    shift 3
+    checked=$((checked + 1))
+    real=$(realpath "$file") || {
+        fail "$name: $file leads nowhere"
+        continue
+    }
+    case $real in
+    *"$ENV"bin/*) ;;
+    *) fail "$name: $file is $real, not a program of the lock's environment ($ENV)" ;;
+    esac
+    seen=$("$file" --version 2>&1) || fail "$name: $file --version failed: $seen"
+    case $seen in
+    *"$version"*) echo "$name: $version ($real)" ;;
+    *) fail "$name prints
+$seen
+not the lock's $version" ;;
+    esac
+done
+[ "$checked" -gt 0 ] || fail "no tool was given"
+
+[ "${1:-}" = "--" ] && shift
+mappings=0
+for mapping in "$@"; do
+    mappings=$((mappings + 1))
+    real=$(realpath "$mapping") || {
+        fail "$mapping leads nowhere"
+        continue
+    }
+    case $real in
+    *"$ENV"share/include-what-you-use/*.imp) ;;
+    *) fail "the mapping $mapping is $real, not one the lock's include-what-you-use ships" ;;
+    esac
+done
+[ "$mappings" -gt 0 ] || fail "no include-what-you-use mapping was given"
+
+[ "$failed" = 0 ] && echo "PASS: $checked tools, $mappings mappings"
+exit "$failed"

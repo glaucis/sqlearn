@@ -507,17 +507,17 @@ report. Three commits.
   it. Put it back.
 - [x] **Step 6: Commit**: `refactor: part 1's place selects onto sq_by_place
   (#106)`.
-- [ ] **Step 7: Write the failing tests of the second commit**: in
+- [x] **Step 7: Write the failing tests of the second commit**: in
   `engine/bazel/toolchain/tests/` (or `test_tools_test.sh`'s pattern), each
   new label runs and prints its version, the lock's (clang-tidy 23.1.6,
   include-what-you-use 0.27, actionlint 1.7.12, zizmor 1.33.1), and its real
   path lies under `tools/.pixi/envs/default/`.
-- [ ] **Step 8: Run** `tools/bin/bazel test //engine/bazel/toolchain/...` →
+- [x] **Step 8: Run** `tools/bin/bazel test //engine/bazel/toolchain/...` →
   the new cases fail (no label).
-- [ ] **Step 9: Write** the links in `repos.bzl`, and the comment found by
+- [x] **Step 9: Write** the links in `repos.bzl`, and the comment found by
   its text `step_records.SYSTEM_TOOLS` (now one list a step:
   `DUCKDB_SYSTEM_TOOLS`, `OPENBLAS_SYSTEM_TOOLS`).
-- [ ] **Step 10: Run** step 8's command → pass; `MODULE.bazel.lock`
+- [x] **Step 10: Run** step 8's command → pass; `MODULE.bazel.lock`
   unchanged (`git diff --exit-code MODULE.bazel.lock`: the repositories are
   local). Commit: `build: the locked check tools as labels (#106)`.
 - [ ] **Step 11: Write the failing tests of the third commit**:

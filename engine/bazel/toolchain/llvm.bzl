@@ -54,6 +54,17 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
             visibility = ["//visibility:public"],
         )
 
+    # The checks' tools of the same LLVM (repos.bzl): clang-tidy and
+    # clang-format, each a link to the lock's, the tools' identity in its
+    # runfiles, so a moved tool reruns every check of it.
+    for name in ["clang-tidy", "clang-format"]:
+        native.filegroup(
+            name = name,
+            srcs = ["bin/" + name],
+            data = [_IDENTITY],
+            visibility = ["//visibility:public"],
+        )
+
     cc_tool_map(
         name = "tools",
         tools = {
