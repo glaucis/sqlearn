@@ -34,10 +34,10 @@ hub `@sqlearn_pypi` read from `uv.lock`), the lock's LLVM 23.1.6, libstdc++
 Ninja and ccache from the lock, GitHub Actions (`actions/cache` at its pinned
 commit, `gh`), Docker and the manylinux_2_28 images of `tools/images.txt`.
 
-**Spec:** [the move to Bazel](../specs/bazel.md), §5, §6.2, §6.5, §6.6,
-§6.7, §6.11 and §8's row 4; [the inventory](../specs/bazel-inventory.md),
+**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.2, §6.5, §6.6,
+§6.7, §6.11 and §8's row 4; [the inventory](../../specs/bazel-inventory.md),
 §1.4, §1.5 (5 and 6), §1.6, §1.7, §5 and §8.8;
-[the index plan](2026-12-03-bazel.md), "What each later part must settle",
+[the index plan](../2026-12-03-bazel.md), "What each later part must settle",
 part 4 and every item parts 2 and 3 handed to it, and "Found by part 1's
 review", finding 2. ADR 0083: Linux is developed and proven on GitHub alone.
 The facts of GitHub Actions this plan leans on are those of
