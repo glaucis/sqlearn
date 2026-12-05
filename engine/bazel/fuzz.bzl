@@ -17,7 +17,11 @@ the replay of each target:
   program is built through `sq_fuzzing_transition`, so the command needs no
   --config: from a command under Xcode's clang the program is a folder of its
   own, `<platform>-fastbuild-fuzzing-ST-<hash>` (a Starlark setting, the
-  compiler, changes), as the sanitized DuckDB's is (engine/bazel/sanitize.bzl).
+  compiler, changes), as the sanitized DuckDB's is (engine/bazel/sanitize.bzl);
+  under --config=llvm --config=fuzzing the transition changes nothing, and
+  the program is the fuzz test's own. Both are `manual`, so a wildcard
+  build (`bazel build //engine/...`) never compiles the groups a second
+  time in that folder; `bazel run` names them.
 
 rules_fuzzing was tried first (task 8 of part 5) and not kept: its
 `cc_fuzz_test` links on macOS with libFuzzer and its regression test runs
@@ -88,6 +92,7 @@ def sq_fuzz_merge(name, target):
     _in_fuzzing(
         name = program,
         srcs = [":fuzz_" + target],
+        tags = ["manual"],
         target_compatible_with = ["@platforms//os:macos"],
     )
     sh_binary(
@@ -103,5 +108,6 @@ def sq_fuzz_merge(name, target):
             ":" + program,
             _CAP,
         ],
+        tags = ["manual"],
         target_compatible_with = ["@platforms//os:macos"],
     )

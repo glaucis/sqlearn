@@ -16,12 +16,21 @@
 # engine/fuzz/corpus/<target>/, whose cap <cap> checks
 # (validation/_fuzz.py); a failing input is kept there, named, and fails.
 #
+# The merge mode runs the program bare, not through the sanitizers'
+# launcher (engine/bazel/sanitizer_env.sh), as just/slow.just's _fuzz-run
+# runs it: the fuzzing flavour puts no sanitizer option of its own in the
+# environment (engine/bazel/flags.bzl's SQ_TEST_ENVIRONMENT).
+#
 # Every run passes -max_len=4096, validation/_fuzz.py's MAX_LEN, so no
 # input libFuzzer writes is longer, and the rest of _fuzz-run's options
 # (-timeout=10 -detect_leaks=0).
 set -euo pipefail
 
 max_len=4096
+
+# The most seconds the test mode fuzzes: the test's timeout is `moderate`'s
+# 300 s, and the copy, the start and the report need some of it.
+most_seconds=280
 
 usage() {
     echo "fuzz.sh: $1" >&2
@@ -86,6 +95,11 @@ case "$mode" in
             echo "Fix: --test_env=SQ_FUZZ_SECONDS=120, or leave it out for 60" >&2
             exit 2
         fi
+        if [ "$seconds" -gt "$most_seconds" ]; then
+            echo "SQ_FUZZ_SECONDS=$seconds is past the $most_seconds s the test's timeout (300 s) leaves for fuzzing." >&2
+            echo "Fix: --test_timeout=$((seconds + 60)) beside --test_env=SQ_FUZZ_SECONDS=$seconds, or fuzz at most $most_seconds s" >&2
+            exit 2
+        fi
         work="${TEST_TMPDIR:?}/corpus"
         found="$TEST_TMPDIR/found"
         rm -rf "$work" "$found"
@@ -103,13 +117,24 @@ case "$mode" in
         inputs="$(written "$found")"
         if [ -n "$inputs" ]; then
             outputs="${TEST_UNDECLARED_OUTPUTS_DIR:-}"
+            # bazel-testlogs/<package>/<test>/test.outputs/, from the test's
+            # own label (//engine/fuzz:fuzz_<target>_test)
+            label="${TEST_TARGET:-}"
+            label="${label#@@}"
+            label="${label#@}"
+            label="${label#//}"
+            where="bazel-testlogs/${label%%:*}/${label#*:}/test.outputs/"
             echo "$name failed (exit $code); its input, to keep in engine/fuzz/corpus/$target/:" >&2
             while IFS= read -r input; do
                 [ -n "$input" ] || continue
                 base="${input##*/}"
                 if [ -n "$outputs" ]; then
                     cp "$input" "$outputs/"
-                    echo "  $base (in the test's outputs: bazel-testlogs/engine/fuzz/${name}_test/test.outputs/)" >&2
+                    if [ -n "$label" ]; then
+                        echo "  $base (in the test's outputs: $where)" >&2
+                    else
+                        echo "  $base (in the test's outputs)" >&2
+                    fi
                 else
                     echo "  $base" >&2
                 fi

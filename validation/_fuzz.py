@@ -60,13 +60,21 @@ def problems(corpus: Path, program: str | None = None) -> list[str]:
 def main(argv: list[str]) -> int:
     """Check each corpus directory in `argv`; print its problems.
 
-    ``--program <path>`` first names the fuzz program the fix runs.
+    ``--program <path>`` first names the fuzz program the fix runs; it must
+    be followed by at least one corpus, or nothing would be checked.
 
     Returns:
-        0 when every corpus keeps the cap, 1 otherwise.
+        0 when every corpus keeps the cap, 1 otherwise, 2 for ``--program``
+        with no corpus after it.
     """
     program = None
-    if argv[:1] == ["--program"] and len(argv) > 1:
+    if argv[:1] == ["--program"]:
+        if len(argv) < 3:
+            print(  # noqa: T201
+                "--program <path> names no corpus to check.\n"
+                "Fix: --program <path> engine/fuzz/corpus/<target> ..."
+            )
+            return 2
         program, argv = argv[1], argv[2:]
     found = [p for corpus in argv for p in problems(Path(corpus), program)]
     for problem in found:

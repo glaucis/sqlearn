@@ -98,3 +98,10 @@ def test_main_passes_the_program_to_each_problem(tmp_path, capsys):
     assert _fuzz.main(["--program", "/bazel/fuzz_parse_version", str(over)]) == 1
     out = capsys.readouterr().out
     assert "run /bazel/fuzz_parse_version -merge=1" in out
+
+
+def test_main_refuses_a_program_with_no_corpus(capsys):
+    """--program with no corpus after it checks nothing: refused, not passed."""
+    assert _fuzz.main(["--program", "/bazel/fuzz_parse_version"]) == 2
+    assert _fuzz.main(["--program"]) == 2
+    assert "Fix:" in capsys.readouterr().out

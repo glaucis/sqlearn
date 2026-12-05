@@ -7,12 +7,14 @@
 #
 # The test mode: a clean run passes; a run of no input fails; an input the
 # program wrote fails, named, kept in the test's outputs and never in the
-# tree; a failure with no input fails; SQ_FUZZ_SECONDS reaches the program
-# and a bad one is refused. The merge mode: a corpus that keeps the cap is
-# merged into the workspace's; one the merge takes past the cap is refused
-# with _fuzz.py's problem and the fix naming the program; a failing input is
-# kept in the workspace's corpus, named; without BUILD_WORKSPACE_DIRECTORY
-# it is refused. Every run of the program has -max_len=4096
+# tree, under the test's own outputs' path; a failure with no input fails;
+# a log with no Done line fails; SQ_FUZZ_SECONDS reaches the program, and
+# one that is no number or past the timeout's room is refused. The merge
+# mode leaves kept failures out of what it fuzzes; a corpus that keeps the
+# cap is merged into the workspace's; one the merge takes past the cap is
+# refused with _fuzz.py's problem and the fix naming the program; a failing
+# input is kept in the workspace's corpus, named; without
+# BUILD_WORKSPACE_DIRECTORY it is refused. Every run of the program has -max_len=4096
 # (validation/_fuzz.py's MAX_LEN).
 set -euo pipefail
 
@@ -35,6 +37,8 @@ stub="$root/fuzz_parse_version"
 cat >"$stub" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >>"$STUB_LOG"
+# the files of the directory it fuzzes or merges from, its last argument
+ls "${@: -1}" >>"$STUB_LOG.seen" 2>/dev/null || true
 if [[ " $* " == *" -merge=1 "* ]]; then
     out="${@: -2:1}"
     in="${@: -1}"
@@ -49,6 +53,7 @@ done
 case "${STUB:-clean}" in
     clean) echo "Done 42 runs in 1 second(s)" >&2 ;;
     none) echo "Done 0 runs in 0 second(s)" >&2 ;;
+    silent) ;;
     crash)
         printf 'boom' >"${prefix}crash-0123abcd"
         echo "==1==ERROR: libFuzzer: deadly signal" >&2
@@ -105,6 +110,25 @@ else
     [ ! -e "$c/log" ] || fail "bad_seconds: the program ran"
 fi
 
+# Past what the test's timeout allows: refused, naming --test_timeout.
+c="$root/too_long"
+if STUB=clean SQ_FUZZ_SECONDS=281 test_mode "$c" "$given"/*; then
+    fail "too_long: passed"
+else
+    grep -q "Fix: --test_timeout=341" "$c/out" || fail "too_long: no Fix: $(cat "$c/out")"
+    [ ! -e "$c/log" ] || fail "too_long: the program ran"
+fi
+c="$root/at_most"
+STUB=clean SQ_FUZZ_SECONDS=280 test_mode "$c" "$given"/* || fail "at_most: 280 s refused: $(cat "$c/out")"
+
+# A log with no Done line at all fails as no input run.
+c="$root/silent"
+if STUB=silent test_mode "$c" "$given"/*; then
+    fail "silent: a run with no Done line passed"
+else
+    grep -q "ran no input" "$c/out" || fail "silent: $(cat "$c/out")"
+fi
+
 # A run of no input fails: a proof that ran nothing is no pass.
 c="$root/none"
 if STUB=none test_mode "$c" "$given"/*; then
@@ -117,7 +141,7 @@ fi
 # kept in the test's outputs; nothing is written beside the corpus given.
 c="$root/crash"
 before="$(ls "$given")"
-if STUB=crash test_mode "$c" "$given"/*; then
+if STUB=crash TEST_TARGET=//engine/fuzz:fuzz_parse_version_test test_mode "$c" "$given"/*; then
     fail "crash: a failing input passed"
 else
     grep -q "fuzz_parse_version failed (exit 77)" "$c/out" || fail "crash: no failure line: $(cat "$c/out")"
@@ -125,6 +149,8 @@ else
     grep -q "Fix: the parser, then just test local engine runs it again" "$c/out" ||
         fail "crash: not today's Fix: line: $(cat "$c/out")"
     [ -f "$c/outputs/crash-0123abcd" ] || fail "crash: the input is not in the test's outputs"
+    grep -q "bazel-testlogs/engine/fuzz/fuzz_parse_version_test/test.outputs/" "$c/out" ||
+        fail "crash: the outputs' path is not the test's: $(cat "$c/out")"
     [ "$(ls "$given")" = "$before" ] || fail "crash: the corpus given was written to"
 fi
 
@@ -162,6 +188,20 @@ if STUB=clean merge_mode "$c" 499 5; then
     grep -q -- "-max_total_time=5 " "$c/log" || fail "merge_within: not 5 seconds: $(cat "$c/log")"
 else
     fail "merge_within: $(cat "$c/out")"
+fi
+
+# A failure kept in the workspace's corpus is no input: left out of the
+# scratch copy the program fuzzes.
+c="$root/merge_kept"
+mkdir -p "$c/ws/engine/fuzz/corpus/parse_version"
+printf 'old' >"$c/ws/engine/fuzz/corpus/parse_version/crash-kept"
+if STUB=clean merge_mode "$c" 3; then
+    if grep -q crash-kept "$c/log.seen"; then
+        fail "merge_kept: the kept failure was fuzzed: $(cat "$c/log.seen")"
+    fi
+    grep -q "input-1" "$c/log.seen" || fail "merge_kept: the inputs were not fuzzed: $(cat "$c/log.seen")"
+else
+    fail "merge_kept: $(cat "$c/out")"
 fi
 
 # Past the cap: refused with _fuzz.py's problem, naming the program.
