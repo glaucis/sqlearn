@@ -13,6 +13,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:licences.bzl", "sq_licence_facts")
 load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
@@ -236,6 +237,10 @@ py_test(
     legacy_create_init = 0,
     deps = [":site_lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

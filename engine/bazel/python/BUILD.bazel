@@ -8,6 +8,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 load(":package.bzl", "sq_package_files", "sq_package_headers", "sq_python_interpreter")
 
@@ -85,6 +86,10 @@ py_test(
         "@sqlearn_pypi//numpy",
     ]),
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

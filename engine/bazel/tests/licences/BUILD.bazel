@@ -5,6 +5,7 @@
 #   tools/bin/bazel test //engine/bazel/tests/licences:all
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load(
     ":licences_test.bzl",
     "sq_licence_facts_bazels_own_test",
@@ -23,6 +24,10 @@ sq_licence_facts_longer_flag_test(name = "longer_flag_test")
 sq_licence_facts_loose_path_test(name = "loose_path_test")
 
 sq_licence_facts_bazels_own_test(name = "bazels_own_test")
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

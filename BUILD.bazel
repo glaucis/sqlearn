@@ -3,6 +3,9 @@
 # README.md and the licence files are what the wheel carries beside sqlearn
 # (pyproject.toml's readme and license-files).
 
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:checks.bzl", "sq_checks")
+
 exports_files(
     [
         "LICENSE",
@@ -18,6 +21,18 @@ exports_files(
 filegroup(
     name = "pyproject",
     srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)
+
+# gersemi's settings and the CMake functions its definitions name
+# (engine/cmake), which the format checks of the CMake files copy beside them
+# (engine/bazel/checks.bzl).
+filegroup(
+    name = "gersemi_settings",
+    srcs = [
+        ".gersemirc",
+        "//engine:cmake_definitions",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -141,4 +156,52 @@ filegroup(
 exports_files(
     ["src/sqlearn/_native.pyi"],
     visibility = ["//tests:__subpackages__"],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl), less what git ignores and a run writes at
+# the root.
+sq_checks(
+    exclude = {
+        ".coverage": "coverage's data, written by a run of the Python tests",
+        ".coverage.*": "coverage's data of one process, written by a run of the Python tests",
+        "compile_commands.json": "clangd's compile database, written by a build",
+    },
+)
+
+# Every file of ours is checked or named as left out (engine/bazel/checks.bzl,
+# engine/bazel/checks_cover.py): the union of each package's checked and
+# excluded files against git's listing of the checkout, both ways. It reads
+# git's state of the checkout itself, so it runs every time and is never
+# cached. The folders Bazel never sees whose files git lists, each with why.
+py_test(
+    name = "checks_cover_test",
+    size = "small",
+    srcs = ["//engine/bazel:checks_cover.py"],
+    args = [
+        "--checkout-of",
+        "$(rootpath :pyproject)",
+        "--left-out",
+        "'old_python=the frozen library, reference alone, never checked (ADR 0073)'",
+        "--left-out",
+        "'.claude=Claude Code reads its settings here; .bazelignore keeps the folder out, for its worktrees, and an agent cannot read the file under its own sandbox; typos spells it through just check until part 7'",
+        "--left-out",
+        "'.mdindex=the docs index'\"'\"'s own setting, config.json, beside its state, which changes under every run of the indexer (REPO.bazel)'",
+        "--taken",
+        "$(rootpaths :checked_files)",
+        "--excluded",
+        "$(rootpaths :excluded_files)",
+    ],
+    data = [
+        ":checked_files",
+        ":excluded_files",
+        ":pyproject",
+    ],
+    # No __init__.py is made: the body imports nothing of ours.
+    legacy_create_init = 0,
+    main = "//engine/bazel:checks_cover.py",
+    tags = [
+        "external",
+        "no-cache",
+    ],
 )

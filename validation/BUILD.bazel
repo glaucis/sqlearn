@@ -3,6 +3,7 @@
 # environment.json, which the checks write.
 
 load("@rules_python//python:py_library.bzl", "py_library")
+load("//engine/bazel:checks.bzl", "sq_checks")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -22,3 +23,7 @@ py_library(
     srcs = [":sources"],
     imports = [".."],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()

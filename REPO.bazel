@@ -1,0 +1,37 @@
+# The folders no glob of ours walks (engine/bazel/checks.bzl's sq_checks
+# takes every file of a package): git ignores each, and each changes under a
+# run, or lies on one machine alone. A glob pattern each, which .bazelignore,
+# whose lines are paths alone, cannot hold; .bazelignore keeps the paths it
+# held before (the build folders, the submodules, old_python/).
+ignore_directories([
+    # git's own, and Bazel's links to its output folders.
+    ".git",
+    "bazel-*",
+    # The tools' caches, at any depth.
+    "**/__pycache__",
+    "**/.ruff_cache",
+    "**/.mypy_cache",
+    "**/.rumdl_cache",
+    "**/.pytest_cache",
+    "**/.hypothesis",
+    "**/.cache",
+    # The code map and the docs index (CodeGraph, mdindex): their states are
+    # their own, and .mdindex/config.json, the one file git lists, is the
+    # index's setting, not a page.
+    ".codegraph",
+    ".mdindex",
+    # The site's build, the pages and examples it writes, MathJax's fetch.
+    "docs/_build",
+    "docs/examples",
+    "docs/reference/generated",
+    "docs/_static/mathjax",
+    # The tools' fetch: the programs, the links to the chosen ones, a
+    # fetch's work (tools/fetch.sh; tools/.pixi is .bazelignore's).
+    "tools/.pixi-bin",
+    "tools/bin",
+    "tools/.fetch*",
+    # The scratch folders of the checks and the coverage report.
+    ".tmp",
+    "htmlcov",
+    ".idea",
+])

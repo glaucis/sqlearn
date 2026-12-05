@@ -12,6 +12,7 @@
 #   tools/bin/bazel run //engine/fuzz:merge_parse_version -- 60
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
@@ -60,6 +61,10 @@ filegroup(
     srcs = glob(["corpus/**"]),
     visibility = ["//tests/validation:__pkg__"],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

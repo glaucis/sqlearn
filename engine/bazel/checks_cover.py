@@ -1,0 +1,150 @@
+"""The cover test's body (//:checks_cover_test, engine/bazel/checks.bzl).
+
+Run as:
+
+    checks_cover.py --checkout-of <a file of the checkout>
+        --taken <place> ... [--excluded <place> ...]
+        [--left-out <folder>=<reason> ...]
+
+Every file of ours is checked or named as left out. The files git lists in
+the checkout (`git ls-files --cached --others --exclude-standard`: committed,
+added, or new and not ignored), less a submodule's gitlink and those of a
+folder `--left-out` names with its reason (a folder Bazel never sees,
+.bazelignore's), are each taken by a check (`--taken`, every package's
+`:checked_files`) or left out by sq_checks' `exclude` (`--excluded`, every
+package's `:excluded_files`); a file git lists that is neither fails, named.
+A file a check takes that git does not list (it ignores it: a tool's cache, a
+build's output, a file of one machine) fails too, named. A `--left-out`
+folder git lists no file of, or given with no reason, fails: the list never
+outlives its folders.
+
+The checkout is the folder `--checkout-of`'s real path lies in, at its
+place: the test reads git's state of the checkout itself, so its target is
+`external` and `no-cache`.
+"""
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+FIX_UNTAKEN = (
+    "Fix: call sq_checks() in the BUILD.bazel of its package "
+    "(engine/bazel/checks.bzl), or name it in that call's exclude with its reason"
+)
+FIX_IGNORED = (
+    "Fix: keep its folder out of Bazel's sight (REPO.bazel's ignore_directories), "
+    "or name it in sq_checks' exclude with its reason"
+)
+
+
+def _arguments(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--checkout-of", required=True)
+    parser.add_argument("--taken", action="extend", nargs="*", default=[])
+    parser.add_argument("--excluded", action="extend", nargs="*", default=[])
+    parser.add_argument("--left-out", action="append", default=[])
+    return parser.parse_args(argv)
+
+
+def _git(checkout: Path, *arguments: str) -> list[str]:
+    """Return git's NUL-separated answer, one entry an item."""
+    done = subprocess.run(
+        ["git", "-C", str(checkout), *arguments],
+        capture_output=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        sys.exit(
+            f"git {' '.join(arguments)} failed in {checkout}: "
+            f"{done.stderr.decode(errors='replace').strip()}\n"
+            "Fix: run the test from a checkout git can read"
+        )
+    return [e for e in done.stdout.decode().split("\0") if e]
+
+
+def listed(checkout: Path) -> set[str]:
+    """Return the files git lists that are there, less the submodules."""
+    gitlinks = {
+        entry.split("\t", 1)[1]
+        for entry in _git(checkout, "ls-files", "--stage", "-z")
+        if entry.startswith("160000 ")
+    }
+    return {
+        path
+        for path in _git(
+            checkout, "ls-files", "--cached", "--others", "--exclude-standard", "-z"
+        )
+        if path not in gitlinks and (checkout / path).is_file()
+    }
+
+
+def problems(
+    found: set[str], taken: set[str], excluded: set[str], left_out: dict[str, str]
+) -> list[str]:
+    """Return each file neither checked nor named, and each taken and ignored."""
+    lines = []
+    if not taken:
+        lines.append(
+            "No file was given as taken: the cover test compared nothing.\n"
+            "Fix: give it every package's :checked_files (//:checks_cover_test)"
+        )
+    for folder, reason in sorted(left_out.items()):
+        if not reason.strip():
+            lines.append(
+                f"--left-out {folder} has no reason.\n"
+                "Fix: say why its files are checked by none of the checks"
+            )
+        if not any(p.startswith(folder + "/") for p in found):
+            lines.append(
+                f"--left-out names {folder}, of which git lists no file.\n"
+                "Fix: take it off the list (//:checks_cover_test)"
+            )
+    ours = {p for p in found if not any(p.startswith(f + "/") for f in left_out)}
+    untaken = sorted(ours - taken - excluded)
+    if untaken:
+        listed_ = "".join(f"  {p}\n" for p in untaken)
+        lines.append(
+            f"{len(untaken)} files git lists that no check takes and no exclude "
+            f"names:\n{listed_}{FIX_UNTAKEN}"
+        )
+    ignored = sorted(taken - found)
+    if ignored:
+        listed_ = "".join(f"  {p}\n" for p in ignored)
+        lines.append(
+            f"{len(ignored)} files a check takes that git does not list (it "
+            f"ignores them):\n{listed_}{FIX_IGNORED}"
+        )
+    return lines
+
+
+def main(argv: list[str]) -> int:
+    """Return 0 when every file of ours is checked or named as left out."""
+    arguments = _arguments(argv)
+    given = Path(arguments.checkout_of)
+    real = given.resolve()
+    checkout = (
+        real.parents[len(given.parts) - 1] if not given.is_absolute() else real.parent
+    )
+    left_out = dict(e.partition("=")[::2] for e in arguments.left_out)
+    found = listed(checkout)
+    # A file of the root package is given as ./<name> ($(rootpaths)).
+    taken = {os.path.normpath(p) for p in arguments.taken}
+    excluded = {os.path.normpath(p) for p in arguments.excluded}
+    lines = problems(found, taken, excluded, left_out)
+    for line in lines:
+        print(line, file=sys.stderr)  # noqa: T201
+    if lines:
+        return 1
+    print(  # noqa: T201
+        f"{len(found)} files git lists: {len(taken)} checked, "
+        f"{len(excluded)} excluded by name, "
+        f"{len(left_out)} folders left out with a reason."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("GIT_OPTIONAL_LOCKS", "0")
+    sys.exit(main(sys.argv[1:]))

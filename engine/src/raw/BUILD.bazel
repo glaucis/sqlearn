@@ -6,6 +6,7 @@
 # (stack_walk_windows.cpp, psapi) wait for #89.
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
@@ -131,6 +132,10 @@ sq_blas_link_test(
     ),
     target_under_test = ":test_raw",
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

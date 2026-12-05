@@ -1,0 +1,273 @@
+"""The main every per-directory check runs (engine/bazel/check_main.py).
+
+The main's test (//engine/bazel/tests/checks:check_main_test): each case
+writes a scratch copy in the test's own folder, as sq_checks' copy holds its
+directory's files and their settings, runs the main as a child on it, and
+reads its exit code and its output. Each tool fails a file out of form and
+names it, and passes the same file in form; a run given no file fails; the
+settings are the copy's, not the checkout's; a step that fails does not stop
+the next.
+
+The paths come from the target's environment: SQ_MAIN, SQ_CLANG_FORMAT and
+SQ_BUILDIFIER.
+"""
+
+import os
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+PYPROJECT = """\
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F"]
+
+[tool.rumdl]
+enable = ["MD013"]
+
+[tool.rumdl.MD013]
+line-length = 80
+code-blocks = false
+tables = false
+reflow = true
+"""
+"""The copy's settings: ruff's and rumdl's, and typos' defaults."""
+
+CLANG_FORMAT = "BasedOnStyle: LLVM\n"
+GERSEMIRC = "indent: 2\nline_length: 100\n"
+WARNINGS = "load\nunused-variable  # a reason, after a hash\n"
+
+LONG = " ".join(["word"] * 22) + "\n"
+"""A prose line of 109 columns: rumdl's MD013 refuses it, rumdl fmt rewraps it."""
+
+
+@dataclass(frozen=True)
+class Run:
+    """What one run of the main gave."""
+
+    code: int
+    output: str
+
+
+def _given(name: str) -> str:
+    return str(Path(os.environ[name]).absolute())
+
+
+def _copy(root: Path, files: dict[str, str]) -> Path:
+    """Write a scratch copy holding `files`, each at its place."""
+    for place, text in files.items():
+        path = root / place
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return root
+
+
+def _run(
+    tmp_path: Path,
+    kind: str,
+    files: dict[str, str],
+    *options: str,
+    pyproject: str = PYPROJECT,
+) -> Run:
+    """Run the main on a copy of `files` and the settings.
+
+    Each of `files` is a --file, and each settings file a --settings.
+    """
+    settings = {
+        "pyproject.toml": pyproject,
+        "engine/.clang-format": CLANG_FORMAT,
+        ".gersemirc": GERSEMIRC,
+        "engine/bazel/buildifier_warnings.txt": WARNINGS,
+    }
+    root = _copy(tmp_path / "copy", {**settings, **files})
+    scratch = tmp_path / "test_tmpdir"
+    scratch.mkdir()
+    command = [
+        sys.executable,
+        _given("SQ_MAIN"),
+        "--kind",
+        kind,
+        "--root",
+        str(root),
+        "--clang-format",
+        _given("SQ_CLANG_FORMAT"),
+        "--buildifier",
+        _given("SQ_BUILDIFIER"),
+        "--buildifier-warnings",
+        "engine/bazel/buildifier_warnings.txt",
+        "--settings",
+        *settings,
+    ]
+    for place in files:
+        command += ["--file", place]
+    done = subprocess.run(
+        [*command, *options],
+        env={
+            **os.environ,
+            "PYTHONPATH": os.pathsep.join(p for p in sys.path if p),
+            "TEST_TMPDIR": str(scratch),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return Run(done.returncode, done.stdout + done.stderr)
+
+
+# Each tool's case: the kind, the file's place, its text out of form, in form.
+CASES = {
+    "ruff format": (
+        "format",
+        "src/pkg/mod.py",
+        "x=1\n",
+        "x = 1\n",
+    ),
+    "rumdl fmt": (
+        "format",
+        "docs/page.md",
+        "# Title\n\n" + LONG,
+        "# Title\n\nA short line.\n",
+    ),
+    "clang-format": (
+        "format",
+        "engine/src/core/x.cpp",
+        "int f(){return 0;}\n",
+        "int f() { return 0; }\n",
+    ),
+    "gersemi": (
+        "format",
+        "engine/CMakeLists.txt",
+        "project(   x )\n",
+        "project(x)\n",
+    ),
+    "buildifier": (
+        "format",
+        "engine/BUILD.bazel",
+        "x=1\n",
+        "x = 1\n",
+    ),
+    "ruff check": (
+        "lint",
+        "src/pkg/mod.py",
+        "import os\n",
+        "x = 1\n",
+    ),
+    "rumdl check": (
+        "lint",
+        "docs/page.md",
+        "# Title\n\n" + LONG,
+        "# Title\n\nA short line.\n",
+    ),
+    "buildifier lint": (
+        "lint",
+        "engine/defs.bzl",
+        'load(":other.bzl", "unused")\n',
+        '"""A file of Bazel\'s."""\n',
+    ),
+    "typos": (
+        "spelling",
+        "README.md",
+        # Built here, so this file's own spelling test does not find it.
+        "T" + "eh word.\n",
+        "The word.\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("tool", list(CASES))
+def test_a_file_out_of_form_fails_naming_it(tmp_path: Path, tool: str) -> None:
+    """Each tool's kind fails on the file, and its output names the file."""
+    kind, place, bad, _ = CASES[tool]
+    run = _run(tmp_path, kind, {place: bad})
+    assert run.code == 1, run.output
+    assert Path(place).name in run.output, run.output
+
+
+@pytest.mark.parametrize("tool", list(CASES))
+def test_the_same_file_in_form_passes(tmp_path: Path, tool: str) -> None:
+    """The same place in form passes, so the failure was the form's."""
+    kind, place, _, good = CASES[tool]
+    run = _run(tmp_path, kind, {place: good})
+    assert run.code == 0, run.output
+    assert f"{kind}: 1 files passed" in run.output, run.output
+
+
+@pytest.mark.parametrize("kind", ["format", "lint", "spelling"])
+def test_a_run_given_no_file_fails(tmp_path: Path, kind: str) -> None:
+    """A check that checked nothing never passes."""
+    run = _run(tmp_path, kind, {})
+    assert run.code == 1, run.output
+    assert "nothing was checked" in run.output and "Fix:" in run.output, run.output
+
+
+def test_the_settings_are_those_of_the_copy(tmp_path: Path) -> None:
+    """Ruff reads the copy's line-length, not the checkout's.
+
+    A line of 95 columns fails at 88 and passes once the copy's is 100.
+    """
+    place = "src/pkg/mod.py"
+    line = "x = " + repr("a" * 89) + "\n"
+    assert len(line.rstrip("\n")) == 95
+    run = _run(tmp_path / "at88", "lint", {place: line})
+    assert run.code == 1 and "E501" in run.output, run.output
+    wider = PYPROJECT.replace("line-length = 88", "line-length = 100")
+    run = _run(tmp_path / "at100", "lint", {place: line}, pyproject=wider)
+    assert run.code == 0, run.output
+
+
+def test_a_step_that_fails_does_not_stop_the_next(tmp_path: Path) -> None:
+    """Each format tool runs after ruff fails, and names its own file."""
+    files = {place: bad for kind, place, bad, _ in CASES.values() if kind == "format"}
+    run = _run(tmp_path, "format", files)
+    assert run.code == 1, run.output
+    for step in ("ruff format", "rumdl fmt", "clang-format", "gersemi", "buildifier"):
+        assert f"== {step}:" in run.output, run.output
+    for place in files:
+        assert Path(place).name in run.output, run.output
+
+
+def test_a_file_no_tool_takes_is_refused(tmp_path: Path) -> None:
+    """A format check given a file of no format tool's fails, naming it."""
+    run = _run(tmp_path, "format", {"docs/notes.txt": "text\n"})
+    assert run.code == 1 and "docs/notes.txt" in run.output, run.output
+    assert "Fix:" in run.output, run.output
+
+
+def test_a_cxx_file_with_no_clang_format_above_is_refused(tmp_path: Path) -> None:
+    """Clang-format never checks with its defaults.
+
+    A C++ file outside the folder of the copy's .clang-format fails, named.
+    """
+    run = _run(tmp_path, "format", {"src/x.cpp": "int f() { return 0; }\n"})
+    assert run.code == 1 and "src/x.cpp" in run.output, run.output
+    assert "No .clang-format" in run.output, run.output
+
+
+def test_a_settings_file_missing_from_the_copy_is_refused(tmp_path: Path) -> None:
+    """A settings file named and not in the copy fails, named."""
+    run = _run(
+        tmp_path, "spelling", {"README.md": "The word.\n"}, "--settings", "typos.toml"
+    )
+    assert run.code == 1 and "typos.toml is not in the copy" in run.output, run.output
+
+
+def test_no_tool_writes_the_copy(tmp_path: Path) -> None:
+    """The copy given is left as it was: the checks run from a copy of it."""
+    kind, place, bad, _ = CASES["ruff format"]
+    _run(tmp_path, kind, {place: bad})
+    assert (tmp_path / "copy" / place).read_text() == bad
+    assert not (tmp_path / "copy" / ".ruff_cache").exists()
+
+
+if __name__ == "__main__":
+    basetemp = Path(os.environ["TEST_TMPDIR"]) / "pytest"
+    sys.exit(
+        pytest.main(
+            [__file__, "-p", "no:cacheprovider", "-q", "--basetemp", str(basetemp)]
+        )
+    )

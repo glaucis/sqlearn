@@ -1,0 +1,184 @@
+"""The cover test's body (engine/bazel/checks_cover.py), on scratch git trees.
+
+Each case makes a git repository in the test's own folder, with a
+.gitignore, and runs the body as a child with the files the checks take
+and leave out by name: a file git lists that no check takes fails, named; a
+file a check takes that git ignores fails, named; a file excluded with a
+reason passes, as does a folder left out of Bazel's sight with one; a
+submodule's path is another project's.
+
+The body's path comes from the target's environment: SQ_COVER.
+"""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+GIT = (
+    "git",
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@t",
+    "-c",
+    "init.defaultBranch=main",
+)
+
+
+def _tree(root: Path, files: dict[str, str], ignore: str = "") -> Path:
+    """Make a git repository holding `files`, every one of them committed."""
+    root.mkdir(parents=True)
+    subprocess.run([*GIT, "init", "-q", str(root)], check=True)
+    (root / "pyproject.toml").write_text("")
+    if ignore:
+        (root / ".gitignore").write_text(ignore)
+    for place, text in files.items():
+        path = root / place
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    subprocess.run([*GIT, "-C", str(root), "add", "-A"], check=True)
+    subprocess.run([*GIT, "-C", str(root), "commit", "-qm", "x"], check=True)
+    return root
+
+
+def _run(
+    root: Path,
+    taken: list[str],
+    excluded: list[str] = (),
+    left_out: list[str] = (),
+) -> subprocess.CompletedProcess[str]:
+    command = [
+        sys.executable,
+        str(Path(os.environ["SQ_COVER"]).absolute()),
+        "--checkout-of",
+        str(root / "pyproject.toml"),
+        "--taken",
+        *taken,
+    ]
+    if excluded:
+        command += ["--excluded", *excluded]
+    for entry in left_out:
+        command += ["--left-out", entry]
+    return subprocess.run(
+        command,
+        env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(root.parent)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _all(root: Path) -> list[str]:
+    """Every file of the tree but git's own."""
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*")
+        if p.is_file() and ".git" not in p.relative_to(root).parts
+    )
+
+
+def test_every_file_taken_passes(tmp_path: Path) -> None:
+    """The case the others break: each file listed is taken."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "src/b.py": "b\n"})
+    done = _run(root, _all(root))
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_an_untaken_file_fails_naming_it(tmp_path: Path) -> None:
+    """A file git lists that no check takes: a package with no sq_checks()."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "new/c.py": "c\n"})
+    done = _run(root, [p for p in _all(root) if p != "new/c.py"])
+    assert done.returncode == 1
+    assert "new/c.py" in done.stderr and "Fix:" in done.stderr, done.stderr
+
+
+def test_an_untracked_file_git_does_not_ignore_counts(tmp_path: Path) -> None:
+    """A new file not yet added is git's to list too: no check takes it."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n"})
+    (root / "docs" / "new.md").write_text("new\n")
+    done = _run(root, [p for p in _all(root) if p != "docs/new.md"])
+    assert done.returncode == 1 and "docs/new.md" in done.stderr, done.stderr
+
+
+def test_a_taken_ignored_file_fails_naming_it(tmp_path: Path) -> None:
+    """A file a glob takes and git ignores: a tool's cache, a build's output."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n"}, ignore="*.log\n")
+    (root / "docs" / "run.log").write_text("log\n")
+    done = _run(root, _all(root))
+    assert done.returncode == 1
+    assert "docs/run.log" in done.stderr and "Fix:" in done.stderr, done.stderr
+
+
+def test_a_file_excluded_with_a_reason_passes(tmp_path: Path) -> None:
+    """Excluded by sq_checks' exclude, listed by git or ignored by it."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "docs/b.bin": "b\n"}, "*.log\n")
+    (root / "docs" / "run.log").write_text("log\n")
+    taken = ["docs/a.md", "pyproject.toml", ".gitignore"]
+    done = _run(root, taken, excluded=["docs/b.bin", "docs/run.log"])
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_folder_left_out_with_a_reason_passes(tmp_path: Path) -> None:
+    """A folder kept out of Bazel's sight (.bazelignore) is named with a reason."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "old/x.py": "x\n"})
+    taken = ["docs/a.md", "pyproject.toml"]
+    done = _run(root, taken, left_out=["old=the frozen library"])
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_left_out_folder_with_no_reason_is_refused(tmp_path: Path) -> None:
+    """A folder left out says why."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "old/x.py": "x\n"})
+    done = _run(root, ["docs/a.md", "pyproject.toml"], left_out=["old="])
+    assert done.returncode == 1 and "old" in done.stderr, done.stderr
+
+
+def test_a_left_out_folder_git_no_longer_lists_is_refused(tmp_path: Path) -> None:
+    """The list never outlives its folders."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n"})
+    done = _run(root, _all(root), left_out=["gone=a reason"])
+    assert done.returncode == 1 and "gone" in done.stderr, done.stderr
+
+
+def test_a_submodule_is_another_projects(tmp_path: Path) -> None:
+    """A gitlink is no file of ours: no check takes it, and none need."""
+    inner = _tree(tmp_path / "inner", {"x.c": "x\n"})
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n"})
+    subprocess.run(
+        [
+            *GIT,
+            "-c",
+            "protocol.file.allow=always",
+            "-C",
+            str(root),
+            "submodule",
+            "add",
+            "-q",
+            str(inner),
+            "third/inner",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    taken = [p for p in _all(root) if not p.startswith("third/")]
+    done = _run(root, taken)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_run_given_nothing_taken_fails(tmp_path: Path) -> None:
+    """A cover test that compared nothing never passes."""
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n"})
+    done = _run(root, [])
+    assert done.returncode == 1 and "Fix:" in done.stderr, done.stderr
+
+
+if __name__ == "__main__":
+    basetemp = Path(os.environ["TEST_TMPDIR"]) / "pytest"
+    sys.exit(
+        pytest.main(
+            [__file__, "-p", "no:cacheprovider", "-q", "--basetemp", str(basetemp)]
+        )
+    )

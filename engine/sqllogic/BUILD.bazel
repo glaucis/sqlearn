@@ -13,6 +13,7 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:flags.bzl", "SQ_LINKOPTS")
 load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK")
@@ -116,6 +117,10 @@ sq_copies_test(
     in_release = True,
     target = ":unittest",
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

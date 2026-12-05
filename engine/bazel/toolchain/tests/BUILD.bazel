@@ -5,6 +5,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 
 # The wrapper, written with a stand-in tool, killed while the tool runs and
 # run with a tool that fails: neither leaves a params copy in TMPDIR.
@@ -69,6 +70,10 @@ sh_test(
         "@sq_locked_llvm//:clang-tidy",
     ],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

@@ -5,8 +5,35 @@
 # tree.bzl, as data of its own test.
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+
+# The per-directory checks (engine/bazel/checks.bzl): the main each runs, the
+# cover test's body (//:checks_cover_test), the warnings buildifier's lint
+# takes, and the lock's packages whose programs the checks run (ruff, rumdl,
+# typos, gersemi), seen by every package, each of which calls sq_checks().
+exports_files(
+    [
+        "buildifier_warnings.txt",
+        "check_main.py",
+        "checks_cover.py",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
+    name = "check_tools",
+    visibility = ["//visibility:public"],
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//gersemi",
+        "@sqlearn_pypi//ruff",
+        "@sqlearn_pypi//rumdl",
+        "@sqlearn_pypi//typos",
+    ]),
+)
 
 exports_files(["sql_test.sh"])
 
@@ -96,6 +123,10 @@ py_test(
     ],
     legacy_create_init = 0,
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

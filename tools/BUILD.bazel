@@ -3,6 +3,8 @@
 # bin/ or .pixi/, what tools/fetch.sh installs: a test that runs the installed
 # tools takes them through @sq_test_tools (.bazelignore hides .pixi/).
 
+load("//engine/bazel:checks.bzl", "sq_checks")
+
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
@@ -29,3 +31,7 @@ filegroup(
         "pixi.toml",
     ],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()

@@ -587,7 +587,7 @@ report. Three commits.
   seen failing; then the fetch, its libraries row, `just doctor` naming it,
   `bash tools/fetch.sh` then `just check local libraries` passing. Commit:
   `build: buildifier, a pinned release binary (#106)`.
-- [ ] **Step 2: Write the failing tests**: in `check_main_test.py`, for each
+- [x] **Step 2: Write the failing tests**: in `check_main_test.py`, for each
   tool, a file written in `TEST_TMPDIR` out of form fails its kind naming
   it, and the same file in form passes; no file fails "nothing was checked";
   a setting changed in the copy (`line-length`) changes ruff's verdict (the
@@ -597,12 +597,12 @@ report. Three commits.
   format step for it, each tagged. The cover test's cases on a scratch git
   tree: an untaken file fails, a taken ignored file fails, a file excluded
   with a reason passes.
-- [ ] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all` →
+- [x] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all` →
   every case fails (no main, no macro).
-- [ ] **Step 4: Write** the main, the macro, the cover test, and
+- [x] **Step 4: Write** the main, the macro, the cover test, and
   `known-first-party`. Check the list's case first: `ruff check .` from the
   checkout with and without it → the same findings (none).
-- [ ] **Step 5: Run** step 3's command → pass. Then call `sq_checks()` in
+- [x] **Step 5: Run** step 3's command → pass. Then call `sq_checks()` in
   every BUILD file, and run `tools/bin/bazel test --test_tag_filters=check
   //...` → every test passes on the tree (each failure on the tree is read
   first: a real finding today's `just check local format lint spelling` also
@@ -622,7 +622,7 @@ report. Three commits.
   ls-files --cached --others --exclude-standard` → the spelling glob takes
   nothing outside git's listing, on this Mac and in the checkpoint's Linux
   run.
-- [ ] **Step 6: Measure**: the number of new targets; the first cold run of
+- [x] **Step 6: Measure**: the number of new targets; the first cold run of
       `--test_tag_filters=check //...` (time, load); a second run with nothing
       changed (time, every check cached);
       `tools/bin/bazel test --test_tag_filters=-full //...` with nothing
@@ -631,7 +631,7 @@ report. Three commits.
       so the analysis cost of the new targets is seen. Past 5 s more than before
       for the warm no-op run, the grain is brought to the main session before
       task 3.
-- [ ] **Step 7: Break on purpose**: two spaces put into a Python file's
+- [x] **Step 7: Break on purpose**: two spaces put into a Python file's
       indentation under `validation/` → `//validation:format` fails naming it; a
       line of 90 columns in a page under `docs/adr/` → `//:lint_docs_adr` fails;
       a word misspelt on purpose in `README.md` → `//:spelling` fails; a C++
@@ -641,7 +641,7 @@ report. Three commits.
       `docs/x/y.md` in a new folder → `//:checks_cover_test` passes (the root's
       glob takes it) and a file in a new package with no `sq_checks()` → fails
       naming it. Put each back.
-- [ ] **Step 8: Run** `just check local format lint spelling` → passes (the
+- [x] **Step 8: Run** `just check local format lint spelling` → passes (the
   old judge, unchanged by `known-first-party`). Commit: `test: format, lint
   and spelling a directory under Bazel (#106)`.
 

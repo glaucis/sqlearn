@@ -9,6 +9,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:platforms.bzl", "sq_with_the_step")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
@@ -159,6 +160,10 @@ sq_sql_tests(
     # tier): `sql_<file>_sanitized`, with that build's canaries.
     sanitized_runner = "//engine/sqllogic:unittest_sanitized",
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

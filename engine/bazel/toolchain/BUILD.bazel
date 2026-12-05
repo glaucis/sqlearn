@@ -15,6 +15,7 @@ load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_FLAVOR_REFUSAL", "sq_flavor_guard")
 load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
 load(":installed_test.bzl", "sq_installed_test_suite")
@@ -444,6 +445,10 @@ alias(
 # The packages installed under tools/.pixi against the lock's
 # (installed.bzl), which the tools' identity checks (identity.bzl).
 sq_installed_test_suite(name = "installed_tests")
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

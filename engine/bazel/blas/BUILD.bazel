@@ -17,6 +17,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
 load(":step.bzl", "sq_openblas_step")
 
@@ -117,6 +118,10 @@ py_test(
     toolchains = ["@rules_cc//cc:current_cc_toolchain"],
     deps = ["//engine/bazel/duckdb:step_records"],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

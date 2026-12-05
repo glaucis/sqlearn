@@ -1,0 +1,58 @@
+# The tests of the per-directory checks (engine/bazel/checks.bzl): the main
+# every check runs (check_main.py), the macro's plan and the tests it makes
+# (checks_test.bzl, fixture/), and the cover test's body (checks_cover.py).
+#   tools/bin/bazel test //engine/bazel/tests/checks:all
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load(":checks_test.bzl", "sq_check_plan_test")
+
+py_test(
+    name = "check_main_test",
+    size = "medium",
+    srcs = ["check_main_test.py"],
+    data = [
+        "//engine/bazel:check_main.py",
+        "@sq_build_tools//:buildifier",
+        "@sq_locked_llvm//:clang-format",
+    ],
+    env = {
+        "SQ_BUILDIFIER": "$(rootpath @sq_build_tools//:buildifier)",
+        "SQ_CLANG_FORMAT": "$(rootpath @sq_locked_llvm//:clang-format)",
+        "SQ_MAIN": "$(rootpath //engine/bazel:check_main.py)",
+    },
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+    deps = ["//engine/bazel:check_tools"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+)
+
+sq_check_plan_test(name = "check_plan_test")
+
+py_test(
+    name = "macro_test",
+    size = "small",
+    srcs = ["macro_test.py"],
+    args = ["$(rootpath //engine/bazel/tests/checks/fixture:observed)"],
+    data = ["//engine/bazel/tests/checks/fixture:observed"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+py_test(
+    name = "checks_cover_cases_test",
+    size = "small",
+    srcs = ["checks_cover_cases_test.py"],
+    data = ["//engine/bazel:checks_cover.py"],
+    env = {"SQ_COVER": "$(rootpath //engine/bazel:checks_cover.py)"},
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+    deps = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+)
+
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

@@ -5,6 +5,7 @@
 # back.
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -62,6 +63,10 @@ config_setting(
     flag_values = {"//engine/bazel/toolchain:compiler": "llvm"},
     values = {"platform_suffix": "sanitize"},
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

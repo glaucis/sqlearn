@@ -14,6 +14,7 @@
 # still tested. test_pre_commit_secrets runs from a copy: it reads the hook
 # and the justfile, and takes just and gitleaks from PATH.
 
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 # On 3.12 alone, as just/test.just runs them.
@@ -46,3 +47,7 @@ sq_pytest_files(
         "test_pre_merge_commit.py": _INDEX | {"data": ["//:githooks"]},
     },
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()

@@ -445,6 +445,9 @@ _WHY_LLVM = {
 # and not the other would build under Xcode's clang unrefused, or refuse
 # a flavour that needs nothing.
 _REASONS_DIFFER = sorted(_WHY_LLVM) != sorted(SQ_NEEDS_LLVM)
+
+# A .bzl file has no top-level if: the expression is the check, its value unused.
+# buildifier: disable=no-effect
 _REASONS_DIFFER and fail(
     "engine/bazel/flags.bzl: _WHY_LLVM names {}, SQ_NEEDS_LLVM {}.\n".format(sorted(_WHY_LLVM), sorted(SQ_NEEDS_LLVM)) +
     "Fix: give each flavour of SQ_NEEDS_LLVM its reason in _WHY_LLVM, and no other",

@@ -5,6 +5,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:coverage.bzl", "sq_coverage_test")
 load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
@@ -38,9 +39,23 @@ exports_files(
 # mutation run (:mutate_test, validation/_mutate.py, tests/validation).
 exports_files(["mull.yml"])
 
+# clang-format's settings, which the format checks of the C++ copy beside
+# the files (engine/bazel/checks.bzl).
+filegroup(
+    name = "clang_format_settings",
+    srcs = [".clang-format"],
+    visibility = ["//visibility:public"],
+)
+
 # The CMake files, which the tests of the docs' commands and of the tools by
 # path read (tests/docs, tests/checks): the commands they name, the tools
 # they take.
+filegroup(
+    name = "cmake_definitions",
+    srcs = glob(["cmake/*.cmake"]),
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "cmake_files",
     srcs = ["CMakeLists.txt"] + glob(["cmake/*.cmake"]),
@@ -169,6 +184,14 @@ sq_tier_test(
     name = "coverage_tier_test",
     tag = "full",
     targets = ["coverage_test"],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl), less what git ignores and a run writes.
+sq_checks(
+    exclude = {
+        ".compiler-stamp": "the compiler's identity, one of uv's cache keys, written by just",
+    },
 )
 
 # Every BUILD.bazel and .bzl file under engine/, which

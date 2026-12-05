@@ -14,6 +14,7 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_DEFINES_OWN_HARDENING", "SQ_LINKOPTS")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 
@@ -184,6 +185,10 @@ _BENCH_FLAGS = {
     for program, bench in _BENCHMARKS.items()
     for flavor, must in _BENCH_FLAGS.items()
 ]
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

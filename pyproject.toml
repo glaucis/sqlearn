@@ -197,6 +197,14 @@ ignore = ["PT018"]
 # `_name` for one, so F811 never saw a private helper defined twice.
 dummy-variable-rgx = "^_+$"
 
+[tool.ruff.lint.isort]
+# Our top-level modules, named so that ruff sorts their imports as ours
+# whatever files it sees: a check of one directory's copy under Bazel
+# (engine/bazel/checks.bzl) holds no other folder, and ruff finds a module
+# ours by finding it in the tree. A new top-level module of ours joins here,
+# or its imports sort as another project's.
+known-first-party = ["engine", "sqlearn", "tests", "validation"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 

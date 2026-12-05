@@ -292,7 +292,7 @@ def sq_group(
 
     # The test-only definitions that reach the development copy's lines:
     # its own and its group dependencies', as _PASSED_ON gives them.
-    reaching = {d: True for d in defines}
+    reached = {d: True for d in defines}
     for dep in deps:
         label = native.package_relative_label(dep)
         if not _is_group(label):
@@ -300,8 +300,8 @@ def sq_group(
         if label.name not in _PASSED_ON:
             fail("sq_group(name = \"{}\"): the group {} has no entry in _PASSED_ON.\nFix: add it, with the test-only definitions it passes on (engine/bazel/group.bzl)".format(name, label.name))
         for d in _PASSED_ON[label.name]:
-            reaching[d] = True
-    reaching = sorted(reaching)
+            reached[d] = True
+    reaching = sorted(reached)
     if sorted(_PASSED_ON.get(name, [None])) != reaching:
         fail("sq_group(name = \"{}\"): _PASSED_ON gives it {}, but its defines and its group dependencies give {}.\nFix: set its entry to {} (engine/bazel/group.bzl)".format(
             name,

@@ -41,8 +41,10 @@ def _run(rctx, command, fix, environment = {}):
     return done.stdout.strip()
 
 def _wrap(rctx, name, tool, dsymutil = ""):
-    """Write the wrapper bin/<name> for the tool at an absolute path, and the
-    dsymutil a link that asks for a .dSYM runs after it (macOS alone)."""
+    """Write the wrapper bin/<name> for the tool at an absolute path.
+
+    And the dsymutil a link that asks for a .dSYM runs after it (macOS alone).
+    """
     template = Label("//engine/bazel/toolchain:wrapper.sh")
 
     # Watched, so an edit of the wrapper writes every wrapper again.
@@ -76,10 +78,12 @@ def _builtin_includes(rctx, compiler, arguments, fix):
     return folders
 
 def _resource_share(rctx, compiler, fix):
-    """Return the compiler's resource folder's share/, as named and as it
-    leads: a sanitized compile records the sanitizer's ignore list there
+    """Return the compiler's resource folder's share/, as named and as it leads.
+
+    A sanitized compile records the sanitizer's ignore list there
     (asan_ignorelist.txt) among what it read, and Bazel's check of what a
-    compile includes refuses an absolute path it was not told of."""
+    compile includes refuses an absolute path it was not told of.
+    """
     done = rctx.execute([compiler, "-print-resource-dir"], timeout = 60)
     if done.return_code != 0:
         fail("{} named no resource folder: {}\nFix: {}".format(compiler, done.stderr.strip(), fix))
@@ -88,9 +92,12 @@ def _resource_share(rctx, compiler, fix):
     return [share] if real == share else [share, real]
 
 def _module_map(rctx, folders, fix):
-    """Write module.modulemap, the toolchain's own module: every header of the
-    compiler's built-in folders, textual, so the layering check takes them as
-    the system's (as rules_cc's generate_system_module_map.sh does)."""
+    """Write module.modulemap, the toolchain's own module.
+
+    Every header of the compiler's built-in folders, textual, so the layering
+    check takes them as the system's (as rules_cc's
+    generate_system_module_map.sh does).
+    """
     real = []
     for folder in folders:
         path = str(rctx.path(folder).realpath)
@@ -111,8 +118,10 @@ echo '}'
     rctx.file("module.modulemap", done.stdout)
 
 def _sdk_folders(rctx, sdk):
-    """Return the SDK's folder, as named and as it leads: a compile records its
-    SDKSettings.json among what it read."""
+    """Return the SDK's folder, as named and as it leads.
+
+    A compile records its SDKSettings.json among what it read.
+    """
     real = str(rctx.path(sdk).realpath)
     return [sdk] if real == sdk else [sdk, real]
 
@@ -201,7 +210,7 @@ def _locked_llvm_impl(rctx):
     # in HANDOFF.md); the lock names the package, so a moved lock makes the
     # built-in folders and the module map again.
     rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
-    values = {"root": str(root)}
+    values = {}
     arguments = []
     if rctx.os.name == "mac os x":
         developer = _developer(rctx, _LLVM_FIX)

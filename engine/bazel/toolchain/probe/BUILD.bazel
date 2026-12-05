@@ -10,6 +10,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("@sq_locked_llvm//:defs.bzl", "SYSROOT")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load(
     ":allowed.bzl",
     "ARCHIVE_ALLOWED",
@@ -92,6 +93,10 @@ sh_test(
     ],
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).
