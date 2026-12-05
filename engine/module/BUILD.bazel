@@ -19,7 +19,7 @@ load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "S
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:site.bzl", "sq_site")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
-load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED_WITHOUT_RUN_PATH")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
@@ -131,10 +131,11 @@ py_library(
 # and libstdc++ linked inside on Linux alone), with the BLAS raw links
 # (Accelerate, or OpenBLAS's libm), glibc's libdl on Linux, which DuckDB
 # and cpptrace call, and the form the toolchain gives the place's linker
-# for a library whose every object is kept (alwayslink).
+# for a library whose every object is kept (alwayslink). No run path: the
+# module turns the toolchain's off, and one that comes back fails here.
 sq_args_test(
     name = "module_link_test",
-    link = LINK_ALLOWED + SQ_MODULE_LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED,
+    link = LINK_ALLOWED_WITHOUT_RUN_PATH + SQ_MODULE_LINK_ALLOWED + SQ_BLAS_LINK + SQ_LIBDL_LINK + SQ_ALWAYSLINK_ALLOWED,
     target = ":_duckdb",
 )
 
@@ -158,8 +159,19 @@ sq_release_folder_test(
     target_under_test = ":site",
 )
 
-# The module's shape on macOS: a Mach-O bundle, what it loads, its entries,
-# and its map (module_shape_test.sh). Mach-O's alone: Linux's shape is
+# The module's linker map, on every place (module_map_test.sh): no
+# function of a test build in it, and an object of each group, of the
+# extension and of DuckDB.
+sh_test(
+    name = "module_map_test",
+    srcs = ["module_map_test.sh"],
+    args = ["$(rootpath :_duckdb.map)"],
+    data = [":_duckdb.map"],
+    size = "small",
+)
+
+# The module's shape on macOS: a Mach-O bundle, what it loads, its entries
+# (module_shape_test.sh). Mach-O's alone: Linux's shape is
 # module_linux_test's.
 sh_test(
     name = "module_shape_test",
@@ -167,11 +179,9 @@ sh_test(
     args = [
         "$(rootpath @sq_locked_llvm//:nm)",
         "$(rootpath :_duckdb.abi3.so)",
-        "$(rootpath :_duckdb.map)",
     ],
     data = [
         ":_duckdb.abi3.so",
-        ":_duckdb.map",
         "@sq_locked_llvm//:nm",
     ],
     size = "small",

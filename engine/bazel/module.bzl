@@ -52,7 +52,8 @@ _UNSUPPORTED_ON_MACOS = [
 # never linked against); and the toolchain's run path to the locked
 # environment's standard library (engine/bazel/toolchain/llvm.bzl), which
 # the module, holding libstdc++ inside it, does not load, and which would
-# name a folder of this checkout in its dynamic section.
+# name a folder of this checkout in its dynamic section (module_link_test
+# refuses it on the line, module_linux_test in the binary).
 _UNSUPPORTED_ON_LINUX = [
     "set_soname",
     "sq_standard_library_run_path",
