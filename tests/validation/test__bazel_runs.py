@@ -686,7 +686,10 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     coverage: 28 each, 29 with its refusal) and the five flavours'
     refusals under Xcode's clang, and 8 of task 5: the canaries of tsan
     (full.sh's row) and tysan, TypeSanitizer's hook and its three tests,
-    and the canaries and groups read in the two macOS flavours."""
+    and the canaries and groups read in the two macOS flavours, and 3 of
+    task 6: bench_hardening's flags tests (libc++'s) and the groups read
+    for macOS's leaks; the leaks tests themselves are `full`, so the
+    by-change run's tag filter leaves them out."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -705,11 +708,20 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         "//engine/tests/tysan:tysan_hook_exceptions",
         "//engine/tests/tysan:tysan_hook_needed",
     ]
+    leaks_and_benchmarks = [
+        "//engine/bazel/tests:crash_out_of_leaks_test",
+        "//engine/bench:bench_hardening_flags_profile_test",
+        "//engine/bench:bench_hardening_flags_release_test",
+    ]
     assert set(before) <= set(found)
     assert set(sanitizers) <= set(found)
+    assert set(leaks_and_benchmarks) <= set(found)
+    assert not [label for label in found if ":leaks_" in label]
     # Dev's leak check runs on Linux: its canary is never a skip there.
     assert "//engine/tests/canary:lsan" not in found
-    flavours = sorted(set(found) - set(before) - set(sanitizers))
+    flavours = sorted(
+        set(found) - set(before) - set(sanitizers) - set(leaks_and_benchmarks)
+    )
     assert len(flavours) == 89
     for flavour in ("tysan", "fuzzing", "coverage"):
         named = [

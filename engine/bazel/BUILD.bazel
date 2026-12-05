@@ -14,6 +14,9 @@ exports_files(["sql_test.sh"])
 # engine/bazel/compile_test.bzl), and its own test.
 exports_files(["sanitizer_env.sh"])
 
+# The script each group's leaks test runs (sq_leaks_test, engine/bazel/leaks.bzl).
+exports_files(["leaks_test.sh"])
+
 # The tests a Linux run skips as incompatible, a section a row: read by
 # bazel.yml's skip check (validation/_bazel_runs.py skipped), held by its
 # test and by one_home_test to be the one list.

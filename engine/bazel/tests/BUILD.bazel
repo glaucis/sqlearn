@@ -989,6 +989,18 @@ sq_left_out_test(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
+# The crash group alone has no `leaks` test (its skip_leaks: its forked
+# children hang under leaks --atExit), every other group's runs on macOS's
+# release programs, as just/slow.just's _leaks-run leaves test_crash alone
+# out.
+sq_left_out_test(
+    name = "crash_out_of_leaks_test",
+    flavor = "leaks",
+    left = ["crash"],
+    programs = _REPORT_LINES_PROGRAMS,
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
 # The tests' tools (engine/bazel/toolchain/test_tools.bzl): just, uv and git,
 # whose versions `versions` names, the identity, and the checkout's tools/bin.
 sh_test(

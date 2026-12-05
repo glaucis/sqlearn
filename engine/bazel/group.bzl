@@ -24,8 +24,12 @@ A group gives these targets in its package:
   launcher that puts the flavour's sanitizer options before the user's
   (sq_launched_test, engine/bazel/compile_test.bzl); neither in a flavour
   of `skip_flavors`;
+- `:leaks_<name>`, macOS's `leaks` on the release program (sq_leaks_test,
+  engine/bazel/leaks.bzl), tagged `full`; not for a group that says why in
+  its `skip_leaks`;
 - `:test_<name>_flavours`, which says whether the two are built in the
-  flavour at hand, for //engine/bazel/tests:crash_out_of_tysan_test;
+  flavour at hand, and whether `:leaks_<name>` is, for
+  //engine/bazel/tests:crash_out_of_tysan_test and crash_out_of_leaks_test;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -73,6 +77,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
+load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
 load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -166,13 +171,21 @@ SqTestFlavoursInfo = provider(
     fields = {
         "built": "Whether they are compatible here.",
         "group": "The group's name.",
+        "leaks": "Whether its `:leaks_<group>` is made and compatible here.",
     },
 )
 
+_INCOMPATIBLE = Label("@platforms//:incompatible")
+
 def _test_flavours_impl(ctx):
+    built = _INCOMPATIBLE not in [c.label for c in ctx.attr.constraints]
+
+    # The leaks test's constraints are its own and the group's test's,
+    # read apart: both may name @platforms//:incompatible at once.
     return [SqTestFlavoursInfo(
-        built = Label("@platforms//:incompatible") not in [c.label for c in ctx.attr.constraints],
+        built = built,
         group = ctx.attr.group,
+        leaks = ctx.attr.leaks and built and _INCOMPATIBLE not in [c.label for c in ctx.attr.leaks_constraints],
     )]
 
 # Never incompatible itself: it reads the very constraints the group's test
@@ -183,6 +196,8 @@ _test_flavours = rule(
     attrs = {
         "constraints": attr.label_list(doc = "The test's target_compatible_with."),
         "group": attr.string(mandatory = True),
+        "leaks": attr.bool(doc = "Whether the group has a `:leaks_<group>`."),
+        "leaks_constraints": attr.label_list(doc = "Its target_compatible_with beyond the group's test's."),
     },
 )
 
@@ -197,6 +212,7 @@ def sq_group(
         test_args = [],
         test_args_by_flavor = {},
         skip_flavors = {},
+        skip_leaks = None,
         data = [],
         isolated_srcs = {}):
     """A group of engine/src/: its two copies, its test program and their tests.
@@ -224,6 +240,10 @@ def sq_group(
             nor its test, each with why: {"tysan": "<why>"}. Every other
             flavour runs it (//engine/bazel/tests:crash_out_of_tysan_test
             holds which group leaves which).
+        skip_leaks: Why the group has no `:leaks_<name>`, or None: every
+            group with tests runs under macOS's leaks in release
+            (//engine/bazel/tests:crash_out_of_leaks_test holds which
+            group leaves it).
         data: The files the test program reads when it runs.
         isolated_srcs: Sources of the group that alone see some libraries,
             each mapped to those libraries (core's {"version.cpp":
@@ -249,6 +269,8 @@ def sq_group(
         unknown = [f for f in flavors if f not in SQ_FLAVORS]
         if unknown:
             fail("sq_group(name = \"{}\"): {} names {}, no flavour.\nFix: one of {}".format(name, what, ", ".join(unknown), ", ".join(SQ_FLAVORS)))
+    if skip_leaks != None and not skip_leaks:
+        fail("sq_group(name = \"{}\"): skip_leaks gives no reason.\nFix: say why its tests leave macOS's leaks, or leave it None".format(name))
     unsaid = [f for f, why in skip_flavors.items() if not why]
     if unsaid:
         fail("sq_group(name = \"{}\"): skip_flavors gives no reason for {}.\nFix: say why its tests leave that flavour".format(name, ", ".join(unsaid)))
@@ -413,10 +435,22 @@ def sq_group(
         timeout = "moderate",
         target_compatible_with = compatible,
     )
+    # macOS's leaks on the release program, but where the group says why
+    # not (skip_leaks), as just/slow.just's _leaks-run.
+    if skip_leaks == None:
+        sq_leaks_test(
+            name = "leaks_" + name,
+            program = ":" + program,
+            args = test_args,
+            data = data,
+            target_compatible_with = compatible,
+        )
     _test_flavours(
         name = "test_{}_flavours".format(name),
         group = name,
         constraints = compatible,
+        leaks = skip_leaks == None,
+        leaks_constraints = SQ_LEAKS_COMPATIBLE,
         visibility = ["//engine/bazel/tests:__pkg__"],
     )
 

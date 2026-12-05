@@ -41,6 +41,12 @@ sq_group(
                  "there are the tool's limit, not our code's (engine/CMakeLists.txt, " +
                  "lines 373-390)",
     },
+    # The one group out of macOS's leaks (//engine/bazel/tests:crash_out_of_leaks_test).
+    skip_leaks = "test_crash forks a child for each case, and under leaks " +
+                 "--atExit those children hang until their alarm ends them, " +
+                 "so its cases fail for the tool's sake; its leaks are " +
+                 "LeakSanitizer's, in the lsan flavour (just/slow.just, " +
+                 "_leaks-run)",
     tests = [
         "//engine/tests/crash:test_report_directory.cpp",
         "//engine/tests/crash:test_handler.cpp",

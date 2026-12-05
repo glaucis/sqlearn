@@ -119,6 +119,14 @@ new_local_repository(
     path = "engine/third_party/cpptrace",
 )
 
+# nanobench's one header, for the benchmark programs alone (//engine/bench),
+# never the module.
+new_local_repository(
+    name = "nanobench",
+    build_file = "//engine/bazel/third_party:nanobench.BUILD",
+    path = "engine/third_party/nanobench",
+)
+
 # OpenBLAS's submodule: on Linux its sources, which OpenBLAS's step builds
 # (//engine/bazel/blas:step), and everywhere its two licence files, which
 # THIRD_PARTY.md's OpenBLAS and Reference LAPACK rows link and the licence

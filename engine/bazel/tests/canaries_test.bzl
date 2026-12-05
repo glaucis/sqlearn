@@ -18,7 +18,9 @@ fails here, not by a test that never ran.
 each group's `:test_<group>_flavours` (engine/bazel/group.bzl): the groups
 whose test leaves the flavour (sq_group's `skip_flavors`) must be exactly
 those named, so a group cannot leave a flavour unseen
-(//engine/bazel/tests:crash_out_of_tysan_test).
+(//engine/bazel/tests:crash_out_of_tysan_test). Its `leaks` reads, in
+release, which groups have no `:leaks_<group>` there (sq_group's
+`skip_leaks`; //engine/bazel/tests:crash_out_of_leaks_test).
 
 The flavour is set as sq_flags_test sets it (engine/bazel/flags_test.bzl):
 analysistest.make's config_settings, one rule a flavour, with the locked
@@ -150,11 +152,20 @@ _groups_subject = rule(
 def _left_out_impl(ctx):
     env = analysistest.begin(ctx)
     groups = analysistest.target_under_test(env)[_GroupsInfo].groups
-    left = sorted([g.group for g in groups if not g.built])
+    leaks = ctx.attr.flavor == "leaks"
+    left = sorted([g.group for g in groups if not (g.leaks if leaks else g.built)])
     want = sorted(ctx.attr.left)
     if not groups:
         analysistest.fail(env, "no group was read: the test proves nothing")
-    if left != want:
+    if left != want and leaks:
+        analysistest.fail(env, ("Under macOS's leaks the tests of {} are left out, not those of {} alone: " +
+                                "a group left out of leaks unseen is a check lost.\nFix: say why in the " +
+                                "group's skip_leaks, or take it out (engine/bazel/group.bzl), as " +
+                                "just/slow.just's _leaks-run leaves test_crash alone out").format(
+            ", ".join(left) or "no group",
+            ", ".join(want) or "no group",
+        ))
+    elif left != want:
         analysistest.fail(env, ("In {} the tests of {} are left out, not those of {} alone: a group whose " +
                                 "tests leave a flavour unseen is a check lost.\nFix: name the flavour in " +
                                 "the group's skip_flavors with why, or take it out (engine/bazel/group.bzl), " +
@@ -172,7 +183,11 @@ _LEFT_OUT_ATTRS = {
 
 _tysan_left_out_test = analysistest.make(_left_out_impl, attrs = _LEFT_OUT_ATTRS, config_settings = _settings("tysan", "llvm"))
 
+# leaks is no flavour: its tests are built in release (engine/bazel/leaks.bzl).
+_leaks_left_out_test = analysistest.make(_left_out_impl, attrs = _LEFT_OUT_ATTRS, config_settings = _settings("release"))
+
 _LEFT_OUT_TESTS = {
+    "leaks": _leaks_left_out_test,
     "tysan": _tysan_left_out_test,
 }
 
@@ -181,7 +196,8 @@ def sq_left_out_test(name, flavor, left, programs, **kwargs):
 
     Args:
         name: The test's name.
-        flavor: The flavour.
+        flavor: The flavour, or `leaks` for the groups with no
+            `:leaks_<group>` in release.
         left: The groups whose tests leave it.
         programs: Every group's test program (report_lines_test's list),
             whose `:test_<group>_flavours` is read.

@@ -11,6 +11,8 @@
 //engine/module:module_shape_test the Mach-O bundle's shape (its minimum macOS, its loads, its entries); its map checks run everywhere as module_map_test
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:bench_hardening_flags_profile_test the hardening benchmark in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:bench_hardening_flags_release_test the hardening benchmark in release, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)
@@ -105,6 +107,7 @@
 //engine/bazel/tests:canaries_test_fuzzing the canaries read in the fuzzing flavour, built on macOS alone: fuzzing is macOS's proof (engine/bazel/flags.bzl)
 //engine/bazel/tests:canaries_test_tysan the canaries read in the tysan flavour, built on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/flags.bzl)
 //engine/bazel/tests:crash_out_of_tysan_test the groups' tests read in the tysan flavour, built on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/flags.bzl)
+//engine/bazel/tests:crash_out_of_leaks_test the groups' tests read for macOS's leaks, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/bazel/tests:hook_loaded_test TypeSanitizer's hook for aligned_alloc, built in tysan on macOS alone: macOS's runtime lacks that hook (engine/tests/tysan/)
 //engine/tests/canary:tsan ThreadSanitizer's canary, built in tsan alone: the by-change tier runs dev, and tsan is full.sh's row (engine/bazel/compile_test.bzl)
 //engine/tests/canary:tysan TypeSanitizer's canary, built in tysan on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/compile_test.bzl)
