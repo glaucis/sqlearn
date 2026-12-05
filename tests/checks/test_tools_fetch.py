@@ -34,6 +34,14 @@ PLACES = {
 }
 """Each place's names in pixi's and gitleaks' archives and in Bazel's binary."""
 
+BUILDIFIER = {
+    ("Darwin", "arm64"): "buildifier-darwin-arm64",
+    ("Linux", "x86_64"): "buildifier-linux-amd64",
+    ("Linux", "aarch64"): "buildifier-linux-arm64",
+}
+"""Each place's buildifier release binary, served as itself, its version in the
+address alone."""
+
 LINKED = (
     "cmake",
     "ctest",
@@ -129,6 +137,11 @@ class Scratch:
     ) -> None:
         """Make each place's archives, and checksums.txt of them."""
         lines = []
+        for name in BUILDIFIER.values():
+            text = f'#!/bin/sh\necho buildifier {version} {name} "$@"\n'
+            (self.served / name).write_text(text)
+            own = hashlib.sha256(text.encode()).hexdigest()
+            lines.append(f"{own}  https://example.invalid/{version}/{name}\n")
         for pixi, gitleaks, bazel in PLACES.values():
             name = f"bazel-{version}-{bazel}"
             text = f'#!/bin/sh\necho bazel {version} {bazel} "$@"\n'
@@ -166,7 +179,7 @@ class Scratch:
             name = rest.rsplit("/", 1)[-1].partition(":")[0]
             if name.startswith(which):
                 data = text.encode()
-                if which == "bazel":
+                if which in {"bazel", "buildifier"}:
                     (self.served / name).write_bytes(data)
                     digest = hashlib.sha256(data).hexdigest()
                 elif rest.endswith(f":{which}"):
@@ -262,6 +275,13 @@ def test_the_tools_are_fetched(scratch: Scratch) -> None:
         check=True,
     )
     assert ran.stdout.startswith("bazel 1 ")
+    ran = subprocess.run(
+        [scratch.tools / "bin" / "buildifier", "--version"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ran.stdout.startswith("buildifier 1 ")
 
 
 def test_the_links_hold_no_linker(scratch: Scratch) -> None:
@@ -269,7 +289,7 @@ def test_the_links_hold_no_linker(scratch: Scratch) -> None:
     linker, archiver or compiler of the environment's."""
     assert scratch.run().returncode == 0
     held = {p.name for p in (scratch.tools / "bin").iterdir()}
-    assert held == {*LINKED, "gitleaks", "bazel", "commitlint"}
+    assert held == {*LINKED, "gitleaks", "bazel", "buildifier", "commitlint"}
 
 
 def test_bazel_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
@@ -280,6 +300,15 @@ def test_bazel_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
     link = scratch.tools / "bin" / "bazel"
     assert os.readlink(link) == "../.pixi-bin/bazel"
     assert os.access(scratch.tools / ".pixi-bin" / "bazel", os.X_OK)
+
+
+def test_buildifier_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
+    """buildifier is served as itself too, its binary pinned, and
+    ``tools/bin/buildifier`` leads to it, never to another on the PATH."""
+    assert scratch.run().returncode == 0
+    link = scratch.tools / "bin" / "buildifier"
+    assert os.readlink(link) == "../.pixi-bin/buildifier"
+    assert os.access(scratch.tools / ".pixi-bin" / "buildifier", os.X_OK)
 
 
 def test_bazelversion_names_the_pinned_bazel() -> None:
@@ -318,7 +347,7 @@ def test_pixi_is_always_called_locked(scratch: Scratch) -> None:
     assert scratch.installs() == ["install --locked", "install --locked"]
 
 
-@pytest.mark.parametrize("which", ["pixi", "gitleaks", "bazel"])
+@pytest.mark.parametrize("which", ["pixi", "gitleaks", "bazel", "buildifier"])
 def test_a_file_with_another_checksum_is_refused(scratch: Scratch, which: str) -> None:
     """The file is named, nothing of it is put in place, and nothing runs."""
     for path in scratch.served.glob(f"{which}*"):
@@ -355,7 +384,7 @@ def test_fetching_again_changes_nothing(scratch: Scratch) -> None:
     """What is there is not downloaded again, nor written again."""
     assert scratch.run().returncode == 0
     before, asked = scratch.tree(), scratch.downloads()
-    assert len(asked) == 3
+    assert len(asked) == 4
     scratch.no_network.touch()
     assert scratch.run().returncode == 0
     assert scratch.tree() == before
@@ -373,7 +402,7 @@ def test_a_new_checksum_fetches_the_new_file(scratch: Scratch) -> None:
     assert ran.stdout.startswith("gitleaks 2 ")
 
 
-@pytest.mark.parametrize("which", ["pixi", "gitleaks", "bazel"])
+@pytest.mark.parametrize("which", ["pixi", "gitleaks", "bazel", "buildifier"])
 def test_a_program_changed_in_place_is_fetched_again(
     scratch: Scratch, which: str
 ) -> None:
@@ -431,6 +460,7 @@ def test_each_place_takes_its_own_files(
         f"pixi-{pixi}.tar.gz",
         f"gitleaks_1_{gitleaks}.tar.gz",
         f"bazel-1-{bazel}",
+        BUILDIFIER[system, machine],
     ]
 
 
@@ -621,7 +651,13 @@ def test_commitlints_parts_are_looked_for(scratch: Scratch, lost: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", [".pixi-bin/pixi", ".pixi-bin/gitleaks", ".pixi-bin/bazel"]
+    "path",
+    [
+        ".pixi-bin/pixi",
+        ".pixi-bin/gitleaks",
+        ".pixi-bin/bazel",
+        ".pixi-bin/buildifier",
+    ],
 )
 def test_a_program_that_cannot_run_is_made_again(scratch: Scratch, path: str) -> None:
     """Its bytes are right and its mode is not."""
@@ -673,7 +709,7 @@ def test_the_programs_folder_holds_the_programs_alone(scratch: Scratch) -> None:
     """No note is left beside them."""
     assert scratch.run().returncode == 0
     held = sorted(p.name for p in (scratch.tools / ".pixi-bin").iterdir())
-    assert held == ["bazel", "gitleaks", "pixi"]
+    assert held == ["bazel", "buildifier", "gitleaks", "pixi"]
 
 
 def test_deep_installs_the_environment_afresh(scratch: Scratch) -> None:
@@ -958,16 +994,20 @@ def test_a_folder_that_is_not_the_tools_is_refused(scratch: Scratch) -> None:
 
 def test_the_real_checksums_cover_each_place() -> None:
     """Two archives a place, over https, and the program in each, and Bazel's
-    release binary, each with a whole SHA-256."""
+    and buildifier's release binaries, each with a whole SHA-256."""
     lines = (TOOLS / "checksums.txt").read_text().splitlines()
-    assert len(lines) == 5 * len(PLACES)
+    assert len(lines) == 6 * len(PLACES)
     where = (
         r"(https://github\.com/\S+\.tar\.gz|\S+\.tar\.gz:(pixi|gitleaks)"
         r"|https://github\.com/bazelbuild/bazel/releases/download/9\.3\.3/"
-        r"bazel-9\.3\.3-(darwin-arm64|linux-x86_64|linux-arm64))"
+        r"bazel-9\.3\.3-(darwin-arm64|linux-x86_64|linux-arm64)"
+        r"|https://github\.com/bazel-contrib/buildtools/releases/download/v10\.2\.0/"
+        r"buildifier-(darwin-arm64|linux-amd64|linux-arm64))"
     )
     for line in lines:
         assert re.fullmatch(rf"[0-9a-f]{{64}}  {where}", line)
+    for buildifier in BUILDIFIER.values():
+        assert sum(line.endswith(f"/v10.2.0/{buildifier}") for line in lines) == 1
     for pixi, gitleaks, bazel in PLACES.values():
         assert sum(line.endswith(f"/bazel-9.3.3-{bazel}") for line in lines) == 1
         assert sum(f"/v0.85.0/pixi-{pixi}." in line for line in lines) == 1

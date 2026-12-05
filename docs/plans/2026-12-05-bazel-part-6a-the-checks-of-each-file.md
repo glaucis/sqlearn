@@ -577,7 +577,7 @@ report. Three commits.
   not taken, or taken and ignored by git, fails, naming it with its `Fix:`
   line.
 
-- [ ] **Step 1: buildifier.** Its release binaries for `darwin-arm64`,
+- [x] **Step 1: buildifier.** Its release binaries for `darwin-arm64`,
   `linux-amd64` and `linux-arm64` at one buildtools version, each SHA-256
   read from the release and written into `tools/checksums.txt`;
   `tools/fetch.sh` fetches, checks and links it into `tools/bin` as it does

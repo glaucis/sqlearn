@@ -263,7 +263,7 @@ def stores(
             "tools/.pixi-bin/",
             root / "tools" / ".pixi-bin",
             "tools/fetch.sh",
-            "pixi, gitleaks and bazel, one of each",
+            "pixi, gitleaks, bazel and buildifier, one of each",
             "nothing (tools/fetch.sh remakes it)",
         ),
         Store(

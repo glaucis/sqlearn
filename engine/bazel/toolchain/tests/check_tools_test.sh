@@ -1,7 +1,8 @@
 #!/bin/sh
 # The locked check tools as labels (//engine/bazel/toolchain/tests:check_tools_test):
 # each runs, prints the lock's version whole, and lies under the lock's environment
-# (tools/.pixi/envs/default), never a copy or another install; the
+# (tools/.pixi/envs/default), or for a pinned release binary (buildifier) under
+# tools/.pixi-bin, never a copy or another install; the
 # include-what-you-use mappings shipped with it are there too.
 #
 #   check_tools_test.sh <name> <version text> <file> ... -- <mapping> ...
@@ -15,6 +16,8 @@ fail() {
 
 # The lock's environment, as the real path of what it holds names it.
 ENV=/tools/.pixi/envs/default/
+# Where tools/fetch.sh puts the release binaries tools/checksums.txt pins.
+PINNED=/tools/.pixi-bin/
 
 checked=0
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do
@@ -30,8 +33,8 @@ while [ $# -gt 0 ] && [ "$1" != "--" ]; do
         continue
     }
     case $real in
-    *"$ENV"bin/*) ;;
-    *) fail "$name: $file is $real, not a program of the lock's environment ($ENV)" ;;
+    *"$ENV"bin/* | *"$PINNED"*) ;;
+    *) fail "$name: $file is $real, not a program of the lock's environment ($ENV) or a pinned one ($PINNED)" ;;
     esac
     seen=$("$file" --version 2>&1) || fail "$name: $file --version failed: $seen"
     # The version text whole: never followed by a digit or a dot, so 1.7.1

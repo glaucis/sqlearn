@@ -4,7 +4,8 @@ cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang, and
 @sq_build_tools, the locked CMake, Ninja and ccache that DuckDB's step runs
 (engine/bazel/duckdb/step.bzl), with this machine's cores (for the step's
 resource_set) and the step's ccache store, and the locked include-what-you-use
-(with the mappings it ships), actionlint and zizmor that the checks run.
+(with the mappings it ships), actionlint and zizmor that the checks run, and
+buildifier, a pinned release binary (tools/checksums.txt).
 @sq_locked_llvm also links the same LLVM's clang-tidy and clang-format.
 
 Each writes, for each tool, a small wrapper (wrapper.sh, its @TOOL@ the
@@ -311,9 +312,12 @@ _DUCKDB_SANITIZE_CCACHE = "~/.cache/sqlearn/duckdb-sanitize-ccache"
 # The locked tools of @sq_build_tools, each a label of its own: CMake, Ninja
 # and ccache, which DuckDB's step runs, the tools' identity among each one's
 # files; include-what-you-use, actionlint and zizmor, which the checks' tests
-# run, one file each (for $(rootpath)), the identity in its runfiles.
+# run, one file each (for $(rootpath)), the identity in its runfiles; and
+# buildifier, a pinned release binary of tools/.pixi-bin (tools/checksums.txt),
+# not the lock's, the same form.
 _STEP_TOOLS = ["cmake", "ninja", "ccache"]
 _CHECK_TOOLS = ["include-what-you-use", "actionlint", "zizmor"]
+_PINNED_TOOLS = ["buildifier"]
 
 # Where the lock's include-what-you-use keeps the mappings it ships
 # (python3.8.imp among them), :iwyu_mappings.
@@ -330,6 +334,14 @@ def _build_tools_impl(rctx):
 
         # A link, so the tool finds its own files by its real path, and
         # engine/cmake/tools.cmake knows it for the locked one.
+        rctx.symlink(tool, "bin/" + name)
+
+    pinned = rctx.workspace_root.get_child("tools").get_child(".pixi-bin")
+    for name in _PINNED_TOOLS:
+        tool = pinned.get_child(name)
+        if not tool.exists:
+            fail("The pinned {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
+        rctx.watch(tool)
         rctx.symlink(tool, "bin/" + name)
 
     # On Linux the locked LLVM's archiver and binary tools too, which CMake
@@ -390,7 +402,7 @@ CCACHE_SANITIZE_STORE = "{sanitize_store}"
     ))
     rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake, Ninja and
 # ccache (tools/.pixi/envs/default/bin), for DuckDB's step; include-what-you-use,
-# its mappings, actionlint and zizmor, for the checks. Each carries the tools'
+# its mappings, actionlint, zizmor and buildifier, for the checks. Each carries the tools'
 # identity, so a tool that moves reruns what runs it.
 package(default_visibility = ["//visibility:public"])
 
@@ -409,7 +421,7 @@ filegroup(
     srcs = ["bin/{name}"],
     data = ["@sq_tools_identity//:identity"],
 )
-""".format(name = name) for name in _CHECK_TOOLS]) + """
+""".format(name = name) for name in _CHECK_TOOLS + _PINNED_TOOLS]) + """
 filegroup(
     name = "iwyu_mappings",
     srcs = {mappings},
@@ -427,5 +439,5 @@ sq_build_tools = repository_rule(
     implementation = _build_tools_impl,
     environ = ["HOME"],
     local = True,
-    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; include-what-you-use, its mappings, actionlint and zizmor, for the checks; the cores and ccache's two stores.",
+    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; include-what-you-use, its mappings, actionlint, zizmor and buildifier, for the checks; the cores and ccache's two stores.",
 )

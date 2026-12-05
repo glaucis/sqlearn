@@ -31,7 +31,8 @@ py_test(
 # The locked check tools as labels (repos.bzl): each runs, prints the version
 # text below whole, and is a link to the lock's environment; the mappings
 # include-what-you-use ships are there too. The versions are literals, not
-# read from the lock: they move with tools/pixi.toml by hand.
+# read from the lock: they move with tools/pixi.toml (buildifier's with
+# tools/checksums.txt) by hand.
 sh_test(
     name = "check_tools_test",
     size = "small",
@@ -52,11 +53,15 @@ sh_test(
         "zizmor",
         "'zizmor 1.33.1'",
         "$(rootpath @sq_build_tools//:zizmor)",
+        "buildifier",
+        "'buildifier version: 10.2.0'",
+        "$(rootpath @sq_build_tools//:buildifier)",
         "--",
         "$(rootpaths @sq_build_tools//:iwyu_mappings)",
     ],
     data = [
         "@sq_build_tools//:actionlint",
+        "@sq_build_tools//:buildifier",
         "@sq_build_tools//:include-what-you-use",
         "@sq_build_tools//:iwyu_mappings",
         "@sq_build_tools//:zizmor",

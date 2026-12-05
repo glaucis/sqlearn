@@ -26,7 +26,7 @@ table with its own source:
 - the tools of `tools/pixi.toml`, the lock's (ADR 0084);
 - the packages of `pyproject.toml`'s dependencies and groups;
 - the programs `tools/checksums.txt` pins, each by its project's name on
-  GitHub (pixi, gitleaks, Bazel).
+  GitHub (pixi, gitleaks, Bazel, buildtools for buildifier).
 
 Bazel's rule sets, the `bazel_dep` lines of `MODULE.bazel`, are listed below the
 five tables: the check does not read them yet.
@@ -205,6 +205,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
 | bazel | Kept | The build of the move to Bazel (ADR 0090, `docs/specs/bazel.md`), beside CMake until the cut-over; 9.3.3 of 2026-11-19 is the current long-term release. Its own release binary, which embeds its JDK: conda-forge's package is a wrapper that needs a JDK package and reports 9.3.2. | #106 |
+| buildtools | Kept | buildifier formats and lints Bazel's own files (`check_format`, `check_lint` under Bazel, #106); 10.2.0 of 2026-10-28 is the latest release, Apache-2.0, development only. Its own release binary for each place: conda-forge's package is built for `linux-64` alone. | #106 |
 | gitleaks | Kept | Looks for secrets in each commit (the pre-commit hook); 8.30.1 is pinned. | — |
 | pixi | Kept | Installs what `tools/pixi.lock` names (ADR 0084); 0.85.0 is pinned. | — |
 
