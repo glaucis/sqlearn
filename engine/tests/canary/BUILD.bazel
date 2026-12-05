@@ -1,12 +1,14 @@
-# The canaries of the dev flavour (engine/tests/CMakeLists.txt, lines 64-78;
-# sq_add_canary, engine/cmake/hardening.cmake): one program a sanitizer,
-# holding the one fault it finds, built with the flavour and not our
-# warnings. Its test passes only when the program failed with the
-# sanitizer's report (expect_finding.sh), so a flavour whose sanitizer is
-# off, or lets a finding pass, fails. dev carries AddressSanitizer and
-# UndefinedBehaviorSanitizer; in a flavour without them a canary is not
-# built (engine/bazel/compile_test.bzl). The leak, thread and type
-# sanitizers' canaries come with their flavours (part 5).
+# The canaries (engine/tests/CMakeLists.txt, lines 64-99; sq_add_canary,
+# engine/cmake/hardening.cmake): one program a sanitizer, holding the one
+# fault it finds, built with the flavour and not our warnings. Its test
+# passes only when the program failed with the sanitizer's report and the
+# fault's file (expect_finding.sh), run with the flavour's sanitizer options
+# (engine/bazel/sanitizer_env.sh), so a flavour whose sanitizer is off, or
+# lets a finding pass, fails. Each is built where its sanitizer is carried
+# (engine/bazel/compile_test.bzl, _SANITIZERS): asan and ubsan in dev (and
+# fuzzing), lsan in lsan and in the locked LLVM's dev (its leak check), tsan
+# in tsan, tysan in tysan; in a flavour without its sanitizer it is not
+# built, which //engine/bazel/tests:canaries_test_<flavour> holds.
 
 load("//engine/bazel:compile_test.bzl", "sq_canary")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
@@ -28,6 +30,24 @@ sq_canary(
     name = "ubsan",
     src = "ubsan.cpp",
     sanitizer = "undefined",
+)
+
+sq_canary(
+    name = "lsan",
+    src = "lsan.cpp",
+    sanitizer = "leak",
+)
+
+sq_canary(
+    name = "tsan",
+    src = "tsan.cpp",
+    sanitizer = "thread",
+)
+
+sq_canary(
+    name = "tysan",
+    src = "tysan.cpp",
+    sanitizer = "type",
 )
 
 # Its Bazel files and those below it, for //engine:bazel_files

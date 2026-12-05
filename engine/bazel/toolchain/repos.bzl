@@ -222,10 +222,12 @@ def _locked_llvm_impl(rctx):
         _wrap(rctx, name, str(root.get_child("bin").get_child(name)), dsymutil)
     _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)), dsymutil)
 
-    # The readers the tests take (:nm, :readelf), links to the locked ones:
-    # llvm-nm and llvm-readelf read Mach-O and ELF alike; llvm-symbolizer,
-    # AddressSanitizer's symbolizer under the locked LLVM (:symbolizer).
-    for name in ["llvm-nm", "llvm-readelf", "llvm-symbolizer"]:
+    # The readers the tests take (:nm, :objdump, :readelf), links to the
+    # locked ones: llvm-nm and llvm-readelf read Mach-O and ELF alike, and
+    # llvm-objdump a Mach-O program's libraries (hook_loaded_test);
+    # llvm-symbolizer, AddressSanitizer's symbolizer under the locked LLVM
+    # (:symbolizer).
+    for name in ["llvm-nm", "llvm-objdump", "llvm-readelf", "llvm-symbolizer"]:
         tool = root.get_child("bin").get_child(name)
         if not tool.exists:
             fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))

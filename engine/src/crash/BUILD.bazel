@@ -27,14 +27,20 @@ sq_group(
         "//engine/src/raw",
         "@cpptrace",
     ],
-    # ThreadSanitizer intercepts signals and delivers them late, so the tsan
-    # flavour (part 5) leaves out the cases tagged [signals]. Under coverage
-    # (part 5) the test program takes SQ_COVERAGE; under tysan (part 5) the
-    # group has no tests.
-    test_args = select({
-        "//engine:flavor_tsan": ["~[signals]"],
-        "//conditions:default": [],
-    }),
+    # ThreadSanitizer intercepts signals and delivers them late, so the
+    # cases tagged [signals], which test how the handler chains a signal
+    # (delivery, masks, SA_NODEFER, SA_RESETHAND, re-entry), cannot be
+    # trusted under it: the tsan flavour runs the rest of the group
+    # (engine/CMakeLists.txt, lines 359-366). Under coverage (task 10 of
+    # part 5) the test program takes SQ_COVERAGE.
+    test_args_by_flavor = {"tsan": ["~[signals]"]},
+    # The one group a flavour leaves (//engine/bazel/tests:crash_out_of_tysan_test).
+    skip_flavors = {
+        "tysan": "TypeSanitizer cannot see the kernel's writes of siginfo and " +
+                 "ucontext, and every crash case reads them, so its findings " +
+                 "there are the tool's limit, not our code's (engine/CMakeLists.txt, " +
+                 "lines 373-390)",
+    },
     tests = [
         "//engine/tests/crash:test_report_directory.cpp",
         "//engine/tests/crash:test_handler.cpp",

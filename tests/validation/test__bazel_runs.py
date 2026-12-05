@@ -681,10 +681,12 @@ REPO = Path(__file__).resolve().parents[2]
 
 def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     """The file bazel.yml checks: part 4's six less the debug map's test,
-    which is `full` (part 5, task 1), and 89 of part 5's task 4: the flags
+    which is `full` (part 5, task 1), 89 of part 5's task 4: the flags
     tests of the three flavours built on macOS alone (tysan, fuzzing,
     coverage: 28 each, 29 with its refusal) and the five flavours'
-    refusals under Xcode's clang."""
+    refusals under Xcode's clang, and 8 of task 5: the canaries of tsan
+    (full.sh's row) and tysan, TypeSanitizer's hook and its three tests,
+    and the canaries and groups read in the two macOS flavours."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -693,8 +695,21 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         "//engine/src/raw:test_raw_flags_dev_test",
         "//engine/src/raw:test_raw_flags_release_test",
     ]
-    flavours = sorted(set(found) - set(before))
+    sanitizers = [
+        "//engine/bazel/tests:canaries_test_fuzzing",
+        "//engine/bazel/tests:canaries_test_tysan",
+        "//engine/bazel/tests:crash_out_of_tysan_test",
+        "//engine/bazel/tests:hook_loaded_test",
+        "//engine/tests/canary:tsan",
+        "//engine/tests/canary:tysan",
+        "//engine/tests/tysan:tysan_hook_exceptions",
+        "//engine/tests/tysan:tysan_hook_needed",
+    ]
     assert set(before) <= set(found)
+    assert set(sanitizers) <= set(found)
+    # Dev's leak check runs on Linux: its canary is never a skip there.
+    assert "//engine/tests/canary:lsan" not in found
+    flavours = sorted(set(found) - set(before) - set(sanitizers))
     assert len(flavours) == 89
     for flavour in ("tysan", "fuzzing", "coverage"):
         named = [

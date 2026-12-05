@@ -39,12 +39,13 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
         "module.modulemap",
     ])
 
-    # The locked readers, for the tests that read a binary: one file each,
+    # The locked readers, for the tests that read a binary (llvm-objdump a
+    # Mach-O program's libraries, hook_loaded_test): one file each,
     # for $(rootpath), the tools' identity in its runfiles, so a moved tool
     # reruns them.
     # llvm-symbolizer is AddressSanitizer's symbolizer under this compiler
     # (//engine/bazel/toolchain:symbolizer).
-    for name in ["nm", "readelf", "symbolizer"]:
+    for name in ["nm", "objdump", "readelf", "symbolizer"]:
         native.filegroup(
             name = name,
             srcs = ["bin/llvm-" + name],

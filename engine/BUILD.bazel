@@ -91,6 +91,30 @@ filegroup(
     for flavor in SQ_NEEDS_LLVM
 ]
 
+# dev where its compiler is the locked LLVM: on macOS under --config=llvm, and
+# on Linux always, where the locked Clang is the one compiler. There
+# AddressSanitizer's leak check is on (ASAN_OPTIONS=detect_leaks=1,
+# flags.bzl's SQ_TEST_ENVIRONMENT) and LeakSanitizer's canary is built, as
+# CMake's llvm-dev preset gives both (hardening.cmake, lines 176-184;
+# engine/tests/CMakeLists.txt, lines 75-78). Apple's runtime refuses
+# detect_leaks=1 on Apple silicon, so dev under Xcode's clang has neither.
+selects.config_setting_group(
+    name = "dev_under_locked_llvm_on_mac",
+    match_all = [
+        ":flavor_dev",
+        "//engine/bazel/platforms:llvm_on_macos",
+    ],
+)
+
+selects.config_setting_group(
+    name = "dev_with_leak_check",
+    match_any = [
+        ":dev_under_locked_llvm_on_mac",
+        ":dev_on_linux_x86_64",
+        ":dev_on_linux_aarch64",
+    ],
+)
+
 # sqlearn's version (docs/specs/bazel.md §6.6), read by the build identity,
 # the extension's describe file and the site's METADATA, whose version the
 # wheel's name carries: 0+unknown unless the command line gives one. The

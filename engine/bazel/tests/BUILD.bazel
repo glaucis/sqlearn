@@ -16,9 +16,10 @@ load(
     "SQ_DEFINES",
     "SQ_LINKOPTS",
     "SQ_RAW_COPTS",
+    "sq_sanitizer_env",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_llvm_test")
-load(":canaries_test.bzl", "sq_canaries_test")
+load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
 load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
@@ -682,8 +683,45 @@ _NEVER_IN_THIRD_PARTY = [
 ]
 
 # Each sanitizer's canary is built in every flavour that carries its
-# sanitizer, and in no other (engine/bazel/tests/canaries_test.bzl).
+# sanitizer, and in no other (engine/bazel/tests/canaries_test.bzl): dev
+# under each compiler (its leak check under the locked LLVM alone), and each
+# sanitizer flavour. TypeSanitizer and fuzzing are macOS's alone.
 sq_canaries_test(flavor = "dev")
+
+sq_canaries_test(flavor = "llvm_dev")
+
+sq_canaries_test(flavor = "tsan")
+
+sq_canaries_test(flavor = "lsan")
+
+[
+    sq_canaries_test(
+        flavor = flavor,
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for flavor in [
+        "tysan",
+        "fuzzing",
+    ]
+]
+
+# The sanitizers' options go before the user's, who wins
+# (engine/bazel/sanitizer_env.sh): its cases, then the flavour's own, whose
+# entries are written here from CMake's SQ_TEST_ENVIRONMENT
+# (engine/cmake/hardening.cmake, lines 176-211), not read from flags.bzl.
+sh_test(
+    name = "sanitizer_env_test",
+    size = "small",
+    srcs = ["sanitizer_env_test.sh"],
+    args = ["$(rootpath //engine/bazel:sanitizer_env.sh)"] + select({
+        "//engine:dev_with_leak_check": ["ASAN_OPTIONS=detect_leaks=1"],
+        "//engine:flavor_tsan": ["TSAN_OPTIONS=halt_on_error=1"],
+        "//engine:flavor_tysan": ["TYSAN_OPTIONS=halt_on_error=1"],
+        "//conditions:default": [],
+    }),
+    data = ["//engine/bazel:sanitizer_env.sh"],
+    env = sq_sanitizer_env(),
+)
 
 # The transition to release lands in the folder --config=release builds in,
 # from any flavour and either toolchain: what a later part builds through it
@@ -814,6 +852,15 @@ _REPORT_LINES_PROGRAMS = [
     "//engine/tests/canary:canary_ubsan",
 ]
 
+# The canaries of the other sanitizers, not built in dev (but lsan's under
+# the locked LLVM): each one's own test asks its report for the fault's file
+# (expect_finding.sh's WHERE) in the flavour that builds it.
+_REPORT_LINES_ELSEWHERE = [
+    "//engine/tests/canary:canary_lsan",
+    "//engine/tests/canary:canary_tsan",
+    "//engine/tests/canary:canary_tysan",
+]
+
 _REPORT_LINES_COMPATIBLE = select({
     "//engine:flavor_dev": [],
     "//conditions:default": ["@platforms//:incompatible"],
@@ -884,13 +931,62 @@ py_test(
     name = "report_lines_list_test",
     size = "small",
     srcs = ["report_lines_list_test.py"],
-    args = ["--programs"] + _REPORT_LINES_PROGRAMS + [
+    args = ["--programs"] + _REPORT_LINES_PROGRAMS + ["--elsewhere"] + _REPORT_LINES_ELSEWHERE + [
         "--files",
         "$(rootpaths //engine:bazel_files)",
     ],
     data = ["//engine:bazel_files"],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
+)
+
+# Every program of the tysan flavour loads TypeSanitizer's hook for
+# aligned_alloc (//engine/tests/tysan:aligned_alloc_hook) but the one that
+# shows the gap without it, as CMake's sq_target_flavor links it into every
+# executable but UNHOOKED's: the locked llvm-objdump names each program's
+# libraries (hook_loaded_test.sh). The programs are report_lines_test's,
+# less those not built in tysan (crash's test leaves it; the address and
+# undefined canaries are dev's), with tysan's canary and the hook's own two.
+_HOOKED = [
+    p
+    for p in _REPORT_LINES_PROGRAMS
+    if p not in [
+        "//engine/src/crash:test_crash",
+        "//engine/tests/canary:canary_asan",
+        "//engine/tests/canary:canary_ubsan",
+    ]
+] + [
+    "//engine/tests/canary:canary_tysan",
+    "//engine/tests/tysan:tysan_exception_reuse",
+]
+
+_UNHOOKED = "//engine/tests/tysan:tysan_exception_reuse_unhooked"
+
+sh_test(
+    name = "hook_loaded_test",
+    size = "small",
+    srcs = ["hook_loaded_test.sh"],
+    args = [
+        "$(rootpath @sq_locked_llvm//:objdump)",
+        "libsq_tysan_hook.dylib",
+        "$(rootpath {})".format(_UNHOOKED),
+    ] + ["$(rootpath {})".format(p) for p in _HOOKED],
+    data = ["@sq_locked_llvm//:objdump"] + _HOOKED + [_UNHOOKED],
+    target_compatible_with = select({
+        "//engine:tysan_on_macos_arm64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# The crash group's tests alone leave the tysan flavour (its skip_flavors:
+# TypeSanitizer cannot see the kernel's writes of siginfo and ucontext),
+# every other group's run there, as engine/CMakeLists.txt has it.
+sq_left_out_test(
+    name = "crash_out_of_tysan_test",
+    flavor = "tysan",
+    left = ["crash"],
+    programs = _REPORT_LINES_PROGRAMS,
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # The tests' tools (engine/bazel/toolchain/test_tools.bzl): just, uv and git,

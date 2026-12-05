@@ -473,3 +473,86 @@ SQ_LINKOPTS = _by_flavor("linkopts")
 # flavour's sanitizers and hardening define; never our warnings, -Werror,
 # language standard or floating-point rule (its own standard stays its own).
 SQ_THIRD_PARTY_COPTS = _by_flavor("third_party")
+
+# The sanitizers' options each test program and canary of the flavour runs
+# with (hardening.cmake, SQ_TEST_ENVIRONMENT, lines 176-211): a finding
+# stops ThreadSanitizer and TypeSanitizer, which otherwise report and go
+# on; AddressSanitizer's leak check is on in dev wherever the compiler is
+# the locked LLVM (//engine:dev_with_leak_check: macOS under --config=llvm,
+# Linux always, where it restates the runtime's default, so both systems
+# ask the same). Each entry is NAME=options. They go before the user's,
+# who wins: engine/bazel/sanitizer_env.sh puts NAME=options:<the user's>
+# (sq_sanitizer_env, below). A Bazel `env` alone would not: the target's
+# value takes the place of a --test_env one (task 5 of part 5, its report).
+_ASAN_LEAKS = ["ASAN_OPTIONS=detect_leaks=1"]
+
+# On macOS a leak check (lsan's LeakSanitizer, dev's under the locked LLVM)
+# also wants malloc's nano zone off: the blocks Accelerate's dispatch
+# threads hold are reached only from memory in that zone, which the leak
+# check does not scan, so with it on every program that calls LAPACK fails
+# with a leak of libdispatch's (gram's and linalg's tests, 1.4 KB in 22
+# blocks; task 5 of part 5). CMake's presets set nothing: their checks pass
+# where the shell exports MallocNanoZone=0, and fail in a clean one. A
+# variable of the test's own, not an option before the user's.
+_NO_NANO_ZONE = {"MallocNanoZone": "0"}
+
+# Each setting's entries, the settings never two at once: `options` of
+# SQ_TEST_ENVIRONMENT, `variables` the test's own.
+_TEST_ENVIRONMENT = {
+    Label("//engine:dev_under_locked_llvm_on_mac"): struct(options = _ASAN_LEAKS, variables = _NO_NANO_ZONE),
+    Label("//engine:dev_on_linux_x86_64"): struct(options = _ASAN_LEAKS, variables = {}),
+    Label("//engine:dev_on_linux_aarch64"): struct(options = _ASAN_LEAKS, variables = {}),
+    Label("//engine:lsan_on_macos_arm64"): struct(options = [], variables = _NO_NANO_ZONE),
+    Label("//engine:flavor_tsan"): struct(options = ["TSAN_OPTIONS=halt_on_error=1"], variables = {}),
+    Label("//engine:flavor_tysan"): struct(options = ["TYSAN_OPTIONS=halt_on_error=1"], variables = {}),
+    "//conditions:default": struct(options = [], variables = {}),
+}
+
+SQ_TEST_ENVIRONMENT = select({key: entry.options for key, entry in _TEST_ENVIRONMENT.items()})
+
+def sq_sanitizer_env(env = {}):
+    """Return a test's `env`: `env`, the flavour's variables and SQ_SANITIZER_ENV, its entries of SQ_TEST_ENVIRONMENT.
+
+    The test runs its program through engine/bazel/sanitizer_env.sh, which
+    reads SQ_SANITIZER_ENV, one NAME=options a word, and puts each before
+    what the environment had (sq_launched_test, engine/bazel/compile_test.bzl).
+
+    Args:
+        env: The test's other variables.
+
+    Returns:
+        A select of the test's whole `env`.
+    """
+    return select({
+        key: env | entry.variables | {"SQ_SANITIZER_ENV": " ".join(entry.options)}
+        for key, entry in _TEST_ENVIRONMENT.items()
+    })
+
+# TypeSanitizer's hook for aligned_alloc on macOS (SQ_TYSAN_HOOK,
+# hardening.cmake, lines 194-211, which says why): a shared library
+# (//engine/tests/tysan:aligned_alloc_hook) every program of the tysan
+# flavour links, as sq_target_flavor links it into every executable, but the
+# one program that shows the gap without it
+# (//engine/tests/tysan:tysan_exception_reuse_unhooked). A program's `deps`.
+SQ_PROGRAM_DEPS = select({
+    Label("//engine:tysan_on_macos_arm64"): [Label("//engine/tests/tysan:aligned_alloc_hook")],
+    "//conditions:default": [],
+})
+
+# What the hook puts on a program's link, as rules_cc links a shared library
+# (allowed on the args tests' lists, engine/bazel/group.bzl): its name, and
+# the folder Bazel keeps it in as the link's -L and the program's two run
+# paths (beside the program, and in its runfiles), each folder Bazel's
+# mangled name of the hook's label.
+_HOOK_FOLDER = "_Caligned_Ualloc_Uhook___Uengine_Stests_Stysan"
+
+SQ_PROGRAM_DEPS_LINK = select({
+    Label("//engine:tysan_on_macos_arm64"): [
+        "-lsq_tysan_hook",
+        "-L*" + _HOOK_FOLDER,
+        "-Xlinker",
+        "-rpath",
+        "@loader_path/*" + _HOOK_FOLDER,
+    ],
+    "//conditions:default": [],
+})

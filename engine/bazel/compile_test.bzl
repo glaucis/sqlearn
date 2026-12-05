@@ -15,10 +15,17 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
 - sq_canary: a program holding the one fault a sanitizer finds must exit
   non-zero with that sanitizer's report in its output. Each canary also
   gives `:<name>_flavours`, which says whether it is built in the flavour
-  at hand and which sanitizers that flavour compiles it with, for
-  canaries_test (engine/bazel/tests/canaries_test.bzl).
+  at hand and which sanitizers that flavour compiles it with or turns on
+  in its environment, for canaries_test
+  (engine/bazel/tests/canaries_test.bzl).
 - sq_fuzz_target: a fuzz target's source compiled in every flavour, and the
   replay of its kept corpus.
+- sq_launched_test: a test that runs a program of ours through
+  engine/bazel/sanitizer_env.sh, which puts the flavour's sanitizer options
+  (flags.bzl's SQ_TEST_ENVIRONMENT) before the user's, with the program's
+  .dSYM beside it and the symbolizer of the compiler in force. Every test
+  program and canary of ours runs so (sq_group's too), as CMake's
+  sq_test_environment gives every test of a preset its options.
 
 Every test has CTest's timeout (300 s, `moderate`) and CTest's label as a
 tag; none carries a tier's tag, so each runs by change (docs/specs/bazel.md,
@@ -27,11 +34,20 @@ tag; none carries a tier's tag, so each runs by change (docs/specs/bazel.md,
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":compile_outcome_test.bzl", "sq_compile_outcome_test")
 load(":copies_test.bzl", "sq_copies_test")
-load(":flags.bzl", "SQ_CANARY_COPTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "sq_warning_off")
+load(
+    ":flags.bzl",
+    "SQ_CANARY_COPTS",
+    "SQ_COPTS",
+    "SQ_DEFINES",
+    "SQ_LINKOPTS",
+    "SQ_PROGRAM_DEPS",
+    "SQ_TEST_ENVIRONMENT",
+    "sq_sanitizer_env",
+    "sq_warning_off",
+)
 
 def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_fault = []):
     """A must-not-compile case, `:<name>`, and its control, `:<name>.control`.
@@ -85,28 +101,135 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
         )
 
 # Each sanitizer's canary: its name in engine/tests/canary/, what it reports
-# (engine/tests/CMakeLists.txt), where the report must say the fault is (its
-# source's name: a report that found no debug information names an address,
-# main+0x2dc, not the file and line) and the flavours that carry the sanitizer
-# (engine/bazel/flags.bzl). A canary is built in those alone: in another, its
-# test would fail for the flavour, not the program. A key is the sanitizer's
-# name in -fsanitize=, which canaries_test reads off the canary's own compile
-# options: a flavour that carries a sanitizer must build its canary, and one
-# that does not must not (engine/bazel/tests/canaries_test.bzl). Task 5 of
-# part 5 adds leak, thread and type with their flavours. On a Mac the
-# canary's `where` alone is a weak guard of the .dSYM: Xcode's atos also
-# finds a .dSYM anywhere Spotlight has indexed (~/.cache among them) by the
-# program's UUID; //engine/bazel/tests:report_lines_test, which reads with
-# the locked llvm-symbolizer at the runfiles path alone, is the guard here.
+# (engine/tests/CMakeLists.txt, lines 64-99), where the report must say the
+# fault is (its source's name: a report that found no debug information names
+# an address, main+0x2dc, not the file and line) and the settings of
+# engine/BUILD.bazel under which the flavour carries the sanitizer
+# (engine/bazel/flags.bzl). A canary is built under those alone: in another
+# flavour, its test would fail for the flavour, not the program. A key is the
+# sanitizer's name in -fsanitize=, which canaries_test reads off the
+# canary's own compile options, or the one an entry of SQ_TEST_ENVIRONMENT
+# turns on (_FROM_ENVIRONMENT): a flavour that carries a sanitizer must
+# build its canary, and one that does not must not
+# (engine/bazel/tests/canaries_test.bzl).
+#
+# CMake builds the address and undefined canaries in dev alone; here the
+# fuzzing flavour, which carries the same two sanitizers (with libFuzzer's
+# coverage), builds them too, so that a fuzzing flavour whose sanitizers
+# never reached the link fails a canary, not a fuzz run that found nothing.
+# LeakSanitizer's is built in lsan and in dev wherever its leak check is on
+# (//engine:dev_with_leak_check: the locked LLVM's dev, on macOS under
+# --config=llvm and on Linux always).
+#
+# On a Mac the canary's `where` alone is a weak guard of the .dSYM: Xcode's
+# atos also finds a .dSYM anywhere Spotlight has indexed (~/.cache among
+# them) by the program's UUID; //engine/bazel/tests:report_lines_test, which
+# reads with the locked llvm-symbolizer at the runfiles path alone, is the
+# guard here.
 _SANITIZERS = {
-    "address": struct(canary = "asan", report = "ERROR: AddressSanitizer: heap-buffer-overflow", where = "asan.cpp:", flavors = ["dev"]),
-    "undefined": struct(canary = "ubsan", report = "runtime error: signed integer overflow", where = "ubsan.cpp:", flavors = ["dev"]),
+    "address": struct(
+        canary = "asan",
+        report = "ERROR: AddressSanitizer: heap-buffer-overflow",
+        where = "asan.cpp:",
+        settings = ["//engine:flavor_dev", "//engine:flavor_fuzzing"],
+    ),
+    "undefined": struct(
+        canary = "ubsan",
+        report = "runtime error: signed integer overflow",
+        where = "ubsan.cpp:",
+        settings = ["//engine:flavor_dev", "//engine:flavor_fuzzing"],
+    ),
+    "leak": struct(
+        canary = "lsan",
+        report = "ERROR: LeakSanitizer: detected memory leaks",
+        where = "lsan.cpp:",
+        settings = ["//engine:flavor_lsan", "//engine:dev_with_leak_check"],
+    ),
+    "thread": struct(
+        canary = "tsan",
+        report = "WARNING: ThreadSanitizer: data race",
+        where = "tsan.cpp:",
+        settings = ["//engine:flavor_tsan"],
+    ),
+    "type": struct(
+        canary = "tysan",
+        report = "ERROR: TypeSanitizer: type-aliasing-violation",
+        where = "tysan.cpp:",
+        settings = ["//engine:flavor_tysan"],
+    ),
 }
 
+# The sanitizers an entry of SQ_TEST_ENVIRONMENT turns on with no
+# -fsanitize= of its own: AddressSanitizer's leak check, LeakSanitizer's
+# finding inside dev's AddressSanitizer.
+_FROM_ENVIRONMENT = {
+    "ASAN_OPTIONS=detect_leaks=1": "leak",
+}
+
+# The names of -fsanitize= that are no sanitizer, so need no canary:
+# fuzzing's libFuzzer coverage instrumentation, on every object for the
+# fuzz targets' libFuzzer to read; the fuzz tests prove it (task 8 of part
+# 5), and the flavour's sanitizers have their canaries.
+_NOT_SANITIZERS = [
+    "fuzzer-no-link",
+]
+
 # AddressSanitizer's symbolizer of the compiler in force
-# (//engine/bazel/toolchain:symbolizer), each canary's and replay's
-# ASAN_SYMBOLIZER_PATH.
+# (//engine/bazel/toolchain:symbolizer), each launched test's symbolizer.
 _SYMBOLIZER = Label("//engine/bazel/toolchain:symbolizer")
+
+# The variables each sanitizer's runtime reads its symbolizer from (the
+# locked LLVM's runtimes name them): every launched test sets all five, so
+# whichever sanitizer the flavour carries names file and line from the
+# program's .dSYM.
+_SYMBOLIZER_VARIABLES = [
+    "ASAN_SYMBOLIZER_PATH",
+    "LSAN_SYMBOLIZER_PATH",
+    "TSAN_SYMBOLIZER_PATH",
+    "TYSAN_SYMBOLIZER_PATH",
+    "UBSAN_SYMBOLIZER_PATH",
+]
+
+# The launcher (engine/bazel/sanitizer_env.sh).
+_LAUNCHER = Label("//engine/bazel:sanitizer_env.sh")
+
+def sq_launched_test(name, run, programs, args = [], data = [], env = {}, **kwargs):
+    """A test, `:<name>`, that runs `run` through engine/bazel/sanitizer_env.sh.
+
+    The launcher puts the flavour's entries of SQ_TEST_ENVIRONMENT before
+    what the environment held (a --test_env of the user's), then runs `run`
+    with `args`. Each of `programs` comes with its .dSYM (the toolchain
+    makes one at each link on macOS; nothing on Linux, where the program
+    holds its debug lines), in `:<name>_dsyms`, and every sanitizer's
+    symbolizer variable names the symbolizer of the compiler in force, so a
+    report names the fault's file and line.
+
+    Args:
+        name: The test's name.
+        run: The program or script run, its first word.
+        programs: The programs of ours it runs, whose .dSYM go with it.
+        args: What follows `run` on its command line.
+        data: What else it reads when it runs.
+        env: Its other variables.
+        **kwargs: The sh_test's other attributes (size, timeout, tags,
+            target_compatible_with, which the .dSYM's filegroup takes too).
+    """
+    native.filegroup(
+        name = name + "_dsyms",
+        srcs = programs,
+        output_group = "dsyms",
+        testonly = True,
+        target_compatible_with = kwargs.get("target_compatible_with", []),
+    )
+    symbolizer = "$(rootpath {})".format(_SYMBOLIZER)
+    sh_test(
+        name = name,
+        srcs = [_LAUNCHER],
+        args = ["$(rootpath {})".format(run)] + args,
+        data = [run, ":{}_dsyms".format(name), _SYMBOLIZER] + [p for p in programs if p != run] + data,
+        env = sq_sanitizer_env(env | {v: symbolizer for v in _SYMBOLIZER_VARIABLES}),
+        **kwargs
+    )
 
 # The canary of each sanitizer, by its name in -fsanitize=, for canaries_test.
 SQ_CANARIES = {sanitizer: entry.canary for sanitizer, entry in _SANITIZERS.items()}
@@ -123,31 +246,38 @@ SqCanaryInfo = provider(
 
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 
-def _sanitizers_of(copts):
-    """Return the sanitizers a list of compile options turns on, as -fsanitize= names them."""
+def _sanitizers_of(copts, environment):
+    """Return the sanitizers a flavour turns on: by -fsanitize= in its compile options, or by an entry of its environment."""
     carried = []
     for option in copts:
         if option.startswith("-fsanitize="):
-            carried.extend([s for s in option.removeprefix("-fsanitize=").split(",") if s])
+            carried.extend([
+                s
+                for s in option.removeprefix("-fsanitize=").split(",")
+                if s and s not in _NOT_SANITIZERS
+            ])
+    carried.extend([_FROM_ENVIRONMENT[e] for e in environment if e in _FROM_ENVIRONMENT])
     return carried
 
 def _flavours_impl(ctx):
     return [SqCanaryInfo(
         built = _INCOMPATIBLE not in [c.label for c in ctx.attr.constraints],
         canary = ctx.attr.canary,
-        carried = _sanitizers_of(ctx.attr.copts),
+        carried = _sanitizers_of(ctx.attr.copts, ctx.attr.environment),
         sanitizer = ctx.attr.sanitizer,
     )]
 
-# Never incompatible itself: it reads the very constraints and options the
-# canary is given, so canaries_test sees a canary the flavour skips.
+# Never incompatible itself: it reads the very constraints, options and
+# environment the canary is given, so canaries_test sees a canary the
+# flavour skips.
 _canary_flavours = rule(
     implementation = _flavours_impl,
-    doc = "A canary's constraints and compile options, as they resolve in the flavour at hand.",
+    doc = "A canary's constraints, compile options and sanitizer options, as they resolve in the flavour at hand.",
     attrs = {
         "canary": attr.string(mandatory = True),
         "constraints": attr.label_list(doc = "The canary's target_compatible_with."),
         "copts": attr.string_list(doc = "The canary's compile options."),
+        "environment": attr.string_list(doc = "The flavour's entries of SQ_TEST_ENVIRONMENT, which its test runs with."),
         "sanitizer": attr.string(mandatory = True),
     },
 )
@@ -156,10 +286,12 @@ def sq_canary(name, src, sanitizer):
     """A sanitizer's canary: the program `:canary_<name>` and its test `:<name>`.
 
     The test passes only when the program exits non-zero and its output
-    holds the sanitizer's report (expect_finding.sh). In a flavour without
-    the sanitizer neither is built, as CMake adds a canary to its
-    sanitizer's presets alone; `bazel test //engine/...` skips them there.
-    `:<name>_flavours` reads the two's constraints and the program's compile
+    holds the sanitizer's report and the fault's file (expect_finding.sh),
+    run through the launcher with the flavour's sanitizer options
+    (sq_launched_test). In a flavour without the sanitizer neither is
+    built, as CMake adds a canary to its sanitizer's presets alone; `bazel
+    test //engine/...` skips them there. `:<name>_flavours` reads the two's
+    constraints, the program's compile options and the flavour's sanitizer
     options in the flavour at hand, for canaries_test.
 
     Args:
@@ -174,7 +306,7 @@ def sq_canary(name, src, sanitizer):
     if name != entry.canary:
         fail("sq_canary(name = \"{}\"): the canary of {} is named {} in _SANITIZERS.\nFix: name it so, or rename it there (engine/bazel/compile_test.bzl)".format(name, sanitizer, entry.canary))
     compatible = select(dict(
-        [(Label("//engine:flavor_" + f), []) for f in entry.flavors] +
+        [(Label(setting), []) for setting in entry.settings] +
         [("//conditions:default", ["@platforms//:incompatible"])],
     ))
     cc_binary(
@@ -183,33 +315,17 @@ def sq_canary(name, src, sanitizer):
         copts = SQ_CANARY_COPTS,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
+        deps = SQ_PROGRAM_DEPS,
         target_compatible_with = compatible,
-        # Read by report_lines_test, for its .dSYM.
+        # Read by report_lines_test and hook_loaded_test.
         visibility = ["//engine/bazel/tests:__pkg__"],
     )
-
-    # The program's .dSYM, which the toolchain makes at its link on macOS
-    # (engine/bazel/toolchain/BUILD.bazel, generate_dsym_file), and nothing
-    # on Linux, where the program holds its own debug lines.
-    native.filegroup(
-        name = "canary_{}_dsym".format(name),
-        srcs = [":canary_" + name],
-        output_group = "dsyms",
-        target_compatible_with = compatible,
-    )
-    sh_test(
+    sq_launched_test(
         name = name,
-        srcs = [Label("//engine/tests/canary:expect_finding.sh")],
+        run = Label("//engine/tests/canary:expect_finding.sh"),
+        programs = [":canary_" + name],
         args = ["$(rootpath :canary_{})".format(name)],
-        # The .dSYM beside the program, and the symbolizer that reads it: the
-        # report names the fault's file and line (WHERE).
-        data = [
-            ":canary_" + name,
-            ":canary_{}_dsym".format(name),
-            _SYMBOLIZER,
-        ],
         env = {
-            "ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(_SYMBOLIZER),
             "REPORT": entry.report,
             "WHERE": entry.where,
         },
@@ -223,20 +339,23 @@ def sq_canary(name, src, sanitizer):
         canary = name,
         constraints = compatible,
         copts = SQ_CANARY_COPTS,
+        environment = SQ_TEST_ENVIRONMENT,
         sanitizer = sanitizer,
         visibility = ["//engine/bazel/tests:__pkg__"],
     )
 
 def sq_fuzz_target(name, groups, label):
-    """A fuzz target's objects, `:fuzz_<name>_objects`, and its replay, `:replay_<name>`.
+    """A fuzz target's objects, `:fuzz_<name>_objects`, its replay, `:replay_<name>`, and the replay's test.
 
     The objects are fuzz_<name>.cpp compiled with our flags in every
     flavour, against the groups' development copies, and linked into
     nothing: libFuzzer's program comes with the fuzzing flavour (part 5).
-    The replay is replay_<name>.cpp linked with the development copies of
-    `groups`, as every test program, and run on every file of
-    corpus/<name>/: each is in its data and on its command line.
-    `:replay_<name>_copies_test` holds that it links no module copy of them.
+    The replay, `:replay_<name>`, is replay_<name>.cpp linked with the
+    development copies of `groups`, as every test program; its test,
+    `:replay_<name>_test` (CTest's replay_<name>), runs it through the
+    launcher (sq_launched_test) on every file of corpus/<name>/: each is in
+    its data and on its command line. `:replay_<name>_copies_test` holds that it
+    links no module copy of them.
 
     Args:
         name: The target's name: fuzz_<name>.cpp, replay_<name>.cpp,
@@ -258,8 +377,9 @@ def sq_fuzz_target(name, groups, label):
     corpus = native.glob(["corpus/{}/*".format(name)])
     if not corpus:
         fail("sq_fuzz_target(name = \"{}\"): corpus/{}/ holds no file.\nFix: keep the target's corpus there".format(name, name))
-    cc_test(
-        name = "replay_" + name,
+    program = "replay_" + name
+    cc_binary(
+        name = program,
         srcs = [
             "replay_{}.cpp".format(name),
             header,
@@ -267,17 +387,22 @@ def sq_fuzz_target(name, groups, label):
         copts = SQ_COPTS,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
-        args = ["$(rootpath {})".format(f) for f in corpus],
-        data = corpus + [_SYMBOLIZER],
-        env = {"ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(_SYMBOLIZER)},
-        deps = groups,
+        deps = groups + SQ_PROGRAM_DEPS,
         # The groups linked into the program, as every test program's.
         linkstatic = True,
+        testonly = True,
+        # Read by report_lines_test and hook_loaded_test.
+        visibility = ["//engine/bazel/tests:__pkg__"],
+    )
+    sq_launched_test(
+        name = "replay_{}_test".format(name),
+        run = ":" + program,
+        programs = [":" + program],
+        args = ["$(rootpath {})".format(f) for f in corpus],
+        data = corpus,
         size = "small",
         timeout = "moderate",
         tags = [label],
-        # Read by report_lines_test, for its .dSYM.
-        visibility = ["//engine/bazel/tests:__pkg__"],
     )
 
     # The replay links the development copies alone, never a module's.
@@ -285,5 +410,5 @@ def sq_fuzz_target(name, groups, label):
         name = "replay_{}_copies_test".format(name),
         copy = "dev",
         groups = [native.package_relative_label(g).name for g in groups],
-        target = ":replay_" + name,
+        target = ":" + program,
     )

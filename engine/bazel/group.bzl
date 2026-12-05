@@ -19,7 +19,13 @@ A group gives these targets in its package:
   extension, the bindings, the module and the SQL tests alone.
 - `:test_<name>`, the Catch2 program of its tests, with RapidCheck, linked
   statically with the flavour's link options (SQ_LINKOPTS), against the
-  development copies;
+  development copies: a program, named as CMake's (raw's test reads its own
+  name), and `:<name>_test`, CTest's test_<name>, which runs it through the
+  launcher that puts the flavour's sanitizer options before the user's
+  (sq_launched_test, engine/bazel/compile_test.bzl); neither in a flavour
+  of `skip_flavors`;
+- `:test_<name>_flavours`, which says whether the two are built in the
+  flavour at hand, for //engine/bazel/tests:crash_out_of_tysan_test;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -62,10 +68,11 @@ CMake's DEPENDS: name in `deps` every group whose headers the group
 includes, and the test program gets them too.
 """
 
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
-load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_RAW_COPTS")
+load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
 load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -74,11 +81,6 @@ load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 # and RapidCheck with its Catch2 header (engine/CMakeLists.txt,
 # sq_rapidcheck_catch), compiled from the submodules
 # (engine/bazel/third_party/).
-# AddressSanitizer's symbolizer of the compiler in force
-# (//engine/bazel/toolchain:symbolizer), each test program's
-# ASAN_SYMBOLIZER_PATH.
-_SYMBOLIZER = Label("//engine/bazel/toolchain:symbolizer")
-
 _TEST_LIBRARIES = [
     "@catch2",
     "@catch2//:catch2_main",
@@ -159,6 +161,31 @@ def _copy_label(dep, suffix):
         return label.same_package_label(label.name + suffix)
     return label
 
+SqTestFlavoursInfo = provider(
+    doc = "Whether a group's test program and test are built in the flavour at hand.",
+    fields = {
+        "built": "Whether they are compatible here.",
+        "group": "The group's name.",
+    },
+)
+
+def _test_flavours_impl(ctx):
+    return [SqTestFlavoursInfo(
+        built = Label("@platforms//:incompatible") not in [c.label for c in ctx.attr.constraints],
+        group = ctx.attr.group,
+    )]
+
+# Never incompatible itself: it reads the very constraints the group's test
+# is given, so a test of the flavours a group's test leaves sees one skipped.
+_test_flavours = rule(
+    implementation = _test_flavours_impl,
+    doc = "A group's test's constraints, as they resolve in the flavour at hand.",
+    attrs = {
+        "constraints": attr.label_list(doc = "The test's target_compatible_with."),
+        "group": attr.string(mandatory = True),
+    },
+)
+
 def sq_group(
         name,
         srcs,
@@ -168,6 +195,8 @@ def sq_group(
         test_deps = [],
         defines = [],
         test_args = [],
+        test_args_by_flavor = {},
+        skip_flavors = {},
         data = [],
         isolated_srcs = {}):
     """A group of engine/src/: its two copies, its test program and their tests.
@@ -189,6 +218,12 @@ def sq_group(
             whatever links it; `:<name>_module` never has them.
         test_args: The arguments the test program is run with (a Catch2
             test filter).
+        test_args_by_flavor: More arguments in one flavour, after
+            `test_args`: {"tsan": ["~[signals]"]}. Say why beside it.
+        skip_flavors: The flavours that build neither the test program
+            nor its test, each with why: {"tysan": "<why>"}. Every other
+            flavour runs it (//engine/bazel/tests:crash_out_of_tysan_test
+            holds which group leaves which).
         data: The files the test program reads when it runs.
         isolated_srcs: Sources of the group that alone see some libraries,
             each mapped to those libraries (core's {"version.cpp":
@@ -209,6 +244,14 @@ def sq_group(
             ", ".join(unknown),
             ", ".join(_TEST_ONLY_DEFINES),
         ))
+
+    for flavors, what in [(skip_flavors, "skip_flavors"), (test_args_by_flavor, "test_args_by_flavor")]:
+        unknown = [f for f in flavors if f not in SQ_FLAVORS]
+        if unknown:
+            fail("sq_group(name = \"{}\"): {} names {}, no flavour.\nFix: one of {}".format(name, what, ", ".join(unknown), ", ".join(SQ_FLAVORS)))
+    unsaid = [f for f, why in skip_flavors.items() if not why]
+    if unsaid:
+        fail("sq_group(name = \"{}\"): skip_flavors gives no reason for {}.\nFix: say why its tests leave that flavour".format(name, ", ".join(unsaid)))
 
     copts = SQ_RAW_COPTS if name == _RAW else SQ_COPTS
 
@@ -332,37 +375,59 @@ def sq_group(
     if tests == None:
         return
 
-    cc_test(
-        name = "test_" + name,
+    # The flavours the test leaves (skip_flavors): neither its program nor
+    # its test is built there, as CMake gives the group no TESTS there.
+    compatible = select(
+        {Label("//engine:flavor_" + f): ["@platforms//:incompatible"] for f in skip_flavors} |
+        {"//conditions:default": []},
+    )
+    program = "test_" + name
+    cc_binary(
+        name = program,
         srcs = tests,
         copts = copts,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
-        args = test_args,
-        # AddressSanitizer's symbolizer, of the compiler that built it: a
-        # report names file and line from the program's .dSYM, beside it in
-        # bazel-out on macOS (.bazelrc fetches it after a disk-cache hit).
-        data = data + [_SYMBOLIZER],
-        env = {"ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(_SYMBOLIZER)},
-        deps = [":" + name] + deps + _TEST_LIBRARIES + test_deps,
+        deps = [":" + name] + deps + _TEST_LIBRARIES + test_deps + SQ_PROGRAM_DEPS,
         # Our groups and the test libraries linked into the program, as
         # CMake's static libraries are, never as shared libraries beside it.
         linkstatic = True,
+        testonly = True,
+        target_compatible_with = compatible,
+        # Read by report_lines_test (its .dSYM), hook_loaded_test and the
+        # flags tests.
+        visibility = ["//engine/bazel/tests:__pkg__"],
+    )
+    sq_launched_test(
+        name = name + "_test",
+        run = ":" + program,
+        programs = [":" + program],
+        args = test_args + select(
+            {Label("//engine:flavor_" + f): a for f, a in test_args_by_flavor.items()} |
+            {"//conditions:default": []},
+        ),
+        data = data,
         # CTest's TIMEOUT of 300 s (groups.cmake, SQ_TEST_TIMEOUT) is
         # `moderate`'s.
         size = "small",
         timeout = "moderate",
-        # Read by report_lines_test, for its .dSYM.
+        target_compatible_with = compatible,
+    )
+    _test_flavours(
+        name = "test_{}_flavours".format(name),
+        group = name,
+        constraints = compatible,
         visibility = ["//engine/bazel/tests:__pkg__"],
     )
 
-    # The program's compile and link lines, as its group's.
+    # The program's compile and link lines, as its group's, with what the
+    # flavour's own libraries add (TypeSanitizer's hook in tysan).
     sq_args_test(
         name = "test_{}_args_test".format(name),
         compile = COMPILE_ALLOWED + FEATURES + copts,
-        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links,
+        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links + SQ_PROGRAM_DEPS_LINK,
         defines = SQ_DEFINES + dependency_defines + reaching,
-        target = ":test_" + name,
+        target = ":" + program,
     )
 
     # It links the development copies alone: of its group and of each group
@@ -375,5 +440,5 @@ def sq_group(
             for d in deps
             if _is_group(native.package_relative_label(d))
         ],
-        target = ":test_" + name,
+        target = ":" + program,
     )

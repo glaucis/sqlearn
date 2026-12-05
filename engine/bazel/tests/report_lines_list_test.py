@@ -6,10 +6,13 @@ program left off its list would go unread. This test reads every Bazel file
 of engine/ and names the programs the macros make: `test_<name>` of each
 `sq_group` given `tests` (engine/bazel/group.bzl), `replay_<name>` of each
 `sq_fuzz_target` and `canary_<name>` of each `sq_canary`
-(engine/bazel/compile_test.bzl). It fails naming each program on one side
-alone.
+(engine/bazel/compile_test.bzl). Each must be read by
+report_lines_test or be named `--elsewhere`: a canary not built in dev, whose
+own test asks its report for the fault's file in the flavour that builds it.
+It fails naming each program on one side alone.
 
-    report_lines_list_test.py --programs <label> ... --files <BUILD.bazel> ...
+    report_lines_list_test.py --programs <label> ... [--elsewhere <label> ...]
+        --files <BUILD.bazel> ...
 """
 
 import ast
@@ -59,11 +62,15 @@ def main(argv: list[str]) -> int:
     if "--programs" not in argv or "--files" not in argv:
         sys.stderr.write(
             "Fix: report_lines_list_test.py --programs <label> ... "
-            "--files <BUILD.bazel> ...\n"
+            "[--elsewhere <label> ...] --files <BUILD.bazel> ...\n"
         )
         return 2
     at = argv.index("--files")
-    named = set(argv[argv.index("--programs") + 1 : at])
+    programs = argv[argv.index("--programs") + 1 : at]
+    if "--elsewhere" in programs:
+        split = programs.index("--elsewhere")
+        programs = programs[:split] + programs[split + 1 :]
+    named = set(programs)
     files = [f for f in argv[at + 1 :] if Path(f).name == "BUILD.bazel"]
     declared = {
         label
@@ -81,8 +88,8 @@ def main(argv: list[str]) -> int:
     if said:
         sys.stderr.write("".join(said))
         sys.stderr.write(
-            "Fix: make _REPORT_LINES_PROGRAMS in engine/bazel/tests/BUILD.bazel "
-            "the programs above\n"
+            "Fix: make _REPORT_LINES_PROGRAMS and _REPORT_LINES_ELSEWHERE in "
+            "engine/bazel/tests/BUILD.bazel the programs above\n"
         )
         return 1
     sys.stdout.write(

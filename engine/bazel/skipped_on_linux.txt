@@ -102,3 +102,11 @@
 //engine/bazel/tests:tysan_flavour_must_rapidcheck the tysan flavour, built on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/flags.bzl)
 //engine/bazel/tests:tysan_flavour_must_test_core the tysan flavour, built on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/flags.bzl)
 //engine/bazel/tests:tysan_needs_llvm_test tysan refused under Xcode's clang with its Fix: line; Xcode's clang is macOS's alone
+//engine/bazel/tests:canaries_test_fuzzing the canaries read in the fuzzing flavour, built on macOS alone: fuzzing is macOS's proof (engine/bazel/flags.bzl)
+//engine/bazel/tests:canaries_test_tysan the canaries read in the tysan flavour, built on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/flags.bzl)
+//engine/bazel/tests:crash_out_of_tysan_test the groups' tests read in the tysan flavour, built on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/flags.bzl)
+//engine/bazel/tests:hook_loaded_test TypeSanitizer's hook for aligned_alloc, built in tysan on macOS alone: macOS's runtime lacks that hook (engine/tests/tysan/)
+//engine/tests/canary:tsan ThreadSanitizer's canary, built in tsan alone: the by-change tier runs dev, and tsan is full.sh's row (engine/bazel/compile_test.bzl)
+//engine/tests/canary:tysan TypeSanitizer's canary, built in tysan on macOS alone: TypeSanitizer is macOS's proof (engine/bazel/compile_test.bzl)
+//engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook for aligned_alloc, built in tysan on macOS alone: macOS's runtime lacks that hook (engine/tests/tysan/)
+//engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook for aligned_alloc, built in tysan on macOS alone: macOS's runtime lacks that hook (engine/tests/tysan/)
