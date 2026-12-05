@@ -312,23 +312,47 @@ def raw_place_selects(path: str, text: str) -> Iterator[tuple[str, Place]]:
                 break
 
 
+def raw_place_keys(path: str, text: str) -> Iterator[tuple[str, Place]]:
+    """Yield the context of each dict key of a file starting RAW_KEY, with its place.
+
+    Every such key outside a select's own parentheses (raw_place_selects
+    names those): a dict named first and handed to select by its name
+    (`select(_NAMED)`) is a select on the place as much as one written inline.
+    """
+    tokens = _tokens(text)
+    inside = [(start, end) for name, start, end in _calls(tokens) if name == "select"]
+    for k, token in enumerate(tokens[:-1]):
+        value = _string(token)
+        if (
+            value is not None
+            and value.startswith(RAW_KEY)
+            and tokens[k + 1].string == ":"
+            and not any(start < k < end for start, end in inside)
+        ):
+            yield _context(tokens, k), Place(path, token.start[0])
+
+
 def raw_selects(files: dict[str, str]) -> list[str]:
     """Return each select keyed on an operating system outside platforms.bzl.
 
-    One allowed by RAW_ALLOWED is left; an entry of RAW_ALLOWED that no
-    select needs is a problem too, so the list never outlives its selects.
+    A select whose dict is inline is named by the select's context; a dict
+    keyed on an operating system anywhere else, by the dict's. One allowed by
+    RAW_ALLOWED is left; an entry of RAW_ALLOWED that no select needs is a
+    problem too, so the list never outlives its selects.
     """
     found = []
     used = set()
     for path, text in files.items():
         if path == PLATFORMS_BZL:
             continue
-        for context, place in raw_place_selects(path, text):
+        selects = [("a select", *found) for found in raw_place_selects(path, text)]
+        keys = [("a dict", *found) for found in raw_place_keys(path, text)]
+        for what, context, place in selects + keys:
             if (path, context) in RAW_ALLOWED:
                 used.add((path, context))
                 continue
             found.append(
-                f"{place}: a select of {context} keyed on {RAW_KEY}<x>; "
+                f"{place}: {what} of {context} keyed on {RAW_KEY}<x>; "
                 f"write it with sq_by_place ({PLATFORMS_BZL}), which fails "
                 "on a place not built"
             )
