@@ -55,6 +55,22 @@ target does not list fails it; pytest's temporary folders and `HOME` are Bazel's
 [setup](setup.md), section "Bazel, beside CMake until the cut-over", has the
 rest.
 
+**On Linux under Bazel** (part 4 of the move): `bazel.yml` runs on GitHub, on
+x64 and arm64, the same by-change tier of `//engine/... //tests/...`
+(`--test_tag_filters=-full`, Python 3.12), then the wheel's tests and the
+licence check, then the wheel tried in the manylinux image. The full tier (3.13
+and 3.14, the slow twins, the release flavour's tests, the sanitizers beyond
+`dev`'s) is part 5's there. A target incompatible with a place is skipped there
+and counted so: on Linux the macOS-only ones (Apple's toolchain's, the
+`--config=llvm` tests, `debug_map_test`, `module_shape_test`), on macOS the
+four Linux-only ones. A test that skips on one system alone lists it under
+that system in its target (`skips_on` in `sq_pytest`, beside
+`allowed_skips`), so a skip on the other system still fails it: six tests of
+`test_tools_by_path` and `test__crash_report` skip on Linux, each with its
+own reason. A second run with nothing changed reruns only the eight tests
+tagged `external` on Linux (seven on macOS: not `sandbox_test`), which read
+git's state of the checkout or must never answer from a cache.
+
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the
 work touches; `just verify local` and `just verify local deep` run only on

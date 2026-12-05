@@ -7,6 +7,7 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":units.bzl", "sq_units")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 sq_units(
     name = "units",
@@ -28,9 +29,17 @@ sh_test(
     name = "debug_map_test",
     srcs = ["debug_map_test.sh"],
     args = [
+        "$(rootpath @sq_locked_llvm//:nm)",
         "$(rootpath :long_link)",
         "400",
     ],
-    data = [":long_link"],
+    data = [
+        ":long_link",
+        "@sq_locked_llvm//:nm",
+    ],
     target_compatible_with = ["@platforms//os:macos"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

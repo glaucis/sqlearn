@@ -32,11 +32,12 @@ sweep's audit, the C++ test runner
 | Build caches of the workflows before | Actions cache | no longer | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the cleaning, once its system and processor have a layer of sqlearn's; every cache of another ref; GitHub, after 365 days unused, and past the 50 GB limit (below) |
 | DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none | `duckdb-<place>-<hash>` | one a place: the last read | the cleaning (`clean.yml`, `just clean local caches`); one of no place goes, as the wheels' container's (`duckdb-manylinux-*`) |
 | sqlearn's layer | Actions cache | `cache-save`, by each passed run of a whole machine on `main` | `sqlearn-<place>-<slot>-<run>-<attempt>` | one a place and slot: the newest saved | the cleaning; a machine's that the table no longer has goes |
+| Bazel's caches | Actions cache | `bazel.yml`'s job `bazel`, however the run ended, when it added a file (`just runner bazel changed`, `validation/_bazel_runs.py`) | `bazel-<place>-<run>-<attempt>`, restored as the newest that begins `bazel-<place>-`, on this ref, else `main`'s (`main`'s first run on each place after the merge is cold, DuckDB's step about 14 min on x64 and 7 on arm64; a branch's entries, about 1.5 GB, go after 7 days unread); its three paths `~/.cache/sqlearn/bazel-disk-cache`, `~/.cache/sqlearn/bazel-repository-cache/content_addressable` (the downloads, never `contents/`) and `~/.cache/sqlearn/duckdb-ccache` | one a place and ref: the newest saved; about 2 GB an entry as GitHub counts it, past which it is brought to Tomas before the next save (measured 2026-12-05 after a whole run: 805 MB on x64, 733 MB on arm64, restored in 7 to 10 s); after a whole run that passed (the default patterns `//engine/... //tests/...` and the wheel), the disk cache loses each entry the run did not read or write (`just runner bazel prune`); a run of fewer targets prunes nothing, as it would drop every other target's results | the cleaning, which `bazel.yml` calls last: the older of a place and ref, one of a place the table does not have, and one not read for 7 days wherever it is |
 | The locked tools' packages | Actions cache | `prepare`, from `766c670` to its removal on 2026-12-02 | `tools-<place>-<hash>` | none | not created: each job fetches the tools afresh, in 3 to 10 s; unpacking the cache took longer than that (run 46779747772, #92); an old one is deleted by the cleaning |
 | The manylinux image | the runner's Docker | a Linux wheel's job (`validation/_manylinux.py`, pulled by the digest in `tools/images.txt`) | the digest | one | it goes with the runner |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the cleaning |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the cleaning |
-| Artifacts | the run | `run.yml` (its rows, and a failed Windows run's dumps), `wheels.yml` (the wheel, its rows) | the run | one or two a job | 7 days (`retention-days`) |
+| Artifacts | the run | `run.yml` (its rows, and a failed Windows run's dumps), `wheels.yml` (the wheel, its rows), `bazel.yml` (the build events and test logs, `bazel-<place>-<run>`; the module lock, `lock-<place>`; today's JUnit files, build lines and module, `today-<place>`) | the run | one or two a job | 7 days (`retention-days`) |
 | The site's Pages artifact | the run | `site.yml` (`upload-pages-artifact`) | the run | one a run | that action's or GitHub's retention (`retention-days` not set) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
 
@@ -50,6 +51,14 @@ took 365; issue #90). With the organisation's Actions budget at $0, the cache
 turns read-only once storage passes 10 GB: runs still restore, and save nothing.
 GitHub evicts the least recently used caches only past the 50 GB limit.
 
+Bazel's caches depart from the rule of the two layers below, that a branch
+saves nothing: `bazel.yml` is proven on a branch (part 4 of
+[the move to Bazel](../specs/bazel.md)), so each place's newest entry on each
+ref stays. A clean started from `main` while that runs, whose
+`validation/_github_caches.py` has no Bazel rule, deletes the branch's entries,
+and the next run is cold. Each run prints the repository's usage before its
+save, and fails when GitHub does not list the entry it saved.
+
 ### OpenBLAS's build
 
 On Linux each build folder holds OpenBLAS's own build, `third_party/openblas/`
@@ -59,6 +68,13 @@ own: one in each build folder, it goes with that folder (a runner's, which no
 run keeps; `engine/build/<preset>/` or `build/<cache tag>/` elsewhere, with
 `clean local builds`). Its objects go through ccache like every other, so they
 are saved with sqlearn's layer. The Mac builds none: its BLAS is Accelerate.
+
+Under Bazel it is no store either: OpenBLAS's step (`//engine/bazel/blas:step`)
+builds in a folder of Bazel's output base made afresh at each run
+(`_sq_openblas_step/`, beside the release configuration's `bin/`) and removes
+it when the step passes. Its outputs, the archive and the headers, are kept by
+Bazel's caches (the output base and the disk cache, rows below), with no ccache
+of their own.
 
 ### The two layers
 

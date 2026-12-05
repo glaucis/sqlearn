@@ -1,7 +1,13 @@
 # The raw group's Catch2 sources, compiled into //engine/src/raw:test_raw by
 # sq_group (engine/bazel/group.bzl).
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
 exports_files(
     glob(["*.cpp"]),
     visibility = ["//engine/src/raw:__pkg__"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

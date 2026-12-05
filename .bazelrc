@@ -56,3 +56,12 @@ build:release --platform_suffix=release
 # keeps the build's analysis.
 test --sandbox_default_allow_network=false
 test --test_env=DEVELOPER_DIR
+
+# A runner's log (bazel.yml): plain text, progress once a minute, and the log
+# of a test that failed.
+common:ci --color=no --curses=no --show_progress_rate_limit=60
+test:ci --test_output=errors
+
+# Linux's own sandbox, seen to be on by //engine/bazel/tests:sandbox_test;
+# local for the actions tagged no-sandbox alone (DuckDB's step).
+build:linux --spawn_strategy=linux-sandbox,local

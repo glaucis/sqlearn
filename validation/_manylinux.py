@@ -10,10 +10,16 @@ it runs ``_wheel.SMOKE``, a query, and an error caught as ``duckdb.Error``. No
 container has the network or the checkout. Only a wheel that passed takes the
 place of the built one, so one that was not tried keeps a tag no release ships.
 
+``--tried`` takes a wheel its build tagged already (Bazel's, ``sq_wheel``):
+nothing is repaired or changed; ``auditwheel show`` reads it in the image,
+which needs no ``patchelf``, and must agree with this file's own reads of
+its ELF and its tag before it is tried.
+
 Standard library only, with Docker, curl and the locked ``llvm-readelf``.
 """
 
 import hashlib
+import json
 import os
 import platform
 import re
@@ -267,6 +273,108 @@ def tag_findings(wheel: Path, arch: str) -> list[str]:
     return []
 
 
+def show_findings(said: str, arch: str) -> list[str]:
+    """What ``auditwheel -v show`` says against a wheel tagged by its build.
+
+    Parameters
+    ----------
+    said : str
+        What it printed, wrapped at its width.
+    arch : str
+        The wheel's processor, as ``x86_64``.
+
+    Returns
+    -------
+    list of str
+        A line unless it names one platform of the wheel, ``manylinux_2_28``
+        of that processor or one of an older glibc (the most compatible tag
+        its symbols allow, which a wheel tagged ``manylinux_2_28`` meets); a
+        line for each library it lists as needed that is not glibc's, read
+        from its list or, when it has none, its own word that it needs none;
+        and a line for each library it says a tag would need eliminated.
+        Words it cannot read are a finding, never a pass.
+    """
+    text = " ".join(said.split())
+    tag = f"manylinux_2_{FLOOR[1]}_{arch}"
+    named = re.findall(
+        r'is consistent with the following platform tag: "([^"]*)"', text
+    )
+    if not named:
+        return ["auditwheel names no platform of the wheel"]
+    # auditwheel names the most compatible tag the wheel's symbols allow
+    # (run 47466158710: manylinux_2_26_x86_64 for a wheel tagged 2_28): any
+    # manylinux_2_<minor> of the processor up to the floor is one
+    # `auditwheel repair --plat <tag>` would take, so the wheel's tag holds.
+    found = []
+    for one in named:
+        minor = _wheel.MANYLINUX.fullmatch(one)
+        if not minor or minor[2] != arch or int(minor[1]) > FLOOR[1]:
+            found.append(
+                f"auditwheel names {one} as its platform, not {tag} or an older "
+                f"glibc's of {arch}"
+            )
+    if len(named) > 1:
+        found.append(f"auditwheel names {len(named)} platforms of the wheel, not one")
+    heading = "The following external shared libraries are required by the wheel:"
+    if heading in text:
+        rest = text.partition(heading)[2].lstrip()
+        try:
+            needed, _ = json.JSONDecoder().raw_decode(rest)
+        except ValueError:
+            needed = None
+        if not isinstance(needed, dict):
+            found.append(
+                "auditwheel's list of the libraries the wheel needs cannot be read"
+            )
+        else:
+            found += [
+                f"auditwheel lists {library}, a library not glibc's, as one it needs"
+                for library in needed
+                if not GLIBCS.fullmatch(library)
+            ]
+    elif "The wheel requires no external shared libraries!" not in text:
+        found.append(
+            "auditwheel says neither which libraries the wheel needs nor that it "
+            "needs none"
+        )
+    for words in re.findall(
+        r"the following shared library dependencies will need to be eliminated: "
+        r"(.*?)(?= In order to| The |$)",
+        text,
+    ):
+        found.append(f"auditwheel says {words.strip()} must be eliminated for a tag")
+    return found
+
+
+def shown(wheel: Path, image: str, arch: str) -> list[str]:
+    """``auditwheel -v show`` of a wheel in the image, read by `show_findings`.
+
+    The wheel's folder is mounted read-only: nothing of it is changed.
+
+    Parameters
+    ----------
+    wheel : Path
+        The wheel, tagged by its build.
+    image : str
+        The image.
+    arch : str
+        Its processor, as ``x86_64``.
+
+    Returns
+    -------
+    list of str
+        One line per finding; a non-zero exit is one, with what it said.
+    """
+    code, said, wrong = _docker(
+        image,
+        (f"source={wheel.resolve().parent},target=/in,readonly",),
+        *("auditwheel", "-v", "show", f"/in/{wheel.name}"),
+    )
+    if code != 0:
+        return [f"auditwheel show exited {code}: {wrong}"]
+    return show_findings(said, arch)
+
+
 def locked(lock: str, python: str, arch: str) -> list[tuple[str, str]]:
     """Return what the wheel needs on one Python of the image.
 
@@ -461,7 +569,7 @@ def _fill(folder: Path, python: str, arch: str) -> None:
 
 
 def tried(wheel: Path, image: str) -> list[str]:
-    """Try a repaired wheel on each Python of the image.
+    """Try a manylinux wheel, repaired or tagged by its build, on each Python.
 
     Parameters
     ----------
@@ -544,13 +652,69 @@ def _ready() -> int:
     return 0
 
 
+def _tried(wheel: Path) -> int:
+    """Show and try a wheel its build tagged ``manylinux_2_28``, never changing it.
+
+    Bazel's wheel (engine/wheel/BUILD.bazel) is tagged by ``sq_wheel`` and not
+    repaired, so two reads must agree, either failing closed: its own ELF and
+    tag (`elf_findings`, `tag_findings`), and ``auditwheel show`` in the image
+    (`shown`); then the image tries it (`tried`).
+
+    Parameters
+    ----------
+    wheel : Path
+        The wheel.
+
+    Returns
+    -------
+    int
+        0, or 1 with why and a ``Fix:`` line.
+    """
+    name = _wheel.NAME.match(wheel.name)
+    tag = name["platform"] if name else ""
+    arch = tag.removeprefix(f"manylinux_2_{FLOOR[1]}_")
+    try:
+        if arch not in PLACES or arch == tag:
+            tags = " or ".join(f"manylinux_2_{FLOOR[1]}_{a}" for a in PLACES)
+            msg = (
+                f"{wheel.name} is not tagged {tags}, so it is not a wheel its "
+                "build tagged.\nFix: tag it by its build (sq_wheel's platform_tag, "
+                "engine/wheel/BUILD.bazel); a wheel to repair goes without --tried"
+            )
+            raise Refused(msg)
+        named = image(IMAGES.read_text(encoding="utf-8"), PLACES[arch])
+        findings = tag_findings(wheel, arch) + elf_findings(wheel)
+        if not findings:
+            _pull(named)
+            findings = shown(wheel, named, arch)
+        if not findings:
+            findings = tried(wheel, named)
+    except Refused as refused:
+        print(refused)  # noqa: T201
+        return 1
+    for finding in findings:
+        print(f"{wheel.name}: {finding}")  # noqa: T201
+    if findings:
+        print(  # noqa: T201
+            "Fix: the wheel must run on glibc "
+            f"{FLOOR[0]}.{FLOOR[1]} with no other library, tagged so by its build "
+            "(engine/wheel/BUILD.bazel, engine/bazel/module.bzl); mend what is "
+            "named, then build it again"
+        )
+        return 1
+    print(f"{wheel.name}: tried on CPython 3.12, 3.13 and 3.14")  # noqa: T201
+    return 0
+
+
 def main(argv: Sequence[str]) -> int:
     """Tag the wheel `argv` names, try it, and put it in the built one's place.
 
     Parameters
     ----------
     argv : sequence of str
-        The wheel; or ``--ready``, to fetch the image alone.
+        The wheel; or ``--ready``, to fetch the image alone; or ``--tried``
+        and a wheel tagged by its build, which is shown and tried and never
+        changed (`_tried`).
 
     Returns
     -------
@@ -559,6 +723,8 @@ def main(argv: Sequence[str]) -> int:
     """
     if list(argv) == ["--ready"]:
         return _ready()
+    if argv[:1] == ["--tried"] and len(argv) == 2:
+        return _tried(Path(argv[1]))
     if len(argv) != 1:
         print("Fix: just build local package, or name one wheel")  # noqa: T201
         return 1

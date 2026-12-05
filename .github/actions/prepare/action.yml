@@ -11,6 +11,14 @@ inputs:
   place:
     description: The place, as linux-x64
     required: true
+  # The tests' tools' identity under Bazel holds `uv --version`
+  # (@sq_test_tools), so bazel.yml names one: a newer uv between two runs
+  # would rerun every Python test. Empty, setup-uv takes the newest release
+  # pyproject.toml's required-version allows, as the old workflows do.
+  uv-version:
+    description: uv's version, as 0.13.1; empty for the newest allowed
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -24,6 +32,7 @@ runs:
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       with:
         enable-cache: false
+        version: ${{ inputs.uv-version }}
     - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       with:
         just-version: "1.59.0"

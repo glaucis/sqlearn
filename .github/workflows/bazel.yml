@@ -1,45 +1,262 @@
-# Bazel's workflow on Linux (#106, part 4 of the move to Bazel): its real file
-# lives on the branch bazel-part-4 until that part merges. GitHub starts a run
-# by hand only of a workflow the default branch has, so this stub carries the
-# name; a run with --ref bazel-part-4 runs the branch's file, never this one.
+# Bazel's build and tests on one Linux place (docs/specs/bazel.md, part 4 of
+# docs/plans/2026-12-03-bazel.md): the by-change tier under --config=ci, the
+# wheel's tests, the wheel shown by auditwheel and tried in the manylinux
+# image, and, when asked, today's commands on the same runner, to set beside
+# it. Bazel's disk cache, its downloads and DuckDB's ccache are one
+# Actions cache entry a run (docs/architecture/stores.md), restored as the
+# newest of the place, pruned only after a whole run that passed (the default
+# patterns and the wheel), saved however the run ended when it added a file. By hand alone, on a branch too (ADR 0086);
+# the caches' cleaning ends every run.
 name: Bazel
+
+run-name: bazel ${{ inputs.place }}
 
 on:
   workflow_dispatch:
     inputs:
       place:
-        description: "linux-x64 or linux-arm64"
+        description: The place, linux-x64 or linux-arm64
         required: true
         type: string
       patterns:
-        description: "Bazel target patterns"
+        description: The target patterns to test, a space between
         required: false
-        default: "//engine/... //tests/..."
         type: string
+        default: //engine/... //tests/...
       wheel:
-        description: "build and check the wheel"
+        description: Test the wheel too
         required: false
+        type: boolean
         default: true
-        type: boolean
       today:
-        description: "run today's commands beside Bazel"
+        description: Run today's commands on the same kind of runner, to compare
         required: false
-        default: false
         type: boolean
+        default: false
       lock:
-        description: "update MODULE.bazel.lock and upload it"
+        description: Update MODULE.bazel.lock with this place's facts and upload it
         required: false
-        default: false
         type: boolean
+        default: false
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PYTHON: "3.12"
+  PLACE: ${{ inputs.place }}
+
 jobs:
-  stub:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+  bazel:
+    # validation/_places.py's table: the test holds the two equal. Another
+    # place gets a runner, whose first step refuses it.
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm"}')[inputs.place] || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KEY: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - name: Refuse
-        shell: bash
-        run: 'echo "Fix: start it with --ref bazel-part-4" >&2 && exit 1'
+      - name: The place is one of Linux's
+        run: >-
+          case "$PLACE" in linux-x64|linux-arm64) ;; *) echo "bazel.yml runs on linux-x64 or linux-arm64, not '$PLACE'."; echo "Fix: start it with -f place=linux-x64 or -f place=linux-arm64; macOS is built on the Mac, Windows waits for #89"; exit 1 ;; esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The version comes from git's history and tags.
+          fetch-depth: 0
+      - uses: ./.github/actions/prepare
+        with:
+          place: ${{ inputs.place }}
+          # The version of this workflow's first run (47429466735), so that a
+          # new uv does not rerun every Python test (@sq_test_tools' identity).
+          uv-version: "0.13.13"
+      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, so
+      # Bazel registers no linux-sandbox (runs 47429466735, 47429472295):
+      # allowed on this throwaway runner alone, a setting of no machine of
+      # ours. sandbox_test holds the sandbox on.
+      - name: Linux's sandbox allowed its user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Its own key is this run's, which nothing has yet: the newest of the
+      # place, on this ref else the default branch's, is restored.
+      - name: Bazel's caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/sqlearn/bazel-disk-cache
+            ~/.cache/sqlearn/bazel-repository-cache/content_addressable
+            ~/.cache/sqlearn/duckdb-ccache
+          key: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            bazel-${{ inputs.place }}-
+      # Its time is the marker the prune keeps what is newer than.
+      - name: What the caches held
+        run: just runner bazel list "$RUNNER_TEMP/listing.json"
+      - name: The module lock with this place's facts
+        if: inputs.lock
+        run: tools/bin/bazel mod deps --lockfile_mode=update
+      - if: inputs.lock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lock-${{ inputs.place }}
+          path: MODULE.bazel.lock
+          if-no-files-found: error
+          retention-days: 7
+      # Linux's sandbox gives each test a /tmp of its own: what a test still
+      # wrote into the runner's /tmp is listed after the tests, with its time
+      # and owner; a folder find may not read is no failure. The tests'
+      # targets are built first, so the build's own files there are not
+      # listed; the tests then build nothing again.
+      - name: The tests' targets, built
+        env:
+          PATTERNS: ${{ inputs.patterns }}
+        run: read -ra patterns <<< "$PATTERNS" && tools/bin/bazel build --config=ci --build_tests_only --test_tag_filters=-full "${patterns[@]}"
+      - name: The time the tests start, marked
+        run: touch "$RUNNER_TEMP/tests-start"
+      - name: The tests
+        env:
+          PATTERNS: ${{ inputs.patterns }}
+        run: read -ra patterns <<< "$PATTERNS" && tools/bin/bazel test --config=ci --test_tag_filters=-full --build_event_json_file="$RUNNER_TEMP/bep.json" "${patterns[@]}"
+      - name: The wheel's tests
+        if: inputs.wheel
+        run: tools/bin/bazel test --config=ci --build_event_json_file="$RUNNER_TEMP/bep-wheel.json" //engine/wheel:all //tests/validation:test__licences
+      # Bazel's wheel is tagged manylinux_2_28 by its build and never
+      # repaired: auditwheel shows it in the pinned image, which must agree
+      # with wheel_test's reads of its ELF and tag, and the image tries it on
+      # CPython 3.12, 3.13 and 3.14 (validation/_manylinux.py --tried); the
+      # wheel is left as it is. It and the module's map are kept, to set
+      # beside wheels.yml's.
+      - name: The wheel and the module's map, copied out
+        if: inputs.wheel
+        run: >-
+          mkdir -p "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map" &&
+          for pair in "//engine/wheel:wheel wheel" "//engine/module:_duckdb.map map"; do
+          read -r target folder <<< "$pair";
+          mapfile -t files < <(tools/bin/bazel cquery --config=ci --output=files "$target");
+          if [ "${#files[@]}" -ne 1 ]; then echo "$target gives ${#files[@]} files, not one: ${files[*]}"; echo "Fix: read what bazel cquery --output=files gives it"; exit 1; fi;
+          cp "${files[0]}" "$RUNNER_TEMP/$folder/" || exit 1;
+          done && ls -l "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map"
+      - name: The wheel shown by auditwheel and tried in the manylinux image
+        if: inputs.wheel
+        run: uv run --locked --only-group test python -m validation._manylinux --tried "$RUNNER_TEMP"/wheel/*.whl
+      - if: always() && inputs.wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheel-${{ inputs.place }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/wheel
+            ${{ runner.temp }}/map
+          if-no-files-found: warn
+          retention-days: 7
+      - name: What the tests wrote into the runner's /tmp
+        if: always()
+        run: >-
+          { echo "What the tests wrote into /tmp:"; echo '```';
+          { find /tmp -xdev -newer "$RUNNER_TEMP/tests-start" -printf '%TT %u %p\n' 2> /dev/null || true; } | head -n 200;
+          echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: What was tested, and what came from a cache
+        if: always()
+        run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
+      - name: What the wheel's tests were
+        if: always() && inputs.wheel
+        run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep-wheel.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
+      # Files, not links into the output base, so the artifact holds them;
+      # every configuration's, the release flavour's tests among them. A run
+      # stopped before it built anything has none.
+      - name: The test logs, copied out
+        if: always()
+        run: mkdir -p "$RUNNER_TEMP/testlogs" && out=$(tools/bin/bazel info output_path) && if [ ! -d "$out" ]; then echo "no outputs, Bazel built nothing"; exit 0; fi && cd "$out" && find . -path '*/testlogs/*' \( -name test.xml -o -name test.log \) -exec cp -RL --parents {} "$RUNNER_TEMP/testlogs/" \;
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bazel-${{ inputs.place }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/bep*.json
+            ${{ runner.temp }}/testlogs
+          if-no-files-found: warn
+          retention-days: 7
+      # Bazel refreshes a disk-cache entry's time when it reads it: what is
+      # older than the listing was not used. A failed run keeps everything,
+      # and so does a run of fewer targets than the whole (other patterns,
+      # or no wheel), which would prune every other target's results.
+      - name: The disk cache, pruned of what this run did not use
+        if: success() && inputs.patterns == '//engine/... //tests/...' && inputs.wheel
+        run: just runner bazel prune "$RUNNER_TEMP/listing.json"
+      - name: Whether the caches gained a file
+        id: changed
+        if: always()
+        run: just runner bazel changed "$RUNNER_TEMP/listing.json" | tee -a "$GITHUB_OUTPUT"
+      # Past 10 GB the repository's caches turn read-only
+      # (docs/architecture/stores.md).
+      - name: The repository's cache usage, before the save
+        if: always()
+        run: >-
+          gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '"cache usage: \(.active_caches_size_in_bytes / 1e9 * 100 | floor / 100) GB in \(.active_caches_count) entries"' | tee -a "$GITHUB_STEP_SUMMARY"
+      # However the run ended: the disk cache holds no failed action's outputs.
+      - name: Bazel's caches, saved
+        if: always() && steps.changed.outputs.changed == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/sqlearn/bazel-disk-cache
+            ~/.cache/sqlearn/bazel-repository-cache/content_addressable
+            ~/.cache/sqlearn/duckdb-ccache
+          key: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
+      # A read-only cache drops the save quietly: seen here, not as a cold run.
+      # Five tries, 10 s apart, in case GitHub's list lags the save.
+      - name: The saved entry is there
+        if: always() && steps.changed.outputs.changed == 'true'
+        run: >-
+          for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past 10 GB the caches are read-only (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  today:
+    if: inputs.today
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm"}')[inputs.place] || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    steps:
+      - name: The place is one of Linux's
+        run: >-
+          case "$PLACE" in linux-x64|linux-arm64) ;; *) echo "bazel.yml runs on linux-x64 or linux-arm64, not '$PLACE'."; echo "Fix: start it with -f place=linux-x64 or -f place=linux-arm64; macOS is built on the Mac, Windows waits for #89"; exit 1 ;; esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/prepare
+        with:
+          place: ${{ inputs.place }}
+          uv-version: "0.13.13"
+      # main's layers, read alone: this job saves nothing.
+      - uses: ./.github/actions/cache-restore
+        with:
+          place: ${{ inputs.place }}
+          slot: proof
+          fills: "false"
+      - run: uv sync --locked
+      - name: Today's Python tests, the files Bazel has targets for
+        run: just runner bazel today "$RUNNER_TEMP/today"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: today-${{ inputs.place }}
+          path: |
+            ${{ runner.temp }}/today
+            build/cpython-312/build.ninja
+            build/cpython-312/compile_commands.json
+            build/cpython-312/_duckdb.map
+            .venv/lib/python3.12/site-packages/_duckdb*.so
+          if-no-files-found: warn
+          retention-days: 7
+
+  clean:
+    needs: [bazel, today]
+    if: always()
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/clean.yml

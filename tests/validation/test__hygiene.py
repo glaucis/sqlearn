@@ -98,6 +98,47 @@ def test_a_merge_commit_is_not_read(repo):
     assert _hygiene.commits(repo) == 0
 
 
+SHA = "a" * 40
+
+
+def revert(inner, body=f"This reverts commit {SHA}."):
+    """The message git writes for a revert of a commit whose subject is `inner`."""
+    return f'Revert "{inner}"\n\n{body}'
+
+
+@needs_commitlint
+def test_gits_own_revert_of_a_good_subject_passes(repo, capsys):
+    """The hook lets git's revert subject through; the check must too."""
+    (repo / "b.py").write_text("b = 1\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "feat: add b")
+    git(repo, "revert", "--no-edit", "HEAD")
+    assert _hygiene.commits(repo) == 0, capsys.readouterr().out
+
+
+@needs_commitlint
+def test_a_revert_of_a_bad_subject_is_refused(repo, capsys):
+    """What is reverted is read as a subject: a bad one still fails."""
+    commit(repo, revert("no type here"))
+    assert _hygiene.commits(repo) == 1
+    assert "type-empty" in capsys.readouterr().out
+
+
+@needs_commitlint
+def test_a_revert_without_gits_body_line_is_refused(repo, capsys):
+    """A subject that only looks like a revert is not git's."""
+    commit(repo, revert("feat: add a thing", body="Because."))
+    assert _hygiene.commits(repo) == 1
+    assert "type-empty" in capsys.readouterr().out
+
+
+@needs_commitlint
+def test_a_revert_of_a_revert_passes(repo, capsys):
+    """Git reverts a revert with a subject that nests the first."""
+    commit(repo, revert(revert("feat: add a thing").split("\n")[0]))
+    assert _hygiene.commits(repo) == 0, capsys.readouterr().out
+
+
 def test_no_commitlint_is_a_failure(repo, monkeypatch, capsys):
     """A check that could not look has not passed."""
     commit(repo, "feat: add a thing")

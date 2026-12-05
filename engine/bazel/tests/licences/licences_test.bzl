@@ -5,6 +5,8 @@ out of the facts unseen.
 
 - `sq_licence_facts_refused_test(name)`: a stand-in rule of that kind, the
   facts over it, and the test that their analysis fails.
+- `sq_licence_facts_longer_flag_test(name)`: a library whose copts name
+  clang's `-isystem-after`, and the test that the facts' analysis fails.
 - `sq_licence_facts_copts_test(name)`: a library whose copts name an include
   folder and a file outside every row (`-I/opt/homebrew/include`, and the
   other include flags), a stand-in module over it, and the test that the
@@ -61,6 +63,9 @@ _FLAGGED = {
     "/opt/Frameworks": "includes",
     "/opt/iframeworks": "includes",
     "/opt/root": "includes",
+    "/opt/sdk": "includes",
+    "opt/glued_system": "includes",
+    "opt/glued.h": "sources",
     "/opt/forced.h": "sources",
     "/opt/macros.h": "sources",
 }
@@ -79,11 +84,52 @@ _COPTS = [
     "-iframework",
     "/opt/iframeworks",
     "--sysroot=/opt/root",
+    "-isysroot",
+    "/opt/sdk",
+    "-isystemopt/glued_system",
+    "-includeopt/glued.h",
     "-include",
     "/opt/forced.h",
     "-imacros",
     "/opt/macros.h",
 ]
+
+def _longer_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "a longer flag the licence facts do not read")
+    asserts.expect_failure(env, "Fix:")
+    return analysistest.end(env)
+
+_longer_test = analysistest.make(_longer_impl, expect_failure = True)
+
+def sq_licence_facts_longer_flag_test(name):
+    """Hold that a library's copts naming a longer include flag fail analysis.
+
+    `-isystem-after` is clang's own flag, not `-isystem` with a value: the
+    facts cannot read it, so they refuse it rather than drop what it names.
+
+    Args:
+        name: The test's name.
+    """
+    cc_library(
+        name = name + "_library",
+        srcs = ["stand_in.c"],
+        copts = ["-isystem-after", "/opt/after"],
+        tags = ["manual"],
+    )
+    _module_stand_in(
+        name = name + "_module",
+        deps = [":" + name + "_library"],
+        link = "stand_in.c",
+        tags = ["manual"],
+    )
+    sq_licence_facts(
+        name = name + "_facts",
+        module = ":" + name + "_module",
+        step_report = "report.json",
+        tags = ["manual"],
+    )
+    _longer_test(name = name, target_under_test = ":" + name + "_facts")
 
 def _module_stand_in_impl(ctx):
     return [OutputGroupInfo(link = depset([ctx.file.link]), map = depset([ctx.file.link]))]

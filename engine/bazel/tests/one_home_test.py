@@ -1,0 +1,272 @@
+"""Hold what the Bazel build writes once to one home.
+
+Part 2 wrote some things twice: the settings of which compiler builds on
+macOS, cpptrace's definition, Accelerate's link option, the hand-written
+search for the C++ toolchain, and the message of a place not built yet. Each
+now has one home, in `engine/bazel/platforms/BUILD.bazel` or
+`engine/bazel/platforms.bzl`, and this test fails, naming each second copy,
+when one comes back.
+
+    one_home_test.py <every BUILD.bazel and .bzl under engine/ ...>
+
+The files are //engine:bazel_files. String literals and calls are read with
+Python's tokenize (Starlark's tokens are Python's), so a comment that names
+one is not counted.
+"""
+
+import ast
+import io
+import sys
+import tokenize
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+PLATFORMS_BUILD = "engine/bazel/platforms/BUILD.bazel"
+PLATFORMS_BZL = "engine/bazel/platforms.bzl"
+
+# The settings written once, in the platforms' package.
+SETTINGS = (
+    "apple_on_macos",
+    "llvm_on_macos",
+    "macos_arm64",
+    "linux_x86_64",
+    "linux_aarch64",
+)
+
+# The string literals written once, in platforms.bzl.
+LITERALS = ("CPPTRACE_STATIC_DEFINE", "Accelerate")
+
+# The calls made once, in platforms.bzl.
+CALLS = ("find_cc_toolchain",)
+
+# Text that appears nowhere, comments included: the macro it named is gone.
+GONE = ("sq_on_macos",)
+
+# Text in platforms.bzl alone, once, inside one string: the constant every
+# no_match_error's Fix: line ends with, for the places not built.
+ONE_CONSTANT = "Windows waits for #89 (docs/plans/2026-11-30-windows.md)"
+
+_OPEN = {"(", "[", "{"}
+_CLOSE = {")", "]", "}"}
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a token is: a file of the repository and a line."""
+
+    path: str
+    line: int
+
+    def __str__(self) -> str:
+        """Return `path:line`."""
+        return f"{self.path}:{self.line}"
+
+
+def _tokens(text: str) -> list[tokenize.TokenInfo]:
+    """Return a file's tokens, comments and layout left out."""
+    skipped = {
+        tokenize.COMMENT,
+        tokenize.NL,
+        tokenize.NEWLINE,
+        tokenize.INDENT,
+        tokenize.DEDENT,
+        tokenize.ENDMARKER,
+    }
+    return [
+        token
+        for token in tokenize.generate_tokens(io.StringIO(text).readline)
+        if token.type not in skipped
+    ]
+
+
+def _string(token: tokenize.TokenInfo) -> str | None:
+    """Return a string literal's value, None for any other token."""
+    if token.type != tokenize.STRING:
+        return None
+    value = ast.literal_eval(token.string)
+    return value if isinstance(value, str) else None
+
+
+def _calls(tokens: list[tokenize.TokenInfo]) -> Iterator[tuple[str, int, int]]:
+    """Yield each call's name, its opening parenthesis and its closing one."""
+    for i, token in enumerate(tokens[:-1]):
+        if token.type != tokenize.NAME or tokens[i + 1].string != "(":
+            continue
+        depth = 0
+        for j in range(i + 1, len(tokens)):
+            if tokens[j].string in _OPEN:
+                depth += 1
+            elif tokens[j].string in _CLOSE:
+                depth -= 1
+                if depth == 0:
+                    yield token.string, i + 1, j
+                    break
+
+
+def settings_named(path: str, text: str) -> Iterator[tuple[str, Place]]:
+    """Yield the name of each config_setting and config_setting_group in a file.
+
+    A name that is no one string literal (a comprehension's) is yielded as
+    the text of its expression, so a setting named so is still seen.
+    """
+    tokens = _tokens(text)
+    for name, start, end in _calls(tokens):
+        if name not in {"config_setting", "config_setting_group"}:
+            continue
+        depth = 0
+        for k in range(start, end):
+            if tokens[k].string in _OPEN:
+                depth += 1
+            elif tokens[k].string in _CLOSE:
+                depth -= 1
+            elif (
+                depth == 1
+                and tokens[k].string == "name"
+                and tokens[k + 1].string == "="
+            ):
+                expression = []
+                inner = 0
+                for t in tokens[k + 2 : end]:
+                    if inner == 0 and t.string == ",":
+                        break
+                    inner += t.string in _OPEN
+                    inner -= t.string in _CLOSE
+                    expression.append(t)
+                value = _string(expression[0]) if len(expression) == 1 else None
+                shown = " ".join(_string(t) or t.string for t in expression)
+                yield value or shown, Place(path, tokens[k].start[0])
+
+
+def literals(path: str, text: str) -> Iterator[tuple[str, Place]]:
+    """Yield each string literal of a file, with its place."""
+    for token in _tokens(text):
+        value = _string(token)
+        if value is not None:
+            yield value, Place(path, token.start[0])
+
+
+def calls(path: str, text: str) -> Iterator[tuple[str, Place]]:
+    """Yield the name of each call in a file, with its place."""
+    tokens = _tokens(text)
+    for name, start, _ in _calls(tokens):
+        yield name, Place(path, tokens[start].start[0])
+
+
+def text_places(path: str, text: str, needle: str) -> list[Place]:
+    """Return the place of each line that holds `needle`, comments included."""
+    return [
+        Place(path, number)
+        for number, line in enumerate(text.splitlines(), start=1)
+        if needle in line
+    ]
+
+
+def loads(text: str) -> Iterator[str]:
+    """Yield the label of each load statement of a file."""
+    tokens = _tokens(text)
+    for name, start, _ in _calls(tokens):
+        if name == "load" and tokens[start - 1].start[1] == 0:
+            label = _string(tokens[start + 1])
+            if label is not None:
+                yield label
+
+
+def missing_loads(files: dict[str, str]) -> list[str]:
+    """Return each loaded .bzl file of engine/ that is not among `files`."""
+    problems = []
+    for path, text in files.items():
+        for label in loads(text):
+            package, _, name = label.removeprefix("@").removeprefix("@").partition(":")
+            if package.startswith("//"):
+                wanted = f"{package[2:]}/{name}"
+            elif not package:
+                wanted = f"{Path(path).parent}/{name}"
+            else:
+                continue
+            if wanted.startswith("engine/") and wanted not in files:
+                problems.append(
+                    f"{path} loads {wanted}, which //engine:bazel_files does not hold"
+                )
+    return problems
+
+
+def _once(what: str, places: list[Place], home: str) -> list[str]:
+    """Return a problem unless `places` is one place, in `home`."""
+    if len(places) == 1 and places[0].path == home:
+        return []
+    found = ", ".join(str(p) for p in places) or "nowhere"
+    return [f"{what} must be written once, in {home}; found: {found}"]
+
+
+def problems(files: dict[str, str]) -> list[str]:
+    """Return what is written more than once, or outside its one home."""
+    found: list[str] = []
+    settings = [s for path, text in files.items() for s in settings_named(path, text)]
+    for setting in SETTINGS:
+        places = [place for name, place in settings if name == setting]
+        found += _once(f'config_setting(name = "{setting}")', places, PLATFORMS_BUILD)
+    found += [
+        f"{place}: a config_setting named by an expression that may be one of "
+        f"the platforms' ({name}): write it in {PLATFORMS_BUILD}"
+        for name, place in settings
+        if name not in SETTINGS
+        and any(part in name for part in ("_on_macos", "macos_arm64", "linux_"))
+    ]
+    strings = [s for path, text in files.items() for s in literals(path, text)]
+    for literal in LITERALS:
+        places = [place for value, place in strings if value == literal]
+        found += _once(f'the string "{literal}"', places, PLATFORMS_BZL)
+    called = [c for path, text in files.items() for c in calls(path, text)]
+    for call in CALLS:
+        places = [place for name, place in called if name == call]
+        found += _once(f"the call {call}(", places, PLATFORMS_BZL)
+    for gone in GONE:
+        found += [
+            f"{place}: {gone} is gone; read sq_on_our_platforms from {PLATFORMS_BZL}"
+            for path, text in files.items()
+            for place in text_places(path, text, gone)
+        ]
+    places = [
+        place
+        for path, text in files.items()
+        for place in text_places(path, text, ONE_CONSTANT)
+    ]
+    found += _once(f'the text "{ONE_CONSTANT}"', places, PLATFORMS_BZL)
+    in_strings = [place for value, place in strings if ONE_CONSTANT in value]
+    if places and len(in_strings) != 1:
+        found.append(
+            f'the text "{ONE_CONSTANT}" must be one string literal of '
+            f"{PLATFORMS_BZL}, the constant every no_match_error's Fix: line "
+            "ends with"
+        )
+    return found + missing_loads(files)
+
+
+def main(argv: list[str]) -> int:
+    """Return 0 when everything written once has one home."""
+    files = {path: Path(path).read_text(encoding="utf-8") for path in argv[1:]}
+    if "engine/BUILD.bazel" not in files:
+        print(  # noqa: T201
+            "//engine:bazel_files holds no engine/BUILD.bazel.\n"
+            "Fix: give //engine/bazel/tests:one_home_test every BUILD.bazel and "
+            ".bzl under engine/ (sq_bazel_files, engine/bazel/bazel_files.bzl)",
+            file=sys.stderr,
+        )
+        return 1
+    found = problems(files)
+    for problem in found:
+        print(problem, file=sys.stderr)  # noqa: T201
+    if found:
+        print(  # noqa: T201
+            f"Fix: read the one home ({PLATFORMS_BZL}, //engine/bazel/platforms) "
+            "in place of each second copy",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"{len(files)} files: everything written once has one home.")  # noqa: T201
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,24 +1,123 @@
 # BLAS and LAPACK, the libraries under raw/blas.cpp and raw/lapack.cpp:
 # Bazel's form of engine/cmake/blas.cmake's sq_blas, the one target that
-# whatever calls or links them links. On macOS Apple's Accelerate, the
-# system's framework: nothing is built, its headers come from the SDK the
-# toolchain names (-isysroot), and the framework is this target's link
-# option alone. CMake's SQ_BLAS and SQ_LAPACK are options of the build, not
-# definitions on any compile, so this target gives none. Linux's OpenBLAS,
-# from its submodule, is part 4.
+# whatever calls or links them links. CMake's SQ_BLAS and SQ_LAPACK are
+# options of the build, not definitions on any compile, so this target gives
+# none.
+#
+# - macOS: Apple's Accelerate, the system's framework: nothing is built, its
+#   headers come from the SDK the toolchain names (-isysroot), and the
+#   framework is this target's link option alone.
+# - Linux: OpenBLAS, from its submodule (@openblas), built by OpenBLAS's step
+#   (:step, step.bzl) with blas.cmake's arguments, and linked static through
+#   :openblas, its headers a system include.
+#
+# Its tests (and raw's, which link it, //engine/src/raw:blas_link_test):
+#   tools/bin/bazel test //engine/bazel/blas:all
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load(":step.bzl", "sq_openblas_step")
+
+# Built on Linux alone: macOS's BLAS is Accelerate, so OpenBLAS is never
+# built there, whatever the command names.
+_LINUX_ALONE = sq_by_place(
+    "OpenBLAS (Linux's BLAS)",
+    macos_arm64 = ["@platforms//:incompatible"],
+    linux_x86_64 = [],
+    linux_aarch64 = [],
+)
+
+_OPENBLAS_HEADERS = [
+    "include/openblas/cblas.h",
+    "include/openblas/openblas_config.h",
+]
 
 cc_library(
     name = "blas",
-    linkopts = select(
-        {"@platforms//os:macos": [
-            "-framework",
-            "Accelerate",
-        ]},
-        no_match_error = "BLAS and LAPACK are Accelerate's on macOS alone under Bazel: Linux is part 4 " +
-                         "(OpenBLAS from engine/third_party/openblas), Windows waits for #89.\n" +
-                         "Fix: build on macOS, or with CMake (engine/cmake/blas.cmake)",
+    linkopts = sq_by_place(
+        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        macos_arm64 = SQ_ACCELERATE_LINK,
+        linux_x86_64 = [],
+        linux_aarch64 = [],
+    ),
+    # OpenBLAS's headers on Linux, so the layering check finds them in the
+    # module of the target raw names (strict: a dependency's dependency's
+    # module is not raw's). Accelerate's are the SDK's, the system's.
+    hdrs = sq_by_place(
+        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        macos_arm64 = [],
+        linux_x86_64 = _OPENBLAS_HEADERS,
+        linux_aarch64 = _OPENBLAS_HEADERS,
     ),
     visibility = ["//engine/src/raw:__pkg__"],
+    deps = sq_by_place(
+        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        macos_arm64 = [],
+        linux_x86_64 = [":openblas"],
+        linux_aarch64 = [":openblas"],
+    ),
 )
+
+# OpenBLAS's step: its common code for the oldest processor of each
+# architecture (blas.cmake's TARGET), every processor's kernels beside it.
+sq_openblas_step(
+    name = "step",
+    outs = [
+        "lib/libopenblas.a",
+        "include/openblas/cblas.h",
+        "include/openblas/openblas_config.h",
+        "report/CMakeCache.txt",
+    ],
+    target = sq_by_place(
+        "OpenBLAS's TARGET",
+        macos_arm64 = "",
+        linux_x86_64 = "PRESCOTT",
+        linux_aarch64 = "ARMV8",
+    ),
+    target_compatible_with = _LINUX_ALONE,
+)
+
+# The archive and its headers, a system include (the step's CcInfo), with
+# libm, which OpenBLAS calls: what links :blas on Linux links it.
+cc_library(
+    name = "openblas",
+    srcs = ["lib/libopenblas.a"],
+    hdrs = _OPENBLAS_HEADERS,
+    linkopts = SQ_OPENBLAS_LINK,
+    target_compatible_with = _LINUX_ALONE,
+    deps = [":step"],
+)
+
+# OpenBLAS's step was given blas.cmake's arguments: its CMake cache holds
+# each, the TARGET of this place among them, and no launcher; and, as it
+# runs outside the sandbox, every path it names is one it may read, its
+# compiler the toolchain's, its archiver, index and linker the lock's.
+py_test(
+    name = "openblas_records_test",
+    size = "small",
+    srcs = ["openblas_records_test.py"],
+    args = [
+        "$(rootpath :report/CMakeCache.txt)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+        "$(CC)",
+    ] + sq_by_place(
+        "OpenBLAS's TARGET",
+        macos_arm64 = [],
+        linux_x86_64 = ["PRESCOTT"],
+        linux_aarch64 = ["ARMV8"],
+    ),
+    data = [
+        ":report/CMakeCache.txt",
+        "//engine:cmake/pins.cmake",
+    ],
+    legacy_create_init = 0,
+    target_compatible_with = _LINUX_ALONE,
+    toolchains = ["@rules_cc//cc:current_cc_toolchain"],
+    deps = ["//engine/bazel/duckdb:step_records"],
+)
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

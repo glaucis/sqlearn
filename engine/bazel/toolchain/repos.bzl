@@ -2,11 +2,11 @@
 cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang, and
 @sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084); and
 @sq_build_tools, the locked CMake, Ninja and ccache that DuckDB's step runs
-(engine/bazel/duckdb/step.bzl), with this machine's cores and the step's
-ccache store.
+(engine/bazel/duckdb/step.bzl), with this machine's cores (for the step's
+resource_set) and the step's ccache store.
 
-Each writes, for each tool, a small wrapper that runs the tool by its absolute
-path, so the compiler finds its own resource folder and standard library as
+Each writes, for each tool, a small wrapper (wrapper.sh, its @TOOL@ the
+tool) that runs the tool by its absolute path, so the compiler finds its own resource folder and standard library as
 it does outside Bazel. The wrapper adds no argument: it only puts the
 execution root in place of the word __BAZEL_EXECUTION_ROOT__, which the
 toolchain's repeatable-build settings name (-ffile-prefix-map, -oso_prefix),
@@ -18,126 +18,41 @@ headers) is read here, once, and handed to the toolchain's own macro
 (apple.bzl, llvm.bzl), which writes the arguments by name.
 """
 
-_WRAPPER = """#!/bin/sh
-# Written by engine/bazel/toolchain/repos.bzl: runs {tool} with the arguments
-# Bazel gives, the word __BAZEL_EXECUTION_ROOT__ replaced by the folder the
-# action runs in, in the arguments and in a params file (@file) an argument
-# names, which is read from a copy. Nothing else is added.
-set -u
-root=$(pwd -P)
-PWD=$root
-export PWD
-word=__BAZEL_EXECUTION_ROOT__
+# What each failure of a repository below says to do, after its "Fix: ":
+# Xcode's for Xcode's clang, the lock's for the locked LLVM, which is Linux's
+# toolchain too.
+_XCODE_FIX = "install an Xcode of a build tools/expected.toml accepts, then sudo xcode-select --switch to it"
 
-# replace TEXT NEEDLE WITH: TEXT with every NEEDLE replaced by WITH, by the
-# shell alone, so no character of WITH (as & or |) is read as syntax.
-replace() {{
-    rest=$1
-    made=
-    while :; do
-        case $rest in
-        *"$2"*)
-            made=$made${{rest%%"$2"*}}$3
-            rest=${{rest#*"$2"}}
-            ;;
-        *)
-            break
-            ;;
-        esac
-    done
-    printf '%s' "$made$rest"
-}}
+_LLVM_FIX = ("bash tools/fetch.sh, which installs the locked LLVM; " +
+             "on macOS it compiles against the SDK of an Xcode tools/expected.toml accepts")
 
-copies=
-count=0
-output=
-previous=
-for argument do
-    shift
-    case $argument in
-    *"$word"*)
-        argument=$(replace "$argument" "$word" "$root")
-        ;;
-    @*)
-        # A params file with the word: a copy with the root in its place,
-        # each line so changed quoted, as clang reads a response file.
-        file=${{argument#@}}
-        if [ -f "$file" ] && grep -qF "$word" "$file"; then
-            if [ -z "$copies" ]; then
-                copies=$(mktemp -d "${{TMPDIR:-/tmp}}/sq_params.XXXXXX")
-            fi
-            count=$((count + 1))
-            copy=$copies/$count.params
-            while IFS= read -r line || [ -n "$line" ]; do
-                case $line in
-                *"$word"*)
-                    line=$(replace "$line" "$word" "$root")
-                    line=$(replace "$line" '\\' '\\\\')
-                    line=$(replace "$line" '"' '\\"')
-                    line="\\"$line\\""
-                    ;;
-                esac
-                printf '%s\\n' "$line"
-            done <"$file" >"$copy"
-            argument=@$copy
-        fi
-        ;;
-    esac
-    if [ "$previous" = -o ]; then
-        output=$argument
-    fi
-    previous=$argument
-    set -- "$@" "$argument"
-done
-case $output in
-*.processed) ;;
-*)
-    if [ -z "$copies" ]; then
-        exec "{tool}" "$@"
-    fi
-    ;;
-esac
-status=0
-"{tool}" "$@" || status=$?
-if [ -n "$copies" ]; then
-    rm -f "$copies"/*.params
-    rmdir "$copies"
-fi
-case $output in
-*.processed)
-    # A header parsed alone (-fsyntax-only) writes nothing, and Bazel wants
-    # the output it declared: an empty file, once the parse passed.
-    if [ "$status" -eq 0 ]; then
-        : >"$output"
-    fi
-    ;;
-esac
-exit "$status"
-"""
-
-
-def _run(rctx, command, environment = {}):
-    """Return a command's output, stripped; fail with a Fix: line when it fails."""
+def _run(rctx, command, fix, environment = {}):
+    """Return a command's output, stripped; fail with `fix` on its Fix: line when it fails."""
     done = rctx.execute(command, environment = environment, timeout = 60)
     if done.return_code != 0:
-        fail("{} failed: {}\nFix: install an Xcode of a build tools/expected.toml accepts, then sudo xcode-select --switch to it".format(
+        fail("{} failed: {}\nFix: {}".format(
             " ".join([str(c) for c in command]),
             done.stderr.strip(),
+            fix,
         ))
     return done.stdout.strip()
 
 def _wrap(rctx, name, tool):
     """Write the wrapper bin/<name> for the tool at an absolute path."""
-    rctx.file("bin/" + name, _WRAPPER.format(tool = tool), executable = True)
+    template = Label("//engine/bazel/toolchain:wrapper.sh")
 
-def _builtin_includes(rctx, compiler, arguments):
+    # Watched, so an edit of the wrapper writes every wrapper again.
+    rctx.watch(template)
+    rctx.file("bin/" + name, rctx.read(template).replace("@TOOL@", tool), executable = True)
+
+def _builtin_includes(rctx, compiler, arguments, fix):
     """Return the folders the compiler searches for <...> headers by itself."""
     done = rctx.execute(
         [compiler, "-E", "-x", "c++", "-v", "/dev/null", "-o", "/dev/null"] + arguments,
         timeout = 60,
     )
     if done.return_code != 0:
-        fail("{} found no headers of its own: {}".format(compiler, done.stderr.strip()))
+        fail("{} found no headers of its own: {}\nFix: {}".format(compiler, done.stderr.strip(), fix))
     folders = []
     reading = False
     for line in done.stderr.splitlines():
@@ -153,22 +68,22 @@ def _builtin_includes(rctx, compiler, arguments):
                 if each not in folders:
                     folders.append(each)
     if not folders:
-        fail("{} named no folders of its own headers".format(compiler))
+        fail("{} named no folders of its own headers.\nFix: {}".format(compiler, fix))
     return folders
 
-def _resource_share(rctx, compiler):
+def _resource_share(rctx, compiler, fix):
     """Return the compiler's resource folder's share/, as named and as it
     leads: a sanitized compile records the sanitizer's ignore list there
     (asan_ignorelist.txt) among what it read, and Bazel's check of what a
     compile includes refuses an absolute path it was not told of."""
     done = rctx.execute([compiler, "-print-resource-dir"], timeout = 60)
     if done.return_code != 0:
-        fail("{} named no resource folder: {}".format(compiler, done.stderr.strip()))
+        fail("{} named no resource folder: {}\nFix: {}".format(compiler, done.stderr.strip(), fix))
     share = done.stdout.strip() + "/share"
     real = str(rctx.path(share).realpath)
     return [share] if real == share else [share, real]
 
-def _module_map(rctx, folders):
+def _module_map(rctx, folders, fix):
     """Write module.modulemap, the toolchain's own module: every header of the
     compiler's built-in folders, textual, so the layering check takes them as
     the system's (as rules_cc's generate_system_module_map.sh does)."""
@@ -188,7 +103,7 @@ echo '}'
         timeout = 120,
     )
     if done.return_code != 0:
-        fail("The toolchain's module map could not be written: {}".format(done.stderr.strip()))
+        fail("The toolchain's module map could not be written: {}\nFix: {}".format(done.stderr.strip(), fix))
     rctx.file("module.modulemap", done.stdout)
 
 def _sdk_folders(rctx, sdk):
@@ -197,11 +112,11 @@ def _sdk_folders(rctx, sdk):
     real = str(rctx.path(sdk).realpath)
     return [sdk] if real == sdk else [sdk, real]
 
-def _developer(rctx):
+def _developer(rctx, fix):
     """Return the developer folder xcrun takes: DEVELOPER_DIR, else xcode-select's."""
     named = rctx.getenv("DEVELOPER_DIR", "")
     if not named:
-        named = _run(rctx, ["xcode-select", "--print-path"])
+        named = _run(rctx, ["xcode-select", "--print-path"], fix)
     if named.endswith(".app"):
         named += "/Contents/Developer"
 
@@ -232,22 +147,22 @@ filegroup(name = "system", visibility = ["//visibility:public"])
 filegroup(name = "tools", visibility = ["//visibility:public"])
 """)
         return
-    developer = _developer(rctx)
+    developer = _developer(rctx, _XCODE_FIX)
     environment = {"DEVELOPER_DIR": developer}
-    sdk = _run(rctx, ["xcrun", "--sdk", "macosx", "--show-sdk-path"], environment)
-    clang = _run(rctx, ["xcrun", "--find", "clang"], environment)
+    sdk = _run(rctx, ["xcrun", "--sdk", "macosx", "--show-sdk-path"], _XCODE_FIX, environment)
+    clang = _run(rctx, ["xcrun", "--find", "clang"], _XCODE_FIX, environment)
     tools = {
         "clang": clang,
-        "clang++": _run(rctx, ["xcrun", "--find", "clang++"], environment),
-        "libtool": _run(rctx, ["xcrun", "--find", "libtool"], environment),
+        "clang++": _run(rctx, ["xcrun", "--find", "clang++"], _XCODE_FIX, environment),
+        "libtool": _run(rctx, ["xcrun", "--find", "libtool"], _XCODE_FIX, environment),
     }
     for name, tool in tools.items():
         _wrap(rctx, name, tool)
-    includes = _builtin_includes(rctx, clang, ["-isysroot", sdk])
-    _module_map(rctx, includes)
+    includes = _builtin_includes(rctx, clang, ["-isysroot", sdk], _XCODE_FIX)
+    _module_map(rctx, includes, _XCODE_FIX)
     _write(rctx, "apple", {
         "sdk": sdk,
-        "includes": includes + _sdk_folders(rctx, sdk) + _resource_share(rctx, clang),
+        "includes": includes + _sdk_folders(rctx, sdk) + _resource_share(rctx, clang, _XCODE_FIX),
     })
 
 sq_apple_clang = repository_rule(
@@ -271,8 +186,8 @@ def _locked_llvm_impl(rctx):
     values = {"root": str(root)}
     arguments = []
     if rctx.os.name == "mac os x":
-        developer = _developer(rctx)
-        values["sdk"] = _run(rctx, ["xcrun", "--sdk", "macosx", "--show-sdk-path"], {"DEVELOPER_DIR": developer})
+        developer = _developer(rctx, _LLVM_FIX)
+        values["sdk"] = _run(rctx, ["xcrun", "--sdk", "macosx", "--show-sdk-path"], _LLVM_FIX, {"DEVELOPER_DIR": developer})
         arguments = ["-isysroot", values["sdk"]]
 
         # Homebrew keeps libc++ in lib/c++, conda-forge in lib
@@ -286,11 +201,39 @@ def _locked_llvm_impl(rctx):
     for name in ["clang", "clang++"]:
         _wrap(rctx, name, str(root.get_child("bin").get_child(name)))
     _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)))
-    values["includes"] = _builtin_includes(rctx, str(clang), arguments)
-    _module_map(rctx, values["includes"])
+
+    # The readers the tests take (:nm, :readelf), links to the locked ones:
+    # llvm-nm and llvm-readelf read Mach-O and ELF alike.
+    for name in ["llvm-nm", "llvm-readelf"]:
+        tool = root.get_child("bin").get_child(name)
+        if not tool.exists:
+            fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
+        rctx.watch(tool)
+        rctx.symlink(tool, "bin/" + name)
+
+    # The lock's sysroot on Linux, which conda's settings file names
+    # (probe:conda_config_test); none on macOS.
+    sysroot = ""
+    if rctx.os.name == "linux":
+        # The environment's records of its packages, beside the wrappers, as
+        # they are beside the locked clang: engine/cmake/ccache.cmake finds
+        # them from the compiler's folder, and checks the compiler by its
+        # packages there (sq_compiler_packages), never by --version alone,
+        # which a package built again need not move. DuckDB's step compiles
+        # through these wrappers on Linux. The link is no input of the step:
+        # a moved package still reruns it, through the tools' identity
+        # (@sq_tools_identity) its tools carry.
+        rctx.symlink(root.get_child("conda-meta"), "conda-meta")
+        triple = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "aarch64"}.get(rctx.os.arch, rctx.os.arch)
+        sysroot = str(root.get_child(triple + "-conda-linux-gnu").get_child("sysroot"))
+    rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl.
+SYSROOT = {}
+""".format(repr(sysroot)))
+    values["includes"] = _builtin_includes(rctx, str(clang), arguments, _LLVM_FIX)
+    _module_map(rctx, values["includes"], _LLVM_FIX)
     if "sdk" in values:
         values["includes"] += _sdk_folders(rctx, values["sdk"])
-    values["includes"] += _resource_share(rctx, str(clang))
+    values["includes"] += _resource_share(rctx, str(clang), _LLVM_FIX)
     _write(rctx, "llvm", values)
 
 sq_locked_llvm = repository_rule(
@@ -299,6 +242,27 @@ sq_locked_llvm = repository_rule(
     local = True,
     doc = "The locked LLVM of tools/.pixi/envs/default; on macOS the SDK as xcrun finds it.",
 )
+
+# The locked LLVM's binary tools on Linux, @sq_build_tools' :binutils: the
+# names CMake looks for beside a Clang (CMakeFindBinUtils), the linker among
+# them, so it finds none of the system's.
+_LINUX_BINUTILS = [
+    "llvm-ar",
+    "llvm-ranlib",
+    "llvm-nm",
+    "llvm-objdump",
+    "llvm-objcopy",
+    "llvm-readelf",
+    "llvm-strip",
+    "llvm-addr2line",
+    "llvm-dlltool",
+    "ld.lld",
+    # Which CMake looks for beside a Clang for C++ modules.
+    "clang-scan-deps",
+]
+
+# Of those, what the steps name: the archiver and its index.
+_LINUX_ARCHIVER = ["llvm-ar", "llvm-ranlib"]
 
 # The store of DuckDB's step's ccache (docs/architecture/stores.md), bounded
 # by ccache itself (step.sh); validation/_stores.py's DUCKDB_CCACHE names it.
@@ -316,6 +280,27 @@ def _build_tools_impl(rctx):
         # engine/cmake/tools.cmake knows it for the locked one.
         rctx.symlink(tool, "bin/" + name)
 
+    # On Linux the locked LLVM's archiver and binary tools too, which CMake
+    # finds beside the locked Clang outside Bazel (engine/cmake/blas.cmake's
+    # build, the wheel's): the steps give the archiver and its index
+    # by name, and DuckDB's finds the rest on its PATH, where this folder comes
+    # first. None on macOS, whose steps take Xcode's.
+    binutils = []
+    if rctx.os.name == "linux":
+        for name in _LINUX_BINUTILS:
+            tool = root.get_child(name)
+            if not tool.exists and name in _LINUX_ARCHIVER:
+                fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
+
+            # Another the lock lacks is left out: CMake then finds the
+            # system's, which the steps' paths tests refuse unless
+            # step_records.SYSTEM_TOOLS names it (it names /usr/bin/nm,
+            # objdump and strip, found and never run).
+            if tool.exists:
+                rctx.watch(tool)
+                rctx.symlink(tool, "bin/" + name)
+                binutils.append(name)
+
     # The lock names the tools' packages: a moved lock makes this again.
     rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
     home = rctx.getenv("HOME", "")
@@ -323,9 +308,11 @@ def _build_tools_impl(rctx):
         fail("HOME is not set, so DuckDB's ccache ({}) has no place.\nFix: run Bazel with HOME set".format(_DUCKDB_CCACHE))
     done = rctx.execute(["getconf", "_NPROCESSORS_ONLN"], timeout = 60)
     if done.return_code != 0 or not done.stdout.strip().isdigit():
-        fail("This machine's cores could not be counted (getconf _NPROCESSORS_ONLN): {}".format(done.stderr.strip()))
+        fail("This machine's cores could not be counted (getconf _NPROCESSORS_ONLN): {}\nFix: run Bazel with a PATH that holds getconf, the system's own (/usr/bin/getconf)".format(done.stderr.strip()))
     cores = int(done.stdout.strip())
     rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl.
+# The step's resource_set alone, never its command line: step.sh counts the
+# cores itself, so the action's key is the same on any machine.
 CORES = {cores}
 CCACHE_STORE = "{store}"
 """.format(cores = cores, store = _DUCKDB_CCACHE.replace("~", home, 1)))
@@ -343,7 +330,13 @@ filegroup(
         "@sq_tools_identity//:identity",
     ],
 )
-""".format(name = name) for name in ["cmake", "ninja", "ccache"]]))
+""".format(name = name) for name in ["cmake", "ninja", "ccache"]]) + """
+# The locked LLVM's binary tools, on Linux alone; empty on macOS.
+filegroup(
+    name = "binutils",
+    srcs = {srcs},
+)
+""".format(srcs = repr(["bin/" + name for name in binutils] + (["@sq_tools_identity//:identity"] if binutils else []))))
 
 sq_build_tools = repository_rule(
     implementation = _build_tools_impl,

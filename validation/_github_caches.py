@@ -14,6 +14,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from validation import _places
 
@@ -40,6 +41,14 @@ LEGACY = re.compile(
     r"(?:-partial)?$"
 )
 """A cache of the workflows before: it goes once its place has a new one."""
+
+BAZEL = re.compile(r"^bazel-(?P<place>linux-(?:arm64|x64))-\d+-\d+$")
+"""``bazel.yml``'s one entry a run: Bazel's disk cache, its downloads and
+DuckDB's ccache, restored as the newest of its place, on this ref else the
+default branch's."""
+
+UNREAD = timedelta(days=7)
+"""A Bazel entry not read for this long goes, wherever it is."""
 
 RETIRED: tuple[str, ...] = ("codeql-trap-", "setup-uv-", "tools-")
 """Key prefixes of kinds no longer created.
@@ -81,13 +90,18 @@ class Cache:
     created: str
 
 
-def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
+def plan(
+    caches: list[Cache], *, now: datetime | None = None
+) -> tuple[list[Cache], list[Cache]]:
     """Choose the caches to delete, and report those nobody owns.
 
     Parameters
     ----------
     caches : list of Cache
         Every cache of the repository.
+    now : datetime, optional
+        The time the cleaning runs at, which a Bazel entry's last read is
+        set against; the clock's by default.
 
     Returns
     -------
@@ -98,8 +112,12 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
         cache of the workflows before goes once its place has a layer of
         sqlearn's, so the old goes only when a newer good one stands. The layer
         of a place or a machine the places' table does not have goes. A key
-        with a `RETIRED` prefix goes, and every cache of another ref.
+        with a `RETIRED` prefix goes, and every cache of another ref, but
+        Bazel's (`BAZEL`): on each ref the newest saved of each place stays, a
+        place the table does not have goes, and one not read for `UNREAD`
+        goes wherever it is, so a merged branch's does not stay for good.
     """
+    now = datetime.now(UTC) if now is None else now
     delete: list[Cache] = []
     unowned: list[Cache] = []
     groups: dict[str, list[Cache]] = {}
@@ -107,8 +125,16 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
     legacy: list[tuple[str, Cache]] = []
     for cache in caches:
         ours, duckdb = OURS.match(cache.key), DUCKDB.match(cache.key)
-        old = LEGACY.match(cache.key)
-        if cache.ref != MAIN or cache.key.startswith(RETIRED):
+        old, bazel = LEGACY.match(cache.key), BAZEL.match(cache.key)
+        if bazel:
+            unread = now - datetime.fromisoformat(cache.accessed) >= UNREAD
+            if bazel["place"] not in _places.PLACES or unread:
+                delete.append(cache)
+            else:
+                groups.setdefault(f"bazel {bazel['place']} {cache.ref}", []).append(
+                    cache
+                )
+        elif cache.ref != MAIN or cache.key.startswith(RETIRED):
             delete.append(cache)
         elif ours:
             place, slot = ours["place"], ours["slot"]
@@ -129,7 +155,7 @@ def plan(caches: list[Cache]) -> tuple[list[Cache], list[Cache]]:
         else:
             unowned.append(cache)
     for group, members in groups.items():
-        when = "created" if group.startswith("sqlearn") else "accessed"
+        when = "accessed" if group.startswith("duckdb") else "created"
         members.sort(key=lambda c: (getattr(c, when), c.id))
         delete += members[:-1]
     delete += [cache for place, cache in legacy if place in places]
@@ -220,7 +246,7 @@ def run(repo: str, *, gh: Gh = _real_gh) -> int:
     caches = _list(repo, gh)
     if caches is None:
         return 1
-    delete, unowned = plan(caches)
+    delete, unowned = plan(caches, now=datetime.now(UTC))
     failed: list[Cache] = []
     for cache in delete:
         done = gh(["cache", "delete", str(cache.id), "--repo", repo])

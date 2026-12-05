@@ -20,10 +20,13 @@ A target of ours takes:
     linkopts = SQ_LINKOPTS,      # on a program; a library passes it on
 
 and third-party code takes `copts = SQ_THIRD_PARTY_COPTS` beside its own.
+The extension (engine/extension) takes SQ_EXTENSION_COPTS after SQ_COPTS.
 A sanitizer's canary takes `copts = SQ_CANARY_COPTS` (the flavour without
 our warnings), and a must-not-compile case's control adds
 `sq_warning_off(<warning>)` to SQ_COPTS (engine/bazel/compile_test.bzl).
 """
+
+load(":platforms.bzl", "sq_by_place")
 
 # The language (groups.cmake, lines 11-23): C++23 without extensions, hidden
 # symbols and hidden inline functions (the module exports DuckDB's alone),
@@ -124,6 +127,16 @@ _APPLE_CPU = ["-mcpu=apple-m1"]
 # On Linux each function in its own section, every flavour (lines 411-416):
 # GNU ld's map names a crash report's frames by them.
 _LINUX_SECTIONS = ["-ffunction-sections"]
+
+# On Linux the extension's data in sections of their own too: CMake compiles
+# the extension in DuckDB's directory, whose flags give it
+# `-ffunction-sections -fdata-sections` (the wheel's compile line of
+# engine/extension/src/*.cpp on Linux, read 2026-12-04), and the module's
+# link drops the sections nothing reaches (--gc-sections,
+# engine/bazel/module.bzl). On macOS the link drops what nothing reaches
+# without sections (-dead_strip), and Bazel's extension goes without both
+# (docs/plans/2026-12-03-bazel.md, the compile lines of part 2).
+_EXTENSION_DATA_SECTIONS = ["-fdata-sections"]
 
 # The hardened standard library (lines 28-29, 301-314), a definition before
 # any header. On macOS libc++: extensive everywhere but release and profile,
@@ -248,6 +261,15 @@ def sq_warning_off(warning):
         The list of the one option.
     """
     return ["-Wno-" + warning]
+
+# The extension's, after SQ_COPTS: its data sections on Linux, as its
+# compile in DuckDB's directory has them today; nothing more on macOS.
+SQ_EXTENSION_COPTS = sq_by_place(
+    "the extension's own compile options",
+    macos_arm64 = [],
+    linux_x86_64 = _EXTENSION_DATA_SECTIONS,
+    linux_aarch64 = _EXTENSION_DATA_SECTIONS,
+)
 
 # Our sources' definitions, for `local_defines`: the hardened standard
 # library, and NDEBUG where the build type turns assert off.

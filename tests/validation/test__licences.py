@@ -297,6 +297,13 @@ def test_only_the_systems_libraries_are_linked_by_name(tmp_path):
     assert "-lssl" in found[0]
 
 
+def test_an_xcode_like_folder_is_not_the_sdk(monkeypatch):
+    """Of /Applications, an Xcode's `.app` alone is the system's on macOS."""
+    monkeypatch.setattr(_licences.sys, "platform", "darwin")
+    assert not _licences._system_link("/Applications/XcodeEvil/x.h")
+    assert _licences._system_link("/Applications/Xcode_27.2.app/Contents/x.h")
+
+
 def test_a_name_or_directory_in_the_next_token_is_checked_alike(tmp_path):
     """``-l ssl`` and ``-L /opt/homebrew/lib``, the name or directory as the
     next token, are checked as ``-lssl`` and ``-L/opt/homebrew/lib`` are;

@@ -52,7 +52,7 @@ def _locked(text, place):
     lines = []
     for each in urls:
         if each not in digests:
-            fail("tools/pixi.lock has no SHA-256 of {}".format(each))
+            fail("tools/pixi.lock has no SHA-256 of {}.\nFix: lock the tools again as docs/architecture/setup.md says, then bash tools/fetch.sh".format(each))
         lines.append("{} {}".format(each, digests[each]))
     return lines
 
@@ -60,11 +60,13 @@ def sq_digest(rctx, path):
     """Return the SHA-256 of a file, by the system's own program."""
     if rctx.os.name == "mac os x":
         command = ["/usr/bin/shasum", "-a", "256", str(path)]
+        fix = "/usr/bin/shasum is macOS's own: repair the system's, or run Bazel where it is"
     else:
         command = ["sha256sum", str(path)]
+        fix = "install coreutils, whose sha256sum Bazel finds on the PATH"
     done = rctx.execute(command, timeout = 60)
     if done.return_code != 0:
-        fail("{} failed: {}".format(" ".join(command), done.stderr.strip()))
+        fail("{} failed: {}\nFix: {}".format(" ".join(command), done.stderr.strip(), fix))
     return done.stdout.split(" ")[0]
 
 def _installed(rctx, tools, locked):
@@ -78,13 +80,15 @@ def _installed(rctx, tools, locked):
     installed = sorted([each.basename for each in meta.readdir() if each.basename.endswith(".json")])
     problems = sq_installed_problems(locked, installed)
     if problems:
-        fail("The tools installed are not tools/pixi.lock's:\n" + "\n".join(problems))
+        # The last line of problems is installed.bzl's Fix: line; it is
+        # written here too, so this call says how to fix it.
+        fail("The tools installed are not tools/pixi.lock's:\n" + "\n".join(problems[:-1]) + "\nFix: bash tools/fetch.sh")
     return [name.removesuffix(".json") for name in installed]
 
 def _impl(rctx):
     place = _PLACES.get((rctx.os.name, rctx.os.arch))
     if place == None:
-        fail("No tools are locked for {} on {}".format(rctx.os.name, rctx.os.arch))
+        fail("No tools are locked for {} on {}.\nFix: build on macOS arm64, Linux x86-64 or Linux aarch64, the places tools/pixi.lock names (Windows waits for #89)".format(rctx.os.name, rctx.os.arch))
     tools = rctx.workspace_root.get_child("tools")
     lock = tools.get_child("pixi.lock")
     expected = tools.get_child("expected.toml")

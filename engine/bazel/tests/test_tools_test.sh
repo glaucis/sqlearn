@@ -1,10 +1,11 @@
 #!/bin/sh
 # The tests' tools test (//engine/bazel/tests:test_tools_test): @sq_test_tools
-# (engine/bazel/toolchain/test_tools.bzl) gives just and uv, whose versions
-# are the two lines of `versions`; an `identity` of 64 hexadecimal digits;
-# and `tools_bin`, the checkout's tools/bin with the locked tools in it.
+# (engine/bazel/toolchain/test_tools.bzl) gives just, uv and git, whose
+# versions are the three lines of `versions`; an `identity` of 64 hexadecimal
+# digits; and `tools_bin`, the checkout's tools/bin with the locked tools in
+# it.
 #
-#   test_tools_test.sh <bin/just and bin/uv> <versions> <identity> <tools_bin>
+#   test_tools_test.sh <bin/just, bin/uv and bin/git> <versions> <identity> <tools_bin>
 set -u
 
 failed=0
@@ -15,10 +16,12 @@ fail() {
 
 just=
 uv=
+git=
 while [ $# -gt 3 ]; do
     case $1 in
     */bin/just) just=$1 ;;
     */bin/uv) uv=$1 ;;
+    */bin/git) git=$1 ;;
     *) fail "an unexpected file of :bin: $1" ;;
     esac
     shift
@@ -29,9 +32,11 @@ tools_bin=$3
 
 [ -n "$just" ] || fail "no bin/just among :bin"
 [ -n "$uv" ] || fail "no bin/uv among :bin"
+[ -n "$git" ] || fail "no bin/git given, :git's"
 
-if [ -n "$just" ] && [ -n "$uv" ]; then
-    seen=$("$just" --version && "$uv" --version) || fail "bin/just or bin/uv did not run"
+if [ -n "$just" ] && [ -n "$uv" ] && [ -n "$git" ]; then
+    seen=$("$just" --version && "$uv" --version && "$git" --version) ||
+        fail "bin/just, bin/uv or bin/git did not run"
     written=$(cat "$versions")
     if [ "$seen" != "$written" ]; then
         fail "versions holds

@@ -18,11 +18,13 @@ load(
     "SQ_RAW_COPTS",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
-load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS", "sq_on_macos")
+load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -201,16 +203,16 @@ _FAST = select({
             "-fstack-protector-strong",
             "-DNDEBUG",
         ] + _FAST + select({
-            "//engine:macos_arm64": [
+            "//engine/bazel/platforms:macos_arm64": [
                 "-mcpu=apple-m1",
                 "-mbranch-protection=standard",
             ],
-            "//engine:linux_aarch64": [
+            "//engine/bazel/platforms:linux_aarch64": [
                 "-fstack-clash-protection",
                 "-mbranch-protection=standard",
                 "-ffunction-sections",
             ],
-            "//engine:linux_x86_64": [
+            "//engine/bazel/platforms:linux_x86_64": [
                 "-fstack-clash-protection",
                 "-ffunction-sections",
             ],
@@ -363,9 +365,28 @@ sh_test(
     name = "pins_test",
     size = "small",
     srcs = ["pins_test.sh"],
-    args = ["$(rootpath //engine:cmake/pins.cmake)"],
-    data = ["//engine:cmake/pins.cmake"],
+    args = [
+        "$(rootpath @sq_test_tools//:git)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+    ],
+    data = [
+        "//engine:cmake/pins.cmake",
+        "@sq_test_tools//:git",
+    ],
     tags = ["external"],
+)
+
+# Linux's sandbox is on, never a silent fall back to the local strategy: the
+# test sees the loopback alone, a network namespace of its own (.bazelrc's
+# build:linux). macOS's sandbox is no namespace: Linux alone. The strategy is
+# in no action's key, so a cached pass would hide a fall back (run
+# 47433264828, under --spawn_strategy=local): it runs every time.
+sh_test(
+    name = "sandbox_test",
+    size = "small",
+    srcs = ["sandbox_test.sh"],
+    tags = ["external"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # cpptrace is compiled with the back-ends engine/cmake/cpptrace.cmake chooses
@@ -374,24 +395,32 @@ sh_test(
     name = "cpptrace_test",
     size = "small",
     srcs = ["cpptrace_test.sh"],
-    args = ["$(rootpaths @cpptrace)"],
-    data = ["@cpptrace"],
+    args = [
+        "$(rootpath @sq_locked_llvm//:nm)",
+        "$(rootpaths @cpptrace)",
+    ],
+    data = [
+        "@cpptrace",
+        "@sq_locked_llvm//:nm",
+    ],
 )
 
-# The tests' tools (engine/bazel/toolchain/test_tools.bzl): just and uv, whose
-# versions `versions` names, the identity, and the checkout's tools/bin.
+# The tests' tools (engine/bazel/toolchain/test_tools.bzl): just, uv and git,
+# whose versions `versions` names, the identity, and the checkout's tools/bin.
 sh_test(
     name = "test_tools_test",
     size = "small",
     srcs = ["test_tools_test.sh"],
     args = [
         "$(rootpaths @sq_test_tools//:bin)",
+        "$(rootpath @sq_test_tools//:git)",
         "$(rootpath @sq_test_tools//:versions)",
         "$(rootpath @sq_test_tools//:identity)",
         "$(rootpath @sq_test_tools//:tools_bin)",
     ],
     data = [
         "@sq_test_tools//:bin",
+        "@sq_test_tools//:git",
         "@sq_test_tools//:identity",
         "@sq_test_tools//:tools_bin",
         "@sq_test_tools//:versions",
@@ -428,5 +457,22 @@ py_test(
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
     python_version = "3.13",
-    deps = sq_on_macos(["@sqlearn_pypi//numpy"]),
+    deps = sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
+
+# What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
+# //engine/bazel/platforms): a second copy of a setting, a literal, the
+# toolchain's search or the message of a place not built yet fails here.
+py_test(
+    name = "one_home_test",
+    size = "small",
+    srcs = ["one_home_test.py"],
+    args = ["$(rootpaths //engine:bazel_files)"],
+    data = ["//engine:bazel_files"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

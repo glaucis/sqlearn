@@ -1,7 +1,13 @@
 # The core group's Catch2 sources, compiled into //engine/src/core:test_core by
 # sq_group (engine/bazel/group.bzl).
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
 exports_files(
     glob(["*.cpp"]),
     visibility = ["//engine/src/core:__pkg__"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

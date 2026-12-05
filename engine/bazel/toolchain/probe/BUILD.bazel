@@ -5,9 +5,10 @@
 #   tools/bin/bazel test //engine/bazel/toolchain/...
 #   tools/bin/bazel test --config=llvm //engine/bazel/toolchain/...
 
-load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("@sq_locked_llvm//:defs.bzl", "SYSROOT")
 load(
     ":allowed.bzl",
     "ARCHIVE_ALLOWED",
@@ -19,6 +20,7 @@ load(
 )
 load(":args_test.bzl", "sq_args_test", "sq_exec_args_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 cc_binary(
     name = "hello",
@@ -32,15 +34,7 @@ cc_library(
 )
 
 # The allow-list, each entry one of §6.2's three classes: allowed.bzl. Its
-# selects read this setting, from any package that loads it.
-selects.config_setting_group(
-    name = "llvm_on_macos",
-    match_all = [
-        "@platforms//os:macos",
-        "//engine/bazel/toolchain:llvm_wanted",
-    ],
-    visibility = ["//visibility:public"],
-)
+# selects read //engine/bazel/platforms:llvm_on_macos.
 
 sq_args_test(
     name = "args_test",
@@ -80,3 +74,25 @@ platform(
 )
 
 sq_no_other_toolchain_test(name = "no_other_toolchain_test")
+
+# conda's Clang reads a settings file on Linux, which gives it the lock's
+# sysroot and its linker (ADR 0085): the file adds nothing else, no flag
+# above all, to a compile's or a link's line (conda_config_test.sh).
+sh_test(
+    name = "conda_config_test",
+    size = "small",
+    srcs = ["conda_config_test.sh"],
+    args = [
+        "$(rootpath @sq_locked_llvm//:bin/clang++)",
+        SYSROOT,
+    ],
+    data = [
+        "@sq_locked_llvm//:bin/clang++",
+        "@sq_tools_identity//:identity",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

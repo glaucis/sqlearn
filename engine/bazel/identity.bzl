@@ -26,8 +26,9 @@ processor built for.
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load(":platforms.bzl", "sq_cc_toolchain")
 
 # The header's name, as version.cpp includes it.
 _HEADER = "build_identity.hpp"
@@ -141,12 +142,10 @@ sed -e "s|@SQ_SQLEARN_VERSION@|$sqlearn_version|" \
 """
 
 def _header_impl(ctx):
-    cc = find_cc_toolchain(ctx)
-    features = cc_common.configure_features(ctx = ctx, cc_toolchain = cc)
-    compiler = cc_common.get_tool_for_action(
-        feature_configuration = features,
-        action_name = "c++-compile",
-    )
+    found = sq_cc_toolchain(ctx)
+    cc = found.toolchain
+    features = found.features
+    compiler = found.cxx
     env = cc_common.get_environment_variables(
         feature_configuration = features,
         action_name = "c++-compile",
@@ -211,7 +210,7 @@ def sq_build_identity(name, visibility = None):
         }),
         pins = Label("//engine:cmake/pins.cmake"),
         target = select(
-            {Label("//engine:" + place): target for place, target in _TARGETS.items()},
+            {Label("//engine/bazel/platforms:" + place): target for place, target in _TARGETS.items()},
             no_match_error = "The build identity knows Apple silicon's macOS and Linux on x86-64 or arm64 alone (ADR 0062).\nFix: build on one of those places",
         ),
         template = Label("//engine:cmake/build_identity.hpp.in"),

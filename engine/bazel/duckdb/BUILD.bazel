@@ -6,13 +6,16 @@
 # submodules' headers (@duckdb_python). Its tests:
 #   tools/bin/bazel test //engine/bazel/duckdb:all
 
-load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load(":step.bzl", "sq_duckdb_step")
+load(":step_key_test.bzl", "sq_step_key_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(default_visibility = ["//engine:__subpackages__"])
 
@@ -34,21 +37,6 @@ _MODULE = [
     "lib/libnanobind-static-abi3.a",
 ]
 
-# Which compiler macOS builds with (//engine/bazel/toolchain:compiler).
-[
-    selects.config_setting_group(
-        name = compiler + "_on_macos",
-        match_all = [
-            "@platforms//os:macos",
-            "//engine/bazel/toolchain:{}_wanted".format(compiler),
-        ],
-    )
-    for compiler in [
-        "apple",
-        "llvm",
-    ]
-]
-
 sq_duckdb_step(
     name = "step",
     module_archives = _MODULE,
@@ -61,29 +49,28 @@ sq_duckdb_step(
     ],
     # Xcode's clang alone on macOS: under --config=llvm the step is skipped,
     # so DuckDB is never compiled by a second compiler (the sanitized DuckDB
-    # is part 5's).
-    target_compatible_with = select(
-        {
-            ":apple_on_macos": [],
-            ":llvm_on_macos": ["@platforms//:incompatible"],
-        },
-        no_match_error = "DuckDB's step is macOS arm64's alone under Bazel: Linux is part 4 " +
-                         "(docs/plans/2026-12-03-bazel.md), Windows waits for #89.\n" +
-                         "Fix: build on macOS, or with CMake (engine/CMakeLists.txt)",
-    ),
+    # is part 5's). On Linux the locked Clang, the one compiler there.
+    # DuckDB 2.0.1 links jemalloc on Linux inside libduckdb_static.a, not as
+    # an extension of its own (the wheel's link, read 2026-12-04), so the
+    # module's archives are the same on both; step.sh fails when they are not.
+    target_compatible_with = sq_with_the_step("DuckDB's step"),
 )
 
 # One target an archive, so each reaches a link once: an archive given twice,
 # once plainly, loses its alwayslink (the prototype's finding). Each depends
 # on what it calls, so it comes before it on a link.
 
-# DuckDB itself, with the zstd it calls.
+# DuckDB itself, with the zstd it calls, and on Linux the libdl its loader
+# of extensions calls (dlopen), as DuckDB's own target passes CMake's
+# CMAKE_DL_LIBS on to whatever links it (the wheel's link: `-ldl` after
+# libduckdb_static.a, read 2026-12-04).
 cc_library(
     name = "duckdb",
     srcs = [
         "lib/libduckdb_static.a",
         "lib/libduckdb_zstd.a",
     ],
+    linkopts = SQ_LIBDL_LINK,
     tags = ["manual"],
 )
 
@@ -143,12 +130,30 @@ sq_release_folder_test(
     target_under_test = ":step",
 )
 
+# step.sh counts the cores itself, and stops with a Fix: line when getconf
+# gives no number.
+sh_test(
+    name = "step_cores_test",
+    size = "small",
+    srcs = ["step_cores_test.sh"],
+    args = ["$(rootpath :step.sh)"],
+    data = [":step.sh"],
+)
+
+# The step's action is keyed on its inputs alone: its command line names
+# nothing of the machine's (its cores), so machines of other sizes share it.
+sq_step_key_test(
+    name = "step_key_test",
+    target_under_test = ":step",
+)
+
 # The step's records hold what its sandbox-less action cannot be stopped
 # from doing (review focus 1 and 5 of the part's plan).
 py_library(
     name = "step_records",
     srcs = ["step_records.py"],
-    visibility = ["//visibility:private"],
+    # And OpenBLAS's records test (//engine/bazel/blas), which reads a cache too.
+    visibility = ["//engine/bazel/blas:__pkg__"],
 )
 py_test(
     name = "step_flags_test",
@@ -156,7 +161,14 @@ py_test(
     args = [
         "$(rootpath :report/compile_commands.json)",
         "$(rootpath :report/CMakeCache.txt)",
-    ],
+    ] + sq_by_place(
+        # The place, whose architecture profile and deployment target
+        # DuckDB's compiles carry.
+        "the place of DuckDB's step's flags",
+        macos_arm64 = ["macos_arm64"],
+        linux_x86_64 = ["linux_x86_64"],
+        linux_aarch64 = ["linux_aarch64"],
+    ),
     data = [
         ":report/CMakeCache.txt",
         ":report/compile_commands.json",
@@ -196,3 +208,7 @@ py_test(
     size = "small",
     deps = [":step_records"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

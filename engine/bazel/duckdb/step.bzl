@@ -17,18 +17,25 @@ supported way to ccache (docs/specs/bazel-inventory.md §8.3).
   hold what a sandbox would not (step_flags_test, step_paths_test).
 - Its inputs are all it reads: the project, the pins and engine/cmake's two
   helpers, the submodules' files, Bazel's Python with numpy's and nanobind's
-  files, the toolchain's files and the locked CMake, Ninja and ccache, the
-  last two kinds each with the tools' identity. Any of them moved reruns it;
-  ccache under it keeps a rerun to minutes, and knows a compiler by its
-  --version (engine/cmake/ccache.cmake), so an object of one Xcode never
-  serves another.
+  files, the toolchain's files and the locked CMake, Ninja and ccache (on
+  Linux the locked LLVM's archiver and binary tools too), the last two kinds
+  each with the tools' identity. Any of them moved reruns it; ccache under it
+  keeps a rerun to minutes, and knows a compiler by its --version on macOS
+  and by the lock's packages on Linux (engine/cmake/ccache.cmake), so an
+  object of one Xcode, or of one Clang package, never serves another.
+- Its compiler is the toolchain's: Xcode's clang on macOS, with the SDK and
+  the deployment target the toolchain's line names, and Xcode's archiver and
+  linker (DEVELOPER_DIR); the locked Clang on Linux, with no SDK, no
+  deployment target and no DEVELOPER_DIR (its system root is the lock's,
+  which conda's settings file names), and the locked LLVM's archiver.
 """
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@sq_build_tools//:defs.bzl", "CCACHE_STORE", "CORES")
+load("//engine/bazel:platforms.bzl", "sq_cc_toolchain")
 load("//engine/bazel:release.bzl", "sq_release_transition")
 
 def _every_core(_os, _inputs):
@@ -64,29 +71,34 @@ def _sdk(line):
     return sdk
 
 def _toolchain(ctx):
-    """Return the toolchain, its compilers, its SDK and its deployment target."""
-    toolchain = find_cc_toolchain(ctx)
-    features = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
-    )
+    """Return the toolchain, its compilers, and on macOS its SDK and deployment target."""
+    found = sq_cc_toolchain(ctx)
+    if ctx.target_platform_has_constraint(ctx.attr._linux[platform_common.ConstraintValueInfo]):
+        return struct(files = found.toolchain.all_files, c = found.c, cxx = found.cxx, sdk = None, deployment_target = None)
     line = cc_common.get_memory_inefficient_command_line(
-        feature_configuration = features,
+        feature_configuration = found.features,
         action_name = ACTION_NAMES.cpp_compile,
         variables = cc_common.create_compile_variables(
-            feature_configuration = features,
-            cc_toolchain = toolchain,
+            feature_configuration = found.features,
+            cc_toolchain = found.toolchain,
         ),
     )
     return struct(
-        files = toolchain.all_files,
-        c = cc_common.get_tool_for_action(feature_configuration = features, action_name = ACTION_NAMES.c_compile),
-        cxx = cc_common.get_tool_for_action(feature_configuration = features, action_name = ACTION_NAMES.cpp_compile),
+        files = found.toolchain.all_files,
+        c = found.c,
+        cxx = found.cxx,
         sdk = _sdk(line),
         deployment_target = _value_of(line, "-mmacosx-version-min=", "the deployment target"),
     )
+
+def _environment(toolchain):
+    """Return the step's environment: the system's PATH, and on macOS DEVELOPER_DIR."""
+    env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
+    if toolchain.sdk:
+        # The toolchain's Xcode, the one its SDK is in: the archiver and the
+        # linker CMake is given (step.sh) are its own, never xcode-select's.
+        env["DEVELOPER_DIR"] = toolchain.sdk.partition("/Platforms/")[0]
+    return env
 
 def _impl(ctx):
     toolchain = _toolchain(ctx)
@@ -122,17 +134,22 @@ def _impl(ctx):
     arguments.add("--cmake", cmake)
     arguments.add("--ninja", ninja)
     arguments.add("--ccache", ccache)
-    # Both are this machine's (its cores, its user's home), so the action's
-    # key differs from one machine or user to another (part 4 takes it up).
+    # The user's home is in the store's path, the same on every runner; the
+    # machine's cores are not given: step.sh counts them, so machines of
+    # other sizes share the action's key (step_key_test), and the action asks
+    # for every core through its resource_set, which is no part of the key.
     arguments.add("--store", CCACHE_STORE)
-    arguments.add("--cores", str(CORES))
     arguments.add("--project", ctx.file._project.dirname)
     arguments.add("--engine-cmake", pins.dirname)
     arguments.add("--duckdb-python", root)
     arguments.add("--c", toolchain.c)
     arguments.add("--cxx", toolchain.cxx)
-    arguments.add("--sdk", toolchain.sdk)
-    arguments.add("--deployment-target", toolchain.deployment_target)
+    if toolchain.sdk:
+        arguments.add("--sdk", toolchain.sdk)
+        arguments.add("--deployment-target", toolchain.deployment_target)
+    else:
+        arguments.add("--ar", _one(ctx.files._binutils, "/bin/llvm-ar", "the archiver"))
+        arguments.add("--ranlib", _one(ctx.files._binutils, "/bin/llvm-ranlib", "the archive's index"))
     arguments.add("--python", ctx.file._python)
     arguments.add("--python-include", python_h[0].dirname)
     arguments.add("--numpy-include", numpy.path.removesuffix("/numpy/ndarrayobject.h"))
@@ -149,7 +166,8 @@ def _impl(ctx):
         arguments = [arguments],
         inputs = depset(
             [ctx.file._project, ctx.file._python] + sources + ctx.files._engine_cmake +
-            ctx.files._cmake + ctx.files._ninja + ctx.files._ccache + ctx.files._nanobind + ctx.files._numpy,
+            ctx.files._cmake + ctx.files._ninja + ctx.files._ccache + ctx.files._binutils +
+            ctx.files._nanobind + ctx.files._numpy,
             transitive = [toolchain.files, python_files, headers],
         ),
         outputs = ctx.outputs.outs,
@@ -158,13 +176,7 @@ def _impl(ctx):
         # Only what is named here: the system's (git, xcrun's shims),
         # which step.sh puts the locked tools before; never the PATH of the
         # shell Bazel started in.
-        env = {
-            # The toolchain's Xcode, the one its SDK is in: the archiver and
-            # the linker CMake is given (step.sh) are its own, never
-            # xcode-select's.
-            "DEVELOPER_DIR": toolchain.sdk.partition("/Platforms/")[0],
-            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-        },
+        env = _environment(toolchain),
         use_default_shell_env = False,
         execution_requirements = {"no-sandbox": "1"},
         resource_set = _every_core,
@@ -184,6 +196,7 @@ sq_duckdb_step = rule(
             doc = "Every output: `lib/<archive>.a` for each archive handed over, and `report/CMakeCache.txt`, `report/compile_commands.json`.",
             mandatory = True,
         ),
+        "_binutils": attr.label(default = "@sq_build_tools//:binutils"),
         "_ccache": attr.label(default = "@sq_build_tools//:ccache"),
         "_cmake": attr.label(default = "@sq_build_tools//:cmake"),
         "_engine_cmake": attr.label_list(
@@ -195,6 +208,7 @@ sq_duckdb_step = rule(
             allow_files = True,
         ),
         "_nanobind": attr.label(default = "//engine/bazel/python:nanobind_files"),
+        "_linux": attr.label(default = "@platforms//os:linux"),
         "_ninja": attr.label(default = "@sq_build_tools//:ninja"),
         "_numpy": attr.label(default = "//engine/bazel/python:numpy_include"),
         "_project": attr.label(default = ":CMakeLists.txt", allow_single_file = True),

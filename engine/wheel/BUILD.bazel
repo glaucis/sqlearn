@@ -1,7 +1,7 @@
 # sqlearn's wheel, packed by Bazel from the site folder (docs/specs/bazel.md
 # §6.6; engine/bazel/wheel.bzl), and its checks: what it holds, its
 # METADATA, the release check of validation/_wheel.py, and the wheel
-# installed without uv. macOS arm64 alone: Linux's wheel is part 4.
+# installed without uv; on Linux its ELF and its manylinux_2_28 tag too.
 #   tools/bin/bazel test //engine/wheel:all
 # The two tagged full install the wheel and run it (about 2 s each, measured
 # 2026-12-04, load 6: wheel_test 2.3 to 2.5 s, installed_test 1.6 to 1.7 s):
@@ -9,7 +9,8 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:wheel.bzl", "sq_wheel")
-load("//engine/bazel/python:package.bzl", "sq_on_macos")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
 
 sq_wheel(
     name = "wheel",
@@ -18,7 +19,17 @@ sq_wheel(
         "//:NOTICE",
         "//:THIRD_PARTY.md",
     ],
-    platform_tag = sq_on_macos("macosx_27_0_arm64"),
+    # macOS 27 on arm64, and manylinux_2_28 on Linux, tagged here and never
+    # repaired: the module links glibc's libraries alone, libstdc++ and
+    # libgcc inside it (ADR 0085), so auditwheel would graft nothing.
+    # wheel_test reads its ELF and its tag; validation/_manylinux.py
+    # --tried has auditwheel show it and the image try it (bazel.yml).
+    platform_tag = sq_by_place(
+        "the wheel's platform tag",
+        macos_arm64 = "macosx_27_0_arm64",
+        linux_x86_64 = "manylinux_2_28_x86_64",
+        linux_aarch64 = "manylinux_2_28_aarch64",
+    ),
     site = "//engine/module:site",
 )
 
@@ -58,16 +69,23 @@ py_test(
 )
 
 # validation/_wheel.py's check, as just build local package runs it, but its
-# smoke installed without uv (--site-packages).
+# smoke installed without uv (--site-packages); on Linux, validation/
+# _manylinux.py's reads of its ELF and its tag, by the locked llvm-readelf.
 py_test(
     name = "wheel_test",
     srcs = ["wheel_test.py"],
-    args = ["$(rootpath :wheel)"],
-    data = [":wheel"],
+    args = [
+        "$(rootpath :wheel)",
+        "$(rootpath @sq_locked_llvm//:readelf)",
+    ],
+    data = [
+        ":wheel",
+        "@sq_locked_llvm//:readelf",
+    ],
     legacy_create_init = 0,
     size = "medium",
     tags = ["full"],
-    deps = ["//validation:lib"] + sq_on_macos([
+    deps = ["//validation:lib"] + sq_on_our_platforms([
         "@sqlearn_pypi//abi3audit",
         "@sqlearn_pypi//numpy",
     ]),
@@ -89,7 +107,7 @@ py_test(
     legacy_create_init = 0,
     size = "medium",
     tags = ["full"],
-    deps = ["//validation:lib"] + sq_on_macos(["@sqlearn_pypi//numpy"]),
+    deps = ["//validation:lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
 
 # The packer's and metadata.py's refusals, each on a scratch input.
@@ -106,5 +124,9 @@ py_test(
     ],
     legacy_create_init = 0,
     size = "small",
-    deps = sq_on_macos(["@sqlearn_pypi//pytest"]),
+    deps = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

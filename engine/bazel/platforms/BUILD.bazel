@@ -1,0 +1,56 @@
+# The one home of the places Bazel builds on and of which compiler builds on
+# macOS: every select of the build that keys on one of them reads it here
+# (engine/bazel/platforms.bzl names the places that are built, SQ_PLATFORMS).
+# //engine/bazel/tests:one_home_test fails when a second copy of one comes
+# back.
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
+package(default_visibility = ["//visibility:public"])
+
+# The places the flags differ between (ADR 0062): Apple silicon's macOS, and
+# Linux on x86-64 and on arm64; the names engine/bazel/flags.bzl's keys use.
+# Intel Macs are not built.
+config_setting(
+    name = "macos_arm64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+# Which compiler builds on macOS (//engine/bazel/toolchain:compiler; .bazelrc's
+# --config=llvm sets it to llvm): Xcode's clang, which DuckDB's step, the
+# extension and the module are built by, or the locked LLVM, under which they
+# are skipped (sq_with_the_step), and which the probe's allow-list adds to.
+config_setting(
+    name = "apple_on_macos",
+    constraint_values = ["@platforms//os:macos"],
+    flag_values = {"//engine/bazel/toolchain:compiler": "apple"},
+)
+
+config_setting(
+    name = "llvm_on_macos",
+    constraint_values = ["@platforms//os:macos"],
+    flag_values = {"//engine/bazel/toolchain:compiler": "llvm"},
+)
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

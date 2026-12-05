@@ -9,8 +9,12 @@ Run as:
 
 It finds the root the test runs from: the copy's real path
 (engine/bazel/tree.bzl), or with `--root tree` the checkout the test file's
-real path lies in; with `--writable`, a copy of the copy made in
-TEST_TMPDIR, for a test that writes under the root. It sets the tests'
+real path lies in. A copy runs from a copy of itself (`run_root`), in
+TEST_TMPDIR or, when a folder above that holds one of UPWARD, in a folder of
+tempfile's: Bazel's copy lies under its execution root, whose links lead to
+the checkout, so a tool searching upward from it (just, git, uv) would read
+the checkout's files. The copy of the copy is read-only unless `--writable`,
+for a test that writes under the root. It sets the tests'
 environment (docs/plans/archived/2026-12-04-bazel-part-3-python-tests-and-wheel.md,
 "Settled before this plan"): PATH the tests' tools (just and uv, then the
 locked tools, then the environment's bin/), the programs of the packages
@@ -21,14 +25,15 @@ tests/bazel.gitconfig alone; PYTHONPATH the root, then the test's import
 path, so a child started as sys.executable imports what the test does, and
 no PYTHONSAFEPATH; VIRTUAL_ENV the test's Python's environment, as `uv run`
 sets it; UV_PYTHON the test's version (`--uv-python`, which the macro
-passes on every target, 3.12's too: from a copy, uv's search for
-`.python-version` climbs into Bazel's execution root), and
+passes on every target, 3.12's too: in tree mode, and in a copy that holds
+the checkout's, uv reads `.python-version`), and
 UV_PYTHON_DOWNLOADS never; SQ_TOOLS
 the locked tools; in a copy, GIT_CEILING_DIRECTORIES the
-root's parent, so git never reads the checkout through Bazel's execroot;
+root's parent, so git never reads a repository above the root;
 sys.executable a Python made in
 TEST_TMPDIR that imports what the test does even in an environment of its
-own. Then it runs pytest
+own. The test's Python must be in an environment of its own, in the test's
+runfiles or Bazel's output base. Then it runs pytest
 on the one file from the root, with the root's pyproject.toml, its temporary
 folders (`--basetemp`) in TEST_TMPDIR, and a child pytest's too (its
 temporary root, PYTEST_DEBUG_TEMPROOT, TEST_TMPDIR), and a guard
@@ -48,10 +53,12 @@ An id is pytest's, under the root: `<file>::<test>`, with its parameters.
 """
 
 import argparse
+import atexit
 import os
 import shutil
 import stat
 import sys
+import tempfile
 import venv
 from pathlib import Path
 
@@ -62,6 +69,13 @@ SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 
 TREE = "tree"
 """The `--root` of a test run from the checkout itself."""
+
+UPWARD = ("justfile", ".git", ".python-version", "pyproject.toml", "uv.lock")
+"""The files a tool searches upward for: just, git, and uv's three. None may
+lie in a folder above the root a copy runs from."""
+
+WRITE = stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH
+"""Every write bit of a file's mode."""
 
 
 MARKS = {
@@ -196,6 +210,55 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _above(folder: Path) -> list[Path]:
+    """Return each file of UPWARD in the folder or a folder above it."""
+    return [
+        ancestor / name
+        for ancestor in [folder, *folder.parents]
+        for name in UPWARD
+        if os.path.lexists(ancestor / name)
+    ]
+
+
+def _removed(folder: Path) -> None:
+    """Remove a folder of tempfile's at the run's end, read-only files too."""
+    for path in [folder, *folder.rglob("*")]:
+        if not path.is_symlink():
+            path.chmod(path.stat().st_mode | stat.S_IWUSR)
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def run_root(copy: Path, scratch: Path, writable: bool) -> Path:
+    """Return the root a copy runs from: a copy of it, with no UPWARD above.
+
+    The copy of the copy goes into `scratch` (TEST_TMPDIR) when neither it
+    nor a folder above it holds a file of UPWARD; otherwise, as where
+    TEST_TMPDIR lies under Bazel's execution root, into a folder of
+    tempfile's, removed at the run's end. It is read-only unless `writable`:
+    Bazel's copy is, and a test may write under the root only when its
+    target says so.
+    """
+    base = scratch
+    if _above(base):
+        base = Path(tempfile.mkdtemp(prefix="sq-root-"))
+        atexit.register(_removed, base)
+        if found := _above(base):
+            sys.exit(
+                f"Every folder for the copy has a checkout's file above it: "
+                f"{scratch} and {base} ({', '.join(map(str, found))}).\n"
+                "Fix: give the tests a temporary folder outside any checkout "
+                "(TMPDIR)"
+            )
+    root = base / "root"
+    shutil.copytree(copy, root, symlinks=False)
+    # Bazel's outputs are read-only: a writable copy is made so; a read-only
+    # one is made so whatever the copy given was.
+    for path in [*root.rglob("*"), root]:
+        mode = path.stat().st_mode
+        path.chmod(mode | stat.S_IWUSR if writable else mode & ~WRITE)
+    return root
+
+
 def _root(given: str, place: str, scratch: Path, writable: bool) -> Path:
     """Return the folder the test runs from: where its file really lies.
 
@@ -203,7 +266,8 @@ def _root(given: str, place: str, scratch: Path, writable: bool) -> Path:
     mode; to the copy's file, which Bazel made, in copy mode (the sandbox
     stages a folder Bazel made as a folder of links to its files). The root
     is the folder its real path lies in at its place, so the test's own
-    `Path(__file__).resolve().parents[n]` finds the same folder.
+    `Path(__file__).resolve().parents[n]` finds the same folder. A copy then
+    runs from a copy of itself (run_root).
     """
     if given == TREE and writable:
         sys.exit(
@@ -218,14 +282,9 @@ def _root(given: str, place: str, scratch: Path, writable: bool) -> Path:
             f"{given} holds no {place} at that place (it is {real}).\n"
             "Fix: the copy holds the target's src at its place (engine/bazel/tree.bzl)"
         )
-    if writable:
-        copy = scratch / "root"
-        # The copy of the copy is made writable: Bazel's outputs are read-only.
-        shutil.copytree(root, copy, symlinks=False)
-        for path in [copy, *copy.rglob("*")]:
-            path.chmod(path.stat().st_mode | stat.S_IWUSR)
-        root = copy
-    return root
+    if given == TREE:
+        return root
+    return run_root(root, scratch, writable)
 
 
 def _scripts(imports: list[str], base: Path) -> Path:
@@ -276,6 +335,44 @@ def _child_python(imports: list[str], base: Path) -> Path:
     return folder / "bin" / "python3"
 
 
+def _output_base(runfiles: Path) -> Path | None:
+    """Return Bazel's output base, read from a path under its execution root.
+
+    `<output base>/execroot/...`, or a sandbox's
+    `<output base>/sandbox/<strategy>/<n>/execroot/...`; None for a path not
+    under an execution root.
+    """
+    parts = runfiles.parts
+    if "execroot" not in parts:
+        return None
+    base = Path(*parts[: parts.index("execroot")])
+    if base.parent.parent.name == "sandbox":
+        base = base.parent.parent.parent
+    return base
+
+
+def _bazels(environment: Path) -> bool:
+    """Whether the environment lies in the test's runfiles or the output base.
+
+    Each path is taken as given and as resolved, since a sandbox stages its
+    inputs as links. Only sys.prefix is read: an environment under the
+    output base whose `home` is another Python's passes.
+    """
+    given = os.environ.get("RUNFILES_DIR") or os.environ.get("TEST_SRCDIR")
+    if not given:
+        return False
+    places = []
+    for runfiles in (Path(given).absolute(), Path(given).resolve()):
+        places.append(runfiles)
+        if (base := _output_base(runfiles)) is not None:
+            places.append(base)
+    return any(
+        path.is_relative_to(place)
+        for path in (environment, environment.resolve())
+        for place in places
+    )
+
+
 def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> None:
     """Set the tests' environment, before the run starts.
 
@@ -307,6 +404,15 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "Fix: run it as a py_test of rules_python, which makes one "
             "(engine/bazel/pytest.bzl)"
         )
+    if not _bazels(environment):
+        sys.exit(
+            f"The test's Python ({environment}) lies neither in the test's "
+            "runfiles nor in Bazel's output base: the tests would run on a "
+            "Python Bazel did not give them.\n"
+            "Fix: run it as a py_test of rules_python, through Bazel "
+            "(tools/bin/bazel test <target>), on rules_python's own interpreter "
+            "(engine/bazel/pytest.bzl)"
+        )
     os.environ.pop("PYTHONSAFEPATH", None)
     os.environ.update(
         {
@@ -335,16 +441,16 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
     )
     if arguments.uv_python:
         # `uv run` takes the test's own Python, never one it would fetch,
-        # nor the version a `.python-version` above the root names: from a
-        # copy, uv's upward search for one reaches Bazel's execution root.
+        # nor the version a `.python-version` names: the checkout's in tree
+        # mode, or one a copy holds.
         os.environ["UV_PYTHON"] = arguments.uv_python
     # Never a Python uv would download: one it cannot find fails at once.
     os.environ["UV_PYTHON_DOWNLOADS"] = "never"
     if arguments.root != TREE:
-        # The copy lies under Bazel's execroot, whose links lead to the
-        # checkout's .git: git's search for a repository stops at the root,
-        # so a git read there fails, never reading the checkout. A repository
-        # a test makes below the root is still found.
+        # No .git lies above the copy's root (run_root); git's search for a
+        # repository stops at the root all the same, cheap, so a git read
+        # there fails, never reading a repository above. A repository a test
+        # makes below the root is still found.
         os.environ["GIT_CEILING_DIRECTORIES"] = str(root.parent)
     sys.dont_write_bytecode = True
     sys.executable = str(child)

@@ -76,9 +76,9 @@ the repository, such as the build environment's `site-packages`.
 | nanobind | 3.1.0 | BSD-3-Clause | [LICENSE](https://github.com/wjakob/nanobind/blob/v3.1.0/LICENSE) | `*/site-packages/nanobind` | — |
 | robin-map (nanobind's) | 1.4.0 | MIT | [LICENSE](https://github.com/Tessil/robin-map/blob/v1.4.0/LICENSE) | `*/site-packages/nanobind/ext/robin_map` | — |
 | NumPy's C headers | 2.5.4 | BSD-3-Clause | [LICENSE.txt](https://github.com/numpy/numpy/blob/v2.5.4/LICENSE.txt) | `*/site-packages/numpy` | — |
-| CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` `python_3_12_aarch64-apple-darwin/include` | — |
+| CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` `python_3_12_aarch64-apple-darwin/include` `python_3_12_x86_64-unknown-linux-gnu/include` `python_3_12_aarch64-unknown-linux-gnu/include` | — |
 | cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
-| OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/third_party/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
+| OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/third_party/openblas` `<build>/engine/bazel/blas/include/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
 | Reference LAPACK (OpenBLAS's) | the C translation OpenBLAS 0.3.34's `lapack-netlib` ships, of several versions (3.7.0's for the routines called; its Fortran 3.12.0's); Linux alone | BSD-3-Clause | [LICENSE](engine/third_party/openblas/lapack-netlib/LICENSE) | `engine/third_party/openblas/lapack-netlib` | 978539245c405775bf347b1256c36df4daf8b69a64b099e94b1d53742201621e |
 | libstdc++ | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libstdc++.a` | — |
 | libgcc | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libgcc.a`, `*/libgcc_eh.a`, `*/crtbegin*.o`, `*/crtend*.o` | — |
@@ -93,7 +93,9 @@ Notes:
   `<build>/engine/module/registration_loader.c`, where CMake renders them
   under `<build>/duckdb-python/duckdb`. CPython's headers come from
   rules_python's interpreter, whose include root
-  `python_3_12_aarch64-apple-darwin/include` holds them alone
+  `python_3_12_aarch64-apple-darwin/include` (on Linux
+  `python_3_12_x86_64-unknown-linux-gnu/include` and
+  `python_3_12_aarch64-unknown-linux-gnu/include`) holds them alone
   (`python3.12/`); the facts place nothing else of that repository.
 - **DuckDB's icu extension** no longer builds ICU: it carries its own code
   (DuckDB's, MIT) and tables generated from Unicode's data
@@ -120,7 +122,10 @@ Notes:
   threads of its own, with every processor's kernels. Its objects are therefore
   not in the wheel build's compile database: the check sees its headers'
   directory, which our `raw/blas.cpp` reads, and its archive, built inside the
-  build. Its code derives from GotoBLAS2, whose notice
+  build. Under Bazel its own step builds it the same way and installs its
+  headers into `<build>/engine/bazel/blas/include/openblas` (`cblas.h`,
+  the generated `openblas_config.h` among them), OpenBLAS's own. Its code
+  derives from GotoBLAS2, whose notice
   (`GotoBLAS_00License.txt`, the University of Texas at Austin's, BSD-3-Clause
   too) stands in `NOTICE` beside OpenBLAS's.
 - **Reference LAPACK** is the copy OpenBLAS carries in `lapack-netlib`, built

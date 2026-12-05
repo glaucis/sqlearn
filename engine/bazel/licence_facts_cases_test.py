@@ -7,21 +7,35 @@ database whose object the link did not take is dropped, with its sources
 and include folders, and one it took is kept; an include folder under which
 no declared file lies is left out, and one holding a declared file is kept,
 but a main-repository folder the step names with no declared file fails,
-unless allowed by name; and every include flag, joined or not, is placed.
+unless allowed by name, as does the execution root itself and a folder of
+a local repository other than the step's own sources; every include flag,
+joined or not, is placed; an absolute path no include flag consumed (a long
+or glued form of one) is refused; of /Applications only an Xcode's
+`.app` is the system's; and of GNU ld's map (Linux) every member is read,
+one of an archive kept whole too, its LOAD lines are the files, the
+lock's sysroot and compiler runtime alone are excused, and the map is
+copied for the licence check byte for byte.
 
     licence_facts_cases_test.py
 """
 
 import posixpath
+import shlex
 import sys
+import tempfile
 from collections.abc import Callable
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from engine.bazel.licence_facts import (
     STEP_MISSING_ALLOWED,
     Placer,
+    UndeclaredFolderError,
     UnplacedError,
     compiled,
+    copy_map,
+    flagged,
+    gnu_files,
+    gnu_members,
     link,
     linked_entries,
     map_files,
@@ -72,6 +86,41 @@ MAP = f"""# Path: bazel-out/cfg/bin/engine/module/_duckdb.abi3.so
 [  3] {BUILD}/not/an/object(listed_after_the_objects.cpp.o)
 """
 """A made-up ld64 map: one member of a step's archive linked."""
+
+
+LOCK = "/home/runner/work/sqlearn/sqlearn/tools/.pixi/envs/default"
+"""A made-up lock's environment."""
+
+LOCK_SYSTEM = (
+    f"{LOCK}/x86_64-conda-linux-gnu/sysroot/",
+    f"{LOCK}/lib/gcc/x86_64-conda-linux-gnu/",
+)
+"""Its sysroot and compiler runtime, as licences.bzl gives them."""
+
+GNU_MAP = f"""Archive member included to satisfy reference by file (symbol)
+
+{STEP_LIB}libduckdb_static.a(ub_src_common.cpp.o)
+                              bazel-out/cfg/bin/engine/x.o (duckdb::Foo(int))
+{LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a(new_op.o)
+                              {STEP_LIB}libduckdb_static.a(ub_src_common.cpp.o) (f())
+
+Discarded input sections
+
+Memory Configuration
+
+Linker script and memory map
+
+LOAD {LOCK}/x86_64-conda-linux-gnu/sysroot/usr/lib64/crti.o
+LOAD bazel-out/cfg/bin/engine/x.o
+LOAD bazel-out/cfg/bin/engine/libwhole.a
+LOAD {STEP_LIB}libduckdb_static.a
+LOAD {LOCK}/x86_64-conda-linux-gnu/sysroot/usr/lib64/libdl.so
+LOAD {LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a
+LOAD linker stubs
+ .text          0x1000       0x10 bazel-out/cfg/bin/engine/libwhole.a(kept.o)
+"""
+"""A made-up GNU ld map: a step member included for a reference, one of an
+archive loaded whole named only by its section, the lock's files."""
 
 
 def entry(source: str, output: str, include: str) -> dict:
@@ -175,6 +224,55 @@ def link_cases(failures: list[str]) -> None:
         failures.append("skipped an object line it could not read")
 
 
+def gnu_cases(failures: list[str]) -> None:
+    """Check GNU ld's map: its members, its files, the lock's folders excused."""
+    members = set(gnu_members(GNU_MAP))
+    expected = {
+        (f"{STEP_LIB}libduckdb_static.a", "ub_src_common.cpp.o"),
+        (
+            f"{LOCK}/bin/../lib/gcc/x86_64-conda-linux-gnu/16.2.0/libstdc++.a",
+            "new_op.o",
+        ),
+        ("bazel-out/cfg/bin/engine/libwhole.a", "kept.o"),
+    }
+    if members != expected:
+        failures.append(f"read GNU ld's members as {sorted(members)}")
+    files = gnu_files(GNU_MAP)
+    if "linker stubs" in files or len(files) != 6:
+        failures.append(f"read GNU ld's files as {files}")
+    named = [
+        "bazel-out/cfg/bin/engine/x.o",
+        "bazel-out/cfg/bin/engine/libwhole.a",
+        f"{STEP_LIB}libduckdb_static.a",
+    ]
+    if unlisted_files(files, named, "", LOCK_SYSTEM):
+        failures.append("refused the lock's sysroot and runtime, which are excused")
+    if unlisted_files(files, named, "") != sorted(
+        f for f in files if f.startswith("/")
+    ):
+        failures.append("excused the lock's files with no system folder given")
+    foreign = [
+        f"{LOCK}/x86_64-conda-linux-gnu/sysrootevil/usr/lib64/libz.a",
+        f"{LOCK}/x86_64-conda-linux-gnu/sysroot/../../lib/libz.a",
+        f"{LOCK}/lib/gcc/x86_64-conda-linux-gnu/../../libssl.a",
+        "/usr/lib64/libssl.a",
+        "bazel-out/cfg/bin/engine/libextra.a",
+    ]
+    more = GNU_MAP + "".join(f"LOAD {f}\n" for f in foreign)
+    reported = unlisted_files(gnu_files(more), named, "", LOCK_SYSTEM)
+    if reported != sorted(foreign):
+        failures.append(
+            f"did not report exactly the files outside the lock's folders: {reported}"
+        )
+    if not refused(lambda: gnu_files(MAP)):
+        failures.append("read ld64's map as GNU ld's")
+    if not refused(lambda: gnu_members("Linker script and memory map\n")):
+        failures.append("read a GNU map with no LOAD line")
+    kept = linked_entries([LINKED, NOT_LINKED], gnu_members(GNU_MAP), STEP_LIB)
+    if kept != [LINKED]:
+        failures.append(f"kept {[e['file'] for e in kept]} of GNU ld's map")
+
+
 def map_cases(failures: list[str]) -> None:
     """Check that the map's filter refuses to empty itself."""
     members = map_members(MAP)
@@ -262,6 +360,70 @@ def flag_cases(failures: list[str], placer: Placer) -> None:
         failures.append("did not keep the step's SDK, its -isysroot, as it is")
 
 
+def unconsumed_cases(failures: list[str], placer: Placer) -> None:
+    """Check that an absolute path no include flag consumed is refused.
+
+    Clang's long and glued forms of an include flag are not the flags of
+    FOLDER_FLAGS or FILE_FLAGS: read as nothing, the folder or file they
+    name would be read unseen. A flag passed on by -Xclang is read, and
+    what it names placed: refused outside every place.
+    """
+    for flags in (
+        "-cxx-isystem/abs/x",
+        "--include-directory=/abs/x",
+        "-Xclang -include -Xclang /abs/x.h",
+        "-iframeworkwithsysroot/abs",
+        "-isystem-after/abs",
+    ):
+        step = {**LINKED, "command": f"c++ {flags} -c x.cpp"}
+        if not refused(lambda step=step: compiled(placer, [], [], [step])):
+            failures.append(f"took {flags}, an absolute path no flag consumed")
+    for flags in ("-include-pch /abs/x.pch", "-isystem-after rel/x"):
+        try:
+            flagged(shlex.split(f"c++ {flags} -c x.cpp"))
+            failures.append(f"took {flags}, a longer flag the facts do not read")
+        except UnplacedError:
+            pass
+    # A value joined to a long flag is the flag's, as clang reads it: placed,
+    # never dropped.
+    for flags, expected in (
+        ("-includeconfig.h", ([], ["config.h"])),
+        ("-isystemthird_party/x", (["third_party/x"], [])),
+        ("-Xclang -include -Xclang /usr/include/x.h", ([], ["/usr/include/x.h"])),
+    ):
+        try:
+            found = flagged(shlex.split(f"c++ {flags} -c x.cpp"))
+            if found != expected:
+                failures.append(f"read {flags} as {found}, not {expected}")
+        except UnplacedError as error:
+            failures.append(f"refused {flags}: {error}")
+    sdk = ["c++", "-cxx-isystem", f"{XCODE_SDK}/usr/include/c++/v1", "-c", "x.cpp"]
+    try:
+        flagged(sdk)
+    except UnplacedError:
+        failures.append("refused an unconsumed path of the SDK, the system's")
+    source = f"{DUCKDB}/src/x.cpp"
+    try:
+        flagged([f"{ROOT}/bin/clang++", "-o", "x.o", "-c", source], source)
+    except UnplacedError:
+        failures.append("refused the compiler or the entry's own source")
+
+
+def system_cases(failures: list[str], placer: Placer) -> None:
+    """Check that of /Applications only an Xcode's `.app` is kept as it is."""
+    try:
+        placer.place("/Applications/XcodeEvil/x.h")
+        failures.append("kept /Applications/XcodeEvil/x.h as the system's")
+    except UnplacedError:
+        pass
+    path = "/Applications/Xcode_27.2.app/Contents/x.h"
+    try:
+        if placer.place(path) != path:
+            failures.append(f"did not keep {path} as it is")
+    except UnplacedError:
+        failures.append(f"refused {path}, an Xcode's")
+
+
 def step_folder_cases(failures: list[str], placer: Placer) -> None:
     """Check that the step's main-repository folders need a declared file.
 
@@ -279,6 +441,25 @@ def step_folder_cases(failures: list[str], placer: Placer) -> None:
             failures.append(f"refused the step's folder {folder}, allowed by name")
     if refused(lambda: compiled(placer, [], ["engine/src/none"], [])):
         failures.append("refused a library's folder with no declared file")
+    for folder in (ROOT, f"{ROOT}/external/+new_local_repository+newlib/include"):
+        try:
+            placer.place(folder, include=True, step=True)
+            failures.append(f"left out the step's folder {folder}, undeclared")
+        except UnplacedError as error:
+            if not isinstance(error, UndeclaredFolderError):
+                failures.append(f"refused {folder}, but not as undeclared")
+
+
+def copy_cases(failures: list[str]) -> None:
+    """Check the map is copied byte for byte, bytes not UTF-8's included."""
+    raw = GNU_MAP.encode() + b"LOAD /opt/caf\xe9/libz.a\n"
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "link.map"
+        source.write_bytes(raw)
+        out = Path(folder) / "facts"
+        out.mkdir()
+        if copy_map(source, out).read_bytes() != raw:
+            failures.append("copied the map's bytes altered")
 
 
 def main() -> int:
@@ -286,6 +467,8 @@ def main() -> int:
     failures: list[str] = []
     link_cases(failures)
     map_cases(failures)
+    gnu_cases(failures)
+    copy_cases(failures)
     members = map_members(MAP)
     kept = linked_entries([LINKED, NOT_LINKED], members, STEP_LIB)
 
@@ -310,6 +493,8 @@ def main() -> int:
     except UnplacedError:
         pass
     flag_cases(failures, placer)
+    unconsumed_cases(failures, placer)
+    system_cases(failures, placer)
     step_folder_cases(failures, placer)
 
     for failure in failures:

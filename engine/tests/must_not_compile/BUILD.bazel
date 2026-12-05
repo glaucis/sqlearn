@@ -6,6 +6,7 @@
 # warning's and not the file's (engine/bazel/compile_test.bzl).
 
 load("//engine/bazel:compile_test.bzl", "sq_must_not_compile")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -48,3 +49,7 @@ sq_must_not_compile(
     warning = "dangling",
     deps = ["//engine/src/raw"],
 )
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

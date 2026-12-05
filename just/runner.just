@@ -9,12 +9,13 @@
 #   just runner matrix <places>       the machines and wheels of an assembly
 #   just runner row <folder>          write the row of a job that is no command
 #   just runner stores <env|trim|evict>   the build cache's two stores
+#   just runner bazel <list|changed|prune|tested|ran|today> ...   a run of bazel.yml
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
 # the machine. All but those in just/run.just are shell alone, since the
 # setup runs them before uv's environment exists. They remember nothing and read no option.
 
-# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run, matrix, row, stores
+# What a GitHub runner needs: tools, check, msvc, cache-hash, env, run, matrix, row, stores, bazel
 [group('runner')]
 [positional-arguments]
 runner what *args:

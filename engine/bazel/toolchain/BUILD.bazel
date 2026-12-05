@@ -15,6 +15,7 @@ load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load(":installed_test.bzl", "sq_installed_test_suite")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -23,6 +24,21 @@ package(default_visibility = ["//visibility:public"])
 exports_files(
     ["repos.bzl"],
     visibility = ["//tests/validation:__pkg__"],
+)
+
+# The wrapper every tool of the two toolchains is run through, which repos.bzl
+# fills in for each tool; tests/:wrapper_test runs it.
+exports_files(
+    ["wrapper.sh"],
+    visibility = ["//engine/bazel/toolchain/tests:__pkg__"],
+)
+
+# The repository rules' files, whose failures tests/:toolchain_failures_test
+# holds to a Fix: line.
+filegroup(
+    name = "rules",
+    srcs = glob(["*.bzl"]),
+    visibility = ["//engine/bazel/toolchain/tests:__pkg__"],
 )
 
 # Which toolchain compiles on macOS: --config=llvm sets it to llvm (.bazelrc).
@@ -64,7 +80,7 @@ cc_feature(
 )
 
 # The execution root out of every path the object records (the debug
-# information's compilation folder, __FILE__): the wrapper of repos.bzl puts
+# information's compilation folder, __FILE__): the wrapper (wrapper.sh) puts
 # the root in place of the word when the action runs.
 cc_args(
     name = "file_prefix_map",
@@ -262,8 +278,12 @@ cc_toolchain(
     enabled_features = _BAZELS_OWN + [
         ":external_include_paths",
         ":module_maps",
+        "@sq_locked_llvm//:standard_library_run_path",
     ],
-    known_features = _BAZELS_OWN + _FEATURES + [":external_include_paths"],
+    known_features = _BAZELS_OWN + _FEATURES + [
+        ":external_include_paths",
+        "@sq_locked_llvm//:standard_library_run_path",
+    ],
     module_map = "@sq_locked_llvm//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,
@@ -313,3 +333,7 @@ toolchain(
 # The packages installed under tools/.pixi against the lock's
 # (installed.bzl), which the tools' identity checks (identity.bzl).
 sq_installed_test_suite(name = "installed_tests")
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

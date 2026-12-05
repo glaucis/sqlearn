@@ -1,0 +1,33 @@
+# The toolchain's own tests: its wrapper (wrapper.sh) leaves no params copy
+# behind however it ends, and every failure of its repository rules says how
+# to fix it on the system it failed on.
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
+# The wrapper, written with a stand-in tool, killed while the tool runs and
+# run with a tool that fails: neither leaves a params copy in TMPDIR.
+sh_test(
+    name = "wrapper_test",
+    size = "small",
+    srcs = ["wrapper_test.sh"],
+    args = ["$(rootpath //engine/bazel/toolchain:wrapper.sh)"],
+    data = ["//engine/bazel/toolchain:wrapper.sh"],
+)
+
+# Every fail( of engine/bazel/toolchain/*.bzl ends with a Fix: line, and the
+# locked LLVM's never sends the reader to Xcode's xcode-select.
+py_test(
+    name = "toolchain_failures_test",
+    size = "small",
+    srcs = ["toolchain_failures_test.py"],
+    args = ["$(rootpaths //engine/bazel/toolchain:rules)"],
+    data = ["//engine/bazel/toolchain:rules"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

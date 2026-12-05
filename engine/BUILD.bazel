@@ -5,6 +5,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -71,39 +72,14 @@ _FLAVORS = [
     for flavor in _FLAVORS
 ]
 
-# The places the flags differ between (ADR 0062): Apple silicon's macOS, and
-# Linux on x86-64 and on arm64. Intel Macs are not built.
-selects.config_setting_group(
-    name = "macos_arm64",
-    match_all = [
-        "@platforms//os:macos",
-        "@platforms//cpu:aarch64",
-    ],
-)
-
-selects.config_setting_group(
-    name = "linux_x86_64",
-    match_all = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
-)
-
-selects.config_setting_group(
-    name = "linux_aarch64",
-    match_all = [
-        "@platforms//os:linux",
-        "@platforms//cpu:aarch64",
-    ],
-)
-
-# One setting a flavour and a place, the keys of flags.bzl's selects.
+# One setting a flavour and a place (the places are
+# //engine/bazel/platforms's), the keys of flags.bzl's selects.
 [
     selects.config_setting_group(
         name = flavor + "_on_" + place,
         match_all = [
             ":flavor_" + flavor,
-            ":" + place,
+            "//engine/bazel/platforms:" + place,
         ],
     )
     for flavor in [
@@ -133,3 +109,7 @@ string_flag(
 # The flag's value in a file, the version the tests expect
 # (//engine/module:module_imports_test, //engine/extension:describe_test).
 sq_version_file(name = "version_file")
+
+# Every BUILD.bazel and .bzl file under engine/, which
+# //engine/bazel/tests:one_home_test reads (engine/bazel/bazel_files.bzl).
+sq_bazel_files(visibility = ["//engine/bazel/tests:__pkg__"])

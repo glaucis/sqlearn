@@ -19,6 +19,13 @@ and the tests' tools (`@sq_test_tools`).
   alone, since a target that runs no test fails, and a `not slow` target of
   it would run none; its main fails on a test not marked slow, which no tier
   would then run.
+- `sq_skip_arguments(skips_on, allowed_skips = {}, prefix = "")`: a
+  target's `skips_on` (`{"linux": {id: reason}, "macos": {id: reason}}`,
+  the skips of one system alone) as each system's `--allowed-skip`
+  arguments, `{"linux": [...], "macos": [...]}`, which sq_pytest hands to
+  one select (`sq_by_place`). A pure function, so its refusals are tested
+  as data: an empty reason, a system it does not know, an id under both
+  systems, or under one and in `allowed_skips`.
 - `sq_pytest_files(files, not_ported, options = {})`: one `sq_pytest` a file
   of `options`, named as the file without `.py`; a file of `not_ported` gets
   none, and loading fails when a file of `files` is in neither.
@@ -26,6 +33,7 @@ and the tests' tools (`@sq_test_tools`).
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS")
+load(":platforms.bzl", "sq_by_place")
 load(":tree.bzl", "sq_tree")
 
 SQ_SUITE = [
@@ -67,6 +75,47 @@ def _ids(kind, src, reasons):
         ids.append(native.package_name() + "/" + id)
     return ids
 
+# The systems a skip may be of: macOS arm64, and Linux on both its places.
+_SYSTEMS = ("linux", "macos")
+
+def sq_skip_arguments(skips_on, allowed_skips = {}, prefix = ""):
+    """Return each system's `--allowed-skip` arguments of `skips_on`.
+
+    Args:
+        skips_on: A system of _SYSTEMS to `<file>::<test>` to the reason it
+            may skip there alone.
+        allowed_skips: The target's skips on every system, which no id of
+            `skips_on` may repeat.
+        prefix: Written before each id: the package, as `tests/checks/`.
+
+    Returns:
+        A dict of each system of _SYSTEMS to its arguments, `[]` for none.
+    """
+    unknown = [system for system in skips_on if system not in _SYSTEMS]
+    if unknown:
+        fail(("skips_on names {}, a system it does not know.\n" +
+              "Fix: list a skip under one of {}").format(", ".join(unknown), ", ".join(_SYSTEMS)))
+    for system, reasons in skips_on.items():
+        for id, reason in reasons.items():
+            if not reason.strip():
+                fail(("skips_on[\"{}\"] names {} with no reason.\n" +
+                      "Fix: say why it skips there, in the test's own skipif " +
+                      "reason").format(system, id))
+            if id in allowed_skips:
+                fail(("skips_on[\"{}\"] names {}, under one system and in allowed_skips.\n" +
+                      "Fix: list it in allowed_skips alone if it skips on every " +
+                      "system, else in skips_on alone").format(system, id))
+    both = [id for id in skips_on.get("linux", {}) if id in skips_on.get("macos", {})]
+    if both:
+        fail(("skips_on names {} under both linux and macos.\n" +
+              "Fix: list a skip of every system in allowed_skips").format(", ".join(both)))
+    arguments = {}
+    for system in _SYSTEMS:
+        arguments[system] = []
+        for id in skips_on.get(system, {}):
+            arguments[system].extend(["--allowed-skip", _quoted(prefix + id)])
+    return arguments
+
 def sq_pytest(
         name,
         src,
@@ -80,6 +129,7 @@ def sq_pytest(
         exclusive = False,
         writable = False,
         allowed_skips = {},
+        skips_on = {},
         deselect = {},
         placed = {},
         python_versions = SQ_PYTHON_VERSIONS,
@@ -109,6 +159,9 @@ def sq_pytest(
             it from a copy of the copy in TEST_TMPDIR (never with tree).
         allowed_skips: `<file>::<test>` (with its parameters) to the reason it
             may skip; a listed test that runs fails the target.
+        skips_on: `{"linux": {id: reason}, "macos": {id: reason}}`, the
+            skips of one system alone (sq_skip_arguments), each as
+            allowed_skips on that system and a skip not allowed elsewhere.
         deselect: `<file>::<test>` to the reason it is not run.
         placed: A label of one file or folder to a place of its own in the
             copy (engine/bazel/tree.bzl).
@@ -136,6 +189,12 @@ def sq_pytest(
         ))
     place = native.package_name() + "/" + src
     skips = _ids("allowed_skips", src, allowed_skips)
+    by_system = sq_skip_arguments(skips_on, allowed_skips, native.package_name() + "/")
+
+    # The ids' shape alone: sq_skip_arguments has refused an empty reason,
+    # and has written each id with its package.
+    for system, reasons in skips_on.items():
+        _ids("skips_on[\"{}\"]".format(system), src, reasons)
     deselected = _ids("deselect", src, deselect)
 
     if tree:
@@ -173,6 +232,13 @@ def sq_pytest(
     for id in deselected:
         args.extend(["--deselect", _quoted(id)])
 
+    system_skips = sq_by_place(
+        "the skips of one system (skips_on)",
+        macos_arm64 = by_system["macos"],
+        linux_x86_64 = by_system["linux"],
+        linux_aarch64 = by_system["linux"],
+    )
+
     tags = []
     if external:
         tags.append("external")
@@ -206,7 +272,7 @@ def sq_pytest(
             py_test(
                 name = name + suffix,
                 # Bazel splits args as a shell does: the quotes keep the marks one.
-                args = args + uv + ["--marks", "'not slow'"],
+                args = args + uv + ["--marks", "'not slow'"] + system_skips,
                 size = size,
                 tags = tags + tier,
                 **(common | on)
@@ -214,7 +280,7 @@ def sq_pytest(
         if slow or slow_only:
             py_test(
                 name = name + "_slow" + suffix,
-                args = args + uv + ["--marks", "slow"],
+                args = args + uv + ["--marks", "slow"] + system_skips,
                 size = "large",
                 timeout = "long",
                 tags = tags + ["full"],

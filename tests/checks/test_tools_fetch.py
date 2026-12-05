@@ -833,6 +833,23 @@ def test_a_stopped_fetch_stops_its_pixi(scratch: Scratch) -> None:
     assert not said.exists()
 
 
+def test_a_fetch_stopped_just_before_pixi_starts_cleans_up(scratch: Scratch) -> None:
+    """A signal between the script's note that pixi starts and its start."""
+    said = scratch.tools.parent / "said"
+    scratch.reserve("pixi", f'#!/bin/sh\necho started > "{said}"\n')
+    # bash sources BASH_ENV first; its DEBUG trap runs before each command,
+    # and signals the script once, as it is about to start pixi.
+    hook = scratch.tools.parent / "hook.sh"
+    hook.write_text(
+        'trap \'[ "${starting:-}" = yes ] && [ -z "${sent:-}" ] && '
+        "sent=yes && kill -TERM $$' DEBUG\n"
+    )
+    done = scratch.run(BASH_ENV=str(hook))
+    assert done.returncode == 143, done.stderr
+    assert not said.exists()
+    assert scratch.left_over() == []
+
+
 def test_two_environments_put_aside_are_not_chosen_between(scratch: Scratch) -> None:
     """Which one is whole is not the script's to say."""
     for name in (".fetch.a", ".fetch.b"):

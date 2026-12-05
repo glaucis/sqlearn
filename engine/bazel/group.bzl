@@ -63,6 +63,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_RAW_COPTS")
+load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
@@ -96,19 +97,22 @@ _TEST_ONLY_DEFINES = [
 # against it (engine/bazel/third_party/), allowed on the lines of a group
 # that names it in `deps`.
 _DEPENDENCY_DEFINES = {
-    "@cpptrace": ["CPPTRACE_STATIC_DEFINE"],
+    "@cpptrace": SQ_CPPTRACE_DEFINES,
+}
+
+# The link options a third-party library gives whatever links it, allowed on
+# the link of a group's program that names it in `deps`: cpptrace's libdl
+# on Linux (engine/bazel/third_party/cpptrace.BUILD), where glibc 2.28 keeps
+# dladdr1 in a library of its own; none on macOS.
+_DEPENDENCY_LINKS = {
+    "@cpptrace": SQ_LIBDL_LINK,
 }
 
 # The link options a library outside our flags gives a program that links
-# a group: Accelerate, from //engine/bazel/blas, which raw links and so
-# every group's program.
-_DEPENDENCY_LINKOPTS = select({
-    "@platforms//os:macos": [
-        "-framework",
-        "Accelerate",
-    ],
-    "//conditions:default": [],
-})
+# a group: those of //engine/bazel/blas, which raw links and so every
+# group's program: Accelerate on macOS, and OpenBLAS's libm on Linux (its
+# archive is an input of the link, not an option).
+_DEPENDENCY_LINKOPTS = SQ_BLAS_LINK
 
 # The module's copies are for the other groups' module copies and the four
 # packages of part 2 that build the one binary from them.
@@ -183,8 +187,10 @@ def sq_group(
 
     copts = SQ_RAW_COPTS if name == _RAW else SQ_COPTS
     dependency_defines = []
+    dependency_links = []
     for dep in deps:
         dependency_defines += _DEPENDENCY_DEFINES.get(dep, [])
+        dependency_links += _DEPENDENCY_LINKS.get(dep, [])
 
     # The two copies of the group, each with its group dependencies' copies
     # of the same kind: the development one (the test-only definitions),
@@ -303,7 +309,7 @@ def sq_group(
     sq_args_test(
         name = "test_{}_args_test".format(name),
         compile = COMPILE_ALLOWED + FEATURES + copts,
-        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS,
+        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links,
         defines = SQ_DEFINES + dependency_defines + _TEST_ONLY_DEFINES,
         target = ":test_" + name,
     )

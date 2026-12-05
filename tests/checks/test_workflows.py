@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from tests import _justfile
+from validation import _places
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO / ".github" / "workflows"
@@ -753,3 +754,108 @@ def test_a_part_of_the_cache_hash_that_fails_prints_no_hash(tmp_path, missing):
     done = _run_cache_hash(repo, env)
     assert done.returncode != 0
     assert done.stdout == ""
+
+
+def _bazel() -> dict[str, Any]:
+    """bazel.yml, Bazel's trial on Linux beside the old workflows."""
+    return _load(WORKFLOWS / "bazel.yml")
+
+
+def test_bazel_runs_on_the_places_tables_runners():
+    """Its two jobs take the runners validation/_places.py names."""
+    for name in ("bazel", "today"):
+        text = _bazel()["jobs"][name]["runs-on"]
+        found = re.fullmatch(
+            r"\$\{\{ fromJSON\('(.*)'\)\[inputs\.place\] \|\| 'ubuntu-24.04' \}\}",
+            text,
+        )
+        assert found, name
+        assert yaml.safe_load(found[1]) == {
+            place: _places.PLACES[place].runner
+            for place in ("linux-x64", "linux-arm64")
+        }
+
+
+def test_bazel_is_started_by_hand_alone():
+    """No bot or schedule moves what it reads (ADR 0086)."""
+    assert list(_on(_bazel())) == ["workflow_dispatch"]
+
+
+def _bazel_step(name: str) -> dict[str, Any]:
+    """The step of bazel.yml's job `bazel` that `name` names or uses."""
+    (found,) = [
+        step
+        for step in _bazel()["jobs"]["bazel"]["steps"]
+        if step.get("name") == name or step.get("uses", "").startswith(name)
+    ]
+    return found
+
+
+def test_bazels_caches_are_saved_as_they_are_restored():
+    """The same paths and key, so the next run's prefix finds the entry."""
+    restore = _bazel_step("actions/cache/restore@")["with"]
+    save = _bazel_step("actions/cache/save@")["with"]
+    assert restore["path"] == save["path"]
+    assert restore["path"].split() == [
+        "~/.cache/sqlearn/bazel-disk-cache",
+        "~/.cache/sqlearn/bazel-repository-cache/content_addressable",
+        "~/.cache/sqlearn/duckdb-ccache",
+    ]
+    key = "bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}"
+    assert restore["key"] == save["key"] == key
+    assert restore["restore-keys"].strip() == "bazel-${{ inputs.place }}-"
+
+
+def test_bazels_caches_are_saved_whenever_they_gained_a_file():
+    """However the run ended, and listed after; pruned only after a pass."""
+    gained = "always() && steps.changed.outputs.changed == 'true'"
+    assert _bazel_step("actions/cache/save@")["if"] == gained
+    assert _bazel_step("The saved entry is there")["if"] == gained
+    prune = _bazel_step("The disk cache, pruned of what this run did not use")
+    assert prune["if"].startswith("success()")
+    steps = _bazel()["jobs"]["bazel"]["steps"]
+    order = [
+        "What the caches held",
+        "The tests",
+        "The disk cache, pruned of what this run did not use",
+        "Whether the caches gained a file",
+        "Bazel's caches, saved",
+        "The saved entry is there",
+    ]
+    names = [step.get("name") for step in steps]
+    assert [names.index(name) for name in order] == sorted(
+        names.index(name) for name in order
+    )
+    assert _bazel()["jobs"]["clean"]["needs"] == ["bazel", "today"]
+
+
+def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
+    """A run of fewer targets would prune the results of every other one."""
+    prune = _bazel_step("The disk cache, pruned of what this run did not use")
+    default = _on(_bazel())["workflow_dispatch"]["inputs"]["patterns"]["default"]
+    assert default == "//engine/... //tests/..."
+    assert prune["if"] == (
+        f"success() && inputs.patterns == '{default}' && inputs.wheel"
+    )
+
+
+@pytest.mark.parametrize(
+    ("place", "code"),
+    [("linux-x64", 0), ("linux-arm64", 0), ("macos-arm64", 1), ("windows-x64", 1)],
+)
+def test_bazel_refuses_a_place_that_is_not_linuxs(place, code):
+    """Before anything is fetched, with what to do."""
+    (step,) = [
+        step
+        for step in _bazel()["jobs"]["bazel"]["steps"]
+        if step.get("name") == "The place is one of Linux's"
+    ]
+    done = subprocess.run(
+        ["bash", "-c", step["run"]],
+        env={**os.environ, "PLACE": place},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == code
+    assert ("Fix:" in done.stdout) == bool(code)

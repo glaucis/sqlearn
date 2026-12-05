@@ -61,7 +61,12 @@ libraries, so a file a library's options name (a bare ``libx.dylib``, an
 ``x.o``, a ``-Wl,`` path) would reach the module unchecked. Only the SDK's
 files (``--sdk``, the toolchain's ``-isysroot``) and the compiler's runtime
 in the same Xcode's toolchain are excused, each folder anchored by its
-``/``; a line of the object list it cannot read fails too.
+``/``; a line of the object list it cannot read fails too. On Linux the map
+is GNU ld's (``--map-format gnu``): its members are every ``archive(member)``
+it names, its files its ``LOAD`` lines; the lock's sysroot and compiler
+runtime (``--system``) are excused, and the map is copied into the folder as
+``_duckdb.map`` (``--copy-map``), where the check reads them, each needing
+its row of THIRD_PARTY.md.
 
 The roots Bazel puts on every compile's quote path (the main repository's,
 each external repository's and their twins under ``bin``) are no library's:
@@ -77,13 +82,15 @@ import shlex
 import sys
 from pathlib import Path, PurePosixPath
 
-SYSTEM = (
-    "/Applications/Xcode",
-    "/Library/Developer/",
-    "/usr/include/",
-    "/usr/lib/clang/",
+SYSTEM = re.compile(
+    r"^/Applications/Xcode[^/]*\.app/"
+    r"|^/Library/Developer/"
+    r"|^/usr/include/"
+    r"|^/usr/lib/clang/"
 )
-"""The SDK's and the compiler's folders, kept as they are."""
+"""The SDK's and the compiler's folders, kept as they are: of /Applications
+an Xcode's ``.app`` alone, so a folder named like one (``XcodeEvil/``) is
+not the system's; validation/_licences.py's SYSTEM holds the same."""
 
 FOLDER_FLAGS = (
     "-I",
@@ -101,6 +108,26 @@ as engine/bazel/licences.bzl's ``_FOLDER_FLAGS``, which reads a library's."""
 FILE_FLAGS = ("-include", "-imacros")
 """The flags whose value is a file a compile reads; licences.bzl's
 ``_FILE_FLAGS``."""
+
+LONGER_FLAGS = ("-isystem-after", "-iframeworkwithsysroot", "-include-pch")
+"""Clang's flags whose names begin with one of FOLDER_FLAGS or FILE_FLAGS:
+clang reads the longest name, so these are not those flags with a value.
+The facts do not read them, and refuse them; licences.bzl's
+``_LONGER_FLAGS``."""
+
+NOT_PATHS = ("-D", "-U")
+"""The flags whose joined value is no path read, a macro's definition. A
+computed include (``-DHDR="/x.h"`` with ``#include HDR``) goes unseen."""
+
+GLUED_ABSOLUTE = re.compile(r"^-[^=/]*=?(/.*)$")
+"""A flag joined to a path holding ``/``, with ``=`` or without:
+``-cxx-isystem/x``, ``--include-directory=/x``; errs on the side of
+refusing."""
+
+STEP_SOURCES = "duckdb_python"
+"""The local repository every file of which DuckDB's step declares
+(``@duckdb_python//:sources``): a folder of it with no declared file under
+it is empty or missing."""
 
 STEP_MISSING_ALLOWED = (
     "engine/bazel/duckdb/third_party/zstd/include",
@@ -126,7 +153,11 @@ class UnplacedError(Exception):
 
 
 class UndeclaredFolderError(UnplacedError):
-    """A main-repository folder DuckDB's step names, with no declared file."""
+    """A folder DuckDB's step names, with no declared file under it.
+
+    Of the main repository, the execution root itself among them, or of a
+    local repository other than :data:`STEP_SOURCES`.
+    """
 
 
 def _normal(path: str) -> str:
@@ -178,16 +209,22 @@ class Placer:
         """
         return _normal(relative) not in self.folders
 
-    def _external(self, repository: str, rest: str, *, include: bool) -> str | None:
+    def _external(
+        self, repository: str, rest: str, *, include: bool, step: bool = False
+    ) -> str | None:
         """Place a path of an external repository.
 
         None for its root as an include folder, which Bazel puts on every
-        compile's quote path, and for a missing include folder of a local one.
+        compile's quote path, and for a missing include folder of a local one;
+        one DuckDB's step names (`step`) is refused instead
+        (:class:`UndeclaredFolderError`), but of :data:`STEP_SOURCES`.
         """
-        if include and not rest:
+        if include and not rest and not step:
             return None
         if repository in self.local:
             if include and self._missing(f"external/{repository}/{rest}"):
+                if step and repository.rpartition("+")[2] != STEP_SOURCES:
+                    raise UndeclaredFolderError(f"external/{repository}/{rest}")
                 return None
             return (
                 f"{self.local[repository]}/{rest}" if rest else self.local[repository]
@@ -213,7 +250,9 @@ class Placer:
         include folder DuckDB's step names (`step`) with no declared file
         under it is refused instead (:class:`UndeclaredFolderError`), but
         for :data:`STEP_MISSING_ALLOWED`: the step's compiles run outside
-        the sandbox, and could read an undeclared file there.
+        the sandbox, and could read an undeclared file there. So is the
+        execution root itself, and a local repository's folder with no
+        declared file, but of :data:`STEP_SOURCES`.
         """
         shown = path
         path = _normal(path)
@@ -221,14 +260,19 @@ class Placer:
             cached = CONTENTS_CACHE.search(path)
             if cached:
                 return f"{self.hub}/site-packages/{cached.group(1)}"
-            if path.startswith(SYSTEM):
+            if SYSTEM.match(path):
                 return path
-            if not path.startswith(self.execroot + "/"):
+            if path == self.execroot:
+                relative = "."
+            elif path.startswith(self.execroot + "/"):
+                relative = path[len(self.execroot) + 1 :]
+            else:
                 raise UnplacedError(shown)
-            relative = path[len(self.execroot) + 1 :]
         else:
             relative = path
         if relative == ".":
+            if include and step:
+                raise UndeclaredFolderError(shown)
             if include:
                 return None
             raise UnplacedError(shown)
@@ -250,7 +294,7 @@ class Placer:
                 # repository's: its generated files, its include folders'
                 # twins, its packages' virtual includes.
                 repository, _, inside = rest.removeprefix("external/").partition("/")
-                return self._external(repository, inside, include=include)
+                return self._external(repository, inside, include=include, step=step)
             if not rest:
                 if include:
                     return None
@@ -258,7 +302,7 @@ class Placer:
             return f"<build>/{rest}"
         if relative.startswith("external/"):
             repository, _, rest = relative.removeprefix("external/").partition("/")
-            return self._external(repository, rest, include=include)
+            return self._external(repository, rest, include=include, step=step)
         if relative.startswith(("bazel-out/", "../")):
             raise UnplacedError(shown)
         if include and self._missing(relative):
@@ -269,7 +313,12 @@ class Placer:
 
 
 def _flag_value(argument: str, flag: str) -> str | None:
-    """Return the value `argument` joins to `flag`, "" for the flag alone, or None."""
+    """Return the value `argument` joins to `flag`, "" for the flag alone, or None.
+
+    Any value joined to a flag is the flag's (``-includeconfig.h``), as
+    clang reads it, but for the flags of :data:`LONGER_FLAGS`, which
+    :func:`flagged` refuses first.
+    """
     if argument == flag:
         return ""
     if argument.startswith(flag + "="):
@@ -279,26 +328,61 @@ def _flag_value(argument: str, flag: str) -> str | None:
     return None
 
 
-def flagged(arguments: list[str]) -> tuple[list[str], list[str]]:
+def _absolute(argument: str) -> str | None:
+    """Return the absolute path an argument names, alone or joined to a flag."""
+    if argument.startswith("/"):
+        return argument
+    if argument.startswith(NOT_PATHS):
+        return None
+    joined = GLUED_ABSOLUTE.match(argument)
+    return joined.group(1) if joined else None
+
+
+def flagged(arguments: list[str], source: str = "") -> tuple[list[str], list[str]]:
     """Return the folders and the files a compile command's include flags name.
 
     Each flag is read separate from its value (``-I x``), joined to it
     (``-Ix``), or with ``=`` (``--sysroot=x``), as licences.bzl's
-    ``_flagged`` reads a library's.
+    ``_flagged`` reads a library's; ``-Xclang`` passes its next argument
+    on, read as an argument. A flag of :data:`LONGER_FLAGS` is refused
+    (:class:`UnplacedError`). Any other absolute path, alone or joined
+    to another flag (clang's long and glued forms, ``-cxx-isystem/x``,
+    ``--include-directory=/x``, a path passed on by ``-Xclang``), is
+    refused (:class:`UnplacedError`) unless it is the system's
+    (:data:`SYSTEM`): what it names would be read unseen. The program, the
+    first argument, and the compile's own `source` are not refused.
     """
     folders: list[str] = []
     files: list[str] = []
-    it = iter(arguments)
+    unconsumed: list[str] = []
+    it = iter(arguments[1:])
     for argument in it:
+        if argument == "-Xclang":
+            # It passes the next argument on; read that as an argument.
+            continue
+        if argument.startswith(LONGER_FLAGS):
+            raise UnplacedError(
+                f"{argument} (a longer flag the licence facts do not read)"
+            )
         for flag in FILE_FLAGS + FOLDER_FLAGS:
             value = _flag_value(argument, flag)
             if value is None:
                 continue
             if not value:
                 value = next(it, "")
+                if value == "-Xclang":
+                    value = next(it, "")
             if value:
                 (files if flag in FILE_FLAGS else folders).append(value)
             break
+        else:
+            path = _absolute(argument)
+            if path and argument != source and not SYSTEM.match(_normal(path)):
+                unconsumed.append(argument)
+    if unconsumed:
+        raise UnplacedError(
+            f"{', '.join(unconsumed)} (a path no include flag consumed)"
+        )
     return folders, files
 
 
@@ -355,7 +439,11 @@ def compiled(
         directory = entry["directory"]
         arguments = entry.get("arguments") or shlex.split(entry["command"])
         add(str(PurePosixPath(directory, entry["file"])), include=False)
-        folders, files = flagged(arguments)
+        try:
+            folders, files = flagged(arguments, entry["file"])
+        except UnplacedError as error:
+            unplaced.append(str(error))
+            continue
         for include in folders:
             add(str(PurePosixPath(directory, include)), include=True, step=True)
         for file in files:
@@ -475,27 +563,69 @@ def map_files(text: str) -> list[str]:
     return [f for f, _ in _object_lines(text)]
 
 
+GNU_HEADING = "Linker script and memory map"
+"""The heading of GNU ld's map that its ``LOAD`` lines follow."""
+
+GNU_LOAD = re.compile(r"^LOAD (.+?)\s*$", re.MULTILINE)
+"""A file GNU ld opened: an object, an archive, a library."""
+
+GNU_MEMBER = re.compile(r"(?<!\S)([^\s()]+\.a)\(([^\s()]+)\)")
+"""An archive member GNU ld's map names, anywhere in it: as included to
+satisfy a reference, as the file an input section came from (a member
+loaded whole names no reference), or as one whose sections it dropped."""
+
+GNU_OWN = ("linker stubs",)
+"""What GNU ld's ``LOAD`` lines name that it makes itself."""
+
+
+def _gnu(text: str) -> str:
+    """Return GNU ld's map, failing on text that is not one."""
+    if GNU_HEADING not in text or not GNU_LOAD.search(text):
+        msg = (
+            f"The module's linker map has no {GNU_HEADING!r} with LOAD lines, "
+            "so it is not a map GNU ld writes and what the link took cannot "
+            "be read.\nFix: read the map as the linker writes it "
+            "(engine/bazel/licence_facts.py, GNU_LOAD)"
+        )
+        raise SystemExit(msg)
+    return text
+
+
+def gnu_members(text: str) -> list[tuple[str, str]]:
+    """Return each archive member GNU ld's map names, with its archive, once."""
+    return list(dict.fromkeys(GNU_MEMBER.findall(_gnu(text))))
+
+
+def gnu_files(text: str) -> list[str]:
+    """Return each file GNU ld's map says it opened (its ``LOAD`` lines)."""
+    return [f for f in dict.fromkeys(GNU_LOAD.findall(_gnu(text))) if f not in GNU_OWN]
+
+
 RUNTIME = re.compile(
     r"^(?P<developer>/.+?)/Toolchains/[^/]+\.xctoolchain/usr/lib/clang/[0-9][^/]*/lib/darwin/"
 )
 """The compiler's own runtime folder in an Xcode's toolchain."""
 
 
-def excused(path: str, sdk: str) -> bool:
+def excused(path: str, sdk: str, system: tuple[str, ...] = ()) -> bool:
     """Return whether a file the link took is the system's own.
 
-    The SDK's (`sdk`, the toolchain's ``-isysroot``), or the compiler's
-    runtime in the toolchain of the same Xcode as the SDK
+    On macOS the SDK's (`sdk`, the toolchain's ``-isysroot``), or the
+    compiler's runtime in the toolchain of the same Xcode as the SDK
     (``<developer>/Toolchains/<name>.xctoolchain/usr/lib/clang/<version>/
-    lib/darwin/``); each folder ends with ``/``, so a sibling of its name
-    is not excused, and the path is normalised first, so ``..`` cannot
-    lead out of one.
+    lib/darwin/``); on Linux one under a folder of `system`, the lock's
+    sysroot and compiler runtime, which the check reads from the map
+    instead. Each folder ends with ``/``, so a sibling of its name is not
+    excused, and the path is normalised first, so ``..`` cannot lead out
+    of one.
     """
-    if not sdk:
-        return False
     # Folded first: a ``..`` after the SDK's or the runtime's folder leads
     # out of it.
     path = os.path.normpath(path)
+    if any(path.startswith(os.path.normpath(f) + "/") for f in system if f):
+        return True
+    if not sdk:
+        return False
     if path.startswith(sdk.rstrip("/") + "/"):
         return True
     developer = sdk.partition("/Platforms/")[0]
@@ -503,14 +633,16 @@ def excused(path: str, sdk: str) -> bool:
     return bool(runtime and runtime.group("developer") == developer)
 
 
-def unlisted_files(files: list[str], lines: list[str], sdk: str) -> list[str]:
+def unlisted_files(
+    files: list[str], lines: list[str], sdk: str, system: tuple[str, ...] = ()
+) -> list[str]:
     """Return the files of the map that the link's facts do not name.
 
-    The SDK's and the compiler's runtime are left out (:func:`excused`); the
-    facts are the module's ``link`` output group, before link() writes them.
+    The system's are left out (:func:`excused`); the facts are the module's
+    ``link`` output group, before link() writes them.
     """
     named = set(lines)
-    return sorted({f for f in files if f not in named and not excused(f, sdk)})
+    return sorted({f for f in files if f not in named and not excused(f, sdk, system)})
 
 
 def link(lines: list[str]) -> list[str]:
@@ -548,6 +680,26 @@ def link(lines: list[str]) -> list[str]:
     return found
 
 
+def copy_map(source: Path, out: Path) -> Path:
+    """Copy the linker's map into ``out`` as ``_duckdb.map``.
+
+    Parameters
+    ----------
+    source : Path
+        The map the link wrote.
+    out : Path
+        The facts' folder.
+
+    Returns
+    -------
+    Path
+        The copy.
+    """
+    copy = out / "_duckdb.map"
+    copy.write_bytes(source.read_bytes())
+    return copy
+
+
 def main(argv: list[str]) -> int:
     """Write compiled.txt and link.txt into --out."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -558,7 +710,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--map", type=Path, required=True)
     parser.add_argument("--declared", type=Path, required=True)
     parser.add_argument("--hub", required=True)
-    parser.add_argument("--sdk", required=True)
+    parser.add_argument("--sdk", default="")
+    parser.add_argument("--system", action="append", default=[])
+    parser.add_argument("--map-format", choices=("ld64", "gnu"), required=True)
+    parser.add_argument("--copy-map", action="store_true")
     parser.add_argument("--local", action="append", default=[])
     parser.add_argument("--out", type=Path, required=True)
     options = parser.parse_args(argv)
@@ -569,7 +724,8 @@ def main(argv: list[str]) -> int:
     declared = options.declared.read_text(encoding="utf-8").split()
     placer = Placer(local, options.hub, execroot, step_build, declared)
     map_text = options.map.read_text(encoding="utf-8", errors="replace")
-    members = map_members(map_text)
+    gnu = options.map_format == "gnu"
+    members = gnu_members(map_text) if gnu else map_members(map_text)
     # The step's archives lie in lib/ beside its report/ (step.bzl).
     step_lib = f"{options.step_report.parent.parent.as_posix()}/lib/"
     found = compiled(
@@ -579,7 +735,8 @@ def main(argv: list[str]) -> int:
         linked_entries(report, members, step_lib),
     )
     lines = options.link.read_text(encoding="utf-8").splitlines()
-    missing = unlisted_files(map_files(map_text), lines, options.sdk)
+    files = gnu_files(map_text) if gnu else map_files(map_text)
+    missing = unlisted_files(files, lines, options.sdk, tuple(options.system))
     if missing:
         listed = "\n".join(f"  {m}" for m in missing)
         msg = (
@@ -596,6 +753,10 @@ def main(argv: list[str]) -> int:
     (options.out / "link.txt").write_text(
         "".join(f"{i}\n" for i in inputs), encoding="utf-8"
     )
+    if options.copy_map:
+        # validation/_licences.py reads it as CMake's map on Linux: what the
+        # compiler added to the link by itself, each needing its row.
+        copy_map(options.map, options.out)
     return 0
 
 

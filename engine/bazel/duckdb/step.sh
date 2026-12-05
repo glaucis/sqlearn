@@ -14,13 +14,13 @@ archives=
 modules=
 while [ $# -gt 0 ]; do
     case $1 in
+    --ar) ar=$2 ;;
     --archive) archives="$archives $2" ;;
     --module-archive) modules="$modules $2" ;;
     --build) build=$2 ;;
     --c) c=$2 ;;
     --ccache) ccache=$2 ;;
     --cmake) cmake=$2 ;;
-    --cores) cores=$2 ;;
     --cxx) cxx=$2 ;;
     --deployment-target) deployment_target=$2 ;;
     --duckdb-python) duckdb_python=$2 ;;
@@ -32,6 +32,7 @@ while [ $# -gt 0 ]; do
     --project) project=$2 ;;
     --python) python=$2 ;;
     --python-include) python_include=$2 ;;
+    --ranlib) ranlib=$2 ;;
     --report) report=$2 ;;
     --sdk) sdk=$2 ;;
     --store) store=$2 ;;
@@ -45,6 +46,17 @@ while [ $# -gt 0 ]; do
 done
 
 root=$(pwd -P)
+
+# Every core of this machine, counted here, not given: a count on the command
+# line would key the action on the machine (step.bzl).
+cores=$(getconf _NPROCESSORS_ONLN) || cores=
+case $cores in
+'' | *[!0-9]* | 0)
+    echo "This machine's cores could not be counted (getconf _NPROCESSORS_ONLN gave '$cores')." >&2
+    echo "Fix: run the step where /usr/bin/getconf is, as Bazel's PATH for it names (step.bzl)" >&2
+    exit 1
+    ;;
+esac
 
 # absolute PATH: PATH under the execution root, unless it is absolute.
 absolute() {
@@ -65,24 +77,60 @@ ZERO_AR_DATE=1
 export CCACHE_DIR ZERO_AR_DATE
 mkdir -p "$CCACHE_DIR"
 "$(absolute "$ccache")" --set-config max_size=2GiB
+# This run's statistics alone, printed when the build ends.
+"$(absolute "$ccache")" --zero-stats >/dev/null
 
-# Xcode's own archiver and linker, the toolchain's (DEVELOPER_DIR, given by the
-# rule), never xcrun's shims in /usr/bin, which follow xcode-select's.
-if [ -z "${DEVELOPER_DIR:-}" ]; then
-    echo "DuckDB's step was given no DEVELOPER_DIR, so its archiver would be xcode-select's." >&2
-    echo "Fix: run it through Bazel (engine/bazel/duckdb/step.bzl)" >&2
-    exit 1
-fi
-xcode_tool() {
-    /usr/bin/xcrun --find "$1" || {
-        echo "Xcode at $DEVELOPER_DIR has no $1." >&2
-        echo "Fix: install the Xcode tools/expected.toml names, its command line tools with it" >&2
+# What this system's build is given beyond what both are, as the positional
+# arguments (the loop above has used them).
+system=$(uname -s)
+case $system in
+Darwin)
+    # Xcode's own archiver and linker, the toolchain's (DEVELOPER_DIR, given
+    # by the rule), never xcrun's shims in /usr/bin, which follow
+    # xcode-select's.
+    if [ -z "${DEVELOPER_DIR:-}" ] || [ -z "${sdk:-}" ]; then
+        echo "DuckDB's step was given no DEVELOPER_DIR or no SDK on macOS, so its archiver would be xcode-select's." >&2
+        echo "Fix: run it through Bazel (engine/bazel/duckdb/step.bzl)" >&2
         exit 1
+    fi
+    xcode_tool() {
+        /usr/bin/xcrun --find "$1" || {
+            echo "Xcode at $DEVELOPER_DIR has no $1." >&2
+            echo "Fix: install the Xcode tools/expected.toml names, its command line tools with it" >&2
+            exit 1
+        }
     }
-}
-ar=$(xcode_tool ar)
-ranlib=$(xcode_tool ranlib)
-ld=$(xcode_tool ld)
+    ar=$(xcode_tool ar)
+    ranlib=$(xcode_tool ranlib)
+    ld=$(xcode_tool ld)
+    set -- \
+        -DCMAKE_AR="$ar" \
+        -DCMAKE_RANLIB="$ranlib" \
+        -DCMAKE_LINKER="$ld" \
+        -DCMAKE_OSX_SYSROOT="$sdk" \
+        -DCMAKE_OSX_DEPLOYMENT_TARGET="$deployment_target" \
+        -DCMAKE_OSX_ARCHITECTURES=arm64
+    ;;
+Linux)
+    # The locked LLVM's archiver and its index, as CMake finds them beside the
+    # locked Clang outside Bazel; its other binary tools come first on the
+    # PATH (below). The system root is the lock's, which conda's settings
+    # file gives the compiler: no SDK, no deployment target.
+    if [ -n "${sdk:-}" ] || [ -z "${ar:-}" ] || [ -z "${ranlib:-}" ]; then
+        echo "DuckDB's step on Linux takes the locked archiver and no SDK; it was given another system's arguments." >&2
+        echo "Fix: run it through Bazel (engine/bazel/duckdb/step.bzl)" >&2
+        exit 1
+    fi
+    set -- \
+        -DCMAKE_AR="$(absolute "$ar")" \
+        -DCMAKE_RANLIB="$(absolute "$ranlib")"
+    ;;
+*)
+    echo "DuckDB's step is built on macOS and Linux, not $system." >&2
+    echo "Fix: build on macOS arm64 or Linux; Windows waits for #89" >&2
+    exit 1
+    ;;
+esac
 
 build=$(absolute "$build")
 rm -rf "$build"
@@ -96,12 +144,7 @@ export PATH
     -DCMAKE_MAKE_PROGRAM="$(absolute "$ninja")" \
     -DCMAKE_C_COMPILER="$(absolute "$c")" \
     -DCMAKE_CXX_COMPILER="$(absolute "$cxx")" \
-    -DCMAKE_AR="$ar" \
-    -DCMAKE_RANLIB="$ranlib" \
-    -DCMAKE_LINKER="$ld" \
-    -DCMAKE_OSX_SYSROOT="$sdk" \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET="$deployment_target" \
-    -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    "$@" \
     "-DBUILD_EXTENSIONS=core_functions;json;parquet;icu" \
     -DBUILD_UNITTESTS=ON \
     -DENABLE_UNITTEST_CPP_TESTS=OFF \
@@ -175,6 +218,11 @@ while IFS= read -r found; do
         ;;
     esac
 done <"$build/sq_archives.txt"
+
+# How much of the build ccache answered (a rerun after a change of the
+# project or its flags answers nearly every object), in the step's log.
+echo "DuckDB's step: ccache's statistics of this run"
+"$(absolute "$ccache")" --show-stats
 
 report=$(absolute "$report")
 mkdir -p "$report"

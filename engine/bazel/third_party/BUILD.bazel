@@ -2,4 +2,10 @@
 # submodules (engine/third_party/, MODULE.bazel): ours, outside the
 # submodules, which are never edited.
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
 exports_files(glob(["*.BUILD"]))
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

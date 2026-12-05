@@ -8,7 +8,7 @@
 # in its comment.
 
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
-load("//engine/bazel/python:package.bzl", "sq_on_macos")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 # The groups' manifest the bench queue reads is CMake's configured build's
 # (build/<cache tag>/sq_groups.json), which Bazel's tests never read; it goes
@@ -16,7 +16,7 @@ load("//engine/bazel/python:package.bzl", "sq_on_macos")
 # The results' environment names scikit-learn's version
 # (validation/_cases.py's environment()), which the runners' records and the
 # cases read.
-_SCIKIT_LEARN = sq_on_macos(["@sqlearn_pypi//scikit_learn"])
+_SCIKIT_LEARN = sq_on_our_platforms(["@sqlearn_pypi//scikit_learn"])
 
 # The licence files THIRD_PARTY.md's rows link, each at its place in the
 # checkout (engine/bazel/tree.bzl's local repositories).
@@ -57,6 +57,7 @@ sq_pytest_files(
             "deps": _SCIKIT_LEARN,
             "imports_sqlearn": True,
         },
+        "test__bazel_runs.py": {},
         "test__bench.py": {"data": ["conftest.py"]},
         # ccache comes from the locked tools' folder on PATH.
         "test__build_cache.py": {},
@@ -88,6 +89,12 @@ sq_pytest_files(
                 ),
             },
             "imports_sqlearn": True,
+            # Its own skipif reason; macOS runs it.
+            "skips_on": {"linux": {
+                "test__crash_report.py::test_no_map_names_the_rebuild_that_writes_it": (
+                    "the reader runs on macOS"
+                ),
+            }},
         },
         # The engine's kept corpora: the cap holds for each.
         "test__fuzz.py": {
@@ -150,7 +157,7 @@ sq_pytest_files(
         },
         # A child pytest imports duckdb, and runs with -n 2 (pytest-xdist).
         "test__tests_report.py": {
-            "deps": sq_on_macos(["@sqlearn_pypi//pytest_xdist"]),
+            "deps": sq_on_our_platforms(["@sqlearn_pypi//pytest_xdist"]),
             "imports_sqlearn": True,
         },
         # It proves the checkout's installed tools, every file of tools/.pixi.

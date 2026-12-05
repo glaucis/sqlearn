@@ -49,18 +49,17 @@ _LINK_MACOS = _SDK + [
 ]
 
 # (a) LLVM's own libc++, found and loaded from the locked environment
-# (engine/cmake/toolchain-llvm.cmake): a link's alone.
-_LINK_LLVM_ON_MACOS = [
-    "-L*/tools/.pixi/envs/default/lib",
-    "-Wl,-rpath,*/tools/.pixi/envs/default/lib",
-]
+# (engine/cmake/toolchain-llvm.cmake): a link's alone. Its run path is the
+# toolchain's feature sq_standard_library_run_path (llvm.bzl), below.
+_LINK_LLVM_ON_MACOS = ["-L*/tools/.pixi/envs/default/lib"]
 
-# (a) The lock's libstdc++, loaded from the locked environment; glibc 2.28
-# keeps threads in a library of their own: a link's alone.
-_LINK_LINUX = [
-    "-pthread",
-    "-Wl,-rpath,*/tools/.pixi/envs/default/lib",
-]
+# (a) Glibc 2.28 keeps threads in a library of their own: a link's alone.
+_LINK_LINUX = ["-pthread"]
+
+# (a) Where a program finds the locked environment's standard library when it
+# runs (libc++ on macOS, libstdc++ on Linux): a link's alone, on every link
+# of the locked LLVM that does not turn the feature off.
+_RUN_PATH = ["-Wl,-rpath,*/tools/.pixi/envs/default/lib"]
 
 # (b) Bazel's own arguments for a library's archive (rules_cc's
 # archiver_flags): Apple's libtool and llvm-libtool-darwin make a static
@@ -97,7 +96,7 @@ def _by_place(macos = [], linux = [], llvm_on_macos = []):
         "@platforms//os:macos": macos,
         "//conditions:default": linux,
     }) + select({
-        Label(":llvm_on_macos"): llvm_on_macos,
+        Label("//engine/bazel/platforms:llvm_on_macos"): llvm_on_macos,
         "//conditions:default": [],
     })
 
@@ -109,6 +108,16 @@ ARCHIVE_ALLOWED = _by_place(macos = _ARCHIVE_MACOS, linux = _ARCHIVE_LINUX)
 
 # A program's link's.
 LINK_ALLOWED = _LINK + _by_place(
+    macos = _LINK_MACOS,
+    linux = _LINK_LINUX + _RUN_PATH,
+    llvm_on_macos = _LINK_LLVM_ON_MACOS + _RUN_PATH,
+)
+
+# The link's of a binary that loads no standard library from the locked
+# environment and so turns its run path off (the module, which holds
+# libstdc++ inside it on Linux, engine/bazel/module.bzl): LINK_ALLOWED
+# without the run path, so a link that carries one again fails.
+LINK_ALLOWED_WITHOUT_RUN_PATH = _LINK + _by_place(
     macos = _LINK_MACOS,
     linux = _LINK_LINUX,
     llvm_on_macos = _LINK_LLVM_ON_MACOS,

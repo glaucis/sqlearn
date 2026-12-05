@@ -15,16 +15,21 @@ places.
   linker's map), and an include folder of the main or a local repository is
   kept only when a declared file (a library's source or header, a source of
   the step) lies under it. engine/bazel/licence_facts.py writes both and
-  places each path; a path it cannot place fails the build, naming it.
+  places each path; a path it cannot place fails the build, naming it. On
+  Linux the folder holds the linker's map too, `_duckdb.map`, from which
+  the check reads what the locked Clang added to the link by itself (the
+  lock's sysroot and libstdc++, libgcc), as it reads CMake's map.
 
 Built in the release flavour whatever the command names, as the module and
 the step are (engine/bazel/release.bzl).
 """
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@sq_locked_llvm//:defs.bzl", "SYSROOT")
+load(":platforms.bzl", "sq_by_place", "sq_cc_toolchain")
 load(":release.bzl", "sq_release_transition")
 load(":tree.bzl", "SQ_LOCAL_REPOSITORIES")
 
@@ -61,8 +66,18 @@ _COMPILE_MNEMONICS = ["CppCompile", "ObjcCompile", "ObjcppCompile"]
 _FOLDER_FLAGS = ["-I", "-isystem", "-iquote", "-idirafter", "-F", "-iframework", "-isysroot", "--sysroot"]
 _FILE_FLAGS = ["-include", "-imacros"]
 
+# Clang's flags whose names begin with one of those: clang reads the longest
+# name, so these are no include flag with a value. The facts refuse them;
+# licence_facts.py's LONGER_FLAGS.
+_LONGER_FLAGS = ["-isystem-after", "-iframeworkwithsysroot", "-include-pch"]
+
 def _flag_value(argument, flag):
-    """Return the value `argument` joins to `flag`, "" when it is the flag alone, or None."""
+    """Return the value `argument` joins to `flag`, "" when it is the flag alone, or None.
+
+    Any value joined to a flag is the flag's (`-includeconfig.h`), as clang
+    reads it, but for the flags of _LONGER_FLAGS, which _flagged refuses
+    first.
+    """
     if argument == flag:
         return ""
     if argument.startswith(flag + "="):
@@ -71,20 +86,31 @@ def _flag_value(argument, flag):
         return argument[len(flag):]
     return None
 
-def _flagged(argv):
+def _flagged(argv, label):
     """Return (folders, files) the include flags of a command line name.
 
     Each flag is read separate from its value (`-I x`), joined to it
-    (`-Ix`), or with `=` (`--sysroot=x`).
+    (`-Ix`), or with `=` (`--sysroot=x`); `-Xclang` passes its next
+    argument on, read as an argument. A flag of _LONGER_FLAGS fails the
+    analysis, naming `label`.
     """
     folders = []
     files = []
     following = None
     for argument in argv:
+        if argument == "-Xclang":
+            continue
         if following != None:
             following.append(argument)
             following = None
             continue
+        for longer in _LONGER_FLAGS:
+            if argument.startswith(longer):
+                fail(("{}'s compile names {}, a longer flag the licence facts do not read: " +
+                      "clang reads it as no include flag with a value, and what it names would " +
+                      "go unchecked.\nFix: use -isystem, -iframework or -include in the " +
+                      "library's copts, or read the flag in engine/bazel/licences.bzl and " +
+                      "licence_facts.py").format(label, argument))
         for flag in _FILE_FLAGS + _FOLDER_FLAGS:
             value = _flag_value(argument, flag)
             if value == None:
@@ -133,7 +159,7 @@ def _compiled_aspect_impl(target, ctx):
         if action.mnemonic in _COMPILE_MNEMONICS:
             if action.argv == None:
                 fail("{}'s {} action gives no command line, so the include flags of its copts cannot be read.\nFix: read them as this Bazel gives them (engine/bazel/licences.bzl)".format(target.label, action.mnemonic))
-            found = _flagged(action.argv)
+            found = _flagged(action.argv, target.label)
             folders.extend(found[0])
             files.extend(found[1])
     under = [
@@ -158,19 +184,13 @@ _compiled_aspect = aspect(
 
 def _sdk(ctx):
     """Return the SDK the toolchain compiles against, its -isysroot."""
-    toolchain = find_cc_toolchain(ctx)
-    features = cc_common.configure_features(
-        ctx = ctx,
-        cc_toolchain = toolchain,
-        requested_features = ctx.features,
-        unsupported_features = ctx.disabled_features,
-    )
+    found = sq_cc_toolchain(ctx)
     line = cc_common.get_memory_inefficient_command_line(
-        feature_configuration = features,
+        feature_configuration = found.features,
         action_name = ACTION_NAMES.cpp_compile,
         variables = cc_common.create_compile_variables(
-            feature_configuration = features,
-            cc_toolchain = toolchain,
+            feature_configuration = found.features,
+            cc_toolchain = found.toolchain,
         ),
     )
     for i in range(len(line) - 1):
@@ -232,9 +252,17 @@ def _impl(ctx):
     arguments.add("--map", linker_map[0])
     arguments.add("--declared", declared_file)
     arguments.add("--hub", _HUB)
-    # The files of the link the check need not hold to link.txt: the SDK's,
-    # and the compiler's runtime in the same Xcode.
-    arguments.add("--sdk", _sdk(ctx))
+    arguments.add("--map-format", ctx.attr.map_format)
+    if ctx.attr.system:
+        # On Linux the files of the link the check need not hold to
+        # link.txt: the lock's sysroot and the compiler's runtime, which
+        # the locked Clang adds by itself. The check reads them from the
+        # map instead, copied into the facts (_licences._static_problems).
+        arguments.add_all(ctx.attr.system, before_each = "--system")
+        arguments.add("--copy-map")
+    else:
+        # On macOS: the SDK's, and the compiler's runtime in the same Xcode.
+        arguments.add("--sdk", _sdk(ctx))
     for name, place in SQ_LOCAL_REPOSITORIES.items():
         arguments.add("--local", "{}={}".format(Label("@{}//:BUILD.bazel".format(name)).repo_name, place))
     arguments.add("--out", facts.path)
@@ -264,6 +292,14 @@ _licence_facts = rule(
             doc = "DuckDB's step's compile database, report/compile_commands.json.",
             allow_single_file = [".json"],
             mandatory = True,
+        ),
+        "map_format": attr.string(
+            doc = "Who wrote the linker's map: ld64 (macOS) or gnu (GNU ld, Linux).",
+            values = ["ld64", "gnu"],
+            mandatory = True,
+        ),
+        "system": attr.string_list(
+            doc = "On Linux, the absolute folders of the lock's sysroot and compiler runtime.",
         ),
         "_mapper": attr.label(
             allow_single_file = True,
@@ -298,5 +334,32 @@ def sq_licence_facts(name, module, step_report, **kwargs):
         name = name,
         module = module,
         step_report = step_report,
+        map_format = sq_by_place(
+            "the licence facts' linker map",
+            macos_arm64 = "ld64",
+            linux_x86_64 = "gnu",
+            linux_aarch64 = "gnu",
+        ),
+        system = sq_by_place(
+            "the licence facts' system folders",
+            macos_arm64 = [],
+            linux_x86_64 = _lock_folders(),
+            linux_aarch64 = _lock_folders(),
+        ),
         **kwargs
     )
+
+def _lock_folders():
+    """Return the lock's sysroot and its compiler runtime's folder, on Linux.
+
+    The sysroot is @sq_locked_llvm's (repos.bzl), `<root>/<triple>/sysroot`;
+    the runtime, libstdc++ and libgcc, is `<root>/lib/gcc/<triple>/`, where
+    the locked Clang finds them. Empty where there is no sysroot (macOS):
+    the mapper then excuses nothing, and a Linux build fails on every file
+    of them, never passes unseen.
+    """
+    if not SYSROOT:
+        return []
+    triple_folder = SYSROOT.rpartition("/")[0]
+    root, _, triple = triple_folder.rpartition("/")
+    return [SYSROOT + "/", "{}/lib/gcc/{}/".format(root, triple)]

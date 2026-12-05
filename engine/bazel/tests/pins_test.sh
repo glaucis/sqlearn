@@ -4,13 +4,16 @@
 # has local edits, as CMake's sq_check_pins does at configure. The build reads
 # the submodules in place (MODULE.bazel), so a moved one would be built unseen.
 #
-#   pins_test.sh <pins.cmake> [<repository root>]
+#   pins_test.sh <git> <pins.cmake> [<repository root>]
 #
+# git is the one found on the client's PATH (@sq_test_tools//:git).
 # The root defaults to the one pins.cmake lies in, followed through Bazel's
 # runfiles links to the source tree: git's state is no input Bazel declares,
 # so the test is tagged external and runs every time.
 set -u
 
+git=$1
+shift
 pins=$1
 if [ $# -ge 2 ]; then
     root=$2
@@ -36,7 +39,7 @@ check() {
         failed=1
         return
     fi
-    found=$(git -C "$root/engine/$dir" rev-parse HEAD 2>/dev/null)
+    found=$("$git" -C "$root/engine/$dir" rev-parse HEAD 2>/dev/null)
     if [ ! -e "$root/engine/$dir/.git" ] || [ -z "$found" ]; then
         echo "engine/$dir is not checked out." >&2
         echo "$fix" >&2
@@ -49,7 +52,7 @@ check() {
         failed=1
         return
     fi
-    edits=$(git -C "$root/engine/$dir" status --porcelain --ignore-submodules=all)
+    edits=$("$git" -C "$root/engine/$dir" status --porcelain --ignore-submodules=all)
     if [ -n "$edits" ]; then
         echo "engine/$dir has local edits, at its pinned commit:" >&2
         printf '%s\n' "$edits" | head -10 | sed 's/^/  /' >&2

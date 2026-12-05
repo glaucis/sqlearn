@@ -7,6 +7,7 @@ itself is //engine/bazel/toolchain:locked_llvm.
 
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains:args_list.bzl", "cc_args_list")
+load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:tool.bzl", "cc_tool")
 load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 
@@ -31,8 +32,23 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
             visibility = ["//visibility:private"],
         )
 
-    # The toolchain's own module, the system's headers (repos.bzl).
-    native.exports_files(["module.modulemap"])
+    # The toolchain's own module, the system's headers (repos.bzl); the
+    # wrapped clang++, which probe:conda_config_test runs.
+    native.exports_files([
+        "bin/clang++",
+        "module.modulemap",
+    ])
+
+    # The locked readers, for the tests that read a binary: one file each,
+    # for $(rootpath), the tools' identity in its runfiles, so a moved tool
+    # reruns them.
+    for name in ["nm", "readelf"]:
+        native.filegroup(
+            name = name,
+            srcs = ["bin/llvm-" + name],
+            data = [_IDENTITY],
+            visibility = ["//visibility:public"],
+        )
 
     cc_tool_map(
         name = "tools",
@@ -62,11 +78,11 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
 
         # (a) LLVM's own libc++, the library its headers are from, not the
         # system's; it finds its libc++abi and libunwind through its own
-        # rpaths.
+        # rpaths. Its run path is the feature below.
         cc_args(
             name = "standard_library",
             actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-            args = ["-L" + libcxx, "-Wl,-rpath," + libcxx],
+            args = ["-L" + libcxx],
             visibility = ["//visibility:private"],
         )
     else:
@@ -80,13 +96,34 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
         )
 
         # (a) The lock's libstdc++, which Clang takes by itself; glibc 2.28
-        # keeps threads in a library of their own.
+        # keeps threads in a library of their own. Its run path is the
+        # feature below.
         cc_args(
             name = "standard_library",
             actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-            args = ["-pthread", "-Wl,-rpath," + libcxx],
+            args = ["-pthread"],
             visibility = ["//visibility:private"],
         )
+
+    # (a) Where a program finds the standard library when it runs: the
+    # locked environment's folder. A feature, on by default, so a link that
+    # loads no standard library from it turns it off: the module, which
+    # holds libstdc++ inside it on Linux and must name no folder of this
+    # checkout (engine/bazel/module.bzl; engine/cmake/toolchain-llvm.cmake
+    # gives a module's link -pthread alone).
+    cc_args(
+        name = "standard_library_run_path_args",
+        actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+        args = ["-Wl,-rpath," + libcxx],
+        visibility = ["//visibility:private"],
+    )
+
+    cc_feature(
+        name = "standard_library_run_path",
+        args = [":standard_library_run_path_args"],
+        feature_name = "sq_standard_library_run_path",
+        visibility = ["//visibility:public"],
+    )
 
     cc_args_list(
         name = "system",
