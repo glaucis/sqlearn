@@ -8300,6 +8300,48 @@
     },
     {
       "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_show_may_name_a_tag_its_symbols_allow_below_the_floor[manylinux_2_17_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_show_may_name_a_tag_its_symbols_allow_below_the_floor[manylinux_2_26_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_show_refuses_a_tag_above_the_floor_or_of_another_kind[linux_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_show_refuses_a_tag_above_the_floor_or_of_another_kind[manylinux2014_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_show_refuses_a_tag_above_the_floor_or_of_another_kind[manylinux_2_26_aarch64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_show_refuses_a_tag_above_the_floor_or_of_another_kind[manylinux_2_29_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_show_refuses_a_tag_above_the_floor_or_of_another_kind[musllinux_1_2_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
       "name": "tests/validation/test__manylinux.py::test_the_image_is_fetched_before_the_build[aarch64]",
       "outcome": "passed",
       "tier": "quick"
@@ -8402,7 +8444,7 @@
     },
     {
       "area": "validation/_manylinux",
-      "name": "tests/validation/test__manylinux.py::test_tried_refuses_what_show_does_not_name[show0-0-auditwheel names manylinux_2_34_x86_64 as its platform, not manylinux_2_28_x86_64]",
+      "name": "tests/validation/test__manylinux.py::test_tried_refuses_what_show_does_not_name[show0-0-said0]",
       "outcome": "passed",
       "tier": "quick"
     },

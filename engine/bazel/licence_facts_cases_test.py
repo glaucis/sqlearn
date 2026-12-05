@@ -12,8 +12,9 @@ a local repository other than the step's own sources; every include flag,
 joined or not, is placed; an absolute path no include flag consumed (a long
 or glued form of one) is refused; of /Applications only an Xcode's
 `.app` is the system's; and of GNU ld's map (Linux) every member is read,
-one of an archive kept whole too, its LOAD lines are the files, and the
-lock's sysroot and compiler runtime alone are excused.
+one of an archive kept whole too, its LOAD lines are the files, the
+lock's sysroot and compiler runtime alone are excused, and the map is
+copied for the licence check byte for byte.
 
     licence_facts_cases_test.py
 """
@@ -21,8 +22,9 @@ lock's sysroot and compiler runtime alone are excused.
 import posixpath
 import shlex
 import sys
+import tempfile
 from collections.abc import Callable
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from engine.bazel.licence_facts import (
     STEP_MISSING_ALLOWED,
@@ -30,6 +32,7 @@ from engine.bazel.licence_facts import (
     UndeclaredFolderError,
     UnplacedError,
     compiled,
+    copy_map,
     flagged,
     gnu_files,
     gnu_members,
@@ -447,12 +450,25 @@ def step_folder_cases(failures: list[str], placer: Placer) -> None:
                 failures.append(f"refused {folder}, but not as undeclared")
 
 
+def copy_cases(failures: list[str]) -> None:
+    """Check the map is copied byte for byte, bytes not UTF-8's included."""
+    raw = GNU_MAP.encode() + b"LOAD /opt/caf\xe9/libz.a\n"
+    with tempfile.TemporaryDirectory() as folder:
+        source = Path(folder) / "link.map"
+        source.write_bytes(raw)
+        out = Path(folder) / "facts"
+        out.mkdir()
+        if copy_map(source, out).read_bytes() != raw:
+            failures.append("copied the map's bytes altered")
+
+
 def main() -> int:
     """Print each case that fails; 1 when one does."""
     failures: list[str] = []
     link_cases(failures)
     map_cases(failures)
     gnu_cases(failures)
+    copy_cases(failures)
     members = map_members(MAP)
     kept = linked_entries([LINKED, NOT_LINKED], members, STEP_LIB)
 

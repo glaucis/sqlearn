@@ -680,6 +680,26 @@ def link(lines: list[str]) -> list[str]:
     return found
 
 
+def copy_map(source: Path, out: Path) -> Path:
+    """Copy the linker's map into ``out`` as ``_duckdb.map``.
+
+    Parameters
+    ----------
+    source : Path
+        The map the link wrote.
+    out : Path
+        The facts' folder.
+
+    Returns
+    -------
+    Path
+        The copy.
+    """
+    copy = out / "_duckdb.map"
+    copy.write_bytes(source.read_bytes())
+    return copy
+
+
 def main(argv: list[str]) -> int:
     """Write compiled.txt and link.txt into --out."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -736,7 +756,7 @@ def main(argv: list[str]) -> int:
     if options.copy_map:
         # validation/_licences.py reads it as CMake's map on Linux: what the
         # compiler added to the link by itself, each needing its row.
-        (options.out / "_duckdb.map").write_text(map_text, encoding="utf-8")
+        copy_map(options.map, options.out)
     return 0
 
 

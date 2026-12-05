@@ -569,7 +569,7 @@ def _fill(folder: Path, python: str, arch: str) -> None:
 
 
 def tried(wheel: Path, image: str) -> list[str]:
-    """Try a repaired wheel on each Python of the image.
+    """Try a manylinux wheel, repaired or tagged by its build, on each Python.
 
     Parameters
     ----------
