@@ -19,8 +19,9 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
   in its environment, for canaries_test
   (engine/bazel/tests/canaries_test.bzl).
 - sq_fuzz_target: a fuzz target's source compiled in every flavour (held by
-  a build_test, since bazel test builds only what tests read), and the
-  replay of its kept corpus.
+  a build_test, since bazel test builds only what tests read), the replay of
+  its kept corpus, and in the fuzzing flavour its libFuzzer program, the
+  full tier's fuzz test and the merge run (engine/bazel/fuzz.bzl).
 - sq_launched_test: a test that runs a program of ours through
   engine/bazel/sanitizer_env.sh, which puts the flavour's sanitizer options
   (flags.bzl's SQ_TEST_ENVIRONMENT) before the user's, with the program's
@@ -35,8 +36,8 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
   flavour carries, SQ_SANITIZED_CANARIES), run as its canary's test is.
 
 Every test has CTest's timeout (300 s, `moderate`) and CTest's label as a
-tag; none carries a tier's tag, so each runs by change (docs/specs/bazel.md,
-§5).
+tag; none but the fuzz tests (`full`) carries a tier's tag, so each runs by
+change (docs/specs/bazel.md, §5).
 """
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -45,6 +46,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":compile_outcome_test.bzl", "sq_compile_outcome_test")
 load(":copies_test.bzl", "sq_copies_test")
+load(":fuzz.bzl", "SQ_FUZZING_ONLY", "sq_fuzz_merge")
 load(":sanitize.bzl", "sq_in_sanitize")
 load(
     ":flags.bzl",
@@ -281,6 +283,8 @@ SqCanaryInfo = provider(
 
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 
+_FUZZ_SCRIPT = Label("//engine/bazel:fuzz.sh")
+
 def _sanitizers_of(copts, environment):
     """Return the sanitizers a flavour turns on: by -fsanitize= in its compile options, or by an entry of its environment."""
     carried = []
@@ -427,13 +431,16 @@ def sq_sanitized_canary_test(name, canary, **kwargs):
     )
 
 def sq_fuzz_target(name, groups, label):
-    """A fuzz target's objects, `:fuzz_<name>_objects`, its replay, `:replay_<name>`, and the replay's test.
+    """A fuzz target's objects, program, fuzz test and merge run, and the replay of its corpus.
 
-    The objects are fuzz_<name>.cpp compiled with our flags in every
-    flavour, against the groups' development copies, and linked into
-    nothing: libFuzzer's program comes with the fuzzing flavour (part 5).
-    The replay, `:replay_<name>`, is replay_<name>.cpp linked with the
-    development copies of `groups`, as every test program; its test,
+    The objects, `:fuzz_<name>_objects`, are fuzz_<name>.cpp compiled with
+    our flags in every flavour, against the groups' development copies. In
+    the fuzzing flavour alone they are linked with libFuzzer's main into
+    `:fuzz_<name>`, which `:fuzz_<name>_test` (`full`) runs on a copy of
+    corpus/<name>/, and `:merge_<name>` (bazel run alone) fuzzes and merges
+    into the checkout's corpus (engine/bazel/fuzz.bzl). The replay,
+    `:replay_<name>`, is replay_<name>.cpp linked with the development
+    copies of `groups`, as every test program; its test,
     `:replay_<name>_test` (CTest's replay_<name>), runs it through the
     launcher (sq_launched_test) on every file of corpus/<name>/: each is in
     its data and on its command line. `:replay_<name>_copies_test` holds that it
@@ -455,6 +462,8 @@ def sq_fuzz_target(name, groups, label):
         copts = SQ_COPTS,
         local_defines = SQ_DEFINES,
         deps = groups,
+        # Kept whole in fuzz_<name>, whose main (libFuzzer's) calls into it.
+        alwayslink = True,
     )
 
     # No test reads the objects, and bazel test builds only what tests read
@@ -468,6 +477,34 @@ def sq_fuzz_target(name, groups, label):
     corpus = native.glob(["corpus/{}/*".format(name)])
     if not corpus:
         fail("sq_fuzz_target(name = \"{}\"): corpus/{}/ holds no file.\nFix: keep the target's corpus there".format(name, name))
+
+    # libFuzzer's program, in the fuzzing flavour alone (engine/bazel/fuzz.bzl):
+    # the objects with libFuzzer's main, -fsanitize=fuzzer on the link alone,
+    # as CMake's target_link_options; every object is kept, so the main
+    # finds LLVMFuzzerTestOneInput in the objects' archive.
+    cc_binary(
+        name = "fuzz_" + name,
+        deps = [":fuzz_{}_objects".format(name)] + SQ_PROGRAM_DEPS,
+        linkopts = SQ_LINKOPTS + ["-fsanitize=fuzzer"],
+        # The groups linked in, as every test program's.
+        linkstatic = True,
+        target_compatible_with = SQ_FUZZING_ONLY,
+    )
+
+    # libFuzzer on a copy of the kept corpus (engine/bazel/fuzz.sh), in the
+    # fuzzing flavour alone, the full tier's.
+    sq_launched_test(
+        name = "fuzz_{}_test".format(name),
+        run = _FUZZ_SCRIPT,
+        programs = [":fuzz_" + name],
+        args = ["test", "$(rootpath :fuzz_{})".format(name)] + ["$(rootpath {})".format(f) for f in corpus],
+        data = corpus,
+        size = "medium",
+        timeout = "moderate",
+        tags = ["full", label],
+        target_compatible_with = SQ_FUZZING_ONLY,
+    )
+
     program = "replay_" + name
     cc_binary(
         name = program,
@@ -494,6 +531,12 @@ def sq_fuzz_target(name, groups, label):
         size = "small",
         timeout = "moderate",
         tags = [label],
+    )
+
+    # The run that fuzzes and merges into corpus/<name>/: bazel run alone.
+    sq_fuzz_merge(
+        name = "merge_" + name,
+        target = name,
     )
 
     # The replay links the development copies alone, never a module's.

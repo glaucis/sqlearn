@@ -1,13 +1,19 @@
 # The fuzz targets and the replays of their kept corpora
 # (engine/fuzz/CMakeLists.txt). A target's source compiles in every flavour,
-# so it cannot rot, as `:fuzz_<target>_objects`; no fuzzer is linked or run
-# here (part 5). Each replay, CTest's replay_<target>, runs every file of
-# corpus/<target>/ through the target's property: each file is in its data
-# and on its command line, so a file added or edited reruns it, and it keeps
-# CTest's label as a tag (engine/bazel/compile_test.bzl).
+# so it cannot rot, as `:fuzz_<target>_objects`. Each replay, CTest's
+# replay_<target>, runs every file of corpus/<target>/ through the target's
+# property: each file is in its data and on its command line, so a file
+# added or edited reruns it, and it keeps CTest's label as a tag
+# (engine/bazel/compile_test.bzl). In the fuzzing flavour (macOS, the locked
+# LLVM) each target is linked with libFuzzer as `:fuzz_<target>`, fuzzed by
+# `:fuzz_<target>_test` in the full tier, and merged into its corpus by
+# `:merge_<target>` (engine/bazel/fuzz.bzl):
+#   tools/bin/bazel test --config=llvm --config=fuzzing --test_tag_filters=full //engine/fuzz:all
+#   tools/bin/bazel run //engine/fuzz:merge_parse_version -- 60
 
 load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(features = [
     "layering_check",
@@ -34,6 +40,17 @@ sq_fuzz_target(
         "//engine/src/raw",
     ],
     label = "linalg",
+)
+
+# The fuzz tests run in the full tier alone, never by change.
+sq_tier_test(
+    name = "fuzz_tier_test",
+    tag = "full",
+    targets = [
+        "fuzz_linalg_test",
+        "fuzz_moments_test",
+        "fuzz_parse_version_test",
+    ],
 )
 
 # Every target's kept corpus, which the fuzz cap's Python test reads

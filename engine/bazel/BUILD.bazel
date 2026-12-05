@@ -4,6 +4,7 @@
 # test runs (sql_test.bzl), the main each Python test runs (pytest.bzl), and
 # tree.bzl, as data of its own test.
 
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
@@ -16,6 +17,21 @@ exports_files(["sanitizer_env.sh"])
 
 # The script each group's leaks test runs (sq_leaks_test, engine/bazel/leaks.bzl).
 exports_files(["leaks_test.sh"])
+
+# The fuzz targets' run, in its test mode and its merge mode
+# (engine/bazel/fuzz.bzl, sq_fuzz_target), and the corpus's cap the merge
+# checks: validation/_fuzz.py's main, by Bazel's Python.
+exports_files(["fuzz.sh"])
+
+py_binary(
+    name = "fuzz_cap",
+    srcs = ["fuzz_cap.py"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//engine/fuzz:__pkg__",
+    ],
+    deps = ["//validation:lib"],
+)
 
 # The tests a Linux run skips as incompatible, a section a row: read by
 # bazel.yml's skip check (validation/_bazel_runs.py skipped), held by its

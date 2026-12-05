@@ -776,6 +776,24 @@ sh_test(
     env = sq_sanitizer_env(),
 )
 
+# The fuzz run (engine/bazel/fuzz.sh) held to a stub of libFuzzer: the test
+# mode's failures (an input written, no input run, libFuzzer itself) and
+# the merge's cap (validation/_fuzz.py, through //engine/bazel:fuzz_cap),
+# by change on every place, without the fuzzing flavour.
+sh_test(
+    name = "fuzz_sh_test",
+    size = "small",
+    srcs = ["fuzz_sh_test.sh"],
+    args = [
+        "$(rootpath //engine/bazel:fuzz.sh)",
+        "$(rootpath //engine/bazel:fuzz_cap)",
+    ],
+    data = [
+        "//engine/bazel:fuzz.sh",
+        "//engine/bazel:fuzz_cap",
+    ],
+)
+
 # sql_test.sh hands DuckDB's runner each sanitizer's symbolizer by an
 # absolute path: the runner works in its test directory, where a path
 # relative to the runfiles ($(rootpath), sq_launched_test) leads nowhere and a
