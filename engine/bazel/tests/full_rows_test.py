@@ -23,6 +23,8 @@ fault:
   so a deleted or mistyped row of its own (`sanitized-sql`,
   `python-coverage`) leaves no proof out of the tier unseen; a planted
   deletion of each such row is checked to fail;
+- each place's dev row, the one that runs everything, tests `//...`, the
+  by-change tier's patterns, less only targets left out by name;
 - `full.sh --rows` names the rows `--dry` gives, in its order (bazel.yml
   reads each row's build events by it);
 - with a stand-in Bazel whose tsan row fails, the script runs every later
@@ -43,6 +45,8 @@ PLACES = ("macos", "linux")
 # The empty filter, as Bazel reads it: no test is left out for its tags.
 NO_FILTER = "--test_tag_filters="
 LLVM = "--config=llvm"
+# The patterns of the by-change tier, which the dev row runs everything of.
+EVERYTHING = "//..."
 
 
 def flavours(bazelrc: str) -> list[str]:
@@ -196,6 +200,16 @@ def check_place(
         run.update(flavour)
         if place == "linux" and (LLVM in words or set(flavour) & set(alone)):
             faults.append(f"{place} {row}: {flavour} or --config=llvm, macOS's alone")
+    every_row = [patterns(words) for row, words in rows if row == "dev"]
+    for given in every_row:
+        wide = [p for p in given if not p.startswith("-")]
+        if wide != [EVERYTHING] or any(p.endswith("/...") for p in given[1:]):
+            faults.append(
+                f"{place} dev: tests {given}, not {EVERYTHING} less targets "
+                "left out by name (the by-change tier's patterns)"
+            )
+    if len(every_row) != 1:
+        faults.append(f"{place}: {len(every_row)} dev rows, not one")
     builds = [row for row, words in rows if words[1:2] == ["build"]]
     if builds != ["release"]:
         faults.append(

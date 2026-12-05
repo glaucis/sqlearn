@@ -296,7 +296,7 @@ hand only, one place a run:
 `gh workflow run bazel.yml --ref <branch> -f place=linux-x64` (or
 `linux-arm64`), and the run's id from `gh run list --workflow bazel.yml`, never
 from that command's answer. With its default inputs it runs the by-change tier
-of `//engine/... //tests/...` under `--config=ci`, then the wheel's tests and
+of `//...` under `--config=ci`, then the wheel's tests and
 the licence check, then `validation/_manylinux.py --tried`, which shows the
 wheel to auditwheel in the pinned manylinux image and installs and imports it
 there on CPython 3.12, 3.13 and 3.14, without repairing it;

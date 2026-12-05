@@ -34,7 +34,7 @@ on:
         description: The target patterns to test, a space between (the change tier alone)
         required: false
         type: string
-        default: //engine/... //tests/...
+        default: //...
       wheel:
         description: Test the wheel too
         required: false
@@ -205,7 +205,7 @@ jobs:
           if [ "$TIER" = full ]; then s=0; for row in $(bash engine/bazel/full.sh --place linux --rows); do
           echo "the row $row:" >> "$RUNNER_TEMP/skipped.txt"; just runner bazel skipped "$RUNNER_TEMP/full/$row.json" --expected engine/bazel/skipped_on_linux.txt --row "$row" >> "$RUNNER_TEMP/skipped.txt" 2>&1 || s=1; done;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"; fi;
-          if [ "$PATTERNS" != "//engine/... //tests/..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
+          if [ "$PATTERNS" != "//..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected engine/bazel/skipped_on_linux.txt --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       # Files, not links into the output base, so the artifact holds them;
@@ -230,7 +230,7 @@ jobs:
       # or no wheel), which would prune every other target's results, and so
       # does a full run, whose rows read other configurations' files.
       - name: The disk cache, pruned of what this run did not use
-        if: success() && inputs.patterns == '//engine/... //tests/...' && inputs.wheel
+        if: success() && inputs.patterns == '//...' && inputs.wheel
         run: >-
           if [ "$TIER" = full ]; then echo "Not pruned: a full run keeps every configuration's files."; exit 0; fi;
           just runner bazel prune "$RUNNER_TEMP/listing.json"

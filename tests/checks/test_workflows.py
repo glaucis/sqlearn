@@ -833,7 +833,7 @@ def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
     """A run of fewer targets would prune the results of every other one."""
     prune = _bazel_step("The disk cache, pruned of what this run did not use")
     default = _on(_bazel())["workflow_dispatch"]["inputs"]["patterns"]["default"]
-    assert default == "//engine/... //tests/..."
+    assert default == "//..."
     assert prune["if"] == (
         f"success() && inputs.patterns == '{default}' && inputs.wheel"
     )
@@ -893,9 +893,7 @@ def test_bazels_skip_check_reads_the_list_after_the_tests():
 def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
     """Its answer is the step's, and the summary shows what it said."""
     _fake_just(tmp_path / "bin", "skipped, not listed: //a:b_test\n", code)
-    found, summary = _run_bazel_step(
-        SKIP_CHECK, tmp_path, PATTERNS="//engine/... //tests/..."
-    )
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, PATTERNS="//...")
     assert found == code
     assert "skipped, not listed: //a:b_test" in summary
     assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel skipped")

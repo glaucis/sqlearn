@@ -21,7 +21,7 @@ set -uo pipefail
 
 # The patterns of a row that runs everything: every tier, but the two proofs
 # that have rows of their own.
-EVERY="//engine/... //tests/... -//engine/extension:sql_sanitized -//tests:coverage_test"
+EVERY="//... -//engine/extension:sql_sanitized -//tests:coverage_test"
 # The patterns of a flavour's row that builds our C++ in it: what is reached
 # by the transition to release (the SQL tests, the module, the wheel, and
 # the Python tests, which read the module) is the same program in every

@@ -520,16 +520,16 @@ report. Three commits.
 - [x] **Step 10: Run** step 8's command → pass; `MODULE.bazel.lock`
   unchanged (`git diff --exit-code MODULE.bazel.lock`: the repositories are
   local). Commit: `build: the locked check tools as labels (#106)`.
-- [ ] **Step 11: Write the failing tests of the third commit**:
+- [x] **Step 11: Write the failing tests of the third commit**:
   `full_rows_test` and `test_workflows.py`'s default-patterns case expect
   `//...`.
-- [ ] **Step 12: Run** `tools/bin/bazel test
+- [x] **Step 12: Run** `tools/bin/bazel test
   //engine/bazel/tests:full_rows_test //tests/checks:test_workflows` → fail.
-- [ ] **Step 13: Write** the patterns. Then `tools/bin/bazel query 'tests(//...)
+- [x] **Step 13: Write** the patterns. Then `tools/bin/bazel query 'tests(//...)
   except tests(//engine/... + //tests/...)'` → empty (nothing new yet), and
   `tools/bin/bazel test --test_tag_filters=-full //...` → the same tests
   pass as with the old patterns.
-- [ ] **Step 14: Commit**: `ci: the by-change tier over //... (#106)`.
+- [x] **Step 14: Commit**: `ci: the by-change tier over //... (#106)`.
 - [ ] **Step 15 [GitHub]**: dispatch both places by change → green, the skip
   check run on `//...` with today's `[change]` list unchanged (nothing new is
   incompatible yet), `changed` as part 5 left it. Write the run ids.

@@ -56,7 +56,7 @@ target does not list fails it; pytest's temporary folders and `HOME` are Bazel's
 rest.
 
 **On Linux under Bazel** (part 4 of the move): `bazel.yml` runs on GitHub, on
-x64 and arm64, the same by-change tier of `//engine/... //tests/...`
+x64 and arm64, the same by-change tier of `//...`
 (`--test_tag_filters=-full`, Python 3.12), then the wheel's tests and the
 licence check, then the wheel tried in the manylinux image; with `-f tier=full`,
 the full tier's Linux rows in place of the by-change tests (below). A target
@@ -78,7 +78,7 @@ row, each with `--nocache_test_results` and the empty tag filter, so every test
 runs afresh while every compile and link may come from a cache; every row runs
 even when one fails, and a closing table gives each row's result, time and load
 (`--dry` prints the commands, `--rows` the rows). macOS's rows: `dev` (every
-tier of `//engine/... //tests/...`, the Python tests on 3.12, 3.13 and 3.14 and
+tier of `//...`, the Python tests on 3.12, 3.13 and 3.14 and
 the slow twins among them), `release` (the benchmark programs built, never run;
 the release flavour's tests and the `leaks` tests), `llvm-dev` (dev's leak check
 under the locked LLVM), `tsan`, `lsan`, `tysan`, the sanitized SQL tests,
