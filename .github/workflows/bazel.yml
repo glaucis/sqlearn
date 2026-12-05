@@ -180,6 +180,16 @@ jobs:
           if [ "$PATTERNS" != "//engine/... //tests/..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected engine/bazel/skipped_on_linux.txt --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
+      # Scratch (#106): DuckDB's step's ccache debug files and log.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ccache-debug-${{ inputs.place }}-${{ github.run_id }}
+          path: |
+            /tmp/sq-ccache-debug
+            /tmp/sq-ccache.log
+          if-no-files-found: warn
+          retention-days: 7
       # Files, not links into the output base, so the artifact holds them;
       # every configuration's, the release flavour's tests among them. A run
       # stopped before it built anything has none.
