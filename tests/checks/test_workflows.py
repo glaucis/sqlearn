@@ -839,6 +839,108 @@ def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
     )
 
 
+def _fake_just(folder: Path, lines: str, code: int) -> Path:
+    """A `just` that records its arguments, prints `lines` and exits `code`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    just = folder / "just"
+    just.write_text(
+        '#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\n'
+        f"printf '%s' '{lines}'\nexit {code}\n"
+    )
+    just.chmod(0o755)
+    return folder
+
+
+def _run_bazel_step(name: str, tmp_path: Path, **env: str) -> tuple[int, str]:
+    """Run bazel.yml's step `name` with a fake `just`; return its exit code
+    and the step summary it wrote."""
+    summary = tmp_path / "summary"
+    summary.touch()
+    done = subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", _bazel_step(name)["run"]],
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_STEP_SUMMARY": str(summary),
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+    return done.returncode, summary.read_text()
+
+
+SKIP_CHECK = "What was skipped as incompatible, beside the list"
+
+
+def test_bazels_skip_check_reads_the_list_after_the_tests():
+    """However the tests ended, from their build events, with the
+    by-change row of the one list."""
+    step = _bazel_step(SKIP_CHECK)
+    assert step["if"] == "always()"
+    assert (
+        'just runner bazel skipped "$RUNNER_TEMP/bep.json" '
+        "--expected engine/bazel/skipped_on_linux.txt --row change"
+    ) in step["run"]
+    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
+    assert names.index("The tests") < names.index(SKIP_CHECK)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
+    """Its answer is the step's, and the summary shows what it said."""
+    _fake_just(tmp_path / "bin", "skipped, not listed: //a:b_test\n", code)
+    found, summary = _run_bazel_step(
+        SKIP_CHECK, tmp_path, PATTERNS="//engine/... //tests/..."
+    )
+    assert found == code
+    assert "skipped, not listed: //a:b_test" in summary
+    assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel skipped")
+
+
+def test_bazels_skip_check_says_it_did_not_run_on_narrowed_patterns(tmp_path):
+    """Fewer tests named are fewer skipped: no check, said in the summary."""
+    _fake_just(tmp_path / "bin", "", 1)
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, PATTERNS="//engine/...")
+    assert found == 0
+    assert "The skip check did not run" in summary
+    assert not (tmp_path / "bin" / "args").exists()
+
+
+def test_bazels_changed_gives_its_answer_alone_to_the_outputs(tmp_path):
+    """The files it names are for the log: a line without `=` in
+    GITHUB_OUTPUT fails the step."""
+    _fake_just(
+        tmp_path / "bin",
+        "1 files added or resized:\n  disk/ac/aa/x: added, 3 bytes\nchanged=true\n",
+        0,
+    )
+    output = tmp_path / "output"
+    found, _ = _run_bazel_step(
+        "Whether the caches gained a file", tmp_path, GITHUB_OUTPUT=str(output)
+    )
+    assert found == 0
+    assert output.read_text() == "changed=true\n"
+
+
+def test_bazel_names_no_test_of_the_skip_list():
+    """engine/bazel/skipped_on_linux.txt is the one list: the workflow
+    names none of its tests."""
+    listed = [
+        line.split()[0]
+        for line in (REPO / "engine/bazel/skipped_on_linux.txt")
+        .read_text()
+        .splitlines()
+        if line.startswith("//")
+    ]
+    assert listed
+    text = (WORKFLOWS / "bazel.yml").read_text()
+    assert [label for label in listed if label.split(":")[1] in text] == []
+
+
 @pytest.mark.parametrize(
     ("place", "code"),
     [("linux-x64", 0), ("linux-arm64", 0), ("macos-arm64", 1), ("windows-x64", 1)],
@@ -859,3 +961,118 @@ def test_bazel_refuses_a_place_that_is_not_linuxs(place, code):
     )
     assert done.returncode == code
     assert ("Fix:" in done.stdout) == bool(code)
+
+
+def test_bazels_tier_is_change_by_default_or_full():
+    """One input chooses the by-change tier or the full tier's rows."""
+    tier = _on(_bazel())["workflow_dispatch"]["inputs"]["tier"]
+    assert tier["type"] == "choice"
+    assert tier["options"] == ["change", "full"]
+    assert tier["default"] == "change"
+    assert _bazel()["env"]["TIER"] == "${{ inputs.tier }}"
+
+
+def test_bazels_full_tier_runs_the_linux_rows():
+    """In place of the by-change tests, every Linux row of the one command,
+    each row's build events kept; the targets' early build is the change
+    tier's alone."""
+    run = _bazel_step("The tests")["run"]
+    assert (
+        'if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place linux '
+        '--events "$RUNNER_TEMP/full" -- --config=ci; else'
+    ) in run
+    assert _bazel_step("The tests' targets, built")["if"] == "inputs.tier != 'full'"
+    (uploaded,) = [
+        step["with"]
+        for step in _bazel()["jobs"]["bazel"]["steps"]
+        if step.get("with", {}).get("name")
+        == "bazel-${{ inputs.place }}-${{ github.run_id }}"
+    ]
+    assert "${{ runner.temp }}/full" in uploaded["path"].splitlines()
+
+
+def _fake_just_appending(folder: Path) -> Path:
+    """A `just` that appends its arguments, one call a line, and passes."""
+    folder.mkdir(parents=True, exist_ok=True)
+    just = folder / "just"
+    just.write_text('#!/bin/sh\necho "$@" >> "$(dirname "$0")/args"\n')
+    just.chmod(0o755)
+    return folder
+
+
+def test_bazels_full_tier_shows_each_rows_tests(tmp_path):
+    """Each Linux row's build events are read, by full.sh's own names."""
+    _fake_just_appending(tmp_path / "bin")
+    (tmp_path / "engine" / "bazel").mkdir(parents=True)
+    (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
+        REPO / "engine" / "bazel" / "full.sh"
+    )
+    found, summary = _run_bazel_step(
+        "What was tested, and what came from a cache", tmp_path, TIER="full"
+    )
+    assert found == 0
+    rows = ["dev", "release", "tsan", "lsan"]
+    assert (tmp_path / "bin" / "args").read_text().splitlines() == [
+        f"runner bazel tested {tmp_path}/full/{row}.json" for row in rows
+    ]
+    assert [line for line in summary.splitlines() if line.startswith("the row")] == [
+        f"the row {row}:" for row in rows
+    ]
+
+
+def test_bazels_full_run_is_never_pruned(tmp_path):
+    """A full run's rows read other configurations' files: the prune would
+    take what the by-change tier needs, so it says it did not run."""
+    _fake_just_appending(tmp_path / "bin")
+    prune = "The disk cache, pruned of what this run did not use"
+    found, _ = _run_bazel_step(prune, tmp_path, TIER="full")
+    assert found == 0
+    assert not (tmp_path / "bin" / "args").exists()
+    found, _ = _run_bazel_step(prune, tmp_path, TIER="change")
+    assert found == 0
+    assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel prune")
+
+
+def test_bazels_full_tier_checks_each_rows_skips(tmp_path):
+    """Each Linux row's build events beside that row's section of the one
+    list, every row even when one fails, and the step fails with it."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    just = folder / "just"
+    just.write_text(
+        '#!/bin/sh\necho "$@" >> "$(dirname "$0")/args"\n'
+        'case "$*" in *"--row tsan"*) '
+        'echo "skipped, not listed: //a:b"; exit 1 ;; esac\n'
+    )
+    just.chmod(0o755)
+    (tmp_path / "engine" / "bazel").mkdir(parents=True)
+    (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
+        REPO / "engine" / "bazel" / "full.sh"
+    )
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, TIER="full")
+    assert found == 1
+    rows = ["dev", "release", "tsan", "lsan"]
+    assert (folder / "args").read_text().splitlines() == [
+        f"runner bazel skipped {tmp_path}/full/{row}.json "
+        f"--expected engine/bazel/skipped_on_linux.txt --row {row}"
+        for row in rows
+    ]
+    assert "skipped, not listed: //a:b" in summary
+    assert [line for line in summary.splitlines() if line.startswith("the row")] == [
+        f"the row {row}:" for row in rows
+    ]
+
+
+def test_bazels_full_run_skips_the_wheels_cached_tests():
+    """A full run's dev row ran the wheel's tests afresh: the separate step,
+    which would answer from the cache, and its summary are the change
+    tier's alone; the wheel's checks in the image still run."""
+    alone = "inputs.tier != 'full'"
+    assert _bazel_step("The wheel's tests")["if"] == f"inputs.wheel && {alone}"
+    assert _bazel_step("What the wheel's tests were")["if"] == (
+        f"always() && inputs.wheel && {alone}"
+    )
+    tried = _bazel_step(
+        "The wheel shown by auditwheel and tried in the manylinux image"
+    )
+    assert tried["if"] == "inputs.wheel"

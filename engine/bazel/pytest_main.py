@@ -4,8 +4,18 @@ Run as:
 
     pytest_main.py --root <copy | tree> --file <place> --marks <expression>
         --tools <a program of the tests' tools> --tools-bin <tools_bin>
-        --gitconfig <file> [--slow-twin] [--writable]
-        [--allowed-skip <id>] [--deselect <id>]
+        --gitconfig <file> [--slow-twin] [--writable] [--coverage]
+        [--allowed-skip <id>] [--deselect <id>] [--slow-file <place>]
+        [@<file of arguments>]
+
+`--root` and `--file` may each be given more than once, for the Python
+coverage gate (//tests:coverage_test, engine/bazel/pytest.bzl): the copies
+are merged into one root and one pytest runs every file, with `--coverage`
+under pytest-cov (its data in TEST_TMPDIR, its floor pyproject.toml's
+`[tool.coverage.report]`); a run that measured no file fails. Each
+`--slow-file` (a `--file` of a target with a slow twin) is run again, its
+slow tests alone, into the same coverage data, the floor judged after it. `@<file>`
+reads one argument a line, as each package's list of the gate's arguments.
 
 It finds the root the test runs from: the copy's real path
 (engine/bazel/tree.bzl), or with `--root tree` the checkout the test file's
@@ -54,6 +64,7 @@ An id is pytest's, under the root: `<file>::<test>`, with its parameters.
 
 import argparse
 import atexit
+import filecmp
 import os
 import shutil
 import stat
@@ -195,15 +206,19 @@ class Guard:
 
 
 def _arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--root", required=True)
-    parser.add_argument("--file", required=True)
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0], fromfile_prefix_chars="@"
+    )
+    parser.add_argument("--root", action="append", required=True)
+    parser.add_argument("--file", action="append", required=True)
     parser.add_argument("--marks", required=True, choices=sorted(MARKS))
     parser.add_argument("--tools", required=True)
     parser.add_argument("--tools-bin", required=True)
     parser.add_argument("--gitconfig", required=True)
     parser.add_argument("--slow-twin", action="store_true")
     parser.add_argument("--writable", action="store_true")
+    parser.add_argument("--coverage", action="store_true")
+    parser.add_argument("--slow-file", action="append", default=[])
     parser.add_argument("--uv-python")
     parser.add_argument("--allowed-skip", action="append", default=[])
     parser.add_argument("--deselect", action="append", default=[])
@@ -228,8 +243,30 @@ def _removed(folder: Path) -> None:
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def run_root(copy: Path, scratch: Path, writable: bool) -> Path:
-    """Return the root a copy runs from: a copy of it, with no UPWARD above.
+def _once(source: str, place: str) -> str:
+    """Copy a file to its place unless an earlier copy put it there.
+
+    Two copies hold the same file of the checkout at one place; Bazel's
+    copies are read-only, so the first copy's file is kept. Two different
+    files at one place are refused: the run would read one of them at
+    random.
+    """
+    if os.path.lexists(place):
+        if not filecmp.cmp(source, place, shallow=False):
+            sys.exit(
+                f"Two copies hold different files at {place} ({source} differs).\n"
+                "Fix: each copy holds the checkout's file at its place; give one "
+                "of them a place of its own (placed, engine/bazel/tree.bzl)"
+            )
+        return place
+    return shutil.copy2(source, place)
+
+
+def run_root(copies: list[Path], scratch: Path, writable: bool) -> Path:
+    """Return the root the copies run from: one copy of them, no UPWARD above.
+
+    Each copy is copied into the one root in turn; a file two of them hold
+    is the same file at the same place (each is a copy of the checkout's).
 
     The copy of the copy goes into `scratch` (TEST_TMPDIR) when neither it
     nor a folder above it holds a file of UPWARD; otherwise, as where
@@ -250,7 +287,15 @@ def run_root(copy: Path, scratch: Path, writable: bool) -> Path:
                 "(TMPDIR)"
             )
     root = base / "root"
-    shutil.copytree(copy, root, symlinks=False)
+    for copy in copies:
+        shutil.copytree(
+            copy, root, symlinks=False, dirs_exist_ok=True, copy_function=_once
+        )
+        # The folders take the copy's read-only modes: the next copy writes
+        # into them.
+        for path in [root, *root.rglob("*")]:
+            if path.is_dir():
+                path.chmod(path.stat().st_mode | stat.S_IWUSR)
     # Bazel's outputs are read-only: a writable copy is made so; a read-only
     # one is made so whatever the copy given was.
     for path in [*root.rglob("*"), root]:
@@ -259,22 +304,15 @@ def run_root(copy: Path, scratch: Path, writable: bool) -> Path:
     return root
 
 
-def _root(given: str, place: str, scratch: Path, writable: bool) -> Path:
-    """Return the folder the test runs from: where its file really lies.
+def _real_root(given: str, place: str) -> Path:
+    """Return the folder where the file at `place` of `given` really lies.
 
     In the runfiles the test file is a link: to the checkout's file in tree
     mode; to the copy's file, which Bazel made, in copy mode (the sandbox
     stages a folder Bazel made as a folder of links to its files). The root
     is the folder its real path lies in at its place, so the test's own
-    `Path(__file__).resolve().parents[n]` finds the same folder. A copy then
-    runs from a copy of itself (run_root).
+    `Path(__file__).resolve().parents[n]` finds the same folder.
     """
-    if given == TREE and writable:
-        sys.exit(
-            "--root tree runs from the checkout, which a test may not write, "
-            "and --writable copies a copy.\n"
-            "Fix: drop one, as the macro asks (engine/bazel/pytest.bzl)"
-        )
     real = (Path(place) if given == TREE else Path(given) / place).resolve()
     root = real.parents[len(Path(place).parts) - 1]
     if real != (root / place).resolve() or not real.is_file():
@@ -282,9 +320,48 @@ def _root(given: str, place: str, scratch: Path, writable: bool) -> Path:
             f"{given} holds no {place} at that place (it is {real}).\n"
             "Fix: the copy holds the target's src at its place (engine/bazel/tree.bzl)"
         )
-    if given == TREE:
-        return root
-    return run_root(root, scratch, writable)
+    return root
+
+
+def _root(given: list[str], places: list[str], scratch: Path, writable: bool) -> Path:
+    """Return the folder the tests run from.
+
+    `--root tree` runs from the checkout the file really lies in, alone. A
+    copy runs from a copy of itself (run_root), as do several copies merged,
+    each found by a file of `places` it holds; every file of `places` must
+    then lie in the merged root.
+    """
+    if TREE in given and writable:
+        sys.exit(
+            "--root tree runs from the checkout, which a test may not write, "
+            "and --writable copies a copy.\n"
+            "Fix: drop one, as the macro asks (engine/bazel/pytest.bzl)"
+        )
+    if TREE in given:
+        if len(given) != 1 or len(places) != 1:
+            sys.exit(
+                "--root tree runs one file from the checkout, alone.\n"
+                "Fix: give one --root tree and one --file, or copies alone"
+            )
+        return _real_root(TREE, places[0])
+    copies = []
+    for copy in given:
+        held = next((p for p in places if (Path(copy) / p).is_file()), None)
+        if held is None:
+            sys.exit(
+                f"{copy} holds none of the files given ({', '.join(places)}).\n"
+                "Fix: give each --root a copy holding a --file "
+                "(engine/bazel/tree.bzl)"
+            )
+        copies.append(_real_root(copy, held))
+    root = run_root(copies, scratch, writable)
+    missing = [p for p in places if not (root / p).is_file()]
+    if missing:
+        sys.exit(
+            f"No copy holds {', '.join(missing)}.\n"
+            "Fix: the copy holds the target's src at its place (engine/bazel/tree.bzl)"
+        )
+    return root
 
 
 def _scripts(imports: list[str], base: Path) -> Path:
@@ -446,7 +523,7 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
         os.environ["UV_PYTHON"] = arguments.uv_python
     # Never a Python uv would download: one it cannot find fails at once.
     os.environ["UV_PYTHON_DOWNLOADS"] = "never"
-    if arguments.root != TREE:
+    if TREE not in arguments.root:
         # No .git lies above the copy's root (run_root); git's search for a
         # repository stops at the root all the same, cheap, so a git read
         # there fails, never reading a repository above. A repository a test
@@ -454,6 +531,18 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
         os.environ["GIT_CEILING_DIRECTORIES"] = str(root.parent)
     sys.dont_write_bytecode = True
     sys.executable = str(child)
+
+
+def _measured(data: Path) -> bool:
+    """Return whether coverage's data file names a measured file."""
+    if not data.is_file():
+        return False
+    # pytest-cov's coverage, in the gate's packages alone: imported here.
+    import coverage
+
+    found = coverage.CoverageData(basename=str(data))
+    found.read()
+    return bool(found.measured_files())
 
 
 def main(argv: list[str]) -> int:
@@ -470,8 +559,75 @@ def main(argv: list[str]) -> int:
     _environment(arguments, scratch, root)
     os.chdir(root)
 
+    unknown = [f for f in arguments.slow_file if f not in arguments.file]
+    if unknown or (arguments.slow_file and not arguments.coverage):
+        sys.exit(
+            f"--slow-file names {', '.join(unknown or arguments.slow_file)}, "
+            "which is not a --file of a --coverage run.\n"
+            "Fix: give --slow-file only with --coverage, for a file also given "
+            "as --file (engine/bazel/pytest.bzl)"
+        )
+    if arguments.coverage:
+        # pytest-cov, with the root's pyproject.toml ([tool.coverage.*]),
+        # its data in the test's own folder: the copy is read-only.
+        os.environ["COVERAGE_FILE"] = str(scratch / ".coverage")
+    passes = [(arguments.file, arguments.marks, arguments.slow_twin)]
+    if arguments.slow_file:
+        # The slow tests of the files that have them, into the same data, as
+        # the old gate's slow pass: the floor is judged after it alone.
+        passes.append((arguments.slow_file, "slow", True))
+    codes = []
+    problems = []
+    for number, (files, marks, twin) in enumerate(passes):
+        flags = []
+        if arguments.coverage:
+            flags = ["--cov", "--cov-report=term-missing"]
+            if number:
+                flags.append("--cov-append")
+            if number < len(passes) - 1:
+                flags.append("--cov-fail-under=0")
+        code, found = _pass(arguments, root, scratch, files, marks, twin, flags, number)
+        codes.append(code)
+        problems += found
+    if arguments.coverage and not _measured(Path(os.environ["COVERAGE_FILE"])):
+        problems.append(
+            "The run measured no file: coverage collected no data of the "
+            "packages its source_pkgs names.\n"
+            "Fix: name the package the tests import in pyproject.toml's "
+            "[tool.coverage.run] source_pkgs, and give the gate the tests that "
+            "import it (engine/bazel/pytest.bzl)"
+        )
+    for problem in problems:
+        print(f"\n{problem}", file=sys.stderr)  # noqa: T201
+    failing = next(
+        (c for c in codes if c not in (0, pytest.ExitCode.NO_TESTS_COLLECTED)), 0
+    )
+    if problems and failing == 0:
+        return 1
+    return failing
+
+
+def _pass(
+    arguments: argparse.Namespace,
+    root: Path,
+    scratch: Path,
+    files: list[str],
+    marks: str,
+    twin: bool,
+    flags: list[str],
+    number: int,
+) -> tuple[int, list[str]]:
+    """Run one pytest on `files` under `marks`; return its code and problems.
+
+    The allowed skips and deselections given are those of `files` alone.
+    The first pass writes Bazel's JUnit file; a later one writes its own in
+    TEST_TMPDIR.
+    """
+    mine = tuple(f"{place}::" for place in files)
+    allowed = [i for i in arguments.allowed_skip if i.startswith(mine)]
+    deselected = [i for i in arguments.deselect if i.startswith(mine)]
     options = [
-        str(root / arguments.file),
+        *(str(root / place) for place in files),
         "-c",
         str(root / "pyproject.toml"),
         "--rootdir",
@@ -485,32 +641,26 @@ def main(argv: list[str]) -> int:
         "--basetemp",
         str(scratch / "pytest"),
         "-m",
-        arguments.marks,
+        marks,
     ]
-    if os.environ.get("XML_OUTPUT_FILE"):
-        options += ["--junitxml", os.environ["XML_OUTPUT_FILE"]]
-    for id in arguments.deselect:
+    junit = os.environ.get("XML_OUTPUT_FILE")
+    if number:
+        junit = str(scratch / f"pass-{number}.xml")
+    if junit:
+        options += ["--junitxml", junit]
+    for id in deselected:
         options += ["--deselect", id]
-
-    guard = Guard(
-        arguments.allowed_skip,
-        arguments.deselect,
-        arguments.marks,
-        arguments.slow_twin,
-    )
-    code = int(pytest.main(options, plugins=[guard]))
+    guard = Guard(allowed, deselected, marks, twin)
+    code = int(pytest.main(options + flags, plugins=[guard]))
     if code == pytest.ExitCode.NO_TESTS_COLLECTED or (code == 0 and not guard.ran):
+        named = ", ".join(files)
         guard.problems.append(
-            f"{arguments.file} collected no test, or ran none, under the marks "
-            f"{arguments.marks!r}.\n"
+            f"{named} collected no test, or ran none, under the marks "
+            f"{marks!r}.\n"
             "Fix: a target runs at least one test: give the file one, or take its "
             "target away (not_ported, engine/bazel/pytest.bzl)"
         )
-    for problem in guard.problems:
-        print(f"\n{problem}", file=sys.stderr)  # noqa: T201
-    if guard.problems and code in (0, pytest.ExitCode.NO_TESTS_COLLECTED):
-        return 1
-    return code
+    return code, guard.problems
 
 
 if __name__ == "__main__":

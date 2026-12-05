@@ -70,6 +70,21 @@ def test_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
     assert f'"{_stores.DUCKDB_CCACHE}"' in repos
 
 
+def test_the_sanitized_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
+    """The sanitized DuckDB's step keeps a ccache of its own, apart from the
+    release's: a row of the page, at the folder the step's repository rule
+    gives it."""
+    store = _store(tmp_path, "the sanitized DuckDB's ccache")
+    assert store.path == tmp_path / "duckdb-sanitize-ccache"
+    default = _stores.stores(
+        tmp_path, **{**_caches(tmp_path), "duckdb_sanitize_ccache": None}
+    )
+    found = next(s for s in default if s.name == "the sanitized DuckDB's ccache")
+    assert found.path == Path(_stores.DUCKDB_SANITIZE_CCACHE).expanduser()
+    repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
+    assert f'"{_stores.DUCKDB_SANITIZE_CCACHE}"' in repos
+
+
 def test_bazels_output_base_is_the_checkouts_folder_of_its_root(
     tmp_path: Path,
 ) -> None:
@@ -229,6 +244,7 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
         "bazel_disk_cache": tmp_path / "bazel-disk-cache",
         "bazel_repository_cache": tmp_path / "bazel-repository-cache",
         "duckdb_ccache": tmp_path / "duckdb-ccache",
+        "duckdb_sanitize_ccache": tmp_path / "duckdb-sanitize-ccache",
     }
 
 

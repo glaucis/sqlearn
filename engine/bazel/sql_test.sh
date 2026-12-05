@@ -23,6 +23,19 @@ runner=$1
 directory=$2
 file=$3
 
+# The runner works in the test directory: a sanitizer's symbolizer named by a
+# path relative to the runfiles ($(rootpath), sq_launched_test) would lead
+# nowhere there, and a report would name an address, not file and line
+# ("invalid path to external symbolizer"). Each is made absolute first.
+for variable in ASAN_SYMBOLIZER_PATH LSAN_SYMBOLIZER_PATH UBSAN_SYMBOLIZER_PATH \
+    TSAN_SYMBOLIZER_PATH TYSAN_SYMBOLIZER_PATH; do
+    value=${!variable:-}
+    case $value in
+    '' | /*) ;;
+    *) export "$variable=$PWD/$value" ;;
+    esac
+done
+
 log=$TEST_TMPDIR/unittest.log
 status=0
 "$runner" --test-dir "$PWD/$directory" --temp-dir-root "$TEST_TMPDIR/unittest" \

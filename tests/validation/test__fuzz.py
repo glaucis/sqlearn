@@ -79,3 +79,29 @@ def test_the_committed_corpus_keeps_the_cap():
     assert targets
     for corpus in targets:
         assert _fuzz.problems(corpus) == [], corpus
+
+
+def test_the_fix_names_the_program_it_is_given(tmp_path):
+    """Bazel's merge run (engine/bazel/fuzz.sh) gives its own program, built
+    where Bazel keeps it: the fix names that program, not CMake's."""
+    corpus = _corpus(tmp_path, 501, 1)
+    program = "/out/fuzzing/bin/engine/fuzz/fuzz_parse_version"
+    found = _fuzz.problems(corpus, program=program)
+    assert len(found) == 1
+    assert f"run {program} -merge=1" in found[0]
+    assert "engine/build/fuzzing" not in found[0]
+
+
+def test_main_passes_the_program_to_each_problem(tmp_path, capsys):
+    """main --program <path> <corpus> names that program in the fix."""
+    over = _corpus(tmp_path, 501, 1)
+    assert _fuzz.main(["--program", "/bazel/fuzz_parse_version", str(over)]) == 1
+    out = capsys.readouterr().out
+    assert "run /bazel/fuzz_parse_version -merge=1" in out
+
+
+def test_main_refuses_a_program_with_no_corpus(capsys):
+    """--program with no corpus after it checks nothing: refused, not passed."""
+    assert _fuzz.main(["--program", "/bazel/fuzz_parse_version"]) == 2
+    assert _fuzz.main(["--program"]) == 2
+    assert "Fix:" in capsys.readouterr().out

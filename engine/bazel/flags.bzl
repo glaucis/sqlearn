@@ -5,12 +5,18 @@ engine/cmake/groups.cmake (docs/specs/bazel-inventory.md, §1.3). The
 toolchains (engine/bazel/toolchain/) add none of these.
 
 A flavour is the output folder's suffix, `--platform_suffix`, read by
-//engine:flavor_<name> (engine/BUILD.bazel) and set by --config=dev (the
-default) or --config=release (.bazelrc), or by the transition to release
-(engine/bazel/release.bzl). Only dev and release are filled in; any other
-flavour, the exec configuration's `exec` among them, or a place other than
-Apple silicon's macOS and Linux on x86-64 or arm64, fails the build with
-_NOT_BUILT.
+//engine:flavor_<name> (engine/BUILD.bazel) and set by --config=<flavour>
+(.bazelrc; dev the default), or by the transition to release
+(engine/bazel/release.bzl). The ten flavours of CMake's presets are filled
+in on Apple silicon's macOS; dev, release, debug, profile, tsan and lsan on
+Linux on x86-64 or arm64. An eleventh, sanitize, the sanitized DuckDB's
+(CMake's sqllogic-sanitize preset), is macOS's alone and has no --config:
+the transition of engine/bazel/sanitize.bzl alone reaches it. Any other
+flavour, the exec configuration's `exec` among them, or any other place,
+fails the build with _NOT_BUILT; on
+macOS a flavour of SQ_NEEDS_LLVM under Xcode's clang fails with its own
+`Fix: --config=llvm --config=<flavour>` (sanitize's names its transition;
+sq_flavor_guard, which both toolchains reach).
 
 A target of ours takes:
 
@@ -26,7 +32,7 @@ our warnings), and a must-not-compile case's control adds
 `sq_warning_off(<warning>)` to SQ_COPTS (engine/bazel/compile_test.bzl).
 """
 
-load(":platforms.bzl", "sq_by_place")
+load(":platforms.bzl", "sq_by_place", "sq_not_built")
 
 # The language (groups.cmake, lines 11-23): C++23 without extensions, hidden
 # symbols and hidden inline functions (the module exports DuckDB's alone),
@@ -89,6 +95,54 @@ _DEV_SANITIZERS = [
     "-fno-sanitize-recover=all",
 ]
 
+# The other sanitizer flavours' (lines 185-220): each its one sanitizer, a
+# finding failing the program. fuzzing takes dev's with libFuzzer's coverage
+# instrumentation on every object (fuzzer-no-link: the fuzz targets alone
+# link libFuzzer's main).
+_NO_RECOVER = ["-fno-sanitize-recover=all"]
+_TSAN = ["-fsanitize=thread"] + _NO_RECOVER
+_LSAN = ["-fsanitize=leak"] + _NO_RECOVER
+_TYSAN = ["-fsanitize=type"] + _NO_RECOVER
+_FUZZING = ["-fsanitize=address,undefined,fuzzer-no-link"] + _NO_RECOVER
+
+# debug (lines 266-268): no optimisation at all, for the debugger.
+_DEBUG_LEVELS = [
+    "-O0",
+    "-g",
+    "-ftrivial-auto-var-init=pattern",
+]
+
+# coverage (lines 221-234): Clang's source-based coverage at -O0, so every
+# line keeps its own counter; a program writes its counts at exit, so the
+# link takes the runtime.
+_COVERAGE_LEVELS = [
+    "-O0",
+    "-g",
+    "-ftrivial-auto-var-init=pattern",
+    "-fprofile-instr-generate",
+    "-fcoverage-mapping",
+]
+_COVERAGE_LINK = ["-fprofile-instr-generate"]
+
+# mutate (lines 235-265): at -O0, and the command line in the debug
+# information, which Mull's junk detection reads. Mull's plugin
+# (-fpass-plugin) is _MULL_PLUGIN, below.
+_MUTATE_LEVELS = [
+    "-O0",
+    "-g",
+    "-grecord-command-line",
+    "-ftrivial-auto-var-init=pattern",
+]
+
+# profile (lines 282-292): the release's, with full debug information and
+# frame pointers for the profiler's stacks.
+_PROFILE_LEVELS = [
+    "-O2",
+    "-g",
+    "-fno-omit-frame-pointer",
+    "-ftrivial-auto-var-init=zero",
+]
+
 # The release's levels (lines 273-280): line tables alone for crash reports'
 # file and line (GCC's -g1 is never needed: both toolchains are Clang), and
 # uninitialised locals zeroed. No ThinLTO: no build with it has been measured.
@@ -148,18 +202,22 @@ _LIBCXX_EXTENSIVE = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"
 _LIBCXX_FAST = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"
 _LIBSTDCXX = "_GLIBCXX_ASSERTIONS"
 
-# CMake's build types' defaults, which our presets keep: dev is Debug (`-g`,
-# assert on), release is Release (`-O3 -DNDEBUG`). Ours take the flavour's
-# levels in place of the build type's, keeping -DNDEBUG
+# CMake's build types' defaults, which our presets keep: release is Release
+# (`-O3 -DNDEBUG`), profile RelWithDebInfo (`-O2 -g -DNDEBUG`), and every
+# other preset Debug (`-g`, assert on; engine/CMakePresets.json). Ours take
+# the flavour's levels in place of the build type's, keeping -DNDEBUG
 # (sq_flavor_levels_only, lines 383-401); third-party code keeps all of them.
 _DEBUG_BUILD_TYPE = ["-g"]
 _RELEASE_BUILD_TYPE = ["-O3", "-DNDEBUG"]
+_RELWITHDEBINFO_BUILD_TYPE = ["-O2", "-g", "-DNDEBUG"]
 
-def _flavor(copts, defines, linkopts, third_party, hardening):
+def _flavor(copts, defines, linkopts, third_party, hardening, step = []):
     """One flavour at one place: what ours and third-party code get.
 
     `defines` ends with the hardening define, `hardening`; the hardening
     modes' library alone takes them without it (SQ_DEFINES_OWN_HARDENING).
+    `step` is what DuckDB's step gives every compile of its own beyond
+    Release's (SQ_STEP_FLAGS): nothing but in sanitize.
     """
     return struct(
         copts = copts,
@@ -167,19 +225,28 @@ def _flavor(copts, defines, linkopts, third_party, hardening):
         own_hardening = [d for d in defines if d != hardening],
         linkopts = linkopts,
         third_party = third_party,
+        step = step,
+    )
+
+def _debug_like(copts, sanitizers, hardening, extra, linkopts = None):
+    """A flavour of CMake's Debug build type: assert on, Debug's -g on third-party code.
+
+    The flavour's sanitizers reach the link (or `linkopts` when given), and
+    third-party code with the hardening define (sq_flavor_everywhere, lines
+    430-438): a sanitizer that sees half a program misses errors and
+    reports false ones. Other instrumentation (coverage's, Mull's) is ours
+    alone, as sq_target_flavor gives it.
+    """
+    return _flavor(
+        copts = copts + sanitizers + extra,
+        defines = [hardening],
+        linkopts = sanitizers if linkopts == None else linkopts,
+        third_party = _DEBUG_BUILD_TYPE + sanitizers + ["-D" + hardening],
+        hardening = hardening,
     )
 
 def _dev(hardening, extra):
-    # The sanitizers reach the link, and third-party code with the hardening
-    # define (sq_flavor_everywhere, lines 430-438): a sanitizer that sees half
-    # a program misses errors and reports false ones.
-    return _flavor(
-        copts = _DEBUG_OPTIONS + _DEV_SANITIZERS + extra,
-        defines = [hardening],
-        linkopts = _DEV_SANITIZERS,
-        third_party = _DEBUG_BUILD_TYPE + _DEV_SANITIZERS + ["-D" + hardening],
-        hardening = hardening,
-    )
+    return _debug_like(_DEBUG_OPTIONS, _DEV_SANITIZERS, hardening, extra)
 
 def _release(hardening, extra):
     # The hardening define reaches third-party code in release too, as every
@@ -193,34 +260,116 @@ def _release(hardening, extra):
         hardening = hardening,
     )
 
+def _profile(hardening, extra):
+    # The release's hardening and CPU target, RelWithDebInfo on third-party
+    # code.
+    return _flavor(
+        copts = _PROFILE_LEVELS + extra,
+        defines = ["NDEBUG", hardening],
+        linkopts = [],
+        third_party = _RELWITHDEBINFO_BUILD_TYPE + ["-D" + hardening],
+        hardening = hardening,
+    )
+
+def _place(hardening, release_hardening, sections, release_extra):
+    """The flavours every place builds.
+
+    `hardening` is the standard library's define in the debug flavours,
+    `release_hardening` in release and profile; `sections` goes on every
+    flavour of ours (Linux's -ffunction-sections), `release_extra` on
+    release and profile (the CPU target and the release hardening).
+    """
+    return {
+        "dev": _dev(hardening, sections),
+        "release": _release(release_hardening, release_extra + sections),
+        "debug": _debug_like(_DEBUG_LEVELS, [], hardening, sections),
+        "profile": _profile(release_hardening, release_extra + sections),
+        "tsan": _debug_like(_DEBUG_OPTIONS, _TSAN, hardening, sections),
+        "lsan": _debug_like(_DEBUG_OPTIONS, _LSAN, hardening, sections),
+    }
+
+# The flavours CMake builds with the locked LLVM alone (lines 160-173):
+# Apple clang has no LeakSanitizer on Apple silicon, no TypeSanitizer and no
+# libFuzzer runtime; coverage is read by the locked llvm-profdata and
+# llvm-cov, which read their own clang's profiles; Mull's plugin is built for
+# LLVM 23; and the sanitized DuckDB is the sqllogic-sanitize preset's, whose
+# toolchain is the locked LLVM's. On macOS each needs --config=llvm
+# (sq_flavor_guard); sanitize's transition sets it itself.
+SQ_NEEDS_LLVM = [
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+    "sanitize",
+]
+
+# sanitize, the sanitized DuckDB's (engine/bazel/sanitize.bzl; CMake's
+# sqllogic-sanitize preset, engine/sqllogic/CMakeLists.txt, lines 41-58):
+# dev's options and sanitizers on ours, with the -DNDEBUG of the preset's
+# Release build type (sq_flavor_levels_only keeps it, so DuckDB's headers
+# inlined into ours turn their asserts off as in DuckDB's own objects);
+# Release's levels and the sanitizers on third-party code and on every
+# compile of DuckDB's step (`step`), as the preset's add_compile_options
+# gives every object; the sanitizers' runtime at the link.
+def _sanitize(hardening):
+    return _flavor(
+        copts = _DEBUG_OPTIONS + _DEV_SANITIZERS,
+        defines = ["NDEBUG", hardening],
+        linkopts = _DEV_SANITIZERS,
+        third_party = _RELEASE_BUILD_TYPE + _DEV_SANITIZERS + ["-D" + hardening],
+        hardening = hardening,
+        step = _DEV_SANITIZERS,
+    )
+
 # Each place, each flavour that is built.
+#
+# Linux builds dev, release, debug, profile, tsan and lsan, as today's
+# places (validation/_places.py); TypeSanitizer, fuzzing, coverage and Mull
+# are macOS's alone. libstdc++'s define in every Linux flavour; on macOS
+# libc++'s extensive mode but in release and profile, which take fast.
 _FLAVORS = {
-    "linux_aarch64": {
-        "dev": _dev(_LIBSTDCXX, _LINUX_SECTIONS),
-        "release": _release(_LIBSTDCXX, _FORTIFY + _STACK_CLASH + _BRANCH_PROTECTION + _LINUX_SECTIONS),
-    },
-    "linux_x86_64": {
-        "dev": _dev(_LIBSTDCXX, _LINUX_SECTIONS),
-        "release": _release(_LIBSTDCXX, _FORTIFY + _STACK_CLASH + _LINUX_SECTIONS),
-    },
-    "macos_arm64": {
-        "dev": _dev(_LIBCXX_EXTENSIVE, []),
-        "release": _release(_LIBCXX_FAST, _APPLE_CPU + _FORTIFY + _BRANCH_PROTECTION),
+    "linux_aarch64": _place(_LIBSTDCXX, _LIBSTDCXX, _LINUX_SECTIONS, _FORTIFY + _STACK_CLASH + _BRANCH_PROTECTION),
+    "linux_x86_64": _place(_LIBSTDCXX, _LIBSTDCXX, _LINUX_SECTIONS, _FORTIFY + _STACK_CLASH),
+    "macos_arm64": _place(_LIBCXX_EXTENSIVE, _LIBCXX_FAST, [], _APPLE_CPU + _FORTIFY + _BRANCH_PROTECTION) | {
+        "tysan": _debug_like(_DEBUG_OPTIONS, _TYSAN, _LIBCXX_EXTENSIVE, []),
+        "fuzzing": _debug_like(_DEBUG_OPTIONS, _FUZZING, _LIBCXX_EXTENSIVE, []),
+        "coverage": _debug_like(_COVERAGE_LEVELS, [], _LIBCXX_EXTENSIVE, [], linkopts = _COVERAGE_LINK),
+        "mutate": _debug_like(_MUTATE_LEVELS, [], _LIBCXX_EXTENSIVE, []),
+        "sanitize": _sanitize(_LIBCXX_EXTENSIVE),
     },
 }
+
+# The ten flavours of CMake's presets (hardening.cmake, SQ_FLAVOR), each a
+# --config of .bazelrc and a setting of engine/BUILD.bazel, and sanitize,
+# the sanitized DuckDB's, a setting with no --config: its transition alone
+# reaches it (engine/bazel/sanitize.bzl).
+SQ_FLAVORS = [
+    "dev",
+    "release",
+    "debug",
+    "profile",
+    "tsan",
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+    "sanitize",
+]
 
 # A flavour is the output folder's suffix (engine/BUILD.bazel). The exec
 # configuration, where a target is built as a tool another action runs, has
 # the suffix `exec`: no target of ours is a tool yet, so it has no flavour.
-_NOT_BUILT = (
-    "This flavour, or this place, is not built yet: part 5 fills in debug, " +
-    "profile, tsan, lsan, tysan, fuzzing, coverage and mutate; the places are " +
-    "Apple silicon's macOS and Linux on x86-64 or arm64 (ADR 0062). A target " +
-    "of ours built as a tool is in the exec configuration, whose flavour, " +
-    "exec, is not written either.\n" +
-    "Fix: --config=dev (the default) or --config=release, on one of those " +
-    "places, and no other --platform_suffix; for a tool of ours, write the " +
-    "flavour exec in engine/bazel/flags.bzl and its setting in engine/BUILD.bazel"
+_NOT_BUILT = sq_not_built(
+    "this flavour at this place (Linux builds dev, release, debug, profile, " +
+    "tsan and lsan; TypeSanitizer, fuzzing, coverage and Mull are macOS's), " +
+    "or the exec configuration's flavour, exec, where a target of ours is " +
+    "built as a tool (none is yet)",
+    "Fix: --config=<flavour>, one of .bazelrc's ten, and no other " +
+    "--platform_suffix; for a tool of ours, write the flavour exec in " +
+    "engine/bazel/flags.bzl and its setting in engine/BUILD.bazel",
+    built = "macOS arm64 (all eleven) and Linux x86-64 and aarch64 (six)",
 )
 
 def _by_flavor(field):
@@ -234,19 +383,107 @@ def _by_flavor(field):
         no_match_error = _NOT_BUILT,
     )
 
+# Mull's frontend plugin, on ours in mutate (hardening.cmake, line 262):
+# @sq_mull's, led to the locked LLVM (engine/bazel/toolchain/mull.bzl). It
+# compiles every mutant of engine/mull.yml's paths into the object, each off
+# until mull-runner turns it on (validation/_mutate.py). The plugin and
+# engine/mull.yml are inputs of each such compile, SQ_COMPILER_INPUTS: an
+# edit of either recompiles every object of ours in mutate, and Bazel's
+# caches never serve a mutant of an older config. That takes the place of
+# CMake's -DSQ_MULL_CONFIG_SHA256, a digest on the line because Ninja and
+# ccache did not know the file. The plugin finds the file through
+# MULL_CONFIG, which the locked LLVM's toolchain sets on each compile in
+# mutate (engine/bazel/toolchain/BUILD.bazel, mull_config): it would look
+# for mull.yml from the execution root upwards, where there is none.
+_IN_MUTATE = Label("//engine:flavor_mutate")
+
+_MULL_PLUGIN = select({
+    _IN_MUTATE: ["-fpass-plugin=$(execpath @sq_mull//:plugin)"],
+    "//conditions:default": [],
+})
+
+# What every compile of ours takes beside its sources, for
+# `additional_compiler_inputs`, beside SQ_COPTS, SQ_RAW_COPTS or
+# SQ_CANARY_COPTS: in mutate, Mull's plugin (whose path -fpass-plugin names)
+# and engine/mull.yml; nothing in any other flavour.
+SQ_COMPILER_INPUTS = select({
+    _IN_MUTATE: [
+        Label("@sq_mull//:plugin"),
+        Label("//engine:mull.yml"),
+    ],
+    "//conditions:default": [],
+})
+
+# The flavour's own compile options of ours, Mull's plugin among them.
+_FLAVOR_COPTS = _by_flavor("copts") + _MULL_PLUGIN
+
+# The fix of a flavour with no --config of .bazelrc: sanitize, which its
+# transition alone reaches (engine/bazel/sanitize.bzl).
+_FIX_BY_TRANSITION = {
+    "sanitize": "reach it through its transition alone (//engine/extension:sql_sanitized), never a --config",
+}
+
+def _needs_llvm(flavor, why):
+    return (
+        "The flavour {} needs the locked LLVM on macOS: {}.\n" +
+        "Fix: {}"
+    ).format(flavor, why, _FIX_BY_TRANSITION.get(flavor, "--config=llvm --config=" + flavor))
+
+# What a flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS fails with
+# (hardening.cmake, lines 160-173), read by sq_flavor_guard; empty
+# elsewhere. The keys are engine/BUILD.bazel's <flavour>_under_apple_clang.
+_WHY_LLVM = {
+    "lsan": "Apple clang has no LeakSanitizer on Apple silicon",
+    "tysan": "Apple clang has no TypeSanitizer",
+    "fuzzing": "Apple clang has no libFuzzer runtime",
+    "coverage": "the locked llvm-profdata and llvm-cov read their own clang's profiles alone",
+    "mutate": "Mull's plugin is built for LLVM 23",
+    "sanitize": "the sanitized DuckDB is the sqllogic-sanitize preset's, built by the locked LLVM, whose AddressSanitizer runs its leak check on Apple silicon",
+}
+
+# One reason a flavour of SQ_NEEDS_LLVM, and no other: a flavour added to one
+# and not the other would build under Xcode's clang unrefused, or refuse
+# a flavour that needs nothing.
+_REASONS_DIFFER = sorted(_WHY_LLVM) != sorted(SQ_NEEDS_LLVM)
+_REASONS_DIFFER and fail(
+    "engine/bazel/flags.bzl: _WHY_LLVM names {}, SQ_NEEDS_LLVM {}.\n".format(sorted(_WHY_LLVM), sorted(SQ_NEEDS_LLVM)) +
+    "Fix: give each flavour of SQ_NEEDS_LLVM its reason in _WHY_LLVM, and no other",
+)
+
+SQ_FLAVOR_REFUSAL = select(
+    {
+        Label("//engine:{}_under_apple_clang".format(flavor)): _needs_llvm(flavor, why)
+        for flavor, why in _WHY_LLVM.items()
+    } | {"//conditions:default": ""},
+)
+
+def _guard_impl(ctx):
+    if ctx.attr.refusal:
+        fail(ctx.attr.refusal)
+    return [DefaultInfo()]
+
+sq_flavor_guard = rule(
+    implementation = _guard_impl,
+    doc = "Fail analysis with `refusal` when it is not empty: SQ_FLAVOR_REFUSAL, " +
+          "reached through both toolchains (engine/bazel/toolchain/BUILD.bazel), so " +
+          "every C++ target fails, ours and third-party, and an analysis test can " +
+          "catch the failure (a select's no_match_error it cannot).",
+    attrs = {"refusal": attr.string(doc = "The message to fail with, or empty.")},
+)
+
 # Our sources' compile options: the language, the warnings, the floating-point
 # rule, then the flavour's own.
-SQ_COPTS = _LANGUAGE + _WARNINGS + _BUFFER_WARNING + _FP_OPTIONS + _by_flavor("copts")
+SQ_COPTS = _LANGUAGE + _WARNINGS + _BUFFER_WARNING + _FP_OPTIONS + _FLAVOR_COPTS
 
 # The raw memory layer's: SQ_COPTS without -Wunsafe-buffer-usage.
-SQ_RAW_COPTS = _LANGUAGE + _WARNINGS + _FP_OPTIONS + _by_flavor("copts")
+SQ_RAW_COPTS = _LANGUAGE + _WARNINGS + _FP_OPTIONS + _FLAVOR_COPTS
 
 # A canary's (engine/tests/canary; sq_add_canary, hardening.cmake): the
 # language standard and the flavour (its sanitizers, optimisation and debug
 # levels), never our warnings: a canary breaks them on purpose, as it holds
 # the one fault its sanitizer finds. It takes SQ_DEFINES and SQ_LINKOPTS as
 # any program of ours.
-SQ_CANARY_COPTS = _STANDARD + _by_flavor("copts")
+SQ_CANARY_COPTS = _STANDARD + _FLAVOR_COPTS
 
 def sq_warning_off(warning):
     """Return the options that turn one of our warnings off, as `-Wno-<warning>`.
@@ -290,3 +527,116 @@ SQ_LINKOPTS = _by_flavor("linkopts")
 # flavour's sanitizers and hardening define; never our warnings, -Werror,
 # language standard or floating-point rule (its own standard stays its own).
 SQ_THIRD_PARTY_COPTS = _by_flavor("third_party")
+
+# The sanitizers' options each test program and canary of the flavour runs
+# with (hardening.cmake, SQ_TEST_ENVIRONMENT, lines 176-211): a finding
+# stops ThreadSanitizer and TypeSanitizer, which otherwise report and go
+# on; AddressSanitizer's leak check is on in dev wherever the compiler is
+# the locked LLVM (//engine:dev_with_leak_check: macOS under --config=llvm,
+# Linux always, where it restates the runtime's default, so both systems
+# ask the same). Each entry is NAME=options. They go before the user's,
+# who wins: engine/bazel/sanitizer_env.sh puts NAME=options:<the user's>
+# (sq_sanitizer_env, below). A Bazel `env` alone would not: the target's
+# value takes the place of a --test_env one (part 5, task 5: the index plan,
+# docs/plans/2026-12-03-bazel.md, "Part 5a, as built").
+_ASAN_LEAKS = ["ASAN_OPTIONS=detect_leaks=1"]
+
+# On macOS a leak check (lsan's LeakSanitizer, dev's under the locked LLVM)
+# also wants malloc's nano zone off: the blocks Accelerate's dispatch
+# threads hold are reached only from memory in that zone, which the leak
+# check does not scan, so with it on every program that calls LAPACK fails
+# with a leak of libdispatch's (gram's and linalg's tests, 1.4 KB in 22
+# blocks; task 5 of part 5). CMake's presets set nothing: their checks pass
+# where the shell exports MallocNanoZone=0, and fail in a clean one. A
+# variable of the test's own, not an option before the user's.
+_NO_NANO_ZONE = {"MallocNanoZone": "0"}
+
+# The sanitized DuckDB's tests' (CMake's sqllogic-sanitize preset: dev's
+# leak check under the locked LLVM, sq_test_environment on the sqllogic
+# test), with the nano zone off as every leak check on macOS: a test of the
+# command's own configuration that runs a sanitized program takes it by
+# sq_sanitized_env, since its own flavour is the command's.
+_SANITIZE_ENVIRONMENT = struct(options = _ASAN_LEAKS, variables = _NO_NANO_ZONE)
+
+# Each setting's entries, the settings never two at once: `options` of
+# SQ_TEST_ENVIRONMENT, `variables` the test's own.
+_TEST_ENVIRONMENT = {
+    Label("//engine:dev_under_locked_llvm_on_mac"): struct(options = _ASAN_LEAKS, variables = _NO_NANO_ZONE),
+    Label("//engine:dev_on_linux_x86_64"): struct(options = _ASAN_LEAKS, variables = {}),
+    Label("//engine:dev_on_linux_aarch64"): struct(options = _ASAN_LEAKS, variables = {}),
+    Label("//engine:lsan_on_macos_arm64"): struct(options = [], variables = _NO_NANO_ZONE),
+    Label("//engine:sanitize_on_macos_arm64"): _SANITIZE_ENVIRONMENT,
+    Label("//engine:flavor_tsan"): struct(options = ["TSAN_OPTIONS=halt_on_error=1"], variables = {}),
+    Label("//engine:flavor_tysan"): struct(options = ["TYSAN_OPTIONS=halt_on_error=1"], variables = {}),
+    "//conditions:default": struct(options = [], variables = {}),
+}
+
+SQ_TEST_ENVIRONMENT = select({key: entry.options for key, entry in _TEST_ENVIRONMENT.items()})
+
+def sq_sanitizer_env(env = {}):
+    """Return a test's `env`: `env`, the flavour's variables and SQ_SANITIZER_ENV, its entries of SQ_TEST_ENVIRONMENT.
+
+    The test runs its program through engine/bazel/sanitizer_env.sh, which
+    reads SQ_SANITIZER_ENV, one NAME=options a word, and puts each before
+    what the environment had (sq_launched_test, engine/bazel/compile_test.bzl).
+
+    Args:
+        env: The test's other variables.
+
+    Returns:
+        A select of the test's whole `env`.
+    """
+    return select({
+        key: env | entry.variables | {"SQ_SANITIZER_ENV": " ".join(entry.options)}
+        for key, entry in _TEST_ENVIRONMENT.items()
+    })
+
+def sq_sanitized_env(env = {}):
+    """Return the `env` of a test that runs a program of the sanitized DuckDB's configuration.
+
+    As sq_sanitizer_env, for the flavour sanitize whatever flavour the
+    command names: the test is of the command's configuration, its program
+    of sanitize's (engine/bazel/sanitize.bzl, sq_in_sanitize).
+
+    Args:
+        env: The test's other variables.
+
+    Returns:
+        The test's whole `env`, a dict.
+    """
+    return env | _SANITIZE_ENVIRONMENT.variables | {"SQ_SANITIZER_ENV": " ".join(_SANITIZE_ENVIRONMENT.options)}
+
+# What DuckDB's step gives every compile of its own beyond Release's
+# defaults, through CMAKE_C_FLAGS and CMAKE_CXX_FLAGS
+# (engine/bazel/duckdb/step.bzl): nothing in release, the wheel's DuckDB;
+# dev's sanitizers in sanitize, the sanitized DuckDB.
+SQ_STEP_FLAGS = _by_flavor("step")
+
+# TypeSanitizer's hook for aligned_alloc on macOS (SQ_TYSAN_HOOK,
+# hardening.cmake, lines 194-211, which says why): a shared library
+# (//engine/tests/tysan:aligned_alloc_hook) every program of the tysan
+# flavour links, as sq_target_flavor links it into every executable, but the
+# one program that shows the gap without it
+# (//engine/tests/tysan:tysan_exception_reuse_unhooked). A program's `deps`.
+SQ_PROGRAM_DEPS = select({
+    Label("//engine:tysan_on_macos_arm64"): [Label("//engine/tests/tysan:aligned_alloc_hook")],
+    "//conditions:default": [],
+})
+
+# What the hook puts on a program's link, as rules_cc links a shared library
+# (allowed on the args tests' lists, engine/bazel/group.bzl): its name, and
+# the folder Bazel keeps it in as the link's -L and the program's two run
+# paths (beside the program, and in its runfiles), each folder Bazel's
+# mangled name of the hook's label.
+_HOOK_FOLDER = "_Caligned_Ualloc_Uhook___Uengine_Stests_Stysan"
+
+SQ_PROGRAM_DEPS_LINK = select({
+    Label("//engine:tysan_on_macos_arm64"): [
+        "-lsq_tysan_hook",
+        "-L*" + _HOOK_FOLDER,
+        "-Xlinker",
+        "-rpath",
+        "@loader_path/*" + _HOOK_FOLDER,
+    ],
+    "//conditions:default": [],
+})

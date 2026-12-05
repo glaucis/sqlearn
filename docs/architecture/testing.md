@@ -58,18 +58,46 @@ rest.
 **On Linux under Bazel** (part 4 of the move): `bazel.yml` runs on GitHub, on
 x64 and arm64, the same by-change tier of `//engine/... //tests/...`
 (`--test_tag_filters=-full`, Python 3.12), then the wheel's tests and the
-licence check, then the wheel tried in the manylinux image. The full tier (3.13
-and 3.14, the slow twins, the release flavour's tests, the sanitizers beyond
-`dev`'s) is part 5's there. A target incompatible with a place is skipped there
-and counted so: on Linux the macOS-only ones (Apple's toolchain's, the
-`--config=llvm` tests, `debug_map_test`, `module_shape_test`), on macOS the
-four Linux-only ones. A test that skips on one system alone lists it under
-that system in its target (`skips_on` in `sq_pytest`, beside
-`allowed_skips`), so a skip on the other system still fails it: six tests of
-`test_tools_by_path` and `test__crash_report` skip on Linux, each with its
-own reason. A second run with nothing changed reruns only the eight tests
-tagged `external` on Linux (seven on macOS: not `sandbox_test`), which read
-git's state of the checkout or must never answer from a cache.
+licence check, then the wheel tried in the manylinux image; with `-f tier=full`,
+the full tier's Linux rows in place of the by-change tests (below). A target
+incompatible with a place is skipped there and counted so: on Linux the
+macOS-only ones (Apple's toolchain's, the `--config=llvm` tests,
+`debug_map_test`, `module_shape_test`), on macOS the four Linux-only ones. A
+test that skips on one system alone lists it under that system in its target
+(`skips_on` in `sq_pytest`, beside `allowed_skips`), so a skip on the other
+system still fails it: six tests of `test_tools_by_path` and
+`test__crash_report` skip on Linux, each with its own reason. A second run with
+nothing changed reruns only the eight tests tagged `external` on Linux (seven on
+macOS: not `sandbox_test`), which read git's state of the checkout or must never
+answer from a cache.
+
+**The full tier under Bazel** (part 5 of the move): one command,
+`bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` on
+GitHub's runners (`bazel.yml` with `-f tier=full`). It runs one `bazel test` a
+row, each with `--nocache_test_results` and the empty tag filter, so every test
+runs afresh while every compile and link may come from a cache; every row runs
+even when one fails, and a closing table gives each row's result, time and load
+(`--dry` prints the commands, `--rows` the rows). macOS's rows: `dev` (every
+tier of `//engine/... //tests/...`, the Python tests on 3.12, 3.13 and 3.14 and
+the slow twins among them), `release` (the benchmark programs built, never run;
+the release flavour's tests and the `leaks` tests), `llvm-dev` (dev's leak check
+under the locked LLVM), `tsan`, `lsan`, `tysan`, the sanitized SQL tests,
+`fuzzing`, `mutate` (Mull), `coverage` (the C++ gate) and the Python coverage
+gate. Linux's: `dev` (its leak check is `dev`'s own there), `release`, `tsan`
+and `lsan`. A sanitizer's row runs our C++ alone: the SQL tests, the module, the
+wheel and the Python tests read the release module in every flavour, the same
+programs `dev` and `release` already ran. DuckDB's steps' own tests are left out
+too: under `--config=llvm` the sanitized step's folder is another, and its tests
+there built a second sanitized DuckDB, about 7 minutes cold; `dev` runs them.
+`debug` and `profile` have no row: no proof runs them, and their flags tests run
+by change. `//engine/bazel/tests:full_rows_test` holds the rows to `.bazelrc`'s
+flavours. Until the cut-over, `just verify local deep` stays the judge.
+Measured on 2026-12-05 with the caches warm: 17 minutes on this Mac (the dev
+row 7.5, the Python gate 4), 23 on Linux x64 and 18 on arm64 (the dev row 13.5
+and 10). Fuzzing, Mull and both coverage gates keep their drivers
+(`validation/_fuzz.py`, `_mutate.py`, `_coverage.py`), which run the programs
+Bazel built: `bazel coverage` and rules_fuzzing were tried and not kept (the
+spec's §6.9).
 
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the

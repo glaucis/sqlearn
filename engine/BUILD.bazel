@@ -6,6 +6,10 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:coverage.bzl", "sq_coverage_test")
+load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
+load("//engine/bazel:mutate.bzl", "sq_mutate_test")
+load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -22,15 +26,17 @@ exports_files([
 ])
 
 # What the tooling's Python tests read of the engine's sources
-# (tests/validation): the groups CMake declares (the benchmarks' queue) and
-# Mull's settings (the mutation run).
+# (tests/validation): the groups CMake declares (the benchmarks' queue).
 exports_files(
-    [
-        "CMakeLists.txt",
-        "mull.yml",
-    ],
+    ["CMakeLists.txt"],
     visibility = ["//tests/validation:__pkg__"],
 )
+
+# Mull's settings: an input of every compile of ours in mutate
+# (engine/bazel/flags.bzl, SQ_COMPILER_INPUTS), which the plugin reads
+# through MULL_CONFIG (engine/bazel/toolchain/BUILD.bazel), and of the
+# mutation run (:mutate_test, validation/_mutate.py, tests/validation).
+exports_files(["mull.yml"])
 
 # The CMake files, which the tests of the docs' commands and of the tools by
 # path read (tests/docs, tests/checks): the commands they name, the tools
@@ -41,9 +47,9 @@ filegroup(
     visibility = ["//tests:__subpackages__"],
 )
 
-# The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2). Only
-# dev and release are filled in (engine/bazel/flags.bzl); any other fails the
-# build with "not built yet: part 5".
+# The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2;
+# engine/bazel/flags.bzl's SQ_FLAVORS), each filled in at the places
+# flags.bzl names; any other fails the build.
 #
 # A flavour is the output folder's suffix, --platform_suffix, which .bazelrc's
 # --config=<flavour> sets and nothing else does, not a Starlark setting: the
@@ -51,25 +57,12 @@ filegroup(
 # --config=release builds in, where a Starlark setting would make a second
 # one and compile everything under it again (docs/specs/bazel.md, §6.3). The
 # exec configuration's suffix is `exec`, which no setting here names.
-_FLAVORS = [
-    "dev",
-    "release",
-    "debug",
-    "profile",
-    "tsan",
-    "lsan",
-    "tysan",
-    "fuzzing",
-    "coverage",
-    "mutate",
-]
-
 [
     config_setting(
         name = "flavor_" + flavor,
         values = {"platform_suffix": flavor},
     )
-    for flavor in _FLAVORS
+    for flavor in SQ_FLAVORS
 ]
 
 # One setting a flavour and a place (the places are
@@ -82,16 +75,50 @@ _FLAVORS = [
             "//engine/bazel/platforms:" + place,
         ],
     )
-    for flavor in [
-        "dev",
-        "release",
-    ]
+    for flavor in SQ_FLAVORS
     for place in [
         "macos_arm64",
         "linux_x86_64",
         "linux_aarch64",
     ]
 ]
+
+# A flavour of the locked LLVM under Xcode's clang on macOS, the keys of
+# flags.bzl's SQ_FLAVOR_REFUSAL: each fails with its Fix: line.
+[
+    selects.config_setting_group(
+        name = flavor + "_under_apple_clang",
+        match_all = [
+            ":flavor_" + flavor,
+            "//engine/bazel/platforms:apple_on_macos",
+        ],
+    )
+    for flavor in SQ_NEEDS_LLVM
+]
+
+# dev where its compiler is the locked LLVM: on macOS under --config=llvm, and
+# on Linux always, where the locked Clang is the one compiler. There
+# AddressSanitizer's leak check is on (ASAN_OPTIONS=detect_leaks=1,
+# flags.bzl's SQ_TEST_ENVIRONMENT) and LeakSanitizer's canary is built, as
+# CMake's llvm-dev preset gives both (hardening.cmake, lines 176-184;
+# engine/tests/CMakeLists.txt, lines 75-78). Apple's runtime refuses
+# detect_leaks=1 on Apple silicon, so dev under Xcode's clang has neither.
+selects.config_setting_group(
+    name = "dev_under_locked_llvm_on_mac",
+    match_all = [
+        ":flavor_dev",
+        "//engine/bazel/platforms:llvm_on_macos",
+    ],
+)
+
+selects.config_setting_group(
+    name = "dev_with_leak_check",
+    match_any = [
+        ":dev_under_locked_llvm_on_mac",
+        ":dev_on_linux_x86_64",
+        ":dev_on_linux_aarch64",
+    ],
+)
 
 # sqlearn's version (docs/specs/bazel.md §6.6), read by the build identity,
 # the extension's describe file and the site's METADATA, whose version the
@@ -109,6 +136,40 @@ string_flag(
 # The flag's value in a file, the version the tests expect
 # (//engine/module:module_imports_test, //engine/extension:describe_test).
 sq_version_file(name = "version_file")
+
+# Mutation testing with Mull (engine/bazel/mutate.bzl), on the two groups'
+# programs CMake's `just test local mutate` runs (validation/_mutate.py,
+# PROGRAMS): the full tier's, in mutate alone, on macOS:
+#   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= //engine:mutate_test
+sq_mutate_test(
+    name = "mutate_test",
+    programs = [
+        "//engine/src/core:test_core",
+        "//engine/src/raw:test_raw",
+    ],
+)
+
+# The coverage gate of our C++ (engine/bazel/coverage.bzl), on the programs
+# CMake's `just test local coverage` runs (every CTest test of its coverage
+# preset that runs a program of ours): each group's tests, the groups found
+# as the subpackages of src/ but bindings/, and each replay on its kept
+# corpus. The full tier's, in coverage alone, on macOS:
+#   tools/bin/bazel test --config=llvm --config=coverage --test_tag_filters= //engine:coverage_test
+sq_coverage_test(
+    name = "coverage_test",
+    replays = {
+        "//engine/fuzz:replay_parse_version": ["//engine/fuzz:corpus_parse_version"],
+        "//engine/fuzz:replay_moments": ["//engine/fuzz:corpus_moments"],
+        "//engine/fuzz:replay_linalg": ["//engine/fuzz:corpus_linalg"],
+    },
+)
+
+# The gate is the full tier's alone, never by change.
+sq_tier_test(
+    name = "coverage_tier_test",
+    tag = "full",
+    targets = ["coverage_test"],
+)
 
 # Every BUILD.bazel and .bzl file under engine/, which
 # //engine/bazel/tests:one_home_test reads (engine/bazel/bazel_files.bzl).

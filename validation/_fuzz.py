@@ -6,7 +6,10 @@ hold at most :data:`MAX_FILES` files and :data:`MAX_BYTES` bytes, so it
 cannot grow without anyone seeing: the repository keeps every file in its
 history, each test run replays all of them, and the replay program takes
 each file on its command line. The recipe passes :data:`MAX_LEN` to
-libFuzzer as ``-max_len``, so no input it writes is longer.
+libFuzzer as ``-max_len``, so no input it writes is longer. Bazel's merge
+run (``bazel run //engine/fuzz:merge_<target>``, engine/bazel/fuzz.sh) checks
+the cap with the same :func:`main`, naming its own program in the fix
+(``--program``).
 """
 
 from __future__ import annotations
@@ -25,18 +28,20 @@ MAX_LEN = 4096
 file when the cap was set."""
 
 
-def problems(corpus: Path) -> list[str]:
+def problems(corpus: Path, program: str | None = None) -> list[str]:
     """Return what makes `corpus`, one target's directory, break the cap.
 
     Each problem names the target, what it holds against the cap, and the
-    fix.
+    fix, which runs `program`: by default CMake's fuzzing build's
+    ``engine/build/fuzzing/fuzz/fuzz_<target>``.
     """
     files = sorted(p for p in corpus.iterdir() if p.is_file())
     size = sum(p.stat().st_size for p in files)
     target = corpus.name
+    program = program or f"engine/build/fuzzing/fuzz/fuzz_{target}"
     fix = (
         f"Fix: keep only the inputs that add coverage: run "
-        f"engine/build/fuzzing/fuzz/fuzz_{target} -merge=1 <an empty directory> "
+        f"{program} -merge=1 <an empty directory> "
         f"engine/fuzz/corpus/{target}, then replace engine/fuzz/corpus/{target}'s "
         "files with that directory's and commit them"
     )
@@ -55,10 +60,23 @@ def problems(corpus: Path) -> list[str]:
 def main(argv: list[str]) -> int:
     """Check each corpus directory in `argv`; print its problems.
 
+    ``--program <path>`` first names the fuzz program the fix runs; it must
+    be followed by at least one corpus, or nothing would be checked.
+
     Returns:
-        0 when every corpus keeps the cap, 1 otherwise.
+        0 when every corpus keeps the cap, 1 otherwise, 2 for ``--program``
+        with no corpus after it.
     """
-    found = [p for corpus in argv for p in problems(Path(corpus))]
+    program = None
+    if argv[:1] == ["--program"]:
+        if len(argv) < 3:
+            print(  # noqa: T201
+                "--program <path> names no corpus to check.\n"
+                "Fix: --program <path> engine/fuzz/corpus/<target> ..."
+            )
+            return 2
+        program, argv = argv[1], argv[2:]
+    found = [p for corpus in argv for p in problems(Path(corpus), program)]
     for problem in found:
         print(problem)  # noqa: T201
     return 1 if found else 0

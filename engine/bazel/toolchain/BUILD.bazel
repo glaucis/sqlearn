@@ -15,7 +15,9 @@ load("@rules_cc//cc/toolchains:feature.bzl", "cc_feature")
 load("@rules_cc//cc/toolchains:feature_set.bzl", "cc_feature_set")
 load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load(":installed_test.bzl", "sq_installed_test_suite")
+load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:flags.bzl", "SQ_FLAVOR_REFUSAL", "sq_flavor_guard")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -24,6 +26,13 @@ package(default_visibility = ["//visibility:public"])
 exports_files(
     ["repos.bzl"],
     visibility = ["//tests/validation:__pkg__"],
+)
+
+# Mull's pins, which //engine/bazel/tests:mull_pins_test holds to
+# just/fetch.just's.
+exports_files(
+    ["mull.bzl"],
+    visibility = ["//engine/bazel/tests:__pkg__"],
 )
 
 # The wrapper every tool of the two toolchains is run through, which repos.bzl
@@ -95,6 +104,43 @@ cc_args(
     args = ["-Wl,-oso_prefix,__BAZEL_EXECUTION_ROOT__/"],
 )
 
+# A program's debug information beside it, <program>.dSYM, made at the link
+# (finding 1 of part 1's review): on macOS the program keeps no debug lines
+# of its own, only the debug map naming its objects relative to the
+# execution root (-oso_prefix), which a test, run elsewhere, cannot follow,
+# so AddressSanitizer's reports named an address (main+0x2dc) and no line.
+# rules_cc declares the .dSYM when this feature is on, as the link's
+# output; the wrapper (wrapper.sh) runs dsymutil after the link, in the
+# execution root, where those paths lead. Only the action's environment
+# names it: the link's line is unchanged. A canary's test places the .dSYM
+# beside its program in its runfiles (compile_test.bzl, sq_canary), and
+# //engine/bazel/tests:report_lines_test every test program's; a cc_test's
+# own runfiles cannot hold its link's output, so a group's test finds it
+# beside the program in bazel-out, where the symbolizer looks (the program's
+# real path): .bazelrc's --remote_download_regex fetches it there when the
+# link came from the disk cache (report_lines_real_test).
+cc_args(
+    name = "dsym_args",
+    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+    env = {"SQ_DSYM_PATH": "{dsym_path}"},
+    format = {"dsym_path": "@rules_cc//cc/toolchains/variables:dsym_path"},
+    requires_not_none = "@rules_cc//cc/toolchains/variables:dsym_path",
+)
+
+cc_feature(
+    name = "generate_dsym_file",
+    args = [":dsym_args"],
+    overrides = "@rules_cc//cc/toolchains/features/legacy:generate_dsym_file",
+)
+
+# The feature where the program keeps no debug lines of its own: macOS.
+_DSYM_ON_MACOS = sq_by_place(
+    "the .dSYM made at a program's link",
+    macos_arm64 = [":generate_dsym_file"],
+    linux_x86_64 = [],
+    linux_aarch64 = [],
+)
+
 # Apple's archiver and linker write each object's modification time unless
 # ZERO_AR_DATE is set, so a rebuilt object of the same bytes would change the
 # archive and the program (engine/cmake/groups.cmake, sq_stable_link).
@@ -115,6 +161,45 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     args = ["-mmacosx-version-min=27.0"],
+)
+
+# A flavour of the locked LLVM (SQ_NEEDS_LLVM) under Xcode's clang fails here,
+# on every C++ target, ours and third-party, with the flavour's Fix: line
+# (engine/bazel/flags.bzl, SQ_FLAVOR_REFUSAL): never built by another
+# compiler. Both toolchains carry it, the locked LLVM's for one home; it
+# gives no argument, and its guard no file.
+sq_flavor_guard(
+    name = "flavor_guard",
+    refusal = SQ_FLAVOR_REFUSAL,
+)
+
+cc_args(
+    name = "flavor_guard_args",
+    actions = [
+        "@rules_cc//cc/toolchains/actions:compile_actions",
+        "@rules_cc//cc/toolchains/actions:link_actions",
+    ],
+    data = [":flavor_guard"],
+)
+
+# Mull's plugin, on ours in mutate (engine/bazel/flags.bzl, _MULL_PLUGIN),
+# reads its settings from the file MULL_CONFIG names, else from a mull.yml it
+# finds walking up from the compile's working folder: under Bazel the
+# execution root, where none lies. So every compile of the locked LLVM in
+# mutate is given MULL_CONFIG, the declared engine/mull.yml by its path from
+# that root (SQ_COMPILER_INPUTS makes it an input of each compile of ours).
+# An environment entry of the toolchain's (env_set), not --action_env in
+# .bazelrc: that would reach every action of the command, the release
+# folder's that the transition builds (DuckDB's step) among them, and give
+# each a key of its own. It carries no argument; third-party compiles carry
+# no plugin, so they read nothing of it.
+cc_args(
+    name = "mull_config",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    env = select({
+        "//engine:flavor_mutate": {"MULL_CONFIG": "engine/mull.yml"},
+        "//conditions:default": {},
+    }),
 )
 
 _REPEATABLE = [":file_prefix_map"]
@@ -248,15 +333,20 @@ cc_toolchain(
     name = "apple_clang",
     args = [
         "@sq_apple_clang//:system",
+        ":flavor_guard_args",
         ":macos_minimum",
         ":parse_headers_args",
     ] + _REPEATABLE + _REPEATABLE_ON_MACOS,
     compiler = "clang",
     enabled_features = _BAZELS_OWN + [
         ":external_include_paths",
+        ":generate_dsym_file",
         ":module_maps",
     ],
-    known_features = _BAZELS_OWN + _FEATURES + [":external_include_paths"],
+    known_features = _BAZELS_OWN + _FEATURES + [
+        ":external_include_paths",
+        ":generate_dsym_file",
+    ],
     module_map = "@sq_apple_clang//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,
@@ -269,6 +359,8 @@ cc_toolchain(
     name = "locked_llvm",
     args = [
         "@sq_locked_llvm//:system",
+        ":flavor_guard_args",
+        ":mull_config",
         ":parse_headers_args",
     ] + _REPEATABLE + select({
         "@platforms//os:macos": [":macos_minimum"] + _REPEATABLE_ON_MACOS,
@@ -279,11 +371,11 @@ cc_toolchain(
         ":external_include_paths",
         ":module_maps",
         "@sq_locked_llvm//:standard_library_run_path",
-    ],
+    ] + _DSYM_ON_MACOS,
     known_features = _BAZELS_OWN + _FEATURES + [
         ":external_include_paths",
         "@sq_locked_llvm//:standard_library_run_path",
-    ],
+    ] + _DSYM_ON_MACOS,
     module_map = "@sq_locked_llvm//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,
@@ -328,6 +420,20 @@ toolchain(
     target_compatible_with = ["@platforms//os:linux"],
     toolchain = ":locked_llvm",
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+# AddressSanitizer's symbolizer, of the compiler that built the program
+# (ASAN_SYMBOLIZER_PATH; engine/bazel/compile_test.bzl, sq_canary): Xcode's
+# atos under Xcode's clang, the locked llvm-symbolizer under the locked LLVM.
+# Each reads a program's .dSYM beside it on macOS, the program itself on
+# Linux.
+alias(
+    name = "symbolizer",
+    actual = sq_by_compiler(
+        "AddressSanitizer's symbolizer",
+        apple = "@sq_apple_clang//:symbolizer",
+        llvm = "@sq_locked_llvm//:symbolizer",
+    ),
 )
 
 # The packages installed under tools/.pixi against the lock's

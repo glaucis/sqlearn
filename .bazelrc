@@ -12,6 +12,14 @@ common --repository_cache=~/.cache/sqlearn/bazel-repository-cache
 common --experimental_disk_cache_gc_max_size=10G
 common --experimental_disk_cache_gc_max_age=14d
 
+# Every program's .dSYM, fetched beside it from the disk cache, as the
+# program is: Bazel fetches only what a command asks for, and a test's
+# program is read by AddressSanitizer's symbolizer at its real path, whose
+# .dSYM no runfile names (engine/bazel/toolchain/BUILD.bazel,
+# generate_dsym_file; //engine/bazel/tests:report_lines_real_test).
+# --output_groups=+dsyms was tried and fetches nothing under bazel test.
+common --remote_download_regex=.*\.dSYM/.*
+
 # MODULE.bazel.lock is committed and read, never rewritten: a build pins the
 # rule sets and resolves nothing anew. Move a pin by hand, then:
 #   tools/bin/bazel mod deps --lockfile_mode=update
@@ -40,15 +48,38 @@ build --strip=never
 build --process_headers_in_dependencies
 
 # The flavour of our sources (engine/bazel/flags.bzl): dev unless
-# --config=release says otherwise. A flavour is the output folder's suffix,
-# read by //engine:flavor_<name>, so a switch between flavours recompiles
-# nothing, and the transition to release (engine/bazel/release.bzl) lands in
-# the folder --config=release builds in. Nothing else on a command line or
-# in this file sets the suffix; in the graph, two set it: that transition,
-# and sq_flags_test's config_settings (engine/bazel/flags_test.bzl).
+# --config=<flavour> names another of CMake's presets' ten. A flavour is the
+# output folder's suffix, read by //engine:flavor_<name>, so a switch between
+# flavours recompiles nothing, and the transition to release
+# (engine/bazel/release.bzl) lands in the folder --config=release builds in.
+# Each config sets the suffix and nothing else. On macOS lsan, tysan,
+# fuzzing, coverage and mutate build with the locked LLVM alone: name both,
+# --config=llvm --config=lsan; under Xcode's clang they fail with that Fix:
+# line, and --config=llvm still builds in the folder of the flavour it
+# names. Nothing else on a command line or in this file sets the suffix; in
+# the graph, that transition sets it, and the config_settings of the
+# analysis tests of engine/bazel/flags_test.bzl and sq_canaries_test
+# (engine/bazel/tests/canaries_test.bzl).
 build --config=dev
 build:dev --platform_suffix=dev
 build:release --platform_suffix=release
+build:debug --platform_suffix=debug
+build:profile --platform_suffix=profile
+build:tsan --platform_suffix=tsan
+build:lsan --platform_suffix=lsan
+build:tysan --platform_suffix=tysan
+build:fuzzing --platform_suffix=fuzzing
+build:coverage --platform_suffix=coverage
+build:mutate --platform_suffix=mutate
+
+# bazel test builds the tests it runs and what they read, nothing else: a
+# test its tag filter leaves out (--test_tag_filters=-full) is not built
+# either, nor its data, so the by-change tier never compiles the sanitized
+# DuckDB (//engine/bazel/duckdb:step_sanitized) or long_link's 400 units, as
+# bazel.yml's Linux build already had it. A target no test reads is held by
+# a build_test of its own (the fuzz targets' objects,
+# engine/bazel/compile_test.bzl); bazel build still builds everything named.
+test --build_tests_only
 
 # The Python tests (engine/bazel/pytest.bzl) run with the network off (ADR
 # 0006), and with Xcode's DEVELOPER_DIR when it is set, which the tools'

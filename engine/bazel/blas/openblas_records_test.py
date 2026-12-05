@@ -10,7 +10,9 @@ does.
 
 The step runs outside Bazel's sandbox, as DuckDB's does, so the same reads
 hold it (engine/bazel/duckdb/step_records.py, as step_paths_test uses them):
-every path its cache names is under a place it may read, and its compiler,
+every path its cache names is under a place it may read, or a system tool
+of its own list (OPENBLAS_SYSTEM_TOOLS: DuckDB's and ProcessorCount's two,
+which its configure alone reads), and its compiler,
 archiver, index and linker are the toolchain's and the lock's under Bazel's
 output base, never the system's.
 
@@ -26,6 +28,7 @@ import sys
 from pathlib import Path
 
 from engine.bazel.duckdb.step_records import (
+    OPENBLAS_SYSTEM_TOOLS,
     allowed,
     cache,
     compiler_failures,
@@ -86,7 +89,12 @@ def place_failures(record: Path, pins: Path, compiler: str) -> list[str]:
     values = cache(record)
     texts = {"CMakeCache.txt": record.read_text(encoding="utf-8")}
     return (
-        path_failures(texts, allowed(base, checkout, None), forbidden(checkout))
+        path_failures(
+            texts,
+            allowed(base, checkout, None),
+            forbidden(checkout),
+            OPENBLAS_SYSTEM_TOOLS,
+        )
         + compiler_failures(values, base, compiler, ("C",))
         + tool_failures(values, base, None)
     )

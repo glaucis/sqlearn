@@ -11,8 +11,14 @@ import pytest
 
 
 def test_duckdb_answers_a_query():
-    """The engine imports and computes in this environment."""
-    assert duckdb.execute("select sum(range) from range(1000)").fetchone() == (499500,)
+    """The engine imports and computes in this environment.
+
+    The whole result is fetched: one left unfinished on the default
+    connection refuses the next test's query there, when one pytest runs
+    every file (the Python coverage gate, //tests:coverage_test).
+    """
+    found = duckdb.execute("select sum(range) from range(1000)").fetchall()
+    assert found == [(499500,)]
 
 
 def test_the_runtime_dependency_is_numpy_alone():

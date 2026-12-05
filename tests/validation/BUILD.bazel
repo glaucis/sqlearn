@@ -57,7 +57,7 @@ sq_pytest_files(
             "deps": _SCIKIT_LEARN,
             "imports_sqlearn": True,
         },
-        "test__bazel_runs.py": {},
+        "test__bazel_runs.py": {"data": ["//engine/bazel:skipped_on_linux.txt"]},
         "test__bench.py": {"data": ["conftest.py"]},
         # ccache comes from the locked tools' folder on PATH.
         "test__build_cache.py": {},

@@ -8,7 +8,7 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:platforms.bzl", "sq_with_the_step")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
@@ -53,6 +53,7 @@ cc_library(
         "src/messages.hpp",
         "src/sqlearn_extension.cpp",
     ],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
     alwayslink = True,
@@ -154,6 +155,9 @@ sq_sql_tests(
     ),
     data = glob(["test/**"]),
     runner = "//engine/sqllogic:unittest",
+    # The same files under the sanitized DuckDB (macOS alone, the full
+    # tier): `sql_<file>_sanitized`, with that build's canaries.
+    sanitized_runner = "//engine/sqllogic:unittest_sanitized",
 )
 
 # Its Bazel files and those below it, for //engine:bazel_files

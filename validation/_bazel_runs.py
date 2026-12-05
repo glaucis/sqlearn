@@ -1,17 +1,19 @@
 """What a run of ``bazel.yml`` reads of itself: its tests, and its cache.
 
-``tested`` and ``ran`` read a build-event file (Bazel's
-``--build_event_json_file``, one JSON event a line). ``listing``, ``changed``
-and ``prune`` keep the three paths of the run's one Actions cache entry
-(``STORES``, docs/architecture/stores.md): the entry is saved only when the
-run added a file, and Bazel's disk cache is pruned, after a whole run that
-passed (bazel.yml's default patterns and the wheel), of each entry the run did
-not read or write, since Bazel refreshes an entry's time when it reads it.
-``ported`` and ``today`` run the test files Bazel has targets for as ``just
-test local python`` runs them, to set today's Linux beside Bazel's. Run as
-``python -m validation._bazel_runs <what> ...`` (``just runner bazel``). It
-imports the standard library only: a runner reads it before it has an
-environment.
+``tested``, ``ran`` and ``skipped`` read a build-event file (Bazel's
+``--build_event_json_file``, one JSON event a line); ``skipped`` sets the
+tests skipped as incompatible beside one row of
+``engine/bazel/skipped_on_linux.txt``, the one list of them. ``listing``,
+``changed`` and ``prune`` keep the three paths of the run's one Actions cache
+entry (``STORES``, docs/architecture/stores.md): the entry is saved only when
+the run added a file (``changed`` names each store's first it counts), and
+Bazel's disk cache is pruned, after a whole run that passed (bazel.yml's
+default patterns and the wheel), of each entry the run did not read or write,
+since Bazel refreshes an entry's time when it reads it. ``ported`` and
+``today`` run the test files Bazel has targets for as ``just test local
+python`` runs them, to set today's Linux beside Bazel's. Run as ``python -m
+validation._bazel_runs <what> ...`` (``just runner bazel``). It imports the
+standard library only: a runner reads it before it has an environment.
 """
 
 import argparse
@@ -127,6 +129,131 @@ def ran(bep: Path, allowed: Sequence[str]) -> list[str]:
     return [o.label for o in tested(bep) if not o.cached and o.label not in allowed]
 
 
+def _tag_filters(event: dict[str, object]) -> list[str] | None:
+    """Return the ``--test_tag_filters`` of a canonical command line's event,
+    the last given (a .bazelrc's among them); None for another event or when
+    none is given."""
+    line = event.get("structuredCommandLine")
+    if not isinstance(line, dict) or line.get("commandLineLabel") != "canonical":
+        return None
+    found = None
+    for section in line.get("sections", []):
+        for option in section.get("optionList", {}).get("option", []):
+            if option.get("optionName") == "test_tag_filters":
+                value = str(option.get("optionValue", ""))
+                found = [tag for tag in value.split(",") if tag]
+    return found
+
+
+def _passes(tags: Sequence[str], filters: Sequence[str]) -> bool:
+    """Return whether a test of `tags` passes Bazel's tag `filters`: none of
+    the excluded (``-tag``), and one of the wanted when any is."""
+    excluded = {f[1:] for f in filters if f.startswith("-")}
+    wanted = {f.removeprefix("+") for f in filters if not f.startswith("-")}
+    return not excluded & set(tags) and (not wanted or bool(wanted & set(tags)))
+
+
+def skipped(bep: Path) -> list[str]:
+    """Return the tests of `bep` that Bazel skipped as incompatible, in order.
+
+    Parameters
+    ----------
+    bep : Path
+        A build-event file of ``bazel test``.
+
+    Returns
+    -------
+    list of str
+        Each test target (a target with a test size) whose completion was
+        aborted as ``SKIPPED`` and whose tags pass the command's
+        ``--test_tag_filters``: a test the filter leaves out is built, so
+        skipped too when incompatible, but would not have run.
+    """
+    filters: list[str] = []
+    tests: dict[str, list[str]] = {}
+    found = []
+    for event in _events(bep):
+        key = event.get("id", {})
+        if not isinstance(key, dict):
+            continue
+        given = _tag_filters(event)
+        if given is not None:
+            filters = given
+        if "targetConfigured" in key and "configured" in event:
+            configured = event["configured"]
+            if isinstance(configured, dict) and "testSize" in configured:
+                label = str(key["targetConfigured"]["label"])
+                tests[label] = [str(t) for t in configured.get("tag", [])]
+        elif "targetCompleted" in key:
+            aborted = event.get("aborted")
+            label = str(key["targetCompleted"]["label"])
+            if (
+                isinstance(aborted, dict)
+                and aborted.get("reason") == "SKIPPED"
+                and label in tests
+                and _passes(tests[label], filters)
+            ):
+                found.append(label)
+    return found
+
+
+def expected(path: Path, row: str) -> dict[str, str]:
+    """Return the tests `path` lists as skipped in `row`, each with its reason.
+
+    Parameters
+    ----------
+    path : Path
+        The list (``engine/bazel/skipped_on_linux.txt``): a ``[row]`` line
+        opens each row's section, then one test a line, its label, a space
+        and its reason; ``#`` opens a comment line.
+    row : str
+        The section to read: ``change``, or one of the full tier's rows.
+
+    Returns
+    -------
+    dict of str to str
+        Each label with its reason, in the file's order.
+
+    Raises
+    ------
+    ValueError
+        When a line is no label with its reason, a label is listed twice in
+        one row, a row's header twice, a line comes before any row, or `row`
+        has no section.
+    """
+    rows: dict[str, dict[str, str]] = {}
+    here: dict[str, str] | None = None
+    for number, line in enumerate(path.read_text().splitlines(), start=1):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        place = f"{path}:{number}"
+        if text.startswith("[") and text.endswith("]"):
+            if text[1:-1] in rows:
+                msg = f"{place}: {text} twice: one section a row"
+                raise ValueError(msg)
+            here = rows[text[1:-1]] = {}
+            continue
+        label, _, reason = text.partition(" ")
+        if here is None:
+            msg = f"{place}: {label} comes before any [row]"
+            raise ValueError(msg)
+        if not label.startswith("//") or ":" not in label:
+            msg = f"{place}: {label} is not a label (//package:name)"
+            raise ValueError(msg)
+        if not reason.strip():
+            msg = f"{place}: {label} has no reason: say why it is skipped"
+            raise ValueError(msg)
+        if label in here:
+            msg = f"{place}: {label} is listed twice in one row"
+            raise ValueError(msg)
+        here[label] = reason.strip()
+    if row not in rows:
+        msg = f"{path} has no [{row}] section"
+        raise ValueError(msg)
+    return rows[row]
+
+
 def _files(store: Path) -> Iterator[Path]:
     """Yield every file under `store`, links as files."""
     for folder, _, names in os.walk(store):
@@ -182,15 +309,41 @@ def _stores(home: Path) -> dict[str, Path]:
     return {name: home / path for name, path in STORES.items()}
 
 
-def _changed(saved: dict[str, dict[str, int]], home: Path) -> bool:
-    """Return whether a store of `home` holds a file `saved` does not, or a
-    file whose size moved."""
-    for name, store in _stores(home).items():
+SHOWN = 20
+"""How many of a store's files ``changed`` counts it names."""
+
+
+def resized(saved: dict[str, dict[str, int]], home: Path) -> dict[str, list[str]]:
+    """Return, a store, each file of `home`'s stores that `saved` does not
+    hold, or whose size moved, sorted.
+
+    Parameters
+    ----------
+    saved : dict of str to dict of str to int
+        A listing, as ``list`` writes it: each store's files and sizes.
+    home : Path
+        The home folder the stores are under.
+
+    Returns
+    -------
+    dict of str to list of str
+        Each store that has one, with one line a file:
+        ``<store>/<path>: added, <n> bytes`` or
+        ``<store>/<path>: <before> bytes, now <after>``.
+    """
+    found: dict[str, list[str]] = {}
+    for name, store in sorted(_stores(home).items()):
         before = saved.get(name, {})
+        lines = []
         for path, size in listing(store).items():
-            if before.get(path) != size:
-                return True
-    return False
+            was = before.get(path)
+            if was is None:
+                lines.append(f"{name}/{path}: added, {size} bytes")
+            elif was != size:
+                lines.append(f"{name}/{path}: {was} bytes, now {size}")
+        if lines:
+            found[name] = sorted(lines)
+    return found
 
 
 def ported(root: Path) -> list[str]:
@@ -280,13 +433,7 @@ def _tested(bep: Path) -> int:
     """Print each test of `bep` and the counts; 1 when none is named, or
     when `bep` was not written."""
     if not bep.is_file():
-        _say(
-            f"{bep} was not written: the step that tests did not run, or "
-            "Bazel stopped before it began\nFix: read the step before this "
-            "one in the run's log",
-            err=True,
-        )
-        return 1
+        return _not_written(bep)
     outcomes = tested(bep)
     for o in outcomes:
         _say(f"{o.label} {o.status}{' (cached)' if o.cached else ''}")
@@ -308,9 +455,60 @@ def _tested(bep: Path) -> int:
     return 0
 
 
+def _not_written(bep: Path) -> int:
+    """Say that the build-event file `bep` was not written; return 1."""
+    _say(
+        f"{bep} was not written: the step that tests did not run, or "
+        "Bazel stopped before it began\nFix: read the step before this "
+        "one in the run's log",
+        err=True,
+    )
+    return 1
+
+
+def _skipped(bep: Path, listed: Path, row: str) -> int:
+    """Print the tests `bep` skipped as incompatible beside `row` of
+    `listed`; 1 when one is not listed, one listed was not skipped, or a
+    file cannot be read."""
+    if not bep.is_file():
+        return _not_written(bep)
+    try:
+        wanted = expected(listed, row)
+    except ValueError as error:
+        _say(
+            f"{error}\nFix: write each line of {listed} as a label, a space "
+            "and its reason, under its row's [row] line",
+            err=True,
+        )
+        return 1
+    found = skipped(bep)
+    ran_here = {o.label for o in tested(bep)}
+    problems = [f"skipped, not listed: {x}" for x in found if x not in wanted]
+    problems += [
+        f"listed, not skipped: {label} "
+        f"({'it was tested' if label in ran_here else 'not in the run'})"
+        for label in wanted
+        if label not in found
+    ]
+    for label in found:
+        _say(f"{label} skipped: {wanted.get(label, 'not listed')}")
+    for problem in problems:
+        _say(problem, err=True)
+    if problems:
+        _say(
+            "Fix: a test skipped as incompatible is a check this place lost: "
+            f"make it compatible, or list it with its reason under [{row}] in "
+            f"{listed}; a listed test that is not skipped comes off the list",
+            err=True,
+        )
+        return 1
+    _say(f"{len(found)} tests skipped, as the row {row} lists")
+    return 0
+
+
 def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
-    """Run one of ``list``, ``changed``, ``prune``, ``tested``, ``ran`` and
-    ``today``.
+    """Run one of ``list``, ``changed``, ``prune``, ``tested``, ``ran``,
+    ``skipped`` and ``today``.
 
     Parameters
     ----------
@@ -332,6 +530,10 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     one = commands.add_parser("ran")
     one.add_argument("bep", type=Path)
     one.add_argument("--only", nargs="*", default=[])
+    check = commands.add_parser("skipped")
+    check.add_argument("bep", type=Path)
+    check.add_argument("--expected", type=Path, required=True)
+    check.add_argument("--row", required=True)
     commands.add_parser("today").add_argument("out", type=Path)
     try:
         args = parser.parse_args(argv)
@@ -346,8 +548,15 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
         _say(f"listed {files} files of {len(stores)} stores in {args.file}")
         return 0
     if args.what == "changed":
-        saved = json.loads(args.file.read_text())
-        _say(f"changed={'true' if _changed(saved, home) else 'false'}")
+        found = resized(json.loads(args.file.read_text()), home)
+        if not found:
+            _say("0 files added or resized")
+        for name, lines in found.items():
+            first = f", the first {SHOWN}" if len(lines) > SHOWN else ""
+            _say(f"{name}: {len(lines)} files added or resized{first}:")
+            for line in lines[:SHOWN]:
+                _say(f"  {line}")
+        _say(f"changed={'true' if found else 'false'}")
         return 0
     if args.what == "prune":
         files, size = prune(stores["disk"], args.file.stat().st_mtime)
@@ -355,6 +564,8 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
         return 0
     if args.what == "tested":
         return _tested(args.bep)
+    if args.what == "skipped":
+        return _skipped(args.bep, args.expected, args.row)
     if args.what == "ran":
         found = ran(args.bep, args.only)
         for label in found:

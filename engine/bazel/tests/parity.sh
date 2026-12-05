@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Bazel runs what CTest runs (docs/plans/2026-12-03-bazel.md, part 1): for the
-# CMake presets dev, release and sqllogic, lists CTest's tests and Bazel's
-# (tests(//engine/...)), and names each CTest test with no Bazel twin, or
-# whose twin Bazel would skip in that flavour (a canary's select could skip it
-# in dev unseen). CTest's one sqllogic test has one twin a SQL test file, the
-# tests of //engine/extension:sql, as many as the files its runner takes.
+# Bazel runs what CTest runs (docs/plans/2026-12-03-bazel.md, parts 1 and 5):
+# for the CMake presets dev, release, sqllogic, tsan, lsan, tysan and
+# llvm-dev, lists CTest's tests and Bazel's (tests(//engine/...)), and names
+# each CTest test with no Bazel twin, or whose twin Bazel would skip in that
+# flavour (a canary's select could skip it unseen). CTest's one sqllogic
+# test has one twin a SQL test file, the tests of //engine/extension:sql, as
+# many as the files its runner takes.
 # Run by hand until part 7: it reads CMake's build folders, which are not
 # Bazel's inputs.
 #
@@ -12,11 +13,12 @@
 #
 # The workspace defaults to this checkout, the build root to its engine/build
 # (each preset's folder must have been configured: just test local engine
-# for dev and release, just test local sql for sqllogic).
+# for dev and release, just test local sql for sqllogic, just test local
+# sanitize for tsan, lsan, tysan and llvm-dev).
 # Exits 0 when every test has its twin, 1 when one has none, 2 on bad input.
 #
-# It runs Bazel with --config=release, which discards Bazel's analysis cache:
-# do not run it just before a warm timing.
+# It runs Bazel with each preset's --config, which discards Bazel's analysis
+# cache: do not run it just before a warm timing.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -24,34 +26,35 @@ root=$(cd "${1:-$here/../../..}" && pwd -P)
 builds=${2:-$root/engine/build}
 bazel=$root/tools/bin/bazel
 ctest=$root/tools/bin/ctest
-presets=(dev release sqllogic)
+presets=(dev release sqllogic tsan lsan tysan llvm-dev)
 
-# The flavour a preset builds, which its twins must run in: the sqllogic
-# preset builds the release's, as the runner the SQL tests run is.
-flavor() {
+# The configs of the flavour a preset builds, which its twins must run in:
+# the sqllogic preset builds the release's, as the runner the SQL tests run
+# is; llvm-dev is dev under the locked LLVM, which lsan and tysan need too.
+configs() {
     case $1 in
-        sqllogic) echo release ;;
-        *) echo "$1" ;;
+        sqllogic) echo --config=release ;;
+        llvm-dev) echo --config=llvm --config=dev ;;
+        lsan | tysan) echo "--config=llvm --config=$1" ;;
+        *) echo "--config=$1" ;;
     esac
 }
 
-# CTest's tests with no twin yet, each with the part that brings it.
+# CTest's tests with no twin yet, each with the part that brings it: none,
+# part 5 having given the last ones theirs.
 not_in_this_part() {
-    case $1 in
-        tysan_hook.*) echo "part 5" ;;
-        canary.tsan | canary.lsan | canary.tysan) echo "part 5" ;;
-        *) return 1 ;;
-    esac
+    return 1
 }
 
 # The Bazel labels of a CTest test, one a line, or nothing when no rule names
 # one: one label, but for sqllogic, whose twins are the SQL tests.
 twin() {
     case $1 in
-        test_*) echo "//engine/src/${1#test_}:$1" ;;
+        test_*) echo "//engine/src/${1#test_}:${1#test_}_test" ;;
         must_not_compile.*) echo "//engine/tests/must_not_compile:${1#must_not_compile.}" ;;
         canary.*) echo "//engine/tests/canary:${1#canary.}" ;;
-        replay_*) echo "//engine/fuzz:$1" ;;
+        replay_*) echo "//engine/fuzz:${1}_test" ;;
+        tysan_hook.*) echo "//engine/tests/tysan:tysan_hook_${1#tysan_hook.}" ;;
         # No SQL test is no twin: the caller, `if ! labels=$(twin ...)`, reads
         # the failure.
         sqllogic) [ -n "$sql_tests" ] || return 1; echo "$sql_tests" ;;
@@ -69,7 +72,7 @@ done
 for preset in "${presets[@]}"; do
     if [ ! -f "$builds/$preset/CTestTestfile.cmake" ]; then
         echo "parity: $builds/$preset holds no configured CTest build." >&2
-        echo "Fix: just test local engine (it configures dev and release), and just test local sql (sqllogic)" >&2
+        echo "Fix: just test local engine (it configures dev and release), just test local sql (sqllogic), and just test local sanitize (tsan, lsan, tysan, llvm-dev)" >&2
         exit 2
     fi
 done
@@ -81,7 +84,7 @@ trap 'rm -f "$log"' EXIT
 query_failed() {
     cat "$log" >&2
     echo "parity: bazel $1 failed (above)." >&2
-    echo "Fix: run tools/bin/bazel build //engine/... and mend what it reports" >&2
+    echo "Fix: run tools/bin/bazel $1 'tests(//engine/...)' and mend what it reports" >&2
     exit 2
 }
 bazel_tests=$("$bazel" query 'tests(//engine/...)' --output=label 2>"$log") ||
@@ -133,7 +136,7 @@ for preset in "${presets[@]}"; do
     # without its tests would pass every check below.
     if [ "$count" -eq 0 ]; then
         echo "$preset: CTest lists no test in $builds/$preset." >&2
-        echo "Fix: configure and build the preset again (just test local engine for dev and release, just test local sql for sqllogic)" >&2
+        echo "Fix: configure and build the preset again (just test local engine for dev and release, just test local sql for sqllogic, just test local sanitize for tsan, lsan, tysan and llvm-dev)" >&2
         failed=1
     fi
 
@@ -141,7 +144,8 @@ for preset in "${presets[@]}"; do
     # select on the flavour, //engine:flavor_<name> (target_compatible_with).
     if [ "${#twins[@]}" -gt 0 ]; then
         expression=$(printf ' + %s' "${twins[@]}")
-        skipped=$("$bazel" cquery "--config=$(flavor "$preset")" "${expression# + }" \
+        # shellcheck disable=SC2046  # the configs are words, one a config
+        skipped=$("$bazel" cquery $(configs "$preset") "${expression# + }" \
             --output=starlark \
             --starlark:expr='str(target.label) if "IncompatiblePlatformProvider" in providers(target) else ""' \
             2>"$log") || query_failed cquery

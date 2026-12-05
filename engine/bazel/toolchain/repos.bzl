@@ -37,13 +37,14 @@ def _run(rctx, command, fix, environment = {}):
         ))
     return done.stdout.strip()
 
-def _wrap(rctx, name, tool):
-    """Write the wrapper bin/<name> for the tool at an absolute path."""
+def _wrap(rctx, name, tool, dsymutil = ""):
+    """Write the wrapper bin/<name> for the tool at an absolute path, and the
+    dsymutil a link that asks for a .dSYM runs after it (macOS alone)."""
     template = Label("//engine/bazel/toolchain:wrapper.sh")
 
     # Watched, so an edit of the wrapper writes every wrapper again.
     rctx.watch(template)
-    rctx.file("bin/" + name, rctx.read(template).replace("@TOOL@", tool), executable = True)
+    rctx.file("bin/" + name, rctx.read(template).replace("@TOOL@", tool).replace("@DSYMUTIL@", dsymutil), executable = True)
 
 def _builtin_includes(rctx, compiler, arguments, fix):
     """Return the folders the compiler searches for <...> headers by itself."""
@@ -145,6 +146,8 @@ exports_files(["module.modulemap"])
 filegroup(name = "system", visibility = ["//visibility:public"])
 
 filegroup(name = "tools", visibility = ["//visibility:public"])
+
+filegroup(name = "symbolizer", visibility = ["//visibility:public"])
 """)
         return
     developer = _developer(rctx, _XCODE_FIX)
@@ -156,8 +159,15 @@ filegroup(name = "tools", visibility = ["//visibility:public"])
         "clang++": _run(rctx, ["xcrun", "--find", "clang++"], _XCODE_FIX, environment),
         "libtool": _run(rctx, ["xcrun", "--find", "libtool"], _XCODE_FIX, environment),
     }
+
+    # Xcode's dsymutil, which a link run by a wrapper may ask for (wrapper.sh),
+    # and its atos, AddressSanitizer's symbolizer under Xcode's clang
+    # (engine/bazel/compile_test.bzl, sq_canary), linked to as the readers of
+    # the locked LLVM are (llvm.bzl).
+    dsymutil = _run(rctx, ["xcrun", "--find", "dsymutil"], _XCODE_FIX, environment)
     for name, tool in tools.items():
-        _wrap(rctx, name, tool)
+        _wrap(rctx, name, tool, dsymutil)
+    rctx.symlink(_run(rctx, ["xcrun", "--find", "atos"], _XCODE_FIX, environment), "bin/atos")
     includes = _builtin_includes(rctx, clang, ["-isysroot", sdk], _XCODE_FIX)
     _module_map(rctx, includes, _XCODE_FIX)
     _write(rctx, "apple", {
@@ -198,32 +208,48 @@ def _locked_llvm_impl(rctx):
     else:
         values["libcxx"] = str(root.get_child("lib"))
         archiver = "llvm-ar"
-    for name in ["clang", "clang++"]:
-        _wrap(rctx, name, str(root.get_child("bin").get_child(name)))
-    _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)))
 
-    # The readers the tests take (:nm, :readelf), links to the locked ones:
-    # llvm-nm and llvm-readelf read Mach-O and ELF alike.
-    for name in ["llvm-nm", "llvm-readelf"]:
+    # On macOS the locked dsymutil, which a link run by a wrapper may ask for
+    # (wrapper.sh); none elsewhere, where a program holds its own debug lines.
+    dsymutil = ""
+    if rctx.os.name == "mac os x":
+        tool = root.get_child("bin").get_child("dsymutil")
+        if not tool.exists:
+            fail("The locked dsymutil is not at {}.\nFix: bash tools/fetch.sh".format(tool))
+        rctx.watch(tool)
+        dsymutil = str(tool)
+    for name in ["clang", "clang++"]:
+        _wrap(rctx, name, str(root.get_child("bin").get_child(name)), dsymutil)
+    _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)), dsymutil)
+
+    # The readers the tests take (:nm, :objdump, :readelf), links to the
+    # locked ones: llvm-nm and llvm-readelf read Mach-O and ELF alike, and
+    # llvm-objdump a Mach-O program's libraries (hook_loaded_test);
+    # llvm-symbolizer, AddressSanitizer's symbolizer under the locked LLVM
+    # (:symbolizer); llvm-cov and llvm-profdata, which read the coverage
+    # flavour's profiles (:cov, :profdata; //engine:coverage_test).
+    for name in ["llvm-cov", "llvm-nm", "llvm-objdump", "llvm-profdata", "llvm-readelf", "llvm-symbolizer"]:
         tool = root.get_child("bin").get_child(name)
         if not tool.exists:
             fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
         rctx.watch(tool)
         rctx.symlink(tool, "bin/" + name)
 
+    # The environment's records of its packages, beside the wrappers, as
+    # they are beside the locked clang: engine/cmake/ccache.cmake finds them
+    # from the compiler's folder, and checks the compiler by its packages
+    # there (sq_compiler_packages), never by --version alone, which a
+    # package built again need not move. DuckDB's step compiles through
+    # these wrappers on Linux, and the sanitized DuckDB's on macOS
+    # (//engine/bazel/duckdb:step_sanitized). The link is no input of either
+    # step: a moved package still reruns it, through the tools' identity
+    # (@sq_tools_identity) its tools carry.
+    rctx.symlink(root.get_child("conda-meta"), "conda-meta")
+
     # The lock's sysroot on Linux, which conda's settings file names
     # (probe:conda_config_test); none on macOS.
     sysroot = ""
     if rctx.os.name == "linux":
-        # The environment's records of its packages, beside the wrappers, as
-        # they are beside the locked clang: engine/cmake/ccache.cmake finds
-        # them from the compiler's folder, and checks the compiler by its
-        # packages there (sq_compiler_packages), never by --version alone,
-        # which a package built again need not move. DuckDB's step compiles
-        # through these wrappers on Linux. The link is no input of the step:
-        # a moved package still reruns it, through the tools' identity
-        # (@sq_tools_identity) its tools carry.
-        rctx.symlink(root.get_child("conda-meta"), "conda-meta")
         triple = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "aarch64"}.get(rctx.os.arch, rctx.os.arch)
         sysroot = str(root.get_child(triple + "-conda-linux-gnu").get_child("sysroot"))
     rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl.
@@ -267,6 +293,11 @@ _LINUX_ARCHIVER = ["llvm-ar", "llvm-ranlib"]
 # The store of DuckDB's step's ccache (docs/architecture/stores.md), bounded
 # by ccache itself (step.sh); validation/_stores.py's DUCKDB_CCACHE names it.
 _DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
+
+# The sanitized DuckDB's (//engine/bazel/duckdb:step_sanitized, macOS alone),
+# a store of its own with its own bound, so neither step's objects evict the
+# other's; validation/_stores.py's DUCKDB_SANITIZE_CCACHE names it.
+_DUCKDB_SANITIZE_CCACHE = "~/.cache/sqlearn/duckdb-sanitize-ccache"
 
 def _build_tools_impl(rctx):
     root = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default").get_child("bin")
@@ -315,7 +346,12 @@ def _build_tools_impl(rctx):
 # cores itself, so the action's key is the same on any machine.
 CORES = {cores}
 CCACHE_STORE = "{store}"
-""".format(cores = cores, store = _DUCKDB_CCACHE.replace("~", home, 1)))
+CCACHE_SANITIZE_STORE = "{sanitize_store}"
+""".format(
+        cores = cores,
+        store = _DUCKDB_CCACHE.replace("~", home, 1),
+        sanitize_store = _DUCKDB_SANITIZE_CCACHE.replace("~", home, 1),
+    ))
     rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake, Ninja and
 # ccache (tools/.pixi/envs/default/bin), for DuckDB's step. Each carries the
 # tools' identity, so a tool that moves reruns the step.
@@ -342,5 +378,5 @@ sq_build_tools = repository_rule(
     implementation = _build_tools_impl,
     environ = ["HOME"],
     local = True,
-    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; its cores and ccache's store.",
+    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; its cores and ccache's two stores.",
 )

@@ -2462,6 +2462,12 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazel_names_no_test_of_the_skip_list",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_that_is_not_linuxs[linux-arm64-0]",
       "outcome": "passed",
       "tier": "quick"
@@ -2504,7 +2510,73 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_changed_gives_its_answer_alone_to_the_outputs",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_bazels_disk_cache_is_pruned_after_a_whole_run_alone",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_run_is_never_pruned",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_run_skips_the_wheels_cached_tests",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_tier_checks_each_rows_skips",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_tier_runs_the_linux_rows",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_tier_shows_each_rows_tests",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_skip_check_fails_the_run_as_the_check_does[0]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_skip_check_fails_the_run_as_the_check_does[1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_skip_check_reads_the_list_after_the_tests",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_skip_check_says_it_did_not_run_on_narrowed_patterns",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_tier_is_change_by_default_or_full",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -3026,6 +3098,12 @@
     },
     {
       "area": "engine/package",
+      "name": "tests/engine/test_package.py::test_a_module_that_is_not_sqlearns_build_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/package",
       "name": "tests/engine/test_package.py::test_an_internal_error_is_a_sqlearn_error",
       "outcome": "passed",
       "tier": "quick"
@@ -3039,6 +3117,12 @@
     {
       "area": "engine/package",
       "name": "tests/engine/test_package.py::test_the_public_api_is_the_recorded_one",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "engine/package",
+      "name": "tests/engine/test_package.py::test_without_the_module_import_sqlearn_says_why_and_how_to_fix",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4208,6 +4292,18 @@
     },
     {
       "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_listed_test_that_ran_fails_naming_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_listed_test_the_run_never_named_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
       "name": "tests/validation/test__bazel_runs.py::test_a_listing_is_each_files_path_and_size",
       "outcome": "passed",
       "tier": "quick"
@@ -4215,6 +4311,42 @@
     {
       "area": "validation/_bazel_runs",
       "name": "tests/validation/test__bazel_runs.py::test_a_run_that_names_no_test_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_skip_list_written_wrong_is_refused[//a:b_test  before any row\\n-before any [row]]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_skip_list_written_wrong_is_refused[[change]\\n//a:b_test  one\\n//a:b_test  two\\n-twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_skip_list_written_wrong_is_refused[[change]\\n//a:b_test  r\\n[change]\\n//a:c_test  s\\n-[change] twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_skip_list_written_wrong_is_refused[[change]\\n//a:b_test\\n-no reason]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_skip_list_written_wrong_is_refused[[change]\\na:b_test  not a label\\n-not a label]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_a_skip_list_written_wrong_is_refused[[release]\\n//a:b_test  r\\n-no [change]]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4250,7 +4382,43 @@
     },
     {
       "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_an_unexpected_skip_fails_naming_it",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
       "name": "tests/validation/test__bazel_runs.py::test_an_unknown_command_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_changed_names_the_files_it_counts",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_changed_names_twenty_a_store",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_changed_names_twenty_at_most",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_changed_with_nothing_new_says_none",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_linuxs_skip_list_names_each_by_change_skip_with_its_reason",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4292,7 +4460,37 @@
     },
     {
       "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_skipped_follows_bazels_tag_filters",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_skipped_reads_the_incompatible_tests",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
       "name": "tests/validation/test__bazel_runs.py::test_tested_prints_each_test_and_the_counts",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_the_expected_skips_are_one_row",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_the_expected_skips_pass",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_bazel_runs",
+      "name": "tests/validation/test__bazel_runs.py::test_the_skip_check_on_a_build_event_file_not_written",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5612,6 +5810,42 @@
     },
     {
       "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_gate_with_no_program_fails_as_nothing_ran",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_header_of_the_virtual_includes_counts_under_its_source_path",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_header_the_mapping_cannot_place_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_profile_folder_with_no_profile_fails_as_nothing_ran",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_program_that_fails_fails_the_gate",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_report_of_no_line_says_it_measured_no_file",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
       "name": "tests/validation/test__coverage.py::test_a_source_no_program_compiles_is_unmeasured",
       "outcome": "passed",
       "tier": "quick"
@@ -5643,6 +5877,12 @@
     {
       "area": "validation/_coverage",
       "name": "tests/validation/test__coverage.py::test_the_programs_are_the_tests_that_run_a_program_of_the_build",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_the_programs_run_with_their_profiles_and_without_bazels_protocol",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5990,6 +6230,18 @@
     },
     {
       "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_main_passes_the_program_to_each_problem",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_main_refuses_a_program_with_no_corpus",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_fuzz",
       "name": "tests/validation/test__fuzz.py::test_one_byte_over_the_cap_breaks_it",
       "outcome": "passed",
       "tier": "quick"
@@ -6003,6 +6255,12 @@
     {
       "area": "validation/_fuzz",
       "name": "tests/validation/test__fuzz.py::test_the_committed_corpus_keeps_the_cap",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_fuzz",
+      "name": "tests/validation/test__fuzz.py::test_the_fix_names_the_program_it_is_given",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -8678,6 +8936,12 @@
     },
     {
       "area": "validation/_mutate",
+      "name": "tests/validation/test__mutate.py::test_a_run_that_built_no_mutant_fails",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_mutate",
       "name": "tests/validation/test__mutate.py::test_a_survivor_is_a_mutant_no_test_killed",
       "outcome": "passed",
       "tier": "quick"
@@ -8720,6 +8984,24 @@
     },
     {
       "area": "validation/_mutate",
+      "name": "tests/validation/test__mutate.py::test_outside_bazel_the_programs_report_leaves_no_folder",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_mutate",
+      "name": "tests/validation/test__mutate.py::test_programs_built_elsewhere_are_run_in_place_of_cmakes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_mutate",
+      "name": "tests/validation/test__mutate.py::test_the_programs_never_see_bazels_test_protocol",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_mutate",
       "name": "tests/validation/test__mutate.py::test_the_recorded_survivors_are_read_with_their_reasons",
       "outcome": "passed",
       "tier": "quick"
@@ -8727,6 +9009,12 @@
     {
       "area": "validation/_mutate",
       "name": "tests/validation/test__mutate.py::test_the_verdict_names_unrecorded_survivors_and_stale_entries",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_mutate",
+      "name": "tests/validation/test__mutate.py::test_under_bazel_the_fix_names_the_report_where_bazel_keeps_it",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -10443,6 +10731,12 @@
     {
       "area": "validation/_stores",
       "name": "tests/validation/test__stores.py::test_the_report_names_each_store_its_size_and_its_cleaner",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_stores",
+      "name": "tests/validation/test__stores.py::test_the_sanitized_duckdbs_ccache_is_a_store",
       "outcome": "passed",
       "tier": "quick"
     },

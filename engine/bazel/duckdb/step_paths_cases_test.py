@@ -6,7 +6,8 @@ cache lines: each place outside what the step may read is refused, in every
 shape a compile line gives it (a whole argument, glued to a flag, a flag the
 reader does not know with a path glued to it, after a flag, a definition's
 value, a relative path that escapes), the system's named tools are taken
-only as whole paths, a path through the execution root only under the
+only as whole paths and only in the records of the step whose list names
+them, a path through the execution root only under the
 folders the step declares, and the shapes of the real records are taken.
 
     step_paths_cases_test.py
@@ -15,7 +16,11 @@ folders the step declares, and the shapes of the real records are taken.
 import json
 import sys
 
-from engine.bazel.duckdb.step_records import path_failures
+from engine.bazel.duckdb.step_records import (
+    DUCKDB_SYSTEM_TOOLS,
+    OPENBLAS_SYSTEM_TOOLS,
+    path_failures,
+)
 
 BASE = "/Users/x/.cache/sqlearn/bazel/0123"
 """A made-up output base."""
@@ -86,9 +91,14 @@ def database(extra: str, file: str = f"{BUILD}/ub_x.cpp") -> str:
     )
 
 
-def refused(texts: dict[str, str]) -> list[str]:
-    """Return the failures path_failures gives the made-up records."""
-    return path_failures(texts, PLACES, {})
+def refused(
+    texts: dict[str, str], system_tools: dict[str, str] = DUCKDB_SYSTEM_TOOLS
+) -> list[str]:
+    """Return the failures path_failures gives the made-up records of a step.
+
+    DuckDB's step's by default; `system_tools` names another step's list.
+    """
+    return path_failures(texts, PLACES, {}, system_tools)
 
 
 def main() -> int:
@@ -117,6 +127,14 @@ def main() -> int:
     )
     if found := refused({"CMakeCache.txt": good_cache}):
         failures.append(f"refused a real cache: {found}")
+    # ProcessorCount's tools: OpenBLAS's configure reads them, DuckDB's
+    # step never does, so its records may not name them.
+    for tool in ("/usr/bin/nproc", "/usr/sbin/sysctl"):
+        line = f"ProcessorCount_cmd_x:FILEPATH={tool}\n"
+        if not refused({"CMakeCache.txt": line}):
+            failures.append(f"took {tool} in DuckDB's step's records")
+        if found := refused({"CMakeCache.txt": line}, OPENBLAS_SYSTEM_TOOLS):
+            failures.append(f"refused {tool} in OpenBLAS's step's records: {found}")
     for failure in failures:
         print(failure, file=sys.stderr)  # noqa: T201
     if failures:
@@ -126,7 +144,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"{len(GOOD)} real shapes taken, {len(BAD) + 3} places refused")  # noqa: T201
+    print(f"{len(GOOD)} real shapes taken, {len(BAD) + 5} places refused")  # noqa: T201
     return 0
 
 

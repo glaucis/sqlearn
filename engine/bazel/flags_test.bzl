@@ -3,14 +3,21 @@ one flavour (docs/specs/bazel.md, §6.3), the home of what
 tests/engine/test_presets.py pins for CMake. It reads each action's arguments
 with the helpers every analysis test shares (engine/bazel/actions.bzl):
 `must` is held on every C++ compile, `must_not` on every compile, archive
-and link, `link_must` on every link, and `once` on every compile.
+and link, `link_must` on every link, and `once` and `inputs` on every
+compile.
 
-A flavour not yet filled in fails the build in its configuration, before any
-test can see it (a select's no_match_error, which analysistest's
-expect_failure does not catch), so it has no test here.
+A flavour that needs the locked LLVM on macOS (lsan, tysan, fuzzing, coverage,
+mutate, sanitize: SQ_NEEDS_LLVM) is read with the locked LLVM's toolchain, as
+`--config=llvm --config=<flavour>` builds it (sanitize, by its transition
+alone). Under Xcode's clang each fails analysis with its `Fix:` line (sq_flavor_guard, engine/bazel/flags.bzl,
+reached through both toolchains), which sq_needs_llvm_test holds: a
+rule's fail(), which analysistest's expect_failure catches. A select's
+no_match_error (a flavour or place not built) fails the build before any
+test can see it, so that has no test here.
 """
 
-load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load(":flags.bzl", "SQ_NEEDS_LLVM")
 load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line")
 
 # A flavour is the output folder's suffix (engine/BUILD.bazel). The test
@@ -28,6 +35,31 @@ load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "
 # instead (sq_analysis_test_rule, engine/bazel/actions.bzl).
 _FLAVOR = "//command_line_option:platform_suffix"
 
+_SANITIZE = "-fsanitize="
+_CONTRACT = "-ffp-contract="
+
+def _carries(argument, forbidden):
+    """Whether one argument carries a forbidden one.
+
+    An argument equal to it does; so does a -fsanitize= whose parts hold
+    every part of a forbidden -fsanitize= (-fsanitize=leak,undefined holds
+    -fsanitize=leak), and a -ffp-contract= that starts with a forbidden one
+    (-ffp-contract=fast-honor-pragmas holds -ffp-contract=fast), and an
+    argument that starts with a forbidden one ending in = (-fpass-plugin=
+    by any path). Any other argument is read whole: -gline-tables-only does
+    not carry -g.
+    """
+    if argument == forbidden:
+        return True
+    if forbidden.endswith("=") and argument.startswith(forbidden):
+        return True
+    if forbidden.startswith(_SANITIZE) and argument.startswith(_SANITIZE):
+        parts = argument.removeprefix(_SANITIZE).split(",")
+        return all([p in parts for p in forbidden.removeprefix(_SANITIZE).split(",")])
+    if forbidden.startswith(_CONTRACT) and argument.startswith(_CONTRACT):
+        return argument.startswith(forbidden)
+    return False
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     label = analysistest.target_under_test(env).label
@@ -38,7 +70,12 @@ def _impl(ctx):
         analysistest.fail(env, "{} has no C++ compile action".format(label))
     if ctx.attr.link_must and not links:
         analysistest.fail(env, "{} has no link action to hold link_must to".format(label))
+    wanted = [f.path for target in ctx.attr.inputs for f in target.files.to_list()]
     for action in compiles:
+        given = {f.path: True for f in action.inputs.to_list()}
+        absent = [path for path in wanted if path not in given]
+        if absent:
+            analysistest.fail(env, "{} of {} lacks the inputs {}".format(action.mnemonic, label, " ".join(absent)))
         missing = [f for f in ctx.attr.must if f not in arguments(action)]
         if missing:
             analysistest.fail(env, "{} of {} lacks {}\nThe whole line: {}".format(
@@ -68,7 +105,7 @@ def _impl(ctx):
                 line(action),
             ))
     for action in actions:
-        found = [f for f in ctx.attr.must_not if f in arguments(action)]
+        found = [f for f in ctx.attr.must_not if [a for a in arguments(action) if _carries(a, f)]]
         if found:
             analysistest.fail(env, "{} of {} carries {}\nThe whole line: {}".format(
                 action.mnemonic,
@@ -79,23 +116,55 @@ def _impl(ctx):
     return analysistest.end(env)
 
 _ATTRS = {
+    "inputs": attr.label_list(allow_files = True, doc = "The files every compile must have among its inputs."),
     "link_must": attr.string_list(doc = "The arguments every link must carry."),
     "must": attr.string_list(doc = "The arguments every compile must carry."),
-    "must_not": attr.string_list(doc = "The arguments no compile, archive or link may carry."),
+    "must_not": attr.string_list(doc = "The arguments no compile, archive or link may carry (a -fsanitize= by its parts, a -ffp-contract= by its start)."),
     "once": attr.string_list(doc = "Prefixes of which every compile carries exactly one argument."),
 }
 
+# Which toolchain compiles on macOS (.bazelrc's --config=llvm sets it): the
+# flavours of SQ_NEEDS_LLVM are read with the locked LLVM's, the one they
+# build with there. On Linux the locked LLVM is the one toolchain and the
+# setting changes nothing.
+_COMPILER = str(Label("//engine/bazel/toolchain:compiler"))
+
+def _settings(flavor):
+    """The configuration a flavour's flags are read in."""
+    if flavor in SQ_NEEDS_LLVM:
+        return {_COMPILER: "llvm", _FLAVOR: flavor}
+    return {_FLAVOR: flavor}
+
 # One rule a flavour that is built: the flavour is a configuration
-# transition, fixed when the rule is made.
-_dev_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = {_FLAVOR: "dev"})
-_release_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = {_FLAVOR: "release"})
+# transition, fixed when the rule is made, and a rule is made only by a
+# name of its own at the top of the file.
+_dev_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("dev"))
+_release_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("release"))
+_debug_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("debug"))
+_profile_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("profile"))
+_tsan_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("tsan"))
+_lsan_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("lsan"))
+_tysan_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("tysan"))
+_fuzzing_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("fuzzing"))
+_coverage_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("coverage"))
+_mutate_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("mutate"))
+_sanitize_flags_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("sanitize"))
 
 _FLAGS_TESTS = {
     "dev": _dev_flags_test,
     "release": _release_flags_test,
+    "debug": _debug_flags_test,
+    "profile": _profile_flags_test,
+    "tsan": _tsan_flags_test,
+    "lsan": _lsan_flags_test,
+    "tysan": _tysan_flags_test,
+    "fuzzing": _fuzzing_flags_test,
+    "coverage": _coverage_flags_test,
+    "mutate": _mutate_flags_test,
+    "sanitize": _sanitize_flags_test,
 }
 
-def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], link_must = [], **kwargs):
+def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], link_must = [], inputs = [], **kwargs):
     """Hold the arguments of `target`'s C++ actions under one flavour.
 
     Args:
@@ -108,6 +177,8 @@ def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], lin
         once: Prefixes of which every compile carries exactly one argument,
             as `-O` for one optimisation level.
         link_must: The arguments every link must carry.
+        inputs: The files every compile must have among its inputs (Mull's
+            plugin and engine/mull.yml in mutate).
         **kwargs: Common test attributes.
     """
     if flavor not in _FLAGS_TESTS:
@@ -119,5 +190,72 @@ def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], lin
         must_not = must_not,
         once = once,
         link_must = link_must,
+        inputs = inputs,
+        **kwargs
+    )
+
+# The Fix: line of a flavour of no --config: sanitize, reached by its
+# transition alone (engine/bazel/sanitize.bzl).
+_TRANSITION_FIX = "Fix: reach it through its transition alone (//engine/extension:sql_sanitized), never a --config"
+
+# A flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS: analysis fails
+# with the flavour's own Fix: line (sq_flavor_guard, which both toolchains
+# carry), never a build by another compiler.
+def _refused_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "needs the locked LLVM")
+    if ctx.attr.flavor == "sanitize":
+        asserts.expect_failure(env, _TRANSITION_FIX)
+    else:
+        asserts.expect_failure(env, "Fix: --config=llvm --config=" + ctx.attr.flavor)
+    return analysistest.end(env)
+
+_REFUSED_ATTRS = {"flavor": attr.string(doc = "The flavour, whose Fix: line is expected.")}
+
+def _apple(flavor):
+    return {_COMPILER: "apple", _FLAVOR: flavor}
+
+_lsan_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("lsan"))
+_tysan_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("tysan"))
+_fuzzing_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("fuzzing"))
+_coverage_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("coverage"))
+_mutate_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("mutate"))
+_sanitize_refused_test = analysistest.make(_refused_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = _apple("sanitize"))
+
+_REFUSED_TESTS = {
+    "lsan": _lsan_refused_test,
+    "tysan": _tysan_refused_test,
+    "fuzzing": _fuzzing_refused_test,
+    "coverage": _coverage_refused_test,
+    "mutate": _mutate_refused_test,
+    "sanitize": _sanitize_refused_test,
+}
+
+# Xcode's clang's toolchain, which every C++ target resolves to on macOS
+# unless --config=llvm: its guard fails, so they all do.
+_APPLE_TOOLCHAIN = Label("//engine/bazel/toolchain:apple_clang")
+
+def sq_needs_llvm_test(name, flavor, **kwargs):
+    """Hold that Xcode's clang's toolchain fails analysis in `flavor`, with its Fix: line.
+
+    Each C++ target resolves that toolchain on macOS, so each fails with
+    it. The test reads the toolchain itself: with analysis failures
+    allowed (expect_failure), a target whose resolved toolchain failed is
+    refused by toolchain resolution instead ("does not provide
+    ToolchainInfo"), not passed the failure. macOS's alone: Xcode's clang
+    is there alone.
+
+    Args:
+        name: The test's name.
+        flavor: One of SQ_NEEDS_LLVM.
+        **kwargs: Common test attributes.
+    """
+    if flavor not in _REFUSED_TESTS:
+        fail("sq_needs_llvm_test: flavour {} does not need the locked LLVM; one of {}".format(flavor, ", ".join(_REFUSED_TESTS)))
+    _REFUSED_TESTS[flavor](
+        name = name,
+        target_under_test = _APPLE_TOOLCHAIN,
+        flavor = flavor,
+        target_compatible_with = ["@platforms//os:macos"],
         **kwargs
     )

@@ -1,0 +1,328 @@
+"""Hold the full tier's command, engine/bazel/full.sh, to its rules.
+
+The full tier (docs/specs/bazel.md §5) is every row of a place, one Bazel
+command a row, each test run afresh while every compile and link may come
+from a cache. This test reads `full.sh --dry` for each place, beside
+.bazelrc's flavours (`build:<flavour> --platform_suffix=...`) and
+engine/bazel/flags.bzl's flavours of macOS alone, and fails naming each
+fault:
+
+- .bazelrc's flavours are flags.bzl's SQ_FLAVORS but sanitize, each
+  written `build:<f> --platform_suffix=<f>` (another form is refused);
+- every `bazel test` of a row has `--nocache_test_results` and no tag
+  filter but the empty one, `--test_tag_filters=`;
+- every flavour's `--config` is in a row of macOS's, or is named as having
+  no row, with why; Linux's rows are its flavours (those flags.bzl does not
+  keep to macOS), and no Linux row names a flavour of macOS's alone or
+  `--config=llvm`;
+- no row runs a benchmark: `//engine/bench` is built by name, in the
+  release row, never named to `bazel test`, and no row is a `bazel run`;
+- every target a row leaves out by name (`-//x:y`, not a `-//x/...` that a
+  wider pattern of another row holds) is a pattern of another row of the
+  same place, or, on Linux, of a row of macOS's, a proof of macOS's alone:
+  so a deleted or mistyped row of its own (`sanitized-sql`,
+  `python-coverage`) leaves no proof out of the tier unseen; a planted
+  deletion of each such row is checked to fail;
+- `full.sh --rows` names the rows `--dry` gives, in its order (bazel.yml
+  reads each row's build events by it);
+- with a stand-in Bazel whose tsan row fails, the script runs every later
+  row, exits 1, and its closing table names tsan as failed, the others as
+  passed.
+
+    full_rows_test.py <full.sh> <.bazelrc> <flags.bzl>
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PLACES = ("macos", "linux")
+# The empty filter, as Bazel reads it: no test is left out for its tags.
+NO_FILTER = "--test_tag_filters="
+LLVM = "--config=llvm"
+
+
+def flavours(bazelrc: str) -> list[str]:
+    """Return each flavour of .bazelrc: a config that sets the suffix.
+
+    A line that sets the suffix any other way than `build:<f>
+    --platform_suffix=<f>` is refused, so a flavour is never missed unseen.
+    """
+    found = []
+    for line in bazelrc.splitlines():
+        if "--platform_suffix" not in line or line.lstrip().startswith("#"):
+            continue
+        read = re.fullmatch(r"build:(\w+) --platform_suffix=(\w+)", line.strip())
+        if read is None or read[1] != read[2]:
+            sys.exit(
+                f".bazelrc sets the suffix in a line this test cannot read: {line}\n"
+                "Fix: write a flavour as build:<f> --platform_suffix=<f>"
+            )
+        found.append(read[1])
+    return found
+
+
+def declared(flags: str) -> list[str]:
+    """Return flags.bzl's SQ_FLAVORS, every flavour of the build."""
+    found = re.search(r"^SQ_FLAVORS = \[\n(.*?)\n\]", flags, re.S | re.MULTILINE)
+    if found is None:
+        sys.exit(
+            "flags.bzl has no `SQ_FLAVORS = [...]`.\n"
+            "Fix: read how flags.bzl now lists its flavours, and this test"
+        )
+    return re.findall(r'^    "(\w+)",', found[1], re.MULTILINE)
+
+
+def macos_alone(flags: str) -> list[str]:
+    """Return the flavours flags.bzl's _FLAVORS adds to macOS's place."""
+    found = re.search(
+        r'"macos_arm64": _place\([^\n]*\| \{\n(.*?)\n    \},', flags, re.S
+    )
+    if found is None:
+        sys.exit(
+            'flags.bzl has no `"macos_arm64": _place(...) | {...}` in _FLAVORS.\n'
+            "Fix: read how flags.bzl now writes macOS's own flavours, and this test"
+        )
+    return re.findall(r'^        "(\w+)":', found[1], re.MULTILINE)
+
+
+def dry(script: str, place: str, mode: str = "--dry") -> list[str]:
+    """Return the lines of `full.sh <mode> --place <place>`."""
+    done = subprocess.run(
+        ["bash", script, mode, "--place", place],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        sys.exit(
+            f"full.sh {mode} --place {place} exited {done.returncode}:\n{done.stderr}"
+        )
+    return done.stdout.splitlines()
+
+
+def commands(lines: list[str]) -> list[tuple[str, list[str]]]:
+    """Return each row's commands, (row, words), from --dry's lines."""
+    found = []
+    for line in lines:
+        row, _, command = line.partition(": ")
+        if row != "no row":
+            found.append((row, command.split()))
+    return found
+
+
+def no_row(lines: list[str]) -> dict[str, str]:
+    """Return each flavour --dry names as having no row, with its reason."""
+    found = {}
+    for line in lines:
+        if line.startswith("no row: "):
+            flavour, _, why = line.removeprefix("no row: ").partition(": ")
+            found[flavour] = why
+    return found
+
+
+def configs(words: list[str]) -> list[str]:
+    """Return the flavours a command's --config options name."""
+    return [w.removeprefix("--config=") for w in words if w.startswith("--config=")]
+
+
+def patterns(words: list[str]) -> list[str]:
+    """Return a command's target patterns, the words after `--`."""
+    return words[words.index("--") + 1 :] if "--" in words else []
+
+
+def left_out(lines: list[str], elsewhere: list[str] | None = None) -> list[str]:
+    """Return the faults of the targets a place's rows leave out by name.
+
+    Each `-//x:y` of a row must be a pattern of another row of the place,
+    or of `elsewhere` (macOS's rows' patterns, for Linux): the row of its
+    own that runs it. A `-//x/...` is a package a flavour's row leaves to
+    the rows that run everything, not a proof of its own.
+    """
+    rows = [(row, patterns(words)) for row, words in commands(lines)]
+    faults = []
+    for row, own in rows:
+        for pattern in own:
+            if not pattern.startswith("-") or pattern.endswith("/..."):
+                continue
+            target = pattern[1:]
+            others = {p for r, ps in rows if r != row for p in ps}
+            if target not in others and target not in (elsewhere or []):
+                faults.append(f"{row}: leaves out {target}, which no other row runs")
+    return faults
+
+
+def check_place(
+    place: str, lines: list[str], every: list[str], alone: list[str]
+) -> list[str]:
+    """Return the faults of one place's rows."""
+    faults = []
+    rows = commands(lines)
+    if not rows:
+        return [f"{place}: full.sh --dry names no row"]
+    named = no_row(lines)
+    for flavour, why in named.items():
+        if not why.strip():
+            faults.append(f"{place}: {flavour} has no row and no reason")
+    run: set[str] = set()
+    for row, words in rows:
+        if words[:1] != ["tools/bin/bazel"] or words[1:2] not in (["test"], ["build"]):
+            faults.append(
+                f"{place} {row}: not a bazel test or build: {' '.join(words)}"
+            )
+            continue
+        given = patterns(words)
+        if words[1] == "build":
+            if given != ["//engine/bench:all"]:
+                faults.append(f"{place} {row}: builds {given}, not //engine/bench:all")
+            continue
+        if "--nocache_test_results" not in words:
+            faults.append(f"{place} {row}: no --nocache_test_results")
+        filters = [w for w in words if w.startswith("--test_tag_filters")]
+        if filters != [NO_FILTER]:
+            faults.append(
+                f"{place} {row}: tag filters {filters}, not [{NO_FILTER}] alone"
+            )
+        if not given:
+            faults.append(f"{place} {row}: no target pattern after --")
+        if any(p.lstrip("-").startswith("//engine/bench") for p in given):
+            faults.append(f"{place} {row}: names //engine/bench to bazel test")
+        flavour = [c for c in configs(words) if c in every]
+        if len(flavour) != 1:
+            faults.append(f"{place} {row}: flavours {flavour}, not one")
+        run.update(flavour)
+        if place == "linux" and (LLVM in words or set(flavour) & set(alone)):
+            faults.append(f"{place} {row}: {flavour} or --config=llvm, macOS's alone")
+    builds = [row for row, words in rows if words[1:2] == ["build"]]
+    if builds != ["release"]:
+        faults.append(
+            f"{place}: //engine/bench built in {builds}, not in release alone"
+        )
+    wanted = set(every) if place == "macos" else set(every) - set(alone)
+    if run | set(named) != wanted:
+        faults.append(
+            f"{place}: rows {sorted(run)} and no row {sorted(named)}, "
+            f"not its flavours {sorted(wanted)}"
+        )
+    if run & set(named):
+        faults.append(
+            f"{place}: {sorted(run & set(named))} both run and named as no row"
+        )
+    return faults
+
+
+FAKE = """#!/bin/sh
+echo "$*" >> "$SQ_FAKE_LOG"
+case " $* " in *" --config=tsan "*) exit 3 ;; esac
+exit 0
+"""
+
+
+def check_failure(script: str) -> list[str]:
+    """Return the faults of a run whose tsan row fails, by a stand-in Bazel."""
+    with tempfile.TemporaryDirectory() as scratch:
+        fake = Path(scratch) / "bazel"
+        fake.write_text(FAKE)
+        fake.chmod(0o755)
+        log = Path(scratch) / "log"
+        done = subprocess.run(
+            ["bash", script, "--place", "macos"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "SQ_BAZEL": str(fake), "SQ_FAKE_LOG": str(log)},
+        )
+        ran = log.read_text().splitlines() if log.exists() else []
+    wanted = len(commands(dry(script, "macos")))
+    faults = []
+    if done.returncode != 1:
+        faults.append(f"a failed tsan row: full.sh exited {done.returncode}, not 1")
+    if len(ran) != wanted:
+        faults.append(
+            f"a failed tsan row: {len(ran)} commands ran, not every row's {wanted}"
+        )
+    table = done.stdout[done.stdout.rfind("The full tier") :]
+    if not re.search(r"^tsan +failed", table, re.MULTILINE):
+        faults.append(f"a failed tsan row: the table names no tsan failed:\n{table}")
+    if len(re.findall(r"^\S+ +failed", table, re.MULTILINE)) != 1:
+        faults.append(f"a failed tsan row: not tsan alone failed:\n{table}")
+    return faults
+
+
+def check_planted(macos: list[str], linux: list[str]) -> list[str]:
+    """Return the faults of left_out on the rows with a row of its own gone.
+
+    Each row that runs a target another row leaves out by name is deleted
+    in turn from macOS's lines: left_out must then find the target left
+    out, on macOS and on Linux, or the check above proves nothing.
+    """
+    faults = []
+    rows = commands(macos)
+    named = {
+        p[1:]
+        for _, words in rows
+        for p in patterns(words)
+        if p.startswith("-") and not p.endswith("/...")
+    }
+    planted = [row for row, words in rows if set(patterns(words)) & named]
+    if not planted:
+        faults.append("planted: no row of macOS's runs a target another leaves out")
+    for row in planted:
+        kept = [line for line in macos if not line.startswith(f"{row}: ")]
+        remaining = [p for _, w in commands(kept) for p in patterns(w)]
+        if not left_out(kept):
+            faults.append(f"planted: macOS without its {row} row passes left_out")
+        if not left_out(linux, remaining):
+            faults.append(f"planted: Linux without macOS's {row} row passes left_out")
+    return faults
+
+
+def main(argv: list[str]) -> int:
+    """Check full.sh's rows for each place; 0 when every rule holds."""
+    if len(argv) != 3:
+        sys.stderr.write("Fix: full_rows_test.py <full.sh> <.bazelrc> <flags.bzl>\n")
+        return 2
+    script, bazelrc, flags = argv
+    every = flavours(Path(bazelrc).read_text(encoding="utf-8"))
+    text = Path(flags).read_text(encoding="utf-8")
+    alone = macos_alone(text)
+    if not every or not alone:
+        sys.stderr.write(f"Read no flavour: {every} in .bazelrc, {alone} of macOS's\n")
+        return 1
+    faults = []
+    # sanitize is reached by its transition alone (engine/bazel/sanitize.bzl):
+    # every other flavour of flags.bzl is a --config of .bazelrc.
+    configured = [f for f in declared(text) if f != "sanitize"]
+    if sorted(configured) != sorted(every):
+        faults.append(
+            f"flags.bzl's SQ_FLAVORS {sorted(configured)} (but sanitize) are "
+            f"not .bazelrc's flavours {sorted(every)}"
+        )
+    macos = [p for _, words in commands(dry(script, "macos")) for p in patterns(words)]
+    for place in PLACES:
+        lines = dry(script, place)
+        faults += check_place(place, lines, every, alone)
+        elsewhere = macos if place != "macos" else None
+        faults += [f"{place} {f}" for f in left_out(lines, elsewhere)]
+        names = list(dict.fromkeys(row for row, _ in commands(lines)))
+        if dry(script, place, "--rows") != names:
+            faults.append(f"{place}: --rows is not --dry's rows {names}")
+    faults += check_failure(script)
+    faults += check_planted(dry(script, "macos"), dry(script, "linux"))
+    for fault in faults:
+        sys.stderr.write(fault + "\n")
+    if faults:
+        sys.stderr.write(
+            "Fix: write each row in full.sh's ROWS, a flavour without one in "
+            "NO_ROW with its reason (docs/architecture/testing.md)\n"
+        )
+        return 1
+    print(f"full.sh's rows hold: {len(every)} flavours, macOS's alone {alone}")  # noqa: T201
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

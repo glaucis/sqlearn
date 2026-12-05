@@ -295,6 +295,21 @@ As built in part 2 (2026-12-04), two points of the text above changed:
 The sanitized DuckDB of today's `sqllogic-sanitize` is the same step in
 another configuration, in the full tier, on macOS alone as today.
 
+As built in part 5 (2026-12-05): `//engine/bazel/duckdb:step_sanitized` is
+the same rule and project, reached by a transition (`engine/bazel/sanitize.bzl`)
+that sets the flavour `sanitize` and the locked LLVM, so it builds in a folder
+of its own (`darwin_arm64-fastbuild-sanitize-ST-<hash>`, 615 MB). Every object,
+DuckDB's included, takes dev's `-fsanitize=address,undefined
+-fno-sanitize-recover=all` through `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`, at
+Release's levels, as CMake's preset gives them (`step_sanitized_flags_test`).
+Its ccache is a store of its own, `~/.cache/sqlearn/duckdb-sanitize-ccache`
+(2 GiB), its compiler checked by the lock's packages. Bazel links the SQL
+tests' runner there (`:unittest_sanitized`), and the seven files run under it
+as `sql_<file>_sanitized`, with three canaries, in the full tier alone
+(`//engine/extension:sql_sanitized`). Cold, about 10 minutes on this Mac under
+load; warm, 24 s with every ccache hit. It builds the whole project, as the
+release step does, not only what the runner links.
+
 ### 6.6 The module, the wheel, and the environment
 
 The one binary is a target of Bazel: every group's objects, the bindings, the
@@ -414,6 +429,31 @@ each smaller), which run programs Bazel built in the flavour for it. Bazel's
 own `bazel coverage` on macOS, rules_fuzzing on macOS and Mull under Bazel are
 each unproven, so part 5 tries each first and keeps the driver where the trial
 fails.
+
+What each trial decided (part 5, 2026-12-05; the index plan's "Part 5b, as
+built"):
+
+- **`bazel coverage`: not kept, for either gate.** On the C++ it counted
+  1131/1412 lines where the driver counts 1454/1518 (every header 0 lines, the
+  crash handler's forked children unmeasured, llvm-cov's own counts apart) and
+  put the coverage feature on the module's release objects; on the Python it
+  found no coverage at all. The drivers stay: `//engine:coverage_test` runs
+  `_coverage.py` over Bazel's programs in the `coverage` flavour, the headers'
+  `_virtual_includes` paths mapped back to `engine/src/`; and
+  `//tests:coverage_test` runs the Python tests once more under pytest-cov.
+  Both equal today's gates to the line.
+- **rules_fuzzing: not kept.** It links and runs the corpus on macOS, but
+  brings Python packages from outside `uv.lock` and puts flags of its own on
+  our objects. The driver stays: a `fuzz_<target>` program in the `fuzzing`
+  flavour, a full-tier test that fuzzes a copy of the corpus, and a `bazel
+  run` target that merges into it under `_fuzz.py`'s cap.
+- **Mull under Bazel: kept.** The `mutate` flavour compiles with Mull's
+  plugin, fetched by a repository rule at `just/fetch.just`'s pins, and
+  `engine/mull.yml` as declared inputs; `//engine:mutate_test` runs
+  `_mutate.py`, whose verdict equals CMake's on the same tree (528 mutants,
+  the same 39 survivors).
+- **`leaks`** runs as one full-tier test a group on the release programs
+  (`leaks_<group>`), in Bazel's sandbox.
 
 ### 6.10 The commands
 

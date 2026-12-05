@@ -12,6 +12,7 @@ set -eu
 
 archives=
 modules=
+flags=
 while [ $# -gt 0 ]; do
     case $1 in
     --ar) ar=$2 ;;
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
     --deployment-target) deployment_target=$2 ;;
     --duckdb-python) duckdb_python=$2 ;;
     --engine-cmake) engine_cmake=$2 ;;
+    --flag) flags="${flags:+$flags }$2" ;;
     --lib) lib=$2 ;;
     --nanobind) nanobind=$2 ;;
     --ninja) ninja=$2 ;;
@@ -69,7 +71,10 @@ absolute() {
 # The store of DuckDB's ccache (docs/architecture/stores.md), bounded by ccache
 # itself: the bound is written into the store's own settings, so `ccache
 # --show-stats` on it says it too. Its compiler check is set by the launcher
-# (engine/cmake/ccache.cmake).
+# (engine/cmake/ccache.cmake): Xcode's clang by its --version, the locked
+# LLVM (Linux's step, and the sanitized DuckDB's on macOS) by the lock's
+# packages, whose records sit beside its wrappers (the conda-meta link of
+# engine/bazel/toolchain/repos.bzl).
 CCACHE_DIR=$store
 # Apple's archiver writes each member's time unless told not to: the same
 # objects then give the same archive, which Bazel's cache keeps once.
@@ -135,9 +140,35 @@ esac
 build=$(absolute "$build")
 rm -rf "$build"
 mkdir -p "$build"
+# nanobind's package, copied into the build folder. Bazel's repository
+# contents cache keeps it under a folder named by a random UUID, made afresh
+# on each runner (the Actions entry keeps content_addressable/ alone), and
+# CMake reads it by its real path: every compile that reads nanobind (its 11
+# sources, duckdb-python's 40) named a new -I path and missed ccache (runs
+# 47484805677, 47484807962). The copy's path is the build folder's, the same
+# at every run. The sandbox's inputs are links: the copy follows them (-L),
+# for nanobind-config.cmake reads its own REALPATH, and a link would lead it
+# back to the UUID folder. -p keeps the mtimes; the modes it keeps are
+# read-only, so the copy is made writable for the next rm -rf.
+nanobind_package=$(cd "$(absolute "$nanobind")/.." && pwd -P)
+cp -RLp "$nanobind_package" "$build/nanobind"
+chmod -R u+w "$build/nanobind"
+if [ -L "$build/nanobind/cmake/nanobind-config.cmake" ]; then
+    echo "nanobind's copy in DuckDB's step is a link, not a file: ccache would miss." >&2
+    echo "Fix: copy it with cp -RL in engine/bazel/duckdb/step.sh" >&2
+    exit 1
+fi
 tools=$(absolute "$(dirname "$ccache")")
 PATH=$tools:$PATH
 export PATH
+
+# The flavour's flags on every compile of the step's, beyond Release's
+# defaults: none for the release's DuckDB, dev's sanitizers for the sanitized
+# one (step.bzl). Given only when there are some, so the release's configure
+# is CMake's own.
+if [ -n "$flags" ]; then
+    set -- "$@" "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags"
+fi
 
 "$(absolute "$cmake")" -G Ninja -S "$(absolute "$project")" -B "$build" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -156,7 +187,7 @@ export PATH
     -DPython_EXECUTABLE="$(absolute "$python")" \
     -DPython_INCLUDE_DIR="$(absolute "$python_include")" \
     -DPython_NumPy_INCLUDE_DIR="$(absolute "$numpy_include")" \
-    -Dnanobind_ROOT="$(absolute "$nanobind")" \
+    -Dnanobind_ROOT="$build/nanobind/cmake" \
     -DSQ_DUCKDB_PYTHON_DIR="$(absolute "$duckdb_python")" \
     -DSQ_ENGINE_CMAKE_DIR="$(absolute "$engine_cmake")" \
     -DSQ_BUILD_TOOLS_DIR="$tools" \

@@ -7,6 +7,15 @@ out of the facts unseen.
   facts over it, and the test that their analysis fails.
 - `sq_licence_facts_longer_flag_test(name)`: a library whose copts name
   clang's `-isystem-after`, and the test that the facts' analysis fails.
+- `sq_licence_facts_loose_path_test(name)`: a library whose copts name an
+  absolute path no include flag consumes (`/abs/x.h`), and the test that the
+  facts' analysis fails, naming it, as licence_facts.py refuses one in the
+  step's compile database.
+- `sq_licence_facts_bazels_own_test(name)`: a library with the layering
+  check, whose lines carry Bazel's own `-fmodule-name=//<label>` and
+  `-fmodule-map-file=` (one absolute, given in its copts with
+  `-fmodule-name=//engine/src/core:core`), and the test that the facts'
+  analysis takes them: they name a module and its maps, no header folder.
 - `sq_licence_facts_copts_test(name)`: a library whose copts name an include
   folder and a file outside every row (`-I/opt/homebrew/include`, and the
   other include flags), a stand-in module over it, and the test that the
@@ -187,3 +196,88 @@ def sq_licence_facts_copts_test(name):
         tags = ["manual"],
     )
     _copts_test(name = name, target_under_test = ":" + name + "_facts")
+
+def _loose_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "/abs/x.h")
+    asserts.expect_failure(env, "a path no include flag consumed")
+    asserts.expect_failure(env, "Fix:")
+    return analysistest.end(env)
+
+_loose_test = analysistest.make(_loose_impl, expect_failure = True)
+
+def sq_licence_facts_loose_path_test(name):
+    """Hold that a library's copts naming an unconsumed absolute path fail analysis.
+
+    clang reads `/abs/x.h` alone as an input, and no include flag names it,
+    so the facts would never hand it to the mapper: they refuse it.
+
+    Args:
+        name: The test's name.
+    """
+    cc_library(
+        name = name + "_library",
+        srcs = ["stand_in.c"],
+        copts = ["/abs/x.h"],
+        tags = ["manual"],
+    )
+    _module_stand_in(
+        name = name + "_module",
+        deps = [":" + name + "_library"],
+        link = "stand_in.c",
+        tags = ["manual"],
+    )
+    sq_licence_facts(
+        name = name + "_facts",
+        module = ":" + name + "_module",
+        step_report = "report.json",
+        tags = ["manual"],
+    )
+    _loose_test(name = name, target_under_test = ":" + name + "_facts")
+
+def _taken_impl(ctx):
+    env = analysistest.begin(ctx)
+    written = [
+        action.content
+        for action in analysistest.target_actions(env)
+        for output in action.outputs.to_list()
+        if output.basename.endswith(".includes")
+    ]
+    if not written or written[0] == None:
+        analysistest.fail(env, "the facts write no .includes whose content analysis can read")
+    elif "//engine/src/core:core" in written[0] or "/opt/maps/x.cppmap" in written[0]:
+        analysistest.fail(env, "the facts' .includes hold a module's name or map, no include folder:\n" + written[0])
+    return analysistest.end(env)
+
+_taken_test = analysistest.make(_taken_impl)
+
+def sq_licence_facts_bazels_own_test(name):
+    """Hold that the facts take the layering check's own arguments.
+
+    Args:
+        name: The test's name.
+    """
+    cc_library(
+        name = name + "_library",
+        srcs = ["stand_in.c"],
+        copts = [
+            "-fmodule-name=//engine/src/core:core",
+            "-Xclang",
+            "-fmodule-map-file=/opt/maps/x.cppmap",
+        ],
+        features = ["layering_check"],
+        tags = ["manual"],
+    )
+    _module_stand_in(
+        name = name + "_module",
+        deps = [":" + name + "_library"],
+        link = "stand_in.c",
+        tags = ["manual"],
+    )
+    sq_licence_facts(
+        name = name + "_facts",
+        module = ":" + name + "_module",
+        step_report = "report.json",
+        tags = ["manual"],
+    )
+    _taken_test(name = name, target_under_test = ":" + name + "_facts")

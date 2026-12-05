@@ -1,8 +1,8 @@
 # The hardening benchmark's operations, one file for each of libc++'s modes
 # none, fast and extensive (hardening_ops.hpp), which the raw group's test of
 # them (engine/tests/raw/test_hardening_modes.cpp) links in every flavour:
-# engine/bench/CMakeLists.txt's sq_hardening_modes. The benchmarks
-# themselves are not built under Bazel yet.
+# engine/bench/CMakeLists.txt's sq_hardening_modes. And the benchmark
+# programs, below.
 #
 # Each file sets _LIBCPP_HARDENING_MODE itself, before any header, so the
 # library takes our flags in full and our definitions without the flavour's
@@ -11,8 +11,9 @@
 # both toolchains: its ABI tags keep the three modes' copies of an inline
 # function apart, which libstdc++ has not.
 
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES_OWN_HARDENING")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_DEFINES_OWN_HARDENING", "SQ_LINKOPTS")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
@@ -37,6 +38,7 @@ cc_library(
         "hardening_none.cpp",
     ],
     hdrs = ["hardening_ops.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES_OWN_HARDENING,
     strip_include_prefix = "/engine/bench",
@@ -77,6 +79,111 @@ sq_flags_test(
     must_not = _MODES,
     target = ":hardening_modes",
 )
+
+# The benchmark programs (docs/specs/bazel.md, §6.12; ADR 0072), as
+# engine/bench/CMakeLists.txt builds them: built in the optimised flavours,
+# release and profile, alone, since a timing of the sanitized or -O0 build
+# measures the build, not the code. Elsewhere incompatible, never `manual`,
+# so a build of //engine/... or :all skips them in dev and builds them in
+# release. No target runs one, and no check does: the bench queue runs them
+# by hand, on Tomas's go-ahead (part 7 points it at these). Each with our
+# flags, nanobench (@nanobench, a system include) and the groups'
+# development copies, as CMake's preset objects carry SQ_LINALG_VARIANTS.
+_OPTIMISED = select({
+    "//engine:flavor_profile": [],
+    "//engine:flavor_release": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+_BENCHMARKS = {
+    "bench_buffer": {
+        "deps": [
+            "//engine/src/core",
+            "//engine/src/raw",
+        ],
+        "macos_only": False,
+    },
+    # What libc++'s hardening modes cost (docs/benchmarks/hardened-library.md):
+    # libc++'s alone, so macOS's, as :hardening_modes.
+    "bench_hardening": {
+        "deps": [":hardening_modes"],
+        "macos_only": True,
+    },
+    # The linear algebra's variants (docs/benchmarks/linalg.md), on both
+    # systems where the linalg group is built.
+    "bench_linalg": {
+        "deps": [
+            "//engine/src/core",
+            "//engine/src/linalg",
+            "//engine/src/raw",
+        ],
+        "macos_only": False,
+    },
+}
+
+[
+    cc_binary(
+        name = program,
+        srcs = [program + ".cpp"],
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
+        copts = SQ_COPTS,
+        local_defines = SQ_DEFINES,
+        linkopts = SQ_LINKOPTS,
+        deps = bench["deps"] + ["@nanobench"],
+        # Our groups linked in, as CMake's static libraries are.
+        linkstatic = True,
+        target_compatible_with = (["@platforms//os:macos"] if bench["macos_only"] else []) + _OPTIMISED,
+    )
+    for program, bench in _BENCHMARKS.items()
+]
+
+# The benchmark programs' flags in the two flavours that build them: our
+# flags in full, the release's optimisation and hardening, profile's debug
+# information and frame pointers for the profiler, and never -ffast-math
+# (ADR 0063) nor contraction (ADR 0071): a benchmark measures the code that
+# ships. One optimisation level a compile.
+_HARDENING = [
+    "-U_FORTIFY_SOURCE",
+    "-D_FORTIFY_SOURCE=3",
+    "-fstack-protector-strong",
+]
+
+_NEVER = [
+    "-ffast-math",
+    "-ffp-contract=fast",
+    "-ffp-contract=on",
+]
+
+_BENCH_FLAGS = {
+    "release": [
+        "-O2",
+        "-gline-tables-only",
+        "-DNDEBUG",
+        "-ffp-contract=off",
+    ] + _HARDENING,
+    "profile": [
+        "-O2",
+        "-g",
+        "-fno-omit-frame-pointer",
+        "-DNDEBUG",
+        "-ffp-contract=off",
+    ] + _HARDENING,
+}
+
+[
+    sq_flags_test(
+        name = "{}_flags_{}_test".format(program, flavor),
+        flavor = flavor,
+        must = must,
+        must_not = _NEVER,
+        once = ["-O"],
+        target = ":" + program,
+        # bench_hardening is macOS's alone, as its program.
+        target_compatible_with = ["@platforms//os:macos"] if bench["macos_only"] else [],
+    )
+    for program, bench in _BENCHMARKS.items()
+    for flavor, must in _BENCH_FLAGS.items()
+]
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

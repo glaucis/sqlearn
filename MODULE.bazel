@@ -38,6 +38,13 @@ sq_test_tools = use_repo_rule("//engine/bazel/toolchain:test_tools.bzl", "sq_tes
 
 sq_test_tools(name = "sq_test_tools")
 
+# Mull's runner, reporter and LLVM 23 plugin, for the flavour mutate on
+# macOS: downloaded into the repository cache at just/fetch.just's pins, the
+# plugin led to the locked LLVM (engine/bazel/toolchain/mull.bzl).
+sq_mull = use_repo_rule("//engine/bazel/toolchain:mull.bzl", "sq_mull")
+
+sq_mull(name = "sq_mull")
+
 # Registered by the root module, so they come before any a dependency
 # registers; the target settings in engine/bazel/toolchain/BUILD.bazel choose.
 register_toolchains(
@@ -117,6 +124,14 @@ new_local_repository(
     name = "cpptrace",
     build_file = "//engine/bazel/third_party:cpptrace.BUILD",
     path = "engine/third_party/cpptrace",
+)
+
+# nanobench's one header, for the benchmark programs alone (//engine/bench),
+# never the module.
+new_local_repository(
+    name = "nanobench",
+    build_file = "//engine/bazel/third_party:nanobench.BUILD",
+    path = "engine/third_party/nanobench",
 )
 
 # OpenBLAS's submodule: on Linux its sources, which OpenBLAS's step builds

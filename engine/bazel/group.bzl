@@ -19,7 +19,22 @@ A group gives these targets in its package:
   extension, the bindings, the module and the SQL tests alone.
 - `:test_<name>`, the Catch2 program of its tests, with RapidCheck, linked
   statically with the flavour's link options (SQ_LINKOPTS), against the
-  development copies;
+  development copies: a program, named as CMake's (raw's test reads its own
+  name), and `:<name>_test`, CTest's test_<name>, which runs it through the
+  launcher that puts the flavour's sanitizer options before the user's
+  (sq_launched_test, engine/bazel/compile_test.bzl); neither in a flavour
+  of `skip_flavors`;
+- `:leaks_<name>`, macOS's `leaks` on the release program (sq_leaks_test,
+  engine/bazel/leaks.bzl), tagged `full`; not for a group that says why in
+  its `skip_leaks`;
+- `:test_<name>_flavours`, which says whether the two are built in the
+  flavour at hand, and whether `:leaks_<name>` is, for
+  //engine/bazel/tests:crash_out_of_tysan_test and crash_out_of_leaks_test;
+- `:<name>_sources`, every C++ source and header in the group's folder,
+  compiled or not, which the C++ coverage gate reads
+  (//engine:coverage_test, engine/bazel/coverage.bzl): a `.cpp` there that
+  no program compiles is named unmeasured, and the headers are what
+  llvm-cov's report of engine/src finds;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -33,7 +48,10 @@ And the tests that hold them, made here so no group can leave one out:
   hold the toolchains' allow-lists (engine/bazel/toolchain/probe/allowed.bzl),
   the package's features' arguments and exactly the flags and definitions
   engine/bazel/flags.bzl gives a group in the flavour built: a flag that
-  reaches a group from anywhere else fails it. The development copies are
+  reaches a group from anywhere else fails it. A development copy and its
+  program may carry exactly the test-only definitions that reach them (the
+  group's own `defines` and its group dependencies', transitively:
+  `_PASSED_ON`); core none. The development copies are
   read in the flavour the command names; the module's in release, the one
   flavour they are built in, whatever the command names.
 - `test_<name>_copies_test`: the program links the development copies of
@@ -59,10 +77,12 @@ CMake's DEPENDS: name in `deps` every group whose headers the group
 includes, and the test program gets them too.
 """
 
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
-load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_RAW_COPTS")
+load(":flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
+load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
 load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -92,6 +112,23 @@ _TEST_ONLY_DEFINES = [
     "SQ_CRASH_TEST_HOOKS",
     "SQ_LINALG_VARIANTS",
 ]
+
+# The test-only definitions each group's development copy passes on: its own
+# `defines` and those of its group dependencies, transitively, as CMake's
+# PUBLIC definitions reach. A group's args tests allow exactly its entry, so
+# a definition that reaches it from nowhere fails them. sq_group checks its
+# own entry against its `defines` and its dependencies' entries, so the
+# table cannot go stale unseen.
+_PASSED_ON = {
+    "core": [],
+    "crash": [
+        "SQ_CRASH_TEST_HOOKS",
+        "SQ_LINALG_VARIANTS",
+    ],
+    "gram": ["SQ_LINALG_VARIANTS"],
+    "linalg": ["SQ_LINALG_VARIANTS"],
+    "raw": ["SQ_LINALG_VARIANTS"],
+}
 
 # The definitions a third-party library passes on to whatever compiles
 # against it (engine/bazel/third_party/), allowed on the lines of a group
@@ -134,6 +171,41 @@ def _copy_label(dep, suffix):
         return label.same_package_label(label.name + suffix)
     return label
 
+SqTestFlavoursInfo = provider(
+    doc = "Whether a group's test program and test are built in the flavour at hand.",
+    fields = {
+        "built": "Whether they are compatible here.",
+        "group": "The group's name.",
+        "leaks": "Whether its `:leaks_<group>` is made and compatible here.",
+    },
+)
+
+_INCOMPATIBLE = Label("@platforms//:incompatible")
+
+def _test_flavours_impl(ctx):
+    built = _INCOMPATIBLE not in [c.label for c in ctx.attr.constraints]
+
+    # The leaks test's constraints are its own and the group's test's,
+    # read apart: both may name @platforms//:incompatible at once.
+    return [SqTestFlavoursInfo(
+        built = built,
+        group = ctx.attr.group,
+        leaks = ctx.attr.leaks and built and _INCOMPATIBLE not in [c.label for c in ctx.attr.leaks_constraints],
+    )]
+
+# Never incompatible itself: it reads the very constraints the group's test
+# is given, so a test of the flavours a group's test leaves sees one skipped.
+_test_flavours = rule(
+    implementation = _test_flavours_impl,
+    doc = "A group's test's constraints, as they resolve in the flavour at hand.",
+    attrs = {
+        "constraints": attr.label_list(doc = "The test's target_compatible_with."),
+        "group": attr.string(mandatory = True),
+        "leaks": attr.bool(doc = "Whether the group has a `:leaks_<group>`."),
+        "leaks_constraints": attr.label_list(doc = "Its target_compatible_with beyond the group's test's."),
+    },
+)
+
 def sq_group(
         name,
         srcs,
@@ -143,6 +215,10 @@ def sq_group(
         test_deps = [],
         defines = [],
         test_args = [],
+        test_args_by_flavor = {},
+        test_defines_by_flavor = {},
+        skip_flavors = {},
+        skip_leaks = None,
         data = [],
         isolated_srcs = {}):
     """A group of engine/src/: its two copies, its test program and their tests.
@@ -164,6 +240,19 @@ def sq_group(
             whatever links it; `:<name>_module` never has them.
         test_args: The arguments the test program is run with (a Catch2
             test filter).
+        test_args_by_flavor: More arguments in one flavour, after
+            `test_args`: {"tsan": ["~[signals]"]}. Say why beside it.
+        test_defines_by_flavor: Definitions of the test program's own
+            sources in one flavour: {"coverage": ["SQ_COVERAGE"]}, as CMake
+            gives test_crash. Say why beside it.
+        skip_flavors: The flavours that build neither the test program
+            nor its test, each with why: {"tysan": "<why>"}. Every other
+            flavour runs it (//engine/bazel/tests:crash_out_of_tysan_test
+            holds which group leaves which).
+        skip_leaks: Why the group has no `:leaks_<name>`, or None: every
+            group with tests runs under macOS's leaks in release
+            (//engine/bazel/tests:crash_out_of_leaks_test holds which
+            group leaves it).
         data: The files the test program reads when it runs.
         isolated_srcs: Sources of the group that alone see some libraries,
             each mapped to those libraries (core's {"version.cpp":
@@ -185,7 +274,41 @@ def sq_group(
             ", ".join(_TEST_ONLY_DEFINES),
         ))
 
+    for flavors, what in [
+        (skip_flavors, "skip_flavors"),
+        (test_args_by_flavor, "test_args_by_flavor"),
+        (test_defines_by_flavor, "test_defines_by_flavor"),
+    ]:
+        unknown = [f for f in flavors if f not in SQ_FLAVORS]
+        if unknown:
+            fail("sq_group(name = \"{}\"): {} names {}, no flavour.\nFix: one of {}".format(name, what, ", ".join(unknown), ", ".join(SQ_FLAVORS)))
+    if skip_leaks != None and not skip_leaks:
+        fail("sq_group(name = \"{}\"): skip_leaks gives no reason.\nFix: say why its tests leave macOS's leaks, or leave it None".format(name))
+    unsaid = [f for f, why in skip_flavors.items() if not why]
+    if unsaid:
+        fail("sq_group(name = \"{}\"): skip_flavors gives no reason for {}.\nFix: say why its tests leave that flavour".format(name, ", ".join(unsaid)))
+
     copts = SQ_RAW_COPTS if name == _RAW else SQ_COPTS
+
+    # The test-only definitions that reach the development copy's lines:
+    # its own and its group dependencies', as _PASSED_ON gives them.
+    reaching = {d: True for d in defines}
+    for dep in deps:
+        label = native.package_relative_label(dep)
+        if not _is_group(label):
+            continue
+        if label.name not in _PASSED_ON:
+            fail("sq_group(name = \"{}\"): the group {} has no entry in _PASSED_ON.\nFix: add it, with the test-only definitions it passes on (engine/bazel/group.bzl)".format(name, label.name))
+        for d in _PASSED_ON[label.name]:
+            reaching[d] = True
+    reaching = sorted(reaching)
+    if sorted(_PASSED_ON.get(name, [None])) != reaching:
+        fail("sq_group(name = \"{}\"): _PASSED_ON gives it {}, but its defines and its group dependencies give {}.\nFix: set its entry to {} (engine/bazel/group.bzl)".format(
+            name,
+            _PASSED_ON.get(name, "no entry"),
+            reaching,
+            reaching,
+        ))
     dependency_defines = []
     dependency_links = []
     for dep in deps:
@@ -239,6 +362,7 @@ def sq_group(
             cc_library(
                 name = "{}_{}{}".format(name, stem, copy.suffix),
                 srcs = [src],
+                additional_compiler_inputs = SQ_COMPILER_INPUTS,
                 copts = copts,
                 local_defines = SQ_DEFINES,
                 defines = copy.defines,
@@ -255,7 +379,7 @@ def sq_group(
                 name = "{}_{}{}_args_test".format(name, stem, copy.suffix),
                 archive = ARCHIVE_ALLOWED,
                 compile = COMPILE_ALLOWED + FEATURES + copts,
-                defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+                defines = SQ_DEFINES + dependency_defines + (reaching if copy.suffix == "" else []),
                 in_release = copy.in_release,
                 target = ":{}_{}{}".format(name, stem, copy.suffix),
             )
@@ -263,6 +387,7 @@ def sq_group(
             name = name + copy.suffix,
             srcs = srcs,
             hdrs = hdrs,
+            additional_compiler_inputs = SQ_COMPILER_INPUTS,
             copts = copts,
             local_defines = SQ_DEFINES,
             defines = copy.defines,
@@ -274,44 +399,103 @@ def sq_group(
         )
 
         # Its compile and archive lines: the allow-lists and our flags alone.
-        # A development copy may carry the test-only definitions, its own or
-        # a dependency's; the module's none.
+        # A development copy may carry the test-only definitions that reach
+        # it, its own or a group dependency's; the module's none.
         sq_args_test(
             name = "{}{}_args_test".format(name, copy.suffix),
             archive = ARCHIVE_ALLOWED,
             compile = COMPILE_ALLOWED + FEATURES + copts,
-            defines = SQ_DEFINES + dependency_defines + (_TEST_ONLY_DEFINES if copy.suffix == "" else []),
+            defines = SQ_DEFINES + dependency_defines + (reaching if copy.suffix == "" else []),
             in_release = copy.in_release,
             target = ":" + name + copy.suffix,
         )
+
+    # Every source and header of the folder, compiled or not, for the
+    # coverage gate (engine/bazel/coverage.bzl).
+    native.filegroup(
+        name = name + "_sources",
+        srcs = native.glob(
+            ["**/*.cpp", "**/*.hpp"],
+            allow_empty = True,
+        ),
+        visibility = ["//engine:__pkg__"],
+    )
     if tests == None:
         return
 
-    cc_test(
-        name = "test_" + name,
+    # The flavours the test leaves (skip_flavors): neither its program nor
+    # its test is built there, as CMake gives the group no TESTS there.
+    compatible = select(
+        {Label("//engine:flavor_" + f): ["@platforms//:incompatible"] for f in skip_flavors} |
+        {"//conditions:default": []},
+    )
+    program = "test_" + name
+    program_defines = select(
+        {Label("//engine:flavor_" + f): d for f, d in test_defines_by_flavor.items()} |
+        {"//conditions:default": []},
+    )
+    cc_binary(
+        name = program,
         srcs = tests,
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = copts,
-        local_defines = SQ_DEFINES,
+        local_defines = SQ_DEFINES + program_defines,
         linkopts = SQ_LINKOPTS,
-        args = test_args,
-        data = data,
-        deps = [":" + name] + deps + _TEST_LIBRARIES + test_deps,
+        deps = [":" + name] + deps + _TEST_LIBRARIES + test_deps + SQ_PROGRAM_DEPS,
         # Our groups and the test libraries linked into the program, as
         # CMake's static libraries are, never as shared libraries beside it.
         linkstatic = True,
+        testonly = True,
+        target_compatible_with = compatible,
+        # Read by report_lines_test (its .dSYM), hook_loaded_test and the
+        # flags tests; core's and raw's by //engine:mutate_test.
+        visibility = [
+            "//engine:__pkg__",
+            "//engine/bazel/tests:__pkg__",
+        ],
+    )
+    sq_launched_test(
+        name = name + "_test",
+        run = ":" + program,
+        programs = [":" + program],
+        args = test_args + select(
+            {Label("//engine:flavor_" + f): a for f, a in test_args_by_flavor.items()} |
+            {"//conditions:default": []},
+        ),
+        data = data,
         # CTest's TIMEOUT of 300 s (groups.cmake, SQ_TEST_TIMEOUT) is
         # `moderate`'s.
         size = "small",
         timeout = "moderate",
+        target_compatible_with = compatible,
+    )
+    # macOS's leaks on the release program, but where the group says why
+    # not (skip_leaks), as just/slow.just's _leaks-run.
+    if skip_leaks == None:
+        sq_leaks_test(
+            name = "leaks_" + name,
+            program = ":" + program,
+            args = test_args,
+            data = data,
+            target_compatible_with = compatible,
+        )
+    _test_flavours(
+        name = "test_{}_flavours".format(name),
+        group = name,
+        constraints = compatible,
+        leaks = skip_leaks == None,
+        leaks_constraints = SQ_LEAKS_COMPATIBLE,
+        visibility = ["//engine/bazel/tests:__pkg__"],
     )
 
-    # The program's compile and link lines, as its group's.
+    # The program's compile and link lines, as its group's, with what the
+    # flavour's own libraries add (TypeSanitizer's hook in tysan).
     sq_args_test(
         name = "test_{}_args_test".format(name),
         compile = COMPILE_ALLOWED + FEATURES + copts,
-        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links,
-        defines = SQ_DEFINES + dependency_defines + _TEST_ONLY_DEFINES,
-        target = ":test_" + name,
+        link = LINK_ALLOWED + SQ_LINKOPTS + _DEPENDENCY_LINKOPTS + dependency_links + SQ_PROGRAM_DEPS_LINK,
+        defines = SQ_DEFINES + dependency_defines + reaching + program_defines,
+        target = ":" + program,
     )
 
     # It links the development copies alone: of its group and of each group
@@ -324,5 +508,5 @@ def sq_group(
             for d in deps
             if _is_group(native.package_relative_label(d))
         ],
-        target = ":test_" + name,
+        target = ":" + program,
     )

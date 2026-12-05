@@ -27,14 +27,32 @@ sq_group(
         "//engine/src/raw",
         "@cpptrace",
     ],
-    # ThreadSanitizer intercepts signals and delivers them late, so the tsan
-    # flavour (part 5) leaves out the cases tagged [signals]. Under coverage
-    # (part 5) the test program takes SQ_COVERAGE; under tysan (part 5) the
-    # group has no tests.
-    test_args = select({
-        "//engine:flavor_tsan": ["~[signals]"],
-        "//conditions:default": [],
-    }),
+    # ThreadSanitizer intercepts signals and delivers them late, so the
+    # cases tagged [signals], which test how the handler chains a signal
+    # (delivery, masks, SA_NODEFER, SA_RESETHAND, re-entry), cannot be
+    # trusted under it: the tsan flavour runs the rest of the group
+    # (engine/CMakeLists.txt, lines 359-366).
+    test_args_by_flavor = {"tsan": ["~[signals]"]},
+    # Its cases crash forked children, which die before the coverage
+    # runtime writes their profile at exit: in the coverage flavour the
+    # program writes it first (engine/tests/crash/test_handler.cpp), as
+    # CMake gives test_crash SQ_COVERAGE (engine/CMakeLists.txt, lines
+    # 404-409). Without it handler.cpp counts no line
+    # (//engine:coverage_test).
+    test_defines_by_flavor = {"coverage": ["SQ_COVERAGE"]},
+    # The one group a flavour leaves (//engine/bazel/tests:crash_out_of_tysan_test).
+    skip_flavors = {
+        "tysan": "TypeSanitizer cannot see the kernel's writes of siginfo and " +
+                 "ucontext, and every crash case reads them, so its findings " +
+                 "there are the tool's limit, not our code's (engine/CMakeLists.txt, " +
+                 "lines 373-390)",
+    },
+    # The one group out of macOS's leaks (//engine/bazel/tests:crash_out_of_leaks_test).
+    skip_leaks = "test_crash forks a child for each case, and under leaks " +
+                 "--atExit those children hang until their alarm ends them, " +
+                 "so its cases fail for the tool's sake; its leaks are " +
+                 "LeakSanitizer's, in the lsan flavour (just/slow.just, " +
+                 "_leaks-run)",
     tests = [
         "//engine/tests/crash:test_report_directory.cpp",
         "//engine/tests/crash:test_handler.cpp",

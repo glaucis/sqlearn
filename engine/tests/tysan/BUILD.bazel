@@ -1,0 +1,96 @@
+# TypeSanitizer's hook for aligned_alloc on macOS (SQ_TYSAN_HOOK,
+# engine/cmake/hardening.cmake, lines 194-211, which says why;
+# engine/tests/CMakeLists.txt, lines 101-130): the shared library every
+# program of the tysan flavour loads (engine/bazel/flags.bzl's
+# SQ_PROGRAM_DEPS), and its two tests on one program that throws one
+# exception type after another. With the hook the program must pass; without
+# it TypeSanitizer must still fail it (expect_gap.sh), and the day it does
+# not, that test says to delete the hook. Built in tysan on macOS alone, as
+# CMake builds it; //engine/bazel/tests:hook_loaded_test holds that every
+# program of the flavour but the unhooked one loads it.
+
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("//engine/bazel:compile_test.bzl", "sq_launched_test")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+_TYSAN_ON_MACOS = select({
+    "//engine:tysan_on_macos_arm64": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+# The hook, a library of its own: dyld applies an image's interposing to the
+# other images alone, so it cannot be linked into the program's own objects.
+# It takes the flavour, as sq_target_options gives CMake's.
+cc_binary(
+    name = "libsq_tysan_hook.dylib",
+    srcs = ["aligned_alloc_hook.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS,
+    linkopts = SQ_LINKOPTS,
+    linkshared = True,
+    local_defines = SQ_DEFINES,
+    target_compatible_with = _TYSAN_ON_MACOS,
+)
+
+# What a program links to load it.
+cc_import(
+    name = "aligned_alloc_hook",
+    shared_library = ":libsq_tysan_hook.dylib",
+    target_compatible_with = _TYSAN_ON_MACOS,
+    visibility = ["//visibility:public"],
+)
+
+# The program, hooked as every program of the flavour, and without the hook.
+[
+    cc_binary(
+        name = name,
+        srcs = ["exception_reuse.cpp"],
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
+        copts = SQ_COPTS,
+        linkopts = SQ_LINKOPTS,
+        local_defines = SQ_DEFINES,
+        target_compatible_with = _TYSAN_ON_MACOS,
+        testonly = True,
+        visibility = ["//engine/bazel/tests:__pkg__"],
+        deps = deps,
+    )
+    for name, deps in [
+        ("tysan_exception_reuse", SQ_PROGRAM_DEPS),
+        ("tysan_exception_reuse_unhooked", []),
+    ]
+]
+
+# CTest's tysan_hook.exceptions: the hooked program passes.
+sq_launched_test(
+    name = "tysan_hook_exceptions",
+    run = ":tysan_exception_reuse",
+    programs = [":tysan_exception_reuse"],
+    size = "small",
+    tags = ["tysan_hook"],
+    target_compatible_with = _TYSAN_ON_MACOS,
+    timeout = "moderate",
+)
+
+# CTest's tysan_hook.needed: the unhooked one fails with TypeSanitizer's
+# report; the day it does not, its message says to delete the hook.
+sq_launched_test(
+    name = "tysan_hook_needed",
+    run = ":expect_gap.sh",
+    programs = [":tysan_exception_reuse_unhooked"],
+    args = ["$(rootpath :tysan_exception_reuse_unhooked)"],
+    size = "small",
+    tags = ["tysan_hook"],
+    target_compatible_with = _TYSAN_ON_MACOS,
+    timeout = "moderate",
+)
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

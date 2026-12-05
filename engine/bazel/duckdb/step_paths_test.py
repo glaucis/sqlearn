@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 from engine.bazel.duckdb.step_records import (
+    DUCKDB_SYSTEM_TOOLS,
     allowed,
     cache,
     compiler_failures,
@@ -59,7 +60,12 @@ def main(argv: list[str]) -> int:
     json.loads(texts["compile_commands.json"])
     values = cache(cache_file)
     xcode = None if sys.platform.startswith("linux") else developer(values)
-    failures = path_failures(texts, allowed(base, checkout, xcode), forbidden(checkout))
+    failures = path_failures(
+        texts,
+        allowed(base, checkout, xcode),
+        forbidden(checkout),
+        DUCKDB_SYSTEM_TOOLS,
+    )
     for name in UNDER_OUTPUT_BASE:
         value = values.get(name, "")
         if not value.startswith(base + "/"):

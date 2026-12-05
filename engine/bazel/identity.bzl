@@ -43,6 +43,8 @@ _BUILD_TYPES = {
     "mutate": "Debug",
     "profile": "RelWithDebInfo",
     "release": "Release",
+    # CMake's sqllogic-sanitize preset is Release, as its DuckDB.
+    "sanitize": "Release",
     "tsan": "Debug",
     "tysan": "Debug",
 }

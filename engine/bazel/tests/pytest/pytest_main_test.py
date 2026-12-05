@@ -479,6 +479,139 @@ def test_a_tree_root_that_is_writable_is_refused(tmp_path: Path) -> None:
     )
 
 
+def test_two_copies_run_as_one_root(tmp_path: Path) -> None:
+    """Two copies, each with its own file, run as one root in one pytest.
+
+    The Python coverage gate's form: its packages' copies merged.
+    """
+    first = _copy(tmp_path / "first", "test_two_pass.py")
+    second = _copy(tmp_path / "second", "test_two_pass.py")
+    other = "tests/other/test_other.py"
+    (second / other).parent.mkdir(parents=True)
+    (second / PLACE).rename(second / other)
+    run = _run(tmp_path, first, "--root", str(second), "--file", other)
+    assert run.code == 0, run.output
+    assert "4 passed" in run.output, run.output
+
+
+def test_a_copy_holding_none_of_the_files_is_refused(tmp_path: Path) -> None:
+    """A root that holds no file given is named, with a Fix: line."""
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    run = _run(tmp_path, _copy(tmp_path, "test_two_pass.py"), "--root", str(empty))
+    assert run.code != 0 and "Fix:" in run.output and str(empty) in run.output, (
+        run.output
+    )
+
+
+def test_the_arguments_may_come_from_a_file(tmp_path: Path) -> None:
+    """`@<file>` reads one argument a line, as the gate's per-package lists."""
+    listed = tmp_path / "arguments"
+    listed.write_text(f"--deselect\n{PLACE}::test_two\n")
+    run = _run(tmp_path, _copy(tmp_path, "test_two_pass.py"), f"@{listed}")
+    assert run.code == 0, run.output
+    assert run.outcomes() == {"test_one": "passed"}
+
+
+def _covered(
+    tmp_path: Path,
+    source: str,
+    floor: int,
+    fixture: str = "test_covers_half.py",
+    *options: str,
+) -> Run:
+    """Run test_covers_half.py under --coverage, with the floor given.
+
+    Its package `pkg` has two functions, one called; coverage's
+    `source_pkgs` and `fail_under` are given.
+    """
+    root = _copy(
+        tmp_path,
+        fixture,
+        read_only=True,
+        files={
+            "pyproject.toml": (
+                "[tool.pytest.ini_options]\n"
+                'pythonpath = ["."]\n'
+                "[tool.coverage.run]\n"
+                f'source_pkgs = ["{source}"]\n'
+                "[tool.coverage.report]\n"
+                f"fail_under = {floor}\n"
+            ),
+            "pkg/__init__.py": (
+                "def used():\n    return 1\n\n\ndef unused():\n    return 2\n"
+            ),
+        },
+    )
+    return _run(tmp_path, root, "--coverage", *options)
+
+
+def test_coverage_below_its_floor_fails(tmp_path: Path) -> None:
+    """Half the package's lines run: a floor of 100 fails, one of 50 passes.
+
+    The report names the package's file; the copy stays read-only (the
+    data goes to TEST_TMPDIR).
+    """
+    high = _covered(tmp_path / "high", "pkg", 100)
+    assert high.code != 0, high.output
+    assert "Required test coverage of 100" in high.output, high.output
+    low = _covered(tmp_path / "low", "pkg", 50)
+    assert low.code == 0, low.output
+    assert "pkg/__init__.py" in low.output, low.output
+
+
+def test_coverage_that_measured_no_file_fails(tmp_path: Path) -> None:
+    """A package no test imports gives no data, and the run fails.
+
+    It says it measured no file, rather than passing on nothing.
+    """
+    run = _covered(tmp_path, "nothing_imports_this", 0)
+    assert run.code != 0, run.output
+    assert "measured no file" in run.output and "Fix:" in run.output, run.output
+
+
+def test_a_slow_file_adds_its_slow_tests_to_the_same_data(tmp_path: Path) -> None:
+    """`--slow-file` runs the file's slow tests in a second pass.
+
+    Only the slow test reaches one of the two functions: without the pass a
+    floor of 100 fails, with it the two passes' data together reach it.
+    """
+    fast = _covered(tmp_path / "fast", "pkg", 100, "test_covers_slow.py", "--slow-twin")
+    assert fast.code != 0, fast.output
+    both = _covered(
+        tmp_path / "both",
+        "pkg",
+        100,
+        "test_covers_slow.py",
+        "--slow-twin",
+        "--slow-file",
+        PLACE,
+    )
+    assert both.code == 0, both.output
+    assert "Required test coverage of 100" in both.output, both.output
+
+
+def test_a_slow_file_that_is_not_a_file_given_is_refused(tmp_path: Path) -> None:
+    """`--slow-file` names one of the files run, under --coverage alone."""
+    run = _covered(
+        tmp_path, "pkg", 0, "test_covers_slow.py", "--slow-file", "tests/x.py"
+    )
+    assert run.code != 0 and "Fix:" in run.output and "tests/x.py" in run.output, (
+        run.output
+    )
+
+
+def test_two_copies_with_different_files_at_one_place_are_refused(
+    tmp_path: Path,
+) -> None:
+    """Two copies that disagree about a file are refused, never one kept."""
+    first = _copy(tmp_path / "first", "test_two_pass.py")
+    second = _copy(tmp_path / "second", "test_skips.py")
+    run = _run(tmp_path, first, "--root", str(second))
+    assert run.code != 0, run.output
+    assert "different files" in run.output and "Fix:" in run.output, run.output
+
+
 if __name__ == "__main__":
     # pytest's temporary folders in the test's own, as the main puts them:
     # the shared default root's clean-up races other runs.

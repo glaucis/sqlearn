@@ -12,19 +12,22 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "//engine/bazel:flags.bzl",
+    "SQ_COMPILER_INPUTS",
     "SQ_COPTS",
     "SQ_DEFINES",
     "SQ_LINKOPTS",
     "SQ_RAW_COPTS",
+    "sq_sanitizer_env",
 )
-load("//engine/bazel:flags_test.bzl", "sq_flags_test")
+load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_llvm_test")
+load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
 load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -32,6 +35,7 @@ cc_library(
     name = "ours",
     srcs = ["ours.cpp"],
     hdrs = ["ours.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
 )
@@ -40,6 +44,7 @@ cc_library(
     name = "ours_raw",
     srcs = ["ours.cpp"],
     hdrs = ["ours.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_RAW_COPTS,
     local_defines = SQ_DEFINES,
 )
@@ -47,6 +52,7 @@ cc_library(
 cc_binary(
     name = "ours_program",
     srcs = ["main.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     linkopts = SQ_LINKOPTS,
     local_defines = SQ_DEFINES,
@@ -62,6 +68,34 @@ _FLAVORS = [
     "dev",
     "release",
 ]
+
+# Every flavour the invariants below are held in. Those not built on Linux
+# are macOS's alone (engine/bazel/flags.bzl), listed in
+# engine/bazel/skipped_on_linux.txt.
+_EVERY_FLAVOUR = [
+    "dev",
+    "release",
+    "debug",
+    "profile",
+    "tsan",
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+]
+
+# Where a flavour's tests run: macOS alone for these, everywhere else.
+_WHERE = {
+    flavor: ["@platforms//os:macos"]
+    for flavor in [
+        "tysan",
+        "fuzzing",
+        "coverage",
+        "mutate",
+        "sanitize",
+    ]
+}
 
 # The three third-party libraries, compiled from their submodules
 # (engine/bazel/third_party/).
@@ -114,10 +148,11 @@ _FAST = select({
             "-ffast-math",
             "-Ofast",
         ],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"] + _THIRD_PARTY
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # No FMA contraction in our sources (ADR 0071).
@@ -126,10 +161,11 @@ _FAST = select({
         name = "no_fma_contraction_%s_%s" % (target.lstrip(":"), flavor),
         flavor = flavor,
         must = ["-ffp-contract=off"],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"]
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # The strict warnings, as errors, in every flavour.
@@ -138,10 +174,11 @@ _FAST = select({
         name = "strict_warnings_%s_%s" % (target.lstrip(":"), flavor),
         flavor = flavor,
         must = _WARNINGS + _BUFFER_WARNING,
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # The raw memory layer alone goes without -Wunsafe-buffer-usage (ADR 0065).
@@ -151,9 +188,10 @@ _FAST = select({
         flavor = flavor,
         must = _WARNINGS,
         must_not = _BUFFER_WARNING,
+        target_compatible_with = _WHERE.get(flavor, []),
         target = ":ours_raw",
     )
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # dev: hardening.cmake, lines 156 and 176-179. assert stays on: no NDEBUG,
@@ -231,16 +269,412 @@ _FAST = select({
     for target in _OURS
 ]
 
+# The eight other flavours (hardening.cmake, lines 149-292; part 5), each held
+# on a group's development copy (core), its test program (test_core: its
+# compiles and its link) and a third-party library (cpptrace), in two suites:
+# `<flavour>_flavour_must_test`, what CMake's line for it gives, and
+# `<flavour>_flavour_must_not_test`, never fast math or FMA contraction
+# turned on, never another flavour's sanitizer or instrumentation. The
+# lists are written here from hardening.cmake, not read from flags.bzl.
+
+# The sanitizer flavours' levels: CMake's SQ_DEBUG_OPTIONS (line 156).
+_SANITIZER_LEVELS = [
+    "-O1",
+    "-g",
+    "-fno-omit-frame-pointer",
+    "-ftrivial-auto-var-init=pattern",
+]
+
+# Each flavour's sanitizers (lines 185-220), on the compile and the link of
+# ours and on the compile of third-party code (sq_flavor_everywhere).
+_SANITIZER_OF = {
+    "tsan": ["-fsanitize=thread"],
+    "lsan": ["-fsanitize=leak"],
+    "tysan": ["-fsanitize=type"],
+    "fuzzing": ["-fsanitize=address,undefined,fuzzer-no-link"],
+}
+
+# Every flavour's sanitizers, as -fsanitize= names them, and its other
+# instrumentation: a flavour may carry no sanitizer it does not name
+# (sq_flags_test reads -fsanitize= by its parts, so a combined
+# -fsanitize=a,b is caught), and no other flavour's instrumentation.
+_SANITIZERS_OF = {
+    "dev": [
+        "address",
+        "undefined",
+    ],
+    "tsan": ["thread"],
+    "lsan": ["leak"],
+    "tysan": ["type"],
+    "fuzzing": [
+        "address",
+        "undefined",
+        "fuzzer-no-link",
+    ],
+    "sanitize": [
+        "address",
+        "undefined",
+    ],
+}
+
+_EVERY_SANITIZER = [
+    "address",
+    "undefined",
+    "thread",
+    "leak",
+    "type",
+    "memory",
+    "fuzzer",
+    "fuzzer-no-link",
+]
+
+_INSTRUMENTS = {
+    "coverage": [
+        "-fprofile-instr-generate",
+        "-fcoverage-mapping",
+    ],
+    # Mull's plugin, by any path (a must_not ending in = is held by its start).
+    "mutate": ["-fpass-plugin="],
+}
+
+# Never, in any flavour, on any action (ADR 0063, ADR 0071).
+_NEVER = [
+    "-ffast-math",
+    "-Ofast",
+    "-ffp-contract=fast",
+    "-ffp-contract=on",
+]
+
+_LINUX_SECTIONS = sq_by_place(
+    "the functions' sections of every flavour of ours",
+    macos_arm64 = [],
+    linux_x86_64 = ["-ffunction-sections"],
+    linux_aarch64 = ["-ffunction-sections"],
+)
+
+# The release hardening, in release and profile (lines 46-79).
+_RELEASE_HARDENING = [
+    "-U_FORTIFY_SOURCE",
+    "-D_FORTIFY_SOURCE=3",
+    "-fstack-protector-strong",
+] + sq_by_place(
+    "the release hardening's CPU target and probes",
+    macos_arm64 = [
+        "-mcpu=apple-m1",
+        "-mbranch-protection=standard",
+    ],
+    linux_x86_64 = ["-fstack-clash-protection"],
+    linux_aarch64 = [
+        "-fstack-clash-protection",
+        "-mbranch-protection=standard",
+    ],
+)
+
+# What a flavour gives ours (`ours`), the link of a program of ours
+# (`link`), third-party code (`third_party`: its build type's defaults, the
+# flavour's sanitizers and the hardening define, sq_flavor_everywhere), and
+# what neither may carry beyond _NEVER and the other flavours' instruments
+# (`ours_not`, `third_party_not`).
+_FLAVOUR = {
+    # Line 266-268; CMake's Debug build type.
+    "debug": dict(
+        ours = [
+            "-O0",
+            "-g",
+            "-ftrivial-auto-var-init=pattern",
+        ] + _EXTENSIVE + _LINUX_SECTIONS,
+        link = [],
+        third_party = ["-g"] + _EXTENSIVE,
+        ours_not = [
+            "-O1",
+            "-O2",
+            "-O3",
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = [
+            "-O2",
+            "-O3",
+            "-DNDEBUG",
+        ],
+    ),
+    # Lines 282-292; CMake's RelWithDebInfo build type (-O2 -g -DNDEBUG),
+    # whose -DNDEBUG ours keep (sq_flavor_levels_only).
+    "profile": dict(
+        ours = [
+            "-O2",
+            "-g",
+            "-fno-omit-frame-pointer",
+            "-ftrivial-auto-var-init=zero",
+            "-DNDEBUG",
+        ] + _RELEASE_HARDENING + _FAST + _LINUX_SECTIONS,
+        link = [],
+        third_party = [
+            "-O2",
+            "-g",
+            "-DNDEBUG",
+        ] + _FAST,
+        ours_not = [
+            "-gline-tables-only",
+            "-ftrivial-auto-var-init=pattern",
+            "-O3",
+        ],
+        third_party_not = ["-O3"],
+    ),
+    # Lines 185-189.
+    "tsan": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
+        link = _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["tsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+    # Lines 190-193.
+    "lsan": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE + _LINUX_SECTIONS,
+        link = _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+    # Lines 194-198; cpptrace without TypeSanitizer (engine/cmake/cpptrace.cmake,
+    # lines 57-59), after the flavour's -fsanitize=type.
+    "tysan": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        link = _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        cpptrace = ["-fno-sanitize=type"],
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+            "-fno-sanitize=type",
+        ],
+        third_party_not = ["-DNDEBUG"],
+        # Catch2 and RapidCheck keep TypeSanitizer: cpptrace alone leaves it.
+        catch2_not = ["-fno-sanitize=type"],
+    ),
+    # Lines 211-220: the link takes the same options (SQ_SANITIZER_LINK_OPTIONS);
+    # libFuzzer's main is linked by the fuzz targets alone.
+    "fuzzing": dict(
+        ours = _SANITIZER_LEVELS + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        link = _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"],
+        third_party = ["-g"] + _SANITIZER_OF["fuzzing"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        ours_not = [
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = ["-DNDEBUG"],
+    ),
+    # Lines 221-234: the instrumentation on ours alone, not on third-party
+    # code (sq_flavor_everywhere gives it no sanitizer).
+    "coverage": dict(
+        ours = [
+            "-O0",
+            "-g",
+            "-ftrivial-auto-var-init=pattern",
+            "-fprofile-instr-generate",
+            "-fcoverage-mapping",
+        ] + _EXTENSIVE,
+        link = ["-fprofile-instr-generate"],
+        third_party = ["-g"] + _EXTENSIVE,
+        ours_not = [
+            "-O1",
+            "-O2",
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = [
+            "-DNDEBUG",
+            "-fprofile-instr-generate",
+            "-fcoverage-mapping",
+        ],
+    ),
+    # The sanitized DuckDB's (engine/bazel/sanitize.bzl): CMake's
+    # sqllogic-sanitize preset, dev's options and sanitizers on ours with
+    # Release's -DNDEBUG, which ours keep (sq_flavor_levels_only),
+    # Release's levels and the sanitizers on third-party code, as the
+    # preset's add_compile_options gives every object
+    # (engine/sqllogic/CMakeLists.txt, lines 41-58).
+    "sanitize": dict(
+        ours = _SANITIZER_LEVELS + [
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+            "-DNDEBUG",
+        ] + _EXTENSIVE,
+        link = [
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ],
+        third_party = [
+            "-O3",
+            "-DNDEBUG",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+        ] + _EXTENSIVE,
+        ours_not = [
+            "-O2",
+            "-O3",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = [
+            "-O1",
+            "-g",
+        ],
+    ),
+    # Lines 235-265: Mull's plugin once on each compile of ours, with the
+    # plugin and engine/mull.yml among its inputs (an edit recompiles it),
+    # never on third-party code, which CMake gives no plugin.
+    "mutate": dict(
+        ours = [
+            "-O0",
+            "-g",
+            "-grecord-command-line",
+            "-ftrivial-auto-var-init=pattern",
+        ] + _EXTENSIVE,
+        ours_once = ["-fpass-plugin="],
+        ours_inputs = [
+            "@sq_mull//:plugin",
+            "//engine:mull.yml",
+        ],
+        link = [],
+        third_party = ["-g"] + _EXTENSIVE,
+        ours_not = [
+            "-O1",
+            "-O2",
+            "-DNDEBUG",
+            "-D_FORTIFY_SOURCE=3",
+        ],
+        third_party_not = [
+            "-DNDEBUG",
+            "-fpass-plugin=",
+        ],
+    ),
+}
+
+# The flavours CMake builds with the locked LLVM alone (hardening.cmake, lines
+# 160-173).
+_NEEDS_LLVM = [
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+    "mutate",
+    "sanitize",
+]
+
+
+_WAITING = {
+    # The sanitized DuckDB's flavour is the full tier's alone, as its SQL
+    # tests are (engine/bazel/sql_test.bzl).
+    "sanitize": ["full"],
+}
+
+# The targets each flavour's two suites hold: a group's development copy,
+# its test program (its compiles and its link), and the three third-party
+# libraries, which carry the flavour's sanitizers (sq_flavor_everywhere).
+_KINDS = {
+    "core": "//engine/src/core",
+    "test_core": "//engine/src/core:test_core",
+    "cpptrace": "@cpptrace",
+    "catch2": "@catch2",
+    "rapidcheck": "@rapidcheck",
+}
+
+_OURS_KINDS = [
+    "core",
+    "test_core",
+]
+
+[
+    [
+        sq_flags_test(
+            name = "{}_flavour_must_{}".format(flavor, kind),
+            flavor = flavor,
+            link_must = _FLAVOUR[flavor]["link"] if kind == "test_core" else [],
+            must = _FLAVOUR[flavor]["ours"] if kind in _OURS_KINDS else _FLAVOUR[flavor]["third_party"] + (
+                _FLAVOUR[flavor].get("cpptrace", []) if kind == "cpptrace" else []
+            ),
+            # One optimisation level on each compile of ours.
+            once = ["-O"] + _FLAVOUR[flavor].get("ours_once", []) if kind in _OURS_KINDS else [],
+            inputs = _FLAVOUR[flavor].get("ours_inputs", []) if kind in _OURS_KINDS else [],
+            tags = _WAITING.get(flavor, []),
+            target = target,
+            target_compatible_with = _WHERE.get(flavor, []),
+        )
+        for kind, target in _KINDS.items()
+    ]
+    for flavor in _FLAVOUR
+]
+
+[
+    [
+        sq_flags_test(
+            name = "{}_flavour_must_not_{}".format(flavor, kind),
+            flavor = flavor,
+            must_not = _NEVER + [
+                "-fsanitize=" + sanitizer
+                for sanitizer in _EVERY_SANITIZER
+                if sanitizer not in _SANITIZERS_OF.get(flavor, [])
+            ] + [
+                instrument
+                for other, instruments in _INSTRUMENTS.items()
+                if other != flavor
+                for instrument in instruments
+            ] + (_FLAVOUR[flavor]["ours_not"] if kind in _OURS_KINDS else _FLAVOUR[flavor]["third_party_not"] + (
+                [] if kind == "cpptrace" else _FLAVOUR[flavor].get("catch2_not", [])
+            )),
+            tags = _WAITING.get(flavor, []),
+            target = target,
+            target_compatible_with = _WHERE.get(flavor, []),
+        )
+        for kind, target in _KINDS.items()
+    ]
+    for flavor in _FLAVOUR
+]
+
+[
+    test_suite(
+        name = "{}_flavour_{}_test".format(flavor, suite),
+        tags = _WAITING.get(flavor, []),
+        tests = [":{}_flavour_{}_{}".format(flavor, suite, kind) for kind in _KINDS],
+    )
+    for flavor in _FLAVOUR
+    for suite in [
+        "must",
+        "must_not",
+    ]
+]
+
+# Under Xcode's clang, a flavour of the locked LLVM fails analysis with its
+# Fix: line (`--config=lsan` without `--config=llvm`): Xcode's clang's
+# toolchain fails, which every C++ target, ours and third-party, resolves.
+[
+    sq_needs_llvm_test(
+        name = "{}_needs_llvm_test".format(flavor),
+        size = "small",
+        flavor = flavor,
+        tags = ["full"] if flavor == "sanitize" else [],
+    )
+    for flavor in _NEEDS_LLVM
+]
+
 # One optimisation level on each compile of ours, in every flavour.
 [
     sq_flags_test(
         name = "one_optimisation_level_%s_%s" % (target.lstrip(":"), flavor),
         flavor = flavor,
         once = ["-O"],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"]
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # The language: C++23 without extensions, hidden symbols, position-
@@ -256,10 +690,11 @@ _FAST = select({
             "-fPIC",
         ],
         must_not = ["-std=gnu++23"],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"]
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # Third-party code: its build type's defaults as CMake's (Debug's -g in dev,
@@ -303,6 +738,87 @@ _NEVER_IN_THIRD_PARTY = [
     for target in _THIRD_PARTY
     for flavor in _FLAVORS
 ]
+
+# Each sanitizer's canary is built in every flavour that carries its
+# sanitizer, and in no other (engine/bazel/tests/canaries_test.bzl): dev
+# under each compiler (its leak check under the locked LLVM alone), and each
+# sanitizer flavour. TypeSanitizer and fuzzing are macOS's alone.
+sq_canaries_test(flavor = "dev")
+
+sq_canaries_test(flavor = "llvm_dev")
+
+sq_canaries_test(flavor = "tsan")
+
+sq_canaries_test(flavor = "lsan")
+
+[
+    sq_canaries_test(
+        flavor = flavor,
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for flavor in [
+        "tysan",
+        "fuzzing",
+    ]
+]
+
+# The sanitized DuckDB's flavour carries AddressSanitizer (its leak check
+# on) and UndefinedBehaviorSanitizer: their three canaries, which its SQL
+# tests' twins run (engine/bazel/sql_test.bzl). The full tier's, as they are.
+sq_canaries_test(
+    flavor = "sanitize",
+    tags = ["full"],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+# The sanitizers' options go before the user's, who wins
+# (engine/bazel/sanitizer_env.sh): its cases, then the flavour's own, whose
+# entries are written here from CMake's SQ_TEST_ENVIRONMENT
+# (engine/cmake/hardening.cmake, lines 176-211), not read from flags.bzl.
+sh_test(
+    name = "sanitizer_env_test",
+    size = "small",
+    srcs = ["sanitizer_env_test.sh"],
+    args = ["$(rootpath //engine/bazel:sanitizer_env.sh)"] + select({
+        "//engine:dev_with_leak_check": ["ASAN_OPTIONS=detect_leaks=1"],
+        "//engine:flavor_tsan": ["TSAN_OPTIONS=halt_on_error=1"],
+        "//engine:flavor_tysan": ["TYSAN_OPTIONS=halt_on_error=1"],
+        "//conditions:default": [],
+    }),
+    data = ["//engine/bazel:sanitizer_env.sh"],
+    env = sq_sanitizer_env(),
+)
+
+# The fuzz run (engine/bazel/fuzz.sh) held to a stub of libFuzzer: the test
+# mode's failures (an input written, no input run, libFuzzer itself) and
+# the merge's cap (validation/_fuzz.py, through //engine/bazel:fuzz_cap),
+# by change on every place, without the fuzzing flavour.
+sh_test(
+    name = "fuzz_sh_test",
+    size = "small",
+    srcs = ["fuzz_sh_test.sh"],
+    args = [
+        "$(rootpath //engine/bazel:fuzz.sh)",
+        "$(rootpath //engine/bazel:fuzz_cap)",
+    ],
+    data = [
+        "//engine/bazel:fuzz.sh",
+        "//engine/bazel:fuzz_cap",
+    ],
+)
+
+# sql_test.sh hands DuckDB's runner each sanitizer's symbolizer by an
+# absolute path: the runner works in its test directory, where a path
+# relative to the runfiles ($(rootpath), sq_launched_test) leads nowhere and a
+# report names no line. A fake runner, from inside --test-dir, insists each is
+# absolute and runnable.
+sh_test(
+    name = "sql_test_symbolizer_test",
+    size = "small",
+    srcs = ["sql_test_symbolizer_test.sh"],
+    args = ["$(rootpath //engine/bazel:sql_test.sh)"],
+    data = ["//engine/bazel:sql_test.sh"],
+)
 
 # The transition to release lands in the folder --config=release builds in,
 # from any flavour and either toolchain: what a later part builds through it
@@ -373,7 +889,71 @@ sh_test(
         "//engine:cmake/pins.cmake",
         "@sq_test_tools//:git",
     ],
-    tags = ["external"],
+    # Its results never enter the disk cache (no-cache), which a test run
+    # every time would grow on every run.
+    tags = [
+        "external",
+        "no-cache",
+    ],
+)
+
+# Bazel's Mull (engine/bazel/toolchain/mull.bzl) is the release
+# just/fetch.just pins: the version and both archives' SHA-256, read from
+# both files, on every place (it reads text alone).
+sh_test(
+    name = "mull_pins_test",
+    size = "small",
+    srcs = ["mull_pins_test.sh"],
+    args = [
+        "$(rootpath //engine/bazel/toolchain:mull.bzl)",
+        "$(rootpaths //:justfiles)",
+    ],
+    data = [
+        "//:justfiles",
+        "//engine/bazel/toolchain:mull.bzl",
+    ],
+)
+
+# In mutate, Mull's plugin read engine/mull.yml through MULL_CONFIG and its
+# paths matched Bazel's: core's objects hold mutants named under
+# engine/src/core/, the bindings' none (engine/mull.yml's excludePaths). Built
+# in mutate alone (macOS's, under --config=llvm), the full tier's.
+_IN_MUTATE = select({
+    "//engine:flavor_mutate": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+[
+    filegroup(
+        name = "mull_paths_{}_objects".format(side),
+        srcs = [target],
+        output_group = "compilation_outputs",
+        tags = ["manual"],
+    )
+    for side, target in {
+        "core": "//engine/src/core",
+        "bindings": "//engine/src/bindings",
+    }.items()
+]
+
+sh_test(
+    name = "mull_paths_test",
+    size = "small",
+    srcs = ["mull_paths_test.sh"],
+    args = [
+        "$(rootpath @sq_locked_llvm//:objdump)",
+        "--core",
+        "$(rootpaths :mull_paths_core_objects)",
+        "--bindings",
+        "$(rootpaths :mull_paths_bindings_objects)",
+    ],
+    data = [
+        ":mull_paths_bindings_objects",
+        ":mull_paths_core_objects",
+        "@sq_locked_llvm//:objdump",
+    ],
+    tags = ["full"],
+    target_compatible_with = _IN_MUTATE,
 )
 
 # Linux's sandbox is on, never a silent fall back to the local strategy: the
@@ -385,7 +965,12 @@ sh_test(
     name = "sandbox_test",
     size = "small",
     srcs = ["sandbox_test.sh"],
-    tags = ["external"],
+    # Its results never enter the disk cache (no-cache), which a test run
+    # every time would grow on every run.
+    tags = [
+        "external",
+        "no-cache",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -403,6 +988,173 @@ sh_test(
         "@cpptrace",
         "@sq_locked_llvm//:nm",
     ],
+)
+
+# Each test program and canary of ours, in dev, names main's file and line to
+# the symbolizer at its runfiles path (report_lines_test.sh; finding 1 of
+# part 1's review): on macOS from its .dSYM beside it, which the toolchain
+# makes at the link (engine/bazel/toolchain/BUILD.bazel, generate_dsym_file);
+# on Linux from the program's own debug lines.
+_REPORT_LINES_PROGRAMS = [
+    "//engine/src/core:test_core",
+    "//engine/src/crash:test_crash",
+    "//engine/src/gram:test_gram",
+    "//engine/src/linalg:test_linalg",
+    "//engine/src/raw:test_raw",
+    "//engine/fuzz:replay_linalg",
+    "//engine/fuzz:replay_moments",
+    "//engine/fuzz:replay_parse_version",
+    "//engine/tests/canary:canary_asan",
+    "//engine/tests/canary:canary_ubsan",
+]
+
+# The canaries of the other sanitizers, not built in dev (but lsan's under
+# the locked LLVM): each one's own test asks its report for the fault's file
+# (expect_finding.sh's WHERE) in the flavour that builds it.
+_REPORT_LINES_ELSEWHERE = [
+    "//engine/tests/canary:canary_lsan",
+    "//engine/tests/canary:canary_tsan",
+    "//engine/tests/canary:canary_tysan",
+]
+
+_REPORT_LINES_COMPATIBLE = select({
+    "//engine:flavor_dev": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+[
+    filegroup(
+        name = "dsym_" + program.rpartition(":")[2],
+        srcs = [program],
+        output_group = "dsyms",
+        target_compatible_with = _REPORT_LINES_COMPATIBLE,
+        testonly = True,
+    )
+    for program in _REPORT_LINES_PROGRAMS
+]
+
+sh_test(
+    name = "report_lines_test",
+    size = "small",
+    srcs = ["report_lines_test.sh"],
+    args = sq_by_place(
+        "where a program's debug lines are",
+        macos_arm64 = ["dsym"],
+        linux_x86_64 = ["elf"],
+        linux_aarch64 = ["elf"],
+    ) + [
+        "$(rootpath @sq_locked_llvm//:symbolizer)",
+        "$(rootpath @sq_locked_llvm//:nm)",
+    ] + ["$(rootpath {})".format(program) for program in _REPORT_LINES_PROGRAMS],
+    data = [
+        "@sq_locked_llvm//:nm",
+        "@sq_locked_llvm//:symbolizer",
+    ] + _REPORT_LINES_PROGRAMS + [":dsym_" + program.rpartition(":")[2] for program in _REPORT_LINES_PROGRAMS],
+    target_compatible_with = _REPORT_LINES_COMPATIBLE,
+)
+
+# The same programs with no .dSYM of their own in the runfiles: on macOS each
+# is read at its real path, where AddressSanitizer's symbolizer looks, so the
+# .dSYM must be there in bazel-out. A link served from the disk cache leaves
+# it there only by .bazelrc's --remote_download_regex (the .dSYM's line). It
+# proves that line when it runs alone, in an output base whose links came
+# from the disk cache; beside report_lines_test, whose runfiles fetch every
+# .dSYM, it cannot fail for want of it. On Linux it reads the ELF, as
+# report_lines_test does.
+sh_test(
+    name = "report_lines_real_test",
+    size = "small",
+    srcs = ["report_lines_test.sh"],
+    args = sq_by_place(
+        "where a program's debug lines are",
+        macos_arm64 = ["real"],
+        linux_x86_64 = ["elf"],
+        linux_aarch64 = ["elf"],
+    ) + [
+        "$(rootpath @sq_locked_llvm//:symbolizer)",
+        "$(rootpath @sq_locked_llvm//:nm)",
+    ] + ["$(rootpath {})".format(program) for program in _REPORT_LINES_PROGRAMS],
+    data = [
+        "@sq_locked_llvm//:nm",
+        "@sq_locked_llvm//:symbolizer",
+    ] + _REPORT_LINES_PROGRAMS,
+    target_compatible_with = _REPORT_LINES_COMPATIBLE,
+)
+
+# report_lines_test's list is every test program the macros make
+# (report_lines_list_test.py), so a new group's is never left unread.
+py_test(
+    name = "report_lines_list_test",
+    size = "small",
+    srcs = ["report_lines_list_test.py"],
+    args = ["--programs"] + _REPORT_LINES_PROGRAMS + ["--elsewhere"] + _REPORT_LINES_ELSEWHERE + [
+        "--files",
+        "$(rootpaths //engine:bazel_files)",
+    ],
+    data = ["//engine:bazel_files"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# Every program of the tysan flavour loads TypeSanitizer's hook for
+# aligned_alloc (//engine/tests/tysan:aligned_alloc_hook) but the one that
+# shows the gap without it, as CMake's sq_target_flavor links it into every
+# executable but UNHOOKED's: the locked llvm-objdump names each program's
+# libraries (hook_loaded_test.sh). The programs are report_lines_test's,
+# less those not built in tysan (crash's test leaves it; the address and
+# undefined canaries are dev's), with tysan's canary and the hook's own two.
+_HOOKED = [
+    p
+    for p in _REPORT_LINES_PROGRAMS
+    if p not in [
+        "//engine/src/crash:test_crash",
+        "//engine/tests/canary:canary_asan",
+        "//engine/tests/canary:canary_ubsan",
+    ]
+] + [
+    "//engine/tests/canary:canary_tysan",
+    "//engine/tests/tysan:tysan_exception_reuse",
+]
+
+_UNHOOKED = "//engine/tests/tysan:tysan_exception_reuse_unhooked"
+
+sh_test(
+    name = "hook_loaded_test",
+    size = "small",
+    srcs = ["hook_loaded_test.sh"],
+    args = [
+        "$(rootpath @sq_locked_llvm//:objdump)",
+        "libsq_tysan_hook.dylib",
+        "$(rootpath {})".format(_UNHOOKED),
+    ] + ["$(rootpath {})".format(p) for p in _HOOKED],
+    data = ["@sq_locked_llvm//:objdump"] + _HOOKED + [_UNHOOKED],
+    target_compatible_with = select({
+        "//engine:tysan_on_macos_arm64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# The crash group's tests alone leave the tysan flavour (its skip_flavors:
+# TypeSanitizer cannot see the kernel's writes of siginfo and ucontext),
+# every other group's run there, as engine/CMakeLists.txt has it.
+sq_left_out_test(
+    name = "crash_out_of_tysan_test",
+    flavor = "tysan",
+    left = ["crash"],
+    programs = _REPORT_LINES_PROGRAMS,
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+# The crash group alone has no `leaks` test (its skip_leaks: its forked
+# children hang under leaks --atExit), every other group's runs on macOS's
+# release programs, as just/slow.just's _leaks-run leaves test_crash alone
+# out.
+sq_left_out_test(
+    name = "crash_out_of_leaks_test",
+    flavor = "leaks",
+    left = ["crash"],
+    programs = _REPORT_LINES_PROGRAMS,
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # The tests' tools (engine/bazel/toolchain/test_tools.bzl): just, uv and git,
@@ -462,13 +1214,22 @@ py_test(
 
 # What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
 # //engine/bazel/platforms): a second copy of a setting, a literal, the
-# toolchain's search or the message of a place not built yet fails here.
+# toolchain's search or the message of a place not built yet fails here; so
+# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt,
+# or the tag "external" without "no-cache" beside it.
 py_test(
     name = "one_home_test",
     size = "small",
     srcs = ["one_home_test.py"],
-    args = ["$(rootpaths //engine:bazel_files)"],
-    data = ["//engine:bazel_files"],
+    args = [
+        "--skips",
+        "$(rootpath //engine/bazel:skipped_on_linux.txt)",
+        "$(rootpaths //engine:bazel_files)",
+    ],
+    data = [
+        "//engine:bazel_files",
+        "//engine/bazel:skipped_on_linux.txt",
+    ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )
@@ -476,3 +1237,26 @@ py_test(
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).
 sq_bazel_files()
+
+# The full tier's one command (engine/bazel/full.sh): every row's test run
+# afresh with no tag filter, every flavour of .bazelrc in a row of macOS's or
+# named as having none, Linux's rows its flavours, every target a row leaves
+# out by name run by a row of its own, no benchmark run, and a failed row
+# followed by every later one (full_rows_test.py).
+py_test(
+    name = "full_rows_test",
+    size = "small",
+    srcs = ["full_rows_test.py"],
+    args = [
+        "$(rootpath //engine/bazel:full.sh)",
+        "$(rootpath //:.bazelrc)",
+        "$(rootpath //engine/bazel:flags.bzl)",
+    ],
+    data = [
+        "//:.bazelrc",
+        "//engine/bazel:flags.bzl",
+        "//engine/bazel:full.sh",
+    ],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)

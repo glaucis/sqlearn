@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import stat
 import time
 from pathlib import Path
@@ -260,10 +261,11 @@ def test_a_listing_is_each_files_path_and_size(tmp_path: Path) -> None:
 
 
 def _changed(tmp_path: Path, capsys: pytest.CaptureFixture[str], marker: Path) -> str:
-    """Return what `changed` prints for the stores of `tmp_path`'s home."""
+    """Return the answer `changed` prints last for the stores of `tmp_path`'s
+    home."""
     capsys.readouterr()
     assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
-    return capsys.readouterr().out
+    return capsys.readouterr().out.splitlines()[-1]
 
 
 def test_a_store_with_a_new_file_changed(
@@ -275,9 +277,9 @@ def test_a_store_with_a_new_file_changed(
     for name, store in stores.items():
         _file(store / "kept", 1)
         assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
-        assert _changed(tmp_path, capsys, marker) == "changed=false\n"
+        assert _changed(tmp_path, capsys, marker) == "changed=false"
         _file(store / "sub" / "new", 1)
-        assert _changed(tmp_path, capsys, marker) == "changed=true\n", name
+        assert _changed(tmp_path, capsys, marker) == "changed=true", name
         (store / "sub" / "new").unlink()
 
 
@@ -291,7 +293,7 @@ def test_a_store_that_only_lost_files_did_not(
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
     (stores["disk"] / "cas" / "aa" / "old").unlink()
-    assert _changed(tmp_path, capsys, marker) == "changed=false\n"
+    assert _changed(tmp_path, capsys, marker) == "changed=false"
 
 
 def test_a_file_that_grew_changed(
@@ -303,7 +305,7 @@ def test_a_file_that_grew_changed(
     marker = tmp_path / "listing.json"
     assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
     _file(stores["ccache"] / "stats", 5)
-    assert _changed(tmp_path, capsys, marker) == "changed=true\n"
+    assert _changed(tmp_path, capsys, marker) == "changed=true"
 
 
 def test_ported_files_from_labels(tmp_path: Path) -> None:
@@ -340,3 +342,401 @@ def test_an_unknown_command_is_refused(capsys: pytest.CaptureFixture[str]) -> No
     """With the usage, as an argument error."""
     assert br.cli(["build"]) == 2
     assert "usage" in capsys.readouterr().err
+
+
+def test_changed_names_the_files_it_counts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Before its answer, so a `true` says why: each store's path, and how."""
+    stores = _home(tmp_path)
+    _file(stores["ccache"] / "stats", 4)
+    marker = tmp_path / "listing.json"
+    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    _file(stores["disk"] / "ac" / "bb" / "new", 11)
+    _file(stores["ccache"] / "stats", 5)
+    capsys.readouterr()
+    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "ccache: 1 files added or resized:",
+        "  ccache/stats: 4 bytes, now 5",
+        "disk: 1 files added or resized:",
+        "  disk/ac/bb/new: added, 11 bytes",
+        "changed=true",
+    ]
+
+
+def test_changed_names_twenty_at_most(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The count is every file's; the names, the first 20 in order."""
+    stores = _home(tmp_path)
+    marker = tmp_path / "listing.json"
+    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    for n in range(25):
+        _file(stores["disk"] / "cas" / f"{n:02d}", 1)
+    capsys.readouterr()
+    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "disk: 25 files added or resized, the first 20:"
+    assert out[1:21] == [f"  disk/cas/{n:02d}: added, 1 bytes" for n in range(20)]
+    assert out[21:] == ["changed=true"]
+
+
+def test_changed_names_twenty_a_store(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ccache's many files never hide the disk cache's few: each store
+    has its count and its own first 20."""
+    stores = _home(tmp_path)
+    marker = tmp_path / "listing.json"
+    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    for n in range(30):
+        _file(stores["ccache"] / f"{n:02d}", 1)
+    _file(stores["disk"] / "ac" / "zz", 2)
+    _file(stores["repository"] / "sha256" / "ab", 3)
+    capsys.readouterr()
+    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "ccache: 30 files added or resized, the first 20:"
+    assert len([line for line in out if line.startswith("  ccache/")]) == 20
+    assert out[21:] == [
+        "disk: 1 files added or resized:",
+        "  disk/ac/zz: added, 2 bytes",
+        "repository: 1 files added or resized:",
+        "  repository/sha256/ab: added, 3 bytes",
+        "changed=true",
+    ]
+
+
+def test_changed_with_nothing_new_says_none(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A count of none, then the answer."""
+    stores = _home(tmp_path)
+    _file(stores["disk"] / "cas" / "aa" / "kept", 3)
+    marker = tmp_path / "listing.json"
+    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    capsys.readouterr()
+    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    assert capsys.readouterr().out == "0 files added or resized\nchanged=false\n"
+
+
+def _command_line(filters: str | None) -> dict[str, object]:
+    """The canonical command line's event, with `filters` as
+    ``--test_tag_filters`` when given (a .bazelrc's option is there too)."""
+    options: list[dict[str, object]] = [
+        {
+            "combinedForm": "--sandbox_default_allow_network=false",
+            "optionName": "sandbox_default_allow_network",
+            "optionValue": "false",
+            "source": ".bazelrc",
+        }
+    ]
+    if filters is not None:
+        options.append(
+            {
+                "combinedForm": f"--test_tag_filters={filters}",
+                "optionName": "test_tag_filters",
+                "optionValue": filters,
+                "source": "command line options",
+            }
+        )
+    key = {"structuredCommandLine": {"commandLineLabel": "canonical"}}
+    return {
+        "id": key,
+        "structuredCommandLine": {
+            "commandLineLabel": "canonical",
+            "sections": [
+                {"sectionLabel": "command", "chunkList": {"chunk": ["test"]}},
+                {"sectionLabel": "command options", "optionList": {"option": options}},
+            ],
+        },
+    }
+
+
+def _configured(
+    label: str, *, test: bool = True, tags: tuple[str, ...] = ()
+) -> dict[str, object]:
+    """A target's configured event, as Bazel 9.3.3 writes it."""
+    configured: dict[str, object] = {
+        "targetKind": "sh_test rule" if test else "cc_binary rule"
+    }
+    if test:
+        configured["testSize"] = "SMALL"
+    if tags:
+        configured["tag"] = list(tags)
+    return {"id": {"targetConfigured": {"label": label}}, "configured": configured}
+
+
+def _skipped(label: str) -> dict[str, object]:
+    """An incompatible target's completion, as Bazel 9.3.3 writes it."""
+    key = {"label": label, "configuration": CONFIGURATION}
+    return {
+        "id": {"targetCompleted": key},
+        "aborted": {
+            "reason": "SKIPPED",
+            "description": f"Target {label} build was skipped.",
+        },
+    }
+
+
+SKIP_LIST = """\
+# The tests a Linux run skips as incompatible, a section a row.
+[change]
+//engine/module:module_shape_test  the Mach-O bundle's shape
+//engine/src/raw:test_raw_flags_dev_test  libc++'s hardening mode
+
+[release]
+//engine/other:x_test  another row's
+"""
+
+
+def _expected(tmp_path: Path, text: str = SKIP_LIST) -> Path:
+    """Write a list of the expected skips."""
+    path = tmp_path / "skipped_on_linux.txt"
+    path.write_text(text)
+    return path
+
+
+SHAPE = "//engine/module:module_shape_test"
+RAW = "//engine/src/raw:test_raw_flags_dev_test"
+
+
+def _skip_check(tmp_path: Path, *events: dict[str, object]) -> list[str]:
+    """Run ``skipped`` on `events` with the row `change`; return its argv."""
+    bep = _bep(tmp_path, _command_line("-full"), *events)
+    return [
+        "skipped",
+        str(bep),
+        "--expected",
+        str(_expected(tmp_path)),
+        "--row",
+        "change",
+    ]
+
+
+def test_skipped_reads_the_incompatible_tests(tmp_path: Path) -> None:
+    """A test skipped as incompatible; not one the tag filter left out,
+    not a target that is no test."""
+    bep = _bep(
+        tmp_path,
+        _command_line("-full"),
+        _configured(SHAPE),
+        _configured("//engine/x:full_test", tags=("full",)),
+        _configured("//engine/bench:bench_buffer", test=False),
+        _configured("//tests:ran_test"),
+        _skipped(SHAPE),
+        _skipped("//engine/x:full_test"),
+        _skipped("//engine/bench:bench_buffer"),
+        _attempt("//tests:ran_test"),
+        _summary("//tests:ran_test"),
+    )
+    assert br.skipped(bep) == [SHAPE]
+
+
+def test_skipped_follows_bazels_tag_filters(tmp_path: Path) -> None:
+    """A filter's excluded tag leaves a test out; a wanted tag keeps only its
+    tests; no filter keeps every test."""
+    events = (
+        _configured("//a:plain_test"),
+        _configured("//a:ext_test", tags=("external",)),
+        _skipped("//a:plain_test"),
+        _skipped("//a:ext_test"),
+    )
+    none = tmp_path / "none"
+    none.mkdir()
+    assert br.skipped(_bep(none, _command_line(None), *events)) == [
+        "//a:plain_test",
+        "//a:ext_test",
+    ]
+    wanted = tmp_path / "wanted"
+    wanted.mkdir()
+    assert br.skipped(_bep(wanted, _command_line("external"), *events)) == [
+        "//a:ext_test"
+    ]
+    out = tmp_path / "out"
+    out.mkdir()
+    assert br.skipped(_bep(out, _command_line("-full,-external"), *events)) == [
+        "//a:plain_test"
+    ]
+
+
+def test_the_expected_skips_pass(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Every listed test skipped, and none other."""
+    argv = _skip_check(
+        tmp_path,
+        _configured(SHAPE),
+        _configured(RAW),
+        _skipped(SHAPE),
+        _skipped(RAW),
+    )
+    assert br.cli(argv) == 0
+    assert "2 tests skipped, as the row change lists" in capsys.readouterr().out
+
+
+def test_an_unexpected_skip_fails_naming_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A test skipped as incompatible that the row does not list: a check
+    lost on Linux."""
+    other = "//engine/new:lost_test"
+    argv = _skip_check(
+        tmp_path,
+        _configured(SHAPE),
+        _configured(RAW),
+        _configured(other),
+        _skipped(SHAPE),
+        _skipped(RAW),
+        _skipped(other),
+    )
+    assert br.cli(argv) == 1
+    err = capsys.readouterr().err
+    assert f"skipped, not listed: {other}" in err
+    assert "Fix:" in err
+
+
+def test_a_listed_test_that_ran_fails_naming_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The list says more than the run: its line is out of date."""
+    argv = _skip_check(
+        tmp_path,
+        _configured(SHAPE),
+        _configured(RAW),
+        _skipped(SHAPE),
+        _attempt(RAW),
+        _summary(RAW),
+    )
+    assert br.cli(argv) == 1
+    err = capsys.readouterr().err
+    assert f"listed, not skipped: {RAW} (it was tested)" in err
+    assert "Fix:" in err
+
+
+def test_a_listed_test_the_run_never_named_fails(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A target renamed or gone leaves its line behind."""
+    argv = _skip_check(tmp_path, _configured(SHAPE), _skipped(SHAPE))
+    assert br.cli(argv) == 1
+    assert f"listed, not skipped: {RAW} (not in the run)" in capsys.readouterr().err
+
+
+def test_the_expected_skips_are_one_row(tmp_path: Path) -> None:
+    """Each section a row; the lines of other rows are not this one's."""
+    path = _expected(tmp_path)
+    assert br.expected(path, "change") == {
+        SHAPE: "the Mach-O bundle's shape",
+        RAW: "libc++'s hardening mode",
+    }
+    assert br.expected(path, "release") == {"//engine/other:x_test": "another row's"}
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("[change]\n//a:b_test\n", "no reason"),
+        ("[change]\n//a:b_test  one\n//a:b_test  two\n", "twice"),
+        ("//a:b_test  before any row\n", "before any [row]"),
+        ("[change]\na:b_test  not a label\n", "not a label"),
+        ("[release]\n//a:b_test  r\n", "no [change]"),
+        ("[change]\n//a:b_test  r\n[change]\n//a:c_test  s\n", "[change] twice"),
+    ],
+)
+def test_a_skip_list_written_wrong_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], text: str, said: str
+) -> None:
+    """With the line, and a Fix:, never a check of a list read wrong."""
+    path = _expected(tmp_path, text)
+    with pytest.raises(ValueError, match=re.escape(said)):
+        br.expected(path, "change")
+    bep = _bep(tmp_path, _command_line("-full"))
+    argv = ["skipped", str(bep), "--expected", str(path), "--row", "change"]
+    assert br.cli(argv) == 1
+    err = capsys.readouterr().err
+    assert said in err
+    assert "Fix:" in err
+
+
+def test_the_skip_check_on_a_build_event_file_not_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Said plainly, as `tested` says it."""
+    argv = [
+        "skipped",
+        str(tmp_path / "bep.json"),
+        "--expected",
+        str(_expected(tmp_path)),
+        "--row",
+        "change",
+    ]
+    assert br.cli(argv) == 1
+    assert "was not written" in capsys.readouterr().err
+
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
+    """The file bazel.yml checks: part 4's six less the debug map's test,
+    which is `full` (part 5, task 1), 89 of part 5's task 4: the flags
+    tests of the three flavours built on macOS alone (tysan, fuzzing,
+    coverage: 28 each, 29 with its refusal) and the five flavours'
+    refusals under Xcode's clang, and 8 of task 5: the canaries of tsan
+    (full.sh's row) and tysan, TypeSanitizer's hook and its three tests,
+    and the canaries and groups read in the two macOS flavours, and 3 of
+    task 6: bench_hardening's flags tests (libc++'s) and the groups read
+    for macOS's leaks; the leaks tests themselves are `full`, so the
+    by-change run's tag filter leaves them out; and 28 of task 9: the
+    flags tests of mutate, Mull's flavour, macOS's alone (29 with its
+    refusal); Mull's own tests are `full`, and its pins test runs
+    everywhere."""
+    found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
+    before = [
+        "//engine/bench:hardening_modes_flags_dev_test",
+        "//engine/bench:hardening_modes_flags_release_test",
+        "//engine/module:module_shape_test",
+        "//engine/src/raw:test_raw_flags_dev_test",
+        "//engine/src/raw:test_raw_flags_release_test",
+    ]
+    sanitizers = [
+        "//engine/bazel/tests:canaries_test_fuzzing",
+        "//engine/bazel/tests:canaries_test_tysan",
+        "//engine/bazel/tests:crash_out_of_tysan_test",
+        "//engine/bazel/tests:hook_loaded_test",
+        "//engine/tests/canary:tsan",
+        "//engine/tests/canary:tysan",
+        "//engine/tests/tysan:tysan_hook_exceptions",
+        "//engine/tests/tysan:tysan_hook_needed",
+    ]
+    leaks_and_benchmarks = [
+        "//engine/bazel/tests:crash_out_of_leaks_test",
+        "//engine/bench:bench_hardening_flags_profile_test",
+        "//engine/bench:bench_hardening_flags_release_test",
+    ]
+    assert set(before) <= set(found)
+    assert set(sanitizers) <= set(found)
+    assert set(leaks_and_benchmarks) <= set(found)
+    assert not [label for label in found if ":leaks_" in label]
+    # Dev's leak check runs on Linux: its canary is never a skip there.
+    assert "//engine/tests/canary:lsan" not in found
+    flavours = sorted(
+        set(found) - set(before) - set(sanitizers) - set(leaks_and_benchmarks)
+    )
+    assert len(flavours) == 117
+    for flavour in ("tysan", "fuzzing", "coverage", "mutate"):
+        named = [
+            label
+            for label in flavours
+            if f":{flavour}_" in label or f"_{flavour}" in label
+        ]
+        assert len(named) == 29, (flavour, named)
+    refusals = [label for label in flavours if label.endswith("_needs_llvm_test")]
+    assert sorted(refusals) == [
+        f"//engine/bazel/tests:{flavour}_needs_llvm_test"
+        for flavour in ("coverage", "fuzzing", "lsan", "mutate", "tysan")
+    ]
+    assert all(label.startswith("//engine/bazel/tests:") for label in flavours)
+    assert all(found.values())

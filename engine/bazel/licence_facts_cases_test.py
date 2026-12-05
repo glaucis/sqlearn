@@ -407,6 +407,12 @@ def unconsumed_cases(failures: list[str], placer: Placer) -> None:
         flagged([f"{ROOT}/bin/clang++", "-o", "x.o", "-c", source], source)
     except UnplacedError:
         failures.append("refused the compiler or the entry's own source")
+    # A module's name reads as a path from its `//`, and names none
+    # (licences.bzl's _LAYERING_CHECK takes it in a library's lines too).
+    try:
+        flagged(["c++", "-fmodule-name=//engine/src/core:core", "-c", "x.cpp"])
+    except UnplacedError:
+        failures.append("refused -fmodule-name=//engine/src/core:core, a module's name")
 
 
 def system_cases(failures: list[str], placer: Placer) -> None:
@@ -448,6 +454,26 @@ def step_folder_cases(failures: list[str], placer: Placer) -> None:
         except UnplacedError as error:
             if not isinstance(error, UndeclaredFolderError):
                 failures.append(f"refused {folder}, but not as undeclared")
+
+
+def step_copy_cases(failures: list[str], placer: Placer) -> None:
+    """Check that nanobind's copy in the step's build is placed as nanobind.
+
+    step.sh copies nanobind's package into its build folder, so its path
+    never moves with the repository cache's unpack folder: its files are
+    the pip hub's nanobind, as the package itself is placed.
+    """
+    for inside, want in (
+        (
+            "nanobind/src/common.cpp",
+            "sqlearn_pypi/site-packages/nanobind/src/common.cpp",
+        ),
+        ("nanobind/include", "sqlearn_pypi/site-packages/nanobind/include"),
+        ("nanobindings/x.cpp", "<build>/nanobindings/x.cpp"),
+    ):
+        found = placer.place(f"{BUILD}/{inside}")
+        if found != want:
+            failures.append(f"placed the step's {inside} as {found}, not {want}")
 
 
 def copy_cases(failures: list[str]) -> None:
@@ -496,6 +522,7 @@ def main() -> int:
     unconsumed_cases(failures, placer)
     system_cases(failures, placer)
     step_folder_cases(failures, placer)
+    step_copy_cases(failures, placer)
 
     for failure in failures:
         print(failure, file=sys.stderr)  # noqa: T201

@@ -4,10 +4,62 @@
 # test runs (sql_test.bzl), the main each Python test runs (pytest.bzl), and
 # tree.bzl, as data of its own test.
 
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 exports_files(["sql_test.sh"])
+
+# The launcher every test program and canary of ours runs through, which puts
+# the flavour's sanitizer options before the user's (sq_launched_test,
+# engine/bazel/compile_test.bzl), and its own test.
+exports_files(["sanitizer_env.sh"])
+
+# The script each group's leaks test runs (sq_leaks_test, engine/bazel/leaks.bzl).
+exports_files(["leaks_test.sh"])
+
+# The fuzz targets' run, in its test mode and its merge mode
+# (engine/bazel/fuzz.bzl, sq_fuzz_target), and the corpus's cap the merge
+# checks: validation/_fuzz.py's main, by Bazel's Python.
+exports_files(["fuzz.sh"])
+
+# The full tier's one command (engine/bazel/full.sh), for the test of its
+# rows beside flags.bzl's flavours (//engine/bazel/tests:full_rows_test) and
+# for bazel.yml's test, which reads the rows' names from it.
+exports_files(
+    ["full.sh"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests/checks:__pkg__",
+    ],
+)
+
+exports_files(
+    ["flags.bzl"],
+    visibility = ["//engine/bazel/tests:__pkg__"],
+)
+
+py_binary(
+    name = "fuzz_cap",
+    srcs = ["fuzz_cap.py"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//engine/fuzz:__pkg__",
+    ],
+    deps = ["//validation:lib"],
+)
+
+# The tests a Linux run skips as incompatible, a section a row: read by
+# bazel.yml's skip check (validation/_bazel_runs.py skipped), held by its
+# test and by one_home_test to be the one list.
+exports_files(
+    ["skipped_on_linux.txt"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests/checks:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
+)
 
 # The copy's rule, an input of its own test, so a change to it reruns that test.
 exports_files(

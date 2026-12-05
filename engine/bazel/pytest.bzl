@@ -28,12 +28,32 @@ and the tests' tools (`@sq_test_tools`).
   systems, or under one and in `allowed_skips`.
 - `sq_pytest_files(files, not_ported, options = {})`: one `sq_pytest` a file
   of `options`, named as the file without `.py`; a file of `not_ported` gets
-  none, and loading fails when a file of `files` is in neither.
+  none, and loading fails when a file of `files` is in neither. It also
+  gives the package's share of the Python coverage gate: `:coverage_tree`,
+  one copy of every file its gate files declare; `:coverage_arguments`, their
+  `--file`, `--slow-file` (a file with a slow twin), `--deselect`,
+  `--allowed-skip` (macOS's skips_on among them) and `--writable`
+  arguments, one a line; and `:coverage_deps`, what they import. A gate
+  file is one whose 3.12 target runs by change from a copy: a `tree` file
+  reads the checkout itself, which a copy cannot give, and a `slow_only`
+  file has no by-change target (its one test is the full tier's
+  larger-than-memory run).
+- `sq_pytest_coverage_test(name, packages)`: the Python coverage gate
+  (`//tests:coverage_test`, full, 3.12, macOS): every gate file of
+  `packages` in one pytest under pytest-cov, from their copies merged into
+  one root, then the slow tests of each `--slow-file` in a second pass into
+  the same data, with `[tool.coverage.report]`'s floor judged after it. `bazel coverage` was tried
+  for this (task 10 of part 5; the index plan's "Part 5b, as built") and
+  not kept: it found no coverage at all, and
+  failed every target that imports the module (its C++ coverage step wants
+  gcov).
 """
 
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS")
-load(":platforms.bzl", "sq_by_place")
+load(":platforms.bzl", "sq_by_place", "sq_on_our_platforms")
 load(":tree.bzl", "sq_tree")
 
 SQ_SUITE = [
@@ -133,7 +153,7 @@ def sq_pytest(
         deselect = {},
         placed = {},
         python_versions = SQ_PYTHON_VERSIONS,
-        size = "medium"):
+        size = None):
     """One test file, run by pytest from a copy of what it declares.
 
     Args:
@@ -144,8 +164,9 @@ def sq_pytest(
         tree: Run from the checkout, not a copy, for a test that reads the
             working tree itself (the installed tools, git's state): `data`
             names what it reads, and the tools' identity is among its inputs.
-        external: Tag it `external`, so it runs every time: for a test whose
-            reads cannot be named more narrowly than the repository.
+        external: Tag it `external`, so it runs every time, and `no-cache`,
+            so its results never enter a cache: for a test whose reads
+            cannot be named more narrowly than the repository.
         imports_sqlearn: The test imports sqlearn or duckdb: Bazel's module
             and site folder are its inputs.
         slow: The file has tests marked slow: `<name>_slow` runs them, in the
@@ -168,7 +189,9 @@ def sq_pytest(
         python_versions: The Pythons it runs on, 3.12 among them: 3.12's
             targets by change, each other's, `<name>_py313` (and
             `<name>_slow_py313`), in the full tier.
-        size: Bazel's size of `<name>`.
+        size: Bazel's size of `<name>` and of `<name>_slow`, each test's
+            timeout the size's own; None, `<name>` is medium and its slow
+            tier large.
     """
     if tree and placed:
         fail("{}: placed is for a copy, and tree = True runs from the checkout.\nFix: drop one".format(name))
@@ -241,7 +264,9 @@ def sq_pytest(
 
     tags = []
     if external:
-        tags.append("external")
+        # no-cache: its results never enter the disk cache, which it would
+        # grow on every run (part 5's two-run probe, bazel.yml's `changed`).
+        tags.extend(["external", "no-cache"])
     if exclusive:
         tags.append("exclusive")
 
@@ -273,7 +298,7 @@ def sq_pytest(
                 name = name + suffix,
                 # Bazel splits args as a shell does: the quotes keep the marks one.
                 args = args + uv + ["--marks", "'not slow'"] + system_skips,
-                size = size,
+                size = size or "medium",
                 tags = tags + tier,
                 **(common | on)
             )
@@ -281,8 +306,9 @@ def sq_pytest(
             py_test(
                 name = name + "_slow" + suffix,
                 args = args + uv + ["--marks", "slow"] + system_skips,
-                size = "large",
-                timeout = "long",
+                # A slow tier is large unless given a size; its timeout is
+                # the size's own (large's long), as `<name>`'s is.
+                size = size or "large",
                 tags = tags + ["full"],
                 **(common | on)
             )
@@ -316,6 +342,7 @@ def sq_pytest_files(files, not_ported, options = {}):
         fail(("{} in {} is named nowhere: neither ported (options) nor not ported.\n" +
               "Fix: give it its arguments in options ({{}} for none), or its fate in " +
               "not_ported").format(", ".join(neither), native.package_name()))
+    gate = []
     for file in files:
         if file in not_ported:
             continue
@@ -326,3 +353,129 @@ def sq_pytest_files(files, not_ported, options = {}):
             src = file,
             **options.get(file, {})
         )
+        opts = options.get(file, {})
+        if not opts.get("tree", False) and not opts.get("slow_only", False):
+            gate.append((file, opts))
+    _coverage_share(gate)
+
+def _coverage_share(gate):
+    """The package's share of the Python coverage gate, from its gate files.
+
+    Args:
+        gate: Each gate file of the package with its sq_pytest arguments.
+    """
+    package = native.package_name()
+    srcs = {}
+    placed = {}
+    arguments = []
+    deps = []
+    writable = False
+    for file, opts in gate:
+        data = opts.get("data", [])
+        if type(data) != "list":
+            fail(("{}'s data is not a list, which the coverage gate's copy reads.\n" +
+                  "Fix: give it as a list of labels").format(file))
+        for label in [file] + SQ_SUITE + data:
+            srcs[str(native.package_relative_label(label))] = True
+        for label, place in opts.get("placed", {}).items():
+            placed[str(native.package_relative_label(label))] = place
+        arguments.extend(["--file", package + "/" + file])
+        if opts.get("slow", False):
+            # Its slow tests, which its `_slow` target runs on 3.12, in the
+            # gate's second pass, as the old gate's slow pass.
+            arguments.extend(["--slow-file", package + "/" + file])
+        for id in _ids("deselect", file, opts.get("deselect", {})):
+            arguments.extend(["--deselect", id])
+        allowed = _ids("allowed_skips", file, opts.get("allowed_skips", {}))
+        allowed += [package + "/" + id for id in opts.get("skips_on", {}).get("macos", {})]
+        for id in allowed:
+            arguments.extend(["--allowed-skip", id])
+        writable = writable or opts.get("writable", False)
+        if opts.get("deps"):
+            name = file.removesuffix(".py") + "_coverage_deps"
+            py_library(
+                name = name,
+                deps = opts["deps"],
+                testonly = True,
+                visibility = ["//visibility:private"],
+            )
+            deps.append(":" + name)
+        if opts.get("imports_sqlearn", False):
+            deps.append("//engine/module:site_lib")
+    if writable:
+        arguments.append("--writable")
+    sq_tree(
+        name = "coverage_tree",
+        srcs = sorted(srcs),
+        placed = placed,
+        testonly = True,
+        visibility = ["//tests:__pkg__"],
+    )
+    write_file(
+        name = "coverage_arguments",
+        out = "coverage_arguments.txt",
+        content = arguments + [""],
+        testonly = True,
+        visibility = ["//tests:__pkg__"],
+    )
+    py_library(
+        name = "coverage_deps",
+        deps = {d: True for d in deps}.keys(),
+        testonly = True,
+        visibility = ["//tests:__pkg__"],
+    )
+
+_COVERAGE_PACKAGES = [
+    "@sqlearn_pypi//coverage",
+    "@sqlearn_pypi//pytest_cov",
+]
+
+def sq_pytest_coverage_test(name, packages):
+    """The Python coverage gate: every gate file of `packages` in one pytest.
+
+    Args:
+        name: The test's name.
+        packages: The packages of test files, each with sq_pytest_files'
+            share of the gate (`:coverage_tree`, `:coverage_arguments`,
+            `:coverage_deps`).
+    """
+    args = []
+    data = []
+    deps = []
+    for package in packages:
+        tree = "{}:coverage_tree".format(package)
+        listed = "{}:coverage_arguments".format(package)
+        args.extend(["--root", "$(rootpath {})".format(tree), "@$(rootpath {})".format(listed)])
+        data.extend([tree, listed])
+        deps.append("{}:coverage_deps".format(package))
+    py_test(
+        name = name,
+        srcs = [_MAIN],
+        main = _MAIN,
+        args = args + [
+            "--tools",
+            "$(rootpath {})".format(_TOOLS_PROGRAM),
+            "--tools-bin",
+            "$(rootpath {})".format(_TOOLS_BIN),
+            "--gitconfig",
+            "$(rootpath {})".format(_GITCONFIG),
+            "--uv-python",
+            _DEFAULT_PYTHON,
+            "--marks",
+            "'not slow'",
+            # The first pass's slow tests run in the second (--slow-file).
+            "--slow-twin",
+            "--coverage",
+        ],
+        data = data + [_TOOLS, _TOOLS_PROGRAM, _TOOLS_BIN, _IDENTITY, _GITCONFIG],
+        deps = ["//tests:requirements"] + deps + sq_on_our_platforms(_COVERAGE_PACKAGES),
+        legacy_create_init = 0,
+        # Every gate file's tests in one run, one after another: several
+        # minutes on this Mac.
+        size = "large",
+        tags = [
+            "full",
+            "no-cache",
+        ],
+        target_compatible_with = ["@platforms//os:macos"],
+    )
