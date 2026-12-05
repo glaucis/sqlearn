@@ -6,6 +6,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:pytest.bzl", "sq_pytest")
 load("//engine/bazel:tree.bzl", "sq_tree")
+load(":skips_on_test.bzl", "sq_skips_on_refused_test", "sq_skips_on_test")
 load(":tree_refused_test.bzl", "sq_tree_refused_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
@@ -93,6 +94,36 @@ sq_tree_refused_test(
     name = "tree_refuses_a_hub_package_test",
     srcs = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
     message = "whose files differ by Python version",
+)
+
+# A target's skips_on: each system's --allowed-skip arguments, as data
+# (this Mac cannot analyse a Linux target), and the lists refused.
+sq_skips_on_test(name = "skips_on_test")
+
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_an_empty_reason_test",
+    linux = {"x.py::t": " "},
+    message = "with no reason",
+)
+
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_both_systems_test",
+    linux = {"x.py::t": "r"},
+    macos = {"x.py::t": "r"},
+    message = "under both linux and macos",
+)
+
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_an_allowed_skip_test",
+    allowed_skips = {"x.py::t": "r"},
+    linux = {"x.py::t": "r"},
+    message = "and in allowed_skips",
+)
+
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_another_system_test",
+    message = "names windows",
+    other = {"x.py::t": "r"},
 )
 
 # Its Bazel files and those below it, for //engine:bazel_files

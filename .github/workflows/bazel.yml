@@ -107,6 +107,10 @@ jobs:
           path: MODULE.bazel.lock
           if-no-files-found: error
           retention-days: 7
+      # Linux's sandbox gives each test a /tmp of its own: what a test still
+      # wrote into the runner's /tmp is listed after the tests.
+      - name: The time the tests start, marked
+        run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests
         env:
           PATTERNS: ${{ inputs.patterns }}
@@ -114,6 +118,12 @@ jobs:
       - name: The wheel's tests
         if: inputs.wheel
         run: tools/bin/bazel test --config=ci --build_event_json_file="$RUNNER_TEMP/bep-wheel.json" //engine/wheel:all //tests/validation:test__licences
+      - name: What the tests wrote into the runner's /tmp
+        if: always()
+        run: >-
+          { echo "What the tests wrote into /tmp:"; echo '```';
+          find /tmp -xdev -newer "$RUNNER_TEMP/tests-start" 2> /dev/null | head -n 200;
+          echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: What was tested, and what came from a cache
         if: always()
         run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"

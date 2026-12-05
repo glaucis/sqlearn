@@ -89,6 +89,12 @@ sq_pytest_files(
                 ),
             },
             "imports_sqlearn": True,
+            # Its own skipif reason; macOS runs it.
+            "skips_on": {"linux": {
+                "test__crash_report.py::test_no_map_names_the_rebuild_that_writes_it": (
+                    "the reader runs on macOS"
+                ),
+            }},
         },
         # The engine's kept corpora: the cap holds for each.
         "test__fuzz.py": {

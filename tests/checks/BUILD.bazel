@@ -50,6 +50,24 @@ sq_pytest_files(
                 ),
             },
             "external": True,
+            # Each with its own skipif reason; macOS runs them all.
+            "skips_on": {"linux": {
+                "test_tools_by_path.py::test_a_folder_with_a_space_in_its_name_links": (
+                    "what only macOS has: the SDK, libc++"
+                ),
+                "test_tools_by_path.py::test_the_plugin_names_the_locked_llvm": (
+                    "what only macOS has: the SDK, libc++"
+                ),
+                "test_tools_by_path.py::test_the_proof_takes_the_xcode_the_caller_chose": (
+                    "Xcode is macOS's"
+                ),
+                "test_tools_by_path.py::test_the_toolchain_finds_libcxx_in_either_layout[lib/c++]": (
+                    "what only macOS has: the SDK, libc++"
+                ),
+                "test_tools_by_path.py::test_the_toolchain_finds_libcxx_in_either_layout[lib]": (
+                    "what only macOS has: the SDK, libc++"
+                ),
+            }},
             "tree": True,
         },
         "test_tools_fetch.py": {"data": ["//:.bazelversion"]},
