@@ -72,6 +72,15 @@ build:fuzzing --platform_suffix=fuzzing
 build:coverage --platform_suffix=coverage
 build:mutate --platform_suffix=mutate
 
+# bazel test builds the tests it runs and what they read, nothing else: a
+# test its tag filter leaves out (--test_tag_filters=-full) is not built
+# either, nor its data, so the by-change tier never compiles the sanitized
+# DuckDB (//engine/bazel/duckdb:step_sanitized) or long_link's 400 units, as
+# bazel.yml's Linux build already had it. A target no test reads is held by
+# a build_test of its own (the fuzz targets' objects,
+# engine/bazel/compile_test.bzl); bazel build still builds everything named.
+test --build_tests_only
+
 # The Python tests (engine/bazel/pytest.bzl) run with the network off (ADR
 # 0006), and with Xcode's DEVELOPER_DIR when it is set, which the tools'
 # identity reads too. Each is a test option alone, so a test after a build

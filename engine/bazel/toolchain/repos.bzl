@@ -234,19 +234,21 @@ def _locked_llvm_impl(rctx):
         rctx.watch(tool)
         rctx.symlink(tool, "bin/" + name)
 
+    # The environment's records of its packages, beside the wrappers, as
+    # they are beside the locked clang: engine/cmake/ccache.cmake finds them
+    # from the compiler's folder, and checks the compiler by its packages
+    # there (sq_compiler_packages), never by --version alone, which a
+    # package built again need not move. DuckDB's step compiles through
+    # these wrappers on Linux, and the sanitized DuckDB's on macOS
+    # (//engine/bazel/duckdb:step_sanitized). The link is no input of either
+    # step: a moved package still reruns it, through the tools' identity
+    # (@sq_tools_identity) its tools carry.
+    rctx.symlink(root.get_child("conda-meta"), "conda-meta")
+
     # The lock's sysroot on Linux, which conda's settings file names
     # (probe:conda_config_test); none on macOS.
     sysroot = ""
     if rctx.os.name == "linux":
-        # The environment's records of its packages, beside the wrappers, as
-        # they are beside the locked clang: engine/cmake/ccache.cmake finds
-        # them from the compiler's folder, and checks the compiler by its
-        # packages there (sq_compiler_packages), never by --version alone,
-        # which a package built again need not move. DuckDB's step compiles
-        # through these wrappers on Linux. The link is no input of the step:
-        # a moved package still reruns it, through the tools' identity
-        # (@sq_tools_identity) its tools carry.
-        rctx.symlink(root.get_child("conda-meta"), "conda-meta")
         triple = {"amd64": "x86_64", "x86_64": "x86_64", "aarch64": "aarch64"}.get(rctx.os.arch, rctx.os.arch)
         sysroot = str(root.get_child(triple + "-conda-linux-gnu").get_child("sysroot"))
     rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl.

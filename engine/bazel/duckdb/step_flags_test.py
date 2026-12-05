@@ -83,10 +83,12 @@ it: that compiler is the locked LLVM toolchain's wrapper
 (@sq_locked_llvm//:bin/clang, engine/bazel/toolchain/repos.bzl), which
 `exec`s the locked clang (or clang++) by its absolute path."""
 
-SANITIZE_CHECK = "CCACHE_COMPILERCHECK=%compiler% --version"
-"""The sanitized step's compiler check on macOS: the wrapper has no conda-meta
-beside it, so engine/cmake/ccache.cmake knows it by its --version, which the
-locked clang prints, as the release's knows Xcode's clang."""
+SANITIZE_CHECK = "CCACHE_COMPILERCHECK=string:"
+"""The sanitized step's compiler check: the lock's packages, as on Linux. The
+wrapper's folder holds a link to the environment's conda-meta
+(engine/bazel/toolchain/repos.bzl), so engine/cmake/ccache.cmake checks the
+compiler by the digest of its packages (sq_compiler_packages), which a
+package built again moves where its --version need not."""
 
 FLAVOURS = ("release", "sanitize")
 """The step's flavours: the release's DuckDB, and the sanitized one."""
@@ -179,10 +181,7 @@ def flag_failures(
     """Return what the compiles carry that they must not, or lack."""
     failures = []
     duckdb = 0
-    prefixes = NEVER_PREFIX
-    if flavour == "sanitize":
-        prefixes = tuple(p for p in NEVER_PREFIX if p != "-fsanitize")
-    never = prefixes + PLACE_NEVER[place]
+    never = NEVER_PREFIX + PLACE_NEVER[place]
     for entry in entries:
         args = arguments(entry)
         name = entry["file"]

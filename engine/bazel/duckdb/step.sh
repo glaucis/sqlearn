@@ -71,7 +71,10 @@ absolute() {
 # The store of DuckDB's ccache (docs/architecture/stores.md), bounded by ccache
 # itself: the bound is written into the store's own settings, so `ccache
 # --show-stats` on it says it too. Its compiler check is set by the launcher
-# (engine/cmake/ccache.cmake).
+# (engine/cmake/ccache.cmake): Xcode's clang by its --version, the locked
+# LLVM (Linux's step, and the sanitized DuckDB's on macOS) by the lock's
+# packages, whose records sit beside its wrappers (the conda-meta link of
+# engine/bazel/toolchain/repos.bzl).
 CCACHE_DIR=$store
 # Apple's archiver writes each member's time unless told not to: the same
 # objects then give the same archive, which Bazel's cache keeps once.

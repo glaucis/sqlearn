@@ -646,7 +646,7 @@ _OURS_KINDS = [
         name = "{}_needs_llvm_test".format(flavor),
         size = "small",
         flavor = flavor,
-        tags = _WAITING.get(flavor, []) if flavor == "sanitize" else [],
+        tags = ["full"] if flavor == "sanitize" else [],
     )
     for flavor in _NEEDS_LLVM
 ]
@@ -774,6 +774,19 @@ sh_test(
     }),
     data = ["//engine/bazel:sanitizer_env.sh"],
     env = sq_sanitizer_env(),
+)
+
+# sql_test.sh hands DuckDB's runner each sanitizer's symbolizer by an
+# absolute path: the runner works in its test directory, where a path
+# relative to the runfiles ($(rootpath), sq_launched_test) leads nowhere and a
+# report names no line. A fake runner, from inside --test-dir, insists each is
+# absolute and runnable.
+sh_test(
+    name = "sql_test_symbolizer_test",
+    size = "small",
+    srcs = ["sql_test_symbolizer_test.sh"],
+    args = ["$(rootpath //engine/bazel:sql_test.sh)"],
+    data = ["//engine/bazel:sql_test.sh"],
 )
 
 # The transition to release lands in the folder --config=release builds in,

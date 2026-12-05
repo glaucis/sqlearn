@@ -18,7 +18,8 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
   at hand and which sanitizers that flavour compiles it with or turns on
   in its environment, for canaries_test
   (engine/bazel/tests/canaries_test.bzl).
-- sq_fuzz_target: a fuzz target's source compiled in every flavour, and the
+- sq_fuzz_target: a fuzz target's source compiled in every flavour (held by
+  a build_test, since bazel test builds only what tests read), and the
   replay of its kept corpus.
 - sq_launched_test: a test that runs a program of ours through
   engine/bazel/sanitizer_env.sh, which puts the flavour's sanitizer options
@@ -38,6 +39,7 @@ tag; none carries a tier's tag, so each runs by change (docs/specs/bazel.md,
 §5).
 """
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
@@ -453,6 +455,15 @@ def sq_fuzz_target(name, groups, label):
         copts = SQ_COPTS,
         local_defines = SQ_DEFINES,
         deps = groups,
+    )
+
+    # No test reads the objects, and bazel test builds only what tests read
+    # (.bazelrc's --build_tests_only): their compile is a test of its own,
+    # so the source still cannot rot in the by-change tier.
+    build_test(
+        name = "fuzz_{}_objects_build_test".format(name),
+        targets = [":fuzz_{}_objects".format(name)],
+        size = "small",
     )
     corpus = native.glob(["corpus/{}/*".format(name)])
     if not corpus:
