@@ -2522,6 +2522,30 @@
     },
     {
       "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_run_is_never_pruned",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_tier_checks_each_rows_skips",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_tier_runs_the_linux_rows",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_full_tier_shows_each_rows_tests",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_bazels_skip_check_fails_the_run_as_the_check_does[0]",
       "outcome": "passed",
       "tier": "quick"
@@ -2541,6 +2565,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_bazels_skip_check_says_it_did_not_run_on_narrowed_patterns",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_tier_is_change_by_default_or_full",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5781,6 +5811,12 @@
     {
       "area": "validation/_coverage",
       "name": "tests/validation/test__coverage.py::test_a_header_of_the_virtual_includes_counts_under_its_source_path",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_coverage",
+      "name": "tests/validation/test__coverage.py::test_a_header_the_mapping_cannot_place_is_named",
       "outcome": "passed",
       "tier": "quick"
     },
