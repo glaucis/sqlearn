@@ -50,7 +50,15 @@ VIRTUAL = re.compile(
 )
 """A header Bazel's compile read from a target's ``_virtual_includes``
 folder, ``<bazel-out>/engine/src/<group>/_virtual_includes/<target>/<group>/``,
-as its sources include it (``"raw/buffer.hpp"``)."""
+as its sources include it (``"raw/buffer.hpp"``). It assumes a group's
+include prefix is its folder's name, as ``sq_group``'s
+``strip_include_prefix = "/engine/src"`` makes it; a header of
+``_virtual_includes`` it cannot place is refused (``unplaced``)."""
+
+ANY_VIRTUAL = re.compile(
+    r"^.*/engine/src/(?P<group>[^/]+)/_virtual_includes/[^/]+/(?P<included>.+)$"
+)
+"""Any file of a group's ``_virtual_includes`` folders, by its include path."""
 
 FIXES = {
     "cmake": {
@@ -176,6 +184,35 @@ def equivalences(names: Iterable[str], root: Path) -> list[str]:
         if match := VIRTUAL.match(name):
             source = root / "engine" / "src" / match["group"]
             found.add(f"-path-equivalence={match['built']},{source}")
+    return sorted(found)
+
+
+def unplaced(names: Iterable[str], root: Path) -> list[str]:
+    """Return the ``_virtual_includes`` headers of a source ``equivalences`` misses.
+
+    Parameters
+    ----------
+    names : iterable of str
+        The file names llvm-cov reports, read against `root`.
+    root : Path
+        Where ``engine/src`` lies.
+
+    Returns
+    -------
+    list of str
+        Each name under a group's ``_virtual_includes`` that ``VIRTUAL`` does
+        not map, though a file of its name lies in the group's folder: its
+        lines would be left out of the totals unseen. A header Bazel
+        generates (core's ``build_identity.hpp``) has no such file. Sorted.
+    """
+    found = []
+    for name in names:
+        match = ANY_VIRTUAL.match(name)
+        if match is None or VIRTUAL.match(name):
+            continue
+        group = root / "engine" / "src" / match["group"]
+        if any(group.rglob(Path(match["included"]).name)):
+            found.append(name)
     return sorted(found)
 
 
@@ -370,6 +407,17 @@ def measure(
         for other in others:
             every += ["-object", str(other)]
         names = [f["filename"] for f in _export(every, llvm)["data"][0]["files"]]
+        missed = unplaced(names, root)
+        if missed:
+            _say(
+                "These headers are under a _virtual_includes folder the gate "
+                f"cannot map back to engine/src: {', '.join(missed)}.\n"
+                "Fix: include a group's headers as <group>/<header> "
+                "(sq_group's strip_include_prefix), or teach "
+                "validation/_coverage.py's VIRTUAL the new folder",
+                error=True,
+            )
+            return 1
         extra += equivalences(names, root)
     arguments = report_arguments(src.parent, profile, binaries, extra)
     subprocess.run(

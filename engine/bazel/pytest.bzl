@@ -31,15 +31,18 @@ and the tests' tools (`@sq_test_tools`).
   none, and loading fails when a file of `files` is in neither. It also
   gives the package's share of the Python coverage gate: `:coverage_tree`,
   one copy of every file its gate files declare; `:coverage_arguments`, their
-  `--file`, `--deselect`, `--allowed-skip` (macOS's skips_on among them) and
-  `--writable` arguments, one a line; and `:coverage_deps`, what they import.
-  A gate file is one whose 3.12 target runs by change from a copy: a
-  `tree` file reads the checkout itself, which a copy cannot give, and a
-  `slow_only` file's tests are slow, which the gate does not run.
+  `--file`, `--slow-file` (a file with a slow twin), `--deselect`,
+  `--allowed-skip` (macOS's skips_on among them) and `--writable`
+  arguments, one a line; and `:coverage_deps`, what they import. A gate
+  file is one whose 3.12 target runs by change from a copy: a `tree` file
+  reads the checkout itself, which a copy cannot give, and a `slow_only`
+  file has no by-change target (its one test is the full tier's
+  larger-than-memory run).
 - `sq_pytest_coverage_test(name, packages)`: the Python coverage gate
   (`//tests:coverage_test`, full, 3.12, macOS): every gate file of
   `packages` in one pytest under pytest-cov, from their copies merged into
-  one root, with `[tool.coverage.report]`'s floor. `bazel coverage` was tried
+  one root, then the slow tests of each `--slow-file` in a second pass into
+  the same data, with `[tool.coverage.report]`'s floor judged after it. `bazel coverage` was tried
   for this (task 10 of part 5) and not kept: it found no coverage at all, and
   failed every target that imports the module (its C++ coverage step wants
   gcov).
@@ -376,6 +379,10 @@ def _coverage_share(gate):
         for label, place in opts.get("placed", {}).items():
             placed[str(native.package_relative_label(label))] = place
         arguments.extend(["--file", package + "/" + file])
+        if opts.get("slow", False):
+            # Its slow tests, which its `_slow` target runs on 3.12, in the
+            # gate's second pass, as the old gate's slow pass.
+            arguments.extend(["--slow-file", package + "/" + file])
         for id in _ids("deselect", file, opts.get("deselect", {})):
             arguments.extend(["--deselect", id])
         allowed = _ids("allowed_skips", file, opts.get("allowed_skips", {}))
@@ -455,8 +462,7 @@ def sq_pytest_coverage_test(name, packages):
             _DEFAULT_PYTHON,
             "--marks",
             "'not slow'",
-            # The slow tests run in their own targets (<name>_slow), never in
-            # the gate, as by change.
+            # The first pass's slow tests run in the second (--slow-file).
             "--slow-twin",
             "--coverage",
         ],

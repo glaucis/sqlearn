@@ -6,7 +6,7 @@ load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
-load("//engine/bazel:coverage.bzl", "sq_coverage_sources", "sq_coverage_test")
+load("//engine/bazel:coverage.bzl", "sq_coverage_test")
 load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
 load("//engine/bazel:mutate.bzl", "sq_mutate_test")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
@@ -164,22 +164,17 @@ sq_mutate_test(
 
 # The coverage gate of our C++ (engine/bazel/coverage.bzl), on the programs
 # CMake's `just test local coverage` runs (every CTest test of its coverage
-# preset that runs a program of ours): each group's tests, and each replay
-# on its kept corpus. The full tier's, in coverage alone, on macOS:
+# preset that runs a program of ours): each group's tests, the groups found
+# as the subpackages of src/ but bindings/, and each replay on its kept
+# corpus. The full tier's, in coverage alone, on macOS:
 #   tools/bin/bazel test --config=llvm --config=coverage --test_tag_filters= //engine:coverage_test
 sq_coverage_test(
     name = "coverage_test",
-    runs = {
-        "//engine/src/core:test_core": [],
-        "//engine/src/raw:test_raw": [],
-        "//engine/src/crash:test_crash": [],
-        "//engine/src/gram:test_gram": [],
-        "//engine/src/linalg:test_linalg": [],
+    replays = {
         "//engine/fuzz:replay_parse_version": ["//engine/fuzz:corpus_parse_version"],
         "//engine/fuzz:replay_moments": ["//engine/fuzz:corpus_moments"],
         "//engine/fuzz:replay_linalg": ["//engine/fuzz:corpus_linalg"],
     },
-    sources = sq_coverage_sources(),
 )
 
 # The gate is the full tier's alone, never by change.

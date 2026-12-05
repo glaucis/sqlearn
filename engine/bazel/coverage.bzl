@@ -12,10 +12,18 @@ engine/src that no program compiles. It fails as `_coverage.py` fails: a
 program failing, no profile written ("nothing was measured"), a report of no
 file, a source unmeasured, or the lines below the floor.
 
-The sources it reads are every group's `:<group>_sources` (engine/bazel/
-group.bzl), found as the subpackages of engine/src/ but bindings/, and
-whatever `.cpp` or `.hpp` lies under engine/src/ outside any package: a new
-source is read wherever it is put, compiled or not.
+The groups are the subpackages of engine/src/ but bindings/: each gives
+its test program, `:test_<group>`, run with no argument, and its sources,
+`:<group>_sources` (engine/bazel/group.bzl); whatever `.cpp` or `.hpp` lies
+under engine/src/ outside any package is read too. So a new group is
+measured, and a new source read wherever it is put, compiled or not. The
+replays and their corpora are named by hand (engine/BUILD.bazel).
+
+llvm-cov names a group's header by the `_virtual_includes` folder Bazel
+compiled it from; `_coverage.py` maps those folders back to engine/src/
+(`-path-equivalence`), so the totals count the headers under their source
+paths, while the printed table still shows Bazel's `_virtual_includes`
+names for them.
 
 `bazel coverage` was tried first (task 10 of part 5) and not kept: its
 totals were not CMake's gate's (its lcov counted no header line, and the
@@ -45,43 +53,43 @@ _IN_COVERAGE = ["@platforms//os:macos"] + select({
 # -ignore-filename-regex): built in the wheel alone, and run from Python.
 _LEFT_OUT = "bindings"
 
-def sq_coverage_sources():
-    """Return the labels of every source the gate reads under engine/src/.
-
-    Called from engine/BUILD.bazel: each subpackage of src/ but bindings/
-    gives its `:<group>_sources`, and the files under src/ outside any
-    subpackage are globbed here.
-
-    Returns:
-        A list of labels and files.
-    """
-    groups = [
+def _groups():
+    """Return the groups: the subpackages of src/ but bindings/, by name."""
+    return [
         p.removeprefix("src/")
         for p in native.subpackages(include = ["src/*"], allow_empty = True)
         if p != "src/" + _LEFT_OUT
     ]
+
+def _sources():
+    """Return every source the gate reads under engine/src/.
+
+    Each group's `:<group>_sources`, and the files under src/ outside any
+    subpackage, globbed here.
+    """
     loose = native.glob(
         ["src/**/*.cpp", "src/**/*.hpp"],
         exclude = ["src/{}/**".format(_LEFT_OUT)],
         allow_empty = True,
     )
-    return loose + ["//engine/src/{}:{}_sources".format(g, g) for g in groups]
+    return loose + ["//engine/src/{}:{}_sources".format(g, g) for g in _groups()]
 
-def sq_coverage_test(name, runs, sources, **kwargs):
-    """A test, `:<name>`, that runs `runs` under coverage and gates their report.
+def sq_coverage_test(name, replays, **kwargs):
+    """A test, `:<name>`, that runs the groups' programs and `replays` under coverage and gates their report.
+
+    Called from engine/BUILD.bazel, whose subpackages under src/ are the
+    groups.
 
     Args:
         name: The test's name.
-        runs: A program of ours to the labels of the files it is run on,
-            each on its command line after it: the group test programs
-            (none) and the replays (their kept corpus), as CTest's tests of
-            CMake's coverage preset.
-        sources: What the report reads under engine/src
-            (sq_coverage_sources()).
+        replays: A replay program to the labels of the files it is run on,
+            each on its command line after it (its kept corpus), as CTest's
+            replay tests of CMake's coverage preset.
         **kwargs: The py_test's other attributes.
     """
+    runs = {"//engine/src/{}:test_{}".format(g, g): [] for g in _groups()} | replays
     args = ["--llvm", "$(rootpath {})".format(_COV)]
-    data = [_COV, _PROFDATA] + sources
+    data = [_COV, _PROFDATA] + _sources()
     for program, files in runs.items():
         args += ["--run", "$(rootpath {})".format(program)]
         args += ["$(rootpaths {})".format(f) for f in files]

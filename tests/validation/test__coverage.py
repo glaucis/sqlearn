@@ -215,3 +215,20 @@ def test_a_program_that_fails_fails_the_gate(tmp_path, capsys):
     found = _coverage.run_programs([[program]], tmp_path / "profiles")
     assert found == 3
     assert "test_raw" in capsys.readouterr().err
+
+
+def test_a_header_the_mapping_cannot_place_is_named(tmp_path):
+    """A header of a group's _virtual_includes whose include prefix is not
+    the group's name would be left out of the totals unseen: it is named; a
+    header Bazel generates, with no file in the group's folder, is not."""
+    built = f"{tmp_path}/bazel-out/x/bin/engine/src"
+    (tmp_path / "engine" / "src" / "raw").mkdir(parents=True)
+    (tmp_path / "engine" / "src" / "raw" / "buffer.hpp").write_text("")
+    names = [
+        f"{built}/raw/_virtual_includes/raw/raw/buffer.hpp",
+        f"{built}/raw/_virtual_includes/raw_other/other/buffer.hpp",
+        f"{built}/core/_virtual_includes/build_identity/build_identity.hpp",
+    ]
+    assert _coverage.unplaced(names, tmp_path) == [
+        f"{built}/raw/_virtual_includes/raw_other/other/buffer.hpp"
+    ]

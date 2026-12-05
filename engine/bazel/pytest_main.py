@@ -5,13 +5,16 @@ Run as:
     pytest_main.py --root <copy | tree> --file <place> --marks <expression>
         --tools <a program of the tests' tools> --tools-bin <tools_bin>
         --gitconfig <file> [--slow-twin] [--writable] [--coverage]
-        [--allowed-skip <id>] [--deselect <id>] [@<file of arguments>]
+        [--allowed-skip <id>] [--deselect <id>] [--slow-file <place>]
+        [@<file of arguments>]
 
 `--root` and `--file` may each be given more than once, for the Python
 coverage gate (//tests:coverage_test, engine/bazel/pytest.bzl): the copies
 are merged into one root and one pytest runs every file, with `--coverage`
 under pytest-cov (its data in TEST_TMPDIR, its floor pyproject.toml's
-`[tool.coverage.report]`); a run that measured no file fails. `@<file>`
+`[tool.coverage.report]`); a run that measured no file fails. Each
+`--slow-file` (a `--file` of a target with a slow twin) is run again, its
+slow tests alone, into the same coverage data, the floor judged after it. `@<file>`
 reads one argument a line, as each package's list of the gate's arguments.
 
 It finds the root the test runs from: the copy's real path
@@ -61,6 +64,7 @@ An id is pytest's, under the root: `<file>::<test>`, with its parameters.
 
 import argparse
 import atexit
+import filecmp
 import os
 import shutil
 import stat
@@ -214,6 +218,7 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--slow-twin", action="store_true")
     parser.add_argument("--writable", action="store_true")
     parser.add_argument("--coverage", action="store_true")
+    parser.add_argument("--slow-file", action="append", default=[])
     parser.add_argument("--uv-python")
     parser.add_argument("--allowed-skip", action="append", default=[])
     parser.add_argument("--deselect", action="append", default=[])
@@ -242,9 +247,17 @@ def _once(source: str, place: str) -> str:
     """Copy a file to its place unless an earlier copy put it there.
 
     Two copies hold the same file of the checkout at one place; Bazel's
-    copies are read-only, so the first copy's file is kept.
+    copies are read-only, so the first copy's file is kept. Two different
+    files at one place are refused: the run would read one of them at
+    random.
     """
     if os.path.lexists(place):
+        if not filecmp.cmp(source, place, shallow=False):
+            sys.exit(
+                f"Two copies hold different files at {place} ({source} differs).\n"
+                "Fix: each copy holds the checkout's file at its place; give one "
+                "of them a place of its own (placed, engine/bazel/tree.bzl)"
+            )
         return place
     return shutil.copy2(source, place)
 
@@ -546,8 +559,75 @@ def main(argv: list[str]) -> int:
     _environment(arguments, scratch, root)
     os.chdir(root)
 
+    unknown = [f for f in arguments.slow_file if f not in arguments.file]
+    if unknown or (arguments.slow_file and not arguments.coverage):
+        sys.exit(
+            f"--slow-file names {', '.join(unknown or arguments.slow_file)}, "
+            "which is not a --file of a --coverage run.\n"
+            "Fix: give --slow-file only with --coverage, for a file also given "
+            "as --file (engine/bazel/pytest.bzl)"
+        )
+    if arguments.coverage:
+        # pytest-cov, with the root's pyproject.toml ([tool.coverage.*]),
+        # its data in the test's own folder: the copy is read-only.
+        os.environ["COVERAGE_FILE"] = str(scratch / ".coverage")
+    passes = [(arguments.file, arguments.marks, arguments.slow_twin)]
+    if arguments.slow_file:
+        # The slow tests of the files that have them, into the same data, as
+        # the old gate's slow pass: the floor is judged after it alone.
+        passes.append((arguments.slow_file, "slow", True))
+    codes = []
+    problems = []
+    for number, (files, marks, twin) in enumerate(passes):
+        flags = []
+        if arguments.coverage:
+            flags = ["--cov", "--cov-report=term-missing"]
+            if number:
+                flags.append("--cov-append")
+            if number < len(passes) - 1:
+                flags.append("--cov-fail-under=0")
+        code, found = _pass(arguments, root, scratch, files, marks, twin, flags, number)
+        codes.append(code)
+        problems += found
+    if arguments.coverage and not _measured(Path(os.environ["COVERAGE_FILE"])):
+        problems.append(
+            "The run measured no file: coverage collected no data of the "
+            "packages its source_pkgs names.\n"
+            "Fix: name the package the tests import in pyproject.toml's "
+            "[tool.coverage.run] source_pkgs, and give the gate the tests that "
+            "import it (engine/bazel/pytest.bzl)"
+        )
+    for problem in problems:
+        print(f"\n{problem}", file=sys.stderr)  # noqa: T201
+    failing = next(
+        (c for c in codes if c not in (0, pytest.ExitCode.NO_TESTS_COLLECTED)), 0
+    )
+    if problems and failing == 0:
+        return 1
+    return failing
+
+
+def _pass(
+    arguments: argparse.Namespace,
+    root: Path,
+    scratch: Path,
+    files: list[str],
+    marks: str,
+    twin: bool,
+    flags: list[str],
+    number: int,
+) -> tuple[int, list[str]]:
+    """Run one pytest on `files` under `marks`; return its code and problems.
+
+    The allowed skips and deselections given are those of `files` alone.
+    The first pass writes Bazel's JUnit file; a later one writes its own in
+    TEST_TMPDIR.
+    """
+    mine = tuple(f"{place}::" for place in files)
+    allowed = [i for i in arguments.allowed_skip if i.startswith(mine)]
+    deselected = [i for i in arguments.deselect if i.startswith(mine)]
     options = [
-        *(str(root / place) for place in arguments.file),
+        *(str(root / place) for place in files),
         "-c",
         str(root / "pyproject.toml"),
         "--rootdir",
@@ -561,46 +641,26 @@ def main(argv: list[str]) -> int:
         "--basetemp",
         str(scratch / "pytest"),
         "-m",
-        arguments.marks,
+        marks,
     ]
-    if os.environ.get("XML_OUTPUT_FILE"):
-        options += ["--junitxml", os.environ["XML_OUTPUT_FILE"]]
-    for id in arguments.deselect:
+    junit = os.environ.get("XML_OUTPUT_FILE")
+    if number:
+        junit = str(scratch / f"pass-{number}.xml")
+    if junit:
+        options += ["--junitxml", junit]
+    for id in deselected:
         options += ["--deselect", id]
-    if arguments.coverage:
-        # pytest-cov, with the root's pyproject.toml ([tool.coverage.*]),
-        # its data in the test's own folder: the copy is read-only.
-        os.environ["COVERAGE_FILE"] = str(scratch / ".coverage")
-        options += ["--cov", "--cov-report=term-missing"]
-
-    guard = Guard(
-        arguments.allowed_skip,
-        arguments.deselect,
-        arguments.marks,
-        arguments.slow_twin,
-    )
-    code = int(pytest.main(options, plugins=[guard]))
+    guard = Guard(allowed, deselected, marks, twin)
+    code = int(pytest.main(options + flags, plugins=[guard]))
     if code == pytest.ExitCode.NO_TESTS_COLLECTED or (code == 0 and not guard.ran):
-        files = ", ".join(arguments.file)
+        named = ", ".join(files)
         guard.problems.append(
-            f"{files} collected no test, or ran none, under the marks "
-            f"{arguments.marks!r}.\n"
+            f"{named} collected no test, or ran none, under the marks "
+            f"{marks!r}.\n"
             "Fix: a target runs at least one test: give the file one, or take its "
             "target away (not_ported, engine/bazel/pytest.bzl)"
         )
-    if arguments.coverage and not _measured(Path(os.environ["COVERAGE_FILE"])):
-        guard.problems.append(
-            "The run measured no file: coverage collected no data of the "
-            "packages its source_pkgs names.\n"
-            "Fix: name the package the tests import in pyproject.toml's "
-            "[tool.coverage.run] source_pkgs, and give the gate the tests that "
-            "import it (engine/bazel/pytest.bzl)"
-        )
-    for problem in guard.problems:
-        print(f"\n{problem}", file=sys.stderr)  # noqa: T201
-    if guard.problems and code in (0, pytest.ExitCode.NO_TESTS_COLLECTED):
-        return 1
-    return code
+    return code, guard.problems
 
 
 if __name__ == "__main__":

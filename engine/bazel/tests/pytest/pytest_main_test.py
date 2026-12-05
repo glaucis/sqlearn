@@ -513,7 +513,13 @@ def test_the_arguments_may_come_from_a_file(tmp_path: Path) -> None:
     assert run.outcomes() == {"test_one": "passed"}
 
 
-def _covered(tmp_path: Path, source: str, floor: int) -> Run:
+def _covered(
+    tmp_path: Path,
+    source: str,
+    floor: int,
+    fixture: str = "test_covers_half.py",
+    *options: str,
+) -> Run:
     """Run test_covers_half.py under --coverage, with the floor given.
 
     Its package `pkg` has two functions, one called; coverage's
@@ -521,7 +527,7 @@ def _covered(tmp_path: Path, source: str, floor: int) -> Run:
     """
     root = _copy(
         tmp_path,
-        "test_covers_half.py",
+        fixture,
         read_only=True,
         files={
             "pyproject.toml": (
@@ -537,7 +543,7 @@ def _covered(tmp_path: Path, source: str, floor: int) -> Run:
             ),
         },
     )
-    return _run(tmp_path, root, "--coverage")
+    return _run(tmp_path, root, "--coverage", *options)
 
 
 def test_coverage_below_its_floor_fails(tmp_path: Path) -> None:
@@ -562,6 +568,48 @@ def test_coverage_that_measured_no_file_fails(tmp_path: Path) -> None:
     run = _covered(tmp_path, "nothing_imports_this", 0)
     assert run.code != 0, run.output
     assert "measured no file" in run.output and "Fix:" in run.output, run.output
+
+
+def test_a_slow_file_adds_its_slow_tests_to_the_same_data(tmp_path: Path) -> None:
+    """`--slow-file` runs the file's slow tests in a second pass.
+
+    Only the slow test reaches one of the two functions: without the pass a
+    floor of 100 fails, with it the two passes' data together reach it.
+    """
+    fast = _covered(tmp_path / "fast", "pkg", 100, "test_covers_slow.py", "--slow-twin")
+    assert fast.code != 0, fast.output
+    both = _covered(
+        tmp_path / "both",
+        "pkg",
+        100,
+        "test_covers_slow.py",
+        "--slow-twin",
+        "--slow-file",
+        PLACE,
+    )
+    assert both.code == 0, both.output
+    assert "Required test coverage of 100" in both.output, both.output
+
+
+def test_a_slow_file_that_is_not_a_file_given_is_refused(tmp_path: Path) -> None:
+    """`--slow-file` names one of the files run, under --coverage alone."""
+    run = _covered(
+        tmp_path, "pkg", 0, "test_covers_slow.py", "--slow-file", "tests/x.py"
+    )
+    assert run.code != 0 and "Fix:" in run.output and "tests/x.py" in run.output, (
+        run.output
+    )
+
+
+def test_two_copies_with_different_files_at_one_place_are_refused(
+    tmp_path: Path,
+) -> None:
+    """Two copies that disagree about a file are refused, never one kept."""
+    first = _copy(tmp_path / "first", "test_two_pass.py")
+    second = _copy(tmp_path / "second", "test_skips.py")
+    run = _run(tmp_path, first, "--root", str(second))
+    assert run.code != 0, run.output
+    assert "different files" in run.output and "Fix:" in run.output, run.output
 
 
 if __name__ == "__main__":
