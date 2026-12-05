@@ -2,13 +2,13 @@
 type: plan
 tags: [bazel, build-system, sanitizers, flavours, leaks, benchmarks, full-tier]
 summary: "Plan of part 5a of the move to Bazel, the first half of the full tier's proofs: the leftovers parts 1 to 4 handed on, the runner's bookkeeping, AddressSanitizer's file and line, the eight flavours of CMake's presets, the sanitizers with their canaries and options, macOS's leaks and the benchmark programs. It holds the constraints, rulings and files both halves share; part 5b follows it on the same branch."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md, docs/architecture/stores.md]
+related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md, docs/architecture/stores.md]
 ---
 # The move to Bazel, part 5a: the flavours and the sanitizers
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development to implement this plan task by task.
-> Steps use checkbox (`- [ ]`) syntax for tracking.
+> Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Part 5's goal:** every proof of the full tier runs under Bazel beside the
 untouched CMake build, passes on today's tree and fails on a planted fault of
@@ -40,10 +40,10 @@ clang and the locked LLVM 23.1.6 (its `llvm-symbolizer`, `dsymutil`,
 of `engine/cmake/pins.cmake`), macOS's `/usr/bin/leaks`, GitHub Actions
 (`bazel.yml`).
 
-**Spec:** [the move to Bazel](../specs/bazel.md), §5, §6.3, §6.5, §6.9,
-§6.10 and §8's row 5; [the inventory](../specs/bazel-inventory.md), §1.1
+**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.3, §6.5, §6.9,
+§6.10 and §8's row 5; [the inventory](../../specs/bazel-inventory.md), §1.1
 (the canaries, the tysan hook, fuzz, bench), §1.2, §1.3, §2.2, §2.3, §5 and
-§8.6; [the index plan](2026-12-03-bazel.md), "What each later part must
+§8.6; [the index plan](../2026-12-03-bazel.md), "What each later part must
 settle" (part 5, its "From part 2" and "From part 3" items, and "Part 5, from
 part 4"), "Found by part 1's review" (finding 1), "Left by the part's reviews"
 (part 3's `slow_only`), the rule on work built early, and "Waiting on Tomas".
@@ -494,7 +494,7 @@ tests' leftovers, then the steps' and the licences'.
   database, Bazel's own `-fmodule-name=<label>` and the layering check's
   module-map arguments excluded by name.
 
-- [ ] **Step 1: Write the failing tests of the first commit.**
+- [x] **Step 1: Write the failing tests of the first commit.**
   `canaries_test_dev`: `canary_asan` and `canary_ubsan` compatible in `dev`
   (passes today: break it in step 5 to see it fail). Core's args test with
   a stand-in `SQ_LINALG_VARIANTS` on its line → fails today (it allows
@@ -503,35 +503,35 @@ tests' leftovers, then the steps' and the licences'.
   (`long_link_tier_test`, a `sh_test` over `bazel query` output given as data,
   or an analysis test reading the target's tags) that `long_link` and its
   tests carry `full` → fails.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/bazel/tests:all
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/bazel/tests:all
   //engine/src/core:all //engine/bazel/tests/pytest:all
   //engine/bazel/toolchain/probe/long_link:all` → the three new cases fail,
   each for its reason.
-- [ ] **Step 3: Write** the dictionary and the test, core's allow-list, the
+- [x] **Step 3: Write** the dictionary and the test, core's allow-list, the
   size, the tag.
-- [ ] **Step 4: Run** the command of step 2 → pass; `tools/bin/bazel test
+- [x] **Step 4: Run** the command of step 2 → pass; `tools/bin/bazel test
   --test_tag_filters=-full //engine/... //tests/...` → as before less
   `long_link`'s tests, which now run in the full tier alone (write the
   by-change tier's count and the cold time saved, part 1's 4.4 s).
-- [ ] **Step 5: Break on purpose**: `canary_ubsan`'s flavours emptied →
+- [x] **Step 5: Break on purpose**: `canary_ubsan`'s flavours emptied →
   `canaries_test_dev` fails naming it; `SQ_LINALG_VARIANTS` given to core →
   core's args test fails. Put both back.
-- [ ] **Step 6: Commit**: `test: canaries held to their flavours; small
+- [x] **Step 6: Commit**: `test: canaries held to their flavours; small
   leftovers (#106)`.
-- [ ] **Step 7: Write the failing tests of the second commit.** In
+- [x] **Step 7: Write the failing tests of the second commit.** In
   `step_paths_cases_test.py`: DuckDB's step's records naming `/usr/bin/nproc`
   fail; OpenBLAS's still pass. In the aspect's test: a library whose copts
   hold `/abs/x.h` given to no include flag fails, and one with Bazel's
   `-fmodule-name=//engine/src/core:core` passes.
-- [ ] **Step 8: Run** `tools/bin/bazel test //engine/bazel/duckdb:all
+- [x] **Step 8: Run** `tools/bin/bazel test //engine/bazel/duckdb:all
   //engine/bazel/blas:all //engine/bazel/tests/licences:all` → the new cases
   fail.
-- [ ] **Step 9: Split the list and widen the aspect.**
-- [ ] **Step 10: Run** step 8's command → pass;
+- [x] **Step 9: Split the list and widen the aspect.**
+- [x] **Step 10: Run** step 8's command → pass;
       `//tests/validation:test__licences` → passes (the real check). Break on
       purpose: `nproc` put back into DuckDB's list → its case fails. Put it
       back.
-- [ ] **Step 11: Commit**: `fix: one system tools' list a step; the aspect's
+- [x] **Step 11: Commit**: `fix: one system tools' list a step; the aspect's
   loose paths (#106)`.
 
 ### Task 2: The runner's bookkeeping, before this part's runs
@@ -569,19 +569,19 @@ is cold since the merge).
   full runs, each skip with its reason; until then `bazel.yml`'s full tier
   does not run the check, and says so in its summary.
 
-- [ ] **Step 1: Write the failing tests**: in `test__bazel_runs.py`,
+- [x] **Step 1: Write the failing tests**: in `test__bazel_runs.py`,
   `changed` on two listings, a file added, prints its path; `skipped` on a
   build-event fixture with one unexpected incompatible target exits 1 naming
   it, and on one where a listed target ran exits 1 naming it.
-- [ ] **Step 2: Run** `tools/bin/bazel test //tests/validation:test__bazel_runs`
+- [x] **Step 2: Run** `tools/bin/bazel test //tests/validation:test__bazel_runs`
   → fails.
-- [ ] **Step 3: Write** the two changes, the tags, the file with its
+- [x] **Step 3: Write** the two changes, the tags, the file with its
   `[change]` section and the workflow's step.
-- [ ] **Step 4: Run** step 2's command → passes; the by-change tier on this
+- [x] **Step 4: Run** step 2's command → passes; the by-change tier on this
   Mac → as before.
-- [ ] **Step 5: Commit**: `ci: say what changed; external tests out of the
+- [x] **Step 5: Commit**: `ci: say what changed; external tests out of the
   cache (#106)`.
-- [ ] **Step 6 [GitHub]: The two-run probe.** Push the branch; dispatch both
+- [x] **Step 6 [GitHub]: The two-run probe.** Push the branch; dispatch both
   places with the default inputs (cold, about 15 to 20 minutes); when both
   pass and save, dispatch both again. The second's `changed=false` on both,
   its `tested` lists the eight run and nothing else, its skip check passes.
@@ -589,10 +589,10 @@ is cold since the merge).
   or `cas/` written by a test that is not one of the eight is a finding to
   bring under "Waiting on Tomas"; nothing is ignored by name. Write both
   runs' ids, minutes and the entry's size.
-- [ ] **Step 7 [GitHub]: Break on purpose**: `skipped_on_linux.txt`'s `[change]`
+- [x] **Step 7 [GitHub]: Break on purpose**: `skipped_on_linux.txt`'s `[change]`
       without `module_shape_test` on a scratch commit → the skip check fails
       naming it. Revert, checked exact.
-- [ ] **Step 8 [GitHub]: The 51 ccache misses** of DuckDB's warm rerun on
+- [x] **Step 8 [GitHub]: The 51 ccache misses** of DuckDB's warm rerun on
   Linux (part 4, task 5): one dispatch on a scratch commit that adds a comment
   line to the step's CMake project and sets `CCACHE_DEBUG=1` for the step's
   action (`CCACHE_LOGFILE` into the uploaded logs). Name the cause of the
@@ -626,13 +626,13 @@ after it relies on it.
 - Changes: `canary_asan`'s test asks for `asan.cpp:` in the report as well
   as the report's first line, on both systems.
 
-- [ ] **Step 1: Write the failing test**: `expect_finding.sh` takes an
+- [x] **Step 1: Write the failing test**: `expect_finding.sh` takes an
   optional `WHERE` (`asan.cpp:`), and `canary_asan` and `canary_ubsan` give
   theirs. On this Mac `canary_asan` fails (`in main+0x2dc`), `canary_ubsan`
   passes (UBSan prints file and line from the program itself).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/tests/canary:all` →
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/tests/canary:all` →
   `asan` fails, naming what the report held.
-- [ ] **Step 3: Make the dSYM.** Try, in order: (a) a `dsymutil` step in the
+- [x] **Step 3: Make the dSYM.** Try, in order: (a) a `dsymutil` step in the
   toolchain's link of an executable on macOS, its output declared as the
   program's runfile; (b) a rule `sq_dsym` beside each `cc_test`, whose action
   runs `dsymutil` in the execution root and whose output the test's runfiles
@@ -640,16 +640,16 @@ after it relies on it.
   was not taken. `ASAN_SYMBOLIZER_PATH` is the locked
   `llvm-symbolizer` under `--config=llvm` and Xcode's `atos` under Apple's
   clang, each a declared tool.
-- [ ] **Step 4: Run** step 2's command → pass; then `--config=release`,
+- [x] **Step 4: Run** step 2's command → pass; then `--config=release`,
   `--config=llvm`, and `tools/bin/bazel test
   //engine/bazel/toolchain/probe/...` → pass, the debug map's test among
   them. Write the cost in the by-change tier (link time a program, from a
   profile).
-- [ ] **Step 5: Break on purpose**: the dSYM left out of one canary's
+- [x] **Step 5: Break on purpose**: the dSYM left out of one canary's
   runfiles → `asan` fails naming the address form. Put it back.
-- [ ] **Step 6: Commit**: `fix: AddressSanitizer names file and line under
+- [x] **Step 6: Commit**: `fix: AddressSanitizer names file and line under
   Bazel (#106)`.
-- [ ] **Step 7 [GitHub]:** in the next dispatch of both places (with task 5's
+- [x] **Step 7 [GitHub]:** in the next dispatch of both places (with task 5's
   or on its own), `canary_asan` passes with `asan.cpp:` on Linux, where the
   ELF program holds its own debug lines.
 
@@ -685,19 +685,19 @@ runs in the new flavours yet but their analysis tests.
 - Changes: `_NOT_BUILT` names what is still not built: the exec
   configuration's flavour, and the places.
 
-- [ ] **Step 1: Write the failing tests**: for each new flavour,
+- [x] **Step 1: Write the failing tests**: for each new flavour,
   `<flavour>_flavour_must_test` and `_must_not_test` on core's development
   copy and on cpptrace (the flags of `hardening.cmake`'s line for it, its
   sanitizer on the link of `test_core`, never `-ffast-math` or
   `-ffp-contract=fast`, never another flavour's sanitizer); a case that
   `--config=lsan` without `--config=llvm` fails analysis with its `Fix:`
   line (a `build_failure` analysis test, as part 1's `no_other_toolchain`).
-- [ ] **Step 2: Run** `tools/bin/bazel test --config=tsan
+- [x] **Step 2: Run** `tools/bin/bazel test --config=tsan
   //engine/bazel/tests:all` (Xcode's clang, as CMake's tsan preset), and each
   other flavour, with `--config=llvm` for those that need it → fails: "not
   built yet: part 5".
-- [ ] **Step 3: Write the flavours.**
-- [ ] **Step 4: Run**, for each flavour (Xcode's clang for `debug`,
+- [x] **Step 3: Write the flavours.**
+- [x] **Step 4: Run**, for each flavour (Xcode's clang for `debug`,
   `profile`, `tsan`; `--config=llvm` for the others): `tools/bin/bazel build
   --config=<flavour> //engine/src/...` → builds; `tools/bin/bazel test
   --config=<flavour> //engine/bazel/tests:all $(tools/bin/bazel query
@@ -707,11 +707,11 @@ runs in the new flavours yet but their analysis tests.
   flavour → one action, the release's, or none where the step is
   incompatible (under `--config=llvm`). Write each flavour's cold build time
   of `//engine/src/...` and its load.
-- [ ] **Step 5: Break on purpose**: `-fsanitize=thread` taken off `tsan`'s
+- [x] **Step 5: Break on purpose**: `-fsanitize=thread` taken off `tsan`'s
   link → `tsan_flavour_must_test` fails; `-ffp-contract=fast` added to
   `coverage` → its must-not test fails; `-O2` added to `debug` → fails. Put
   them back.
-- [ ] **Step 6: Commit**: `build: the eight flavours of CMake's presets under
+- [x] **Step 6: Commit**: `build: the eight flavours of CMake's presets under
   Bazel (#106)`.
 
 ### Task 5: The sanitizers' tests, their canaries and their options
@@ -755,22 +755,22 @@ runs in the new flavours yet but their analysis tests.
   reasons of `engine/CMakeLists.txt`, lines 357-390; `crash_out_of_tysan_test`
   holds that crash alone leaves a flavour.
 
-- [ ] **Step 1: Write the failing tests**: `sanitizer_env_test` (a stand-in
+- [x] **Step 1: Write the failing tests**: `sanitizer_env_test` (a stand-in
   program that prints its environment: with `SQ_SANITIZER_ENV` holding
   `TSAN_OPTIONS=halt_on_error=1` and `TSAN_OPTIONS=verbosity=1` already set,
   it prints `halt_on_error=1:verbosity=1`; unset, `halt_on_error=1`); the
   canaries' tests and `canaries_test_<flavour>` for `tsan`, `lsan`, `tysan`
   and the locked LLVM's `dev`; the tysan hook's three;
   `crash_out_of_tysan_test`.
-- [ ] **Step 2: Run** each new test in its flavour → fails (no launcher, no
+- [x] **Step 2: Run** each new test in its flavour → fails (no launcher, no
   canary target).
-- [ ] **Step 3: Try Bazel's own `env`** on one canary with
+- [x] **Step 3: Try Bazel's own `env`** on one canary with
   `--test_env=TSAN_OPTIONS=verbosity=1`: if the program sees both options,
   flavour's first, the launcher is not written and the test above holds
   `env` instead; else write the launcher. Write which, with the output.
-- [ ] **Step 4: Write** the launcher, the environment, the canaries, the
+- [x] **Step 4: Write** the launcher, the environment, the canaries, the
   hook and its tests, the crash group's two arguments.
-- [ ] **Step 5: Run**, on this Mac: `tools/bin/bazel test --config=tsan
+- [x] **Step 5: Run**, on this Mac: `tools/bin/bazel test --config=tsan
   //engine/...`, `--config=llvm --config=lsan`, `--config=llvm
   --config=tysan`, `--config=llvm` (dev with the leak check) → every group's
   test and each flavour's canaries pass, crash's left out of `tysan` and run
@@ -778,7 +778,7 @@ runs in the new flavours yet but their analysis tests.
   CTest list for `tsan`, `lsan`, `tysan`: every CTest test of those presets
   has its twin (`parity.sh` gains the three presets and `llvm-dev`). Write
   each flavour's time, warm and cold.
-- [ ] **Step 6: Break on purpose**, each in its flavour, each put back:
+- [x] **Step 6: Break on purpose**, each in its flavour, each put back:
   - a canary's sanitizer taken off its flavour → its canary fails, "exit 0";
   - a data race planted in `engine/src/raw/buffer.cpp`'s test (two threads
     writing one `int`) → `test_raw` fails under `tsan` with the report;
@@ -789,9 +789,9 @@ runs in the new flavours yet but their analysis tests.
     fails;
   - `TSAN_OPTIONS`'s entry taken out of `SQ_TEST_ENVIRONMENT` →
     `sanitizer_env_test`'s flavour case fails.
-- [ ] **Step 7: Commit**: `test: the sanitizer flavours, their canaries and
+- [x] **Step 7: Commit**: `test: the sanitizer flavours, their canaries and
   options (#106)`.
-- [ ] **Step 8 [GitHub]:** first, on a scratch commit, `canary_lsan` run on
+- [x] **Step 8 [GitHub]:** first, on a scratch commit, `canary_lsan` run on
   Linux with no `ASAN_OPTIONS` set (its entry taken out of
   `SQ_TEST_ENVIRONMENT` for that commit alone) → it passes, showing the leak
   check fires by default there; revert, checked exact. Then one dispatch of
@@ -830,39 +830,39 @@ runs in the new flavours yet but their analysis tests.
   and the groups' development copies (as CMake's), and each its flags test in
   both flavours.
 
-- [ ] **Step 1: Write the failing tests**: `leaks_core` and its siblings;
+- [x] **Step 1: Write the failing tests**: `leaks_core` and its siblings;
   `crash_out_of_leaks_test`; the benchmarks' flags tests in `release` and
   `profile` (`-O2`, the release hardening; `profile`'s `-g
   -fno-omit-frame-pointer`; never `-ffast-math`); `pins_test`'s nanobench
   row.
-- [ ] **Step 2: Run** `tools/bin/bazel test --config=release
+- [x] **Step 2: Run** `tools/bin/bazel test --config=release
   --test_tag_filters= //engine/src/...` and the bench's tests → fail.
-- [ ] **Step 3: Write** them; `MODULE.bazel.lock` updated for `@nanobench`,
+- [x] **Step 3: Write** them; `MODULE.bazel.lock` updated for `@nanobench`,
   its diff read.
-- [ ] **Step 4: Run** step 2's command → every `leaks_*` passes (set beside
+- [x] **Step 4: Run** step 2's command → every `leaks_*` passes (set beside
   `just test local leaks`'s list: the same groups); `tools/bin/bazel build
   --config=release //engine/bench:all` and `--config=profile` → link; no
   program is run.
-- [ ] **Step 5: Break on purpose**: the `Buffer` leak of task 5 →
+- [x] **Step 5: Break on purpose**: the `Buffer` leak of task 5 →
   `leaks_raw` fails with `leaks`' report; `-ffast-math` on `bench_linalg` →
   its flags test fails. Put both back.
-- [ ] **Step 6: Commit**: `test: leaks on the release programs; the
+- [x] **Step 6: Commit**: `test: leaks on the release programs; the
   benchmark programs (#106)`.
 
 ### The checkpoint: part 5a done
 
-- [ ] **Step 1: The old commands still judge**: `just check local all`,
+- [x] **Step 1: The old commands still judge**: `just check local all`,
   `just test local engine`, `just test local python`, `just test local
   sanitize`, and `tools/bin/bazel test --test_tag_filters=-full //engine/...
   //tests/...` → pass. Name each in the report.
-- [ ] **Step 2: Write the index plan**: part 5's row names both plans, its
+- [x] **Step 2: Write the index plan**: part 5's row names both plans, its
   state "5a built on `bazel-part-5`" with tasks 1 to 6's commits; "Measured"
   gains each flavour's cold and warm times, the two-run probe's runs and the
   51 misses' cause; "Waiting on Tomas" gains the rulings of tasks 1 to 6 below
   and every finding. Part 5's tick waits for 5b.
-- [ ] **Step 3: Write `HANDOFF.md`** (the main session): what 5a built and
+- [x] **Step 3: Write `HANDOFF.md`** (the main session): what 5a built and
   measured, and that 5b starts from task 7 on the same branch.
-- [ ] **Step 4: Commit**: `docs: part 5a of the move to Bazel, measured
+- [x] **Step 4: Commit**: `docs: part 5a of the move to Bazel, measured
   (#106)`.
 
 Then 5b, in the same nested session. If a proof of 5a cannot pass on the

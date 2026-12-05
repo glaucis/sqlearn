@@ -3,22 +3,16 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-05 · Branch: `bazel-part-5` (part 5a of the move to Bazel built
-and measured on it, `2bca056` to `f7245f2`, pushed; 5b next on the same branch;
-part 4 merged into `main` on 2026-12-05, after parts 1 to 3 on 2026-12-04;
-`main` holds Phase 3a, all but its benchmark run) · Checks at 5a's checkpoint
-(`f7245f2`): `just check local all`, `just test local engine`, `python` and
-`sanitize`, and Bazel's by-change tier passed (python 2,304 passed, 17 skipped;
-engine and sanitize skipped as unchanged since a passed run; Bazel 458 pass, 10
-skipped, 7 of 468 executed); Linux green under Bazel on both places at `f7245f2`
-(x64 47496663446, arm64 47496665575: 363 pass, 105 skipped as listed) · Before
-it: `just verify local` passed on `8e4e2fa`, part 4's tip (2026-12-05, after one
-failure of `build package` while the network was down, which passed on its own
-and in the rerun); under Bazel on GitHub's runners both Linux places green on
-part 4's last code commit (x64 47470478059, arm64 47470480318: 235 tests pass, 6
-incompatible skipped, the wheel's 6, the wheel tried on 3.12 to 3.14 in the
-manylinux image), and the second run with nothing changed ran the eight
-`external` tests alone (47471501207, 47471504003)
+Updated: 2026-12-05 · Branch: `main` (part 5 of the move to Bazel merged at
+`4ad560f` on 2026-12-05, after part 4 the same day and parts 1 to 3 on
+2026-12-04; `main` holds Phase 3a, all but its benchmark run) · Checks on
+`144d644`, part 5's last code commit: the full tier passed on this Mac in 15.6
+minutes, all 11 rows (load 3.4 at the start, up to 25.8 during it: other
+work), and on Linux (x64 47548561143, arm64 47548564671); the by-change tier on
+Linux green (x64 47550128448, arm64 47550131789); `just verify local` passed
+on its tree (engine, sql, sanitize and five checks skipped as unchanged since a
+passed run; leaks, fuzz, mutate, coverage, gram, linalg, package and docs
+ran); the gram runner's records refreshed in `197234b`
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -30,9 +24,10 @@ Verify with: `just check local all` and the test types the work touches;
 0090; Tomas, 2026-12-03: "C", everything to Bazel now). Parts 1, 2 and 3 are
 built, reviewed and merged into `main` (2026-12-04), each pass mark met; part 4,
 Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
-(below). Part 5 runs on the branch `bazel-part-5` by its two plans: 5a (tasks
-1 to 6) is built and measured (2026-12-05, `2bca056` to `f7245f2`); 5b starts
-from task 7 on the same branch.** Read, in this order:
+(below). Part 5, the full tier's proofs, is merged (2026-12-05, `4ad560f`),
+its mark met for every kind of proof. Part 6's plan is next: none is written;
+subagents write it, then a nested session builds it, as his word of 2026-12-04
+says (below).** Read, in this order:
 `docs/plans/2026-12-03-bazel.md` (the index: the nine parts, each one's pass
 mark and state, what is measured, what waits on him), `docs/specs/bazel.md` (the
 design, the agent's, on his word "I will approve ... if you can just do it"),
@@ -50,7 +45,8 @@ changed lines of one C++ test (`docs/questions/archived/before-phase-4.md`).
 
 **What each part built, settled and measured is in the index plan** ("Part 1,
 as built", "Part 2, as built", "Part 3, as built", "Measured", "What each later
-part must settle"); the three plans are archived. Part 2 in one line: on macOS,
+part must settle", "Part 4, as built", "Part 5a, as built", "Part 5b, as
+built"); the plans are archived. Part 2 in one line: on macOS,
 beside the untouched CMake build, Bazel builds DuckDB once by a CMake step of
 our own rule, compiles the extension and the bindings, links the one binary and
 DuckDB's test runner, and runs the seven SQL files as targets. Part 3 in one
@@ -82,21 +78,24 @@ context... and just keep going...". Taken to allow pushes, GitHub runs and
 merge all to main... spawn agents to write part 4 plan and update handoff
 update handoff. commit all and push."); never benchmarks.
 
-**Part 5a in one line** (plan
-`docs/plans/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md`;
-the index plan's "Part 5a, as built" and "Measured", "Part 5a, 2026-12-05"):
-the leftovers of parts 1 to 4 on macOS; the runner's bookkeeping (the eight
-`external` tests `no-cache`, a second run now `changed=false`; the Linux skip
-check, `engine/bazel/skipped_on_linux.txt`); DuckDB's 51 ccache misses on
-Linux fixed (nanobind copied into the step's build folder, 535 of 535 hits);
-AddressSanitizer's reports name file and line (a dSYM at link time); the ten
-flavours' flags and tests (mutate waits for task 9); every test through the
-launcher `engine/bazel/sanitizer_env.sh`, tsan, lsan, tysan and llvm-dev
-passing with their canaries, in parity with CTest; macOS's `leaks` as `full`
-tests and the benchmark programs built. Group tests are now
-`//engine/src/<g>:<g>_test`. 5b (tasks 7 to 12: the sanitized DuckDB,
-fuzzing, Mull, coverage, the full tier's command, the pass mark) is next, then
-the whole branch's review and the merge.
+**Part 5 in one paragraph** (plans
+`docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md`
+and
+`docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md`;
+the index plan's "Part 5a, as built", "Part 5b, as built", "Part 5's pass mark,
+line by line" and "Measured"): every proof of the full tier now runs under Bazel
+and fails on a planted fault of its kind. The ten flavours' flags and tests;
+every test through the launcher `engine/bazel/sanitizer_env.sh`; asan, ubsan,
+tsan, lsan, tysan and llvm-dev with their canaries, in parity with CTest;
+macOS's `leaks`; the sanitized DuckDB and the seven SQL twins on it; fuzzing by
+our own driver; Mull through `@sq_mull` (528 mutants, every status equal to
+CMake's); the C++ and Python coverage gates equal to today's; the benchmark
+programs built. The full tier is one command until part 7,
+`bash engine/bazel/full.sh --place macos` (11 rows, 15.6 to 17.1 minutes here),
+and `bazel.yml -f tier=full` on Linux (18 to 25 minutes). On Linux the runner's
+bookkeeping: the eight `external` tests `no-cache` (a second run saves nothing),
+the skip check (`engine/bazel/skipped_on_linux.txt`), DuckDB's ccache 535 of 535
+hits. Group tests are now `//engine/src/<g>:<g>_test`.
 
 **How a part is run from now on.** Part 2 ran in a nested session of its own;
 part 3 ran in the coordinating session, since the app refuses to start a session
@@ -183,19 +182,30 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **Part 5a's rulings and findings, built, his to overrule** (the index plan,
-  "Waiting on Tomas", the first item): above all, **macOS's leak checks need
-  `MallocNanoZone=0`**, and CMake's lsan and llvm-dev presets pass today only
-  because the agent's shell exports it (they fail under `env -i`): fix the
-  presets now, or leave them to part 7? Also: `--config=llvm` sharing the
-  flavour's folder (no `llvm_dev`); `no-cache` on the eight `external` tests;
-  Linux's skip list grown from 5 lines to 105 (one a macOS-only flags test);
-  the LLVM-only flavours refused under Xcode's clang by a guard's `fail()`;
-  group test targets renamed `:<g>_test`; the launcher `sanitizer_env.sh`;
-  the dSYM at link time and `.bazelrc`'s `--remote_download_regex`;
-  `long_link`'s `full` saving no cold time without `--build_tests_only`;
-  nanobind copied into DuckDB's step; the licence aspect widened; nanobench a
-  local repository. (since 2026-12-05)
+- **Part 5's rulings and findings, built, his to overrule** (each in the
+  index plan, "Waiting on Tomas", its first two items). Above all, **macOS's
+  leak checks need `MallocNanoZone=0`**: Bazel sets it; CMake's lsan and
+  llvm-dev presets pass today only because the agent's shell exports it (they
+  fail under `env -i`): fix the presets now, or leave them to part 7? The
+  rest, briefly: rules_fuzzing tried and not kept, our own driver kept; Mull
+  fetched by a repository rule `@sq_mull` beside `just fetch local mull`, and
+  its rule run in the Mac's by-change analysis (10.6 MB once a fresh cache);
+  `test --build_tests_only` in `.bazelrc` (`bazel test` builds no non-test
+  target); Linux's skip list at 133 lines in `[change]`, 774 in all: keep it,
+  or a pattern for macOS-only packages?; group test labels renamed
+  `//engine/src/<g>:<g>_test`; `tests/engine/test_package.py` and
+  `tests/test_environment.py` edited outside the plan; the full tier's rows
+  narrowed (release `//engine/...` alone, the sanitizer rows our C++ alone),
+  no `debug` or `profile` row; a by-change run after a full one prunes the
+  full rows' files, so the next full run recompiles minutes of them; the
+  Python coverage gate runs every Python test a second time on 3.12 in the
+  full tier (about 4 minutes); `no-cache` on the eight `external` tests;
+  `--config=llvm` sharing the flavour's folder; the dSYM at link time. No new
+  package: the new repositories are `@sq_mull` (Mull 0.39.1, the pins of
+  `just/fetch.just`) and `@nanobench`, a local repository of its submodule.
+  (since 2026-12-05)
+- **Branch `bazel-part-5`**: merged; on GitHub and here. Delete it, with the
+  other `bazel-part-*` branches below? (since 2026-12-05)
 
 - **Phase 3a's benchmark run** (`just bench local linalg deep` and
   `just bench local bench_linalg deep`, about 20 to 25 minutes in all, 1 to 8
@@ -346,14 +356,11 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 5, the full tier's proofs, by its two
-   plans
-   `docs/plans/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md`
-   (tasks 1 to 6, built and measured 2026-12-05, `2bca056` to `f7245f2`) and
-   `docs/plans/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md` (tasks 7
-   to 12, next, from task 7), on one branch `bazel-part-5` in one nested
-   session; then parts 6, 8 and
-   7, each plan written when the part before it is done. #103 is the idea it
+1. **The move to Bazel (#106)**: part 6, the checks as targets and the
+   runners: its plan next, none written (subagents write it from the index
+   plan's "What each later part must settle", then a nested session builds it
+   on `bazel-part-6`); then parts 8 and 7, each plan written when the part
+   before it is done. #103 is the idea it
    carries out. The review of the tooling's size follows it, of what is left.
    For the cut-over (part 7, listed in the index plan):
    `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
@@ -399,6 +406,11 @@ question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. He decided Clang for Linux and was asked again: do not
 reopen what he has ruled.
 
+- **`bazel test --test_tag_filters=-full` still builds a filtered test's
+  data**, and every non-test target the patterns name: it built the sanitized
+  DuckDB in the by-change tier until `.bazelrc` gained `test
+  --build_tests_only`. A target that must still be built under `bazel test`
+  needs a `build_test` (the fuzz objects have one). (2026-12-05)
 - **A `uv run` outside `just` reconfigures `build/cpython-*` with Homebrew's
   CMake**: one bare `uv run python`, meant only to read a file, pointed
   `build/cpython-312/CMakeCache.txt` at Homebrew's cmake and ninja before the
@@ -485,6 +497,23 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Part 5 of the move to Bazel, merged into `main`** (2026-12-05, branch
+  `bazel-part-5`, `2bca056` to `197234b`, merge `4ad560f`; plans archived,
+  `docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md`
+  and
+  `docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md`),
+  run on his word of 2026-12-04 by a nested session with subagents, each task
+  reviewed and fixed; the whole branch reviewed in two halves (0 Critical, 2
+  Important, fixed in `f88a2df` and `144d644`, the re-review clean). Faults
+  found and fixed on the way: DuckDB's 51 ccache misses on Linux (nanobind read
+  through the repository cache's random folder; copied into the step's build
+  folder, 535 of 535 hits); AddressSanitizer's reports without file and line on
+  macOS (a dSYM at link time); the sanitized step's ccache keyed by the
+  compiler's `--version` (now by the lock's packages); Catch2's exit-file race
+  under mull-runner; a Mull run with no mutant passing (now refused); the Mac's
+  by-change command building the sanitized DuckDB (`test --build_tests_only`).
+  `just verify local` passed on `144d644`'s tree.
 
 - **Part 4 of the move to Bazel, merged into `main`** (2026-12-05, branch
   `bazel-part-4`, `2ed80f7` to `8e4e2fa`; plan
