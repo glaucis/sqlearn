@@ -16,7 +16,10 @@ records.
 The places a step may read and the tools it must use (`allowed`,
 `forbidden`, `compiler_failures`, `tool_failures`) are shared by the two
 steps that run outside the sandbox: DuckDB's (step_paths_test.py) and
-OpenBLAS's (engine/bazel/blas/openblas_records_test.py).
+OpenBLAS's (engine/bazel/blas/openblas_records_test.py). The system's tools
+its records may name are one list a step (`DUCKDB_SYSTEM_TOOLS`,
+`OPENBLAS_SYSTEM_TOOLS`), each given to `path_failures`, so one step's
+tool is never taken in the other's records.
 """
 
 import json
@@ -59,7 +62,7 @@ TEXT_ONLY = {
 }
 """Words shaped like paths that name nothing the build reads, each with why."""
 
-SYSTEM_TOOLS = {
+DUCKDB_SYSTEM_TOOLS = {
     "/usr/bin/git": "the step asks its two submodules' commits (sq_check_submodule)",
     "/usr/bin/uname": "DuckDB's CMake asks the machine's name",
     "/usr/bin/nm": "CMake's binutils, found and never run by the step's targets",
@@ -68,13 +71,21 @@ SYSTEM_TOOLS = {
     "/usr/bin/install_name_tool": "CMake's binutils, found and never run",
     "/usr/bin/gcov": "CMake's coverage tool, found and never run",
     "/usr/include": "CMAKE_INSTALL_OLDINCLUDEDIR, a name: nothing installs",
+}
+"""The system's paths DuckDB's step's records may name, each with why, each
+as a whole argument or value alone (`/usr/bin/git`, never
+`-I/usr/bin/git`); any other under /usr or /bin fails, as any other place
+does."""
+
+OPENBLAS_SYSTEM_TOOLS = {
+    **DUCKDB_SYSTEM_TOOLS,
     "/usr/bin/nproc": "CMake's ProcessorCount, which OpenBLAS's configure runs "
     "for its default NUM_THREADS; the step gives NUM_THREADS=256",
     "/usr/sbin/sysctl": "CMake's ProcessorCount, found and never run on Linux",
 }
-"""The system's paths the records may name, each with why, each as a whole
-argument or value alone (`/usr/bin/git`, never `-I/usr/bin/git`); any other
-under /usr or /bin fails, as any other place does."""
+"""The system's paths OpenBLAS's step's records may name: DuckDB's, which
+the same CMake finds, and ProcessorCount's two, which OpenBLAS's configure
+alone reads."""
 
 EXECUTION_ROOT = re.compile(r"^(?P<root>.*/execroot/[^/]+)(?P<rest>/.*)?$")
 """A path through an execution root: its root (`<output base>/execroot/_main`)
@@ -136,7 +147,7 @@ def argument_paths(argument: str) -> Iterator[tuple[str, bool]]:
     """Yield the paths one compile argument names, by its shape.
 
     Each with whether it stands alone, a whole part of a list and glued to
-    no flag, as a tool named in SYSTEM_TOOLS must.
+    no flag, as a tool of a step's system tools must.
     """
     if not argument.startswith("-"):
         yield from _parts(argument)
@@ -159,21 +170,25 @@ def argument_paths(argument: str) -> Iterator[tuple[str, bool]]:
 
 
 def _outside(
-    word: str, folder: str, places: tuple[str, ...], whole: bool
+    word: str,
+    folder: str,
+    places: tuple[str, ...],
+    whole: bool,
+    system_tools: dict[str, str],
 ) -> str | None:
     """Return the path a word names when it is outside `places`, else None.
 
     `whole` says the word stands alone, a whole part of an argument or a
-    value glued to no flag, as a tool of SYSTEM_TOOLS must to be taken.
+    value glued to no flag, as a tool of `system_tools` must to be taken.
     """
-    if word in TEXT_ONLY or (whole and word in SYSTEM_TOOLS):
+    if word in TEXT_ONLY or (whole and word in system_tools):
         return None
     if word.startswith("~"):
         return word
     path = os.path.normpath(
         word if word.startswith("/") else os.path.join(folder, word)
     )
-    if whole and path in SYSTEM_TOOLS:
+    if whole and path in system_tools:
         return None
     if not (path + "/").startswith(places):
         return path
@@ -196,13 +211,18 @@ def _entry_words(entry: dict[str, Any]) -> Iterator[tuple[str, bool]]:
 
 
 def path_failures(
-    texts: dict[str, str], places: tuple[str, ...], named: dict[str, str]
+    texts: dict[str, str],
+    places: tuple[str, ...],
+    named: dict[str, str],
+    system_tools: dict[str, str],
 ) -> list[str]:
     """Return each path the records name outside `places`.
 
     `texts` holds a record's text by its name (compile_commands.json,
     CMakeCache.txt); `places` the folders the step may read, each ending with
-    `/`; `named` places to call by what they are (a .venv, Homebrew).
+    `/`; `named` places to call by what they are (a .venv, Homebrew);
+    `system_tools` the system's paths this step's records may name
+    (`DUCKDB_SYSTEM_TOOLS`, `OPENBLAS_SYSTEM_TOOLS`).
     """
     failures = []
     found: list[tuple[str, str]] = []
@@ -213,7 +233,11 @@ def path_failures(
             found.extend(
                 (where, path)
                 for word, whole in _entry_words(entry)
-                if (path := _outside(word, entry["directory"], places, whole))
+                if (
+                    path := _outside(
+                        word, entry["directory"], places, whole, system_tools
+                    )
+                )
             )
     text = texts.get("CMakeCache.txt")
     if text is not None:
@@ -232,7 +256,7 @@ def path_failures(
                     (where, path)
                     for argument in arguments
                     for word, whole in argument_paths(argument)
-                    if (path := _outside(word, folder, places, whole))
+                    if (path := _outside(word, folder, places, whole, system_tools))
                 )
     for where, path in found:
         what = next((what for what, place in named.items() if place in path), None)

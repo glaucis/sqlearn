@@ -407,6 +407,12 @@ def unconsumed_cases(failures: list[str], placer: Placer) -> None:
         flagged([f"{ROOT}/bin/clang++", "-o", "x.o", "-c", source], source)
     except UnplacedError:
         failures.append("refused the compiler or the entry's own source")
+    # A module's name reads as a path from its `//`, and names none
+    # (licences.bzl's _LAYERING_CHECK takes it in a library's lines too).
+    try:
+        flagged(["c++", "-fmodule-name=//engine/src/core:core", "-c", "x.cpp"])
+    except UnplacedError:
+        failures.append("refused -fmodule-name=//engine/src/core:core, a module's name")
 
 
 def system_cases(failures: list[str], placer: Placer) -> None:

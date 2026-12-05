@@ -119,6 +119,12 @@ NOT_PATHS = ("-D", "-U")
 """The flags whose joined value is no path read, a macro's definition. A
 computed include (``-DHDR="/x.h"`` with ``#include HDR``) goes unseen."""
 
+MODULE_NAME = "-fmodule-name="
+"""A module's name (Bazel's layering check gives ``-fmodule-name=//<label>``),
+which reads as a path from its ``//`` and names none; licences.bzl's
+``_LAYERING_CHECK`` takes it, and the module maps Bazel writes, in a
+library's lines. The step's CMake gives neither."""
+
 GLUED_ABSOLUTE = re.compile(r"^-[^=/]*=?(/.*)$")
 """A flag joined to a path holding ``/``, with ``=`` or without:
 ``-cxx-isystem/x``, ``--include-directory=/x``; errs on the side of
@@ -332,7 +338,7 @@ def _absolute(argument: str) -> str | None:
     """Return the absolute path an argument names, alone or joined to a flag."""
     if argument.startswith("/"):
         return argument
-    if argument.startswith(NOT_PATHS):
+    if argument.startswith((*NOT_PATHS, MODULE_NAME)):
         return None
     joined = GLUED_ABSOLUTE.match(argument)
     return joined.group(1) if joined else None

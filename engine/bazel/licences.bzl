@@ -71,6 +71,38 @@ _FILE_FLAGS = ["-include", "-imacros"]
 # licence_facts.py's LONGER_FLAGS.
 _LONGER_FLAGS = ["-isystem-after", "-iframeworkwithsysroot", "-include-pch"]
 
+# The flags whose joined value is no path read, a macro's definition;
+# licence_facts.py's NOT_PATHS.
+_NOT_PATHS = ["-D", "-U"]
+
+# Bazel's own arguments of the layering check, taken by name: a module's name
+# (`-fmodule-name=//engine/src/core:core`, which reads as a path from its
+# `//`) and the module maps Bazel writes and the toolchain gives, which name
+# a target's headers and add no folder to search. licence_facts.py's
+# MODULE_NAME takes the first alone: the step's CMake gives neither.
+_LAYERING_CHECK = ["-fmodule-name=", "-fmodule-map-file="]
+
+def _absolute(argument):
+    """Return the absolute path an argument names, alone or joined to a flag, or None.
+
+    licence_facts.py's _absolute: a flag joined to a path (`-cxx-isystem/x`,
+    `--include-directory=/x`) is read as a path from its first `/`, when no
+    `=` comes before it but one right before the `/`; it errs on the side of
+    refusing.
+    """
+    if argument.startswith("/"):
+        return argument
+    if not argument.startswith("-"):
+        return None
+    for prefix in _NOT_PATHS + _LAYERING_CHECK:
+        if argument.startswith(prefix):
+            return None
+    slash = argument.find("/")
+    if slash < 0:
+        return None
+    name = argument[1:slash].removesuffix("=")
+    return None if "=" in name else argument[slash:]
+
 def _flag_value(argument, flag):
     """Return the value `argument` joins to `flag`, "" when it is the flag alone, or None.
 
@@ -92,12 +124,17 @@ def _flagged(argv, label):
     Each flag is read separate from its value (`-I x`), joined to it
     (`-Ix`), or with `=` (`--sysroot=x`); `-Xclang` passes its next
     argument on, read as an argument. A flag of _LONGER_FLAGS fails the
-    analysis, naming `label`.
+    analysis, naming `label`; so does any other absolute path, alone or
+    joined to another flag, that no include flag consumes (but
+    _LAYERING_CHECK's arguments), as licence_facts.py refuses one in the
+    step's compile database: what it names would be read unseen. The
+    first element, the tool, is not read.
     """
     folders = []
     files = []
+    unconsumed = []
     following = None
-    for argument in argv:
+    for argument in argv[1:]:
         if argument == "-Xclang":
             continue
         if following != None:
@@ -111,6 +148,7 @@ def _flagged(argv, label):
                       "go unchecked.\nFix: use -isystem, -iframework or -include in the " +
                       "library's copts, or read the flag in engine/bazel/licences.bzl and " +
                       "licence_facts.py").format(label, argument))
+        consumed = False
         for flag in _FILE_FLAGS + _FOLDER_FLAGS:
             value = _flag_value(argument, flag)
             if value == None:
@@ -120,7 +158,15 @@ def _flagged(argv, label):
                 found.append(value)
             else:
                 following = found
+            consumed = True
             break
+        if not consumed and _absolute(argument) != None:
+            unconsumed.append(argument)
+    if unconsumed:
+        fail(("{}'s compile names {}, a path no include flag consumed: clang reads it, and the " +
+              "licence facts would not.\nFix: give it through -I, -isystem, -iquote, -idirafter, " +
+              "-F, -iframework or -include in the library's copts, or read its flag in " +
+              "engine/bazel/licences.bzl and licence_facts.py").format(label, ", ".join(unconsumed)))
     return folders, files
 
 # The attributes a C or C++ library reaches the libraries under it through.
