@@ -8,7 +8,6 @@
 # skipped and not listed is a check Linux lost.
 
 [change]
-//engine/module:module_shape_test the Mach-O bundle's shape (its minimum macOS, its loads, its entries); its map checks run everywhere as module_map_test
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
