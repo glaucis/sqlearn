@@ -702,7 +702,7 @@ report. Three commits.
   fails; one `uses:` of a workflow put at a tag → `//:workflows_test` fails;
   `rules_testing`'s row removed from the page → the libraries check fails
   naming it. Put each back.
-- [ ] **Step 6: Commit**: `test: docstrings, typing, devdata and workflows
+- [x] **Step 6: Commit**: `test: docstrings, typing, devdata and workflows
   as targets (#106)`; and, in its own commit, `feat: the libraries check
   reads Bazel's rule sets (#106)`.
 

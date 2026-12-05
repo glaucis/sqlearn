@@ -85,6 +85,7 @@ filegroup(
     name = "libraries",
     srcs = [
         ".gitmodules",
+        "MODULE.bazel",
         "THIRD_PARTY.md",
         "docs/architecture/libraries.md",
     ],

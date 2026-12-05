@@ -58,12 +58,25 @@ CHECKSUMS = """\
 2222222222222222222222222222222222222222222222222222222222222222  https://github.com/bazelbuild/bazel/releases/download/9/bazel-9-x
 """
 
+MODULE = """module(name = "x")
+
+bazel_dep(name = "rules_cc", version = "0.2.29")
+bazel_dep(
+    name = "rules_testing",
+    version = "0.9.0",
+    dev_dependency = True,
+)
+
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+"""
+
 NAMES = {
     "THIRD_PARTY.md": {"DuckDB", "Catch2"},
     "Submodules": {"catch2"},
     "Locked tools": {"cmake", "libcxx-devel"},
     "Python packages": {"numpy", "catboost", "pytest", "ruff", "rich"},
     "Pinned programs": {"pixi", "bazel"},
+    "Bazel's rule sets": {"rules_cc", "rules_testing"},
 }
 
 
@@ -72,6 +85,13 @@ def page(names):
     out = ["# Libraries\n"]
     for source, found in names.items():
         out.append(f"## {source}\n")
+        if source == "Bazel's rule sets":
+            # The page's own header for it.
+            out.append("| Rule set | Version | Why |")
+            out.append("| --- | --- | --- |")
+            out.extend(f"| {n} | 1.0 | A reason. |" for n in sorted(found))
+            out.append("")
+            continue
         out.append("| Library | Kept or replaced | Why | Issue |")
         out.append("| --- | --- | --- | --- |")
         out.extend(f"| {n} | Kept | A reason. | — |" for n in sorted(found))
@@ -91,13 +111,14 @@ def without(source, name):
 
 @pytest.fixture
 def tree(tmp_path):
-    """A repository with each of the five sources, and a page naming all."""
+    """A repository with each of the six sources, and a page naming all."""
     (tmp_path / "pyproject.toml").write_text(PYPROJECT)
     (tmp_path / ".gitmodules").write_text(GITMODULES)
     (tmp_path / "THIRD_PARTY.md").write_text(THIRD_PARTY)
     (tmp_path / "tools").mkdir()
     (tmp_path / "tools" / "pixi.toml").write_text(PIXI)
     (tmp_path / "tools" / "checksums.txt").write_text(CHECKSUMS)
+    (tmp_path / "MODULE.bazel").write_text(MODULE)
     (tmp_path / "docs" / "architecture").mkdir(parents=True)
     write_page(tmp_path, NAMES)
     return tmp_path
@@ -111,9 +132,10 @@ def problems(tree, monkeypatch, capsys):
     return code, out.out + out.err
 
 
-def test_the_five_sources_are_read_each_as_it_spells_the_name(tree):
-    """THIRD_PARTY.md, the submodules, the locked tools, the packages and the
-    programs ``tools/checksums.txt`` pins, each by its project's name."""
+def test_the_six_sources_are_read_each_as_it_spells_the_name(tree):
+    """THIRD_PARTY.md, the submodules, the locked tools, the packages, the
+    programs ``tools/checksums.txt`` pins, each by its project's name, and
+    the rule sets ``MODULE.bazel`` depends on."""
     assert _libraries.used(tree) == NAMES
 
 
@@ -165,6 +187,26 @@ def test_a_page_with_a_row_for_each_library_passes(tree, monkeypatch, capsys):
     assert _libraries.reviewed(tree) == NAMES
     code, _ = problems(tree, monkeypatch, capsys)
     assert code == 0
+
+
+def test_a_bazel_dep_with_no_row_is_named(tree, monkeypatch, capsys):
+    """A rule set MODULE.bazel depends on needs its row under Bazel's rule sets."""
+    write_page(tree, without("Bazel's rule sets", "rules_testing"))
+    code, text = problems(tree, monkeypatch, capsys)
+    assert code == 1
+    assert "rules_testing: named by Bazel's rule sets" in text
+    assert "Fix:" in text
+
+
+def test_a_rule_set_row_with_no_bazel_dep_is_named(tree, monkeypatch, capsys):
+    """A row under Bazel's rule sets that MODULE.bazel no longer depends on."""
+    (tree / "MODULE.bazel").write_text(
+        MODULE.replace('bazel_dep(name = "rules_cc", version = "0.2.29")\n', "")
+    )
+    code, text = problems(tree, monkeypatch, capsys)
+    assert code == 1
+    assert "rules_cc: a row under Bazel's rule sets" in text
+    assert "Rule set" not in text
 
 
 def test_the_repository_page_names_every_library():
