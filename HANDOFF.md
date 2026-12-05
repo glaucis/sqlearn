@@ -309,15 +309,18 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 5's plan (the full tier: Python 3.13
-   and 3.14 and the release flavour on Linux, tsan and lsan there, the full
-   tier's command on the runner; the index plan's part 5 items, among them
-   the `no-cache` probe and the check of Linux's incompatible skips), written
-   by subagents, then built in a nested session; then parts 6, 8 and 7, each
-   plan written when the part before it is done. #103 is the idea it carries
-   out. The review of the tooling's size follows it, of what is left. For the
-   cut-over (part 7, listed in the index plan): `docs/specs/foundation.md`
-   still states the old rules, and ADRs 0071 and 0089 name CMake files.
+1. **The move to Bazel (#106)**: part 5, the full tier's proofs, by its two
+   plans
+   `docs/plans/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md`
+   (tasks 1 to 6) and
+   `docs/plans/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md` (tasks 7
+   to 12), written and reviewed by subagents (2026-12-05, one round of fixes),
+   built on one branch `bazel-part-5` in one nested session; then parts 6, 8 and
+   7, each plan written when the part before it is done. #103 is the idea it
+   carries out. The review of the tooling's size follows it, of what is left.
+   For the cut-over (part 7, listed in the index plan):
+   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
+   name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
