@@ -40,9 +40,9 @@ HEADERS = frozenset({"Rule set"})
 """A table's header cell that is no row: the rule sets' (the others' is
 ``Library``, which ``_licences.table_rows`` leaves out itself)."""
 
-BAZEL_DEP = re.compile(r"\bbazel_dep\(\s*name\s*=\s*\"([^\"]+)\"")
-"""A ``bazel_dep`` of ``MODULE.bazel``: the rule set's name, its first
-argument."""
+BAZEL_DEP = re.compile(r"(?m)^bazel_dep\(\s*name\s*=\s*\"([^\"]+)\"")
+"""A ``bazel_dep`` of ``MODULE.bazel`` at a line's start (never one in a
+comment): the rule set's name, its first argument."""
 
 RELEASE = re.compile(r"https://github\.com/[^/]+/([^/]+)/releases/download/")
 """An address of ``tools/checksums.txt``: the project's name is the

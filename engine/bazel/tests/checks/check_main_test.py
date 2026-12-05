@@ -12,11 +12,13 @@ The paths come from the target's environment: SQ_MAIN, SQ_CLANG_FORMAT and
 SQ_BUILDIFIER.
 """
 
+import importlib.util
 import os
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -493,7 +495,16 @@ def test_a_program_not_among_the_lock_packages_is_refused(
     run = _run(tmp_path, kind, {place: text}, without=package)
     assert run.code == 1, run.output
     assert f"{package} is not among the lock's packages" in run.output, run.output
-    assert "Fix:" in run.output, run.output
+    assert "Fix: add @sqlearn_pypi//" + package + " to //engine/bazel:check_tools" in (
+        run.output
+    ), run.output
+
+
+def test_ty_missing_is_refused_naming_the_typing_tools(tmp_path: Path) -> None:
+    """Ty's home is //engine/bazel:typing_tools, not the format tools'."""
+    run = _run(tmp_path, "typing", {"src/pkg/mod.py": "x = 1\n"}, without="ty")
+    assert run.code == 1, run.output
+    assert "Fix: add @sqlearn_pypi//ty to //engine/bazel:typing_tools" in run.output
 
 
 def test_ty_reads_the_settings_of_the_copy(tmp_path: Path) -> None:
@@ -508,6 +519,56 @@ def test_ty_reads_the_settings_of_the_copy(tmp_path: Path) -> None:
     wider = PYPROJECT.replace('include = ["src"]', 'include = ["src", "docs"]')
     run = _run(tmp_path / "b", "typing", files, pyproject=wider)
     assert run.code == 1 and "docs/x.py" in run.output, run.output
+
+
+def test_typing_resolves_the_lock_packages_and_nothing_else(tmp_path: Path) -> None:
+    """An import of a package of the environment passes; one it lacks fails.
+
+    pytest is among the test's packages (typed: py.typed), so it resolves in
+    the environment made of them; a module that is nowhere does not.
+    """
+    run = _run(tmp_path / "a", "typing", {"src/pkg/mod.py": "import pytest\n"})
+    assert run.code == 0, run.output
+    text = "import not_a_module_anywhere\n"
+    run = _run(tmp_path / "b", "typing", {"src/pkg/mod.py": text})
+    assert run.code == 1 and "not_a_module_anywhere" in run.output, run.output
+
+
+def _main_module() -> ModuleType:
+    """Import the main by its path, for its functions alone."""
+    spec = importlib.util.spec_from_file_location("check_main", _given("SQ_MAIN"))
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_two_packages_with_one_file_are_refused_naming_both(tmp_path: Path) -> None:
+    """The environment never keeps the first of two files silently.
+
+    Two folders that share a folder are merged; two files of one name and
+    the same bytes are one; two of one name and other bytes are refused,
+    each named.
+    """
+    main = _main_module()
+    for name in ("a", "b"):
+        (tmp_path / name / "shared").mkdir(parents=True)
+        (tmp_path / name / "shared" / f"{name}.py").write_text("")
+        (tmp_path / name / "same.py").write_text(name)
+        (tmp_path / name / "twin.py").write_text("one text")
+    target = tmp_path / "env"
+    target.mkdir()
+    main._link_into(target, tmp_path / "a" / "shared")
+    main._link_into(target, tmp_path / "b" / "shared")
+    assert sorted(p.name for p in (target / "shared").iterdir()) == ["a.py", "b.py"]
+    main._link_into(target, tmp_path / "a" / "twin.py")
+    main._link_into(target, tmp_path / "b" / "twin.py")
+    main._link_into(target, tmp_path / "a" / "same.py")
+    with pytest.raises(SystemExit) as refused:
+        main._link_into(target, tmp_path / "b" / "same.py")
+    text = str(refused.value)
+    assert str(tmp_path / "a" / "same.py") in text, text
+    assert str(tmp_path / "b" / "same.py") in text and "Fix:" in text, text
 
 
 def test_a_parameter_type_in_the_docstring_alone_passes(tmp_path: Path) -> None:

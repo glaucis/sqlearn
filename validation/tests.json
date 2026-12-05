@@ -7274,6 +7274,12 @@
     },
     {
       "area": "validation/_libraries",
+      "name": "tests/validation/test__libraries.py::test_a_commented_out_bazel_dep_is_no_rule_set",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_libraries",
       "name": "tests/validation/test__libraries.py::test_a_library_with_no_row_is_named",
       "outcome": "passed",
       "tier": "quick"

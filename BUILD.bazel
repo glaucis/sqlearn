@@ -215,6 +215,9 @@ sq_check(
 
 # GitHub's workflow files (just check local workflows until part 7): the
 # locked actionlint, then zizmor offline at today's level, over .github/.
+# actionlint runs without shellcheck (-shellcheck=), since no lock holds
+# one: the run: scripts go unchecked here, where today's just run checks
+# them with whatever shellcheck its PATH gives (Homebrew's on this Mac).
 sq_check(
     name = "workflows_test",
     files = glob(

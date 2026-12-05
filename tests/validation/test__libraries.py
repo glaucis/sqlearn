@@ -209,6 +209,14 @@ def test_a_rule_set_row_with_no_bazel_dep_is_named(tree, monkeypatch, capsys):
     assert "Rule set" not in text
 
 
+def test_a_commented_out_bazel_dep_is_no_rule_set(tree):
+    """Only a ``bazel_dep`` at a line's start counts, never one in a comment."""
+    (tree / "MODULE.bazel").write_text(
+        MODULE + '# bazel_dep(name = "rules_old", version = "1.0")\n'
+    )
+    assert "rules_old" not in _libraries.used(tree)[_libraries.RULE_SETS]
+
+
 def test_the_repository_page_names_every_library():
     """The real page, against the real files."""
     assert _libraries.used(ROOT) == _libraries.reviewed(ROOT)

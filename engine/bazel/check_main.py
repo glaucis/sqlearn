@@ -64,6 +64,7 @@ every tool's output kept.
 """
 
 import argparse
+import filecmp
 import os
 import re
 import shutil
@@ -389,6 +390,13 @@ _PROGRAM_OF = {
 }
 
 
+_HOME = "//engine/bazel:check_tools"
+"""Where the format, lint and spelling programs' packages are declared."""
+
+_HOME_OF = {"ty": "//engine/bazel:typing_tools"}
+"""A program whose package is declared elsewhere, and where."""
+
+
 def missing_programs(arguments: argparse.Namespace) -> list[str]:
     """Return a refusal for each program a step needs that no package gives.
 
@@ -404,7 +412,7 @@ def missing_programs(arguments: argparse.Namespace) -> list[str]:
     return [
         f"{name} is not among the lock's packages on the check's import path: "
         "it would be another install's.\n"
-        "Fix: add @sqlearn_pypi//" + name + " to //engine/bazel:check_tools"
+        f"Fix: add @sqlearn_pypi//{name} to {_HOME_OF.get(name, _HOME)}"
         for name in sorted(needed - set(programs))
     ]
 
@@ -505,13 +513,25 @@ def _hub_folders() -> list[Path]:
 
 
 def _link_into(target: Path, entry: Path) -> None:
-    """Link `entry` into the folder `target`, merging a folder two share."""
+    """Link `entry` into the folder `target`, merging a folder two share.
+
+    Two files of one name, from two packages, are refused, each named, unless
+    their bytes are the same (the `__init__.py` each of the sphinxcontrib
+    packages gives its shared folder): never one kept over another silently.
+    """
     place = target / entry.name
     if not place.exists() and not place.is_symlink():
         place.symlink_to(entry)
         return
     if not (place.is_dir() and entry.is_dir()):
-        return
+        if place.is_file() and entry.is_file() and filecmp.cmp(place, entry, False):
+            return
+        sys.exit(
+            f"Two packages give {place.relative_to(target.parent)}: "
+            f"{place.resolve()} and {entry}.\n"
+            "Fix: the typing environment holds one of each file; find which "
+            "packages of the lock share it (engine/bazel/check_main.py)"
+        )
     if place.is_symlink():
         # A folder two packages share (a namespace): a real one of links.
         first = place.resolve()
