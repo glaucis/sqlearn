@@ -94,9 +94,6 @@ sq_pytest_files(
                 "test__crash_report.py::test_no_map_names_the_rebuild_that_writes_it": (
                     "the reader runs on macOS"
                 ),
-                "test__crash_report.py::test_a_report_gives_its_signal_build_and_frames": (
-                    "a break on purpose: it runs on Linux"
-                ),
             }},
         },
         # The engine's kept corpora: the cap holds for each.

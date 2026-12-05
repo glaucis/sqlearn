@@ -55,6 +55,9 @@ sq_pytest_files(
                 "test_tools_by_path.py::test_a_folder_with_a_space_in_its_name_links": (
                     "what only macOS has: the SDK, libc++"
                 ),
+                "test_tools_by_path.py::test_the_plugin_names_the_locked_llvm": (
+                    "what only macOS has: the SDK, libc++"
+                ),
                 "test_tools_by_path.py::test_the_proof_takes_the_xcode_the_caller_chose": (
                     "Xcode is macOS's"
                 ),
