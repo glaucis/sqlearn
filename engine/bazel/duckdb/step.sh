@@ -135,6 +135,15 @@ esac
 build=$(absolute "$build")
 rm -rf "$build"
 mkdir -p "$build"
+# nanobind's package, copied into the build folder. Bazel's repository
+# contents cache keeps it under a folder named by a random UUID, made afresh
+# on each runner (the Actions entry keeps content_addressable/ alone), and
+# CMake reads it by its real path: every compile that reads nanobind (its 11
+# sources, duckdb-python's 40) named a new -I path and missed ccache (runs
+# 47484805677, 47484807962). The copy's path is the build folder's, the same
+# at every run.
+nanobind_package=$(cd "$(absolute "$nanobind")/.." && pwd -P)
+cp -Rp "$nanobind_package" "$build/nanobind"
 tools=$(absolute "$(dirname "$ccache")")
 PATH=$tools:$PATH
 export PATH
@@ -156,7 +165,7 @@ export PATH
     -DPython_EXECUTABLE="$(absolute "$python")" \
     -DPython_INCLUDE_DIR="$(absolute "$python_include")" \
     -DPython_NumPy_INCLUDE_DIR="$(absolute "$numpy_include")" \
-    -Dnanobind_ROOT="$(absolute "$nanobind")" \
+    -Dnanobind_ROOT="$build/nanobind/cmake" \
     -DSQ_DUCKDB_PYTHON_DIR="$(absolute "$duckdb_python")" \
     -DSQ_ENGINE_CMAKE_DIR="$(absolute "$engine_cmake")" \
     -DSQ_BUILD_TOOLS_DIR="$tools" \

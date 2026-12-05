@@ -40,7 +40,8 @@ A place, by where the path lies:
   repository's own path is placed;
 - DuckDB's step's own CMake build (``bazel-out/<configuration>/_sq_duckdb_step/
   <package>/<name>/``): ``<build>/<rest>``, as CMake's build of the wheel names
-  the same files today;
+  the same files today; but its ``nanobind/``, the copy step.sh makes of the
+  hub's package, is that package's (``<hub>/site-packages/nanobind/<rest>``);
 - a package of the pip hub ``--hub`` (its repositories, or Bazel's
   repository contents cache they lie in): ``<hub>/site-packages/<rest>``;
 - rules_python's interpreter: ``<its name>/include/<rest>``, its headers;
@@ -134,6 +135,10 @@ STEP_SOURCES = "duckdb_python"
 """The local repository every file of which DuckDB's step declares
 (``@duckdb_python//:sources``): a folder of it with no declared file under
 it is empty or missing."""
+
+STEP_NANOBIND = "nanobind"
+"""The folder of DuckDB's step's build that holds step.sh's copy of the pip
+hub's nanobind package: its files are placed as that package's."""
 
 STEP_MISSING_ALLOWED = (
     "engine/bazel/duckdb/third_party/zstd/include",
@@ -290,6 +295,8 @@ class Placer:
                 if rest != build and not rest.startswith(build + "/"):
                     raise UnplacedError(shown)
                 inside = rest[len(build) + 1 :]
+                if inside == STEP_NANOBIND or inside.startswith(STEP_NANOBIND + "/"):
+                    return f"{self.hub}/site-packages/{inside}"
                 return f"<build>/{inside}" if inside else "<build>"
             if "/_virtual_includes/" in f"/{rest}":
                 rest = rest.partition("_virtual_includes/")[0].rstrip("/")

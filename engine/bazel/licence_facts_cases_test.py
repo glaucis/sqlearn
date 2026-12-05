@@ -456,6 +456,26 @@ def step_folder_cases(failures: list[str], placer: Placer) -> None:
                 failures.append(f"refused {folder}, but not as undeclared")
 
 
+def step_copy_cases(failures: list[str], placer: Placer) -> None:
+    """Check that nanobind's copy in the step's build is placed as nanobind.
+
+    step.sh copies nanobind's package into its build folder, so its path
+    never moves with the repository cache's unpack folder: its files are
+    the pip hub's nanobind, as the package itself is placed.
+    """
+    for inside, want in (
+        (
+            "nanobind/src/common.cpp",
+            "sqlearn_pypi/site-packages/nanobind/src/common.cpp",
+        ),
+        ("nanobind/include", "sqlearn_pypi/site-packages/nanobind/include"),
+        ("nanobindings/x.cpp", "<build>/nanobindings/x.cpp"),
+    ):
+        found = placer.place(f"{BUILD}/{inside}")
+        if found != want:
+            failures.append(f"placed the step's {inside} as {found}, not {want}")
+
+
 def copy_cases(failures: list[str]) -> None:
     """Check the map is copied byte for byte, bytes not UTF-8's included."""
     raw = GNU_MAP.encode() + b"LOAD /opt/caf\xe9/libz.a\n"
@@ -502,6 +522,7 @@ def main() -> int:
     unconsumed_cases(failures, placer)
     system_cases(failures, placer)
     step_folder_cases(failures, placer)
+    step_copy_cases(failures, placer)
 
     for failure in failures:
         print(failure, file=sys.stderr)  # noqa: T201
