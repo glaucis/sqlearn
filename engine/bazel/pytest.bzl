@@ -189,9 +189,12 @@ def sq_pytest(
         ))
     place = native.package_name() + "/" + src
     skips = _ids("allowed_skips", src, allowed_skips)
+    by_system = sq_skip_arguments(skips_on, allowed_skips, native.package_name() + "/")
+
+    # The ids' shape alone: sq_skip_arguments has refused an empty reason,
+    # and has written each id with its package.
     for system, reasons in skips_on.items():
         _ids("skips_on[\"{}\"]".format(system), src, reasons)
-    by_system = sq_skip_arguments(skips_on, allowed_skips, native.package_name() + "/")
     deselected = _ids("deselect", src, deselect)
 
     if tree:

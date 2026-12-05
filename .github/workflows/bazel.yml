@@ -109,7 +109,13 @@ jobs:
           retention-days: 7
       # Linux's sandbox gives each test a /tmp of its own: what a test still
       # wrote into the runner's /tmp is listed after the tests, with its time
-      # and owner; a folder find may not read is no failure.
+      # and owner; a folder find may not read is no failure. The tests'
+      # targets are built first, so the build's own files there are not
+      # listed; the tests then build nothing again.
+      - name: The tests' targets, built
+        env:
+          PATTERNS: ${{ inputs.patterns }}
+        run: read -ra patterns <<< "$PATTERNS" && tools/bin/bazel build --config=ci --build_tests_only --test_tag_filters=-full "${patterns[@]}"
       - name: The time the tests start, marked
         run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests
