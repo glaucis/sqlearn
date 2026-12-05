@@ -1061,7 +1061,7 @@ def test_tried_reads_the_wheels_own_symbols_first(scene, capsys):
             SHOWN.replace('tag: "manylinux_2_28', 'tag: "manylinux_2_34'),
             0,
             "auditwheel names manylinux_2_34_x86_64 as its platform, not "
-            "manylinux_2_28_x86_64",
+            "manylinux_2_28_x86_64 or an older glibc's of x86_64",
         ),
         (
             SHOWN.replace(
@@ -1113,3 +1113,33 @@ def test_a_library_to_eliminate_is_refused():
     )
     (found,) = _manylinux.show_findings(said, "x86_64")
     assert "libz.so.1" in found
+
+
+@pytest.mark.parametrize("tag", ["manylinux_2_26_x86_64", "manylinux_2_17_x86_64"])
+def test_show_may_name_a_tag_its_symbols_allow_below_the_floor(tag):
+    """auditwheel names the most compatible tag the wheel's symbols allow (run
+    47466158710 said manylinux_2_26_x86_64): what runs on glibc 2.26 runs on
+    2.28, as ``auditwheel repair --plat manylinux_2_28`` would take it."""
+    said = SHOWN.replace("manylinux_2_28_x86_64", tag)
+    assert _manylinux.show_findings(said, "x86_64") == []
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "manylinux_2_29_x86_64",
+        "manylinux_2_26_aarch64",
+        "linux_x86_64",
+        "manylinux2014_x86_64",
+        "musllinux_1_2_x86_64",
+    ],
+)
+def test_show_refuses_a_tag_above_the_floor_or_of_another_kind(tag):
+    """A newer glibc, another processor, no policy at all, or a name it cannot
+    read as manylinux_2_<minor>_<arch> is refused."""
+    said = SHOWN.replace('tag: "manylinux_2_28_x86_64"', f'tag: "{tag}"')
+    (found,) = _manylinux.show_findings(said, "x86_64")
+    assert found == (
+        f"auditwheel names {tag} as its platform, not manylinux_2_28_x86_64 or "
+        "an older glibc's of x86_64"
+    )

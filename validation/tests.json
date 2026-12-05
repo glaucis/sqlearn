@@ -1826,6 +1826,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_fetch_stopped_just_before_pixi_starts_cleans_up",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_fetch_that_stopped_half_way_starts_clean",
       "outcome": "passed",
       "tier": "quick"
@@ -2493,6 +2499,12 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_bazels_caches_are_saved_whenever_they_gained_a_file",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/workflows",
+      "name": "tests/checks/test_workflows.py::test_bazels_disk_cache_is_pruned_after_a_whole_run_alone",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -7724,6 +7736,12 @@
     },
     {
       "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_library_to_eliminate_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
       "name": "tests/validation/test__manylinux.py::test_a_lock_with_no_one_wheel_for_it_is_refused[names0]",
       "outcome": "passed",
       "tier": "quick"
@@ -7935,6 +7953,12 @@
     {
       "area": "validation/_manylinux",
       "name": "tests/validation/test__manylinux.py::test_a_trial_that_does_not_say_what_it_tried_is_a_failure[tried sqlearn 0.1.dev9 on CPython 3.14, glibc 2.39]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_a_tried_wheel_is_not_repaired",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -8354,6 +8378,48 @@
     },
     {
       "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_tried_reads_the_wheels_own_symbols_first",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_tried_refuses_a_linux_tag[sqlearn-0.1.dev9-cp312-abi3-linux_x86_64.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_tried_refuses_a_linux_tag[sqlearn-0.1.dev9-cp312-abi3-manylinux_2_34_x86_64.whl]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_tried_refuses_what_show_does_not_name[-0-auditwheel names no platform of the wheel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_tried_refuses_what_show_does_not_name[show0-0-auditwheel names manylinux_2_34_x86_64 as its platform, not manylinux_2_28_x86_64]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_tried_refuses_what_show_does_not_name[show1-0-auditwheel lists libgomp.so.1, a library not glibc's, as one it needs]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_tried_refuses_what_show_does_not_name[show2-1-auditwheel show exited 1]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
       "name": "tests/validation/test__manylinux.py::test_what_a_container_runs",
       "outcome": "passed",
       "tier": "quick"
@@ -8367,6 +8433,18 @@
     {
       "area": "validation/_manylinux",
       "name": "tests/validation/test__manylinux.py::test_what_is_fetched_is_tried_again_and_reads_no_settings",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_show_says_of_a_sound_wheel_passes[The following external shared libraries are required by the wheel:\\n{\"libc.so.6\": null}]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_manylinux",
+      "name": "tests/validation/test__manylinux.py::test_what_show_says_of_a_sound_wheel_passes[The wheel requires no external shared libraries! :)]",
       "outcome": "passed",
       "tier": "quick"
     },

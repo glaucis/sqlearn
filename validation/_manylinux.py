@@ -286,12 +286,13 @@ def show_findings(said: str, arch: str) -> list[str]:
     Returns
     -------
     list of str
-        A line unless it names ``manylinux_2_28`` of that processor, and that
-        alone, as the wheel's platform; a line for each library it lists as
-        needed that is not glibc's, read from its list or, when it has none,
-        its own word that it needs none; and a line for each library it says
-        a tag would need eliminated. Words it cannot read are a finding,
-        never a pass.
+        A line unless it names one platform of the wheel, ``manylinux_2_28``
+        of that processor or one of an older glibc (the most compatible tag
+        its symbols allow, which a wheel tagged ``manylinux_2_28`` meets); a
+        line for each library it lists as needed that is not glibc's, read
+        from its list or, when it has none, its own word that it needs none;
+        and a line for each library it says a tag would need eliminated.
+        Words it cannot read are a finding, never a pass.
     """
     text = " ".join(said.split())
     tag = f"manylinux_2_{FLOOR[1]}_{arch}"
@@ -300,11 +301,18 @@ def show_findings(said: str, arch: str) -> list[str]:
     )
     if not named:
         return ["auditwheel names no platform of the wheel"]
-    found = [
-        f"auditwheel names {one} as its platform, not {tag}"
-        for one in named
-        if one != tag
-    ]
+    # auditwheel names the most compatible tag the wheel's symbols allow
+    # (run 47466158710: manylinux_2_26_x86_64 for a wheel tagged 2_28): any
+    # manylinux_2_<minor> of the processor up to the floor is one
+    # `auditwheel repair --plat <tag>` would take, so the wheel's tag holds.
+    found = []
+    for one in named:
+        minor = _wheel.MANYLINUX.fullmatch(one)
+        if not minor or minor[2] != arch or int(minor[1]) > FLOOR[1]:
+            found.append(
+                f"auditwheel names {one} as its platform, not {tag} or an older "
+                f"glibc's of {arch}"
+            )
     if len(named) > 1:
         found.append(f"auditwheel names {len(named)} platforms of the wheel, not one")
     heading = "The following external shared libraries are required by the wheel:"
