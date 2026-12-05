@@ -122,8 +122,13 @@ starting=
 clean_up() {
     # A signal that comes between pixi's start and `child=$!` finds child
     # empty, and pixi would live on: $! names it then (seen on a Linux
-    # runner, where the test's pixi signalled the script before that).
-    if [ -n "$starting" ]; then child=$!; fi
+    # runner, where the test's pixi signalled the script before that). One
+    # just before the start finds $! unset, which set -u would refuse.
+    if [ -n "$starting" ]; then
+        set +u
+        child=$!
+        set -u
+    fi
     if [ -n "$child" ]; then
         kill "$child" 2> /dev/null || true
         wait "$child" 2> /dev/null || true
