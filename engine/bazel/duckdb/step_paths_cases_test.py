@@ -144,7 +144,7 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    print(f"{len(GOOD)} real shapes taken, {len(BAD) + 3} places refused")  # noqa: T201
+    print(f"{len(GOOD)} real shapes taken, {len(BAD) + 5} places refused")  # noqa: T201
     return 0
 
 

@@ -34,9 +34,9 @@ And the tests that hold them, made here so no group can leave one out:
   the package's features' arguments and exactly the flags and definitions
   engine/bazel/flags.bzl gives a group in the flavour built: a flag that
   reaches a group from anywhere else fails it. A development copy and its
-  program may carry the test-only definitions when one can reach them (the
-  group's own `defines`, or any group dependency's); a group with neither
-  (core) may carry none. The development copies are
+  program may carry exactly the test-only definitions that reach them (the
+  group's own `defines` and its group dependencies', transitively:
+  `_PASSED_ON`); core none. The development copies are
   read in the flavour the command names; the module's in release, the one
   flavour they are built in, whatever the command names.
 - `test_<name>_copies_test`: the program links the development copies of
@@ -95,6 +95,23 @@ _TEST_ONLY_DEFINES = [
     "SQ_CRASH_TEST_HOOKS",
     "SQ_LINALG_VARIANTS",
 ]
+
+# The test-only definitions each group's development copy passes on: its own
+# `defines` and those of its group dependencies, transitively, as CMake's
+# PUBLIC definitions reach. A group's args tests allow exactly its entry, so
+# a definition that reaches it from nowhere fails them. sq_group checks its
+# own entry against its `defines` and its dependencies' entries, so the
+# table cannot go stale unseen.
+_PASSED_ON = {
+    "core": [],
+    "crash": [
+        "SQ_CRASH_TEST_HOOKS",
+        "SQ_LINALG_VARIANTS",
+    ],
+    "gram": ["SQ_LINALG_VARIANTS"],
+    "linalg": ["SQ_LINALG_VARIANTS"],
+    "raw": ["SQ_LINALG_VARIANTS"],
+}
 
 # The definitions a third-party library passes on to whatever compiles
 # against it (engine/bazel/third_party/), allowed on the lines of a group
@@ -190,14 +207,25 @@ def sq_group(
 
     copts = SQ_RAW_COPTS if name == _RAW else SQ_COPTS
 
-    # The test-only definitions that may reach the development copy's lines:
-    # its own, or a group dependency's, passed on as CMake's PUBLIC ones are.
-    # A group with neither (core) may carry none.
-    reaching = _TEST_ONLY_DEFINES if defines or [
-        d
-        for d in deps
-        if _is_group(native.package_relative_label(d))
-    ] else []
+    # The test-only definitions that reach the development copy's lines:
+    # its own and its group dependencies', as _PASSED_ON gives them.
+    reaching = {d: True for d in defines}
+    for dep in deps:
+        label = native.package_relative_label(dep)
+        if not _is_group(label):
+            continue
+        if label.name not in _PASSED_ON:
+            fail("sq_group(name = \"{}\"): the group {} has no entry in _PASSED_ON.\nFix: add it, with the test-only definitions it passes on (engine/bazel/group.bzl)".format(name, label.name))
+        for d in _PASSED_ON[label.name]:
+            reaching[d] = True
+    reaching = sorted(reaching)
+    if sorted(_PASSED_ON.get(name, [None])) != reaching:
+        fail("sq_group(name = \"{}\"): _PASSED_ON gives it {}, but its defines and its group dependencies give {}.\nFix: set its entry to {} (engine/bazel/group.bzl)".format(
+            name,
+            _PASSED_ON.get(name, "no entry"),
+            reaching,
+            reaching,
+        ))
     dependency_defines = []
     dependency_links = []
     for dep in deps:
