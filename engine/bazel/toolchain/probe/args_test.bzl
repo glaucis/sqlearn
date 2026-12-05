@@ -12,7 +12,8 @@ An entry of a list is one of:
   option, as `-isysroot *`;
 - an argument with a Make variable, as a copt names a file
   (`-fpass-plugin=$(execpath @sq_mull//:plugin)`, mutate's): the variable
-  stands for any text, as a `*` does.
+  stands for any text, as a `*` does. An entry with two, or with a `*`
+  beside one, fails the test's analysis rather than be read wrong.
 
 `defines` are allowed on a compile as `-D<define>`, exactly: a target's
 SQ_DEFINES, which engine/bazel/flags.bzl gives as definitions, not options.
@@ -34,8 +35,11 @@ def _parse(allowed):
     exact, patterns, options = [], [], []
     for entry in allowed:
         start, variable, rest = entry.partition("$(")
-        if variable and ")" in rest:
-            entry = start + "*" + rest.partition(")")[2]
+        if variable:
+            end = rest.partition(")")[2]
+            if ")" not in rest or "$(" in end or "*" in start + end:
+                fail("sq_args_test: {} has more than one Make variable or `*`, or an unclosed one.\nFix: give each such argument one `$(...)` and no `*`".format(entry))
+            entry = start + "*" + end
         if entry.endswith(" *"):
             options.append(entry[:-2])
         elif "*" in entry:

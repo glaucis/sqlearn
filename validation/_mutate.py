@@ -101,8 +101,12 @@ def survivors(report: dict[str, Any], engine: Path) -> set[str]:
             name = Path(path).relative_to(engine).as_posix()
         except ValueError:
             raise ValueError(
-                f"Mull's report names {path}, outside {engine}.\n"
-                "Fix: run `just test local mutate` again from this checkout"
+                f"Mull's report names {path}, outside {engine}: an object "
+                "compiled in another checkout, whose path Mull's mutants hold.\n"
+                "Fix: run `just test local mutate` again from this checkout; "
+                "under Bazel, `tools/bin/bazel test --config=llvm "
+                "--config=mutate --disk_cache= //engine:mutate_test`, so no "
+                "object comes from the shared disk cache"
             ) from None
         for mutant in entry["mutants"]:
             if mutant["status"] in SURVIVING:
@@ -275,6 +279,18 @@ def run(
         return done.returncode
     elements = json.loads((out / "engine.json").read_text())
     total = sum(len(entry["mutants"]) for entry in elements["files"].values())
+    if total == 0:
+        _say(
+            "Mull's report holds no mutant: the programs were built without "
+            "Mull's plugin, or it found no mull.yml, or its paths matched "
+            "nothing.\n"
+            "Fix: build the programs in the mutate flavour, with "
+            "-fpass-plugin=<Mull's plugin> on each compile of ours; give each "
+            "compile MULL_CONFIG naming engine/mull.yml; and make its "
+            "includePaths match the sources' paths",
+            error=True,
+        )
+        return 1
     try:
         found = survivors(elements, engine)
     except ValueError as error:
@@ -342,15 +358,20 @@ def cli(argv: Sequence[str]) -> int:
         # Bazel's runfiles link engine/mull.yml to the checkout's, which
         # Mull's report names its files under.
         engine = Path("engine/mull.yml").resolve().parent
+        programs = [p.absolute() for p in args.programs]
         kept = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
-        out = Path(kept) / "mull" if kept else Path(tempfile.mkdtemp()) / "mull"
+        if not kept:
+            # Outside Bazel the report has no home: a temporary folder,
+            # removed at the end (ADR 0082: no store without a cleaner).
+            with tempfile.TemporaryDirectory() as scratch:
+                return run(engine, tools, programs, Path(scratch) / "mull")
         # Bazel keeps the outputs in bazel-testlogs/<package>/<name>/.
         target = os.environ.get("TEST_TARGET", "")
         shown = None
-        if kept and target.startswith("//") and ":" in target:
+        if target.startswith("//") and ":" in target:
             package, name = target.removeprefix("//").split(":", 1)
             shown = Path("bazel-testlogs", package, name, "test.outputs", "mull")
-        return run(engine, tools, [p.absolute() for p in args.programs], out, shown)
+        return run(engine, tools, programs, Path(kept) / "mull", shown)
     top = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"],
         check=True,

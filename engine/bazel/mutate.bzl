@@ -8,8 +8,10 @@ validation/_mutate.py on the group programs it is given, by path
 (`--programs`), with mull-runner and mull-reporter from @sq_mull and
 MULL_CONFIG the declared engine/mull.yml; it fails as `_mutate.py` fails: a
 survivor mull.yml gives no reason for, an entry whose mutant no longer
-survives, or Mull itself failing (no mutant built among them). Mull's report
-is kept in the test's outputs (bazel-testlogs/<test>/test.outputs/).
+survives, a report of no mutant at all (the plugin not on the line, no
+mull.yml found, or its paths matching nothing), or Mull itself failing.
+Mull's report is kept in the test's outputs
+(bazel-testlogs/<test>/test.outputs/).
 
 Built in mutate alone (`--config=llvm --config=mutate`, macOS's), and
 tagged `full`: the full tier runs it, never the by-change tier. Every mutant

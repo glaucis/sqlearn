@@ -126,6 +126,16 @@ def _tool(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
+def _reporter(path: Path, engine: Path, out: Path) -> None:
+    """Write a stand-in mull-reporter that writes `out`: one killed mutant
+    of a source under `engine`, so the run built a mutant and none survives."""
+    source = str(engine.resolve() / "src" / "core" / "a.cpp")
+    report = {"files": {source: {"mutants": [_mutant(source, 1, 1, "m", "Killed")]}}}
+    data = path.with_suffix(".json")
+    data.write_text(json.dumps(report))
+    _tool(path, f'cp "{data}" "{out}"')
+
+
 def test_a_mutant_run_gets_ten_seconds_before_it_times_out(tmp_path, monkeypatch):
     """Mull's own limit is ten baseline runs, under half a second for our
     programs, so a stall on a busy machine timed out a mutant that can only
@@ -139,7 +149,7 @@ def test_a_mutant_run_gets_ten_seconds_before_it_times_out(tmp_path, monkeypatch
     calls = tmp_path / "calls.txt"
     _tool(tools / "mull-runner", f'echo "$@" >> "{calls}"')
     report = engine / "build" / "mutate" / "mull" / "engine.json"
-    _tool(tools / "mull-reporter", f'echo \'{{"files": {{}}}}\' > "{report}"')
+    _reporter(tools / "mull-reporter", engine, report)
     monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
     assert _mutate.run(engine, tools) == 0
     runs = [line.split() for line in calls.read_text().splitlines()]
@@ -167,9 +177,8 @@ def test_programs_built_elsewhere_are_run_in_place_of_cmakes(tmp_path, monkeypat
     _tool(tools / "mull-runner", f'echo "MULL_CONFIG=$MULL_CONFIG $*" >> "{calls}"')
     kept = tmp_path / "kept"
     kept.mkdir()
-    _tool(
-        tools / "mull-reporter",
-        f'echo \'{{"files": {{}}}}\' > "{kept}/mull/engine.json"',
+    _reporter(
+        tools / "mull-reporter", checkout / "engine", kept / "mull" / "engine.json"
     )
     programs = [tmp_path / "bin" / "test_core", tmp_path / "bin" / "test_raw"]
     monkeypatch.chdir(runfiles)
@@ -201,7 +210,7 @@ def test_the_programs_never_see_bazels_test_protocol(tmp_path, monkeypatch):
     seen = tmp_path / "env.txt"
     _tool(tools / "mull-runner", f'env > "{seen}"')
     report = engine / "build" / "mutate" / "mull" / "engine.json"
-    _tool(tools / "mull-reporter", f'echo \'{{"files": {{}}}}\' > "{report}"')
+    _reporter(tools / "mull-reporter", engine, report)
     protocol = {
         "BAZEL_TEST": "1",
         "TEST_PREMATURE_EXIT_FILE": "/t/exit",
@@ -259,3 +268,57 @@ def test_under_bazel_the_fix_names_the_report_where_bazel_keeps_it(
         "the report is bazel-testlogs/engine/mutate_test/test.outputs/mull/engine.html"
         in err
     )
+
+
+def test_a_run_that_built_no_mutant_fails(tmp_path, monkeypatch, capsys):
+    """A report of no mutant at all means the plugin was not on the line, did
+    not find mull.yml, or its paths matched nothing: with no survivors kept,
+    that run would otherwise pass. It fails, saying where to look."""
+    engine = tmp_path / "engine"
+    (engine / "build" / "mutate").mkdir(parents=True)
+    (engine / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    _tool(tools / "mull-runner", "true")
+    report = engine / "build" / "mutate" / "mull" / "engine.json"
+    _tool(tools / "mull-reporter", f'echo \'{{"files": {{}}}}\' > "{report}"')
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    assert _mutate.run(engine, tools) == 1
+    err = capsys.readouterr().err
+    assert "no mutant" in err
+    assert "Fix:" in err
+    assert "MULL_CONFIG" in err
+    assert "includePaths" in err
+    assert "-fpass-plugin" in err
+
+
+def test_outside_bazel_the_programs_report_leaves_no_folder(tmp_path, monkeypatch):
+    """With --programs and no Bazel to keep the report, it goes to a
+    temporary folder that is removed when the run ends (ADR 0082)."""
+    checkout = tmp_path / "checkout"
+    (checkout / "engine").mkdir(parents=True)
+    (checkout / "engine" / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    calls = tmp_path / "calls.txt"
+    _tool(tools / "mull-runner", f'echo "$@" >> "{calls}"')
+    source = str((checkout / "engine").resolve() / "src" / "core" / "a.cpp")
+    data = tmp_path / "report.json"
+    data.write_text(
+        json.dumps(
+            {"files": {source: {"mutants": [_mutant(source, 1, 1, "m", "Killed")]}}}
+        )
+    )
+    _tool(
+        tools / "mull-reporter",
+        f'for last; do :; done; cp "{data}" "$(dirname "$last")/engine.json"',
+    )
+    monkeypatch.chdir(checkout)
+    monkeypatch.delenv("TEST_UNDECLARED_OUTPUTS_DIR", raising=False)
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    argv = [str(tools / "mull-runner"), "--programs", str(tmp_path / "test_core")]
+    assert _mutate.cli(argv) == 0
+    run = calls.read_text().split()
+    folder = Path(run[run.index("--report-dir") + 1])
+    assert not folder.exists()
+    assert not folder.parent.exists()
