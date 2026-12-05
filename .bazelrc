@@ -12,6 +12,14 @@ common --repository_cache=~/.cache/sqlearn/bazel-repository-cache
 common --experimental_disk_cache_gc_max_size=10G
 common --experimental_disk_cache_gc_max_age=14d
 
+# Every program's .dSYM, fetched beside it from the disk cache, as the
+# program is: Bazel fetches only what a command asks for, and a test's
+# program is read by AddressSanitizer's symbolizer at its real path, whose
+# .dSYM no runfile names (engine/bazel/toolchain/BUILD.bazel,
+# generate_dsym_file; //engine/bazel/tests:report_lines_real_test).
+# --output_groups=+dsyms was tried and fetches nothing under bazel test.
+common --remote_download_regex=.*\.dSYM/.*
+
 # MODULE.bazel.lock is committed and read, never rewritten: a build pins the
 # rule sets and resolves nothing anew. Move a pin by hand, then:
 #   tools/bin/bazel mod deps --lockfile_mode=update

@@ -213,9 +213,11 @@ def _locked_llvm_impl(rctx):
     # (wrapper.sh); none elsewhere, where a program holds its own debug lines.
     dsymutil = ""
     if rctx.os.name == "mac os x":
-        dsymutil = str(root.get_child("bin").get_child("dsymutil"))
-        if not rctx.path(dsymutil).exists:
-            fail("The locked dsymutil is not at {}.\nFix: bash tools/fetch.sh".format(dsymutil))
+        tool = root.get_child("bin").get_child("dsymutil")
+        if not tool.exists:
+            fail("The locked dsymutil is not at {}.\nFix: bash tools/fetch.sh".format(tool))
+        rctx.watch(tool)
+        dsymutil = str(tool)
     for name in ["clang", "clang++"]:
         _wrap(rctx, name, str(root.get_child("bin").get_child(name)), dsymutil)
     _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)), dsymutil)

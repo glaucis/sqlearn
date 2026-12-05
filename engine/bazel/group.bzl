@@ -74,6 +74,11 @@ load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 # and RapidCheck with its Catch2 header (engine/CMakeLists.txt,
 # sq_rapidcheck_catch), compiled from the submodules
 # (engine/bazel/third_party/).
+# AddressSanitizer's symbolizer of the compiler in force
+# (//engine/bazel/toolchain:symbolizer), each test program's
+# ASAN_SYMBOLIZER_PATH.
+_SYMBOLIZER = Label("//engine/bazel/toolchain:symbolizer")
+
 _TEST_LIBRARIES = [
     "@catch2",
     "@catch2//:catch2_main",
@@ -334,7 +339,11 @@ def sq_group(
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
         args = test_args,
-        data = data,
+        # AddressSanitizer's symbolizer, of the compiler that built it: a
+        # report names file and line from the program's .dSYM, beside it in
+        # bazel-out on macOS (.bazelrc fetches it after a disk-cache hit).
+        data = data + [_SYMBOLIZER],
+        env = {"ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(_SYMBOLIZER)},
         deps = [":" + name] + deps + _TEST_LIBRARIES + test_deps,
         # Our groups and the test libraries linked into the program, as
         # CMake's static libraries are, never as shared libraries beside it.

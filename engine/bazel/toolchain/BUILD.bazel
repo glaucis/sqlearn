@@ -109,7 +109,8 @@ cc_args(
 # //engine/bazel/tests:report_lines_test every test program's; a cc_test's
 # own runfiles cannot hold its link's output, so a group's test finds it
 # beside the program in bazel-out, where the symbolizer looks (the program's
-# real path), once Bazel has fetched it there.
+# real path): .bazelrc's --remote_download_regex fetches it there when the
+# link came from the disk cache (report_lines_real_test).
 cc_args(
     name = "dsym_args",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],

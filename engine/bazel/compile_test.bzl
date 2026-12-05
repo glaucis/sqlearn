@@ -93,11 +93,20 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
 # name in -fsanitize=, which canaries_test reads off the canary's own compile
 # options: a flavour that carries a sanitizer must build its canary, and one
 # that does not must not (engine/bazel/tests/canaries_test.bzl). Task 5 of
-# part 5 adds leak, thread and type with their flavours.
+# part 5 adds leak, thread and type with their flavours. On a Mac the
+# canary's `where` alone is a weak guard of the .dSYM: Xcode's atos also
+# finds a .dSYM anywhere Spotlight has indexed (~/.cache among them) by the
+# program's UUID; //engine/bazel/tests:report_lines_test, which reads with
+# the locked llvm-symbolizer at the runfiles path alone, is the guard here.
 _SANITIZERS = {
     "address": struct(canary = "asan", report = "ERROR: AddressSanitizer: heap-buffer-overflow", where = "asan.cpp:", flavors = ["dev"]),
     "undefined": struct(canary = "ubsan", report = "runtime error: signed integer overflow", where = "ubsan.cpp:", flavors = ["dev"]),
 }
+
+# AddressSanitizer's symbolizer of the compiler in force
+# (//engine/bazel/toolchain:symbolizer), each canary's and replay's
+# ASAN_SYMBOLIZER_PATH.
+_SYMBOLIZER = Label("//engine/bazel/toolchain:symbolizer")
 
 # The canary of each sanitizer, by its name in -fsanitize=, for canaries_test.
 SQ_CANARIES = {sanitizer: entry.canary for sanitizer, entry in _SANITIZERS.items()}
@@ -188,7 +197,6 @@ def sq_canary(name, src, sanitizer):
         output_group = "dsyms",
         target_compatible_with = compatible,
     )
-    symbolizer = Label("//engine/bazel/toolchain:symbolizer")
     sh_test(
         name = name,
         srcs = [Label("//engine/tests/canary:expect_finding.sh")],
@@ -198,10 +206,10 @@ def sq_canary(name, src, sanitizer):
         data = [
             ":canary_" + name,
             ":canary_{}_dsym".format(name),
-            symbolizer,
+            _SYMBOLIZER,
         ],
         env = {
-            "ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(symbolizer),
+            "ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(_SYMBOLIZER),
             "REPORT": entry.report,
             "WHERE": entry.where,
         },
@@ -260,7 +268,8 @@ def sq_fuzz_target(name, groups, label):
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
         args = ["$(rootpath {})".format(f) for f in corpus],
-        data = corpus,
+        data = corpus + [_SYMBOLIZER],
+        env = {"ASAN_SYMBOLIZER_PATH": "$(rootpath {})".format(_SYMBOLIZER)},
         deps = groups,
         # The groups linked into the program, as every test program's.
         linkstatic = True,

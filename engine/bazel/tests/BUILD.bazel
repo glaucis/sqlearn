@@ -474,6 +474,49 @@ sh_test(
     target_compatible_with = _REPORT_LINES_COMPATIBLE,
 )
 
+# The same programs with no .dSYM of their own in the runfiles: on macOS each
+# is read at its real path, where AddressSanitizer's symbolizer looks, so the
+# .dSYM must be there in bazel-out. A link served from the disk cache leaves
+# it there only by .bazelrc's --remote_download_regex (the .dSYM's line). It
+# proves that line when it runs alone, in an output base whose links came
+# from the disk cache; beside report_lines_test, whose runfiles fetch every
+# .dSYM, it cannot fail for want of it. On Linux it reads the ELF, as
+# report_lines_test does.
+sh_test(
+    name = "report_lines_real_test",
+    size = "small",
+    srcs = ["report_lines_test.sh"],
+    args = sq_by_place(
+        "where a program's debug lines are",
+        macos_arm64 = ["real"],
+        linux_x86_64 = ["elf"],
+        linux_aarch64 = ["elf"],
+    ) + [
+        "$(rootpath @sq_locked_llvm//:symbolizer)",
+        "$(rootpath @sq_locked_llvm//:nm)",
+    ] + ["$(rootpath {})".format(program) for program in _REPORT_LINES_PROGRAMS],
+    data = [
+        "@sq_locked_llvm//:nm",
+        "@sq_locked_llvm//:symbolizer",
+    ] + _REPORT_LINES_PROGRAMS,
+    target_compatible_with = _REPORT_LINES_COMPATIBLE,
+)
+
+# report_lines_test's list is every test program the macros make
+# (report_lines_list_test.py), so a new group's is never left unread.
+py_test(
+    name = "report_lines_list_test",
+    size = "small",
+    srcs = ["report_lines_list_test.py"],
+    args = ["--programs"] + _REPORT_LINES_PROGRAMS + [
+        "--files",
+        "$(rootpaths //engine:bazel_files)",
+    ],
+    data = ["//engine:bazel_files"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
 # The tests' tools (engine/bazel/toolchain/test_tools.bzl): just, uv and git,
 # whose versions `versions` names, the identity, and the checkout's tools/bin.
 sh_test(
