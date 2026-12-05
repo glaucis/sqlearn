@@ -141,9 +141,18 @@ mkdir -p "$build"
 # CMake reads it by its real path: every compile that reads nanobind (its 11
 # sources, duckdb-python's 40) named a new -I path and missed ccache (runs
 # 47484805677, 47484807962). The copy's path is the build folder's, the same
-# at every run.
+# at every run. The sandbox's inputs are links: the copy follows them (-L),
+# for nanobind-config.cmake reads its own REALPATH, and a link would lead it
+# back to the UUID folder. -p keeps the mtimes; the modes it keeps are
+# read-only, so the copy is made writable for the next rm -rf.
 nanobind_package=$(cd "$(absolute "$nanobind")/.." && pwd -P)
-cp -Rp "$nanobind_package" "$build/nanobind"
+cp -RLp "$nanobind_package" "$build/nanobind"
+chmod -R u+w "$build/nanobind"
+if [ -L "$build/nanobind/cmake/nanobind-config.cmake" ]; then
+    echo "nanobind's copy in DuckDB's step is a link, not a file: ccache would miss." >&2
+    echo "Fix: copy it with cp -RL in engine/bazel/duckdb/step.sh" >&2
+    exit 1
+fi
 tools=$(absolute "$(dirname "$ccache")")
 PATH=$tools:$PATH
 export PATH
