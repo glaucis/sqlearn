@@ -37,7 +37,9 @@ that is not in the copy, or that no tool of the kind takes; a settings file
 not in the copy; a tool's settings missing (pyproject.toml for ruff, rumdl
 and typos; `.gersemirc` for gersemi; a `.clang-format` at the file's folder
 or above for clang-format; the warnings for buildifier's lint); a tool it
-cannot start. Exit 1 when any step failed, every tool's output kept.
+cannot start, or a program of the lock's packages its import path lacks
+(never one of the same name from elsewhere). Exit 1 when any step failed,
+every tool's output kept.
 """
 
 import argparse
@@ -150,7 +152,9 @@ STEPS = {
 
 
 def _arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="The main of every per-directory check (engine/bazel/checks.bzl)."
+    )
     parser.add_argument("--kind", required=True, choices=KINDS)
     parser.add_argument("--root", required=True)
     # Each may be given more than once, each time with one place or more: a
@@ -293,12 +297,42 @@ def problems(arguments: argparse.Namespace, root: Path) -> list[str]:
     return found
 
 
+# The steps that run a program of the lock's packages, and its name.
+_PROGRAM_OF = {
+    "ruff format": "ruff",
+    "ruff check": "ruff",
+    "rumdl fmt": "rumdl",
+    "rumdl check": "rumdl",
+    "typos": "typos",
+}
+
+
+def missing_programs(arguments: argparse.Namespace) -> list[str]:
+    """Return a refusal for each program a step needs that no package gives.
+
+    Never a program of the same name found elsewhere on PATH.
+    """
+    programs = _programs()
+    needed = {
+        _PROGRAM_OF[step.name]
+        for step in STEPS[arguments.kind]
+        if step.name in _PROGRAM_OF
+        and any(step.takes(PurePosixPath(p)) for p in arguments.file)
+    }
+    return [
+        f"{name} is not among the lock's packages on the check's import path: "
+        "it would be another install's.\n"
+        "Fix: add @sqlearn_pypi//" + name + " to //engine/bazel:check_tools"
+        for name in sorted(needed - set(programs))
+    ]
+
+
 def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[str]]]:
     """Return each step's name and argv, for the steps that take a file."""
     programs = _programs()
 
     def program(name: str) -> str:
-        return str(programs.get(name, name))
+        return str(programs[name]) if name in programs else name
 
     python = [sys.executable, "-m"]
     argv = {
@@ -360,7 +394,7 @@ def main(argv: list[str]) -> int:
     scratch = Path(os.environ["TEST_TMPDIR"]).absolute()
     root, made = copy_root(Path(arguments.root), scratch)
     try:
-        found = problems(arguments, root)
+        found = problems(arguments, root) + missing_programs(arguments)
         if found:
             for problem in found:
                 print(problem, file=sys.stderr)  # noqa: T201

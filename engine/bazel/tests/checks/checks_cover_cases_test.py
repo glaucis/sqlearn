@@ -13,6 +13,7 @@ The body's path comes from the target's environment: SQ_COVER.
 import os
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -47,8 +48,9 @@ def _tree(root: Path, files: dict[str, str], ignore: str = "") -> Path:
 def _run(
     root: Path,
     taken: list[str],
-    excluded: list[str] = (),
-    left_out: list[str] = (),
+    excluded: Sequence[str] = (),
+    left_out: Sequence[str] = (),
+    clang_format: Sequence[str] = (),
 ) -> subprocess.CompletedProcess[str]:
     command = [
         sys.executable,
@@ -62,6 +64,8 @@ def _run(
         command += ["--excluded", *excluded]
     for entry in left_out:
         command += ["--left-out", entry]
+    if clang_format:
+        command += ["--clang-format-settings", *clang_format]
     return subprocess.run(
         command,
         env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(root.parent)},
@@ -165,6 +169,22 @@ def test_a_submodule_is_another_projects(tmp_path: Path) -> None:
     )
     taken = [p for p in _all(root) if not p.startswith("third/")]
     done = _run(root, taken)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_clang_format_the_format_checks_do_not_copy_fails(tmp_path: Path) -> None:
+    """A .clang-format of ours is among the C++ format checks' settings.
+
+    One in a folder below engine/ that the checks were not given would go
+    unread by them, clang-format checking that folder with the one above.
+    """
+    files = {"engine/.clang-format": "x\n", "engine/src/core/.clang-format": "y\n"}
+    root = _tree(tmp_path / "t", files)
+    done = _run(root, _all(root), clang_format=["engine/.clang-format"])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "engine/src/core/.clang-format" in done.stderr, done.stderr
+    assert "Fix:" in done.stderr, done.stderr
+    done = _run(root, _all(root), clang_format=sorted(files))
     assert done.returncode == 0, done.stdout + done.stderr
 
 

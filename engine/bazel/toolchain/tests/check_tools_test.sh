@@ -2,7 +2,7 @@
 # The locked check tools as labels (//engine/bazel/toolchain/tests:check_tools_test):
 # each runs, prints the lock's version whole, and lies under the lock's environment
 # (tools/.pixi/envs/default), or for a pinned release binary (buildifier) under
-# tools/.pixi-bin, never a copy or another install; the
+# tools/.pixi-bin under its own name, never a copy or another install; the
 # include-what-you-use mappings shipped with it are there too.
 #
 #   check_tools_test.sh <name> <version text> <file> ... -- <mapping> ...
@@ -19,6 +19,26 @@ ENV=/tools/.pixi/envs/default/
 # Where tools/fetch.sh puts the release binaries tools/checksums.txt pins.
 PINNED=/tools/.pixi-bin/
 
+# Whether the text $1 holds the version text $2 whole: neither preceded nor
+# followed by a digit or a dot, so 1.7.1 is not taken for 1.7.12, nor 1.7.12
+# for 11.7.12.
+holds_whole() {
+    text=$1
+    while :; do
+        case $text in
+        *"$2"*) ;;
+        *) return 1 ;;
+        esac
+        before=${text%%"$2"*}
+        after=${text#*"$2"}
+        whole=1
+        case $before in *[0-9.]) whole=0 ;; esac
+        case $after in [0-9.]*) whole=0 ;; esac
+        [ "$whole" = 1 ] && return 0
+        text=$after
+    done
+}
+
 checked=0
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do
     if [ $# -lt 3 ]; then
@@ -33,18 +53,17 @@ while [ $# -gt 0 ] && [ "$1" != "--" ]; do
         continue
     }
     case $real in
-    *"$ENV"bin/* | *"$PINNED"*) ;;
-    *) fail "$name: $file is $real, not a program of the lock's environment ($ENV) or a pinned one ($PINNED)" ;;
+    *"$ENV"bin/* | *"$PINNED$name") ;;
+    *) fail "$name: $file is $real, not a program of the lock's environment ($ENV) or the pinned $PINNED$name" ;;
     esac
     seen=$("$file" --version 2>&1) || fail "$name: $file --version failed: $seen"
-    # The version text whole: never followed by a digit or a dot, so 1.7.1
-    # is not taken for 1.7.12.
-    case $seen in
-    *"$version" | *"$version"[!0-9.]*) echo "$name: $version ($real)" ;;
-    *) fail "$name prints
+    if holds_whole "$seen" "$version"; then
+        echo "$name: $version ($real)"
+    else
+        fail "$name prints
 $seen
-not the lock's $version" ;;
-    esac
+not the lock's $version"
+    fi
 done
 [ "$checked" -gt 0 ] || fail "no tool was given"
 

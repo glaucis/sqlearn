@@ -15,7 +15,10 @@
   `:excluded_files`, every file `exclude` leaves out, each with the same
   filegroup of every package directly below it, for //:checks_cover_test.
   A package below one that calls it and does not call it itself fails the
-  analysis of its parent's filegroups, naming it.
+  analysis of its parent's filegroups, naming it: Bazel's own message, "no
+  such target '//<package>:excluded_files'" (or `:checked_files`),
+  "referenced by '//<parent>:excluded_files'". Fix: call `sq_checks()` in
+  that package's BUILD.bazel (load it from //engine/bazel:checks.bzl).
 
 What each kind takes, by the file's name (check_main.py's STEPS):
 

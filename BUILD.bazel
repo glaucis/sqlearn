@@ -173,7 +173,8 @@ sq_checks(
 # engine/bazel/checks_cover.py): the union of each package's checked and
 # excluded files against git's listing of the checkout, both ways. It reads
 # git's state of the checkout itself, so it runs every time and is never
-# cached. The folders Bazel never sees whose files git lists, each with why.
+# cached. The folders Bazel never sees whose files git lists, each with why;
+# and every .clang-format git lists is one the C++ format checks copy.
 py_test(
     name = "checks_cover_test",
     size = "small",
@@ -191,11 +192,14 @@ py_test(
         "$(rootpaths :checked_files)",
         "--excluded",
         "$(rootpaths :excluded_files)",
+        "--clang-format-settings",
+        "$(rootpaths //engine:clang_format_settings)",
     ],
     data = [
         ":checked_files",
         ":excluded_files",
         ":pyproject",
+        "//engine:clang_format_settings",
     ],
     # No __init__.py is made: the body imports nothing of ours.
     legacy_create_init = 0,

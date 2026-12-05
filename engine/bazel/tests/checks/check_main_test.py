@@ -58,6 +58,12 @@ def _given(name: str) -> str:
     return str(Path(os.environ[name]).absolute())
 
 
+def _of(entry: str, package: str | None) -> bool:
+    """Whether an import path entry is a hub package's (`..._<package>_...`)."""
+    parts = Path(entry).parts
+    return bool(package) and len(parts) >= 2 and f"_{package}_" in parts[-2]
+
+
 def _copy(root: Path, files: dict[str, str]) -> Path:
     """Write a scratch copy holding `files`, each at its place."""
     for place, text in files.items():
@@ -73,22 +79,34 @@ def _run(
     files: dict[str, str],
     *options: str,
     pyproject: str = PYPROJECT,
+    settings: dict[str, str] | None = None,
+    declared: list[str] | None = None,
+    warnings: bool = True,
+    without: str | None = None,
 ) -> Run:
     """Run the main on a copy of `files` and the settings.
 
     Each of `files` is a --file, and each settings file a --settings.
+    `settings` replaces a settings file's text by its place; `declared`, when
+    given, is the --settings named in place of every settings file;
+    `warnings` False gives no --buildifier-warnings; `without` drops from the
+    child's import path every entry naming that package, and its site's.
     """
-    settings = {
+    every = {
         "pyproject.toml": pyproject,
         "engine/.clang-format": CLANG_FORMAT,
         ".gersemirc": GERSEMIRC,
         "engine/bazel/buildifier_warnings.txt": WARNINGS,
+        **(settings or {}),
     }
-    root = _copy(tmp_path / "copy", {**settings, **files})
+    root = _copy(tmp_path / "copy", {**every, **files})
     scratch = tmp_path / "test_tmpdir"
     scratch.mkdir()
+    # -S: no site folder of the interpreter's own, whose .pth files would
+    # put every package back on the import path the case narrowed.
     command = [
         sys.executable,
+        *(["-S"] if without else []),
         _given("SQ_MAIN"),
         "--kind",
         kind,
@@ -98,18 +116,20 @@ def _run(
         _given("SQ_CLANG_FORMAT"),
         "--buildifier",
         _given("SQ_BUILDIFIER"),
-        "--buildifier-warnings",
-        "engine/bazel/buildifier_warnings.txt",
-        "--settings",
-        *settings,
     ]
+    if warnings:
+        command += ["--buildifier-warnings", "engine/bazel/buildifier_warnings.txt"]
+    named = list(every) if declared is None else declared
+    if named:
+        command += ["--settings", *named]
     for place in files:
         command += ["--file", place]
+    imports = [p for p in sys.path if p and not _of(p, without)]
     done = subprocess.run(
         [*command, *options],
         env={
             **os.environ,
-            "PYTHONPATH": os.pathsep.join(p for p in sys.path if p),
+            "PYTHONPATH": os.pathsep.join(imports),
             "TEST_TMPDIR": str(scratch),
         },
         capture_output=True,
@@ -254,6 +274,106 @@ def test_a_settings_file_missing_from_the_copy_is_refused(tmp_path: Path) -> Non
         tmp_path, "spelling", {"README.md": "The word.\n"}, "--settings", "typos.toml"
     )
     assert run.code == 1 and "typos.toml is not in the copy" in run.output, run.output
+
+
+# Each tool's setting in the copy, and a file whose verdict it flips: the
+# file fails under the first text and passes under the second.
+SETTINGS_READ = {
+    "rumdl check": (
+        "lint",
+        "docs/page.md",
+        "# Title\n\n" + LONG,
+        "pyproject.toml",
+        PYPROJECT,
+        PYPROJECT.replace("line-length = 80", "line-length = 120"),
+    ),
+    "typos": (
+        "spelling",
+        "README.md",
+        "T" + "eh word.\n",
+        "pyproject.toml",
+        PYPROJECT,
+        PYPROJECT
+        + '\n[tool.typos.default.extend-words]\n{0} = "{0}"\n'.format("t" + "eh"),
+    ),
+    "clang-format": (
+        "format",
+        "engine/src/core/x.cpp",
+        "int f() {\n    int x = 0;\n    return x;\n}\n",
+        "engine/.clang-format",
+        CLANG_FORMAT,
+        "BasedOnStyle: LLVM\nIndentWidth: 4\n",
+    ),
+    "gersemi": (
+        "format",
+        "engine/CMakeLists.txt",
+        'message(STATUS "a message of some length")\n',
+        ".gersemirc",
+        "indent: 2\nline_length: 20\n",
+        GERSEMIRC,
+    ),
+    "buildifier lint": (
+        "lint",
+        "engine/defs.bzl",
+        '"""A file of Bazel\'s."""\n\nload(":other.bzl", "unused")\n',
+        "engine/bazel/buildifier_warnings.txt",
+        WARNINGS,
+        "unused-variable\n",
+    ),
+}
+
+
+@pytest.mark.parametrize("tool", list(SETTINGS_READ))
+def test_each_tool_reads_the_settings_of_the_copy(tmp_path: Path, tool: str) -> None:
+    """A setting changed in the copy flips the tool's verdict on one file."""
+    kind, place, text, setting, refusing, taking = SETTINGS_READ[tool]
+    run = _run(tmp_path / "a", kind, {place: text}, settings={setting: refusing})
+    assert run.code == 1 and Path(place).name in run.output, run.output
+    run = _run(tmp_path / "b", kind, {place: text}, settings={setting: taking})
+    assert run.code == 0, run.output
+
+
+@pytest.mark.parametrize(
+    ("kind", "place", "text", "setting"),
+    [
+        ("lint", "src/pkg/mod.py", "x = 1\n", "pyproject.toml"),
+        ("format", "docs/page.md", "# Title\n", "pyproject.toml"),
+        ("spelling", "README.md", "The word.\n", "pyproject.toml"),
+        ("format", "engine/CMakeLists.txt", "project(x)\n", ".gersemirc"),
+    ],
+)
+def test_a_tool_whose_settings_were_not_declared_is_refused(
+    tmp_path: Path, kind: str, place: str, text: str, setting: str
+) -> None:
+    """A settings file in the copy but not named fails: it would be unread."""
+    run = _run(tmp_path, kind, {place: text}, declared=[])
+    assert run.code == 1, run.output
+    assert f"no {setting} among the settings" in run.output, run.output
+
+
+def test_buildifier_lint_with_no_warnings_list_is_refused(tmp_path: Path) -> None:
+    """Its lint never runs buildifier's default set unseen."""
+    run = _run(tmp_path, "lint", {"engine/defs.bzl": '"""A."""\n'}, warnings=False)
+    assert run.code == 1, run.output
+    assert "no list of warnings" in run.output and "Fix:" in run.output, run.output
+
+
+@pytest.mark.parametrize(
+    ("kind", "place", "text", "package"),
+    [
+        ("lint", "src/pkg/mod.py", "x = 1\n", "ruff"),
+        ("format", "docs/page.md", "# Title\n", "rumdl"),
+        ("spelling", "README.md", "The word.\n", "typos"),
+    ],
+)
+def test_a_program_not_among_the_lock_packages_is_refused(
+    tmp_path: Path, kind: str, place: str, text: str, package: str
+) -> None:
+    """Never a program of the same name from elsewhere: named, with a fix."""
+    run = _run(tmp_path, kind, {place: text}, without=package)
+    assert run.code == 1, run.output
+    assert f"{package} is not among the lock's packages" in run.output, run.output
+    assert "Fix:" in run.output, run.output
 
 
 def test_no_tool_writes_the_copy(tmp_path: Path) -> None:

@@ -43,7 +43,9 @@ exports_files(["mull.yml"])
 # the files (engine/bazel/checks.bzl).
 filegroup(
     name = "clang_format_settings",
-    srcs = [".clang-format"],
+    # Every .clang-format of this package; one of another package is added
+    # here by its label (//:checks_cover_test refuses one left out).
+    srcs = glob(["**/.clang-format"]),
     visibility = ["//visibility:public"],
 )
 

@@ -5,6 +5,7 @@ Run as:
     checks_cover.py --checkout-of <a file of the checkout>
         --taken <place> ... [--excluded <place> ...]
         [--left-out <folder>=<reason> ...]
+        [--clang-format-settings <place> ...]
 
 Every file of ours is checked or named as left out. The files git lists in
 the checkout (`git ls-files --cached --others --exclude-standard`: committed,
@@ -16,7 +17,9 @@ package's `:excluded_files`); a file git lists that is neither fails, named.
 A file a check takes that git does not list (it ignores it: a tool's cache, a
 build's output, a file of one machine) fails too, named. A `--left-out`
 folder git lists no file of, or given with no reason, fails: the list never
-outlives its folders.
+outlives its folders. A `.clang-format` git lists that is not among
+`--clang-format-settings` (//engine:clang_format_settings, what the C++
+format checks copy) fails, named: those checks would not read it.
 
 The checkout is the folder `--checkout-of`'s real path lies in, at its
 place: the test reads git's state of the checkout itself, so its target is
@@ -40,11 +43,16 @@ FIX_IGNORED = (
 
 
 def _arguments(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(
+        description="The cover test's body (//:checks_cover_test)."
+    )
     parser.add_argument("--checkout-of", required=True)
     parser.add_argument("--taken", action="extend", nargs="*", default=[])
     parser.add_argument("--excluded", action="extend", nargs="*", default=[])
     parser.add_argument("--left-out", action="append", default=[])
+    parser.add_argument(
+        "--clang-format-settings", action="extend", nargs="*", default=[]
+    )
     return parser.parse_args(argv)
 
 
@@ -80,10 +88,23 @@ def listed(checkout: Path) -> set[str]:
     }
 
 
+CLANG_FORMAT = (".clang-format", "_clang-format")
+"""clang-format's settings files, which it searches upward for."""
+
+
 def problems(
-    found: set[str], taken: set[str], excluded: set[str], left_out: dict[str, str]
+    found: set[str],
+    taken: set[str],
+    excluded: set[str],
+    left_out: dict[str, str],
+    clang_format: frozenset[str] = frozenset(),
 ) -> list[str]:
-    """Return each file neither checked nor named, and each taken and ignored."""
+    """Return each file neither checked nor named, and each taken and ignored.
+
+    And each clang-format settings file git lists that the C++ format
+    checks do not copy (`clang_format`, //engine:clang_format_settings): it
+    would govern its folder's C++ in the checkout and not in their copies.
+    """
     lines = []
     if not taken:
         lines.append(
@@ -109,6 +130,21 @@ def problems(
             f"{len(untaken)} files git lists that no check takes and no exclude "
             f"names:\n{listed_}{FIX_UNTAKEN}"
         )
+    unread = sorted(
+        p
+        for p in found
+        if p.rpartition("/")[2] in CLANG_FORMAT
+        and p not in clang_format
+        and not any(p.startswith(f + "/") for f in left_out)
+    )
+    if unread:
+        listed_ = "".join(f"  {p}\n" for p in unread)
+        lines.append(
+            f"{len(unread)} clang-format settings files the C++ format checks do "
+            f"not copy:\n{listed_}"
+            "Fix: add each to //engine:clang_format_settings (engine/BUILD.bazel), "
+            "exported from its package if it lies in another"
+        )
     ignored = sorted(taken - found)
     if ignored:
         listed_ = "".join(f"  {p}\n" for p in ignored)
@@ -132,7 +168,10 @@ def main(argv: list[str]) -> int:
     # A file of the root package is given as ./<name> ($(rootpaths)).
     taken = {os.path.normpath(p) for p in arguments.taken}
     excluded = {os.path.normpath(p) for p in arguments.excluded}
-    lines = problems(found, taken, excluded, left_out)
+    clang_format = frozenset(
+        os.path.normpath(p) for p in arguments.clang_format_settings
+    )
+    lines = problems(found, taken, excluded, left_out, clang_format)
     for line in lines:
         print(line, file=sys.stderr)  # noqa: T201
     if lines:
