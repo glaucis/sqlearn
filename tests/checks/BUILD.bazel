@@ -76,6 +76,7 @@ sq_pytest_files(
                 "//:github_actions",
                 "//:github_workflows",
                 "//:justfiles",
+                "//engine/bazel:full.sh",
                 "//engine/bazel:skipped_on_linux.txt",
             ],
         },

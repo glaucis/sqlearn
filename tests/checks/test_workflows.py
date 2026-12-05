@@ -961,3 +961,73 @@ def test_bazel_refuses_a_place_that_is_not_linuxs(place, code):
     )
     assert done.returncode == code
     assert ("Fix:" in done.stdout) == bool(code)
+
+
+def test_bazels_tier_is_change_by_default_or_full():
+    """One input chooses the by-change tier or the full tier's rows."""
+    tier = _on(_bazel())["workflow_dispatch"]["inputs"]["tier"]
+    assert tier["type"] == "choice"
+    assert tier["options"] == ["change", "full"]
+    assert tier["default"] == "change"
+    assert _bazel()["env"]["TIER"] == "${{ inputs.tier }}"
+
+
+def test_bazels_full_tier_runs_the_linux_rows():
+    """In place of the by-change tests, every Linux row of the one command,
+    each row's build events kept; the targets' early build is the change
+    tier's alone."""
+    run = _bazel_step("The tests")["run"]
+    assert (
+        'if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place linux '
+        '--events "$RUNNER_TEMP/full" -- --config=ci; else'
+    ) in run
+    assert _bazel_step("The tests' targets, built")["if"] == "inputs.tier != 'full'"
+    (uploaded,) = [
+        step["with"]
+        for step in _bazel()["jobs"]["bazel"]["steps"]
+        if step.get("with", {}).get("name")
+        == "bazel-${{ inputs.place }}-${{ github.run_id }}"
+    ]
+    assert "${{ runner.temp }}/full" in uploaded["path"].splitlines()
+
+
+def _fake_just_appending(folder: Path) -> Path:
+    """A `just` that appends its arguments, one call a line, and passes."""
+    folder.mkdir(parents=True, exist_ok=True)
+    just = folder / "just"
+    just.write_text('#!/bin/sh\necho "$@" >> "$(dirname "$0")/args"\n')
+    just.chmod(0o755)
+    return folder
+
+
+def test_bazels_full_tier_shows_each_rows_tests(tmp_path):
+    """Each Linux row's build events are read, by full.sh's own names."""
+    _fake_just_appending(tmp_path / "bin")
+    (tmp_path / "engine" / "bazel").mkdir(parents=True)
+    (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
+        REPO / "engine" / "bazel" / "full.sh"
+    )
+    found, summary = _run_bazel_step(
+        "What was tested, and what came from a cache", tmp_path, TIER="full"
+    )
+    assert found == 0
+    rows = ["dev", "release", "tsan", "lsan"]
+    assert (tmp_path / "bin" / "args").read_text().splitlines() == [
+        f"runner bazel tested {tmp_path}/full/{row}.json" for row in rows
+    ]
+    assert [line for line in summary.splitlines() if line.startswith("the row")] == [
+        f"the row {row}:" for row in rows
+    ]
+
+
+def test_bazels_full_run_is_never_pruned(tmp_path):
+    """A full run's rows read other configurations' files: the prune would
+    take what the by-change tier needs, so it says it did not run."""
+    _fake_just_appending(tmp_path / "bin")
+    prune = "The disk cache, pruned of what this run did not use"
+    found, _ = _run_bazel_step(prune, tmp_path, TIER="full")
+    assert found == 0
+    assert not (tmp_path / "bin" / "args").exists()
+    found, _ = _run_bazel_step(prune, tmp_path, TIER="change")
+    assert found == 0
+    assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel prune")

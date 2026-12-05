@@ -53,7 +53,10 @@ exports_files(
         "docs/benchmarks/gram.md",
         "docs/benchmarks/linalg.md",
     ],
-    visibility = ["//tests:__subpackages__"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests:__subpackages__",
+    ],
 )
 
 filegroup(

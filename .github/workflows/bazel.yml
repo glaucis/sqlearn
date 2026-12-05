@@ -6,10 +6,14 @@
 # Actions cache entry a run (docs/architecture/stores.md), restored as the
 # newest of the place, pruned only after a whole run that passed (the default
 # patterns and the wheel), saved however the run ended when it added a file. By hand alone, on a branch too (ADR 0086);
-# the caches' cleaning ends every run.
+# the caches' cleaning ends every run. With tier full, the tests are the full
+# tier's Linux rows (engine/bazel/full.sh --place linux, part 5 of the plan):
+# every test of each row run afresh, the patterns given not read; its entry
+# is saved as any run's, and never pruned, since a row reads other
+# configurations' files than the by-change tier's.
 name: Bazel
 
-run-name: bazel ${{ inputs.place }}
+run-name: bazel ${{ inputs.place }} ${{ inputs.tier }}
 
 on:
   workflow_dispatch:
@@ -18,8 +22,16 @@ on:
         description: The place, linux-x64 or linux-arm64
         required: true
         type: string
+      tier:
+        description: The tier, change (the by-change tests) or full (engine/bazel/full.sh's Linux rows)
+        required: false
+        type: choice
+        options:
+          - change
+          - full
+        default: change
       patterns:
-        description: The target patterns to test, a space between
+        description: The target patterns to test, a space between (the change tier alone)
         required: false
         type: string
         default: //engine/... //tests/...
@@ -49,6 +61,7 @@ defaults:
 env:
   UV_PYTHON: "3.12"
   PLACE: ${{ inputs.place }}
+  TIER: ${{ inputs.tier }}
 
 jobs:
   bazel:
@@ -114,6 +127,7 @@ jobs:
       # targets are built first, so the build's own files there are not
       # listed; the tests then build nothing again.
       - name: The tests' targets, built
+        if: inputs.tier != 'full'
         env:
           PATTERNS: ${{ inputs.patterns }}
         run: read -ra patterns <<< "$PATTERNS" && tools/bin/bazel build --config=ci --build_tests_only --test_tag_filters=-full "${patterns[@]}"
@@ -122,7 +136,9 @@ jobs:
       - name: The tests
         env:
           PATTERNS: ${{ inputs.patterns }}
-        run: read -ra patterns <<< "$PATTERNS" && tools/bin/bazel test --config=ci --test_tag_filters=-full --build_event_json_file="$RUNNER_TEMP/bep.json" "${patterns[@]}"
+        run: >-
+          if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place linux --events "$RUNNER_TEMP/full" -- --config=ci; else
+          read -ra patterns <<< "$PATTERNS" && tools/bin/bazel test --config=ci --test_tag_filters=-full --build_event_json_file="$RUNNER_TEMP/bep.json" "${patterns[@]}"; fi
       - name: The wheel's tests
         if: inputs.wheel
         run: tools/bin/bazel test --config=ci --build_event_json_file="$RUNNER_TEMP/bep-wheel.json" //engine/wheel:all //tests/validation:test__licences
@@ -162,7 +178,11 @@ jobs:
           echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: What was tested, and what came from a cache
         if: always()
-        run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
+        run: >-
+          s=0; { echo '```';
+          if [ "$TIER" = full ]; then for row in $(bash engine/bazel/full.sh --place linux --rows); do echo "the row $row:"; just runner bazel tested "$RUNNER_TEMP/full/$row.json" || s=$?; done;
+          else just runner bazel tested "$RUNNER_TEMP/bep.json" || s=$?; fi;
+          echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       - name: What the wheel's tests were
         if: always() && inputs.wheel
         run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep-wheel.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
@@ -170,13 +190,14 @@ jobs:
       # by-change tier's skips must be the [change] row of the one list,
       # engine/bazel/skipped_on_linux.txt, no more and no fewer. Narrowed
       # patterns name fewer tests, so the check runs on the default ones
-      # alone, and says so otherwise. The full tier (part 5, task 11) reads
-      # its own rows once they are written; until then it runs no check.
+      # alone, and says so otherwise. The full tier reads its own rows once
+      # they are written; until then it runs no check, and says so.
       - name: What was skipped as incompatible, beside the list
         if: always()
         env:
           PATTERNS: ${{ inputs.patterns }}
         run: >-
+          if [ "$TIER" = full ]; then echo "The skip check did not run: the full tier's rows are not listed yet." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           if [ "$PATTERNS" != "//engine/... //tests/..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected engine/bazel/skipped_on_linux.txt --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
@@ -192,16 +213,20 @@ jobs:
           name: bazel-${{ inputs.place }}-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/bep*.json
+            ${{ runner.temp }}/full
             ${{ runner.temp }}/testlogs
           if-no-files-found: warn
           retention-days: 7
       # Bazel refreshes a disk-cache entry's time when it reads it: what is
       # older than the listing was not used. A failed run keeps everything,
       # and so does a run of fewer targets than the whole (other patterns,
-      # or no wheel), which would prune every other target's results.
+      # or no wheel), which would prune every other target's results, and so
+      # does a full run, whose rows read other configurations' files.
       - name: The disk cache, pruned of what this run did not use
         if: success() && inputs.patterns == '//engine/... //tests/...' && inputs.wheel
-        run: just runner bazel prune "$RUNNER_TEMP/listing.json"
+        run: >-
+          if [ "$TIER" = full ]; then echo "Not pruned: a full run keeps every configuration's files."; exit 0; fi;
+          just runner bazel prune "$RUNNER_TEMP/listing.json"
       # The files it counts are printed before its answer, so a `true` says
       # why; the answer's line alone goes into the step's outputs.
       - name: Whether the caches gained a file

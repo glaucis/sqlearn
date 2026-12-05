@@ -1237,3 +1237,25 @@ py_test(
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).
 sq_bazel_files()
+
+# The full tier's one command (engine/bazel/full.sh): every row's test run
+# afresh with no tag filter, every flavour of .bazelrc in a row of macOS's or
+# named as having none, Linux's rows its flavours, no benchmark run, and a
+# failed row followed by every later one (full_rows_test.py).
+py_test(
+    name = "full_rows_test",
+    size = "small",
+    srcs = ["full_rows_test.py"],
+    args = [
+        "$(rootpath //engine/bazel:full.sh)",
+        "$(rootpath //:.bazelrc)",
+        "$(rootpath //engine/bazel:flags.bzl)",
+    ],
+    data = [
+        "//:.bazelrc",
+        "//engine/bazel:flags.bzl",
+        "//engine/bazel:full.sh",
+    ],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)

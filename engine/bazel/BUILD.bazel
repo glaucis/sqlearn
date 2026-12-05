@@ -23,6 +23,22 @@ exports_files(["leaks_test.sh"])
 # checks: validation/_fuzz.py's main, by Bazel's Python.
 exports_files(["fuzz.sh"])
 
+# The full tier's one command (engine/bazel/full.sh), for the test of its
+# rows beside flags.bzl's flavours (//engine/bazel/tests:full_rows_test) and
+# for bazel.yml's test, which reads the rows' names from it.
+exports_files(
+    ["full.sh"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests/checks:__pkg__",
+    ],
+)
+
+exports_files(
+    ["flags.bzl"],
+    visibility = ["//engine/bazel/tests:__pkg__"],
+)
+
 py_binary(
     name = "fuzz_cap",
     srcs = ["fuzz_cap.py"],
