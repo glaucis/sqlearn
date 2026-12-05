@@ -1061,3 +1061,18 @@ def test_bazels_full_tier_checks_each_rows_skips(tmp_path):
     assert [line for line in summary.splitlines() if line.startswith("the row")] == [
         f"the row {row}:" for row in rows
     ]
+
+
+def test_bazels_full_run_skips_the_wheels_cached_tests():
+    """A full run's dev row ran the wheel's tests afresh: the separate step,
+    which would answer from the cache, and its summary are the change
+    tier's alone; the wheel's checks in the image still run."""
+    alone = "inputs.tier != 'full'"
+    assert _bazel_step("The wheel's tests")["if"] == f"inputs.wheel && {alone}"
+    assert _bazel_step("What the wheel's tests were")["if"] == (
+        f"always() && inputs.wheel && {alone}"
+    )
+    tried = _bazel_step(
+        "The wheel shown by auditwheel and tried in the manylinux image"
+    )
+    assert tried["if"] == "inputs.wheel"

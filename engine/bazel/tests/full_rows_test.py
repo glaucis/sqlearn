@@ -7,6 +7,8 @@ from a cache. This test reads `full.sh --dry` for each place, beside
 engine/bazel/flags.bzl's flavours of macOS alone, and fails naming each
 fault:
 
+- .bazelrc's flavours are flags.bzl's SQ_FLAVORS but sanitize, each
+  written `build:<f> --platform_suffix=<f>` (another form is refused);
 - every `bazel test` of a row has `--nocache_test_results` and no tag
   filter but the empty one, `--test_tag_filters=`;
 - every flavour's `--config` is in a row of macOS's, or is named as having
@@ -38,8 +40,34 @@ LLVM = "--config=llvm"
 
 
 def flavours(bazelrc: str) -> list[str]:
-    """Return each flavour of .bazelrc: a config that sets the suffix."""
-    return re.findall(r"^build:(\w+) --platform_suffix=\1$", bazelrc, re.MULTILINE)
+    """Return each flavour of .bazelrc: a config that sets the suffix.
+
+    A line that sets the suffix any other way than `build:<f>
+    --platform_suffix=<f>` is refused, so a flavour is never missed unseen.
+    """
+    found = []
+    for line in bazelrc.splitlines():
+        if "--platform_suffix" not in line or line.lstrip().startswith("#"):
+            continue
+        read = re.fullmatch(r"build:(\w+) --platform_suffix=(\w+)", line.strip())
+        if read is None or read[1] != read[2]:
+            sys.exit(
+                f".bazelrc sets the suffix in a line this test cannot read: {line}\n"
+                "Fix: write a flavour as build:<f> --platform_suffix=<f>"
+            )
+        found.append(read[1])
+    return found
+
+
+def declared(flags: str) -> list[str]:
+    """Return flags.bzl's SQ_FLAVORS, every flavour of the build."""
+    found = re.search(r"^SQ_FLAVORS = \[\n(.*?)\n\]", flags, re.S | re.MULTILINE)
+    if found is None:
+        sys.exit(
+            "flags.bzl has no `SQ_FLAVORS = [...]`.\n"
+            "Fix: read how flags.bzl now lists its flavours, and this test"
+        )
+    return re.findall(r'^    "(\w+)",', found[1], re.MULTILINE)
 
 
 def macos_alone(flags: str) -> list[str]:
@@ -201,11 +229,20 @@ def main(argv: list[str]) -> int:
         return 2
     script, bazelrc, flags = argv
     every = flavours(Path(bazelrc).read_text(encoding="utf-8"))
-    alone = macos_alone(Path(flags).read_text(encoding="utf-8"))
+    text = Path(flags).read_text(encoding="utf-8")
+    alone = macos_alone(text)
     if not every or not alone:
         sys.stderr.write(f"Read no flavour: {every} in .bazelrc, {alone} of macOS's\n")
         return 1
     faults = []
+    # sanitize is reached by its transition alone (engine/bazel/sanitize.bzl):
+    # every other flavour of flags.bzl is a --config of .bazelrc.
+    configured = [f for f in declared(text) if f != "sanitize"]
+    if sorted(configured) != sorted(every):
+        faults.append(
+            f"flags.bzl's SQ_FLAVORS {sorted(configured)} (but sanitize) are "
+            f"not .bazelrc's flavours {sorted(every)}"
+        )
     for place in PLACES:
         lines = dry(script, place)
         faults += check_place(place, lines, every, alone)

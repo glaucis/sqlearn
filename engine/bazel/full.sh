@@ -65,14 +65,14 @@ events=""
 extra=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --place) place="${2:-}" && shift 2 || { echo "--place needs macos or linux"; exit 2; } ;;
+    --place) place="${2:-}" && shift 2 || { echo "--place needs macos or linux" >&2; exit 2; } ;;
     --dry) dry=1 && shift ;;
     --rows) rows=1 && shift ;;
-    --events) events="${2:-}" && shift 2 || { echo "--events needs a folder"; exit 2; } ;;
+    --events) events="${2:-}" && shift 2 || { echo "--events needs a folder" >&2; exit 2; } ;;
     --) shift && extra=("$@") && break ;;
     *)
-      echo "full.sh: unknown argument '$1'."
-      echo "Fix: bash engine/bazel/full.sh --place macos|linux [--dry | --rows] [--events <folder>] [-- <bazel option> ...]"
+      echo "full.sh: unknown argument '$1'." >&2
+      echo "Fix: bash engine/bazel/full.sh --place macos|linux [--dry | --rows] [--events <folder>] [-- <bazel option> ...]" >&2
       exit 2
       ;;
   esac
@@ -80,8 +80,8 @@ done
 case "$place" in
   macos | linux) ;;
   *)
-    echo "full.sh runs on macos or linux, not '$place'."
-    echo "Fix: --place macos on the Mac, --place linux on GitHub's runners (bazel.yml); Windows waits for #89"
+    echo "full.sh runs on macos or linux, not '$place'." >&2
+    echo "Fix: --place macos on the Mac, --place linux on GitHub's runners (bazel.yml); Windows waits for #89" >&2
     exit 2
     ;;
 esac

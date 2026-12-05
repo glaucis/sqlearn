@@ -85,12 +85,13 @@ under the locked LLVM), `tsan`, `lsan`, `tysan`, the sanitized SQL tests,
 `fuzzing`, `mutate` (Mull), `coverage` (the C++ gate) and the Python coverage
 gate. Linux's: `dev` (its leak check is `dev`'s own there), `release`, `tsan`
 and `lsan`. A sanitizer's row runs our C++ alone: the SQL tests, the module, the
-wheel and the Python tests read the release module in every flavour, and
-DuckDB's steps are the same in every flavour, the same programs `dev` and
-`release` already ran. `debug` and `profile` have no row: no proof runs them,
-and their flags tests run by change. `//engine/bazel/tests:full_rows_test` holds
-the rows to `.bazelrc`'s flavours. Until the cut-over, `just verify local deep`
-stays the judge.
+wheel and the Python tests read the release module in every flavour, the same
+programs `dev` and `release` already ran. DuckDB's steps' own tests are left out
+too: under `--config=llvm` the sanitized step's folder is another, and its tests
+there built a second sanitized DuckDB, about 7 minutes cold; `dev` runs them.
+`debug` and `profile` have no row: no proof runs them, and their flags tests run
+by change. `//engine/bazel/tests:full_rows_test` holds the rows to `.bazelrc`'s
+flavours. Until the cut-over, `just verify local deep` stays the judge.
 
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the

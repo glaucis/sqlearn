@@ -125,7 +125,8 @@ jobs:
       # wrote into the runner's /tmp is listed after the tests, with its time
       # and owner; a folder find may not read is no failure. The tests'
       # targets are built first, so the build's own files there are not
-      # listed; the tests then build nothing again.
+      # listed; the tests then build nothing again. A full run builds as it
+      # tests, so its listing holds the build's files too.
       - name: The tests' targets, built
         if: inputs.tier != 'full'
         env:
@@ -139,8 +140,11 @@ jobs:
         run: >-
           if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place linux --events "$RUNNER_TEMP/full" -- --config=ci; else
           read -ra patterns <<< "$PATTERNS" && tools/bin/bazel test --config=ci --test_tag_filters=-full --build_event_json_file="$RUNNER_TEMP/bep.json" "${patterns[@]}"; fi
+      # A full run's dev row has run these afresh already, and built the
+      # wheel the steps after read: run again here they would answer from
+      # the cache, so a full run skips them rather than show cached answers.
       - name: The wheel's tests
-        if: inputs.wheel
+        if: inputs.wheel && inputs.tier != 'full'
         run: tools/bin/bazel test --config=ci --build_event_json_file="$RUNNER_TEMP/bep-wheel.json" //engine/wheel:all //tests/validation:test__licences
       # Bazel's wheel is tagged manylinux_2_28 by its build and never
       # repaired: auditwheel shows it in the pinned image, which must agree
@@ -184,7 +188,7 @@ jobs:
           else just runner bazel tested "$RUNNER_TEMP/bep.json" || s=$?; fi;
           echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       - name: What the wheel's tests were
-        if: always() && inputs.wheel
+        if: always() && inputs.wheel && inputs.tier != 'full'
         run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep-wheel.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       # A test skipped as incompatible is a check this place lost: the
       # by-change tier's skips must be the [change] row of the one list,
