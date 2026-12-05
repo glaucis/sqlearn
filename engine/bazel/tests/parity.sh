@@ -3,8 +3,9 @@
 # for the CMake presets dev, release, sqllogic, tsan, lsan, tysan and
 # llvm-dev, lists CTest's tests and Bazel's (tests(//engine/...)), and names
 # each CTest test with no Bazel twin, or whose twin Bazel would skip in that
-# flavour (a canary's select could skip it unseen). CTest's one sqllogic test has one twin a SQL test file, the
-# tests of //engine/extension:sql, as many as the files its runner takes.
+# flavour (a canary's select could skip it unseen). CTest's one sqllogic
+# test has one twin a SQL test file, the tests of //engine/extension:sql, as
+# many as the files its runner takes.
 # Run by hand until part 7: it reads CMake's build folders, which are not
 # Bazel's inputs.
 #

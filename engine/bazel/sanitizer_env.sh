@@ -1,7 +1,6 @@
 #!/bin/sh
-# The sanitizers' options before the user's (docs/plans/2026-12-05-bazel-part-5a-
-# the-flavours-and-the-sanitizers.md, task 5), the twin of CMake's
-# sq_test_environment (engine/cmake/hardening.cmake):
+# The sanitizers' options before the user's (docs/specs/bazel.md, §6.3), the
+# twin of CMake's sq_test_environment (engine/cmake/hardening.cmake):
 #
 #   SQ_SANITIZER_ENV='NAME=options ...' sanitizer_env.sh <program> <args...>
 #
