@@ -259,7 +259,7 @@ def _impl(ctx):
         # the locked Clang adds by itself. The check reads them from the
         # map instead, copied into the facts (_licences._static_problems).
         arguments.add_all(ctx.attr.system, before_each = "--system")
-        pass
+        arguments.add("--copy-map")
     else:
         # On macOS: the SDK's, and the compiler's runtime in the same Xcode.
         arguments.add("--sdk", _sdk(ctx))
