@@ -117,8 +117,13 @@ give_back() { # the folder it is in
 }
 work=
 child=
+starting=
 # shellcheck disable=SC2329  # the trap calls it
 clean_up() {
+    # A signal that comes between pixi's start and `child=$!` finds child
+    # empty, and pixi would live on: $! names it then (seen on a Linux
+    # runner, where the test's pixi signalled the script before that).
+    if [ -n "$starting" ]; then child=$!; fi
     if [ -n "$child" ]; then
         kill "$child" 2> /dev/null || true
         wait "$child" 2> /dev/null || true
@@ -260,8 +265,10 @@ if [ "$depth" = deep ]; then
     if [ -d "$environment" ]; then mv "$environment" "$work/environment"; fi
 fi
 # Behind, and waited for, so that a signal ends both.
+starting=yes
 "$top/.pixi-bin/pixi" install --locked &
 child=$!
+starting=
 echo "$child" > "$lock/pixi"
 if wait "$child"; then installed=yes; else installed=; fi
 child=
