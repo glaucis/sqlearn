@@ -1031,3 +1031,33 @@ def test_bazels_full_run_is_never_pruned(tmp_path):
     found, _ = _run_bazel_step(prune, tmp_path, TIER="change")
     assert found == 0
     assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel prune")
+
+
+def test_bazels_full_tier_checks_each_rows_skips(tmp_path):
+    """Each Linux row's build events beside that row's section of the one
+    list, every row even when one fails, and the step fails with it."""
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    just = folder / "just"
+    just.write_text(
+        '#!/bin/sh\necho "$@" >> "$(dirname "$0")/args"\n'
+        'case "$*" in *"--row tsan"*) '
+        'echo "skipped, not listed: //a:b"; exit 1 ;; esac\n'
+    )
+    just.chmod(0o755)
+    (tmp_path / "engine" / "bazel").mkdir(parents=True)
+    (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
+        REPO / "engine" / "bazel" / "full.sh"
+    )
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, TIER="full")
+    assert found == 1
+    rows = ["dev", "release", "tsan", "lsan"]
+    assert (folder / "args").read_text().splitlines() == [
+        f"runner bazel skipped {tmp_path}/full/{row}.json "
+        f"--expected engine/bazel/skipped_on_linux.txt --row {row}"
+        for row in rows
+    ]
+    assert "skipped, not listed: //a:b" in summary
+    assert [line for line in summary.splitlines() if line.startswith("the row")] == [
+        f"the row {row}:" for row in rows
+    ]
