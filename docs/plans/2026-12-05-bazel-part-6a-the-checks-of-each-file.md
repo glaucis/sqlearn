@@ -476,7 +476,7 @@ report. Three commits.
   default-patterns test, `full.sh`'s `EVERY` (less what it leaves out
   today), and `full_rows_test`.
 
-- [ ] **Step 1: The early pieces, reviewed** (Tomas's rule of 2026-12-04).
+- [x] **Step 1: The early pieces, reviewed** (Tomas's rule of 2026-12-04).
   For each of `//tests/docs:test_links`, `:test_commands`,
   `//tests/validation:test__libraries`, `//tests/engine:test_bindings`,
   `//tests/validation:test__licences`, and part 1's `parse_headers` and
@@ -488,12 +488,12 @@ report. Three commits.
   this task's first commit, or named for the task that owns its subject (the
   libraries' sixth source is task 3's; the headers' guard and the stale
   dependency are task 5's).
-- [ ] **Step 2: Write the failing tests of the first commit**: in
+- [x] **Step 2: Write the failing tests of the first commit**: in
   `one_home_test`, the raw-select guard (fails today, naming the
   seven selects of the four files).
-- [ ] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests:one_home_test`
+- [x] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests:one_home_test`
   → fails naming the seven.
-- [ ] **Step 4: Write** the selects through `sq_by_place`, each Linux branch
+- [x] **Step 4: Write** the selects through `sq_by_place`, each Linux branch
   what the default branch gave, on both Linux places: `-D_GLIBCXX_ASSERTIONS`
   for `_EXTENSIVE` and `_FAST`, `-ffunction-sections` near line 216 (its
   Linux key), nothing near line 264 (macOS's `-fstack-clash-protection`),
@@ -501,11 +501,11 @@ report. Three commits.
   toolchain's as the interface above says. Each target's analysed lines are
   the same before and after (`tools/bin/bazel aquery` on one compile of each
   file, both systems' flags tests passing).
-- [ ] **Step 5: Run** step 3's command → passes; `tools/bin/bazel test
+- [x] **Step 5: Run** step 3's command → passes; `tools/bin/bazel test
   --test_tag_filters=-full //engine/... //tests/...` → as many pass as
   before. Break on purpose: one raw select put back → the guard fails naming
   it. Put it back.
-- [ ] **Step 6: Commit**: `refactor: part 1's place selects onto sq_by_place
+- [x] **Step 6: Commit**: `refactor: part 1's place selects onto sq_by_place
   (#106)`.
 - [ ] **Step 7: Write the failing tests of the second commit**: in
   `engine/bazel/toolchain/tests/` (or `test_tools_test.sh`'s pattern), each

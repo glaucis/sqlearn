@@ -14,6 +14,9 @@ The files are //engine:bazel_files. The tests a Linux run skips as
 incompatible are listed in engine/bazel/skipped_on_linux.txt alone: no Bazel
 file writes one of its labels (the workflow's test holds bazel.yml to it).
 The tag "external" is written with "no-cache" beside it, in the same brackets.
+A select on the place is written with platforms.bzl's sq_by_place, never
+keyed on `@platforms//os:<x>` outside it, unless RAW_ALLOWED names it with
+its reason.
 String literals and calls are read with Python's tokenize (Starlark's tokens
 are Python's), so a comment that names one is not counted.
 """
@@ -253,9 +256,94 @@ def external_without_no_cache(files: dict[str, str]) -> list[str]:
     return found
 
 
+# The prefix of a select's key that names an operating system directly. A
+# select on the place reads platforms.bzl's (sq_by_place and its kin), whose
+# no_match_error names the place not built; a target_compatible_with list of
+# these constraints is no select, and stays allowed.
+RAW_KEY = "@platforms//os:"
+
+# The selects keyed on RAW_KEY that may stay so: (file, the name the select is
+# assigned to or passed as) to the reason, which a reader of this file reads.
+RAW_ALLOWED: dict[tuple[str, str], str] = {}
+
+
+def _context(tokens: list[tokenize.TokenInfo], at: int) -> str:
+    """Return the name a call at `at` is assigned to, passed as or returned by.
+
+    Walks back from the call: the first `<name> =` met at the call's own
+    depth or outside it, or the function whose `return` it is.
+    """
+    depth = 0
+    for j in range(at - 1, -1, -1):
+        text = tokens[j].string
+        if text in _CLOSE:
+            depth += 1
+        elif text in _OPEN:
+            depth -= 1
+        elif depth <= 0 and text == "=" and tokens[j - 1].type == tokenize.NAME:
+            return tokens[j - 1].string
+        elif depth <= 0 and text == "return":
+            for k in range(j, 0, -1):
+                if tokens[k - 1].string == "def":
+                    return tokens[k].string
+    return "?"
+
+
+def raw_place_selects(path: str, text: str) -> Iterator[tuple[str, Place]]:
+    """Yield the context of each select of a file keyed on RAW_KEY, with its place."""
+    tokens = _tokens(text)
+    for name, start, end in _calls(tokens):
+        if name != "select":
+            continue
+        depth = 0
+        for k in range(start, end):
+            if tokens[k].string in _OPEN:
+                depth += 1
+            elif tokens[k].string in _CLOSE:
+                depth -= 1
+            value = _string(tokens[k])
+            if (
+                depth == 2
+                and value is not None
+                and value.startswith(RAW_KEY)
+                and tokens[k + 1].string == ":"
+            ):
+                yield _context(tokens, start - 1), Place(path, tokens[k].start[0])
+                break
+
+
+def raw_selects(files: dict[str, str]) -> list[str]:
+    """Return each select keyed on an operating system outside platforms.bzl.
+
+    One allowed by RAW_ALLOWED is left; an entry of RAW_ALLOWED that no
+    select needs is a problem too, so the list never outlives its selects.
+    """
+    found = []
+    used = set()
+    for path, text in files.items():
+        if path == PLATFORMS_BZL:
+            continue
+        for context, place in raw_place_selects(path, text):
+            if (path, context) in RAW_ALLOWED:
+                used.add((path, context))
+                continue
+            found.append(
+                f"{place}: a select of {context} keyed on {RAW_KEY}<x>; "
+                f"write it with sq_by_place ({PLATFORMS_BZL}), which fails "
+                "on a place not built"
+            )
+    found += [
+        f"RAW_ALLOWED names {path}'s select of {context}, which is no longer "
+        "keyed on an operating system: take it off the list"
+        for path, context in RAW_ALLOWED
+        if (path, context) not in used and path in files
+    ]
+    return found
+
+
 def problems(files: dict[str, str]) -> list[str]:
     """Return what is written more than once, or outside its one home."""
-    found: list[str] = []
+    found: list[str] = raw_selects(files)
     settings = [s for path, text in files.items() for s in settings_named(path, text)]
     for setting in SETTINGS:
         places = [place for name, place in settings if name == setting]

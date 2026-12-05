@@ -129,15 +129,19 @@ _BUFFER_WARNING = ["-Wunsafe-buffer-usage"]
 
 # The hardened standard library: libc++'s mode on macOS, libstdc++'s
 # assertions on Linux (hardening.cmake, lines 28-29 and 306-314).
-_EXTENSIVE = select({
-    "@platforms//os:macos": ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"],
-    "//conditions:default": ["-D_GLIBCXX_ASSERTIONS"],
-})
+_EXTENSIVE = sq_by_place(
+    "the hardened standard library's extensive mode",
+    macos_arm64 = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"],
+    linux_x86_64 = ["-D_GLIBCXX_ASSERTIONS"],
+    linux_aarch64 = ["-D_GLIBCXX_ASSERTIONS"],
+)
 
-_FAST = select({
-    "@platforms//os:macos": ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
-    "//conditions:default": ["-D_GLIBCXX_ASSERTIONS"],
-})
+_FAST = sq_by_place(
+    "the hardened standard library's fast mode",
+    macos_arm64 = ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"],
+    linux_x86_64 = ["-D_GLIBCXX_ASSERTIONS"],
+    linux_aarch64 = ["-D_GLIBCXX_ASSERTIONS"],
+)
 
 # Never fast math (ADR 0063), in any flavour, on any action.
 [
@@ -212,10 +216,12 @@ _FAST = select({
             "-ftrivial-auto-var-init=pattern",
             "-fsanitize=address,undefined",
             "-fno-sanitize-recover=all",
-        ] + _EXTENSIVE + select({
-            "@platforms//os:linux": ["-ffunction-sections"],
-            "//conditions:default": [],
-        }),
+        ] + _EXTENSIVE + sq_by_place(
+            "the dev flavour's sections",
+            macos_arm64 = [],
+            linux_x86_64 = ["-ffunction-sections"],
+            linux_aarch64 = ["-ffunction-sections"],
+        ),
         must_not = [
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
@@ -260,10 +266,12 @@ _FAST = select({
             "-fno-sanitize-recover=all",
             "-g",
             "-ftrivial-auto-var-init=pattern",
-        ] + select({
-            "@platforms//os:macos": ["-fstack-clash-protection"],
-            "//conditions:default": [],
-        }),
+        ] + sq_by_place(
+            "the release flavour's stack clash protection",
+            macos_arm64 = ["-fstack-clash-protection"],
+            linux_x86_64 = [],
+            linux_aarch64 = [],
+        ),
         target = target,
     )
     for target in _OURS

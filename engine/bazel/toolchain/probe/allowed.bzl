@@ -11,6 +11,8 @@ lines (//engine/src/core:core_args_test), which allows these and the flags
 of engine/bazel/flags.bzl alone.
 """
 
+load("//engine/bazel:platforms.bzl", "sq_by_place")
+
 # A compile's, on every system.
 _COMPILE = [
     # (b) Bazel's own arguments for inputs, outputs and include paths.
@@ -92,10 +94,12 @@ FEATURES = [
 
 def _by_place(macos = [], linux = [], llvm_on_macos = []):
     """Return a list for macOS, another for Linux, and LLVM's on macOS added."""
-    return select({
-        "@platforms//os:macos": macos,
-        "//conditions:default": linux,
-    }) + select({
+    return sq_by_place(
+        "the probe's allowed flags",
+        macos_arm64 = macos,
+        linux_x86_64 = linux,
+        linux_aarch64 = linux,
+    ) + select({
         Label("//engine/bazel/platforms:llvm_on_macos"): llvm_on_macos,
         "//conditions:default": [],
     })

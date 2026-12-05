@@ -52,10 +52,12 @@ sq_group(
     ],
     # The hardening modes' test is libc++'s alone, macOS's standard library
     # under both toolchains (engine/bench/BUILD.bazel).
-    test_deps = select({
-        "@platforms//os:macos": ["//engine/bench:hardening_modes"],
-        "//conditions:default": [],
-    }),
+    test_deps = sq_by_place(
+        "the hardening modes' library",
+        macos_arm64 = ["//engine/bench:hardening_modes"],
+        linux_x86_64 = [],
+        linux_aarch64 = [],
+    ),
     tests = [
         "//engine/tests/raw:test_blas.cpp",
         "//engine/tests/raw:test_borrowed.cpp",
@@ -63,10 +65,12 @@ sq_group(
         "//engine/tests/raw:test_demangle.cpp",
         "//engine/tests/raw:test_lapack.cpp",
         "//engine/tests/raw:test_signal_safe.cpp",
-    ] + select({
-        "@platforms//os:macos": ["//engine/tests/raw:test_hardening_modes.cpp"],
-        "//conditions:default": [],
-    }),
+    ] + sq_by_place(
+        "the hardening modes' test",
+        macos_arm64 = ["//engine/tests/raw:test_hardening_modes.cpp"],
+        linux_x86_64 = [],
+        linux_aarch64 = [],
+    ),
 )
 
 # The test-only definition reaches the development copy alone, never the

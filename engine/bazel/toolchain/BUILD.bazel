@@ -362,10 +362,12 @@ cc_toolchain(
         ":flavor_guard_args",
         ":mull_config",
         ":parse_headers_args",
-    ] + _REPEATABLE + select({
-        "@platforms//os:macos": [":macos_minimum"] + _REPEATABLE_ON_MACOS,
-        "//conditions:default": [],
-    }),
+    ] + _REPEATABLE + sq_by_place(
+        "the locked LLVM's arguments of the place",
+        macos_arm64 = [":macos_minimum"] + _REPEATABLE_ON_MACOS,
+        linux_x86_64 = [],
+        linux_aarch64 = [],
+    ),
     compiler = "clang",
     enabled_features = _BAZELS_OWN + [
         ":external_include_paths",
