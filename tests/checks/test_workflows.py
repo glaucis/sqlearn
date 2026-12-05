@@ -812,7 +812,7 @@ def test_bazels_caches_are_saved_whenever_they_gained_a_file():
     assert _bazel_step("actions/cache/save@")["if"] == gained
     assert _bazel_step("The saved entry is there")["if"] == gained
     prune = _bazel_step("The disk cache, pruned of what this run did not use")
-    assert prune["if"] == "success()"
+    assert prune["if"].startswith("success()")
     steps = _bazel()["jobs"]["bazel"]["steps"]
     order = [
         "What the caches held",
@@ -827,6 +827,16 @@ def test_bazels_caches_are_saved_whenever_they_gained_a_file():
         names.index(name) for name in order
     )
     assert _bazel()["jobs"]["clean"]["needs"] == ["bazel", "today"]
+
+
+def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
+    """A run of fewer targets would prune the results of every other one."""
+    prune = _bazel_step("The disk cache, pruned of what this run did not use")
+    default = _on(_bazel())["workflow_dispatch"]["inputs"]["patterns"]["default"]
+    assert default == "//engine/... //tests/..."
+    assert prune["if"] == (
+        f"success() && inputs.patterns == '{default}' && inputs.wheel"
+    )
 
 
 @pytest.mark.parametrize(

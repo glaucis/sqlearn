@@ -4,13 +4,14 @@
 ``--build_event_json_file``, one JSON event a line). ``listing``, ``changed``
 and ``prune`` keep the three paths of the run's one Actions cache entry
 (``STORES``, docs/architecture/stores.md): the entry is saved only when the
-run added a file, and Bazel's disk cache is pruned, after a run that passed,
-of each entry the run did not read or write, since Bazel refreshes an entry's
-time when it reads it. ``ported`` and ``today`` run the test files Bazel has
-targets for as ``just test local python`` runs them, to set today's Linux
-beside Bazel's. Run as ``python -m validation._bazel_runs <what> ...``
-(``just runner bazel``). It imports the standard library only: a runner reads
-it before it has an environment.
+run added a file, and Bazel's disk cache is pruned, after a whole run that
+passed (bazel.yml's default patterns and the wheel), of each entry the run did
+not read or write, since Bazel refreshes an entry's time when it reads it.
+``ported`` and ``today`` run the test files Bazel has targets for as ``just
+test local python`` runs them, to set today's Linux beside Bazel's. Run as
+``python -m validation._bazel_runs <what> ...`` (``just runner bazel``). It
+imports the standard library only: a runner reads it before it has an
+environment.
 """
 
 import argparse

@@ -3,8 +3,8 @@
 # wheel's tests, and, when asked, today's commands on the same runner, to set
 # beside it. Bazel's disk cache, its downloads and DuckDB's ccache are one
 # Actions cache entry a run (docs/architecture/stores.md), restored as the
-# newest of the place, pruned only after a run that passed, saved however the
-# run ended when it added a file. By hand alone, on a branch too (ADR 0086);
+# newest of the place, pruned only after a whole run that passed (the default
+# patterns and the wheel), saved however the run ended when it added a file. By hand alone, on a branch too (ADR 0086);
 # the caches' cleaning ends every run.
 name: Bazel
 
@@ -136,9 +136,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       # Bazel refreshes a disk-cache entry's time when it reads it: what is
-      # older than the listing was not used. A failed run keeps everything.
+      # older than the listing was not used. A failed run keeps everything,
+      # and so does a run of fewer targets than the whole (other patterns,
+      # or no wheel), which would prune every other target's results.
       - name: The disk cache, pruned of what this run did not use
-        if: success()
+        if: success() && inputs.patterns == '//engine/... //tests/...' && inputs.wheel
         run: just runner bazel prune "$RUNNER_TEMP/listing.json"
       - name: Whether the caches gained a file
         id: changed
