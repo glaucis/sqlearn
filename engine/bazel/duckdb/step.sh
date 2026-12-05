@@ -75,12 +75,6 @@ CCACHE_DIR=$store
 # objects then give the same archive, which Bazel's cache keeps once.
 ZERO_AR_DATE=1
 export CCACHE_DIR ZERO_AR_DATE
-# Scratch (#106): each compile's ccache debug files and one log, outside the
-# build folder, for the run's artifact.
-CCACHE_DEBUG=1
-CCACHE_DEBUGDIR=/tmp/sq-ccache-debug
-CCACHE_LOGFILE=/tmp/sq-ccache.log
-export CCACHE_DEBUG CCACHE_DEBUGDIR CCACHE_LOGFILE
 mkdir -p "$CCACHE_DIR"
 "$(absolute "$ccache")" --set-config max_size=2GiB
 # This run's statistics alone, printed when the build ends.

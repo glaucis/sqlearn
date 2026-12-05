@@ -11,7 +11,6 @@
 # (SQ_ENGINE_CMAKE_DIR), the locked tools (SQ_BUILD_TOOLS_DIR), Bazel's Python,
 # numpy and nanobind (Python_EXECUTABLE, Python_INCLUDE_DIR,
 # Python_NumPy_INCLUDE_DIR, nanobind_ROOT) and the toolchain's compilers and SDK.
-# Scratch: a comment that reruns the step on a warm ccache (#106).
 cmake_minimum_required(VERSION 3.29)
 
 foreach(
