@@ -28,6 +28,13 @@ exports_files(
     visibility = ["//tests/validation:__pkg__"],
 )
 
+# Mull's pins, which //engine/bazel/tests:mull_pins_test holds to
+# just/fetch.just's.
+exports_files(
+    ["mull.bzl"],
+    visibility = ["//engine/bazel/tests:__pkg__"],
+)
+
 # The wrapper every tool of the two toolchains is run through, which repos.bzl
 # fills in for each tool; tests/:wrapper_test runs it.
 exports_files(
@@ -173,6 +180,26 @@ cc_args(
         "@rules_cc//cc/toolchains/actions:link_actions",
     ],
     data = [":flavor_guard"],
+)
+
+# Mull's plugin, on ours in mutate (engine/bazel/flags.bzl, _MULL_PLUGIN),
+# reads its settings from the file MULL_CONFIG names, else from a mull.yml it
+# finds walking up from the compile's working folder: under Bazel the
+# execution root, where none lies. So every compile of the locked LLVM in
+# mutate is given MULL_CONFIG, the declared engine/mull.yml by its path from
+# that root (SQ_COMPILER_INPUTS makes it an input of each compile of ours).
+# An environment entry of the toolchain's (env_set), not --action_env in
+# .bazelrc: that would reach every action of the command, the release
+# folder's that the transition builds (DuckDB's step) among them, and give
+# each a key of its own. It carries no argument; third-party compiles carry
+# no plugin, so they read nothing of it.
+cc_args(
+    name = "mull_config",
+    actions = ["@rules_cc//cc/toolchains/actions:compile_actions"],
+    env = select({
+        "//engine:flavor_mutate": {"MULL_CONFIG": "engine/mull.yml"},
+        "//conditions:default": {},
+    }),
 )
 
 _REPEATABLE = [":file_prefix_map"]
@@ -333,6 +360,7 @@ cc_toolchain(
     args = [
         "@sq_locked_llvm//:system",
         ":flavor_guard_args",
+        ":mull_config",
         ":parse_headers_args",
     ] + _REPEATABLE + select({
         "@platforms//os:macos": [":macos_minimum"] + _REPEATABLE_ON_MACOS,

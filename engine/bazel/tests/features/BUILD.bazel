@@ -8,7 +8,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:compile_outcome_test.bzl", "sq_compile_outcome_test")
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
@@ -19,6 +19,7 @@ package(features = [
 cc_library(
     name = "a",
     hdrs = ["a.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
 )
@@ -26,6 +27,7 @@ cc_library(
 cc_library(
     name = "b",
     hdrs = ["b.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
     deps = [":a"],
@@ -34,6 +36,7 @@ cc_library(
 cc_library(
     name = "uses_a_through_b",
     srcs = ["uses_a.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
     tags = ["manual"],
@@ -43,6 +46,7 @@ cc_library(
 cc_library(
     name = "uses_a_directly",
     srcs = ["uses_a.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
     deps = [
@@ -69,6 +73,7 @@ sq_compile_outcome_test(
 cc_library(
     name = "leans_on_others",
     hdrs = ["leans_on_others.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
     tags = ["manual"],
@@ -77,6 +82,7 @@ cc_library(
 cc_library(
     name = "stands_alone",
     hdrs = ["stands_alone.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
 )

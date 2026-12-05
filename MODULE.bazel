@@ -38,6 +38,13 @@ sq_test_tools = use_repo_rule("//engine/bazel/toolchain:test_tools.bzl", "sq_tes
 
 sq_test_tools(name = "sq_test_tools")
 
+# Mull's runner, reporter and LLVM 23 plugin, for the flavour mutate on
+# macOS: downloaded into the repository cache at just/fetch.just's pins, the
+# plugin led to the locked LLVM (engine/bazel/toolchain/mull.bzl).
+sq_mull = use_repo_rule("//engine/bazel/toolchain:mull.bzl", "sq_mull")
+
+sq_mull(name = "sq_mull")
+
 # Registered by the root module, so they come before any a dependency
 # registers; the target settings in engine/bazel/toolchain/BUILD.bazel choose.
 register_toolchains(

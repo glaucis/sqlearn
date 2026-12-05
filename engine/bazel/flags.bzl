@@ -383,20 +383,36 @@ def _by_flavor(field):
         no_match_error = _NOT_BUILT,
     )
 
-# Mull's frontend plugin, on ours in mutate (hardening.cmake, line 262),
-# with engine/mull.yml a declared input of each compile: task 9 of part 5
-# fills it in (docs/plans/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md).
-# Until then mutate fails here, on purpose, rather than build without the
-# mutants; its tests are manual (engine/bazel/tests/BUILD.bazel).
-_MULL_PLUGIN = select(
-    {Label("//engine:flavor_" + flavor): [] for flavor in SQ_FLAVORS if flavor != "mutate"},
-    no_match_error = (
-        "mutate's Mull plugin (-fpass-plugin) and engine/mull.yml are not " +
-        "given yet: task 9 of part 5 fills them in; build another flavour " +
-        "until then. A flavour other than mutate that fails here is not " +
-        "built at all: " + _NOT_BUILT
-    ),
-)
+# Mull's frontend plugin, on ours in mutate (hardening.cmake, line 262):
+# @sq_mull's, led to the locked LLVM (engine/bazel/toolchain/mull.bzl). It
+# compiles every mutant of engine/mull.yml's paths into the object, each off
+# until mull-runner turns it on (validation/_mutate.py). The plugin and
+# engine/mull.yml are inputs of each such compile, SQ_COMPILER_INPUTS: an
+# edit of either recompiles every object of ours in mutate, and Bazel's
+# caches never serve a mutant of an older config. That takes the place of
+# CMake's -DSQ_MULL_CONFIG_SHA256, a digest on the line because Ninja and
+# ccache did not know the file. The plugin finds the file through
+# MULL_CONFIG, which the locked LLVM's toolchain sets on each compile in
+# mutate (engine/bazel/toolchain/BUILD.bazel, mull_config): it would look
+# for mull.yml from the execution root upwards, where there is none.
+_IN_MUTATE = Label("//engine:flavor_mutate")
+
+_MULL_PLUGIN = select({
+    _IN_MUTATE: ["-fpass-plugin=$(execpath @sq_mull//:plugin)"],
+    "//conditions:default": [],
+})
+
+# What every compile of ours takes beside its sources, for
+# `additional_compiler_inputs`, beside SQ_COPTS, SQ_RAW_COPTS or
+# SQ_CANARY_COPTS: in mutate, Mull's plugin (whose path -fpass-plugin names)
+# and engine/mull.yml; nothing in any other flavour.
+SQ_COMPILER_INPUTS = select({
+    _IN_MUTATE: [
+        Label("@sq_mull//:plugin"),
+        Label("//engine:mull.yml"),
+    ],
+    "//conditions:default": [],
+})
 
 # The flavour's own compile options of ours, Mull's plugin among them.
 _FLAVOR_COPTS = _by_flavor("copts") + _MULL_PLUGIN

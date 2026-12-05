@@ -3,7 +3,8 @@ one flavour (docs/specs/bazel.md, §6.3), the home of what
 tests/engine/test_presets.py pins for CMake. It reads each action's arguments
 with the helpers every analysis test shares (engine/bazel/actions.bzl):
 `must` is held on every C++ compile, `must_not` on every compile, archive
-and link, `link_must` on every link, and `once` on every compile.
+and link, `link_must` on every link, and `once` and `inputs` on every
+compile.
 
 A flavour that needs the locked LLVM on macOS (lsan, tysan, fuzzing, coverage,
 mutate, sanitize: SQ_NEEDS_LLVM) is read with the locked LLVM's toolchain, as
@@ -43,10 +44,14 @@ def _carries(argument, forbidden):
     An argument equal to it does; so does a -fsanitize= whose parts hold
     every part of a forbidden -fsanitize= (-fsanitize=leak,undefined holds
     -fsanitize=leak), and a -ffp-contract= that starts with a forbidden one
-    (-ffp-contract=fast-honor-pragmas holds -ffp-contract=fast). Any other
-    argument is read whole: -gline-tables-only does not carry -g.
+    (-ffp-contract=fast-honor-pragmas holds -ffp-contract=fast), and an
+    argument that starts with a forbidden one ending in = (-fpass-plugin=
+    by any path). Any other argument is read whole: -gline-tables-only does
+    not carry -g.
     """
     if argument == forbidden:
+        return True
+    if forbidden.endswith("=") and argument.startswith(forbidden):
         return True
     if forbidden.startswith(_SANITIZE) and argument.startswith(_SANITIZE):
         parts = argument.removeprefix(_SANITIZE).split(",")
@@ -65,7 +70,12 @@ def _impl(ctx):
         analysistest.fail(env, "{} has no C++ compile action".format(label))
     if ctx.attr.link_must and not links:
         analysistest.fail(env, "{} has no link action to hold link_must to".format(label))
+    wanted = [f.path for target in ctx.attr.inputs for f in target.files.to_list()]
     for action in compiles:
+        given = {f.path: True for f in action.inputs.to_list()}
+        absent = [path for path in wanted if path not in given]
+        if absent:
+            analysistest.fail(env, "{} of {} lacks the inputs {}".format(action.mnemonic, label, " ".join(absent)))
         missing = [f for f in ctx.attr.must if f not in arguments(action)]
         if missing:
             analysistest.fail(env, "{} of {} lacks {}\nThe whole line: {}".format(
@@ -106,6 +116,7 @@ def _impl(ctx):
     return analysistest.end(env)
 
 _ATTRS = {
+    "inputs": attr.label_list(allow_files = True, doc = "The files every compile must have among its inputs."),
     "link_must": attr.string_list(doc = "The arguments every link must carry."),
     "must": attr.string_list(doc = "The arguments every compile must carry."),
     "must_not": attr.string_list(doc = "The arguments no compile, archive or link may carry (a -fsanitize= by its parts, a -ffp-contract= by its start)."),
@@ -153,7 +164,7 @@ _FLAGS_TESTS = {
     "sanitize": _sanitize_flags_test,
 }
 
-def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], link_must = [], **kwargs):
+def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], link_must = [], inputs = [], **kwargs):
     """Hold the arguments of `target`'s C++ actions under one flavour.
 
     Args:
@@ -166,6 +177,8 @@ def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], lin
         once: Prefixes of which every compile carries exactly one argument,
             as `-O` for one optimisation level.
         link_must: The arguments every link must carry.
+        inputs: The files every compile must have among its inputs (Mull's
+            plugin and engine/mull.yml in mutate).
         **kwargs: Common test attributes.
     """
     if flavor not in _FLAGS_TESTS:
@@ -177,6 +190,7 @@ def sq_flags_test(name, target, flavor, must = [], must_not = [], once = [], lin
         must_not = must_not,
         once = once,
         link_must = link_must,
+        inputs = inputs,
         **kwargs
     )
 

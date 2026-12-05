@@ -7,6 +7,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
+load("//engine/bazel:mutate.bzl", "sq_mutate_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -23,15 +24,17 @@ exports_files([
 ])
 
 # What the tooling's Python tests read of the engine's sources
-# (tests/validation): the groups CMake declares (the benchmarks' queue) and
-# Mull's settings (the mutation run).
+# (tests/validation): the groups CMake declares (the benchmarks' queue).
 exports_files(
-    [
-        "CMakeLists.txt",
-        "mull.yml",
-    ],
+    ["CMakeLists.txt"],
     visibility = ["//tests/validation:__pkg__"],
 )
+
+# Mull's settings: an input of every compile of ours in mutate
+# (engine/bazel/flags.bzl, SQ_COMPILER_INPUTS), which the plugin reads
+# through MULL_CONFIG (engine/bazel/toolchain/BUILD.bazel), and of the
+# mutation run (:mutate_test, validation/_mutate.py, tests/validation).
+exports_files(["mull.yml"])
 
 # The CMake files, which the tests of the docs' commands and of the tools by
 # path read (tests/docs, tests/checks): the commands they name, the tools
@@ -144,6 +147,18 @@ string_flag(
 # The flag's value in a file, the version the tests expect
 # (//engine/module:module_imports_test, //engine/extension:describe_test).
 sq_version_file(name = "version_file")
+
+# Mutation testing with Mull (engine/bazel/mutate.bzl), on the two groups'
+# programs CMake's `just test local mutate` runs (validation/_mutate.py,
+# PROGRAMS): the full tier's, in mutate alone, on macOS:
+#   tools/bin/bazel test --config=llvm --config=mutate --test_tag_filters= //engine:mutate_test
+sq_mutate_test(
+    name = "mutate_test",
+    programs = [
+        "//engine/src/core:test_core",
+        "//engine/src/raw:test_raw",
+    ],
+)
 
 # Every BUILD.bazel and .bzl file under engine/, which
 # //engine/bazel/tests:one_home_test reads (engine/bazel/bazel_files.bzl).

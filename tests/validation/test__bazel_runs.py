@@ -689,7 +689,10 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     and the canaries and groups read in the two macOS flavours, and 3 of
     task 6: bench_hardening's flags tests (libc++'s) and the groups read
     for macOS's leaks; the leaks tests themselves are `full`, so the
-    by-change run's tag filter leaves them out."""
+    by-change run's tag filter leaves them out; and 28 of task 9: the
+    flags tests of mutate, Mull's flavour, macOS's alone (29 with its
+    refusal); Mull's own tests are `full`, and its pins test runs
+    everywhere."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -722,8 +725,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     flavours = sorted(
         set(found) - set(before) - set(sanitizers) - set(leaks_and_benchmarks)
     )
-    assert len(flavours) == 89
-    for flavour in ("tysan", "fuzzing", "coverage"):
+    assert len(flavours) == 117
+    for flavour in ("tysan", "fuzzing", "coverage", "mutate"):
         named = [
             label
             for label in flavours

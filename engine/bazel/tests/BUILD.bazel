@@ -12,6 +12,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(
     "//engine/bazel:flags.bzl",
+    "SQ_COMPILER_INPUTS",
     "SQ_COPTS",
     "SQ_DEFINES",
     "SQ_LINKOPTS",
@@ -34,6 +35,7 @@ cc_library(
     name = "ours",
     srcs = ["ours.cpp"],
     hdrs = ["ours.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES,
 )
@@ -42,6 +44,7 @@ cc_library(
     name = "ours_raw",
     srcs = ["ours.cpp"],
     hdrs = ["ours.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_RAW_COPTS,
     local_defines = SQ_DEFINES,
 )
@@ -49,6 +52,7 @@ cc_library(
 cc_binary(
     name = "ours_program",
     srcs = ["main.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     linkopts = SQ_LINKOPTS,
     local_defines = SQ_DEFINES,
@@ -65,9 +69,8 @@ _FLAVORS = [
     "release",
 ]
 
-# Every flavour the invariants below are held in: all but mutate, whose
-# analysis waits for Mull's plugin (task 9 of part 5). Those not built on
-# Linux are macOS's alone (engine/bazel/flags.bzl), listed in
+# Every flavour the invariants below are held in. Those not built on Linux
+# are macOS's alone (engine/bazel/flags.bzl), listed in
 # engine/bazel/skipped_on_linux.txt.
 _EVERY_FLAVOUR = [
     "dev",
@@ -79,6 +82,7 @@ _EVERY_FLAVOUR = [
     "tysan",
     "fuzzing",
     "coverage",
+    "mutate",
 ]
 
 # Where a flavour's tests run: macOS alone for these, everywhere else.
@@ -329,6 +333,8 @@ _INSTRUMENTS = {
         "-fprofile-instr-generate",
         "-fcoverage-mapping",
     ],
+    # Mull's plugin, by any path (a must_not ending in = is held by its start).
+    "mutate": ["-fpass-plugin="],
 }
 
 # Never, in any flavour, on any action (ADR 0063, ADR 0071).
@@ -521,7 +527,9 @@ _FLAVOUR = {
             "-g",
         ],
     ),
-    # Lines 235-265; Mull's plugin and engine/mull.yml come with task 9.
+    # Lines 235-265: Mull's plugin once on each compile of ours, with the
+    # plugin and engine/mull.yml among its inputs (an edit recompiles it),
+    # never on third-party code, which CMake gives no plugin.
     "mutate": dict(
         ours = [
             "-O0",
@@ -529,6 +537,11 @@ _FLAVOUR = {
             "-grecord-command-line",
             "-ftrivial-auto-var-init=pattern",
         ] + _EXTENSIVE,
+        ours_once = ["-fpass-plugin="],
+        ours_inputs = [
+            "@sq_mull//:plugin",
+            "//engine:mull.yml",
+        ],
         link = [],
         third_party = ["-g"] + _EXTENSIVE,
         ours_not = [
@@ -537,7 +550,10 @@ _FLAVOUR = {
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
         ],
-        third_party_not = ["-DNDEBUG"],
+        third_party_not = [
+            "-DNDEBUG",
+            "-fpass-plugin=",
+        ],
     ),
 }
 
@@ -553,11 +569,7 @@ _NEEDS_LLVM = [
 ]
 
 
-# Mutate's tests wait for Mull's plugin (task 9 of part 5): until then its
-# flavour fails analysis on purpose, so they are left out of `:all` and the
-# wildcards (manual), and run by name.
 _WAITING = {
-    "mutate": ["manual"],
     # The sanitized DuckDB's flavour is the full tier's alone, as its SQL
     # tests are (engine/bazel/sql_test.bzl).
     "sanitize": ["full"],
@@ -589,7 +601,8 @@ _OURS_KINDS = [
                 _FLAVOUR[flavor].get("cpptrace", []) if kind == "cpptrace" else []
             ),
             # One optimisation level on each compile of ours.
-            once = ["-O"] if kind in _OURS_KINDS else [],
+            once = ["-O"] + _FLAVOUR[flavor].get("ours_once", []) if kind in _OURS_KINDS else [],
+            inputs = _FLAVOUR[flavor].get("ours_inputs", []) if kind in _OURS_KINDS else [],
             tags = _WAITING.get(flavor, []),
             target = target,
             target_compatible_with = _WHERE.get(flavor, []),
@@ -882,6 +895,65 @@ sh_test(
         "external",
         "no-cache",
     ],
+)
+
+# Bazel's Mull (engine/bazel/toolchain/mull.bzl) is the release
+# just/fetch.just pins: the version and both archives' SHA-256, read from
+# both files, on every place (it reads text alone).
+sh_test(
+    name = "mull_pins_test",
+    size = "small",
+    srcs = ["mull_pins_test.sh"],
+    args = [
+        "$(rootpath //engine/bazel/toolchain:mull.bzl)",
+        "$(rootpaths //:justfiles)",
+    ],
+    data = [
+        "//:justfiles",
+        "//engine/bazel/toolchain:mull.bzl",
+    ],
+)
+
+# In mutate, Mull's plugin read engine/mull.yml through MULL_CONFIG and its
+# paths matched Bazel's: core's objects hold mutants named under
+# engine/src/core/, the bindings' none (engine/mull.yml's excludePaths). Built
+# in mutate alone (macOS's, under --config=llvm), the full tier's.
+_IN_MUTATE = select({
+    "//engine:flavor_mutate": [],
+    "//conditions:default": ["@platforms//:incompatible"],
+})
+
+[
+    filegroup(
+        name = "mull_paths_{}_objects".format(side),
+        srcs = [target],
+        output_group = "compilation_outputs",
+        tags = ["manual"],
+    )
+    for side, target in {
+        "core": "//engine/src/core",
+        "bindings": "//engine/src/bindings",
+    }.items()
+]
+
+sh_test(
+    name = "mull_paths_test",
+    size = "small",
+    srcs = ["mull_paths_test.sh"],
+    args = [
+        "$(rootpath @sq_locked_llvm//:objdump)",
+        "--core",
+        "$(rootpaths :mull_paths_core_objects)",
+        "--bindings",
+        "$(rootpaths :mull_paths_bindings_objects)",
+    ],
+    data = [
+        ":mull_paths_bindings_objects",
+        ":mull_paths_core_objects",
+        "@sq_locked_llvm//:objdump",
+    ],
+    tags = ["full"],
+    target_compatible_with = _IN_MUTATE,
 )
 
 # Linux's sandbox is on, never a silent fall back to the local strategy: the

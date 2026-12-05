@@ -51,6 +51,7 @@ load(":sanitize.bzl", "sq_in_sanitize")
 load(
     ":flags.bzl",
     "SQ_CANARY_COPTS",
+    "SQ_COMPILER_INPUTS",
     "SQ_COPTS",
     "SQ_DEFINES",
     "SQ_LINKOPTS",
@@ -92,6 +93,7 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
         cc_library(
             name = library,
             srcs = [src],
+            additional_compiler_inputs = SQ_COMPILER_INPUTS,
             copts = SQ_COPTS + case.off,
             local_defines = SQ_DEFINES,
             deps = deps,
@@ -351,6 +353,7 @@ def sq_canary(name, src, sanitizer):
     cc_binary(
         name = "canary_" + name,
         srcs = [src],
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = SQ_CANARY_COPTS,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
@@ -459,6 +462,7 @@ def sq_fuzz_target(name, groups, label):
             "fuzz_{}.cpp".format(name),
             header,
         ],
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = SQ_COPTS,
         local_defines = SQ_DEFINES,
         deps = groups,
@@ -512,6 +516,7 @@ def sq_fuzz_target(name, groups, label):
             "replay_{}.cpp".format(name),
             header,
         ],
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = SQ_COPTS,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,

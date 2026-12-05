@@ -1,6 +1,7 @@
 """Mutation testing of our C++: the survivors Mull reports, the ones
 engine/mull.yml keeps with a reason, and the verdict between them."""
 
+import json
 import re
 from pathlib import Path
 
@@ -146,3 +147,115 @@ def test_a_mutant_run_gets_ten_seconds_before_it_times_out(tmp_path, monkeypatch
     for run in runs:
         assert "--minimum-timeout" in run
         assert run[run.index("--minimum-timeout") + 1] == "10000"
+
+
+def test_programs_built_elsewhere_are_run_in_place_of_cmakes(tmp_path, monkeypatch):
+    """Under Bazel (//engine:mutate_test), the programs are given by path with
+    --programs, mull-runner by its own path, and the engine is the one
+    engine/mull.yml leads to from the working folder (Bazel's runfiles link
+    it to the checkout); the report goes to the test's kept outputs, never
+    into CMake's build."""
+    checkout = tmp_path / "checkout"
+    (checkout / "engine").mkdir(parents=True)
+    (checkout / "engine" / "mull.yml").write_text("survivors: []\n")
+    runfiles = tmp_path / "runfiles"
+    (runfiles / "engine").mkdir(parents=True)
+    (runfiles / "engine" / "mull.yml").symlink_to(checkout / "engine" / "mull.yml")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    calls = tmp_path / "calls.txt"
+    _tool(tools / "mull-runner", f'echo "MULL_CONFIG=$MULL_CONFIG $*" >> "{calls}"')
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    _tool(
+        tools / "mull-reporter",
+        f'echo \'{{"files": {{}}}}\' > "{kept}/mull/engine.json"',
+    )
+    programs = [tmp_path / "bin" / "test_core", tmp_path / "bin" / "test_raw"]
+    monkeypatch.chdir(runfiles)
+    monkeypatch.setenv("TEST_UNDECLARED_OUTPUTS_DIR", str(kept))
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    argv = [str(tools / "mull-runner"), "--programs", *map(str, programs)]
+    assert _mutate.cli(argv) == 0
+    runs = [line.split() for line in calls.read_text().splitlines()]
+    assert [run[-1] for run in runs] == [str(p) for p in programs]
+    config = (checkout / "engine" / "mull.yml").resolve()
+    assert {run[0] for run in runs} == {f"MULL_CONFIG={config}"}
+    for run in runs:
+        assert run[run.index("--report-dir") + 1] == str(kept / "mull")
+    assert not (checkout / "engine" / "build").exists()
+
+
+def test_the_programs_never_see_bazels_test_protocol(tmp_path, monkeypatch):
+    """Under Bazel the test's environment names one premature-exit file, one
+    XML report and the shards, which Catch2 reads when BAZEL_TEST is set:
+    mull-runner's parallel runs of a program then race on that one file
+    ("Error when removing the exit guard file") and a mutant that survives is
+    called killed at random. mull-runner, and so each program, runs without
+    them."""
+    engine = tmp_path / "engine"
+    (engine / "build" / "mutate").mkdir(parents=True)
+    (engine / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    seen = tmp_path / "env.txt"
+    _tool(tools / "mull-runner", f'env > "{seen}"')
+    report = engine / "build" / "mutate" / "mull" / "engine.json"
+    _tool(tools / "mull-reporter", f'echo \'{{"files": {{}}}}\' > "{report}"')
+    protocol = {
+        "BAZEL_TEST": "1",
+        "TEST_PREMATURE_EXIT_FILE": "/t/exit",
+        "XML_OUTPUT_FILE": "/t/test.xml",
+        "TEST_SHARD_INDEX": "0",
+        "TEST_TOTAL_SHARDS": "1",
+        "TEST_SHARD_STATUS_FILE": "/t/shard",
+        "TESTBRIDGE_TEST_ONLY": "[raw]",
+    }
+    for name, value in protocol.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("SQ_KEPT", "yes")
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    assert _mutate.run(engine, tools) == 0
+    names = {line.split("=", 1)[0] for line in seen.read_text().splitlines()}
+    assert not names & protocol.keys()
+    assert {"SQ_KEPT", "MULL_CONFIG"} <= names
+
+
+def test_under_bazel_the_fix_names_the_report_where_bazel_keeps_it(
+    tmp_path, monkeypatch, capsys
+):
+    """The test's kept outputs are read in bazel-testlogs once it ends, not
+    in the sandbox it ran in: a survivor's Fix: line names the report there."""
+    checkout = tmp_path / "checkout"
+    (checkout / "engine").mkdir(parents=True)
+    (checkout / "engine" / "mull.yml").write_text("survivors: []\n")
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    _tool(tools / "mull-runner", "true")
+    kept = tmp_path / "sandbox" / "test.outputs"
+    (kept / "mull").mkdir(parents=True)
+    source = checkout / "engine" / "src" / "core" / "a.cpp"
+    report = {
+        "files": {
+            str(source): {
+                "mutants": [_mutant(str(source), 3, 7, "cxx_add_to_sub", "Survived")]
+            }
+        }
+    }
+    (kept / "report.json").write_text(json.dumps(report))
+    _tool(
+        tools / "mull-reporter",
+        f'cp "{kept}/report.json" "{kept}/mull/engine.json"',
+    )
+    monkeypatch.chdir(checkout)
+    monkeypatch.setenv("TEST_UNDECLARED_OUTPUTS_DIR", str(kept))
+    monkeypatch.setenv("TEST_TARGET", "//engine:mutate_test")
+    monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
+    argv = [str(tools / "mull-runner"), "--programs", str(tmp_path / "test_core")]
+    assert _mutate.cli(argv) == 1
+    err = capsys.readouterr().err
+    assert "src/core/a.cpp:3:7:cxx_add_to_sub" in err
+    assert (
+        "the report is bazel-testlogs/engine/mutate_test/test.outputs/mull/engine.html"
+        in err
+    )

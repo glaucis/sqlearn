@@ -76,7 +76,7 @@ load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
-load(":flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
+load(":flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
 load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
 load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
@@ -349,6 +349,7 @@ def sq_group(
             cc_library(
                 name = "{}_{}{}".format(name, stem, copy.suffix),
                 srcs = [src],
+                additional_compiler_inputs = SQ_COMPILER_INPUTS,
                 copts = copts,
                 local_defines = SQ_DEFINES,
                 defines = copy.defines,
@@ -373,6 +374,7 @@ def sq_group(
             name = name + copy.suffix,
             srcs = srcs,
             hdrs = hdrs,
+            additional_compiler_inputs = SQ_COMPILER_INPUTS,
             copts = copts,
             local_defines = SQ_DEFINES,
             defines = copy.defines,
@@ -407,6 +409,7 @@ def sq_group(
     cc_binary(
         name = program,
         srcs = tests,
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = copts,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
@@ -417,8 +420,11 @@ def sq_group(
         testonly = True,
         target_compatible_with = compatible,
         # Read by report_lines_test (its .dSYM), hook_loaded_test and the
-        # flags tests.
-        visibility = ["//engine/bazel/tests:__pkg__"],
+        # flags tests; core's and raw's by //engine:mutate_test.
+        visibility = [
+            "//engine:__pkg__",
+            "//engine/bazel/tests:__pkg__",
+        ],
     )
     sq_launched_test(
         name = name + "_test",

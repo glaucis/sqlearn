@@ -12,7 +12,7 @@
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
 load("//engine/bazel:compile_test.bzl", "sq_launched_test")
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
@@ -31,6 +31,7 @@ _TYSAN_ON_MACOS = select({
 cc_binary(
     name = "libsq_tysan_hook.dylib",
     srcs = ["aligned_alloc_hook.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     linkopts = SQ_LINKOPTS,
     linkshared = True,
@@ -51,6 +52,7 @@ cc_import(
     cc_binary(
         name = name,
         srcs = ["exception_reuse.cpp"],
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = SQ_COPTS,
         linkopts = SQ_LINKOPTS,
         local_defines = SQ_DEFINES,

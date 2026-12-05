@@ -7,7 +7,7 @@
 #   tools/bin/bazel test --config=release //engine/src/bindings:all
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
 load("//engine/bazel:platforms.bzl", "SQ_CPPTRACE_DEFINES")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -40,12 +40,18 @@ cc_library(
         "module.cpp",
     ],
     hdrs = ["guard.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
     strip_include_prefix = "/engine/src",
     alwayslink = True,
     tags = ["manual"],
-    visibility = ["//engine/module:__pkg__"],
+    # The module takes them; //engine/bazel/tests:mull_paths_test reads
+    # their objects in mutate, where Mull's config leaves them unmutated.
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//engine/module:__pkg__",
+    ],
     deps = [
         "//engine/bazel/python:headers",
         "//engine/bazel/python:nanobind_headers",

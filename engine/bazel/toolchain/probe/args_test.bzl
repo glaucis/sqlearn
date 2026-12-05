@@ -9,7 +9,10 @@ An entry of a list is one of:
 - a pattern with one `*`, which stands for any text, as `-frandom-seed=*`
   or `-L*/tools/.pixi/envs/default/lib`;
 - an option and the one argument after it, written with ` *` after the
-  option, as `-isysroot *`.
+  option, as `-isysroot *`;
+- an argument with a Make variable, as a copt names a file
+  (`-fpass-plugin=$(execpath @sq_mull//:plugin)`, mutate's): the variable
+  stands for any text, as a `*` does.
 
 `defines` are allowed on a compile as `-D<define>`, exactly: a target's
 SQ_DEFINES, which engine/bazel/flags.bzl gives as definitions, not options.
@@ -30,6 +33,9 @@ def _parse(allowed):
     """Return the exact entries, the patterns (start, end) and the options with a value."""
     exact, patterns, options = [], [], []
     for entry in allowed:
+        start, variable, rest = entry.partition("$(")
+        if variable and ")" in rest:
+            entry = start + "*" + rest.partition(")")[2]
         if entry.endswith(" *"):
             options.append(entry[:-2])
         elif "*" in entry:

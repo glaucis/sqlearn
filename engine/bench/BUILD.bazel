@@ -13,7 +13,7 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("//engine/bazel:flags.bzl", "SQ_COPTS", "SQ_DEFINES", "SQ_DEFINES_OWN_HARDENING", "SQ_LINKOPTS")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_DEFINES_OWN_HARDENING", "SQ_LINKOPTS")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
@@ -38,6 +38,7 @@ cc_library(
         "hardening_none.cpp",
     ],
     hdrs = ["hardening_ops.hpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS,
     local_defines = SQ_DEFINES_OWN_HARDENING,
     strip_include_prefix = "/engine/bench",
@@ -124,6 +125,7 @@ _BENCHMARKS = {
     cc_binary(
         name = program,
         srcs = [program + ".cpp"],
+        additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = SQ_COPTS,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
