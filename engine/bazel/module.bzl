@@ -56,6 +56,7 @@ _UNSUPPORTED_ON_MACOS = [
 # refuses it on the line, module_linux_test in the binary).
 _UNSUPPORTED_ON_LINUX = [
     "set_soname",
+    "sq_standard_library_run_path",
 ]
 
 def _macos_options(symbols, map):

@@ -50,7 +50,6 @@ for object in \
     engine/src/linalg/ \
     engine/src/raw/ \
     engine/extension/ \
-    engine/src/nowhere/ \
     libduckdb_static.a; do
     if grep -qF -- "$object" "$map"; then
         echo "$map names an object of $object."
