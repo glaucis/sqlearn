@@ -64,6 +64,33 @@ _FLAVORS = [
     "release",
 ]
 
+# Every flavour the invariants below are held in: all but mutate, whose
+# analysis waits for Mull's plugin (task 9 of part 5). Those not built on
+# Linux are macOS's alone (engine/bazel/flags.bzl), listed in
+# engine/bazel/skipped_on_linux.txt.
+_EVERY_FLAVOUR = [
+    "dev",
+    "release",
+    "debug",
+    "profile",
+    "tsan",
+    "lsan",
+    "tysan",
+    "fuzzing",
+    "coverage",
+]
+
+# Where a flavour's tests run: macOS alone for these, everywhere else.
+_WHERE = {
+    flavor: ["@platforms//os:macos"]
+    for flavor in [
+        "tysan",
+        "fuzzing",
+        "coverage",
+        "mutate",
+    ]
+}
+
 # The three third-party libraries, compiled from their submodules
 # (engine/bazel/third_party/).
 _THIRD_PARTY = [
@@ -115,10 +142,11 @@ _FAST = select({
             "-ffast-math",
             "-Ofast",
         ],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"] + _THIRD_PARTY
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # No FMA contraction in our sources (ADR 0071).
@@ -127,10 +155,11 @@ _FAST = select({
         name = "no_fma_contraction_%s_%s" % (target.lstrip(":"), flavor),
         flavor = flavor,
         must = ["-ffp-contract=off"],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"]
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # The strict warnings, as errors, in every flavour.
@@ -139,10 +168,11 @@ _FAST = select({
         name = "strict_warnings_%s_%s" % (target.lstrip(":"), flavor),
         flavor = flavor,
         must = _WARNINGS + _BUFFER_WARNING,
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # The raw memory layer alone goes without -Wunsafe-buffer-usage (ADR 0065).
@@ -152,9 +182,10 @@ _FAST = select({
         flavor = flavor,
         must = _WARNINGS,
         must_not = _BUFFER_WARNING,
+        target_compatible_with = _WHERE.get(flavor, []),
         target = ":ours_raw",
     )
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # dev: hardening.cmake, lines 156 and 176-179. assert stays on: no NDEBUG,
@@ -257,17 +288,37 @@ _SANITIZER_OF = {
     "fuzzing": ["-fsanitize=address,undefined,fuzzer-no-link"],
 }
 
-# Every flavour's sanitizer or instrumentation, none of which another
-# flavour may carry.
-_INSTRUMENTS = {
-    "dev": ["-fsanitize=address,undefined"],
-    "tsan": ["-fsanitize=thread"],
-    "lsan": ["-fsanitize=leak"],
-    "tysan": ["-fsanitize=type"],
-    "fuzzing": [
-        "-fsanitize=address,undefined,fuzzer-no-link",
-        "-fsanitize=fuzzer",
+# Every flavour's sanitizers, as -fsanitize= names them, and its other
+# instrumentation: a flavour may carry no sanitizer it does not name
+# (sq_flags_test reads -fsanitize= by its parts, so a combined
+# -fsanitize=a,b is caught), and no other flavour's instrumentation.
+_SANITIZERS_OF = {
+    "dev": [
+        "address",
+        "undefined",
     ],
+    "tsan": ["thread"],
+    "lsan": ["leak"],
+    "tysan": ["type"],
+    "fuzzing": [
+        "address",
+        "undefined",
+        "fuzzer-no-link",
+    ],
+}
+
+_EVERY_SANITIZER = [
+    "address",
+    "undefined",
+    "thread",
+    "leak",
+    "type",
+    "memory",
+    "fuzzer",
+    "fuzzer-no-link",
+]
+
+_INSTRUMENTS = {
     "coverage": [
         "-fprofile-instr-generate",
         "-fcoverage-mapping",
@@ -282,27 +333,30 @@ _NEVER = [
     "-ffp-contract=on",
 ]
 
-_LINUX_SECTIONS = select({
-    "@platforms//os:linux": ["-ffunction-sections"],
-    "//conditions:default": [],
-})
+_LINUX_SECTIONS = sq_by_place(
+    "the functions' sections of every flavour of ours",
+    macos_arm64 = [],
+    linux_x86_64 = ["-ffunction-sections"],
+    linux_aarch64 = ["-ffunction-sections"],
+)
 
 # The release hardening, in release and profile (lines 46-79).
 _RELEASE_HARDENING = [
     "-U_FORTIFY_SOURCE",
     "-D_FORTIFY_SOURCE=3",
     "-fstack-protector-strong",
-] + select({
-    "//engine/bazel/platforms:macos_arm64": [
+] + sq_by_place(
+    "the release hardening's CPU target and probes",
+    macos_arm64 = [
         "-mcpu=apple-m1",
         "-mbranch-protection=standard",
     ],
-    "//engine/bazel/platforms:linux_aarch64": [
+    linux_x86_64 = ["-fstack-clash-protection"],
+    linux_aarch64 = [
         "-fstack-clash-protection",
         "-mbranch-protection=standard",
     ],
-    "//engine/bazel/platforms:linux_x86_64": ["-fstack-clash-protection"],
-})
+)
 
 # What a flavour gives ours (`ours`), the link of a program of ours
 # (`link`), third-party code (`third_party`: its build type's defaults, the
@@ -378,20 +432,20 @@ _FLAVOUR = {
         third_party_not = ["-DNDEBUG"],
     ),
     # Lines 194-198; cpptrace without TypeSanitizer (engine/cmake/cpptrace.cmake,
-    # lines 57-59), so third_party here is cpptrace's.
+    # lines 57-59), after the flavour's -fsanitize=type.
     "tysan": dict(
         ours = _SANITIZER_LEVELS + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         link = _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"],
-        third_party = ["-g"] + _SANITIZER_OF["tysan"] + [
-            "-fno-sanitize-recover=all",
-            "-fno-sanitize=type",
-        ] + _EXTENSIVE,
+        third_party = ["-g"] + _SANITIZER_OF["tysan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
+        cpptrace = ["-fno-sanitize=type"],
         ours_not = [
             "-DNDEBUG",
             "-D_FORTIFY_SOURCE=3",
             "-fno-sanitize=type",
         ],
         third_party_not = ["-DNDEBUG"],
+        # Catch2 and RapidCheck keep TypeSanitizer: cpptrace alone leaves it.
+        catch2_not = ["-fno-sanitize=type"],
     ),
     # Lines 211-220: the link takes the same options (SQ_SANITIZER_LINK_OPTIONS);
     # libFuzzer's main is linked by the fuzz targets alone.
@@ -450,8 +504,7 @@ _FLAVOUR = {
 }
 
 # The flavours CMake builds with the locked LLVM alone (hardening.cmake, lines
-# 160-173), and the flavours Linux builds (engine/bazel/flags.bzl): the rest
-# are macOS's alone.
+# 160-173).
 _NEEDS_LLVM = [
     "lsan",
     "tysan",
@@ -460,17 +513,27 @@ _NEEDS_LLVM = [
     "mutate",
 ]
 
-_ON_LINUX = [
-    "debug",
-    "profile",
-    "tsan",
-    "lsan",
-]
 
 # Mutate's tests wait for Mull's plugin (task 9 of part 5): until then its
 # flavour fails analysis on purpose, so they are left out of `:all` and the
 # wildcards (manual), and run by name.
 _WAITING = {"mutate": ["manual"]}
+
+# The targets each flavour's two suites hold: a group's development copy,
+# its test program (its compiles and its link), and the three third-party
+# libraries, which carry the flavour's sanitizers (sq_flavor_everywhere).
+_KINDS = {
+    "core": "//engine/src/core",
+    "test_core": "//engine/src/core:test_core",
+    "cpptrace": "@cpptrace",
+    "catch2": "@catch2",
+    "rapidcheck": "@rapidcheck",
+}
+
+_OURS_KINDS = [
+    "core",
+    "test_core",
+]
 
 [
     [
@@ -478,18 +541,16 @@ _WAITING = {"mutate": ["manual"]}
             name = "{}_flavour_must_{}".format(flavor, kind),
             flavor = flavor,
             link_must = _FLAVOUR[flavor]["link"] if kind == "test_core" else [],
-            must = _FLAVOUR[flavor]["third_party"] if kind == "cpptrace" else _FLAVOUR[flavor]["ours"],
+            must = _FLAVOUR[flavor]["ours"] if kind in _OURS_KINDS else _FLAVOUR[flavor]["third_party"] + (
+                _FLAVOUR[flavor].get("cpptrace", []) if kind == "cpptrace" else []
+            ),
             # One optimisation level on each compile of ours.
-            once = [] if kind == "cpptrace" else ["-O"],
+            once = ["-O"] if kind in _OURS_KINDS else [],
             tags = _WAITING.get(flavor, []),
             target = target,
-            target_compatible_with = [] if flavor in _ON_LINUX else ["@platforms//os:macos"],
+            target_compatible_with = _WHERE.get(flavor, []),
         )
-        for kind, target in [
-            ("core", "//engine/src/core"),
-            ("test_core", "//engine/src/core:test_core"),
-            ("cpptrace", "@cpptrace"),
-        ]
+        for kind, target in _KINDS.items()
     ]
     for flavor in _FLAVOUR
 ]
@@ -500,20 +561,22 @@ _WAITING = {"mutate": ["manual"]}
             name = "{}_flavour_must_not_{}".format(flavor, kind),
             flavor = flavor,
             must_not = _NEVER + [
+                "-fsanitize=" + sanitizer
+                for sanitizer in _EVERY_SANITIZER
+                if sanitizer not in _SANITIZERS_OF.get(flavor, [])
+            ] + [
                 instrument
                 for other, instruments in _INSTRUMENTS.items()
                 if other != flavor
                 for instrument in instruments
-            ] + (_FLAVOUR[flavor]["third_party_not"] if kind == "cpptrace" else _FLAVOUR[flavor]["ours_not"]),
+            ] + (_FLAVOUR[flavor]["ours_not"] if kind in _OURS_KINDS else _FLAVOUR[flavor]["third_party_not"] + (
+                [] if kind == "cpptrace" else _FLAVOUR[flavor].get("catch2_not", [])
+            )),
             tags = _WAITING.get(flavor, []),
             target = target,
-            target_compatible_with = [] if flavor in _ON_LINUX else ["@platforms//os:macos"],
+            target_compatible_with = _WHERE.get(flavor, []),
         )
-        for kind, target in [
-            ("core", "//engine/src/core"),
-            ("test_core", "//engine/src/core:test_core"),
-            ("cpptrace", "@cpptrace"),
-        ]
+        for kind, target in _KINDS.items()
     ]
     for flavor in _FLAVOUR
 ]
@@ -522,11 +585,7 @@ _WAITING = {"mutate": ["manual"]}
     test_suite(
         name = "{}_flavour_{}_test".format(flavor, suite),
         tags = _WAITING.get(flavor, []),
-        tests = [":{}_flavour_{}_{}".format(flavor, suite, kind) for kind in [
-            "core",
-            "test_core",
-            "cpptrace",
-        ]],
+        tests = [":{}_flavour_{}_{}".format(flavor, suite, kind) for kind in _KINDS],
     )
     for flavor in _FLAVOUR
     for suite in [
@@ -553,10 +612,11 @@ _WAITING = {"mutate": ["manual"]}
         name = "one_optimisation_level_%s_%s" % (target.lstrip(":"), flavor),
         flavor = flavor,
         once = ["-O"],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"]
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # The language: C++23 without extensions, hidden symbols, position-
@@ -572,10 +632,11 @@ _WAITING = {"mutate": ["manual"]}
             "-fPIC",
         ],
         must_not = ["-std=gnu++23"],
+        target_compatible_with = _WHERE.get(flavor, []),
         target = target,
     )
     for target in _OURS + [":ours_raw"]
-    for flavor in _FLAVORS
+    for flavor in _EVERY_FLAVOUR
 ]
 
 # Third-party code: its build type's defaults as CMake's (Debug's -g in dev,

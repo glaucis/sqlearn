@@ -379,16 +379,27 @@ def _needs_llvm(flavor, why):
 # What a flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS fails with
 # (hardening.cmake, lines 160-173), read by sq_flavor_guard; empty
 # elsewhere. The keys are engine/BUILD.bazel's <flavour>_under_apple_clang.
+_WHY_LLVM = {
+    "lsan": "Apple clang has no LeakSanitizer on Apple silicon",
+    "tysan": "Apple clang has no TypeSanitizer",
+    "fuzzing": "Apple clang has no libFuzzer runtime",
+    "coverage": "the locked llvm-profdata and llvm-cov read their own clang's profiles alone",
+    "mutate": "Mull's plugin is built for LLVM 23",
+}
+
+# One reason a flavour of SQ_NEEDS_LLVM, and no other: a flavour added to one
+# and not the other would build under Xcode's clang unrefused, or refuse
+# a flavour that needs nothing.
+_REASONS_DIFFER = sorted(_WHY_LLVM) != sorted(SQ_NEEDS_LLVM)
+_REASONS_DIFFER and fail(
+    "engine/bazel/flags.bzl: _WHY_LLVM names {}, SQ_NEEDS_LLVM {}.\n".format(sorted(_WHY_LLVM), sorted(SQ_NEEDS_LLVM)) +
+    "Fix: give each flavour of SQ_NEEDS_LLVM its reason in _WHY_LLVM, and no other",
+)
+
 SQ_FLAVOR_REFUSAL = select(
     {
         Label("//engine:{}_under_apple_clang".format(flavor)): _needs_llvm(flavor, why)
-        for flavor, why in {
-            "lsan": "Apple clang has no LeakSanitizer on Apple silicon",
-            "tysan": "Apple clang has no TypeSanitizer",
-            "fuzzing": "Apple clang has no libFuzzer runtime",
-            "coverage": "the locked llvm-profdata and llvm-cov read their own clang's profiles alone",
-            "mutate": "Mull's plugin is built for LLVM 23",
-        }.items()
+        for flavor, why in _WHY_LLVM.items()
     } | {"//conditions:default": ""},
 )
 

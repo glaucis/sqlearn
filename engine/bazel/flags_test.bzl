@@ -34,6 +34,27 @@ load(":actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "
 # instead (sq_analysis_test_rule, engine/bazel/actions.bzl).
 _FLAVOR = "//command_line_option:platform_suffix"
 
+_SANITIZE = "-fsanitize="
+_CONTRACT = "-ffp-contract="
+
+def _carries(argument, forbidden):
+    """Whether one argument carries a forbidden one.
+
+    An argument equal to it does; so does a -fsanitize= whose parts hold
+    every part of a forbidden -fsanitize= (-fsanitize=leak,undefined holds
+    -fsanitize=leak), and a -ffp-contract= that starts with a forbidden one
+    (-ffp-contract=fast-honor-pragmas holds -ffp-contract=fast). Any other
+    argument is read whole: -gline-tables-only does not carry -g.
+    """
+    if argument == forbidden:
+        return True
+    if forbidden.startswith(_SANITIZE) and argument.startswith(_SANITIZE):
+        parts = argument.removeprefix(_SANITIZE).split(",")
+        return all([p in parts for p in forbidden.removeprefix(_SANITIZE).split(",")])
+    if forbidden.startswith(_CONTRACT) and argument.startswith(_CONTRACT):
+        return argument.startswith(forbidden)
+    return False
+
 def _impl(ctx):
     env = analysistest.begin(ctx)
     label = analysistest.target_under_test(env).label
@@ -74,7 +95,7 @@ def _impl(ctx):
                 line(action),
             ))
     for action in actions:
-        found = [f for f in ctx.attr.must_not if f in arguments(action)]
+        found = [f for f in ctx.attr.must_not if [a for a in arguments(action) if _carries(a, f)]]
         if found:
             analysistest.fail(env, "{} of {} carries {}\nThe whole line: {}".format(
                 action.mnemonic,
@@ -87,7 +108,7 @@ def _impl(ctx):
 _ATTRS = {
     "link_must": attr.string_list(doc = "The arguments every link must carry."),
     "must": attr.string_list(doc = "The arguments every compile must carry."),
-    "must_not": attr.string_list(doc = "The arguments no compile, archive or link may carry."),
+    "must_not": attr.string_list(doc = "The arguments no compile, archive or link may carry (a -fsanitize= by its parts, a -ffp-contract= by its start)."),
     "once": attr.string_list(doc = "Prefixes of which every compile carries exactly one argument."),
 }
 

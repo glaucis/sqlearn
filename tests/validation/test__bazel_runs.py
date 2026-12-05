@@ -681,13 +681,32 @@ REPO = Path(__file__).resolve().parents[2]
 
 def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     """The file bazel.yml checks: part 4's six less the debug map's test,
-    which is `full` (part 5, task 1)."""
+    which is `full` (part 5, task 1), and 89 of part 5's task 4: the flags
+    tests of the three flavours built on macOS alone (tysan, fuzzing,
+    coverage: 28 each, 29 with its refusal) and the five flavours'
+    refusals under Xcode's clang."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
-    assert sorted(found) == [
+    before = [
         "//engine/bench:hardening_modes_flags_dev_test",
         "//engine/bench:hardening_modes_flags_release_test",
         "//engine/module:module_shape_test",
         "//engine/src/raw:test_raw_flags_dev_test",
         "//engine/src/raw:test_raw_flags_release_test",
     ]
+    flavours = sorted(set(found) - set(before))
+    assert set(before) <= set(found)
+    assert len(flavours) == 89
+    for flavour in ("tysan", "fuzzing", "coverage"):
+        named = [
+            label
+            for label in flavours
+            if f":{flavour}_" in label or f"_{flavour}" in label
+        ]
+        assert len(named) == 29, (flavour, named)
+    refusals = [label for label in flavours if label.endswith("_needs_llvm_test")]
+    assert sorted(refusals) == [
+        f"//engine/bazel/tests:{flavour}_needs_llvm_test"
+        for flavour in ("coverage", "fuzzing", "lsan", "mutate", "tysan")
+    ]
+    assert all(label.startswith("//engine/bazel/tests:") for label in flavours)
     assert all(found.values())
