@@ -356,15 +356,18 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 6, the checks as targets and the
-   runners: its plan next, none written (subagents write it from the index
-   plan's "What each later part must settle", then a nested session builds it
-   on `bazel-part-6`); then parts 8 and 7, each plan written when the part
-   before it is done. #103 is the idea it
-   carries out. The review of the tooling's size follows it, of what is left.
-   For the cut-over (part 7, listed in the index plan):
-   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
-   name CMake files.
+1. **The move to Bazel (#106)**: part 6, the checks as targets and the runners,
+   by its two plans
+   `docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md` (tasks 1 to
+   5) and
+      `docs/plans/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md`
+      (tasks 6 to 10), written and reviewed by subagents (2026-12-05, one round
+      of fixes), built on `bazel-part-6` in one nested session Tomas starts;
+      then parts 8 and 7, each plan written when the part before it is
+      done. #103 is the idea it carries out. The review of the tooling's size
+      follows it, of what is left. For the cut-over (part 7, listed in the index
+      plan): `docs/specs/foundation.md` still states the old rules, and ADRs
+      0071 and 0089 name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
