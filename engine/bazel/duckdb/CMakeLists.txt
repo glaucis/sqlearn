@@ -6,6 +6,7 @@
 # targets behind the archives it hands over (step.sh): never the module
 # _duckdb, never DuckDB's unittest program, never sqlearn's extension, which
 # Bazel compiles itself. No file of a submodule is edited.
+# A comment on purpose: DuckDB's step reruns, and ccache answers it all.
 #
 # step.sh gives every path: the submodules (SQ_DUCKDB_PYTHON_DIR), engine/cmake
 # (SQ_ENGINE_CMAKE_DIR), the locked tools (SQ_BUILD_TOOLS_DIR), Bazel's Python,
