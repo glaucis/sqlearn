@@ -530,7 +530,7 @@ report. Three commits.
   `tools/bin/bazel test --test_tag_filters=-full //...` → the same tests
   pass as with the old patterns.
 - [x] **Step 14: Commit**: `ci: the by-change tier over //... (#106)`.
-- [ ] **Step 15 [GitHub]**: dispatch both places by change → green, the skip
+- [x] **Step 15 [GitHub]**: dispatch both places by change → green, the skip
   check run on `//...` with today's `[change]` list unchanged (nothing new is
   incompatible yet), `changed` as part 5 left it. Write the run ids.
 
