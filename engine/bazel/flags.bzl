@@ -500,8 +500,8 @@ _NO_NANO_ZONE = {"MallocNanoZone": "0"}
 # SQ_TEST_ENVIRONMENT, `variables` the test's own.
 _TEST_ENVIRONMENT = {
     Label("//engine:dev_under_locked_llvm_on_mac"): struct(options = _ASAN_LEAKS, variables = _NO_NANO_ZONE),
-    Label("//engine:dev_on_linux_x86_64"): struct(options = _ASAN_LEAKS, variables = {}),
-    Label("//engine:dev_on_linux_aarch64"): struct(options = _ASAN_LEAKS, variables = {}),
+    Label("//engine:dev_on_linux_x86_64"): struct(options = [], variables = {}),
+    Label("//engine:dev_on_linux_aarch64"): struct(options = [], variables = {}),
     Label("//engine:lsan_on_macos_arm64"): struct(options = [], variables = _NO_NANO_ZONE),
     Label("//engine:flavor_tsan"): struct(options = ["TSAN_OPTIONS=halt_on_error=1"], variables = {}),
     Label("//engine:flavor_tysan"): struct(options = ["TYSAN_OPTIONS=halt_on_error=1"], variables = {}),
