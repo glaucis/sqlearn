@@ -92,6 +92,12 @@ there built a second sanitized DuckDB, about 7 minutes cold; `dev` runs them.
 `debug` and `profile` have no row: no proof runs them, and their flags tests run
 by change. `//engine/bazel/tests:full_rows_test` holds the rows to `.bazelrc`'s
 flavours. Until the cut-over, `just verify local deep` stays the judge.
+Measured on 2026-12-05 with the caches warm: 17 minutes on this Mac (the dev
+row 7.5, the Python gate 4), 23 on Linux x64 and 18 on arm64 (the dev row 13.5
+and 10). Fuzzing, Mull and both coverage gates keep their drivers
+(`validation/_fuzz.py`, `_mutate.py`, `_coverage.py`), which run the programs
+Bazel built: `bazel coverage` and rules_fuzzing were tried and not kept (the
+spec's §6.9).
 
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the
