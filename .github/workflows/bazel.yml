@@ -84,7 +84,7 @@ jobs:
       - name: Linux's sandbox allowed its user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # Its own key is this run's, which nothing has yet: the newest of the
-      # place, on any ref, is restored.
+      # place, on this ref else the default branch's, is restored.
       - name: Bazel's caches
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

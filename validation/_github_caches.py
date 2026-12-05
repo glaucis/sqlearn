@@ -44,7 +44,8 @@ LEGACY = re.compile(
 
 BAZEL = re.compile(r"^bazel-(?P<place>linux-(?:arm64|x64))-\d+-\d+$")
 """``bazel.yml``'s one entry a run: Bazel's disk cache, its downloads and
-DuckDB's ccache, restored as the newest of its place, on any ref."""
+DuckDB's ccache, restored as the newest of its place, on this ref else the
+default branch's."""
 
 UNREAD = timedelta(days=7)
 """A Bazel entry not read for this long goes, wherever it is."""
@@ -112,7 +113,7 @@ def plan(
         sqlearn's, so the old goes only when a newer good one stands. The layer
         of a place or a machine the places' table does not have goes. A key
         with a `RETIRED` prefix goes, and every cache of another ref, but
-        Bazel's (`BAZEL`): on any ref the newest saved of each place stays, a
+        Bazel's (`BAZEL`): on each ref the newest saved of each place stays, a
         place the table does not have goes, and one not read for `UNREAD`
         goes wherever it is, so a merged branch's does not stay for good.
     """

@@ -446,7 +446,8 @@ change too, where every run is whole today. The workflows keep calling `just`.
 On the runner (part 4, `bazel.yml`), one Actions cache entry a run holds three
 paths: the disk cache, the repository cache's downloads (`content_addressable/`)
 and DuckDB's ccache store. It is keyed `bazel-<place>-<run>-<attempt>` and
-restored as the newest of the place on any ref; saved however the run ended
+restored as the newest of the place on this ref, else the default
+branch's; saved however the run ended
 when the run added or grew a file, since the disk cache holds no failed
 action's outputs; pruned of every file the run did not read only after a run
 of the default patterns and the wheel that passed, since a narrower run would
