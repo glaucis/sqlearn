@@ -305,6 +305,22 @@ with the tags of today (`cp312-abi3`, `macosx_27_0_arm64`,
 `_licences.py` reads the module's inputs from Bazel's graph where it read
 `compile_commands.json` and `build.ninja`.
 
+**The Linux wheel is tagged by its build and never repaired** (part 4):
+`sq_wheel` names it `manylinux_2_28_<arch>` itself, since the module links
+glibc's libraries alone (libstdc++ and libgcc are inside it, ADR 0085) and
+auditwheel's repair would graft nothing and only retag, with patchelf, which the
+lock has not. Two reads must agree, either failing closed: `wheel_test` reads
+the module's ELF with the locked `llvm-readelf` (glibc's libraries alone, no
+symbol version above 2.28, no `RPATH` or `RUNPATH`, no OpenBLAS export) and the
+wheel's tag; then `validation/_manylinux.py --tried` shows the wheel to
+`auditwheel show` in the pinned manylinux image, the wheel mounted read-only,
+whose exit must be 0, which must list no library to graft, and which must name
+one `manylinux_2_<n>_<arch>` of the wheel's processor with n at most 28
+(auditwheel names the most compatible tag the symbols allow: the module's newest
+is `GLIBC_2.25`, so it says `manylinux_2_26`), and installs and imports it there
+on CPython 3.12, 3.13 and 3.14. A `linux_*` tag, a newer glibc's, another
+processor's, a legacy alias or `musllinux` is refused.
+
 The version: an unstamped build says a fixed development version, `0+unknown`,
 so a commit changes no input. Only the release wheel is stamped with
 setuptools-scm's version, given on the command line as the string flag
@@ -426,6 +442,19 @@ benchmarks' records and the logs, `sqlearn-passed`, `sqlearn-validation/`.
 
 On GitHub a run keeps Bazel's disk cache between runs, so a run there is by
 change too, where every run is whole today. The workflows keep calling `just`.
+
+On the runner (part 4, `bazel.yml`), one Actions cache entry a run holds three
+paths: the disk cache, the repository cache's downloads (`content_addressable/`)
+and DuckDB's ccache store. It is keyed `bazel-<place>-<run>-<attempt>` and
+restored as the newest of the place on any ref; saved however the run ended
+when the run added or grew a file, since the disk cache holds no failed
+action's outputs; pruned of every file the run did not read only after a run
+of the default patterns and the wheel that passed, since a narrower run would
+drop every other target's results; and cleaned at the end of every run by
+`clean.yml`, which keeps each place's newest entry on each ref and removes one
+unread for 7 days. An entry past 2 GB is brought to Tomas before the next save;
+measured, an entry is under 1 GB (`docs/plans/2026-12-03-bazel.md`,
+"Measured").
 
 ### 6.12 What stays outside Bazel
 
