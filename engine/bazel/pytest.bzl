@@ -15,10 +15,10 @@ and the tests' tools (`@sq_test_tools`).
   `slow`. Each runs on Python 3.12, the default, by change; for each other
   version of `python_versions` it has a twin, `<name>_py313` and
   `<name>_slow_py313`, on that version and in the full tier, from the same
-  copy, never on Windows (`sq_python_compatibility`). A file whose every test is slow is `slow_only`: `<name>_slow`
-  alone, since a target that runs no test fails, and a `not slow` target of
-  it would run none; its main fails on a test not marked slow, which no tier
-  would then run.
+  copy, never on Windows (`sq_python_compatibility`). A file whose every
+  test is slow is `slow_only`: `<name>_slow` alone, since a target that runs
+  no test fails, and a `not slow` target of it would run none; its main
+  fails on a test not marked slow, which no tier would then run.
 - `sq_skip_arguments(skips_on, allowed_skips = {}, prefix = "")`: a
   target's `skips_on` (`{"linux": {id: reason}, "macos": {id: reason}}`,
   the skips of one system alone) as each system's `--allowed-skip`

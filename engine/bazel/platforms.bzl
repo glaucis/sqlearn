@@ -19,7 +19,8 @@ second copy comes back.
   (engine/bazel/python/package.bzl, `sq_python_compatibility`).
 - `sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64,
   windows_x86_64 = None, windows_aarch64 = None)`: a value for each of
-  `SQ_PLATFORMS`, and for each Windows place its caller gives one, a select
+  macOS arm64, Linux x86-64 and Linux aarch64, and for each Windows place
+  its caller gives one, a select
   that fails elsewhere naming `what`. A caller that gives no Windows value
   keeps no Windows branch, so the select fails there with its message, never
   with a guessed value: the task that builds it there decides it.

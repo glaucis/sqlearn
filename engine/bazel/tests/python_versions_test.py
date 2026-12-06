@@ -87,26 +87,41 @@ def main(argv: list[str]) -> int:
         )
         return 2
     want = tuple(int(part) for part in argv[2].split("."))
-    failures = []
+    # Each kind of failure with the Fix: line that fits it.
+    failures: list[tuple[str, str]] = []
     if len(argv) == 5:
         read = json.loads(Path(argv[4]).read_text(encoding="utf-8"))
-        failures += compatibility_problems(read)
+        failures += [
+            (
+                problem,
+                "Fix: make a version's targets incompatible on Windows by "
+                "sq_python_compatibility (engine/bazel/python/package.bzl), "
+                "Windows' versions being WINDOWS_PYTHONS",
+            )
+            for problem in compatibility_problems(read)
+        ]
     if sys.version_info[:2] != want:
-        failures.append(f"Python is {sys.version_info[:2]}, not {want}")
+        failures.append(
+            (
+                f"Python is {sys.version_info[:2]}, not {want}",
+                f'Fix: give the test python_version = "{argv[2]}", and Bazel '
+                "that Python (python.toolchain in MODULE.bazel)",
+            )
+        )
     numpy = locked_numpy(Path(argv[1]))
     have = importlib.metadata.version("numpy")
     if have != numpy:
-        failures.append(f"numpy is {have}, uv.lock names {numpy}")
-    for failure in failures:
-        print(failure, file=sys.stderr)  # noqa: T201
-    if failures:
-        print(  # noqa: T201
-            f'Fix: give the test python_version = "{argv[2]}", and Bazel that '
-            "Python and its packages (python.toolchain and pip.parse in "
-            "MODULE.bazel); a version's targets on Windows by "
-            "sq_python_compatibility (engine/bazel/python/package.bzl)",
-            file=sys.stderr,
+        failures.append(
+            (
+                f"numpy is {have}, uv.lock names {numpy}",
+                "Fix: give Bazel the lock's packages for that Python "
+                "(pip.parse in MODULE.bazel, from uv.lock)",
+            )
         )
+    for failure, fix in failures:
+        print(failure, file=sys.stderr)  # noqa: T201
+        print(fix, file=sys.stderr)  # noqa: T201
+    if failures:
         return 1
     print(f"Python {sys.version.split()[0]}: numpy {numpy}, as uv.lock names")  # noqa: T201
     return 0
