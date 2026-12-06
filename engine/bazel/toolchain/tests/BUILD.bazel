@@ -16,6 +16,10 @@ sh_test(
     srcs = ["wrapper_test.sh"],
     args = ["$(rootpath //engine/bazel/toolchain:wrapper.sh)"],
     data = ["//engine/bazel/toolchain:wrapper.sh"],
+    # Not Windows': the wrapper is the Clang toolchains' (repos.bzl's _tools
+    # links MSVC's tools as they are), and under Git's bash its TERM case raced
+    # once (run 47700385230).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Every fail( of engine/bazel/toolchain/*.bzl ends with a Fix: line, and the

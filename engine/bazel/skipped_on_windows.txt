@@ -332,6 +332,7 @@
 //engine/bazel/tests:tysan_needs_llvm_test a flavour refused under Xcode's clang with its Fix: line; Xcode's clang is macOS's alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
@@ -786,6 +787,7 @@
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
@@ -1345,6 +1347,7 @@
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
@@ -1744,6 +1747,7 @@
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
