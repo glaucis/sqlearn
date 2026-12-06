@@ -96,3 +96,11 @@ test:ci --test_output=errors
 # Linux's own sandbox, seen to be on by //engine/bazel/tests:sandbox_test;
 # local for the actions tagged no-sandbox alone (DuckDB's step).
 build:linux --spawn_strategy=linux-sandbox,local
+
+# Windows (part 8): every test reads a runfiles tree, as on macOS and Linux,
+# not a manifest alone. Its links need startup --windows_enable_symlinks, and
+# MSVC's path limits the short output root startup --output_user_root=C:/sqb:
+# startup options this file cannot choose by system, so they are the runner's
+# home .bazelrc, engine/bazel/windows_runner.bazelrc, which bazel.yml copies
+# there (//engine/bazel/toolchain/probe/windows:shell_test holds both).
+build:windows --enable_runfiles

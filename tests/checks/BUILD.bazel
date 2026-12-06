@@ -79,6 +79,8 @@ sq_pytest_files(
                 "//:justfiles",
                 "//engine/bazel:full.sh",
                 "//engine/bazel:skipped_on_linux.txt",
+                "//engine/bazel:windows_runner.bazelrc",
+                "//:.bazelrc",
             ],
         },
     },

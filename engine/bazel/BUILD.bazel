@@ -142,6 +142,13 @@ exports_files(
     ],
 )
 
+# A Windows runner's home .bazelrc (part 8, ruling 5), which bazel.yml copies
+# there: for bazel.yml's test, which reads its startup lines.
+exports_files(
+    ["windows_runner.bazelrc"],
+    visibility = ["//tests/checks:__pkg__"],
+)
+
 exports_files(
     ["flags.bzl"],
     visibility = ["//engine/bazel/tests:__pkg__"],

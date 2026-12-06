@@ -13,6 +13,8 @@ ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f  gitleaks_8.30.
 5bcb76f9e94651f1eeec72243a69b03b4cd589c104611c583a59d4abbf9ea15a  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-darwin-arm64
 41349440c343005f0531ad128df3d3da58e39d5b50bda3eb495e186c2e0bd23b  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-arm64
 24f30faa845410547a4fdeaa8d083e2eb9e95438b996ca76a0102ff8ef171334  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-linux-x86_64
+9ddf9e2afa8014d7c1634d824d1f4fe601a1c5e87fe8be4af15532e4aa3b6663  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-windows-arm64.exe
+9047d4453819a4215b7f95f97f38d084fc199a62dc961bce2244a4b0c975304b  https://github.com/bazelbuild/bazel/releases/download/9.3.3/bazel-9.3.3-windows-x86_64.exe
 d9c9c3a2826d1d8f592a9d463e62aed7f4dcacc5ab48e8de6be53c420b34b971  https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-darwin-arm64
 470844069d710d0b7740e55007071c63e4d00be89a833dce5d1a91790e84dc28  https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-amd64
 e33b41bdb36eca5dfa69647333f4f148272654b98cddcea12f38fac5ec0a00ff  https://github.com/bazel-contrib/buildtools/releases/download/v10.2.0/buildifier-linux-arm64

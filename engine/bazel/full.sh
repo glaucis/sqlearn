@@ -16,9 +16,12 @@
 #
 #   bash engine/bazel/full.sh --place macos|linux [--dry | --rows]
 #       [--events <folder>] [-- <bazel option> ...]
+#   bash engine/bazel/full.sh --patterns every|cxx|windows-change
 #
 # --dry prints each row's commands and the flavours with no row, and runs
-# nothing; --rows prints the place's rows' names, one a line. --events
+# nothing; --rows prints the place's rows' names, one a line; --patterns
+# prints one set of patterns below on one line (bazel.yml reads
+# windows-change, Windows' default patterns), and runs nothing. --events
 # writes each row's build events to <folder>/<row>.json (bazel.yml reads
 # them). Options after -- go to every command (--config=ci). SQ_BAZEL names
 # another Bazel (full_rows_test's stand-in); tools/bin/bazel by default.
@@ -36,6 +39,15 @@ EVERY="//... -//engine/extension:sql_sanitized -//tests:coverage_test"
 # folder is another (engine/bazel/sanitize.bzl), and its tests there built a
 # second sanitized DuckDB, 7 minutes cold on this Mac (part 5, task 11).
 CXX="//engine/... -//engine/extension/... -//engine/module/... -//engine/wheel/... -//engine/sqllogic/... -//engine/bazel/duckdb/..."
+# Windows' C++ patterns until Python is built there (part 8, ruling 19 of
+# docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md):
+# CXX less Bazel's Python (//engine/bazel/python/...) and each package of
+# //engine/bazel/... with a py_test, one exclusion a package, since a
+# py_test cannot be analysed on Windows before 8b gives it a Python. They
+# are the default patterns of bazel.yml's Windows runs (--patterns
+# windows-change) until task 10 widens them to //...; full_rows_test holds
+# them to CXX.
+CXX_WINDOWS="$CXX -//engine/bazel/python/... -//engine/bazel:all -//engine/bazel/blas:all -//engine/bazel/tests:all -//engine/bazel/tests/checks:all -//engine/bazel/tests/pytest:all -//engine/bazel/toolchain/tests:all"
 
 # One row a line: place|row|built first by name|options|test patterns.
 # macOS's flavours of the locked LLVM alone take --config=llvm first
@@ -75,6 +87,19 @@ while [ "$#" -gt 0 ]; do
     --dry) dry=1 && shift ;;
     --rows) rows=1 && shift ;;
     --events) events="${2:-}" && shift 2 || { echo "--events needs a folder" >&2; exit 2; } ;;
+    --patterns)
+      case "${2:-}" in
+        every) echo "$EVERY" ;;
+        cxx) echo "$CXX" ;;
+        windows-change) echo "$CXX_WINDOWS" ;;
+        *)
+          echo "full.sh --patterns takes every, cxx or windows-change, not '${2:-}'." >&2
+          echo "Fix: bash engine/bazel/full.sh --patterns windows-change" >&2
+          exit 2
+          ;;
+      esac
+      exit 0
+      ;;
     --) shift && extra=("$@") && break ;;
     *)
       echo "full.sh: unknown argument '$1'." >&2

@@ -50,6 +50,12 @@ check tried, and Apple clang's module was the same to the byte.
 - Linux was tried before anything was built: its LLVM needs no libc++ (ADR
   0085).
 - Windows joins when its port resumes (#89): conda-forge lacks tools there.
+  Until then `bash tools/fetch.sh` fetches Bazel's pinned release binary
+  alone on Windows (`bazel-9.3.3-windows-x86_64.exe` or `-arm64.exe`, by the
+  registry's processor, pinned in `tools/checksums.txt`; part 8 of the move
+  to Bazel, #106): no pixi, gitleaks or buildifier, since no check runs
+  there. MSVC, CMake and Ninja stay the image's Visual Studio's, and ccache
+  `just runner tools`' pinned zip, as today.
 - The lock proves the bytes are those first locked, not who built them: pixi
   checks no signature.
 - How an update is proposed is decision 7 of the brief, open.

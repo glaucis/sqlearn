@@ -34,6 +34,20 @@ PLACES = {
 }
 """Each place's names in pixi's and gitleaks' archives and in Bazel's binary."""
 
+WINDOWS = {"AMD64": "windows-x86_64", "ARM64": "windows-arm64"}
+"""Each Windows processor, as the registry names it, and its Bazel binary's
+name, which ends in ``.exe`` on Windows alone. Windows takes Bazel and nothing
+else: tools/pixi.lock has no Windows platform (ADR 0084)."""
+
+REG = """#!/bin/sh
+echo "$@" >> "{log}"
+printf '\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\'
+printf 'Session Manager\\Environment\r\n'
+printf '    PROCESSOR_ARCHITECTURE    REG_SZ    {machine}\r\n\r\n'
+"""
+"""Windows' reg, as Git's bash finds it, answering for one processor, its lines
+ended as Windows ends them."""
+
 BUILDIFIER = {
     ("Darwin", "arm64"): "buildifier-darwin-arm64",
     ("Linux", "x86_64"): "buildifier-linux-amd64",
@@ -142,6 +156,12 @@ class Scratch:
             (self.served / name).write_text(text)
             own = hashlib.sha256(text.encode()).hexdigest()
             lines.append(f"{own}  https://example.invalid/{version}/{name}\n")
+        for bazel in WINDOWS.values():
+            name = f"bazel-{version}-{bazel}.exe"
+            text = f'#!/bin/sh\necho bazel {version} {bazel} "$@"\n'
+            (self.served / name).write_text(text)
+            own = hashlib.sha256(text.encode()).hexdigest()
+            lines.append(f"{own}  https://example.invalid/{version}/{name}\n")
         for pixi, gitleaks, bazel in PLACES.values():
             name = f"bazel-{version}-{bazel}"
             text = f'#!/bin/sh\necho bazel {version} {bazel} "$@"\n'
@@ -201,6 +221,13 @@ class Scratch:
             "uname",
             f'#!/bin/sh\ncase "$1" in -s) echo {name} ;; -m) echo {machine} ;; esac\n',
         )
+
+    def windows(self, machine: str) -> None:
+        """Make the machine Git's bash on Windows, its processor `machine` in
+        the registry: uname says x86_64 on every Windows processor, since
+        Git's bash is an x64 program, emulated on arm64."""
+        self.system("MINGW64_NT-10.0-26100", "x86_64")
+        self._program("reg", REG.format(log=self.path / "reg.log", machine=machine))
 
     def run(
         self, *args: str, cwd: Path | None = None, **env: str
@@ -312,14 +339,14 @@ def test_buildifier_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
 
 
 def test_bazelversion_names_the_pinned_bazel() -> None:
-    """``.bazelversion``'s one line is the version of the three Bazel binaries
+    """``.bazelversion``'s one line is the version of the five Bazel binaries
     ``tools/checksums.txt`` pins, so a Bazel started some other way (bazelisk,
     an editor's plug-in) asks for the same one."""
     pinned = re.findall(
         r"/bazelbuild/bazel/releases/download/([^/\s]+)/bazel-",
         (TOOLS / "checksums.txt").read_text(),
     )
-    assert len(pinned) == 3
+    assert len(pinned) == 5
     assert len(set(pinned)) == 1
     assert (REPO / ".bazelversion").read_text() == f"{pinned[0]}\n"
 
@@ -462,6 +489,51 @@ def test_each_place_takes_its_own_files(
         f"bazel-1-{bazel}",
         BUILDIFIER[system, machine],
     ]
+
+
+@pytest.mark.parametrize("machine", list(WINDOWS))
+def test_windows_takes_its_processors_bazel_alone(
+    scratch: Scratch, machine: str
+) -> None:
+    """The registry's processor, not uname's (x86_64 on arm64 too), names the
+    binary; pixi, gitleaks and buildifier are not asked for, and said so; the
+    binary is in place as bazel.exe, copied into bin/."""
+    scratch.windows(machine)
+    done = scratch.run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert scratch.downloads() == [f"bazel-1-{WINDOWS[machine]}.exe"]
+    assert "PROCESSOR_ARCHITECTURE" in (scratch.path / "reg.log").read_text()
+    assert scratch.installs() == []
+    assert "not fetched on Windows" in done.stdout
+    program = scratch.tools / ".pixi-bin" / "bazel.exe"
+    copied = scratch.tools / "bin" / "bazel.exe"
+    assert os.access(program, os.X_OK)
+    assert not copied.is_symlink()
+    assert copied.read_bytes() == program.read_bytes()
+    assert sorted(p.name for p in (scratch.tools / "bin").iterdir()) == ["bazel.exe"]
+    assert scratch.left_over() == []
+
+
+def test_windows_fetching_again_changes_nothing(scratch: Scratch) -> None:
+    """What is in place is kept, as elsewhere."""
+    scratch.windows("ARM64")
+    assert scratch.run().returncode == 0
+    before = scratch.tree()
+    done = scratch.run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert scratch.downloads() == ["bazel-1-windows-arm64.exe"]
+    assert scratch.tree() == before
+
+
+@pytest.mark.parametrize("machine", ["x86", "IA64", ""])
+def test_another_windows_processor_is_refused(scratch: Scratch, machine: str) -> None:
+    """No Bazel is pinned for it: said, with nothing fetched."""
+    scratch.windows(machine)
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "No tools are locked" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.downloads() == []
 
 
 @pytest.mark.parametrize(
@@ -996,11 +1068,12 @@ def test_the_real_checksums_cover_each_place() -> None:
     """Two archives a place, over https, and the program in each, and Bazel's
     and buildifier's release binaries, each with a whole SHA-256."""
     lines = (TOOLS / "checksums.txt").read_text().splitlines()
-    assert len(lines) == 6 * len(PLACES)
+    assert len(lines) == 6 * len(PLACES) + len(WINDOWS)
     where = (
         r"(https://github\.com/\S+\.tar\.gz|\S+\.tar\.gz:(pixi|gitleaks)"
         r"|https://github\.com/bazelbuild/bazel/releases/download/9\.3\.3/"
-        r"bazel-9\.3\.3-(darwin-arm64|linux-x86_64|linux-arm64)"
+        r"bazel-9\.3\.3-(darwin-arm64|linux-x86_64|linux-arm64"
+        r"|windows-x86_64\.exe|windows-arm64\.exe)"
         r"|https://github\.com/bazel-contrib/buildtools/releases/download/v10\.2\.0/"
         r"buildifier-(darwin-arm64|linux-amd64|linux-arm64))"
     )
@@ -1008,6 +1081,8 @@ def test_the_real_checksums_cover_each_place() -> None:
         assert re.fullmatch(rf"[0-9a-f]{{64}}  {where}", line)
     for buildifier in BUILDIFIER.values():
         assert sum(line.endswith(f"/v10.2.0/{buildifier}") for line in lines) == 1
+    for bazel in WINDOWS.values():
+        assert sum(line.endswith(f"/bazel-9.3.3-{bazel}.exe") for line in lines) == 1
     for pixi, gitleaks, bazel in PLACES.values():
         assert sum(line.endswith(f"/bazel-9.3.3-{bazel}") for line in lines) == 1
         assert sum(f"/v0.85.0/pixi-{pixi}." in line for line in lines) == 1

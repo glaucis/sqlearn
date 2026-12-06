@@ -41,6 +41,11 @@ fault:
 - with a stand-in Bazel whose tsan row fails, the script runs every later
   row, exits 1, and its closing table names tsan as failed, the others as
   passed.
+- `full.sh --patterns windows-change`, Windows' default patterns until 8b
+  builds Python there (ruling 19 of part 8a's plan), is `--patterns cxx`
+  less the packages that ruling names (`WINDOWS_LEFT_OUT`), no more and no
+  fewer; `--patterns cxx` is the patterns of Linux's tsan row, and
+  `--patterns every` its dev row's.
 
     full_rows_test.py <full.sh> <.bazelrc> <flags.bzl> <check_tests.txt>
         <skipped_on_linux.txt>
@@ -61,6 +66,17 @@ NO_CHECKS = "--test_tag_filters=-check"
 LLVM = "--config=llvm"
 # The patterns of the by-change tier, which the dev row runs everything of.
 EVERYTHING = "//..."
+# What Windows' patterns leave out of CXX until 8b (ruling 19): Bazel's
+# Python, and each package of //engine/bazel/... with a py_test, one a package.
+WINDOWS_LEFT_OUT = [
+    "-//engine/bazel/python/...",
+    "-//engine/bazel:all",
+    "-//engine/bazel/blas:all",
+    "-//engine/bazel/tests:all",
+    "-//engine/bazel/tests/checks:all",
+    "-//engine/bazel/tests/pytest:all",
+    "-//engine/bazel/toolchain/tests:all",
+]
 
 
 def flavours(bazelrc: str) -> list[str]:
@@ -341,6 +357,35 @@ exit 0
 """
 
 
+def printed(script: str, name: str) -> list[str]:
+    """Return the words of `full.sh --patterns <name>`."""
+    done = subprocess.run(
+        ["bash", script, "--patterns", name],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        sys.exit(f"full.sh --patterns {name} exited {done.returncode}:\n{done.stderr}")
+    return done.stdout.split()
+
+
+def check_pattern_sets(script: str, linux: list[str]) -> list[str]:
+    """Return the faults of the sets `full.sh --patterns` prints."""
+    faults = []
+    cxx, windows = printed(script, "cxx"), printed(script, "windows-change")
+    if windows != cxx + WINDOWS_LEFT_OUT:
+        faults.append(
+            f"--patterns windows-change is {windows}, not --patterns cxx "
+            f"{cxx} less {WINDOWS_LEFT_OUT} (ruling 19)"
+        )
+    rows = dict(commands(linux))
+    for name, row in (("cxx", "tsan"), ("every", "dev")):
+        if printed(script, name) != patterns(rows.get(row, [])):
+            faults.append(f"--patterns {name} is not Linux's {row} row's patterns")
+    return faults
+
+
 def check_failure(script: str) -> list[str]:
     """Return the faults of a run whose tsan row fails, by a stand-in Bazel."""
     with tempfile.TemporaryDirectory() as scratch:
@@ -441,6 +486,7 @@ def main(argv: list[str]) -> int:
         names = list(dict.fromkeys(row for row, _ in commands(lines)))
         if dry(script, place, "--rows") != names:
             faults.append(f"{place}: --rows is not --dry's rows {names}")
+    faults += check_pattern_sets(script, dry(script, "linux"))
     faults += check_failure(script)
     faults += check_planted(dry(script, "macos"), dry(script, "linux"))
     faults += check_planted_checks(dry(script, "macos"), dry(script, "linux"))

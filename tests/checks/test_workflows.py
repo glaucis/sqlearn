@@ -757,7 +757,7 @@ def test_a_part_of_the_cache_hash_that_fails_prints_no_hash(tmp_path, missing):
 
 
 def _bazel() -> dict[str, Any]:
-    """bazel.yml, Bazel's trial on Linux beside the old workflows."""
+    """bazel.yml, Bazel's trial on Linux and Windows beside the old workflows."""
     return _load(WORKFLOWS / "bazel.yml")
 
 
@@ -772,8 +772,101 @@ def test_bazel_runs_on_the_places_tables_runners():
         assert found, name
         assert yaml.safe_load(found[1]) == {
             place: _places.PLACES[place].runner
-            for place in ("linux-x64", "linux-arm64")
+            for place in ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
         }
+
+
+LINUX_ALONE = ("sysctl", "find /tmp", "-printf", "_manylinux")
+"""What only a Linux runner has: AppArmor's setting, GNU find's -printf over
+/tmp, auditwheel and the manylinux image."""
+
+
+def test_bazels_linux_steps_are_linuxs_alone():
+    """On a Windows runner (part 8) no step reaches for what Linux alone has."""
+    steps = _bazel()["jobs"]["bazel"]["steps"]
+    linux = [s for s in steps if any(w in s.get("run", "") for w in LINUX_ALONE)]
+    assert len(linux) == 3
+    for step in linux:
+        assert "runner.os == 'Linux'" in step.get("if", ""), step.get("name")
+
+
+def test_bazel_on_windows_has_gits_bash_its_home_bazelrc_and_bazel():
+    """Before Bazel first starts there: BAZEL_SH is Git for Windows' bash,
+    the runner's home .bazelrc the repository's file, and Bazel is fetched;
+    then its own answers are given to the probe."""
+    steps = _bazel()["jobs"]["bazel"]["steps"]
+    names = [step.get("name") for step in steps]
+    setup = _bazel_step("Bazel on Windows, its shell and its output root")
+    assert setup["if"] == "runner.os == 'Windows'"
+    assert "BAZEL_SH=C:\\Program Files\\Git\\bin\\bash.exe" in setup["run"]
+    assert "cat engine/bazel/windows_runner.bazelrc >" in setup["run"]
+    assert setup["run"].endswith("bash tools/fetch.sh")
+    where = _bazel_step("Where Bazel keeps its files on Windows")
+    assert where["if"] == "runner.os == 'Windows'"
+    for name in ("SQ_OUTPUT_BASE", "SQ_REPOSITORY_CACHE", "SQ_NATIVE_HOME"):
+        assert f"{name}=" in where["run"]
+    first = min(
+        i for i, step in enumerate(steps) if "tools/bin/bazel" in step.get("run", "")
+    )
+    assert names.index("Bazel on Windows, its shell and its output root") < first
+    startup = (REPO / "engine/bazel/windows_runner.bazelrc").read_text()
+    assert "startup --output_user_root=C:/sqb\n" in startup
+    assert "startup --windows_enable_symlinks\n" in startup
+    assert "build:windows --enable_runfiles\n" in (REPO / ".bazelrc").read_text()
+
+
+def test_bazel_on_windows_analyses_everything_first_and_fails_on_the_tests():
+    """The analysis of //... with --keep_going names every package with no
+    Windows answer, and fails no run by itself; the tests' build after it is
+    what fails one."""
+    steps = _bazel()["jobs"]["bazel"]["steps"]
+    names = [step.get("name") for step in steps]
+    analysis = _bazel_step("What Bazel cannot analyse on Windows yet")
+    assert analysis["if"] == "runner.os == 'Windows'"
+    assert analysis["continue-on-error"] is True
+    assert (
+        "tools/bin/bazel build --nobuild --keep_going --config=ci //..."
+        in analysis["run"]
+    )
+    assert names.index("What Bazel cannot analyse on Windows yet") < names.index(
+        "The tests' targets, built"
+    )
+    for name in ("The tests' targets, built", "The tests"):
+        assert "continue-on-error" not in _bazel_step(name)
+
+
+@pytest.mark.parametrize(
+    ("system", "given", "tested"),
+    [
+        ("Linux", "//...", "//..."),
+        ("Linux", "//engine/...", "//engine/..."),
+        ("Windows", "//x:all", "//x:all"),
+        ("Windows", "//...", None),
+    ],
+)
+def test_bazels_patterns_are_windows_own_by_default(tmp_path, system, given, tested):
+    """On Windows the default patterns are full.sh's CXX_WINDOWS (ruling
+    19), given patterns are kept, and Linux's are the given ones."""
+    (tmp_path / "engine" / "bazel").mkdir(parents=True)
+    (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
+        REPO / "engine" / "bazel" / "full.sh"
+    )
+    env = tmp_path / "env"
+    found, _ = _run_bazel_step(
+        "The patterns tested",
+        tmp_path,
+        RUNNER_OS=system,
+        PATTERNS=given,
+        GITHUB_ENV=str(env),
+    )
+    assert found == 0
+    windows = subprocess.run(
+        ["bash", str(REPO / "engine/bazel/full.sh"), "--patterns", "windows-change"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    assert env.read_text() == f"TESTED={tested or windows}\n"
 
 
 def test_bazel_is_started_by_hand_alone():
@@ -835,8 +928,25 @@ def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
     default = _on(_bazel())["workflow_dispatch"]["inputs"]["patterns"]["default"]
     assert default == "//..."
     assert prune["if"] == (
-        f"success() && inputs.patterns == '{default}' && inputs.wheel"
+        f"success() && inputs.patterns == '{default}' && "
+        "(env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')"
     )
+
+
+def test_bazel_on_windows_reads_wheel_as_false_and_says_so():
+    """Windows builds no wheel (stage 3 of #89, ruling 20): every wheel step
+    reads env.WHEEL, false there whatever was asked, and a Windows run
+    started with the default says so; the prune's whole is then the
+    default patterns alone."""
+    env = _bazel()["jobs"]["bazel"]["env"]
+    assert env["BUILDS_WHEEL"] == "${{ startsWith(inputs.place, 'linux-') }}"
+    assert env["WHEEL"] == "${{ inputs.wheel && startsWith(inputs.place, 'linux-') }}"
+    said = _bazel_step("The wheel, not built on Windows")
+    assert said["if"] == "runner.os == 'Windows' && inputs.wheel"
+    assert "stage 3 of #89" in said["run"]
+    for step in _bazel()["jobs"]["bazel"]["steps"]:
+        if step.get("name") != "The wheel, not built on Windows":
+            assert "inputs.wheel" not in step.get("if", ""), step.get("name")
 
 
 def _fake_just(folder: Path, lines: str, code: int) -> Path:
@@ -940,25 +1050,35 @@ def test_bazel_names_no_test_of_the_skip_list():
 
 
 @pytest.mark.parametrize(
-    ("place", "code"),
-    [("linux-x64", 0), ("linux-arm64", 0), ("macos-arm64", 1), ("windows-x64", 1)],
+    ("place", "tier", "code"),
+    [
+        ("linux-x64", "change", 0),
+        ("linux-arm64", "full", 0),
+        ("windows-x64", "change", 0),
+        ("windows-arm64", "change", 0),
+        ("windows-x64", "full", 1),
+        ("macos-arm64", "change", 1),
+        ("windows-x86", "change", 1),
+    ],
 )
-def test_bazel_refuses_a_place_that_is_not_linuxs(place, code):
-    """Before anything is fetched, with what to do."""
-    (step,) = [
-        step
-        for step in _bazel()["jobs"]["bazel"]["steps"]
-        if step.get("name") == "The place is one of Linux's"
-    ]
-    done = subprocess.run(
-        ["bash", "-c", step["run"]],
-        env={**os.environ, "PLACE": place},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == code
-    assert ("Fix:" in done.stdout) == bool(code)
+def test_bazel_refuses_a_place_it_does_not_build(place, tier, code):
+    """Before anything is fetched, with what to do, in both jobs: Linux's
+    and Windows' places alone, and Windows' full tier not before its rows."""
+    for job in ("bazel", "today"):
+        (step,) = [
+            step
+            for step in _bazel()["jobs"][job]["steps"]
+            if step.get("name") == "The place is one Bazel builds on GitHub"
+        ]
+        done = subprocess.run(
+            ["bash", "-c", step["run"]],
+            env={**os.environ, "PLACE": place, "TIER": tier},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == code, job
+        assert ("Fix:" in done.stdout) == bool(code), job
 
 
 def test_bazels_tier_is_change_by_default_or_full():
@@ -1066,11 +1186,12 @@ def test_bazels_full_run_skips_the_wheels_cached_tests():
     which would answer from the cache, and its summary are the change
     tier's alone; the wheel's checks in the image still run."""
     alone = "inputs.tier != 'full'"
-    assert _bazel_step("The wheel's tests")["if"] == f"inputs.wheel && {alone}"
+    wheel = "env.WHEEL == 'true'"
+    assert _bazel_step("The wheel's tests")["if"] == f"{wheel} && {alone}"
     assert _bazel_step("What the wheel's tests were")["if"] == (
-        f"always() && inputs.wheel && {alone}"
+        f"always() && {wheel} && {alone}"
     )
     tried = _bazel_step(
         "The wheel shown by auditwheel and tried in the manylinux image"
     )
-    assert tried["if"] == "inputs.wheel"
+    assert tried["if"] == f"runner.os == 'Linux' && {wheel}"

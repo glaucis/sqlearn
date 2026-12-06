@@ -42,10 +42,10 @@ LEGACY = re.compile(
 )
 """A cache of the workflows before: it goes once its place has a new one."""
 
-BAZEL = re.compile(r"^bazel-(?P<place>linux-(?:arm64|x64))-\d+-\d+$")
+BAZEL = re.compile(r"^bazel-(?P<place>(?:linux|windows)-(?:arm64|x64))-\d+-\d+$")
 """``bazel.yml``'s one entry a run: Bazel's disk cache, its downloads and
 DuckDB's ccache, restored as the newest of its place, on this ref else the
-default branch's."""
+default branch's. Linux's places and Windows' (part 8 of the move to Bazel)."""
 
 UNREAD = timedelta(days=7)
 """A Bazel entry not read for this long goes, wherever it is."""

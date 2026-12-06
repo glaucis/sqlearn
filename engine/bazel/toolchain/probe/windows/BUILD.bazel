@@ -1,0 +1,40 @@
+# The Windows probe (part 8 of docs/plans/2026-12-03-bazel.md): Bazel on a
+# Windows runner, compiling nothing. Its shell is Git for Windows' bash, its
+# runfiles a tree of links, its output root the short C:/sqb, and the stores
+# the Actions cache saves under the user's profile (shell_test.sh says each).
+# Windows' alone: it reads what bazel.yml sets on a Windows runner, and Linux's
+# skip list says so. Task 3 of part 8a adds the program's machine type.
+#   gh workflow run bazel.yml -f place=windows-x64 -f wheel=false \
+#       -f patterns=//engine/bazel/toolchain/probe/windows:all
+
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+
+sh_test(
+    name = "shell_test",
+    size = "small",
+    srcs = ["shell_test.sh"],
+    # What bazel.yml writes on a Windows runner: Bazel's own answers
+    # (bazel info output_base, repository_cache) and HOME as a program
+    # Bazel starts sees it; USERPROFILE is where actions/cache's ~ is.
+    env_inherit = [
+        "SQ_OUTPUT_BASE",
+        "SQ_REPOSITORY_CACHE",
+        "SQ_NATIVE_HOME",
+        "USERPROFILE",
+    ],
+    # It reads the runner, not its inputs, so it runs every time, and its
+    # results never enter the disk cache.
+    tags = [
+        "external",
+        "no-cache",
+    ],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+sq_bazel_files()
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
