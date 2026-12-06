@@ -33,7 +33,11 @@ py_test(
         "//engine/bazel:check_tools",
         "//engine/bazel:docstring_tools",
         "//engine/bazel:typing_tools",
-    ] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+    ] + sq_on_our_platforms([
+        "@sqlearn_pypi//pytest",
+        # The docs kind's builders, on a site of Sphinx's own theme.
+        "@sqlearn_pypi//sphinx",
+    ]),
 )
 
 sq_check_plan_test(name = "check_plan_test")

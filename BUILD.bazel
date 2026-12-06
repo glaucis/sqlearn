@@ -5,7 +5,9 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:checks.bzl", "sq_check", "sq_checks", "sq_paths")
+load("//engine/bazel:declares_test.bzl", "sq_declares_test")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:tree.bzl", "sq_folder")
 
 exports_files(
     [
@@ -230,6 +232,70 @@ sq_check(
         "--actionlint": "@sq_build_tools//:actionlint",
         "--zizmor": "@sq_build_tools//:zizmor",
     },
+)
+
+# The docs and their doctests (just build local docs until part 7): Sphinx's
+# html builder, then its doctest builder, each warnings as errors over every
+# page read again, as _site-pages runs them (just/build.just), from a copy
+# of docs/ (every file the checks take there) and src/sqlearn, which is
+# imported ahead of the module's own copy, as the editable install has it
+# today; the module (//engine/module:site) gives the binary, duckdb and
+# sqlearn's metadata. MathJax is Bazel's (@sq_mathjax, fetched once into the
+# repository cache at just/fetch.just's pins), placed where the recipe puts
+# it; intersphinx reads the committed docs/_inventories/.
+filegroup(
+    name = "docs_files",
+    srcs = glob(
+        ["docs/**"],
+        exclude = ["**/.DS_Store"],
+    ),
+)
+
+sq_folder(
+    name = "mathjax",
+    testonly = True,
+    srcs = ["@sq_mathjax//:files"],
+    prefix = "mathjax/",
+)
+
+sq_check(
+    name = "docs_test",
+    size = "medium",
+    files = [
+        ":docs_files",
+        ":sqlearn_sources",
+    ],
+    kind = "docs",
+    placed = {":mathjax": "docs/_static/mathjax"},
+    # The sandbox lets nothing out (Bazel's block-network): a page that
+    # reached the network would fail here, not pass on a machine online.
+    tags = ["block-network"],
+    tools = {"--site": "//engine/module:site"},
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//ipykernel",
+        "@sqlearn_pypi//myst_nb",
+        "@sqlearn_pypi//numpy",
+        "@sqlearn_pypi//numpydoc",
+        "@sqlearn_pypi//pydata_sphinx_theme",
+        "@sqlearn_pypi//sphinx",
+        "@sqlearn_pypi//sphinxcontrib_bibtex",
+    ]),
+)
+
+# The copy //:docs_test runs from holds every file the checks take under
+# docs/ (so every file git lists there: //:checks_cover_test) and every file
+# of src/sqlearn.
+sq_declares_test(
+    name = "docs_declares_test",
+    expected = [
+        ":checked_files",
+        ":sqlearn_sources",
+    ],
+    prefixes = [
+        "docs/",
+        "src/sqlearn/",
+    ],
+    target_under_test = ":docs_test_tree",
 )
 
 # The paths of the files sq_checks' exclude leaves out, one a line, for the

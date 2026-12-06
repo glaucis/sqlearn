@@ -940,6 +940,44 @@ sh_test(
     ],
 )
 
+# Bazel's MathJax (engine/bazel/toolchain/mathjax.bzl) is the release
+# just/fetch.just pins: the version and both tarballs' integrities, read
+# from both files, on every place (it reads text alone).
+sh_test(
+    name = "mathjax_pins_test",
+    size = "small",
+    srcs = ["mathjax_pins_test.sh"],
+    args = [
+        "$(rootpath //engine/bazel/toolchain:mathjax.bzl)",
+        "$(rootpaths //:justfiles)",
+    ],
+    data = [
+        "//:justfiles",
+        "//engine/bazel/toolchain:mathjax.bzl",
+    ],
+)
+
+# And it lays the two packages out as the recipe's copy lines do: its
+# mathjax/ holds the files of the tree _fetch-mathjax writes into
+# docs/_static/mathjax/, less the recipe's .pinned stamp, and no other.
+py_test(
+    name = "mathjax_layout_test",
+    size = "small",
+    srcs = ["mathjax_layout_test.py"],
+    args = [
+        "$(rootpath @sq_mathjax//:mathjax/tex-chtml.js)",
+        "$(rootpaths //:justfiles)",
+    ],
+    data = [
+        "//:justfiles",
+        "@sq_mathjax//:files",
+        "@sq_mathjax//:mathjax/tex-chtml.js",
+        "@sq_mathjax//:npm",
+    ],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
 # In mutate, Mull's plugin read engine/mull.yml through MULL_CONFIG and its
 # paths matched Bazel's: core's objects hold mutants named under
 # engine/src/core/, the bindings' none (engine/mull.yml's excludePaths). Built

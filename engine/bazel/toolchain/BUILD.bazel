@@ -29,10 +29,13 @@ exports_files(
     visibility = ["//tests/validation:__pkg__"],
 )
 
-# Mull's pins, which //engine/bazel/tests:mull_pins_test holds to
-# just/fetch.just's.
+# Mull's and MathJax's pins, which //engine/bazel/tests:mull_pins_test and
+# :mathjax_pins_test hold to just/fetch.just's.
 exports_files(
-    ["mull.bzl"],
+    [
+        "mathjax.bzl",
+        "mull.bzl",
+    ],
     visibility = ["//engine/bazel/tests:__pkg__"],
 )
 

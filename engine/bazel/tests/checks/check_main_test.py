@@ -142,7 +142,7 @@ def _run(
         "--zizmor",
         _given("SQ_ZIZMOR"),
     ]
-    if kind == "typing":
+    if kind in ("typing", "docs"):
         # No module here: the cases' Python imports nothing of sqlearn's.
         site = tmp_path / "site"
         site.mkdir(exist_ok=True)
@@ -304,7 +304,16 @@ def test_the_same_file_in_form_passes(tmp_path: Path, tool: str) -> None:
 
 @pytest.mark.parametrize(
     "kind",
-    ["format", "lint", "spelling", "docstrings", "typing", "devdata", "workflows"],
+    [
+        "format",
+        "lint",
+        "spelling",
+        "docstrings",
+        "typing",
+        "devdata",
+        "workflows",
+        "docs",
+    ],
 )
 def test_a_run_given_no_file_fails(tmp_path: Path, kind: str) -> None:
     """A check that checked nothing never passes."""
@@ -601,6 +610,62 @@ def test_the_development_data_named_is_refused_as_today(tmp_path: Path) -> None:
     assert run.code == 1, run.output
     assert f"src/sqlearn/mod.py:2:# {word}" in run.output, run.output
     assert f"src/ names {word}/, which never ships (ADR 0053)" in run.output
+
+
+SITE_CONF = 'extensions = ["sphinx.ext.doctest"]\nexclude_patterns = ["_build"]\n'
+"""A site of Sphinx's own theme, with doctests: the docs kind's cases."""
+
+PAGE = """\
+Title
+=====
+
+.. doctest::
+
+   >>> 1 + 1
+   {answer}
+"""
+"""A page of one doctest, its expected output given."""
+
+
+def test_a_doctest_with_another_answer_fails_naming_its_page(tmp_path: Path) -> None:
+    """Sphinx's doctest builder fails the docs, naming the page, after html."""
+    files = {"docs/conf.py": SITE_CONF, "docs/index.rst": PAGE.format(answer="3")}
+    run = _run(tmp_path, "docs", files)
+    assert run.code == 1, run.output
+    assert "== sphinx html:" in run.output and "== sphinx doctest:" in run.output
+    assert "index.rst" in run.output and "1 failure" in run.output, run.output
+
+
+def test_the_same_page_with_its_answer_passes(tmp_path: Path) -> None:
+    """The same page with the right answer passes both builders."""
+    files = {"docs/conf.py": SITE_CONF, "docs/index.rst": PAGE.format(answer="2")}
+    run = _run(tmp_path, "docs", files)
+    assert run.code == 0, run.output
+    assert "1 tests" in run.output and "docs: 2 files passed" in run.output
+
+
+def test_a_warning_fails_the_docs(tmp_path: Path) -> None:
+    """A toctree naming a missing page is a warning, and warnings fail (-W)."""
+    page = PAGE.format(answer="2") + "\n.. toctree::\n\n   missing\n"
+    files = {"docs/conf.py": SITE_CONF, "docs/index.rst": page}
+    run = _run(tmp_path, "docs", files)
+    assert run.code == 1, run.output
+    assert "nonexisting document 'missing'" in run.output, run.output
+
+
+def test_the_docs_take_docs_and_sqlearn_alone(tmp_path: Path) -> None:
+    """A file outside docs/ and src/sqlearn/ is no file of the docs kind's."""
+    files = {"docs/conf.py": SITE_CONF, "README.md": "# Title\n"}
+    run = _run(tmp_path, "docs", files)
+    assert run.code == 1 and "README.md is no file a docs tool takes" in run.output
+
+
+def test_the_docs_with_no_site_are_refused(tmp_path: Path) -> None:
+    """With no --site, sqlearn would be imported from wherever: refused."""
+    files = {"docs/conf.py": SITE_CONF, "docs/index.rst": PAGE.format(answer="2")}
+    command = ["--site", ""]
+    run = _run(tmp_path, "docs", files, *command)
+    assert run.code == 1 and "sphinx html runs with no --site" in run.output
 
 
 def test_no_tool_writes_the_copy(tmp_path: Path) -> None:

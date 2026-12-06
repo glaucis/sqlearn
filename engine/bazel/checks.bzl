@@ -33,9 +33,11 @@ What each kind takes, by the file's name (check_main.py's STEPS):
 - docstrings: the `.py` files under src/ (numpydoc, pydoclint).
 
 - `sq_check(name, kind, files, settings = [], tools = {}, deps = [],
-  size = "small")`: one test of the main's kind over `files`, from an
-  `sq_tree` copy of them and of `settings`, tagged `check` and
-  `check_<kind>`: //:typing_test, //:devdata_test, //:workflows_test.
+  size = "small", placed = {}, tags = [])`: one test of the main's kind
+  over `files`, from an `sq_tree` copy of them and of `settings` (and of
+  `placed`, each at its own place), tagged `check`, `check_<kind>` and
+  `tags`: //:typing_test,
+  //:devdata_test, //:workflows_test, //:docs_test.
 - `sq_paths(name, srcs)`: a file listing the paths of `srcs`' files from
   the checkout's root, one a line, empty when they have none, for an
   argument `$(rootpaths)` would refuse on an empty filegroup
@@ -321,7 +323,7 @@ sq_paths = rule(
     },
 )
 
-def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "small"):
+def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "small", placed = {}, tags = []):
     """One test of a check of the whole repository, run by check_main.py.
 
     Args:
@@ -335,11 +337,17 @@ def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "sm
         deps: Python libraries the main needs beyond ruff's, rumdl's, typos'
             and gersemi's: the kind's own tools.
         size: Bazel's size of the test.
+        placed: A label of one file or folder to its place in the copy
+            (sq_tree's placed): what the tools read there and do not check
+            (MathJax, under the docs).
+        tags: Bazel's tags beside `check` and `check_<kind>`
+            (`block-network`: the docs).
     """
     sq_tree(
         name = name + "_tree",
         # A settings file may be among the files checked (actionlint's).
         srcs = files + [s for s in settings if s not in files],
+        placed = placed,
         testonly = True,
     )
     args = [
@@ -365,7 +373,7 @@ def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "sm
         data = [":" + name + "_tree"] + files + [s for s in settings if s not in files] +
                list(tools.values()),
         deps = [_PYTHON_TOOLS] + deps,
-        tags = ["check", "check_" + kind],
+        tags = ["check", "check_" + kind] + tags,
         # No __init__.py is made: the main imports nothing of ours.
         legacy_create_init = 0,
     )

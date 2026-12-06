@@ -3,7 +3,7 @@
 Run as:
 
     check_main.py --kind <format | lint | spelling | docstrings | typing
-            | devdata | workflows> --root <copy>
+            | devdata | workflows | docs> --root <copy>
         --file <place> ... [--settings <place> ...]
         [--clang-format <program>] [--buildifier <program>]
         [--buildifier-warnings <place>] [--site <folder>]
@@ -44,7 +44,15 @@ gave, as `validation/_checks.py`'s `run` does today:
 - workflows: the locked `actionlint -no-color` on the workflow files, with
   `.github/actionlint.yaml` (a copy has no `.git` for it to find its project
   by) and with no shellcheck or pyflakes (no lock holds them), then the
-  locked `zizmor --offline` over `.github` at today's level.
+  locked `zizmor --offline` over `.github` at today's level;
+- docs: Sphinx's html builder, then its doctest builder, each `-W
+  --keep-going --fresh-env` from `docs` into a folder of TEST_TMPDIR, as
+  `just/build.just`'s `_site-pages` runs them, on this Python with the
+  test's import path behind the copy's `src/` (imported first, as today's
+  editable install) and `--site` (the binary, duckdb, sqlearn's metadata).
+  The `{code-cell}` blocks run in a kernel `python3` of this Python, its
+  kernelspec written in the test's own Jupyter folder, the first Jupyter
+  searches, so no kernelspec of the machine's is taken.
 
 ruff, rumdl and typos are the programs of the lock's packages (uv.lock,
 through the pip hub), found in the `bin/` folder rules_python puts beside each
@@ -65,6 +73,7 @@ every tool's output kept.
 
 import argparse
 import filecmp
+import json
 import os
 import re
 import shutil
@@ -101,7 +110,16 @@ UPWARD = (
 """The settings files a tool searches upward for. None may lie in a folder
 above the root the checks run from."""
 
-KINDS = ("format", "lint", "spelling", "docstrings", "typing", "devdata", "workflows")
+KINDS = (
+    "format",
+    "lint",
+    "spelling",
+    "docstrings",
+    "typing",
+    "devdata",
+    "workflows",
+    "docs",
+)
 
 PYPROJECT = "pyproject.toml"
 ACTIONLINT_SETTINGS = ".github/actionlint.yaml"
@@ -166,6 +184,11 @@ def is_bazel(path: PurePosixPath) -> bool:
     }
 
 
+def is_docs(path: PurePosixPath) -> bool:
+    """Whether the docs take the file: a page, or a module Sphinx imports."""
+    return path.parts[:1] == ("docs",) or path.parts[:2] == ("src", "sqlearn")
+
+
 def every(path: PurePosixPath) -> bool:
     """Every file: typos reads them all."""
     del path
@@ -210,6 +233,10 @@ STEPS = {
     "workflows": (
         Step("actionlint", is_workflow, (ACTIONLINT_SETTINGS,)),
         Step("zizmor", is_github),
+    ),
+    "docs": (
+        Step("sphinx html", is_docs),
+        Step("sphinx doctest", is_docs),
     ),
 }
 """Each kind's steps, in the order they run."""
@@ -325,6 +352,8 @@ _OPTION_OF = {
     "mypy": "site",
     "actionlint": "actionlint",
     "zizmor": "zizmor",
+    "sphinx html": "site",
+    "sphinx doctest": "site",
 }
 
 
@@ -465,6 +494,21 @@ def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[
             *level,
             ".github",
         ],
+        # _site-pages' two builds, each into the test's own folder.
+        **{
+            f"sphinx {builder}": [
+                *python,
+                "sphinx",
+                "-W",
+                "--keep-going",
+                "--fresh-env",
+                "-b",
+                builder,
+                "docs",
+                str(_scratch() / "docs" / builder),
+            ]
+            for builder in ("html", "doctest")
+        },
     }
     if arguments.buildifier_warnings:
         warnings = _warnings(root / arguments.buildifier_warnings)
@@ -571,6 +615,42 @@ def typing_environment(folder: Path, site: Path) -> Path:
     return folder
 
 
+def docs_environment(environment: dict[str, str], root: Path, site: Path) -> None:
+    """Make the docs' environment out of the tools' one, in place.
+
+    The copy's `src/` first on the import path, then the module's site
+    folder, then the test's; Jupyter's and IPython's folders in the test's
+    own, with a kernelspec `python3` of this Python, the first Jupyter finds.
+    """
+    scratch = _scratch()
+    environment["PYTHONPATH"] = os.pathsep.join(
+        [str(root / "src"), str(site), environment["PYTHONPATH"]]
+    )
+    jupyter = scratch / "jupyter"
+    environment["JUPYTER_DATA_DIR"] = str(jupyter / "data")
+    environment["JUPYTER_CONFIG_DIR"] = str(jupyter / "config")
+    environment["JUPYTER_RUNTIME_DIR"] = str(jupyter / "runtime")
+    environment["IPYTHONDIR"] = str(jupyter / "ipython")
+    kernel = jupyter / "data" / "kernels" / "python3"
+    kernel.mkdir(parents=True)
+    (kernel / "kernel.json").write_text(
+        json.dumps(
+            {
+                "argv": [
+                    sys.executable,
+                    "-m",
+                    "ipykernel_launcher",
+                    "-f",
+                    "{connection_file}",
+                ],
+                "display_name": "Python 3 (ipykernel)",
+                "language": "python",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
 def pydoclint_findings(code: int, output: str) -> tuple[int, str]:
     """Return today's verdict of pydoclint's answer, and what to print.
 
@@ -661,6 +741,8 @@ def main(argv: list[str]) -> int:
             # ty and mypy read the environment's packages alone, never the
             # test's import path.
             del environment["PYTHONPATH"]
+        if arguments.kind == "docs":
+            docs_environment(environment, root, Path(arguments.site))
         failed = []
         for name, command in commands(arguments, root):
             print(f"== {name}: {len(command)} arguments", flush=True)  # noqa: T201

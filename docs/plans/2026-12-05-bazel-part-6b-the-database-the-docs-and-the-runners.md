@@ -133,31 +133,31 @@ from"; ADR 0016.
   `check_docs`; by change. Nothing reaches the network (intersphinx reads
   the committed `docs/_inventories/`).
 
-- [ ] **Step 1: Write the failing tests**: `mathjax_pins_test` (the rule's
+- [x] **Step 1: Write the failing tests**: `mathjax_pins_test` (the rule's
   version and two integrities against `just/fetch.just`'s);
   `mathjax_layout_test` (the repository's file list against the recipe's
   tree, read from `just/fetch.just`'s copy lines, a case with `a11y/` left
   out failing); `//:docs_test`
   itself; an analysis case that it declares every file of `docs/` the cover
   test takes for the root's docs folders and every file of `src/sqlearn`.
-- [ ] **Step 2: Run** `tools/bin/bazel test //:docs_test
+- [x] **Step 2: Run** `tools/bin/bazel test //:docs_test
   //engine/bazel/tests:mathjax_pins_test
   //engine/bazel/tests:mathjax_layout_test` → fail (no rule, no target).
-- [ ] **Step 3: Write** the rule (first fetch, told: two files, their sizes;
+- [x] **Step 3: Write** the rule (first fetch, told: two files, their sizes;
   `tools/bin/bazel mod deps --lockfile_mode=update` if the lock gains an
   entry, its diff read: `@sq_mathjax` alone), the target.
-- [ ] **Step 4: Run** step 2's command → pass, with the network off for the
+- [x] **Step 4: Run** step 2's command → pass, with the network off for the
   test (`--sandbox_block_network` on Linux's run; on this Mac the run after
   the fetch, the repository cache warm); write the cold and the warm time,
   and what a change to one `src/sqlearn` file reruns (the docs test with the
   module's importers). Set beside `just build local docs` on the same tree:
   both pass, the same warnings (none).
-- [ ] **Step 5: Break on purpose**: a doctest's expected output changed in a
+- [x] **Step 5: Break on purpose**: a doctest's expected output changed in a
   page under `docs/` → `//:docs_test` fails naming it; a link to a missing
   page in a toctree → it fails on Sphinx's warning; one integrity of
   `mathjax.bzl` changed → `mathjax_pins_test` fails, and the fetch refuses
   the file. Put each back.
-- [ ] **Step 6: Commit**: `test: the docs and their doctests under Bazel
+- [x] **Step 6: Commit**: `test: the docs and their doctests under Bazel
   (#106)`.
 
 ### Task 8: The validation runners
