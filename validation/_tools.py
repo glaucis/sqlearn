@@ -14,8 +14,9 @@ name (ADR 0084). pixi does not look at a file again once it is there, so
 - each program of the environment's ``bin`` can run, and the environment was
   installed in this folder: pixi writes the folder's path into files, so a copied
   checkout's tools are the first one's;
-- pixi, gitleaks and Bazel have the SHA-256 ``checksums.txt`` gives their
-  programs (Bazel's is its release binary itself, no archive);
+- pixi, gitleaks, Bazel and buildifier have the SHA-256 ``checksums.txt``
+  gives their programs (Bazel's and buildifier's are their release binaries
+  themselves, no archive);
 - ``tools/bin`` holds the chosen links alone, each leading where the fetch led
   it, to a program that can run;
 - on macOS, the Xcode xcrun takes (``DEVELOPER_DIR``, else xcode-select's) is of
@@ -81,7 +82,15 @@ BAZEL = {
 """How each place's Bazel release binary's name ends: the binary is the program,
 pinned as it is served."""
 
-PROGRAMS = ("pixi", "gitleaks", "bazel")
+BUILDIFIER = {
+    "osx-arm64": "darwin-arm64",
+    "linux-64": "linux-amd64",
+    "linux-aarch64": "linux-arm64",
+}
+"""How each place's buildifier release binary's name ends (``buildifier-<x>``):
+the binary is the program, pinned as it is served."""
+
+PROGRAMS = ("pixi", "gitleaks", "bazel", "buildifier")
 """The programs of ``tools/.pixi-bin``: pixi, which the fetch runs, then those
 ``tools/bin`` links to."""
 
@@ -241,8 +250,8 @@ def _locked(root: Path, where: str) -> dict[str, str]:
 
 
 def _programs(root: Path, where: str) -> dict[str, str]:
-    """Return the SHA-256 of pixi's, gitleaks' and Bazel's programs for a
-    place."""
+    """Return the SHA-256 of pixi's, gitleaks', Bazel's and buildifier's
+    programs for a place."""
     name = "tools/checksums.txt"
     pixi, gitleaks = ARCHIVES[where]
     found: dict[str, str] = {}
@@ -250,8 +259,21 @@ def _programs(root: Path, where: str) -> dict[str, str]:
         digest, _, rest = line.partition("  ")
         if rest.startswith("https://"):
             served = rest.rsplit("/", 1)[-1]
-            program = "bazel"
-            mine = served.startswith("bazel-") and served.endswith(f"-{BAZEL[where]}")
+            if served.startswith(("pixi-", "gitleaks_")):
+                # An archive's address: its program's line follows.
+                continue
+            if served.startswith("buildifier-"):
+                program = "buildifier"
+                mine = served == f"buildifier-{BUILDIFIER[where]}"
+            elif served.startswith("bazel-"):
+                program = "bazel"
+                mine = served.endswith(f"-{BAZEL[where]}")
+            else:
+                raise _UnreadableError(
+                    f"{name} has an address of no program it knows: {rest}\n"
+                    "Fix: name its program in validation/_tools.py's _programs, "
+                    "or take the line out"
+                )
         else:
             archive, _, program = rest.partition(":")
             mine = (program == "pixi" and archive == pixi) or (

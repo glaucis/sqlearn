@@ -17,6 +17,9 @@ reruns the test.
   makes, with what it holds. `placed` maps a label of one file or one folder
   to a place of its own. Analysis fails on a file of any other repository,
   and on two files given one place.
+- `sq_folder(name, srcs, prefix)`: the folder `<name>`, holding each file of
+  `srcs`, of any repository, at its path in its repository less `prefix`:
+  a target of one folder for `placed` (//:mathjax, @sq_mathjax's files).
 - The copy holds what its target declares, nothing else: it lies under
   Bazel's execroot, whose links lead to the checkout, so the main runs the
   test from a copy of it in a folder with no checkout file above
@@ -147,6 +150,53 @@ sq_tree = rule(
         ),
         "srcs": attr.label_list(
             doc = "The files the copy holds, each at its place in the repository.",
+            allow_files = True,
+        ),
+    },
+)
+
+def _folder_impl(ctx):
+    folder = ctx.actions.declare_directory(ctx.label.name)
+    lines = []
+    for file in ctx.files.srcs:
+        # The file's path in its own repository.
+        path = file.short_path
+        if path.startswith("../"):
+            path = path.split("/", 2)[2]
+        if not path.startswith(ctx.attr.prefix):
+            fail(("{} lies outside {}'s prefix {}.\n" +
+                  "Fix: name only files under the prefix (sq_folder)").format(file.short_path, ctx.label, ctx.attr.prefix))
+        lines.append("{}\t{}\n".format(file.path, path.removeprefix(ctx.attr.prefix)))
+    if not lines:
+        fail("{} is given no file.\nFix: name the files it holds (sq_folder)".format(ctx.label))
+    copies = ctx.actions.declare_file(ctx.label.name + ".copies")
+    ctx.actions.write(copies, "".join(sorted(lines)))
+    ctx.actions.run_shell(
+        command = _COMMAND,
+        arguments = [folder.path, copies.path],
+        inputs = [copies] + ctx.files.srcs,
+        outputs = [folder],
+        mnemonic = "SqFolder",
+        progress_message = "Copying %{label}'s files",
+    )
+    return [DefaultInfo(
+        files = depset([folder]),
+        runfiles = ctx.runfiles(files = [folder]),
+    )]
+
+# sq_folder: one folder holding files of any repository, each at its path in
+# that repository less `prefix`, for sq_tree's placed, which takes a target
+# of one file or one folder (//:mathjax, MathJax from @sq_mathjax).
+sq_folder = rule(
+    implementation = _folder_impl,
+    doc = "A folder holding the files of srcs, each at its path in its repository less prefix.",
+    attrs = {
+        "prefix": attr.string(
+            doc = "The folder, ending in /, every file lies under; the folder's top.",
+            mandatory = True,
+        ),
+        "srcs": attr.label_list(
+            doc = "The files the folder holds.",
             allow_files = True,
         ),
     },

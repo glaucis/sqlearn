@@ -1,0 +1,13 @@
+# A fixture of sq_checks (engine/bazel/checks.bzl): files in two directories
+# and in the package's own folder, whose tests macro_test.py compares with
+# what the files ask for (engine/bazel/tests/checks/checks_test.bzl).
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel/tests/checks:checks_test.bzl", "sq_checks_observed")
+
+sq_checks()
+
+sq_checks_observed(name = "observed")
+
+sq_bazel_files()

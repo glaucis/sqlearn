@@ -2,11 +2,16 @@
 # sq_group (engine/bazel/group.bzl).
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 
 exports_files(
     glob(["*.cpp"]),
     visibility = ["//engine/src/gram:__pkg__"],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

@@ -8,13 +8,15 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:platforms.bzl", "sq_with_the_step")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
+load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
@@ -56,7 +58,6 @@ cc_library(
     additional_compiler_inputs = SQ_COMPILER_INPUTS,
     copts = SQ_COPTS + SQ_EXTENSION_COPTS,
     local_defines = SQ_DEFINES + _DEFINES,
-    alwayslink = True,
     tags = ["manual"],
     target_compatible_with = _WITH_THE_STEP,
     visibility = [
@@ -72,8 +73,22 @@ cc_library(
         "@duckdb_python//:duckdb_headers",
         # For the link's order alone: the extension comes before DuckDB.
         # Its compiles read no file of the step (the archives give no header).
-        "//engine/bazel/duckdb:duckdb",
+        "//engine/bazel/duckdb",
     ],
+    alwayslink = True,
+)
+
+# clang-tidy, a test a translation unit (engine/bazel/tidy.bzl), each read
+# from the extension's compile through the transition to release, the one
+# flavour it is built in.
+sq_tidy_tests(
+    srcs = [
+        "src/gram_function.cpp",
+        "src/linalg_functions.cpp",
+        "src/sqlearn_extension.cpp",
+    ],
+    in_release = True,
+    target = ":sqlearn_extension",
 )
 
 # duckdb_extension_sqlearn_describe, which the loader registers, from
@@ -91,10 +106,10 @@ cc_library(
     name = "sqlearn_describe_objects",
     srcs = [":sqlearn_describe"],
     copts = SQ_THIRD_PARTY_COPTS,
-    alwayslink = True,
     tags = ["manual"],
     visibility = ["//visibility:private"],
     deps = ["@duckdb_python//:duckdb_headers"],
+    alwayslink = True,
 )
 
 # Each library's compile and archive lines: the toolchain's allow-lists, the
@@ -124,6 +139,7 @@ sq_args_test(
 # changed fails here.
 sh_test(
     name = "describe_test",
+    size = "small",
     srcs = ["//engine/bazel/duckdb:describe_test.sh"],
     args = [
         "$(rootpath :sqlearn_describe)",
@@ -133,7 +149,6 @@ sh_test(
         ":sqlearn_describe",
         "//engine:version_file",
     ],
-    size = "small",
 )
 
 # The SQL tests (engine/sqllogic/CMakeLists.txt): one test a file DuckDB's
@@ -159,6 +174,10 @@ sq_sql_tests(
     # tier): `sql_<file>_sanitized`, with that build's canaries.
     sanitized_runner = "//engine/sqllogic:unittest_sanitized",
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

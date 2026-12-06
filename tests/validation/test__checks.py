@@ -526,6 +526,12 @@ def test_every_task_declares_the_settings_files():
         assert set(task.config) >= SETTINGS, task.name
 
 
+def test_the_libraries_task_declares_every_place_it_reads():
+    """A pinned program or rule set moved reruns the libraries' check."""
+    inputs = set(_checks.TASKS["libraries"].inputs)
+    assert {"tools/checksums.txt", "MODULE.bazel", ".gitmodules"} <= inputs
+
+
 def test_the_lint_task_keys_its_config_to_the_python_layout():
     """Ruff's import sorting depends on which modules exist."""
     assert "*.py" in _checks.TASKS["lint"].layout
@@ -741,6 +747,11 @@ READ_AS_OUTPUT = {
     # and the checks' records in ``.git``.
     ".venvs",
     ".git",
+    # clangd's database, which ``bazel run //engine/bazel:compile_commands``
+    # writes at the root, and clangd's index beside it: git-ignored outputs
+    # ``validation._stores`` lists and measures, never read as inputs.
+    "compile_commands.json",
+    ".cache",
     # ``validation.__main__`` writes it at ``root``, which is validation/.
     "environment.json",
 }

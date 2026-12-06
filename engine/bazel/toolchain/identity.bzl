@@ -57,7 +57,15 @@ def _locked(text, place):
     return lines
 
 def sq_digest(rctx, path):
-    """Return the SHA-256 of a file, by the system's own program."""
+    """Return the SHA-256 of a file, by the system's own program.
+
+    Args:
+        rctx: The repository rule's context, which runs the program.
+        path: The file.
+
+    Returns:
+        Its SHA-256, in hexadecimal.
+    """
     if rctx.os.name == "mac os x":
         command = ["/usr/bin/shasum", "-a", "256", str(path)]
         fix = "/usr/bin/shasum is macOS's own: repair the system's, or run Bazel where it is"

@@ -222,6 +222,7 @@ def sq_pytest(
 
     if tree:
         root = "tree"
+
         # The tools' identity is among every target's data (below).
         files = SQ_SUITE + data + [src]
     else:

@@ -3,7 +3,10 @@ cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang, and
 @sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084); and
 @sq_build_tools, the locked CMake, Ninja and ccache that DuckDB's step runs
 (engine/bazel/duckdb/step.bzl), with this machine's cores (for the step's
-resource_set) and the step's ccache store.
+resource_set) and the step's ccache store, and the locked include-what-you-use
+(with the mappings it ships), actionlint and zizmor that the checks run, and
+buildifier, a pinned release binary (tools/checksums.txt).
+@sq_locked_llvm also links the same LLVM's clang-tidy and clang-format.
 
 Each writes, for each tool, a small wrapper (wrapper.sh, its @TOOL@ the
 tool) that runs the tool by its absolute path, so the compiler finds its own resource folder and standard library as
@@ -38,8 +41,10 @@ def _run(rctx, command, fix, environment = {}):
     return done.stdout.strip()
 
 def _wrap(rctx, name, tool, dsymutil = ""):
-    """Write the wrapper bin/<name> for the tool at an absolute path, and the
-    dsymutil a link that asks for a .dSYM runs after it (macOS alone)."""
+    """Write the wrapper bin/<name> for the tool at an absolute path.
+
+    And the dsymutil a link that asks for a .dSYM runs after it (macOS alone).
+    """
     template = Label("//engine/bazel/toolchain:wrapper.sh")
 
     # Watched, so an edit of the wrapper writes every wrapper again.
@@ -73,10 +78,12 @@ def _builtin_includes(rctx, compiler, arguments, fix):
     return folders
 
 def _resource_share(rctx, compiler, fix):
-    """Return the compiler's resource folder's share/, as named and as it
-    leads: a sanitized compile records the sanitizer's ignore list there
+    """Return the compiler's resource folder's share/, as named and as it leads.
+
+    A sanitized compile records the sanitizer's ignore list there
     (asan_ignorelist.txt) among what it read, and Bazel's check of what a
-    compile includes refuses an absolute path it was not told of."""
+    compile includes refuses an absolute path it was not told of.
+    """
     done = rctx.execute([compiler, "-print-resource-dir"], timeout = 60)
     if done.return_code != 0:
         fail("{} named no resource folder: {}\nFix: {}".format(compiler, done.stderr.strip(), fix))
@@ -85,9 +92,12 @@ def _resource_share(rctx, compiler, fix):
     return [share] if real == share else [share, real]
 
 def _module_map(rctx, folders, fix):
-    """Write module.modulemap, the toolchain's own module: every header of the
-    compiler's built-in folders, textual, so the layering check takes them as
-    the system's (as rules_cc's generate_system_module_map.sh does)."""
+    """Write module.modulemap, the toolchain's own module.
+
+    Every header of the compiler's built-in folders, textual, so the layering
+    check takes them as the system's (as rules_cc's
+    generate_system_module_map.sh does).
+    """
     real = []
     for folder in folders:
         path = str(rctx.path(folder).realpath)
@@ -108,8 +118,10 @@ echo '}'
     rctx.file("module.modulemap", done.stdout)
 
 def _sdk_folders(rctx, sdk):
-    """Return the SDK's folder, as named and as it leads: a compile records its
-    SDKSettings.json among what it read."""
+    """Return the SDK's folder, as named and as it leads.
+
+    A compile records its SDKSettings.json among what it read.
+    """
     real = str(rctx.path(sdk).realpath)
     return [sdk] if real == sdk else [sdk, real]
 
@@ -182,6 +194,11 @@ sq_apple_clang = repository_rule(
     doc = "Xcode's clang, its libtool and the SDK, as xcrun finds them under DEVELOPER_DIR.",
 )
 
+# The locked LLVM's readers and check tools, each linked into the repository's
+# bin/ and a label of its own (llvm.bzl).
+_LLVM_READERS = ["llvm-cov", "llvm-nm", "llvm-objdump", "llvm-profdata", "llvm-readelf", "llvm-symbolizer"]
+_LLVM_CHECKS = ["clang-tidy", "clang-format"]
+
 def _locked_llvm_impl(rctx):
     root = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default")
     clang = root.get_child("bin").get_child("clang")
@@ -193,7 +210,7 @@ def _locked_llvm_impl(rctx):
     # in HANDOFF.md); the lock names the package, so a moved lock makes the
     # built-in folders and the module map again.
     rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
-    values = {"root": str(root)}
+    values = {}
     arguments = []
     if rctx.os.name == "mac os x":
         developer = _developer(rctx, _LLVM_FIX)
@@ -228,7 +245,9 @@ def _locked_llvm_impl(rctx):
     # llvm-symbolizer, AddressSanitizer's symbolizer under the locked LLVM
     # (:symbolizer); llvm-cov and llvm-profdata, which read the coverage
     # flavour's profiles (:cov, :profdata; //engine:coverage_test).
-    for name in ["llvm-cov", "llvm-nm", "llvm-objdump", "llvm-profdata", "llvm-readelf", "llvm-symbolizer"]:
+    # The check tools of the same LLVM, clang-tidy and clang-format
+    # (:clang-tidy, :clang-format), which the checks' tests run.
+    for name in _LLVM_READERS + _LLVM_CHECKS:
         tool = root.get_child("bin").get_child(name)
         if not tool.exists:
             fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
@@ -299,9 +318,24 @@ _DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
 # other's; validation/_stores.py's DUCKDB_SANITIZE_CCACHE names it.
 _DUCKDB_SANITIZE_CCACHE = "~/.cache/sqlearn/duckdb-sanitize-ccache"
 
+# The locked tools of @sq_build_tools, each a label of its own: CMake, Ninja
+# and ccache, which DuckDB's step runs, the tools' identity among each one's
+# files; include-what-you-use, actionlint and zizmor, which the checks' tests
+# run, one file each (for $(rootpath)), the identity in its runfiles; and
+# buildifier, a pinned release binary of tools/.pixi-bin (tools/checksums.txt),
+# not the lock's, the same form.
+_STEP_TOOLS = ["cmake", "ninja", "ccache"]
+_CHECK_TOOLS = ["include-what-you-use", "actionlint", "zizmor"]
+_PINNED_TOOLS = ["buildifier"]
+
+# Where the lock's include-what-you-use keeps the mappings it ships
+# (python3.8.imp among them), :iwyu_mappings.
+_IWYU_MAPPINGS = "share/include-what-you-use"
+
 def _build_tools_impl(rctx):
-    root = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default").get_child("bin")
-    for name in ["cmake", "ninja", "ccache"]:
+    environment = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default")
+    root = environment.get_child("bin")
+    for name in _STEP_TOOLS + _CHECK_TOOLS:
         tool = root.get_child(name)
         if not tool.exists:
             fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
@@ -309,6 +343,14 @@ def _build_tools_impl(rctx):
 
         # A link, so the tool finds its own files by its real path, and
         # engine/cmake/tools.cmake knows it for the locked one.
+        rctx.symlink(tool, "bin/" + name)
+
+    pinned = rctx.workspace_root.get_child("tools").get_child(".pixi-bin")
+    for name in _PINNED_TOOLS:
+        tool = pinned.get_child(name)
+        if not tool.exists:
+            fail("The pinned {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
+        rctx.watch(tool)
         rctx.symlink(tool, "bin/" + name)
 
     # On Linux the locked LLVM's archiver and binary tools too, which CMake
@@ -324,13 +366,28 @@ def _build_tools_impl(rctx):
                 fail("The locked {} is not at {}.\nFix: bash tools/fetch.sh".format(name, tool))
 
             # Another the lock lacks is left out: CMake then finds the
-            # system's, which the steps' paths tests refuse unless
-            # step_records.SYSTEM_TOOLS names it (it names /usr/bin/nm,
+            # system's, which the steps' paths tests refuse unless the step's
+            # list of the system's tools names it (step_records.py's
+            # DUCKDB_SYSTEM_TOOLS and OPENBLAS_SYSTEM_TOOLS name /usr/bin/nm,
             # objdump and strip, found and never run).
             if tool.exists:
                 rctx.watch(tool)
                 rctx.symlink(tool, "bin/" + name)
                 binutils.append(name)
+
+    # The mappings include-what-you-use ships, each linked, for its checks.
+    shipped = environment.get_child(_IWYU_MAPPINGS)
+    mappings = sorted([
+        path.basename
+        for path in (shipped.readdir() if shipped.exists else [])
+        if path.basename.endswith(".imp")
+    ])
+    if not mappings:
+        fail("The locked include-what-you-use ships no mapping at {}.\nFix: bash tools/fetch.sh".format(shipped))
+    for name in mappings:
+        mapping = shipped.get_child(name)
+        rctx.watch(mapping)
+        rctx.symlink(mapping, _IWYU_MAPPINGS + "/" + name)
 
     # The lock names the tools' packages: a moved lock makes this again.
     rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
@@ -353,8 +410,9 @@ CCACHE_SANITIZE_STORE = "{sanitize_store}"
         sanitize_store = _DUCKDB_SANITIZE_CCACHE.replace("~", home, 1),
     ))
     rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake, Ninja and
-# ccache (tools/.pixi/envs/default/bin), for DuckDB's step. Each carries the
-# tools' identity, so a tool that moves reruns the step.
+# ccache (tools/.pixi/envs/default/bin), for DuckDB's step; include-what-you-use,
+# its mappings, actionlint, zizmor and buildifier, for the checks. Each carries the tools'
+# identity, so a tool that moves reruns what runs it.
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["defs.bzl"])
@@ -366,7 +424,19 @@ filegroup(
         "@sq_tools_identity//:identity",
     ],
 )
-""".format(name = name) for name in ["cmake", "ninja", "ccache"]]) + """
+""".format(name = name) for name in _STEP_TOOLS]) + "".join(["""
+filegroup(
+    name = "{name}",
+    srcs = ["bin/{name}"],
+    data = ["@sq_tools_identity//:identity"],
+)
+""".format(name = name) for name in _CHECK_TOOLS + _PINNED_TOOLS]) + """
+filegroup(
+    name = "iwyu_mappings",
+    srcs = {mappings},
+    data = ["@sq_tools_identity//:identity"],
+)
+""".format(mappings = repr([_IWYU_MAPPINGS + "/" + name for name in mappings])) + """
 # The locked LLVM's binary tools, on Linux alone; empty on macOS.
 filegroup(
     name = "binutils",
@@ -378,5 +448,5 @@ sq_build_tools = repository_rule(
     implementation = _build_tools_impl,
     environ = ["HOME"],
     local = True,
-    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; its cores and ccache's two stores.",
+    doc = "The locked CMake, Ninja and ccache, for DuckDB's step; include-what-you-use, its mappings, actionlint, zizmor and buildifier, for the checks; the cores and ccache's two stores.",
 )

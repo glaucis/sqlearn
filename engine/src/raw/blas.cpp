@@ -17,7 +17,8 @@
 #define ACCELERATE_NEW_LAPACK
 #include <Accelerate/Accelerate.h> // IWYU pragma: keep (the framework, its parts in vecLib)
 #else
-#include <cblas.h> // IWYU pragma: keep (OpenBLAS's, with its openblas_config.h)
+#include <cblas.h>           // IWYU pragma: keep (OpenBLAS's)
+#include <openblas_config.h> // its blasint
 #endif
 
 namespace sq::raw {

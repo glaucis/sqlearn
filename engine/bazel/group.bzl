@@ -35,6 +35,15 @@ A group gives these targets in its package:
   (//engine:coverage_test, engine/bazel/coverage.bzl): a `.cpp` there that
   no program compiles is named unmeasured, and the headers are what
   llvm-cov's report of engine/src finds;
+- `:<name>_headers_twice`, each header compiled alone, twice in a unit of
+  its own, so a header without its guard fails (sq_headers_twice,
+  engine/bazel/headers_twice.bzl), with its build_test
+  `:<name>_headers_twice_test` and its analysis test
+  `:<name>_headers_twice_cover_test`;
+- `:<name>_layering`, its entry in the layering's manifest (//engine:groups,
+  engine/bazel/layering.bzl): its name, folder and group dependencies, and
+  its files and its tests', every file of each folder whatever its suffix
+  (`:<name>_files`), as validation/_layering.py reads every file git lists;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -57,6 +66,13 @@ And the tests that hold them, made here so no group can leave one out:
 - `test_<name>_copies_test`: the program links the development copies of
   its group and of the groups it depends on, never a module's
   (sq_copies_test, engine/bazel/copies_test.bzl).
+- clang-tidy's test of each translation unit (engine/bazel/tidy.bzl):
+  `<name>_tidy_<stem>` of each source, read from the development copy's
+  compile in the flavour the command names; `<name>_<stem>_tidy_<stem>`
+  of each isolated source, from its private library's; and
+  `test_<name>_tidy_<stem>` of each test source, from the test program's
+  (macOS's alone for `macos_tests`); and beside each its
+  include-what-you-use test, `<...>_includes_<stem>`, macOS's alone.
 
 The compile options are chosen by the group's name, as CMake does: raw, the
 one layer allowed raw memory (ADR 0065), takes SQ_RAW_COPTS, without
@@ -79,13 +95,16 @@ includes, and the test program gets them too.
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
+load(":headers_twice.bzl", "sq_headers_twice")
+load(":layering.bzl", "sq_group_entry")
 load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
-load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
-load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
-load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK", "sq_by_place")
+load(":tidy.bzl", "sq_tidy_tests")
 
 # What every test program links besides its group: Catch2 with its main,
 # and RapidCheck with its Catch2 header (engine/CMakeLists.txt,
@@ -212,6 +231,7 @@ def sq_group(
         hdrs,
         deps = [],
         tests = [],
+        macos_tests = [],
         test_deps = [],
         defines = [],
         test_args = [],
@@ -234,6 +254,9 @@ def sq_group(
         deps: The groups and libraries its headers or sources include.
         tests: Its Catch2 sources, or None for a group with no test (say
             why beside it); an empty list fails.
+        macos_tests: Catch2 sources its test program compiles on macOS
+            alone (say why beside it): their clang-tidy tests are macOS's
+            alone too.
         test_deps: What the test program needs beyond its group's.
         defines: Test-only definitions (one of _TEST_ONLY_DEFINES), on the
             development copy alone: `:<name>` has them and passes them on to
@@ -292,7 +315,7 @@ def sq_group(
 
     # The test-only definitions that reach the development copy's lines:
     # its own and its group dependencies', as _PASSED_ON gives them.
-    reaching = {d: True for d in defines}
+    reached = {d: True for d in defines}
     for dep in deps:
         label = native.package_relative_label(dep)
         if not _is_group(label):
@@ -300,8 +323,8 @@ def sq_group(
         if label.name not in _PASSED_ON:
             fail("sq_group(name = \"{}\"): the group {} has no entry in _PASSED_ON.\nFix: add it, with the test-only definitions it passes on (engine/bazel/group.bzl)".format(name, label.name))
         for d in _PASSED_ON[label.name]:
-            reaching[d] = True
-    reaching = sorted(reaching)
+            reached[d] = True
+    reaching = sorted(reached)
     if sorted(_PASSED_ON.get(name, [None])) != reaching:
         fail("sq_group(name = \"{}\"): _PASSED_ON gives it {}, but its defines and its group dependencies give {}.\nFix: set its entry to {} (engine/bazel/group.bzl)".format(
             name,
@@ -410,6 +433,48 @@ def sq_group(
             target = ":" + name + copy.suffix,
         )
 
+    # clang-tidy, a test a translation unit, each read from the compile of
+    # the development copy that builds it, in the flavour the command names.
+    sq_tidy_tests(target = ":" + name, srcs = srcs)
+    for src in isolated_srcs:
+        sq_tidy_tests(
+            target = ":{}_{}".format(name, src.removesuffix(".cpp").replace("/", "_")),
+            srcs = [src],
+        )
+
+    # Each header compiled alone, twice in a unit of its own, so a header
+    # without its guard fails the by-change run (engine/bazel/headers_twice.bzl).
+    sq_headers_twice(
+        name = name + "_headers_twice",
+        library = ":" + name,
+        hdrs = hdrs,
+    )
+
+    # Its entry in the layering's manifest (//engine:groups,
+    # engine/bazel/layering.bzl): its name, folder and group dependencies,
+    # and the files the check reads, its own and its tests'.
+    sq_group_entry(
+        name = name + "_layering",
+        group = name,
+        depends = [
+            native.package_relative_label(d).name
+            for d in deps
+            if _is_group(native.package_relative_label(d))
+        ],
+        files = [":" + name + "_files"] + (
+            [] if tests == None else ["//engine/tests/{}:checked_files".format(name)]
+        ),
+        visibility = ["//engine:__pkg__"],
+    )
+
+    # Every file of the folder, whatever its suffix (a `.h`, a `.inc`, a
+    # `.mm` includes as a `.hpp` does), for the layering's entry above.
+    native.filegroup(
+        name = name + "_files",
+        srcs = native.glob(["**"], allow_empty = True),
+        visibility = ["//visibility:private"],
+    )
+
     # Every source and header of the folder, compiled or not, for the
     # coverage gate (engine/bazel/coverage.bzl).
     native.filegroup(
@@ -436,7 +501,12 @@ def sq_group(
     )
     cc_binary(
         name = program,
-        srcs = tests,
+        srcs = tests + sq_by_place(
+            "the Catch2 sources of a group's program on macOS alone",
+            linux_aarch64 = [],
+            linux_x86_64 = [],
+            macos_arm64 = macos_tests,
+        ),
         additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = copts,
         local_defines = SQ_DEFINES + program_defines,
@@ -469,6 +539,15 @@ def sq_group(
         timeout = "moderate",
         target_compatible_with = compatible,
     )
+
+    # clang-tidy on each test source, read from the test program's compile.
+    sq_tidy_tests(target = ":" + program, srcs = tests)
+    sq_tidy_tests(
+        target = ":" + program,
+        srcs = macos_tests,
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+
     # macOS's leaks on the release program, but where the group says why
     # not (skip_leaks), as just/slow.just's _leaks-run.
     if skip_leaks == None:

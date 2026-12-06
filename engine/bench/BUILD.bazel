@@ -13,9 +13,11 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_DEFINES_OWN_HARDENING", "SQ_LINKOPTS")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 
 package(features = [
     "layering_check",
@@ -127,12 +129,12 @@ _BENCHMARKS = {
         srcs = [program + ".cpp"],
         additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = SQ_COPTS,
-        local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
-        deps = bench["deps"] + ["@nanobench"],
         # Our groups linked in, as CMake's static libraries are.
         linkstatic = True,
+        local_defines = SQ_DEFINES,
         target_compatible_with = (["@platforms//os:macos"] if bench["macos_only"] else []) + _OPTIMISED,
+        deps = bench["deps"] + ["@nanobench"],
     )
     for program, bench in _BENCHMARKS.items()
 ]
@@ -184,6 +186,33 @@ _BENCH_FLAGS = {
     for program, bench in _BENCHMARKS.items()
     for flavor, must in _BENCH_FLAGS.items()
 ]
+
+# clang-tidy, a test a translation unit (engine/bazel/tidy.bzl): the
+# hardening modes' sources from their library's compile, in the flavour the
+# command names; each benchmark from its program's, through the transition
+# to release, one of the two flavours that build it. bench_hardening's and
+# the modes' are macOS's alone, as their targets.
+sq_tidy_tests(
+    srcs = [
+        "hardening_extensive.cpp",
+        "hardening_fast.cpp",
+        "hardening_none.cpp",
+    ],
+    target = ":hardening_modes",
+)
+
+[
+    sq_tidy_tests(
+        srcs = [program + ".cpp"],
+        in_release = True,
+        target = ":" + program,
+    )
+    for program in _BENCHMARKS
+]
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

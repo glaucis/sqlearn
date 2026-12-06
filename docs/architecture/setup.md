@@ -61,13 +61,17 @@ at once:
 2. **The lock.** `cd tools && .pixi-bin/pixi lock`, never by hand, and commit
    `tools/pixi.lock` with the manifest. `pixi install --locked` refuses a lock
    that left the manifest.
-3. **pixi, gitleaks or Bazel themselves.** They are not in the lock: each
-   place's line in `tools/checksums.txt` holds the archive's SHA-256 and its
-   address, and another line, `<sha256>  <archive>:<program>`, the SHA-256 of
-   the program inside. Take both from the files you downloaded and read,
-   not from the release page alone. Bazel's release binary is its program, with
-   no archive: one line a place, its SHA-256 and its address, checked against
-   the release's own `.sha256` file and the binary downloaded.
+3. **pixi, gitleaks, Bazel or buildifier themselves.** They are not in the lock:
+   each place's line in `tools/checksums.txt` holds the archive's SHA-256 and
+   its address, and another line, `<sha256>  <archive>:<program>`, the SHA-256
+   of the program inside. Take both from the files you downloaded and read, not
+   from the release page alone. Bazel's release binary is its program, with no
+   archive: one line a place, its SHA-256 and its address, checked against the
+   release's own `.sha256` file and the binary downloaded. buildifier's is the
+   same: its release binary of buildtools, one line a place; the literal
+   `buildifier version: 10.2.0` of
+   `//engine/bazel/toolchain/tests:check_tools_test`
+   (`engine/bazel/toolchain/tests/BUILD.bazel`) moves with it.
 4. **The links.** In a folder holding copies of `pixi.toml` and `pixi.lock`
    alone, for each of `osx-arm64`, `linux-64` and `linux-aarch64`:
    `PIXI_NO_CONFIG=true <checkout>/tools/.pixi-bin/pixi install --locked
@@ -137,7 +141,11 @@ editor's plug-in) asks for it; `tests/checks/test_tools_fetch.py` holds it to
 `tools/checksums.txt`'s three Bazel lines, so a move of Bazel moves both in
 one commit. The move is
 [the spec's](../specs/bazel.md) (ADR 0090); until its part 7 no `just` recipe
-calls Bazel, and the CMake build is the one the checks run.
+calls Bazel, and the CMake build is the one the checks run. Bazel's own checks
+(`engine/bazel/checks.bzl`, one test a kind a directory) print, after each
+failed step, its own `Fix:` line: `just fmt local all` for a formatter,
+`tools/bin/buildifier` on the files for a Bazel file, an edit at the lines
+named for the others.
 
 The workspace is at the root: `MODULE.bazel` names each rule set's version,
 `MODULE.bazel.lock` (committed) holds each one's checksum, and `.bazelrc` gives
@@ -279,7 +287,8 @@ tier (52 targets, one a test file, on Bazel's Python 3.12), and
 off and `HOME` its own; a test that skips without its target allowing it fails
 (the spec's §6.7). After an engine edit only the tests that import sqlearn
 rerun, and those marked `external`, which run every time (six of `//tests/...`;
-with `//engine/...`, `pins_test`, and on Linux `sandbox_test`).
+with `//...`, `pins_test`, `//:checks_cover_test`, and on Linux
+`sandbox_test`: eight on macOS, nine on Linux).
 `tools/bin/bazel build //engine/wheel:wheel` packs the wheel,
 `sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl` in
 `bazel-out/darwin_arm64-fastbuild-release/bin/engine/wheel/`, from the module's
@@ -296,7 +305,7 @@ hand only, one place a run:
 `gh workflow run bazel.yml --ref <branch> -f place=linux-x64` (or
 `linux-arm64`), and the run's id from `gh run list --workflow bazel.yml`, never
 from that command's answer. With its default inputs it runs the by-change tier
-of `//engine/... //tests/...` under `--config=ci`, then the wheel's tests and
+of `//...` under `--config=ci`, then the wheel's tests and
 the licence check, then `validation/_manylinux.py --tried`, which shows the
 wheel to auditwheel in the pinned manylinux image and installs and imports it
 there on CPython 3.12, 3.13 and 3.14, without repairing it;
@@ -440,15 +449,40 @@ leaving the rest of the environment off it: its `bin` holds a linker. A new
 source in one of those three directories has no compile flags until
 `just check local analysis` runs again.
 
-To check it, once the plugin has started clangd: `ps -o args= -p $(pgrep -x
-clangd)` shows only `clangd --background-index`, since the plugin starts it by
-name, so `lsof -p $(pgrep -x clangd) | awk '$4=="txt"{print $9; exit}'` names
-the binary, which must be under the checkout's `tools/.pixi/`, not
-`/usr/bin/clangd`. After
+Bazel writes a database of its own beside CMake's until part 7 of
+[the move to Bazel](../specs/bazel.md), when `.clangd` moves to it:
+`tools/bin/bazel run //engine/bazel:compile_commands` writes
+`compile_commands.json` at the checkout's root (git ignores it), one entry a
+unit of the clang-tidy tests: the groups and their tests in the flavour the
+command names (`dev` by default), the benchmarks, the bindings and the extension
+in `release`, as Bazel builds them, so all three directories above have their
+flags in it. Each line is Bazel's own compile line, read as clang-tidy's tests
+read it (`engine/bazel/compile_lines.py`): a group's headers found at their
+`engine/src/` paths, never at the links Bazel makes under `bazel-out/`, the
+source and its folders in the checkout, and Bazel's own folders under the
+execution root, which the entry's `directory` names through the checkout's
+`bazel-out` link (without the link it refuses, with
+`Fix: tools/bin/bazel build //...`). Build the flavour it reads first
+(`tools/bin/bazel build //...`, or `--config=<flavour>` for another): the run
+builds only the units' files, so the generated headers under `bazel-out/` and
+the folders under `external/` that the lines name exist only once a build has
+made them, and clangd finds no header there before. Run it again after a new
+source or a changed flag. `.clangd` still names CMake's databases, so clangd
+reads this one only when told to:
+`tools/.pixi/envs/default/bin/clangd --compile-commands-dir=. --check=<file>`
+from the root shows the entry it reads. Its index then goes in a `.cache/` at
+the root.
+
+To check it, once the plugin has started clangd:
+`ps -o args= -p $(pgrep -x clangd)` shows only `clangd --background-index`,
+since the plugin starts it by name, so
+`lsof -p $(pgrep -x clangd) | awk '$4=="txt"{print $9; exit}'` names the binary,
+which must be under the checkout's `tools/.pixi/`, not `/usr/bin/clangd`. After
 a few minutes `ls engine/build/llvm-dev/.cache/clangd/index | wc -l` is
-non-zero, and no `.cache/` exists at the root or in `engine/`. The bindings'
-files join the index only once clangd has opened one of them. `clangd
---check=<file>` from the root shows which database and command a file gets.
+non-zero, and no `.cache/` exists in `engine/`, nor at the root unless clangd
+was given Bazel's database. The bindings' files join the index only once clangd
+has opened one of them. `clangd --check=<file>` from the root shows which
+database and command a file gets.
 
 CodeGraph indexes sqlearn's own code,
 `engine/` included; the root `codegraph.json` leaves out the submodules

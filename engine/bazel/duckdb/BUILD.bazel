@@ -15,13 +15,14 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_STEP_FLAGS")
 load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:sanitize.bzl", "sq_sanitize_folder_test", "sq_sanitized_toolchain")
 load(":step.bzl", "sq_duckdb_step", "sq_step_archive", "sq_step_archives")
 load(":step_key_test.bzl", "sq_step_key_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(default_visibility = ["//engine:__subpackages__"])
 
@@ -55,9 +56,9 @@ _OUTS = _MODULE + [
 
 sq_duckdb_step(
     name = "step",
+    outs = _OUTS,
     flags = SQ_STEP_FLAGS,
     module_archives = _MODULE,
-    outs = _OUTS,
     # Xcode's clang alone on macOS: under --config=llvm the step is skipped,
     # so DuckDB is never compiled by a second compiler (the sanitized DuckDB
     # is :step_sanitized, below). On Linux the locked Clang, the one compiler there.
@@ -75,10 +76,10 @@ sq_duckdb_step(
 # macOS alone; `manual`, so only what links it builds it.
 sq_duckdb_step(
     name = "step_sanitized",
+    outs = ["sanitized/" + out for out in _OUTS],
     flags = SQ_STEP_FLAGS,
     flavor = "sanitize",
     module_archives = _MODULE,
-    outs = ["sanitized/" + out for out in _OUTS],
     tags = ["manual"],
     target_compatible_with = ["@platforms//os:macos"],
 )
@@ -137,24 +138,24 @@ cc_import(
 # runner's by name, so a plain archive would give the link none of them.
 cc_import(
     name = "duckdb_python_objects",
-    alwayslink = True,
     static_library = sq_step_archive("libsq_duckdb_python.a"),
     tags = ["manual"],
     deps = [
         ":duckdb",
         ":nanobind",
     ],
+    alwayslink = True,
 )
 
 cc_import(
     name = "runner_objects",
-    alwayslink = True,
     static_library = sq_step_archive("libsq_duckdb_runner.a"),
     tags = ["manual"],
     deps = [
         ":duckdb",
         ":test_helpers",
     ],
+    alwayslink = True,
 )
 
 # DuckDB is compiled once: whatever flavour the command names, the step's
@@ -190,8 +191,10 @@ py_library(
     # And OpenBLAS's records test (//engine/bazel/blas), which reads a cache too.
     visibility = ["//engine/bazel/blas:__pkg__"],
 )
+
 py_test(
     name = "step_flags_test",
+    size = "small",
     srcs = ["step_flags_test.py"],
     args = [
         "$(rootpath :report/compile_commands.json)",
@@ -200,21 +203,21 @@ py_test(
         # The place, whose architecture profile and deployment target
         # DuckDB's compiles carry.
         "the place of DuckDB's step's flags",
-        macos_arm64 = ["macos_arm64"],
-        linux_x86_64 = ["linux_x86_64"],
         linux_aarch64 = ["linux_aarch64"],
+        linux_x86_64 = ["linux_x86_64"],
+        macos_arm64 = ["macos_arm64"],
     ),
     data = [
         ":report/CMakeCache.txt",
         ":report/compile_commands.json",
     ],
     legacy_create_init = 0,
-    size = "small",
     deps = [":step_records"],
 )
 
 py_test(
     name = "step_paths_test",
+    size = "small",
     srcs = ["step_paths_test.py"],
     args = [
         "$(rootpath :report/compile_commands.json)",
@@ -228,9 +231,8 @@ py_test(
         "//engine:cmake/pins.cmake",
     ],
     legacy_create_init = 0,
-    size = "small",
-    deps = [":step_records"],
     toolchains = ["@rules_cc//cc:current_cc_toolchain"],
+    deps = [":step_records"],
 )
 
 # The sanitized DuckDB's records (macOS alone, the full tier): every compile
@@ -240,8 +242,8 @@ py_test(
 # configuration's (step_sanitized_toolchain).
 py_test(
     name = "step_sanitized_flags_test",
+    size = "small",
     srcs = ["step_flags_test.py"],
-    main = "step_flags_test.py",
     args = [
         "$(rootpath :sanitized/report/compile_commands.json)",
         "$(rootpath :sanitized/report/CMakeCache.txt)",
@@ -253,7 +255,7 @@ py_test(
         ":sanitized/report/compile_commands.json",
     ],
     legacy_create_init = 0,
-    size = "small",
+    main = "step_flags_test.py",
     tags = ["full"],
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":step_records"],
@@ -261,8 +263,8 @@ py_test(
 
 py_test(
     name = "step_sanitized_paths_test",
+    size = "small",
     srcs = ["step_paths_test.py"],
-    main = "step_paths_test.py",
     args = [
         "$(rootpath :sanitized/report/compile_commands.json)",
         "$(rootpath :sanitized/report/CMakeCache.txt)",
@@ -275,11 +277,11 @@ py_test(
         "//engine:cmake/pins.cmake",
     ],
     legacy_create_init = 0,
-    size = "small",
+    main = "step_paths_test.py",
     tags = ["full"],
     target_compatible_with = ["@platforms//os:macos"],
-    deps = [":step_records"],
     toolchains = [":step_sanitized_toolchain"],
+    deps = [":step_records"],
 )
 
 # The sanitized step's outputs are its own folder's
@@ -297,11 +299,15 @@ sq_sanitize_folder_test(
 # relative escape) is refused outside the places the step may read.
 py_test(
     name = "step_paths_cases_test",
+    size = "small",
     srcs = ["step_paths_cases_test.py"],
     legacy_create_init = 0,
-    size = "small",
     deps = [":step_records"],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

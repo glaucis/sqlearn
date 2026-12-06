@@ -5,16 +5,25 @@
 # Accelerate on macOS, OpenBLAS on Linux. The Windows sources
 # (stack_walk_windows.cpp, psapi) wait for #89.
 
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
 load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
 load("//engine/bazel/blas:link_test.bzl", "sq_blas_link_test")
-load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 
 package(features = [
     "layering_check",
     "parse_headers",
 ])
+
+# The raw layer's relaxation of clang-tidy's settings, which every clang-tidy
+# test of a translation unit links into its execution root
+# (engine/bazel/tidy.bzl).
+exports_files(
+    [".clang-tidy"],
+    visibility = ["//visibility:public"],
+)
 
 sq_group(
     name = "raw",
@@ -46,16 +55,17 @@ sq_group(
     # them (CMake gives them to a preset's build alone). Every test program
     # links :raw, as every preset's program links the raw that carries them.
     defines = ["SQ_LINALG_VARIANTS"],
-    deps = [
-        "//engine/bazel/blas",
-        "//engine/src/core",
-    ],
+    # libc++'s hardening modes, macOS's standard library, which no Linux
+    # build uses (//engine/bench:hardening_modes).
+    macos_tests = ["//engine/tests/raw:test_hardening_modes.cpp"],
     # The hardening modes' test is libc++'s alone, macOS's standard library
     # under both toolchains (engine/bench/BUILD.bazel).
-    test_deps = select({
-        "@platforms//os:macos": ["//engine/bench:hardening_modes"],
-        "//conditions:default": [],
-    }),
+    test_deps = sq_by_place(
+        "the hardening modes' library",
+        linux_aarch64 = [],
+        linux_x86_64 = [],
+        macos_arm64 = ["//engine/bench:hardening_modes"],
+    ),
     tests = [
         "//engine/tests/raw:test_blas.cpp",
         "//engine/tests/raw:test_borrowed.cpp",
@@ -63,10 +73,11 @@ sq_group(
         "//engine/tests/raw:test_demangle.cpp",
         "//engine/tests/raw:test_lapack.cpp",
         "//engine/tests/raw:test_signal_safe.cpp",
-    ] + select({
-        "@platforms//os:macos": ["//engine/tests/raw:test_hardening_modes.cpp"],
-        "//conditions:default": [],
-    }),
+    ],
+    deps = [
+        "//engine/bazel/blas",
+        "//engine/src/core",
+    ],
 )
 
 # The test-only definition reaches the development copy alone, never the
@@ -115,18 +126,22 @@ sq_blas_link_test(
     name = "blas_link_test",
     must = sq_by_place(
         "the BLAS raw's test program links",
-        macos_arm64 = SQ_ACCELERATE_LINK,
-        linux_x86_64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
         linux_aarch64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
+        linux_x86_64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
+        macos_arm64 = SQ_ACCELERATE_LINK,
     ),
     must_not = sq_by_place(
         "the BLAS raw's test program links",
-        macos_arm64 = ["*/libopenblas.a"],
-        linux_x86_64 = SQ_ACCELERATE_LINK,
         linux_aarch64 = SQ_ACCELERATE_LINK,
+        linux_x86_64 = SQ_ACCELERATE_LINK,
+        macos_arm64 = ["*/libopenblas.a"],
     ),
     target_under_test = ":test_raw",
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

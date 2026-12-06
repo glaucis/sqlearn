@@ -14,11 +14,10 @@ load("@rules_cc//cc/toolchains:tool_map.bzl", "cc_tool_map")
 # Every tool's input: a changed tool's identity reruns every action of it.
 _IDENTITY = "@sq_tools_identity//:identity"
 
-def sq_llvm_tools(root, libcxx, includes, sdk = None):
+def sq_llvm_tools(libcxx, includes, sdk = None):
     """Declare the locked LLVM's tools, and what they compile and link against.
 
     Args:
-        root: The environment's folder, holding bin/clang++.
         libcxx: The folder of the standard library the program loads.
         includes: The folders of the compiler's built-in headers, allowed to
             Bazel's check of what a compile includes.
@@ -50,6 +49,17 @@ def sq_llvm_tools(root, libcxx, includes, sdk = None):
         native.filegroup(
             name = name,
             srcs = ["bin/llvm-" + name],
+            data = [_IDENTITY],
+            visibility = ["//visibility:public"],
+        )
+
+    # The checks' tools of the same LLVM (repos.bzl): clang-tidy and
+    # clang-format, each a link to the lock's, the tools' identity in its
+    # runfiles, so a moved tool reruns every check of it.
+    for name in ["clang-tidy", "clang-format"]:
+        native.filegroup(
+            name = name,
+            srcs = ["bin/" + name],
             data = [_IDENTITY],
             visibility = ["//visibility:public"],
         )

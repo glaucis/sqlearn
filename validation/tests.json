@@ -1844,6 +1844,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_file_with_another_checksum_is_refused[buildifier]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_file_with_another_checksum_is_refused[gitleaks]",
       "outcome": "passed",
       "tier": "quick"
@@ -1958,6 +1964,12 @@
     },
     {
       "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_changed_in_place_is_fetched_again[buildifier]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_program_changed_in_place_is_fetched_again[gitleaks]",
       "outcome": "passed",
       "tier": "quick"
@@ -1971,6 +1983,12 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_a_program_that_cannot_run_is_made_again[.pixi-bin/bazel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_a_program_that_cannot_run_is_made_again[.pixi-bin/buildifier]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2055,6 +2073,12 @@
     {
       "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_bazelversion_names_the_pinned_bazel",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "checks/tools_fetch",
+      "name": "tests/checks/test_tools_fetch.py::test_buildifier_is_its_own_pinned_release_binary",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -4148,6 +4172,12 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_a_runners_results_place_is_beside_its_source",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_an_anomaly_exits_zero_and_is_written",
       "outcome": "passed",
       "tier": "quick"
@@ -4184,6 +4214,12 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_every_runner_has_its_bazel_target",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_every_runner_is_a_type_of_validate",
       "outcome": "passed",
       "tier": "quick"
@@ -4208,7 +4244,67 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_and_all_together_are_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_exits_1_on_a_failed_case_and_still_writes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_refuses_a_runner_with_no_case",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_writes_the_results_and_the_environment_there_and_no_record",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_copies_a_passed_runs_files_into_the_tree",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_results_path_mirrors_the_runner",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_failed_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_run_that_is_missing[no-outputs]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_run_that_is_missing[no-run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_run_that_is_missing[no-xml]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_an_area_no_runner_has",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -5313,6 +5409,12 @@
     {
       "area": "validation/_checks",
       "name": "tests/validation/test__checks.py::test_the_cxx_checks_read_our_cxx_and_not_the_submodules[includes]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_checks",
+      "name": "tests/validation/test__checks.py::test_the_libraries_task_declares_every_place_it_reads",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -7184,7 +7286,19 @@
     },
     {
       "area": "validation/_layering",
+      "name": "tests/validation/test__layering.py::test_a_group_folder_no_manifest_names_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_layering",
       "name": "tests/validation/test__layering.py::test_a_group_including_the_bindings_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_layering",
+      "name": "tests/validation/test__layering.py::test_a_stale_dependency_from_a_bazel_manifest_is_refused",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -7244,6 +7358,18 @@
     },
     {
       "area": "validation/_libraries",
+      "name": "tests/validation/test__libraries.py::test_a_bazel_dep_with_no_row_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_libraries",
+      "name": "tests/validation/test__libraries.py::test_a_commented_out_bazel_dep_is_no_rule_set",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_libraries",
       "name": "tests/validation/test__libraries.py::test_a_library_with_no_row_is_named",
       "outcome": "passed",
       "tier": "quick"
@@ -7268,6 +7394,12 @@
     },
     {
       "area": "validation/_libraries",
+      "name": "tests/validation/test__libraries.py::test_a_rule_set_row_with_no_bazel_dep_is_named",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_libraries",
       "name": "tests/validation/test__libraries.py::test_bazel_has_a_row_among_the_pinned_programs",
       "outcome": "passed",
       "tier": "quick"
@@ -7280,13 +7412,13 @@
     },
     {
       "area": "validation/_libraries",
-      "name": "tests/validation/test__libraries.py::test_the_five_sources_are_read_each_as_it_spells_the_name",
+      "name": "tests/validation/test__libraries.py::test_the_repository_page_names_every_library",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "validation/_libraries",
-      "name": "tests/validation/test__libraries.py::test_the_repository_page_names_every_library",
+      "name": "tests/validation/test__libraries.py::test_the_six_sources_are_read_each_as_it_spells_the_name",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -10982,6 +11114,18 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a buildifier link elsewhere]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a buildifier that is not there]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a commitlint that cannot run]",
       "outcome": "passed",
       "tier": "quick"
@@ -11246,6 +11390,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program it does not know, with its fix]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program of the environment that cannot run]",
       "outcome": "passed",
       "tier": "quick"
@@ -11342,6 +11492,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced buildifier]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a replaced gitleaks]",
       "outcome": "passed",
       "tier": "quick"
@@ -11385,6 +11541,12 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a version twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[an address of a program it does not know]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -11529,6 +11691,12 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_tool_found_before_the_locked_one_is_seen[bazel]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_tool_found_before_the_locked_one_is_seen[buildifier]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -11961,6 +12129,30 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a bazel that is not there-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a buildifier link elsewhere-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a buildifier link elsewhere-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a buildifier that is not there-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a buildifier that is not there-True]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -12494,6 +12686,18 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program it does not know, with its fix-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program it does not know, with its fix-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program of the environment that cannot run-False]",
       "outcome": "passed",
       "tier": "quick"
@@ -12686,6 +12890,18 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced buildifier-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced buildifier-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a replaced gitleaks-False]",
       "outcome": "passed",
       "tier": "quick"
@@ -12777,6 +12993,18 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a version twice-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an address of a program it does not know-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an address of a program it does not know-True]",
       "outcome": "passed",
       "tier": "quick"
     },

@@ -4,6 +4,7 @@
 # The files of fate R and D (docs/specs/bazel-inventory.md §4) are not
 # ported. The files of engine/ a target reads are each named in its comment.
 
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
@@ -82,3 +83,7 @@ sq_pytest_files(
         },
     },
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()

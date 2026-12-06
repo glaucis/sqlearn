@@ -273,7 +273,32 @@ def load(build: Path) -> tuple[dict[str, Group], tuple[str, ...]]:
         The manifest is missing, is not JSON, or does not hold groups whose
         ``depends`` name groups of it.
     """
-    path = build / MANIFEST
+    return read(build / MANIFEST)
+
+
+def read(path: Path) -> tuple[dict[str, Group], tuple[str, ...]]:
+    """Return the groups of the manifest at `path` and its shared directories.
+
+    CMake's (``load``) or Bazel's (``//engine:groups``, written by each
+    ``sq_group``): the same form.
+
+    Parameters
+    ----------
+    path : Path
+        The manifest.
+
+    Returns
+    -------
+    tuple
+        Each group by its name, and the shared directories relative to the
+        root.
+
+    Raises
+    ------
+    Unreadable
+        The manifest is missing, is not JSON, or does not hold groups whose
+        ``depends`` name groups of it.
+    """
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:

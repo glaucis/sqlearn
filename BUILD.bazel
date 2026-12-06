@@ -3,6 +3,12 @@
 # README.md and the licence files are what the wheel carries beside sqlearn
 # (pyproject.toml's readme and license-files).
 
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:checks.bzl", "sq_check", "sq_checks", "sq_paths")
+load("//engine/bazel:declares_test.bzl", "sq_declares_test")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:tree.bzl", "sq_folder")
+
 exports_files(
     [
         "LICENSE",
@@ -18,6 +24,18 @@ exports_files(
 filegroup(
     name = "pyproject",
     srcs = ["pyproject.toml"],
+    visibility = ["//visibility:public"],
+)
+
+# gersemi's settings and the CMake functions its definitions name
+# (engine/cmake), which the format checks of the CMake files copy beside them
+# (engine/bazel/checks.bzl).
+filegroup(
+    name = "gersemi_settings",
+    srcs = [
+        ".gersemirc",
+        "//engine:cmake_definitions",
+    ],
     visibility = ["//visibility:public"],
 )
 
@@ -69,6 +87,7 @@ filegroup(
     name = "libraries",
     srcs = [
         ".gitmodules",
+        "MODULE.bazel",
         "THIRD_PARTY.md",
         "docs/architecture/libraries.md",
     ],
@@ -141,4 +160,239 @@ filegroup(
 exports_files(
     ["src/sqlearn/_native.pyi"],
     visibility = ["//tests:__subpackages__"],
+)
+
+# The types (just check local typing until part 7): ty over src, tests and
+# docs ([tool.ty.src]), then mypy strict over src ([tool.mypy] files), in an
+# environment with the module and the stubs, and every package of the lock
+# their Python imports. It declares every Python file of those folders and
+# of validation/, which they import (ty and mypy follow imports);
+# //:checks_cover_test holds that none is left out.
+filegroup(
+    name = "typing_files",
+    srcs = glob([
+        "docs/**/*.py",
+        "src/**/*.py",
+        "src/**/*.pyi",
+    ]) + [
+        "//tests:python_files",
+        "//validation:python_files",
+    ],
+)
+
+sq_check(
+    name = "typing_test",
+    size = "medium",
+    files = [":typing_files"],
+    kind = "typing",
+    settings = [":pyproject"],
+    tools = {"--site": "//engine/module:site"},
+    deps = [
+        "//engine/bazel:typing_tools",
+        "//tests:requirements",
+    ] + sq_on_our_platforms([
+        "@sqlearn_pypi//docutils",
+        "@sqlearn_pypi//sphinx",
+    ]),
+)
+
+# The development data's name in no module of the package (ADR 0053; just
+# check local devdata until part 7).
+sq_check(
+    name = "devdata_test",
+    files = glob(["src/sqlearn/**/*.py"]),
+    kind = "devdata",
+)
+
+# GitHub's workflow files (just check local workflows until part 7): the
+# locked actionlint, then zizmor offline at today's level, over .github/.
+# actionlint runs without shellcheck (-shellcheck=), since no lock holds
+# one: the run: scripts go unchecked here, where today's just run checks
+# them with whatever shellcheck its PATH gives (Homebrew's on this Mac).
+sq_check(
+    name = "workflows_test",
+    files = glob(
+        [".github/**"],
+        exclude = ["**/.DS_Store"],
+    ),
+    kind = "workflows",
+    settings = [".github/actionlint.yaml"],
+    tools = {
+        "--actionlint": "@sq_build_tools//:actionlint",
+        "--zizmor": "@sq_build_tools//:zizmor",
+    },
+)
+
+# The docs and their doctests (just build local docs until part 7): Sphinx's
+# html builder, then its doctest builder, each warnings as errors over every
+# page read again, as _site-pages runs them (just/build.just), from a copy
+# of docs/ (every file the checks take there) and src/sqlearn, which is
+# imported ahead of the module's own copy, as the editable install has it
+# today; the module (//engine/module:site) gives the binary, duckdb and
+# sqlearn's metadata. MathJax is Bazel's (@sq_mathjax, fetched once into the
+# repository cache at just/fetch.just's pins), placed where the recipe puts
+# it; intersphinx reads the committed docs/_inventories/.
+filegroup(
+    name = "docs_files",
+    srcs = glob(
+        ["docs/**"],
+        exclude = ["**/.DS_Store"],
+    ),
+)
+
+sq_folder(
+    name = "mathjax",
+    testonly = True,
+    srcs = ["@sq_mathjax//:files"],
+    prefix = "mathjax/",
+)
+
+sq_check(
+    name = "docs_test",
+    size = "medium",
+    files = [
+        ":docs_files",
+        ":sqlearn_sources",
+    ],
+    kind = "docs",
+    placed = {":mathjax": "docs/_static/mathjax"},
+    # The sandbox lets nothing out (Bazel's block-network): a page that
+    # reached the network would fail here, not pass on a machine online.
+    # docs/conf.py's `autosummary_generate = True` writes its pages into the
+    # source folder (docs/reference/generated): no page has an autosummary
+    # toctree today, and the first one will fail this test loudly, its copy
+    # being read-only, until the pages go to a folder of the test's own.
+    tags = ["block-network"],
+    tools = {"--site": "//engine/module:site"},
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//ipykernel",
+        "@sqlearn_pypi//myst_nb",
+        "@sqlearn_pypi//numpy",
+        "@sqlearn_pypi//numpydoc",
+        "@sqlearn_pypi//pydata_sphinx_theme",
+        "@sqlearn_pypi//sphinx",
+        "@sqlearn_pypi//sphinxcontrib_bibtex",
+    ]),
+)
+
+# The copy //:docs_test runs from holds every file the checks take under
+# docs/ (so every file git lists there: //:checks_cover_test) and every file
+# of src/sqlearn.
+sq_declares_test(
+    name = "docs_declares_test",
+    expected = [
+        ":checked_files",
+        ":sqlearn_sources",
+    ],
+    prefixes = [
+        "docs/",
+        "src/sqlearn/",
+    ],
+    target_under_test = ":docs_test_tree",
+)
+
+# The paths of the files sq_checks' exclude leaves out, one a line, for the
+# cover test below.
+sq_paths(
+    name = "excluded_paths",
+    srcs = [":excluded_files"],
+)
+
+# Every file of ours is checked or named as left out (engine/bazel/checks.bzl,
+# engine/bazel/checks_cover.py): the union of each package's checked and
+# excluded files against git's listing of the checkout, both ways. It reads
+# git's state of the checkout itself, so it runs every time and is never
+# cached. The folders Bazel never sees whose files git lists, each with why;
+# every .clang-format git lists is one the C++ format checks copy; every
+# Python file of src, tests, docs and validation is one //:typing_test
+# declares; and every C++ source of ours has its clang-tidy test, and its
+# include-what-you-use test.
+py_test(
+    name = "checks_cover_test",
+    size = "small",
+    srcs = ["//engine/bazel:checks_cover.py"],
+    args = [
+        "--checkout-of",
+        "$(rootpath :pyproject)",
+        "--left-out",
+        "'old_python=the frozen library, reference alone, never checked (ADR 0073)'",
+        "--left-out",
+        "'.claude=Claude Code reads its settings here; .bazelignore keeps the folder out, for its worktrees, and an agent cannot read the file under its own sandbox; typos spells it through just check until part 7'",
+        "--left-out",
+        "'.mdindex=the docs index'\"'\"'s own setting, config.json, beside its state, which changes under every run of the indexer (REPO.bazel)'",
+        "--taken",
+        "$(rootpaths :checked_files)",
+        # A list in a file: a fresh checkout (the runner's) excludes no
+        # file, and $(rootpaths) refuses an empty filegroup.
+        "--excluded-from",
+        "$(rootpath :excluded_paths)",
+        "--clang-format-settings",
+        "$(rootpaths //engine:clang_format_settings)",
+        "--typed",
+        "$(rootpaths :typing_files)",
+        # Our C++ sources, as _tidy.SOURCES (validation/_tidy.py) gives them:
+        # each has its clang-tidy test (engine/bazel/tidy.bzl), but the
+        # cases and canaries, which hold a fault on purpose, the tysan
+        # flavour's own, and the sources of another platform, named.
+        "--tidy-sources",
+        "'engine/src/*.cpp'",
+        "'engine/tests/*.cpp'",
+        "'engine/bench/*.cpp'",
+        "'engine/fuzz/*.cpp'",
+        "'engine/extension/src/*.cpp'",
+        "':(exclude)engine/tests/must_not_compile'",
+        "':(exclude)engine/tests/must_not_pass_tidy'",
+        "':(exclude)engine/tests/canary'",
+        "':(exclude)engine/tests/tysan'",
+        "--tidied",
+        "$(rootpaths :tidied_files)",
+        # The folders whose files hold a fault on purpose, or that only the
+        # tysan flavour compiles: no clang-tidy test of one of them.
+        "--never-tidied",
+        "engine/tests/must_not_compile",
+        "--never-tidied",
+        "engine/tests/canary",
+        "--never-tidied",
+        "engine/tests/tysan",
+        # Each of them with a clang-tidy test has its include-what-you-use
+        # test (macOS's alone, named on every place).
+        "--included",
+        "$(rootpaths :included_files)",
+    ] + [
+        "--not-tidied '{}=Windows'\"'\"'s alone (docs/specs/windows.md), which no build here compiles: Windows waits for #89'".format(source)
+        for source in [
+            "engine/src/crash/handler_windows.cpp",
+            "engine/src/raw/stack_walk_windows.cpp",
+            "engine/tests/crash/test_handler_windows.cpp",
+            "engine/tests/msvc/leak_canary.cpp",
+            "engine/tests/msvc/leak_check.cpp",
+        ]
+    ],
+    data = [
+        ":checked_files",
+        ":excluded_paths",
+        ":included_files",
+        ":pyproject",
+        ":tidied_files",
+        ":typing_files",
+        "//engine:clang_format_settings",
+    ],
+    # No __init__.py is made: the body imports nothing of ours.
+    legacy_create_init = 0,
+    main = "//engine/bazel:checks_cover.py",
+    tags = [
+        "external",
+        "no-cache",
+    ],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl), less what git ignores and a run writes at
+# the root. Called last: its :check_tests lists the checks made before it.
+sq_checks(
+    exclude = {
+        ".coverage": "coverage's data, written by a run of the Python tests",
+        ".coverage.*": "coverage's data of one process, written by a run of the Python tests",
+        "compile_commands.json": "clangd's compile database, written by a build",
+    },
 )

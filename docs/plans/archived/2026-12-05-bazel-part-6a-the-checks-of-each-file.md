@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, checks, clang-tidy, include-what-you-use, lint, format, spelling, typing]
 summary: "Plan of part 6a of the move to Bazel, the first half of the checks as targets: what parts 1 to 5 left, the locked check tools as labels, the by-change tier over //..., the per-directory format, lint and spelling tests, the one-test checks (docstrings, typing, devdata, workflows, libraries), clang-tidy and include-what-you-use a translation unit, and the headers and the layering. It holds the constraints, rulings and files both halves share; part 6b follows it on the same branch."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md, docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/libraries.md, docs/architecture/stores.md, docs/architecture/testing.md]
+related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md, docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/libraries.md, docs/architecture/stores.md, docs/architecture/testing.md]
 ---
 # The move to Bazel, part 6a: the checks of each file
 
@@ -47,14 +47,14 @@ actionlint 1.7.12 and zizmor 1.33.1 (`tools/pixi.lock`); ruff, rumdl, typos,
 ty, mypy, numpydoc, pydoclint and gersemi from `uv.lock` through
 `@sqlearn_pypi`; buildifier (new, task 2).
 
-**Spec:** [the move to Bazel](../specs/bazel.md), §5, §6.4, §6.7, §6.8, §6.12,
-§8's row 6 and §9; [the inventory](../specs/bazel-inventory.md), §1.9, §2.1,
-§3 (`_checks`, `_tidy`, `_layering`, `_libraries`, `_hygiene`), §4
+**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.4, §6.7, §6.8,
+§6.12, §8's row 6 and §9; [the inventory](../../specs/bazel-inventory.md), §1.9,
+§2.1, §3 (`_checks`, `_tidy`, `_layering`, `_libraries`, `_hygiene`), §4
 (`test_tidy.py`, `test__tidy.py`, `test__layering.py`), §5 and §8.5;
-[the index plan](2026-12-03-bazel.md), "What each later part must settle"
-(part 6, "Part 6, from part 5a", "Part 6, from part 5b", and part 5b's minor
-on `repos.bzl`), the rule on work built early, "Waiting on Tomas" (Linux's
-skip list's size).
+[the index plan](../2026-12-03-bazel.md), "What each later part must settle"
+(part 6, "Part 6, from part 5a", "Part 6, from part 5b", and part 5b's minor on
+`repos.bzl`), the rule on work built early, "Waiting on Tomas" (Linux's skip
+list's size).
 
 The sections below up to "The files" are shared: 6b refers to them and does
 not repeat them.
@@ -476,7 +476,7 @@ report. Three commits.
   default-patterns test, `full.sh`'s `EVERY` (less what it leaves out
   today), and `full_rows_test`.
 
-- [ ] **Step 1: The early pieces, reviewed** (Tomas's rule of 2026-12-04).
+- [x] **Step 1: The early pieces, reviewed** (Tomas's rule of 2026-12-04).
   For each of `//tests/docs:test_links`, `:test_commands`,
   `//tests/validation:test__libraries`, `//tests/engine:test_bindings`,
   `//tests/validation:test__licences`, and part 1's `parse_headers` and
@@ -488,12 +488,12 @@ report. Three commits.
   this task's first commit, or named for the task that owns its subject (the
   libraries' sixth source is task 3's; the headers' guard and the stale
   dependency are task 5's).
-- [ ] **Step 2: Write the failing tests of the first commit**: in
+- [x] **Step 2: Write the failing tests of the first commit**: in
   `one_home_test`, the raw-select guard (fails today, naming the
   seven selects of the four files).
-- [ ] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests:one_home_test`
+- [x] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests:one_home_test`
   → fails naming the seven.
-- [ ] **Step 4: Write** the selects through `sq_by_place`, each Linux branch
+- [x] **Step 4: Write** the selects through `sq_by_place`, each Linux branch
   what the default branch gave, on both Linux places: `-D_GLIBCXX_ASSERTIONS`
   for `_EXTENSIVE` and `_FAST`, `-ffunction-sections` near line 216 (its
   Linux key), nothing near line 264 (macOS's `-fstack-clash-protection`),
@@ -501,36 +501,36 @@ report. Three commits.
   toolchain's as the interface above says. Each target's analysed lines are
   the same before and after (`tools/bin/bazel aquery` on one compile of each
   file, both systems' flags tests passing).
-- [ ] **Step 5: Run** step 3's command → passes; `tools/bin/bazel test
+- [x] **Step 5: Run** step 3's command → passes; `tools/bin/bazel test
   --test_tag_filters=-full //engine/... //tests/...` → as many pass as
   before. Break on purpose: one raw select put back → the guard fails naming
   it. Put it back.
-- [ ] **Step 6: Commit**: `refactor: part 1's place selects onto sq_by_place
+- [x] **Step 6: Commit**: `refactor: part 1's place selects onto sq_by_place
   (#106)`.
-- [ ] **Step 7: Write the failing tests of the second commit**: in
+- [x] **Step 7: Write the failing tests of the second commit**: in
   `engine/bazel/toolchain/tests/` (or `test_tools_test.sh`'s pattern), each
   new label runs and prints its version, the lock's (clang-tidy 23.1.6,
   include-what-you-use 0.27, actionlint 1.7.12, zizmor 1.33.1), and its real
   path lies under `tools/.pixi/envs/default/`.
-- [ ] **Step 8: Run** `tools/bin/bazel test //engine/bazel/toolchain/...` →
+- [x] **Step 8: Run** `tools/bin/bazel test //engine/bazel/toolchain/...` →
   the new cases fail (no label).
-- [ ] **Step 9: Write** the links in `repos.bzl`, and the comment found by
+- [x] **Step 9: Write** the links in `repos.bzl`, and the comment found by
   its text `step_records.SYSTEM_TOOLS` (now one list a step:
   `DUCKDB_SYSTEM_TOOLS`, `OPENBLAS_SYSTEM_TOOLS`).
-- [ ] **Step 10: Run** step 8's command → pass; `MODULE.bazel.lock`
+- [x] **Step 10: Run** step 8's command → pass; `MODULE.bazel.lock`
   unchanged (`git diff --exit-code MODULE.bazel.lock`: the repositories are
   local). Commit: `build: the locked check tools as labels (#106)`.
-- [ ] **Step 11: Write the failing tests of the third commit**:
+- [x] **Step 11: Write the failing tests of the third commit**:
   `full_rows_test` and `test_workflows.py`'s default-patterns case expect
   `//...`.
-- [ ] **Step 12: Run** `tools/bin/bazel test
+- [x] **Step 12: Run** `tools/bin/bazel test
   //engine/bazel/tests:full_rows_test //tests/checks:test_workflows` → fail.
-- [ ] **Step 13: Write** the patterns. Then `tools/bin/bazel query 'tests(//...)
+- [x] **Step 13: Write** the patterns. Then `tools/bin/bazel query 'tests(//...)
   except tests(//engine/... + //tests/...)'` → empty (nothing new yet), and
   `tools/bin/bazel test --test_tag_filters=-full //...` → the same tests
   pass as with the old patterns.
-- [ ] **Step 14: Commit**: `ci: the by-change tier over //... (#106)`.
-- [ ] **Step 15 [GitHub]**: dispatch both places by change → green, the skip
+- [x] **Step 14: Commit**: `ci: the by-change tier over //... (#106)`.
+- [x] **Step 15 [GitHub]**: dispatch both places by change → green, the skip
   check run on `//...` with today's `[change]` list unchanged (nothing new is
   incompatible yet), `changed` as part 5 left it. Write the run ids.
 
@@ -577,7 +577,7 @@ report. Three commits.
   not taken, or taken and ignored by git, fails, naming it with its `Fix:`
   line.
 
-- [ ] **Step 1: buildifier.** Its release binaries for `darwin-arm64`,
+- [x] **Step 1: buildifier.** Its release binaries for `darwin-arm64`,
   `linux-amd64` and `linux-arm64` at one buildtools version, each SHA-256
   read from the release and written into `tools/checksums.txt`;
   `tools/fetch.sh` fetches, checks and links it into `tools/bin` as it does
@@ -587,7 +587,7 @@ report. Three commits.
   seen failing; then the fetch, its libraries row, `just doctor` naming it,
   `bash tools/fetch.sh` then `just check local libraries` passing. Commit:
   `build: buildifier, a pinned release binary (#106)`.
-- [ ] **Step 2: Write the failing tests**: in `check_main_test.py`, for each
+- [x] **Step 2: Write the failing tests**: in `check_main_test.py`, for each
   tool, a file written in `TEST_TMPDIR` out of form fails its kind naming
   it, and the same file in form passes; no file fails "nothing was checked";
   a setting changed in the copy (`line-length`) changes ruff's verdict (the
@@ -597,12 +597,12 @@ report. Three commits.
   format step for it, each tagged. The cover test's cases on a scratch git
   tree: an untaken file fails, a taken ignored file fails, a file excluded
   with a reason passes.
-- [ ] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all` →
+- [x] **Step 3: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all` →
   every case fails (no main, no macro).
-- [ ] **Step 4: Write** the main, the macro, the cover test, and
+- [x] **Step 4: Write** the main, the macro, the cover test, and
   `known-first-party`. Check the list's case first: `ruff check .` from the
   checkout with and without it → the same findings (none).
-- [ ] **Step 5: Run** step 3's command → pass. Then call `sq_checks()` in
+- [x] **Step 5: Run** step 3's command → pass. Then call `sq_checks()` in
   every BUILD file, and run `tools/bin/bazel test --test_tag_filters=check
   //...` → every test passes on the tree (each failure on the tree is read
   first: a real finding today's `just check local format lint spelling` also
@@ -622,7 +622,7 @@ report. Three commits.
   ls-files --cached --others --exclude-standard` → the spelling glob takes
   nothing outside git's listing, on this Mac and in the checkpoint's Linux
   run.
-- [ ] **Step 6: Measure**: the number of new targets; the first cold run of
+- [x] **Step 6: Measure**: the number of new targets; the first cold run of
       `--test_tag_filters=check //...` (time, load); a second run with nothing
       changed (time, every check cached);
       `tools/bin/bazel test --test_tag_filters=-full //...` with nothing
@@ -631,7 +631,7 @@ report. Three commits.
       so the analysis cost of the new targets is seen. Past 5 s more than before
       for the warm no-op run, the grain is brought to the main session before
       task 3.
-- [ ] **Step 7: Break on purpose**: two spaces put into a Python file's
+- [x] **Step 7: Break on purpose**: two spaces put into a Python file's
       indentation under `validation/` → `//validation:format` fails naming it; a
       line of 90 columns in a page under `docs/adr/` → `//:lint_docs_adr` fails;
       a word misspelt on purpose in `README.md` → `//:spelling` fails; a C++
@@ -641,7 +641,7 @@ report. Three commits.
       `docs/x/y.md` in a new folder → `//:checks_cover_test` passes (the root's
       glob takes it) and a file in a new package with no `sq_checks()` → fails
       naming it. Put each back.
-- [ ] **Step 8: Run** `just check local format lint spelling` → passes (the
+- [x] **Step 8: Run** `just check local format lint spelling` → passes (the
   old judge, unchanged by `known-first-party`). Commit: `test: format, lint
   and spelling a directory under Bazel (#106)`.
 
@@ -681,28 +681,28 @@ report. Three commits.
   `MODULE.bazel`, against the page's table "Bazel's rule sets"; the old
   `just check local libraries` reads it too.
 
-- [ ] **Step 1: Write the failing tests**: cases of each kind in
+- [x] **Step 1: Write the failing tests**: cases of each kind in
   `check_main_test.py` (a docstring missing a parameter fails, DOC111 alone
   passes; `x: int = "a"` fails typing; the word fails devdata; an action at
   a tag fails the workflows); in `test__libraries.py`, a `bazel_dep` with no
   row fails and a row with no `bazel_dep` fails; the analysis case that
   `typing_test` declares every Python file of `src`, `tests` and `docs` and
   of what they import.
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/bazel/tests/checks:all
   //tests/validation:test__libraries` → the new cases fail.
-- [ ] **Step 3: Write** the kinds, the targets, the sixth source.
-- [ ] **Step 4: Run** step 2's command → pass; `tools/bin/bazel test
+- [x] **Step 3: Write** the kinds, the targets, the sixth source.
+- [x] **Step 4: Run** step 2's command → pass; `tools/bin/bazel test
   --test_tag_filters=check //...` → pass on the tree; each answer equal to
   today's `just check local docstrings typing devdata workflows libraries`
   on the same tree (none). Write the typing test's time cold and warm.
-- [ ] **Step 5: Break on purpose**: a parameter dropped from a docstring of
+- [x] **Step 5: Break on purpose**: a parameter dropped from a docstring of
   `src/sqlearn/errors.py` → its docstrings test fails; a wrong return
   annotation there → `//:typing_test` fails, naming ty's or mypy's finding;
   `devdata` in a comment of `src/sqlearn/__init__.py` → `//:devdata_test`
   fails; one `uses:` of a workflow put at a tag → `//:workflows_test` fails;
   `rules_testing`'s row removed from the page → the libraries check fails
   naming it. Put each back.
-- [ ] **Step 6: Commit**: `test: docstrings, typing, devdata and workflows
+- [x] **Step 6: Commit**: `test: docstrings, typing, devdata and workflows
   as targets (#106)`; and, in its own commit, `feat: the libraries check
   reads Bazel's rule sets (#106)`.
 
@@ -750,7 +750,7 @@ report. Three commits.
   `engine/tests/msvc/*.cpp`) has one tidy test; none names a file of a
   submodule.
 
-- [ ] **Step 1: Write the failing tests**: `compile_lines_cases_test.py` (a
+- [x] **Step 1: Write the failing tests**: `compile_lines_cases_test.py` (a
   line with core's virtual folder gets `-Iengine/src` before it; the
   layering arguments go; an unknown virtual folder is refused; a line with
   none passes unchanged but for the drops); `tidy_cover` cases (a source with
@@ -760,17 +760,17 @@ report. Three commits.
   `reinterpret_cast` (today's
   `test_the_raw_layer_relaxes_only_its_pointer_checks`, read from the
   copy's two files).
-- [ ] **Step 2: Run** `tools/bin/bazel test
+- [x] **Step 2: Run** `tools/bin/bazel test
   //engine/bazel:compile_lines_cases_test //engine/tests/must_not_pass_tidy:all
   //:checks_cover_test` → fail.
-- [ ] **Step 3: Write** the module, the aspect, the rule, the macros' calls.
-- [ ] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=check_analysis
+- [x] **Step 3: Write** the module, the aspect, the rule, the macros' calls.
+- [x] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=check_analysis
   //...` → every unit passes on the tree, as today's `just check local
   analysis` (none); step 2's command → pass. Write the count of units, the
   cold time, and the warm time after one changed line of
   `engine/src/core/error.cpp` (core's units alone rerun: read from the build
   events).
-- [ ] **Step 5: Break on purpose**: a raw `new` in
+- [x] **Step 5: Break on purpose**: a raw `new` in
   `engine/src/core/error.cpp` → its tidy test fails naming
   `cppcoreguidelines-owning-memory`, at that file's path; pointer arithmetic
   in a header of `engine/src/gram/` → a gram unit's tidy test fails naming
@@ -780,7 +780,7 @@ report. Three commits.
   out → that raw case fails (so the mapping is what holds it); `raw_new.cpp`
   fixed → its standing case fails. Put each back. Set beside `just check
   local analysis` with the first two faults planted: the same findings.
-- [ ] **Step 6: Commit**: `test: clang-tidy a translation unit under Bazel
+- [x] **Step 6: Commit**: `test: clang-tidy a translation unit under Bazel
   (#106)`.
 
 ### Task 5: include-what-you-use, the headers and the layering
@@ -814,21 +814,21 @@ report. Three commits.
   stale-dependency rule and the `..` rule; a group folder under
   `engine/src` that no manifest names fails it.
 
-- [ ] **Step 1: Write the failing tests**: an include test of one unit, and
+- [x] **Step 1: Write the failing tests**: an include test of one unit, and
   the cover test's case that every unit with a tidy test has an include test
   on macOS; `test__layering.py`'s cases for `--manifest` (a stale dependency
   refused from a Bazel manifest; a group folder with no entry refused); an
   analysis case that each header of core has its twice-including unit.
-- [ ] **Step 2: Run** `tools/bin/bazel test
+- [x] **Step 2: Run** `tools/bin/bazel test
   --test_tag_filters=check_includes //engine/... //:checks_cover_test
   //tests/validation:test__layering //engine:layering_test` → fail.
-- [ ] **Step 3: Write** them, and each include test's line in
+- [x] **Step 3: Write** them, and each include test's line in
   `skipped_on_linux.txt`'s `[change]` and `[dev]` sections with its reason
   ("include-what-you-use runs on macOS alone, as today's `systems=macos`").
-- [ ] **Step 4: Run** step 2's command → pass on the tree, as today's `just
+- [x] **Step 4: Run** step 2's command → pass on the tree, as today's `just
   check local includes headers analysis` (the layering is analysis's second
   step); write the units' count and the cold time.
-- [ ] **Step 5: Break on purpose**: an include of `<vector>` added to
+- [x] **Step 5: Break on purpose**: an include of `<vector>` added to
   `engine/src/core/error.cpp` and not used → its include test fails naming
   it; `#pragma once` taken out of `engine/src/core/expects.hpp` →
   `tools/bin/bazel test //...` fails in its twice-including unit (and
@@ -838,13 +838,13 @@ report. Three commits.
   `//engine/src/crash` added to `gram`'s dependencies, which no source of
   gram includes → `//engine:layering_test` fails naming the stale
   dependency. Put each back.
-- [ ] **Step 6: Commit**: `test: include-what-you-use a unit, and the
+- [x] **Step 6: Commit**: `test: include-what-you-use a unit, and the
   headers' guards (#106)`; and `test: the layering's stale dependencies from
   Bazel's groups (#106)`.
 
 ### The checkpoint: 6a on Linux, the old commands, the pages
 
-- [ ] **[GitHub]**: dispatch both places by change on the branch's last
+- [x] **[GitHub]**: dispatch both places by change on the branch's last
   commit → green: format, lint, spelling, docstrings, typing, devdata, the
   workflows, the libraries, clang-tidy and the layering run on Linux;
   include-what-you-use skipped as listed; the skip check passes. A check
@@ -852,10 +852,10 @@ report. Three commits.
   is a finding for "Waiting on Tomas"; a skip needed goes into the list with
   its reason, never silently). Write the run ids, each place's time and the
   entry's size.
-- [ ] **The old commands still judge**: `just check local all`, `just test
+- [x] **The old commands still judge**: `just check local all`, `just test
   local python`, `just test local engine`, and `tools/bin/bazel test
   --test_tag_filters=-full //...` → pass. Name each in the report.
-- [ ] **The index plan**: "Part 6a, as built" (each task, its commits, what it
+- [x] **The index plan**: "Part 6a, as built" (each task, its commits, what it
       settled, each departure from this plan with its reason), the counts and
       times measured under "Measured", the rulings taken (buildifier, a pinned
       release binary under Apache-2.0; the grain's measure) under "Waiting on

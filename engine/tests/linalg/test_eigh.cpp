@@ -6,7 +6,10 @@
 #include "core/error.hpp"
 #include "linalg/eigh.hpp"
 #include "linalg/matrix.hpp"
+// Accelerate's threads, set in the test of them, macOS's alone (below).
+#if defined(__APPLE__)
 #include "raw/lapack.hpp"
+#endif
 
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>

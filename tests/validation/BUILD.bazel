@@ -7,8 +7,9 @@
 # for its scratch fixture. The files of engine/ a target reads are each named
 # in its comment.
 
-load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 # The groups' manifest the bench queue reads is CMake's configured build's
 # (build/<cache tag>/sq_groups.json), which Bazel's tests never read; it goes
@@ -42,17 +43,23 @@ sq_pytest_files(
         "test__pytest_sets.py": "D: the pytest sets, which one target a test file replaces",
         "test__record.py": "D: the runners' records, which Bazel's cache replaces",
         "test__sweep.py": "D: the last sweep, which Bazel's --nocache_test_results run replaces",
-        "test__tidy.py": "D: the tidy compile database, which Bazel's clang-tidy (part 6) replaces",
+        "test__tidy.py": (
+            "D: the tidy compile database; part 6 gives each of its properties " +
+            "a Bazel home (engine/bazel/tidy.bzl, //:checks_cover_test), and " +
+            "part 7 deletes the file with CMake"
+        ),
         "test__tree.py": "D: the passed tree, which Bazel's cache replaces",
     },
     options = {
         # It runs the validation runners, which import duckdb and record
         # the results' environment (scikit-learn's version among it), in the
         # scratch repository of conftest.py.
+        # It reads validation/BUILD.bazel: every runner has its target.
         "test___main__.py": {
             "data": [
                 "conftest.py",
                 "//:justfiles",
+                "//validation:BUILD.bazel",
             ],
             "deps": _SCIKIT_LEARN,
             "imports_sqlearn": True,
@@ -109,8 +116,9 @@ sq_pytest_files(
             "deselect": {
                 "test__layering.py::test_the_real_engine_has_no_problems": (
                     "its subject is CMake's configured build (engine/build/llvm-dev), " +
-                    "which goes at part 7; Bazel's layering_check holds the property " +
-                    "(docs/specs/bazel.md §6.4)"
+                    "which goes at part 7; //engine:layering_test holds the property " +
+                    "on Bazel's manifest of the groups (//engine:groups), with Bazel's " +
+                    "layering_check (docs/specs/bazel.md §6.4)"
                 ),
             },
         },
@@ -192,3 +200,7 @@ sq_pytest_files(
         },
     },
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()

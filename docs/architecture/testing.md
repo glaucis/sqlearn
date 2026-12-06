@@ -56,7 +56,7 @@ target does not list fails it; pytest's temporary folders and `HOME` are Bazel's
 rest.
 
 **On Linux under Bazel** (part 4 of the move): `bazel.yml` runs on GitHub, on
-x64 and arm64, the same by-change tier of `//engine/... //tests/...`
+x64 and arm64, the same by-change tier of `//...`
 (`--test_tag_filters=-full`, Python 3.12), then the wheel's tests and the
 licence check, then the wheel tried in the manylinux image; with `-f tier=full`,
 the full tier's Linux rows in place of the by-change tests (below). A target
@@ -67,18 +67,20 @@ test that skips on one system alone lists it under that system in its target
 (`skips_on` in `sq_pytest`, beside `allowed_skips`), so a skip on the other
 system still fails it: six tests of `test_tools_by_path` and
 `test__crash_report` skip on Linux, each with its own reason. A second run with
-nothing changed reruns only the eight tests tagged `external` on Linux (seven on
+nothing changed reruns only the nine tests tagged `external` on Linux (eight on
 macOS: not `sandbox_test`), which read git's state of the checkout or must never
-answer from a cache.
+answer from a cache: six of `//tests/...`, `pins_test`, `//:checks_cover_test`
+and, on Linux, `sandbox_test`.
 
 **The full tier under Bazel** (part 5 of the move): one command,
 `bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` on
 GitHub's runners (`bazel.yml` with `-f tier=full`). It runs one `bazel test` a
-row, each with `--nocache_test_results` and the empty tag filter, so every test
-runs afresh while every compile and link may come from a cache; every row runs
+row, each with `--nocache_test_results`, so every test runs afresh while every
+compile and link may come from a cache: the `dev` row with the empty tag filter,
+every other with `--test_tag_filters=-check` (below); every row runs
 even when one fails, and a closing table gives each row's result, time and load
 (`--dry` prints the commands, `--rows` the rows). macOS's rows: `dev` (every
-tier of `//engine/... //tests/...`, the Python tests on 3.12, 3.13 and 3.14 and
+tier of `//...`, the Python tests on 3.12, 3.13 and 3.14 and
 the slow twins among them), `release` (the benchmark programs built, never run;
 the release flavour's tests and the `leaks` tests), `llvm-dev` (dev's leak check
 under the locked LLVM), `tsan`, `lsan`, `tysan`, the sanitized SQL tests,
@@ -98,6 +100,32 @@ and 10). Fuzzing, Mull and both coverage gates keep their drivers
 (`validation/_fuzz.py`, `_mutate.py`, `_coverage.py`), which run the programs
 Bazel built: `bazel coverage` and rules_fuzzing were tried and not kept (the
 spec's §6.9).
+
+**The checks under Bazel** (part 6 of the move, until part 7 cuts `just` over):
+every check Bazel runs is a test tagged `check` and `check_<kind>` (format,
+lint, spelling and docstrings one a kind a directory; typing, devdata, the
+workflows and the docs one each; clang-tidy and include-what-you-use one a
+translation unit; the layering; the validation runners), in the by-change tier
+of `//...` at every commit. In the full tier they run in the `dev` row of each
+place alone, afresh once: a check reads the sources, not a flavour's program, so
+the `release`, sanitizer, `fuzzing` and `mutate` rows filter them out
+(`--test_tag_filters=-check`) rather than run them again for nothing. Each
+package's `sq_checks()`, called last in its `BUILD.bazel`, lists its checks in
+`:check_tests` (a check made after it fails the analysis, by the macro that
+made it or by the finalizer `:checks_after`), and `//:check_tests` lists them
+all; `full_rows_test` fails when one is run by no row of a place,
+unless on Linux it is a line of `engine/bazel/skipped_on_linux.txt`, or by a row
+other than `dev`. On Linux every check runs but include-what-you-use and the
+clang-tidy of the five units of libc++'s hardening modes (macOS's alone, as
+their programs are), the skips of the list's `[change]` and `[dev]` sections;
+its `[release]`, `[tsan]` and `[lsan]` sections list no check. A change to one
+page under `docs/architecture/` reruns that directory's format, lint and
+spelling tests, `//:docs_test`, the tests that declare the page
+(`//tests/docs:test_commands` reads every page there) and the `external` tests,
+which run every time: 13 tests on macOS, no compile (measured 2026-12-06). The
+old commands
+(`just check local <type>`, `just validate local <area>`) stay the judge until
+the cut-over.
 
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the

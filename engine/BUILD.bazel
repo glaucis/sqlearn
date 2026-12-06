@@ -4,10 +4,13 @@
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
-load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:coverage.bzl", "sq_coverage_test")
 load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
+load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
+load("//engine/bazel:layering.bzl", "sq_groups_manifest", "sq_layering_test")
+load("//engine/bazel:layering_test.bzl", "sq_layering_entry_test")
 load("//engine/bazel:mutate.bzl", "sq_mutate_test")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
@@ -38,9 +41,40 @@ exports_files(
 # mutation run (:mutate_test, validation/_mutate.py, tests/validation).
 exports_files(["mull.yml"])
 
+# clang-tidy's settings for our C++, which every clang-tidy test of a
+# translation unit links into its execution root (engine/bazel/tidy.bzl).
+exports_files(
+    [".clang-tidy"],
+    visibility = ["//visibility:public"],
+)
+
+# include-what-you-use's mappings for the libraries our C++ includes, which
+# every include-what-you-use test of a translation unit gives it
+# (engine/bazel/tidy.bzl, sq_iwyu_test).
+exports_files(
+    ["iwyu.imp"],
+    visibility = ["//visibility:public"],
+)
+
+# clang-format's settings, which the format checks of the C++ copy beside
+# the files (engine/bazel/checks.bzl).
+filegroup(
+    name = "clang_format_settings",
+    # Every .clang-format of this package; one of another package is added
+    # here by its label (//:checks_cover_test refuses one left out).
+    srcs = glob(["**/.clang-format"]),
+    visibility = ["//visibility:public"],
+)
+
 # The CMake files, which the tests of the docs' commands and of the tools by
 # path read (tests/docs, tests/checks): the commands they name, the tools
 # they take.
+filegroup(
+    name = "cmake_definitions",
+    srcs = glob(["cmake/*.cmake"]),
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "cmake_files",
     srcs = ["CMakeLists.txt"] + glob(["cmake/*.cmake"]),
@@ -169,6 +203,65 @@ sq_tier_test(
     name = "coverage_tier_test",
     tag = "full",
     targets = ["coverage_test"],
+)
+
+# The layering's manifest of Bazel's groups (engine/bazel/layering.bzl): each
+# sq_group's entry, its name, folder and group dependencies, named here one
+# by one, and the folders no group may include (CMake's sq_groups.json's
+# shared directories).
+sq_groups_manifest(
+    name = "groups",
+    groups = [
+        "//engine/src/core:core_layering",
+        "//engine/src/crash:crash_layering",
+        "//engine/src/gram:gram_layering",
+        "//engine/src/linalg:linalg_layering",
+        "//engine/src/raw:raw_layering",
+    ],
+    shared = [
+        "engine/src/bindings",
+        "engine/extension",
+    ],
+)
+
+# The layering check on it: the rules Bazel's layering_check has no twin of
+# (a stale dependency, an include climbing out with ..), and every other of
+# validation/_layering.py; a folder under src/ that :groups leaves out, a
+# package or a folder of this package's own files, fails it. A file directly
+# under src/ (a README) lies in no folder, so it names none.
+sq_layering_test(
+    name = "layering_test",
+    folders = sorted({
+        path.removeprefix("src/").partition("/")[0]: True
+        for path in subpackages(
+            include = ["src/**"],
+            allow_empty = True,
+        ) + [
+            file
+            for file in glob(
+                ["src/**"],
+                allow_empty = True,
+            )
+            if "/" in file.removeprefix("src/")
+        ]
+    }.keys()),
+    manifest = ":groups",
+)
+
+# A group's entry holds every file of its folder, not its C++ alone: raw's
+# .clang-tidy is one no C++ suffix names (engine/bazel/layering_test.bzl).
+sq_layering_entry_test(
+    name = "layering_entry_test",
+    expected = "engine/src/raw/.clang-tidy",
+    target_under_test = "//engine/src/raw:raw_layering",
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl), less what git ignores and a run writes.
+sq_checks(
+    exclude = {
+        ".compiler-stamp": "the compiler's identity, one of uv's cache keys, written by just",
+    },
 )
 
 # Every BUILD.bazel and .bzl file under engine/, which

@@ -5,10 +5,118 @@
 # tree.bzl, as data of its own test.
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+
+# The per-directory checks (engine/bazel/checks.bzl): the main each runs, the
+# cover test's body (//:checks_cover_test), the warnings buildifier's lint
+# takes, and the lock's packages whose programs the checks run (ruff, rumdl,
+# typos, gersemi), seen by every package, each of which calls sq_checks().
+exports_files(
+    [
+        "buildifier_warnings.txt",
+        "check_main.py",
+        "checks_cover.py",
+        "validate_main.py",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+py_library(
+    name = "check_tools",
+    visibility = ["//visibility:public"],
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//gersemi",
+        "@sqlearn_pypi//ruff",
+        "@sqlearn_pypi//rumdl",
+        "@sqlearn_pypi//typos",
+    ]),
+)
+
+# The docstrings checks' tools (numpydoc, pydoclint), each run on this
+# Python as `python -m`; and the typing test's (ty, mypy), run in an
+# environment of their own (check_main.py's typing kind).
+py_library(
+    name = "docstring_tools",
+    visibility = ["//visibility:public"],
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//numpydoc",
+        "@sqlearn_pypi//pydoclint",
+    ]),
+)
+
+py_library(
+    name = "typing_tools",
+    visibility = ["//visibility:public"],
+    deps = sq_on_our_platforms([
+        "@sqlearn_pypi//mypy",
+        "@sqlearn_pypi//ty",
+    ]),
+)
 
 exports_files(["sql_test.sh"])
+
+# A translation unit's compile line for the C++ checks, from Bazel's own
+# CppCompile action (engine/bazel/tidy.bzl): the group headers'
+# _virtual_includes folders mapped back to their sources, the layering
+# check's arguments dropped; and its cases.
+py_library(
+    name = "compile_lines",
+    srcs = ["compile_lines.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "compile_lines_cases_test",
+    size = "small",
+    srcs = ["compile_lines_cases_test.py"],
+    # No __init__.py is made: the test imports the module by its name.
+    legacy_create_init = 0,
+    deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+)
+
+# clangd's compile database (docs/architecture/setup.md, "The editor tools"):
+# `tools/bin/bazel run //engine/bazel:compile_commands` writes
+# compile_commands.json at the checkout's root, one entry a unit of the
+# clang-tidy tests (//:compile_units, the one list engine/bazel/checks.bzl
+# gathers beside :tidied_files), each line through compile_lines.rewrite;
+# and its cases.
+py_binary(
+    name = "compile_commands",
+    testonly = True,
+    srcs = ["compile_commands.py"],
+    args = ["$(rootpaths //:compile_units)"],
+    data = ["//:compile_units"],
+    # No __init__.py is made: the writer imports the module by its name.
+    legacy_create_init = 0,
+    deps = [":compile_lines"],
+)
+
+py_test(
+    name = "compile_commands_cases_test",
+    size = "small",
+    srcs = [
+        "compile_commands.py",
+        "compile_commands_cases_test.py",
+    ],
+    # No __init__.py is made: the test imports the module by its name.
+    legacy_create_init = 0,
+    deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+)
+
+# The body of every clang-tidy test of a translation unit (sq_tidy_test), and
+# of every include-what-you-use test (sq_iwyu_test), which imports the first.
+exports_files(
+    [
+        "iwyu_test.py",
+        "tidy_test.py",
+    ],
+    visibility = ["//visibility:public"],
+)
 
 # The launcher every test program and canary of ours runs through, which puts
 # the flavour's sanitizer options before the user's (sq_launched_test,
@@ -89,13 +197,17 @@ exports_files([
 # declared file under it left out.
 py_test(
     name = "licence_facts_cases_test",
+    size = "small",
     srcs = [
         "licence_facts.py",
         "licence_facts_cases_test.py",
     ],
     legacy_create_init = 0,
-    size = "small",
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

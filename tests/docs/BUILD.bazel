@@ -3,8 +3,9 @@
 #   tools/bin/bazel test //tests/docs:all
 # The files of engine/ a target reads are each named in its comment.
 
-load("//engine/bazel:pytest.bzl", "sq_pytest_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
@@ -56,3 +57,7 @@ sq_pytest_files(
         },
     },
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()

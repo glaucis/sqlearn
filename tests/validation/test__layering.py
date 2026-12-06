@@ -258,3 +258,63 @@ def test_an_include_climbing_out_with_dots_is_refused(tmp_path):
     assert 'engine/src/raw/a.cpp:1: #include "../core/x.hpp"' in found[0]
     assert "engine/tests/raw/test_a.cpp:1" in found[1]
     assert all("Fix: include by the group's path from engine/src" in f for f in found)
+
+
+def _bazel_manifest(path, groups, shared=SHARED):
+    """Write a manifest of Bazel's groups (//engine:groups): each group's
+    name, folder and group dependencies, and the shared directories."""
+    claims = {"python_tests": [], "validation": [], "bench": []}
+    manifest = {
+        "groups": [
+            {"name": n, "dir": f"engine/src/{n}", "depends": list(d), **claims}
+            for n, d in groups.items()
+        ],
+        "shared": list(shared),
+    }
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    return path
+
+
+def test_a_stale_dependency_from_a_bazel_manifest_is_refused(tmp_path, capsys):
+    """``--manifest`` reads Bazel's groups; a stale ``deps`` entry fails,
+    its fix naming the group's ``sq_group`` in its BUILD.bazel."""
+    manifest = _bazel_manifest(tmp_path / "groups.json", {"core": (), "raw": ("core",)})
+    _write(
+        tmp_path,
+        {
+            "engine/src/core/x.hpp": "#pragma once\n",
+            "engine/src/raw/a.cpp": "int a() { return 1; }\n",
+        },
+    )
+    argv = ["--root", str(tmp_path), "--manifest", str(manifest)]
+    assert _layering.cli(argv) == 1
+    out = capsys.readouterr().out
+    assert "group raw's deps names core" in out and "stale" in out
+    assert "Fix: remove core from deps of raw in its sq_group" in out
+    assert "engine/src/raw/BUILD.bazel" in out
+    _write(tmp_path, {"engine/src/raw/a.cpp": '#include "core/x.hpp"\n'})
+    assert _layering.cli(argv) == 0
+
+
+def test_a_group_folder_no_manifest_names_is_refused(tmp_path, capsys):
+    """A folder under engine/src that is neither a group of the manifest
+    nor a shared directory fails, named; given by ``--folder`` too."""
+    manifest = _bazel_manifest(tmp_path / "groups.json", {"core": ()})
+    _write(
+        tmp_path,
+        {
+            "engine/src/core/x.hpp": "#pragma once\n",
+            "engine/src/bindings/b.cpp": '#include "core/x.hpp"\n',
+            "engine/src/extra/y.cpp": "int y() { return 1; }\n",
+        },
+    )
+    argv = ["--root", str(tmp_path), "--manifest", str(manifest)]
+    assert _layering.cli(argv) == 1
+    out = capsys.readouterr().out
+    assert "engine/src/extra" in out and "Fix:" in out
+    assert "engine/src/bindings" not in out
+    (tmp_path / "engine/src/extra/y.cpp").unlink()
+    assert _layering.cli(argv) == 0
+    capsys.readouterr()
+    assert _layering.cli([*argv, "--folder", "core", "--folder", "other"]) == 1
+    assert "engine/src/other" in capsys.readouterr().out

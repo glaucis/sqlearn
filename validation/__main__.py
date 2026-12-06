@@ -6,15 +6,24 @@ depth ``deep``) reruns every one. Each runner runs in its own
 process, writes its cases to ``<name>.results.json`` beside it, and saves its
 record; ``environment.json`` is written at the top when any runner ran. Exit 1
 when any sqlearn case fails (ADR 0016: a failure blocks the merge).
+
+Under Bazel (until part 7 retires the records): ``--out <folder>`` runs the
+runners named into that folder and keeps no record, as each runner's test,
+``//validation:validate_<area>_test``, does; ``copy_results`` is
+``bazel run //validation:results -- <area> ...``, which copies a passed
+run's files into the tree.
 """
 
 import argparse
 import importlib
 import subprocess
 import sys
+import zipfile
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
+from xml.etree import ElementTree
 
 from validation import _cases, _checks, _groups, _record
 
@@ -40,6 +49,159 @@ def results_path(runner: ModuleType) -> Path:
     """Return where a runner's results go: ``validate_x.py`` → ``x.results.json``."""
     source = Path(runner.__file__ or "")
     return source.with_name(source.stem.removeprefix("validate_") + ".results.json")
+
+
+def results_place(name: str, repo: Path) -> Path:
+    """Return where the runner `name` of `repo` keeps its results, unimported.
+
+    The place `results_path` gives the imported runner: ``validation.a.validate_x``
+    keeps ``validation/a/x.results.json``.
+    """
+    source = repo.joinpath(*name.split(".")).with_suffix(".py")
+    return source.with_name(area(name) + ".results.json")
+
+
+def run_out(runners: Sequence[str], out: Path) -> int:
+    """Run each of `runners` here, writing its results and the environment to `out`.
+
+    A runner's Bazel test (``--out "$TEST_UNDECLARED_OUTPUTS_DIR"``,
+    engine/bazel/validate_main.py): nothing is written beside the runner,
+    and no record is kept, as Bazel's cache is the record. Each runner's
+    counts are printed, and every failed case. Exit 1 when a sqlearn case
+    failed (ADR 0016); the results are written all the same. A runner with
+    no case at all is refused, with its `Fix:` line, and gets no results.
+    """
+    _cases.write_json(out / "environment.json", _cases.environment())
+    failed = False
+    for name in runners:
+        cases = importlib.import_module(name).cases()
+        if not cases:
+            print(  # noqa: T201
+                f"{name}: no case.\n"
+                "Why: a runner that checks nothing would pass as one whose "
+                "cases all hold.\n"
+                f"Fix: return {name}'s cases from its cases(), or take it out "
+                "of RUNNERS",
+                file=sys.stderr,
+            )
+            failed = True
+            continue
+        _cases.write_json(
+            out / f"{area(name)}.results.json", {"rules": _cases.RULES, "cases": cases}
+        )
+        counts: dict[str, int] = {}
+        for c in cases:
+            counts[c["result"]] = counts.get(c["result"], 0) + 1
+        print(f"{name}: {dict(sorted(counts.items()))}", flush=True)  # noqa: T201
+        for c in cases:
+            if c["result"] == "fail":
+                failed = True
+                print(f"FAIL: {c}", file=sys.stderr)  # noqa: T201
+    return 1 if failed else 0
+
+
+def _passed_outputs(name: str, testlogs: Path) -> dict[str, bytes] | str:
+    """Return the results and environment of `name`'s test's last passed run.
+
+    Read from the test's folder of `testlogs` (``bazel-testlogs``): its
+    verdict, ``test.xml``, and its outputs, ``test.outputs/outputs.zip``
+    or, under ``--nozip_undeclared_test_outputs``, the files themselves.
+    Return why not, as text, when that run failed or is missing.
+    """
+    folder = testlogs / "validation" / f"validate_{area(name)}_test"
+    verdict = folder / "test.xml"
+    if not verdict.is_file():
+        return f"no run of it in {folder}"
+    try:
+        # Bazel's own file, of a test it ran here
+        suites = ElementTree.parse(verdict).getroot()
+    except ElementTree.ParseError as error:
+        return f"its verdict {verdict} is unreadable ({error})"
+    if [*suites.iter("failure"), *suites.iter("error")]:
+        return f"its last run failed ({verdict})"
+    wanted = (f"{area(name)}.results.json", "environment.json")
+    outputs = folder / "test.outputs"
+    found: dict[str, bytes] = {}
+    if (outputs / "outputs.zip").is_file():
+        with zipfile.ZipFile(outputs / "outputs.zip") as packed:
+            names = set(packed.namelist())
+            found = {w: packed.read(w) for w in wanted if w in names}
+    else:
+        found = {
+            w: (outputs / w).read_bytes() for w in wanted if (outputs / w).is_file()
+        }
+    missing = [w for w in wanted if w not in found]
+    if missing:
+        return f"its last run left no {', '.join(missing)} in {outputs}"
+    return found
+
+
+def _run_time(name: str, testlogs: Path) -> str:
+    """Return when `name`'s test last ran: its verdict's time, local, to the second.
+
+    Bazel's ``test.xml`` holds no time of its own; the file is written when
+    the run ends.
+    """
+    verdict = testlogs / "validation" / f"validate_{area(name)}_test" / "test.xml"
+    return datetime.fromtimestamp(verdict.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def copy_results(areas: Sequence[str], testlogs: Path, repo: Path) -> int:
+    """Copy each area's last passed results and the environment into `repo`.
+
+    ``bazel run //validation:results -- <area> ...`` (every runner when none
+    is named): each area's runner test's outputs in `testlogs` give
+    ``<area>.results.json``, written where the old command writes it
+    (`results_place`), and ``environment.json``, written to
+    ``validation/``. Every area is read before anything is written: an area
+    whose last run failed, or that has none, refuses the whole copy, with
+    its `Fix:` line. ``bazel run`` points ``bazel-testlogs`` at the default
+    configuration's (dev) before it runs this: a runner test run under
+    another ``--config`` is not what it reads. Each area copied is printed
+    with its run's time: the copy is of the last run, whatever changed
+    since. Exit 1 then, 0 when every file was written.
+    """
+    by_area = {area(name): name for name in RUNNERS}
+    unknown = [a for a in areas if a not in by_area]
+    if unknown:
+        print(  # noqa: T201
+            f"no runner of the area {', '.join(unknown)}: RUNNERS holds "
+            f"{', '.join(sorted(by_area))}.\nFix: name an area of those",
+            file=sys.stderr,
+        )
+        return 1
+    read: dict[str, dict[str, bytes]] = {}
+    for a in areas or sorted(by_area):
+        outputs = _passed_outputs(by_area[a], testlogs)
+        if isinstance(outputs, str):
+            print(  # noqa: T201
+                f"{a}: not copied, {outputs}.\n"
+                f"Fix: tools/bin/bazel test //validation:validate_{a}_test"
+                " (with no --config: bazel-testlogs is the default dev"
+                " configuration's when bazel run reads it)",
+                file=sys.stderr,
+            )
+            return 1
+        read[a] = outputs
+    environments = {o["environment.json"] for o in read.values()}
+    if len(environments) > 1:
+        print(  # noqa: T201
+            f"{', '.join(read)}: not copied, their runs' environments differ.\n"
+            "Fix: tools/bin/bazel test "
+            + " ".join(f"//validation:validate_{a}_test" for a in read),
+            file=sys.stderr,
+        )
+        return 1
+    for a, outputs in read.items():
+        place = results_place(by_area[a], repo)
+        place.parent.mkdir(parents=True, exist_ok=True)
+        place.write_bytes(outputs[f"{a}.results.json"])
+        ran = _run_time(by_area[a], testlogs)
+        print(f"{a}: {place.relative_to(repo)}, the run of {ran}", flush=True)  # noqa: T201
+    environment = repo / "validation" / "environment.json"
+    environment.write_bytes(environments.pop())
+    print(f"environment: {environment.relative_to(repo)}", flush=True)  # noqa: T201
+    return 0
 
 
 def run_one(name: str, repo: Path, groups: str | None = None) -> int:
@@ -195,14 +357,22 @@ def main(runners: Sequence[str], root: Path, *, everything: bool = False) -> int
 
 
 def _cli(argv: Sequence[str]) -> int:
-    """Parse ``[--all] [<module> ...]`` or ``--one <module>`` and run."""
+    """Parse ``[--all | --out <folder>] [<module> ...]`` or ``--one <module>``."""
     parser = argparse.ArgumentParser(prog="python -m validation")
-    parser.add_argument("--all", action="store_true", help="rerun every runner")
+    # --all reruns past the records, which --out never keeps.
+    how = parser.add_mutually_exclusive_group()
+    how.add_argument("--all", action="store_true", help="rerun every runner")
     parser.add_argument(
         "runners",
         nargs="*",
         metavar="MODULE",
         help="the runners to run, of RUNNERS; every one when none is named",
+    )
+    how.add_argument(
+        "--out",
+        metavar="FOLDER",
+        type=Path,
+        help="write the results and the environment there, keeping no record",
     )
     parser.add_argument("--one", metavar="MODULE", help=argparse.SUPPRESS)
     parser.add_argument("--groups", metavar="IDENTITY", help=argparse.SUPPRESS)
@@ -214,6 +384,8 @@ def _cli(argv: Sequence[str]) -> int:
         parser.error(
             f"no runner {', '.join(unknown)}: RUNNERS holds {', '.join(RUNNERS)}"
         )
+    if args.out is not None:
+        return run_out(tuple(args.runners) or RUNNERS, args.out)
     return main(tuple(args.runners) or RUNNERS, ROOT, everything=args.all)
 
 

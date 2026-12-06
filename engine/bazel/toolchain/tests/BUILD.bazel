@@ -5,6 +5,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
 
 # The wrapper, written with a stand-in tool, killed while the tool runs and
 # run with a tool that fails: neither leaves a params copy in TMPDIR.
@@ -27,6 +28,52 @@ py_test(
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )
+
+# The locked check tools as labels (repos.bzl): each runs, prints the version
+# text below whole, and is a link to the lock's environment; the mappings
+# include-what-you-use ships are there too. The versions are literals, not
+# read from the lock: they move with tools/pixi.toml (buildifier's with
+# tools/checksums.txt) by hand.
+sh_test(
+    name = "check_tools_test",
+    size = "small",
+    srcs = ["check_tools_test.sh"],
+    args = [
+        "clang-tidy",
+        "'LLVM version 23.1.6'",
+        "$(rootpath @sq_locked_llvm//:clang-tidy)",
+        "clang-format",
+        "'clang-format version 23.1.6'",
+        "$(rootpath @sq_locked_llvm//:clang-format)",
+        "include-what-you-use",
+        "'include-what-you-use 0.27 '",
+        "$(rootpath @sq_build_tools//:include-what-you-use)",
+        "actionlint",
+        "1.7.12",
+        "$(rootpath @sq_build_tools//:actionlint)",
+        "zizmor",
+        "'zizmor 1.33.1'",
+        "$(rootpath @sq_build_tools//:zizmor)",
+        "buildifier",
+        "'buildifier version: 10.2.0'",
+        "$(rootpath @sq_build_tools//:buildifier)",
+        "--",
+        "$(rootpaths @sq_build_tools//:iwyu_mappings)",
+    ],
+    data = [
+        "@sq_build_tools//:actionlint",
+        "@sq_build_tools//:buildifier",
+        "@sq_build_tools//:include-what-you-use",
+        "@sq_build_tools//:iwyu_mappings",
+        "@sq_build_tools//:zizmor",
+        "@sq_locked_llvm//:clang-format",
+        "@sq_locked_llvm//:clang-tidy",
+    ],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

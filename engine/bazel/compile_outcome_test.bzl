@@ -79,6 +79,7 @@ def _impl(ctx):
         for output in action.outputs.to_list():
             argument = argument.replace(output.path, scratch.path + "/" + output.basename)
         argv.append(argument)
+
     # What the replayed line must carry: a case that lacks one of our flags
     # could fail, or compile, for a reason the real build never has.
     wanted = ctx.attr.carries + ["-D" + d for d in ctx.attr.defines]

@@ -421,6 +421,35 @@ so it fails, and reruns in a full run (§5).
 | lockfile, secrets, commits, attribution, leftovers, files | stay recipes and hooks: they read git, the index or uv |
 | vulnerabilities | stays a recipe: it needs the network |
 
+What part 6 built (2026-12-06; the index plan's "Part 6a, as built" and "Part
+6b, as built"):
+
+- **One test a kind a directory** for format, lint, spelling and docstrings
+  (`sq_checks()` in every package, `<kind>_<dir>`), tagged `check` and
+  `check_<kind>`, each from a copy of its folder's files and the settings its
+  tools read, the tools from the lock or `uv.lock`'s hub; Bazel's own files
+  formatted and linted by buildifier, a pinned release binary.
+  `//:checks_cover_test` holds that every file git lists is taken by a check
+  or left out by name, and that every C++ source of ours has its clang-tidy
+  test.
+- **clang-tidy and include-what-you-use one test a translation unit**, run
+  inside the test (so a full run runs them again) on the unit's own compile
+  line, read from Bazel's compile action by an aspect and mapped to the
+  headers' source paths; include-what-you-use on macOS alone.
+- **The headers alone and the layering**: `parse_headers` and
+  `layering_check`, with two tests of our own where they hold no twin: each
+  header compiled twice in one unit (the guard), and
+  `//engine:layering_test` (a stale dependency, `..`, every folder a group).
+- **One test each** for typing, devdata, the workflows and the docs
+  (`//:docs_test`, MathJax by a repository rule at the recipe's pins); the
+  links, the libraries and the stubs are part 3's tests.
+- **One target a runner** (`//validation:validate_<area>_test`), its results
+  copied into the tree by `bazel run //validation:results -- <area>`.
+- **clangd's database** by `bazel run //engine/bazel:compile_commands`, from
+  the same aspect and mapping as clang-tidy's.
+- The by-change tier is `//...`; in the full tier every check runs once, in
+  each place's `dev` row.
+
 ### 6.9 The full tier's proofs
 
 The sanitizers are configurations. `leaks`, fuzzing, mutation and the C++
@@ -558,11 +587,16 @@ stages.
 - rules_foreign_cc or a rule of our own for DuckDB's step (§6.5).
 - How the module reaches `.venv`, at part 7 (§6.6).
 - The grain of the per-file checks, no coarser than a directory (§6.8).
+  Answered by part 6: one test a kind a directory, and one a translation
+  unit for clang-tidy and include-what-you-use (§6.8).
 - Whether `bazel coverage`, rules_fuzzing and Mull under Bazel replace their
   drivers (§6.9).
 - The sandbox on macOS: on, or local execution, by a measurement on the
   largest actions.
 - Where clangd's `compile_commands.json` comes from.
+  Answered by part 6: from Bazel's own compile actions, by a run target of
+  ours with the clang-tidy tests' aspect, no rule set (§6.8); `.clangd`
+  reads it from part 7.
 
 ## 10. What would make this wrong
 

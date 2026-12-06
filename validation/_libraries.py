@@ -2,16 +2,17 @@
 
 ``docs/architecture/libraries.md`` holds one verdict for each library the
 repository pulls in: kept or replaced, and why. This check keeps the page
-whole: :func:`used` reads the five places a library is named, :func:`reviewed`
+whole: :func:`used` reads the six places a library is named, :func:`reviewed`
 the page's rows, and the check fails naming each library with no row and each
 row whose library is gone. A new dependency, submodule or locked tool then
 cannot arrive without a verdict.
 
-The five sources, nothing else: the rows of ``THIRD_PARTY.md``'s two tables,
+The six sources, nothing else: the rows of ``THIRD_PARTY.md``'s two tables,
 the submodules' paths (``.gitmodules``), the locked tools' names
 (``tools/pixi.toml``), the Python packages of ``pyproject.toml``'s
-``[project].dependencies`` and ``[dependency-groups]``, and the programs
-``tools/checksums.txt`` pins, each by its project's name on GitHub.
+``[project].dependencies`` and ``[dependency-groups]``, the programs
+``tools/checksums.txt`` pins, each by its project's name on GitHub, and the
+rule sets ``MODULE.bazel`` depends on (its ``bazel_dep`` names).
 """
 
 import configparser
@@ -31,8 +32,17 @@ SUBMODULES = "Submodules"
 TOOLS = "Locked tools"
 PACKAGES = "Python packages"
 PROGRAMS = "Pinned programs"
-SOURCES = (THIRD_PARTY, SUBMODULES, TOOLS, PACKAGES, PROGRAMS)
+RULE_SETS = "Bazel's rule sets"
+SOURCES = (THIRD_PARTY, SUBMODULES, TOOLS, PACKAGES, PROGRAMS, RULE_SETS)
 """The sources, each the heading (``## ...``) of its table on the page."""
+
+HEADERS = frozenset({"Rule set"})
+"""A table's header cell that is no row: the rule sets' (the others' is
+``Library``, which ``_licences.table_rows`` leaves out itself)."""
+
+BAZEL_DEP = re.compile(r"(?m)^bazel_dep\(\s*name\s*=\s*\"([^\"]+)\"")
+"""A ``bazel_dep`` of ``MODULE.bazel`` at a line's start (never one in a
+comment): the rule set's name, its first argument."""
 
 RELEASE = re.compile(r"https://github\.com/[^/]+/([^/]+)/releases/download/")
 """An address of ``tools/checksums.txt``: the project's name is the
@@ -77,6 +87,12 @@ def _pinned(root: Path) -> set[str]:
     return {found.group(1) for found in RELEASE.finditer(text)}
 
 
+def _rule_sets(root: Path) -> set[str]:
+    """Return the name of each ``bazel_dep`` of ``MODULE.bazel``."""
+    text = (root / "MODULE.bazel").read_text(encoding="utf-8")
+    return {found.group(1) for found in BAZEL_DEP.finditer(text)}
+
+
 def _submodules(root: Path) -> set[str]:
     """Return the last part of each submodule's path."""
     parser = configparser.ConfigParser()
@@ -98,7 +114,7 @@ def used(root: Path) -> dict[str, set[str]]:
         For each source (the page's heading for its table, :data:`SOURCES`),
         the names it holds, each as the source spells it: THIRD_PARTY.md's
         first column, the submodules' folder names, the locked tools', the
-        Python packages' and the pinned programs' projects.
+        Python packages', the pinned programs' projects and the rule sets'.
     """
     third = (root / "THIRD_PARTY.md").read_text(encoding="utf-8")
     manifest = tomllib.loads((root / "tools/pixi.toml").read_text(encoding="utf-8"))
@@ -108,6 +124,7 @@ def used(root: Path) -> dict[str, set[str]]:
         TOOLS: _pixi(manifest),
         PACKAGES: _python(root),
         PROGRAMS: _pinned(root),
+        RULE_SETS: _rule_sets(root),
     }
 
 
@@ -127,7 +144,11 @@ def reviewed(root: Path) -> dict[str, set[str]]:
     """
     page = (root / PAGE).read_text(encoding="utf-8")
     return {
-        source: {cells[0] for cells in _licences.table_rows(page, f"## {source}")}
+        source: {
+            cells[0]
+            for cells in _licences.table_rows(page, f"## {source}")
+            if cells[0] not in HEADERS
+        }
         for source in SOURCES
     }
 

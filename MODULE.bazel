@@ -45,6 +45,13 @@ sq_mull = use_repo_rule("//engine/bazel/toolchain:mull.bzl", "sq_mull")
 
 sq_mull(name = "sq_mull")
 
+# MathJax and its font, for the docs (//:docs_test): downloaded into the
+# repository cache at just/fetch.just's pins, each tarball checked by its
+# integrity, laid out as docs/_static/mathjax/ (engine/bazel/toolchain/mathjax.bzl).
+sq_mathjax = use_repo_rule("//engine/bazel/toolchain:mathjax.bzl", "sq_mathjax")
+
+sq_mathjax(name = "sq_mathjax")
+
 # Registered by the root module, so they come before any a dependency
 # registers; the target settings in engine/bazel/toolchain/BUILD.bazel choose.
 register_toolchains(

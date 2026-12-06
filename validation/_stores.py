@@ -263,7 +263,7 @@ def stores(
             "tools/.pixi-bin/",
             root / "tools" / ".pixi-bin",
             "tools/fetch.sh",
-            "pixi, gitleaks and bazel, one of each",
+            "pixi, gitleaks, bazel and buildifier, one of each",
             "nothing (tools/fetch.sh remakes it)",
         ),
         Store(
@@ -315,6 +315,20 @@ def stores(
             "(//engine/bazel/duckdb:step_sanitized)",
             "2 GiB",
             "ccache, at its limit",
+        ),
+        Store(
+            "compile_commands.json",
+            root / "compile_commands.json",
+            "tools/bin/bazel run //engine/bazel:compile_commands",
+            "one file",
+            "nothing (the next run rewrites it; by hand: rm)",
+        ),
+        Store(
+            ".cache/",
+            root / ".cache",
+            "clangd's index, when it reads the root's compile_commands.json",
+            "one shard a file indexed",
+            "nothing (by hand: rm -rf)",
         ),
         Store(
             "the checks' records",

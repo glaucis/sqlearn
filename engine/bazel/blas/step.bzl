@@ -28,9 +28,9 @@ engine/cmake/blas.cmake's ExternalProject, with its arguments.
   is the cc_library of the archive and the headers.
 """
 
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@sq_build_tools//:defs.bzl", "CORES")
 load("//engine/bazel:platforms.bzl", "sq_cc_toolchain")
 load("//engine/bazel:release.bzl", "sq_release_transition")
@@ -80,6 +80,7 @@ def _impl(ctx):
     arguments.add("--pins", pins)
     arguments.add("--source", sources[0].owner.workspace_root)
     arguments.add("--target", ctx.attr.target)
+
     # Beside bin/, never inside it: no target's output can land there.
     arguments.add("--build", "{}/_sq_openblas_step/{}/{}".format(ctx.bin_dir.path.rpartition("/")[0], ctx.label.package, ctx.label.name))
     arguments.add("--archive", by_path[_ARCHIVE])

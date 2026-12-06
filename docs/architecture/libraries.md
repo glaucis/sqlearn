@@ -15,7 +15,7 @@ are in `THIRD_PARTY.md`). `just check local libraries`
 row, or a row for one that is gone, fails it, so a new dependency, submodule or
 tool cannot arrive without a verdict.
 
-The five tables are the five places a library is named, each headed by its
+The six tables are the six places a library is named, each headed by its
 source and each name spelled as the source spells it. A name two sources hold
 (nanobind, duckdb-python) has a row in each table, and the check compares each
 table with its own source:
@@ -26,10 +26,8 @@ table with its own source:
 - the tools of `tools/pixi.toml`, the lock's (ADR 0084);
 - the packages of `pyproject.toml`'s dependencies and groups;
 - the programs `tools/checksums.txt` pins, each by its project's name on
-  GitHub (pixi, gitleaks, Bazel).
-
-Bazel's rule sets, the `bazel_dep` lines of `MODULE.bazel`, are listed below the
-five tables: the check does not read them yet.
+  GitHub (pixi, gitleaks, Bazel, buildtools for buildifier);
+- Bazel's rule sets, the `bazel_dep` lines of `MODULE.bazel`.
 
 **Kept or replaced** is the verdict. **Issue** is a dash when nothing is to be
 done. No row is a replacement: none of the libraries is unmaintained or has a
@@ -205,6 +203,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
 | bazel | Kept | The build of the move to Bazel (ADR 0090, `docs/specs/bazel.md`), beside CMake until the cut-over; 9.3.3 of 2026-11-19 is the current long-term release. Its own release binary, which embeds its JDK: conda-forge's package is a wrapper that needs a JDK package and reports 9.3.2. | #106 |
+| buildtools | Kept | buildifier formats and lints Bazel's own files (`check_format`, `check_lint` under Bazel, #106); 10.2.0 of 2026-10-28 is the latest release, Apache-2.0, development only. Its own release binary for each place: conda-forge's package is built for `linux-64` alone. | #106 |
 | gitleaks | Kept | Looks for secrets in each commit (the pre-commit hook); 8.30.1 is pinned. | — |
 | pixi | Kept | Installs what `tools/pixi.lock` names (ADR 0084); 0.85.0 is pinned. | — |
 
@@ -225,4 +224,4 @@ are development dependencies there.
 | bazel_skylib | 1.9.2 | Build settings, such as the flavour (spec §6.3). |
 | rules_shell | 0.10.0 | Shell tests, for the must-not-compile cases and the canaries. |
 | rules_testing | 0.9.0 | Analysis tests of the toolchains' arguments. |
-| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12, 3.13 and 3.14 interpreters (python-build-standalone, PSF licence and the libraries it bundles; 3.12 the default, 3.13 and 3.14 for the Python tests of the full tier, `python_versions` in `engine/bazel/pytest.bzl`), and the packages of `uv.lock` read by `pip.parse`, one hub with each package's wheel for each version and for the machine it runs on (macOS arm64's, Linux x86-64's or aarch64's), at the version the lock names and under its licence: nanobind and numpy for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5); for the Python tests (`//tests:requirements`, spec §6.7) pytest, pyyaml, mpmath, hypothesis, pandas, abi3audit and ruff too, with the 25 packages they depend on in the lock; scikit-learn for the tests that record the results' environment (`//tests/validation`), with scipy, joblib and threadpoolctl; pytest-xdist for the test of a parallel run's report, with execnet; Sphinx and docutils for the test of the site's settings (`//tests/docs:test_conf`), with alabaster, babel, imagesize, jinja2, markupsafe, roman-numerals, snowballstemmer and the six sphinxcontrib packages. |
+| rules_python | 2.5.2 | Bazel's own Python: its pinned 3.12, 3.13 and 3.14 interpreters (python-build-standalone, PSF licence and the libraries it bundles; 3.12 the default, 3.13 and 3.14 for the Python tests of the full tier, `python_versions` in `engine/bazel/pytest.bzl`), and the packages of `uv.lock` read by `pip.parse`, one hub with each package's wheel for each version and for the machine it runs on (macOS arm64's, Linux x86-64's or aarch64's), at the version the lock names and under its licence: nanobind and numpy for DuckDB's step and the bindings (`//engine/bazel/python`, spec §6.5); for the Python tests (`//tests:requirements`, spec §6.7) pytest, pyyaml, mpmath, hypothesis, pandas, abi3audit and ruff too, with the 25 packages they depend on in the lock; scikit-learn for the tests that record the results' environment (`//tests/validation`), with scipy, joblib and threadpoolctl; pytest-xdist for the test of a parallel run's report, with execnet; Sphinx and docutils for the test of the site's settings (`//tests/docs:test_conf`), with alabaster, babel, imagesize, jinja2, markupsafe, roman-numerals, snowballstemmer and the six sphinxcontrib packages; for the checks under Bazel (`engine/bazel/checks.bzl`), rumdl, typos and gersemi, numpydoc and pydoclint (with click and docstring-parser-fork), mypy (with ast-serialize, librt, mypy-extensions and pathspec) and ty. |

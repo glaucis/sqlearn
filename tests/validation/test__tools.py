@@ -73,7 +73,7 @@ class Made:
         )
         (self.tools / ".pixi-bin").mkdir()
         programs = []
-        for name in ("pixi", "gitleaks", "bazel"):
+        for name in ("pixi", "gitleaks", "bazel", "buildifier"):
             self.program(self.tools / ".pixi-bin" / name, f"program {name}\n")
         for where, other in _tools.ARCHIVES.items():
             programs += [
@@ -83,6 +83,8 @@ class Made:
                 f"{sha('program gitleaks\n')}  gitleaks_1_{other[1]}:gitleaks\n",
                 f"{sha('program bazel\n')}  https://example.invalid/"
                 f"bazel-1-{_tools.BAZEL[where]}\n",
+                f"{sha('program buildifier\n')}  https://example.invalid/v1/"
+                f"buildifier-{_tools.BUILDIFIER[where]}\n",
             ]
         (self.tools / "checksums.txt").write_text("".join(programs))
         self.program(self.tools / "commitlint", "#!/bin/sh\n")
@@ -92,6 +94,7 @@ class Made:
             self.link(tool, f"../.pixi/envs/default/bin/{tool}")
         self.link("gitleaks", "../.pixi-bin/gitleaks")
         self.link("bazel", "../.pixi-bin/bazel")
+        self.link("buildifier", "../.pixi-bin/buildifier")
         self.link("commitlint", "../commitlint")
         self.lock()
 
@@ -489,6 +492,20 @@ SPOILED: dict[str, tuple[Callable[[Made], object], str]] = {
         ),
         "a line it cannot have",
     ),
+    "an address of a program it does not know": (
+        lambda m: (m.tools / "checksums.txt").write_text(
+            (m.tools / "checksums.txt").read_text()
+            + f"{sha('x')}  https://example.invalid/v1/other-{_tools.BAZEL[PLACE]}\n"
+        ),
+        "an address of no program it knows: https://example.invalid/v1/other-",
+    ),
+    "a program it does not know, with its fix": (
+        lambda m: (m.tools / "checksums.txt").write_text(
+            (m.tools / "checksums.txt").read_text()
+            + f"{sha('x')}  https://example.invalid/v1/other-{_tools.BAZEL[PLACE]}\n"
+        ),
+        "Fix: name its program in validation/_tools.py's _programs",
+    ),
     "a pixi that cannot run": (
         lambda m: (m.tools / ".pixi-bin/pixi").chmod(0o644),
         ".pixi-bin/pixi cannot run",
@@ -652,6 +669,21 @@ SPOILED: dict[str, tuple[Callable[[Made], object], str]] = {
             m.link("bazel", "/usr/bin/true"),
         ),
         "tools/bin/bazel",
+    ),
+    "a replaced buildifier": (
+        lambda m: m.program(m.tools / ".pixi-bin/buildifier", "planted\n"),
+        ".pixi-bin/buildifier",
+    ),
+    "a buildifier that is not there": (
+        lambda m: (m.tools / ".pixi-bin/buildifier").unlink(),
+        ".pixi-bin/buildifier",
+    ),
+    "a buildifier link elsewhere": (
+        lambda m: (
+            (m.tools / "bin/buildifier").unlink(),
+            m.link("buildifier", "/usr/bin/true"),
+        ),
+        "tools/bin/buildifier",
     ),
     "a gitleaks that is not there": (
         lambda m: (m.tools / ".pixi-bin/gitleaks").unlink(),
@@ -1106,6 +1138,10 @@ def test_each_thing_that_moves_a_tool_moves_the_identity(made: Made) -> None:
     seen.append(_tools.identity(made.root))
     path.write_text(path.read_text().replace(sha("program bazel\n"), sha("other")))
     seen.append(_tools.identity(made.root))
+    path.write_text(
+        path.read_text().replace(sha("program buildifier\n"), sha("another one"))
+    )
+    seen.append(_tools.identity(made.root))
     links = made.tools / "links.txt"
     links.write_text(links.read_text().replace("lib/share a", "lib/share b"))
     seen.append(_tools.identity(made.root))
@@ -1433,7 +1469,9 @@ def test_tools_that_are_not_first_are_not_the_ones_in_use(
     assert _tools.in_use().startswith("not the locked tools ")
 
 
-@pytest.mark.parametrize("tool", ["ninja", "ccache", "gitleaks", "bazel", "commitlint"])
+@pytest.mark.parametrize(
+    "tool", ["ninja", "ccache", "gitleaks", "bazel", "buildifier", "commitlint"]
+)
 def test_a_tool_found_before_the_locked_one_is_seen(
     used: Made, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, tool: str
 ) -> None:

@@ -11,9 +11,10 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load(":units.bzl", "sq_units")
-load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:tier_test.bzl", "sq_tier_test")
+load(":units.bzl", "sq_units")
 
 sq_units(
     name = "units",
@@ -59,6 +60,10 @@ sq_tier_test(
         "debug_map_test",
     ],
 )
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
 
 # Its Bazel files and those below it, for //engine:bazel_files
 # (engine/bazel/bazel_files.bzl).

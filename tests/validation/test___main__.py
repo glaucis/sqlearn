@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import types
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -357,3 +358,209 @@ def test_every_runner_is_a_type_of_validate():
 
     types = _command.types(_justfile.REPO, "validate")
     assert sorted(types) == sorted(entry.area(r) for r in entry.RUNNERS)
+
+
+def test_out_writes_the_results_and_the_environment_there_and_no_record(
+    root, tmp_path, monkeypatch
+):
+    """``--out <folder>`` (a runner's Bazel test) writes the runner's results
+    and the environment into the folder, nothing beside the runner, and keeps
+    no record."""
+    monkeypatch.setattr(entry, "RUNNERS", (GOOD,))
+    monkeypatch.syspath_prepend(str(root.parent / "standins"))
+    monkeypatch.delitem(sys.modules, GOOD, raising=False)
+    monkeypatch.chdir(root.parent)
+    out = tmp_path / "out"
+    try:
+        assert entry._cli(["--out", str(out), GOOD]) == 0
+    finally:
+        sys.modules.pop(GOOD, None)
+    assert sorted(p.name for p in out.iterdir()) == [
+        "environment.json",
+        "standin_good.results.json",
+    ]
+    written = json.loads((out / "standin_good.results.json").read_text())
+    assert written["cases"] == [{"step": "x", "reference": "sqlearn", "result": "pass"}]
+    assert "groups" not in json.loads((out / "environment.json").read_text())
+    assert not _results(root, GOOD).exists()
+    assert not (root / "environment.json").exists()
+    assert _record.load(_record.record_dir(root.parent.resolve()), GOOD) == []
+
+
+def test_out_exits_1_on_a_failed_case_and_still_writes(root, tmp_path, monkeypatch):
+    """A sqlearn case outside its bound fails the run (ADR 0016); its results
+    are written all the same, for the failed test's outputs."""
+    monkeypatch.setattr(entry, "RUNNERS", (BAD,))
+    monkeypatch.syspath_prepend(str(root.parent / "standins"))
+    monkeypatch.delitem(sys.modules, BAD, raising=False)
+    out = tmp_path / "out"
+    try:
+        assert entry._cli(["--out", str(out), BAD]) == 1
+    finally:
+        sys.modules.pop(BAD, None)
+    assert (out / "standin_bad.results.json").is_file()
+
+
+def test_out_refuses_a_runner_with_no_case(root, tmp_path, monkeypatch, capsys):
+    """A runner whose cases() is empty checks nothing: ``--out`` fails it,
+    saying why and how to fix it, and writes it no results."""
+    empty = "validate_standin_empty"
+    (root.parent / "standins" / f"{empty}.py").write_text(
+        "def cases():\n    return []\n"
+    )
+    monkeypatch.setattr(entry, "RUNNERS", (empty,))
+    monkeypatch.syspath_prepend(str(root.parent / "standins"))
+    monkeypatch.delitem(sys.modules, empty, raising=False)
+    out = tmp_path / "out"
+    try:
+        assert entry._cli(["--out", str(out), empty]) == 1
+    finally:
+        sys.modules.pop(empty, None)
+    err = capsys.readouterr().err
+    assert f"{empty}: no case." in err
+    assert "\nWhy: " in err and "\nFix: " in err
+    assert not (out / "standin_empty.results.json").exists()
+
+
+def test_out_and_all_together_are_refused(tmp_path, capsys):
+    """``--all`` reruns past the records, which ``--out`` never keeps: the
+    two together are a usage error, never one of them silently dropped."""
+    with pytest.raises(SystemExit) as refused:
+        entry._cli(["--all", "--out", str(tmp_path / "out")])
+    assert refused.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
+def test_every_runner_has_its_bazel_target():
+    """Each runner of RUNNERS is the runner of one target of
+    validation/BUILD.bazel, named ``validate_<area>_test``, and each target's
+    runner is of RUNNERS: a runner added with no target fails here."""
+    import re
+
+    build = (REPO / "validation" / "BUILD.bazel").read_text()
+    targets = dict(
+        re.findall(r'sq_validate_test\(\s*name = "(\w+)",\s*runner = "([\w.]+)"', build)
+    )
+    assert sorted(targets.values()) == sorted(entry.RUNNERS)
+    assert sorted(targets) == sorted(
+        f"validate_{entry.area(r)}_test" for r in entry.RUNNERS
+    )
+
+
+def test_a_runners_results_place_is_beside_its_source():
+    """The place `results` copies to is the one the old command writes."""
+    from validation.sqlearn.gram import validate_gram
+
+    assert entry.results_place(validate_gram.__name__, REPO) == entry.results_path(
+        validate_gram
+    )
+
+
+STANDIN = "validation.sqlearn.standin.validate_standin"
+
+PASSED_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+<testsuite name="validation/validate_standin_test" tests="1" failures="0" errors="0">
+<testcase name="validation/validate_standin_test" status="run" duration="1"></testcase>
+</testsuite>
+</testsuites>
+"""
+
+FAILED_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+<testsuite name="validation/validate_standin_test" tests="1" failures="0" errors="1">
+<testcase name="validation/validate_standin_test" status="run" duration="1">\
+<error message="exited with error code 1"></error></testcase>
+</testsuite>
+</testsuites>
+"""
+
+
+def _testlogs(tmp_path: Path, xml: str | None, outputs: dict[str, str] | None):
+    """A fixture of bazel-testlogs: the stand-in's test with `xml` and a zip
+    of `outputs`, either left out when None."""
+    import zipfile
+
+    testlogs = tmp_path / "bazel-testlogs"
+    test = testlogs / "validation" / "validate_standin_test"
+    test.mkdir(parents=True)
+    if xml is not None:
+        (test / "test.xml").write_text(xml)
+    if outputs is not None:
+        (test / "test.outputs").mkdir()
+        with zipfile.ZipFile(test / "test.outputs" / "outputs.zip", "w") as made:
+            for name, text in outputs.items():
+                made.writestr(name, text)
+    return testlogs
+
+
+def test_results_copies_a_passed_runs_files_into_the_tree(
+    tmp_path, monkeypatch, capsys
+):
+    """The last passed run's results and environment go where the old command
+    writes them."""
+    monkeypatch.setattr(entry, "RUNNERS", (STANDIN,))
+    testlogs = _testlogs(
+        tmp_path,
+        PASSED_XML,
+        {"standin.results.json": "results\n", "environment.json": "environment\n"},
+    )
+    verdict = testlogs / "validation" / "validate_standin_test" / "test.xml"
+    os.utime(verdict, (1_800_000_000, 1_800_000_000))
+    repo = tmp_path / "repo"
+    assert entry.copy_results(["standin"], testlogs, repo) == 0
+    place = repo / "validation" / "sqlearn" / "standin" / "standin.results.json"
+    assert place.read_text() == "results\n"
+    assert (repo / "validation" / "environment.json").read_text() == "environment\n"
+    # The run copied is named by its time, so one older than an edit shows.
+    ran = datetime.fromtimestamp(1_800_000_000).strftime("%Y-%m-%d %H:%M:%S")
+    assert (
+        f"standin: validation/sqlearn/standin/standin.results.json, the run of {ran}"
+        in (capsys.readouterr().out)
+    )
+
+
+def test_results_refuses_a_failed_run(tmp_path, monkeypatch, capsys):
+    """A run whose test failed is never copied, and the tree is left alone."""
+    monkeypatch.setattr(entry, "RUNNERS", (STANDIN,))
+    testlogs = _testlogs(
+        tmp_path,
+        FAILED_XML,
+        {"standin.results.json": "results\n", "environment.json": "environment\n"},
+    )
+    repo = tmp_path / "repo"
+    assert entry.copy_results(["standin"], testlogs, repo) == 1
+    assert not (repo / "validation").exists()
+    err = capsys.readouterr().err
+    assert "failed" in err
+    assert "Fix: tools/bin/bazel test //validation:validate_standin_test" in err
+
+
+@pytest.mark.parametrize(
+    ("xml", "outputs"),
+    [(None, None), (PASSED_XML, None), (None, {"environment.json": "e\n"})],
+    ids=["no-run", "no-outputs", "no-xml"],
+)
+def test_results_refuses_a_run_that_is_missing(
+    tmp_path, monkeypatch, capsys, xml, outputs
+):
+    """No run, or one without its outputs or its verdict: nothing is copied."""
+    monkeypatch.setattr(entry, "RUNNERS", (STANDIN,))
+    testlogs = tmp_path / "bazel-testlogs"
+    if xml is not None or outputs is not None:
+        testlogs = _testlogs(tmp_path, xml, outputs)
+    repo = tmp_path / "repo"
+    assert entry.copy_results(["standin"], testlogs, repo) == 1
+    assert not (repo / "validation").exists()
+    assert (
+        "Fix: tools/bin/bazel test //validation:validate_standin_test"
+        in capsys.readouterr().err
+    )
+
+
+def test_results_refuses_an_area_no_runner_has(tmp_path, monkeypatch, capsys):
+    """An area of no runner is a typing error, never a copy of nothing."""
+    monkeypatch.setattr(entry, "RUNNERS", (STANDIN,))
+    assert entry.copy_results(["nothing"], tmp_path / "bazel-testlogs", tmp_path) == 1
+    assert "no runner of the area nothing" in capsys.readouterr().err

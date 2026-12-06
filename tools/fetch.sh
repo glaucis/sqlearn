@@ -5,9 +5,10 @@
 #   bash tools/fetch.sh deep    the environment afresh, with nothing of pixi's
 #                               cache: what `python -m validation._tools` asks for
 #
-#   .pixi-bin/          pixi, gitleaks and bazel: checksums.txt has the SHA-256
-#                       of pixi's and gitleaks' archives and of the program in
-#                       each, and of Bazel's release binary, which is its program
+#   .pixi-bin/          pixi, gitleaks, bazel and buildifier: checksums.txt has
+#                       the SHA-256 of pixi's and gitleaks' archives and of the
+#                       program in each, and of Bazel's and buildifier's release
+#                       binaries, each its own program
 #   .pixi/envs/default  what pixi.lock names, LLVM among it, by pixi install
 #                       --locked, which refuses a lock that left pixi.toml
 #   bin/                the chosen tools alone, for the front of the PATH: never
@@ -39,9 +40,18 @@ case "$depth" in
 esac
 
 case "$(uname -s) $(uname -m)" in
-    "Darwin arm64") pixi=aarch64-apple-darwin gitleaks=darwin_arm64 bazel=darwin-arm64 ;;
-    "Linux x86_64") pixi=x86_64-unknown-linux-musl gitleaks=linux_x64 bazel=linux-x86_64 ;;
-    "Linux aarch64") pixi=aarch64-unknown-linux-musl gitleaks=linux_arm64 bazel=linux-arm64 ;;
+    "Darwin arm64")
+        pixi=aarch64-apple-darwin gitleaks=darwin_arm64 bazel=darwin-arm64
+        buildifier=darwin-arm64
+        ;;
+    "Linux x86_64")
+        pixi=x86_64-unknown-linux-musl gitleaks=linux_x64 bazel=linux-x86_64
+        buildifier=linux-amd64
+        ;;
+    "Linux aarch64")
+        pixi=aarch64-unknown-linux-musl gitleaks=linux_arm64 bazel=linux-arm64
+        buildifier=linux-arm64
+        ;;
     *)
         fail "No tools are locked for $(uname -s) $(uname -m)." \
             "run it on macOS arm64, or on Linux x86_64 or aarch64"
@@ -60,7 +70,7 @@ if [ -e "$top/.pixi/config.toml" ]; then
     fail "tools/.pixi/config.toml holds settings that change what pixi installs." \
         "remove it, then $again"
 fi
-for name in pixi gitleaks bazel; do
+for name in pixi gitleaks bazel buildifier; do
     if [ -d "$top/.pixi-bin/$name" ]; then
         fail "tools/.pixi-bin/$name is a folder, where a program goes." \
             "remove it, then $again"
@@ -204,6 +214,7 @@ pixi_own=$(pinned pixi- "$pixi.tar.gz:pixi")
 gitleaks_line=$(pinned gitleaks_ "_$gitleaks.tar.gz")
 gitleaks_own=$(pinned gitleaks_ "_$gitleaks.tar.gz:gitleaks")
 bazel_line=$(pinned bazel- "-$bazel")
+buildifier_line=$(pinned buildifier "-$buildifier")
 
 # Make one program ready, unless the pinned one is in place already.
 ready=()
@@ -237,7 +248,8 @@ program() { # name, its archive's line, its own line
             "find out why before pinning it in tools/checksums.txt"
     ready+=("$name")
 }
-# A program served as itself, with no archive: Bazel's release binary.
+# A program served as itself, with no archive: Bazel's and buildifier's release
+# binaries.
 binary() { # name, its line
     local name=$1 sha=${2%% *} url=${2#* } actual
     if in_place "$name" "$sha"; then return; fi
@@ -253,6 +265,7 @@ binary() { # name, its line
 program pixi "$pixi_line" "$pixi_own"
 program gitleaks "$gitleaks_line" "$gitleaks_own"
 binary bazel "$bazel_line"
+binary buildifier "$buildifier_line"
 
 # Each is whole before any is put in place.
 mkdir -p "$top/.pixi-bin"
@@ -293,6 +306,7 @@ for tool in cmake ctest ninja ccache actionlint zizmor include-what-you-use iwyu
 done
 ln -s ../.pixi-bin/gitleaks "$work/bin/gitleaks"
 ln -s ../.pixi-bin/bazel "$work/bin/bazel"
+ln -s ../.pixi-bin/buildifier "$work/bin/buildifier"
 ln -s ../commitlint "$work/bin/commitlint"
 
 listed() { # folder: each link's target, each file's digest and whether it runs

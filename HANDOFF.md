@@ -3,16 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-05 · Branch: `main` (part 5 of the move to Bazel merged at
-`4ad560f` on 2026-12-05, after part 4 the same day and parts 1 to 3 on
-2026-12-04; `main` holds Phase 3a, all but its benchmark run) · Checks on
-`144d644`, part 5's last code commit: the full tier passed on this Mac in 15.6
-minutes, all 11 rows (load 3.4 at the start, up to 25.8 during it: other
-work), and on Linux (x64 47548561143, arm64 47548564671); the by-change tier on
-Linux green (x64 47550128448, arm64 47550131789); `just verify local` passed
-on its tree (engine, sql, sanitize and five checks skipped as unchanged since a
-passed run; leaks, fuzz, mutate, coverage, gram, linalg, package and docs
-ran); the gram runner's records refreshed in `197234b`
+Updated: 2026-12-06 · Branch: `main` (part 6 of the move to Bazel merged on
+2026-12-06, after part 5 on 2026-12-05 and parts 1 to 4 before it; `main` holds
+Phase 3a, all but its benchmark run) · Checks on `c36530c`, part 6's last
+commit before the merge: `just check local all` and `just verify local` passed
+(load 3.1 at the start; sql, sanitize, leaks, fuzz, mutate, coverage, gram,
+linalg, package and docs ran); the by-change tier on Linux green (x64
+47614712512, arm64 47614714787); the full tier on `d82074f` passed on this Mac
+in 19.0 minutes (11 rows) and on Linux (x64 47609762931, arm64 47609767757)
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -24,10 +22,11 @@ Verify with: `just check local all` and the test types the work touches;
 0090; Tomas, 2026-12-03: "C", everything to Bazel now). Parts 1, 2 and 3 are
 built, reviewed and merged into `main` (2026-12-04), each pass mark met; part 4,
 Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
-(below). Part 5, the full tier's proofs, is merged (2026-12-05, `4ad560f`),
-its mark met for every kind of proof. Part 6's plan is next: none is written;
-subagents write it, then a nested session builds it, as his word of 2026-12-04
-says (below).** Read, in this order:
+(below). Part 5, the full tier's proofs, is merged (2026-12-05, `4ad560f`), its
+mark met for every kind of proof. Part 6, every check a Bazel test target, is
+merged (2026-12-06), its mark met. Part 8's plan (Windows, #89) is next: none is
+written; the coordinating session's subagents write it, then a nested session
+builds it, as his word of 2026-12-04 says (below).** Read, in this order:
 `docs/plans/2026-12-03-bazel.md` (the index: the nine parts, each one's pass
 mark and state, what is measured, what waits on him), `docs/specs/bazel.md` (the
 design, the agent's, on his word "I will approve ... if you can just do it"),
@@ -77,6 +76,27 @@ context... and just keep going...". Taken to allow pushes, GitHub runs and
 `just verify local`; not merges, until his later word ("when part 3 is done.
 merge all to main... spawn agents to write part 4 plan and update handoff
 update handoff. commit all and push."); never benchmarks.
+
+**Part 6 in one paragraph** (plans
+`docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md` and
+`docs/plans/archived/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md`;
+the index plan's "Part 6a, as built", "Part 6b, as built", "Part 6's pass mark,
+line by line" and "Measured"): every check is a Bazel test target, by change at
+each commit and afresh in the full tier's `dev` row alone, beside the untouched
+old commands. Format, lint and spelling one test a kind a directory
+(`sq_checks()` in every BUILD file, `engine/bazel/check_main.py` from a copy,
+the locked tools, buildifier 10.2.0 pinned for Bazel's files); docstrings,
+typing, devdata, workflows and the libraries (which now read `MODULE.bazel`'s
+`bazel_dep`s); clang-tidy and include-what-you-use one test a translation unit
+(an aspect over Bazel's own compile line, the `_virtual_includes` paths mapped
+back, iwyu on macOS alone); each header compiled twice in a unit of its own; the
+layering's stale dependencies from Bazel's groups; `//:checks_cover_test` (every
+file git lists taken by a check or named); clangd's database by
+`bazel run //engine/bazel:compile_commands`; `//:docs_test` (Sphinx and doctest,
+MathJax by `@sq_mathjax`); `//validation:validate_<area>_test` and
+`bazel run //validation:results`. 397 checks; a docs-only change runs 13 tests
+in 25 s, no compile. Tags `check` and `check_<kind>` are what part 7's
+`just check` calls.
 
 **Part 5 in one paragraph** (plans
 `docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md`
@@ -181,6 +201,37 @@ everything, the wheel users install included. How a tool's version moves:
   goes on. Look at `gh run list` before saying a run started or failed.
 
 ## Waiting on the user
+
+- **Part 6's rulings and findings, built, his to overrule** (each in the
+  index plan, "Waiting on Tomas", its first two items, part 6a's and 6b's).
+  Above all: **Bazel's numpy is OpenBLAS's wheel where `.venv` has
+  Accelerate's** (rules_python 2.5.2 takes the lowest macOS tag), so
+  `validate_linalg_test` gives one case fewer than `just validate local linalg`
+  and every Python test under Bazel runs on the other numpy: patch
+  rules_python, a numpy repository of our own, or keep it?; **shellcheck is
+  not locked**, so actionlint runs without it under Bazel (lock it?); **a
+  header that defines macros alone can lose its `#pragma once` unseen** under
+  both builds (a check for it?); **`.claude/settings.json` and
+  `.mdindex/config.json` are not spell-checked under Bazel** (a loss at part 7);
+  **the validation runners run by change**, about 42 s at every engine commit
+  (keep, or `full`?). The rest, briefly: buildifier 10.2.0, a pinned release
+  binary (Apache-2.0); the grain (a test a kind a directory, +0.3 to 0.5 s to a
+  warm no-op run); clang-tidy's line on macOS is the flavour's (Xcode's clang),
+  not the locked LLVM's; a ninth `external` test (`//:checks_cover_test`);
+  include-what-you-use's 102 lines in the skip list (886 in all); clang-tidy's
+  old Linux faults fixed in the tree (glibc's `bits/`, `time.h`, `stdlib.h` in
+  `IgnoreHeaders`, macOS-only includes under `__APPLE__`, `<csignal>` kept by an
+  IWYU pragma); a package without `sq_checks()` fails at analysis; layering's
+  rule 7 stricter in the old command too; MathJax fetched by a new path
+  (`@sq_mathjax`); the runners' `environment.json` under Bazel (version `0`,
+  Python 3.12.16); `:results` reads the `dev` configuration; the committed
+  results still come from `just validate`; clangd's database on macOS's
+  default toolchain alone; Mull's survivors keyed by line (a follow-up?); the
+  first symbolic macro (a finalizer guarding `:check_tests`); the planted
+  faults that differ from the plans (lint and spelling not seen failing on
+  Linux: the hook refuses them). (since 2026-12-06)
+- **Branch `bazel-part-6`**: merged; on GitHub and here. Delete it, with the
+  other `bazel-part-*` branches below? (since 2026-12-06)
 
 - **Part 5's rulings and findings, built, his to overrule** (each in the
   index plan, "Waiting on Tomas", its first two items). Above all, **macOS's
@@ -356,18 +407,17 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 6, the checks as targets and the runners,
-   by its two plans
-   `docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md` (tasks 1 to
-   5) and
-      `docs/plans/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md`
-      (tasks 6 to 10), written and reviewed by subagents (2026-12-05, one round
-      of fixes), built on `bazel-part-6` in one nested session Tomas starts;
-      then parts 8 and 7, each plan written when the part before it is
-      done. #103 is the idea it carries out. The review of the tooling's size
-      follows it, of what is left. For the cut-over (part 7, listed in the index
-      plan): `docs/specs/foundation.md` still states the old rules, and ADRs
-      0071 and 0089 name CMake files.
+1. **The move to Bazel (#106)**: part 8, Windows (#89), its plan written by
+   the coordinating session's subagents, then built on `bazel-part-8` in one
+   nested session; then part 7, the cut-over, its plan written when part 8 is
+   done. #103 is the idea it carries out. The review of the tooling's size
+   follows it, of what is left. For the cut-over (part 7, listed in the index
+   plan's "What each later part must settle"): `.clangd` onto Bazel's
+   database, `just check` and `just validate` by the tags `check_<kind>` and
+   `validate`, `just fmt` learning buildifier, the deletions of `_checks.py`,
+   `_tidy.py`, `_record.py` and the test files of fate D or R;
+   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and
+   0089 name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -500,6 +550,22 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Part 6 of the move to Bazel, merged into `main`** (2026-12-06, branch
+  `bazel-part-6`, `cd7749a` to `c36530c`; plans archived,
+  `docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md` and
+  `docs/plans/archived/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md`),
+  run on his word of 2026-12-04 by a nested session with subagents, each task
+  reviewed and fixed; the whole branch reviewed in three slices (0 Critical, 2
+  Important, both docs that had turned false, fixed in `36700be`; the re-review
+  clean). Faults found and fixed on the way: eight clang-tidy units failing on
+  Linux, old faults of the tree today's analysis never ran there (`17dd55b`);
+  the cover test refused on a fresh checkout with nothing excluded (`f1e873b`);
+  `just test local python` broken by the database's stores rows (`98b1341`);
+  Mull's survivors moved by a line (`67b04e3`); a plan premise wrong (clang-tidy
+  reads the unit's own settings for every header, so raw's relaxation is proved
+  by raw's units, not by a raw header). `just verify local` passed on
+  `c36530c`'s tree.
 
 - **Part 5 of the move to Bazel, merged into `main`** (2026-12-05, branch
   `bazel-part-5`, `2bca056` to `197234b`, merge `4ad560f`; plans archived,
