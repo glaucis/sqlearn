@@ -9,9 +9,9 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 
 package(default_visibility = ["//visibility:public"])
 
-# The places the flags differ between (ADR 0062): Apple silicon's macOS, and
-# Linux on x86-64 and on arm64; the names engine/bazel/flags.bzl's keys use.
-# Intel Macs are not built.
+# The places the flags differ between (ADR 0062): Apple silicon's macOS,
+# Linux on x86-64 and on arm64, and Windows on both (below); the names
+# engine/bazel/flags.bzl's keys use. Intel Macs are not built.
 config_setting(
     name = "macos_arm64",
     constraint_values = [
@@ -32,6 +32,55 @@ config_setting(
     name = "linux_aarch64",
     constraint_values = [
         "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+# Windows on x86-64 and on arm64 (part 8 of docs/plans/2026-12-03-bazel.md,
+# #89): MSVC builds there, the two stages of part 8 alone. A select reads
+# them through platforms.bzl's keywords (windows_x86_64, windows_aarch64,
+# msvc, on_windows), and a select whose caller gives no Windows value fails
+# there with its message.
+config_setting(
+    name = "windows_x86_64",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "windows_aarch64",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+# The places as platforms, for the analysis tests that read a select under
+# another place than the machine's (//engine/bazel/tests:places_test): no
+# build is made for them here, and no toolchain is registered by them. A
+# Windows runner's build takes its host platform, as macOS's and Linux's do.
+platform(
+    name = "macos_arm64_platform",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+platform(
+    name = "windows_x86_64_platform",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+platform(
+    name = "windows_aarch64_platform",
+    constraint_values = [
+        "@platforms//os:windows",
         "@platforms//cpu:aarch64",
     ],
 )

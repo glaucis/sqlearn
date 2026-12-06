@@ -9,7 +9,8 @@ buildifier, a pinned release binary (tools/checksums.txt).
 @sq_locked_llvm also links the same LLVM's clang-tidy and clang-format.
 
 Each writes, for each tool, a small wrapper (wrapper.sh, its @TOOL@ the
-tool) that runs the tool by its absolute path, so the compiler finds its own resource folder and standard library as
+tool), through the one loop `_tools`, that runs the tool by its absolute
+path, so the compiler finds its own resource folder and standard library as
 it does outside Bazel. The wrapper adds no argument: it only puts the
 execution root in place of the word __BAZEL_EXECUTION_ROOT__, which the
 toolchain's repeatable-build settings name (-ffile-prefix-map, -oso_prefix),
@@ -40,16 +41,25 @@ def _run(rctx, command, fix, environment = {}):
         ))
     return done.stdout.strip()
 
-def _wrap(rctx, name, tool, dsymutil = ""):
-    """Write the wrapper bin/<name> for the tool at an absolute path.
+def _tools(rctx, tools, dsymutil = ""):
+    """Write a wrapper bin/<name> for each tool of `tools`: the one loop of them.
 
-    And the dsymutil a link that asks for a .dSYM runs after it (macOS alone).
+    Every toolchain's repository rule calls it (Xcode's clang, the locked
+    LLVM, and MSVC's at part 8's task 3), so a wrapper is written one way.
+
+    Args:
+        rctx: The repository's context.
+        tools: Each wrapper's name to the absolute path of the tool it runs.
+        dsymutil: The dsymutil a link that asks for a .dSYM runs after the
+            tool (macOS alone); empty elsewhere.
     """
     template = Label("//engine/bazel/toolchain:wrapper.sh")
 
     # Watched, so an edit of the wrapper writes every wrapper again.
     rctx.watch(template)
-    rctx.file("bin/" + name, rctx.read(template).replace("@TOOL@", tool).replace("@DSYMUTIL@", dsymutil), executable = True)
+    text = rctx.read(template)
+    for name, tool in tools.items():
+        rctx.file("bin/" + name, text.replace("@TOOL@", tool).replace("@DSYMUTIL@", dsymutil), executable = True)
 
 def _builtin_includes(rctx, compiler, arguments, fix):
     """Return the folders the compiler searches for <...> headers by itself."""
@@ -177,8 +187,7 @@ filegroup(name = "symbolizer", visibility = ["//visibility:public"])
     # (engine/bazel/compile_test.bzl, sq_canary), linked to as the readers of
     # the locked LLVM are (llvm.bzl).
     dsymutil = _run(rctx, ["xcrun", "--find", "dsymutil"], _XCODE_FIX, environment)
-    for name, tool in tools.items():
-        _wrap(rctx, name, tool, dsymutil)
+    _tools(rctx, tools, dsymutil)
     rctx.symlink(_run(rctx, ["xcrun", "--find", "atos"], _XCODE_FIX, environment), "bin/atos")
     includes = _builtin_includes(rctx, clang, ["-isysroot", sdk], _XCODE_FIX)
     _module_map(rctx, includes, _XCODE_FIX)
@@ -235,9 +244,11 @@ def _locked_llvm_impl(rctx):
             fail("The locked dsymutil is not at {}.\nFix: bash tools/fetch.sh".format(tool))
         rctx.watch(tool)
         dsymutil = str(tool)
-    for name in ["clang", "clang++"]:
-        _wrap(rctx, name, str(root.get_child("bin").get_child(name)), dsymutil)
-    _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)), dsymutil)
+    _tools(rctx, {
+        "clang": str(root.get_child("bin").get_child("clang")),
+        "clang++": str(root.get_child("bin").get_child("clang++")),
+        "archiver": str(root.get_child("bin").get_child(archiver)),
+    }, dsymutil)
 
     # The readers the tests take (:nm, :objdump, :readelf), links to the
     # locked ones: llvm-nm and llvm-readelf read Mach-O and ELF alike, and

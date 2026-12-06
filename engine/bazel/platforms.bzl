@@ -12,24 +12,43 @@ second copy comes back.
   platform, Linux's wheels on Linux), one hub of three Pythons
   (MODULE.bazel): a label of it gives the package of the version the
   target is built for.
-- `sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64)`: a value for
-  each of `SQ_PLATFORMS`, a select that fails elsewhere naming `what`.
-- `sq_with_the_step(what)`: what DuckDB's step, the extension and the
-  module are compatible with: built by the release's compiler alone,
-  Xcode's clang on macOS, and skipped under --config=llvm, never compiled
-  or linked against a DuckDB of another compiler; on Linux the locked
-  Clang, the one toolchain there. In the sanitized DuckDB's configuration
+- `SQ_WINDOWS`: the two Windows places, each a setting of
+  //engine/bazel/platforms: Windows x86-64 and Windows arm64, where MSVC
+  builds the two stages of part 8 (docs/plans/2026-12-03-bazel.md, #89).
+  They join `SQ_PLATFORMS` once every select of it has their values.
+- `sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64,
+  windows_x86_64 = None, windows_aarch64 = None)`: a value for each of
+  `SQ_PLATFORMS`, and for each Windows place its caller gives one, a select
+  that fails elsewhere naming `what`. A caller that gives no Windows value
+  keeps no Windows branch, so the select fails there with its message, never
+  with a guessed value: the task that builds it there decides it.
+- `sq_with_the_step(what, on_windows = False)`: what DuckDB's step, the
+  extension and the module are compatible with: built by the release's
+  compiler alone, Xcode's clang on macOS, and skipped under --config=llvm,
+  never compiled or linked against a DuckDB of another compiler; on Linux
+  the locked Clang, the one toolchain there; on Windows, when `on_windows`,
+  MSVC, the one toolchain there. In the sanitized DuckDB's configuration
   (engine/bazel/sanitize.bzl) the locked LLVM builds the step and what
   links it, there alone. Elsewhere it fails with one message naming
   `what`.
-- `sq_by_compiler(what, apple, llvm)`: `apple` where Xcode's clang
-  compiles (macOS, the default), `llvm` where the locked LLVM does (macOS
-  under --config=llvm, and Linux, where it is the one toolchain); elsewhere
-  it fails naming `what`.
+- `sq_by_compiler(what, apple, llvm, msvc = None)`: `apple` where Xcode's
+  clang compiles (macOS, the default), `llvm` where the locked LLVM does
+  (macOS under --config=llvm, and Linux, where it is the one toolchain),
+  `msvc` on both Windows places when given; elsewhere it fails naming
+  `what`.
+- `sq_with_windows(branches, windows_x86_64, windows_aarch64)`: a select's
+  branches with each Windows place whose value is given (not None), the one
+  place the selects above add Windows.
+- `SQ_NOT_ON_WINDOWS`: a `target_compatible_with` value, incompatible on
+  both Windows places and `[]` elsewhere: what no Windows stage builds or
+  runs (the checks, ruling 9 of part 8a's plan).
+- `sq_check_compatibility(given = [])`: `given` plus `SQ_NOT_ON_WINDOWS`,
+  the one function every check macro takes its compatibility from.
 - `sq_not_built(what, fix, built)`: the message of a select with no branch
   for the place it is built on, naming `what` and where it is `built`,
   ending with the `Fix:` line `fix` and the one constant every such line
-  ends with: Windows waits for #89.
+  ends with: Windows builds the two stages of part 8 alone; the rest waits
+  for #89.
 - `SQ_ACCELERATE_LINK`: the link option of Accelerate, macOS's BLAS and
   LAPACK (//engine/bazel/blas), which every program linking raw carries.
 - `SQ_OPENBLAS_LINK`: the link option OpenBLAS, Linux's BLAS and LAPACK,
@@ -66,8 +85,16 @@ SQ_PLATFORMS = [
 # Where everything of SQ_PLATFORMS is built, as a message names it.
 _EVERY_PLACE = "macOS arm64, Linux x86-64 and Linux aarch64"
 
+# The Windows places (//engine/bazel/platforms), where MSVC builds the two
+# stages of part 8; not in SQ_PLATFORMS until every select of it has their
+# values (the pip hub's, part 8b's task 7).
+SQ_WINDOWS = [
+    "//engine/bazel/platforms:windows_x86_64",
+    "//engine/bazel/platforms:windows_aarch64",
+]
+
 # What every Fix: line of a select with no branch for the place ends with.
-_ELSEWHERE = "Windows waits for #89 (docs/plans/2026-11-30-windows.md)"
+_ELSEWHERE = "Windows builds the two stages of part 8 alone; the rest waits for #89"
 
 def sq_not_built(what, fix, built = _EVERY_PLACE):
     """Return the message of a select with no branch for this place, naming `what`.
@@ -95,51 +122,131 @@ def sq_on_our_platforms(labels):
         ),
     )
 
-def sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64):
-    """Return a select of one value for each of SQ_PLATFORMS, failing elsewhere naming `what`."""
+def sq_with_windows(branches, windows_x86_64, windows_aarch64):
+    """Return a select's `branches` with each Windows place whose value is given.
+
+    The one place the selects below add Windows: a value of None adds no
+    branch, so the select fails there with its no_match_error (an analysis
+    test cannot catch that error, so //engine/bazel/tests:places_test holds
+    this function's branches and sq_not_built's message apart).
+
+    Args:
+        branches: The select's branches for the other places.
+        windows_x86_64: The value on Windows x86-64, or None.
+        windows_aarch64: The value on Windows arm64, or None.
+
+    Returns:
+        A new dict of the branches.
+    """
+    given = dict(branches)
+    for setting, value in zip(SQ_WINDOWS, [windows_x86_64, windows_aarch64]):
+        if value != None:
+            given[Label(setting)] = value
+    return given
+
+def sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64, windows_x86_64 = None, windows_aarch64 = None):
+    """Return a select of one value for each place given, failing elsewhere naming `what`.
+
+    Args:
+        what: What the select chooses, for the message where it has no value.
+        macos_arm64: The value on macOS arm64.
+        linux_x86_64: The value on Linux x86-64.
+        linux_aarch64: The value on Linux aarch64.
+        windows_x86_64: The value on Windows x86-64; None keeps no branch, so
+            the select fails there.
+        windows_aarch64: The value on Windows arm64; None keeps no branch.
+
+    Returns:
+        The select.
+    """
     return select(
-        {
-            Label("//engine/bazel/platforms:macos_arm64"): macos_arm64,
-            Label("//engine/bazel/platforms:linux_x86_64"): linux_x86_64,
-            Label("//engine/bazel/platforms:linux_aarch64"): linux_aarch64,
-        },
+        sq_with_windows(
+            {
+                Label("//engine/bazel/platforms:macos_arm64"): macos_arm64,
+                Label("//engine/bazel/platforms:linux_x86_64"): linux_x86_64,
+                Label("//engine/bazel/platforms:linux_aarch64"): linux_aarch64,
+            },
+            windows_x86_64,
+            windows_aarch64,
+        ),
         no_match_error = sq_not_built(what, _BUILD_THERE),
     )
 
-def sq_with_the_step(what):
+def sq_with_the_step(what, on_windows = False):
     """Return the compatibility of what is built with DuckDB's step, `what` naming it.
 
     Args:
         what: What is built with the step, for the message elsewhere.
+        on_windows: True when it is built on both Windows places too, by
+            MSVC; False keeps no Windows branch, so it fails there.
 
     Returns:
         A select for target_compatible_with.
     """
+    windows = [] if on_windows else None
     return select(
-        {
-            Label("//engine/bazel/platforms:apple_on_macos"): [],
-            Label("//engine/bazel/platforms:llvm_on_macos"): ["@platforms//:incompatible"],
-            # The sanitized DuckDB's configuration (engine/bazel/sanitize.bzl),
-            # which refines llvm_on_macos: its own step, built by the locked
-            # LLVM, and what links it.
-            Label("//engine/bazel/platforms:sanitize_on_llvm_on_macos"): [],
-            Label("//engine/bazel/platforms:linux_x86_64"): [],
-            Label("//engine/bazel/platforms:linux_aarch64"): [],
-        },
+        sq_with_windows(
+            {
+                Label("//engine/bazel/platforms:apple_on_macos"): [],
+                Label("//engine/bazel/platforms:llvm_on_macos"): ["@platforms//:incompatible"],
+                # The sanitized DuckDB's configuration (engine/bazel/sanitize.bzl),
+                # which refines llvm_on_macos: its own step, built by the locked
+                # LLVM, and what links it.
+                Label("//engine/bazel/platforms:sanitize_on_llvm_on_macos"): [],
+                Label("//engine/bazel/platforms:linux_x86_64"): [],
+                Label("//engine/bazel/platforms:linux_aarch64"): [],
+            },
+            windows,
+            windows,
+        ),
         no_match_error = sq_not_built(what, _BUILD_THERE),
     )
 
-def sq_by_compiler(what, apple, llvm):
-    """Return a select of `apple` under Xcode's clang and `llvm` under the locked LLVM, failing elsewhere naming `what`."""
+def sq_by_compiler(what, apple, llvm, msvc = None):
+    """Return a select by the compiler, failing elsewhere naming `what`.
+
+    Args:
+        what: What the select chooses, for the message where it has no value.
+        apple: The value under Xcode's clang (macOS, the default).
+        llvm: The value under the locked LLVM (macOS under --config=llvm,
+            and Linux).
+        msvc: The value under MSVC, on both Windows places; None keeps no
+            Windows branch, so the select fails there.
+
+    Returns:
+        The select.
+    """
     return select(
-        {
-            Label("//engine/bazel/platforms:apple_on_macos"): apple,
-            Label("//engine/bazel/platforms:llvm_on_macos"): llvm,
-            Label("//engine/bazel/platforms:linux_x86_64"): llvm,
-            Label("//engine/bazel/platforms:linux_aarch64"): llvm,
-        },
+        sq_with_windows(
+            {
+                Label("//engine/bazel/platforms:apple_on_macos"): apple,
+                Label("//engine/bazel/platforms:llvm_on_macos"): llvm,
+                Label("//engine/bazel/platforms:linux_x86_64"): llvm,
+                Label("//engine/bazel/platforms:linux_aarch64"): llvm,
+            },
+            msvc,
+            msvc,
+        ),
         no_match_error = sq_not_built(what, _BUILD_THERE),
     )
+
+# What no Windows stage builds or runs, as target_compatible_with:
+# incompatible on both Windows places, compatible elsewhere.
+SQ_NOT_ON_WINDOWS = select(
+    {Label(setting): ["@platforms//:incompatible"] for setting in SQ_WINDOWS} |
+    {"//conditions:default": []},
+)
+
+def sq_check_compatibility(given = []):
+    """Return a check's target_compatible_with: `given`, and never on Windows.
+
+    Args:
+        given: What the check is compatible with besides, a list or a select.
+
+    Returns:
+        `given` plus SQ_NOT_ON_WINDOWS.
+    """
+    return given + SQ_NOT_ON_WINDOWS
 
 SQ_ACCELERATE_LINK = [
     "-framework",

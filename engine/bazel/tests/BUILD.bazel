@@ -30,6 +30,7 @@ load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
 load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
+load(":places_test.bzl", "sq_places_test")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -1298,6 +1299,13 @@ py_test(
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )
+
+# platforms.bzl's selects read under the Windows places, on any machine:
+# each Windows value given resolves to its place's own, a select given none
+# fails there with the sentence every such message ends with and its Fix:
+# line, and SQ_NOT_ON_WINDOWS is incompatible on both and compatible on
+# macOS arm64 (places_test.bzl).
+sq_places_test(name = "places_test")
 
 # Format, lint and spelling, one test a kind a directory of this package's
 # files (engine/bazel/checks.bzl).

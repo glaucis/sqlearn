@@ -2,10 +2,10 @@
 
 Part 2 wrote some things twice: the settings of which compiler builds on
 macOS, cpptrace's definition, Accelerate's link option, the hand-written
-search for the C++ toolchain, and the message of a place not built yet. Each
-now has one home, in `engine/bazel/platforms/BUILD.bazel` or
-`engine/bazel/platforms.bzl`, and this test fails, naming each second copy,
-when one comes back.
+search for the C++ toolchain, and the message of a place not built yet; part
+8 adds the settings of the Windows places. Each now has one home, in
+`engine/bazel/platforms/BUILD.bazel` or `engine/bazel/platforms.bzl`, and
+this test fails, naming each second copy, when one comes back.
 
     one_home_test.py --skips <skipped_on_linux.txt> <every Bazel file of
         ours ...>
@@ -42,6 +42,8 @@ SETTINGS = (
     "macos_arm64",
     "linux_x86_64",
     "linux_aarch64",
+    "windows_x86_64",
+    "windows_aarch64",
 )
 
 # The string literals written once, in platforms.bzl.
@@ -54,8 +56,9 @@ CALLS = ("find_cc_toolchain",)
 GONE = ("sq_on_macos",)
 
 # Text in platforms.bzl alone, once, inside one string: the constant every
-# no_match_error's Fix: line ends with, for the places not built.
-ONE_CONSTANT = "Windows waits for #89 (docs/plans/2026-11-30-windows.md)"
+# no_match_error's Fix: line ends with, for the places not built (ruling 11
+# of docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
+ONE_CONSTANT = "Windows builds the two stages of part 8 alone; the rest waits for #89"
 
 _OPEN = {"(", "[", "{"}
 _CLOSE = {")", "]", "}"}
@@ -390,7 +393,9 @@ def problems(files: dict[str, str]) -> list[str]:
         f"the platforms' ({name}): write it in {PLATFORMS_BUILD}"
         for name, place in settings
         if name not in SETTINGS
-        and any(part in name for part in ("_on_macos", "macos_arm64", "linux_"))
+        and any(
+            part in name for part in ("_on_macos", "macos_arm64", "linux_", "windows_")
+        )
     ]
     strings = [s for path, text in files.items() for s in literals(path, text)]
     for literal in LITERALS:
