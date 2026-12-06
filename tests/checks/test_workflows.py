@@ -835,6 +835,21 @@ def test_bazel_on_windows_analyses_everything_first_and_fails_on_the_tests():
         assert "continue-on-error" not in _bazel_step(name)
 
 
+def test_bazels_patterns_follow_the_end_of_options():
+    """Windows' default patterns hold negative ones (-//engine/...), which
+    Bazel takes only after `--`: every step that hands the patterns to
+    Bazel puts them there."""
+    steps = [
+        s
+        for s in _bazel()["jobs"]["bazel"]["steps"]
+        if '"${patterns[@]}"' in s.get("run", "")
+    ]
+    assert [s["name"] for s in steps] == ["The tests' targets, built", "The tests"]
+    for step in steps:
+        assert step["run"].count('"${patterns[@]}"') == 1, step["name"]
+        assert '-- "${patterns[@]}"' in step["run"], step["name"]
+
+
 @pytest.mark.parametrize(
     ("system", "given", "tested"),
     [
