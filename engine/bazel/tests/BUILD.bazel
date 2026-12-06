@@ -858,7 +858,8 @@ _MSVC_NEVER = [
     "/fp:contract",
 ]
 
-# Each flavour (hardening.cmake, lines 93-147): ours (`ours`, a group's
+# Each flavour (hardening.cmake, lines 93-147; CMake's /subsystem:console on
+# every program's link): ours (`ours`, a group's
 # compile: the runtime, /Z7 in every flavour as groups.cmake line 22 gives
 # ours, the levels; `ours_defines`, beyond _MSVC_OURS_DEFINES), the link of a
 # program of ours (`link`), third-party code (`third_party`, CMake's own
@@ -867,7 +868,10 @@ _MSVC_NEVER = [
 # what neither carries (`never`).
 _MSVC_FLAVOUR = {
     "dev": dict(
-        link = ["/debug"],
+        link = [
+            "/debug",
+            "/subsystem:console",
+        ],
         never = [
             "/RTC1",
             "/DNDEBUG",
@@ -895,7 +899,10 @@ _MSVC_FLAVOUR = {
         ],
     ),
     "debug": dict(
-        link = ["/debug"],
+        link = [
+            "/debug",
+            "/subsystem:console",
+        ],
         never = [
             "/fsanitize=address",
             "/DNDEBUG",
@@ -923,6 +930,7 @@ _MSVC_FLAVOUR = {
     ),
     "release": dict(
         link = [
+            "/subsystem:console",
             "/guard:cf",
             "/DEBUG",
             "/OPT:REF",
@@ -956,6 +964,7 @@ _MSVC_FLAVOUR = {
     ),
     "profile": dict(
         link = [
+            "/subsystem:console",
             "/guard:cf",
             "/DEBUG",
             "/OPT:REF",

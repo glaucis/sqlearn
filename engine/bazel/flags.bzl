@@ -44,11 +44,11 @@ windows-2025, 47638264887 on windows-11-arm; Visual Studio 18, MSVC
 14.52.37025, CMake's own flags among them): the same on both processors.
 What CMake writes for its own machinery is left out: `/TP` (cl reads a
 .cpp as C++), the modules' `@<object>.modmap`, `/Fd` and `/FS` (a .pdb
-that objects compiled with /Z7 never write), and at the link `/machine:`,
-`/subsystem:console` (both read from the objects), `/INCREMENTAL` and
-`/INCREMENTAL:NO` (link's own default either way: incremental under /debug,
-not under /OPT:REF) and the Windows libraries CMake names on every link
-(CMAKE_CXX_STANDARD_LIBRARIES: the C runtime names those it needs).
+that objects compiled with /Z7 never write), and at the link `/machine:`
+(read from the objects), `/INCREMENTAL` and `/INCREMENTAL:NO` (link's own
+default either way: incremental under /debug, not under /OPT:REF) and the
+Windows libraries CMake names on every link (CMAKE_CXX_STANDARD_LIBRARIES:
+the C runtime names those it needs).
 """
 
 load("@sq_msvc//:defs.bzl", "ASAN_RUNTIME_DIR")
@@ -294,11 +294,14 @@ _MSVC_ASAN = ["/fsanitize=address"]
 # The links (hardening.cmake, lines 95-104): release and profile write the
 # program's .pdb (/DEBUG), keep the link as it is without it (/OPT:REF,
 # /OPT:ICF) and guard its control flow. dev and debug take CMake's Debug
-# default, /debug, the .pdb a report's file and line are read from. No
+# default, /debug, the .pdb a report's file and line are read from. Every
+# program takes CMake's /subsystem:console, which link.exe cannot infer when
+# main comes from a library (Catch2's: LNK1561, run 47641031067). No
 # sanitizer option: cl names AddressSanitizer's libraries in the objects
 # for link.exe (lines 317-324).
-_MSVC_RELEASE_LINK = ["/guard:cf", "/DEBUG", "/OPT:REF", "/OPT:ICF"]
-_MSVC_DEBUG_LINK = ["/debug"]
+_MSVC_CONSOLE = ["/subsystem:console"]
+_MSVC_RELEASE_LINK = _MSVC_CONSOLE + ["/guard:cf", "/DEBUG", "/OPT:REF", "/OPT:ICF"]
+_MSVC_DEBUG_LINK = ["/debug"] + _MSVC_CONSOLE
 
 # CMake's build types' defaults on MSVC, which third-party code keeps (ours
 # take the flavour's levels in their place, sq_flavor_levels_only, keeping
