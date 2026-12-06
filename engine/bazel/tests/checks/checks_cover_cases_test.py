@@ -130,6 +130,29 @@ def test_a_file_excluded_with_a_reason_passes(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_files_excluded_from_a_list_pass_and_an_empty_list_is_none(
+    tmp_path: Path,
+) -> None:
+    """The excluded files given as a list in a file, one path a line.
+
+    Bazel's $(rootpaths) refuses a filegroup with no file, and a fresh
+    checkout (the runner's) has nothing to exclude: the list may be empty.
+    """
+    root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "docs/b.bin": "b\n"}, "*.log\n")
+    (root / "docs" / "run.log").write_text("log\n")
+    taken = ["docs/a.md", "pyproject.toml", ".gitignore"]
+    listing = tmp_path / "excluded.txt"
+    listing.write_text("docs/b.bin\ndocs/run.log\n")
+    done = _run(root, taken, extra=["--excluded-from", str(listing)])
+    assert done.returncode == 0, done.stdout + done.stderr
+    clean = _tree(tmp_path / "c", {"docs/a.md": "a\n"})
+    empty = tmp_path / "empty.txt"
+    empty.write_text("")
+    done = _run(clean, _all(clean), extra=["--excluded-from", str(empty)])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "0 excluded by name" in done.stdout, done.stdout
+
+
 def test_a_folder_left_out_with_a_reason_passes(tmp_path: Path) -> None:
     """A folder kept out of Bazel's sight (.bazelignore) is named with a reason."""
     root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "old/x.py": "x\n"})

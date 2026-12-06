@@ -3,7 +3,7 @@
 Run as:
 
     checks_cover.py --checkout-of <a file of the checkout>
-        --taken <place> ... [--excluded <place> ...]
+        --taken <place> ... [--excluded <place> ...] [--excluded-from <list>]
         [--left-out <folder>=<reason> ...]
         [--clang-format-settings <place> ...] [--typed <place> ...]
         [--tidy-sources <pathspec> ... --tidied <place> ...
@@ -16,7 +16,9 @@ added, or new and not ignored), less a submodule's gitlink and those of a
 folder `--left-out` names with its reason (a folder Bazel never sees,
 .bazelignore's), are each taken by a check (`--taken`, every package's
 `:checked_files`) or left out by sq_checks' `exclude` (`--excluded`, every
-package's `:excluded_files`); a file git lists that is neither fails, named.
+package's `:excluded_files`, or `--excluded-from`, a file of them one a line,
+which may be empty, where $(rootpaths) refuses an empty filegroup); a file git
+lists that is neither fails, named.
 A file a check takes that git does not list (it ignores it: a tool's cache, a
 build's output, a file of one machine) fails too, named. A `--left-out`
 folder git lists no file of, or given with no reason, fails: the list never
@@ -67,6 +69,7 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--checkout-of", required=True)
     parser.add_argument("--taken", action="extend", nargs="*", default=[])
     parser.add_argument("--excluded", action="extend", nargs="*", default=[])
+    parser.add_argument("--excluded-from", action="append", default=[])
     parser.add_argument("--left-out", action="append", default=[])
     parser.add_argument(
         "--clang-format-settings", action="extend", nargs="*", default=[]
@@ -336,7 +339,16 @@ def main(argv: list[str]) -> int:
     found = listed(checkout)
     # A file of the root package is given as ./<name> ($(rootpaths)).
     taken = {os.path.normpath(p) for p in arguments.taken}
-    excluded = {os.path.normpath(p) for p in arguments.excluded}
+    excluded = {
+        os.path.normpath(p)
+        for p in arguments.excluded
+        + [
+            line
+            for listing in arguments.excluded_from
+            for line in Path(listing).read_text().splitlines()
+            if line
+        ]
+    }
     clang_format = frozenset(
         os.path.normpath(p) for p in arguments.clang_format_settings
     )

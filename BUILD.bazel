@@ -4,7 +4,7 @@
 # (pyproject.toml's readme and license-files).
 
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel:checks.bzl", "sq_check", "sq_checks")
+load("//engine/bazel:checks.bzl", "sq_check", "sq_checks", "sq_paths")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 
 exports_files(
@@ -232,6 +232,13 @@ sq_check(
     },
 )
 
+# The paths of the files sq_checks' exclude leaves out, one a line, for the
+# cover test below.
+sq_paths(
+    name = "excluded_paths",
+    srcs = [":excluded_files"],
+)
+
 # Every file of ours is checked or named as left out (engine/bazel/checks.bzl,
 # engine/bazel/checks_cover.py): the union of each package's checked and
 # excluded files against git's listing of the checkout, both ways. It reads
@@ -256,8 +263,10 @@ py_test(
         "'.mdindex=the docs index'\"'\"'s own setting, config.json, beside its state, which changes under every run of the indexer (REPO.bazel)'",
         "--taken",
         "$(rootpaths :checked_files)",
-        "--excluded",
-        "$(rootpaths :excluded_files)",
+        # A list in a file: a fresh checkout (the runner's) excludes no
+        # file, and $(rootpaths) refuses an empty filegroup.
+        "--excluded-from",
+        "$(rootpath :excluded_paths)",
         "--clang-format-settings",
         "$(rootpaths //engine:clang_format_settings)",
         "--typed",
@@ -302,7 +311,7 @@ py_test(
     ],
     data = [
         ":checked_files",
-        ":excluded_files",
+        ":excluded_paths",
         ":included_files",
         ":pyproject",
         ":tidied_files",
