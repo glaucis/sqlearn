@@ -389,6 +389,7 @@ def _table() -> dict[str, Task]:
                 "THIRD_PARTY.md",
                 ".gitmodules",
                 "tools/pixi.toml",
+                "tools/checksums.txt",
                 "MODULE.bazel",
                 "docs/architecture/libraries.md",
                 "validation/_libraries.py",

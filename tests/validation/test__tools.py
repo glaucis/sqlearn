@@ -492,6 +492,20 @@ SPOILED: dict[str, tuple[Callable[[Made], object], str]] = {
         ),
         "a line it cannot have",
     ),
+    "an address of a program it does not know": (
+        lambda m: (m.tools / "checksums.txt").write_text(
+            (m.tools / "checksums.txt").read_text()
+            + f"{sha('x')}  https://example.invalid/v1/other-{_tools.BAZEL[PLACE]}\n"
+        ),
+        "an address of no program it knows: https://example.invalid/v1/other-",
+    ),
+    "a program it does not know, with its fix": (
+        lambda m: (m.tools / "checksums.txt").write_text(
+            (m.tools / "checksums.txt").read_text()
+            + f"{sha('x')}  https://example.invalid/v1/other-{_tools.BAZEL[PLACE]}\n"
+        ),
+        "Fix: name its program in validation/_tools.py's _programs",
+    ),
     "a pixi that cannot run": (
         lambda m: (m.tools / ".pixi-bin/pixi").chmod(0o644),
         ".pixi-bin/pixi cannot run",

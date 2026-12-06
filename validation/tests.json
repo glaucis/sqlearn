@@ -5414,6 +5414,12 @@
     },
     {
       "area": "validation/_checks",
+      "name": "tests/validation/test__checks.py::test_the_libraries_task_declares_every_place_it_reads",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_checks",
       "name": "tests/validation/test__checks.py::test_the_lint_task_keys_its_config_to_the_python_layout",
       "outcome": "passed",
       "tier": "quick"
@@ -11384,6 +11390,12 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program it does not know, with its fix]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a program of the environment that cannot run]",
       "outcome": "passed",
       "tier": "quick"
@@ -11529,6 +11541,12 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[a version twice]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_a_first_look_names_it_too[an address of a program it does not know]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -12668,6 +12686,18 @@
     },
     {
       "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program it does not know, with its fix-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program it does not know, with its fix-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a program of the environment that cannot run-False]",
       "outcome": "passed",
       "tier": "quick"
@@ -12963,6 +12993,18 @@
     {
       "area": "validation/_tools",
       "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[a version twice-True]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an address of a program it does not know-False]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_tools",
+      "name": "tests/validation/test__tools.py::test_what_does_not_hold_is_named[an address of a program it does not know-True]",
       "outcome": "passed",
       "tier": "quick"
     },

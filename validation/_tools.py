@@ -259,10 +259,21 @@ def _programs(root: Path, where: str) -> dict[str, str]:
         digest, _, rest = line.partition("  ")
         if rest.startswith("https://"):
             served = rest.rsplit("/", 1)[-1]
-            program = "buildifier" if served.startswith("buildifier-") else "bazel"
-            mine = served == f"buildifier-{BUILDIFIER[where]}" or (
-                served.startswith("bazel-") and served.endswith(f"-{BAZEL[where]}")
-            )
+            if served.startswith(("pixi-", "gitleaks_")):
+                # An archive's address: its program's line follows.
+                continue
+            if served.startswith("buildifier-"):
+                program = "buildifier"
+                mine = served == f"buildifier-{BUILDIFIER[where]}"
+            elif served.startswith("bazel-"):
+                program = "bazel"
+                mine = served.endswith(f"-{BAZEL[where]}")
+            else:
+                raise _UnreadableError(
+                    f"{name} has an address of no program it knows: {rest}\n"
+                    "Fix: name its program in validation/_tools.py's _programs, "
+                    "or take the line out"
+                )
         else:
             archive, _, program = rest.partition(":")
             mine = (program == "pixi" and archive == pixi) or (
