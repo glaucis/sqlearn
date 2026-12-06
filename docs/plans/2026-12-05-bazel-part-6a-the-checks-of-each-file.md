@@ -844,7 +844,7 @@ report. Three commits.
 
 ### The checkpoint: 6a on Linux, the old commands, the pages
 
-- [ ] **[GitHub]**: dispatch both places by change on the branch's last
+- [x] **[GitHub]**: dispatch both places by change on the branch's last
   commit → green: format, lint, spelling, docstrings, typing, devdata, the
   workflows, the libraries, clang-tidy and the layering run on Linux;
   include-what-you-use skipped as listed; the skip check passes. A check
@@ -852,10 +852,10 @@ report. Three commits.
   is a finding for "Waiting on Tomas"; a skip needed goes into the list with
   its reason, never silently). Write the run ids, each place's time and the
   entry's size.
-- [ ] **The old commands still judge**: `just check local all`, `just test
+- [x] **The old commands still judge**: `just check local all`, `just test
   local python`, `just test local engine`, and `tools/bin/bazel test
   --test_tag_filters=-full //...` → pass. Name each in the report.
-- [ ] **The index plan**: "Part 6a, as built" (each task, its commits, what it
+- [x] **The index plan**: "Part 6a, as built" (each task, its commits, what it
       settled, each departure from this plan with its reason), the counts and
       times measured under "Measured", the rulings taken (buildifier, a pinned
       release binary under Apache-2.0; the grain's measure) under "Waiting on
