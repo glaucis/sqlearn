@@ -28,7 +28,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load(":platforms.bzl", "sq_cc_toolchain")
+load(":platforms.bzl", "sq_by_place", "sq_cc_toolchain")
 
 # The header's name, as version.cpp includes it.
 _HEADER = "build_identity.hpp"
@@ -49,12 +49,16 @@ _BUILD_TYPES = {
     "tysan": "Debug",
 }
 
-# CMake's "${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}" of each place.
-_TARGETS = {
-    "macos_arm64": "Darwin arm64",
-    "linux_x86_64": "Linux x86_64",
-    "linux_aarch64": "Linux aarch64",
-}
+# CMake's "${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}" of each place: on
+# Windows CMake's processor is the registry's name of it (AMD64, ARM64).
+_TARGET = sq_by_place(
+    "the build identity's system and processor",
+    macos_arm64 = "Darwin arm64",
+    linux_x86_64 = "Linux x86_64",
+    linux_aarch64 = "Linux aarch64",
+    windows_x86_64 = "Windows AMD64",
+    windows_aarch64 = "Windows ARM64",
+)
 
 # The version an unstamped build says (docs/specs/bazel.md, §6.6): the
 # default of the flag //engine:version, which the build identity, the
@@ -211,10 +215,7 @@ def sq_build_identity(name, visibility = None):
             for flavor, build_type in _BUILD_TYPES.items()
         }),
         pins = Label("//engine:cmake/pins.cmake"),
-        target = select(
-            {Label("//engine/bazel/platforms:" + place): target for place, target in _TARGETS.items()},
-            no_match_error = "The build identity knows Apple silicon's macOS and Linux on x86-64 or arm64 alone (ADR 0062).\nFix: build on one of those places",
-        ),
+        target = _TARGET,
         template = Label("//engine:cmake/build_identity.hpp.in"),
         visibility = ["//visibility:private"],
     )

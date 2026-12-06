@@ -3,10 +3,12 @@
 # runfiles a tree of links, its output root the short C:/sqb, and the stores
 # the Actions cache saves under the user's profile (shell_test.sh says each).
 # Windows' alone: it reads what bazel.yml sets on a Windows runner, and Linux's
-# skip list says so. Task 3 of part 8a adds the program's machine type.
+# skip list says so. With MSVC's toolchain (part 8a's task 3), the program's
+# machine type and a relink's bytes.
 #   gh workflow run bazel.yml -f place=windows-x64 -f wheel=false \
 #       -f patterns=//engine/bazel/toolchain/probe/windows:all
 
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
@@ -29,6 +31,44 @@ sh_test(
     tags = [
         "external",
         "no-cache",
+    ],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+# hello.exe is a program of the machine's own processor (review focus 1): its
+# PE machine type against the registry's processor (machine_test.sh).
+sh_test(
+    name = "machine_test",
+    size = "small",
+    srcs = ["machine_test.sh"],
+    args = ["$(rootpath //engine/bazel/toolchain/probe:hello)"],
+    data = ["//engine/bazel/toolchain/probe:hello"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+# hello's objects linked twice, into two programs of two names: the same
+# bytes (/Brepro, ruling 4; relink_test.sh).
+cc_binary(
+    name = "hello_first",
+    deps = ["//engine/bazel/toolchain/probe:hello_objects"],
+)
+
+cc_binary(
+    name = "hello_second",
+    deps = ["//engine/bazel/toolchain/probe:hello_objects"],
+)
+
+sh_test(
+    name = "relink_test",
+    size = "small",
+    srcs = ["relink_test.sh"],
+    args = [
+        "$(rootpath :hello_first)",
+        "$(rootpath :hello_second)",
+    ],
+    data = [
+        ":hello_first",
+        ":hello_second",
     ],
     target_compatible_with = ["@platforms//os:windows"],
 )

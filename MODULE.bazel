@@ -11,9 +11,9 @@ bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "rules_testing", version = "0.9.0")
 bazel_dep(name = "rules_python", version = "2.5.2")
 
-# sqlearn's two C++ toolchains, no flag of their own (docs/specs/bazel.md,
-# §6.2; engine/bazel/toolchain/). Each compiler outside the workspace is a
-# repository of its own, and the tools' identity an input of both.
+# sqlearn's C++ toolchains, no flag of their own (docs/specs/bazel.md, §6.2;
+# engine/bazel/toolchain/). Each compiler outside the workspace is a
+# repository of its own, and the tools' identity an input of each.
 sq_apple_clang = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_apple_clang")
 
 sq_apple_clang(name = "sq_apple_clang")
@@ -21,6 +21,11 @@ sq_apple_clang(name = "sq_apple_clang")
 sq_locked_llvm = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_locked_llvm")
 
 sq_locked_llvm(name = "sq_locked_llvm")
+
+# MSVC of the image's Visual Studio, on Windows alone (part 8a's ruling 4).
+sq_msvc = use_repo_rule("//engine/bazel/toolchain:repos.bzl", "sq_msvc")
+
+sq_msvc(name = "sq_msvc")
 
 sq_tools_identity = use_repo_rule("//engine/bazel/toolchain:identity.bzl", "sq_tools_identity")
 
@@ -58,6 +63,8 @@ register_toolchains(
     "//engine/bazel/toolchain:apple_clang_on_macos",
     "//engine/bazel/toolchain:locked_llvm_on_macos",
     "//engine/bazel/toolchain:locked_llvm_on_linux",
+    "//engine/bazel/toolchain:msvc_on_windows_x86_64",
+    "//engine/bazel/toolchain:msvc_on_windows_aarch64",
 )
 
 # Bazel's own Python (docs/specs/bazel.md, §6.5 and §6.7): rules_python's

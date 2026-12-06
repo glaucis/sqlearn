@@ -202,6 +202,8 @@
 //engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook for aligned_alloc, built in tysan on macOS alone: macOS's runtime lacks that hook (engine/tests/tysan/)
 //engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook for aligned_alloc, built in tysan on macOS alone: macOS's runtime lacks that hook (engine/tests/tysan/)
 //engine/bazel/toolchain/probe/windows:shell_test the Windows probe of Bazel's shell, runfiles, output root and stores, Windows' alone: it reads what bazel.yml sets up on a Windows runner (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:machine_test the PE machine type of the probe's program against the registry's processor, Windows' alone: MSVC's toolchain builds it (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:relink_test two links of the same objects by MSVC's toolchain give the same bytes (/Brepro), Windows' alone (engine/bazel/toolchain/probe/windows)
 
 [dev]
 //engine/module:module_shape_test the Mach-O bundle's shape (its minimum macOS, its loads, its entries); its map checks run everywhere as module_map_test
@@ -420,6 +422,8 @@
 //engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
 //engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
 //engine/bazel/toolchain/probe/windows:shell_test the Windows probe of Bazel's shell, runfiles, output root and stores, Windows' alone: it reads what bazel.yml sets up on a Windows runner (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:machine_test the PE machine type of the probe's program against the registry's processor, Windows' alone: MSVC's toolchain builds it (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:relink_test two links of the same objects by MSVC's toolchain give the same bytes (/Brepro), Windows' alone (engine/bazel/toolchain/probe/windows)
 
 [release]
 //engine/module:module_shape_test the Mach-O bundle's shape (its minimum macOS, its loads, its entries); its map checks run everywhere as module_map_test
@@ -587,6 +591,8 @@
 //engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
 //engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
 //engine/bazel/toolchain/probe/windows:shell_test the Windows probe of Bazel's shell, runfiles, output root and stores, Windows' alone: it reads what bazel.yml sets up on a Windows runner (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:machine_test the PE machine type of the probe's program against the registry's processor, Windows' alone: MSVC's toolchain builds it (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:relink_test two links of the same objects by MSVC's toolchain give the same bytes (/Brepro), Windows' alone (engine/bazel/toolchain/probe/windows)
 
 [tsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -749,6 +755,8 @@
 //engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
 //engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
 //engine/bazel/toolchain/probe/windows:shell_test the Windows probe of Bazel's shell, runfiles, output root and stores, Windows' alone: it reads what bazel.yml sets up on a Windows runner (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:machine_test the PE machine type of the probe's program against the registry's processor, Windows' alone: MSVC's toolchain builds it (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:relink_test two links of the same objects by MSVC's toolchain give the same bytes (/Brepro), Windows' alone (engine/bazel/toolchain/probe/windows)
 
 [lsan]
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes' library in dev, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
@@ -911,3 +919,5 @@
 //engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
 //engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
 //engine/bazel/toolchain/probe/windows:shell_test the Windows probe of Bazel's shell, runfiles, output root and stores, Windows' alone: it reads what bazel.yml sets up on a Windows runner (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:machine_test the PE machine type of the probe's program against the registry's processor, Windows' alone: MSVC's toolchain builds it (engine/bazel/toolchain/probe/windows)
+//engine/bazel/toolchain/probe/windows:relink_test two links of the same objects by MSVC's toolchain give the same bytes (/Brepro), Windows' alone (engine/bazel/toolchain/probe/windows)

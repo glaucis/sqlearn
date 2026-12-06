@@ -13,7 +13,7 @@ of engine/bazel/flags.bzl alone.
 
 load("//engine/bazel:platforms.bzl", "sq_by_place")
 
-# A compile's, on every system.
+# A compile's, on macOS and Linux (Clang's spelling).
 _COMPILE = [
     # (b) Bazel's own arguments for inputs, outputs and include paths.
     "-c",
@@ -30,7 +30,7 @@ _COMPILE = [
     "-no-canonical-prefixes",
 ]
 
-# A link's, on every system.
+# A link's, on macOS and Linux.
 _LINK = [
     # (b) Bazel's own argument for the program.
     "-o *",
@@ -77,54 +77,111 @@ _ARCHIVE_MACOS = [
 
 _ARCHIVE_LINUX = ["rcsD"]
 
-# (b) The arguments of the features our own packages turn on
-# (package(features = ...)), which the toolchain defines
-# (engine/bazel/toolchain/BUILD.bazel): parse_headers compiles a header
-# alone with no object; layering_check names the target's module and its
-# dependencies' module maps, and refuses an include outside them. A
-# compile's alone.
-FEATURES = [
-    "-xc++-header",
-    "-fsyntax-only",
+# Clang's module maps: the layering check's arguments.
+_MODULE_MAPS = [
     "-Xclang",
     "-fmodule-map-file=*",
     "-fmodule-name=*",
     "-fmodules-strict-decluse",
 ]
 
-def _by_place(macos = [], linux = [], llvm_on_macos = []):
-    """Return a list for macOS, another for Linux, and LLVM's on macOS added."""
+# MSVC's on Windows (engine/bazel/toolchain/msvc.bzl; part 8a's ruling 4),
+# each list the whole line: no legacy feature of rules_cc reaches cl, link or
+# lib, so GCC's spelling (-c, -o, -I, -MD) is refused there as any stray is.
+# (b) Bazel's own arguments: no banner, the source compiled alone, the object
+# written, the include folders (the external ones with their warnings off),
+# what each compile includes as cl prints it; (c) /Brepro, the setting that
+# makes MSVC's bytes repeatable.
+_COMPILE_MSVC = [
+    "/nologo",
+    "/Brepro",
+    "/c",
+    "/Fo*",
+    "/I*",
+    "/external:W0",
+    "/external:I*",
+    "/showIncludes",
+]
+
+# (b) What lib writes; (c) /Brepro.
+_ARCHIVE_MSVC = [
+    "/nologo",
+    "/Brepro",
+    "/OUT:*",
+]
+
+# (b) What link writes; (c) /Brepro.
+_LINK_MSVC = [
+    "/nologo",
+    "/Brepro",
+    "/OUT:*",
+]
+
+def _by_place(macos = [], linux = [], llvm_on_macos = [], windows = []):
+    """Return a list for macOS, another for Linux, another for Windows, and LLVM's on macOS added."""
     return sq_by_place(
         "the probe's allowed flags",
         macos_arm64 = macos,
         linux_x86_64 = linux,
         linux_aarch64 = linux,
+        windows_x86_64 = windows,
+        windows_aarch64 = windows,
     ) + select({
         Label("//engine/bazel/platforms:llvm_on_macos"): llvm_on_macos,
         "//conditions:default": [],
     })
 
+# (b) The arguments of the features our own packages turn on
+# (package(features = ...)), which the toolchain defines
+# (engine/bazel/toolchain/BUILD.bazel): parse_headers compiles a header
+# alone with no object; layering_check names the target's module and its
+# dependencies' module maps, and refuses an include outside them. A
+# compile's alone.
+FEATURES = _by_place(
+    macos = [
+        "-xc++-header",
+        "-fsyntax-only",
+    ] + _MODULE_MAPS,
+    linux = [
+        "-xc++-header",
+        "-fsyntax-only",
+    ] + _MODULE_MAPS,
+    # MSVC's syntax check of a header alone; no layering_check, which is
+    # Clang's module maps (ruling 15), so no module-map argument.
+    windows = [
+        "/Zs",
+        "/TP",
+    ],
+)
+
+# The layering check's arguments alone, the Clang toolchains' (the probe's
+# layering_args_test): none on Windows, where a target that asks for the
+# feature gets nothing.
+LAYERING = _by_place(macos = _MODULE_MAPS, linux = _MODULE_MAPS)
+
 # A compile's.
-COMPILE_ALLOWED = _COMPILE + _by_place(macos = _SDK)
+COMPILE_ALLOWED = _by_place(macos = _COMPILE + _SDK, linux = _COMPILE, windows = _COMPILE_MSVC)
 
 # A library's archive's.
-ARCHIVE_ALLOWED = _by_place(macos = _ARCHIVE_MACOS, linux = _ARCHIVE_LINUX)
+ARCHIVE_ALLOWED = _by_place(macos = _ARCHIVE_MACOS, linux = _ARCHIVE_LINUX, windows = _ARCHIVE_MSVC)
 
 # A program's link's.
-LINK_ALLOWED = _LINK + _by_place(
-    macos = _LINK_MACOS,
-    linux = _LINK_LINUX + _RUN_PATH,
+LINK_ALLOWED = _by_place(
+    macos = _LINK + _LINK_MACOS,
+    linux = _LINK + _LINK_LINUX + _RUN_PATH,
     llvm_on_macos = _LINK_LLVM_ON_MACOS + _RUN_PATH,
+    windows = _LINK_MSVC,
 )
 
 # The link's of a binary that loads no standard library from the locked
 # environment and so turns its run path off (the module, which holds
 # libstdc++ inside it on Linux, engine/bazel/module.bzl): LINK_ALLOWED
 # without the run path, so a link that carries one again fails.
-LINK_ALLOWED_WITHOUT_RUN_PATH = _LINK + _by_place(
-    macos = _LINK_MACOS,
-    linux = _LINK_LINUX,
+LINK_ALLOWED_WITHOUT_RUN_PATH = _by_place(
+    macos = _LINK + _LINK_MACOS,
+    linux = _LINK + _LINK_LINUX,
     llvm_on_macos = _LINK_LLVM_ON_MACOS,
+    windows = _LINK_MSVC,
 )
 
 # The exec configuration's alone, where a target is built as a tool another
@@ -142,9 +199,10 @@ EXEC_LINK_EXTRA = ["-Wl,-S"]
 
 # The compilers of ours, the first element of a compile's and a link's line:
 # the toolchains' repositories (engine/bazel/toolchain/repos.bzl), Apple
-# clang's and the locked LLVM's. A line run by any other is another
+# clang's, the locked LLVM's and MSVC's. A line run by any other is another
 # toolchain's.
 TOOLS = [
     "external/+sq_apple_clang+sq_apple_clang/bin/*",
     "external/+sq_locked_llvm+sq_locked_llvm/bin/*",
+    "external/+sq_msvc+sq_msvc/bin/*",
 ]

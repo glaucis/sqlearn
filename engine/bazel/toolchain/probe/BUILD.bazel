@@ -1,7 +1,7 @@
 # The toolchains' probe (docs/specs/bazel.md, §6.2): one program of one file
 # and one library of one file, and tests that their compile, archive and link
-# lines carry nothing outside (a), (b) and (c) of §6.2. It runs under both
-# toolchains:
+# lines carry nothing outside (a), (b) and (c) of §6.2. It runs under each
+# toolchain, MSVC's on Windows among them (windows/ holds Windows' own):
 #   tools/bin/bazel test //engine/bazel/toolchain/...
 #   tools/bin/bazel test --config=llvm //engine/bazel/toolchain/...
 
@@ -17,6 +17,7 @@ load(
     "COMPILE_ALLOWED",
     "EXEC_COMPILE_EXTRA",
     "EXEC_LINK_EXTRA",
+    "LAYERING",
     "LINK_ALLOWED",
     "TOOLS",
 )
@@ -34,6 +35,15 @@ cc_library(
     srcs = ["greeting.cpp"],
 )
 
+# A library that asks for the layering check: Clang's module maps on macOS
+# and Linux, and nothing on Windows, whose MSVC toolchain does not offer the
+# feature (part 8a's ruling 15; layering_args_test).
+cc_library(
+    name = "layered",
+    srcs = ["greeting.cpp"],
+    features = ["layering_check"],
+)
+
 # The allow-list, each entry one of §6.2's three classes: allowed.bzl. Its
 # selects read //engine/bazel/platforms:llvm_on_macos.
 
@@ -49,6 +59,13 @@ sq_args_test(
     archive = ARCHIVE_ALLOWED,
     compile = COMPILE_ALLOWED,
     target = ":greeting",
+)
+
+# The layering check's arguments are Clang's alone: no module map reaches cl.
+sq_args_test(
+    name = "layering_args_test",
+    compile = COMPILE_ALLOWED + LAYERING,
+    target = ":layered",
 )
 
 # The same program built as a tool, for the exec configuration (a later part's
@@ -74,7 +91,34 @@ platform(
     ],
 )
 
+# And a Windows none of ours is registered for, 32-bit x86, which rules_cc's
+# detected Windows toolchain would serve: BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN
+# holds there too.
+platform(
+    name = "windows_x86_32",
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_32",
+    ],
+)
+
 sq_no_other_toolchain_test(name = "no_other_toolchain_test")
+
+sq_no_other_toolchain_test(
+    name = "no_other_windows_toolchain_test",
+    windows = True,
+)
+
+# Windows' program and its relink (windows/): hello's objects, archived once
+# and linked twice into two programs. A header of it is parsed alone
+# (parse_headers), as our groups' are: MSVC's /Zs of it.
+cc_library(
+    name = "hello_objects",
+    srcs = ["hello.cpp"],
+    hdrs = ["parsed.hpp"],
+    features = ["parse_headers"],
+    visibility = ["//engine/bazel/toolchain/probe/windows:__pkg__"],
+)
 
 # conda's Clang reads a settings file on Linux, which gives it the lock's
 # sysroot and its linker (ADR 0085): the file adds nothing else, no flag

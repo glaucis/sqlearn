@@ -1,10 +1,12 @@
-# sqlearn's two C++ toolchains (docs/specs/bazel.md, §6.2): Xcode's clang
-# (apple_clang, the default on macOS) and the locked LLVM (locked_llvm, chosen
-# by --config=llvm; on Linux the only one). Neither carries an optimisation,
+# sqlearn's C++ toolchains (docs/specs/bazel.md, §6.2): Xcode's clang
+# (apple_clang, the default on macOS), the locked LLVM (locked_llvm, chosen
+# by --config=llvm; on Linux the only one) and MSVC (msvc, Windows' only one,
+# msvc.bzl; part 8a's ruling 4). None carries an optimisation,
 # warning, hardening, language-standard or sanitizer flag: those are
 # engine/bazel/flags.bzl's alone (§6.3). A toolchain carries only (a) what finds
-# the SDK and the standard library (apple.bzl, llvm.bzl), (b) Bazel's own
-# arguments for inputs, outputs and include paths (rules_cc's, _BAZELS_OWN),
+# the SDK and the standard library (apple.bzl, llvm.bzl, msvc.bzl), (b) Bazel's
+# own arguments for inputs, outputs and include paths (rules_cc's, _BAZELS_OWN;
+# MSVC's spelling of them, msvc.bzl),
 # and (c) the settings below that make a build's bytes repeatable, each named
 # for what it does. The probe (probe/) holds the compile, archive and link
 # lines to that.
@@ -17,8 +19,9 @@ load("@rules_cc//cc/toolchains:toolchain.bzl", "cc_toolchain")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_FLAVOR_REFUSAL", "sq_flavor_guard")
-load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_compiler", "sq_by_place")
 load(":installed_test.bzl", "sq_installed_test_suite")
+load(":msvc.bzl", "sq_msvc_toolchain")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -374,6 +377,9 @@ cc_toolchain(
         linux_aarch64 = [],
         linux_x86_64 = [],
         macos_arm64 = [":macos_minimum"] + _REPEATABLE_ON_MACOS,
+        # No lock on Windows (ADR 0084): the toolchain is not built there.
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
     compiler = "clang",
     enabled_features = _BAZELS_OWN + [
@@ -388,7 +394,21 @@ cc_toolchain(
     module_map = "@sq_locked_llvm//:module.modulemap",
     supports_header_parsing = True,
     supports_param_files = True,
+    # The lock has no Windows (ADR 0084): its repository is names alone there.
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     tool_map = "@sq_locked_llvm//:tools",
+)
+
+# MSVC (msvc.bzl): the image's Visual Studio, for the machine's processor,
+# its arguments in MSVC's spelling, with the flavour's guard as the others.
+sq_msvc_toolchain(
+    name = "msvc",
+    args = [
+        "@sq_msvc//:system",
+        ":flavor_guard_args",
+    ],
+    # MSVC is Windows' alone: elsewhere its repository's labels fail at use.
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 # The registrations (MODULE.bazel). On macOS the flag above chooses; on Linux
@@ -428,6 +448,36 @@ toolchain(
     exec_compatible_with = ["@platforms//os:linux"],
     target_compatible_with = ["@platforms//os:linux"],
     toolchain = ":locked_llvm",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+# On Windows MSVC is the one toolchain, for the machine's own processor alone:
+# never a cross build (part 8a's ruling 4).
+toolchain(
+    name = "msvc_on_windows_x86_64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
+    toolchain = ":msvc",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+toolchain(
+    name = "msvc_on_windows_aarch64",
+    exec_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    target_compatible_with = [
+        "@platforms//os:windows",
+        "@platforms//cpu:aarch64",
+    ],
+    toolchain = ":msvc",
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
 )
 

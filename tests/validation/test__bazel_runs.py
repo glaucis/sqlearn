@@ -696,8 +696,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     libc++'s hardening modes (their library, their benchmark and raw's
     test of them), macOS's alone; and 51 of part 6's task 5:
     include-what-you-use on each unit with a clang-tidy test, macOS's
-    alone, as today's `systems=macos`; and part 8's Windows probe,
-    Windows' alone."""
+    alone, as today's `systems=macos`; and part 8's Windows probe (its
+    shell, its program's machine type, its relink), Windows' alone."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -724,7 +724,11 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     assert set(before) <= set(found)
     assert set(sanitizers) <= set(found)
     assert set(leaks_and_benchmarks) <= set(found)
-    windows = ["//engine/bazel/toolchain/probe/windows:shell_test"]
+    windows = [
+        "//engine/bazel/toolchain/probe/windows:machine_test",
+        "//engine/bazel/toolchain/probe/windows:relink_test",
+        "//engine/bazel/toolchain/probe/windows:shell_test",
+    ]
     assert set(windows) <= set(found)
     tidy = [
         "//engine/bench:bench_hardening_tidy_bench_hardening",
