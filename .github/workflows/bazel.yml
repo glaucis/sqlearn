@@ -252,8 +252,8 @@ jobs:
         if: always() && runner.os == 'Windows'
         run: >-
           mkdir -p "$RUNNER_TEMP/map" &&
-          mapfile -t files < <(tools/bin/bazel cquery --config=ci --config="$FLAVOR" --output=files //engine/module:_duckdb //engine/module:_duckdb.map) &&
-          for file in "${files[@]}"; do if [ ! -f "$file" ]; then echo "$file was not built by this run."; continue; fi; ls -l "$file"; case "$file" in *.map) cp "$file" "$RUNNER_TEMP/map/" || exit 1 ;; esac; done
+          files=$(tools/bin/bazel cquery --config=ci --config="$FLAVOR" --output=files 'set(//engine/module:_duckdb //engine/module:_duckdb.map)') &&
+          for file in $files; do if [ ! -f "$file" ]; then echo "$file was not built by this run."; continue; fi; ls -l "$file"; case "$file" in *.map) cp "$file" "$RUNNER_TEMP/map/" || exit 1 ;; esac; done
       - if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
