@@ -77,6 +77,7 @@ MSVC_NEVER_EXACT = (
     "/W4",
     "/WX",
     "/permissive-",
+    "/Zc:__cplusplus",
     "/std:c++23",
     "/std:c++latest",
     "/guard:cf",
@@ -94,10 +95,20 @@ RESOURCE_SUFFIXES = (".rc",)
 """A resource script, which CMake compiles with the Windows SDK's rc.exe on
 Windows (DuckDB's version.rc): no compiler's, so no part's flags hold."""
 
-MSVC_NEVER_PREFIX = ("/Z7", "/Zi", "/ZI", "/MD", "/MTd", "/fsanitize", "/arch:")
+MSVC_NEVER_PREFIX = (
+    "/Z7",
+    "/Zi",
+    "/ZI",
+    "/MD",
+    "/MTd",
+    "/fsanitize",
+    "/arch:",
+    "/w44",
+)
 """Debug information (none in Release, the Windows log's §4.7), the DLL or
-debug runtime, a sanitizer, and an architecture profile (DuckDB gives MSVC
-none)."""
+debug runtime, a sanitizer, an architecture profile (DuckDB gives MSVC
+none), and our warnings raised to level 4 (`/w44<number>`, flags.bzl's
+_MSVC_WARNINGS)."""
 
 PLACE_NEEDS = {
     "macos_arm64": ("-mmacosx-version-min=27.0", "-mcpu=apple-m1"),

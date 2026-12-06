@@ -242,7 +242,13 @@ def _impl(ctx):
     # (C1083, 268 characters, run 47661454390); there, in _sq_step/step_msvc,
     # the longest was 247 (CMake names an object of a source outside the
     # tree by the source's whole path, run 47662437067), so its name is
-    # short too. Windows has one step.
+    # short too. The folder's name is fixed, so two step actions at once
+    # would empty each other's folder (step.sh's rm -rf): Windows has one
+    # step, :step_msvc, built in one configuration alone (the transition to
+    # release; step_folder_test holds it), so one such action runs at a
+    # time. No lock is taken: a lock a killed action left behind would
+    # refuse every later run until removed by hand, where a second step
+    # added later fails its own compiles loudly.
     if windows:
         arguments.add("--build", "../../_duckdb")
     else:
