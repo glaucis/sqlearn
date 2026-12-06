@@ -160,6 +160,10 @@ tools/bin/bazel run //validation:results -- gram linalg
 from that test's last outputs (`bazel-testlogs`, which `bazel run` points at
 the default `dev` configuration's, so run the tests with no `--config`),
 refusing an area whose last run failed or is missing, with its `Fix:` line.
+It copies the last run whatever changed since, and prints each area with that
+run's time (its `test.xml`'s): run the two commands together, as above, so the
+copy is of the tree in hand. A runner that gives no case fails its test, with
+its `Fix:` line, and `--out` cannot be given with `--all`.
 Its files differ from the old command's in what Bazel's environment differs
 in: Python (rules_python's 3.12.16), sqlearn (`0`, the unstamped
 `0+unknown`), and numpy's BLAS. Bazel's numpy is the `macosx_11_0_arm64`

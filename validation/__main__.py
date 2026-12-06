@@ -20,6 +20,7 @@ import subprocess
 import sys
 import zipfile
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from types import ModuleType
 from xml.etree import ElementTree
@@ -67,12 +68,24 @@ def run_out(runners: Sequence[str], out: Path) -> int:
     engine/bazel/validate_main.py): nothing is written beside the runner,
     and no record is kept, as Bazel's cache is the record. Each runner's
     counts are printed, and every failed case. Exit 1 when a sqlearn case
-    failed (ADR 0016); the results are written all the same.
+    failed (ADR 0016); the results are written all the same. A runner with
+    no case at all is refused, with its `Fix:` line, and gets no results.
     """
     _cases.write_json(out / "environment.json", _cases.environment())
     failed = False
     for name in runners:
         cases = importlib.import_module(name).cases()
+        if not cases:
+            print(  # noqa: T201
+                f"{name}: no case.\n"
+                "Why: a runner that checks nothing would pass as one whose "
+                "cases all hold.\n"
+                f"Fix: return {name}'s cases from its cases(), or take it out "
+                "of RUNNERS",
+                file=sys.stderr,
+            )
+            failed = True
+            continue
         _cases.write_json(
             out / f"{area(name)}.results.json", {"rules": _cases.RULES, "cases": cases}
         )
@@ -123,6 +136,16 @@ def _passed_outputs(name: str, testlogs: Path) -> dict[str, bytes] | str:
     return found
 
 
+def _run_time(name: str, testlogs: Path) -> str:
+    """Return when `name`'s test last ran: its verdict's time, local, to the second.
+
+    Bazel's ``test.xml`` holds no time of its own; the file is written when
+    the run ends.
+    """
+    verdict = testlogs / "validation" / f"validate_{area(name)}_test" / "test.xml"
+    return datetime.fromtimestamp(verdict.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def copy_results(areas: Sequence[str], testlogs: Path, repo: Path) -> int:
     """Copy each area's last passed results and the environment into `repo`.
 
@@ -134,8 +157,9 @@ def copy_results(areas: Sequence[str], testlogs: Path, repo: Path) -> int:
     whose last run failed, or that has none, refuses the whole copy, with
     its `Fix:` line. ``bazel run`` points ``bazel-testlogs`` at the default
     configuration's (dev) before it runs this: a runner test run under
-    another ``--config`` is not what it reads. Exit 1 then, 0 when every
-    file was written.
+    another ``--config`` is not what it reads. Each area copied is printed
+    with its run's time: the copy is of the last run, whatever changed
+    since. Exit 1 then, 0 when every file was written.
     """
     by_area = {area(name): name for name in RUNNERS}
     unknown = [a for a in areas if a not in by_area]
@@ -172,7 +196,8 @@ def copy_results(areas: Sequence[str], testlogs: Path, repo: Path) -> int:
         place = results_place(by_area[a], repo)
         place.parent.mkdir(parents=True, exist_ok=True)
         place.write_bytes(outputs[f"{a}.results.json"])
-        print(f"{a}: {place.relative_to(repo)}", flush=True)  # noqa: T201
+        ran = _run_time(by_area[a], testlogs)
+        print(f"{a}: {place.relative_to(repo)}, the run of {ran}", flush=True)  # noqa: T201
     environment = repo / "validation" / "environment.json"
     environment.write_bytes(environments.pop())
     print(f"environment: {environment.relative_to(repo)}", flush=True)  # noqa: T201
@@ -334,14 +359,16 @@ def main(runners: Sequence[str], root: Path, *, everything: bool = False) -> int
 def _cli(argv: Sequence[str]) -> int:
     """Parse ``[--all | --out <folder>] [<module> ...]`` or ``--one <module>``."""
     parser = argparse.ArgumentParser(prog="python -m validation")
-    parser.add_argument("--all", action="store_true", help="rerun every runner")
+    # --all reruns past the records, which --out never keeps.
+    how = parser.add_mutually_exclusive_group()
+    how.add_argument("--all", action="store_true", help="rerun every runner")
     parser.add_argument(
         "runners",
         nargs="*",
         metavar="MODULE",
         help="the runners to run, of RUNNERS; every one when none is named",
     )
-    parser.add_argument(
+    how.add_argument(
         "--out",
         metavar="FOLDER",
         type=Path,

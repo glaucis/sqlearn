@@ -32,6 +32,10 @@ def sq_validate_test(name, runner, size = "medium"):
     it. `bazel run //validation:results -- <area>` copies its last passed
     outputs into the tree.
 
+    Call it with `name` first, then `runner`, each as a keyword:
+    tests/validation/test___main__.py's one-target-a-runner case reads the
+    two from validation/BUILD.bazel in that order.
+
     Args:
         name: `validate_<area>_test`, the area the runner's name without
             `validate_`.

@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import types
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -400,6 +401,37 @@ def test_out_exits_1_on_a_failed_case_and_still_writes(root, tmp_path, monkeypat
     assert (out / "standin_bad.results.json").is_file()
 
 
+def test_out_refuses_a_runner_with_no_case(root, tmp_path, monkeypatch, capsys):
+    """A runner whose cases() is empty checks nothing: ``--out`` fails it,
+    saying why and how to fix it, and writes it no results."""
+    empty = "validate_standin_empty"
+    (root.parent / "standins" / f"{empty}.py").write_text(
+        "def cases():\n    return []\n"
+    )
+    monkeypatch.setattr(entry, "RUNNERS", (empty,))
+    monkeypatch.syspath_prepend(str(root.parent / "standins"))
+    monkeypatch.delitem(sys.modules, empty, raising=False)
+    out = tmp_path / "out"
+    try:
+        assert entry._cli(["--out", str(out), empty]) == 1
+    finally:
+        sys.modules.pop(empty, None)
+    err = capsys.readouterr().err
+    assert f"{empty}: no case." in err
+    assert "\nWhy: " in err and "\nFix: " in err
+    assert not (out / "standin_empty.results.json").exists()
+
+
+def test_out_and_all_together_are_refused(tmp_path, capsys):
+    """``--all`` reruns past the records, which ``--out`` never keeps: the
+    two together are a usage error, never one of them silently dropped."""
+    with pytest.raises(SystemExit) as refused:
+        entry._cli(["--all", "--out", str(tmp_path / "out")])
+    assert refused.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
+    assert not (tmp_path / "out").exists()
+
+
 def test_every_runner_has_its_bazel_target():
     """Each runner of RUNNERS is the runner of one target of
     validation/BUILD.bazel, named ``validate_<area>_test``, and each target's
@@ -463,7 +495,9 @@ def _testlogs(tmp_path: Path, xml: str | None, outputs: dict[str, str] | None):
     return testlogs
 
 
-def test_results_copies_a_passed_runs_files_into_the_tree(tmp_path, monkeypatch):
+def test_results_copies_a_passed_runs_files_into_the_tree(
+    tmp_path, monkeypatch, capsys
+):
     """The last passed run's results and environment go where the old command
     writes them."""
     monkeypatch.setattr(entry, "RUNNERS", (STANDIN,))
@@ -472,11 +506,19 @@ def test_results_copies_a_passed_runs_files_into_the_tree(tmp_path, monkeypatch)
         PASSED_XML,
         {"standin.results.json": "results\n", "environment.json": "environment\n"},
     )
+    verdict = testlogs / "validation" / "validate_standin_test" / "test.xml"
+    os.utime(verdict, (1_800_000_000, 1_800_000_000))
     repo = tmp_path / "repo"
     assert entry.copy_results(["standin"], testlogs, repo) == 0
     place = repo / "validation" / "sqlearn" / "standin" / "standin.results.json"
     assert place.read_text() == "results\n"
     assert (repo / "validation" / "environment.json").read_text() == "environment\n"
+    # The run copied is named by its time, so one older than an edit shows.
+    ran = datetime.fromtimestamp(1_800_000_000).strftime("%Y-%m-%d %H:%M:%S")
+    assert (
+        f"standin: validation/sqlearn/standin/standin.results.json, the run of {ran}"
+        in (capsys.readouterr().out)
+    )
 
 
 def test_results_refuses_a_failed_run(tmp_path, monkeypatch, capsys):
