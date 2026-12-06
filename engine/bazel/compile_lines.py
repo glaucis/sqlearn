@@ -7,9 +7,9 @@ build's alone, and `rewrite` changes them:
 - A group's headers are read by Bazel's compile from the group's
   `_virtual_includes` folder (`<bazel-out>/engine/src/<group>/
   _virtual_includes/<target>/<group>/<header>`), links Bazel makes to the
-  sources. Read there, a header is governed by no `.clang-tidy` of ours
-  (raw's relaxation among them), a finding names a path no reader opens,
-  and `HeaderFilterRegex` matches the wrong file. So the folder's include
+  sources. Read there, a finding names a path no reader opens, and
+  engine/.clang-tidy, which leaves Bazel's output folder out of its
+  findings, shows none. So the folder's include
   root, where its headers lie as sources, is put before the first `-I` of
   such a folder (`-Iengine/src` for a group, as `sq_group`'s
   `strip_include_prefix = "/engine/src"` makes it), and the folder is kept

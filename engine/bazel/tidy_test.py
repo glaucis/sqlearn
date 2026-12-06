@@ -8,9 +8,7 @@ Run as:
 The unit's file holds its CppCompile action's arguments, its source, and
 each input by its execution path and its place under the runfiles. The
 body rebuilds the execution root in TEST_TMPDIR, each input linked at its
-execution path to its runfile and each settings file at its own path, and
-`engine/.clang-tidy` also at `bazel-out/.clang-tidy`, so a header read from
-Bazel's output folder is governed by the strict settings, never by none. It
+execution path to its runfile and each settings file at its own path. It
 rewrites the line (compile_lines.rewrite, with the root, so every header is
 named by an absolute path HeaderFilterRegex matches), puts in its first
 place the compiler a wrapper of ours runs (compile_lines.compiler), writes
@@ -20,9 +18,11 @@ file by its path under the root, that list left out of it.
 
 A header of ours the compile read at its `_virtual_includes` path
 (compile_lines.read_virtually) fails the test, named, whatever clang-tidy
-found: read there, no `.clang-tidy` of ours governs it, and engine/.clang-tidy
-leaves Bazel's output folder out of its findings, as it does CMake's build
-folder, for the header Bazel generates. Otherwise it passes when clang-tidy
+found: read there, it is named by a path under Bazel's output folder, which
+engine/.clang-tidy leaves out of its findings (as it does CMake's build
+folder, for the header Bazel generates), so a finding in it would be lost.
+clang-tidy reads one `.clang-tidy` a unit, its source's: a header is held
+to the settings of each unit that includes it. Otherwise it passes when clang-tidy
 exits 0 and names no finding; with `--expect`, only when clang-tidy fails
 and names exactly the checks expected.
 """
@@ -135,7 +135,7 @@ def main(argv: list[str]) -> int:
     if escaped:
         print(  # noqa: T201
             f"{unit['source']}: these headers were read at their "
-            "_virtual_includes paths, where no .clang-tidy of ours governs them:\n  "
+            "_virtual_includes paths, where clang-tidy shows no finding of theirs:\n  "
             + "\n  ".join(escaped)
             + "\nFix: compile_lines.rewrite puts each folder's include root before "
             "it (engine/bazel/compile_lines.py); read the line it gave",

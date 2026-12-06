@@ -307,6 +307,26 @@ def test_a_tidy_test_of_a_submodules_file_fails(tmp_path: Path) -> None:
         assert theirs in done.stderr and "Fix:" in done.stderr, done.stderr
 
 
+def test_a_tidy_test_of_a_fault_kept_on_purpose_fails(tmp_path: Path) -> None:
+    """No clang-tidy test names a file of a folder --never-tidied names.
+
+    A must-not-compile case, a canary or the tysan flavour's own holds a
+    fault on purpose, or is compiled by no build clang-tidy reads.
+    """
+    files = {"engine/src/a/x.cpp": "", "engine/src/cases/c.cpp": ""}
+    root = _tree(tmp_path / "t", files)
+    never = ["--never-tidied", "engine/src/cases"]
+    ours = ["engine/src/a/x.cpp"]
+    done = _run(root, _all(root), extra=[*_tidy(ours), *never])
+    assert done.returncode == 0, done.stdout + done.stderr
+    tidied = [*ours, "engine/src/cases/c.cpp"]
+    done = _run(root, _all(root), extra=[*_tidy(tidied), *never])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "engine/src/cases/c.cpp" in done.stderr and "Fix:" in done.stderr, (
+        done.stderr
+    )
+
+
 if __name__ == "__main__":
     basetemp = Path(os.environ["TEST_TMPDIR"]) / "pytest"
     sys.exit(

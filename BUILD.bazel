@@ -277,6 +277,14 @@ py_test(
         "':(exclude)engine/tests/tysan'",
         "--tidied",
         "$(rootpaths :tidied_files)",
+        # The folders whose files hold a fault on purpose, or that only the
+        # tysan flavour compiles: no clang-tidy test of one of them.
+        "--never-tidied",
+        "engine/tests/must_not_compile",
+        "--never-tidied",
+        "engine/tests/canary",
+        "--never-tidied",
+        "engine/tests/tysan",
     ] + [
         "--not-tidied '{}=Windows'\"'\"'s alone (docs/specs/windows.md), which no build here compiles: Windows waits for #89'".format(source)
         for source in [

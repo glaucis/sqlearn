@@ -153,7 +153,7 @@ def test_the_command_refuses_with_its_fix_line(tmp_path: Path) -> None:
         )
     )
     done = subprocess.run(
-        [sys.executable, compile_lines.__file__, "rewrite", str(line)],
+        [sys.executable, str(Path(str(compile_lines.__file__))), "rewrite", str(line)],
         capture_output=True,
         text=True,
         check=False,
