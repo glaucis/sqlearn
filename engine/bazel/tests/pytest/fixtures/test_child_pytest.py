@@ -4,7 +4,7 @@ As `test__tests_report` starts `pytest -n 2`: given no `--basetemp`, the
 child's controller makes its base folder under pytest's temporary root,
 `pytest-of-<user>` in the system's folder by default, shared by every
 target running at once. PYTEST_DEBUG_TEMPROOT, which the main sets, is that
-root.
+root. The child's root is its own folder, whatever lies above it.
 """
 
 import os
@@ -17,8 +17,9 @@ import os
 from pathlib import Path
 
 
-def test_one(tmp_path):
+def test_one(tmp_path, request):
     (Path(os.environ["SQ_OUT"]) / "one").write_text(str(tmp_path.resolve()))
+    (Path(os.environ["SQ_OUT"]) / "root").write_text(str(request.config.rootpath))
 
 
 def test_two(tmp_path):
@@ -31,6 +32,10 @@ def test_a_child_pytests_folders_are_the_tests_own(tmp_path: Path) -> None:
     inner = tmp_path / "inner"
     inner.mkdir()
     (inner / "test_inner.py").write_text(INNER)
+    # The child's root is its own folder: else it climbs to the first config
+    # above, on Windows the execroot (no sandbox), whose spawn files come and
+    # go while the child's collection lists the folder.
+    (inner / "pytest.ini").write_text("[pytest]\n")
     out = tmp_path / "out"
     out.mkdir()
     done = subprocess.run(
@@ -46,3 +51,5 @@ def test_a_child_pytests_folders_are_the_tests_own(tmp_path: Path) -> None:
     for name in ("one", "two"):
         folder = Path((out / name).read_text())
         assert folder.is_relative_to(scratch), folder
+    root = Path((out / "root").read_text()).resolve()
+    assert root == inner.resolve(), root
