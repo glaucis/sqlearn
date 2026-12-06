@@ -281,7 +281,7 @@ void report(std::string_view kind, const char *name, std::uintmax_t code, std::u
 /// @return What the previous filter returns, else EXCEPTION_CONTINUE_SEARCH.
 LONG WINAPI on_exception(EXCEPTION_POINTERS *info) {
     const EXCEPTION_RECORD *record = info != nullptr ? info->ExceptionRecord : nullptr;
-    if (record != nullptr && record->ExceptionCode == cpp_exception && !reporting.exchange(true)) {
+    if (record != nullptr && record->ExceptionCode != cpp_exception && !reporting.exchange(true)) {
         // An access violation's second parameter is the address it touched.
         const std::uintptr_t fault =
             record->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record->NumberParameters >= 2
