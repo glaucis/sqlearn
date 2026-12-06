@@ -183,6 +183,13 @@ def sq_static_extension_registration(name, extensions, **kwargs):
             Label(_LOADER + "static_extension_autoregister.cpp"),
         ],
         copts = SQ_THIRD_PARTY_COPTS,
+        # DuckDB linked statically, as CMake compiles both files: sources of
+        # _duckdb (duckdb_loader.cmake), which takes _duckdb_dependencies'
+        # DUCKDB_STATIC_BUILD (duckdb-python's CMakeLists.txt). On Windows
+        # without it duckdb.h's DUCKDB_C_API is __declspec(dllimport), and
+        # the module's link warned LNK4217 (runs 47681015704, 47681019787);
+        # elsewhere duckdb.h reads it on _WIN32 alone, so no object changes.
+        local_defines = ["DUCKDB_STATIC_BUILD"],
         alwayslink = True,
         tags = kwargs.pop("tags", []) + ["manual"],
         visibility = kwargs.pop("visibility", ["//visibility:private"]),

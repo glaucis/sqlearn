@@ -16,7 +16,8 @@ _MNEMONIC = "SqDuckdbStep"
 _MACHINES_OWN = ["--cores"]
 
 # Windows' variables of the machine's own, which neither the action's
-# environment nor any word of its command line may name.
+# environment (its names and its values) nor any word of its command line
+# may name.
 _MACHINES_VARIABLES = ["NUMBER_OF_PROCESSORS", "COMPUTERNAME"]
 
 def _impl(ctx):
@@ -38,6 +39,12 @@ def _impl(ctx):
     for variable in _MACHINES_VARIABLES:
         if variable in actions[0].env:
             analysistest.fail(env, "DuckDB's step's environment holds {}, this machine's own, so its key differs from one machine to another.\nFix: leave it out of the step's environment (engine/bazel/duckdb/step.bzl, _environment; engine/bazel/toolchain/repos.bzl, STEP_ENV)".format(variable))
+        valued = [name for name, value in actions[0].env.items() if variable in value]
+        if valued:
+            analysistest.fail(env, "DuckDB's step's environment names {} in the value of {}, this machine's own, so its key differs from one machine to another.\nFix: give the step the value itself, the same on every runner (engine/bazel/duckdb/step.bzl, _environment; engine/bazel/toolchain/repos.bzl, STEP_ENV)".format(
+                variable,
+                ", ".join(sorted(valued)),
+            ))
         named = [arg for arg in actions[0].argv if variable in arg]
         if named:
             analysistest.fail(env, "DuckDB's step's command line names {}, this machine's own, so its key differs from one machine to another: {}\nFix: let step.sh read it itself (engine/bazel/duckdb/step.bzl, step.sh)".format(

@@ -328,7 +328,6 @@
 #   //engine/module:module_shape_test the module's Mach-O shape, macOS's alone; Windows' is read by nothing until stage 3 of #89 (ruling 17)
 #   //engine/module:module_linux_test the module's ELF shape, Linux's alone
 #   //engine/module:licence_facts_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
-#   //engine/extension:describe_test the describe file's reader, a shell script of macOS's and Linux's; the file is rendered the same on every place, so their runs hold it
 #   //engine/extension:sql_runner_folder_test the SQL tests' runner; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
 #   //engine/extension:sql_sqlearn_cholesky the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
 #   //engine/extension:sql_sqlearn_eigh the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)

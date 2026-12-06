@@ -11,7 +11,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
-load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
@@ -173,11 +173,7 @@ sq_args_test(
 
 # The rendered describe file names the extension, its entry, its version and
 # DuckDB's, and leaves no word of the template unfilled: a template DuckDB
-# changed fails here. Not Windows' (part 8b's task 9): the file is rendered
-# from the same template with the same words on every place, no select
-# reaching it, so macOS's and Linux's runs hold it; its reader is a shell
-# script written for their shells, listed in
-# engine/bazel/skipped_on_windows.txt.
+# changed fails here. On every place: Windows runs it under Git's bash.
 sh_test(
     name = "describe_test",
     size = "small",
@@ -190,7 +186,6 @@ sh_test(
         ":sqlearn_describe",
         "//engine:version_file",
     ],
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # The SQL tests (engine/sqllogic/CMakeLists.txt): one test a file DuckDB's

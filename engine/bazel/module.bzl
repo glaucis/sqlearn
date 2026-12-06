@@ -129,6 +129,11 @@ def _windows_options(map):
     # is without it), then the linker's map, which names each object the
     # link took (MSVC's own format, docs/specs/windows.md §4.9), as
     # engine/CMakeLists.txt gives it. No /subsystem:console: a program's.
+    # link.exe also writes beside the DLL three files no action declares:
+    # its .pdb (/DEBUG), and _duckdb.lib and _duckdb.exp, the import library
+    # and exports file of a DLL that exports PyInit__duckdb. Nothing reads
+    # them until `just crash-report` reads the .pdb at stage 3 of #89, so a
+    # link that comes from the disk cache comes without them.
     return SQ_MSVC_MODULE_LINK + ["/MAP:" + map.path]
 
 _ALLOWED_ON_MACOS = [
