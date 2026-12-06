@@ -853,7 +853,7 @@ probe that compiles nothing.
   extra options of a test program, `/wd4702` on MSVC, `[]` elsewhere);
   `//engine/tests/msvc:leak_check`.
 
-- [ ] **Step 1: Write the failing tests.** `flags_test.bzl` gains a row a
+- [x] **Step 1: Write the failing tests.** `flags_test.bzl` gains a row a
   flavour for Windows: the exact compile and link options of a group in
   `dev`, `debug`, `release` and `profile` under each Windows platform, copied
   from the CMake lines above (each option's line written beside it in a
@@ -861,7 +861,7 @@ probe that compiles nothing.
   fails with "needs Clang; MSVC builds dev, debug, release and profile" and
   `Fix:`. `canaries_test_dev` on Windows expects `asan` alone,
   `canaries_test_debug` `msvc_leak` alone.
-- [ ] **Step 2 [GitHub]: Today's compile lines, read.** The rows are
+- [x] **Step 2 [GitHub]: Today's compile lines, read.** The rows are
   written from CMake's real lines, not from the CMake files alone, since
   CMake adds its own on MSVC: `CMAKE_CXX_FLAGS`' `/DWIN32 /D_WINDOWS /GR
   /EHsc`, the release's `/O2 /Ob2 /DNDEBUG`, the debug's `/Ob0 /Od /RTC1`
@@ -880,7 +880,7 @@ probe that compiles nothing.
   pass unchanged; **[GitHub]**: both Windows places with the patterns
   `//engine/bazel:all //engine/bazel/tests:canaries_test_dev` → the new
   rows fail (no Windows branch).
-- [ ] **Step 4: Write** the branches, the third-party files, the canaries,
+- [x] **Step 4: Write** the branches, the third-party files, the canaries,
   the must-not-compile list. Every MSVC option of ours comes from
   `flags.bzl` (Review focus 2). The leak check's canary expects
   "sqlearn: the debug heap found blocks never freed", as CMake's. `dev`'s
@@ -889,17 +889,17 @@ probe that compiles nothing.
   `/fsanitize=address` name its libraries themselves and `link.exe` infers
   them; if Bazel's link misses them, that is read and brought to the
   review, not mended with an option CMake does not give.
-- [ ] **Step 5 [GitHub]**: both Windows places with `-f
+- [x] **Step 5 [GitHub]**: both Windows places with `-f
   patterns='//engine/bazel/... //engine/tests/...'`, once a flavour: `-f
   flavor=dev` (the default), `debug` and `release` → the flags tests,
   `conversion` failing and its control building, the `asan` canary failing
   with "ERROR: AddressSanitizer: heap-buffer-overflow" in `dev`, the
   `msvc_leak` canary failing with its report in `debug`, and cpptrace's
   test, all pass.
-- [ ] **Step 6**: the Mac's by-change tier and both Linux places by change →
+- [x] **Step 6**: the Mac's by-change tier and both Linux places by change →
   green (the flags' macOS and Linux branches unchanged: their tests say
   so).
-- [ ] **Step 7: Commit**: `build: MSVC's flags under Bazel (#106)`.
+- [x] **Step 7: Commit**: `build: MSVC's flags under Bazel (#106)`.
 
 ### Task 5: The groups on Windows, by change
 
