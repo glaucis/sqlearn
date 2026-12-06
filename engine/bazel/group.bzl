@@ -40,6 +40,9 @@ A group gives these targets in its package:
   engine/bazel/headers_twice.bzl), with its build_test
   `:<name>_headers_twice_test` and its analysis test
   `:<name>_headers_twice_cover_test`;
+- `:<name>_layering`, its entry in the layering's manifest (//engine:groups,
+  engine/bazel/layering.bzl): its name, folder and group dependencies, and
+  its files and its tests';
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -97,6 +100,7 @@ load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
 load(":headers_twice.bzl", "sq_headers_twice")
+load(":layering.bzl", "sq_group_entry")
 load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
 load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK", "sq_by_place")
 load(":tidy.bzl", "sq_tidy_tests")
@@ -443,6 +447,23 @@ def sq_group(
         name = name + "_headers_twice",
         library = ":" + name,
         hdrs = hdrs,
+    )
+
+    # Its entry in the layering's manifest (//engine:groups,
+    # engine/bazel/layering.bzl): its name, folder and group dependencies,
+    # and the files the check reads, its own and its tests'.
+    sq_group_entry(
+        name = name + "_layering",
+        group = name,
+        depends = [
+            native.package_relative_label(d).name
+            for d in deps
+            if _is_group(native.package_relative_label(d))
+        ],
+        files = [":" + name + "_sources"] + (
+            [] if tests == None else ["//engine/tests/{}:checked_files".format(name)]
+        ),
+        visibility = ["//engine:__pkg__"],
     )
 
     # Every source and header of the folder, compiled or not, for the

@@ -838,7 +838,7 @@ report. Three commits.
   `//engine/src/crash` added to `gram`'s dependencies, which no source of
   gram includes → `//engine:layering_test` fails naming the stale
   dependency. Put each back.
-- [ ] **Step 6: Commit**: `test: include-what-you-use a unit, and the
+- [x] **Step 6: Commit**: `test: include-what-you-use a unit, and the
   headers' guards (#106)`; and `test: the layering's stale dependencies from
   Bazel's groups (#106)`.
 

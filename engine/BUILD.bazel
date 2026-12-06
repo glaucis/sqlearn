@@ -9,6 +9,7 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:coverage.bzl", "sq_coverage_test")
 load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
+load("//engine/bazel:layering.bzl", "sq_groups_manifest", "sq_layering_test")
 load("//engine/bazel:mutate.bzl", "sq_mutate_test")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
@@ -201,6 +202,44 @@ sq_tier_test(
     name = "coverage_tier_test",
     tag = "full",
     targets = ["coverage_test"],
+)
+
+# The layering's manifest of Bazel's groups (engine/bazel/layering.bzl): each
+# sq_group's entry, its name, folder and group dependencies, named here one
+# by one, and the folders no group may include (CMake's sq_groups.json's
+# shared directories).
+sq_groups_manifest(
+    name = "groups",
+    groups = [
+        "//engine/src/core:core_layering",
+        "//engine/src/crash:crash_layering",
+        "//engine/src/gram:gram_layering",
+        "//engine/src/linalg:linalg_layering",
+        "//engine/src/raw:raw_layering",
+    ],
+    shared = [
+        "engine/src/bindings",
+        "engine/extension",
+    ],
+)
+
+# The layering check on it: the rules Bazel's layering_check has no twin of
+# (a stale dependency, an include climbing out with ..), and every other of
+# validation/_layering.py; a folder under src/ that :groups leaves out, a
+# package or a folder of this package's own files, fails it.
+sq_layering_test(
+    name = "layering_test",
+    folders = sorted({
+        path.removeprefix("src/").partition("/")[0]: True
+        for path in subpackages(
+            include = ["src/**"],
+            allow_empty = True,
+        ) + glob(
+            ["src/**"],
+            allow_empty = True,
+        )
+    }.keys()),
+    manifest = ":groups",
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

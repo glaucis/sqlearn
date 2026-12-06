@@ -114,8 +114,9 @@ sq_pytest_files(
             "deselect": {
                 "test__layering.py::test_the_real_engine_has_no_problems": (
                     "its subject is CMake's configured build (engine/build/llvm-dev), " +
-                    "which goes at part 7; Bazel's layering_check holds the property " +
-                    "(docs/specs/bazel.md §6.4)"
+                    "which goes at part 7; //engine:layering_test holds the property " +
+                    "on Bazel's manifest of the groups (//engine:groups), with Bazel's " +
+                    "layering_check (docs/specs/bazel.md §6.4)"
                 ),
             },
         },
