@@ -58,7 +58,11 @@ def execution_root(checkout: Path) -> Path:
     Raises
     ------
     RefusedError
-        When the checkout has no such link, or it leads nowhere.
+        When the checkout has no such link, or it leads nowhere. Under
+        `bazel run` the build makes the link first, so this guards a run by
+        hand and a run with Bazel's convenience links turned off
+        (`--experimental_convenience_symlinks=ignore`, or a
+        `--symlink_prefix` that puts them elsewhere).
     """
     link = checkout / "bazel-out"
     if not link.is_symlink() or not link.resolve().is_dir():

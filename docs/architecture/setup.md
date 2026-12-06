@@ -445,19 +445,24 @@ Bazel writes a database of its own beside CMake's until part 7 of
 `tools/bin/bazel run //engine/bazel:compile_commands` writes
 `compile_commands.json` at the checkout's root (git ignores it), one entry a
 unit of the clang-tidy tests: the groups and their tests in the flavour the
-command names (`dev` by default), the benchmarks, the bindings and the
-extension in `release`, as Bazel builds them, so all three directories above
-have their flags in it. Each line is Bazel's own compile line, read as
-clang-tidy's tests read it (`engine/bazel/compile_lines.py`): a group's headers
-found at their `engine/src/` paths, never at the links Bazel makes under
-`bazel-out/`, the source and its folders in the checkout, and Bazel's own
-folders under the execution root, which the entry's `directory` names through
-the checkout's `bazel-out` link (without the link it refuses, with
-`Fix: tools/bin/bazel build //...`). Run it again after a new source or a
-changed flag. `.clangd` still names CMake's databases, so clangd reads this one
-only when told to: `tools/.pixi/envs/default/bin/clangd
---compile-commands-dir=. --check=<file>` from the root shows the entry it reads.
-Its index then goes in a `.cache/` at the root.
+command names (`dev` by default), the benchmarks, the bindings and the extension
+in `release`, as Bazel builds them, so all three directories above have their
+flags in it. Each line is Bazel's own compile line, read as clang-tidy's tests
+read it (`engine/bazel/compile_lines.py`): a group's headers found at their
+`engine/src/` paths, never at the links Bazel makes under `bazel-out/`, the
+source and its folders in the checkout, and Bazel's own folders under the
+execution root, which the entry's `directory` names through the checkout's
+`bazel-out` link (without the link it refuses, with
+`Fix: tools/bin/bazel build //...`). Build the flavour it reads first
+(`tools/bin/bazel build //...`, or `--config=<flavour>` for another): the run
+builds only the units' files, so the generated headers under `bazel-out/` and
+the folders under `external/` that the lines name exist only once a build has
+made them, and clangd finds no header there before. Run it again after a new
+source or a changed flag. `.clangd` still names CMake's databases, so clangd
+reads this one only when told to:
+`tools/.pixi/envs/default/bin/clangd --compile-commands-dir=. --check=<file>`
+from the root shows the entry it reads. Its index then goes in a `.cache/` at
+the root.
 
 To check it, once the plugin has started clangd:
 `ps -o args= -p $(pgrep -x clangd)` shows only `clangd --background-index`,
