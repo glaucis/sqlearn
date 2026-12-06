@@ -4172,6 +4172,12 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_a_runners_results_place_is_beside_its_source",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_an_anomaly_exits_zero_and_is_written",
       "outcome": "passed",
       "tier": "quick"
@@ -4208,6 +4214,12 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_every_runner_has_its_bazel_target",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_every_runner_is_a_type_of_validate",
       "outcome": "passed",
       "tier": "quick"
@@ -4232,7 +4244,67 @@
     },
     {
       "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_and_all_together_are_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_exits_1_on_a_failed_case_and_still_writes",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_refuses_a_runner_with_no_case",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_out_writes_the_results_and_the_environment_there_and_no_record",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_copies_a_passed_runs_files_into_the_tree",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
       "name": "tests/validation/test___main__.py::test_results_path_mirrors_the_runner",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_failed_run",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_run_that_is_missing[no-outputs]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_run_that_is_missing[no-run]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_a_run_that_is_missing[no-xml]",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/__main__",
+      "name": "tests/validation/test___main__.py::test_results_refuses_an_area_no_runner_has",
       "outcome": "passed",
       "tier": "quick"
     },
