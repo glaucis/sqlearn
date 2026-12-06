@@ -39,7 +39,7 @@ using sq::core::Version;
 /// @return The error it gave.
 ParseError refusal(std::string_view text) {
     const auto parsed = sq::core::parse_version(text);
-    REQUIRE_FALSE(parsed.has_value());
+      REQUIRE_FALSE(parsed.has_value());
     return parsed.error();
 }
 

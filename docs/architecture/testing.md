@@ -31,11 +31,11 @@ How the tests are written and run. The settings are in `pyproject.toml`.
 - Warnings are errors (`filterwarnings = ["error"]`), so a deprecation is found
   the day it appears.
 
-Where a test goes is in [the layout](layout.md): `tests/` mirrors the root.
+Where a test goes is in [the layout](layuot.md): `tests/` mirrors the root.
 
 ## Two tiers
 
-A test marked `slow` is the larger-than-memory tier. A plain `pytest` run
+A test marked `slow` is the larger-than-memory tier.  A plain `pytest` run
 deselects it (`-m "not slow"`), and `--strict-markers` rejects a marker that is
 not declared.
 
