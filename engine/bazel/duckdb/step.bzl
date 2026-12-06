@@ -165,7 +165,7 @@ def _python_libraries(files):
     """Return Python's two import libraries on Windows: python3XY.lib, python3.lib."""
     libs = [f for f in files.to_list() if f.dirname.endswith("/libs") and f.extension == "lib"]
     stable = [f for f in libs if f.basename == "python3.lib"]
-    versioned = [f for f in libs if f.basename != "python3.lib" and f.basename[len("python3"):-len(".lib")].isdigit()]
+    versioned = [f for f in libs if f.basename.startswith("python3") and f.basename[len("python3"):-len(".lib")].isdigit()]
     if len(stable) != 1 or len(versioned) != 1:
         fail("DuckDB's step found {} and {} among Python's libs/, not one python3XY.lib and one python3.lib.\nFix: give //engine/bazel/python:interpreter rules_python's Windows runtime, whose libs/ holds both".format(
             [f.basename for f in versioned],
