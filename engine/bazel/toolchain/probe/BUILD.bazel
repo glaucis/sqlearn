@@ -27,6 +27,8 @@ load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 cc_binary(
     name = "hello",
     srcs = ["hello.cpp"],
+    # Windows' probe reads its machine type (windows:machine_test).
+    visibility = ["//engine/bazel/toolchain/probe/windows:__pkg__"],
 )
 
 # A library, so the archive's line is held too.
