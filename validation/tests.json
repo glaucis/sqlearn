@@ -2060,24 +2060,6 @@
     },
     {
       "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_another_windows_processor_is_refused[IA64]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_another_windows_processor_is_refused[]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_another_windows_processor_is_refused[x86]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_another_word_is_refused",
       "outcome": "passed",
       "tier": "quick"
@@ -2324,25 +2306,7 @@
     },
     {
       "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_windows_fetching_again_changes_nothing",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_fetch",
       "name": "tests/checks/test_tools_fetch.py::test_windows_line_ends_are_named",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_windows_takes_its_processors_bazel_alone[AMD64]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/tools_fetch",
-      "name": "tests/checks/test_tools_fetch.py::test_windows_takes_its_processors_bazel_alone[ARM64]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2528,61 +2492,25 @@
     },
     {
       "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_on_windows_analyses_everything_first_and_fails_on_the_tests",
+      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_that_is_not_linuxs[linux-arm64-0]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_on_windows_has_gits_bash_its_home_bazelrc_and_bazel",
+      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_that_is_not_linuxs[linux-x64-0]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_on_windows_reads_wheel_as_false_and_says_so",
+      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_that_is_not_linuxs[macos-arm64-1]",
       "outcome": "passed",
       "tier": "quick"
     },
     {
       "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_it_does_not_build[linux-arm64-full-0]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_it_does_not_build[linux-x64-change-0]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_it_does_not_build[macos-arm64-change-1]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_it_does_not_build[windows-arm64-change-0]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_it_does_not_build[windows-x64-change-0]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_it_does_not_build[windows-x64-full-1]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_it_does_not_build[windows-x86-change-1]",
+      "name": "tests/checks/test_workflows.py::test_bazel_refuses_a_place_that_is_not_linuxs[windows-x64-1]",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -2643,42 +2571,6 @@
     {
       "area": "checks/workflows",
       "name": "tests/checks/test_workflows.py::test_bazels_full_tier_shows_each_rows_tests",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazels_linux_steps_are_linuxs_alone",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazels_patterns_are_windows_own_by_default[Linux-//...-//...]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazels_patterns_are_windows_own_by_default[Linux-//engine/...-//engine/...]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazels_patterns_are_windows_own_by_default[Windows-//...-None]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazels_patterns_are_windows_own_by_default[Windows-//x:all-//x:all]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "checks/workflows",
-      "name": "tests/checks/test_workflows.py::test_bazels_patterns_follow_the_end_of_options",
       "outcome": "passed",
       "tier": "quick"
     },
@@ -6555,18 +6447,6 @@
     {
       "area": "validation/_github_caches",
       "name": "tests/validation/test__github_caches.py::test_a_retired_kind_is_deleted",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_windows_bazel_entry_is_cleaned_by_bazels_rule[windows-arm64]",
-      "outcome": "passed",
-      "tier": "quick"
-    },
-    {
-      "area": "validation/_github_caches",
-      "name": "tests/validation/test__github_caches.py::test_a_windows_bazel_entry_is_cleaned_by_bazels_rule[windows-x64]",
       "outcome": "passed",
       "tier": "quick"
     },
