@@ -132,18 +132,18 @@ step and the module take over).
   (`:duckdb_static`, the extensions', duckdb-python's objects) on Windows,
   for task 9.
 
-- [ ] **Step 1: Write the failing tests**: in `toolchain_failures_test.py`,
+- [x] **Step 1: Write the failing tests**: in `toolchain_failures_test.py`,
   `@sq_build_tools`' Windows refusals (no Visual Studio, a ccache of another
   version) each end with `Fix:`; `step_flags_test`'s Windows expectations
   (written from today's `build/cpython-312/compile_commands.json` of run
   46355408635's logs where they name a compile line, else from
   `CMakeLists.txt`'s settings).
-- [ ] **Step 2: Run** the Mac test → fails.
-- [ ] **Step 3: Write** the Windows branches.
-- [ ] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass;
+- [x] **Step 2: Run** the Mac test → fails.
+- [x] **Step 3: Write** the Windows branches.
+- [x] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass;
   DuckDB's step on the Mac not rerun (its action key unchanged: the BEP shows
   no `SqDuckdbStep` executed).
-- [ ] **Step 5 [GitHub]**: both Windows places with `-f
+- [x] **Step 5 [GitHub]**: both Windows places with `-f
   patterns=//engine/bazel/duckdb/...` → the step builds cold, its tests pass.
   Write the minutes (CMake's took 26 to 31 cold), the ccache statistics, the
   longest path under the step's build folder (Review focus 5; past 240
@@ -153,9 +153,9 @@ step and the module take over).
   step that a second run with nothing changed reruns is read before going
   on (its action key holds a path or a count of this runner: part 4's
   lesson).
-- [ ] **Step 6 [GitHub]**: Linux both places by change → green, DuckDB's
+- [x] **Step 6 [GitHub]**: Linux both places by change → green, DuckDB's
   step there not rerun (its action key unchanged).
-- [ ] **Step 7: Commit**: `build: DuckDB's step under MSVC (#106)`.
+- [x] **Step 7: Commit**: `build: DuckDB's step under MSVC (#106)`.
 
 ### Task 9: The extension, the bindings and the module on Windows
 
