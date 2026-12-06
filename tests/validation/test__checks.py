@@ -741,6 +741,11 @@ READ_AS_OUTPUT = {
     # and the checks' records in ``.git``.
     ".venvs",
     ".git",
+    # clangd's database, which ``bazel run //engine/bazel:compile_commands``
+    # writes at the root, and clangd's index beside it: git-ignored outputs
+    # ``validation._stores`` lists and measures, never read as inputs.
+    "compile_commands.json",
+    ".cache",
     # ``validation.__main__`` writes it at ``root``, which is validation/.
     "environment.json",
 }
