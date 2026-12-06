@@ -18,7 +18,12 @@ common --experimental_disk_cache_gc_max_age=14d
 # .dSYM no runfile names (engine/bazel/toolchain/BUILD.bazel,
 # generate_dsym_file; //engine/bazel/tests:report_lines_real_test).
 # --output_groups=+dsyms was tried and fetches nothing under bazel test.
-common --remote_download_regex=.*\.dSYM/.*
+# On Windows the same for every program's .pdb, which MSVC's toolchain
+# declares (generate_pdb_file, engine/bazel/toolchain/msvc.bzl): the asan
+# canary's report and crash_test's stack read it beside the program, and a
+# cached link left it in the cache alone (part 8a's task 6, run 47653060942).
+# One pattern for both: the option is read once.
+common --remote_download_regex=.*\.dSYM/.*|.*\.pdb
 
 # MODULE.bazel.lock is committed and read, never rewritten: a build pins the
 # rule sets and resolves nothing anew. Move a pin by hand, then:

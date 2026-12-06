@@ -371,10 +371,13 @@ def sq_msvc_toolchain(name, args, **kwargs):
 
     # The program's .pdb, which link.exe writes beside it under /debug
     # (every flavour's link line, engine/bazel/flags.bzl): rules_cc declares
-    # <stem>.pdb an output of the link, so a link served from a cache brings
-    # it, and a test that reads the program's symbols (the asan canary's
-    # report, crash_test's stack) finds them. Undeclared, a cached link came
-    # without it (part 8a's task 6, runs 47651223628 and 47651226443). A
+    # <stem>.pdb an output of the link, and .bazelrc's --remote_download_regex
+    # fetches it beside the program when the link came from the disk cache,
+    # so a test that reads the program's symbols (the asan canary's report,
+    # crash_test's stack) finds them. Undeclared, a cached link came without
+    # it (part 8a's task 6, runs 47651223628 and 47651226443); declared but
+    # not fetched, too (run 47653060942: Bazel fetches only what a command
+    # asks for, and no runfile names the .pdb). A
     # program linked without /debug turns it off (features =
     # ["-generate_pdb_file"]): link.exe then writes none.
     cc_feature(

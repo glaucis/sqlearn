@@ -8,7 +8,10 @@ cached link, as the full tier runs them (runs 47651223628 and 47651226443: the
 asan canary's report named no `asan.cpp:`, and crash_test's stack no function).
 The toolchain's `generate_pdb_file` feature (engine/bazel/toolchain/msvc.bzl)
 makes rules_cc declare `<stem>.pdb` as an output of the link, cached with the
-program. These tests hold it on a group's program and on the asan canary, on
+program, and .bazelrc's `--remote_download_regex` fetches it beside the program
+from the disk cache (no runfile names it; run 47653060942 failed so). The
+full tier's Windows rows prove the fetch: every test runs afresh there beside
+cached links. These tests hold it on a group's program and on the asan canary, on
 Windows alone (the Clang toolchains keep the debug information elsewhere).
 """
 
