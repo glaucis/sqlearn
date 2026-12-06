@@ -240,27 +240,37 @@ from"; ADR 0016.
   (spec §5); `full_rows_test` fails when a test tagged `check` is in no row
   of a place where it is compatible.
 
-- [ ] **Step 1: Write the failing test**: `full_rows_test`'s new rule, with a
+- [x] **Step 1: Write the failing test**: `full_rows_test`'s new rule, with a
   stand-in check left out of every row.
-- [ ] **Step 2: Run** `tools/bin/bazel test
+- [x] **Step 2: Run** `tools/bin/bazel test
   //engine/bazel/tests:full_rows_test` → fails.
-- [ ] **Step 3: Write** the rows and the rule.
-- [ ] **Step 4: Run** `bash engine/bazel/full.sh --place macos` on this Mac →
+- [x] **Step 3: Write** the rows and the rule.
+- [x] **Step 4: Run** `bash engine/bazel/full.sh --place macos` on this Mac →
   every row passes; write each row's time and load, and what the checks
   added to the `dev` row's.
-- [ ] **Step 5 [GitHub]**: dispatch both places by change on the branch's
+- [x] **Step 5 [GitHub]**: dispatch both places by change on the branch's
   last commit, then with `tier=full` → green, every check run on Linux but
   include-what-you-use, each skip as the list has it; the docs test and the
   runners pass on both places (linalg's cases as today's Linux runs give
   them). Write the run ids, each place's time and the entry's size (past 2
   GB, stop and bring it to Tomas before the next save). A check failing on
   Linux alone is read before anything is changed (6a's checkpoint's rule).
-- [ ] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break a
+- [x] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break a
   check on purpose (#106)`) with a misspelt word in a page and an unused
   import in a test file → the by-change run fails on both places in those
   two tests alone; reverted, checked exact, and the next run green.
-- [ ] **Step 7: Commit**: `ci: the checks on Linux and in the full tier
+- [x] **Step 7: Commit**: `ci: the checks on Linux and in the full tier
   (#106)`.
+
+As built: by change on `5a1bd53`, x64 47605055438 (14.0 min, 654 MiB) and
+arm64 47605058137 (8.6 min, 603 MiB); the full tier, x64 47606217384 (20.9
+min, 1.00 GiB) and arm64 47606219805 (22.7 min, 953 MiB), green, the skip
+check exact on every row. Step 6's faults differ from the plan: the hook
+refuses a misspelt word and an unused import, so a broken link in a page and
+a misindented C++ line were planted (`21d3368`); its runs, x64 47608426731
+and arm64 47608429052, failed in exactly `//:docs_test`,
+`//tests/docs:test_links` and `//engine/tests/core:format`; reverted in
+`3641031`, its runs x64 47608937291 and arm64 47608940154 green.
 
 ### Task 10: The pass mark, the measurements, and the pages
 

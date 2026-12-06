@@ -20,8 +20,10 @@ docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, "The grain").
   package's tests tagged `check` and those of the packages below, one a
   line, which //engine/bazel/tests:full_rows_test holds to the full tier's
   rows. It reads the package's rules as they stand when it is called, so it
-  is called last: a check made after it (sq_check, sq_tidy_test,
-  sq_iwyu_test, sq_validate_test) fails the analysis, naming it.
+  is called last: a check made after it fails the analysis, naming it, by
+  the macro that made it (sq_check, sq_tidy_test, sq_iwyu_test,
+  sq_validate_test, sq_layering_test) or, made by any other, by the
+  finalizer `:checks_after`, which reads the package once all is made.
   A package below one that calls it and does not call it itself fails the
   analysis of its parent's filegroups, naming it: Bazel's own message, "no
   such target '//<package>:excluded_files'" (or `:checked_files`),
@@ -311,16 +313,52 @@ def sq_checks(exclude = {}):
     # this call), and of the packages below: the full tier's rows run each
     # (//engine/bazel/tests:full_rows_test). Labels alone, so nothing of
     # the tests is built for the list.
+    made = sorted([
+        rule["name"]
+        for rule in native.existing_rules().values()
+        if _is_check(rule)
+    ])
     _check_tests(
         name = "check_tests",
-        labels = sorted([
-            "//{}:{}".format(package, rule["name"])
-            for rule in native.existing_rules().values()
-            if rule["kind"].endswith("_test") and "check" in (rule.get("tags") or [])
-        ]),
+        labels = ["//{}:{}".format(package, test) for test in made],
         below = [prefix + b + ":check_tests" for b in below],
         visibility = ["//:__subpackages__"],
     )
+
+    # A check made after this call, by any macro or none, is missing from
+    # :check_tests: the finalizer, run once the package's every rule is
+    # made, fails the analysis naming it.
+    _checks_after(name = "checks_after", listed = made)
+
+def _is_check(rule):
+    """Return whether the rule is a test tagged `check`."""
+    return rule["kind"].endswith("_test") and "check" in (rule.get("tags") or [])
+
+def _checks_after_impl(name, visibility, listed):  # buildifier: disable=unused-variable
+    late = sorted([
+        rule["name"]
+        for rule in native.existing_rules().values()
+        if _is_check(rule) and rule["name"] not in listed
+    ])
+    if late:
+        fail(("{} made after sq_checks(), whose :check_tests lists the " +
+              "package's checks made before it.\n" +
+              "Fix: call sq_checks() last in {}/BUILD.bazel").format(
+            ", ".join(late),
+            native.package_name() or "the root's",
+        ))
+
+_checks_after = macro(
+    doc = "Fail when a test tagged `check` is made after the package's sq_checks().",
+    implementation = _checks_after_impl,
+    attrs = {
+        "listed": attr.string_list(
+            doc = "The checks :check_tests lists, by name.",
+            configurable = False,
+        ),
+    },
+    finalizer = True,
+)
 
 _CheckTestsInfo = provider(
     doc = "The labels of the tests tagged `check` of a package and those below it.",

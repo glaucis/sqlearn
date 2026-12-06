@@ -16,7 +16,12 @@ fault:
   each place, or, on Linux, is a line of skipped_on_linux.txt (macOS's
   alone); and it is run by the dev row alone, afresh once a tier, never
   again a flavour (spec §5): a planted check left out of every row, and
-  one run by the release row, are checked to fail;
+  one run by the release row, are checked to fail. The Linux exemption
+  fires only for a row narrower than `//...`: today Linux's dev row names
+  `//...`, which matches every check, macOS's alone among them, so it never
+  does. That a check runs on Linux wherever it is compatible, and is
+  skipped only where skipped_on_linux.txt lists it, is held by the skip
+  check after each run (`just runner bazel skipped`, bazel.yml), not here;
 - every flavour's `--config` is in a row of macOS's, or is named as having
   no row, with why; Linux's rows are its flavours (those flags.bzl does not
   keep to macOS), and no Linux row names a flavour of macOS's alone or

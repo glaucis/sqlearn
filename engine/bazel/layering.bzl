@@ -21,6 +21,7 @@ reruns what it cannot affect), and an include climbing out with `..`. So:
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":checks.bzl", "sq_before_checks")
 
 _GroupEntryInfo = provider(
     doc = "A group's entry in the layering's manifest.",
@@ -107,6 +108,7 @@ def sq_layering_test(name, manifest, folders, **kwargs):
         folders: The name of each folder under engine/src.
         **kwargs: The py_test's other attributes.
     """
+    sq_before_checks("sq_layering_test", name)
     args = ["--root", ".", "--manifest", "$(rootpath {})".format(manifest)]
     for folder in folders:
         args += ["--folder", folder]
