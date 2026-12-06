@@ -113,7 +113,7 @@ sq_no_other_toolchain_test(
 
 # Windows' program and its relink (windows/): hello's objects, archived once
 # and linked twice into two programs. A header of it is parsed alone
-# (parse_headers), as our groups' are: MSVC's /Zs of it.
+# (parse_headers), as our groups' are: MSVC's compile of it alone.
 cc_library(
     name = "hello_objects",
     srcs = ["hello.cpp"],

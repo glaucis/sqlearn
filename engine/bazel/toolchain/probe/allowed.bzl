@@ -146,12 +146,9 @@ FEATURES = _by_place(
         "-xc++-header",
         "-fsyntax-only",
     ] + _MODULE_MAPS,
-    # MSVC's syntax check of a header alone; no layering_check, which is
+    # MSVC's compile of a header alone, as C++; no layering_check, which is
     # Clang's module maps (ruling 15), so no module-map argument.
-    windows = [
-        "/Zs",
-        "/TP",
-    ],
+    windows = ["/TP"],
 )
 
 # The layering check's arguments alone, the Clang toolchains' (the probe's

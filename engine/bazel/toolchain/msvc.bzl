@@ -108,7 +108,6 @@ def sq_msvc_elsewhere(names):
 # Rules_cc's actions, by the set each argument is given on.
 _COMPILE = "@rules_cc//cc/toolchains/actions:compile_actions"
 _SOURCE_COMPILE = "@rules_cc//cc/toolchains/actions:source_compile_actions"
-_COMPILE_NOT_HEADER = "@rules_cc//cc/toolchains/actions:compile_actions_without_header_parsing"
 _HEADER = "@rules_cc//cc/toolchains/actions:cpp_header_parsing"
 _LINK = "@rules_cc//cc/toolchains/actions:link_actions"
 _DYNAMIC_LINK = "@rules_cc//cc/toolchains/actions:dynamic_library_link_actions"
@@ -206,15 +205,16 @@ def sq_msvc_toolchain(name, args, **kwargs):
         args = ["/Brepro"],
     )
 
-    # (b) A header compiled alone (parse_headers): cl's syntax check of it,
-    # as C++ whatever its extension.
+    # (b) A header compiled alone (parse_headers), as C++ whatever its
+    # extension, into the file Bazel declares for it (<header>.processed): a
+    # compile, not cl's /Zs, which checks the syntax and writes nothing, so
+    # Bazel, which wants its output, fails the action (run 47631340636);
+    # with no wrapper on Windows (repos.bzl, _tools), nothing could write
+    # the empty file the Clang toolchains' wrapper writes.
     cc_args(
         name = prefix + "parse_headers_args",
         actions = [_HEADER],
-        args = [
-            "/Zs",
-            "/TP",
-        ],
+        args = ["/TP"],
     )
 
     # (b) The target's definitions.
@@ -249,22 +249,15 @@ def sq_msvc_toolchain(name, args, **kwargs):
         requires_not_none = _VARIABLES + "user_compile_flags",
     )
 
-    # (b) The source, compiled without a link; a header parsed alone is
-    # named as it is.
+    # (b) The source, a header parsed alone among them, compiled without a
+    # link.
     cc_args(
         name = prefix + "source",
-        actions = [_COMPILE_NOT_HEADER],
+        actions = [_COMPILE],
         args = [
             "/c",
             "{source}",
         ],
-        format = {"source": _VARIABLES + "source_file"},
-        requires_not_none = _VARIABLES + "source_file",
-    )
-    cc_args(
-        name = prefix + "header",
-        actions = [_HEADER],
-        args = ["{source}"],
         format = {"source": _VARIABLES + "source_file"},
         requires_not_none = _VARIABLES + "source_file",
     )
@@ -449,7 +442,6 @@ def sq_msvc_toolchain(name, args, **kwargs):
         ]] + include_args + [":" + prefix + each for each in [
             "compile_flags",
             "source",
-            "header",
             "object",
             "archive_output",
             "archive_objects",
