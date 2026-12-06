@@ -11,8 +11,10 @@ makes rules_cc declare `<stem>.pdb` as an output of the link, cached with the
 program, and .bazelrc's `--remote_download_regex` fetches it beside the program
 from the disk cache (no runfile names it; run 47653060942 failed so). The
 full tier's Windows rows prove the fetch: every test runs afresh there beside
-cached links. These tests hold it on a group's program and on the asan canary, on
-Windows alone (the Clang toolchains keep the debug information elsewhere).
+cached links, and //engine/bazel/tests:download_regex_test holds the line by
+change. These tests hold the declaration on a group's program (test_core) and on
+crash_test's (test_crash), on Windows alone (the Clang toolchains keep the debug
+information elsewhere).
 """
 
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test")

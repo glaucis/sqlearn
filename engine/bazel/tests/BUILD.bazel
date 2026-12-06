@@ -1125,6 +1125,17 @@ sq_pdb_test(
     target = "//engine/src/crash:test_crash",
 )
 
+# .bazelrc's --remote_download_regex keeps the .pdb's pattern, and the
+# .dSYM's: a cached link without its debug information is seen by the full
+# tier alone (pdb_test.bzl), so the line is held by change.
+sh_test(
+    name = "download_regex_test",
+    size = "small",
+    srcs = ["download_regex_test.sh"],
+    args = ["$(rootpath //:.bazelrc)"],
+    data = ["//:.bazelrc"],
+)
+
 # What a Windows run of this package tests (bazel.yml's patterns on Windows
 # name this suite): its other tests are Clang's, or Python's, which 8b
 # builds there.
@@ -1134,6 +1145,7 @@ test_suite(
         ":canaries_test_debug",
         ":canaries_test_dev",
         ":cpptrace_test",
+        ":download_regex_test",
         ":identity_compiler_test",
         ":lsan_needs_clang_test",
         ":pdb_of_core_test",
