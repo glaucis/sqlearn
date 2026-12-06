@@ -599,7 +599,29 @@ _PINNED_TOOLS = ["buildifier"]
 # (python3.8.imp among them), :iwyu_mappings.
 _IWYU_MAPPINGS = "share/include-what-you-use"
 
+# @sq_build_tools' labels on Windows, where tools/pixi.lock locks nothing
+# (ADR 0084): names, so the packages that load @sq_build_tools//:defs.bzl or
+# name one load there (//engine/bazel/duckdb and //engine/bazel/blas, which
+# a pattern such as -//engine/bazel/duckdb/... loads to leave out), as
+# @sq_locked_llvm's are (_LLVM_ON_WINDOWS). What uses one is not built on
+# Windows in part 8a: the checks (ruling 9), BLAS (ruling 10), DuckDB's step,
+# which part 8b's task 8 gives the image's CMake, Ninja and ccache here.
+_BUILD_TOOLS_ON_WINDOWS = """# Written by engine/bazel/toolchain/repos.bzl: the locked tools, which Windows has not.
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["defs.bzl"])
+""" + "".join(["""
+filegroup(name = "{}")
+""".format(name) for name in _STEP_TOOLS + _CHECK_TOOLS + _PINNED_TOOLS + [
+    "binutils",
+    "iwyu_mappings",
+]])
+
 def _build_tools_impl(rctx):
+    if rctx.os.name.startswith("windows"):
+        rctx.file("defs.bzl", "# Written by engine/bazel/toolchain/repos.bzl: no lock on Windows.\nCORES = 1\nCCACHE_STORE = \"\"\nCCACHE_SANITIZE_STORE = \"\"\n")
+        rctx.file("BUILD.bazel", _BUILD_TOOLS_ON_WINDOWS)
+        return
     environment = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default")
     root = environment.get_child("bin")
     for name in _STEP_TOOLS + _CHECK_TOOLS:
