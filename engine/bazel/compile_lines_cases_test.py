@@ -95,6 +95,18 @@ def test_a_package_include_root_maps_to_the_package() -> None:
     assert out[out.index(f"-I{BENCH}") - 1] == "-Iengine/bench"
 
 
+def test_a_twin_outside_the_folders_package_is_not_its_root() -> None:
+    """A source of the same path in another package, listed first, is passed by.
+
+    Core's error.hpp lies in engine/src/core, the folder's package: its root
+    is engine/src, whatever else in the inputs ends as it does.
+    """
+    inputs = ["engine/tests/core/error.hpp", *CORE_INPUTS]
+    out = compile_lines.rewrite(_line(f"-I{CORE}"), inputs)
+    assert out[out.index(f"-I{CORE}") - 1] == "-Iengine/src"
+    assert "-Iengine/tests" not in out
+
+
 def test_a_folder_of_generated_headers_alone_is_kept_as_it_is() -> None:
     """Core's build_identity.hpp has no source: its folder is read as built."""
     folder = f"{OUT}/engine/src/core/_virtual_includes/build_identity"

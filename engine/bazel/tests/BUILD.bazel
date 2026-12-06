@@ -1289,10 +1289,10 @@ py_test(
     args = [
         "--skips",
         "$(rootpath //engine/bazel:skipped_on_linux.txt)",
-        "$(rootpaths //engine:bazel_files)",
+        "$(rootpaths //:checked_bazel_files)",
     ],
     data = [
-        "//engine:bazel_files",
+        "//:checked_bazel_files",
         "//engine/bazel:skipped_on_linux.txt",
     ],
     # No __init__.py is made: the test imports nothing of this package.

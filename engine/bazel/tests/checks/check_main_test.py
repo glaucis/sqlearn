@@ -305,6 +305,40 @@ def test_the_same_file_in_form_passes(tmp_path: Path, tool: str) -> None:
     assert f"{kind}: 1 files passed" in run.output, run.output
 
 
+# Each failed step's own Fix: line, its files filled in.
+FIX_OF = {
+    "ruff format": "Fix: just fmt local all",
+    "rumdl fmt": "Fix: just fmt local all",
+    "clang-format": "Fix: just fmt local all",
+    "gersemi": "Fix: just fmt local all",
+    "buildifier": "Fix: tools/bin/buildifier engine/BUILD.bazel",
+    "ruff check": "Fix: edit at each line ruff check named above",
+    "rumdl check": "Fix: just fmt local all, then edit",
+    "buildifier lint": "Fix: tools/bin/buildifier -lint=fix",
+    "typos": "Fix: correct each word typos named above",
+    "docstrings": "Fix: edit each docstring",
+    "typing": "Fix: edit at each line",
+    "devdata": "Fix: move what names it out of src/",
+    "workflows": "Fix: edit each workflow line",
+}
+
+
+@pytest.mark.parametrize("tool", list(CASES))
+def test_a_failed_step_prints_its_own_fix_line(tmp_path: Path, tool: str) -> None:
+    """After a failed step its own Fix: line, so the reader knows the next step."""
+    kind, place, bad, _ = CASES[tool]
+    run = _run(tmp_path, kind, {place: bad})
+    assert run.code == 1, run.output
+    assert FIX_OF[tool] in run.output, run.output
+
+
+def test_buildifier_lint_names_its_files_in_its_fix_line(tmp_path: Path) -> None:
+    """The lint's Fix: line runs buildifier's own fixes on the files refused."""
+    _, place, bad, _ = CASES["buildifier lint"]
+    run = _run(tmp_path, "lint", {place: bad})
+    assert f"-lint=fix {place}" in run.output, run.output
+
+
 @pytest.mark.parametrize(
     "kind",
     [

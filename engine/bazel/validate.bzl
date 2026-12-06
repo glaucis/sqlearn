@@ -68,6 +68,7 @@ def sq_validate_test(name, runner, size = "medium"):
         size = size,
         tags = [
             "check",
+            "check_validate",
             "validate",
         ],
     )

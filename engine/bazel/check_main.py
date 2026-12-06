@@ -71,7 +71,9 @@ and typos; `.gersemirc` for gersemi; a `.clang-format` at the file's folder
 or above for clang-format; the warnings for buildifier's lint); a tool it
 cannot start, or a program of the lock's packages its import path lacks
 (never one of the same name from elsewhere). Exit 1 when any step failed,
-every tool's output kept.
+every tool's output kept, and after each failed step its own `Fix:` line
+(FIXES): `just fmt local all` for a formatter, buildifier's command on the
+files for Bazel's, an edit at the lines named for the others.
 """
 
 import argparse
@@ -449,6 +451,12 @@ def missing_programs(arguments: argparse.Namespace) -> list[str]:
     ]
 
 
+def _takes(kind: str, name: str, place: str) -> bool:
+    """Whether step `name` of `kind` takes the file at `place`."""
+    step = next(s for s in STEPS[kind] if s.name == name)
+    return step.takes(PurePosixPath(place))
+
+
 def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[str]]]:
     """Return each step's name and argv, for the steps that take a file."""
     programs = _programs()
@@ -534,6 +542,42 @@ def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[
             # Run here, not as a program (devdata).
             found.append((step.name, taken))
     return found
+
+
+_FORMAT = "Fix: just fmt local all"
+FIXES = {
+    "ruff format": _FORMAT,
+    "rumdl fmt": _FORMAT,
+    "clang-format": _FORMAT,
+    "gersemi": _FORMAT,
+    "buildifier": "Fix: tools/bin/buildifier {files}",
+    "ruff check": "Fix: edit at each line ruff check named above",
+    "rumdl check": "Fix: just fmt local all, then edit at each line still named",
+    "buildifier lint": (
+        "Fix: tools/bin/buildifier -lint=fix {files} "
+        "(the warnings of engine/bazel/buildifier_warnings.txt), "
+        "or edit at each line named above"
+    ),
+    "typos": (
+        "Fix: correct each word typos named above, or allow it in "
+        "pyproject.toml's [tool.typos]"
+    ),
+    "numpydoc lint": "Fix: edit each docstring named above",
+    "pydoclint": "Fix: edit each docstring named above",
+    "ty": "Fix: edit at each line ty named above",
+    "mypy": "Fix: edit at each line mypy named above",
+    "devdata": "Fix: move what names it out of src/ (ADR 0053)",
+    "actionlint": "Fix: edit each workflow line actionlint named above",
+    "zizmor": "Fix: edit each workflow line zizmor named above",
+    "sphinx html": "Fix: edit each page at the warning named above",
+    "sphinx doctest": "Fix: give each doctest named above its answer",
+}
+"""Each step's Fix: line after it failed; `{files}` the files it took."""
+
+
+def fix_line(name: str, files: list[str]) -> str:
+    """Return step `name`'s Fix: line, its files filled in."""
+    return FIXES[name].format(files=" ".join(files))
 
 
 def _scratch() -> Path:
@@ -765,6 +809,8 @@ def main(argv: list[str]) -> int:
         failed = []
         for name, command in commands(arguments, root):
             print(f"== {name}: {len(command)} arguments", flush=True)  # noqa: T201
+            # A failure that printed its own Fix: line gets no other.
+            fixed = False
             try:
                 if name == "devdata":
                     code = devdata(root, command)
@@ -790,6 +836,7 @@ def main(argv: list[str]) -> int:
                     if why is not None:
                         print(why, file=sys.stderr)  # noqa: T201
                         code = 1
+                        fixed = True
             except OSError as error:
                 print(  # noqa: T201
                     f"{name}: could not start {command[0]} ({error.strerror}).\n"
@@ -797,8 +844,12 @@ def main(argv: list[str]) -> int:
                     file=sys.stderr,
                 )
                 code = 127
+                fixed = True
             if code != 0:
                 failed.append(name)
+            if code != 0 and not fixed:
+                taken = [p for p in arguments.file if _takes(arguments.kind, name, p)]
+                print(fix_line(name, taken), file=sys.stderr)  # noqa: T201
         if failed:
             # Each tool named the files it refused, above.
             print(  # noqa: T201

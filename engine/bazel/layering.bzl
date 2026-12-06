@@ -120,6 +120,11 @@ def sq_layering_test(name, manifest, folders, **kwargs):
         args = args,
         data = [manifest],
         deps = [Label("//validation:lib")],
+        # _layering lists the files by git, and falls back to every file
+        # when there is no repository. Bazel's runfiles are no checkout, but
+        # an output base inside a repository's ignored folder would list
+        # none, and the check would pass on nothing: git is refused.
+        env = {"GIT_DIR": "/nonexistent"},
         # validation/ has its own __init__.py: none is made.
         legacy_create_init = 0,
         # The layering is today's analysis's second step (validation/_checks.py).

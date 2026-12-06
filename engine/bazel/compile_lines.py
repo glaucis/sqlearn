@@ -14,8 +14,9 @@ build's alone, and `rewrite` changes them:
   such a folder (`-Iengine/src` for a group, as `sq_group`'s
   `strip_include_prefix = "/engine/src"` makes it), and the folder is kept
   after it for a header Bazel generates (core's `build_identity.hpp`). The
-  root is read from the action's inputs: the source whose path ends as the
-  folder's file does. A folder of generated headers alone is kept as it is;
+  root is read from the action's inputs: the source of the folder's package
+  whose path ends as the folder's file does (several such roots are
+  refused). A folder of generated headers alone is kept as it is;
   a folder with a header whose source lies at no root the folder maps to
   is refused (`UnplacedError`), with its `Fix:` line, as
   validation/_coverage.py's `unplaced` refuses a header it cannot count.
@@ -101,9 +102,15 @@ def place(folder: str, inputs: Iterable[str]) -> str | None:
         if not name.startswith(folder + "/"):
             continue
         included = name[len(folder) + 1 :]
-        twins = [s for s in sources if s.endswith("/" + included)]
+        # A target's headers lie in its own package: a source of the same
+        # path in another package is not this header's.
+        twins = [
+            s
+            for s in sources
+            if s.endswith("/" + included) and s.startswith(package + "/")
+        ]
+        roots.update(t[: -len(included) - 1] for t in twins)
         if twins:
-            roots.add(twins[0][: -len(included) - 1])
             continue
         base = included.rpartition("/")[2]
         if any(s.startswith(package + "/") and s.endswith("/" + base) for s in sources):

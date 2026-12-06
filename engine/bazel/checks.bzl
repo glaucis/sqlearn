@@ -16,10 +16,11 @@ docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, "The grain").
   `:excluded_files`, every file `exclude` leaves out, each with the same
   filegroup of every package directly below it, for //:checks_cover_test;
   and `:python_files`, its Python files and those of the packages below,
-  which //:typing_test declares; and `:check_tests`, the labels of the
-  package's tests tagged `check` and those of the packages below, one a
-  line, which //engine/bazel/tests:full_rows_test holds to the full tier's
-  rows. It reads the package's rules as they stand when it is called, so it
+  which //:typing_test declares; `:checked_bazel_files`, its Bazel files
+  and those below, which //engine/bazel/tests:one_home_test reads; and
+  `:check_tests`, the labels of the package's tests tagged `check` and
+  those of the packages below, one a line, which
+  //engine/bazel/tests:full_rows_test holds to the full tier's rows. It reads the package's rules as they stand when it is called, so it
   is called last: a check made after it fails the analysis, naming it, by
   the macro that made it (sq_check, sq_tidy_test, sq_iwyu_test,
   sq_validate_test, sq_layering_test) or, made by any other, by the
@@ -255,6 +256,15 @@ def sq_checks(exclude = {}):
     native.filegroup(
         name = "checked_files",
         srcs = files + [prefix + b + ":checked_files" for b in below],
+        visibility = ["//:__subpackages__"],
+    )
+
+    # Bazel's own files of ours, every package's: what
+    # //engine/bazel/tests:one_home_test reads.
+    native.filegroup(
+        name = "checked_bazel_files",
+        srcs = [f for f in files if _sort(f) == "bazel"] +
+               [prefix + b + ":checked_bazel_files" for b in below],
         visibility = ["//:__subpackages__"],
     )
     native.filegroup(

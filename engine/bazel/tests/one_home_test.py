@@ -7,12 +7,14 @@ now has one home, in `engine/bazel/platforms/BUILD.bazel` or
 `engine/bazel/platforms.bzl`, and this test fails, naming each second copy,
 when one comes back.
 
-    one_home_test.py --skips <skipped_on_linux.txt> <every BUILD.bazel and
-        .bzl under engine/ ...>
+    one_home_test.py --skips <skipped_on_linux.txt> <every Bazel file of
+        ours ...>
 
-The files are //engine:bazel_files. The tests a Linux run skips as
-incompatible are listed in engine/bazel/skipped_on_linux.txt alone: no Bazel
-file writes one of its labels (the workflow's test holds bazel.yml to it).
+The files are //:checked_bazel_files: every BUILD.bazel, .bzl,
+MODULE.bazel and REPO.bazel of the repository the checks take. The tests
+a Linux run skips as incompatible are listed in
+engine/bazel/skipped_on_linux.txt alone: no Bazel file writes one of its
+labels (the workflow's test holds bazel.yml to it).
 The tag "external" is written with "no-cache" beside it, in the same brackets.
 A select on the place is written with platforms.bzl's sq_by_place, never
 keyed on `@platforms//os:<x>` outside it, unless RAW_ALLOWED names it with
@@ -237,7 +239,18 @@ def external_without_no_cache(files: dict[str, str]) -> list[str]:
     found = []
     for path, text in files.items():
         groups: list[list[tuple[str, int]]] = [[]]
+        previous = None
         for token in _tokens(text):
+            # A string followed by ":" is a dict's key, as sq_pytest's
+            # {"external": True}, which writes both tags itself: no tag.
+            if (
+                token.string == ":"
+                and previous is not None
+                and groups[-1]
+                and _string(previous) is not None
+            ):
+                groups[-1].pop()
+            previous = token
             if token.string in _OPEN:
                 groups.append([])
             elif token.string in _CLOSE and len(groups) > 1:
