@@ -251,17 +251,17 @@ step and the module take over).
 - Consumes: task 9's site; 8a's skip check.
 - Produces: the second stage's targets; Windows' full rows complete.
 
-- [ ] **Step 1: Write the failing tests**: `windows_skipped_test` (a
+- [x] **Step 1: Write the failing tests**: `windows_skipped_test` (a
   stand-in list missing one folder fails it, and so does one that holds a
   file of `SQ_WINDOWS_NOT_BUILT`, by its cases file);
   `skips_on_test`'s Windows cases (a reason missing, a name repeated under
   `windows` and in `allowed_skips`, each refused with `Fix:`).
-- [ ] **Step 2: Run** them on the Mac → fail.
-- [ ] **Step 3: Write** the list, the system, the rows, the `today` job's
+- [x] **Step 2: Run** them on the Mac → fail.
+- [x] **Step 3: Write** the list, the system, the rows, the `today` job's
   Windows steps.
-- [ ] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass, as
+- [x] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass, as
   many as before plus the new.
-- [ ] **Step 5 [GitHub]**: both Windows places by change, default patterns,
+- [x] **Step 5 [GitHub]**: both Windows places by change, default patterns,
   with `-f today=true` → Bazel's run green; today's job gives today's counts
   on today's tree (its pass, fail and skip counts; a failure there is
   written in "Part 8b, as built", not fixed: the CMake build is not
@@ -269,20 +269,20 @@ step and the module take over).
   and run 46355408635's (50 passed, 816 skipped that day, by file from its
   log), the differences named: a test today runs and Bazel does not is the
   stage not met, unless a line says why it is gone.
-- [ ] **Step 6: The two ported tests, seen.** `test_steady_memory` (the
+- [x] **Step 6: The two ported tests, seen.** `test_steady_memory` (the
   working set through `GetProcessMemoryInfo`, measured from round 6 on
   Windows) and `test_extension`'s user extension compiled with `cl` and
   `/wd4141` (the Windows log's §4.4 and §4.5) passed in step 5, read in the
   test log: `cl` found in the test's environment from `@sq_msvc`'s
   `MSVC_ENV`, never from a runner's `PATH` alone. If either needs a tool the
   test does not declare, it is declared, not taken from the runner.
-- [ ] **Step 7 [GitHub]**: both Windows places with `tier=full` → the three
+- [x] **Step 7 [GitHub]**: both Windows places with `tier=full` → the three
   rows green, the skip check exact on each.
-- [ ] **Step 8: Break on purpose [GitHub]**: a scratch commit (`test: break a
+- [x] **Step 8: Break on purpose [GitHub]**: a scratch commit (`test: break a
   Windows test on purpose (#106)`) making the working-set probe's Windows
   branch return a growing number → `test_steady_memory` fails on both Windows
   places alone; reverted, checked exact, the next run green.
-- [ ] **Step 9: Commit**: `ci: the Python tests on Windows under Bazel
+- [x] **Step 9: Commit**: `ci: the Python tests on Windows under Bazel
   (#106)`.
 
 If stage 2 is not green on both places in both tiers, and nothing in this
