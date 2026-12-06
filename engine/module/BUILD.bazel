@@ -223,6 +223,19 @@ sh_test(
     ),
 )
 
+# The binary's name and whether the place builds the BLAS functions
+# (sqlearn_gram and the linear algebra): macOS's and Linux's
+# _duckdb.abi3.so with them, Windows' _duckdb.pyd without (no BLAS there,
+# #89), read by module_imports_test.
+_MODULE_AND_BLAS = sq_by_place(
+    "the module's name and its BLAS functions",
+    linux_aarch64 = ["_duckdb.abi3.so", "with"],
+    linux_x86_64 = ["_duckdb.abi3.so", "with"],
+    macos_arm64 = ["_duckdb.abi3.so", "with"],
+    windows_aarch64 = ["_duckdb.pyd", "without"],
+    windows_x86_64 = ["_duckdb.pyd", "without"],
+)
+
 py_test(
     name = "module_imports_test",
     size = "small",
@@ -230,7 +243,7 @@ py_test(
     args = [
         "$(rootpath :site)",
         "$(rootpath //engine:version_file)",
-    ],
+    ] + _MODULE_AND_BLAS,
     data = [
         ":site",
         "//engine:version_file",
