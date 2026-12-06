@@ -24,23 +24,25 @@ built, reviewed and merged into `main` (2026-12-04), each pass mark met; part 4,
 Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
 (below). Part 5, the full tier's proofs, is merged (2026-12-05, `4ad560f`), its
 mark met for every kind of proof. Part 6, every check a Bazel test target, is
-merged (2026-12-06), its mark met. Part 8's plan (Windows, #89) is next: none is
-written; the coordinating session's subagents write it, then a nested session
-builds it, as his word of 2026-12-04 says (below).** Read, in this order:
-`docs/plans/2026-12-03-bazel.md` (the index: the nine parts, each one's pass
-mark and state, what is measured, what waits on him), `docs/specs/bazel.md` (the
-design, the agent's, on his word "I will approve ... if you can just do it"),
-`docs/specs/bazel-inventory.md` (the build today, what becomes of each check,
-module and test, the properties that must still hold, Bazel as read that day).
-His rule for the checks: two tiers, by change at every commit ("all I want all
-is just based on changes to maximum") and a full run only on his word. For the
-weeks of the move `CLAUDE.md` has the rule: at a commit the tests of what it
-touches, `just check local all` before work is called done, `just verify local`
-only on his word. How the move is run: one part at a time on a branch
-`bazel-part-<n>` of this checkout, subagents task by task with a fresh reviewer
-each, the CMake build untouched until part 7, a missed pass mark stopped and
-brought to him. Why, measured: `just verify local` took 17.4 minutes after three
-changed lines of one C++ test (`docs/questions/archived/before-phase-4.md`).
+merged (2026-12-06), its mark met. Part 8's plans (Windows, #89) are written
+(`docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md` and
+`docs/plans/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md`),
+reviewed by a fresh subagent; a nested session builds them, as his word of
+2026-12-04 says (below).** Read, in this order: `docs/plans/2026-12-03-bazel.md`
+(the index: the nine parts, each one's pass mark and state, what is measured,
+what waits on him), `docs/specs/bazel.md` (the design, the agent's, on his word
+"I will approve ... if you can just do it"), `docs/specs/bazel-inventory.md`
+(the build today, what becomes of each check, module and test, the properties
+that must still hold, Bazel as read that day). His rule for the checks: two
+tiers, by change at every commit ("all I want all is just based on changes to
+maximum") and a full run only on his word. For the weeks of the move `CLAUDE.md`
+has the rule: at a commit the tests of what it touches, `just check local all`
+before work is called done, `just verify local` only on his word. How the move
+is run: one part at a time on a branch `bazel-part-<n>` of this checkout,
+subagents task by task with a fresh reviewer each, the CMake build untouched
+until part 7, a missed pass mark stopped and brought to him. Why, measured:
+`just verify local` took 17.4 minutes after three changed lines of one C++ test
+(`docs/questions/archived/before-phase-4.md`).
 
 **What each part built, settled and measured is in the index plan** ("Part 1,
 as built", "Part 2, as built", "Part 3, as built", "Measured", "What each later
@@ -407,17 +409,21 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 8, Windows (#89), its plan written by
-   the coordinating session's subagents, then built on `bazel-part-8` in one
-   nested session; then part 7, the cut-over, its plan written when part 8 is
-   done. #103 is the idea it carries out. The review of the tooling's size
-   follows it, of what is left. For the cut-over (part 7, listed in the index
-   plan's "What each later part must settle"): `.clangd` onto Bazel's
-   database, `just check` and `just validate` by the tags `check_<kind>` and
-   `validate`, `just fmt` learning buildifier, the deletions of `_checks.py`,
-   `_tidy.py`, `_record.py` and the test files of fate D or R;
-   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and
-   0089 name CMake files.
+1. **The move to Bazel (#106)**: part 8, Windows (#89), by its two plans
+   `docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
+   (tasks 1 to 6, the first stage, ending in a checkpoint) and
+   `docs/plans/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md`
+   (tasks 7 to 11, the second stage and the mark), written 2026-12-06, built on
+   `bazel-part-8` in one nested session; its twenty rulings are 8a's "Settled
+   before this plan", his to overrule; then part 7, the cut-over, its plan
+   written when part 8 is done. #103 is the idea it carries out. The review of
+   the tooling's size follows it, of what is left. For the cut-over (part 7,
+   listed in the index plan's "What each later part must settle"): `.clangd`
+   onto Bazel's database, `just check` and `just validate` by the tags
+   `check_<kind>` and `validate`, `just fmt` learning buildifier, the deletions
+   of `_checks.py`, `_tidy.py`, `_record.py` and the test files of fate D or R;
+   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
+   name CMake files.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
