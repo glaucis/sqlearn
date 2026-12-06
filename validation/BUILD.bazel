@@ -43,6 +43,11 @@ sq_validate_test(
 # Copies each area's results and the environment from its runner test's last
 # passed outputs into the tree, the one writer of them under Bazel:
 #   tools/bin/bazel run //validation:results -- gram linalg
+# For inspecting a Bazel run only: until part 7 and Tomas's ruling on numpy,
+# the committed results come from `just validate local <area>`, and these
+# files are not committed (Bazel's numpy is on OpenBLAS, its Python
+# 3.12.16, its version 0, and linalg gives one case fewer;
+# docs/architecture/validation.md, "Under Bazel, until part 7").
 py_binary(
     name = "results",
     srcs = ["//engine/bazel:validate_main.py"],

@@ -144,12 +144,17 @@ moved between `pass` and `fail`.
 Each runner of `RUNNERS` is also a test, `//validation:validate_<area>_test`
 (`sq_validate_test`, `engine/bazel/validate.bzl`; a runner with no target fails
 a case of `tests/validation/test___main__.py`). It runs
-`python -m validation --out "$TEST_UNDECLARED_OUTPUTS_DIR" <runner>` from a
-copy of `validation/`, prints the counts and fails on a failed case, keeping no
+`python -m validation --out "$TEST_UNDECLARED_OUTPUTS_DIR" <runner>` from a copy
+of `validation/`, prints the counts and fails on a failed case, keeping no
 record: Bazel's cache is the record, and the test reruns when the module or a
-file of `validation/` changes. It is tagged `check` and `validate`, in the
-by-change tier. A test never writes the tree; to put a passed run's files in
-it:
+file of `validation/` changes. It is tagged `check`, `check_validate` and
+`validate`, in the by-change tier. A test never writes the tree.
+
+Until part 7 and Tomas's ruling on numpy, the results files committed in
+`validation/` come from the old command, `just validate local <area>`, and
+from it alone. `:results` is for inspecting a Bazel run: its files are not
+committed, since Bazel's run differs from the old one (below). To put a
+passed run's files in the tree for a look:
 
 ```sh
 tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test

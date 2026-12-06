@@ -61,13 +61,17 @@ at once:
 2. **The lock.** `cd tools && .pixi-bin/pixi lock`, never by hand, and commit
    `tools/pixi.lock` with the manifest. `pixi install --locked` refuses a lock
    that left the manifest.
-3. **pixi, gitleaks or Bazel themselves.** They are not in the lock: each
-   place's line in `tools/checksums.txt` holds the archive's SHA-256 and its
-   address, and another line, `<sha256>  <archive>:<program>`, the SHA-256 of
-   the program inside. Take both from the files you downloaded and read,
-   not from the release page alone. Bazel's release binary is its program, with
-   no archive: one line a place, its SHA-256 and its address, checked against
-   the release's own `.sha256` file and the binary downloaded.
+3. **pixi, gitleaks, Bazel or buildifier themselves.** They are not in the lock:
+   each place's line in `tools/checksums.txt` holds the archive's SHA-256 and
+   its address, and another line, `<sha256>  <archive>:<program>`, the SHA-256
+   of the program inside. Take both from the files you downloaded and read, not
+   from the release page alone. Bazel's release binary is its program, with no
+   archive: one line a place, its SHA-256 and its address, checked against the
+   release's own `.sha256` file and the binary downloaded. buildifier's is the
+   same: its release binary of buildtools, one line a place; the literal
+   `buildifier version: 10.2.0` of
+   `//engine/bazel/toolchain/tests:check_tools_test`
+   (`engine/bazel/toolchain/tests/BUILD.bazel`) moves with it.
 4. **The links.** In a folder holding copies of `pixi.toml` and `pixi.lock`
    alone, for each of `osx-arm64`, `linux-64` and `linux-aarch64`:
    `PIXI_NO_CONFIG=true <checkout>/tools/.pixi-bin/pixi install --locked
@@ -137,7 +141,11 @@ editor's plug-in) asks for it; `tests/checks/test_tools_fetch.py` holds it to
 `tools/checksums.txt`'s three Bazel lines, so a move of Bazel moves both in
 one commit. The move is
 [the spec's](../specs/bazel.md) (ADR 0090); until its part 7 no `just` recipe
-calls Bazel, and the CMake build is the one the checks run.
+calls Bazel, and the CMake build is the one the checks run. Bazel's own checks
+(`engine/bazel/checks.bzl`, one test a kind a directory) print, after each
+failed step, its own `Fix:` line: `just fmt local all` for a formatter,
+`tools/bin/buildifier` on the files for a Bazel file, an edit at the lines
+named for the others.
 
 The workspace is at the root: `MODULE.bazel` names each rule set's version,
 `MODULE.bazel.lock` (committed) holds each one's checksum, and `.bazelrc` gives
@@ -279,7 +287,8 @@ tier (52 targets, one a test file, on Bazel's Python 3.12), and
 off and `HOME` its own; a test that skips without its target allowing it fails
 (the spec's §6.7). After an engine edit only the tests that import sqlearn
 rerun, and those marked `external`, which run every time (six of `//tests/...`;
-with `//engine/...`, `pins_test`, and on Linux `sandbox_test`).
+with `//...`, `pins_test`, `//:checks_cover_test`, and on Linux
+`sandbox_test`: eight on macOS, nine on Linux).
 `tools/bin/bazel build //engine/wheel:wheel` packs the wheel,
 `sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl` in
 `bazel-out/darwin_arm64-fastbuild-release/bin/engine/wheel/`, from the module's

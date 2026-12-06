@@ -67,9 +67,10 @@ test that skips on one system alone lists it under that system in its target
 (`skips_on` in `sq_pytest`, beside `allowed_skips`), so a skip on the other
 system still fails it: six tests of `test_tools_by_path` and
 `test__crash_report` skip on Linux, each with its own reason. A second run with
-nothing changed reruns only the eight tests tagged `external` on Linux (seven on
+nothing changed reruns only the nine tests tagged `external` on Linux (eight on
 macOS: not `sandbox_test`), which read git's state of the checkout or must never
-answer from a cache.
+answer from a cache: six of `//tests/...`, `pins_test`, `//:checks_cover_test`
+and, on Linux, `sandbox_test`.
 
 **The full tier under Bazel** (part 5 of the move): one command,
 `bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` on

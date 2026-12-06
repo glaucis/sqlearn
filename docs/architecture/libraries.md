@@ -15,7 +15,7 @@ are in `THIRD_PARTY.md`). `just check local libraries`
 row, or a row for one that is gone, fails it, so a new dependency, submodule or
 tool cannot arrive without a verdict.
 
-The five tables are the five places a library is named, each headed by its
+The six tables are the six places a library is named, each headed by its
 source and each name spelled as the source spells it. A name two sources hold
 (nanobind, duckdb-python) has a row in each table, and the check compares each
 table with its own source:
@@ -26,10 +26,8 @@ table with its own source:
 - the tools of `tools/pixi.toml`, the lock's (ADR 0084);
 - the packages of `pyproject.toml`'s dependencies and groups;
 - the programs `tools/checksums.txt` pins, each by its project's name on
-  GitHub (pixi, gitleaks, Bazel, buildtools for buildifier).
-
-Bazel's rule sets, the `bazel_dep` lines of `MODULE.bazel`, are listed below the
-five tables: the check does not read them yet.
+  GitHub (pixi, gitleaks, Bazel, buildtools for buildifier);
+- Bazel's rule sets, the `bazel_dep` lines of `MODULE.bazel`.
 
 **Kept or replaced** is the verdict. **Issue** is a dash when nothing is to be
 done. No row is a replacement: none of the libraries is unmaintained or has a
