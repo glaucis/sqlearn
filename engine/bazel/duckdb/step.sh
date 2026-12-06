@@ -174,6 +174,11 @@ esac
 build=$(absolute "$build")
 rm -rf "$build"
 mkdir -p "$build"
+# On Windows the folder is given above the execution root (step.bzl): its
+# path without the ../, for cl.exe counts a path's characters as written.
+case $system in
+MINGW* | MSYS*) build=$(cd "$build" && pwd -W) ;;
+esac
 # nanobind's package, copied into the build folder. Bazel's repository
 # contents cache keeps it under a folder named by a random UUID, made afresh
 # on each runner (the Actions entry keeps content_addressable/ alone), and

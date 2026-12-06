@@ -236,8 +236,14 @@ def _impl(ctx):
     arguments.add("--numpy-include", numpy.path.removesuffix("/numpy/ndarrayobject.h"))
     arguments.add("--nanobind", nanobind.dirname)
 
-    # Beside bin/, never inside it: no target's output can land there.
-    arguments.add("--build", "{}/_sq_duckdb_step/{}/{}".format(ctx.bin_dir.path.rpartition("/")[0], ctx.label.package, ctx.label.name))
+    # Beside bin/, never inside it: no target's output can land there. On
+    # Windows in the output base itself, two folders above the execution
+    # root: beside bin/ an object's path passed cl.exe's 260 characters
+    # (C1083, 268 characters, run 47661454390).
+    if windows:
+        arguments.add("--build", "../../_sq_step/" + ctx.label.name)
+    else:
+        arguments.add("--build", "{}/_sq_duckdb_step/{}/{}".format(ctx.bin_dir.path.rpartition("/")[0], ctx.label.package, ctx.label.name))
     arguments.add("--lib", archives[0].dirname)
     arguments.add("--report", records["CMakeCache.txt"].dirname)
     arguments.add_all(names, before_each = "--archive")
