@@ -11,12 +11,16 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <latch>
 #include <limits>
 #include <span>
 #include <string>
-#include <thread>
 #include <vector>
+
+// The per-thread test below is Accelerate's alone: its threads only there.
+#if defined(__APPLE__)
+#include <latch>
+#include <thread>
+#endif
 
 TEST_CASE("syevd_upper gives the eigenvalues of [[2, 1], [1, 2]] exactly", "[raw]") {
     std::array<double, 4> a{2, 1, 1, 2};

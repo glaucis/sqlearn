@@ -47,7 +47,11 @@ CheckOptions:
   # and clock_gettime (<_time.h>) and pthread_sigmask (pthread/), which it
   # finds in <ctime> and <csignal>. Accelerate, likewise, is one framework
   # behind <Accelerate/Accelerate.h>, its BLAS in vecLib's headers.
-  misc-include-cleaner.IgnoreHeaders: 'rapidcheck\.h;rapidcheck/.*;python3\.[0-9]+/.*;sys/.*;signal\.h;fcntl\.h;_time\.h;pthread/.*;Accelerate/.*;vecLib/.*;.*/vecLib\.framework/.*'
+  # glibc's, on Linux, likewise: siginfo_t, sigset_t, stack_t, pthread_t and
+  # CLOCK_REALTIME live in its private bits/ headers; nanosleep and
+  # clock_gettime in <time.h>, which the check does not find in <ctime>;
+  # and <stdlib.h> defines <sys/wait.h>'s W* macros when it comes first.
+  misc-include-cleaner.IgnoreHeaders: 'rapidcheck\.h;rapidcheck/.*;python3\.[0-9]+/.*;sys/.*;signal\.h;fcntl\.h;_time\.h;pthread/.*;Accelerate/.*;vecLib/.*;.*/vecLib\.framework/.*;bits/.*;time\.h;stdlib\.h'
   # nanobind's dict, like std::map, inserts on operator[]: there is no index
   # to check.
   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access.ExcludeClasses: '::std::map;::std::unordered_map;::std::flat_map;::nanobind::dict'

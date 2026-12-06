@@ -2,8 +2,11 @@
 /// The alternate signal stack, through sigaltstack(2).
 #include "raw/signal_stack.hpp"
 
-#include <csignal>
 #include <cstddef>
+// Kept: include-what-you-use asks for <csignal>, for sigaltstack and
+// stack_t; on Linux clang-tidy finds them in glibc's <signal.h> and bits/,
+// which engine/.clang-tidy ignores, and would call <csignal> unused.
+#include <csignal> // IWYU pragma: keep
 #include <span>
 
 namespace sq::raw {

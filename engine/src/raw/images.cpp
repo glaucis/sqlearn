@@ -27,8 +27,9 @@
 // IWYU pragma: no_include <arm/_mcontext.h>
 // IWYU pragma: no_include <mach/arm/_structs.h>
 #else
+#include <elf.h>
 #include <link.h>
-#include <ucontext.h>
+#include <sys/ucontext.h>
 #endif
 
 namespace sq::raw {

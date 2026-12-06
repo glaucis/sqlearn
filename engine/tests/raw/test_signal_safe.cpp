@@ -30,7 +30,10 @@
 #include <array>
 #include <cerrno>
 #include <climits>
-#include <csignal>
+// Kept: include-what-you-use asks for <csignal>, for sigaltstack and
+// stack_t; on Linux clang-tidy finds them in glibc's <signal.h> and bits/,
+// which engine/.clang-tidy ignores, and would call <csignal> unused.
+#include <csignal> // IWYU pragma: keep
 // IWYU pragma: no_include <sys/_types/_sigaltstack.h>
 #include <cstddef>
 #include <cstdint>
