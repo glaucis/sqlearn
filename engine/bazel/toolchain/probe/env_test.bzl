@@ -13,8 +13,11 @@ reads it as analysis writes it, in two places:
   rule through cc_common, as the action runs in it), exactly the variables
   named;
 - the environment the target's CppCompile and CppLink actions carry in
-  their key (`action.env`): Bazel's own, which on Windows holds the PATH of
-  the command's shell, so it too must hold no refused folder.
+  their key (`action.env`): Bazel's own, which on Windows is a PATH of its
+  shell's folders (BAZEL_SH's, Git's bin and usr/bin) and the system's, the
+  same every run (runs 47635651919, 47635655150), which the toolchain's PATH
+  replaces when the action runs. It must hold none of `key_refused`, the
+  runner's tool cache above all.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
@@ -57,12 +60,12 @@ _toolchain_env = rule(
     doc = "The C++ toolchain's environment of a compile and of a link.",
 )
 
-def _refused(ctx, path):
-    """Return each folder of a PATH that holds a refused word, any case."""
+def _refused(words, path):
+    """Return each folder of a PATH that holds one of `words`, any case."""
     return [
         folder
         for folder in path.split(";")
-        if [word for word in ctx.attr.refused if word.lower() in folder.lower()]
+        if [word for word in words if word.lower() in folder.lower()]
     ]
 
 def _impl(ctx):
@@ -75,7 +78,7 @@ def _impl(ctx):
     ]:
         if sorted(found.keys()) != sorted(keys):
             analysistest.fail(env, "The toolchain runs {} in {}, not exactly {}: {}".format(what, sorted(found.keys()), sorted(keys), found))
-        bad = _refused(ctx, found.get("PATH", ""))
+        bad = _refused(ctx.attr.refused, found.get("PATH", ""))
         if bad:
             analysistest.fail(env, "The toolchain's PATH of {} holds the runner's folders {}".format(what, bad))
     for mnemonic in [COMPILE, LINK]:
@@ -83,7 +86,7 @@ def _impl(ctx):
         if not actions:
             analysistest.fail(env, "{} has no {} action".format(label, mnemonic))
         for action in actions:
-            bad = _refused(ctx, action.env.get("PATH", ""))
+            bad = _refused(ctx.attr.key_refused, action.env.get("PATH", ""))
             if bad:
                 analysistest.fail(env, "{} of {} carries in its key a PATH with the runner's folders {}\nIts environment: {}".format(mnemonic, label, bad, action.env))
     return analysistest.end(env)
@@ -92,13 +95,14 @@ _env_test = analysistest.make(
     _impl,
     attrs = {
         "compile": attr.string_list(doc = "The variables of the toolchain's compile environment, exactly."),
+        "key_refused": attr.string_list(doc = "Words no folder of an action's own PATH, in its key, may hold."),
         "link": attr.string_list(doc = "The variables of the toolchain's link environment, exactly."),
-        "refused": attr.string_list(doc = "Words no folder of a PATH may hold, any case."),
+        "refused": attr.string_list(doc = "Words no folder of the toolchain's PATH may hold, any case."),
         "toolchain_env": attr.label(providers = [_EnvInfo], doc = "The toolchain's environments."),
     },
 )
 
-def sq_env_test(name, target, compile, link, refused, **kwargs):
+def sq_env_test(name, target, compile, link, refused, key_refused, **kwargs):
     """Fail when the toolchain's or `target`'s environment is not as named.
 
     Args:
@@ -106,7 +110,8 @@ def sq_env_test(name, target, compile, link, refused, **kwargs):
         target: The C++ program whose actions' keys are read.
         compile: The variables of the toolchain's compile environment, exactly.
         link: The variables of the toolchain's link environment, exactly.
-        refused: Words no folder of a PATH may hold.
+        refused: Words no folder of the toolchain's PATH may hold.
+        key_refused: Words no folder of the actions' own PATH may hold.
         **kwargs: Common test attributes.
     """
     _toolchain_env(
@@ -121,6 +126,7 @@ def sq_env_test(name, target, compile, link, refused, **kwargs):
         compile = compile,
         link = link,
         refused = refused,
+        key_refused = key_refused,
         toolchain_env = ":" + name + "_toolchain_env",
         **kwargs
     )

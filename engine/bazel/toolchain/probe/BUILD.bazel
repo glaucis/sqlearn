@@ -140,6 +140,8 @@ sq_args_test(
 # MSVC's compile and link run in vcvarsall.bat's variables alone (and a
 # compile in VSLANG, /showIncludes' language), and no folder of the
 # runner's tool cache or of Git reaches their PATH (part 8a's ruling 4).
+# The actions' own PATH, in their key, is Bazel's: its shell's folders
+# (Git's) and the system's, never the tool cache's.
 sq_env_test(
     name = "msvc_env_test",
     compile = [
@@ -149,6 +151,7 @@ sq_env_test(
         "PATH",
         "VSLANG",
     ],
+    key_refused = ["hostedtoolcache"],
     link = [
         "INCLUDE",
         "LIB",
