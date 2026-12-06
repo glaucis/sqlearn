@@ -815,24 +815,36 @@ def test_bazel_on_windows_has_gits_bash_its_home_bazelrc_and_bazel():
     assert "build:windows --enable_runfiles\n" in (REPO / ".bazelrc").read_text()
 
 
-def test_bazel_on_windows_analyses_everything_first_and_fails_on_the_tests():
+def test_bazel_on_windows_analyses_everything_first_and_fails_on_an_error():
     """The analysis of //... with --keep_going names every package with no
-    Windows answer, and fails no run by itself; the tests' build after it is
-    what fails one."""
+    Windows answer, before the tests' build, and fails the run: every target
+    of //... has its Windows answer, so a select left with none is seen,
+    even one no test reaches (a --build_tests_only build passes it over)."""
     steps = _bazel()["jobs"]["bazel"]["steps"]
     names = [step.get("name") for step in steps]
-    analysis = _bazel_step("What Bazel cannot analyse on Windows yet")
+    analysis = _bazel_step("What Bazel cannot analyse on Windows")
     assert analysis["if"] == "runner.os == 'Windows'"
-    assert analysis["continue-on-error"] is True
     assert (
         "tools/bin/bazel build --nobuild --keep_going --config=ci "
         '--config="$FLAVOR" //...'
     ) in analysis["run"]
-    assert names.index("What Bazel cannot analyse on Windows yet") < names.index(
+    assert analysis["run"].rstrip().endswith('exit "$s"')
+    assert names.index("What Bazel cannot analyse on Windows") < names.index(
         "The tests' targets, built"
     )
-    for name in ("The tests' targets, built", "The tests"):
+    for name in (
+        "What Bazel cannot analyse on Windows",
+        "The tests' targets, built",
+        "The tests",
+    ):
         assert "continue-on-error" not in _bazel_step(name)
+
+
+def test_duckdbs_ccache_size_says_why_it_reads_none():
+    """ccache missing from PATH is not an empty cache: each has its line."""
+    run = _bazel_step("DuckDB's ccache, its size")["run"]
+    assert "ccache is not on PATH" in run
+    assert "no DuckDB ccache restored" in run
 
 
 def test_bazels_patterns_follow_the_end_of_options():
@@ -1154,7 +1166,7 @@ def test_bazels_flavour_reaches_every_by_change_command():
     analysis, the tests' build, the tests, the wheel's tests and the query
     of what they built; the full tier's rows name their own."""
     for name in (
-        "What Bazel cannot analyse on Windows yet",
+        "What Bazel cannot analyse on Windows",
         "The tests' targets, built",
         "The tests",
         "The wheel's tests",

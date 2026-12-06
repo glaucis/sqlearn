@@ -7,7 +7,9 @@ the targets of the files and folders of `SQ_WINDOWS_SKIPPED`
 tests/conftest.py's `WINDOWS_SKIPPED`, which the old commands skip on
 Windows, entry for entry, both ways, so the stage's scope cannot drift from
 today's while both exist. The second list, `SQ_WINDOWS_NOT_BUILT`, holds the
-files whose subject Windows does not build, each with its reason: none of
+files whose subject is not built or not exercised on Windows, each with its
+reason (ruling 18 as amended by task 10: `test_crash_report.py`'s tests are
+all POSIX signals', skipped on win32, though its subject is built): none of
 them may be an entry of the first, or lie under one, so the first stays
 exactly conftest.py's.
 

@@ -262,6 +262,8 @@ def test_a_test_not_slow_in_a_slow_only_target_fails(tmp_path: Path) -> None:
 # Windows keeps no folder read-only (a folder's read-only attribute refuses
 # no new file in it): a copy's files stay read-only there, its folders do not,
 # so a write of a new file at the root is not refused (part 8b's task 10).
+# A loss on Windows: a test there may write a new file into its copy unseen.
+# These two cases hold the read-only copy on macOS and Linux alone.
 _READ_ONLY_FOLDERS = pytest.mark.skipif(
     sys.platform == "win32", reason="Windows keeps no folder read-only"
 )

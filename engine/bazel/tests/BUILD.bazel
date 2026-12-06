@@ -1159,36 +1159,6 @@ sh_test(
     data = ["//:.bazelrc"],
 )
 
-# What a Windows run of this package tests (bazel.yml's patterns on Windows
-# name this suite): its other tests are Clang's, or Python's, which 8b
-# builds there.
-test_suite(
-    name = "windows_tests",
-    tests = [
-        ":canaries_test_debug",
-        ":canaries_test_dev",
-        ":cpptrace_test",
-        ":download_regex_test",
-        ":identity_compiler_test",
-        ":lsan_needs_clang_test",
-        ":pdb_of_core_test",
-        ":pdb_of_crash_test",
-        ":tsan_needs_clang_test",
-    ] + [
-        ":msvc_{}_{}".format(flavor, kind)
-        for flavor in _MSVC_FLAVOUR
-        for kind in [
-            "ours",
-            "ours_program",
-            "ours_raw",
-            "catch2",
-            "cpptrace",
-            "rapidcheck",
-            "lines",
-        ]
-    ],
-)
-
 # The sanitized DuckDB's flavour carries AddressSanitizer (its leak check
 # on) and UndefinedBehaviorSanitizer: their three canaries, which its SQL
 # tests' twins run (engine/bazel/sql_test.bzl). The full tier's, as they are.

@@ -485,14 +485,24 @@ toolchain(
 # (ASAN_SYMBOLIZER_PATH; engine/bazel/compile_test.bzl, sq_canary): Xcode's
 # atos under Xcode's clang, the locked llvm-symbolizer under the locked LLVM.
 # Each reads a program's .dSYM beside it on macOS, the program itself on
-# Linux.
+# Linux. MSVC's AddressSanitizer reads a program's .pdb itself, through
+# dbghelp, and no test of MSVC's names a symbolizer (compile_test.bzl,
+# sq_launched_test): under MSVC the alias is incompatible, so the analysis
+# of //... on Windows skips it rather than fail on a select with no answer.
 alias(
     name = "symbolizer",
     actual = sq_by_compiler(
         "AddressSanitizer's symbolizer",
         apple = "@sq_apple_clang//:symbolizer",
         llvm = "@sq_locked_llvm//:symbolizer",
+        msvc = ":no_symbolizer",
     ),
+)
+
+# MSVC's answer for the symbolizer: none, incompatible wherever it is asked.
+filegroup(
+    name = "no_symbolizer",
+    target_compatible_with = ["@platforms//:incompatible"],
 )
 
 # The packages installed under tools/.pixi against the lock's

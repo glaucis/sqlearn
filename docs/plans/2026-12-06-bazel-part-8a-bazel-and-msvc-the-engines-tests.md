@@ -401,7 +401,12 @@ first six are the ones he should read first.
     are; today's tree skips some on `win32` inside files that run
     (`tests/engine/test_gram_memory.py`, `test_linalg_memory.py`, the three
     "POSIX signals" cases of `test_crash_report.py`, `test_build.py`'s), and
-    each is such a line (task 10).
+    each is such a line (task 10). *Amended in task 10*: `SQ_WINDOWS_NOT_BUILT`
+    holds the files whose subject is not built **or not exercised** on
+    Windows: `test_crash_report.py`, `test_gram_memory.py` and
+    `test_linalg_memory.py` are there, not under `skips_on`, since every test
+    of each skips on `win32` today (the crash report's three are POSIX
+    signals', its subject built).
 19. **Stage 1 has a Windows pattern set of its own.** Before 8b no Python
     exists on Windows under Bazel, and `//engine/...` holds
     `//engine/bazel/python/...`, the module, the extension, the wheel and

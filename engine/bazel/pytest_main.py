@@ -461,8 +461,19 @@ def _output_base(runfiles: Path) -> Path | None:
 
 
 def _home(environment: Path) -> Path | None:
-    """Return the `home` its pyvenv.cfg names, the Python it was made from."""
-    for line in (environment / "pyvenv.cfg").read_text().splitlines():
+    """Return the `home` its pyvenv.cfg names, the Python it was made from.
+
+    main refuses an environment with no pyvenv.cfg before it asks; the
+    refusal is here too, so no caller meets a traceback instead.
+    """
+    config = environment / "pyvenv.cfg"
+    if not config.is_file():
+        sys.exit(
+            f"{environment} holds no pyvenv.cfg: no Python it was made from.\n"
+            "Fix: run the test as a py_test of rules_python, which makes "
+            "an environment of its own (engine/bazel/pytest.bzl)"
+        )
+    for line in config.read_text().splitlines():
         key, _, value = line.partition("=")
         if key.strip() == "home":
             return Path(value.strip())

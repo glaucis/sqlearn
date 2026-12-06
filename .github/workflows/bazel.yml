@@ -168,7 +168,11 @@ jobs:
       # runs, which a warm run never does.
       - name: DuckDB's ccache, its size
         if: runner.os == 'Windows'
-        run: ccache --dir "$HOME/.cache/sqlearn/duckdb-ccache" -s | grep -E 'Cache size|Files' || echo "no DuckDB ccache restored"
+        run: >-
+          d="$HOME/.cache/sqlearn/duckdb-ccache";
+          if ! command -v ccache > /dev/null; then echo "::warning::ccache is not on PATH: its size is not read";
+          elif [ ! -d "$d" ]; then echo "no DuckDB ccache restored ($d is absent)";
+          else ccache --dir "$d" -s | grep -E 'Cache size|Files' || echo "ccache -s named no size in $d"; fi
       - name: The module lock with this place's facts
         if: inputs.lock
         run: tools/bin/bazel mod deps --lockfile_mode=update
@@ -185,14 +189,14 @@ jobs:
           PATTERNS: ${{ inputs.patterns }}
         run: >-
           echo "patterns: $PATTERNS"; echo "TESTED=$PATTERNS" >> "$GITHUB_ENV"
-      # Every Windows run begins with the analysis of //..., however it ends:
-      # its errors name each target with no Windows answer, tests and the
-      # targets no test reaches alike (one run names every failure, as
-      # ninja -k 0 did). It fails no run: the tests' build below fails on any
-      # of the patterns tested.
-      - name: What Bazel cannot analyse on Windows yet
+      # Every Windows run begins with the analysis of //..., kept going: its
+      # errors name each target with no Windows answer, tests and the targets
+      # no test reaches alike (one run names every failure, as ninja -k 0
+      # did). Every target of //... has its Windows answer since part 8b's
+      # task 11, so an error fails the run: a select left with no Windows
+      # value is seen here, never passed over by a --build_tests_only build.
+      - name: What Bazel cannot analyse on Windows
         if: runner.os == 'Windows'
-        continue-on-error: true
         run: >-
           s=0; tools/bin/bazel build --nobuild --keep_going --config=ci --config="$FLAVOR" //... > "$RUNNER_TEMP/analysis.log" 2>&1 || s=$?;
           cat "$RUNNER_TEMP/analysis.log";
