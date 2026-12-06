@@ -121,9 +121,9 @@ cc_library(
     name = "hello_objects",
     srcs = ["hello.cpp"],
     hdrs = ["parsed.hpp"],
-    alwayslink = True,
     features = ["parse_headers"],
     visibility = ["//engine/bazel/toolchain/probe/windows:__pkg__"],
+    alwayslink = True,
 )
 
 # conda's Clang reads a settings file on Linux, which gives it the lock's
