@@ -17,6 +17,14 @@ package(features = [
     "parse_headers",
 ])
 
+# The raw layer's relaxation of clang-tidy's settings, which every clang-tidy
+# test of a translation unit links into its execution root
+# (engine/bazel/tidy.bzl).
+exports_files(
+    [".clang-tidy"],
+    visibility = ["//visibility:public"],
+)
+
 sq_group(
     name = "raw",
     srcs = [
@@ -47,6 +55,9 @@ sq_group(
     # them (CMake gives them to a preset's build alone). Every test program
     # links :raw, as every preset's program links the raw that carries them.
     defines = ["SQ_LINALG_VARIANTS"],
+    # libc++'s hardening modes, macOS's standard library, which no Linux
+    # build uses (//engine/bench:hardening_modes).
+    macos_tests = ["//engine/tests/raw:test_hardening_modes.cpp"],
     # The hardening modes' test is libc++'s alone, macOS's standard library
     # under both toolchains (engine/bench/BUILD.bazel).
     test_deps = sq_by_place(
@@ -62,12 +73,7 @@ sq_group(
         "//engine/tests/raw:test_demangle.cpp",
         "//engine/tests/raw:test_lapack.cpp",
         "//engine/tests/raw:test_signal_safe.cpp",
-    ] + sq_by_place(
-        "the hardening modes' test",
-        linux_aarch64 = [],
-        linux_x86_64 = [],
-        macos_arm64 = ["//engine/tests/raw:test_hardening_modes.cpp"],
-    ),
+    ],
     deps = [
         "//engine/bazel/blas",
         "//engine/src/core",

@@ -57,6 +57,12 @@ And the tests that hold them, made here so no group can leave one out:
 - `test_<name>_copies_test`: the program links the development copies of
   its group and of the groups it depends on, never a module's
   (sq_copies_test, engine/bazel/copies_test.bzl).
+- clang-tidy's test of each translation unit (engine/bazel/tidy.bzl):
+  `<name>_tidy_<stem>` of each source, read from the development copy's
+  compile in the flavour the command names; `<name>_<stem>_tidy_<stem>`
+  of each isolated source, from its private library's; and
+  `test_<name>_tidy_<stem>` of each test source, from the test program's
+  (macOS's alone for `macos_tests`).
 
 The compile options are chosen by the group's name, as CMake does: raw, the
 one layer allowed raw memory (ADR 0065), takes SQ_RAW_COPTS, without
@@ -85,7 +91,8 @@ load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
 load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
-load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK")
+load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK", "sq_by_place")
+load(":tidy.bzl", "sq_tidy_tests")
 
 # What every test program links besides its group: Catch2 with its main,
 # and RapidCheck with its Catch2 header (engine/CMakeLists.txt,
@@ -212,6 +219,7 @@ def sq_group(
         hdrs,
         deps = [],
         tests = [],
+        macos_tests = [],
         test_deps = [],
         defines = [],
         test_args = [],
@@ -234,6 +242,9 @@ def sq_group(
         deps: The groups and libraries its headers or sources include.
         tests: Its Catch2 sources, or None for a group with no test (say
             why beside it); an empty list fails.
+        macos_tests: Catch2 sources its test program compiles on macOS
+            alone (say why beside it): their clang-tidy tests are macOS's
+            alone too.
         test_deps: What the test program needs beyond its group's.
         defines: Test-only definitions (one of _TEST_ONLY_DEFINES), on the
             development copy alone: `:<name>` has them and passes them on to
@@ -410,6 +421,15 @@ def sq_group(
             target = ":" + name + copy.suffix,
         )
 
+    # clang-tidy, a test a translation unit, each read from the compile of
+    # the development copy that builds it, in the flavour the command names.
+    sq_tidy_tests(target = ":" + name, srcs = srcs)
+    for src in isolated_srcs:
+        sq_tidy_tests(
+            target = ":{}_{}".format(name, src.removesuffix(".cpp").replace("/", "_")),
+            srcs = [src],
+        )
+
     # Every source and header of the folder, compiled or not, for the
     # coverage gate (engine/bazel/coverage.bzl).
     native.filegroup(
@@ -436,7 +456,12 @@ def sq_group(
     )
     cc_binary(
         name = program,
-        srcs = tests,
+        srcs = tests + sq_by_place(
+            "the Catch2 sources of a group's program on macOS alone",
+            linux_aarch64 = [],
+            linux_x86_64 = [],
+            macos_arm64 = macos_tests,
+        ),
         additional_compiler_inputs = SQ_COMPILER_INPUTS,
         copts = copts,
         local_defines = SQ_DEFINES + program_defines,
@@ -468,6 +493,14 @@ def sq_group(
         size = "small",
         timeout = "moderate",
         target_compatible_with = compatible,
+    )
+
+    # clang-tidy on each test source, read from the test program's compile.
+    sq_tidy_tests(target = ":" + program, srcs = tests)
+    sq_tidy_tests(
+        target = ":" + program,
+        srcs = macos_tests,
+        target_compatible_with = ["@platforms//os:macos"],
     )
 
     # macOS's leaks on the release program, but where the group says why

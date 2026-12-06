@@ -1,0 +1,81 @@
+# The must-not-pass-tidy cases (ADR 0065; tests/engine/test_tidy.py until
+# part 7): each file breaks one of clang-tidy's checks outside
+# engine/src/raw/ and nothing else. Each is a unit of `:cases`, a library
+# with our flags that no build compiles (`manual`: a case is meant to fail
+# clang-tidy, and the pointer arithmetic -Wunsafe-buffer-usage too), whose
+# tidy test (engine/bazel/tidy.bzl) passes only when clang-tidy fails it
+# with exactly its one check. And `raw_relaxed_test`: the checks clang-tidy
+# runs on a source of engine/src/raw/ are those of the rest of our C++ less
+# exactly the pointer-bounds family and reinterpret_cast, read from the two
+# .clang-tidy files themselves.
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:tidy.bzl", "sq_tidy_test")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+cc_library(
+    name = "cases",
+    srcs = [
+        "pointer_arithmetic.cpp",
+        "raw_new.cpp",
+    ],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS,
+    local_defines = SQ_DEFINES,
+    tags = ["manual"],
+)
+
+sq_tidy_test(
+    name = "cases_tidy_raw_new",
+    src = "raw_new.cpp",
+    expect = ["cppcoreguidelines-owning-memory"],
+    target = ":cases",
+)
+
+sq_tidy_test(
+    name = "cases_tidy_pointer_arithmetic",
+    src = "pointer_arithmetic.cpp",
+    expect = ["cppcoreguidelines-pro-bounds-pointer-arithmetic"],
+    target = ":cases",
+)
+
+py_test(
+    name = "raw_relaxed_test",
+    size = "small",
+    srcs = ["raw_relaxed_test.py"],
+    args = [
+        "--clang-tidy",
+        "$(rootpath @sq_locked_llvm//:clang-tidy)",
+        "--settings",
+        "$(rootpath //engine:.clang-tidy)",
+        "--raw-settings",
+        "$(rootpath //engine/src/raw:.clang-tidy)",
+    ],
+    data = [
+        "//engine:.clang-tidy",
+        "//engine/src/raw:.clang-tidy",
+        "@sq_locked_llvm//:clang-tidy",
+    ],
+    # No __init__.py is made: the test imports nothing of ours.
+    legacy_create_init = 0,
+    tags = [
+        "check",
+        "check_analysis",
+    ],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

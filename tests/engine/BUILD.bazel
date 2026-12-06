@@ -29,7 +29,11 @@ sq_pytest_files(
             "properties a Bazel home, and part 7 deletes the file with CMake"
         ),
         "test_sqllogic.py": "R: the SQL tests under CTest, run by Bazel since part 2",
-        "test_tidy.py": "R: clang-tidy over CMake's compile database, rewritten at part 6",
+        "test_tidy.py": (
+            "R: clang-tidy over CMake's compile database; part 6 gives each " +
+            "of its properties a Bazel home (//engine/tests/must_not_pass_tidy, " +
+            "and task 5's headers alone), and part 7 deletes the file with CMake"
+        ),
     },
     options = {
         # The stubs' comparison: nanobind's stubgen over Bazel's module,

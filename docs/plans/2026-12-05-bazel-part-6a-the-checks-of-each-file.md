@@ -750,7 +750,7 @@ report. Three commits.
   `engine/tests/msvc/*.cpp`) has one tidy test; none names a file of a
   submodule.
 
-- [ ] **Step 1: Write the failing tests**: `compile_lines_cases_test.py` (a
+- [x] **Step 1: Write the failing tests**: `compile_lines_cases_test.py` (a
   line with core's virtual folder gets `-Iengine/src` before it; the
   layering arguments go; an unknown virtual folder is refused; a line with
   none passes unchanged but for the drops); `tidy_cover` cases (a source with
@@ -760,17 +760,17 @@ report. Three commits.
   `reinterpret_cast` (today's
   `test_the_raw_layer_relaxes_only_its_pointer_checks`, read from the
   copy's two files).
-- [ ] **Step 2: Run** `tools/bin/bazel test
+- [x] **Step 2: Run** `tools/bin/bazel test
   //engine/bazel:compile_lines_cases_test //engine/tests/must_not_pass_tidy:all
   //:checks_cover_test` → fail.
-- [ ] **Step 3: Write** the module, the aspect, the rule, the macros' calls.
-- [ ] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=check_analysis
+- [x] **Step 3: Write** the module, the aspect, the rule, the macros' calls.
+- [x] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=check_analysis
   //...` → every unit passes on the tree, as today's `just check local
   analysis` (none); step 2's command → pass. Write the count of units, the
   cold time, and the warm time after one changed line of
   `engine/src/core/error.cpp` (core's units alone rerun: read from the build
   events).
-- [ ] **Step 5: Break on purpose**: a raw `new` in
+- [x] **Step 5: Break on purpose**: a raw `new` in
   `engine/src/core/error.cpp` → its tidy test fails naming
   `cppcoreguidelines-owning-memory`, at that file's path; pointer arithmetic
   in a header of `engine/src/gram/` → a gram unit's tidy test fails naming
@@ -780,7 +780,7 @@ report. Three commits.
   out → that raw case fails (so the mapping is what holds it); `raw_new.cpp`
   fixed → its standing case fails. Put each back. Set beside `just check
   local analysis` with the first two faults planted: the same findings.
-- [ ] **Step 6: Commit**: `test: clang-tidy a translation unit under Bazel
+- [x] **Step 6: Commit**: `test: clang-tidy a translation unit under Bazel
   (#106)`.
 
 ### Task 5: include-what-you-use, the headers and the layering

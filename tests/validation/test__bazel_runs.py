@@ -692,7 +692,9 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     by-change run's tag filter leaves them out; and 28 of task 9: the
     flags tests of mutate, Mull's flavour, macOS's alone (29 with its
     refusal); Mull's own tests are `full`, and its pins test runs
-    everywhere."""
+    everywhere; and 5 of part 6's task 4: clang-tidy on the units of
+    libc++'s hardening modes (their library, their benchmark and raw's
+    test of them), macOS's alone."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -719,11 +721,23 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     assert set(before) <= set(found)
     assert set(sanitizers) <= set(found)
     assert set(leaks_and_benchmarks) <= set(found)
+    tidy = [
+        "//engine/bench:bench_hardening_tidy_bench_hardening",
+        "//engine/bench:hardening_modes_tidy_hardening_extensive",
+        "//engine/bench:hardening_modes_tidy_hardening_fast",
+        "//engine/bench:hardening_modes_tidy_hardening_none",
+        "//engine/src/raw:test_raw_tidy_test_hardening_modes",
+    ]
+    assert sorted(label for label in found if "_tidy_" in label) == tidy
     assert not [label for label in found if ":leaks_" in label]
     # Dev's leak check runs on Linux: its canary is never a skip there.
     assert "//engine/tests/canary:lsan" not in found
     flavours = sorted(
-        set(found) - set(before) - set(sanitizers) - set(leaks_and_benchmarks)
+        set(found)
+        - set(before)
+        - set(sanitizers)
+        - set(leaks_and_benchmarks)
+        - set(tidy)
     )
     assert len(flavours) == 117
     for flavour in ("tysan", "fuzzing", "coverage", "mutate"):

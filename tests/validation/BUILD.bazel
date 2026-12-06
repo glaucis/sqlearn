@@ -43,7 +43,11 @@ sq_pytest_files(
         "test__pytest_sets.py": "D: the pytest sets, which one target a test file replaces",
         "test__record.py": "D: the runners' records, which Bazel's cache replaces",
         "test__sweep.py": "D: the last sweep, which Bazel's --nocache_test_results run replaces",
-        "test__tidy.py": "D: the tidy compile database, which Bazel's clang-tidy (part 6) replaces",
+        "test__tidy.py": (
+            "D: the tidy compile database; part 6 gives each of its properties " +
+            "a Bazel home (engine/bazel/tidy.bzl, //:checks_cover_test), and " +
+            "part 7 deletes the file with CMake"
+        ),
         "test__tree.py": "D: the passed tree, which Bazel's cache replaces",
     },
     options = {

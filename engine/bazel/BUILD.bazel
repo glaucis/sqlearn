@@ -58,6 +58,32 @@ py_library(
 
 exports_files(["sql_test.sh"])
 
+# A translation unit's compile line for the C++ checks, from Bazel's own
+# CppCompile action (engine/bazel/tidy.bzl): the group headers'
+# _virtual_includes folders mapped back to their sources, the layering
+# check's arguments dropped; and its cases.
+py_library(
+    name = "compile_lines",
+    srcs = ["compile_lines.py"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "compile_lines_cases_test",
+    size = "small",
+    srcs = ["compile_lines_cases_test.py"],
+    # No __init__.py is made: the test imports the module by its name.
+    legacy_create_init = 0,
+    deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+)
+
+# The body of every clang-tidy test of a translation unit (sq_tidy_test).
+exports_files(
+    ["tidy_test.py"],
+    visibility = ["//visibility:public"],
+)
+
 # The launcher every test program and canary of ours runs through, which puts
 # the flavour's sanitizer options before the user's (sq_launched_test,
 # engine/bazel/compile_test.bzl), and its own test.

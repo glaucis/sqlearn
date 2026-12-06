@@ -14,6 +14,7 @@
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:compile_test.bzl", "sq_fuzz_target")
+load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(features = [
@@ -42,6 +43,29 @@ sq_fuzz_target(
     ],
     label = "linalg",
 )
+
+# clang-tidy, a test a translation unit (engine/bazel/tidy.bzl): each
+# target's source from its objects' compile, each replay's from its
+# program's, in the flavour the command names.
+[
+    sq_tidy_tests(
+        srcs = ["{}_{}.cpp".format(kind, name)],
+        target = ":{}_{}{}".format(
+            kind,
+            name,
+            "_objects" if kind == "fuzz" else "",
+        ),
+    )
+    for name in [
+        "linalg",
+        "moments",
+        "parse_version",
+    ]
+    for kind in [
+        "fuzz",
+        "replay",
+    ]
+]
 
 # The fuzz tests run in the full tier alone, never by change.
 sq_tier_test(

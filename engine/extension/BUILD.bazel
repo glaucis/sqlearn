@@ -13,6 +13,7 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
 load("//engine/bazel:platforms.bzl", "sq_with_the_step")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
+load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
@@ -75,6 +76,19 @@ cc_library(
         "//engine/bazel/duckdb",
     ],
     alwayslink = True,
+)
+
+# clang-tidy, a test a translation unit (engine/bazel/tidy.bzl), each read
+# from the extension's compile through the transition to release, the one
+# flavour it is built in.
+sq_tidy_tests(
+    srcs = [
+        "src/gram_function.cpp",
+        "src/linalg_functions.cpp",
+        "src/sqlearn_extension.cpp",
+    ],
+    in_release = True,
+    target = ":sqlearn_extension",
 )
 
 # duckdb_extension_sqlearn_describe, which the loader registers, from

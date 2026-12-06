@@ -52,6 +52,7 @@ def _run(
     left_out: Sequence[str] = (),
     clang_format: Sequence[str] = (),
     typed: Sequence[str] | None = None,
+    extra: Sequence[str] = (),
 ) -> subprocess.CompletedProcess[str]:
     command = [
         sys.executable,
@@ -69,6 +70,7 @@ def _run(
         command += ["--clang-format-settings", *clang_format]
     if typed is not None:
         command += ["--typed", *typed]
+    command += extra
     return subprocess.run(
         command,
         env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": str(root.parent)},
@@ -222,6 +224,87 @@ def test_a_run_given_nothing_taken_fails(tmp_path: Path) -> None:
     root = _tree(tmp_path / "t", {"docs/a.md": "a\n"})
     done = _run(root, [])
     assert done.returncode == 1 and "Fix:" in done.stderr, done.stderr
+
+
+# Our C++ sources as clang-tidy's tests take them, _tidy.SOURCES' form.
+TIDY = ["engine/src/*.cpp", ":(exclude)engine/src/cases"]
+
+
+def _tidy(tidied: Sequence[str], *not_tidied: str) -> list[str]:
+    """Return the cover test's arguments for the C++ units."""
+    extra = ["--tidy-sources", *TIDY, "--tidied", *tidied]
+    for entry in not_tidied:
+        extra += ["--not-tidied", entry]
+    return extra
+
+
+def test_a_cxx_source_with_no_tidy_test_fails(tmp_path: Path) -> None:
+    """Each of our C++ sources has its clang-tidy test, or fails, named.
+
+    A source the pathspecs leave out (a case meant to fail) needs none.
+    """
+    files = {
+        "engine/src/a/x.cpp": "",
+        "engine/src/a/y.cpp": "",
+        "engine/src/a/y.hpp": "",
+        "engine/src/cases/c.cpp": "",
+    }
+    root = _tree(tmp_path / "t", files)
+    done = _run(root, _all(root), extra=_tidy(["engine/src/a/x.cpp"]))
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "engine/src/a/y.cpp" in done.stderr and "Fix:" in done.stderr, done.stderr
+    assert "y.hpp" not in done.stderr and "c.cpp" not in done.stderr, done.stderr
+    tidied = ["engine/src/a/x.cpp", "engine/src/a/y.cpp"]
+    done = _run(root, _all(root), extra=_tidy(tidied))
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_a_source_of_another_platform_is_named_with_its_reason(
+    tmp_path: Path,
+) -> None:
+    """A source no build here compiles is named, with why; never unseen."""
+    files = {"engine/src/a/x.cpp": "", "engine/src/a/x_windows.cpp": ""}
+    root = _tree(tmp_path / "t", files)
+    tidied = ["engine/src/a/x.cpp"]
+    named = "engine/src/a/x_windows.cpp=Windows' alone"
+    done = _run(root, _all(root), extra=_tidy(tidied, named))
+    assert done.returncode == 0, done.stdout + done.stderr
+    done = _run(root, _all(root), extra=_tidy(tidied, "engine/src/a/x_windows.cpp="))
+    assert done.returncode == 1 and "no reason" in done.stderr, done.stderr
+    gone = "engine/src/a/gone_windows.cpp=Windows' alone"
+    done = _run(root, _all(root), extra=_tidy(tidied, named, gone))
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "gone_windows.cpp" in done.stderr and "Fix:" in done.stderr, done.stderr
+
+
+def test_a_tidy_test_of_a_submodules_file_fails(tmp_path: Path) -> None:
+    """No clang-tidy test names a file of a submodule, nor of another repository."""
+    inner = _tree(tmp_path / "inner", {"x.cpp": ""})
+    root = _tree(tmp_path / "t", {"engine/src/a/x.cpp": ""})
+    subprocess.run(
+        [
+            *GIT,
+            "-c",
+            "protocol.file.allow=always",
+            "-C",
+            str(root),
+            "submodule",
+            "add",
+            "-q",
+            str(inner),
+            "engine/src/inner",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    taken = [p for p in _all(root) if not p.startswith("engine/src/inner")]
+    ours = ["engine/src/a/x.cpp"]
+    done = _run(root, taken, extra=_tidy(ours))
+    assert done.returncode == 0, done.stdout + done.stderr
+    for theirs in ("engine/src/inner/x.cpp", "../+duckdb+duckdb/src/x.cpp"):
+        done = _run(root, taken, extra=_tidy([*ours, theirs]))
+        assert done.returncode == 1, done.stdout + done.stderr
+        assert theirs in done.stderr and "Fix:" in done.stderr, done.stderr
 
 
 if __name__ == "__main__":

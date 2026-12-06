@@ -6,6 +6,8 @@ Run as:
         --taken <place> ... [--excluded <place> ...]
         [--left-out <folder>=<reason> ...]
         [--clang-format-settings <place> ...] [--typed <place> ...]
+        [--tidy-sources <pathspec> ... --tidied <place> ...
+         [--not-tidied <path>=<reason> ...]]
 
 Every file of ours is checked or named as left out. The files git lists in
 the checkout (`git ls-files --cached --others --exclude-standard`: committed,
@@ -22,7 +24,13 @@ outlives its folders. A `.clang-format` git lists that is not among
 format checks copy) fails, named: those checks would not read it. When
 `--typed` is given (//:typing_test's files), a Python file git lists under
 src/, tests/, docs/ or validation/ that is not among them fails, named:
-ty and mypy would not see it.
+ty and mypy would not see it. When `--tidy-sources` is given (our C++
+sources as git pathspecs, _tidy.SOURCES' form), each source git lists under
+them has a clang-tidy test of its translation unit (`--tidied`, every
+package's `:tidied_files`, engine/bazel/tidy.bzl), but those `--not-tidied`
+names with its reason (a source of another platform, which no build here
+compiles); a source with none fails, named, and so does a test of a file of a
+submodule or of another repository: clang-tidy checks our C++ alone.
 
 The checkout is the folder `--checkout-of`'s real path lies in, at its
 place: the test reads git's state of the checkout itself, so its target is
@@ -57,6 +65,9 @@ def _arguments(argv: list[str]) -> argparse.Namespace:
         "--clang-format-settings", action="extend", nargs="*", default=[]
     )
     parser.add_argument("--typed", action="extend", nargs="*")
+    parser.add_argument("--tidy-sources", action="extend", nargs="*")
+    parser.add_argument("--tidied", action="extend", nargs="*", default=[])
+    parser.add_argument("--not-tidied", action="append", default=[])
     return parser.parse_args(argv)
 
 
@@ -115,6 +126,79 @@ def untyped(found: set[str], typed: set[str]) -> list[str]:
         "Fix: give them to //:typing_files (BUILD.bazel), through the "
         ":python_files of their package (engine/bazel/checks.bzl)"
     ]
+
+
+FIX_UNTIDIED = (
+    "Fix: give it its clang-tidy test where its target is made (sq_group, or "
+    "sq_tidy_tests in its BUILD.bazel; engine/bazel/tidy.bzl), or name it in "
+    "//:checks_cover_test's --not-tidied with why no build here compiles it"
+)
+
+
+def untidied(
+    checkout: Path, pathspecs: list[str], tidied: set[str], not_tidied: dict[str, str]
+) -> list[str]:
+    """Return a refusal of each C++ source of ours without its clang-tidy test.
+
+    The sources are those git lists under `pathspecs` (_tidy.SOURCES' form),
+    less the files `not_tidied` names, each with its reason (a source of
+    another platform: no build here compiles it). A test of a file outside
+    the checkout (`../<repository>/...`) or in a submodule is refused too:
+    clang-tidy checks our C++ alone. A name of `not_tidied` with no reason,
+    or that git does not list, is refused: the list never outlives its files.
+    """
+    lines = []
+    gitlinks = {
+        entry.split("\t", 1)[1]
+        for entry in _git(checkout, "ls-files", "--stage", "-z")
+        if entry.startswith("160000 ")
+    }
+    sources = {
+        p
+        for p in _git(
+            checkout,
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "--",
+            *pathspecs,
+        )
+        if p not in gitlinks and (checkout / p).is_file()
+    }
+    for path, reason in sorted(not_tidied.items()):
+        if not reason.strip():
+            lines.append(
+                f"--not-tidied {path} has no reason.\n"
+                "Fix: say why no build here compiles it"
+            )
+        if path not in sources:
+            lines.append(
+                f"--not-tidied names {path}, which is none of our C++ sources.\n"
+                "Fix: take it off the list (//:checks_cover_test)"
+            )
+    missing = sorted(sources - tidied - set(not_tidied))
+    if missing:
+        listed_ = "".join(f"  {p}\n" for p in missing)
+        lines.append(
+            f"{len(missing)} C++ sources of ours with no clang-tidy test:\n"
+            f"{listed_}{FIX_UNTIDIED}"
+        )
+    theirs = sorted(
+        p
+        for p in tidied
+        if p.startswith(("../", "external/"))
+        or any(p.startswith(g + "/") for g in gitlinks)
+    )
+    if theirs:
+        listed_ = "".join(f"  {p}\n" for p in theirs)
+        lines.append(
+            f"{len(theirs)} clang-tidy tests of a file not ours (a submodule's, "
+            f"or another repository's):\n{listed_}"
+            "Fix: take the test away: clang-tidy checks our C++ alone"
+        )
+    return lines
 
 
 def problems(
@@ -199,6 +283,10 @@ def main(argv: list[str]) -> int:
     lines = problems(found, taken, excluded, left_out, clang_format)
     if arguments.typed is not None:
         lines += untyped(found, {os.path.normpath(p) for p in arguments.typed})
+    tidied = {os.path.normpath(p) for p in arguments.tidied}
+    if arguments.tidy_sources is not None:
+        not_tidied = dict(e.partition("=")[::2] for e in arguments.not_tidied)
+        lines += untidied(checkout, arguments.tidy_sources, tidied, not_tidied)
     for line in lines:
         print(line, file=sys.stderr)  # noqa: T201
     if lines:
@@ -206,7 +294,12 @@ def main(argv: list[str]) -> int:
     print(  # noqa: T201
         f"{len(found)} files git lists: {len(taken)} checked, "
         f"{len(excluded)} excluded by name, "
-        f"{len(left_out)} folders left out with a reason."
+        f"{len(left_out)} folders left out with a reason"
+        + (
+            f"; {len(tidied)} C++ units with a clang-tidy test."
+            if arguments.tidy_sources is not None
+            else "."
+        )
     )
     return 0
 

@@ -39,6 +39,13 @@ exports_files(
 # mutation run (:mutate_test, validation/_mutate.py, tests/validation).
 exports_files(["mull.yml"])
 
+# clang-tidy's settings for our C++, which every clang-tidy test of a
+# translation unit links into its execution root (engine/bazel/tidy.bzl).
+exports_files(
+    [".clang-tidy"],
+    visibility = ["//visibility:public"],
+)
+
 # clang-format's settings, which the format checks of the C++ copy beside
 # the files (engine/bazel/checks.bzl).
 filegroup(

@@ -13,6 +13,11 @@
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_profile_test the hardening benchmark in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_release_test the hardening benchmark in release, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:bench_hardening_tidy_bench_hardening clang-tidy on the hardening benchmark, macOS's alone as its program: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_extensive clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_fast clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_none clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/src/raw:test_raw_tidy_test_hardening_modes clang-tidy on raw's test of libc++'s hardening modes, which raw's program compiles on macOS alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)
@@ -148,6 +153,11 @@
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_profile_test the hardening benchmark in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_release_test the hardening benchmark in release, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:bench_hardening_tidy_bench_hardening clang-tidy on the hardening benchmark, macOS's alone as its program: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_extensive clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_fast clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_none clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/src/raw:test_raw_tidy_test_hardening_modes clang-tidy on raw's test of libc++'s hardening modes, which raw's program compiles on macOS alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)
@@ -309,6 +319,11 @@
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_profile_test the hardening benchmark in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_release_test the hardening benchmark in release, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:bench_hardening_tidy_bench_hardening clang-tidy on the hardening benchmark, macOS's alone as its program: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_extensive clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_fast clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_none clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/src/raw:test_raw_tidy_test_hardening_modes clang-tidy on raw's test of libc++'s hardening modes, which raw's program compiles on macOS alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)
@@ -474,6 +489,11 @@
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_profile_test the hardening benchmark in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_release_test the hardening benchmark in release, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:bench_hardening_tidy_bench_hardening clang-tidy on the hardening benchmark, macOS's alone as its program: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_extensive clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_fast clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_none clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/src/raw:test_raw_tidy_test_hardening_modes clang-tidy on raw's test of libc++'s hardening modes, which raw's program compiles on macOS alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)
@@ -635,6 +655,11 @@
 //engine/bench:hardening_modes_flags_release_test libc++'s hardening modes' library in release, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_profile_test the hardening benchmark in profile, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
 //engine/bench:bench_hardening_flags_release_test the hardening benchmark in release, macOS's alone: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:bench_hardening_tidy_bench_hardening clang-tidy on the hardening benchmark, macOS's alone as its program: it measures libc++'s hardening modes, macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_extensive clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_fast clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/bench:hardening_modes_tidy_hardening_none clang-tidy on libc++'s hardening modes' library, macOS's alone: libc++ is macOS's standard library, which no Linux build uses
+//engine/src/raw:test_raw_tidy_test_hardening_modes clang-tidy on raw's test of libc++'s hardening modes, which raw's program compiles on macOS alone: libc++ is macOS's standard library, which no Linux build uses
 //engine/src/raw:test_raw_flags_dev_test raw's test program in dev: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/src/raw:test_raw_flags_release_test raw's test program in release: libc++'s hardening mode and Accelerate's link, both macOS's alone
 //engine/bazel/tests:coverage_flavour_must_catch2 the coverage flavour, built on macOS alone: both coverage gates are macOS's (engine/bazel/flags.bzl)

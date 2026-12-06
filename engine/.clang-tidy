@@ -3,7 +3,10 @@
 # engine/tests, engine/bench and engine/extension/src, through `just check local analysis`,
 # with the Clang static analyser (clang-analyzer-*), every finding an error.
 # The submodules are never checked: their headers are system headers to our
-# targets, and HeaderFilterRegex names our directories alone.
+# targets, and HeaderFilterRegex names our directories alone. Nor are the
+# headers a build generates, in CMake's build folder or Bazel's output folder
+# (bazel-out), where a group's headers are never read: Bazel's tests map them
+# to their sources, and fail one read there (engine/bazel/tidy_test.py).
 #
 # The checks turned off, each after the families it belongs to:
 #
@@ -24,7 +27,7 @@ Checks: >
   -bugprone-easily-swappable-parameters
 WarningsAsErrors: '*'
 HeaderFilterRegex: '.*/engine/(src|tests|bench|extension/src)/.*'
-ExcludeHeaderFilterRegex: '.*/engine/(duckdb-python|third_party|build)/.*'
+ExcludeHeaderFilterRegex: '.*/(engine/(duckdb-python|third_party|build)|bazel-out)/.*'
 SystemHeaders: false
 FormatStyle: none
 CheckOptions:

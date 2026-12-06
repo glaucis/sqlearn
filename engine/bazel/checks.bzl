@@ -248,6 +248,18 @@ def sq_checks(exclude = {}):
                [prefix + b + ":python_files" for b in below],
         visibility = ["//:__subpackages__"],
     )
+
+    # The source of each clang-tidy test of a translation unit made above
+    # in the package (engine/bazel/tidy.bzl), for //:checks_cover_test.
+    tidied = []
+    for rule in native.existing_rules().values():
+        if rule["kind"].startswith("_sq_tidy_unit"):
+            tidied.append(native.package_relative_label(rule["src"]))
+    native.filegroup(
+        name = "tidied_files",
+        srcs = tidied + [prefix + b + ":tidied_files" for b in below],
+        visibility = ["//:__subpackages__"],
+    )
     native.filegroup(
         name = "excluded_files",
         srcs = native.glob(patterns, allow_empty = True) + [prefix + b + ":excluded_files" for b in below],

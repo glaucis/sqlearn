@@ -11,6 +11,7 @@ load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
 load("//engine/bazel:platforms.bzl", "SQ_CPPTRACE_DEFINES")
+load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
@@ -73,6 +74,18 @@ sq_args_test(
     archive = ARCHIVE_ALLOWED,
     compile = COMPILE_ALLOWED + FEATURES + SQ_COPTS,
     defines = SQ_DEFINES + _DEFINES + _DEPENDENCY_DEFINES,
+    in_release = True,
+    target = ":bindings",
+)
+
+# clang-tidy, a test a translation unit (engine/bazel/tidy.bzl), each read
+# from the bindings' compile through the transition to release, the one
+# flavour they are built in.
+sq_tidy_tests(
+    srcs = [
+        "connection.cpp",
+        "module.cpp",
+    ],
     in_release = True,
     target = ":bindings",
 )
