@@ -169,31 +169,6 @@ _sq_iwyu_unit_in_release = _unit_rule(sq_release_transition)
 _BODY = "//engine/bazel:tidy_test.py"
 _CLANG_TIDY = "@sq_locked_llvm//:clang-tidy"
 
-# The units clang-tidy fails on Linux alone: misc-include-cleaner on glibc's
-# headers (engine/.clang-tidy's IgnoreHeaders name the macOS SDK's), and
-# includes used only under `#if defined(__APPLE__)`. Today's analysis never
-# runs on Linux (verify's Linux proof holds no check), so these are the
-# tree's, first seen at part 6a's checkpoint (bazel.yml runs 47593757547 and
-# 47593760291; docs/plans/2026-12-03-bazel.md, "Waiting on Tomas"). Each is
-# macOS's alone until its findings are fixed, and listed with its reason in
-# engine/bazel/skipped_on_linux.txt, whose check fails once one is not
-# skipped: then it leaves this list too.
-_FAILS_ON_LINUX = [
-    "engine/src/crash/handler.cpp",
-    "engine/src/raw/blas.cpp",
-    "engine/src/raw/images.cpp",
-    "engine/src/raw/signal_stack.cpp",
-    "engine/tests/crash/test_handler.cpp",
-    "engine/tests/linalg/test_eigh.cpp",
-    "engine/tests/raw/test_lapack.cpp",
-    "engine/tests/raw/test_signal_safe.cpp",
-]
-
-def _path(src):
-    """Return a source's path from the repository's root."""
-    label = native.package_relative_label(src)
-    return label.package + "/" + label.name
-
 def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs):
     """The clang-tidy test of one translation unit.
 
@@ -205,11 +180,8 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
             no other; None, the unit must pass.
         in_release: Whether `target` is read through the transition to
             release, where it is built (the module's units, the benchmarks).
-        **kwargs: The test's own attributes (target_compatible_with); a
-            unit of _FAILS_ON_LINUX is macOS's alone besides.
+        **kwargs: The test's own attributes (target_compatible_with).
     """
-    if _path(src) in _FAILS_ON_LINUX:
-        kwargs["target_compatible_with"] = _on_macos(kwargs.get("target_compatible_with"))
     unit = name + "_unit"
     (_sq_tidy_unit_in_release if in_release else _sq_tidy_unit)(
         name = unit,
