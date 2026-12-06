@@ -23,7 +23,7 @@ sq_must_not_compile(
     src = "conversion.cpp",
     diagnostic = "[-Werror,-Wshorten-64-to-32]",
     msvc_diagnostic = "C4244",
-    msvc_off = ["/wd4245"],
+    msvc_off = ["/wd4244"],
     warning = "conversion",
 )
 
