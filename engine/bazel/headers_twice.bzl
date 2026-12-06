@@ -35,9 +35,8 @@ def sq_twice_text(include):
     return "// {0} alone, twice (engine/bazel/headers_twice.bzl).\n#include \"{0}\"\n#include \"{0}\"\n".format(include)
 
 _TwiceInfo = provider(
-    doc = "The units of sq_headers_twice: each header's include path, its unit and the unit's text.",
+    doc = "The units of sq_headers_twice: each header's include path and its unit.",
     fields = {
-        "texts": "A dict of each header's include path to its unit's text.",
         "units": "A dict of each header's include path to its unit's path.",
     },
 )
@@ -50,19 +49,16 @@ def _include(file):
 
 def _units_impl(ctx):
     units = {}
-    texts = {}
     outputs = []
     for header in ctx.files.hdrs:
         include = _include(header)
         unit = ctx.actions.declare_file("{}/{}.cpp".format(ctx.label.name, include.removesuffix(".hpp")))
-        text = sq_twice_text(include)
-        ctx.actions.write(unit, text)
+        ctx.actions.write(unit, sq_twice_text(include))
         units[include] = unit.path
-        texts[include] = text
         outputs.append(unit)
     return [
         DefaultInfo(files = depset(outputs)),
-        _TwiceInfo(texts = texts, units = units),
+        _TwiceInfo(units = units),
     ]
 
 _units = rule(
@@ -97,8 +93,12 @@ def _cover_impl(ctx):
                 include,
             ))
             continue
-        if info.texts[include] != sq_twice_text(include) or info.texts[include].count("#include \"{}\"".format(include)) != 2:
-            analysistest.fail(env, "the unit of {} does not include it twice".format(include))
+
+        # The text every unit is written with (_units_impl); the written
+        # file itself is not readable at analysis, and its compile is
+        # :<name>_test's.
+        if sq_twice_text(include).count("#include \"{}\"".format(include)) != 2:
+            analysistest.fail(env, "sq_twice_text does not include {} twice".format(include))
         if unit not in compiled:
             analysistest.fail(env, "{} does not compile {}, the unit of {}".format(
                 ctx.attr.target_under_test.label,

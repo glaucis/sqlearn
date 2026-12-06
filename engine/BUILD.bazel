@@ -226,7 +226,8 @@ sq_groups_manifest(
 # The layering check on it: the rules Bazel's layering_check has no twin of
 # (a stale dependency, an include climbing out with ..), and every other of
 # validation/_layering.py; a folder under src/ that :groups leaves out, a
-# package or a folder of this package's own files, fails it.
+# package or a folder of this package's own files, fails it. A file directly
+# under src/ (a README) lies in no folder, so it names none.
 sq_layering_test(
     name = "layering_test",
     folders = sorted({
@@ -234,10 +235,14 @@ sq_layering_test(
         for path in subpackages(
             include = ["src/**"],
             allow_empty = True,
-        ) + glob(
-            ["src/**"],
-            allow_empty = True,
-        )
+        ) + [
+            file
+            for file in glob(
+                ["src/**"],
+                allow_empty = True,
+            )
+            if "/" in file.removeprefix("src/")
+        ]
     }.keys()),
     manifest = ":groups",
 )

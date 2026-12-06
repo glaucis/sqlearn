@@ -42,7 +42,8 @@ A group gives these targets in its package:
   `:<name>_headers_twice_cover_test`;
 - `:<name>_layering`, its entry in the layering's manifest (//engine:groups,
   engine/bazel/layering.bzl): its name, folder and group dependencies, and
-  its files and its tests';
+  its files and its tests', every file of each folder whatever its suffix
+  (`:<name>_files`), as validation/_layering.py reads every file git lists;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -460,10 +461,18 @@ def sq_group(
             for d in deps
             if _is_group(native.package_relative_label(d))
         ],
-        files = [":" + name + "_sources"] + (
+        files = [":" + name + "_files"] + (
             [] if tests == None else ["//engine/tests/{}:checked_files".format(name)]
         ),
         visibility = ["//engine:__pkg__"],
+    )
+
+    # Every file of the folder, whatever its suffix (a `.h`, a `.inc`, a
+    # `.mm` includes as a `.hpp` does), for the layering's entry above.
+    native.filegroup(
+        name = name + "_files",
+        srcs = native.glob(["**"], allow_empty = True),
+        visibility = ["//visibility:private"],
     )
 
     # Every source and header of the folder, compiled or not, for the

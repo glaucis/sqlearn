@@ -227,6 +227,19 @@ _IWYU_MAPPINGS = "@sq_build_tools//:iwyu_mappings"
 _OUR_MAPPINGS = "//engine:iwyu.imp"
 _MACOS = ["@platforms//os:macos"]
 
+def _on_macos(compatible):
+    """Return `compatible` with macOS added, or macOS's alone when None.
+
+    A caller's constraints narrow the test further; they never take it off
+    macOS's alone, where include-what-you-use runs (a list naming macOS
+    already is kept as it is, since a label given twice is refused).
+    """
+    if compatible == None:
+        return _MACOS
+    if type(compatible) == "list" and _MACOS[0] in compatible:
+        return compatible
+    return compatible + _MACOS
+
 def sq_iwyu_test(name, target, src, in_release = False, **kwargs):
     """The include-what-you-use test of one translation unit, macOS's alone.
 
@@ -237,9 +250,9 @@ def sq_iwyu_test(name, target, src, in_release = False, **kwargs):
         in_release: Whether `target` is read through the transition to
             release, as its clang-tidy test is.
         **kwargs: The test's own attributes; its target_compatible_with,
-            when given, is macOS's already.
+            when given, is added to macOS's, never in its place.
     """
-    compatible = kwargs.pop("target_compatible_with", None) or _MACOS
+    compatible = _on_macos(kwargs.pop("target_compatible_with", None))
     unit = name + "_unit"
     (_sq_iwyu_unit_in_release if in_release else _sq_iwyu_unit)(
         name = unit,
