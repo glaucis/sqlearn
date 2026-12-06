@@ -112,12 +112,16 @@ sq_no_other_toolchain_test(
 )
 
 # Windows' program and its relink (windows/): hello's objects, archived once
-# and linked twice into two programs. A header of it is parsed alone
-# (parse_headers), as our groups' are: MSVC's compile of it alone.
+# and linked twice into two programs. Every object of it is kept
+# (alwayslink, MSVC's /WHOLEARCHIVE:): a link of archives alone finds no
+# entry point (run 47631782883, LNK1561), as main and the C runtime's
+# default libraries are named by the object. A header of it is parsed
+# alone (parse_headers), as our groups' are: MSVC's compile of it alone.
 cc_library(
     name = "hello_objects",
     srcs = ["hello.cpp"],
     hdrs = ["parsed.hpp"],
+    alwayslink = True,
     features = ["parse_headers"],
     visibility = ["//engine/bazel/toolchain/probe/windows:__pkg__"],
 )
