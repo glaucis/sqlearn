@@ -83,12 +83,16 @@ MSVC_NEVER_EXACT = (
     "/fp:precise",
     "/D_MSVC_STL_HARDENING=1",
     "/D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING",
-    "/DNOMINMAX",
     "/DWIN32_LEAN_AND_MEAN",
 )
 """Flags of ours under MSVC (engine/bazel/flags.bzl's _MSVC_* lines, the
 bindings' deprecation define of engine/CMakeLists.txt) that no compile of
-the step may carry."""
+the step may carry. NOMINMAX is not among them: DuckDB's re2 defines it
+itself on Windows (run 47662437067)."""
+
+RESOURCE_SUFFIXES = (".rc",)
+"""A resource script, which CMake compiles with the Windows SDK's rc.exe on
+Windows (DuckDB's version.rc): no compiler's, so no part's flags hold."""
 
 MSVC_NEVER_PREFIX = ("/Z7", "/Zi", "/ZI", "/MD", "/MTd", "/fsanitize", "/arch:")
 """Debug information (none in Release, the Windows log's §4.7), the DLL or
@@ -298,6 +302,8 @@ def flag_failures(
     never = MSVC_NEVER_PREFIX if windows else NEVER_PREFIX + PLACE_NEVER[place]
     never_exact = MSVC_NEVER_EXACT if windows else NEVER_EXACT
     for entry in entries:
+        if source(entry).endswith(RESOURCE_SUFFIXES):
+            continue
         args = arguments(entry)
         if windows:
             args = [args[0]] + [msvc_spelling(a) for a in args[1:]]
@@ -379,6 +385,8 @@ def launcher_failures(
     # write the drive's letter in either).
     known = {slashes(c).lower() for c in compilers.values() if c}
     for entry in entries:
+        if source(entry).endswith(RESOURCE_SUFFIXES):
+            continue
         first = arguments(entry)[0]
         if slashes(first).lower() not in known:
             failures.append(

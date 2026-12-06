@@ -19,9 +19,13 @@ fail() {
 
 scratch=$(mktemp -d "${TEST_TMPDIR:-/tmp}/step_cores_test.XXXXXX")
 
-# The counter step.sh runs on this system.
+# The counter step.sh runs on this system. On Windows the scratch folder is
+# given Git's spelling, /c/..., since C:/... would split the PATH at its colon.
 case $(uname -s) in
-MINGW* | MSYS*) counter=nproc ;;
+MINGW* | MSYS*)
+    counter=nproc
+    scratch=$(cygpath -u "$scratch")
+    ;;
 *) counter=getconf ;;
 esac
 

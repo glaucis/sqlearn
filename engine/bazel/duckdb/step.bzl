@@ -239,9 +239,12 @@ def _impl(ctx):
     # Beside bin/, never inside it: no target's output can land there. On
     # Windows in the output base itself, two folders above the execution
     # root: beside bin/ an object's path passed cl.exe's 260 characters
-    # (C1083, 268 characters, run 47661454390).
+    # (C1083, 268 characters, run 47661454390); there, in _sq_step/step_msvc,
+    # the longest was 247 (CMake names an object of a source outside the
+    # tree by the source's whole path, run 47662437067), so its name is
+    # short too. Windows has one step.
     if windows:
-        arguments.add("--build", "../../_sq_step/" + ctx.label.name)
+        arguments.add("--build", "../../_duckdb")
     else:
         arguments.add("--build", "{}/_sq_duckdb_step/{}/{}".format(ctx.bin_dir.path.rpartition("/")[0], ctx.label.package, ctx.label.name))
     arguments.add("--lib", archives[0].dirname)
