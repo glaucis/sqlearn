@@ -285,11 +285,11 @@ and arm64 47608429052, failed in exactly `//:docs_test`,
   `docs/architecture/testing.md`, `docs/architecture/stores.md` (the new
   stores' sizes, measured), `HANDOFF.md` (by the main session)
 
-- [ ] **Step 1: Each check, line by line.** For each check of 6a's "Settled
+- [x] **Step 1: Each check, line by line.** For each check of 6a's "Settled
   before this plan" (the pass mark's list), the task where it passed on the
   tree and failed on its planted fault, with the command or run. A check
   with no planted fault seen is the mark missed: stop.
-- [ ] **Step 2: A docs-only change runs the docs' checks alone.** On this
+- [x] **Step 2: A docs-only change runs the docs' checks alone.** On this
   Mac, after a passed `tools/bin/bazel test --test_tag_filters=-full //...`
   with nothing changed since, one word of a page under
   `docs/architecture/` changed → the same command with
@@ -300,21 +300,21 @@ and arm64 47608429052, failed in exactly `//:docs_test`,
   is read: one that declares the page is in the set by its reason; one that
   does not is a declared input too wide, fixed, and the step run again.
   Then the word put back.
-- [ ] **Step 3: The full tier and Linux**: `bash engine/bazel/full.sh
+- [x] **Step 3: The full tier and Linux**: `bash engine/bazel/full.sh
   --place macos` on the branch's last code commit, and task 9's runs on
   that commit (dispatched again if the code moved after them). Write the
   times and loads.
-- [ ] **Step 4: Today's commands still judge**: `just check local all`,
+- [x] **Step 4: Today's commands still judge**: `just check local all`,
   `just test local python`, `just test local engine`, `just validate local
   gram linalg`, `just build local docs`, and `tools/bin/bazel test
   --test_tag_filters=-full //...` → pass. Name each in the report.
-- [ ] **Step 5: The properties**: each row of the inventory's §5 that
+- [x] **Step 5: The properties**: each row of the inventory's §5 that
   `test_tidy.py` and `test__tidy.py` pin (clang-tidy's raw `new` and pointer
   arithmetic, the raw layer's relaxation, every header alone with the
   bindings', our sources alone and none skipped), `test__layering.py`'s
   real-engine row and `test__checks.py`'s C++ row, with its Bazel home, or
   its line under "Properties retired" with why.
-- [ ] **Step 6: Write the pages**: "Part 6b, as built" with each departure
+- [x] **Step 6: Write the pages**: "Part 6b, as built" with each departure
   from the plans and its reason, and the tick; "Measured" (the targets'
   count; the by-change no-op time before and after the checks; each kind's
   cold time; the docs test and the runners cold and warm; the full tier on
@@ -326,7 +326,7 @@ and arm64 47608429052, failed in exactly `//:docs_test`,
   leaves to 7 and 8 (`.clangd`, `just check` and `just validate` on Bazel
   by the tags `check_<kind>` and `validate`, the deletions of `_checks.py`,
   `_tidy.py`, `_record.py` and the files of fate D or R, Windows' checks).
-- [ ] **Step 7: Commit**: `docs: part 6 of the move to Bazel, measured
+- [x] **Step 7: Commit**: `docs: part 6 of the move to Bazel, measured
   (#106)`.
 
 Then the main session: a fresh reviewer over the whole branch; `just verify

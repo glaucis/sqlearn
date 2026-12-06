@@ -110,13 +110,19 @@ place alone, afresh once: a check reads the sources, not a flavour's program, so
 the `release`, sanitizer, `fuzzing` and `mutate` rows filter them out
 (`--test_tag_filters=-check`) rather than run them again for nothing. Each
 package's `sq_checks()`, called last in its `BUILD.bazel`, lists its checks in
-`:check_tests` (a check made after it fails the analysis), and `//:check_tests`
-lists them all; `full_rows_test` fails when one is run by no row of a place,
+`:check_tests` (a check made after it fails the analysis, by the macro that
+made it or by the finalizer `:checks_after`), and `//:check_tests` lists them
+all; `full_rows_test` fails when one is run by no row of a place,
 unless on Linux it is a line of `engine/bazel/skipped_on_linux.txt`, or by a row
 other than `dev`. On Linux every check runs but include-what-you-use and the
 clang-tidy of the five units of libc++'s hardening modes (macOS's alone, as
 their programs are), the skips of the list's `[change]` and `[dev]` sections;
-its `[release]`, `[tsan]` and `[lsan]` sections list no check. The old commands
+its `[release]`, `[tsan]` and `[lsan]` sections list no check. A change to one
+page under `docs/architecture/` reruns that directory's format, lint and
+spelling tests, `//:docs_test`, the tests that declare the page
+(`//tests/docs:test_commands` reads every page there) and the `external` tests,
+which run every time: 13 tests on macOS, no compile (measured 2026-12-06). The
+old commands
 (`just check local <type>`, `just validate local <area>`) stay the judge until
 the cut-over.
 
