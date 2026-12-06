@@ -367,6 +367,15 @@ def sq_msvc_toolchain(name, args, **kwargs):
         feature_name = "parse_showincludes",
     )
 
+    # No stripping: a program's <name>.stripped, which Bazel declares for
+    # every cc_binary, is the program itself (MSVC has no strip; its debug
+    # information is in a .pdb beside the program, which nothing here asks
+    # for), as rules_cc's own MSVC toolchain has it.
+    cc_feature(
+        name = prefix + "no_stripping",
+        feature_name = "no_stripping",
+    )
+
     # A param file in the quoting link and lib read.
     cc_feature(
         name = prefix + "windows_quoting_for_param_files",
@@ -426,6 +435,7 @@ def sq_msvc_toolchain(name, args, **kwargs):
         ":" + prefix + "no_legacy_features",
         ":" + prefix + "targets_windows",
         ":" + prefix + "parse_showincludes",
+        ":" + prefix + "no_stripping",
         ":" + prefix + "windows_quoting_for_param_files",
         ":" + prefix + "external_include_paths",
     ]
