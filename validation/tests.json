@@ -7208,7 +7208,19 @@
     },
     {
       "area": "validation/_layering",
+      "name": "tests/validation/test__layering.py::test_a_group_folder_no_manifest_names_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_layering",
       "name": "tests/validation/test__layering.py::test_a_group_including_the_bindings_is_refused",
+      "outcome": "passed",
+      "tier": "quick"
+    },
+    {
+      "area": "validation/_layering",
+      "name": "tests/validation/test__layering.py::test_a_stale_dependency_from_a_bazel_manifest_is_refused",
       "outcome": "passed",
       "tier": "quick"
     },
