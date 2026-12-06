@@ -75,22 +75,30 @@ and, on Linux, `sandbox_test`.
 **On Windows under Bazel** (part 8 of the move, until part 7 cuts over):
 `bazel.yml` runs on `windows-2025` and `windows-11-arm` with MSVC, its own
 rule-based toolchain (`@sq_msvc`, `engine/bazel/toolchain/msvc.bzl`) and Bazel's
-Windows binary from the lock. Until part 8b builds Python there, its default
-patterns are `full.sh --patterns windows-change` (`CXX_WINDOWS`: `//engine/...`
-less Bazel's Python and the packages of `//engine/bazel/...` that hold a
-`py_test`, then `//engine/bazel/tests:windows_tests`), and its tag filter is
-`-full,-check`: no check runs on Windows, each incompatible there
-(`windows_checks_test`). What it skips as incompatible is
+Windows binary from the lock. Its default patterns are `//...`, as elsewhere,
+and its tag filter is `-full,-check`: no check runs on Windows, each
+incompatible there (`windows_checks_test`). What it skips as incompatible is
 `engine/bazel/skipped_on_windows.txt`, a section a tier and row. Every Windows
-run begins with the analysis of `//...` (`continue-on-error`), the list of what
-has no Windows answer yet. Each group's program, the canaries MSVC has (`asan`
-in `dev`, `msvc_leak` in `debug`, with the debug heap's leak check linked into
-every test program there), `conversion` and its control run in `dev` by change;
-the `[dies]` cases of `crash_test`, which MSVC's `dev` filters out as CMake
-does, run in the full tier's `debug` and `release` rows. With `-f today=true`
-the `today` job configures today's presets and runs `just preset=<p> test
-local engine` for `release`, `debug` and `dev`, with CTest's JUnit files, to
-set beside Bazel's twins.
+run begins with the analysis of `//...` (`continue-on-error`), which names each
+target with no Windows answer. Each group's program, the canaries MSVC has
+(`asan` in `dev`, `msvc_leak` in `debug`, with the debug heap's leak check
+linked into every test program there), `conversion` and its control run in
+`dev` by change; the `[dies]` cases of `crash_test`, which MSVC's `dev` filters
+out as CMake does, run in the full tier's `debug` and `release` rows. The
+module, `_duckdb.pyd`, is linked in release whatever the flavour, and the Python
+tests run on Bazel's Python 3.12 alone, today's scope: the files of
+`tests/conftest.py`'s `WINDOWS_SKIPPED` (the Mac's and Linux's tooling) are
+incompatible there through `SQ_WINDOWS_SKIPPED` in `engine/bazel/pytest.bzl`,
+held equal to it by `windows_skipped_test`, and those whose subject Windows does
+not build (the crash report on a POSIX signal, `sqlearn_gram`, the linear
+algebra) through `SQ_WINDOWS_NOT_BUILT`, each with its reason; a skip on Windows
+alone is listed under `skips_on["windows"]`. `test_extension` compiles its user
+extension with MSVC's `cl` from `@sq_msvc`'s environment (`msvc = True`), never
+the runner's `PATH`. With `-f today=true` the `today` job configures today's
+presets and runs `just preset=<p> test local engine` for `release`, `debug` and
+`dev`, with CTest's JUnit files, then builds the module with uv's sync and runs
+today's Python tests of the files Bazel has targets for (`just runner bazel
+today`), to set beside Bazel's twins.
 
 **The full tier under Bazel** (part 5 of the move): one command,
 `bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` or
@@ -112,8 +120,10 @@ programs `dev` and `release` already ran. DuckDB's steps' own tests are left out
 too: under `--config=llvm` the sanitized step's folder is another, and its tests
 there built a second sanitized DuckDB, about 7 minutes cold; `dev` runs them.
 `debug` and `profile` have no row on macOS or Linux: no proof runs them there,
-and their flags tests run by change. Windows' rows are MSVC's `dev`, `debug` and
-`release` over `CXX_WINDOWS`, each filtering the checks out, `dev`'s too; no
+and their flags tests run by change. Windows' rows are MSVC's `dev` (over
+`//...`, as elsewhere), `debug` (our C++, as a sanitizer's row) and `release`
+(the release row's patterns and the Python tests, `//tests/...` less the
+coverage gate), each filtering the checks out, `dev`'s too; no
 benchmark is built there, and `profile` has no row (no Windows stage of #89
 built it); the load column says `n/a`, since Git's bash has no `uptime`.
 `//engine/bazel/tests:full_rows_test` holds the rows to `.bazelrc`'s flavours.

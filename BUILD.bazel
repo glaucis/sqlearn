@@ -6,7 +6,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:checks.bzl", "sq_check", "sq_checks", "sq_paths")
 load("//engine/bazel:declares_test.bzl", "sq_declares_test")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
 load("//engine/bazel:tree.bzl", "sq_folder")
 
 exports_files(
@@ -385,6 +385,9 @@ py_test(
         "external",
         "no-cache",
     ],
+    # Not Windows': it holds every file to its checks, and no check runs on
+    # Windows (ruling 9 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

@@ -13,11 +13,19 @@ tests run on 3.12 alone, as `just/test.just` runs them today (ruling 10 of
 docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md),
 every other place on every version.
 
+With `--machine`, the processor the interpreter runs on, as
+`platform.machine()` gives it, is the place's: on Windows arm64 an x64
+Python would run emulated and pass every other test (part 8a's review focus
+1), so the place's own word for its processor is held, and printed with
+`sys.version` (part 8b's task 10).
+
     python_versions_test.py <uv.lock> <major.minor> [--compatibilities <json>]
+        [--machine <name>]
 """
 
 import importlib.metadata
 import json
+import platform
 import sys
 import tomllib
 from pathlib import Path
@@ -79,18 +87,36 @@ def compatibility_problems(read: dict[str, dict[str, list[str]]]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     """Return 0 when the Python, numpy and the compatibilities are as asked."""
-    if len(argv) not in (3, 5) or (len(argv) == 5 and argv[3] != "--compatibilities"):
+    options = dict(zip(argv[3::2], argv[4::2], strict=False))
+    if (
+        len(argv) < 3
+        or len(argv) % 2 == 0
+        or not set(options) <= {"--compatibilities", "--machine"}
+    ):
         print(  # noqa: T201
             "Fix: python_versions_test.py <uv.lock> <major.minor> "
-            "[--compatibilities <json>]",
+            "[--compatibilities <json>] [--machine <name>]",
             file=sys.stderr,
         )
         return 2
     want = tuple(int(part) for part in argv[2].split("."))
     # Each kind of failure with the Fix: line that fits it.
     failures: list[tuple[str, str]] = []
-    if len(argv) == 5:
-        read = json.loads(Path(argv[4]).read_text(encoding="utf-8"))
+    if "--machine" in options:
+        print(f"Python {sys.version} on {platform.machine()}")  # noqa: T201
+        if platform.machine() != options["--machine"]:
+            failures.append(
+                (
+                    f"Python runs on {platform.machine()}, not the place's "
+                    f"{options['--machine']}",
+                    "Fix: give the place Bazel's interpreter of its own processor "
+                    "(MODULE.bazel's python.toolchain, rules_python's platforms)",
+                )
+            )
+    if "--compatibilities" in options:
+        read = json.loads(
+            Path(options["--compatibilities"]).read_text(encoding="utf-8")
+        )
         failures += [
             (
                 problem,

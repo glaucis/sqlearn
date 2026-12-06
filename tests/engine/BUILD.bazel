@@ -48,13 +48,15 @@ sq_pytest_files(
         "test_crash_report.py": {"imports_sqlearn": True},
         # It builds a user's extension (data/answer.c) with the system's cc and
         # the locked cmake, against DuckDB's headers and its metadata footer's
-        # script, copied where the submodule lies.
+        # script, copied where the submodule lies; on Windows with MSVC's cl
+        # and its Visual Studio's CMake, from @sq_msvc's environment (msvc).
         "test_extension.py": {
             "data": [
                 "data/answer.c",
                 "@duckdb_python//:extension_kit",
             ],
             "imports_sqlearn": True,
+            "msvc": True,
         },
         "test_gram_memory.py": {"imports_sqlearn": True},
         "test_linalg_memory.py": {"imports_sqlearn": True},

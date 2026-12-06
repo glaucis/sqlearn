@@ -41,19 +41,21 @@ fault:
 - with a stand-in Bazel whose tsan row fails, the script runs every later
   row, exits 1, and its closing table names tsan as failed, the others as
   passed.
-- `full.sh --patterns windows-change`, Windows' default patterns until 8b
-  builds Python there (ruling 19 of part 8a's plan), is `--patterns cxx`
-  less the packages that ruling names (`WINDOWS_LEFT_OUT`), then the
-  suite of //engine/bazel/tests's Windows tests (`WINDOWS_TAKEN_BACK`), no
-  more and no fewer; `--patterns cxx` is the patterns of Linux's tsan row, and
-  `--patterns every` its dev row's;
+- `--patterns cxx` is the patterns of Linux's tsan row, `--patterns every`
+  its dev row's, and `--patterns release` its release row's;
+  `--patterns python` is `//tests/...` less the coverage gate, which a
+  row of macOS's runs;
 - Windows' rows (ruling 12 of part 8a's plan) are the flavours MSVC builds
   (flags.bzl's `_MSVC_FLAVORS`), each a row or named as having none, with
-  no `--config=llvm`; each row tests `--patterns windows-change` and
+  no `--config=llvm`; its dev row tests `--patterns every`, as the other
+  places' dev rows do, its debug row `--patterns cxx`, and its release row
+  `--patterns release` then `--patterns python` (part 8b's task 10), so
+  the dev and release rows run the module's and the Python tests; each
   filters the checks out, its dev row too (where macOS's and Linux's run
   every check), so no check runs on Windows (ruling 9); no benchmark is
   built there (ruling 10). A stand-in tsan row, an unfiltered dev row, a
-  row that runs a check and a benchmark's build are each checked to fail;
+  row that runs a check, a benchmark's build and a release row without the
+  Python tests are each checked to fail;
 - with a stand-in Bazel and no `uptime` on the PATH, as in Git's bash,
   `full.sh --place windows` runs its three rows and its table's load
   column says `n/a`.
@@ -81,22 +83,17 @@ LLVM = "--config=llvm"
 PACKAGES = ("/...", ":all", ":*")
 # The patterns of the by-change tier, which the dev row runs everything of.
 EVERYTHING = "//..."
-# What Windows' patterns leave out of CXX until 8b (ruling 19): Bazel's
-# Python, and each package of //engine/bazel/... with a py_test, one a package.
-WINDOWS_LEFT_OUT = [
-    "-//engine/bazel/python/...",
-    "-//engine/bazel:all",
-    "-//engine/bazel/blas:all",
-    "-//engine/bazel/tests:all",
-    "-//engine/bazel/tests/checks:all",
-    "-//engine/bazel/tests/pytest:all",
-    "-//engine/bazel/toolchain/tests:all",
-]
-# What Windows' patterns take back after leaving its package out: the suite
-# of every Windows test of //engine/bazel/tests (part 8a, task 4), which has
-# no py_test, so a default Windows run runs MSVC's flags rows, refusals,
-# canaries' tests and the cpptrace and identity tests.
-WINDOWS_TAKEN_BACK = ["//engine/bazel/tests:windows_tests"]
+# The Python tests' patterns: every one but the coverage gate, macOS's row's.
+PYTHON = ["//tests/...", "-//tests:coverage_test"]
+# What Windows' rows run of the module and the Python tests (part 8b's task
+# 10): a test of each, which the dev and release rows must run.
+WINDOWS_PYTHON = ["//engine/module:module_imports_test", "//tests/engine:test_package"]
+# Each Windows row's patterns, by the --patterns sets full.sh prints.
+WINDOWS_ROWS = {
+    "dev": ("every",),
+    "debug": ("cxx",),
+    "release": ("release", "python"),
+}
 
 
 def flavours(bazelrc: str) -> list[str]:
@@ -226,13 +223,14 @@ def check_place(
     lines: list[str],
     every: list[str],
     alone: list[str],
-    windows: tuple[list[str], list[str]],
+    windows: tuple[list[str], dict[str, list[str]]],
 ) -> list[str]:
     """Return the faults of one place's rows.
 
-    `windows` is MSVC's flavours and Windows' patterns, CXX_WINDOWS: every
-    Windows row is one of the first, tests the second and filters the
-    checks out.
+    `windows` is MSVC's flavours and each Windows row's patterns: every
+    Windows row is one of the first, tests its patterns and filters the
+    checks out; its dev and release rows run the module's and the Python
+    tests.
     """
     msvc_flavours, windows_patterns = windows
     faults = []
@@ -280,10 +278,16 @@ def check_place(
                     f"{place} {row}: {flavour} or --config=llvm, not a flavour "
                     f"MSVC builds {msvc_flavours}"
                 )
-            if given != windows_patterns:
+            if given != windows_patterns.get(row):
                 faults.append(
-                    f"{place} {row}: tests {given}, not --patterns "
-                    f"windows-change {windows_patterns} (ruling 19)"
+                    f"{place} {row}: tests {given}, not "
+                    f"{windows_patterns.get(row)} (ruling 12)"
+                )
+            missed = [label for label in WINDOWS_PYTHON if not runs(words, label, True)]
+            if row in ("dev", "release") and missed:
+                faults.append(
+                    f"{place} {row}: runs no {missed}: the module's and the "
+                    "Python tests go in Windows' dev and release rows"
                 )
     if place == WINDOWS:
         builds = [row for row, words in rows if words[1:2] == ["build"]]
@@ -345,13 +349,14 @@ def matches(pattern: str, label: str) -> bool:
     return pattern == label
 
 
-def runs(words: list[str], label: str) -> bool:
+def runs(words: list[str], label: str, filtered: bool = False) -> bool:
     """Whether a row's command runs a check: its patterns, then its filter.
 
     The patterns are read in order, as Bazel reads them (a `-` takes away
-    what the patterns before it named); `-check` filters every check out.
+    what the patterns before it named); `-check` filters every check out,
+    and `filtered` reads a test that is no check, which it lets through.
     """
-    if words[1:2] != ["test"] or NO_CHECKS in words:
+    if words[1:2] != ["test"] or (NO_CHECKS in words and not filtered):
         return False
     taken = False
     for pattern in patterns(words):
@@ -454,15 +459,10 @@ def printed(script: str, name: str) -> list[str]:
 def check_pattern_sets(script: str, linux: list[str]) -> list[str]:
     """Return the faults of the sets `full.sh --patterns` prints."""
     faults = []
-    cxx, windows = printed(script, "cxx"), printed(script, "windows-change")
-    if windows != cxx + WINDOWS_LEFT_OUT + WINDOWS_TAKEN_BACK:
-        faults.append(
-            f"--patterns windows-change is {windows}, not --patterns cxx "
-            f"{cxx} less {WINDOWS_LEFT_OUT} (ruling 19), then "
-            f"{WINDOWS_TAKEN_BACK}"
-        )
+    if printed(script, "python") != PYTHON:
+        faults.append(f"--patterns python is {printed(script, 'python')}, not {PYTHON}")
     rows = dict(commands(linux))
-    for name, row in (("cxx", "tsan"), ("every", "dev")):
+    for name, row in (("cxx", "tsan"), ("every", "dev"), ("release", "release")):
         if printed(script, name) != patterns(rows.get(row, [])):
             faults.append(f"--patterns {name} is not Linux's {row} row's patterns")
     return faults
@@ -531,13 +531,13 @@ def check_planted_windows(
     lines: list[str],
     every: list[str],
     alone: list[str],
-    windows: tuple[list[str], list[str]],
+    windows: tuple[list[str], dict[str, list[str]]],
 ) -> list[str]:
     """Return the faults of Windows' rules on Windows' rows planted wrong.
 
     A tsan row (a flavour MSVC does not build), a dev row with the empty
-    filter, a dev row that runs a check, and a benchmark built in release
-    must each be found.
+    filter, a dev row that runs a check, a benchmark built in release, and
+    a release row without the Python tests must each be found.
     """
     faults = []
     tsan = [line.replace("--config=debug", "--config=tsan") for line in lines]
@@ -558,6 +558,13 @@ def check_planted_windows(
     found = check_place(WINDOWS, bench + lines, every, alone, windows)
     if not any("no benchmark is built on Windows" in f for f in found):
         faults.append("planted: a benchmark built on Windows passes")
+    narrow = [
+        line.split(" //tests/...")[0] if line.startswith("release: ") else line
+        for line in lines
+    ]
+    found = check_place(WINDOWS, narrow, every, alone, windows)
+    if not any(f.startswith("windows release: runs no") for f in found):
+        faults.append("planted: Windows' release row without the Python tests passes")
     return faults
 
 
@@ -637,7 +644,13 @@ def main(argv: list[str]) -> int:
             f"not .bazelrc's flavours {sorted(every)}"
         )
     macos = [p for _, words in commands(dry(script, "macos")) for p in patterns(words)]
-    windows = (msvc(text), printed(script, "windows-change"))
+    windows = (
+        msvc(text),
+        {
+            row: [p for name in names for p in printed(script, name)]
+            for row, names in WINDOWS_ROWS.items()
+        },
+    )
     if not windows[0]:
         faults.append("flags.bzl's _MSVC_FLAVORS names no flavour")
     for place in PLACES:

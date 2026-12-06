@@ -22,7 +22,8 @@ load(
     "sq_sanitizer_env",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_clang_test", "sq_needs_llvm_test")
-load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_compiler", "sq_by_place", "sq_on_our_platforms")
+load("//engine/bazel:pytest.bzl", "sq_windows_lists")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
 load("//engine/bazel:tidy_test.bzl", "sq_iwyu_compatible_test")
@@ -92,7 +93,14 @@ _EVERY_FLAVOUR = [
     "mutate",
 ]
 
-# Where a flavour's tests run: macOS alone for these, everywhere else.
+# The rows of Clang's flags (warnings.cmake's and hardening.cmake's Clang
+# lines), not Windows': MSVC's are the msvc_* rows below (part 8a's task 4),
+# and on Windows each Clang row is incompatible, listed in
+# engine/bazel/skipped_on_windows.txt (part 8b's task 10).
+_CLANG = SQ_NOT_ON_WINDOWS
+
+# Where a flavour's tests run: macOS alone for these; elsewhere every place
+# Clang builds (_CLANG).
 _WHERE = {
     flavor: ["@platforms//os:macos"]
     for flavor in [
@@ -163,7 +171,7 @@ _FAST = sq_by_place(
             "-Ofast",
         ],
         target = target,
-        target_compatible_with = _WHERE.get(flavor, []),
+        target_compatible_with = _WHERE.get(flavor, _CLANG),
     )
     for target in _OURS + [":ours_raw"] + _THIRD_PARTY
     for flavor in _EVERY_FLAVOUR
@@ -179,7 +187,7 @@ _FAST = sq_by_place(
         flavor = flavor,
         must = ["-ffp-contract=off"],
         target = target,
-        target_compatible_with = _WHERE.get(flavor, []),
+        target_compatible_with = _WHERE.get(flavor, _CLANG),
     )
     for target in _OURS + [":ours_raw"]
     for flavor in _EVERY_FLAVOUR
@@ -195,7 +203,7 @@ _FAST = sq_by_place(
         flavor = flavor,
         must = _WARNINGS + _BUFFER_WARNING,
         target = target,
-        target_compatible_with = _WHERE.get(flavor, []),
+        target_compatible_with = _WHERE.get(flavor, _CLANG),
     )
     for target in _OURS
     for flavor in _EVERY_FLAVOUR
@@ -209,7 +217,7 @@ _FAST = sq_by_place(
         must = _WARNINGS,
         must_not = _BUFFER_WARNING,
         target = ":ours_raw",
-        target_compatible_with = _WHERE.get(flavor, []),
+        target_compatible_with = _WHERE.get(flavor, _CLANG),
     )
     for flavor in _EVERY_FLAVOUR
 ]
@@ -243,6 +251,7 @@ _FAST = sq_by_place(
             "-D_FORTIFY_SOURCE=3",
         ],
         target = target,
+        target_compatible_with = _CLANG,
     )
     for target in _OURS
 ]
@@ -289,6 +298,7 @@ _FAST = sq_by_place(
             macos_arm64 = ["-fstack-clash-protection"],
         ),
         target = target,
+        target_compatible_with = _CLANG,
     )
     for target in _OURS
 ]
@@ -628,7 +638,7 @@ _OURS_KINDS = [
             once = ["-O"] + _FLAVOUR[flavor].get("ours_once", []) if kind in _OURS_KINDS else [],
             tags = _WAITING.get(flavor, []),
             target = target,
-            target_compatible_with = _WHERE.get(flavor, []),
+            target_compatible_with = _WHERE.get(flavor, _CLANG),
         )
         for kind, target in _KINDS.items()
     ]
@@ -654,7 +664,7 @@ _OURS_KINDS = [
             )),
             tags = _WAITING.get(flavor, []),
             target = target,
-            target_compatible_with = _WHERE.get(flavor, []),
+            target_compatible_with = _WHERE.get(flavor, _CLANG),
         )
         for kind, target in _KINDS.items()
     ]
@@ -697,7 +707,7 @@ _OURS_KINDS = [
         flavor = flavor,
         once = ["-O"],
         target = target,
-        target_compatible_with = _WHERE.get(flavor, []),
+        target_compatible_with = _WHERE.get(flavor, _CLANG),
     )
     for target in _OURS + [":ours_raw"]
     for flavor in _EVERY_FLAVOUR
@@ -720,7 +730,7 @@ _OURS_KINDS = [
         ],
         must_not = ["-std=gnu++23"],
         target = target,
-        target_compatible_with = _WHERE.get(flavor, []),
+        target_compatible_with = _WHERE.get(flavor, _CLANG),
     )
     for target in _OURS + [":ours_raw"]
     for flavor in _EVERY_FLAVOUR
@@ -766,6 +776,7 @@ _NEVER_IN_THIRD_PARTY = [
             ]
         ]),
         target = target,
+        target_compatible_with = _CLANG,
     )
     for target in _THIRD_PARTY
     for flavor in _FLAVORS
@@ -777,11 +788,22 @@ _NEVER_IN_THIRD_PARTY = [
 # sanitizer flavour. TypeSanitizer and fuzzing are macOS's alone.
 sq_canaries_test(flavor = "dev")
 
-sq_canaries_test(flavor = "llvm_dev")
+# The locked LLVM's and the sanitizer flavours' canaries, Clang's alone:
+# MSVC's dev carries AddressSanitizer alone (ruling 8 of part 8a's plan).
+sq_canaries_test(
+    flavor = "llvm_dev",
+    target_compatible_with = _CLANG,
+)
 
-sq_canaries_test(flavor = "tsan")
+sq_canaries_test(
+    flavor = "tsan",
+    target_compatible_with = _CLANG,
+)
 
-sq_canaries_test(flavor = "lsan")
+sq_canaries_test(
+    flavor = "lsan",
+    target_compatible_with = _CLANG,
+)
 
 [
     sq_canaries_test(
@@ -1210,19 +1232,23 @@ sh_test(
         "//engine/bazel:fuzz.sh",
         "//engine/bazel:fuzz_cap",
     ],
+    # Not Windows': fuzzing is macOS's alone (ruling 10 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # sql_test.sh hands DuckDB's runner each sanitizer's symbolizer by an
 # absolute path: the runner works in its test directory, where a path
 # relative to the runfiles ($(rootpath), sq_launched_test) leads nowhere and a
 # report names no line. A fake runner, from inside --test-dir, insists each is
-# absolute and runnable.
+# absolute and runnable. Not Windows': no SQL test runs there (ruling 10 of
+# part 8a's plan), and MSVC's AddressSanitizer names no symbolizer.
 sh_test(
     name = "sql_test_symbolizer_test",
     size = "small",
     srcs = ["sql_test_symbolizer_test.sh"],
     args = ["$(rootpath //engine/bazel:sql_test.sh)"],
     data = ["//engine/bazel:sql_test.sh"],
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # The transition to release lands in the folder --config=release builds in,
@@ -1317,6 +1343,8 @@ sh_test(
         "//:justfiles",
         "//engine/bazel/toolchain:mull.bzl",
     ],
+    # Not Windows': Mull is macOS's alone (ruling 10 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Bazel's MathJax (engine/bazel/toolchain/mathjax.bzl) is the release
@@ -1334,6 +1362,8 @@ sh_test(
         "//:justfiles",
         "//engine/bazel/toolchain:mathjax.bzl",
     ],
+    # Not Windows': the docs are not built there (ruling 10 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # And it lays the two packages out as the recipe's copy lines do: its
@@ -1355,6 +1385,8 @@ py_test(
     ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
+    # Not Windows': the docs are not built there (ruling 10 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # In mutate, Mull's plugin read engine/mull.yml through MULL_CONFIG and its
@@ -1494,10 +1526,13 @@ _REPORT_LINES_ELSEWHERE = [
     "//engine/tests/canary:canary_tysan",
 ]
 
+# dev's alone, and not Windows': the locked LLVM's symbolizer reads a
+# Mach-O's .dSYM or an ELF's own lines, and MSVC's programs keep theirs in
+# a .pdb (pdb_of_core_test and pdb_of_crash_test hold it beside the program).
 _REPORT_LINES_COMPATIBLE = select({
     "//engine:flavor_dev": [],
     "//conditions:default": ["@platforms//:incompatible"],
-})
+}) + SQ_NOT_ON_WINDOWS
 
 [
     filegroup(
@@ -1672,6 +1707,18 @@ sq_version_accepted_test(name = "version_accepted_test")
     ]
 ]
 
+# The processor each place's interpreter must run on, as platform.machine()
+# names it: on Windows arm64 an x64 Python would run emulated and pass
+# (part 8a's review focus 1).
+_MACHINE = sq_by_place(
+    "the processor of the place's Python",
+    linux_aarch64 = ["aarch64"],
+    linux_x86_64 = ["x86_64"],
+    macos_arm64 = ["arm64"],
+    windows_aarch64 = ["ARM64"],
+    windows_x86_64 = ["AMD64"],
+)
+
 # Each version's targets at each place, read under macOS arm64 and both
 # Windows places (python_compatibilities.bzl), for python_versions_test.
 sq_python_compatibilities(name = "python_compatibilities")
@@ -1693,7 +1740,9 @@ sq_python_compatibilities(name = "python_compatibilities")
         ] + ([
             "--compatibilities",
             "$(rootpath :python_compatibilities)",
-        ] if version == SQ_DEFAULT_PYTHON else []),
+        ] if version == SQ_DEFAULT_PYTHON else []) + [
+            "--machine",
+        ] + _MACHINE,
         data = ["//:uv.lock"] + ([":python_compatibilities"] if version == SQ_DEFAULT_PYTHON else []),
         # No __init__.py is made: the test imports nothing of this package.
         legacy_create_init = 0,
@@ -1742,6 +1791,30 @@ py_test(
     srcs = ["windows_checks_test.py"],
     args = ["$(rootpaths //:checked_bazel_files)"],
     data = ["//:checked_bazel_files"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# Bazel's Windows lists of Python test files (engine/bazel/pytest.bzl):
+# SQ_WINDOWS_SKIPPED is tests/conftest.py's WINDOWS_SKIPPED, both ways, and
+# no file of SQ_WINDOWS_NOT_BUILT is among them (ruling 18 of part 8a's plan;
+# windows_skipped_test.py, which reads its stand-ins first).
+sq_windows_lists(name = "windows_lists")
+
+py_test(
+    name = "windows_skipped_test",
+    size = "small",
+    srcs = ["windows_skipped_test.py"],
+    args = [
+        "$(rootpath :windows_lists)",
+        "$(rootpath //tests:conftest.py)",
+        "$(rootpath windows_skipped_cases.json)",
+    ],
+    data = [
+        "windows_skipped_cases.json",
+        ":windows_lists",
+        "//tests:conftest.py",
+    ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )

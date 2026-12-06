@@ -1,0 +1,80 @@
+[
+  {
+    "name": "the lists as today's",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "skipped": [
+      "tests/checks/",
+      "tests/docs/",
+      "tests/engine/test_tidy.py"
+    ],
+    "not_built": {
+      "tests/engine/test_gram_memory.py": "gram is not built there"
+    },
+    "faults": 0
+  },
+  {
+    "name": "a folder missing",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "skipped": [
+      "tests/checks/",
+      "tests/engine/test_tidy.py"
+    ],
+    "not_built": {
+      "tests/engine/test_gram_memory.py": "gram is not built there"
+    },
+    "faults": 1
+  },
+  {
+    "name": "an entry today has not",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "skipped": [
+      "tests/checks/",
+      "tests/docs/",
+      "tests/engine/test_tidy.py",
+      "tests/engine/test_package.py"
+    ],
+    "not_built": {
+      "tests/engine/test_gram_memory.py": "gram is not built there"
+    },
+    "faults": 1
+  },
+  {
+    "name": "a file of the first list among the second's",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "skipped": [
+      "tests/checks/",
+      "tests/docs/",
+      "tests/engine/test_tidy.py"
+    ],
+    "not_built": {
+      "tests/docs/test_site.py": "the docs"
+    },
+    "faults": 1
+  },
+  {
+    "name": "a file of the second list with no reason",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "skipped": [
+      "tests/checks/",
+      "tests/docs/",
+      "tests/engine/test_tidy.py"
+    ],
+    "not_built": {
+      "tests/engine/test_gram_memory.py": " "
+    },
+    "faults": 1
+  },
+  {
+    "name": "no tuple in conftest.py",
+    "conftest": "WINDOWS = ()\n",
+    "skipped": [
+      "tests/checks/",
+      "tests/docs/",
+      "tests/engine/test_tidy.py"
+    ],
+    "not_built": {
+      "tests/engine/test_gram_memory.py": "gram is not built there"
+    },
+    "faults": 4
+  }
+]

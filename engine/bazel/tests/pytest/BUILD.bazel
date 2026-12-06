@@ -139,8 +139,23 @@ sq_skips_on_refused_test(
 
 sq_skips_on_refused_test(
     name = "skips_on_refuses_another_system_test",
-    message = "names windows",
+    message = "names freebsd",
     other = {"x.py::t": "r"},
+)
+
+# Windows' skips are refused as the others' are: with no reason, and one
+# also in allowed_skips.
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_an_empty_windows_reason_test",
+    message = "with no reason",
+    windows = {"x.py::t": ""},
+)
+
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_a_windows_allowed_skip_test",
+    allowed_skips = {"x.py::t": "r"},
+    message = "under one system and in allowed_skips",
+    windows = {"x.py::t": "r"},
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

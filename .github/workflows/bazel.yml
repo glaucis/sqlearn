@@ -4,9 +4,9 @@
 # manylinux image, and, when asked, today's commands on the same runner, to set
 # beside it. Windows builds no wheel (stage 3 of #89): there `wheel` is read as
 # false, and said so. On Windows every run begins with the analysis of //...,
-# which names each package with no Windows answer yet, and its default patterns
-# are engine/bazel/full.sh's CXX_WINDOWS until Python is built there (part 8a's
-# ruling 19). Bazel's disk cache, its downloads and DuckDB's ccache are one
+# which names each target with no Windows answer, and its default patterns are
+# //..., as elsewhere, since part 8b gave Windows its Python (task 10, which
+# widened part 8a's ruling 19). Bazel's disk cache, its downloads and DuckDB's ccache are one
 # Actions cache entry a run (docs/architecture/stores.md), restored as the
 # newest of the place, pruned only after a whole run that passed (the default
 # patterns, and the wheel where the place builds one), saved however the run
@@ -36,7 +36,7 @@ on:
           - full
         default: change
       patterns:
-        description: The target patterns to test, a space between (the change tier alone); //... is Windows' CXX_WINDOWS
+        description: The target patterns to test, a space between (the change tier alone)
         required: false
         type: string
         default: //...
@@ -173,19 +173,17 @@ jobs:
           path: MODULE.bazel.lock
           if-no-files-found: error
           retention-days: 7
-      # Windows' default patterns are CXX_WINDOWS (engine/bazel/full.sh), the
-      # given patterns elsewhere: what the steps below build and test.
+      # The given patterns, on every place: what the steps below build and test.
       - name: The patterns tested
         env:
           PATTERNS: ${{ inputs.patterns }}
         run: >-
-          if [ "$RUNNER_OS" = Windows ] && [ "$PATTERNS" = //... ]; then PATTERNS=$(bash engine/bazel/full.sh --patterns windows-change); fi;
           echo "patterns: $PATTERNS"; echo "TESTED=$PATTERNS" >> "$GITHUB_ENV"
       # Every Windows run begins with the analysis of //..., however it ends:
-      # its errors name each package with no Windows answer yet, the work
-      # list of part 8 (one run names every failure, as ninja -k 0 did). It
-      # fails no run: the tests' build below fails on any of the patterns
-      # tested.
+      # its errors name each target with no Windows answer, tests and the
+      # targets no test reaches alike (one run names every failure, as
+      # ninja -k 0 did). It fails no run: the tests' build below fails on any
+      # of the patterns tested.
       - name: What Bazel cannot analyse on Windows yet
         if: runner.os == 'Windows'
         continue-on-error: true
@@ -426,6 +424,18 @@ jobs:
           CC=cl CXX=cl CMAKE_GENERATOR=Ninja just preset="$preset" test local engine || s=1;
           ctest --test-dir "engine/build/$preset" --output-junit "$RUNNER_TEMP/today/ctest-$preset.xml" > "$RUNNER_TEMP/today/ctest-$preset.log" 2>&1 || s=1;
           done; exit "$s"
+      # Then today's Python tests on Windows (part 8b's task 10), as on
+      # Linux: the module built by uv's sync with MSVC, Ninja and cl, as the
+      # old Windows stage builds it, then the files Bazel has targets for,
+      # under conftest.py's WINDOWS_SKIPPED, each tier's JUnit file kept. A
+      # failure is written, not fixed: the CMake build is not changed.
+      - name: Today's Python tests on Windows, the files Bazel has targets for
+        if: always() && runner.os == 'Windows'
+        env:
+          CC: cl
+          CXX: cl
+          CMAKE_GENERATOR: Ninja
+        run: uv sync --locked && just runner bazel today "$RUNNER_TEMP/today"
       - if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

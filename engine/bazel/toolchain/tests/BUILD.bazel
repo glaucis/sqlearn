@@ -6,6 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
 
 # The wrapper, written with a stand-in tool, killed while the tool runs and
 # run with a tool that fails: neither leaves a params copy in TMPDIR.
@@ -69,6 +70,9 @@ sh_test(
         "@sq_locked_llvm//:clang-format",
         "@sq_locked_llvm//:clang-tidy",
     ],
+    # Not Windows': the checks' tools, which the locked tools give on macOS and
+    # Linux alone, and no check runs on Windows (ruling 9 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

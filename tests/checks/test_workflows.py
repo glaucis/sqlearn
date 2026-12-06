@@ -856,16 +856,15 @@ def test_bazels_patterns_follow_the_end_of_options():
         ("Linux", "//...", "//..."),
         ("Linux", "//engine/...", "//engine/..."),
         ("Windows", "//x:all", "//x:all"),
-        ("Windows", "//...", None),
+        ("Windows", "//...", "//..."),
     ],
 )
-def test_bazels_patterns_are_windows_own_by_default(tmp_path, system, given, tested):
-    """On Windows the default patterns are full.sh's CXX_WINDOWS (ruling
-    19), given patterns are kept, and Linux's are the given ones."""
-    (tmp_path / "engine" / "bazel").mkdir(parents=True)
-    (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
-        REPO / "engine" / "bazel" / "full.sh"
-    )
+def test_bazels_patterns_are_the_given_ones_on_every_place(
+    tmp_path, system, given, tested
+):
+    """The given patterns are tested on every place, Windows' default //...
+    too, since part 8b gave Windows its Python (task 10, which widened
+    ruling 19's CXX_WINDOWS)."""
     env = tmp_path / "env"
     found, _ = _run_bazel_step(
         "The patterns tested",
@@ -875,22 +874,18 @@ def test_bazels_patterns_are_windows_own_by_default(tmp_path, system, given, tes
         GITHUB_ENV=str(env),
     )
     assert found == 0
-    windows = subprocess.run(
-        ["bash", str(REPO / "engine/bazel/full.sh"), "--patterns", "windows-change"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-    assert env.read_text() == f"TESTED={tested or windows}\n"
+    assert env.read_text() == f"TESTED={tested}\n"
 
 
 def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
     """On Windows today's job fetches Bazel's tools, configures the presets
     release, debug and dev with Ninja and cl, then runs today's engine
     tests of each, every preset whatever another gave, with CTest's JUnit
-    file of each; it keeps each preset's compile and link lines, the JUnit
-    files and the module's files; Linux's steps are Linux's alone,
-    unchanged."""
+    file of each, then builds the module with uv's sync under MSVC and runs
+    today's Python tests of the files Bazel has targets for (part 8b's task
+    10), whatever the engine's gave; it keeps each preset's compile and link
+    lines, the JUnit files and the module's files; Linux's steps are Linux's
+    alone, unchanged."""
     steps = _bazel()["jobs"]["today"]["steps"]
     by_name = {step.get("name"): step for step in steps}
     fetch = by_name["Bazel's tools on Windows"]
@@ -913,6 +908,12 @@ def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
         '"$RUNNER_TEMP/today/ctest-$preset.xml"'
     ) in tests["run"]
     assert tests["run"].endswith('done; exit "$s"')
+    python = by_name["Today's Python tests on Windows, the files Bazel has targets for"]
+    assert python["if"] == "always() && runner.os == 'Windows'"
+    assert python["env"] == {"CC": "cl", "CXX": "cl", "CMAKE_GENERATOR": "Ninja"}
+    assert python["run"] == (
+        'uv sync --locked && just runner bazel today "$RUNNER_TEMP/today"'
+    )
     uploads = [
         s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")
     ]
@@ -933,7 +934,7 @@ def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
     linux = [
         s
         for s in steps
-        if s not in (fetch, configure, tests, windows)
+        if s not in (fetch, configure, tests, python, windows)
         and s.get("name") != "The place is one Bazel builds on GitHub"
         and not s.get("uses", "").startswith(
             ("actions/checkout@", "./.github/actions/prepare")

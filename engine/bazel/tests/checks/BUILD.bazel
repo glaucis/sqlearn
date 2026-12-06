@@ -6,7 +6,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
 load(":checks_test.bzl", "sq_check_plan_test")
 
 py_test(
@@ -29,6 +29,9 @@ py_test(
     },
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
+    # Not Windows': the checks' own machinery, and no check runs on Windows
+    # (ruling 9 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = [
         "//engine/bazel:check_tools",
         "//engine/bazel:docstring_tools",
@@ -50,6 +53,9 @@ py_test(
     data = ["//engine/bazel/tests/checks/fixture:observed"],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
+    # Not Windows': the checks' own machinery, and no check runs on Windows
+    # (ruling 9 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 py_test(
@@ -60,6 +66,9 @@ py_test(
     env = {"SQ_COVER": "$(rootpath //engine/bazel:checks_cover.py)"},
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
+    # Not Windows': the checks' own machinery, and no check runs on Windows
+    # (ruling 9 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 

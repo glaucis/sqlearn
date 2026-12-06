@@ -9,7 +9,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
 
 # The per-directory checks (engine/bazel/checks.bzl): the main each runs, the
 # cover test's body (//:checks_cover_test), the warnings buildifier's lint
@@ -76,6 +76,10 @@ py_test(
     srcs = ["compile_lines_cases_test.py"],
     # No __init__.py is made: the test imports the module by its name.
     legacy_create_init = 0,
+    # Not Windows': the compile lines' rewriting is clangd's and clang-tidy's,
+    # Clang's lines alone, and no check runs on Windows (ruling 9 of part 8a's
+    # plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
@@ -105,6 +109,10 @@ py_test(
     ],
     # No __init__.py is made: the test imports the module by its name.
     legacy_create_init = 0,
+    # Not Windows': clangd's compile database is built on macOS's default
+    # toolchain alone (part 6), and no check runs on Windows (ruling 9 of part
+    # 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
@@ -214,6 +222,9 @@ py_test(
         "licence_facts_cases_test.py",
     ],
     legacy_create_init = 0,
+    # Not Windows': the licence check is not built there, stage 3 of #89 (ruling
+    # 10 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

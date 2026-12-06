@@ -33,7 +33,10 @@ filegroup(
 )
 
 exports_files(
-    ["bazel.gitconfig"],
+    [
+        "bazel.gitconfig",
+        "conftest.py",
+    ],
     visibility = ["//visibility:public"],
 )
 

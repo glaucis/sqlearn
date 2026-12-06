@@ -10,7 +10,10 @@
 # (--test_tag_filters=-check): a check reads the source, not the flavour's
 # program, so a flavour's row would run it again for nothing. On Windows
 # no check runs (part 8a's ruling 9), so every row filters them, dev's too;
-# its rows are MSVC's dev, debug and release over CXX_WINDOWS (ruling 12).
+# its rows are MSVC's dev, debug and release (ruling 12): dev over
+# everything, as elsewhere; debug over our C++; release over the release
+# row's patterns and the Python tests, which read the module (part 8b's
+# task 10).
 # Every row runs even when one fails; the closing table gives each row,
 # passed or failed, its time and the load at its end (n/a where no
 # `uptime` is found, as in Git's bash), and the command exits 1 when any
@@ -20,12 +23,12 @@
 #
 #   bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows]
 #       [--events <folder>] [-- <bazel option> ...]
-#   bash engine/bazel/full.sh --patterns every|cxx|windows-change
+#   bash engine/bazel/full.sh --patterns every|cxx|release|python
 #
 # --dry prints each row's commands and the flavours with no row, and runs
 # nothing; --rows prints the place's rows' names, one a line; --patterns
-# prints one set of patterns below on one line (bazel.yml reads
-# windows-change, Windows' default patterns), and runs nothing. --events
+# prints one set of patterns below on one line (full_rows_test reads them),
+# and runs nothing. --events
 # writes each row's build events to <folder>/<row>.json (bazel.yml reads
 # them). Options after -- go to every command (--config=ci). SQ_BAZEL names
 # another Bazel (full_rows_test's stand-in); tools/bin/bazel by default.
@@ -43,26 +46,21 @@ EVERY="//... -//engine/extension:sql_sanitized -//tests:coverage_test"
 # folder is another (engine/bazel/sanitize.bzl), and its tests there built a
 # second sanitized DuckDB, 7 minutes cold on this Mac (part 5, task 11).
 CXX="//engine/... -//engine/extension/... -//engine/module/... -//engine/wheel/... -//engine/sqllogic/... -//engine/bazel/duckdb/..."
-# Windows' C++ patterns until Python is built there (part 8, ruling 19 of
-# docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md):
-# CXX less Bazel's Python (//engine/bazel/python/...) and each package of
-# //engine/bazel/... with a py_test, one exclusion a package, since a
-# py_test cannot be analysed on Windows before 8b gives it a Python. They
-# are the default patterns of bazel.yml's Windows runs (--patterns
-# windows-change) until task 10 widens them to //...; full_rows_test holds
-# them to CXX. One target of a package left out is taken back, after it:
-# //engine/bazel/tests:windows_tests, the suite of that package's Windows
-# tests (MSVC's flags rows, its refusals, the canaries' tests, cpptrace's
-# and the build identity's), none a py_test, so a default Windows run never
-# goes without them (task 4's review).
-CXX_WINDOWS="$CXX -//engine/bazel/python/... -//engine/bazel:all -//engine/bazel/blas:all -//engine/bazel/tests:all -//engine/bazel/tests/checks:all -//engine/bazel/tests/pytest:all -//engine/bazel/toolchain/tests:all //engine/bazel/tests:windows_tests"
+# The patterns of the release row: the engine, the SQL tests, the module,
+# the wheel, but the sanitized SQL tests, which have a row of their own.
+RELEASE="//engine/... -//engine/extension:sql_sanitized"
+# The Python tests, which read the module (built in release whatever the
+# flavour), but the coverage gate, which has a row of its own on macOS:
+# Windows' release row runs them beside RELEASE, as stage 2 under CMake
+# tested the release module (part 8b's task 10).
+PYTHON="//tests/... -//tests:coverage_test"
 
 # One row a line: place|row|built first by name|options|test patterns.
 # macOS's flavours of the locked LLVM alone take --config=llvm first
 # (engine/bazel/flags.bzl, SQ_NEEDS_LLVM); on Linux it is the one compiler.
 ROWS=(
   "macos|dev||--config=dev|$EVERY"
-  "macos|release|//engine/bench:all|--config=release|//engine/... -//engine/extension:sql_sanitized"
+  "macos|release|//engine/bench:all|--config=release|$RELEASE"
   "macos|llvm-dev||--config=llvm --config=dev|$CXX"
   "macos|tsan||--config=tsan|$CXX"
   "macos|lsan||--config=llvm --config=lsan|$CXX"
@@ -73,12 +71,12 @@ ROWS=(
   "macos|coverage||--config=llvm --config=coverage|//engine:coverage_test"
   "macos|python-coverage||--config=dev|//tests:coverage_test"
   "linux|dev||--config=dev|$EVERY"
-  "linux|release|//engine/bench:all|--config=release|//engine/... -//engine/extension:sql_sanitized"
+  "linux|release|//engine/bench:all|--config=release|$RELEASE"
   "linux|tsan||--config=tsan|$CXX"
   "linux|lsan||--config=lsan|$CXX"
-  "windows|dev||--config=dev|$CXX_WINDOWS"
-  "windows|debug||--config=debug|$CXX_WINDOWS"
-  "windows|release||--config=release|$CXX_WINDOWS"
+  "windows|dev||--config=dev|$EVERY"
+  "windows|debug||--config=debug|$CXX"
+  "windows|release||--config=release|$RELEASE $PYTHON"
 )
 
 # The flavours a place builds with no row there, and why: one line a
@@ -104,10 +102,11 @@ while [ "$#" -gt 0 ]; do
       case "${2:-}" in
         every) echo "$EVERY" ;;
         cxx) echo "$CXX" ;;
-        windows-change) echo "$CXX_WINDOWS" ;;
+        release) echo "$RELEASE" ;;
+        python) echo "$PYTHON" ;;
         *)
-          echo "full.sh --patterns takes every, cxx or windows-change, not '${2:-}'." >&2
-          echo "Fix: bash engine/bazel/full.sh --patterns windows-change" >&2
+          echo "full.sh --patterns takes every, cxx, release or python, not '${2:-}'." >&2
+          echo "Fix: bash engine/bazel/full.sh --patterns every" >&2
           exit 2
           ;;
       esac
