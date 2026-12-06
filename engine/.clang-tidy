@@ -51,7 +51,10 @@ CheckOptions:
   # CLOCK_REALTIME live in its private bits/ headers; nanosleep and
   # clock_gettime in <time.h>, which the check does not find in <ctime>;
   # and <stdlib.h> defines <sys/wait.h>'s W* macros when it comes first.
-  misc-include-cleaner.IgnoreHeaders: 'rapidcheck\.h;rapidcheck/.*;python3\.[0-9]+/.*;sys/.*;signal\.h;fcntl\.h;_time\.h;pthread/.*;Accelerate/.*;vecLib/.*;.*/vecLib\.framework/.*;bits/.*;time\.h;stdlib\.h'
+  # Each pattern matches a header's path as a suffix (the check searches it
+  # with `$` added), so the last two start at a folder's edge, and no
+  # runtime.h or datetime.h of a library is taken for <time.h>.
+  misc-include-cleaner.IgnoreHeaders: 'rapidcheck\.h;rapidcheck/.*;python3\.[0-9]+/.*;sys/.*;signal\.h;fcntl\.h;_time\.h;pthread/.*;Accelerate/.*;vecLib/.*;.*/vecLib\.framework/.*;bits/.*;(^|/)time\.h;(^|/)stdlib\.h'
   # nanobind's dict, like std::map, inserts on operator[]: there is no index
   # to check.
   cppcoreguidelines-pro-bounds-avoid-unchecked-container-access.ExcludeClasses: '::std::map;::std::unordered_map;::std::flat_map;::nanobind::dict'

@@ -10,6 +10,7 @@ load("//engine/bazel:coverage.bzl", "sq_coverage_test")
 load("//engine/bazel:flags.bzl", "SQ_FLAVORS", "SQ_NEEDS_LLVM")
 load("//engine/bazel:identity.bzl", "SQ_UNSTAMPED_VERSION", "sq_version_file")
 load("//engine/bazel:layering.bzl", "sq_groups_manifest", "sq_layering_test")
+load("//engine/bazel:layering_test.bzl", "sq_layering_entry_test")
 load("//engine/bazel:mutate.bzl", "sq_mutate_test")
 load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
@@ -245,6 +246,14 @@ sq_layering_test(
         ]
     }.keys()),
     manifest = ":groups",
+)
+
+# A group's entry holds every file of its folder, not its C++ alone: raw's
+# .clang-tidy is one no C++ suffix names (engine/bazel/layering_test.bzl).
+sq_layering_entry_test(
+    name = "layering_entry_test",
+    expected = "engine/src/raw/.clang-tidy",
+    target_under_test = "//engine/src/raw:raw_layering",
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's
