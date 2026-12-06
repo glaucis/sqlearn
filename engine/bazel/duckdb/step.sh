@@ -8,6 +8,11 @@
 # each run, in one place, so ccache's records (its store, the one thing kept
 # between runs) name the same paths every time and answer a rerun. It is
 # removed when the step passes, and kept when it fails, for its logs.
+#
+# On Windows (part 8b's task 8, #89) Bazel runs it through Git's bash
+# (step.bzl's run_shell), in MSVC's environment: every path CMake is given is
+# Windows' with `/` (C:/...), never Git's /c/..., which a native program
+# cannot read; DuckDB's unittest is not built (no SQL test runs there).
 set -eu
 
 archives=
@@ -34,6 +39,8 @@ while [ $# -gt 0 ]; do
     --project) project=$2 ;;
     --python) python=$2 ;;
     --python-include) python_include=$2 ;;
+    --python-library) python_library=$2 ;;
+    --python-sabi-library) python_sabi_library=$2 ;;
     --ranlib) ranlib=$2 ;;
     --report) report=$2 ;;
     --sdk) sdk=$2 ;;
@@ -47,23 +54,34 @@ while [ $# -gt 0 ]; do
     shift 2
 done
 
-root=$(pwd -P)
-
+system=$(uname -s)
 # Every core of this machine, counted here, not given: a count on the command
-# line would key the action on the machine (step.bzl).
-cores=$(getconf _NPROCESSORS_ONLN) || cores=
+# line would key the action on the machine (step.bzl). Git's bash on Windows
+# counts them with nproc, which Git for Windows ships beside it.
+case $system in
+MINGW* | MSYS*)
+    root=$(pwd -W)
+    count="nproc"
+    ;;
+*)
+    root=$(pwd -P)
+    count="getconf _NPROCESSORS_ONLN"
+    ;;
+esac
+cores=$($count) || cores=
 case $cores in
 '' | *[!0-9]* | 0)
-    echo "This machine's cores could not be counted (getconf _NPROCESSORS_ONLN gave '$cores')." >&2
-    echo "Fix: run the step where /usr/bin/getconf is, as Bazel's PATH for it names (step.bzl)" >&2
+    echo "This machine's cores could not be counted ($count gave '$cores')." >&2
+    echo "Fix: run the step where ${count%% *} is, as Bazel's PATH for it names (step.bzl: the system's /usr/bin, or Git's usr/bin on Windows)" >&2
     exit 1
     ;;
 esac
 
-# absolute PATH: PATH under the execution root, unless it is absolute.
+# absolute PATH: PATH under the execution root, unless it is absolute (on
+# Windows a drive's, C:/...).
 absolute() {
     case $1 in
-    /*) printf '%s' "$1" ;;
+    /* | [A-Za-z]:/*) printf '%s' "$1" ;;
     *) printf '%s/%s' "$root" "$1" ;;
     esac
 }
@@ -85,9 +103,9 @@ mkdir -p "$CCACHE_DIR"
 # This run's statistics alone, printed when the build ends.
 "$(absolute "$ccache")" --zero-stats >/dev/null
 
-# What this system's build is given beyond what both are, as the positional
+# What this system's build is given beyond what all are, as the positional
 # arguments (the loop above has used them).
-system=$(uname -s)
+unittests=ON
 case $system in
 Darwin)
     # Xcode's own archiver and linker, the toolchain's (DEVELOPER_DIR, given
@@ -130,9 +148,25 @@ Linux)
         -DCMAKE_AR="$(absolute "$ar")" \
         -DCMAKE_RANLIB="$(absolute "$ranlib")"
     ;;
+MINGW* | MSYS*)
+    # MSVC's cl, the toolchain's, with Ninja (Visual Studio's generator
+    # ignores ccache's launcher) and Python's two import libraries, which
+    # FindPython needs on Windows; the static runtime and Release's lack of
+    # debug information are the project's (CMakeLists.txt). No unittest: no
+    # SQL test runs on Windows (part 8a's ruling 10).
+    if [ -n "${sdk:-}" ] || [ -n "${ar:-}" ] || [ -z "${python_library:-}" ] || [ -z "${python_sabi_library:-}" ]; then
+        echo "DuckDB's step on Windows takes Python's import libraries and no SDK or archiver; it was given another system's arguments." >&2
+        echo "Fix: run it through Bazel (engine/bazel/duckdb/step.bzl)" >&2
+        exit 1
+    fi
+    set -- \
+        -DPython_LIBRARY="$(absolute "$python_library")" \
+        -DPython_SABI_LIBRARY="$(absolute "$python_sabi_library")"
+    unittests=OFF
+    ;;
 *)
-    echo "DuckDB's step is built on macOS and Linux, not $system." >&2
-    echo "Fix: build on macOS arm64 or Linux; Windows waits for #89" >&2
+    echo "DuckDB's step is built on macOS, Linux and Windows, not $system." >&2
+    echo "Fix: build on macOS arm64, Linux or Windows" >&2
     exit 1
     ;;
 esac
@@ -159,7 +193,10 @@ if [ -L "$build/nanobind/cmake/nanobind-config.cmake" ]; then
     exit 1
 fi
 tools=$(absolute "$(dirname "$ccache")")
-PATH=$tools:$PATH
+case $system in
+MINGW* | MSYS*) PATH=$(cygpath -u "$tools"):$PATH ;;
+*) PATH=$tools:$PATH ;;
+esac
 export PATH
 
 # The flavour's flags on every compile of the step's, beyond Release's
@@ -177,7 +214,7 @@ fi
     -DCMAKE_CXX_COMPILER="$(absolute "$cxx")" \
     "$@" \
     "-DBUILD_EXTENSIONS=core_functions;json;parquet;icu" \
-    -DBUILD_UNITTESTS=ON \
+    -DBUILD_UNITTESTS=$unittests \
     -DENABLE_UNITTEST_CPP_TESTS=OFF \
     -DBUILD_SHELL=OFF \
     -DBUILD_BENCHMARKS=OFF \
@@ -199,17 +236,32 @@ fi
 
 # The archives CMake's own _duckdb would link, read from its link line, which
 # is printed, not run: a DuckDB that links one more (or one fewer) must be
-# handed to Bazel the same way before it is built.
-"$(absolute "$ninja")" -C "$build" -t commands _duckdb >"$build/module_commands.txt" || {
-    echo "Ninja could not print the commands of CMake's _duckdb, whose link names the module's archives." >&2
-    echo "Fix: read $build/build.ninja; duckdb-python may have renamed its module's target" >&2
-    exit 1
-}
-tail -n 1 "$build/module_commands.txt" | tr ' ' '\n' |
-    sed -n 's|.*/\([^/]*\.a\)$|\1|p' | LC_ALL=C sort -u >"$build/module_archives.txt"
+# handed to Bazel the same way before it is built. On Windows the link reads
+# its inputs from a response file, written only when it runs, so they are
+# read from the module's build statement in build.ninja (LINK_LIBRARIES):
+# the archives of the build folder, by a relative path, not a system's
+# library (a bare name) or Python's (by its absolute path).
+case $system in
+MINGW* | MSYS*)
+    awk '/^build .*_duckdb[^ ]*\.pyd[ :]/ { on = 1; next }
+        on && /^  LINK_LIBRARIES = / { sub(/^  LINK_LIBRARIES = /, ""); print; exit }
+        on && !/^  / { on = 0 }' "$build/build.ninja" >"$build/module_commands.txt"
+    tr ' ' '\n' <"$build/module_commands.txt" | tr '\\' '/' |
+        sed -n 's|^[^:]*/\([^/]*\.lib\)$|\1|p' | LC_ALL=C sort -u >"$build/module_archives.txt"
+    ;;
+*)
+    "$(absolute "$ninja")" -C "$build" -t commands _duckdb >"$build/module_commands.txt" || {
+        echo "Ninja could not print the commands of CMake's _duckdb, whose link names the module's archives." >&2
+        echo "Fix: read $build/build.ninja; duckdb-python may have renamed its module's target" >&2
+        exit 1
+    }
+    tail -n 1 "$build/module_commands.txt" | tr ' ' '\n' |
+        sed -n 's|.*/\([^/]*\.a\)$|\1|p' | LC_ALL=C sort -u >"$build/module_archives.txt"
+    ;;
+esac
 if [ ! -s "$build/module_archives.txt" ]; then
-    echo "The last command of CMake's _duckdb links no archive: it is not the module's link." >&2
-    echo "Fix: read $build/module_commands.txt" >&2
+    echo "The module's link, as read, links no archive: it is not the module's link." >&2
+    echo "Fix: read $build/module_commands.txt (and on Windows the _duckdb statement of $build/build.ninja)" >&2
     exit 1
 fi
 printf '%s\n' $modules | LC_ALL=C sort -u >"$build/declared_archives.txt"
@@ -228,6 +280,13 @@ fi
 
 # Each archive the project hands over, to the output Bazel declared for it:
 # the two lists must be the same.
+# On Windows CMake's file(GENERATE) may end the list's lines with CR LF.
+case $system in
+MINGW* | MSYS*)
+    tr -d '\r' <"$build/sq_archives.txt" >"$build/sq_archives.lf"
+    mv "$build/sq_archives.lf" "$build/sq_archives.txt"
+    ;;
+esac
 lib=$(absolute "$lib")
 mkdir -p "$lib"
 for name in $archives; do
@@ -254,6 +313,14 @@ done <"$build/sq_archives.txt"
 # project or its flags answers nearly every object), in the step's log.
 echo "DuckDB's step: ccache's statistics of this run"
 "$(absolute "$ccache")" --show-stats
+
+# On Windows, the longest path under the build folder, which cl.exe and
+# link.exe must keep under 260 characters (review focus 5 of part 8a's plan).
+case $system in
+MINGW* | MSYS*)
+    find "$build" -print | awk '{ if (length($0) > n) { n = length($0); p = $0 } } END { print "DuckDB'"'"'s step: the longest path under its build folder, " n " characters: " p }'
+    ;;
+esac
 
 report=$(absolute "$report")
 mkdir -p "$report"

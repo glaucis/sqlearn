@@ -11,6 +11,11 @@
 # (SQ_ENGINE_CMAKE_DIR), the locked tools (SQ_BUILD_TOOLS_DIR), Bazel's Python,
 # numpy and nanobind (Python_EXECUTABLE, Python_INCLUDE_DIR,
 # Python_NumPy_INCLUDE_DIR, nanobind_ROOT) and the toolchain's compilers and SDK.
+#
+# Under MSVC (Windows, part 8b's task 8, #89) it takes today's answers of the
+# Windows build (docs/questions/windows-what-works-and-what-fails.md, §4):
+# the static C runtime and no debug information in Release (below); no
+# DuckDB unittest (step.sh), so no runner archive.
 cmake_minimum_required(VERSION 3.29)
 
 foreach(
@@ -46,6 +51,17 @@ set(
 set(Python3_EXECUTABLE "${Python_EXECUTABLE}" CACHE FILEPATH "Bazel's Python, as Python_EXECUTABLE")
 
 project(sqlearn_duckdb LANGUAGES C CXX)
+
+if(MSVC)
+  # The static C runtime, as DuckDB and duckdb-python set for their own
+  # targets and the wheel's build gives every target (hardening.cmake's
+  # sq_msvc_flavor): nanobind's too, so one module never mixes it with the
+  # DLL runtime (LNK2038, the Windows log's §4.2).
+  set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+  # No debug information in DuckDB's Release objects, as on Linux and macOS:
+  # with it the Windows build's cache was 2 GB (the Windows log's §4.7).
+  set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "")
+endif()
 
 # compile_commands.json for the step's tests and the licence check: set at the
 # top, or the submodules' targets are left out of it.
@@ -96,35 +112,6 @@ endforeach()
 add_library(sq_duckdb_python STATIC ${sq_python_objects})
 set_target_properties(sq_duckdb_python PROPERTIES LINKER_LANGUAGE CXX)
 
-# DuckDB's test runner, but for its link: every object its unittest target
-# links, read from the target, so a DuckDB that adds one brings it along. The
-# object libraries it lists among its sources (test_sqlite, the test
-# extension) are taken whole; its own sources (unittest.cpp) are taken as the
-# objects its own compile writes, by path: $<TARGET_OBJECTS:unittest> would
-# make the archive wait for the program's link, and with it DuckDB's shared
-# library. Bazel links them with sqlearn's extension into the SQL tests'
-# program.
-get_target_property(sq_unittest_sources unittest SOURCES)
-get_target_property(sq_unittest_dir unittest BINARY_DIR)
-set(sq_runner_objects "")
-foreach(source IN LISTS sq_unittest_sources)
-  if(source MATCHES "^\\$<TARGET_OBJECTS:")
-    list(APPEND sq_runner_objects "${source}")
-  elseif(source MATCHES "^[A-Za-z0-9_]+\\.cpp$")
-    set(object "${sq_unittest_dir}/CMakeFiles/unittest.dir/${source}.o")
-    set_source_files_properties("${object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
-    list(APPEND sq_runner_objects "${object}")
-  else()
-    message(
-      FATAL_ERROR
-      "DuckDB's unittest has a source this step cannot take as an object: ${source}.\n"
-      "Fix: teach engine/bazel/duckdb/CMakeLists.txt where its object is written"
-    )
-  endif()
-endforeach()
-add_library(sq_duckdb_runner STATIC ${sq_runner_objects})
-set_target_properties(sq_duckdb_runner PROPERTIES LINKER_LANGUAGE CXX)
-
 # The archives the step hands over, each written by its target into one list
 # (step.sh copies them); the module's are those _duckdb would link.
 set(
@@ -139,9 +126,41 @@ set(
   icu_extension
   nanobind-static-abi3
   sq_duckdb_python
-  sq_duckdb_runner
-  test_helpers
 )
+
+# DuckDB's test runner, but for its link: every object its unittest target
+# links, read from the target, so a DuckDB that adds one brings it along. The
+# object libraries it lists among its sources (test_sqlite, the test
+# extension) are taken whole; its own sources (unittest.cpp) are taken as the
+# objects its own compile writes, by path: $<TARGET_OBJECTS:unittest> would
+# make the archive wait for the program's link, and with it DuckDB's shared
+# library. Bazel links them with sqlearn's extension into the SQL tests'
+# program.
+# Built where unittest is (BUILD_UNITTESTS, step.sh: not on Windows).
+if(BUILD_UNITTESTS)
+  get_target_property(sq_unittest_sources unittest SOURCES)
+  get_target_property(sq_unittest_dir unittest BINARY_DIR)
+  set(sq_runner_objects "")
+  foreach(source IN LISTS sq_unittest_sources)
+    if(source MATCHES "^\\$<TARGET_OBJECTS:")
+      list(APPEND sq_runner_objects "${source}")
+    elseif(source MATCHES "^[A-Za-z0-9_]+\\.cpp$")
+      set(object "${sq_unittest_dir}/CMakeFiles/unittest.dir/${source}.o")
+      set_source_files_properties("${object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+      list(APPEND sq_runner_objects "${object}")
+    else()
+      message(
+        FATAL_ERROR
+        "DuckDB's unittest has a source this step cannot take as an object: ${source}.\n"
+        "Fix: teach engine/bazel/duckdb/CMakeLists.txt where its object is written"
+      )
+    endif()
+  endforeach()
+  add_library(sq_duckdb_runner STATIC ${sq_runner_objects})
+  set_target_properties(sq_duckdb_runner PROPERTIES LINKER_LANGUAGE CXX)
+  list(APPEND sq_handed_over sq_duckdb_runner test_helpers)
+endif()
+
 set(sq_archive_lines "")
 foreach(target IN LISTS sq_handed_over)
   string(APPEND sq_archive_lines "$<TARGET_FILE:${target}>\n")

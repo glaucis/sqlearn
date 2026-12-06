@@ -318,3 +318,15 @@
 //engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
 //engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
 //engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
+
+# DuckDB's step's tests that Windows skips as incompatible (part 8b's task
+# 8), for the sections above once task 10 widens Windows' patterns to //...:
+# until then CXX_WINDOWS leaves //engine/bazel/duckdb/... out, so a line under
+# a section now would be "listed, not skipped". Its own runs name the
+# package (-f patterns=//engine/bazel/duckdb/...). For [change]:
+#   //engine/bazel/duckdb:step_paths_test the step's paths test; its allowed folders are the lock's and Xcode's, where Windows' step reads the image's Visual Studio and Windows SDK, unlocked (rulings 3 and 16); its subject, the licence check, is stage 3's of #89
+#   //engine/bazel/duckdb:step_paths_cases_test the paths test's reader of macOS's and Linux's paths, held to made-up records; the paths test is not Windows' (rulings 3 and 16)
+# For each full row (dev, debug, release), those two and:
+#   //engine/bazel/duckdb:step_sanitized_flags_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
+#   //engine/bazel/duckdb:step_sanitized_paths_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
+#   //engine/bazel/duckdb:step_sanitized_folder_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)

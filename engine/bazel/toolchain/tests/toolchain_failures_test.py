@@ -10,6 +10,11 @@ repository (`_msvc_impl` and every function named `_msvc...`) fails only on
 Windows, where Visual Studio is, so each of its failures names Visual
 Studio's C++ tools for the processor in its Fix: line, or gives `_msvc_fix`,
 whose text does; each of its calls of `_run` gives `_msvc_fix`.
+`@sq_build_tools` on Windows (`_windows_build_tools`, part 8b's task 8)
+refuses a machine with no Visual Studio, whose CMake and Ninja the step
+runs, by `_msvc_fix`, and a ccache other than `just runner tools`' pinned
+one, naming that recipe: each of its failures ends with a Fix: line that
+fits it.
 
     toolchain_failures_test.py <engine/bazel/toolchain/*.bzl ...>
 
@@ -30,6 +35,8 @@ NOT_FOR_LLVM = "xcode-select"
 FETCH = "bash tools/fetch.sh"
 MSVC_FIX = "_msvc_fix"
 MSVC_TOOLS = "Visual Studio's C++ tools for"
+WINDOWS_BUILD_TOOLS = "_windows_build_tools"
+RUNNER_TOOLS = "just runner tools"
 
 _OPEN = {"(", "[", "{"}
 _CLOSE = {")", "]", "}"}
@@ -202,6 +209,44 @@ def msvc_failures_without_tools(path: str, text: str) -> list[str]:
     return problems
 
 
+def windows_build_tools_failures(path: str, text: str) -> list[str]:
+    """Return a line for each refusal of Windows' build tools without its own fix.
+
+    `_windows_build_tools` refuses a machine with no Visual Studio (its
+    CMake and Ninja) by `_msvc_fix`, or a text naming Visual Studio's C++
+    tools, and a ccache that is not the pinned one by a Fix: line naming
+    `just runner tools`; it holds one refusal of each kind at least.
+    """
+    tokens = _tokens(text)
+    body = _function(tokens, WINDOWS_BUILD_TOOLS)
+    if not body:
+        return [f"{path}: no {WINDOWS_BUILD_TOOLS}, @sq_build_tools' Windows tools"]
+    problems = []
+    kinds = set()
+    for inside in _calls(body, "fail"):
+        message = _text(inside)
+        names = {t.string for t in inside if t.type == tokenize.NAME}
+        fix = message.split(FIX, 1)[1] if FIX in message else ""
+        if "ccache" in message.split(FIX, 1)[0]:
+            kinds.add("ccache")
+            fits = RUNNER_TOOLS in fix
+        else:
+            kinds.add("Visual Studio")
+            fits = MSVC_TOOLS in fix or MSVC_FIX in names
+        if FIX not in message or not fits:
+            problems.append(
+                f"{path}:{inside[0].start[0] if inside else '?'}: "
+                f"{WINDOWS_BUILD_TOOLS}'s fail({message!r}) has no Fix: line "
+                "that fits it"
+            )
+    problems += [
+        f"{path}: {WINDOWS_BUILD_TOOLS} refuses no {kind}"
+        for kind in ("Visual Studio", "ccache")
+        if kind not in kinds
+    ]
+    return problems
+
+
 def main(paths: list[str]) -> int:
     """Read each file, print each failure without a fix; 1 when there is one."""
     if not paths:
@@ -222,6 +267,8 @@ def main(paths: list[str]) -> int:
         if "def _msvc_impl" in text:
             read_msvc = True
             problems += msvc_failures_without_tools(path, text)
+        if "def _build_tools_impl" in text:
+            problems += windows_build_tools_failures(path, text)
     if not read_llvm:
         problems.append("No file given defines _locked_llvm_impl (repos.bzl).")
     if not read_msvc:

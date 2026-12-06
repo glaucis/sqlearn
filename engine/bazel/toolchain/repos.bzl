@@ -423,6 +423,14 @@ def _msvc_sets(text, marker):
             values[name.upper()] = value
     return values
 
+def _msvc_install(rctx, processor):
+    """Return the folder of the Visual Studio vswhere finds with the processor's C++ tools."""
+    vswhere = _msvc_env(rctx, "ProgramFiles(x86)", processor.registry) + "\\Microsoft Visual Studio\\Installer\\vswhere.exe"
+    install = _run(rctx, [vswhere, "-latest", "-products", "*", "-requires", processor.component, "-property", "installationPath"], _msvc_fix(processor.registry))
+    if not install:
+        fail("vswhere finds no Visual Studio with {}.\nFix: {}".format(processor.component, _msvc_fix(processor.registry)))
+    return struct(vswhere = vswhere, install = install)
+
 def _msvc_impl(rctx):
     if not rctx.os.name.startswith("windows"):
         # MSVC is Windows' alone: its labels, each failing at use, which
@@ -442,10 +450,9 @@ sq_msvc_elsewhere(["cl", "link", "lib", "tools", "system", "material"])
         return
     processor = _msvc_processor(rctx)
     root = _msvc_env(rctx, "SystemRoot", processor.registry)
-    vswhere = _msvc_env(rctx, "ProgramFiles(x86)", processor.registry) + "\\Microsoft Visual Studio\\Installer\\vswhere.exe"
-    install = _run(rctx, [vswhere, "-latest", "-products", "*", "-requires", processor.component, "-property", "installationPath"], _msvc_fix(processor.registry))
-    if not install:
-        fail("vswhere finds no Visual Studio with {}.\nFix: {}".format(processor.component, _msvc_fix(processor.registry)))
+    found = _msvc_install(rctx, processor)
+    vswhere = found.vswhere
+    install = found.install
     studio = _run(rctx, [vswhere, "-latest", "-products", "*", "-requires", processor.component, "-property", "catalog_productDisplayVersion"], _msvc_fix(processor.registry))
     vcvarsall = install + "\\VC\\Auxiliary\\Build\\vcvarsall.bat"
     if not rctx.path(vcvarsall).exists:
@@ -600,27 +607,104 @@ _PINNED_TOOLS = ["buildifier"]
 _IWYU_MAPPINGS = "share/include-what-you-use"
 
 # @sq_build_tools' labels on Windows, where tools/pixi.lock locks nothing
-# (ADR 0084): names, so the packages that load @sq_build_tools//:defs.bzl or
-# name one load there (//engine/bazel/duckdb and //engine/bazel/blas, which
-# a pattern such as -//engine/bazel/duckdb/... loads to leave out), as
-# @sq_locked_llvm's are (_LLVM_ON_WINDOWS). What uses one is not built on
-# Windows in part 8a: the checks (ruling 9), BLAS (ruling 10), DuckDB's step,
-# which part 8b's task 8 gives the image's CMake, Ninja and ccache here.
-_BUILD_TOOLS_ON_WINDOWS = """# Written by engine/bazel/toolchain/repos.bzl: the locked tools, which Windows has not.
+# (ADR 0084): the checks' tools are names with no file, so the packages that
+# name one load there, as @sq_locked_llvm's are (_LLVM_ON_WINDOWS); no check
+# runs on Windows (part 8a's ruling 9), nor BLAS (ruling 10). DuckDB's step's
+# CMake, Ninja and ccache are the image's, written by _windows_build_tools.
+_BUILD_TOOLS_ON_WINDOWS = """# Written by engine/bazel/toolchain/repos.bzl: Visual Studio's CMake and Ninja, the PATH's ccache.
 package(default_visibility = ["//visibility:public"])
 
 exports_files(["defs.bzl"])
 """ + "".join(["""
 filegroup(name = "{}")
-""".format(name) for name in _STEP_TOOLS + _CHECK_TOOLS + _PINNED_TOOLS + [
+""".format(name) for name in _CHECK_TOOLS + _PINNED_TOOLS + [
     "binutils",
     "iwyu_mappings",
-]])
+]]) + "".join(["""
+filegroup(
+    name = "{name}",
+    srcs = [
+        "{name}/bin/{name}.exe",
+        "@sq_tools_identity//:identity",
+    ],
+)
+""".format(name = name) for name in _STEP_TOOLS])
+
+# The ccache of `just runner tools` (just/tools.just), the one DuckDB's step
+# takes on Windows: its version, as `ccache --version` prints it first.
+_WINDOWS_CCACHE = "4.14.3"
+
+# Where Visual Studio keeps the CMake and Ninja it ships, under its folder
+# (part 8a's ruling 3): each linked whole, so cmake.exe finds its share/
+# beside its bin/.
+_WINDOWS_CMAKE = "\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake"
+_WINDOWS_NINJA = "\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\Ninja"
+
+def _windows_build_tools(rctx):
+    """Write @sq_build_tools on Windows: Visual Studio's CMake and Ninja, the PATH's ccache.
+
+    The step's tools, each a folder linked as <tool>/bin, so its labels end as
+    elsewhere (bin/<tool>.exe): CMake and Ninja of the Visual Studio vswhere
+    finds with the processor's C++ tools, as @sq_msvc's; ccache from the PATH,
+    `just runner tools`' pinned zip, refused at any other version. The cores
+    from NUMBER_OF_PROCESSORS, the store under the user's profile, which
+    actions/cache saves as ~ (stores.md), and what the step's shell needs on
+    its PATH: Git's own tools beside the bash Bazel runs (BAZEL_SH), and the
+    system's. The checks' tools are labels with no file: no check runs on
+    Windows (part 8a's ruling 9).
+    """
+    processor = _msvc_processor(rctx)
+    install = _msvc_install(rctx, processor).install
+    for name, folder, program in [
+        ("cmake", install + _WINDOWS_CMAKE, "bin\\cmake.exe"),
+        ("ninja", install + _WINDOWS_NINJA, "ninja.exe"),
+    ]:
+        if not rctx.path(folder + "\\" + program).exists:
+            fail("Visual Studio at {} has no {} ({}).\nFix: {}, with its C++ CMake tools".format(install, name, folder + "\\" + program, _msvc_fix(processor.registry)))
+        rctx.watch(folder + "\\" + program)
+        rctx.symlink(folder, name if name == "cmake" else name + "/bin")
+    ccache = rctx.which("ccache")
+    if ccache == None:
+        fail("ccache is not on the PATH Bazel sees, and DuckDB's step compiles through it.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache {} and puts it on the PATH".format(_WINDOWS_CCACHE))
+    done = rctx.execute([str(ccache), "--version"], timeout = 60)
+    first = done.stdout.strip().splitlines()[0].strip() if done.stdout.strip() else ""
+    if done.return_code != 0 or first != "ccache version " + _WINDOWS_CCACHE:
+        fail("The ccache at {} says '{}', not ccache version {}.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache {} and puts it first on the PATH".format(ccache, first or done.stderr.strip(), _WINDOWS_CCACHE, _WINDOWS_CCACHE))
+    rctx.watch(ccache)
+    rctx.symlink(ccache.dirname, "ccache/bin")
+    cores = rctx.getenv("NUMBER_OF_PROCESSORS", "")
+    if not cores.isdigit() or int(cores) < 1:
+        fail("NUMBER_OF_PROCESSORS is '{}', so this machine's cores are not known.\nFix: run Bazel with the system's NUMBER_OF_PROCESSORS, which Windows sets; {}".format(cores, _msvc_fix(processor.registry)))
+    profile = rctx.getenv("USERPROFILE", "").replace("\\", "/")
+    if not profile:
+        fail("USERPROFILE is not set, so DuckDB's step's store ({}) has no place.\nFix: run Bazel with the system's USERPROFILE, which Windows sets; {}".format(_DUCKDB_CCACHE, _msvc_fix(processor.registry)))
+    shell = rctx.getenv("BAZEL_SH", "").replace("/", "\\")
+    if not shell.lower().endswith("\\bin\\bash.exe"):
+        fail("BAZEL_SH is {}, not Git for Windows' bin\\bash.exe, beside whose usr\\bin DuckDB's step finds its shell's tools.\nFix: set BAZEL_SH to Git's bash, as bazel.yml does; {}".format(shell, _msvc_fix(processor.registry)))
+    git_tools = shell.rpartition("\\bin\\")[0] + "\\usr\\bin"
+    root = _msvc_env(rctx, "SystemRoot", processor.registry)
+    rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl on Windows.
+# The step's resource_set alone, never its command line or environment.
+CORES = {cores}
+CCACHE_STORE = "{store}"
+CCACHE_SANITIZE_STORE = ""
+# What DuckDB's step adds to MSVC's environment (engine/bazel/duckdb/step.bzl):
+# its shell's tools and the system's after MSVC's PATH, and the processor,
+# which CMake reads as CMAKE_SYSTEM_PROCESSOR.
+STEP_ENV = {env}
+""".format(
+        cores = int(cores),
+        store = _DUCKDB_CCACHE.replace("~", profile, 1),
+        env = repr({
+            "PATH": ";".join([git_tools, root + "\\System32", root]),
+            "PROCESSOR_ARCHITECTURE": processor.registry,
+        }),
+    ))
+    rctx.file("BUILD.bazel", _BUILD_TOOLS_ON_WINDOWS)
 
 def _build_tools_impl(rctx):
     if rctx.os.name.startswith("windows"):
-        rctx.file("defs.bzl", "# Written by engine/bazel/toolchain/repos.bzl: no lock on Windows.\nCORES = 1\nCCACHE_STORE = \"\"\nCCACHE_SANITIZE_STORE = \"\"\n")
-        rctx.file("BUILD.bazel", _BUILD_TOOLS_ON_WINDOWS)
+        _windows_build_tools(rctx)
         return
     environment = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default")
     root = environment.get_child("bin")
@@ -693,6 +777,8 @@ def _build_tools_impl(rctx):
 CORES = {cores}
 CCACHE_STORE = "{store}"
 CCACHE_SANITIZE_STORE = "{sanitize_store}"
+# Windows' alone (engine/bazel/duckdb/step.bzl).
+STEP_ENV = {{}}
 """.format(
         cores = cores,
         store = _DUCKDB_CCACHE.replace("~", home, 1),

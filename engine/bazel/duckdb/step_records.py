@@ -24,7 +24,6 @@ tool is never taken in the other's records.
 
 import json
 import os
-import pwd
 import re
 import shlex
 from collections.abc import Iterator
@@ -279,7 +278,13 @@ links it under Bazel's output base, never the system's."""
 
 
 def home() -> Path:
-    """Return the user's home folder, from the system, not HOME (a test's own)."""
+    """Return the user's home folder, from the system, not HOME (a test's own).
+
+    pwd is POSIX's alone: imported here, so the step's flags test, which
+    reads CMake's cache through this module, imports it on Windows too.
+    """
+    import pwd
+
     return Path(pwd.getpwuid(os.getuid()).pw_dir)
 
 
