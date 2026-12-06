@@ -1,5 +1,5 @@
-# The module (docs/specs/bazel.md §6.6): the one binary _duckdb.abi3.so,
-# DuckDB's _duckdb and sqlearn's _native, linked by Bazel from DuckDB's
+# The module (docs/specs/bazel.md §6.6): the one binary _duckdb.abi3.so
+# (_duckdb.pyd on Windows), DuckDB's _duckdb and sqlearn's _native, linked by Bazel from DuckDB's
 # step's archives, duckdb-python's objects, nanobind, sqlearn's extension,
 # its bindings and the module's copies of its groups, as CMake's _duckdb
 # target links them today (docs/plans/2026-12-04-bazel-part-2-duckdb-and-
@@ -17,21 +17,68 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:licences.bzl", "sq_licence_facts")
 load("//engine/bazel:module.bzl", "SQ_MODULE_LINK_ALLOWED", "sq_module")
-load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK", "sq_by_place", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_on_our_platforms")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:site.bzl", "sq_site")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED_WITHOUT_RUN_PATH")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
-# The groups, each linked through its module copy, `:<group>_module`.
-_GROUPS = [
-    "core",
-    "crash",
-    "gram",
-    "linalg",
-    "raw",
+# The groups, each linked through its module copy, `:<group>_module`: gram
+# and linalg where they are built, macOS and Linux, on their BLAS; on
+# Windows neither (no BLAS until #89, ruling 10 of part 8a's plan).
+_GROUPS = sq_by_place(
+    "the groups the module links",
+    linux_aarch64 = [
+        "core",
+        "crash",
+        "gram",
+        "linalg",
+        "raw",
+    ],
+    linux_x86_64 = [
+        "core",
+        "crash",
+        "gram",
+        "linalg",
+        "raw",
+    ],
+    macos_arm64 = [
+        "core",
+        "crash",
+        "gram",
+        "linalg",
+        "raw",
+    ],
+    windows_aarch64 = [
+        "core",
+        "crash",
+        "raw",
+    ],
+    windows_x86_64 = [
+        "core",
+        "crash",
+        "raw",
+    ],
+)
+
+# Their module copies, in that order.
+_BLAS_MODULES = [
+    "//engine/src/gram:gram_module",
+    "//engine/src/linalg:linalg_module",
 ]
+
+_GROUP_MODULES = [
+    "//engine/src/core:core_module",
+    "//engine/src/crash:crash_module",
+] + sq_by_place(
+    "the BLAS groups' module copies the module links",
+    linux_aarch64 = _BLAS_MODULES,
+    linux_x86_64 = _BLAS_MODULES,
+    macos_arm64 = _BLAS_MODULES,
+    windows_aarch64 = [],
+    windows_x86_64 = [],
+) + ["//engine/src/raw:raw_module"]
 
 # The registration of what the module links, in duckdb-python's order
 # (duckdb_python_link_extensions): the two capabilities, then the
@@ -70,7 +117,7 @@ sq_module(
         ":registration",
         "//engine/extension:sqlearn_extension",
         "//engine/src/bindings",
-    ] + ["//engine/src/{0}:{0}_module".format(group) for group in _GROUPS] + [
+    ] + _GROUP_MODULES + [
         "//engine/bazel/duckdb",
         "//engine/bazel/duckdb:core_functions",
         "//engine/bazel/duckdb:duckdb_python_objects",
@@ -105,10 +152,13 @@ sq_site(
 # every place its compiles read and every input of its link, placed as
 # THIRD_PARTY.md's rows name places. The licence check's test reads it as a
 # build of the wheel (build/bazel, tests/validation/BUILD.bazel).
+# Not on Windows: the licence check is stage 3's of #89 (ruling 10 of part
+# 8a's plan), and the step's records there are :step_msvc's.
 sq_licence_facts(
     name = "licence_facts",
     module = ":_duckdb",
     step_report = "//engine/bazel/duckdb:report/compile_commands.json",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     visibility = ["//tests:__subpackages__"],
 )
 
@@ -120,6 +170,7 @@ py_test(
     args = ["$(rootpath :licence_facts)"],
     data = [":licence_facts"],
     legacy_create_init = 0,
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 py_library(
@@ -131,7 +182,8 @@ py_library(
 
 # The link's line: the toolchain's allow-list and today's options of the
 # place alone (SQ_MODULE_LINK_ALLOWED: `-bundle` on macOS alone, `-shared`
-# and libstdc++ linked inside on Linux alone), with the BLAS raw links
+# and libstdc++ linked inside on Linux alone, /DLL and the release's
+# options but /subsystem:console on Windows alone), with the BLAS raw links
 # (Accelerate, or OpenBLAS's libm), glibc's libdl on Linux, which DuckDB
 # and cpptrace call, and the form the toolchain gives the place's linker
 # for a library whose every object is kept (alwayslink). No run path: the
@@ -162,30 +214,34 @@ sq_release_folder_test(
     target_under_test = ":site",
 )
 
-# The module's linker map, on every place (module_map_test.sh): no
+# The module's linker map, on macOS and Linux (module_map_test.sh): no
 # function of a test build in it, and an object of each group, of the
-# extension and of DuckDB.
+# extension and of DuckDB. Not Windows': MSVC's map is made and kept as the
+# run's artifact (bazel.yml), read by nothing until `just crash-report`
+# reads it at stage 3 of #89 (ruling 17 of part 8a's plan).
 sh_test(
     name = "module_map_test",
     size = "small",
     srcs = ["module_map_test.sh"],
     args = ["$(rootpath :_duckdb.map)"],
     data = [":_duckdb.map"],
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # The module's shape on macOS: a Mach-O bundle, what it loads, its entries
 # (module_shape_test.sh). Mach-O's alone: Linux's shape is
-# module_linux_test's.
+# module_linux_test's, and Windows' is read by nothing until stage 3 of #89
+# (ruling 17 of part 8a's plan).
 sh_test(
     name = "module_shape_test",
     size = "small",
     srcs = ["module_shape_test.sh"],
     args = [
         "$(rootpath @sq_locked_llvm//:nm)",
-        "$(rootpath :_duckdb.abi3.so)",
+        "$(rootpath :_duckdb)",
     ],
     data = [
-        ":_duckdb.abi3.so",
+        ":_duckdb",
         "@sq_locked_llvm//:nm",
     ],
     target_compatible_with = sq_by_place(
@@ -193,6 +249,8 @@ sh_test(
         linux_aarch64 = ["@platforms//:incompatible"],
         linux_x86_64 = ["@platforms//:incompatible"],
         macos_arm64 = [],
+        windows_aarch64 = ["@platforms//:incompatible"],
+        windows_x86_64 = ["@platforms//:incompatible"],
     ),
 )
 
@@ -206,12 +264,12 @@ sh_test(
     size = "small",
     srcs = ["module_linux_test.sh"],
     args = [
-        "$(rootpath :_duckdb.abi3.so)",
+        "$(rootpath :_duckdb)",
         "$(rootpath @sq_locked_llvm//:readelf)",
         "$(rootpath @sq_locked_llvm//:nm)",
     ],
     data = [
-        ":_duckdb.abi3.so",
+        ":_duckdb",
         "@sq_locked_llvm//:nm",
         "@sq_locked_llvm//:readelf",
     ],
@@ -220,6 +278,8 @@ sh_test(
         linux_aarch64 = [],
         linux_x86_64 = [],
         macos_arm64 = ["@platforms//:incompatible"],
+        windows_aarch64 = ["@platforms//:incompatible"],
+        windows_x86_64 = ["@platforms//:incompatible"],
     ),
 )
 
@@ -229,11 +289,26 @@ sh_test(
 # #89), read by module_imports_test.
 _MODULE_AND_BLAS = sq_by_place(
     "the module's name and its BLAS functions",
-    linux_aarch64 = ["_duckdb.abi3.so", "with"],
-    linux_x86_64 = ["_duckdb.abi3.so", "with"],
-    macos_arm64 = ["_duckdb.abi3.so", "with"],
-    windows_aarch64 = ["_duckdb.pyd", "without"],
-    windows_x86_64 = ["_duckdb.pyd", "without"],
+    linux_aarch64 = [
+        "_duckdb.abi3.so",
+        "with",
+    ],
+    linux_x86_64 = [
+        "_duckdb.abi3.so",
+        "with",
+    ],
+    macos_arm64 = [
+        "_duckdb.abi3.so",
+        "with",
+    ],
+    windows_aarch64 = [
+        "_duckdb.pyd",
+        "without",
+    ],
+    windows_x86_64 = [
+        "_duckdb.pyd",
+        "without",
+    ],
 )
 
 py_test(

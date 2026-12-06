@@ -42,9 +42,6 @@
 //engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
-//engine/src/bindings:bindings_args_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_cover_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
 //engine/src/gram:gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
 //engine/src/gram:gram_headers_twice_cover_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
 //engine/src/gram:gram_headers_twice_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
@@ -114,9 +111,6 @@
 //engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
-//engine/src/bindings:bindings_args_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_cover_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
 //engine/src/core:leaks_core macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/gram:gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
 //engine/src/gram:gram_headers_twice_cover_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
@@ -192,9 +186,6 @@
 //engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
-//engine/src/bindings:bindings_args_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_cover_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
 //engine/src/core:leaks_core macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/gram:gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
 //engine/src/gram:gram_headers_twice_cover_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
@@ -270,9 +261,6 @@
 //engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
 //engine/fuzz:replay_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
-//engine/src/bindings:bindings_args_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_cover_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
-//engine/src/bindings:bindings_headers_twice_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
 //engine/src/core:leaks_core macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
 //engine/src/gram:gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
 //engine/src/gram:gram_headers_twice_cover_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
@@ -330,3 +318,31 @@
 #   //engine/bazel/duckdb:step_sanitized_flags_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
 #   //engine/bazel/duckdb:step_sanitized_paths_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
 #   //engine/bazel/duckdb:step_sanitized_folder_test the sanitized DuckDB, macOS's alone (the SQL tests under the sanitizers)
+
+# The module's, the extension's and the wheel's tests that Windows skips as
+# incompatible (part 8b's task 9), for the sections above once task 10
+# widens Windows' patterns to //...: until then CXX_WINDOWS leaves
+# //engine/module/..., //engine/extension/... and //engine/wheel/... out.
+# For [change]:
+#   //engine/module:module_map_test the module's map, read by nothing on Windows until `just crash-report` reads MSVC's at stage 3 of #89; the run keeps it as its artifact (ruling 17)
+#   //engine/module:module_shape_test the module's Mach-O shape, macOS's alone; Windows' is read by nothing until stage 3 of #89 (ruling 17)
+#   //engine/module:module_linux_test the module's ELF shape, Linux's alone
+#   //engine/module:licence_facts_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+#   //engine/extension:describe_test the describe file's reader, a shell script of macOS's and Linux's; the file is rendered the same on every place, so their runs hold it
+#   //engine/extension:sql_runner_folder_test the SQL tests' runner; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/extension:sql_sqlearn_cholesky the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/extension:sql_sqlearn_eigh the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/extension:sql_sqlearn_gram the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/extension:sql_sqlearn_gram_target the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/extension:sql_sqlearn_inv the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/extension:sql_sqlearn_solve the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/extension:sql_sqlearn_version the SQL tests; no SQL test runs on Windows, and DuckDB's test runner is not built there (ruling 10)
+#   //engine/wheel:wheel_members_test the wheel's test; the wheel is stage 3's of #89 (ruling 10)
+#   //engine/wheel:metadata_test the wheel's package's test; the wheel is stage 3's of #89 (ruling 10)
+#   //engine/wheel:writers_test the wheel's package's test; the wheel is stage 3's of #89 (ruling 10)
+# For each full row (dev, debug, release), those and:
+#   //engine/wheel:wheel_test the wheel's test; the wheel is stage 3's of #89 (ruling 10)
+#   //engine/wheel:installed_test the wheel's test; the wheel is stage 3's of #89 (ruling 10)
+#   the SQL tests' sanitized twins and that build's canaries
+#   (//engine/extension:sql_*_sanitized, sql_sanitized_*), macOS's alone,
+#   if the rows' patterns take //engine/extension/... (task 10 decides)

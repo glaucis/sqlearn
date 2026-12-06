@@ -300,7 +300,13 @@ _MSVC_ASAN = ["/fsanitize=address"]
 # sanitizer option: cl names AddressSanitizer's libraries in the objects
 # for link.exe (lines 317-324).
 _MSVC_CONSOLE = ["/subsystem:console"]
-_MSVC_RELEASE_LINK = _MSVC_CONSOLE + ["/guard:cf", "/DEBUG", "/OPT:REF", "/OPT:ICF"]
+
+# The release flavour's link options but the console's: what CMake gives the
+# module's link on MSVC (engine/CMakeLists.txt, SQ_FLAVOR_LINK_OPTIONS on
+# _duckdb, the wheel being built in release), a DLL, to which CMake gives
+# /subsystem:console no more than to any library (engine/bazel/module.bzl).
+SQ_MSVC_MODULE_LINK = ["/guard:cf", "/DEBUG", "/OPT:REF", "/OPT:ICF"]
+_MSVC_RELEASE_LINK = _MSVC_CONSOLE + SQ_MSVC_MODULE_LINK
 _MSVC_DEBUG_LINK = ["/debug"] + _MSVC_CONSOLE
 
 # CMake's build types' defaults on MSVC, which third-party code keeps (ours
@@ -721,12 +727,31 @@ def sq_warning_off(warning, msvc = None):
     )
 
 # The extension's, after SQ_COPTS: its data sections on Linux, as its
-# compile in DuckDB's directory has them today; nothing more on macOS.
+# compile in DuckDB's directory has them today; on Windows the same, MSVC's
+# /Gw, which DuckDB's directory gives its Release compiles beside /Gy
+# (its CMakeLists.txt, CMAKE_CXX_FLAGS_RELEASE; /O2, ours, implies /Gy);
+# nothing more on macOS.
+_MSVC_EXTENSION_DATA_SECTIONS = ["/Gw"]
+
 SQ_EXTENSION_COPTS = sq_by_place(
     "the extension's own compile options",
     macos_arm64 = [],
     linux_x86_64 = _EXTENSION_DATA_SECTIONS,
     linux_aarch64 = _EXTENSION_DATA_SECTIONS,
+    windows_x86_64 = _MSVC_EXTENSION_DATA_SECTIONS,
+    windows_aarch64 = _MSVC_EXTENSION_DATA_SECTIONS,
+)
+
+# The bindings' own definitions (engine/CMakeLists.txt, sq_bindings): under
+# MSVC the one that silences the deprecation of std::atomic_load and
+# atomic_store on shared_ptr, which DuckDB's headers call and MSVC's STL
+# reports from inside <memory> under C++20 (STL4029, C4996), where the
+# external-header rule does not reach (run 46338800539); none elsewhere.
+SQ_BINDINGS_DEFINES = sq_by_compiler(
+    "the bindings' own definitions",
+    apple = [],
+    llvm = [],
+    msvc = ["_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING"],
 )
 
 # Our sources' definitions, for `local_defines`: the hardened standard

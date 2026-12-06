@@ -13,7 +13,8 @@ DuckDB under it compiled once.
 - `sq_sql_tests(name, runner, srcs, data, sanitized_runner)`: for each file
   of `srcs`, the test `sql_<its name without its ending>`; the test_suite
   `name` of them; `<name>_runner`, the runner built in release, and
-  `<name>_runner_folder_test`, that it is the release's own folder's.
+  `<name>_runner_folder_test`, that it is the release's own folder's;
+  none on Windows, where no stage runs a SQL test.
 - With `sanitized_runner` (//engine/sqllogic:unittest_sanitized, the runner
   in the sanitized DuckDB's configuration, engine/bazel/sanitize.bzl), each
   file's twin `sql_<…>_sanitized`, the same file under that runner, and the
@@ -28,6 +29,7 @@ DuckDB under it compiled once.
 
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":compile_test.bzl", "SQ_SANITIZED_CANARIES", "sq_launched_test", "sq_sanitized_canary_test")
+load(":platforms.bzl", "SQ_NOT_ON_WINDOWS")
 load(":release.bzl", "sq_in_release")
 load(":release_test.bzl", "sq_release_folder_test")
 
@@ -84,6 +86,9 @@ def sq_sql_tests(name, runner, srcs, data = [], sanitized_runner = None):
     sq_release_folder_test(
         name = name + "_runner_folder_test",
         target_under_test = ":" + name + "_runner",
+        # No SQL test runs on Windows: no Windows stage runs them, and
+        # DuckDB's test runner is not built there (ruling 10 of part 8a).
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
     )
 
     others = {src: True for src in srcs}
@@ -103,6 +108,7 @@ def sq_sql_tests(name, runner, srcs, data = [], sanitized_runner = None):
             ],
             size = "small",
             timeout = "moderate",
+            target_compatible_with = SQ_NOT_ON_WINDOWS,
         )
     native.test_suite(
         name = name,

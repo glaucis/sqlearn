@@ -5,12 +5,14 @@
 #   tools/bin/bazel test //engine/wheel:all
 # The two tagged full install the wheel and run it (about 2 s each, measured
 # 2026-12-04, load 6: wheel_test 2.3 to 2.5 s, installed_test 1.6 to 1.7 s):
-# they run by their labels, or in the full tier.
+# they run by their labels, or in the full tier. None of it is Windows':
+# the wheel is stage 3's of #89 (ruling 10 of part 8a's plan), and every
+# target here is incompatible there (engine/bazel/skipped_on_windows.txt).
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_on_our_platforms")
 load("//engine/bazel:wheel.bzl", "sq_wheel")
 
 sq_wheel(
@@ -32,6 +34,7 @@ sq_wheel(
         macos_arm64 = "macosx_27_0_arm64",
     ),
     site = "//engine/module:site",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # No __init__.py is made in any: the tests import nothing of this package.
@@ -42,14 +45,15 @@ py_test(
     args = [
         "$(rootpath :wheel)",
         "$(rootpath //engine/module:site)",
-        "$(rootpath //engine/module:_duckdb.abi3.so)",
+        "$(rootpath //engine/module:_duckdb)",
     ],
     data = [
         ":wheel",
-        "//engine/module:_duckdb.abi3.so",
+        "//engine/module:_duckdb",
         "//engine/module:site",
     ],
     legacy_create_init = 0,
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 py_test(
@@ -67,6 +71,7 @@ py_test(
         "//engine/module:site",
     ],
     legacy_create_init = 0,
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # validation/_wheel.py's check, as just build local package runs it, but its
@@ -86,6 +91,7 @@ py_test(
     ],
     legacy_create_init = 0,
     tags = ["full"],
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = ["//validation:lib"] + sq_on_our_platforms([
         "@sqlearn_pypi//abi3audit",
         "@sqlearn_pypi//numpy",
@@ -108,6 +114,7 @@ py_test(
     ],
     legacy_create_init = 0,
     tags = ["full"],
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = ["//validation:lib"] + sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
 )
 
@@ -125,6 +132,7 @@ py_test(
         "//engine/bazel:wheel.py",
     ],
     legacy_create_init = 0,
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
