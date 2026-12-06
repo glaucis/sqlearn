@@ -7,7 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
-load("//engine/bazel:pytest.bzl", "sq_pytest")
+load("//engine/bazel:pytest.bzl", "SQ_TEST_GIT", "sq_pytest")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load(":skips_on_test.bzl", "sq_skips_on_refused_test", "sq_skips_on_test")
 load(":tree_refused_test.bzl", "sq_tree_refused_test")
@@ -30,7 +30,7 @@ py_test(
         "@sq_test_tools//:bin",
         "@sq_test_tools//:bin/just",
         "@sq_test_tools//:tools_bin",
-    ],
+    ] + SQ_TEST_GIT,
     env = {
         "SQ_FIXTURE": "$(rootpath fixtures/test_two_pass.py)",
         "SQ_GITCONFIG": "$(rootpath //tests:bazel.gitconfig)",

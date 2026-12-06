@@ -78,6 +78,18 @@ _TOOLS = "@sq_test_tools//:bin"
 _TOOLS_PROGRAM = "@sq_test_tools//:bin/just"
 _TOOLS_BIN = "@sq_test_tools//:tools_bin"
 _IDENTITY = "@sq_test_tools//:identity"
+
+# git among the tests' tools on Windows alone, whose system folders hold
+# none (test_raw_layer and the copy's git reads find it on the PATH there);
+# macOS and Linux keep the system's.
+SQ_TEST_GIT = sq_by_place(
+    "the tests' git",
+    linux_aarch64 = [],
+    linux_x86_64 = [],
+    macos_arm64 = [],
+    windows_aarch64 = ["@sq_test_tools//:git"],
+    windows_x86_64 = ["@sq_test_tools//:git"],
+)
 _GITCONFIG = "//tests:bazel.gitconfig"
 
 # The default's targets set no python_version: py_test's transition would
@@ -361,7 +373,7 @@ def sq_pytest(
     common = dict(
         srcs = [_MAIN],
         main = _MAIN,
-        data = files + [_TOOLS, _TOOLS_PROGRAM, _TOOLS_BIN, _IDENTITY, _GITCONFIG],
+        data = files + [_TOOLS, _TOOLS_PROGRAM, _TOOLS_BIN, _IDENTITY, _GITCONFIG] + SQ_TEST_GIT,
         deps = ["//tests:requirements"] + deps + (
             ["//engine/module:site_lib"] if imports_sqlearn else []
         ),

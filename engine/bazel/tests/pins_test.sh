@@ -54,6 +54,11 @@ check() {
     fi
     edits=$("$git" -C "$root/engine/$dir" status --porcelain --ignore-submodules=all)
     if [ -n "$edits" ]; then
+        echo "[DEBUG-pins] autocrlf: $("$git" -C "$root/engine/$dir" config --show-origin --get-all core.autocrlf 2>&1 | tr '\n' ' ')" >&2
+        echo "[DEBUG-pins] filemode: $("$git" -C "$root/engine/$dir" config --show-origin --get-all core.filemode 2>&1 | tr '\n' ' ')" >&2
+        echo "[DEBUG-pins] HOME=${HOME:-unset} USERPROFILE=${USERPROFILE:-unset} git=$git" >&2
+        "$git" -C "$root/engine/$dir" diff --stat 2>&1 | tail -2 | sed 's/^/[DEBUG-pins] /' >&2
+        "$git" -C "$root/engine/$dir" -c core.autocrlf=true status --porcelain --ignore-submodules=all 2>&1 | wc -l | sed 's/^/[DEBUG-pins] with autocrlf=true: /' >&2
         echo "engine/$dir has local edits, at its pinned commit:" >&2
         printf '%s\n' "$edits" | head -10 | sed 's/^/  /' >&2
         echo "Submodules are never edited: the build would carry the edits unseen." >&2

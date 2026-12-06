@@ -1862,6 +1862,10 @@ py_test(
     ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
+    # Not Windows': it runs full.sh by bash, which a Windows test finds as WSL's
+    # launcher (its PATH's System32), not Git's; Windows' rows are held here on
+    # macOS and Linux, and run there by full.sh itself.
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # sq_iwyu_test's constraint: a caller's narrows it, never takes it off macOS

@@ -259,6 +259,15 @@ def test_a_test_not_slow_in_a_slow_only_target_fails(tmp_path: Path) -> None:
     assert "use slow = True instead of slow_only, so <name> runs it" in run.output
 
 
+# Windows keeps no folder read-only (a folder's read-only attribute refuses
+# no new file in it): a copy's files stay read-only there, its folders do not,
+# so a write of a new file at the root is not refused (part 8b's task 10).
+_READ_ONLY_FOLDERS = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows keeps no folder read-only"
+)
+
+
+@_READ_ONLY_FOLDERS
 def test_a_write_under_a_read_only_copy_fails(tmp_path: Path) -> None:
     """A test writing at the root of a read-only copy fails without --writable."""
     root = _copy(tmp_path, "test_writes_root.py", read_only=True)
@@ -320,6 +329,7 @@ def test_a_test_tmpdir_under_a_checkout_is_not_where_the_copy_runs(
     }, run.output
 
 
+@_READ_ONLY_FOLDERS
 def test_a_read_only_copy_stays_read_only(tmp_path: Path) -> None:
     """A write at the root fails without --writable, the copy given writable."""
     run = _run(tmp_path, _copy(tmp_path, "test_read_only_root.py"))
@@ -557,7 +567,8 @@ def test_coverage_below_its_floor_fails(tmp_path: Path) -> None:
     assert "Required test coverage of 100" in high.output, high.output
     low = _covered(tmp_path / "low", "pkg", 50)
     assert low.code == 0, low.output
-    assert "pkg/__init__.py" in low.output, low.output
+    # coverage may write the file as Windows spells paths (arm64's run).
+    assert "pkg/__init__.py" in low.output.replace("\\", "/"), low.output
 
 
 def test_coverage_that_measured_no_file_fails(tmp_path: Path) -> None:

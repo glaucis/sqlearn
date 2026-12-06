@@ -35,7 +35,7 @@ def _keyword(call: ast.Call, name: str) -> ast.expr | None:
 
 def programs_of(path: str, text: str) -> Iterator[str]:
     """Yield the label of each test program a BUILD file's macros make."""
-    package = str(Path(path).parent)
+    package = Path(path).parent.as_posix()
     for node in ast.walk(ast.parse(text, filename=path)):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
             continue

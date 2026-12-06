@@ -559,6 +559,11 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "PYTEST_DEBUG_TEMPROOT": str(scratch),
         }
     )
+    if WINDOWS:
+        # Windows' programs read the user's home from USERPROFILE, which
+        # Bazel's test environment does not pass: DuckDB's INSTALL found an
+        # empty home there (run 47687054870). It is the test's own, as HOME.
+        os.environ["USERPROFILE"] = str(scratch)
     msvc = {k[len(MSVC) :]: v for k, v in os.environ.items() if k.startswith(MSVC)}
     if msvc:
         # MSVC's tools, as vcvarsall.bat gives them to the build's actions
