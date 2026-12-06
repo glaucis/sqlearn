@@ -400,7 +400,7 @@ def _msvc_processor(rctx):
     ], timeout = 60)
     found = ""
     for line in done.stdout.splitlines():
-        words = line.split()
+        words = [word for word in line.replace("\t", " ").split(" ") if word]
         if len(words) == 3 and words[0] == "PROCESSOR_ARCHITECTURE":
             found = words[2]
     if found != wanted.registry:
