@@ -17,11 +17,13 @@ load(
     "COMPILE_ALLOWED",
     "EXEC_COMPILE_EXTRA",
     "EXEC_LINK_EXTRA",
+    "FEATURES",
     "LAYERING",
     "LINK_ALLOWED",
     "TOOLS",
 )
 load(":args_test.bzl", "sq_args_test", "sq_exec_args_test")
+load(":env_test.bzl", "sq_env_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 
 cc_binary(
@@ -124,6 +126,41 @@ cc_library(
     features = ["parse_headers"],
     visibility = ["//engine/bazel/toolchain/probe/windows:__pkg__"],
     alwayslink = True,
+)
+
+# A header parsed alone, with its library's compile and archive: MSVC's
+# compile of it on Windows (/TP), Clang's syntax check elsewhere.
+sq_args_test(
+    name = "header_args_test",
+    archive = ARCHIVE_ALLOWED,
+    compile = COMPILE_ALLOWED + FEATURES,
+    target = ":hello_objects",
+)
+
+# MSVC's compile and link run in vcvarsall.bat's variables alone (and a
+# compile in VSLANG, /showIncludes' language), and no folder of the
+# runner's tool cache or of Git reaches their PATH (part 8a's ruling 4).
+sq_env_test(
+    name = "msvc_env_test",
+    compile = [
+        "INCLUDE",
+        "LIB",
+        "LIBPATH",
+        "PATH",
+        "VSLANG",
+    ],
+    link = [
+        "INCLUDE",
+        "LIB",
+        "LIBPATH",
+        "PATH",
+    ],
+    refused = [
+        "hostedtoolcache",
+        "Git",
+    ],
+    target = ":hello",
+    target_compatible_with = ["@platforms//os:windows"],
 )
 
 # conda's Clang reads a settings file on Linux, which gives it the lock's

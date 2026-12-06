@@ -362,9 +362,15 @@ first six are the ones he should read first.
     module maps, which `cl` has not: the MSVC toolchain does not offer the
     feature, so a package asking for it gets nothing on Windows, and macOS
     and Linux keep holding the layering (and `//engine:layering_test`, a
-    check, runs there alone, ruling 9). `parse_headers` is offered, as
-    `/Zs /TP`. Costs: an include of a group not depended on, written in a
-    Windows-only file, is caught nowhere; there are five such files.
+    check, runs there alone, ruling 9). `parse_headers` is offered, as a
+    compile of the header alone, `/TP /c <header>`, into the `.processed`
+    file Bazel declares for it (changed in task 3: `/Zs /TP`, as planned,
+    writes no output, and Bazel fails the action that wants it, runs
+    47631340636 and 47631343361; no wrapper on Windows could write the empty
+    file the Clang toolchains' wrapper writes). Costs: an include of a group
+    not depended on, written in a Windows-only file, is caught nowhere; there
+    are five such files; a header's parse on MSVC also generates its code, a
+    little more time than a syntax check.
 16. **DuckDB's step on Windows** (8b, task 8) runs today's CMake answers of the
     Windows log's §4: Ninja (never Visual Studio's generator, which ignores
     ccache), the static C runtime (`MultiThreaded`), DuckDB's Release with no
@@ -766,8 +772,10 @@ probe that compiles nothing.
 - [x] **Step 3: Write** `sq_msvc`, the macro, the identity's Windows branch,
   the registrations. The toolchain's `cc_args`: ruling 4's list, every one
   named for what it does, as `engine/bazel/toolchain/BUILD.bazel` names
-  Apple's; the feature `parse_headers` (a header's parse is `/Zs /TP` of
-  the header, MSVC's syntax check alone); no `layering_check`, which is
+  Apple's; the feature `parse_headers` (a header's parse is `/TP /c` of
+  the header into its `.processed` file, a compile of it alone; changed in
+  task 3 from `/Zs /TP`, MSVC's syntax check, which writes no output, ruling
+  15); no `layering_check`, which is
   Clang's module maps and which MSVC has not (a package that asks for it
   gets nothing on MSVC; macOS and Linux keep holding the layering, and a
   case of `args_test` holds that no module-map argument reaches `cl`);

@@ -190,9 +190,11 @@ LINK_ALLOWED_WITHOUT_RUN_PATH = _by_place(
 # does not reach it), so rules_cc's compile_flags give -g0 twice and its
 # strip_flags once more, and its strip_debug_symbols give -Wl,-S. Neither is
 # an optimisation, warning, hardening, language-standard or sanitizer flag:
-# a tool has no debug information, and is stripped.
-EXEC_COMPILE_EXTRA = ["-g0"]
-EXEC_LINK_EXTRA = ["-Wl,-S"]
+# a tool has no debug information, and is stripped. None on Windows, where
+# MSVC's toolchain offers no strip (no_stripping) and cl would read -g0 as
+# an unknown option: there the exec line is the target's.
+EXEC_COMPILE_EXTRA = _by_place(macos = ["-g0"], linux = ["-g0"])
+EXEC_LINK_EXTRA = _by_place(macos = ["-Wl,-S"], linux = ["-Wl,-S"])
 
 # The compilers of ours, the first element of a compile's and a link's line:
 # the toolchains' repositories (engine/bazel/toolchain/repos.bzl), Apple
