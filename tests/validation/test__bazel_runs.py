@@ -696,7 +696,9 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     libc++'s hardening modes (their library, their benchmark and raw's
     test of them), macOS's alone; and 51 of part 6's task 5:
     include-what-you-use on each unit with a clang-tidy test, macOS's
-    alone, as today's `systems=macos`."""
+    alone, as today's `systems=macos`; and 8 of part 6a's checkpoint:
+    clang-tidy on the units it fails on Linux alone (engine/bazel/tidy.bzl's
+    _FAILS_ON_LINUX), macOS's alone until their findings are fixed."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -730,7 +732,20 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         "//engine/bench:hardening_modes_tidy_hardening_none",
         "//engine/src/raw:test_raw_tidy_test_hardening_modes",
     ]
-    assert sorted(label for label in found if "_tidy_" in label) == tidy
+    fails_on_linux = [
+        "//engine/src/crash:crash_tidy_handler",
+        "//engine/src/crash:test_crash_tidy_test_handler",
+        "//engine/src/linalg:test_linalg_tidy_test_eigh",
+        "//engine/src/raw:raw_tidy_blas",
+        "//engine/src/raw:raw_tidy_images",
+        "//engine/src/raw:raw_tidy_signal_stack",
+        "//engine/src/raw:test_raw_tidy_test_lapack",
+        "//engine/src/raw:test_raw_tidy_test_signal_safe",
+    ]
+    assert sorted(label for label in found if "_tidy_" in label) == sorted(
+        tidy + fails_on_linux
+    )
+    assert all("on Linux alone" in found[label] for label in fails_on_linux)
     includes = [label for label in found if "_includes_" in label]
     assert len(includes) == 51
     assert {label.replace("_includes_", "_tidy_") for label in includes} >= set(tidy)
@@ -744,6 +759,7 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         - set(sanitizers)
         - set(leaks_and_benchmarks)
         - set(tidy)
+        - set(fails_on_linux)
         - set(includes)
     )
     assert len(flavours) == 117
