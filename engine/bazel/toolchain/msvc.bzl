@@ -202,7 +202,7 @@ def sq_msvc_toolchain(name, args, **kwargs):
     cc_args(
         name = prefix + "repeatable",
         actions = [_COMPILE, _LINK, _ARCHIVE],
-        args = ["/Brepro"],
+        args = [],
     )
 
     # (b) A header compiled alone (parse_headers), as C++ whatever its
