@@ -143,17 +143,26 @@ def _toolchain(ctx):
         deployment_target = _value_of(line, "-mmacosx-version-min=", "the deployment target"),
     )
 
+# Git's bash turns an argument that looks like a POSIX path into a Windows
+# one before it starts a Windows program: `-DCMAKE_CXX_FLAGS=/W4` reached
+# CMake as `C:/Program Files/Git/W4` (runs 47677046692, 47677049611, the
+# planted /W4 of part 8b's task 9). The two arguments that carry the
+# flavour's flags (step.sh) are left as they are; every path step.sh gives
+# is already Windows' own (pwd -W).
+_NO_FLAG_CONVERSION = {"MSYS2_ARG_CONV_EXCL": "-DCMAKE_C_FLAGS=;-DCMAKE_CXX_FLAGS="}
+
 def _environment(toolchain, windows):
     """Return the step's environment: the system's PATH, and on macOS DEVELOPER_DIR.
 
     On Windows MSVC's (INCLUDE, LIB, LIBPATH, and the folders vcvarsall.bat
-    put on the PATH), then the shell's tools and the system's folders, and
-    the processor: each the same on every runner of a place, so the
+    put on the PATH), then the shell's tools and the system's folders, the
+    processor, and the arguments Git's bash must not convert: each the same
+    on every runner of a place, so the
     action's key holds nothing of one runner's (a test of part 8a's task 3
     holds MSVC's).
     """
     if windows:
-        return MSVC_ENV | STEP_ENV | {"PATH": MSVC_ENV["PATH"] + ";" + STEP_ENV["PATH"]}
+        return MSVC_ENV | STEP_ENV | _NO_FLAG_CONVERSION | {"PATH": MSVC_ENV["PATH"] + ";" + STEP_ENV["PATH"]}
     env = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin"}
     if toolchain.sdk:
         # The toolchain's Xcode, the one its SDK is in: the archiver and the
