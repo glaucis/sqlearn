@@ -19,6 +19,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load(":actions.bzl", "COMPILE", "arguments")
 load(":platforms.bzl", "sq_by_compiler", "sq_cc_toolchain")
 
@@ -155,11 +156,14 @@ fi
             target = ctx.attr.target.label,
         ),
     )
-    return [DefaultInfo(executable = script, runfiles = ctx.runfiles(files = [outcome, log]))]
+    return [DefaultInfo(files = depset([script]), runfiles = ctx.runfiles(files = [outcome, log]))]
 
-_compile_outcome_test = rule(
+# The replay and the script that reads its outcome. The script is run by an
+# sh_test (sq_compile_outcome_test), not by this rule as a test of its own:
+# on Windows Bazel starts a test's program itself, and a shell script is no
+# program there (run 47640111650), where sh_test's launcher is.
+_compile_outcome = rule(
     implementation = _impl,
-    test = True,
     toolchains = use_cc_toolchain(),
     fragments = ["cpp"],
     attrs = {
@@ -191,8 +195,8 @@ def sq_compile_outcome_test(name, target, source, fails, message = "", carries =
     """
     if fails and message == "":
         fail("sq_compile_outcome_test(name = \"{}\"): a compile that must fail names the message it fails with.\nFix: give `message`, a line the compiler writes".format(name))
-    _compile_outcome_test(
-        name = name,
+    _compile_outcome(
+        name = name + "_outcome",
         target = target,
         source = source,
         fails = fails,
@@ -200,5 +204,14 @@ def sq_compile_outcome_test(name, target, source, fails, message = "", carries =
         carries = carries,
         define_prefix = sq_by_compiler("the spelling of a definition", apple = "-D", llvm = "-D", msvc = "/D"),
         defines = defines,
+        testonly = True,
+        # Built by its test alone, never by `bazel build //...`.
+        tags = ["manual"],
+        target_compatible_with = kwargs.get("target_compatible_with", []),
+    )
+    sh_test(
+        name = name,
+        srcs = [":" + name + "_outcome"],
+        data = [":" + name + "_outcome"],
         **kwargs
     )

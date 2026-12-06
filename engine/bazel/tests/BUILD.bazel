@@ -804,8 +804,9 @@ sq_canaries_test(flavor = "debug")
 # and CMake's RelWithDebInfo defaults. Each option's source beside it. Two
 # tests a flavour and target: `msvc_<flavour>_<kind>` (sq_flags_test), every
 # option there and none of Clang's or rules_cc's MSVC defaults; and
-# `msvc_<flavour>_lines` (sq_args_test), no option on a compile, archive or
-# link of ours but those and the toolchain's own (the probe's lists).
+# `msvc_<flavour>_lines` (sq_args_test), no option on a compile or link of
+# ours but those and the toolchain's own (the probe's lists), run in its own
+# flavour alone (bazel.yml's -f flavor=<flavour>).
 
 # warnings.cmake, lines 24-49 and 85-88, and CMake's own /EHsc
 # (CMAKE_CXX_FLAGS) and C++23 (groups.cmake, line 14: -std:c++23).
@@ -1074,7 +1075,12 @@ _MSVC_THIRD_PARTY = {
             defines = _MSVC_OURS_DEFINES + _MSVC_FLAVOUR[flavor]["ours_defines"],
             link = LINK_ALLOWED + _MSVC_FLAVOUR[flavor]["link"],
             target = ":ours_program",
-            target_compatible_with = ["@platforms//os:windows"],
+            # The lines of the command's own flavour: sq_args_test reads
+            # the target as the command builds it.
+            target_compatible_with = select({
+                "//engine:{}_on_windows".format(flavor): [],
+                "//conditions:default": ["@platforms//:incompatible"],
+            }),
         ),
     ]
     for flavor in _MSVC_FLAVOUR
