@@ -698,7 +698,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     include-what-you-use on each unit with a clang-tidy test, macOS's
     alone, as today's `systems=macos`; and part 8's Windows probe (its
     shell, its program's machine type, its relink, MSVC's
-    environment), Windows' alone."""
+    environment) and part 8a's task 4 (MSVC's flags a flavour, its
+    refusals, the leak check's canary), Windows' alone."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -730,6 +731,21 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         "//engine/bazel/toolchain/probe/windows:machine_test",
         "//engine/bazel/toolchain/probe/windows:relink_test",
         "//engine/bazel/toolchain/probe/windows:shell_test",
+        "//engine/bazel/tests:lsan_needs_clang_test",
+        "//engine/bazel/tests:tsan_needs_clang_test",
+        "//engine/tests/canary:msvc_leak",
+    ] + [
+        f"//engine/bazel/tests:msvc_{flavour}_{kind}"
+        for flavour in ("dev", "debug", "release", "profile")
+        for kind in (
+            "ours",
+            "ours_program",
+            "ours_raw",
+            "catch2",
+            "cpptrace",
+            "rapidcheck",
+            "lines",
+        )
     ]
     assert set(windows) <= set(found)
     tidy = [
