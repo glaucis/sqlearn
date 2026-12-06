@@ -74,8 +74,9 @@ answer from a cache.
 **The full tier under Bazel** (part 5 of the move): one command,
 `bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` on
 GitHub's runners (`bazel.yml` with `-f tier=full`). It runs one `bazel test` a
-row, each with `--nocache_test_results` and the empty tag filter, so every test
-runs afresh while every compile and link may come from a cache; every row runs
+row, each with `--nocache_test_results`, so every test runs afresh while every
+compile and link may come from a cache: the `dev` row with the empty tag filter,
+every other with `--test_tag_filters=-check` (below); every row runs
 even when one fails, and a closing table gives each row's result, time and load
 (`--dry` prints the commands, `--rows` the rows). macOS's rows: `dev` (every
 tier of `//...`, the Python tests on 3.12, 3.13 and 3.14 and
@@ -98,6 +99,26 @@ and 10). Fuzzing, Mull and both coverage gates keep their drivers
 (`validation/_fuzz.py`, `_mutate.py`, `_coverage.py`), which run the programs
 Bazel built: `bazel coverage` and rules_fuzzing were tried and not kept (the
 spec's §6.9).
+
+**The checks under Bazel** (part 6 of the move, until part 7 cuts `just` over):
+every check Bazel runs is a test tagged `check` and `check_<kind>` (format,
+lint, spelling and docstrings one a kind a directory; typing, devdata, the
+workflows and the docs one each; clang-tidy and include-what-you-use one a
+translation unit; the layering; the validation runners), in the by-change tier
+of `//...` at every commit. In the full tier they run in the `dev` row of each
+place alone, afresh once: a check reads the sources, not a flavour's program, so
+the `release`, sanitizer, `fuzzing` and `mutate` rows filter them out
+(`--test_tag_filters=-check`) rather than run them again for nothing. Each
+package's `sq_checks()`, called last in its `BUILD.bazel`, lists its checks in
+`:check_tests` (a check made after it fails the analysis), and `//:check_tests`
+lists them all; `full_rows_test` fails when one is run by no row of a place,
+unless on Linux it is a line of `engine/bazel/skipped_on_linux.txt`, or by a row
+other than `dev`. On Linux every check runs but include-what-you-use and the
+clang-tidy of the five units of libc++'s hardening modes (macOS's alone, as
+their programs are), the skips of the list's `[change]` and `[dev]` sections;
+its `[release]`, `[tsan]` and `[lsan]` sections list no check. The old commands
+(`just check local <type>`, `just validate local <area>`) stay the judge until
+the cut-over.
 
 At every commit the tests of what the commit touches are every agent's to run;
 before work is called done, `just check local all` and every test type the

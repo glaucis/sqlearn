@@ -1308,10 +1308,13 @@ sq_checks()
 sq_bazel_files()
 
 # The full tier's one command (engine/bazel/full.sh): every row's test run
-# afresh with no tag filter, every flavour of .bazelrc in a row of macOS's or
-# named as having none, Linux's rows its flavours, every target a row leaves
-# out by name run by a row of its own, no benchmark run, and a failed row
-# followed by every later one (full_rows_test.py).
+# afresh, the dev row with no tag filter and every other with the checks
+# filtered out, every test tagged `check` (//:check_tests) run by the dev
+# row of each place alone (or, on Linux, listed in skipped_on_linux.txt),
+# every flavour of .bazelrc in a row of macOS's or named as having none,
+# Linux's rows its flavours, every target a row leaves out by name run by
+# a row of its own, no benchmark run, and a failed row followed by every
+# later one (full_rows_test.py).
 py_test(
     name = "full_rows_test",
     size = "small",
@@ -1320,11 +1323,15 @@ py_test(
         "$(rootpath //engine/bazel:full.sh)",
         "$(rootpath //:.bazelrc)",
         "$(rootpath //engine/bazel:flags.bzl)",
+        "$(rootpath //:check_tests)",
+        "$(rootpath //engine/bazel:skipped_on_linux.txt)",
     ],
     data = [
         "//:.bazelrc",
+        "//:check_tests",
         "//engine/bazel:flags.bzl",
         "//engine/bazel:full.sh",
+        "//engine/bazel:skipped_on_linux.txt",
     ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,

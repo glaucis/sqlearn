@@ -41,6 +41,7 @@ the analysis, with its Fix: line.
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":checks.bzl", "sq_before_checks")
 load(":release.bzl", "sq_release_transition")
 
 _COMPILE = "CppCompile"
@@ -182,6 +183,7 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
             release, where it is built (the module's units, the benchmarks).
         **kwargs: The test's own attributes (target_compatible_with).
     """
+    sq_before_checks("sq_tidy_test", name)
     unit = name + "_unit"
     (_sq_tidy_unit_in_release if in_release else _sq_tidy_unit)(
         name = unit,
@@ -260,6 +262,7 @@ def sq_iwyu_test(name, target, src, in_release = False, **kwargs):
         **kwargs: The test's own attributes; its target_compatible_with,
             when given, is added to macOS's, never in its place.
     """
+    sq_before_checks("sq_iwyu_test", name)
     compatible = sq_iwyu_compatible(kwargs.pop("target_compatible_with", None))
     unit = name + "_unit"
     (_sq_iwyu_unit_in_release if in_release else _sq_iwyu_unit)(

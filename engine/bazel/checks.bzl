@@ -16,7 +16,12 @@ docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, "The grain").
   `:excluded_files`, every file `exclude` leaves out, each with the same
   filegroup of every package directly below it, for //:checks_cover_test;
   and `:python_files`, its Python files and those of the packages below,
-  which //:typing_test declares.
+  which //:typing_test declares; and `:check_tests`, the labels of the
+  package's tests tagged `check` and those of the packages below, one a
+  line, which //engine/bazel/tests:full_rows_test holds to the full tier's
+  rows. It reads the package's rules as they stand when it is called, so it
+  is called last: a check made after it (sq_check, sq_tidy_test,
+  sq_iwyu_test, sq_validate_test) fails the analysis, naming it.
   A package below one that calls it and does not call it itself fails the
   analysis of its parent's filegroups, naming it: Bazel's own message, "no
   such target '//<package>:excluded_files'" (or `:checked_files`),
@@ -301,6 +306,67 @@ def sq_checks(exclude = {}):
         visibility = ["//:__subpackages__"],
     )
 
+    # The labels of the package's tests tagged `check`, made above (its
+    # own format, lint and spelling, and those its BUILD.bazel made before
+    # this call), and of the packages below: the full tier's rows run each
+    # (//engine/bazel/tests:full_rows_test). Labels alone, so nothing of
+    # the tests is built for the list.
+    _check_tests(
+        name = "check_tests",
+        labels = sorted([
+            "//{}:{}".format(package, rule["name"])
+            for rule in native.existing_rules().values()
+            if rule["kind"].endswith("_test") and "check" in (rule.get("tags") or [])
+        ]),
+        below = [prefix + b + ":check_tests" for b in below],
+        visibility = ["//:__subpackages__"],
+    )
+
+_CheckTestsInfo = provider(
+    doc = "The labels of the tests tagged `check` of a package and those below it.",
+    fields = {"labels": "A depset of the labels, strings."},
+)
+
+def _check_tests_impl(ctx):
+    labels = depset(
+        ctx.attr.labels,
+        transitive = [b[_CheckTestsInfo].labels for b in ctx.attr.below],
+    )
+    listing = ctx.actions.declare_file(ctx.label.name + ".txt")
+    ctx.actions.write(listing, "".join([label + "\n" for label in sorted(labels.to_list())]))
+    return [
+        _CheckTestsInfo(labels = labels),
+        DefaultInfo(files = depset([listing]), runfiles = ctx.runfiles(files = [listing])),
+    ]
+
+_check_tests = rule(
+    implementation = _check_tests_impl,
+    doc = "A file listing the labels of the tests tagged `check` of a package and below, one a line.",
+    attrs = {
+        "below": attr.label_list(
+            doc = "The `:check_tests` of each package directly below.",
+            providers = [_CheckTestsInfo],
+        ),
+        "labels": attr.string_list(doc = "The labels of the package's own checks."),
+    },
+)
+
+def sq_before_checks(what, name):
+    """Fail when the package's sq_checks() has run: it lists the checks made so far.
+
+    Args:
+        what: The macro making a check, for the message.
+        name: The check's name.
+    """
+    if native.existing_rule("check_tests") != None:
+        fail(("{} {} is made after sq_checks(), whose :check_tests lists the " +
+              "package's checks made before it.\n" +
+              "Fix: call sq_checks() last in {}/BUILD.bazel").format(
+            what,
+            name,
+            native.package_name() or "the root's",
+        ))
+
 def _paths_impl(ctx):
     listing = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.write(
@@ -343,6 +409,7 @@ def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "sm
         tags: Bazel's tags beside `check` and `check_<kind>`
             (`block-network`: the docs).
     """
+    sq_before_checks("sq_check", name)
     sq_tree(
         name = name + "_tree",
         # A settings file may be among the files checked (actionlint's).

@@ -8,6 +8,7 @@ into the tree (engine/bazel/validate_main.py).
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":checks.bzl", "sq_before_checks")
 load(":platforms.bzl", "sq_on_our_platforms")
 load(":tree.bzl", "sq_tree")
 
@@ -42,6 +43,7 @@ def sq_validate_test(name, runner, size = "medium"):
         runner: The runner's module, as RUNNERS names it.
         size: Bazel's size of the test, its timeout the size's own.
     """
+    sq_before_checks("sq_validate_test", name)
 
     # The copy it runs from: validation/'s modules, nothing else of the
     # checkout (engine/bazel/tree.bzl).

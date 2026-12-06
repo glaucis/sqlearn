@@ -9,8 +9,14 @@ fault:
 
 - .bazelrc's flavours are flags.bzl's SQ_FLAVORS but sanitize, each
   written `build:<f> --platform_suffix=<f>` (another form is refused);
-- every `bazel test` of a row has `--nocache_test_results` and no tag
-  filter but the empty one, `--test_tag_filters=`;
+- every `bazel test` of a row has `--nocache_test_results`; the dev row's
+  tag filter is the empty one, `--test_tag_filters=`, every other row's
+  `--test_tag_filters=-check`, and none has another;
+- every test tagged `check` (//:check_tests lists them) is run by a row of
+  each place, or, on Linux, is a line of skipped_on_linux.txt (macOS's
+  alone); and it is run by the dev row alone, afresh once a tier, never
+  again a flavour (spec §5): a planted check left out of every row, and
+  one run by the release row, are checked to fail;
 - every flavour's `--config` is in a row of macOS's, or is named as having
   no row, with why; Linux's rows are its flavours (those flags.bzl does not
   keep to macOS), and no Linux row names a flavour of macOS's alone or
@@ -31,7 +37,8 @@ fault:
   row, exits 1, and its closing table names tsan as failed, the others as
   passed.
 
-    full_rows_test.py <full.sh> <.bazelrc> <flags.bzl>
+    full_rows_test.py <full.sh> <.bazelrc> <flags.bzl> <check_tests.txt>
+        <skipped_on_linux.txt>
 """
 
 import os
@@ -44,6 +51,8 @@ from pathlib import Path
 PLACES = ("macos", "linux")
 # The empty filter, as Bazel reads it: no test is left out for its tags.
 NO_FILTER = "--test_tag_filters="
+# Every other row's: the checks run in the dev row alone.
+NO_CHECKS = "--test_tag_filters=-check"
 LLVM = "--config=llvm"
 # The patterns of the by-change tier, which the dev row runs everything of.
 EVERYTHING = "//..."
@@ -186,9 +195,10 @@ def check_place(
         if "--nocache_test_results" not in words:
             faults.append(f"{place} {row}: no --nocache_test_results")
         filters = [w for w in words if w.startswith("--test_tag_filters")]
-        if filters != [NO_FILTER]:
+        wanted_filter = NO_FILTER if row == "dev" else NO_CHECKS
+        if filters != [wanted_filter]:
             faults.append(
-                f"{place} {row}: tag filters {filters}, not [{NO_FILTER}] alone"
+                f"{place} {row}: tag filters {filters}, not [{wanted_filter}] alone"
             )
         if not given:
             faults.append(f"{place} {row}: no target pattern after --")
@@ -225,6 +235,97 @@ def check_place(
         faults.append(
             f"{place}: {sorted(run & set(named))} both run and named as no row"
         )
+    return faults
+
+
+def matches(pattern: str, label: str) -> bool:
+    """Whether a positive target pattern of a row names a test's label."""
+    package = label.removeprefix("//").partition(":")[0]
+    if pattern == EVERYTHING:
+        return True
+    if pattern.endswith("/..."):
+        below = pattern.removeprefix("//").removesuffix("/...")
+        return package == below or package.startswith(below + "/")
+    if pattern.endswith((":all", ":*")):
+        return package == pattern.removeprefix("//").rpartition(":")[0]
+    return pattern == label
+
+
+def runs(words: list[str], label: str) -> bool:
+    """Whether a row's command runs a check: its patterns, then its filter.
+
+    The patterns are read in order, as Bazel reads them (a `-` takes away
+    what the patterns before it named); `-check` filters every check out.
+    """
+    if words[1:2] != ["test"] or NO_CHECKS in words:
+        return False
+    taken = False
+    for pattern in patterns(words):
+        if pattern.startswith("-"):
+            taken = taken and not matches(pattern[1:], label)
+        else:
+            taken = taken or matches(pattern, label)
+    return taken
+
+
+def check_checks(
+    place: str, lines: list[str], checks: list[str], alone: set[str]
+) -> list[str]:
+    """Return the faults of where a place's rows run each check.
+
+    Each check is run by a row, or, on Linux, is macOS's alone (a line of
+    skipped_on_linux.txt); and by the dev row alone, afresh once a tier.
+    """
+    rows = commands(lines)
+    faults = []
+    for label in checks:
+        ran = [row for row, words in rows if runs(words, label)]
+        if not ran and not (place == "linux" and label in alone):
+            faults.append(
+                f"{place}: {label} is a check no row runs"
+                + (
+                    " and skipped_on_linux.txt does not list"
+                    if place == "linux"
+                    else ""
+                )
+            )
+        for row in ran:
+            if row != "dev":
+                faults.append(
+                    f"{place} {row}: runs the check {label}, which runs "
+                    "afresh in the dev row alone"
+                )
+    return faults
+
+
+def listed(skipped: str) -> set[str]:
+    """Return the labels skipped_on_linux.txt lists, in any section."""
+    return {line.split()[0] for line in skipped.splitlines() if line.startswith("//")}
+
+
+def check_planted_checks(macos: list[str], linux: list[str]) -> list[str]:
+    """Return the faults of check_checks on rows planted wrong.
+
+    A stand-in check the dev row leaves out by name, on each place, must be
+    named as run by no row; one under //engine/ with the release row's
+    filter taken off must be named as run by release.
+    """
+    faults = []
+    left = "//stand/in:check"
+    for place, lines in (("macos", macos), ("linux", linux)):
+        planted = [
+            f"{line} -{left}" if line.startswith("dev: ") else line for line in lines
+        ]
+        if not any(left in f for f in check_checks(place, planted, [left], set())):
+            faults.append(f"planted: {place}'s dev row leaving out {left} passes")
+    inside = "//engine/stand_in:check"
+    planted = [
+        line.replace(NO_CHECKS, NO_FILTER) if line.startswith("release: ") else line
+        for line in macos
+    ]
+    found = check_checks("macos", planted, [inside], set())
+    if not any(f.startswith("macos release: runs the check") for f in found):
+        faults.append(f"planted: the release row running {inside} passes")
     return faults
 
 
@@ -296,15 +397,25 @@ def check_planted(macos: list[str], linux: list[str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     """Check full.sh's rows for each place; 0 when every rule holds."""
-    if len(argv) != 3:
-        sys.stderr.write("Fix: full_rows_test.py <full.sh> <.bazelrc> <flags.bzl>\n")
+    if len(argv) != 5:
+        sys.stderr.write(
+            "Fix: full_rows_test.py <full.sh> <.bazelrc> <flags.bzl> "
+            "<check_tests.txt> <skipped_on_linux.txt>\n"
+        )
         return 2
-    script, bazelrc, flags = argv
+    script, bazelrc, flags, check_list, skipped = argv
+    checks = Path(check_list).read_text(encoding="utf-8").split()
+    if not checks:
+        sys.stderr.write(f"{check_list} lists no check: read nothing to hold\n")
+        return 1
+    alone = listed(Path(skipped).read_text(encoding="utf-8"))
     every = flavours(Path(bazelrc).read_text(encoding="utf-8"))
     text = Path(flags).read_text(encoding="utf-8")
-    alone = macos_alone(text)
-    if not every or not alone:
-        sys.stderr.write(f"Read no flavour: {every} in .bazelrc, {alone} of macOS's\n")
+    alone_flavours = macos_alone(text)
+    if not every or not alone_flavours:
+        sys.stderr.write(
+            f"Read no flavour: {every} in .bazelrc, {alone_flavours} of macOS's\n"
+        )
         return 1
     faults = []
     # sanitize is reached by its transition alone (engine/bazel/sanitize.bzl):
@@ -318,7 +429,8 @@ def main(argv: list[str]) -> int:
     macos = [p for _, words in commands(dry(script, "macos")) for p in patterns(words)]
     for place in PLACES:
         lines = dry(script, place)
-        faults += check_place(place, lines, every, alone)
+        faults += check_place(place, lines, every, alone_flavours)
+        faults += check_checks(place, lines, checks, alone)
         elsewhere = macos if place != "macos" else None
         faults += [f"{place} {f}" for f in left_out(lines, elsewhere)]
         names = list(dict.fromkeys(row for row, _ in commands(lines)))
@@ -326,6 +438,7 @@ def main(argv: list[str]) -> int:
             faults.append(f"{place}: --rows is not --dry's rows {names}")
     faults += check_failure(script)
     faults += check_planted(dry(script, "macos"), dry(script, "linux"))
+    faults += check_planted_checks(dry(script, "macos"), dry(script, "linux"))
     for fault in faults:
         sys.stderr.write(fault + "\n")
     if faults:
@@ -334,7 +447,10 @@ def main(argv: list[str]) -> int:
             "NO_ROW with its reason (docs/architecture/testing.md)\n"
         )
         return 1
-    print(f"full.sh's rows hold: {len(every)} flavours, macOS's alone {alone}")  # noqa: T201
+    print(  # noqa: T201
+        f"full.sh's rows hold: {len(every)} flavours, macOS's alone "
+        f"{alone_flavours}; {len(checks)} checks, each in the dev row alone"
+    )
     return 0
 
 

@@ -162,17 +162,6 @@ exports_files(
     visibility = ["//tests:__subpackages__"],
 )
 
-# Format, lint and spelling, one test a kind a directory of this package's
-# files (engine/bazel/checks.bzl), less what git ignores and a run writes at
-# the root.
-sq_checks(
-    exclude = {
-        ".coverage": "coverage's data, written by a run of the Python tests",
-        ".coverage.*": "coverage's data of one process, written by a run of the Python tests",
-        "compile_commands.json": "clangd's compile database, written by a build",
-    },
-)
-
 # The types (just check local typing until part 7): ty over src, tests and
 # docs ([tool.ty.src]), then mypy strict over src ([tool.mypy] files), in an
 # environment with the module and the stubs, and every package of the lock
@@ -395,4 +384,15 @@ py_test(
         "external",
         "no-cache",
     ],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl), less what git ignores and a run writes at
+# the root. Called last: its :check_tests lists the checks made before it.
+sq_checks(
+    exclude = {
+        ".coverage": "coverage's data, written by a run of the Python tests",
+        ".coverage.*": "coverage's data of one process, written by a run of the Python tests",
+        "compile_commands.json": "clangd's compile database, written by a build",
+    },
 )

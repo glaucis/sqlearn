@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # The full tier's one command (docs/specs/bazel.md §5, ADR 0090): every row
 # of a place, one Bazel command a row, each test run afresh
-# (--nocache_test_results) with no tag filter, while every compile and link
-# may come from a cache. Every row runs even when one fails; the closing
+# (--nocache_test_results), while every compile and link may come from a
+# cache. The dev row runs everything, with no tag filter: every check
+# (format, lint, spelling, docstrings, typing, clang-tidy,
+# include-what-you-use, the layering, the workflows, the docs, the
+# validation runners: every test tagged `check`) runs there, afresh, once a
+# tier. Every other row filters the checks out (--test_tag_filters=-check):
+# a check reads the source, not the flavour's program, so a flavour's row
+# would run it again for nothing. Every row runs even when one fails; the closing
 # table gives each row, passed or failed, its time and the load at its end,
 # and the command exits 1 when any row failed. Until part 7 cuts `just` over,
 # `just verify local deep` keeps its meaning and stays the judge;
@@ -19,8 +25,8 @@
 # //engine/bazel/tests:full_rows_test holds the rows to .bazelrc's flavours.
 set -uo pipefail
 
-# The patterns of a row that runs everything: every tier, but the two proofs
-# that have rows of their own.
+# The patterns of a row that runs everything: every tier and every check,
+# but the two proofs that have rows of their own.
 EVERY="//... -//engine/extension:sql_sanitized -//tests:coverage_test"
 # The patterns of a flavour's row that builds our C++ in it: what is reached
 # by the transition to release (the SQL tests, the module, the wheel, and
@@ -119,7 +125,10 @@ for row in "${ROWS[@]}"; do
   # macOS's bash 3.2 calls an empty array unbound under set -u: each is
   # expanded only when it has a word.
   build=(build "${opts[@]}" ${extra[@]+"${extra[@]}"} -- "$built")
-  test=(test "${opts[@]}" --nocache_test_results --test_tag_filters= ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} -- "${pats[@]}")
+  # The dev row alone runs the checks (full_rows_test holds it).
+  filter=--test_tag_filters=-check
+  if [ "$name" = dev ]; then filter=--test_tag_filters=; fi
+  test=(test "${opts[@]}" --nocache_test_results "$filter" ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} -- "${pats[@]}")
   if [ "$dry" -eq 1 ]; then
     if [ -n "$built" ]; then echo "$name: tools/bin/bazel ${build[*]}"; fi
     echo "$name: tools/bin/bazel ${test[*]}"
@@ -160,6 +169,6 @@ for i in "${!names[@]}"; do
   printf '%-16s %-7s %-8s %s\n' "${names[$i]}" "${results[$i]}" "${times[$i]}" "${loads[$i]}"
 done
 if [ "$failed" -eq 1 ]; then
-  echo "Fix: read each failed row's log above; bazel test --config=<its flavour> --test_tag_filters= <its patterns> runs it again"
+  echo "Fix: read each failed row's log above; bazel test --config=<its flavour> --test_tag_filters=<its filter> <its patterns> runs it again (the dev row's filter empty, every other's -check)"
 fi
 exit "$failed"
