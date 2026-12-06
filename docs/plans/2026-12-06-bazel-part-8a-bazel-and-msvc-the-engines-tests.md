@@ -550,14 +550,14 @@ its one helper before MSVC makes a third (spec §9, part 8's item).
   wrapper a tool from a `{name: absolute path}` dict and is the one loop the
   Apple, locked-LLVM and (task 3) MSVC rules call.
 
-- [ ] **Step 1: Read what parts 1 to 6 built for Windows.** The index plan
+- [x] **Step 1: Read what parts 1 to 6 built for Windows.** The index plan
   lists no piece built early for part 8. Read the Windows-facing ones
   (`_ELSEWHERE`, `identity.bzl`'s and `fetch.sh`'s refusals, `step.sh`'s
   `case`, the cover test's five sources, `bazel.yml`'s place check,
   `sq_pytest`'s `skips_on` systems, `skipped_on_linux.txt`'s scheme) and
   write in the task's report which each later task changes; a flaw found is
   fixed in the task that owns the file.
-- [ ] **Step 2: Write the failing tests.** In `places_test.bzl`, analysis
+- [x] **Step 2: Write the failing tests.** In `places_test.bzl`, analysis
   tests under `--platforms=//engine/bazel/platforms:windows_x86_64` and
   `:windows_aarch64` (a transition on the test's target, as part 5a's
   `crash_out_of_tysan_test` does for flavours): a stand-in target whose
@@ -571,20 +571,20 @@ its one helper before MSVC makes a third (spec §9, part 8's item).
   `toolchain_failures_test.py`: each repository rule's failure on an
   unknown system still ends with a `Fix:` line (its cases unchanged, the
   message read from the new constant).
-- [ ] **Step 3: Run them** → `tools/bin/bazel test
+- [x] **Step 3: Run them** → `tools/bin/bazel test
   //engine/bazel/tests:places_test //engine/bazel/tests:one_home_test`
   fails (the settings and keywords do not exist).
-- [ ] **Step 4: Write** the settings, the keywords, `SQ_WINDOWS`,
+- [x] **Step 4: Write** the settings, the keywords, `SQ_WINDOWS`,
   `SQ_NOT_ON_WINDOWS`, the message; and the helper `_tools` in `repos.bzl`,
   with `_apple_clang_impl` and `_locked_llvm_impl` calling it (no wrapper's
   bytes change: the wrappers' digests in the tools' identity are read
   before and after, and equal). `SQ_PLATFORMS` and `sq_on_our_platforms`
   keep the three places until task 7 gives the hub its Windows branches.
-- [ ] **Step 5: Run** the three tests → pass; `tools/bin/bazel test
+- [x] **Step 5: Run** the three tests → pass; `tools/bin/bazel test
   --test_tag_filters=-full //...` → as many pass as before, plus the new;
   no target recompiled (`--build_event_json_file`, no `CppCompile`
   executed: the helper changed no wrapper).
-- [ ] **Step 6: Commit**: `build: Windows as a place of Bazel's build
+- [x] **Step 6: Commit**: `build: Windows as a place of Bazel's build
   (#106)`.
 
 ### Task 2: Bazel on GitHub's Windows runners
@@ -648,7 +648,7 @@ probe that compiles nothing.
   `bazel-windows-x64-<run>-<attempt>`; the probe's checks, which later tasks
   extend.
 
-- [ ] **Step 1: Write the failing tests.** In `test_tools_fetch.py`: with a
+- [x] **Step 1: Write the failing tests.** In `test_tools_fetch.py`: with a
   fake `uname` printing `MINGW64_NT-10.0-26100` and `x86_64`, and a fake
   `reg` printing `PROCESSOR_ARCHITECTURE    REG_SZ    ARM64`,
   `fetch.sh` chooses `bazel-9.3.3-windows-arm64.exe` (read from the URL it
@@ -662,10 +662,10 @@ probe that compiles nothing.
   `test__github_caches.py`: two `bazel-windows-arm64-` keys on one ref, the
   older deleted and the newer kept; today `BAZEL` does not match them, so
   the case fails.
-- [ ] **Step 2: Run** `tools/bin/bazel test //tests/checks:test_tools_fetch
+- [x] **Step 2: Run** `tools/bin/bazel test //tests/checks:test_tools_fetch
   //tests/checks:test_workflows //tests/validation:test__github_caches` → the
   new cases fail.
-- [ ] **Step 3: Write** `fetch.sh`'s branch, the checksums, the `.bazelrc`
+- [x] **Step 3: Write** `fetch.sh`'s branch, the checksums, the `.bazelrc`
   line, the runner file, `bazel.yml`'s Windows steps. The probe
   `shell_test.sh` checks, each failing with its `Fix:` line: `BASH_VERSION`
   is set and `$BASH` is under `Git` (not `System32`, WSL's); its own runfiles
@@ -680,11 +680,11 @@ probe that compiles nothing.
   under `uv run` on Windows) each run in this round and their output is read
   in the log; one that fails on Windows paths or line ends is fixed here,
   with a case in `tests/validation/test__bazel_runs.py`.
-- [ ] **Step 4: Run** the two Mac tests → pass; `tools/bin/bazel test
+- [x] **Step 4: Run** the two Mac tests → pass; `tools/bin/bazel test
   --test_tag_filters=-full //...` on the Mac → passes (the `.bazelrc` line
   is Windows' alone).
-- [ ] **Step 5: Commit**: `ci: Bazel on GitHub's Windows runners (#106)`.
-- [ ] **Step 6 [GitHub]**: push; read the cache's usage (`gh api
+- [x] **Step 5: Commit**: `ci: Bazel on GitHub's Windows runners (#106)`.
+- [x] **Step 6 [GitHub]**: push; read the cache's usage (`gh api
   repos/glaucis/sqlearn/actions/cache/usage`); if a Windows save could take
   it past 7 GB, delete the merged branches' entries first (ruling 13, each
   key in the report); past 8 GB after that, stop;
@@ -693,14 +693,14 @@ probe that compiles nothing.
   `windows-arm64`. Expected: `fetch.sh` names the place's binary, Bazel
   starts, the probe passes and prints its paths. A failure is read in full
   before the next round. Write the run ids, minutes and the longest path.
-- [ ] **Step 7 [GitHub]**: the analysis round, as every later round begins:
+- [x] **Step 7 [GitHub]**: the analysis round, as every later round begins:
   `bazel build --nobuild --keep_going --config=ci //...` on both places
   (a `bazel.yml` step before the tests' build, on Windows alone, `if:
   runner.os == 'Windows'`, its log kept). Expected now: it fails, naming
   every package that has no Windows answer yet (the toolchain first). Save
   the list in the task's report: it is tasks 3 to 9's work list, each line
   ticked by the task that clears it.
-- [ ] **Step 8 [GitHub]**: both Linux places by change on the branch →
+- [x] **Step 8 [GitHub]**: both Linux places by change on the branch →
   green, as part 6's last runs on `bazel-part-6` (47614712512,
   47614714787, its tree merged into `main` unchanged), the skip check exact.
   Commit any fix with its own message.
@@ -749,7 +749,7 @@ probe that compiles nothing.
   toolchains `//engine/bazel/toolchain:msvc_on_windows_x86_64` and
   `_aarch64`.
 
-- [ ] **Step 1: Write the failing tests.** On the Mac, in
+- [x] **Step 1: Write the failing tests.** On the Mac, in
   `toolchain_failures_test.py`: `sq_msvc`'s `fail(` messages each end with a
   `Fix:` line naming Visual Studio's C++ tools for the processor. On
   Windows: `args_test` (part 1's, now compatible there) holds the compile,
@@ -762,8 +762,8 @@ probe that compiles nothing.
   (two `cc_binary` targets over one `cc_library`, written for this task: no
   part wrote such a test for macOS) and holds their bytes equal
   (`/Brepro`).
-- [ ] **Step 2: Run** the Mac test → fails (no `sq_msvc`).
-- [ ] **Step 3: Write** `sq_msvc`, the macro, the identity's Windows branch,
+- [x] **Step 2: Run** the Mac test → fails (no `sq_msvc`).
+- [x] **Step 3: Write** `sq_msvc`, the macro, the identity's Windows branch,
   the registrations. The toolchain's `cc_args`: ruling 4's list, every one
   named for what it does, as `engine/bazel/toolchain/BUILD.bazel` names
   Apple's; the feature `parse_headers` (a header's parse is `/Zs /TP` of
@@ -778,9 +778,9 @@ probe that compiles nothing.
   feature of GCC's syntax (`-c`, `-o`, `-I`, `-MD`, `-MF`, `-Wl,`) off, by
   overriding it with ours or by `no_legacy_features`, so `args_test`'s
   allow-list is the whole line.
-- [ ] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier →
+- [x] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier →
   passes, unchanged.
-- [ ] **Step 5 [GitHub]**: both Windows places with the patterns
+- [x] **Step 5 [GitHub]**: both Windows places with the patterns
   `//engine/bazel/toolchain/probe/... ` → the probe's tests pass. **The
   stop condition of ruling 4**: if rules_cc 0.2.29's rule-based rules
   cannot give `cl` a working compile, archive and link (an action Bazel
@@ -792,9 +792,9 @@ probe that compiles nothing.
   changed: its build events (`just runner bazel ran`) show no action
   executed and no test run (ruling 4's minimal environment: an action key
   holding a folder of the runner's `PATH` would rerun here).
-- [ ] **Step 6 [GitHub]**: Linux both places by change → green (the
+- [x] **Step 6 [GitHub]**: Linux both places by change → green (the
   identity's and `repos.bzl`'s changes touched Linux's repositories).
-- [ ] **Step 7: Commit**: `build: a toolchain of ours for MSVC (#106)`.
+- [x] **Step 7: Commit**: `build: a toolchain of ours for MSVC (#106)`.
 
 ### Task 4: MSVC's flags, the canaries and the third-party libraries
 
