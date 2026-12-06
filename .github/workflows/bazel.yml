@@ -246,14 +246,16 @@ jobs:
       # On Windows the module, _duckdb.pyd, is linked with MSVC's map (part
       # 8a's ruling 17), which nothing reads yet (`just crash-report`, stage
       # 3 of #89): kept as the run's artifact, as Linux's beside its wheel.
-      # The module's size and the map's are printed; a run whose patterns
-      # built no module has neither, and says so.
+      # The module's size and the map's are printed, each read under Bazel's
+      # output path, as the test logs' step reads them (run 47676958474 found
+      # neither through the checkout's bazel-out); a run whose patterns built
+      # no module has neither, and says so.
       - name: The module's map, copied out
         if: always() && runner.os == 'Windows'
         run: >-
-          mkdir -p "$RUNNER_TEMP/map" &&
+          mkdir -p "$RUNNER_TEMP/map" && out=$(tools/bin/bazel info output_path) &&
           files=$(tools/bin/bazel cquery --config=ci --config="$FLAVOR" --output=files 'set(//engine/module:_duckdb //engine/module:_duckdb.map)') &&
-          for file in $files; do if [ ! -f "$file" ]; then echo "$file was not built by this run."; continue; fi; ls -l "$file"; case "$file" in *.map) cp "$file" "$RUNNER_TEMP/map/" || exit 1 ;; esac; done
+          for file in $files; do file="$out/${file#bazel-out/}"; if [ ! -f "$file" ]; then echo "$file was not built by this run."; continue; fi; ls -l "$file"; case "$file" in *.map) cp "$file" "$RUNNER_TEMP/map/" || exit 1 ;; esac; done
       - if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
