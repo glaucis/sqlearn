@@ -163,6 +163,12 @@ jobs:
       # Its time is the marker the prune keeps what is newer than.
       - name: What the caches held
         run: just runner bazel list "$RUNNER_TEMP/listing.json"
+      # DuckDB's ccache as restored, by its own count (the stores page's
+      # row): on Windows the step's own `ccache -s` shows only when the step
+      # runs, which a warm run never does.
+      - name: DuckDB's ccache, its size
+        if: runner.os == 'Windows'
+        run: ccache --dir "$HOME/.cache/sqlearn/duckdb-ccache" -s | grep -E 'Cache size|Files' || echo "no DuckDB ccache restored"
       - name: The module lock with this place's facts
         if: inputs.lock
         run: tools/bin/bazel mod deps --lockfile_mode=update

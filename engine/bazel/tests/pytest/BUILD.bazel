@@ -20,7 +20,9 @@ filegroup(
 
 py_test(
     name = "pytest_main_test",
-    size = "small",
+    # Medium: its forty child pytests took 49 to over 60 s on Windows (run
+    # 47690339181 timed it out as small), under 35 s on this Mac.
+    size = "medium",
     srcs = ["pytest_main_test.py"],
     data = [
         "fixtures/test_two_pass.py",

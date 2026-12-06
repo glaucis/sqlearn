@@ -358,7 +358,8 @@ def ported(root: Path) -> list[str]:
     -------
     list of str
         Each ``py_test``'s file from `root`, its version's and tier's endings
-        (`TWINS`) taken off, once each, sorted.
+        (`TWINS`) taken off, once each, sorted; a target not named
+        ``test_*`` (a check, the coverage gate) names no file.
 
     Raises
     ------
@@ -383,6 +384,10 @@ def ported(root: Path) -> list[str]:
     found: set[str] = set()
     for label in done.stdout.split():
         package, name = label.removeprefix("//").split(":", 1)
+        # The package's checks (format, lint, spelling) and the coverage
+        # gate are py_tests of no test file: each test file is test_*.py.
+        if not name.startswith("test_"):
+            continue
         for ending in TWINS:
             name = name.removesuffix(ending)
         found.add(f"{package}/{name}.py")

@@ -309,7 +309,8 @@ def test_a_file_that_grew_changed(
 
 
 def test_ported_files_from_labels(tmp_path: Path) -> None:
-    """Each target's file, the tiers' and versions' twins one file."""
+    """Each target's file, the tiers' and versions' twins one file; the
+    package's checks and the coverage gate, py_tests of no test file, none."""
     bazel = tmp_path / "tools" / "bin" / "bazel"
     bazel.parent.mkdir(parents=True)
     bazel.write_text(
@@ -319,6 +320,8 @@ def test_ported_files_from_labels(tmp_path: Path) -> None:
         "echo //tests/engine:test_steady_memory_slow\n"
         "echo //tests:test_environment_py313\n"
         "echo //tests/validation:test__load_py314\n"
+        "echo //tests/checks:format\n"
+        "echo //tests:coverage_test\n"
     )
     bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
     assert br.ported(tmp_path) == [
