@@ -472,8 +472,11 @@ and §4 are written.
 - **A Windows test's log is sometimes cut** at its end (Git's bash, the
   console's last write): the result is read from the exit code, never from
   the log.
-- Stage 1 green in both tiers on both places since `1d15798` (47652082872,
-  47652085494), every CTest test of 46355408635 beside its twin.
+- Stage 1 green by change and in the full tier on both places on `1d15798`
+  (47652082872, 47652085494), then a second full round there failed for the
+  `.pdb` never fetched (47653060942, 47653067016); green in both tiers since
+  `fdc4ce3` (47653703551, 47653706124), every CTest test of 46355408635
+  beside its twin.
 
 ### 8.4 Stage 2: DuckDB's step under MSVC
 
@@ -513,7 +516,13 @@ and §4 are written.
   skipped (§4.7 says 816).
 - Stage 2 green in both tiers on both places since `50ae735` (47702036468,
   47702039546, 47702051408, 47702054621), and again on `0b8bdcc`
-  (47706575546, 47706581596, 47706578651, 47706584647).
+  (47706575546, 47706581596, 47706578651, 47706584647), and after the
+  whole-branch review on `03cdbdd` (47714568893, 47714576209, 47714572777,
+  47714579608).
+- **A child pytest climbs to the execroot's config** on Windows, where tests
+  run unsandboxed: `pytest_main_test`'s fixture listed the execroot while a
+  `local-spawn-runner.*` file vanished (47712746632); the child now has a
+  config of its own (`03cdbdd`).
 
 ### 8.6 What stays paused
 

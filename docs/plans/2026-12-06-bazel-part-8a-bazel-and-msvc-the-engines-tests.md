@@ -884,7 +884,8 @@ probe that compiles nothing.
 - [ ] **Step 3: Run** the flags tests on the Mac → the macOS and Linux rows
   pass unchanged; **[GitHub]**: both Windows places with the patterns
   `//engine/bazel:all //engine/bazel/tests:canaries_test_dev` → the new
-  rows fail (no Windows branch).
+  rows fail (no Windows branch). Not run; see the index plan's "Part 8a, as
+  built", its departures.
 - [x] **Step 4: Write** the branches, the third-party files, the canaries,
   the must-not-compile list. Every MSVC option of ours comes from
   `flags.bzl` (Review focus 2). The leak check's canary expects

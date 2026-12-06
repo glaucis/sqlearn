@@ -181,21 +181,21 @@ on) and names Git's bash in `BAZEL_SH`; no sandbox runs there.
 
 ### 6.2 Toolchains
 
-Two C++ toolchains, both of compilers already on the machine: Apple clang, and
-the locked LLVM under `tools/.pixi`. They are written with rules_cc's
-rule-based toolchain rules and carry **no flag of their own**: no
-optimisation, warning, hardening, language-standard or sanitizer flag reaches
-a compile of ours from anywhere but `flags.bzl` (§6.3). A toolchain carries
-only (a) what finds the SDK and the standard library; (b) Bazel's own
-arguments for inputs, outputs and include paths (`-c`, `-o`, `-MD`, `-MF`,
-`-I`, `-iquote`, `-isystem`); and (c) the settings that make a build's bytes
-repeatable, each written down by name in the toolchain: `-frandom-seed`,
-`-ffile-prefix-map` or `-fdebug-prefix-map`, `-no-canonical-prefixes`, and on
-macOS `-oso_prefix` and `ZERO_AR_DATE=1`. Without (c) a relink of the same
-objects changes a program's bytes, and a test reruns for nothing. Each
-toolchain defines the features `parse_headers` and `layering_check` itself,
-and a repository rule makes each compiler outside the workspace visible to it.
-apple_support's and rules_cc's
+Two C++ toolchains on macOS and Linux, both of compilers already on the machine:
+Apple clang, and the locked LLVM under `tools/.pixi`; on Windows a third, MSVC's
+(part 8, `engine/bazel/toolchain/msvc.bzl`). They are written with rules_cc's
+rule-based toolchain rules and carry **no flag of their own**: no optimisation,
+warning, hardening, language-standard or sanitizer flag reaches a compile of
+ours from anywhere but `flags.bzl` (§6.3). A toolchain carries only (a) what
+finds the SDK and the standard library; (b) Bazel's own arguments for inputs,
+outputs and include paths (`-c`, `-o`, `-MD`, `-MF`, `-I`, `-iquote`,
+`-isystem`); and (c) the settings that make a build's bytes repeatable, each
+written down by name in the toolchain: `-frandom-seed`, `-ffile-prefix-map` or
+`-fdebug-prefix-map`, `-no-canonical-prefixes`, and on macOS `-oso_prefix` and
+`ZERO_AR_DATE=1`. Without (c) a relink of the same objects changes a program's
+bytes, and a test reruns for nothing. Each toolchain defines the features
+`parse_headers` and `layering_check` itself, and a repository rule makes each
+compiler outside the workspace visible to it. apple_support's and rules_cc's
 default toolchains add flags (`-fstack-protector`, `_FORTIFY_SOURCE=1`, `-O2`,
 `-std=c++17`) and hand them to DuckDB's step too, which is the largest row of
 the prototype's list of differences. On Linux the one toolchain is the locked
@@ -547,12 +547,15 @@ restored as the newest of the place on this ref, else the default
 branch's; saved however the run ended
 when the run added or grew a file, since the disk cache holds no failed
 action's outputs; pruned of every file the run did not read only after a run
-of the default patterns and the wheel that passed, since a narrower run would
-drop every other target's results; and cleaned at the end of every run by
-`clean.yml`, which keeps each place's newest entry on each ref and removes one
-unread for 7 days. An entry past 2 GB is brought to Tomas before the next save;
-measured, an entry is under 1 GB (`docs/plans/2026-12-03-bazel.md`,
-"Measured").
+of the default patterns that passed, with the wheel where the place builds
+one (Windows builds none), since a narrower run would drop every other
+target's results; and cleaned at the end of every run by `clean.yml`, which
+keeps each place's newest entry on each ref and removes one unread for 7
+days. An entry past 2 GB is brought to Tomas before the next save; measured,
+a Linux entry 0.7 to 1.1 GB (1.08 GB after a full run), a Windows one
+0.85 to 0.98 GB, once 1.46 GB
+(part 8b's task 9, ccache holding a planted fault's objects;
+`docs/plans/2026-12-03-bazel.md`, "Measured").
 
 ### 6.12 What stays outside Bazel
 

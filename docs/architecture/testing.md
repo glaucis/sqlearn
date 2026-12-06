@@ -70,7 +70,10 @@ system still fails it: six tests of `test_tools_by_path` and
 nothing changed reruns only the nine tests tagged `external` on Linux (eight on
 macOS: not `sandbox_test`), which read git's state of the checkout or must never
 answer from a cache: six of `//tests/...`, `pins_test`, `//:checks_cover_test`
-and, on Linux, `sandbox_test`.
+and, on Linux, `sandbox_test`. On Windows they are three: the probe's
+`shell_test`, `pins_test` and `test_raw_layer` (the rest are incompatible
+there: `//:checks_cover_test` and `sandbox_test`, the git hooks', checks' and
+docs' files of `WINDOWS_SKIPPED`, and every 3.13 and 3.14 twin).
 
 **On Windows under Bazel** (part 8 of the move, until part 7 cuts over):
 `bazel.yml` runs on `windows-2025` and `windows-11-arm` with MSVC, its own
@@ -126,7 +129,10 @@ there built a second sanitized DuckDB, about 7 minutes cold; `dev` runs them.
 and their flags tests run by change. Windows' rows are MSVC's `dev` (over
 `//...`, as elsewhere), `debug` (our C++, as a sanitizer's row) and `release`
 (the release row's patterns and the Python tests, `//tests/...` less the
-coverage gate), each filtering the checks out, `dev`'s too; no
+coverage gate), each filtering the checks out, `dev`'s too. So the Python
+tests run twice in Windows' full tier, in `dev` and in `release`, both on
+the one module linked in release (ruling 12 of part 8a's plan asks the
+release row to hold them), a cost not measured apart; no
 benchmark is built there, and `profile` has no row (no Windows stage of #89
 built it); the load column says `n/a`, since Git's bash has no `uptime`.
 `//engine/bazel/tests:full_rows_test` holds the rows to `.bazelrc`'s flavours.
