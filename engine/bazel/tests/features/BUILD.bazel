@@ -101,7 +101,7 @@ sq_compile_outcome_test(
         "what a compiler says of an undeclared std",
         apple = "use of undeclared identifier 'std'",
         llvm = "use of undeclared identifier 'std'",
-        msvc = "'std': is not a class or namespace name",
+        msvc = "'size_t': is not a member of 'std'",
     ),
     source = "leans_on_others.hpp",
     target = ":leans_on_others",

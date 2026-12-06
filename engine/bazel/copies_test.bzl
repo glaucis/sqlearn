@@ -30,13 +30,16 @@ _NOT_GROUPS = ["bindings"]
 def _owner(base):
     """Return the library an input under a group's folder belongs to, or None.
 
-    `lib<owner>.a` (or `.lo`, an alwayslink archive) is an archive;
-    `_objs/<owner>/…` an object compiled for one.
+    `lib<owner>.a` (or `.lo`, an alwayslink archive) is an archive, and
+    `<owner>.lib` (or `<owner>.lo.lib`) MSVC's; `_objs/<owner>/…` an object
+    compiled for one.
     """
     if base.startswith("_objs/"):
         return base.split("/")[1]
     if base.startswith("lib"):
         return base.removeprefix("lib").partition(".")[0]
+    if "/" not in base and base.endswith(".lib"):
+        return base.partition(".")[0]
     return None
 
 def _group_of(path):
