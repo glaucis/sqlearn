@@ -689,8 +689,9 @@ CORES = {cores}
 CCACHE_STORE = "{store}"
 CCACHE_SANITIZE_STORE = ""
 # What DuckDB's step adds to MSVC's environment (engine/bazel/duckdb/step.bzl):
-# its shell's tools and the system's after MSVC's PATH, and the processor,
-# which CMake reads as CMAKE_SYSTEM_PROCESSOR.
+# its shell's tools and the system's after MSVC's PATH, the processor, which
+# CMake reads as CMAKE_SYSTEM_PROCESSOR, and the user's profile, which ccache
+# refuses to run without (run 47660765041); the same on every runner.
 STEP_ENV = {env}
 """.format(
         cores = int(cores),
@@ -698,6 +699,7 @@ STEP_ENV = {env}
         env = repr({
             "PATH": ";".join([git_tools, root + "\\System32", root]),
             "PROCESSOR_ARCHITECTURE": processor.registry,
+            "USERPROFILE": profile.replace("/", "\\"),
         }),
     ))
     rctx.file("BUILD.bazel", _BUILD_TOOLS_ON_WINDOWS)
