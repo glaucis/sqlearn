@@ -1,62 +1,126 @@
-"""sq_env_test: an analysis test that holds the environment of a target's
-compile and link to exactly the variables named, and its PATH to none of the
-folders refused (part 8a's ruling 4).
+"""sq_env_test: an analysis test that holds the environment of a compile and
+a link (part 8a's ruling 4) to exactly the variables named, and every PATH
+among them to none of the folders refused.
 
 On Windows MSVC's toolchain gives every action INCLUDE, LIB, LIBPATH and the
 PATH folders vcvarsall.bat added (engine/bazel/toolchain/repos.bzl, @sq_msvc),
 and a compile VSLANG, the language cl prints /showIncludes in: nothing of the
 runner's own PATH, whose folders differ between two runs and would rerun
 every action. A run that reads both from a cache cannot show it; this test
-reads the actions' environment as analysis writes it.
+reads it as analysis writes it, in two places:
+
+- the toolchain's environment of each action (`toolchain`, read by a helper
+  rule through cc_common, as the action runs in it), exactly the variables
+  named;
+- the environment the target's CppCompile and CppLink actions carry in
+  their key (`action.env`): Bazel's own, which on Windows holds the PATH of
+  the command's shell, so it too must hold no refused folder.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
+load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("//engine/bazel:actions.bzl", "COMPILE", "LINK", "cpp_actions")
+load("//engine/bazel:platforms.bzl", "sq_cc_toolchain")
+
+_EnvInfo = provider(
+    doc = "The C++ toolchain's environment of a compile and of a link.",
+    fields = {
+        "compile": "The variables of a C++ compile.",
+        "link": "The variables of a program's link.",
+    },
+)
+
+def _toolchain_env_impl(ctx):
+    found = sq_cc_toolchain(ctx)
+
+    def env(action):
+        return cc_common.get_environment_variables(
+            feature_configuration = found.features,
+            action_name = action,
+            variables = cc_common.create_compile_variables(
+                feature_configuration = found.features,
+                cc_toolchain = found.toolchain,
+            ),
+        )
+
+    return [_EnvInfo(
+        compile = env(ACTION_NAMES.cpp_compile),
+        link = env(ACTION_NAMES.cpp_link_executable),
+    )]
+
+_toolchain_env = rule(
+    implementation = _toolchain_env_impl,
+    toolchains = use_cc_toolchain(),
+    fragments = ["cpp"],
+    doc = "The C++ toolchain's environment of a compile and of a link.",
+)
+
+def _refused(ctx, path):
+    """Return each folder of a PATH that holds a refused word, any case."""
+    return [
+        folder
+        for folder in path.split(";")
+        if [word for word in ctx.attr.refused if word.lower() in folder.lower()]
+    ]
 
 def _impl(ctx):
     env = analysistest.begin(ctx)
     label = analysistest.target_under_test(env).label
-    wanted = {COMPILE: ctx.attr.compile, LINK: ctx.attr.link}
-    for mnemonic, keys in wanted.items():
+    toolchain = ctx.attr.toolchain_env[_EnvInfo]
+    for what, found, keys in [
+        ("a compile", toolchain.compile, ctx.attr.compile),
+        ("a link", toolchain.link, ctx.attr.link),
+    ]:
+        if sorted(found.keys()) != sorted(keys):
+            analysistest.fail(env, "The toolchain runs {} in {}, not exactly {}: {}".format(what, sorted(found.keys()), sorted(keys), found))
+        bad = _refused(ctx, found.get("PATH", ""))
+        if bad:
+            analysistest.fail(env, "The toolchain's PATH of {} holds the runner's folders {}".format(what, bad))
+    for mnemonic in [COMPILE, LINK]:
         actions = cpp_actions(env, [mnemonic])
         if not actions:
-            analysistest.fail(env, "{} has no {} action to hold its environment to".format(label, mnemonic))
+            analysistest.fail(env, "{} has no {} action".format(label, mnemonic))
         for action in actions:
-            found = sorted(action.env.keys())
-            if found != sorted(keys):
-                analysistest.fail(env, "{} of {} runs in {}, not exactly {}".format(mnemonic, label, found, sorted(keys)))
-            path = action.env.get("PATH", "")
-            for folder in path.split(";"):
-                refused = [word for word in ctx.attr.refused if word.lower() in folder.lower()]
-                if refused:
-                    analysistest.fail(env, "{} of {} has the folder {} on its PATH, which holds {}: a folder of the runner's own\nThe whole PATH: {}".format(mnemonic, label, folder, refused, path))
+            bad = _refused(ctx, action.env.get("PATH", ""))
+            if bad:
+                analysistest.fail(env, "{} of {} carries in its key a PATH with the runner's folders {}\nIts environment: {}".format(mnemonic, label, bad, action.env))
     return analysistest.end(env)
 
 _env_test = analysistest.make(
     _impl,
     attrs = {
-        "compile": attr.string_list(doc = "The variables of every compile's environment, exactly."),
-        "link": attr.string_list(doc = "The variables of every link's environment, exactly."),
-        "refused": attr.string_list(doc = "Words no folder of PATH may hold, any case."),
+        "compile": attr.string_list(doc = "The variables of the toolchain's compile environment, exactly."),
+        "link": attr.string_list(doc = "The variables of the toolchain's link environment, exactly."),
+        "refused": attr.string_list(doc = "Words no folder of a PATH may hold, any case."),
+        "toolchain_env": attr.label(providers = [_EnvInfo], doc = "The toolchain's environments."),
     },
 )
 
 def sq_env_test(name, target, compile, link, refused, **kwargs):
-    """Fail when `target`'s compile or link runs in other variables, or a refused PATH folder.
+    """Fail when the toolchain's or `target`'s environment is not as named.
 
     Args:
         name: The test's name.
-        target: The C++ program whose actions are read.
-        compile: The variables of every compile's environment, exactly.
-        link: The variables of every link's environment, exactly.
-        refused: Words no folder of the actions' PATH may hold.
+        target: The C++ program whose actions' keys are read.
+        compile: The variables of the toolchain's compile environment, exactly.
+        link: The variables of the toolchain's link environment, exactly.
+        refused: Words no folder of a PATH may hold.
         **kwargs: Common test attributes.
     """
+    _toolchain_env(
+        name = name + "_toolchain_env",
+        tags = ["manual"],
+        target_compatible_with = kwargs.get("target_compatible_with", []),
+        visibility = ["//visibility:private"],
+    )
     _env_test(
         name = name,
         target_under_test = target,
         compile = compile,
         link = link,
         refused = refused,
+        toolchain_env = ":" + name + "_toolchain_env",
         **kwargs
     )
