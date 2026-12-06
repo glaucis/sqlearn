@@ -825,9 +825,9 @@ def test_bazel_on_windows_analyses_everything_first_and_fails_on_the_tests():
     assert analysis["if"] == "runner.os == 'Windows'"
     assert analysis["continue-on-error"] is True
     assert (
-        "tools/bin/bazel build --nobuild --keep_going --config=ci //..."
-        in analysis["run"]
-    )
+        "tools/bin/bazel build --nobuild --keep_going --config=ci "
+        '--config="$FLAVOR" //...'
+    ) in analysis["run"]
     assert names.index("What Bazel cannot analyse on Windows yet") < names.index(
         "The tests' targets, built"
     )
@@ -884,6 +884,47 @@ def test_bazels_patterns_are_windows_own_by_default(tmp_path, system, given, tes
     assert env.read_text() == f"TESTED={tested or windows}\n"
 
 
+def test_todays_job_on_windows_configures_the_engines_presets():
+    """On Windows today's job fetches Bazel's tools and configures the
+    presets release, debug and dev with Ninja and cl, building nothing,
+    and keeps each preset's compile and link lines; Linux's steps are
+    Linux's alone, unchanged."""
+    steps = _bazel()["jobs"]["today"]["steps"]
+    by_name = {step.get("name"): step for step in steps}
+    fetch = by_name["Bazel's tools on Windows"]
+    assert fetch["if"] == "runner.os == 'Windows'"
+    assert fetch["run"] == "bash tools/fetch.sh"
+    configure = by_name["Today's engine presets on Windows, configured"]
+    assert configure["if"] == "runner.os == 'Windows'"
+    assert "for preset in release debug dev; do" in configure["run"]
+    assert 'CC=cl CXX=cl cmake --preset "$preset" -G Ninja' in configure["run"]
+    assert "--build" not in configure["run"]
+    uploads = [
+        s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert len(uploads) == 2
+    windows = [s for s in uploads if "runner.os == 'Windows'" in s["if"]]
+    (windows,) = windows
+    assert windows["with"]["name"] == "today-${{ inputs.place }}"
+    assert windows["with"]["path"].split() == [
+        f"engine/build/{preset}/{file}"
+        for preset in ("release", "debug", "dev")
+        for file in ("compile_commands.json", "build.ninja")
+    ]
+    linux = [
+        s
+        for s in steps
+        if s not in (fetch, configure, windows)
+        and s.get("name") != "The place is one Bazel builds on GitHub"
+        and not s.get("uses", "").startswith(
+            ("actions/checkout@", "./.github/actions/prepare")
+        )
+    ]
+    assert linux
+    for step in linux:
+        assert "runner.os == 'Linux'" in step["if"], step
+
+
 def test_bazel_is_started_by_hand_alone():
     """No bot or schedule moves what it reads (ADR 0086)."""
     assert list(_on(_bazel())) == ["workflow_dispatch"]
@@ -938,12 +979,15 @@ def test_bazels_caches_are_saved_whenever_they_gained_a_file():
 
 
 def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
-    """A run of fewer targets would prune the results of every other one."""
+    """A run of fewer targets would prune the results of every other one,
+    and so would a run of another flavour than dev's, the by-change
+    tier's."""
     prune = _bazel_step("The disk cache, pruned of what this run did not use")
     default = _on(_bazel())["workflow_dispatch"]["inputs"]["patterns"]["default"]
     assert default == "//..."
     assert prune["if"] == (
         f"success() && inputs.patterns == '{default}' && "
+        "inputs.flavor == 'dev' && "
         "(env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')"
     )
 
@@ -1018,7 +1062,9 @@ def test_bazels_skip_check_reads_the_list_after_the_tests():
 def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
     """Its answer is the step's, and the summary shows what it said."""
     _fake_just(tmp_path / "bin", "skipped, not listed: //a:b_test\n", code)
-    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, PATTERNS="//...")
+    found, summary = _run_bazel_step(
+        SKIP_CHECK, tmp_path, PATTERNS="//...", FLAVOR="dev"
+    )
     assert found == code
     assert "skipped, not listed: //a:b_test" in summary
     assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel skipped")
@@ -1031,6 +1077,50 @@ def test_bazels_skip_check_says_it_did_not_run_on_narrowed_patterns(tmp_path):
     assert found == 0
     assert "The skip check did not run" in summary
     assert not (tmp_path / "bin" / "args").exists()
+
+
+@pytest.mark.parametrize("flavor", ["debug", "release", "profile"])
+def test_bazels_skip_check_says_it_did_not_run_in_another_flavour(tmp_path, flavor):
+    """The list's [change] row is dev's: in another flavour other tests are
+    skipped (the canaries), so no check, said in the summary."""
+    _fake_just(tmp_path / "bin", "", 1)
+    found, summary = _run_bazel_step(
+        SKIP_CHECK, tmp_path, PATTERNS="//...", FLAVOR=flavor
+    )
+    assert found == 0
+    assert f"this run's flavour is {flavor}" in summary
+    assert not (tmp_path / "bin" / "args").exists()
+
+
+def test_bazels_flavour_is_dev_by_default_or_one_msvc_builds():
+    """One input names the by-change commands' flavour, dev by default, or
+    one of the four MSVC builds too (part 8a's ruling 8), so a Windows run
+    can test debug's leak check or the release's flags."""
+    flavor = _on(_bazel())["workflow_dispatch"]["inputs"]["flavor"]
+    assert flavor["type"] == "choice"
+    assert flavor["options"] == ["dev", "debug", "release", "profile"]
+    assert flavor["default"] == "dev"
+    assert _bazel()["env"]["FLAVOR"] == "${{ inputs.flavor }}"
+
+
+def test_bazels_flavour_reaches_every_by_change_command():
+    """Every Bazel command of the by-change tier builds in the flavour: the
+    analysis, the tests' build, the tests, the wheel's tests and the query
+    of what they built; the full tier's rows name their own."""
+    for name in (
+        "What Bazel cannot analyse on Windows yet",
+        "The tests' targets, built",
+        "The tests",
+        "The wheel's tests",
+        "The wheel and the module's map, copied out",
+    ):
+        run = _bazel_step(name)["run"]
+        commands = re.findall(r"tools/bin/bazel (?:build|test|cquery) [^;]*", run)
+        assert commands, name
+        for command in commands:
+            assert '--config=ci --config="$FLAVOR"' in command, (name, command)
+    full = _bazel_step("The tests")["run"].split("; else")[0]
+    assert "$FLAVOR" not in full
 
 
 def test_bazels_changed_gives_its_answer_alone_to_the_outputs(tmp_path):
@@ -1074,11 +1164,16 @@ def test_bazel_names_no_test_of_the_skip_list():
         ("windows-x64", "full", 1),
         ("macos-arm64", "change", 1),
         ("windows-x86", "change", 1),
+        ("linux-x64", "full-debug", 1),
+        ("linux-x64", "change-release", 0),
+        ("windows-arm64", "change-profile", 0),
     ],
 )
 def test_bazel_refuses_a_place_it_does_not_build(place, tier, code):
     """Before anything is fetched, with what to do, in both jobs: Linux's
-    and Windows' places alone, and Windows' full tier not before its rows."""
+    and Windows' places alone, Windows' full tier not before its rows, and a
+    flavour other than dev's in a full run, whose rows name their own."""
+    tier, _, flavor = tier.partition("-")
     for job in ("bazel", "today"):
         (step,) = [
             step
@@ -1087,7 +1182,7 @@ def test_bazel_refuses_a_place_it_does_not_build(place, tier, code):
         ]
         done = subprocess.run(
             ["bash", "-c", step["run"]],
-            env={**os.environ, "PLACE": place, "TIER": tier},
+            env={**os.environ, "PLACE": place, "TIER": tier, "FLAVOR": flavor or "dev"},
             capture_output=True,
             text=True,
             check=False,
