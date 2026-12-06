@@ -46,8 +46,12 @@ CXX="//engine/... -//engine/extension/... -//engine/module/... -//engine/wheel/.
 # py_test cannot be analysed on Windows before 8b gives it a Python. They
 # are the default patterns of bazel.yml's Windows runs (--patterns
 # windows-change) until task 10 widens them to //...; full_rows_test holds
-# them to CXX.
-CXX_WINDOWS="$CXX -//engine/bazel/python/... -//engine/bazel:all -//engine/bazel/blas:all -//engine/bazel/tests:all -//engine/bazel/tests/checks:all -//engine/bazel/tests/pytest:all -//engine/bazel/toolchain/tests:all"
+# them to CXX. One target of a package left out is taken back, after it:
+# //engine/bazel/tests:windows_tests, the suite of that package's Windows
+# tests (MSVC's flags rows, its refusals, the canaries' tests, cpptrace's
+# and the build identity's), none a py_test, so a default Windows run never
+# goes without them (task 4's review).
+CXX_WINDOWS="$CXX -//engine/bazel/python/... -//engine/bazel:all -//engine/bazel/blas:all -//engine/bazel/tests:all -//engine/bazel/tests/checks:all -//engine/bazel/tests/pytest:all -//engine/bazel/toolchain/tests:all //engine/bazel/tests:windows_tests"
 
 # One row a line: place|row|built first by name|options|test patterns.
 # macOS's flavours of the locked LLVM alone take --config=llvm first

@@ -43,8 +43,9 @@ fault:
   passed.
 - `full.sh --patterns windows-change`, Windows' default patterns until 8b
   builds Python there (ruling 19 of part 8a's plan), is `--patterns cxx`
-  less the packages that ruling names (`WINDOWS_LEFT_OUT`), no more and no
-  fewer; `--patterns cxx` is the patterns of Linux's tsan row, and
+  less the packages that ruling names (`WINDOWS_LEFT_OUT`), then the
+  suite of //engine/bazel/tests's Windows tests (`WINDOWS_TAKEN_BACK`), no
+  more and no fewer; `--patterns cxx` is the patterns of Linux's tsan row, and
   `--patterns every` its dev row's.
 
     full_rows_test.py <full.sh> <.bazelrc> <flags.bzl> <check_tests.txt>
@@ -77,6 +78,11 @@ WINDOWS_LEFT_OUT = [
     "-//engine/bazel/tests/pytest:all",
     "-//engine/bazel/toolchain/tests:all",
 ]
+# What Windows' patterns take back after leaving its package out: the suite
+# of every Windows test of //engine/bazel/tests (part 8a, task 4), which has
+# no py_test, so a default Windows run runs MSVC's flags rows, refusals,
+# canaries' tests and the cpptrace and identity tests.
+WINDOWS_TAKEN_BACK = ["//engine/bazel/tests:windows_tests"]
 
 
 def flavours(bazelrc: str) -> list[str]:
@@ -374,10 +380,11 @@ def check_pattern_sets(script: str, linux: list[str]) -> list[str]:
     """Return the faults of the sets `full.sh --patterns` prints."""
     faults = []
     cxx, windows = printed(script, "cxx"), printed(script, "windows-change")
-    if windows != cxx + WINDOWS_LEFT_OUT:
+    if windows != cxx + WINDOWS_LEFT_OUT + WINDOWS_TAKEN_BACK:
         faults.append(
             f"--patterns windows-change is {windows}, not --patterns cxx "
-            f"{cxx} less {WINDOWS_LEFT_OUT} (ruling 19)"
+            f"{cxx} less {WINDOWS_LEFT_OUT} (ruling 19), then "
+            f"{WINDOWS_TAKEN_BACK}"
         )
     rows = dict(commands(linux))
     for name, row in (("cxx", "tsan"), ("every", "dev")):
