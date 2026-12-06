@@ -444,6 +444,7 @@ def _msvc(copts, defines, linkopts, third_party):
         linkopts = linkopts,
         third_party = _MSVC_CMAKE_FLAGS + third_party + ["/D" + _MSVC_HARDENING],
         hardening = _MSVC_HARDENING,
+        step = ["/W4"],
     )
 
 # MSVC's four flavours (hardening.cmake, sq_msvc_flavor), the same on both
