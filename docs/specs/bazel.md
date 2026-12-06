@@ -170,6 +170,15 @@ Bazel's rule sets are pins like any other: `MODULE.bazel` names each version,
 commit of their own (ADRs 0084 and 0086, each amended for it). So are the
 Python interpreters of rules_python (§6.7).
 
+On Windows (part 8, 2026-12-06; the index plan's "Part 8a, as built") Bazel is
+its two release binaries, `bazel-9.3.3-windows-x86_64.exe` and
+`-arm64.exe`, pinned in `tools/checksums.txt` and fetched by `tools/fetch.sh`
+by the processor the registry names (Git's bash says `x86_64` on the arm64
+runner); `fetch.sh` installs Bazel alone there, since `tools/pixi.lock` has no
+Windows platform (ADR 0084). `bazel.yml` writes the runner's home `.bazelrc`
+(`engine/bazel/windows_runner.bazelrc`: the output root `C:/sqb`, symlinks
+on) and names Git's bash in `BAZEL_SH`; no sandbox runs there.
+
 ### 6.2 Toolchains
 
 Two C++ toolchains, both of compilers already on the machine: Apple clang, and
@@ -195,6 +204,25 @@ Clang with the lock's glibc 2.28.
 Bazel does not track a tool outside the workspace. So the tools' identity (the
 lock's part for this machine, Xcode's build) is made an input of each
 toolchain by a repository rule: a tool that moves reruns everything, as today.
+
+As built in part 8 (2026-12-06): a third toolchain, MSVC's on Windows
+(`@sq_msvc`, `engine/bazel/toolchain/msvc.bzl`), written with the same
+rule-based rules and with no flag of its own. It runs `vcvarsall.bat` once for
+the machine's own processor (never a cross build), from a minimal environment,
+and gives every action `cl`, `link` and `lib` by path, with `INCLUDE`, `LIB`,
+`LIBPATH` and the `PATH` entries `vcvarsall.bat` added, nothing of the
+runner's. Its (b) is MSVC's spelling of Bazel's arguments (`/c`, `/Fo`, `/I`,
+`/external:I` with `/external:W0` for third-party and system folders, `/D`,
+`/showIncludes`, `/OUT:`, `/WHOLEARCHIVE:`), every legacy feature of GCC's
+syntax off; its (c) is `/Brepro` on the compile, the archive and the link
+(a relink gives the same bytes, `relink_test`). It offers `parse_headers` as
+a compile of the header alone (`/TP /c`) and no `layering_check` (Clang's
+module maps; macOS and Linux hold the layering). The image's Visual Studio
+(MSVC, CMake, Ninja) and `just runner tools`' ccache are unlocked, their
+versions in the tools' identity, so a new image reruns everything. Every
+program's link declares its `.pdb`, fetched beside a cached program as macOS's
+`.dSYM` is; the module's own link (`module.bzl`) does not yet, since nothing
+reads its `.pdb` before stage 3 of #89.
 
 ### 6.3 Flags and flavours
 

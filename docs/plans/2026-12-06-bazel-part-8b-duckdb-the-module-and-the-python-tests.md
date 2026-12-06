@@ -307,20 +307,20 @@ and 6 are written with the stop, the branch is not merged, and he is asked.
   resumes), `docs/architecture/testing.md`, `docs/architecture/stores.md`
   (sizes measured), `HANDOFF.md` (by the main session)
 
-- [ ] **Step 1: The mark, line by line.** For each stage (ruling 1): the
+- [x] **Step 1: The mark, line by line.** For each stage (ruling 1): the
   runs where it was green on each place, by change and in full; the twins'
   list of task 6 and the counts of task 10, each difference with its
   reason. A test of a stage with no twin and no reason is the mark missed:
   stop (the stop rule).
-- [ ] **Step 2: The final runs [GitHub]**: on the branch's last code commit,
+- [x] **Step 2: The final runs [GitHub]**: on the branch's last code commit,
   both Windows places by change and with `tier=full`, both Linux places by
   change; dispatched again if the code moved after them. Write each run's
   id, minutes, the entry's size and the cache's usage.
-- [ ] **Step 3: The Mac**: `bash engine/bazel/full.sh --place macos` on that
+- [x] **Step 3: The Mac**: `bash engine/bazel/full.sh --place macos` on that
   commit → passes; write its time and load. `just check local all`, `just
   test local python`, `just test local engine`, and `tools/bin/bazel test
   --test_tag_filters=-full //...` → pass. Name each in the report.
-- [ ] **Step 4: Each "Part 8" item, settled.** The index plan's items, each
+- [x] **Step 4: Each "Part 8" item, settled.** The index plan's items, each
   with the task and the commit that settled it: where Bazel comes from on
   Windows (task 2, ruling 2); DuckDB's step under MSVC (task 8); one helper
   for the toolchains' tool loop (task 1); every `sq_pytest` target with a
@@ -332,7 +332,7 @@ and 6 are written with the stop, the branch is not merged, and he is asked.
   this part does not build them; a clang-tidy of the image's Visual Studio
   was not tried (ruling 3's logic would accept one), and whether to try it
   is his, under "Waiting on Tomas".
-- [ ] **Step 5: Write the pages**: "Part 8b, as built" with each departure
+- [x] **Step 5: Write the pages**: "Part 8b, as built" with each departure
   from the plans and its reason; "Measured" (each Windows run's minutes cold
   and warm, the step's ccache, the entry's size, the longest path, the
   module's size, the targets' and tests' counts on Windows); under "Waiting
@@ -346,7 +346,7 @@ and 6 are written with the stop, the branch is not merged, and he is asked.
   `WINDOWS_SKIPPED` and `windows_skipped_test` with it) and to #89's stages 3
   and 4 (the Windows wheel and its checks, `just crash-report` on Bazel's
   map, clang-tidy for the five sources, the checks on Windows).
-- [ ] **Step 6: Commit**: `docs: part 8 of the move to Bazel, measured
+- [x] **Step 6: Commit**: `docs: part 8 of the move to Bazel, measured
   (#106)`.
 
 Then the main session: a fresh reviewer over the whole branch (in slices if
