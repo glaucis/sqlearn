@@ -9,8 +9,9 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
-load(":package.bzl", "sq_package_files", "sq_package_headers", "sq_python_interpreter")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
+load(":package.bzl", "sq_package_files", "sq_package_headers", "sq_python_interpreter", "sq_stable_abi_library")
+load(":stable_abi_test.bzl", "sq_stable_abi_test")
 
 package(default_visibility = [
     "//engine:__subpackages__",
@@ -22,6 +23,27 @@ package(default_visibility = [
 alias(
     name = "headers",
     actual = "@rules_python//python/cc:current_py_cc_headers_abi3",
+)
+
+# What a module of the stable ABI links of Python: on Windows, python3.lib of
+# the interpreter's runtime (the module is a DLL, which resolves CPython's
+# symbols through it, as CMake's Python::SABIModule gives); on macOS and Linux
+# nothing, a module leaving CPython's symbols to the interpreter that loads it.
+sq_stable_abi_library(
+    name = "stable_abi_library",
+    library = sq_by_place(
+        "the import library of Python's stable ABI",
+        linux_aarch64 = "",
+        linux_x86_64 = "",
+        macos_arm64 = "",
+        windows_aarch64 = "python3.lib",
+        windows_x86_64 = "python3.lib",
+    ),
+)
+
+sq_stable_abi_test(
+    name = "stable_abi_library_test",
+    target = ":stable_abi_library",
 )
 
 # The interpreter's executable, its runtime the runfiles: CMake's

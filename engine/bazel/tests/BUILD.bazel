@@ -28,12 +28,13 @@ load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test"
 load("//engine/bazel:tidy_test.bzl", "sq_iwyu_compatible_test")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
-load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
+load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS", "sq_python_compatibility")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
 load(":pdb_test.bzl", "sq_pdb_test")
 load(":places_test.bzl", "sq_places_test")
+load(":python_compatibilities.bzl", "sq_python_compatibilities")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
 # each, with the flags a group's targets take.
@@ -1671,22 +1672,40 @@ sq_version_accepted_test(name = "version_accepted_test")
     ]
 ]
 
-# A test on Python 3.13 (MODULE.bazel: one python.toolchain and one pip.parse
-# into the hub a version) runs Bazel's 3.13 with the lock's numpy for it.
-py_test(
-    name = "python_versions_test",
-    size = "small",
-    srcs = ["python_versions_test.py"],
-    args = [
-        "$(rootpath //:uv.lock)",
-        "3.13",
-    ],
-    data = ["//:uv.lock"],
-    # No __init__.py is made: the test imports nothing of this package.
-    legacy_create_init = 0,
-    python_version = "3.13",
-    deps = sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
-)
+# Each version's targets at each place, read under macOS arm64 and both
+# Windows places (python_compatibilities.bzl), for python_versions_test.
+sq_python_compatibilities(name = "python_compatibilities")
+
+# A test on each Python (MODULE.bazel: one python.toolchain and one pip.parse
+# into the hub a version) runs Bazel's interpreter of that version with the
+# lock's numpy for it: 3.12's, the default, sets no python_version, as
+# engine/bazel/pytest.bzl's do not, and reads every version's compatibility
+# (Windows: 3.12 alone, ruling 10 of part 8a's plan); `_py313` and `_py314`
+# are their versions', incompatible on Windows as every such twin is.
+[
+    py_test(
+        name = "python_versions_test" + ("" if version == SQ_DEFAULT_PYTHON else "_py" + version.replace(".", "")),
+        size = "small",
+        srcs = ["python_versions_test.py"],
+        args = [
+            "$(rootpath //:uv.lock)",
+            version,
+        ] + ([
+            "--compatibilities",
+            "$(rootpath :python_compatibilities)",
+        ] if version == SQ_DEFAULT_PYTHON else []),
+        data = ["//:uv.lock"] + ([":python_compatibilities"] if version == SQ_DEFAULT_PYTHON else []),
+        # No __init__.py is made: the test imports nothing of this package.
+        legacy_create_init = 0,
+        main = "python_versions_test.py",
+        # None for the default: a test that sets the version is built in a
+        # folder of its own.
+        python_version = None if version == SQ_DEFAULT_PYTHON else version,
+        target_compatible_with = sq_python_compatibility(version),
+        deps = sq_on_our_platforms(["@sqlearn_pypi//numpy"]),
+    )
+    for version in SQ_PYTHON_VERSIONS
+]
 
 # What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
 # //engine/bazel/platforms): a second copy of a setting, a literal, the

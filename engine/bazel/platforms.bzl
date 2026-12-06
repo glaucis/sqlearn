@@ -4,18 +4,19 @@ wrote each of these twice or more. The settings are
 //engine/bazel/platforms's; //engine/bazel/tests:one_home_test fails when a
 second copy comes back.
 
-- `SQ_PLATFORMS`: the places Bazel builds on, each a setting of
-  //engine/bazel/platforms: macOS arm64, Linux x86-64 and Linux aarch64.
-- `sq_on_our_platforms(labels)`: `labels` on each of `SQ_PLATFORMS`, a
-  select that fails elsewhere with a `Fix:` line. The pip hub holds each
-  package for the machine it runs on (pip.parse reads uv.lock for the host
-  platform, Linux's wheels on Linux), one hub of three Pythons
-  (MODULE.bazel): a label of it gives the package of the version the
-  target is built for.
 - `SQ_WINDOWS`: the two Windows places, each a setting of
   //engine/bazel/platforms: Windows x86-64 and Windows arm64, where MSVC
   builds the two stages of part 8 (docs/plans/2026-12-03-bazel.md, #89).
-  They join `SQ_PLATFORMS` once every select of it has their values.
+- `SQ_PLATFORMS`: the places Bazel builds on, each a setting of
+  //engine/bazel/platforms: macOS arm64, Linux x86-64 and Linux aarch64,
+  and `SQ_WINDOWS` since the hub resolves there (part 8b's task 7).
+- `sq_on_our_platforms(labels)`: `labels` on each of `SQ_PLATFORMS`, a
+  select that fails elsewhere with a `Fix:` line. The pip hub holds each
+  package for the machine it runs on (pip.parse reads uv.lock for the host
+  platform, Linux's wheels on Linux, Windows' on Windows), one hub of three
+  Pythons (MODULE.bazel): a label of it gives the package of the version
+  the target is built for. On Windows only 3.12's is built
+  (engine/bazel/python/package.bzl, `sq_python_compatibility`).
 - `sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64,
   windows_x86_64 = None, windows_aarch64 = None)`: a value for each of
   `SQ_PLATFORMS`, and for each Windows place its caller gives one, a select
@@ -83,22 +84,24 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 
-SQ_PLATFORMS = [
-    "//engine/bazel/platforms:macos_arm64",
-    "//engine/bazel/platforms:linux_x86_64",
-    "//engine/bazel/platforms:linux_aarch64",
-]
-
-# Where everything of SQ_PLATFORMS is built, as a message names it.
-_EVERY_PLACE = "macOS arm64, Linux x86-64 and Linux aarch64"
-
 # The Windows places (//engine/bazel/platforms), where MSVC builds the two
-# stages of part 8; not in SQ_PLATFORMS until every select of it has their
-# values (the pip hub's, part 8b's task 7).
+# stages of part 8.
 SQ_WINDOWS = [
     "//engine/bazel/platforms:windows_x86_64",
     "//engine/bazel/platforms:windows_aarch64",
 ]
+
+# Every place: the pip hub, the one select of it, resolves on Windows too
+# since part 8b's task 7 (MODULE.bazel.lock read there, uv.lock's wheels).
+SQ_PLATFORMS = [
+    "//engine/bazel/platforms:macos_arm64",
+    "//engine/bazel/platforms:linux_x86_64",
+    "//engine/bazel/platforms:linux_aarch64",
+] + SQ_WINDOWS
+
+# Where a select of sq_by_place is built when its caller gives no Windows
+# value, as a message names it.
+_EVERY_PLACE = "macOS arm64, Linux x86-64 and Linux aarch64"
 
 # What every Fix: line of a select with no branch for the place ends with.
 _ELSEWHERE = "Windows builds the two stages of part 8 alone; the rest waits for #89"
@@ -126,6 +129,7 @@ def sq_on_our_platforms(labels):
         no_match_error = sq_not_built(
             "what the lock gives (its packages, the wheel's platform tag)",
             _BUILD_THERE,
+            built = _EVERY_PLACE + ", Windows x86-64 and Windows arm64",
         ),
     )
 

@@ -1,17 +1,29 @@
-"""Hold a test on another Python to that Python and the lock's packages.
+"""Hold a test on each Python to that Python and the lock's packages.
 
-The versions test (//engine/bazel/tests:python_versions_test) runs on
-Python 3.13 by its own `python_version`: the interpreter is Bazel's 3.13,
-and the numpy it imports is the version uv.lock names, from the hub's 3.13
-packages (MODULE.bazel, one pip.parse a version).
+The versions test runs once a version of MODULE.bazel
+(//engine/bazel/tests:python_versions_test on 3.12, the default, and
+`python_versions_test_py313` and `_py314` by their own `python_version`):
+the interpreter is Bazel's of that version, and the numpy it imports is the
+version uv.lock names, from the hub's packages of that version (MODULE.bazel,
+one pip.parse a version), on Windows too since part 8b's task 7.
 
-    python_versions_test.py <uv.lock> <major.minor>
+3.12's also reads `--compatibilities`, each version's target_compatible_with
+under each place (engine/bazel/tests/python_compatibilities.bzl): Windows'
+tests run on 3.12 alone, as `just/test.just` runs them today (ruling 10 of
+docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md),
+every other place on every version.
+
+    python_versions_test.py <uv.lock> <major.minor> [--compatibilities <json>]
 """
 
 import importlib.metadata
+import json
 import sys
 import tomllib
 from pathlib import Path
+
+# The Pythons Windows' tests run on (ruling 10).
+WINDOWS_PYTHONS = ("3.12",)
 
 
 def locked_numpy(lock: Path) -> str:
@@ -29,10 +41,56 @@ def locked_numpy(lock: Path) -> str:
     return versions[0]
 
 
+def incompatible(label: str) -> bool:
+    """Return whether a label is platforms' `incompatible`, however spelt.
+
+    Bazel writes it `@@platforms//:incompatible` or with the canonical
+    repository's suffix (`@@platforms+//`).
+    """
+    repository, _, target = label.partition("//")
+    return (
+        target == ":incompatible" and repository.lstrip("@").rstrip("+") == "platforms"
+    )
+
+
+def compatibility_problems(read: dict[str, dict[str, list[str]]]) -> list[str]:
+    """Return each place whose compatible versions are not ruling 10's.
+
+    `read` is `{place: {version: [label, ...]}}`: a version is compatible at
+    a place unless its labels hold `@platforms//:incompatible`.
+    """
+    if not read:
+        return ["No place was read: the compatibilities file is empty"]
+    problems = []
+    for place, versions in sorted(read.items()):
+        compatible = sorted(
+            version
+            for version, labels in versions.items()
+            if not any(incompatible(label) for label in labels)
+        )
+        want = sorted(WINDOWS_PYTHONS if place.startswith("windows_") else versions)
+        if compatible != want:
+            problems.append(
+                f"{place}: the targets of {compatible} are compatible, "
+                f"not those of {want}"
+            )
+    return problems
+
+
 def main(argv: list[str]) -> int:
-    """Return 0 when the Python and numpy are the ones asked for."""
+    """Return 0 when the Python, numpy and the compatibilities are as asked."""
+    if len(argv) not in (3, 5) or (len(argv) == 5 and argv[3] != "--compatibilities"):
+        print(  # noqa: T201
+            "Fix: python_versions_test.py <uv.lock> <major.minor> "
+            "[--compatibilities <json>]",
+            file=sys.stderr,
+        )
+        return 2
     want = tuple(int(part) for part in argv[2].split("."))
     failures = []
+    if len(argv) == 5:
+        read = json.loads(Path(argv[4]).read_text(encoding="utf-8"))
+        failures += compatibility_problems(read)
     if sys.version_info[:2] != want:
         failures.append(f"Python is {sys.version_info[:2]}, not {want}")
     numpy = locked_numpy(Path(argv[1]))
@@ -44,7 +102,9 @@ def main(argv: list[str]) -> int:
     if failures:
         print(  # noqa: T201
             f'Fix: give the test python_version = "{argv[2]}", and Bazel that '
-            "Python and its packages (python.toolchain and pip.parse in MODULE.bazel)",
+            "Python and its packages (python.toolchain and pip.parse in "
+            "MODULE.bazel); a version's targets on Windows by "
+            "sq_python_compatibility (engine/bazel/python/package.bzl)",
             file=sys.stderr,
         )
         return 1

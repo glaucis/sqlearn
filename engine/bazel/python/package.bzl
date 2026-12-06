@@ -22,10 +22,19 @@ take them from there, so nothing is read from .venv.
 - `sq_package_headers(srcs, includes)`: the headers under each of `includes`
   (paths under `site-packages/`), each folder a system include, as a
   cc_library of the package's headers would give them.
+- `SQ_WINDOWS_PYTHON_VERSIONS` and `sq_python_compatibility(version)`: the
+  versions Windows' tests run on, 3.12 alone (ruling 10 of part 8a's plan),
+  and the target_compatible_with of a target on `version`: incompatible on
+  Windows for 3.13 and 3.14, compatible everywhere else.
+- `sq_stable_abi_library(name, library)`: the file `library` of the Python
+  toolchain's stable-ABI headers' link, `python3.lib` on Windows, where the
+  module links against it; `""` gives no file, macOS's and Linux's, where a
+  module leaves CPython's symbols to the interpreter.
 """
 
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
 
 _SITE = "/site-packages/"
 
@@ -34,6 +43,25 @@ SQ_DEFAULT_PYTHON = "3.12"
 # The versions of python.toolchain and pip.parse in MODULE.bazel: keep the
 # three lists in step.
 SQ_PYTHON_VERSIONS = [SQ_DEFAULT_PYTHON, "3.13", "3.14"]
+
+# The versions Windows' tests run on: 3.12 alone, as just/test.just runs
+# them today (ruling 10 of
+# docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
+SQ_WINDOWS_PYTHON_VERSIONS = [SQ_DEFAULT_PYTHON]
+
+def sq_python_compatibility(version):
+    """Return the target_compatible_with of a target on Python `version`.
+
+    Args:
+        version: One of SQ_PYTHON_VERSIONS.
+
+    Returns:
+        `[]` for a version of SQ_WINDOWS_PYTHON_VERSIONS, compatible
+        everywhere; SQ_NOT_ON_WINDOWS for another.
+    """
+    if version not in SQ_PYTHON_VERSIONS:
+        fail("{} is no version of {}.\nFix: name one MODULE.bazel gives a toolchain and a hub".format(version, SQ_PYTHON_VERSIONS))
+    return [] if version in SQ_WINDOWS_PYTHON_VERSIONS else SQ_NOT_ON_WINDOWS
 
 def _in_site(path):
     """Return a path's part under its repository's site-packages/, or None."""
@@ -122,4 +150,33 @@ sq_package_headers = rule(
         ),
     },
     provides = [CcInfo],
+)
+
+def _stable_abi_library_impl(ctx):
+    toolchain = ctx.toolchains["@rules_python//python/cc:toolchain_type"].py_cc_toolchain
+    found = []
+    if ctx.attr.library:
+        if not toolchain.headers_abi3:
+            fail("The Python C toolchain gives no stable-ABI headers, so no {}.\n".format(ctx.attr.library) +
+                 "Fix: register rules_python's own (python.toolchain in MODULE.bazel)")
+        for linker_input in toolchain.headers_abi3.providers_map["CcInfo"].linking_context.linker_inputs.to_list():
+            for library in linker_input.libraries:
+                for file in [library.interface_library, library.dynamic_library, library.static_library]:
+                    if file and file.basename == ctx.attr.library and file not in found:
+                        found.append(file)
+        if len(found) != 1:
+            fail("The Python toolchain's stable-ABI headers link {} {} times, not once: {}.\n".format(ctx.attr.library, len(found), found) +
+                 "Fix: name the import library its runtime has (libs/ of rules_python's Windows interpreter)")
+    return [DefaultInfo(files = depset(found))]
+
+sq_stable_abi_library = rule(
+    implementation = _stable_abi_library_impl,
+    doc = "The import library of the Python toolchain's stable ABI, or no file.",
+    attrs = {
+        "library": attr.string(
+            doc = "The library's file name, as `python3.lib`; empty for none.",
+            mandatory = True,
+        ),
+    },
+    toolchains = ["@rules_python//python/cc:toolchain_type"],
 )

@@ -15,7 +15,7 @@ and the tests' tools (`@sq_test_tools`).
   `slow`. Each runs on Python 3.12, the default, by change; for each other
   version of `python_versions` it has a twin, `<name>_py313` and
   `<name>_slow_py313`, on that version and in the full tier, from the same
-  copy. A file whose every test is slow is `slow_only`: `<name>_slow`
+  copy, never on Windows (`sq_python_compatibility`). A file whose every test is slow is `slow_only`: `<name>_slow`
   alone, since a target that runs no test fails, and a `not slow` target of
   it would run none; its main fails on a test not marked slow, which no tier
   would then run.
@@ -52,7 +52,7 @@ and the tests' tools (`@sq_test_tools`).
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS")
+load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS", "sq_python_compatibility")
 load(":platforms.bzl", "sq_by_place", "sq_on_our_platforms")
 load(":tree.bzl", "sq_tree")
 
@@ -294,6 +294,10 @@ def sq_pytest(
             suffix = "_py" + version.replace(".", "")
             on = {"python_version": version}
             tier = ["full"]
+
+        # Windows' tests run on 3.12 alone (ruling 10 of part 8a's plan):
+        # the other versions' twins are incompatible there.
+        on = on | {"target_compatible_with": sq_python_compatibility(version)}
         if not slow_only:
             py_test(
                 name = name + suffix,
