@@ -233,6 +233,8 @@ pinned() { # how the archive's name starts, and how it ends
 }
 
 bazel_line=$(pinned bazel- "-$bazel$exe")
+# Which binary this place takes, said: on Windows the registry chose it.
+echo "Bazel: ${bazel_line#* }"
 if [ -z "$windows" ]; then
     pixi_line=$(pinned pixi- "$pixi.tar.gz")
     pixi_own=$(pinned pixi- "$pixi.tar.gz:pixi")

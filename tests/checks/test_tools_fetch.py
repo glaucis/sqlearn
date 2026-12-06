@@ -505,6 +505,9 @@ def test_windows_takes_its_processors_bazel_alone(
     assert "PROCESSOR_ARCHITECTURE" in (scratch.path / "reg.log").read_text()
     assert scratch.installs() == []
     assert "not fetched on Windows" in done.stdout
+    assert f"Bazel: https://example.invalid/1/bazel-1-{WINDOWS[machine]}.exe" in (
+        done.stdout
+    )
     program = scratch.tools / ".pixi-bin" / "bazel.exe"
     copied = scratch.tools / "bin" / "bazel.exe"
     assert os.access(program, os.X_OK)
