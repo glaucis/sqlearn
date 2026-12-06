@@ -226,14 +226,23 @@ def sq_msvc_toolchain(name, args, **kwargs):
         iterate_over = _VARIABLES + "preprocessor_defines",
     )
 
-    # (b) The include paths: cl has one kind of folder, so the quoted, the
-    # plain and the system ones are each /I, in that order.
+    # (b) The include paths: cl has no quoted folder, so the quoted and the
+    # plain ones are each /I, in that order; the system ones are external
+    # folders, /external:I, whose warnings /external:W0 (below) turns off, as
+    # the Clang toolchains' -isystem does and as CMake gives a SYSTEM target's
+    # folders under MSVC: a package's headers given as system folders
+    # (sq_package_headers, nanobind's, whose C4864 our /WX made an error,
+    # run 47674946503) warn no more than CMake's build lets them.
     include_args = []
-    for kind in ["quote_include_paths", "include_paths", "system_include_paths"]:
+    for kind, option in [
+        ("quote_include_paths", "/I"),
+        ("include_paths", "/I"),
+        ("system_include_paths", "/external:I"),
+    ]:
         cc_args(
             name = prefix + kind,
             actions = [_SOURCE_COMPILE],
-            args = ["/I{folder}"],
+            args = [option + "{folder}"],
             format = {"folder": _VARIABLES + kind},
             iterate_over = _VARIABLES + kind,
         )
