@@ -10,6 +10,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:headers_twice.bzl", "sq_headers_twice")
 load("//engine/bazel:platforms.bzl", "SQ_CPPTRACE_DEFINES")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "ARCHIVE_ALLOWED", "COMPILE_ALLOWED", "FEATURES")
@@ -88,6 +89,17 @@ sq_tidy_tests(
     ],
     in_release = True,
     target = ":bindings",
+)
+
+# Each header compiled alone, twice in a unit of its own, against the
+# bindings' headers and definitions, in the flavour the command names, as
+# CMake's sq_headers_alone_bindings does in llvm-dev
+# (engine/bazel/headers_twice.bzl).
+sq_headers_twice(
+    name = "bindings_headers_twice",
+    hdrs = ["guard.hpp"],
+    library = ":bindings",
+    local_defines = SQ_DEFINES + _DEFINES,
 )
 
 # The bindings' sources, which tests/engine/test_bound_types.py reads for a

@@ -35,6 +35,11 @@ A group gives these targets in its package:
   (//engine:coverage_test, engine/bazel/coverage.bzl): a `.cpp` there that
   no program compiles is named unmeasured, and the headers are what
   llvm-cov's report of engine/src finds;
+- `:<name>_headers_twice`, each header compiled alone, twice in a unit of
+  its own, so a header without its guard fails (sq_headers_twice,
+  engine/bazel/headers_twice.bzl), with its build_test
+  `:<name>_headers_twice_test` and its analysis test
+  `:<name>_headers_twice_cover_test`;
 - for a group with `isolated_srcs` (core alone, for version.cpp), private
   libraries beside each copy: `:<name>_<stem>` for each isolated source,
   with its `_module` twin, and `:<name>_isolated_headers` with its twin,
@@ -62,7 +67,8 @@ And the tests that hold them, made here so no group can leave one out:
   compile in the flavour the command names; `<name>_<stem>_tidy_<stem>`
   of each isolated source, from its private library's; and
   `test_<name>_tidy_<stem>` of each test source, from the test program's
-  (macOS's alone for `macos_tests`).
+  (macOS's alone for `macos_tests`); and beside each its
+  include-what-you-use test, `<...>_includes_<stem>`, macOS's alone.
 
 The compile options are chosen by the group's name, as CMake does: raw, the
 one layer allowed raw memory (ADR 0065), takes SQ_RAW_COPTS, without
@@ -90,6 +96,7 @@ load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":compile_test.bzl", "sq_launched_test")
 load(":copies_test.bzl", "sq_copies_test")
 load(":flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_FLAVORS", "SQ_LINKOPTS", "SQ_PROGRAM_DEPS", "SQ_PROGRAM_DEPS_LINK", "SQ_RAW_COPTS")
+load(":headers_twice.bzl", "sq_headers_twice")
 load(":leaks.bzl", "SQ_LEAKS_COMPATIBLE", "sq_leaks_test")
 load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_LIBDL_LINK", "sq_by_place")
 load(":tidy.bzl", "sq_tidy_tests")
@@ -429,6 +436,14 @@ def sq_group(
             target = ":{}_{}".format(name, src.removesuffix(".cpp").replace("/", "_")),
             srcs = [src],
         )
+
+    # Each header compiled alone, twice in a unit of its own, so a header
+    # without its guard fails the by-change run (engine/bazel/headers_twice.bzl).
+    sq_headers_twice(
+        name = name + "_headers_twice",
+        library = ":" + name,
+        hdrs = hdrs,
+    )
 
     # Every source and header of the folder, compiled or not, for the
     # coverage gate (engine/bazel/coverage.bzl).

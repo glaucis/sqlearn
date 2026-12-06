@@ -327,6 +327,32 @@ def test_a_tidy_test_of_a_fault_kept_on_purpose_fails(tmp_path: Path) -> None:
     )
 
 
+def test_a_unit_with_a_tidy_test_and_no_include_test_fails(tmp_path: Path) -> None:
+    """Each source with a clang-tidy test has its include-what-you-use test.
+
+    The test is macOS's alone, but named on every place; a source without
+    one fails, named. A case kept to fail clang-tidy, outside the
+    pathspecs, needs none.
+    """
+    files = {
+        "engine/src/a/x.cpp": "",
+        "engine/src/a/y.cpp": "",
+        "engine/src/cases/c.cpp": "",
+    }
+    root = _tree(tmp_path / "t", files)
+    tidied = ["engine/src/a/x.cpp", "engine/src/a/y.cpp", "engine/src/cases/c.cpp"]
+    included = ["--included", "engine/src/a/x.cpp"]
+    done = _run(root, _all(root), extra=[*_tidy(tidied), *included])
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "engine/src/a/y.cpp" in done.stderr and "Fix:" in done.stderr, done.stderr
+    assert "include-what-you-use" in done.stderr, done.stderr
+    assert "c.cpp" not in done.stderr, done.stderr
+    included = ["--included", "engine/src/a/x.cpp", "engine/src/a/y.cpp"]
+    done = _run(root, _all(root), extra=[*_tidy(tidied), *included])
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "2 with an include-what-you-use test" in done.stdout, done.stdout
+
+
 if __name__ == "__main__":
     basetemp = Path(os.environ["TEST_TMPDIR"]) / "pytest"
     sys.exit(

@@ -814,21 +814,21 @@ report. Three commits.
   stale-dependency rule and the `..` rule; a group folder under
   `engine/src` that no manifest names fails it.
 
-- [ ] **Step 1: Write the failing tests**: an include test of one unit, and
+- [x] **Step 1: Write the failing tests**: an include test of one unit, and
   the cover test's case that every unit with a tidy test has an include test
   on macOS; `test__layering.py`'s cases for `--manifest` (a stale dependency
   refused from a Bazel manifest; a group folder with no entry refused); an
   analysis case that each header of core has its twice-including unit.
-- [ ] **Step 2: Run** `tools/bin/bazel test
+- [x] **Step 2: Run** `tools/bin/bazel test
   --test_tag_filters=check_includes //engine/... //:checks_cover_test
   //tests/validation:test__layering //engine:layering_test` → fail.
-- [ ] **Step 3: Write** them, and each include test's line in
+- [x] **Step 3: Write** them, and each include test's line in
   `skipped_on_linux.txt`'s `[change]` and `[dev]` sections with its reason
   ("include-what-you-use runs on macOS alone, as today's `systems=macos`").
-- [ ] **Step 4: Run** step 2's command → pass on the tree, as today's `just
+- [x] **Step 4: Run** step 2's command → pass on the tree, as today's `just
   check local includes headers analysis` (the layering is analysis's second
   step); write the units' count and the cold time.
-- [ ] **Step 5: Break on purpose**: an include of `<vector>` added to
+- [x] **Step 5: Break on purpose**: an include of `<vector>` added to
   `engine/src/core/error.cpp` and not used → its include test fails naming
   it; `#pragma once` taken out of `engine/src/core/expects.hpp` →
   `tools/bin/bazel test //...` fails in its twice-including unit (and

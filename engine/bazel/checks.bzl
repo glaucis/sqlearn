@@ -260,6 +260,20 @@ def sq_checks(exclude = {}):
         srcs = tidied + [prefix + b + ":tidied_files" for b in below],
         visibility = ["//:__subpackages__"],
     )
+
+    # The source of each include-what-you-use test of a translation unit
+    # made above in the package (sq_iwyu_test), for //:checks_cover_test:
+    # the file, not the test, so the filegroup is the same on Linux, where
+    # the tests are not built.
+    included = []
+    for rule in native.existing_rules().values():
+        if rule["kind"].startswith("_sq_iwyu_unit"):
+            included.append(native.package_relative_label(rule["src"]))
+    native.filegroup(
+        name = "included_files",
+        srcs = included + [prefix + b + ":included_files" for b in below],
+        visibility = ["//:__subpackages__"],
+    )
     native.filegroup(
         name = "excluded_files",
         srcs = native.glob(patterns, allow_empty = True) + [prefix + b + ":excluded_files" for b in below],

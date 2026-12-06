@@ -22,9 +22,18 @@ docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task 4).
   engine/tests/must_not_pass_tidy/. Tagged `check` and `check_analysis`.
   The unit's compile itself is never built: the test needs its inputs
   alone.
+- `sq_iwyu_test(name, target, src, in_release = False, **kwargs)`: the
+  include-what-you-use test of the same unit: the same aspect, unit file
+  and execution root (engine/bazel/iwyu_test.py), the locked
+  include-what-you-use run with today's arguments (validation/_tidy.py's
+  iwyu: `--error`, `--no_fwd_decls`, engine/iwyu.imp and the python3.8.imp
+  it ships, `--check_also` for the headers of engine/src). macOS's alone,
+  as today's `systems=macos` (`target_compatible_with`; each a line of
+  engine/bazel/skipped_on_linux.txt). Tagged `check` and `check_includes`.
 - `sq_tidy_tests(target, srcs, prefix = None, **kwargs)`: one
   `sq_tidy_test` a source of `srcs` that is a `.cpp`, named
-  `<prefix>_tidy_<the file's stem>`, `prefix` the target's name by default.
+  `<prefix>_tidy_<the file's stem>`, `prefix` the target's name by default,
+  and its `sq_iwyu_test`, `<prefix>_includes_<the file's stem>`.
 
 A unit with no such action (its source is not among the target's) fails
 the analysis, with its Fix: line.
@@ -153,6 +162,10 @@ _sq_tidy_unit = _unit_rule(None)
 
 _sq_tidy_unit_in_release = _unit_rule(sq_release_transition)
 
+_sq_iwyu_unit = _unit_rule(None)
+
+_sq_iwyu_unit_in_release = _unit_rule(sq_release_transition)
+
 _BODY = "//engine/bazel:tidy_test.py"
 _CLANG_TIDY = "@sq_locked_llvm//:clang-tidy"
 
@@ -208,6 +221,65 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
         **kwargs
     )
 
+_IWYU_BODY = "//engine/bazel:iwyu_test.py"
+_IWYU = "@sq_build_tools//:include-what-you-use"
+_IWYU_MAPPINGS = "@sq_build_tools//:iwyu_mappings"
+_OUR_MAPPINGS = "//engine:iwyu.imp"
+_MACOS = ["@platforms//os:macos"]
+
+def sq_iwyu_test(name, target, src, in_release = False, **kwargs):
+    """The include-what-you-use test of one translation unit, macOS's alone.
+
+    Args:
+        name: The test's name, `<target>_includes_<the file's stem>`.
+        target: The target whose srcs compile `src`.
+        src: The unit's source.
+        in_release: Whether `target` is read through the transition to
+            release, as its clang-tidy test is.
+        **kwargs: The test's own attributes; its target_compatible_with,
+            when given, is macOS's already.
+    """
+    compatible = kwargs.pop("target_compatible_with", None) or _MACOS
+    unit = name + "_unit"
+    (_sq_iwyu_unit_in_release if in_release else _sq_iwyu_unit)(
+        name = unit,
+        src = src,
+        target = target,
+        testonly = True,
+        tags = ["manual"],
+        # Never read on Linux, where the test is not built.
+        target_compatible_with = compatible,
+        visibility = ["//visibility:private"],
+    )
+    py_test(
+        name = name,
+        size = "medium",
+        srcs = [_IWYU_BODY, _BODY],
+        main = _IWYU_BODY,
+        args = [
+            "--unit",
+            "$(rootpath :{})".format(unit),
+            "--iwyu",
+            "$(rootpath {})".format(_IWYU),
+            "--mapping",
+            "$(rootpath {})".format(_OUR_MAPPINGS),
+            # The mappings it ships, of which the body takes Python's C
+            # API's (python3.8.imp), as validation/_tidy.py does.
+            "--shipped",
+            "$(rootpaths {})".format(_IWYU_MAPPINGS),
+        ],
+        data = [":" + unit, _IWYU, _IWYU_MAPPINGS, _OUR_MAPPINGS],
+        deps = ["//engine/bazel:compile_lines"],
+        tags = [
+            "check",
+            "check_includes",
+        ],
+        target_compatible_with = compatible,
+        # No __init__.py is made: the body imports the modules by their names.
+        legacy_create_init = 0,
+        **kwargs
+    )
+
 def sq_tidy_tests(target, srcs, prefix = None, **kwargs):
     """One sq_tidy_test a `.cpp` of `srcs`, each named `<prefix>_tidy_<stem>`.
 
@@ -225,6 +297,12 @@ def sq_tidy_tests(target, srcs, prefix = None, **kwargs):
             continue
         sq_tidy_test(
             name = "{}_tidy_{}".format(prefix, file.removesuffix(".cpp")),
+            target = target,
+            src = src,
+            **kwargs
+        )
+        sq_iwyu_test(
+            name = "{}_includes_{}".format(prefix, file.removesuffix(".cpp")),
             target = target,
             src = src,
             **kwargs

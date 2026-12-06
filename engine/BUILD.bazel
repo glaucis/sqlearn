@@ -46,6 +46,14 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
+# include-what-you-use's mappings for the libraries our C++ includes, which
+# every include-what-you-use test of a translation unit gives it
+# (engine/bazel/tidy.bzl, sq_iwyu_test).
+exports_files(
+    ["iwyu.imp"],
+    visibility = ["//visibility:public"],
+)
+
 # clang-format's settings, which the format checks of the C++ copy beside
 # the files (engine/bazel/checks.bzl).
 filegroup(

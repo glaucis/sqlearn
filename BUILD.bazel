@@ -239,7 +239,8 @@ sq_check(
 # cached. The folders Bazel never sees whose files git lists, each with why;
 # every .clang-format git lists is one the C++ format checks copy; every
 # Python file of src, tests, docs and validation is one //:typing_test
-# declares; and every C++ source of ours has its clang-tidy test.
+# declares; and every C++ source of ours has its clang-tidy test, and its
+# include-what-you-use test.
 py_test(
     name = "checks_cover_test",
     size = "small",
@@ -285,6 +286,10 @@ py_test(
         "engine/tests/canary",
         "--never-tidied",
         "engine/tests/tysan",
+        # Each of them with a clang-tidy test has its include-what-you-use
+        # test (macOS's alone, named on every place).
+        "--included",
+        "$(rootpaths :included_files)",
     ] + [
         "--not-tidied '{}=Windows'\"'\"'s alone (docs/specs/windows.md), which no build here compiles: Windows waits for #89'".format(source)
         for source in [
@@ -298,6 +303,7 @@ py_test(
     data = [
         ":checked_files",
         ":excluded_files",
+        ":included_files",
         ":pyproject",
         ":tidied_files",
         ":typing_files",

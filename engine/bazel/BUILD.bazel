@@ -78,9 +78,13 @@ py_test(
     deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
-# The body of every clang-tidy test of a translation unit (sq_tidy_test).
+# The body of every clang-tidy test of a translation unit (sq_tidy_test), and
+# of every include-what-you-use test (sq_iwyu_test), which imports the first.
 exports_files(
-    ["tidy_test.py"],
+    [
+        "iwyu_test.py",
+        "tidy_test.py",
+    ],
     visibility = ["//visibility:public"],
 )
 
