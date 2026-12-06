@@ -32,6 +32,7 @@ load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
+load(":pdb_test.bzl", "sq_pdb_test")
 load(":places_test.bzl", "sq_places_test")
 
 # Stand-ins for a group's library, the raw layer's and a program: one source
@@ -1109,6 +1110,21 @@ _MSVC_THIRD_PARTY = {
     ]
 ]
 
+# A program MSVC links declares its .pdb, so a link served from a cache
+# brings it (pdb_test.bzl): a group's program, and crash_test's, whose stack
+# names the functions read from it.
+sq_pdb_test(
+    name = "pdb_of_core_test",
+    stem = "test_core",
+    target = "//engine/src/core:test_core",
+)
+
+sq_pdb_test(
+    name = "pdb_of_crash_test",
+    stem = "test_crash",
+    target = "//engine/src/crash:test_crash",
+)
+
 # What a Windows run of this package tests (bazel.yml's patterns on Windows
 # name this suite): its other tests are Clang's, or Python's, which 8b
 # builds there.
@@ -1120,6 +1136,8 @@ test_suite(
         ":cpptrace_test",
         ":identity_compiler_test",
         ":lsan_needs_clang_test",
+        ":pdb_of_core_test",
+        ":pdb_of_crash_test",
         ":tsan_needs_clang_test",
     ] + [
         ":msvc_{}_{}".format(flavor, kind)

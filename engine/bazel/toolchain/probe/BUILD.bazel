@@ -26,9 +26,12 @@ load(":args_test.bzl", "sq_args_test", "sq_exec_args_test")
 load(":env_test.bzl", "sq_env_test")
 load(":resolution_test.bzl", "sq_no_other_toolchain_test")
 
+# It links with no /debug (hello takes none of flags.bzl's options), so
+# link.exe writes no .pdb, which MSVC's toolchain would declare.
 cc_binary(
     name = "hello",
     srcs = ["hello.cpp"],
+    features = ["-generate_pdb_file"],
     # Windows' probe reads its machine type (windows:machine_test).
     visibility = ["//engine/bazel/toolchain/probe/windows:__pkg__"],
 )

@@ -733,6 +733,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         "//engine/bazel/toolchain/probe/windows:shell_test",
         "//engine/bazel/tests:lsan_needs_clang_test",
         "//engine/bazel/tests:tsan_needs_clang_test",
+        "//engine/bazel/tests:pdb_of_core_test",
+        "//engine/bazel/tests:pdb_of_crash_test",
         "//engine/tests/canary:msvc_leak",
     ] + [
         f"//engine/bazel/tests:msvc_{flavour}_{kind}"

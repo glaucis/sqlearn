@@ -362,11 +362,24 @@ def sq_msvc_toolchain(name, args, **kwargs):
 
     # No stripping: a program's <name>.stripped, which Bazel declares for
     # every cc_binary, is the program itself (MSVC has no strip; its debug
-    # information is in a .pdb beside the program, which nothing here asks
-    # for), as rules_cc's own MSVC toolchain has it.
+    # information is in the .pdb beside the program, below), as rules_cc's
+    # own MSVC toolchain has it.
     cc_feature(
         name = prefix + "no_stripping",
         feature_name = "no_stripping",
+    )
+
+    # The program's .pdb, which link.exe writes beside it under /debug
+    # (every flavour's link line, engine/bazel/flags.bzl): rules_cc declares
+    # <stem>.pdb an output of the link, so a link served from a cache brings
+    # it, and a test that reads the program's symbols (the asan canary's
+    # report, crash_test's stack) finds them. Undeclared, a cached link came
+    # without it (part 8a's task 6, runs 47651223628 and 47651226443). A
+    # program linked without /debug turns it off (features =
+    # ["-generate_pdb_file"]): link.exe then writes none.
+    cc_feature(
+        name = prefix + "generate_pdb_file",
+        feature_name = "generate_pdb_file",
     )
 
     # A param file in the quoting link and lib read.
@@ -429,6 +442,7 @@ def sq_msvc_toolchain(name, args, **kwargs):
         ":" + prefix + "targets_windows",
         ":" + prefix + "parse_showincludes",
         ":" + prefix + "no_stripping",
+        ":" + prefix + "generate_pdb_file",
         ":" + prefix + "windows_quoting_for_param_files",
         ":" + prefix + "external_include_paths",
     ]

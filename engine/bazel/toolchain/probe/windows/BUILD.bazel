@@ -47,14 +47,17 @@ sh_test(
 )
 
 # hello's objects linked twice, into two programs of two names: the same
-# bytes (/Brepro, ruling 4; relink_test.sh).
+# bytes (/Brepro, ruling 4; relink_test.sh). Linked with no /debug, as
+# hello is, so no .pdb is declared (engine/bazel/toolchain/msvc.bzl).
 cc_binary(
     name = "hello_first",
+    features = ["-generate_pdb_file"],
     deps = ["//engine/bazel/toolchain/probe:hello_objects"],
 )
 
 cc_binary(
     name = "hello_second",
+    features = ["-generate_pdb_file"],
     deps = ["//engine/bazel/toolchain/probe:hello_objects"],
 )
 
