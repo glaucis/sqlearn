@@ -190,28 +190,28 @@ step and the module take over).
 - Produces: `//engine/module:_duckdb` (`_duckdb.pyd` on Windows) and
   `//engine/module:site`, which every Python test declares.
 
-- [ ] **Step 1: Write the failing test**: `module_imports_test`'s Windows
+- [x] **Step 1: Write the failing test**: `module_imports_test`'s Windows
   case (the module's name and the functions it must and must not have by
   place); on the Mac it passes unchanged, its Windows half seen failing in
   step 2.
-- [ ] **Step 2 [GitHub]**: both Windows places with `patterns` set to
+- [x] **Step 2 [GitHub]**: both Windows places with `patterns` set to
   `//engine/module/...`, `//engine/extension/...` and
   `//engine/src/bindings/...` → the analysis round fails on the module's
   place selects (no Windows branch).
-- [ ] **Step 3: Write** the Windows branches. The bindings' and the
+- [x] **Step 3: Write** the Windows branches. The bindings' and the
   extension's `_args_test` hold their lines to `flags.bzl`'s MSVC branch and
   the one define.
-- [ ] **Step 4: Run** the Mac's by-change tier → as before (the module's
+- [x] **Step 4: Run** the Mac's by-change tier → as before (the module's
   bytes on macOS unchanged: its digest read before and after).
-- [ ] **Step 5 [GitHub]**: both Windows places with the same patterns →
+- [x] **Step 5 [GitHub]**: both Windows places with the same patterns →
   the module links, imports, and answers; write the module's size and the
   map's. Linux both places by change → green.
-- [ ] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
+- [x] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
   DuckDB's step on purpose (#106)`) giving the step one flag of ours
   (`/W4`, from `flags.bzl`, on DuckDB's compiles) → `step_flags_test` fails
   on both Windows places, naming it; reverted, checked exact, the next run
   green.
-- [ ] **Step 7: Commit**: `build: the module _duckdb.pyd under Bazel (#106)`.
+- [x] **Step 7: Commit**: `build: the module _duckdb.pyd under Bazel (#106)`.
 
 ### Task 10: The Python tests on Windows, and the second stage
 
