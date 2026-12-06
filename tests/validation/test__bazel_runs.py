@@ -324,11 +324,27 @@ def test_ported_files_from_labels(tmp_path: Path) -> None:
         "echo //tests:coverage_test\n"
     )
     bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    assert br.ported(tmp_path) == [
+    files = [
         "tests/engine/test_steady_memory.py",
         "tests/test_environment.py",
         "tests/validation/test__load.py",
     ]
+    for name in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    assert br.ported(tmp_path) == files
+
+
+def test_a_ported_file_that_is_not_there_is_refused(tmp_path: Path) -> None:
+    """A target whose name maps to no file would run nothing under today's
+    pytest: refused, with the file named, never an empty green run."""
+    bazel = tmp_path / "tools" / "bin" / "bazel"
+    bazel.parent.mkdir(parents=True)
+    bazel.write_text("#!/bin/sh\necho //tests/engine:test_gone_slow\n")
+    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
+    with pytest.raises(RuntimeError, match=r"tests/engine/test_gone\.py") as raised:
+        br.ported(tmp_path)
+    assert "Fix:" in str(raised.value)
 
 
 def test_ported_fails_when_bazel_does(tmp_path: Path) -> None:

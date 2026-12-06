@@ -364,7 +364,7 @@ def ported(root: Path) -> list[str]:
     Raises
     ------
     RuntimeError
-        When Bazel's query fails.
+        When Bazel's query fails, or a target's file is not under `root`.
     """
     done = subprocess.run(
         [str(root / "tools/bin/bazel"), "query", "kind(py_test, //tests/...)"],
@@ -391,6 +391,16 @@ def ported(root: Path) -> list[str]:
         for ending in TWINS:
             name = name.removesuffix(ending)
         found.add(f"{package}/{name}.py")
+    missing = [path for path in sorted(found) if not (root / path).is_file()]
+    if missing:
+        msg = (
+            "a Python test target names no file here, so today's pytest "
+            f"would run nothing of it: {', '.join(missing)}\n"
+            "Fix: name the target after its file (test_<x> for "
+            "test_<x>.py, the endings of TWINS aside), or add an ending to "
+            "TWINS in validation/_bazel_runs.py"
+        )
+        raise RuntimeError(msg)
     return sorted(found)
 
 
