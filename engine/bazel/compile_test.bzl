@@ -53,22 +53,28 @@ load(
     "SQ_COMPILER_INPUTS",
     "SQ_COPTS",
     "SQ_DEFINES",
+    "SQ_LEAK_CHECK",
     "SQ_LINKOPTS",
     "SQ_PROGRAM_DEPS",
     "SQ_TEST_ENVIRONMENT",
+    "SQ_TEST_PROGRAM_DEPS",
     "sq_sanitized_env",
     "sq_sanitizer_env",
     "sq_warning_off",
 )
 load(":fuzz.bzl", "SQ_FUZZING_ONLY", "sq_fuzz_merge")
+load(":platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_compiler")
 load(":sanitize.bzl", "sq_in_sanitize")
 
-def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_fault = []):
+def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_fault = [], msvc_diagnostic = None, msvc_off = None):
     """A must-not-compile case, `:<name>`, and its control, `:<name>.control`.
 
     `:<name>` passes only when `src`, compiled with SQ_COPTS and SQ_DEFINES,
     fails with `diagnostic`; `:<name>.control` only when the same source,
-    with `-Wno-<warning>` added and nothing else changed, compiles.
+    with `-Wno-<warning>` added (MSVC's `msvc_off`) and nothing else
+    changed, compiles. A case with no `msvc_off` is not built on Windows, as
+    CMake leaves it out under MSVC (engine/tests/CMakeLists.txt, lines
+    10-31).
 
     Args:
         name: The case's name, CTest's must_not_compile.<name>.
@@ -81,10 +87,24 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
         same_fault: Other warnings of ours that refuse the same fault, off
             in the control too, as CMake's control turns them off: one
             fault, found twice, is still the file's one fault.
+        msvc_diagnostic: The text cl's output must hold, under MSVC.
+        msvc_off: The options MSVC's control adds (`/wd4244`), or None
+            where MSVC has no such warning: then the case is not built on
+            Windows.
     """
-    off = []
-    for w in [warning] + same_fault:
+    if (msvc_off == None) != (msvc_diagnostic == None):
+        fail("sq_must_not_compile(name = \"{}\"): msvc_off and msvc_diagnostic go together.\nFix: give both, MSVC's control and its diagnostic, or neither".format(name))
+    off = sq_warning_off(warning, msvc = msvc_off)
+    for w in same_fault:
         off += sq_warning_off(w)
+    clang = diagnostic or "[-Werror,-W{}]".format(warning)
+    message = sq_by_compiler(
+        "the diagnostic of must_not_compile:" + name,
+        apple = clang,
+        llvm = clang,
+        msvc = msvc_diagnostic,
+    )
+    compatible = [] if msvc_off else SQ_NOT_ON_WINDOWS
     tests = {
         name: struct(off = [], fails = True),
         name + ".control": struct(off = off, fails = False),
@@ -101,18 +121,20 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
             # Compiled by the test's replay alone: a failing compile here
             # would fail `bazel build //...`.
             tags = ["manual"],
+            target_compatible_with = compatible,
         )
         sq_compile_outcome_test(
             name = test,
             target = ":" + library,
             source = src,
             fails = case.fails,
-            message = (diagnostic or "[-Werror,-W{}]".format(warning)) if case.fails else "",
+            message = message if case.fails else "",
             carries = SQ_COPTS + case.off,
             defines = SQ_DEFINES,
             size = "small",
             timeout = "moderate",
             tags = ["must_not_compile"],
+            target_compatible_with = compatible,
         )
 
 # Each sanitizer's canary: its name in engine/tests/canary/, what it reports
@@ -143,6 +165,14 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
 # them) by the program's UUID; //engine/bazel/tests:report_lines_test, which
 # reads with the locked llvm-symbolizer at the runfiles path alone, is the
 # guard here.
+#
+# On Windows MSVC's dev carries AddressSanitizer alone (its asan canary; no
+# UndefinedBehaviorSanitizer, so ubsan's is Clang's dev alone,
+# //engine:dev_under_clang), and its debug the debug heap's leak check,
+# linked into every test program there (flags.bzl's SQ_TEST_PROGRAM_DEPS):
+# its canary, msvc_leak, a Catch2 program of ours with our warnings, as
+# CMake builds it (engine/tests/CMakeLists.txt, lines 79-92). Its report
+# lists blocks, not files, so it has no `where`.
 _SANITIZERS = {
     "address": struct(
         canary = "asan",
@@ -154,7 +184,19 @@ _SANITIZERS = {
         canary = "ubsan",
         report = "runtime error: signed integer overflow",
         where = "ubsan.cpp:",
-        settings = ["//engine:flavor_dev", "//engine:flavor_fuzzing", "//engine:flavor_sanitize"],
+        settings = ["//engine:dev_under_clang", "//engine:flavor_fuzzing", "//engine:flavor_sanitize"],
+    ),
+    "msvc_leak": struct(
+        canary = "msvc_leak",
+        report = "sqlearn: the debug heap found blocks never freed",
+        where = "",
+        settings = ["//engine:debug_on_windows"],
+        ours = True,
+        deps = [
+            SQ_LEAK_CHECK,
+            Label("@catch2//:catch2_main"),
+            Label("@catch2"),
+        ],
     ),
     "leak": struct(
         canary = "lsan",
@@ -183,6 +225,12 @@ _FROM_ENVIRONMENT = {
     "ASAN_OPTIONS=detect_leaks=1": "leak",
 }
 
+# The checks a test program links in (flags.bzl's SQ_TEST_PROGRAM_DEPS),
+# each by its library: MSVC's debug heap's leak check.
+_FROM_PROGRAM_DEPS = {
+    SQ_LEAK_CHECK: "msvc_leak",
+}
+
 # The names of -fsanitize= that are no sanitizer, so need no canary:
 # fuzzing's libFuzzer coverage instrumentation, on every object for the
 # fuzz targets' libFuzzer to read; the fuzz tests prove it (task 8 of part
@@ -193,6 +241,8 @@ _NOT_SANITIZERS = [
 
 # AddressSanitizer's symbolizer of the compiler in force
 # (//engine/bazel/toolchain:symbolizer), each launched test's symbolizer.
+# MSVC's AddressSanitizer reads the program's .pdb itself, through
+# dbghelp: a test of MSVC's names no symbolizer.
 _SYMBOLIZER = Label("//engine/bazel/toolchain:symbolizer")
 
 # The variables each sanitizer's runtime reads its symbolizer from (the
@@ -252,14 +302,23 @@ def sq_launched_test(name, run, programs, args = [], data = [], env = {}, saniti
         target_compatible_with = kwargs.get("target_compatible_with", []),
     )
     found = _LOCKED_SYMBOLIZER if sanitized else _SYMBOLIZER
-    symbolizer = "$(rootpath {})".format(found)
-    variables = env | {v: symbolizer for v in _SYMBOLIZER_VARIABLES}
+    named = {v: "$(rootpath {})".format(found) for v in _SYMBOLIZER_VARIABLES}
+    if sanitized:
+        symbolizer, variables = [found], env | named
+    else:
+        symbolizer = sq_by_compiler("a launched test's symbolizer", apple = [found], llvm = [found], msvc = [])
+        variables = sq_sanitizer_env(env) | sq_by_compiler(
+            "a launched test's symbolizer variables",
+            apple = named,
+            llvm = named,
+            msvc = {},
+        )
     sh_test(
         name = name,
         srcs = [_LAUNCHER],
         args = ["$(rootpath {})".format(run)] + args,
-        data = [run, ":{}_dsyms".format(name), found] + [p for p in programs if p != run] + data,
-        env = sq_sanitized_env(variables) if sanitized else sq_sanitizer_env(variables),
+        data = [run, ":{}_dsyms".format(name)] + symbolizer + [p for p in programs if p != run] + data,
+        env = sq_sanitized_env(variables) if sanitized else variables,
         **kwargs
     )
 
@@ -288,24 +347,26 @@ _INCOMPATIBLE = Label("@platforms//:incompatible")
 
 _FUZZ_SCRIPT = Label("//engine/bazel:fuzz.sh")
 
-def _sanitizers_of(copts, environment):
-    """Return the sanitizers a flavour turns on: by -fsanitize= in its compile options, or by an entry of its environment."""
+def _sanitizers_of(copts, environment, program_deps):
+    """Return the sanitizers a flavour turns on: by -fsanitize= (MSVC's /fsanitize=) in its compile options, by an entry of its environment, or by a check its test programs link."""
     carried = []
     for option in copts:
-        if option.startswith("-fsanitize="):
-            carried.extend([
-                s
-                for s in option.removeprefix("-fsanitize=").split(",")
-                if s and s not in _NOT_SANITIZERS
-            ])
+        for prefix in ["-fsanitize=", "/fsanitize="]:
+            if option.startswith(prefix):
+                carried.extend([
+                    s
+                    for s in option.removeprefix(prefix).split(",")
+                    if s and s not in _NOT_SANITIZERS
+                ])
     carried.extend([_FROM_ENVIRONMENT[e] for e in environment if e in _FROM_ENVIRONMENT])
+    carried.extend([_FROM_PROGRAM_DEPS[d] for d in program_deps if d in _FROM_PROGRAM_DEPS])
     return carried
 
 def _flavours_impl(ctx):
     return [SqCanaryInfo(
         built = _INCOMPATIBLE not in [c.label for c in ctx.attr.constraints],
         canary = ctx.attr.canary,
-        carried = _sanitizers_of(ctx.attr.copts, ctx.attr.environment),
+        carried = _sanitizers_of(ctx.attr.copts, ctx.attr.environment, [d.label for d in ctx.attr.program_deps]),
         sanitizer = ctx.attr.sanitizer,
     )]
 
@@ -320,6 +381,7 @@ _canary_flavours = rule(
         "constraints": attr.label_list(doc = "The canary's target_compatible_with."),
         "copts": attr.string_list(doc = "The canary's compile options."),
         "environment": attr.string_list(doc = "The flavour's entries of SQ_TEST_ENVIRONMENT, which its test runs with."),
+        "program_deps": attr.label_list(doc = "What the flavour's test programs link beside their own (SQ_TEST_PROGRAM_DEPS)."),
         "sanitizer": attr.string(mandatory = True),
     },
 )
@@ -351,14 +413,17 @@ def sq_canary(name, src, sanitizer):
         [(Label(setting), []) for setting in entry.settings] +
         [("//conditions:default", ["@platforms//:incompatible"])],
     ))
+    ours = getattr(entry, "ours", False)
     cc_binary(
         name = "canary_" + name,
         srcs = [src],
         additional_compiler_inputs = SQ_COMPILER_INPUTS,
-        copts = SQ_CANARY_COPTS,
+        # A canary of a check of ours (msvc_leak) is compiled as our sources
+        # are, as CMake's sq_target_options gives it.
+        copts = SQ_COPTS if ours else SQ_CANARY_COPTS,
         local_defines = SQ_DEFINES,
         linkopts = SQ_LINKOPTS,
-        deps = SQ_PROGRAM_DEPS,
+        deps = getattr(entry, "deps", []) + SQ_PROGRAM_DEPS,
         target_compatible_with = compatible,
         # Read by report_lines_test and hook_loaded_test.
         visibility = ["//engine/bazel/tests:__pkg__"],
@@ -392,8 +457,9 @@ def sq_canary(name, src, sanitizer):
         name = name + "_flavours",
         canary = name,
         constraints = compatible,
-        copts = SQ_CANARY_COPTS,
+        copts = SQ_COPTS if ours else SQ_CANARY_COPTS,
         environment = SQ_TEST_ENVIRONMENT,
+        program_deps = SQ_TEST_PROGRAM_DEPS,
         sanitizer = sanitizer,
         visibility = ["//engine/bazel/tests:__pkg__"],
     )

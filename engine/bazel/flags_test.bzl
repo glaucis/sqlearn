@@ -6,6 +6,10 @@ with the helpers every analysis test shares (engine/bazel/actions.bzl):
 and link, `link_must` on every link, and `once` and `inputs` on every
 compile.
 
+On Windows a flavour MSVC does not build (any but dev, debug, release and
+profile) fails analysis with CMake's "needs Clang" and its `Fix:` line, which
+sq_needs_clang_test holds there.
+
 A flavour that needs the locked LLVM on macOS (lsan, tysan, fuzzing, coverage,
 mutate, sanitize: SQ_NEEDS_LLVM) is read with the locked LLVM's toolchain, as
 `--config=llvm --config=<flavour>` builds it (sanitize, by its transition
@@ -234,6 +238,50 @@ _REFUSED_TESTS = {
 # Xcode's clang's toolchain, which every C++ target resolves to on macOS
 # unless --config=llvm: its guard fails, so they all do.
 _APPLE_TOOLCHAIN = Label("//engine/bazel/toolchain:apple_clang")
+
+# A flavour MSVC does not build, on Windows: analysis fails with CMake's
+# message and a Fix: line (sq_flavor_guard, which MSVC's toolchain carries;
+# hardening.cmake, lines 136-141), never a build of the flavour by MSVC.
+def _needs_clang_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.expect_failure(env, "The flavour {} needs Clang; MSVC builds dev, debug, release and profile.".format(ctx.attr.flavor))
+    asserts.expect_failure(env, "Fix: --config=release (or dev, debug, profile) on Windows")
+    return analysistest.end(env)
+
+# One rule a flavour (its transition is fixed when the rule is made): those
+# the tests name, tsan (Linux's and macOS's) and lsan, one of the locked
+# LLVM's.
+_tsan_needs_clang_test = analysistest.make(_needs_clang_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = {_FLAVOR: "tsan"})
+_lsan_needs_clang_test = analysistest.make(_needs_clang_impl, attrs = _REFUSED_ATTRS, expect_failure = True, config_settings = {_FLAVOR: "lsan"})
+
+_NEEDS_CLANG_TESTS = {
+    "tsan": _tsan_needs_clang_test,
+    "lsan": _lsan_needs_clang_test,
+}
+
+# MSVC's toolchain, which every C++ target resolves to on Windows.
+_MSVC_TOOLCHAIN = Label("//engine/bazel/toolchain:msvc")
+
+def sq_needs_clang_test(name, flavor, **kwargs):
+    """Hold that MSVC's toolchain fails analysis in `flavor`, which MSVC does not build, with its Fix: line.
+
+    Windows' alone, where MSVC's toolchain is: it is read itself, as
+    sq_needs_llvm_test reads Xcode's clang's.
+
+    Args:
+        name: The test's name.
+        flavor: A flavour MSVC does not build, one of _NEEDS_CLANG_TESTS.
+        **kwargs: Common test attributes.
+    """
+    if flavor not in _NEEDS_CLANG_TESTS:
+        fail("sq_needs_clang_test: no test for the flavour {}; one of {}".format(flavor, ", ".join(_NEEDS_CLANG_TESTS)))
+    _NEEDS_CLANG_TESTS[flavor](
+        name = name,
+        target_under_test = _MSVC_TOOLCHAIN,
+        flavor = flavor,
+        target_compatible_with = ["@platforms//os:windows"],
+        **kwargs
+    )
 
 def sq_needs_llvm_test(name, flavor, **kwargs):
     """Hold that Xcode's clang's toolchain fails analysis in `flavor`, with its Fix: line.

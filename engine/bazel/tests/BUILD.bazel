@@ -21,14 +21,16 @@ load(
     "SQ_RAW_COPTS",
     "sq_sanitizer_env",
 )
-load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_llvm_test")
-load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_on_our_platforms")
+load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_clang_test", "sq_needs_llvm_test")
+load("//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place", "sq_on_our_platforms")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
 load("//engine/bazel:tidy_test.bzl", "sq_iwyu_compatible_test")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load("//engine/bazel:version_test.bzl", "sq_version_accepted_test", "sq_version_refused_test")
 load("//engine/bazel/python:package.bzl", "SQ_PYTHON_VERSIONS")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED", "FEATURES", "LINK_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 load(":canaries_test.bzl", "sq_canaries_test", "sq_left_out_test")
 load(":places_test.bzl", "sq_places_test")
 
@@ -790,6 +792,335 @@ sq_canaries_test(flavor = "lsan")
     ]
 ]
 
+# In debug no flavour of Clang's carries a sanitizer; MSVC's carries the
+# debug heap's leak check (its test programs link it), whose canary,
+# msvc_leak, is built there alone.
+sq_canaries_test(flavor = "debug")
+
+# MSVC's flags on Windows, a row a flavour (part 8a, task 4), written here
+# from the lines today's presets give on GitHub's Windows runners (runs
+# 47638261902 and 47638264887, the same on x64 and arm64), not read from
+# flags.bzl; profile, which no Windows stage configured, from hardening.cmake
+# and CMake's RelWithDebInfo defaults. Each option's source beside it. Two
+# tests a flavour and target: `msvc_<flavour>_<kind>` (sq_flags_test), every
+# option there and none of Clang's or rules_cc's MSVC defaults; and
+# `msvc_<flavour>_lines` (sq_args_test), no option on a compile, archive or
+# link of ours but those and the toolchain's own (the probe's lists).
+
+# warnings.cmake, lines 24-49 and 85-88, and CMake's own /EHsc
+# (CMAKE_CXX_FLAGS) and C++23 (groups.cmake, line 14: -std:c++23).
+_MSVC_OURS = [
+    "/EHsc",
+    "-std:c++23",
+    "/W4",
+    "/w44242",
+    "/w44254",
+    "/w44365",
+    "/w44388",
+    "/w44061",
+    "/w44062",
+    "/w44265",
+    "/w45204",
+    "/permissive-",
+    "/utf-8",
+    "/Zc:__cplusplus",
+    "/WX",
+    "/fp:precise",
+]
+
+# CMake's /DWIN32 /D_WINDOWS (CMAKE_CXX_FLAGS), windows.h's (groups.cmake,
+# lines 25-29) and the STL's hardening (hardening.cmake, line 146).
+_MSVC_OURS_DEFINES = [
+    "WIN32",
+    "_WINDOWS",
+    "NOMINMAX",
+    "WIN32_LEAN_AND_MEAN",
+    "_MSVC_STL_HARDENING=1",
+]
+
+# What no compile, archive or link of any flavour carries: Clang's options
+# and rules_cc's own MSVC toolchain's defaults (Review focus 2), a .pdb of
+# its own, the DLL runtime, fast math.
+_MSVC_NEVER = [
+    "-std=c++23",
+    "-ffp-contract=off",
+    "-Wall",
+    "-Werror",
+    "-fsanitize=address,undefined",
+    "/std:c++17",
+    "/Zm500",
+    "/D_WIN32_WINNT=",
+    "/Zi",
+    "/MD",
+    "/MDd",
+    "/fp:fast",
+    "/fp:contract",
+]
+
+# Each flavour (hardening.cmake, lines 93-147): ours (`ours`, a group's
+# compile: the runtime, /Z7 in every flavour as groups.cmake line 22 gives
+# ours, the levels; `ours_defines`, beyond _MSVC_OURS_DEFINES), the link of a
+# program of ours (`link`), third-party code (`third_party`, CMake's own
+# flags, its build type's defaults, the runtime, /Z7 in Debug and
+# RelWithDebInfo alone, dev's AddressSanitizer, the hardening define), and
+# what neither carries (`never`).
+_MSVC_FLAVOUR = {
+    "dev": dict(
+        link = ["/debug"],
+        never = [
+            "/RTC1",
+            "/DNDEBUG",
+            "/O2",
+            "-MT",
+            "/guard:cf",
+        ],
+        ours = [
+            "-MTd",
+            "-Z7",
+            "/fsanitize=address",
+            "/Od",
+        ],
+        ours_defines = [],
+        third_party = [
+            "/DWIN32",
+            "/D_WINDOWS",
+            "/EHsc",
+            "/Ob0",
+            "/Od",
+            "-MTd",
+            "-Z7",
+            "/fsanitize=address",
+            "/D_MSVC_STL_HARDENING=1",
+        ],
+    ),
+    "debug": dict(
+        link = ["/debug"],
+        never = [
+            "/fsanitize=address",
+            "/DNDEBUG",
+            "/O2",
+            "-MT",
+            "/guard:cf",
+        ],
+        ours = [
+            "-MTd",
+            "-Z7",
+            "/Od",
+            "/RTC1",
+        ],
+        ours_defines = [],
+        third_party = [
+            "/DWIN32",
+            "/D_WINDOWS",
+            "/EHsc",
+            "/Ob0",
+            "/Od",
+            "-MTd",
+            "-Z7",
+            "/D_MSVC_STL_HARDENING=1",
+        ],
+    ),
+    "release": dict(
+        link = [
+            "/guard:cf",
+            "/DEBUG",
+            "/OPT:REF",
+            "/OPT:ICF",
+        ],
+        never = [
+            "/fsanitize=address",
+            "/RTC1",
+            "/Od",
+            "-MTd",
+            "/Oy-",
+        ],
+        ours = [
+            "-MT",
+            "-Z7",
+            "/O2",
+            "/GS",
+            "/guard:cf",
+        ],
+        ours_defines = ["NDEBUG"],
+        third_party = [
+            "/DWIN32",
+            "/D_WINDOWS",
+            "/EHsc",
+            "/O2",
+            "/Ob2",
+            "/DNDEBUG",
+            "-MT",
+            "/D_MSVC_STL_HARDENING=1",
+        ],
+    ),
+    "profile": dict(
+        link = [
+            "/guard:cf",
+            "/DEBUG",
+            "/OPT:REF",
+            "/OPT:ICF",
+        ],
+        never = [
+            "/fsanitize=address",
+            "/RTC1",
+            "/Od",
+            "-MTd",
+        ],
+        ours = [
+            "-MT",
+            "-Z7",
+            "/O2",
+            "/Oy-",
+            "/GS",
+            "/guard:cf",
+        ],
+        ours_defines = ["NDEBUG"],
+        third_party = [
+            "/DWIN32",
+            "/D_WINDOWS",
+            "/EHsc",
+            "/O2",
+            "/Ob1",
+            "/DNDEBUG",
+            "-MT",
+            "-Z7",
+            "/D_MSVC_STL_HARDENING=1",
+        ],
+    ),
+}
+
+# Each third-party library's own options beyond the flavour's (run
+# 47638261902's lines): cpptrace's /W4 /permissive- and its back-ends;
+# RapidCheck's /bigobj /wd4503 /WX, and no run-time checks (debug's /RTC1)
+# in any of its compiles; Catch2 none.
+_MSVC_THIRD_PARTY = {
+    "@catch2": dict(
+        must = [],
+        never = [o for o in _MSVC_OURS if o != "/EHsc"] + ["/bigobj"],
+    ),
+    "@cpptrace": dict(
+        must = [
+            "/W4",
+            "/permissive-",
+            "/DCPPTRACE_DEMANGLE_WITH_WINAPI",
+            "/DCPPTRACE_GET_SYMBOLS_WITH_DBGHELP",
+            "/DCPPTRACE_STATIC_DEFINE",
+            "/DCPPTRACE_UNWIND_WITH_WINAPI",
+            "/DNOMINMAX",
+        ],
+        never = [
+            "-std:c++23",
+            "/WX",
+            "/fp:precise",
+            "/bigobj",
+            "/DCPPTRACE_GET_SYMBOLS_WITH_LIBDL",
+            "/DCPPTRACE_GET_SYMBOLS_WITH_LIBDWARF",
+        ],
+    ),
+    "@rapidcheck": dict(
+        must = [
+            "/bigobj",
+            "/wd4503",
+            "/WX",
+        ],
+        never = [
+            "-std:c++23",
+            "/W4",
+            "/fp:precise",
+            "/RTC1",
+        ],
+    ),
+}
+
+[
+    [
+        sq_flags_test(
+            name = "msvc_{}_{}".format(
+                flavor,
+                target.lstrip(":"),
+            ),
+            flavor = flavor,
+            link_must = _MSVC_FLAVOUR[flavor]["link"] if target == ":ours_program" else [],
+            must = _MSVC_OURS + _MSVC_FLAVOUR[flavor]["ours"] + [
+                "/D" + d
+                for d in _MSVC_OURS_DEFINES + _MSVC_FLAVOUR[flavor]["ours_defines"]
+            ],
+            must_not = _MSVC_NEVER + _MSVC_FLAVOUR[flavor]["never"] + ["/bigobj"],
+            target = target,
+            target_compatible_with = ["@platforms//os:windows"],
+        )
+        for target in _OURS + [":ours_raw"]
+    ] + [
+        sq_flags_test(
+            name = "msvc_{}_{}".format(
+                flavor,
+                target.lstrip("@"),
+            ),
+            flavor = flavor,
+            must = [
+                o
+                for o in _MSVC_FLAVOUR[flavor]["third_party"]
+                if not (target == "@rapidcheck" and o == "/RTC1")
+            ] + _MSVC_THIRD_PARTY[target]["must"],
+            must_not = _MSVC_NEVER + _MSVC_FLAVOUR[flavor]["never"] + _MSVC_THIRD_PARTY[target]["never"],
+            target = target,
+            target_compatible_with = ["@platforms//os:windows"],
+        )
+        for target in _THIRD_PARTY
+    ] + [
+        sq_args_test(
+            name = "msvc_{}_lines".format(flavor),
+            compile = COMPILE_ALLOWED + FEATURES + _MSVC_OURS + _MSVC_FLAVOUR[flavor]["ours"],
+            defines = _MSVC_OURS_DEFINES + _MSVC_FLAVOUR[flavor]["ours_defines"],
+            link = LINK_ALLOWED + _MSVC_FLAVOUR[flavor]["link"],
+            target = ":ours_program",
+            target_compatible_with = ["@platforms//os:windows"],
+        ),
+    ]
+    for flavor in _MSVC_FLAVOUR
+]
+
+# Every other flavour fails on Windows with CMake's message and its Fix:
+# line: one of Linux's (tsan) and one of the locked LLVM's (lsan).
+[
+    sq_needs_clang_test(
+        name = "{}_needs_clang_test".format(flavor),
+        size = "small",
+        flavor = flavor,
+    )
+    for flavor in [
+        "tsan",
+        "lsan",
+    ]
+]
+
+# What a Windows run of this package tests (bazel.yml's patterns on Windows
+# name this suite): its other tests are Clang's, or Python's, which 8b
+# builds there.
+test_suite(
+    name = "windows_tests",
+    tests = [
+        ":canaries_test_debug",
+        ":canaries_test_dev",
+        ":cpptrace_test",
+        ":identity_compiler_test",
+        ":lsan_needs_clang_test",
+        ":tsan_needs_clang_test",
+    ] + [
+        ":msvc_{}_{}".format(flavor, kind)
+        for flavor in _MSVC_FLAVOUR
+        for kind in [
+            "ours",
+            "ours_program",
+            "ours_raw",
+            "catch2",
+            "cpptrace",
+            "rapidcheck",
+            "lines",
+        ]
+    ],
+)
+
 # The sanitized DuckDB's flavour carries AddressSanitizer (its leak check
 # on) and UndefinedBehaviorSanitizer: their three canaries, which its SQL
 # tests' twins run (engine/bazel/sql_test.bzl). The full tier's, as they are.
@@ -1041,19 +1372,50 @@ sh_test(
 )
 
 # cpptrace is compiled with the back-ends engine/cmake/cpptrace.cmake chooses
-# and nothing of libdwarf or zstd: its archive's symbols say so.
+# and nothing of libdwarf or zstd: its archive's symbols say so, read by the
+# locked llvm-nm, or on Windows, where none is locked, from the archive's
+# names themselves (cpptrace_test.sh).
 sh_test(
     name = "cpptrace_test",
     size = "small",
     srcs = ["cpptrace_test.sh"],
-    args = [
-        "$(rootpath @sq_locked_llvm//:nm)",
-        "$(rootpaths @cpptrace)",
-    ],
-    data = [
-        "@cpptrace",
-        "@sq_locked_llvm//:nm",
-    ],
+    args = sq_by_compiler(
+        "cpptrace_test's symbol reader",
+        apple = ["$(rootpath @sq_locked_llvm//:nm)"],
+        llvm = ["$(rootpath @sq_locked_llvm//:nm)"],
+        msvc = ["-"],
+    ) + ["$(rootpaths @cpptrace)"],
+    data = ["@cpptrace"] + sq_by_compiler(
+        "cpptrace_test's symbol reader's file",
+        apple = ["@sq_locked_llvm//:nm"],
+        llvm = ["@sq_locked_llvm//:nm"],
+        msvc = [],
+    ),
+)
+
+# The build identity's compiler is named as CMake names it, by the compiler
+# in force: AppleClang <version>.<build>, Clang <version>, MSVC
+# <major>.<minor>.<patch>.<build> (engine/bazel/identity.bzl).
+sh_test(
+    name = "identity_compiler_test",
+    size = "small",
+    srcs = ["identity_compiler_test.sh"],
+    args = ["$(rootpath //engine/src/core:build_identity_header)"] + sq_by_compiler(
+        "the build identity's form of the compiler",
+        apple = [
+            "AppleClang",
+            "[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+",
+        ],
+        llvm = [
+            "Clang",
+            "[0-9]+[.][0-9]+[.][0-9]+",
+        ],
+        msvc = [
+            "MSVC",
+            "19[.][0-9]+[.][0-9]+[.][0-9]+",
+        ],
+    ),
+    data = ["//engine/src/core:build_identity_header"],
 )
 
 # Each test program and canary of ours, in dev, names main's file and line to
@@ -1076,9 +1438,12 @@ _REPORT_LINES_PROGRAMS = [
 
 # The canaries of the other sanitizers, not built in dev (but lsan's under
 # the locked LLVM): each one's own test asks its report for the fault's file
-# (expect_finding.sh's WHERE) in the flavour that builds it.
+# (expect_finding.sh's WHERE) in the flavour that builds it. MSVC's leak
+# check's canary, built in Windows' debug alone, has no file to ask for:
+# the debug heap lists blocks, not lines.
 _REPORT_LINES_ELSEWHERE = [
     "//engine/tests/canary:canary_lsan",
+    "//engine/tests/canary:canary_msvc_leak",
     "//engine/tests/canary:canary_tsan",
     "//engine/tests/canary:canary_tysan",
 ]

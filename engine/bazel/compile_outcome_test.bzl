@@ -15,8 +15,12 @@ by sq_must_not_compile (engine/bazel/compile_test.bzl) for the
 must-not-compile cases and their controls.
 """
 
+load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load(":actions.bzl", "COMPILE", "arguments")
+load(":platforms.bzl", "sq_by_compiler", "sq_cc_toolchain")
 
 _CompileActionsInfo = provider(
     doc = "A target's C++ compile actions, as Bazel wrote them.",
@@ -38,10 +42,10 @@ _actions_aspect = aspect(
 )
 
 def _compiled_file(action):
-    """Return the file an action compiles: the argument after `-c`, or a header parsed alone."""
+    """Return the file an action compiles: the argument after `-c` (MSVC's `/c`), or a header parsed alone."""
     argv = action.argv
     for i in range(len(argv) - 1):
-        if argv[i] == "-c":
+        if argv[i] in ("-c", "/c"):
             return argv[i + 1]
     inputs = {f.path: True for f in action.inputs.to_list()}
     for i in range(1, len(argv)):
@@ -50,10 +54,15 @@ def _compiled_file(action):
     return None
 
 # $1 the outcome, $2 the log, $3 the scratch folder, then the command line.
+# On Windows the shell is Git's bash, which would rewrite each argument
+# that looks like a POSIX path (cl's /c, /Fo...) before cl sees it: told
+# not to, and given no mkdir when Bazel made the folder (the toolchain's
+# PATH, which the action runs with, holds MSVC's folders alone).
 _REPLAY = """
 outcome=$1 log=$2 scratch=$3
 shift 3
-mkdir -p "$scratch"
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+[ -d "$scratch" ] || mkdir -p "$scratch"
 if "$@" > "$log" 2>&1; then
   echo 0 > "$outcome"
 else
@@ -82,8 +91,21 @@ def _impl(ctx):
 
     # What the replayed line must carry: a case that lacks one of our flags
     # could fail, or compile, for a reason the real build never has.
-    wanted = ctx.attr.carries + ["-D" + d for d in ctx.attr.defines]
+    wanted = ctx.attr.carries + [ctx.attr.define_prefix + d for d in ctx.attr.defines]
     missing = [w for w in wanted if w not in arguments(action)]
+
+    # The environment the compile runs in: its own (Bazel's), then the
+    # toolchain's, which Bazel gives it only when it runs (MSVC's INCLUDE,
+    # LIB, LIBPATH and PATH; none on Clang's compile).
+    toolchain = sq_cc_toolchain(ctx)
+    run_env = action.env | cc_common.get_environment_variables(
+        feature_configuration = toolchain.features,
+        action_name = ACTION_NAMES.cpp_compile,
+        variables = cc_common.create_compile_variables(
+            feature_configuration = toolchain.features,
+            cc_toolchain = toolchain.toolchain,
+        ),
+    )
     outcome = ctx.actions.declare_file(ctx.label.name + ".outcome")
     log = ctx.actions.declare_file(ctx.label.name + ".log")
     ctx.actions.run_shell(
@@ -91,7 +113,7 @@ def _impl(ctx):
         inputs = depset(transitive = [action.inputs, info.headers]),
         command = _REPLAY,
         arguments = [outcome.path, log.path, scratch.path] + argv,
-        env = action.env,
+        env = run_env,
         mnemonic = "CompileOutcome",
         progress_message = "Compiling %{label} to see whether it fails",
     )
@@ -138,9 +160,12 @@ fi
 _compile_outcome_test = rule(
     implementation = _impl,
     test = True,
+    toolchains = use_cc_toolchain(),
+    fragments = ["cpp"],
     attrs = {
         "carries": attr.string_list(doc = "Arguments the replayed compile must carry."),
-        "defines": attr.string_list(doc = "Definitions the replayed compile must carry, each as -D<definition>."),
+        "define_prefix": attr.string(default = "-D", doc = "How a compile spells a definition: -D, or MSVC's /D."),
+        "defines": attr.string_list(doc = "Definitions the replayed compile must carry, each as -D<definition> (MSVC's /D<definition>)."),
         "fails": attr.bool(mandatory = True),
         "message": attr.string(),
         "source": attr.string(mandatory = True),
@@ -159,11 +184,12 @@ def sq_compile_outcome_test(name, target, source, fails, message = "", carries =
         message: Text the compiler's output must hold when it fails.
         carries: Arguments the replayed compile must carry (SQ_COPTS): the
             test fails without one.
-        defines: Definitions it must carry as -D<definition> (SQ_DEFINES,
-            the hardening define among them): the test fails without one.
+        defines: Definitions it must carry as -D<definition> (MSVC's
+            /D<definition>; SQ_DEFINES, the hardening define among them):
+            the test fails without one.
         **kwargs: Common test attributes.
     """
-    if fails and not message:
+    if fails and message == "":
         fail("sq_compile_outcome_test(name = \"{}\"): a compile that must fail names the message it fails with.\nFix: give `message`, a line the compiler writes".format(name))
     _compile_outcome_test(
         name = name,
@@ -172,6 +198,7 @@ def sq_compile_outcome_test(name, target, source, fails, message = "", carries =
         fails = fails,
         message = message,
         carries = carries,
+        define_prefix = sq_by_compiler("the spelling of a definition", apple = "-D", llvm = "-D", msvc = "/D"),
         defines = defines,
         **kwargs
     )

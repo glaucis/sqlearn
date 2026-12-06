@@ -56,14 +56,15 @@ second copy comes back.
   engine/cmake/blas.cmake's `m`; its archive is an input, not an option.
 - `SQ_BLAS_LINK`: the link options of the BLAS of each place, which every
   program linking raw carries: `SQ_ACCELERATE_LINK` on macOS,
-  `SQ_OPENBLAS_LINK` on Linux.
+  `SQ_OPENBLAS_LINK` on Linux, nothing on Windows (no BLAS there).
 - `SQ_LIBDL_LINK`: on Linux, glibc 2.28's libdl, which keeps dlopen and
   dladdr1 in a library of their own, for what calls them (DuckDB, as its
-  `CMAKE_DL_LIBS`; cpptrace); nothing on macOS.
+  `CMAKE_DL_LIBS`; cpptrace); nothing on macOS or Windows.
 - `SQ_ALWAYSLINK_ALLOWED`: the form, as patterns of sq_args_test
   (engine/bazel/toolchain/probe/args_test.bzl), that rules_cc gives the
   linker of each place for a library whose every object is kept
-  (alwayslink): `-force_load` on macOS, the whole-archive pair on Linux.
+  (alwayslink): `-force_load` on macOS, the whole-archive pair on Linux,
+  `/WHOLEARCHIVE:` on Windows.
 - `SQ_CPPTRACE_DEFINES`: the definitions cpptrace passes on to whatever
   compiles against it (engine/bazel/third_party/cpptrace.BUILD).
 - `sq_cc_toolchain(ctx, unsupported = [])`: the C++ toolchain in force, its
@@ -255,11 +256,14 @@ SQ_ACCELERATE_LINK = [
 
 SQ_OPENBLAS_LINK = ["-lm"]
 
+# Windows links no BLAS: CMake's SQ_BLAS is off there (ruling 10 of part 8a).
 SQ_BLAS_LINK = sq_by_place(
     "the BLAS a program linking raw links (//engine/bazel/blas)",
     macos_arm64 = SQ_ACCELERATE_LINK,
     linux_x86_64 = SQ_OPENBLAS_LINK,
     linux_aarch64 = SQ_OPENBLAS_LINK,
+    windows_x86_64 = [],
+    windows_aarch64 = [],
 )
 
 SQ_LIBDL_LINK = sq_by_place(
@@ -267,8 +271,12 @@ SQ_LIBDL_LINK = sq_by_place(
     macos_arm64 = [],
     linux_x86_64 = ["-ldl"],
     linux_aarch64 = ["-ldl"],
+    windows_x86_64 = [],
+    windows_aarch64 = [],
 )
 
+# On Windows link.exe's /WHOLEARCHIVE:<archive>, as MSVC's toolchain writes
+# it (engine/bazel/toolchain/msvc.bzl).
 SQ_ALWAYSLINK_ALLOWED = sq_by_place(
     "the linker's form of a library kept whole",
     macos_arm64 = ["-Wl,-force_load,*"],
@@ -280,6 +288,8 @@ SQ_ALWAYSLINK_ALLOWED = sq_by_place(
         "-Wl,-whole-archive",
         "-Wl,-no-whole-archive",
     ],
+    windows_x86_64 = ["/WHOLEARCHIVE:*"],
+    windows_aarch64 = ["/WHOLEARCHIVE:*"],
 )
 
 SQ_CPPTRACE_DEFINES = ["CPPTRACE_STATIC_DEFINE"]

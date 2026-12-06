@@ -51,6 +51,11 @@ check "detect_leaks=1:log_path=a=b" ASAN_OPTIONS \
 check "verbosity=1" TSAN_OPTIONS -u SQ_SANITIZER_ENV TSAN_OPTIONS=verbosity=1
 check "verbosity=1" TSAN_OPTIONS SQ_SANITIZER_ENV= TSAN_OPTIONS=verbosity=1
 
+# SQ_PATH_FIRST goes first on the PATH, a space in it kept; empty, the PATH
+# is as it was (MSVC's AddressSanitizer runtime on Windows, flags.bzl).
+check "/x y/z:/bin:/usr/bin" PATH SQ_SANITIZER_ENV= "SQ_PATH_FIRST=/x y/z" PATH=/bin:/usr/bin
+check "/bin:/usr/bin" PATH SQ_SANITIZER_ENV= SQ_PATH_FIRST= PATH=/bin:/usr/bin
+
 # The program's arguments reach it as they were, a space inside one kept.
 got=$(env SQ_SANITIZER_ENV= /bin/sh "$launcher" printf '[%s]' "a b" "*" "")
 if [ "$got" = "[a b][*][]" ]; then

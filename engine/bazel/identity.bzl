@@ -7,9 +7,9 @@ flag //engine:version's (0+unknown unless the command line gives one, as a
 preset's build has no version from scikit-build-core), DuckDB's version and
 commit read from engine/cmake/pins.cmake when the action runs (one place
 for the pins), the compiler as CMake names it
-(AppleClang <version>.<build> or Clang <version>) from the C++ toolchain's
-own compiler, the build type of the flavour's preset, and the system and
-processor built for.
+(AppleClang <version>.<build>, Clang <version>, or MSVC
+<major>.<minor>.<patch>.<build>) from the C++ toolchain's own compiler, the
+build type of the flavour's preset, and the system and processor built for.
 
 - `SQ_VERSION`: the flag's label, an attribute's default for each reader:
   the build identity, the extension's describe file
@@ -112,15 +112,42 @@ SQ_PIN_READER = r"""pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }"""
 _COMMAND = r"""
 set -eu
 cxx=$1 template=$2 pins=$3 header=$4 build_type=$5 target=$6 sqlearn_version=$7
-macros=$("$cxx" -x c++ -dM -E /dev/null)
-macro() { printf '%s\n' "$macros" | sed -n "s/^#define $1 //p"; }
-version="$(macro __clang_major__).$(macro __clang_minor__).$(macro __clang_patchlevel__)"
-apple=$(macro __apple_build_version__)
-if [ -n "$apple" ]; then
-  compiler="AppleClang $version.$apple"
-else
-  compiler="Clang $version"
-fi
+case "$cxx" in
+*/cl.exe)
+  # MSVC, as CMake identifies it: _MSC_FULL_VER (19 52 37025) and
+  # _MSC_BUILD, which cl's preprocessor writes out (/EP). Under Git's bash
+  # cl's options are kept from its path rewriting, and Git's own folders
+  # come after the toolchain's for sed.
+  export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+  PATH="$PATH:/usr/bin:/bin"
+  probe="$header.msc.cpp"
+  printf 'sq_msc _MSC_FULL_VER _MSC_BUILD\n' > "$probe"
+  found=$("$cxx" /nologo /EP "$probe" 2> /dev/null | sed -n 's/^sq_msc \([0-9]*\) \([0-9]*\)/\1 \2/p')
+  rm -f "$probe"
+  full=${found%% *} build=${found#* }
+  case "$full-$build" in
+    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*) ;;
+    *)
+      echo "$cxx gave no _MSC_FULL_VER and _MSC_BUILD: '$found'." >&2
+      echo "Fix: check the toolchain's cl.exe (engine/bazel/toolchain/msvc.bzl)" >&2
+      exit 1
+      ;;
+  esac
+  rest=${full#??}
+  compiler="MSVC ${full%???????}.${rest%?????}.${rest#??}.$build"
+  ;;
+*)
+  macros=$("$cxx" -x c++ -dM -E /dev/null)
+  macro() { printf '%s\n' "$macros" | sed -n "s/^#define $1 //p"; }
+  version="$(macro __clang_major__).$(macro __clang_minor__).$(macro __clang_patchlevel__)"
+  apple=$(macro __apple_build_version__)
+  if [ -n "$apple" ]; then
+    compiler="AppleClang $version.$apple"
+  else
+    compiler="Clang $version"
+  fi
+  ;;
+esac
 """ + SQ_PIN_READER + r"""
 tag=$(pin SQ_DUCKDB_TAG)
 commit=$(pin SQ_DUCKDB_COMMIT)
@@ -217,7 +244,8 @@ def sq_build_identity(name, visibility = None):
         pins = Label("//engine:cmake/pins.cmake"),
         target = _TARGET,
         template = Label("//engine:cmake/build_identity.hpp.in"),
-        visibility = ["//visibility:private"],
+        # Read by //engine/bazel/tests:identity_compiler_test.
+        visibility = [Label("//engine/bazel/tests:__pkg__")],
     )
     cc_library(
         name = name,

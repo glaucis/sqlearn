@@ -2,13 +2,58 @@
 # engine/cmake/pins.cmake names (SQ_CPPTRACE_COMMIT), with the back-ends
 # engine/cmake/cpptrace.cmake chooses: symbols through libdl (dladdr), and
 # unwinding through the system's libunwind on macOS, the one back-end it
-# makes signal-safe, or libgcc's unwinder elsewhere. Never libdwarf
-# (LGPL-2.1, ADR 0066) or zstd: neither is in the submodule, and no source
-# of theirs is named here. Its own BUILD.bazel, which this file stands in
-# for, compiles libdwarf from the registry.
+# makes signal-safe, or libgcc's unwinder elsewhere; on Windows symbols
+# through dbghelp and the stack through the Windows API (lines 22-30).
+# Never libdwarf (LGPL-2.1, ADR 0066) or zstd: neither is in the submodule,
+# and no source of theirs is named here. Its own BUILD.bazel, which this
+# file stands in for, compiles libdwarf from the registry.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@sqlearn//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
+load("@sqlearn//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "sq_by_compiler", "sq_by_place")
+
+# Its CMakeLists.txt's own options (lines 182-192): hidden symbols,
+# position-independent code and its warnings on Clang; /W4 and the
+# standard's rules under MSVC (run 47638261902's lines). No language
+# standard (it asks for C++11, which the compiler's default gives).
+_CLANG_COPTS = [
+    "-fPIC",
+    "-fvisibility=hidden",
+    "-fvisibility-inlines-hidden",
+    "-Wall",
+    "-Wextra",
+    "-Werror=return-type",
+    "-Wundef",
+]
+
+# What its CMakeLists.txt defines for its own compiles, as configured by
+# engine/cmake/cpptrace.cmake and its probes: on macOS read from
+# engine/build/dev's compile_commands.json; on Linux (glibc 2.28: no
+# _dl_find_object, so dladdr1) from its Autoconfig.cmake, unrun here; on
+# Windows from today's presets' lines on both runners (run 47638261902).
+_CLANG_DEFINES = [
+    "CPPTRACE_DEMANGLE_WITH_CXXABI",
+    "CPPTRACE_GET_SYMBOLS_WITH_LIBDL",
+    "CPPTRACE_HAS_CXX_EXCEPTION_TYPE",
+    "HAS_ATTRIBUTE_PACKED",
+    "NOMINMAX",
+]
+
+_LINUX_DEFINES = _CLANG_DEFINES + [
+    "CPPTRACE_HAS_DLADDR1",
+    "CPPTRACE_UNWIND_WITH_UNWIND",
+]
+
+_WINDOWS_DEFINES = [
+    "CPPTRACE_DEMANGLE_WITH_WINAPI",
+    "CPPTRACE_GET_SYMBOLS_WITH_DBGHELP",
+    "CPPTRACE_UNWIND_WITH_WINAPI",
+    "NOMINMAX",
+]
+
+# What a program linking it links: libdl on Linux, dbghelp on Windows
+# (its CMakeLists.txt, as run 47638261902's test_crash links it).
+_WINDOWS_LINK = ["dbghelp.lib"]
 
 package(default_visibility = ["//visibility:public"])
 
@@ -100,18 +145,15 @@ cc_library(
         "include/**/*.hpp",
         "include/**/*.h",
     ]) + [":version_header"],
-    # Its CMakeLists.txt: hidden symbols, position-independent code, its own
-    # warnings; no language standard (it asks for C++11, which the
-    # compiler's default gives).
-    copts = SQ_THIRD_PARTY_COPTS + [
-        "-fPIC",
-        "-fvisibility=hidden",
-        "-fvisibility-inlines-hidden",
-        "-Wall",
-        "-Wextra",
-        "-Werror=return-type",
-        "-Wundef",
-    ] + select({
+    copts = SQ_THIRD_PARTY_COPTS + sq_by_compiler(
+        "cpptrace's own compile options",
+        apple = _CLANG_COPTS,
+        llvm = _CLANG_COPTS,
+        msvc = [
+            "/W4",
+            "/permissive-",
+        ],
+    ) + select({
         # TypeSanitizer is experimental, and it finds strict aliasing broken
         # inside cpptrace's own string_view (src/utils/string_view.hpp),
         # third-party code and not ours to fix: tysan builds cpptrace without
@@ -126,30 +168,25 @@ cc_library(
         "generated",
         "include",
     ],
-    linkopts = select({
-        "@platforms//os:macos": [],
-        "//conditions:default": ["-ldl"],
-    }),
+    linkopts = SQ_LIBDL_LINK + sq_by_place(
+        "cpptrace's dbghelp",
+        linux_aarch64 = [],
+        linux_x86_64 = [],
+        macos_arm64 = [],
+        windows_aarch64 = _WINDOWS_LINK,
+        windows_x86_64 = _WINDOWS_LINK,
+    ),
     linkstatic = True,
-    # What its CMakeLists.txt defines for its own compiles, as configured by
-    # engine/cmake/cpptrace.cmake and its probes: on macOS read from
-    # engine/build/dev's compile_commands.json; on Linux (glibc 2.28: no
-    # _dl_find_object, so dladdr1) from its Autoconfig.cmake, unrun here.
-    local_defines = [
-        "CPPTRACE_DEMANGLE_WITH_CXXABI",
-        "CPPTRACE_GET_SYMBOLS_WITH_LIBDL",
-        "CPPTRACE_HAS_CXX_EXCEPTION_TYPE",
-        "HAS_ATTRIBUTE_PACKED",
-        "NOMINMAX",
-    ] + select({
-        "@platforms//os:macos": [
+    local_defines = sq_by_place(
+        "cpptrace's back-ends",
+        linux_aarch64 = _LINUX_DEFINES,
+        linux_x86_64 = _LINUX_DEFINES,
+        macos_arm64 = _CLANG_DEFINES + [
             "CPPTRACE_HAS_MACH_VM",
             "CPPTRACE_UNWIND_WITH_LIBUNWIND",
             "UNW_LOCAL_ONLY",
         ],
-        "//conditions:default": [
-            "CPPTRACE_HAS_DLADDR1",
-            "CPPTRACE_UNWIND_WITH_UNWIND",
-        ],
-    }),
+        windows_aarch64 = _WINDOWS_DEFINES,
+        windows_x86_64 = _WINDOWS_DEFINES,
+    ),
 )
