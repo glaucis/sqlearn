@@ -95,6 +95,12 @@ jobs:
       # Windows' wheel is stage 3 of #89 (part 8a's ruling 20).
       BUILDS_WHEEL: ${{ startsWith(inputs.place, 'linux-') }}
       WHEEL: ${{ inputs.wheel && startsWith(inputs.place, 'linux-') }}
+      # The by-change tests' tag filter: the full tier's tests out, and on
+      # Windows the checks too, none of which runs there (part 8a's ruling 9:
+      # each is incompatible there, which windows_checks_test holds).
+      TAG_FILTERS: ${{ startsWith(inputs.place, 'windows-') && '-full,-check' || '-full' }}
+      # The list of the tests the place skips as incompatible, one a system.
+      SKIPS: engine/bazel/skipped_on_${{ startsWith(inputs.place, 'windows-') && 'windows' || 'linux' }}.txt
     steps:
       - name: The place is one Bazel builds on GitHub
         run: >-
@@ -197,13 +203,13 @@ jobs:
       # tests, so its listing holds the build's files too.
       - name: The tests' targets, built
         if: inputs.tier != 'full'
-        run: read -ra patterns <<< "$TESTED" && tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters=-full -- "${patterns[@]}"
+        run: read -ra patterns <<< "$TESTED" && tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters="$TAG_FILTERS" -- "${patterns[@]}"
       - name: The time the tests start, marked
         run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests
         run: >-
           if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place linux --events "$RUNNER_TEMP/full" -- --config=ci; else
-          read -ra patterns <<< "$TESTED" && tools/bin/bazel test --config=ci --config="$FLAVOR" --test_tag_filters=-full --build_event_json_file="$RUNNER_TEMP/bep.json" -- "${patterns[@]}"; fi
+          read -ra patterns <<< "$TESTED" && tools/bin/bazel test --config=ci --config="$FLAVOR" --test_tag_filters="$TAG_FILTERS" --build_event_json_file="$RUNNER_TEMP/bep.json" -- "${patterns[@]}"; fi
       # A full run's dev row has run these afresh already, and built the
       # wheel the steps after read: run again here they would answer from
       # the cache, so a full run skips them rather than show cached answers.
@@ -255,8 +261,9 @@ jobs:
         if: always() && env.WHEEL == 'true' && inputs.tier != 'full'
         run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep-wheel.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       # A test skipped as incompatible is a check this place lost: the
-      # by-change tier's skips must be the [change] row of the one list,
-      # engine/bazel/skipped_on_linux.txt, no more and no fewer. Narrowed
+      # by-change tier's skips must be the [change] row of the one list of
+      # the place's system, engine/bazel/skipped_on_linux.txt or
+      # skipped_on_windows.txt ($SKIPS), no more and no fewer. Narrowed
       # patterns name fewer tests, so the check runs on the default ones
       # alone, and says so otherwise. The full tier checks each row's skips
       # beside that row's section of the list, every row however another
@@ -271,7 +278,7 @@ jobs:
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"; fi;
           if [ "$PATTERNS" != "//..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           if [ "$FLAVOR" != dev ]; then echo "The skip check did not run: its list's [change] row is dev's, and this run's flavour is $FLAVOR." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
-          s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected engine/bazel/skipped_on_linux.txt --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
+          s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected "$SKIPS" --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       # Files, not links into the output base, so the artifact holds them;
       # every configuration's, the release flavour's tests among them. A run

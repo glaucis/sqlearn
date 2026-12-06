@@ -28,6 +28,7 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//engine/bazel:licences.bzl", "sq_licence_facts")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
 
 def _stand_in_impl(_ctx):
     return [CcInfo(compilation_context = cc_common.create_compilation_context())]
@@ -59,7 +60,14 @@ def sq_licence_facts_refused_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _refused_test(name = name, target_under_test = ":" + name + "_facts")
+
+    # The licence check is not built on Windows (ruling 10 of part 8a's
+    # plan): stage 3 of #89.
+    _refused_test(
+        name = name,
+        target_under_test = ":" + name + "_facts",
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
+    )
 
 # What the library's copts name, each through another flag, and the file
 # of the facts that must hold it.
@@ -138,7 +146,14 @@ def sq_licence_facts_longer_flag_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _longer_test(name = name, target_under_test = ":" + name + "_facts")
+
+    # The licence check is not built on Windows (ruling 10 of part 8a's
+    # plan): stage 3 of #89.
+    _longer_test(
+        name = name,
+        target_under_test = ":" + name + "_facts",
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
+    )
 
 def _module_stand_in_impl(ctx):
     return [OutputGroupInfo(link = depset([ctx.file.link]), map = depset([ctx.file.link]))]
@@ -195,7 +210,14 @@ def sq_licence_facts_copts_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _copts_test(name = name, target_under_test = ":" + name + "_facts")
+
+    # The licence check is not built on Windows (ruling 10 of part 8a's
+    # plan): stage 3 of #89.
+    _copts_test(
+        name = name,
+        target_under_test = ":" + name + "_facts",
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
+    )
 
 def _loose_impl(ctx):
     env = analysistest.begin(ctx)
@@ -233,7 +255,14 @@ def sq_licence_facts_loose_path_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _loose_test(name = name, target_under_test = ":" + name + "_facts")
+
+    # The licence check is not built on Windows (ruling 10 of part 8a's
+    # plan): stage 3 of #89.
+    _loose_test(
+        name = name,
+        target_under_test = ":" + name + "_facts",
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
+    )
 
 def _taken_impl(ctx):
     env = analysistest.begin(ctx)
@@ -280,4 +309,11 @@ def sq_licence_facts_bazels_own_test(name):
         step_report = "report.json",
         tags = ["manual"],
     )
-    _taken_test(name = name, target_under_test = ":" + name + "_facts")
+
+    # The licence check is not built on Windows (ruling 10 of part 8a's
+    # plan): stage 3 of #89.
+    _taken_test(
+        name = name,
+        target_under_test = ":" + name + "_facts",
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
+    )

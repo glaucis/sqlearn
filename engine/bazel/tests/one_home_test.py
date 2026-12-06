@@ -7,14 +7,19 @@ search for the C++ toolchain, and the message of a place not built yet; part
 `engine/bazel/platforms/BUILD.bazel` or `engine/bazel/platforms.bzl`, and
 this test fails, naming each second copy, when one comes back.
 
-    one_home_test.py --skips <skipped_on_linux.txt> <every Bazel file of
-        ours ...>
+    one_home_test.py --skips <skipped_on_linux.txt> <skipped_on_windows.txt>
+        <every Bazel file of ours ...>
 
 The files are //:checked_bazel_files: every BUILD.bazel, .bzl,
 MODULE.bazel and REPO.bazel of the repository the checks take. The tests
-a Linux run skips as incompatible are listed in
-engine/bazel/skipped_on_linux.txt alone: no Bazel file writes one of its
-labels (the workflow's test holds bazel.yml to it).
+a run skips as incompatible are listed in one list a system,
+engine/bazel/skipped_on_linux.txt and engine/bazel/skipped_on_windows.txt,
+and there alone: no Bazel file writes one of their labels (the workflow's
+test holds bazel.yml to them). The two are one scheme, read by one check:
+each names that check (`python -m validation._bazel_runs skipped`, which
+bazel.yml runs with the list of its system), opens with its `[change]`
+section, and holds only `[row]` lines and lines of a label, a space and a
+reason.
 The tag "external" is written with "no-cache" beside it, in the same brackets.
 A select on the place is written with platforms.bzl's sq_by_place, never
 keyed on `@platforms//os:<x>` outside it, unless RAW_ALLOWED names it with
@@ -212,7 +217,13 @@ def _once(what: str, places: list[Place], home: str) -> list[str]:
     return [f"{what} must be written once, in {home}; found: {found}"]
 
 
-SKIPS = "engine/bazel/skipped_on_linux.txt"
+SKIPS = (
+    "engine/bazel/skipped_on_linux.txt",
+    "engine/bazel/skipped_on_windows.txt",
+)
+
+# The one check that reads both lists, as each names it in its header.
+SKIP_CHECK = "python -m validation._bazel_runs skipped"
 
 
 def skip_labels(text: str) -> list[str]:
@@ -220,15 +231,38 @@ def skip_labels(text: str) -> list[str]:
     return [line.split()[0] for line in text.splitlines() if line.startswith("//")]
 
 
-def second_skip_lists(files: dict[str, str], skips: str) -> list[str]:
-    """Return each place a Bazel file writes a label of the skip list."""
-    listed = set(skip_labels(skips))
+def skip_scheme(name: str, text: str) -> list[str]:
+    """Return how a skip list leaves the one scheme both lists share.
+
+    It names the one check that reads it, its first section is `[change]`,
+    and each line but a comment or a blank is a `[row]` or a label, a space
+    and a reason.
+    """
+    found = []
+    if SKIP_CHECK not in text:
+        found.append(f"{name} does not name its check, `{SKIP_CHECK}`")
+    sections = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            sections.append(line)
+        elif not line.startswith("//") or not line.partition(" ")[2].strip():
+            found.append(f"{name}:{number}: neither a [row] nor a label and its reason")
+    if sections[:1] != ["[change]"]:
+        found.append(f"{name} does not open with its [change] section")
+    return found
+
+
+def second_skip_lists(files: dict[str, str], skips: dict[str, str]) -> list[str]:
+    """Return each place a Bazel file writes a label of a skip list."""
     return [
-        f"{place}: {value} is listed in {SKIPS}, the one list of the tests "
-        "skipped on Linux"
+        f"{place}: {value} is listed in {name}, the one list of the tests "
+        "skipped on its system"
+        for name, listed in skips.items()
         for path, text in files.items()
         for value, place in literals(path, text)
-        if value in listed
+        if value in set(skip_labels(listed))
     ]
 
 
@@ -429,22 +463,31 @@ def problems(files: dict[str, str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     """Return 0 when everything written once has one home."""
-    if argv[1:2] != ["--skips"] or len(argv) < 3:
+    given = argv[2:4]
+    if (
+        argv[1:2] != ["--skips"]
+        or len(given) != len(SKIPS)
+        or [Path(g).name for g in given] != [Path(s).name for s in SKIPS]
+    ):
         print(  # noqa: T201
-            f"one_home_test.py takes --skips <{SKIPS}> first.\n"
+            f"one_home_test.py takes --skips {' '.join(SKIPS)} first.\n"
             "Fix: give it $(rootpath //engine/bazel:skipped_on_linux.txt) "
-            "after --skips in its BUILD.bazel",
+            "and $(rootpath //engine/bazel:skipped_on_windows.txt) after "
+            "--skips in its BUILD.bazel",
             file=sys.stderr,
         )
         return 1
-    skips = Path(argv[2]).read_text(encoding="utf-8")
-    if not skip_labels(skips):
+    skips = {
+        name: Path(path).read_text(encoding="utf-8")
+        for name, path in zip(SKIPS, given, strict=True)
+    }
+    if not skip_labels(skips[SKIPS[0]]):
         print(  # noqa: T201
-            f"{argv[2]} lists no test.\nFix: give one_home_test {SKIPS}",
+            f"{given[0]} lists no test.\nFix: give one_home_test {SKIPS[0]}",
             file=sys.stderr,
         )
         return 1
-    files = {path: Path(path).read_text(encoding="utf-8") for path in argv[3:]}
+    files = {path: Path(path).read_text(encoding="utf-8") for path in argv[4:]}
     if "engine/BUILD.bazel" not in files:
         print(  # noqa: T201
             "//engine:bazel_files holds no engine/BUILD.bazel.\n"
@@ -455,6 +498,7 @@ def main(argv: list[str]) -> int:
         return 1
     found = (
         problems(files)
+        + [f for name, text in skips.items() for f in skip_scheme(name, text)]
         + second_skip_lists(files, skips)
         + external_without_no_cache(files)
     )
@@ -463,7 +507,8 @@ def main(argv: list[str]) -> int:
     if found:
         print(  # noqa: T201
             f"Fix: read the one home ({PLATFORMS_BZL}, //engine/bazel/platforms, "
-            f'{SKIPS}) in place of each second copy, and write "no-cache" '
+            f"{' and '.join(SKIPS)}) in place of each second copy, write "
+            'each skip list by their one scheme, and write "no-cache" '
             'beside each "external"',
             file=sys.stderr,
         )

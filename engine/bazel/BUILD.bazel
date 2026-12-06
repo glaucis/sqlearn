@@ -164,11 +164,15 @@ py_binary(
     deps = ["//validation:lib"],
 )
 
-# The tests a Linux run skips as incompatible, a section a row: read by
-# bazel.yml's skip check (validation/_bazel_runs.py skipped), held by its
-# test and by one_home_test to be the one list.
+# The tests a Linux run, and a Windows run, skips as incompatible, a list a
+# system and a section a row: read by bazel.yml's skip check
+# (validation/_bazel_runs.py skipped), held by its test and by one_home_test
+# to be the one list of their system, both of one scheme.
 exports_files(
-    ["skipped_on_linux.txt"],
+    [
+        "skipped_on_linux.txt",
+        "skipped_on_windows.txt",
+    ],
     visibility = [
         "//engine/bazel/tests:__pkg__",
         "//tests/checks:__pkg__",

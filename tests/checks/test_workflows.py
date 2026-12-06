@@ -1008,6 +1008,26 @@ def test_bazel_on_windows_reads_wheel_as_false_and_says_so():
             assert "inputs.wheel" not in step.get("if", ""), step.get("name")
 
 
+def test_bazel_on_windows_filters_the_checks_and_reads_its_own_skip_list():
+    """No check runs on Windows (part 8a's ruling 9): its by-change build and
+    tests filter the tag `check` out beside `full`, every other place's
+    `full` alone; and the skip check reads the list of the place's system,
+    engine/bazel/skipped_on_windows.txt there, skipped_on_linux.txt
+    elsewhere (both files exist)."""
+    env = _bazel()["jobs"]["bazel"]["env"]
+    windows = "startsWith(inputs.place, 'windows-')"
+    assert env["TAG_FILTERS"] == f"${{{{ {windows} && '-full,-check' || '-full' }}}}"
+    assert env["SKIPS"] == (
+        f"engine/bazel/skipped_on_${{{{ {windows} && 'windows' || 'linux' }}}}.txt"
+    )
+    for system in ("linux", "windows"):
+        assert (REPO / "engine" / "bazel" / f"skipped_on_{system}.txt").is_file()
+    for name in ("The tests' targets, built", "The tests"):
+        run = _bazel_step(name)["run"]
+        assert '--test_tag_filters="$TAG_FILTERS"' in run, name
+        assert "--test_tag_filters=-full " not in run, name
+
+
 def _fake_just(folder: Path, lines: str, code: int) -> Path:
     """A `just` that records its arguments, prints `lines` and exits `code`."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -1052,7 +1072,7 @@ def test_bazels_skip_check_reads_the_list_after_the_tests():
     assert step["if"] == "always()"
     assert (
         'just runner bazel skipped "$RUNNER_TEMP/bep.json" '
-        "--expected engine/bazel/skipped_on_linux.txt --row change"
+        '--expected "$SKIPS" --row change'
     ) in step["run"]
     names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
     assert names.index("The tests") < names.index(SKIP_CHECK)
@@ -1063,11 +1083,17 @@ def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
     """Its answer is the step's, and the summary shows what it said."""
     _fake_just(tmp_path / "bin", "skipped, not listed: //a:b_test\n", code)
     found, summary = _run_bazel_step(
-        SKIP_CHECK, tmp_path, PATTERNS="//...", FLAVOR="dev"
+        SKIP_CHECK,
+        tmp_path,
+        PATTERNS="//...",
+        FLAVOR="dev",
+        SKIPS="engine/bazel/skipped_on_windows.txt",
     )
     assert found == code
     assert "skipped, not listed: //a:b_test" in summary
-    assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel skipped")
+    args = (tmp_path / "bin" / "args").read_text()
+    assert args.startswith("runner bazel skipped")
+    assert "--expected engine/bazel/skipped_on_windows.txt --row change" in args
 
 
 def test_bazels_skip_check_says_it_did_not_run_on_narrowed_patterns(tmp_path):

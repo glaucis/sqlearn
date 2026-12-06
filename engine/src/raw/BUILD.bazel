@@ -2,14 +2,16 @@
 # gives it SQ_RAW_COPTS, without -Wunsafe-buffer-usage, by its name
 # (engine/CMakeLists.txt, the sq_add_group call for raw). It calls BLAS and
 # LAPACK (blas.cpp, lapack.cpp), and links them through //engine/bazel/blas:
-# Accelerate on macOS, OpenBLAS on Linux. The Windows sources
-# (stack_walk_windows.cpp, psapi) wait for #89.
+# Accelerate on macOS, OpenBLAS on Linux; Windows has neither, as CMake's
+# SQ_BLAS and SQ_LAPACK are off there (ruling 10 of part 8a's plan), and
+# walks its stack with stack_walk_windows.cpp, linking psapi, in place of the
+# POSIX alternate signal stack (#89).
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:group.bzl", "sq_group")
-load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
+load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_NOT_ON_WINDOWS", "SQ_OPENBLAS_LINK", "SQ_PSAPI_LINK", "sq_by_place")
 load("//engine/bazel/blas:link_test.bzl", "sq_blas_link_test")
 
 package(features = [
@@ -28,15 +30,11 @@ exports_files(
 sq_group(
     name = "raw",
     srcs = [
-        "blas.cpp",
         "buffer.cpp",
         "demangle.cpp",
         "fd_writer.cpp",
         "fixed_text.cpp",
         "images.cpp",
-        "lapack.cpp",
-        # The alternate signal stack is POSIX's alone.
-        "signal_stack.cpp",
     ],
     hdrs = [
         "blas.hpp",
@@ -50,14 +48,33 @@ sq_group(
         "signal_stack.hpp",
         "stack_walk.hpp",
     ],
-    # The benchmark's variants and checks (blas.hpp, lapack.hpp), on the
-    # development copy alone: :raw_module, which the module takes, never has
-    # them (CMake gives them to a preset's build alone). Every test program
-    # links :raw, as every preset's program links the raw that carries them.
-    defines = ["SQ_LINALG_VARIANTS"],
+    # The loaded modules' table reads them with psapi on Windows, which
+    # whatever links raw links (CMake's PUBLIC psapi).
+    linkopts = SQ_PSAPI_LINK,
     # libc++'s hardening modes, macOS's standard library, which no Linux
     # build uses (//engine/bench:hardening_modes).
     macos_tests = ["//engine/tests/raw:test_hardening_modes.cpp"],
+    # What CMake builds where SQ_BLAS and SQ_LAPACK are on (macOS and Linux),
+    # and where Windows' signals are not (engine/CMakeLists.txt, lines
+    # 292-356): BLAS and LAPACK, their tests and //engine/bazel/blas; the
+    # benchmark's variants and checks (blas.hpp, lapack.hpp), on the
+    # development copy alone, as CMake gives them to a preset's build where
+    # LAPACK is (:raw_module, which the module takes, never has them; every
+    # test program links :raw, as every preset's program links the raw that
+    # carries them); and the POSIX alternate signal stack.
+    not_on_windows = {
+        "defines": ["SQ_LINALG_VARIANTS"],
+        "deps": ["//engine/bazel/blas"],
+        "srcs": [
+            "blas.cpp",
+            "lapack.cpp",
+            "signal_stack.cpp",
+        ],
+        "tests": [
+            "//engine/tests/raw:test_blas.cpp",
+            "//engine/tests/raw:test_lapack.cpp",
+        ],
+    },
     # The hardening modes' test is libc++'s alone, macOS's standard library
     # under both toolchains (engine/bench/BUILD.bazel).
     test_deps = sq_by_place(
@@ -65,29 +82,44 @@ sq_group(
         linux_aarch64 = [],
         linux_x86_64 = [],
         macos_arm64 = ["//engine/bench:hardening_modes"],
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
     tests = [
-        "//engine/tests/raw:test_blas.cpp",
         "//engine/tests/raw:test_borrowed.cpp",
         "//engine/tests/raw:test_buffer.cpp",
         "//engine/tests/raw:test_demangle.cpp",
-        "//engine/tests/raw:test_lapack.cpp",
         "//engine/tests/raw:test_signal_safe.cpp",
     ],
-    deps = [
-        "//engine/bazel/blas",
-        "//engine/src/core",
-    ],
+    # The loaded modules' walk of the stack, Windows' in place of the
+    # alternate signal stack (docs/specs/windows.md, §4.5).
+    windows_alone = {"srcs": ["stack_walk_windows.cpp"]},
+    deps = ["//engine/src/core"],
 )
 
 # The test-only definition reaches the development copy alone, never the
-# module's.
+# module's; and on Windows, where there is no LAPACK, neither (CMake gives it
+# where SQ_LAPACK is on).
 [
     sq_flags_test(
         name = "variants_on_{}_{}_test".format(target, flavor),
         flavor = flavor,
-        must = [] if target.endswith("_module") else ["-DSQ_LINALG_VARIANTS"],
-        must_not = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_module") else [],
+        must = sq_by_place(
+            "the variants' definition on raw",
+            linux_aarch64 = [] if target.endswith("_module") else ["-DSQ_LINALG_VARIANTS"],
+            linux_x86_64 = [] if target.endswith("_module") else ["-DSQ_LINALG_VARIANTS"],
+            macos_arm64 = [] if target.endswith("_module") else ["-DSQ_LINALG_VARIANTS"],
+            windows_aarch64 = [],
+            windows_x86_64 = [],
+        ),
+        must_not = sq_by_place(
+            "the variants' definition on raw",
+            linux_aarch64 = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_module") else [],
+            linux_x86_64 = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_module") else [],
+            macos_arm64 = ["-DSQ_LINALG_VARIANTS"] if target.endswith("_module") else [],
+            windows_aarch64 = ["/DSQ_LINALG_VARIANTS"],
+            windows_x86_64 = ["/DSQ_LINALG_VARIANTS"],
+        ),
         target = ":" + target,
     )
     for target in [
@@ -121,7 +153,9 @@ sq_group(
 
 # raw's test program links the place's BLAS, in the command's own
 # configuration: Accelerate on macOS and never OpenBLAS; OpenBLAS's archive
-# and libm on Linux, and never Accelerate (//engine/bazel/blas).
+# and libm on Linux, and never Accelerate (//engine/bazel/blas). Not on
+# Windows, which has no BLAS: there test_raw_args_test refuses any link
+# option but its own and psapi.
 sq_blas_link_test(
     name = "blas_link_test",
     must = sq_by_place(
@@ -129,13 +163,18 @@ sq_blas_link_test(
         linux_aarch64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
         linux_x86_64 = ["*/libopenblas.a"] + SQ_OPENBLAS_LINK,
         macos_arm64 = SQ_ACCELERATE_LINK,
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
     must_not = sq_by_place(
         "the BLAS raw's test program links",
         linux_aarch64 = SQ_ACCELERATE_LINK,
         linux_x86_64 = SQ_ACCELERATE_LINK,
         macos_arm64 = ["*/libopenblas.a"],
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     target_under_test = ":test_raw",
 )
 

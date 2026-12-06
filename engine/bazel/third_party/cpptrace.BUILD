@@ -10,7 +10,7 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@sqlearn//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
-load("@sqlearn//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "sq_by_compiler", "sq_by_place")
+load("@sqlearn//engine/bazel:platforms.bzl", "SQ_CPPTRACE_LINK", "sq_by_compiler", "sq_by_place")
 
 # Its CMakeLists.txt's own options (lines 182-192): hidden symbols,
 # position-independent code and its warnings on Clang; /W4 and the
@@ -50,10 +50,6 @@ _WINDOWS_DEFINES = [
     "CPPTRACE_UNWIND_WITH_WINAPI",
     "NOMINMAX",
 ]
-
-# What a program linking it links: libdl on Linux, dbghelp on Windows
-# (its CMakeLists.txt, as run 47638261902's test_crash links it).
-_WINDOWS_LINK = ["dbghelp.lib"]
 
 package(default_visibility = ["//visibility:public"])
 
@@ -168,14 +164,9 @@ cc_library(
         "generated",
         "include",
     ],
-    linkopts = SQ_LIBDL_LINK + sq_by_place(
-        "cpptrace's dbghelp",
-        linux_aarch64 = [],
-        linux_x86_64 = [],
-        macos_arm64 = [],
-        windows_aarch64 = _WINDOWS_LINK,
-        windows_x86_64 = _WINDOWS_LINK,
-    ),
+    # What a program linking it links: libdl on Linux, dbghelp on Windows
+    # (its CMakeLists.txt, as run 47638261902's test_crash links it).
+    linkopts = SQ_CPPTRACE_LINK,
     linkstatic = True,
     local_defines = sq_by_place(
         "cpptrace's back-ends",

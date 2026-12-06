@@ -18,6 +18,11 @@ sq_group(
     srcs = ["moments.cpp"],
     hdrs = ["moments.hpp"],
     tests = ["//engine/tests/gram:test_moments.cpp"],
+    # Over raw's BLAS, which CMake builds where SQ_BLAS is on, so not on
+    # Windows (engine/CMakeLists.txt, the group's `if(SQ_BLAS)`; ruling 10
+    # of part 8a's plan): every target of it is incompatible there, and so
+    # is whatever links it.
+    windows_skipped = "no BLAS on Windows (CMake's SQ_BLAS is off there)",
     deps = [
         "//engine/src/core",
         "//engine/src/raw",

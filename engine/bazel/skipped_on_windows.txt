@@ -1,0 +1,16 @@
+# The tests a run of bazel.yml on Windows skips as incompatible, and why: the
+# one list of them, beside skipped_on_linux.txt and of its scheme
+# (//engine/bazel/tests:one_home_test). A section a tier and row: [change]
+# for the by-change tier (part 8a's task 5), then one a row of full.sh's
+# Windows rows (task 6). A line is a test's label, a space and the reason.
+# `python -m validation._bazel_runs skipped <bep> --expected <this file> --row
+# <row>` fails a run whose skipped tests are not its row's, either way: a test
+# skipped and not listed is a test Windows lost. Windows' runs filter the
+# checks out (--test_tag_filters=-full,-check, ruling 9 of part 8a's plan):
+# every test tagged `check` is incompatible there through
+# sq_check_compatibility() (//engine/bazel/tests:windows_checks_test), so no
+# section lists one. Until part 8b the by-change tier's patterns are
+# full.sh's CXX_WINDOWS (ruling 19), so [change] lists the tests of those
+# patterns alone.
+
+[change]

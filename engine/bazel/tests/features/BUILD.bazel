@@ -3,7 +3,10 @@
 # layering_check refuses an include of a header that only a dependency's
 # dependency declares; parse_headers refuses a header that does not compile
 # alone. The faulty targets are `manual`, so `bazel build //...` never
-# compiles them; sq_compile_outcome_test replays their compile.
+# compiles them; sq_compile_outcome_test replays their compile. On Windows
+# MSVC offers parse_headers, as a compile of the header alone as C++ (/TP),
+# and not layering_check, which is Clang's module maps (ruling 15 of part
+# 8a's plan): its two tests are not built there.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
@@ -11,6 +14,7 @@ load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:compile_outcome_test.bzl", "sq_compile_outcome_test")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_compiler")
 
 package(features = [
     "layering_check",
@@ -62,6 +66,7 @@ sq_compile_outcome_test(
     message = "does not depend on a module exporting 'engine/bazel/tests/features/a.hpp'",
     source = "uses_a.cpp",
     target = ":uses_a_through_b",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 sq_compile_outcome_test(
@@ -69,6 +74,7 @@ sq_compile_outcome_test(
     fails = False,
     source = "uses_a.cpp",
     target = ":uses_a_directly",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 cc_library(
@@ -91,7 +97,12 @@ cc_library(
 sq_compile_outcome_test(
     name = "parse_headers_refuses_a_header_that_needs_another",
     fails = True,
-    message = "use of undeclared identifier 'std'",
+    message = sq_by_compiler(
+        "what a compiler says of an undeclared std",
+        apple = "use of undeclared identifier 'std'",
+        llvm = "use of undeclared identifier 'std'",
+        msvc = "'std': is not a class or namespace name",
+    ),
     source = "leans_on_others.hpp",
     target = ":leans_on_others",
 )

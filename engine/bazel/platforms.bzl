@@ -60,11 +60,17 @@ second copy comes back.
 - `SQ_LIBDL_LINK`: on Linux, glibc 2.28's libdl, which keeps dlopen and
   dladdr1 in a library of their own, for what calls them (DuckDB, as its
   `CMAKE_DL_LIBS`; cpptrace); nothing on macOS or Windows.
+- `SQ_CPPTRACE_LINK`: what a program linking cpptrace links
+  (engine/bazel/third_party/cpptrace.BUILD): `SQ_LIBDL_LINK`, and dbghelp on
+  Windows, as its CMakeLists.txt links it.
+- `SQ_PSAPI_LINK`: psapi on Windows, which raw's loaded modules' table reads
+  (CMake's `target_link_libraries(sq_raw PUBLIC psapi)`), so every program
+  linking raw carries it; nothing on macOS or Linux.
 - `SQ_ALWAYSLINK_ALLOWED`: the form, as patterns of sq_args_test
   (engine/bazel/toolchain/probe/args_test.bzl), that rules_cc gives the
   linker of each place for a library whose every object is kept
   (alwayslink): `-force_load` on macOS, the whole-archive pair on Linux,
-  `/WHOLEARCHIVE:` on Windows.
+  `/WHOLEARCHIVE:` on Windows, `SQ_MSVC_WHOLE_ARCHIVE`.
 - `SQ_CPPTRACE_DEFINES`: the definitions cpptrace passes on to whatever
   compiles against it (engine/bazel/third_party/cpptrace.BUILD).
 - `sq_cc_toolchain(ctx, unsupported = [])`: the C++ toolchain in force, its
@@ -275,8 +281,30 @@ SQ_LIBDL_LINK = sq_by_place(
     windows_aarch64 = [],
 )
 
+SQ_CPPTRACE_LINK = SQ_LIBDL_LINK + sq_by_place(
+    "cpptrace's dbghelp",
+    macos_arm64 = [],
+    linux_x86_64 = [],
+    linux_aarch64 = [],
+    windows_x86_64 = ["dbghelp.lib"],
+    windows_aarch64 = ["dbghelp.lib"],
+)
+
+SQ_PSAPI_LINK = sq_by_place(
+    "psapi, which raw's loaded modules' table reads",
+    macos_arm64 = [],
+    linux_x86_64 = [],
+    linux_aarch64 = [],
+    windows_x86_64 = ["psapi.lib"],
+    windows_aarch64 = ["psapi.lib"],
+)
+
 # On Windows link.exe's /WHOLEARCHIVE:<archive>, as MSVC's toolchain writes
-# it (engine/bazel/toolchain/msvc.bzl).
+# it (engine/bazel/toolchain/msvc.bzl): SQ_MSVC_WHOLE_ARCHIVE, also what a
+# group's test program keeps whole in MSVC's debug (the leak check,
+# engine/bazel/group.bzl).
+SQ_MSVC_WHOLE_ARCHIVE = ["/WHOLEARCHIVE:*"]
+
 SQ_ALWAYSLINK_ALLOWED = sq_by_place(
     "the linker's form of a library kept whole",
     macos_arm64 = ["-Wl,-force_load,*"],
@@ -288,8 +316,8 @@ SQ_ALWAYSLINK_ALLOWED = sq_by_place(
         "-Wl,-whole-archive",
         "-Wl,-no-whole-archive",
     ],
-    windows_x86_64 = ["/WHOLEARCHIVE:*"],
-    windows_aarch64 = ["/WHOLEARCHIVE:*"],
+    windows_x86_64 = SQ_MSVC_WHOLE_ARCHIVE,
+    windows_aarch64 = SQ_MSVC_WHOLE_ARCHIVE,
 )
 
 SQ_CPPTRACE_DEFINES = ["CPPTRACE_STATIC_DEFINE"]

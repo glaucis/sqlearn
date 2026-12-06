@@ -333,7 +333,8 @@ py_test(
         # Our C++ sources, as _tidy.SOURCES (validation/_tidy.py) gives them:
         # each has its clang-tidy test (engine/bazel/tidy.bzl), but the
         # cases and canaries, which hold a fault on purpose, the tysan
-        # flavour's own, and the sources of another platform, named.
+        # flavour's own, and the sources of Windows, named: no check runs
+        # there (ruling 9 of part 8a's plan), so they have none.
         "--tidy-sources",
         "'engine/src/*.cpp'",
         "'engine/tests/*.cpp'",
@@ -359,7 +360,7 @@ py_test(
         "--included",
         "$(rootpaths :included_files)",
     ] + [
-        "--not-tidied '{}=Windows'\"'\"'s alone (docs/specs/windows.md), which no build here compiles: Windows waits for #89'".format(source)
+        "--not-tidied '{}=Windows'\"'\"'s alone (docs/specs/windows.md), built under Bazel on Windows alone, where no check runs and so no clang-tidy unit is made (ruling 9 of part 8a'\"'\"'s plan): a Windows clang-tidy waits for Tomas'\"'\"'s word (#89)'".format(source)
         for source in [
             "engine/src/crash/handler_windows.cpp",
             "engine/src/raw/stack_walk_windows.cpp",

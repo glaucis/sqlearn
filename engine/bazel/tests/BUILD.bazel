@@ -1661,8 +1661,9 @@ py_test(
 # What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
 # //engine/bazel/platforms): a second copy of a setting, a literal, the
 # toolchain's search or the message of a place not built yet fails here; so
-# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt,
-# or the tag "external" without "no-cache" beside it.
+# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt or
+# skipped_on_windows.txt, a skip list off their one scheme, or the tag
+# "external" without "no-cache" beside it.
 py_test(
     name = "one_home_test",
     size = "small",
@@ -1670,12 +1671,28 @@ py_test(
     args = [
         "--skips",
         "$(rootpath //engine/bazel:skipped_on_linux.txt)",
+        "$(rootpath //engine/bazel:skipped_on_windows.txt)",
         "$(rootpaths //:checked_bazel_files)",
     ],
     data = [
         "//:checked_bazel_files",
         "//engine/bazel:skipped_on_linux.txt",
+        "//engine/bazel:skipped_on_windows.txt",
     ],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# Every test tagged check takes its compatibility from platforms.bzl's
+# sq_check_compatibility(), which keeps it off Windows: Windows' by-change run
+# filters the tag out, and so hides no test that could run there (ruling 9 of
+# part 8a's plan; windows_checks_test.py, which reads its stand-ins first).
+py_test(
+    name = "windows_checks_test",
+    size = "small",
+    srcs = ["windows_checks_test.py"],
+    args = ["$(rootpaths //:checked_bazel_files)"],
+    data = ["//:checked_bazel_files"],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )

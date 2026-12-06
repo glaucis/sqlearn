@@ -14,6 +14,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:platforms.bzl", "sq_check_compatibility")
 load("//engine/bazel:tidy.bzl", "sq_tidy_test")
 
 package(features = [
@@ -70,6 +71,8 @@ py_test(
         "check",
         "check_analysis",
     ],
+    # No check runs on Windows (ruling 9 of part 8a's plan).
+    target_compatible_with = sq_check_compatibility(),
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's
