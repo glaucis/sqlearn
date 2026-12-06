@@ -1,7 +1,7 @@
 """sq_checks: format, lint, spelling and docstrings, one test a kind a
 directory; sq_check: one test of a check of the whole repository (typing,
 devdata, the workflows) (docs/specs/bazel.md §6.8;
-docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, "The grain").
+docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, "The grain").
 
 - `sq_checks(exclude = {})`: for each directory of the package's files (a
   glob of the package, `**`, less `exclude`, a dictionary of a glob pattern to

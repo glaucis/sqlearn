@@ -1,5 +1,5 @@
 """clang-tidy, one test a translation unit (docs/specs/bazel.md §6.8;
-docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task 4).
+docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task 4).
 
 - `sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)`:
   the test of one unit. An aspect on `target` hands over its actions as the

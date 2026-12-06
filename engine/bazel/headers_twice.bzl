@@ -1,5 +1,5 @@
 """Each header compiled alone, twice in a unit of its own (docs/specs/bazel.md
-§6.4; docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task
+§6.4; docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task
 5): Bazel's twin of engine/cmake/headers_alone.cmake's
 sq_headers_alone_sources, "twice, so a missing guard fails".
 

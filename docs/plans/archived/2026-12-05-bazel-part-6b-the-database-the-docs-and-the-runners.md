@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, checks, clangd, compile-commands, sphinx, validation, full-tier, linux]
 summary: "Plan of part 6b of the move to Bazel, the second half of the checks as targets: clangd's compile database from Bazel, the docs and their doctests as one test with MathJax fetched by a pinned repository rule, each validation runner a target with a run command that writes its results, the checks on Linux and in the full tier, and the part's pass mark, among it a docs-only change running the docs' checks alone. It depends on part 6a's main, aspect and mapping."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, docs/adr/0016-validation-method.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/setup.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/architecture/validation.md]
+related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, docs/adr/0016-validation-method.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/setup.md, docs/architecture/stores.md, docs/architecture/testing.md, docs/architecture/validation.md]
 ---
 # The move to Bazel, part 6b: the database, the docs and the runners
 

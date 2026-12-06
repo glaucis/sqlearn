@@ -1,5 +1,5 @@
 """The layering's manifest of Bazel's groups and its test (docs/specs/bazel.md
-§6.4; docs/plans/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task
+§6.4; docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task
 5).
 
 Bazel's `layering_check` refuses an include of a group not depended on, and

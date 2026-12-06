@@ -1,5 +1,5 @@
 """The units of clangd's compile database (docs/specs/bazel.md §6.8;
-docs/plans/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md,
+docs/plans/archived/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md,
 task 6).
 
 - `sq_compile_units(name, units)`: the files of `units`, each a unit of a

@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, checks, clang-tidy, include-what-you-use, lint, format, spelling, typing]
 summary: "Plan of part 6a of the move to Bazel, the first half of the checks as targets: what parts 1 to 5 left, the locked check tools as labels, the by-change tier over //..., the per-directory format, lint and spelling tests, the one-test checks (docstrings, typing, devdata, workflows, libraries), clang-tidy and include-what-you-use a translation unit, and the headers and the layering. It holds the constraints, rulings and files both halves share; part 6b follows it on the same branch."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md, docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/libraries.md, docs/architecture/stores.md, docs/architecture/testing.md]
+related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-6b-the-database-the-docs-and-the-runners.md, docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/libraries.md, docs/architecture/stores.md, docs/architecture/testing.md]
 ---
 # The move to Bazel, part 6a: the checks of each file
 
@@ -47,14 +47,14 @@ actionlint 1.7.12 and zizmor 1.33.1 (`tools/pixi.lock`); ruff, rumdl, typos,
 ty, mypy, numpydoc, pydoclint and gersemi from `uv.lock` through
 `@sqlearn_pypi`; buildifier (new, task 2).
 
-**Spec:** [the move to Bazel](../specs/bazel.md), §5, §6.4, §6.7, §6.8, §6.12,
-§8's row 6 and §9; [the inventory](../specs/bazel-inventory.md), §1.9, §2.1,
-§3 (`_checks`, `_tidy`, `_layering`, `_libraries`, `_hygiene`), §4
+**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.4, §6.7, §6.8,
+§6.12, §8's row 6 and §9; [the inventory](../../specs/bazel-inventory.md), §1.9,
+§2.1, §3 (`_checks`, `_tidy`, `_layering`, `_libraries`, `_hygiene`), §4
 (`test_tidy.py`, `test__tidy.py`, `test__layering.py`), §5 and §8.5;
-[the index plan](2026-12-03-bazel.md), "What each later part must settle"
-(part 6, "Part 6, from part 5a", "Part 6, from part 5b", and part 5b's minor
-on `repos.bzl`), the rule on work built early, "Waiting on Tomas" (Linux's
-skip list's size).
+[the index plan](../2026-12-03-bazel.md), "What each later part must settle"
+(part 6, "Part 6, from part 5a", "Part 6, from part 5b", and part 5b's minor on
+`repos.bzl`), the rule on work built early, "Waiting on Tomas" (Linux's skip
+list's size).
 
 The sections below up to "The files" are shared: 6b refers to them and does
 not repeat them.
