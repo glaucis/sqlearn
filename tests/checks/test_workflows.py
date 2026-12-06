@@ -884,11 +884,13 @@ def test_bazels_patterns_are_windows_own_by_default(tmp_path, system, given, tes
     assert env.read_text() == f"TESTED={tested or windows}\n"
 
 
-def test_todays_job_on_windows_configures_the_engines_presets():
-    """On Windows today's job fetches Bazel's tools and configures the
-    presets release, debug and dev with Ninja and cl, building nothing,
-    and keeps each preset's compile and link lines; Linux's steps are
-    Linux's alone, unchanged."""
+def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
+    """On Windows today's job fetches Bazel's tools, configures the presets
+    release, debug and dev with Ninja and cl, then runs today's engine
+    tests of each, every preset whatever another gave, with CTest's JUnit
+    file of each; it keeps each preset's compile and link lines, the JUnit
+    files and the module's files; Linux's steps are Linux's alone,
+    unchanged."""
     steps = _bazel()["jobs"]["today"]["steps"]
     by_name = {step.get("name"): step for step in steps}
     fetch = by_name["Bazel's tools on Windows"]
@@ -899,6 +901,18 @@ def test_todays_job_on_windows_configures_the_engines_presets():
     assert "for preset in release debug dev; do" in configure["run"]
     assert 'CC=cl CXX=cl cmake --preset "$preset" -G Ninja' in configure["run"]
     assert "--build" not in configure["run"]
+    tests = by_name["Today's engine tests on Windows, each preset"]
+    assert tests["if"] == "runner.os == 'Windows'"
+    assert "for preset in release debug dev; do" in tests["run"]
+    assert (
+        'CC=cl CXX=cl CMAKE_GENERATOR=Ninja just preset="$preset" test local engine '
+        "|| s=1;"
+    ) in tests["run"]
+    assert (
+        'ctest --test-dir "engine/build/$preset" --output-junit '
+        '"$RUNNER_TEMP/today/ctest-$preset.xml"'
+    ) in tests["run"]
+    assert tests["run"].endswith('done; exit "$s"')
     uploads = [
         s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")
     ]
@@ -906,7 +920,12 @@ def test_todays_job_on_windows_configures_the_engines_presets():
     windows = [s for s in uploads if "runner.os == 'Windows'" in s["if"]]
     (windows,) = windows
     assert windows["with"]["name"] == "today-${{ inputs.place }}"
-    assert windows["with"]["path"].split() == [
+    assert windows["with"]["path"].splitlines() == [
+        "${{ runner.temp }}/today",
+        "build/*/*.pyd",
+        "build/*/*.pdb",
+        "build/*/*.map",
+    ] + [
         f"engine/build/{preset}/{file}"
         for preset in ("release", "debug", "dev")
         for file in ("compile_commands.json", "build.ninja")
@@ -914,7 +933,7 @@ def test_todays_job_on_windows_configures_the_engines_presets():
     linux = [
         s
         for s in steps
-        if s not in (fetch, configure, windows)
+        if s not in (fetch, configure, tests, windows)
         and s.get("name") != "The place is one Bazel builds on GitHub"
         and not s.get("uses", "").startswith(
             ("actions/checkout@", "./.github/actions/prepare")
@@ -1187,7 +1206,7 @@ def test_bazel_names_no_test_of_the_skip_list():
         ("linux-arm64", "full", 0),
         ("windows-x64", "change", 0),
         ("windows-arm64", "change", 0),
-        ("windows-x64", "full", 1),
+        ("windows-x64", "full", 0),
         ("macos-arm64", "change", 1),
         ("windows-x86", "change", 1),
         ("linux-x64", "full-debug", 1),
@@ -1197,8 +1216,8 @@ def test_bazel_names_no_test_of_the_skip_list():
 )
 def test_bazel_refuses_a_place_it_does_not_build(place, tier, code):
     """Before anything is fetched, with what to do, in both jobs: Linux's
-    and Windows' places alone, Windows' full tier not before its rows, and a
-    flavour other than dev's in a full run, whose rows name their own."""
+    and Windows' places alone, and a flavour other than dev's in a full run,
+    whose rows name their own."""
     tier, _, flavor = tier.partition("-")
     for job in ("bazel", "today"):
         (step,) = [
@@ -1226,14 +1245,15 @@ def test_bazels_tier_is_change_by_default_or_full():
     assert _bazel()["env"]["TIER"] == "${{ inputs.tier }}"
 
 
-def test_bazels_full_tier_runs_the_linux_rows():
-    """In place of the by-change tests, every Linux row of the one command,
-    each row's build events kept; the targets' early build is the change
-    tier's alone."""
+def test_bazels_full_tier_runs_the_rows_of_the_places_system():
+    """In place of the by-change tests, every row of the one command for
+    the place's system (linux or windows, PLACE's first word), each row's
+    build events kept; the targets' early build is the change tier's
+    alone."""
     run = _bazel_step("The tests")["run"]
     assert (
-        'if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place linux '
-        '--events "$RUNNER_TEMP/full" -- --config=ci; else'
+        'if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place '
+        '"${PLACE%%-*}" --events "$RUNNER_TEMP/full" -- --config=ci; else'
     ) in run
     assert _bazel_step("The tests' targets, built")["if"] == "inputs.tier != 'full'"
     (uploaded,) = [
@@ -1254,18 +1274,29 @@ def _fake_just_appending(folder: Path) -> Path:
     return folder
 
 
-def test_bazels_full_tier_shows_each_rows_tests(tmp_path):
-    """Each Linux row's build events are read, by full.sh's own names."""
+ROWS = {
+    "linux-x64": ["dev", "release", "tsan", "lsan"],
+    "windows-arm64": ["dev", "debug", "release"],
+}
+
+
+@pytest.mark.parametrize("place", sorted(ROWS))
+def test_bazels_full_tier_shows_each_rows_tests(tmp_path, place):
+    """Each row's build events are read, by full.sh's own names for the
+    place's system."""
     _fake_just_appending(tmp_path / "bin")
     (tmp_path / "engine" / "bazel").mkdir(parents=True)
     (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
         REPO / "engine" / "bazel" / "full.sh"
     )
     found, summary = _run_bazel_step(
-        "What was tested, and what came from a cache", tmp_path, TIER="full"
+        "What was tested, and what came from a cache",
+        tmp_path,
+        TIER="full",
+        PLACE=place,
     )
     assert found == 0
-    rows = ["dev", "release", "tsan", "lsan"]
+    rows = ROWS[place]
     assert (tmp_path / "bin" / "args").read_text().splitlines() == [
         f"runner bazel tested {tmp_path}/full/{row}.json" for row in rows
     ]
@@ -1287,15 +1318,17 @@ def test_bazels_full_run_is_never_pruned(tmp_path):
     assert (tmp_path / "bin" / "args").read_text().startswith("runner bazel prune")
 
 
-def test_bazels_full_tier_checks_each_rows_skips(tmp_path):
-    """Each Linux row's build events beside that row's section of the one
-    list, every row even when one fails, and the step fails with it."""
+@pytest.mark.parametrize("place", sorted(ROWS))
+def test_bazels_full_tier_checks_each_rows_skips(tmp_path, place):
+    """Each row's build events beside that row's section of the one list of
+    the place's system, every row even when one fails, and the step fails
+    with it."""
     folder = tmp_path / "bin"
     folder.mkdir()
     just = folder / "just"
     just.write_text(
         '#!/bin/sh\necho "$@" >> "$(dirname "$0")/args"\n'
-        'case "$*" in *"--row tsan"*) '
+        'case "$*" in *"--row release"*) '
         'echo "skipped, not listed: //a:b"; exit 1 ;; esac\n'
     )
     just.chmod(0o755)
@@ -1303,12 +1336,16 @@ def test_bazels_full_tier_checks_each_rows_skips(tmp_path):
     (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
         REPO / "engine" / "bazel" / "full.sh"
     )
-    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, TIER="full")
+    system = place.partition("-")[0]
+    skips = f"engine/bazel/skipped_on_{system}.txt"
+    found, summary = _run_bazel_step(
+        SKIP_CHECK, tmp_path, TIER="full", PLACE=place, SKIPS=skips
+    )
     assert found == 1
-    rows = ["dev", "release", "tsan", "lsan"]
+    rows = ROWS[place]
     assert (folder / "args").read_text().splitlines() == [
         f"runner bazel skipped {tmp_path}/full/{row}.json "
-        f"--expected engine/bazel/skipped_on_linux.txt --row {row}"
+        f"--expected {skips} --row {row}"
         for row in rows
     ]
     assert "skipped, not listed: //a:b" in summary

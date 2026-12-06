@@ -1,17 +1,20 @@
-# The tests a run of bazel.yml on Windows skips as incompatible, and why: the
-# one list of them, beside skipped_on_linux.txt and of its scheme
+# The tests a run of bazel.yml on Windows skips as incompatible, and why:
+# the one list of them, beside skipped_on_linux.txt and of its scheme
 # (//engine/bazel/tests:one_home_test). A section a tier and row: [change]
 # for the by-change tier (part 8a's task 5), then one a row of full.sh's
-# Windows rows (task 6). A line is a test's label, a space and the reason.
-# `python -m validation._bazel_runs skipped <bep> --expected <this file> --row
-# <row>` fails a run whose skipped tests are not its row's, either way: a test
-# skipped and not listed is a test Windows lost. Windows' runs filter the
-# checks out (--test_tag_filters=-full,-check, ruling 9 of part 8a's plan):
-# every test tagged `check` is incompatible there through
-# sq_check_compatibility() (//engine/bazel/tests:windows_checks_test), so no
-# section lists one. Until part 8b the by-change tier's patterns are
-# full.sh's CXX_WINDOWS (ruling 19), so [change] lists the tests of those
-# patterns alone.
+# Windows rows, dev, debug and release (task 6): each lists the full tier's
+# tests of macOS alone besides (coverage, Mull, fuzzing, leaks, the long
+# link's debug map), which the by-change tier filters out as `full`. A line
+# is a test's label, a space and the reason.
+# `python -m validation._bazel_runs skipped <bep> --expected <this file>
+# --row <row>` fails a run whose skipped tests are not its row's, either
+# way: a test skipped and not listed is a test Windows lost. Windows' runs
+# filter the checks out (--test_tag_filters=-full,-check by change, -check
+# in the full tier's rows; ruling 9 of part 8a's plan): every test tagged
+# `check` is incompatible there through sq_check_compatibility()
+# (//engine/bazel/tests:windows_checks_test), so no section lists one. Until
+# part 8b the by-change tier's patterns are full.sh's CXX_WINDOWS (ruling
+# 19), so [change] lists the tests of those patterns alone.
 
 [change]
 //engine/bazel/tests/features:layering_check_refuses_an_undeclared_include the layering check's feature test; the layering check is Clang's module maps, which MSVC's toolchain does not offer (ruling 15 of part 8a's plan)
@@ -80,3 +83,238 @@
 //engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
 //engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
 //engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+
+[dev]
+//engine/bazel/tests/features:layering_check_refuses_an_undeclared_include the layering check's feature test; the layering check is Clang's module maps, which MSVC's toolchain does not offer (ruling 15 of part 8a's plan)
+//engine/bazel/tests/features:layering_check_takes_a_declared_include the layering check's feature test; the layering check is Clang's module maps, which MSVC's toolchain does not offer (ruling 15 of part 8a's plan)
+//engine/bazel/tests/licences:bazels_own_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:copts_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:longer_flag_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:loose_path_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:unknown_srcs_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests:msvc_debug_lines MSVC's debug lines, held in their own flavour alone; this row is dev's
+//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone; this row is dev's
+//engine/bazel/tests:msvc_release_lines MSVC's release lines, held in their own flavour alone; this row is dev's
+//engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
+//engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
+//engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_hardening_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_linalg_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:hardening_modes_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/fuzz:fuzz_linalg_objects_build_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:fuzz_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
+//engine/fuzz:replay_linalg_copies_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/src/bindings:bindings_args_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/bindings:bindings_headers_twice_cover_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/bindings:bindings_headers_twice_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/core:leaks_core macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
+//engine/src/gram:gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_headers_twice_cover_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_headers_twice_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_module_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:leaks_gram the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10); macOS's leaks besides, macOS's alone
+//engine/src/gram:test_gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:test_gram_copies_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_dev_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_module_dev_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_module_release_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_release_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/linalg:leaks_linalg the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10); macOS's leaks besides, macOS's alone
+//engine/src/linalg:linalg_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_headers_twice_cover_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_headers_twice_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_module_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:test_linalg_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:test_linalg_copies_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_module_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_module_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/raw:blas_link_test raw's BLAS link; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10); test_raw_args_test refuses any other link option
+//engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
+//engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/tests/canary:lsan LeakSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:msvc_leak the debug heap's leak canary, MSVC's debug alone; this row is dev's (task 4 runs it in debug)
+//engine/tests/canary:tsan ThreadSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:tysan TypeSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:ubsan UndefinedBehaviorSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/must_not_compile:buffer a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:buffer.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:dangling a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:dangling.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:fallthrough a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
+//engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
+
+[debug]
+//engine/bazel/tests/features:layering_check_refuses_an_undeclared_include the layering check's feature test; the layering check is Clang's module maps, which MSVC's toolchain does not offer (ruling 15 of part 8a's plan)
+//engine/bazel/tests/features:layering_check_takes_a_declared_include the layering check's feature test; the layering check is Clang's module maps, which MSVC's toolchain does not offer (ruling 15 of part 8a's plan)
+//engine/bazel/tests/licences:bazels_own_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:copts_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:longer_flag_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:loose_path_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:unknown_srcs_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests:msvc_dev_lines MSVC's dev lines, held in their own flavour alone; this row is debug's
+//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone; this row is debug's
+//engine/bazel/tests:msvc_release_lines MSVC's release lines, held in their own flavour alone; this row is debug's
+//engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
+//engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
+//engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_hardening_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_linalg_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:hardening_modes_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/fuzz:fuzz_linalg_objects_build_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:fuzz_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
+//engine/fuzz:replay_linalg_copies_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/src/bindings:bindings_args_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/bindings:bindings_headers_twice_cover_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/bindings:bindings_headers_twice_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/core:leaks_core macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
+//engine/src/gram:gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_headers_twice_cover_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_headers_twice_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_module_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:leaks_gram the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10); macOS's leaks besides, macOS's alone
+//engine/src/gram:test_gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:test_gram_copies_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_dev_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_module_dev_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_module_release_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_release_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/linalg:leaks_linalg the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10); macOS's leaks besides, macOS's alone
+//engine/src/linalg:linalg_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_headers_twice_cover_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_headers_twice_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_module_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:test_linalg_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:test_linalg_copies_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_module_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_module_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/raw:blas_link_test raw's BLAS link; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10); test_raw_args_test refuses any other link option
+//engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
+//engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/tests/canary:asan AddressSanitizer's canary, MSVC's dev alone (/fsanitize=address): this row's flavour does not carry it (engine/bazel/compile_test.bzl)
+//engine/tests/canary:lsan LeakSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:tsan ThreadSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:tysan TypeSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:ubsan UndefinedBehaviorSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/must_not_compile:buffer a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:buffer.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:dangling a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:dangling.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:fallthrough a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
+//engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
+
+[release]
+//engine/bazel/tests/features:layering_check_refuses_an_undeclared_include the layering check's feature test; the layering check is Clang's module maps, which MSVC's toolchain does not offer (ruling 15 of part 8a's plan)
+//engine/bazel/tests/features:layering_check_takes_a_declared_include the layering check's feature test; the layering check is Clang's module maps, which MSVC's toolchain does not offer (ruling 15 of part 8a's plan)
+//engine/bazel/tests/licences:bazels_own_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:copts_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:longer_flag_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:loose_path_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests/licences:unknown_srcs_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bazel/tests:msvc_debug_lines MSVC's debug lines, held in their own flavour alone; this row is release's
+//engine/bazel/tests:msvc_dev_lines MSVC's dev lines, held in their own flavour alone; this row is release's
+//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone; this row is release's
+//engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
+//engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
+//engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_hardening_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_linalg_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:hardening_modes_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/fuzz:fuzz_linalg_objects_build_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:fuzz_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_moments_objects_build_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:fuzz_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10); its fuzz run is a full proof of the fuzzing flavour on macOS alone
+//engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof of the fuzzing flavour on macOS alone (engine/bazel/fuzz.bzl)
+//engine/fuzz:replay_linalg_copies_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_linalg_test over the linalg group, which needs LAPACK, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_moments_copies_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/fuzz:replay_moments_test over the gram group, which needs BLAS, off on Windows as CMake's SQ_BLAS and SQ_LAPACK are (ruling 10)
+//engine/src/bindings:bindings_args_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/bindings:bindings_headers_twice_cover_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/bindings:bindings_headers_twice_test the bindings, against DuckDB's and Python's headers, which part 8b builds on Windows (ruling 19)
+//engine/src/core:leaks_core macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
+//engine/src/gram:gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_headers_twice_cover_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_headers_twice_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_module_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:gram_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:leaks_gram the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10); macOS's leaks besides, macOS's alone
+//engine/src/gram:test_gram_args_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:test_gram_copies_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_dev_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_module_dev_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_module_release_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/gram:variants_on_gram_release_test the gram group, over BLAS, off on Windows as CMake's SQ_BLAS is (ruling 10)
+//engine/src/linalg:leaks_linalg the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10); macOS's leaks besides, macOS's alone
+//engine/src/linalg:linalg_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_headers_twice_cover_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_headers_twice_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_module_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:linalg_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:test_linalg_args_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:test_linalg_copies_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_module_dev_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_module_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/linalg:variants_on_linalg_release_test the linalg group, over LAPACK, off on Windows as CMake's SQ_LAPACK is (ruling 10)
+//engine/src/raw:blas_link_test raw's BLAS link; Windows has no BLAS, as CMake's SQ_BLAS is off there (ruling 10); test_raw_args_test refuses any other link option
+//engine/src/raw:leaks_raw macOS's leaks on a release program, macOS's alone: /usr/bin/leaks is macOS's tool (engine/bazel/leaks.bzl)
+//engine/src/raw:test_raw_flags_dev_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/src/raw:test_raw_flags_release_test libc++'s hardening mode on raw's program, macOS's alone: libc++ is macOS's standard library
+//engine/tests/canary:asan AddressSanitizer's canary, MSVC's dev alone (/fsanitize=address): this row's flavour does not carry it (engine/bazel/compile_test.bzl)
+//engine/tests/canary:lsan LeakSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:msvc_leak the debug heap's leak canary, MSVC's debug alone; this row is release's
+//engine/tests/canary:tsan ThreadSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:tysan TypeSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/canary:ubsan UndefinedBehaviorSanitizer's canary; MSVC's dev carries AddressSanitizer alone (ruling 8)
+//engine/tests/must_not_compile:buffer a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:buffer.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:dangling a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:dangling.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:fallthrough a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
+//engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
+//engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
