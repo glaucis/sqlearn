@@ -70,7 +70,7 @@ step and the module take over).
   elsewhere, where a module leaves CPython's symbols to the interpreter) for
   task 9.
 
-- [ ] **Step 1 [GitHub]: whether the lock needs Windows' facts.** Both
+- [x] **Step 1 [GitHub]: whether the lock needs Windows' facts.** Both
   Windows places with `-f patterns=//engine/bazel/python:all`. If
   `--lockfile_mode=error` accepts the committed lock there (an extension
   that keeps no facts by platform), there is nothing to add: go to step 2.
@@ -81,18 +81,18 @@ step and the module take over).
   `MODULE.bazel.lock` (the second place's facts added to the first's), read
   the diff: Windows' facts alone (ruling 14). A diff that touches macOS's or
   Linux's facts is read before anything is committed.
-- [ ] **Step 2: Write the failing test**: `python_versions_test`'s Windows
+- [x] **Step 2: Write the failing test**: `python_versions_test`'s Windows
   case (3.12's twin compatible, `_py313` and `_py314` not); on the Mac it
   reads the declared compatibilities and fails (no Windows rule yet).
-- [ ] **Step 3: Write** the Windows branches.
-- [ ] **Step 4: Run** the Mac test → passes; the Mac's by-change tier → as
+- [x] **Step 3: Write** the Windows branches.
+- [x] **Step 4: Run** the Mac test → passes; the Mac's by-change tier → as
   before, `MODULE.bazel.lock` read with `--lockfile_mode=error`.
-- [ ] **Step 5 [GitHub]**: both Windows places with `-f
+- [x] **Step 5 [GitHub]**: both Windows places with `-f
   patterns=//engine/bazel/python/... //engine/bazel/tests:python_versions_test`
   → green, `lock_test` among them, with `--lockfile_mode=error` (no fetch
   outside the lock). Linux both places by change → green (`SQ_PLATFORMS`
   moved).
-- [ ] **Step 6: Commit**: `build: Bazel's Python and the hub on Windows
+- [x] **Step 6: Commit**: `build: Bazel's Python and the hub on Windows
   (#106)` (the lock in the same commit).
 
 ### Task 8: DuckDB's step under MSVC
