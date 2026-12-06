@@ -269,6 +269,10 @@ sq_check(
     placed = {":mathjax": "docs/_static/mathjax"},
     # The sandbox lets nothing out (Bazel's block-network): a page that
     # reached the network would fail here, not pass on a machine online.
+    # docs/conf.py's `autosummary_generate = True` writes its pages into the
+    # source folder (docs/reference/generated): no page has an autosummary
+    # toctree today, and the first one will fail this test loudly, its copy
+    # being read-only, until the pages go to a folder of the test's own.
     tags = ["block-network"],
     tools = {"--site": "//engine/module:site"},
     deps = sq_on_our_platforms([

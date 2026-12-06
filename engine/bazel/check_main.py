@@ -52,7 +52,10 @@ gave, as `validation/_checks.py`'s `run` does today:
   editable install) and `--site` (the binary, duckdb, sqlearn's metadata).
   The `{code-cell}` blocks run in a kernel `python3` of this Python, its
   kernelspec written in the test's own Jupyter folder, the first Jupyter
-  searches, so no kernelspec of the machine's is taken.
+  searches, so no kernelspec of the machine's is taken. The html step fails
+  too when its build lacks `_static/mathjax/tex-chtml.js` (docs/conf.py's
+  `mathjax_path`), which Sphinx never checks: the pages would load no
+  MathJax.
 
 ruff, rumdl and typos are the programs of the lock's packages (uv.lock,
 through the pip hub), found in the `bin/` folder rules_python puts beside each
@@ -673,6 +676,22 @@ def pydoclint_findings(code: int, output: str) -> tuple[int, str]:
     return 0, ""
 
 
+MATHJAX = "_static/mathjax/tex-chtml.js"
+"""MathJax's script in the html build, where docs/conf.py's mathjax_path
+(`mathjax/tex-chtml.js`, under `html_static_path`) puts it."""
+
+
+def mathjax_missing(html: Path) -> str | None:
+    """Return why the html build at `html` lacks MathJax, or None."""
+    if (html / MATHJAX).is_file():
+        return None
+    return (
+        f"{MATHJAX} is not in the html build: the pages would load no MathJax.\n"
+        "Fix: place MathJax at docs/_static/mathjax (//:docs_test's placed "
+        ":mathjax; by hand, just fetch local mathjax)"
+    )
+
+
 def devdata(root: Path, taken: list[str]) -> int:
     """Print each line of `taken` naming the development data; return grep's code.
 
@@ -766,6 +785,11 @@ def main(argv: list[str]) -> int:
                     code = subprocess.run(
                         command, cwd=root, env=environment, check=False
                     ).returncode
+                if name == "sphinx html" and code == 0:
+                    why = mathjax_missing(_scratch() / "docs" / "html")
+                    if why is not None:
+                        print(why, file=sys.stderr)  # noqa: T201
+                        code = 1
             except OSError as error:
                 print(  # noqa: T201
                     f"{name}: could not start {command[0]} ({error.strerror}).\n"

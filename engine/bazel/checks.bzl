@@ -328,7 +328,7 @@ def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "sm
 
     Args:
         name: The test's name.
-        kind: The main's kind (typing, devdata, workflows).
+        kind: The main's kind (typing, devdata, workflows, docs).
         files: Labels of the files checked, each given as --file.
         settings: Labels of the settings files its tools read, each given as
             --settings and copied beside the files.

@@ -30,6 +30,8 @@ ignore_directories([
     "tools/.pixi-bin",
     "tools/bin",
     "tools/.fetch*",
+    # MathJax's fetch's work (just fetch local mathjax), beside its folder.
+    "docs/_static/.mathjax.*",
     # The scratch folders of the checks and the coverage report.
     ".tmp",
     "htmlcov",

@@ -103,6 +103,7 @@ def _run(
     declared: list[str] | None = None,
     warnings: bool = True,
     without: str | None = None,
+    placed: dict[str, str] | None = None,
 ) -> Run:
     """Run the main on a copy of `files` and the settings.
 
@@ -111,6 +112,8 @@ def _run(
     given, is the --settings named in place of every settings file;
     `warnings` False gives no --buildifier-warnings; `without` drops from the
     child's import path every entry naming that package, and its site's.
+    `placed` is written into the copy and given as nothing, as sq_check's
+    `placed` (MathJax, under the docs).
     """
     every = {
         "pyproject.toml": pyproject,
@@ -120,7 +123,7 @@ def _run(
         ".github/actionlint.yaml": ACTIONLINT,
         **(settings or {}),
     }
-    root = _copy(tmp_path / "copy", {**every, **files})
+    root = _copy(tmp_path / "copy", {**every, **files, **(placed or {})})
     scratch = tmp_path / "test_tmpdir"
     scratch.mkdir()
     # -S: no site folder of the interpreter's own, whose .pth files would
@@ -612,8 +615,14 @@ def test_the_development_data_named_is_refused_as_today(tmp_path: Path) -> None:
     assert f"src/ names {word}/, which never ships (ADR 0053)" in run.output
 
 
-SITE_CONF = 'extensions = ["sphinx.ext.doctest"]\nexclude_patterns = ["_build"]\n'
+SITE_CONF = (
+    'extensions = ["sphinx.ext.doctest"]\nexclude_patterns = ["_build"]\n'
+    'html_static_path = ["_static"]\n'
+)
 """A site of Sphinx's own theme, with doctests: the docs kind's cases."""
+
+MATHJAX = {"docs/_static/mathjax/tex-chtml.js": "// MathJax\n"}
+"""MathJax's script where docs/conf.py's mathjax_path finds it, placed."""
 
 PAGE = """\
 Title
@@ -630,7 +639,7 @@ Title
 def test_a_doctest_with_another_answer_fails_naming_its_page(tmp_path: Path) -> None:
     """Sphinx's doctest builder fails the docs, naming the page, after html."""
     files = {"docs/conf.py": SITE_CONF, "docs/index.rst": PAGE.format(answer="3")}
-    run = _run(tmp_path, "docs", files)
+    run = _run(tmp_path, "docs", files, placed=MATHJAX)
     assert run.code == 1, run.output
     assert "== sphinx html:" in run.output and "== sphinx doctest:" in run.output
     assert "index.rst" in run.output and "1 failure" in run.output, run.output
@@ -639,9 +648,23 @@ def test_a_doctest_with_another_answer_fails_naming_its_page(tmp_path: Path) -> 
 def test_the_same_page_with_its_answer_passes(tmp_path: Path) -> None:
     """The same page with the right answer passes both builders."""
     files = {"docs/conf.py": SITE_CONF, "docs/index.rst": PAGE.format(answer="2")}
-    run = _run(tmp_path, "docs", files)
+    run = _run(tmp_path, "docs", files, placed=MATHJAX)
     assert run.code == 0, run.output
     assert "1 tests" in run.output and "docs: 2 files passed" in run.output
+
+
+def test_a_site_without_mathjax_fails_naming_its_script(tmp_path: Path) -> None:
+    """The same site with MathJax not placed builds, yet fails the docs.
+
+    Sphinx says nothing of a static folder that lacks MathJax: the pages
+    would load a script that is not there.
+    """
+    files = {"docs/conf.py": SITE_CONF, "docs/index.rst": PAGE.format(answer="2")}
+    static = {"docs/_static/switcher.json": "[]\n"}
+    run = _run(tmp_path, "docs", files, placed=static)
+    assert run.code == 1, run.output
+    assert "_static/mathjax/tex-chtml.js is not in the html build" in run.output
+    assert "docs: sphinx html failed" in run.output, run.output
 
 
 def test_a_warning_fails_the_docs(tmp_path: Path) -> None:
