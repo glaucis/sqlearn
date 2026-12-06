@@ -60,7 +60,7 @@ def rss():
         ok = kernel32.K32GetProcessMemoryInfo(
             kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
         assert ok
-        return counters.WorkingSetSize // 1024 * (2 + len(rounds))
+        return counters.WorkingSetSize // 1024
     out = subprocess.run(["ps", "-o", "rss=", "-p", str(os.getpid())],
                          capture_output=True, text=True, check=True).stdout
     return int(out.strip())
