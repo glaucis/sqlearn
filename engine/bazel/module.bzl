@@ -347,7 +347,8 @@ def sq_module(name, deps, symbols, out = SQ_MODULE_NAME, map = "_duckdb.map", **
             (//engine/bazel/python:nanobind_cpython_symbols), read on macOS
             alone: on Linux a shared object leaves what it does not define
             to the interpreter without a list, and on Windows a DLL takes
-            it from python3.lib.
+            it from python3.lib (the file is given there, unread, as
+            sq_by_place keeps no branch for None).
         out: The binary's name, SQ_MODULE_NAME's by the place.
         map: The linker's map's name.
         **kwargs: Common attributes.
@@ -360,8 +361,10 @@ def sq_module(name, deps, symbols, out = SQ_MODULE_NAME, map = "_duckdb.map", **
             macos_arm64 = symbols,
             linux_x86_64 = None,
             linux_aarch64 = None,
-            windows_x86_64 = None,
-            windows_aarch64 = None,
+            # sq_by_place reads None as no Windows branch at all, so
+            # Windows is given the file, which its link never reads.
+            windows_x86_64 = symbols,
+            windows_aarch64 = symbols,
         ),
         system = _SYSTEM,
         out = out,
