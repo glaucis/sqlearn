@@ -943,33 +943,33 @@ probe that compiles nothing.
   <CXX_WINDOWS>` green on Windows; `skipped_on_windows.txt`'s `[change]`
   section, which 8b extends.
 
-- [ ] **Step 1: Write the failing tests**: `windows_checks_test` (on the Mac:
+- [x] **Step 1: Write the failing tests**: `windows_checks_test` (on the Mac:
   a stand-in macro file with a `check` rule call that sets its own
   `target_compatible_with` fails it, by its cases file, as `full_rows_test`'s
   stand-in); `one_home_test` holds that the skip lists are two files of one
   scheme, read by one check.
-- [ ] **Step 2: Run** → `windows_checks_test` fails (no macro calls
+- [x] **Step 2: Run** → `windows_checks_test` fails (no macro calls
   `sq_check_compatibility()` yet).
-- [ ] **Step 3: Write** the groups' Windows sources, the incompatibilities,
+- [x] **Step 3: Write** the groups' Windows sources, the incompatibilities,
   the constant on the checks, the workflow's filter. Each group's
   `<g>_args_test` on Windows holds its lines to the MSVC branch of
   `flags.bzl`, as on macOS and Linux.
-- [ ] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier → the
+- [x] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier → the
   same count as before plus the new tests, and no Mac or Linux skip list
   line changed.
-- [ ] **Step 5 [GitHub]**: both Windows places by change with the default
+- [x] **Step 5 [GitHub]**: both Windows places by change with the default
       patterns, `CXX_WINDOWS` (ruling 19: the module, the extension, DuckDB's
       step and the Python-run tests wait for 8b) → the analysis round clean,
       every group's test passes in `dev`, with AddressSanitizer. The skip check
       prints every test skipped as incompatible; each becomes a line of
       `[change]` with its reason, or is read as a test the stage lost and fixed.
       Write the run ids, times, the tests' count.
-- [ ] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
+- [x] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
   the Windows handler on purpose (#106)`) making `handler_windows.cpp`'s
   filter return before it writes the report → crash's test fails on both
   Windows places alone (macOS and Linux do not compile the file); reverted,
   checked exact, the next run green.
-- [ ] **Step 7: Commit**: `build: the groups' tests on Windows under Bazel
+- [x] **Step 7: Commit**: `build: the groups' tests on Windows under Bazel
   (#106)`.
 
 ### Task 6: Checkpoint: today's first stage under Bazel
