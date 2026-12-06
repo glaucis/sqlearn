@@ -84,7 +84,7 @@ ROWS=(
 NO_ROW=(
   "macos linux|debug|no proof runs it on macOS or Linux: its flags tests (engine/bazel/flags_test.bzl) hold its -O0, by change"
   "macos linux|profile|no proof runs it: it builds the benchmark programs, which no check runs (ADR 0072); its flags tests hold its levels, by change"
-  "windows|profile|no Windows stage of #89 built it, and no proof runs it: the benchmarks are not built on Windows (part 8a's ruling 10); MSVC's flags rows (engine/bazel/tests, msvc_profile_*) hold its lines, by change"
+  "windows|profile|no Windows stage of #89 built it, and no proof runs it: the benchmarks are not built on Windows (part 8a's ruling 10); MSVC's flags rows (engine/bazel/tests, msvc_profile_*) hold its flags on each target by change, and msvc_profile_lines its whole lines only under bazel.yml's -f flavor=profile, never run yet"
 )
 
 place=""

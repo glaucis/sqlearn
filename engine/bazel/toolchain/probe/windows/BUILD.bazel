@@ -52,12 +52,14 @@ sh_test(
 cc_binary(
     name = "hello_first",
     features = ["-generate_pdb_file"],
+    target_compatible_with = ["@platforms//os:windows"],
     deps = ["//engine/bazel/toolchain/probe:hello_objects"],
 )
 
 cc_binary(
     name = "hello_second",
     features = ["-generate_pdb_file"],
+    target_compatible_with = ["@platforms//os:windows"],
     deps = ["//engine/bazel/toolchain/probe:hello_objects"],
 )
 

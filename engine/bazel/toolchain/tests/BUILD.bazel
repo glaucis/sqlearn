@@ -17,8 +17,7 @@ sh_test(
     args = ["$(rootpath //engine/bazel/toolchain:wrapper.sh)"],
     data = ["//engine/bazel/toolchain:wrapper.sh"],
     # Not Windows': the wrapper is the Clang toolchains' (repos.bzl's _tools
-    # links MSVC's tools as they are), and under Git's bash its TERM case raced
-    # once (run 47700385230).
+    # links MSVC's tools as they are).
     target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
@@ -30,6 +29,24 @@ py_test(
     srcs = ["toolchain_failures_test.py"],
     args = ["$(rootpaths //engine/bazel/toolchain:rules)"],
     data = ["//engine/bazel/toolchain:rules"],
+    # No __init__.py is made: the test imports nothing of this package.
+    legacy_create_init = 0,
+)
+
+# The ccache repos.bzl asks on Windows (_WINDOWS_CCACHE) is the version
+# `just runner tools` pins (just/tools.just): written twice, held equal.
+py_test(
+    name = "windows_ccache_pin_test",
+    size = "small",
+    srcs = ["windows_ccache_pin_test.py"],
+    args = [
+        "$(rootpath //engine/bazel/toolchain:repos.bzl)",
+        "$(rootpaths //:justfiles)",
+    ],
+    data = [
+        "//:justfiles",
+        "//engine/bazel/toolchain:repos.bzl",
+    ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )

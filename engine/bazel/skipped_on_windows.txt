@@ -14,9 +14,10 @@
 # `check` is incompatible there through sq_check_compatibility()
 # (//engine/bazel/tests:windows_checks_test), so no section lists one. The
 # by-change tier's patterns are //..., as elsewhere, since part 8b's task 10
-# (which widened ruling 19's CXX_WINDOWS); the Python test files of the
-# Mac's and Linux's tooling are incompatible there by SQ_WINDOWS_SKIPPED,
-# tests/conftest.py's WINDOWS_SKIPPED (engine/bazel/pytest.bzl, ruling 18).
+# (before it, ruling 19 kept Windows to the engine's tests); the Python test
+# files of the Mac's and Linux's tooling are incompatible there by
+# SQ_WINDOWS_SKIPPED, tests/conftest.py's WINDOWS_SKIPPED
+# (engine/bazel/pytest.bzl, ruling 18).
 
 [change]
 //:checks_cover_test the checks' own machinery; no check runs on Windows (ruling 9)
@@ -121,7 +122,7 @@
 //engine/bazel/tests:mathjax_layout_test the docs, not built on Windows (ruling 10 of part 8a's plan)
 //engine/bazel/tests:mathjax_pins_test the docs, not built on Windows (ruling 10 of part 8a's plan)
 //engine/bazel/tests:msvc_debug_lines MSVC's debug lines, held in their own flavour alone; this row is dev's
-//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone; this row is dev's
+//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone, which no row and no by-change run builds: they run only under bazel.yml's -f flavor=profile, never run yet; this row is dev's
 //engine/bazel/tests:msvc_release_lines MSVC's release lines, held in their own flavour alone; this row is dev's
 //engine/bazel/tests:mull_pins_test Mull, macOS's alone (ruling 10 of part 8a's plan)
 //engine/bazel/tests:mutate_flavour_must_catch2 a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
@@ -332,7 +333,7 @@
 //engine/bazel/tests:tysan_needs_llvm_test a flavour refused under Xcode's clang with its Fix: line; Xcode's clang is macOS's alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
-//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
@@ -563,7 +564,7 @@
 //engine/bazel/tests:mathjax_layout_test the docs, not built on Windows (ruling 10 of part 8a's plan)
 //engine/bazel/tests:mathjax_pins_test the docs, not built on Windows (ruling 10 of part 8a's plan)
 //engine/bazel/tests:msvc_debug_lines MSVC's debug lines, held in their own flavour alone; this row is dev's
-//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone; this row is dev's
+//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone, which no row and no by-change run builds: they run only under bazel.yml's -f flavor=profile, never run yet; this row is dev's
 //engine/bazel/tests:msvc_release_lines MSVC's release lines, held in their own flavour alone; this row is dev's
 //engine/bazel/tests:mull_paths_test Mull's plugin and mull.yml's paths, read on macOS alone: Mull is macOS's proof
 //engine/bazel/tests:mull_pins_test Mull, macOS's alone (ruling 10 of part 8a's plan)
@@ -787,7 +788,7 @@
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
-//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
@@ -1123,7 +1124,7 @@
 //engine/bazel/tests:mathjax_layout_test the docs, not built on Windows (ruling 10 of part 8a's plan)
 //engine/bazel/tests:mathjax_pins_test the docs, not built on Windows (ruling 10 of part 8a's plan)
 //engine/bazel/tests:msvc_dev_lines MSVC's dev lines, held in their own flavour alone; this row is debug's
-//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone; this row is debug's
+//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone, which no row and no by-change run builds: they run only under bazel.yml's -f flavor=profile, never run yet; this row is debug's
 //engine/bazel/tests:msvc_release_lines MSVC's release lines, held in their own flavour alone; this row is debug's
 //engine/bazel/tests:mull_paths_test Mull's plugin and mull.yml's paths, read on macOS alone: Mull is macOS's proof
 //engine/bazel/tests:mull_pins_test Mull, macOS's alone (ruling 10 of part 8a's plan)
@@ -1347,7 +1348,7 @@
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
-//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
@@ -1524,7 +1525,7 @@
 //engine/bazel/tests:mathjax_pins_test the docs, not built on Windows (ruling 10 of part 8a's plan)
 //engine/bazel/tests:msvc_debug_lines MSVC's debug lines, held in their own flavour alone; this row is release's
 //engine/bazel/tests:msvc_dev_lines MSVC's dev lines, held in their own flavour alone; this row is release's
-//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone; this row is release's
+//engine/bazel/tests:msvc_profile_lines MSVC's profile lines, held in their own flavour alone, which no row and no by-change run builds: they run only under bazel.yml's -f flavor=profile, never run yet; this row is release's
 //engine/bazel/tests:mull_paths_test Mull's plugin and mull.yml's paths, read on macOS alone: Mull is macOS's proof
 //engine/bazel/tests:mull_pins_test Mull, macOS's alone (ruling 10 of part 8a's plan)
 //engine/bazel/tests:mutate_flavour_must_catch2 a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
@@ -1747,7 +1748,7 @@
 //engine/bazel/toolchain/probe/long_link:debug_map_test the Mach-O debug map of a long link, macOS's linker alone
 //engine/bazel/toolchain/probe:conda_config_test conda's settings file for the locked Clang, Linux's alone
 //engine/bazel/toolchain/tests:check_tools_test the checks' own machinery; no check runs on Windows (ruling 9)
-//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are); under Git's bash its TERM case raced once (run 47700385230)
+//engine/bazel/toolchain/tests:wrapper_test the Clang toolchains' wrapper, which MSVC's toolchain does not use (repos.bzl's _tools links cl, link and lib as they are)
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)

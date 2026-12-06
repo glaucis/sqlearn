@@ -2,7 +2,10 @@
 # one list of them (//engine/bazel/tests:one_home_test). A section a tier and
 # row: [change] for the by-change tier, then one a row of full.sh's Linux
 # rows (dev, release, tsan, lsan), written from their first full runs (part
-# 5, task 11). A line is a test's label, a space and the reason.
+# 5, task 11); part 8 added the Windows toolchain's tests to [dev],
+# [release], [tsan] and [lsan] (37 lines each), proved by its final full
+# runs on Linux (the index plan's "Part 8b, as built"). A line is a test's
+# label, a space and the reason.
 # `python -m validation._bazel_runs skipped <bep> --expected <this file> --row
 # <row>` fails a run whose skipped tests are not its row's, either way: a test
 # skipped and not listed is a check Linux lost.

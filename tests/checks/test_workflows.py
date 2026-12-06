@@ -863,30 +863,34 @@ def test_bazels_patterns_follow_the_end_of_options():
 
 
 @pytest.mark.parametrize(
-    ("system", "given", "tested"),
-    [
-        ("Linux", "//...", "//..."),
-        ("Linux", "//engine/...", "//engine/..."),
-        ("Windows", "//x:all", "//x:all"),
-        ("Windows", "//...", "//..."),
-    ],
+    "given",
+    ["//...", "//engine/... -//engine/bench/...", "//x:all"],
 )
-def test_bazels_patterns_are_the_given_ones_on_every_place(
-    tmp_path, system, given, tested
-):
-    """The given patterns are tested on every place, Windows' default //...
-    too, since part 8b gave Windows its Python (task 10, which widened
-    ruling 19's CXX_WINDOWS)."""
-    env = tmp_path / "env"
+@pytest.mark.parametrize("name", ["The tests' targets, built", "The tests"])
+def test_bazels_patterns_are_the_given_ones_on_every_place(tmp_path, name, given):
+    """The given patterns are what Bazel builds and tests, on every place,
+    Windows' default //... too since part 8b gave Windows its Python (task
+    10; before it, ruling 19 kept Windows to the engine's tests): each step
+    reads them from
+    its own environment, never through $GITHUB_ENV, where a newline in the
+    input could set another variable."""
+    assert _bazel_step(name)["env"]["PATTERNS"] == "${{ inputs.patterns }}"
+    called = tmp_path / "called"
+    bazel = tmp_path / "tools" / "bin" / "bazel"
+    bazel.parent.mkdir(parents=True)
+    bazel.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {called}\n')
+    bazel.chmod(0o755)
     found, _ = _run_bazel_step(
-        "The patterns tested",
+        name,
         tmp_path,
-        RUNNER_OS=system,
         PATTERNS=given,
-        GITHUB_ENV=str(env),
+        TIER="change",
+        FLAVOR="dev",
+        TAG_FILTERS="-full",
     )
     assert found == 0
-    assert env.read_text() == f"TESTED={tested}\n"
+    words = called.read_text().splitlines()
+    assert words[words.index("--") + 1 :] == given.split()
 
 
 def test_todays_job_on_windows_configures_and_tests_the_engines_presets():

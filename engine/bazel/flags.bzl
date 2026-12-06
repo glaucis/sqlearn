@@ -646,7 +646,7 @@ def _guard_impl(ctx):
 sq_flavor_guard = rule(
     implementation = _guard_impl,
     doc = "Fail analysis with `refusal` when it is not empty: SQ_FLAVOR_REFUSAL, " +
-          "reached through both toolchains (engine/bazel/toolchain/BUILD.bazel), so " +
+          "reached through every toolchain (engine/bazel/toolchain/BUILD.bazel), so " +
           "every C++ target fails, ours and third-party, and an analysis test can " +
           "catch the failure (a select's no_match_error it cannot).",
     attrs = {"refusal": attr.string(doc = "The message to fail with, or empty.")},

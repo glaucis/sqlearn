@@ -26,59 +26,39 @@ load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
 
 # The groups, each linked through its module copy, `:<group>_module`: gram
 # and linalg where they are built, macOS and Linux, on their BLAS; on
-# Windows neither (no BLAS until #89, ruling 10 of part 8a's plan).
-_GROUPS = sq_by_place(
-    "the groups the module links",
-    linux_aarch64 = [
-        "core",
-        "crash",
-        "gram",
-        "linalg",
-        "raw",
-    ],
-    linux_x86_64 = [
-        "core",
-        "crash",
-        "gram",
-        "linalg",
-        "raw",
-    ],
-    macos_arm64 = [
-        "core",
-        "crash",
-        "gram",
-        "linalg",
-        "raw",
-    ],
-    windows_aarch64 = [
-        "core",
-        "crash",
-        "raw",
-    ],
-    windows_x86_64 = [
-        "core",
-        "crash",
-        "raw",
-    ],
-)
-
-# Their module copies, in that order.
-_BLAS_MODULES = [
-    "//engine/src/gram:gram_module",
-    "//engine/src/linalg:linalg_module",
+# Windows neither (no BLAS until #89, ruling 10 of part 8a's plan). Written
+# once a kind of place; the module copies are derived, in the same order.
+_WITH_BLAS = [
+    "core",
+    "crash",
+    "gram",
+    "linalg",
+    "raw",
 ]
 
-_GROUP_MODULES = [
-    "//engine/src/core:core_module",
-    "//engine/src/crash:crash_module",
-] + sq_by_place(
-    "the BLAS groups' module copies the module links",
-    linux_aarch64 = _BLAS_MODULES,
-    linux_x86_64 = _BLAS_MODULES,
-    macos_arm64 = _BLAS_MODULES,
-    windows_aarch64 = [],
-    windows_x86_64 = [],
-) + ["//engine/src/raw:raw_module"]
+_WITHOUT_BLAS = [
+    "core",
+    "crash",
+    "raw",
+]
+
+_GROUPS = sq_by_place(
+    "the groups the module links",
+    linux_aarch64 = _WITH_BLAS,
+    linux_x86_64 = _WITH_BLAS,
+    macos_arm64 = _WITH_BLAS,
+    windows_aarch64 = _WITHOUT_BLAS,
+    windows_x86_64 = _WITHOUT_BLAS,
+)
+
+_GROUP_MODULES = sq_by_place(
+    "the groups' module copies the module links",
+    linux_aarch64 = ["//engine/src/{0}:{0}_module".format(group) for group in _WITH_BLAS],
+    linux_x86_64 = ["//engine/src/{0}:{0}_module".format(group) for group in _WITH_BLAS],
+    macos_arm64 = ["//engine/src/{0}:{0}_module".format(group) for group in _WITH_BLAS],
+    windows_aarch64 = ["//engine/src/{0}:{0}_module".format(group) for group in _WITHOUT_BLAS],
+    windows_x86_64 = ["//engine/src/{0}:{0}_module".format(group) for group in _WITHOUT_BLAS],
+)
 
 # The registration of what the module links, in duckdb-python's order
 # (duckdb_python_link_extensions): the two capabilities, then the

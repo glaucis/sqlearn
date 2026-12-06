@@ -23,7 +23,7 @@ load(
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_clang_test", "sq_needs_llvm_test")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_compiler", "sq_by_place", "sq_on_our_platforms")
-load("//engine/bazel:pytest.bzl", "sq_windows_lists")
+load("//engine/bazel:pytest.bzl", "SQ_WINDOWS_NOT_BUILT", "sq_windows_lists")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
 load("//engine/bazel:tidy_test.bzl", "sq_iwyu_compatible_test")
@@ -1771,6 +1771,9 @@ py_test(
 # windows_skipped_test.py, which reads its stand-ins first).
 sq_windows_lists(name = "windows_lists")
 
+# Each file of SQ_WINDOWS_NOT_BUILT as a label, so the test finds it.
+_NOT_BUILT_FILES = ["//" + file.rpartition("/")[0] + ":" + file.rpartition("/")[2] for file in sorted(SQ_WINDOWS_NOT_BUILT)]
+
 py_test(
     name = "windows_skipped_test",
     size = "small",
@@ -1779,12 +1782,12 @@ py_test(
         "$(rootpath :windows_lists)",
         "$(rootpath //tests:conftest.py)",
         "$(rootpath windows_skipped_cases.json)",
-    ],
+    ] + ["$(rootpath {})".format(file) for file in _NOT_BUILT_FILES],
     data = [
         "windows_skipped_cases.json",
         ":windows_lists",
         "//tests:conftest.py",
-    ],
+    ] + _NOT_BUILT_FILES,
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
 )

@@ -106,12 +106,13 @@ sq_version_file = rule(
 SQ_PIN_READER = r"""pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }"""
 
 # $1 the compiler, $2 the template, $3 pins.cmake, $4 the header, $5 the
-# build type, $6 the target, $7 sqlearn's version (checked by sq_version).
+# build type, $6 the target, $7 sqlearn's version (checked by sq_version),
+# $8 the source MSVC's preprocessor reads (a declared input, _MSC_PROBE).
 # Each other value is refused, as CMake refuses it, when a C++ string
 # literal cannot hold it as it is.
 _COMMAND = r"""
 set -eu
-cxx=$1 template=$2 pins=$3 header=$4 build_type=$5 target=$6 sqlearn_version=$7
+cxx=$1 template=$2 pins=$3 header=$4 build_type=$5 target=$6 sqlearn_version=$7 probe=$8
 case "$cxx" in
 */cl.exe)
   # MSVC, as CMake identifies it: _MSC_FULL_VER (19 52 37025) and
@@ -120,10 +121,7 @@ case "$cxx" in
   # come after the toolchain's for sed.
   export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
   PATH="$PATH:/usr/bin:/bin"
-  probe="$header.msc.cpp"
-  printf 'sq_msc _MSC_FULL_VER _MSC_BUILD\n' > "$probe"
   found=$("$cxx" /nologo /EP "$probe" 2> /dev/null | sed -n 's/^sq_msc \([0-9]*\) \([0-9]*\)/\1 \2/p')
-  rm -f "$probe"
   full=${found%% *} build=${found#* }
   case "$full-$build" in
     [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*) ;;
@@ -174,6 +172,10 @@ sed -e "s|@SQ_SQLEARN_VERSION@|$sqlearn_version|" \
     "$template" > "$header"
 """
 
+# What MSVC's preprocessor writes out for the command's MSVC branch: a
+# declared input, so the action writes nothing but its header.
+_MSC_PROBE = "sq_msc _MSC_FULL_VER _MSC_BUILD\n"
+
 def _header_impl(ctx):
     found = sq_cc_toolchain(ctx)
     cc = found.toolchain
@@ -188,9 +190,11 @@ def _header_impl(ctx):
         ),
     )
     header = ctx.actions.declare_file("{}/{}".format(ctx.label.name, _HEADER))
+    probe = ctx.actions.declare_file("{}/msc_probe.cpp".format(ctx.label.name))
+    ctx.actions.write(probe, _MSC_PROBE)
     ctx.actions.run_shell(
         outputs = [header],
-        inputs = [ctx.file.template, ctx.file.pins],
+        inputs = [ctx.file.template, ctx.file.pins, probe],
         # The compiler, with the tools' identity (engine/bazel/toolchain/):
         # another compiler writes the header again.
         tools = cc.all_files,
@@ -203,6 +207,7 @@ def _header_impl(ctx):
             ctx.attr.build_type,
             ctx.attr.target,
             sq_version(ctx),
+            probe.path,
         ],
         env = env,
         mnemonic = "BuildIdentity",

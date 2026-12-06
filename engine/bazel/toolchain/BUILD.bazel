@@ -26,10 +26,14 @@ load(":msvc.bzl", "sq_msvc_toolchain")
 package(default_visibility = ["//visibility:public"])
 
 # The repository rules of the tools, whose ccache folder the stores' Python
-# test reads (tests/validation:test__stores).
+# test reads (tests/validation:test__stores), and whose Windows ccache
+# version tests:windows_ccache_pin_test holds to just/tools.just's.
 exports_files(
     ["repos.bzl"],
-    visibility = ["//tests/validation:__pkg__"],
+    visibility = [
+        "//engine/bazel/toolchain/tests:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
 )
 
 # Mull's and MathJax's pins, which //engine/bazel/tests:mull_pins_test and

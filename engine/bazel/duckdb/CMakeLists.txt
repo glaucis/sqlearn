@@ -62,9 +62,9 @@ if(MSVC)
   # with it the Windows build's cache was 2 GB (the Windows log's §4.7).
   set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "")
   # CMake names the object of a source outside the tree by the source's whole
-  # path, so the longest path under the build folder was 245 characters
-  # (runs 47665513653, 47665516459), near cl.exe's 260: an object whose path
-  # passes 240 is named by a hash instead.
+  # path, so the longest path under the build folder (step.bzl's _duckdb)
+  # came near cl.exe's 260: an object whose path passes 240 is named by a
+  # hash instead, and the longest is 238 (runs 47706575546, 47706581596).
   set(CMAKE_OBJECT_PATH_MAX 240)
 endif()
 

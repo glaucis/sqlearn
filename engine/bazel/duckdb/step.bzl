@@ -247,11 +247,13 @@ def _impl(ctx):
 
     # Beside bin/, never inside it: no target's output can land there. On
     # Windows in the output base itself, two folders above the execution
-    # root: beside bin/ an object's path passed cl.exe's 260 characters
-    # (C1083, 268 characters, run 47661454390); there, in _sq_step/step_msvc,
-    # the longest was 247 (CMake names an object of a source outside the
-    # tree by the source's whole path, run 47662437067), so its name is
-    # short too. The folder's name is fixed, so two step actions at once
+    # root, as _duckdb: beside bin/ an object's path passed cl.exe's 260
+    # characters (C1083, 268 characters, run 47661454390); in a first folder
+    # there, _sq_step/step_msvc, the longest was still 247 (CMake names an
+    # object of a source outside the tree by the source's whole path, run
+    # 47662437067), so the name is short, and CMakeLists.txt's
+    # CMAKE_OBJECT_PATH_MAX names the longest objects by a hash: 238 at most
+    # since (runs 47706575546, 47706581596). The folder's name is fixed, so two step actions at once
     # would empty each other's folder (step.sh's rm -rf): Windows has one
     # step, :step_msvc, built in one configuration alone (the transition to
     # release; step_folder_test holds it), so one such action runs at a

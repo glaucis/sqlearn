@@ -33,7 +33,8 @@ and the tests' tools (`@sq_test_tools`).
   tooling (//engine/bazel/tests:windows_skipped_test holds the two equal);
   the second, each with its reason, the files whose subject Windows does
   not build or run (ruling 10). `sq_windows_lists(name)` writes both, for
-  that test.
+  that test, and `sq_pytest_files` exports a package's files of the second
+  to it, which fails when one is no file of the checkout.
 - `sq_pytest_files(files, not_ported, options = {})`: one `sq_pytest` a file
   of `options`, named as the file without `.py`; a file of `not_ported` gets
   none, and loading fails when a file of `files` is in neither. It also
@@ -449,6 +450,13 @@ def sq_pytest_files(files, not_ported, options = {}):
         fail(("{} in {} is named nowhere: neither ported (options) nor not ported.\n" +
               "Fix: give it its arguments in options ({{}} for none), or its fate in " +
               "not_ported").format(", ".join(neither), native.package_name()))
+
+    # The package's files of SQ_WINDOWS_NOT_BUILT, which
+    # //engine/bazel/tests:windows_skipped_test is given to find.
+    package = native.package_name() + "/"
+    not_built = [f.removeprefix(package) for f in SQ_WINDOWS_NOT_BUILT if f.startswith(package) and "/" not in f.removeprefix(package)]
+    if not_built:
+        native.exports_files(not_built, visibility = ["//engine/bazel/tests:__pkg__"])
     gate = []
     for file in files:
         if file in not_ported:

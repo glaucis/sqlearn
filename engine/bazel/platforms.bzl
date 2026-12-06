@@ -100,9 +100,22 @@ SQ_PLATFORMS = [
     "//engine/bazel/platforms:linux_aarch64",
 ] + SQ_WINDOWS
 
-# Where a select of sq_by_place is built when its caller gives no Windows
-# value, as a message names it.
-_EVERY_PLACE = "macOS arm64, Linux x86-64 and Linux aarch64"
+# The places a message of sq_not_built names, in SQ_PLATFORMS' order.
+_PLACE_NAMES = ["macOS arm64", "Linux x86-64", "Linux aarch64"]
+_WINDOWS_NAMES = ["Windows x86-64", "Windows arm64"]
+
+def _listed(names):
+    """Return `names` as prose: commas, then "and" before the last."""
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+def _built_on(windows_x86_64 = None, windows_aarch64 = None):
+    """Return where a select is built: the other places, and each Windows place given a value."""
+    windows = [name for name, value in zip(_WINDOWS_NAMES, [windows_x86_64, windows_aarch64]) if value != None]
+    return _listed(_PLACE_NAMES + windows)
+
+# Where a select is built when its caller gives no Windows value, as a
+# message names it.
+_EVERY_PLACE = _built_on()
 
 # What every Fix: line of a select with no branch for the place ends with.
 _ELSEWHERE = "Windows builds the two stages of part 8 alone; the rest waits for #89"
@@ -130,7 +143,7 @@ def sq_on_our_platforms(labels):
         no_match_error = sq_not_built(
             "what the lock gives (its packages, the wheel's platform tag)",
             _BUILD_THERE,
-            built = _EVERY_PLACE + ", Windows x86-64 and Windows arm64",
+            built = _listed(_PLACE_NAMES + _WINDOWS_NAMES),
         ),
     )
 
@@ -181,7 +194,7 @@ def sq_by_place(what, macos_arm64, linux_x86_64, linux_aarch64, windows_x86_64 =
             windows_x86_64,
             windows_aarch64,
         ),
-        no_match_error = sq_not_built(what, _BUILD_THERE),
+        no_match_error = sq_not_built(what, _BUILD_THERE, built = _built_on(windows_x86_64, windows_aarch64)),
     )
 
 def sq_with_the_step(what, on_windows = False):
@@ -211,7 +224,7 @@ def sq_with_the_step(what, on_windows = False):
             windows,
             windows,
         ),
-        no_match_error = sq_not_built(what, _BUILD_THERE),
+        no_match_error = sq_not_built(what, _BUILD_THERE, built = _built_on(windows, windows)),
     )
 
 def sq_by_compiler(what, apple, llvm, msvc = None):
@@ -239,7 +252,7 @@ def sq_by_compiler(what, apple, llvm, msvc = None):
             msvc,
             msvc,
         ),
-        no_match_error = sq_not_built(what, _BUILD_THERE),
+        no_match_error = sq_not_built(what, _BUILD_THERE, built = _built_on(msvc, msvc)),
     )
 
 # What no Windows stage builds or runs, as target_compatible_with:

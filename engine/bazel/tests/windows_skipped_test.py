@@ -11,9 +11,12 @@ files whose subject is not built or not exercised on Windows, each with its
 reason (ruling 18 as amended by task 10: `test_crash_report.py`'s tests are
 all POSIX signals', skipped on win32, though its subject is built): none of
 them may be an entry of the first, or lie under one, so the first stays
-exactly conftest.py's.
+exactly conftest.py's, and each must be a test file of the checkout (the
+BUILD file gives each as data), so a renamed or deleted file is not left
+named there.
 
     windows_skipped_test.py <lists.json> <tests/conftest.py> <cases.json>
+        [<a file of SQ_WINDOWS_NOT_BUILT, as found> ...]
 
 `lists.json` is what `sq_windows_lists` writes (`{"skipped": [...],
 "not_built": {file: reason}}`); conftest.py's tuple is read with `ast`,
@@ -50,9 +53,16 @@ def conftest_skipped(text: str) -> list[str]:
 
 
 def faults(
-    skipped: list[str], not_built: dict[str, str], today: list[str]
+    skipped: list[str],
+    not_built: dict[str, str],
+    today: list[str],
+    found_files: set[str] | None = None,
 ) -> list[str]:
-    """Return each fault of Bazel's lists beside today's tuple, one a line."""
+    """Return each fault of Bazel's lists beside today's tuple, one a line.
+
+    `found_files` are the files of the checkout given; None reads no file
+    (the stand-ins, whose names are made up).
+    """
     found = []
     if not today:
         found.append(
@@ -93,17 +103,25 @@ def faults(
                 f"{file} in SQ_WINDOWS_NOT_BUILT is not a test file under tests/.\n"
                 "Fix: name the file as tests/<path>.py"
             )
+        elif found_files is not None and file not in found_files:
+            found.append(
+                f"{file} in SQ_WINDOWS_NOT_BUILT is no file of the checkout.\n"
+                "Fix: take it out, or name the file it became "
+                "(engine/bazel/pytest.bzl)"
+            )
     return found
 
 
 def main(argv: list[str]) -> int:
     """Run the stand-ins, then the real lists; 0 when all is as it must be."""
-    if len(argv) != 3:
+    if len(argv) < 3:
         print(  # noqa: T201
-            "windows_skipped_test.py <lists.json> <tests/conftest.py> <cases.json>"
+            "windows_skipped_test.py <lists.json> <tests/conftest.py> <cases.json> "
+            "[<a file of SQ_WINDOWS_NOT_BUILT> ...]"
         )
         return 2
-    lists, conftest, cases = (Path(a) for a in argv)
+    lists, conftest, cases = (Path(a) for a in argv[:3])
+    found_files = {a for a in argv[3:] if Path(a).is_file()}
     problems = []
     for case in json.loads(cases.read_text()):
         today = conftest_skipped(case["conftest"])
@@ -116,7 +134,7 @@ def main(argv: list[str]) -> int:
             )
     given = json.loads(lists.read_text())
     today = conftest_skipped(conftest.read_text())
-    problems += faults(given["skipped"], given["not_built"], today)
+    problems += faults(given["skipped"], given["not_built"], today, found_files)
     for problem in problems:
         print(problem, end="\n\n")  # noqa: T201
     if not problems:

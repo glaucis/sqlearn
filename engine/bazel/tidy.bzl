@@ -187,8 +187,9 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
     sq_before_checks("sq_tidy_test", name)
 
     # No check runs on Windows (ruling 9 of part 8a's plan): the caller's
-    # constraints, and never there.
-    compatible = sq_check_compatibility(kwargs.pop("target_compatible_with", []))
+    # constraints, and never there, given once to the unit and once to the
+    # test, each through the function.
+    given = kwargs.pop("target_compatible_with", [])
     unit = name + "_unit"
     (_sq_tidy_unit_in_release if in_release else _sq_tidy_unit)(
         name = unit,
@@ -198,7 +199,7 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
         tags = ["manual"],
         # Where the test is not built, nor is the unit read: a source of one
         # platform alone is compiled nowhere else.
-        target_compatible_with = compatible,
+        target_compatible_with = sq_check_compatibility(given),
         visibility = ["//visibility:private"],
     )
     args = [
@@ -223,7 +224,7 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
             "check",
             "check_analysis",
         ],
-        target_compatible_with = sq_check_compatibility(compatible),
+        target_compatible_with = sq_check_compatibility(given),
         # No __init__.py is made: the body imports the module by its name.
         legacy_create_init = 0,
         **kwargs

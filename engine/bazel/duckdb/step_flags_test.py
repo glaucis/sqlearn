@@ -32,11 +32,10 @@ lines 41-58), compiled by the locked LLVM, whose check is its packages'.
 
 import json
 import os
-import shlex
 import sys
 from pathlib import Path
 
-from engine.bazel.duckdb.step_records import cache
+from engine.bazel.duckdb.step_records import cache, compile_arguments
 
 RELEASE = ("-O3", "-DNDEBUG")
 """Release's level, on every compile of DuckDB's on macOS and Linux."""
@@ -248,22 +247,6 @@ def msvc_spelling(flag: str) -> str:
     )
 
 
-def arguments(entry: dict) -> list[str]:
-    """Return a compile's arguments, the compiler first.
-
-    A Windows command keeps its backslashes (shlex's POSIX rules would read
-    each as an escape): split without them, each word's quotes taken off.
-    """
-    if "arguments" in entry:
-        return list(entry["arguments"])
-    if "\\" in entry["command"]:
-        return [
-            word[1:-1] if len(word) > 1 and word[0] == word[-1] == '"' else word
-            for word in shlex.split(entry["command"], posix=False)
-        ]
-    return shlex.split(entry["command"])
-
-
 def is_duckdb(entry: dict) -> bool:
     """Return whether a compile is of DuckDB's tree."""
     return "/external/duckdb/" in source(entry) or output(entry).startswith(
@@ -315,7 +298,7 @@ def flag_failures(
     for entry in entries:
         if source(entry).endswith(RESOURCE_SUFFIXES):
             continue
-        args = arguments(entry)
+        args = compile_arguments(entry, windows=windows)
         if windows:
             args = [args[0]] + [msvc_spelling(a) for a in args[1:]]
         name = source(entry)
@@ -354,6 +337,12 @@ def launcher_failures(
     the lock's packages (engine/cmake/ccache.cmake) on macOS too.
     """
     failures = []
+    windows = place in WINDOWS
+    which = (
+        "@sq_build_tools' ccache (just runner tools')"
+        if windows
+        else "the locked ccache"
+    )
     check = COMPILER_CHECK[place]
     if flavour == "sanitize":
         check = SANITIZE_CHECK
@@ -370,7 +359,7 @@ def launcher_failures(
                     f"{compiler or 'none'}, which runs no locked {tool}"
                 )
     ccache = values.get("SQ_CCACHE", "")
-    if place in WINDOWS:
+    if windows:
         if not slashes(ccache).endswith(WINDOWS_CCACHE):
             failures.append(
                 f"the step's ccache is {ccache or 'none'}, not @sq_build_tools' "
@@ -389,17 +378,21 @@ def launcher_failures(
             failures.append(f"{language}'s launcher does not set {check}: {launcher}")
         if not launcher or launcher[-1] != ccache:
             failures.append(
-                f"{language}'s launcher does not end with the locked ccache: {launcher}"
+                f"{language}'s launcher does not end with {which}: {launcher}"
             )
         compilers[language] = values.get(f"CMAKE_{language}_COMPILER", "")
-    # Windows' paths compared with `/` alone, and in any case (CMake may
-    # write the drive's letter in either).
-    known = {slashes(c).lower() for c in compilers.values() if c}
+
+    # Paths compared with `/` alone; on Windows in any case too (CMake may
+    # write the drive's letter in either), elsewhere as written.
+    def same(path: str) -> str:
+        return slashes(path).lower() if windows else slashes(path)
+
+    known = {same(c) for c in compilers.values() if c}
     for entry in entries:
         if source(entry).endswith(RESOURCE_SUFFIXES):
             continue
-        first = arguments(entry)[0]
-        if slashes(first).lower() not in known:
+        first = compile_arguments(entry, windows=windows)[0]
+        if same(first) not in known:
             failures.append(
                 f"{entry['file']} is compiled by {first}, "
                 "not a compiler the launcher runs"

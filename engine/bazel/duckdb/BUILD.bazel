@@ -390,6 +390,16 @@ sq_sanitize_folder_test(
 # The paths test's reader of paths, held to made-up records: each shape a
 # compile gives a path (glued to a flag, after one, a definition's value, a
 # relative escape) is refused outside the places the step may read.
+# step_flags_test's reading of a compile's arguments by the place, never by
+# the command's text, held to made-up commands (step_records.py).
+py_test(
+    name = "step_arguments_test",
+    size = "small",
+    srcs = ["step_arguments_test.py"],
+    legacy_create_init = 0,
+    deps = [":step_records"],
+)
+
 # The paths test's reader of macOS's and Linux's paths, not Windows', as
 # that test is not (above).
 py_test(
