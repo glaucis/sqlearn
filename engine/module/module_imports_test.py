@@ -10,14 +10,17 @@ the loader's list must name; the binary has the place's name
 (`_duckdb.abi3.so` on macOS and Linux, `_duckdb.pyd` on Windows); the
 functions the extension registers where gram and linalg are built (SQ_GRAM,
 SQ_LINALG: macOS and Linux, on their BLAS) are there, and on Windows, where
-neither is built (no BLAS, #89), they are not; and nothing comes from
-.venv.
+neither is built (no BLAS, #89), they are not; on Windows the binary
+names python3.dll, the stable ABI's, and no python3XY.dll of one version
+(part 8b's task 10: its import table's names, read as the binary's bytes);
+and nothing comes from .venv.
 
     module_imports_test.py <the site folder> <the version file> \
         <the binary's name> <with | without the BLAS functions>
 """
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -138,6 +141,27 @@ def main(site: str, version_file: str, binary: str, blas: str) -> int:
         f"the binary is {binary} (it is {_duckdb.__file__})",
         "name the module by the place (sq_module's out, engine/module/BUILD.bazel)",
     )
+
+    if binary.endswith(".pyd") and _duckdb.__file__:
+        # The DLLs a Windows binary imports are named in its import table as
+        # plain text: the stable ABI's is python3.dll.
+        named = sorted(
+            {
+                m.decode().lower()
+                for m in re.findall(
+                    rb"python3\d*\.dll",
+                    Path(_duckdb.__file__).read_bytes(),
+                    re.IGNORECASE,
+                )
+            }
+        )
+        check(
+            named == ["python3.dll"],
+            "the binary imports python3.dll alone of Python's DLLs "
+            f"(it names {', '.join(named) or 'none'})",
+            "link the module against python3.lib, the stable ABI's, never "
+            "python3XY.lib (engine/bazel/module.bzl)",
+        )
 
     folder = os.path.realpath(site)
     for module, file in [

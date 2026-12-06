@@ -506,7 +506,12 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
     `uv run` sets them today: `uv run --no-project python` in a recipe then
     runs the test's Python, never one uv would download or find elsewhere.
     """
-    tools = Path(arguments.tools).absolute().parent
+    tools = [Path(arguments.tools).absolute().parent]
+    if WINDOWS:
+        # A Windows program run through a link looks for its DLLs beside the
+        # link: Git's git.exe failed so (0xC0000135, run 47688926407). Each
+        # program's own folder goes on PATH in its link's place.
+        tools = sorted({link.resolve().parent for link in tools[0].iterdir()})
     tools_bin = Path(arguments.tools_bin).resolve()
     here = Path(__file__).absolute().parent
     imports = [
@@ -538,7 +543,7 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
         {
             "PATH": os.pathsep.join(
                 [
-                    str(tools),
+                    *map(str, tools),
                     str(tools_bin),
                     str(environment / PROGRAMS),
                     str(scripts),

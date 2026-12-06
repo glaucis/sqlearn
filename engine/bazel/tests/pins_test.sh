@@ -29,6 +29,16 @@ fix="Fix: run these two commands
   git submodule update --init
   git -C engine/duckdb-python submodule update --init external/duckdb"
 
+# On Windows the checkout's line ends follow core.autocrlf, true in the
+# runner's system configuration, which the tests' git (a link to Git's
+# cmd/git.exe, run from the runfiles) does not read: every file of every
+# submodule read as edited (runs 47688926407, 47688929437). Its status reads
+# them as the checkout wrote them; an LF file is never read as edited so.
+crlf=
+case $(uname -s) in
+MINGW* | MSYS*) crlf="-c core.autocrlf=true" ;;
+esac
+
 failed=0
 check() {
     dir=$1 name=$2
@@ -52,13 +62,8 @@ check() {
         failed=1
         return
     fi
-    edits=$("$git" -C "$root/engine/$dir" status --porcelain --ignore-submodules=all)
+    edits=$("$git" -C "$root/engine/$dir" $crlf status --porcelain --ignore-submodules=all)
     if [ -n "$edits" ]; then
-        echo "[DEBUG-pins] autocrlf: $("$git" -C "$root/engine/$dir" config --show-origin --get-all core.autocrlf 2>&1 | tr '\n' ' ')" >&2
-        echo "[DEBUG-pins] filemode: $("$git" -C "$root/engine/$dir" config --show-origin --get-all core.filemode 2>&1 | tr '\n' ' ')" >&2
-        echo "[DEBUG-pins] HOME=${HOME:-unset} USERPROFILE=${USERPROFILE:-unset} git=$git" >&2
-        "$git" -C "$root/engine/$dir" diff --stat 2>&1 | tail -2 | sed 's/^/[DEBUG-pins] /' >&2
-        "$git" -C "$root/engine/$dir" -c core.autocrlf=true status --porcelain --ignore-submodules=all 2>&1 | wc -l | sed 's/^/[DEBUG-pins] with autocrlf=true: /' >&2
         echo "engine/$dir has local edits, at its pinned commit:" >&2
         printf '%s\n' "$edits" | head -10 | sed 's/^/  /' >&2
         echo "Submodules are never edited: the build would carry the edits unseen." >&2
