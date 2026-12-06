@@ -999,30 +999,30 @@ probe that compiles nothing.
   run table, "Measured", the two twins' lists)
 - Test: `//engine/bazel/tests:full_rows_test`; the runs below
 
-- [ ] **Step 1: Save the reference list.** From the log of run 46355408635
+- [x] **Step 1: Save the reference list.** From the log of run 46355408635
   (`gh run view 46355408635 --log`), its `verify-windows-engine` part: each
   CTest test each preset (`release`, `debug` with the leak check, `dev`)
   ran on each runner, into the index plan under "Part 8a, as built" (one
   list; the two runners' differences, if any, named). Runs 46337537636 and
   46338377901, the first green, are named beside it as the stage's start
   (no leak check then).
-- [ ] **Step 2: Write the failing test**: `full_rows_test`'s Windows case;
+- [x] **Step 2: Write the failing test**: `full_rows_test`'s Windows case;
   run it → fails (no Windows rows).
-- [ ] **Step 3: Write** the rows and the workflow's full tier on Windows;
+- [x] **Step 3: Write** the rows and the workflow's full tier on Windows;
   run `full_rows_test` → passes.
-- [ ] **Step 4 [GitHub]**: both Windows places with `tier=full -f
+- [x] **Step 4 [GitHub]**: both Windows places with `tier=full -f
   today=true` → every row green; the skip check exact on each row; the
   `today` job gives today's CTest list on today's tree (its failures
   written, not fixed: the CMake build is not changed). Then by change twice
   with nothing changed between (the second warm): write each run's minutes,
   the entry's size and the cache's usage (ruling 13).
-- [ ] **Step 5: The twins.** Each test of step 1's list, and of the `today`
+- [x] **Step 5: The twins.** Each test of step 1's list, and of the `today`
       job's list where it differs (a test added since 2026-11-30), beside its
       Bazel twin in the runs of step 4 (a group's program, by its test cases'
       count from its log; the canaries; `conversion` and its control), or a line
       saying why it is gone. A test with neither is the stage not met: the part
       stops (the stop rule).
-- [ ] **Step 6: Commit**: `ci: the first Windows stage under Bazel, in full
+- [x] **Step 6: Commit**: `ci: the first Windows stage under Bazel, in full
   (#106)`, and `docs: part 8a of the move to Bazel, as built (#106)`.
 
 If stage 1 is not green on both places in both tiers, and nothing in this

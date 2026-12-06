@@ -72,17 +72,37 @@ macOS: not `sandbox_test`), which read git's state of the checkout or must never
 answer from a cache: six of `//tests/...`, `pins_test`, `//:checks_cover_test`
 and, on Linux, `sandbox_test`.
 
+**On Windows under Bazel** (part 8 of the move, until part 7 cuts over):
+`bazel.yml` runs on `windows-2025` and `windows-11-arm` with MSVC, its own
+rule-based toolchain (`@sq_msvc`, `engine/bazel/toolchain/msvc.bzl`) and Bazel's
+Windows binary from the lock. Until part 8b builds Python there, its default
+patterns are `full.sh --patterns windows-change` (`CXX_WINDOWS`: `//engine/...`
+less Bazel's Python and the packages of `//engine/bazel/...` that hold a
+`py_test`, then `//engine/bazel/tests:windows_tests`), and its tag filter is
+`-full,-check`: no check runs on Windows, each incompatible there
+(`windows_checks_test`). What it skips as incompatible is
+`engine/bazel/skipped_on_windows.txt`, a section a tier and row. Every Windows
+run begins with the analysis of `//...` (`continue-on-error`), the list of what
+has no Windows answer yet. Each group's program, the canaries MSVC has (`asan`
+in `dev`, `msvc_leak` in `debug`, with the debug heap's leak check linked into
+every test program there), `conversion` and its control run in `dev` by change;
+the `[dies]` cases of `crash_test`, which MSVC's `dev` filters out as CMake
+does, run in the full tier's `debug` and `release` rows. With `-f today=true`
+the `today` job configures today's presets and runs `just preset=<p> test
+local engine` for `release`, `debug` and `dev`, with CTest's JUnit files, to
+set beside Bazel's twins.
+
 **The full tier under Bazel** (part 5 of the move): one command,
-`bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` on
-GitHub's runners (`bazel.yml` with `-f tier=full`). It runs one `bazel test` a
-row, each with `--nocache_test_results`, so every test runs afresh while every
-compile and link may come from a cache: the `dev` row with the empty tag filter,
-every other with `--test_tag_filters=-check` (below); every row runs
-even when one fails, and a closing table gives each row's result, time and load
-(`--dry` prints the commands, `--rows` the rows). macOS's rows: `dev` (every
-tier of `//...`, the Python tests on 3.12, 3.13 and 3.14 and
-the slow twins among them), `release` (the benchmark programs built, never run;
-the release flavour's tests and the `leaks` tests), `llvm-dev` (dev's leak check
+`bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` or
+`--place windows` on GitHub's runners (`bazel.yml` with `-f tier=full`). It runs
+one `bazel test` a row, each with `--nocache_test_results`, so every test runs
+afresh while every compile and link may come from a cache: the `dev` row with
+the empty tag filter, every other with `--test_tag_filters=-check` (below);
+every row runs even when one fails, and a closing table gives each row's result,
+time and load (`--dry` prints the commands, `--rows` the rows). macOS's rows:
+`dev` (every tier of `//...`, the Python tests on 3.12, 3.13 and 3.14 and the
+slow twins among them), `release` (the benchmark programs built, never run; the
+release flavour's tests and the `leaks` tests), `llvm-dev` (dev's leak check
 under the locked LLVM), `tsan`, `lsan`, `tysan`, the sanitized SQL tests,
 `fuzzing`, `mutate` (Mull), `coverage` (the C++ gate) and the Python coverage
 gate. Linux's: `dev` (its leak check is `dev`'s own there), `release`, `tsan`
@@ -91,15 +111,18 @@ wheel and the Python tests read the release module in every flavour, the same
 programs `dev` and `release` already ran. DuckDB's steps' own tests are left out
 too: under `--config=llvm` the sanitized step's folder is another, and its tests
 there built a second sanitized DuckDB, about 7 minutes cold; `dev` runs them.
-`debug` and `profile` have no row: no proof runs them, and their flags tests run
-by change. `//engine/bazel/tests:full_rows_test` holds the rows to `.bazelrc`'s
-flavours. Until the cut-over, `just verify local deep` stays the judge.
-Measured on 2026-12-05 with the caches warm: 17 minutes on this Mac (the dev
-row 7.5, the Python gate 4), 23 on Linux x64 and 18 on arm64 (the dev row 13.5
-and 10). Fuzzing, Mull and both coverage gates keep their drivers
-(`validation/_fuzz.py`, `_mutate.py`, `_coverage.py`), which run the programs
-Bazel built: `bazel coverage` and rules_fuzzing were tried and not kept (the
-spec's §6.9).
+`debug` and `profile` have no row on macOS or Linux: no proof runs them there,
+and their flags tests run by change. Windows' rows are MSVC's `dev`, `debug` and
+`release` over `CXX_WINDOWS`, each filtering the checks out, `dev`'s too; no
+benchmark is built there, and `profile` has no row (no Windows stage of #89
+built it); the load column says `n/a`, since Git's bash has no `uptime`.
+`//engine/bazel/tests:full_rows_test` holds the rows to `.bazelrc`'s flavours.
+Until the cut-over, `just verify local deep` stays the judge. Measured on
+2026-12-05 with the caches warm: 17 minutes on this Mac (the dev row 7.5, the
+Python gate 4), 23 on Linux x64 and 18 on arm64 (the dev row 13.5 and 10).
+Fuzzing, Mull and both coverage gates keep their drivers (`validation/_fuzz.py`,
+`_mutate.py`, `_coverage.py`), which run the programs Bazel built:
+`bazel coverage` and rules_fuzzing were tried and not kept (the spec's §6.9).
 
 **The checks under Bazel** (part 6 of the move, until part 7 cuts `just` over):
 every check Bazel runs is a test tagged `check` and `check_<kind>` (format,
