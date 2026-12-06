@@ -317,6 +317,20 @@ def stores(
             "ccache, at its limit",
         ),
         Store(
+            "compile_commands.json",
+            root / "compile_commands.json",
+            "tools/bin/bazel run //engine/bazel:compile_commands",
+            "one file",
+            "nothing (the next run rewrites it; by hand: rm)",
+        ),
+        Store(
+            ".cache/",
+            root / ".cache",
+            "clangd's index, when it reads the root's compile_commands.json",
+            "one shard a file indexed",
+            "nothing (by hand: rm -rf)",
+        ),
+        Store(
             "the checks' records",
             git / "sqlearn-checks",
             "each check",

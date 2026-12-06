@@ -78,6 +78,35 @@ py_test(
     deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
+# clangd's compile database (docs/architecture/setup.md, "The editor tools"):
+# `tools/bin/bazel run //engine/bazel:compile_commands` writes
+# compile_commands.json at the checkout's root, one entry a unit of the
+# clang-tidy tests (//:compile_units, the one list engine/bazel/checks.bzl
+# gathers beside :tidied_files), each line through compile_lines.rewrite;
+# and its cases.
+py_binary(
+    name = "compile_commands",
+    testonly = True,
+    srcs = ["compile_commands.py"],
+    args = ["$(rootpaths //:compile_units)"],
+    data = ["//:compile_units"],
+    # No __init__.py is made: the writer imports the module by its name.
+    legacy_create_init = 0,
+    deps = [":compile_lines"],
+)
+
+py_test(
+    name = "compile_commands_cases_test",
+    size = "small",
+    srcs = [
+        "compile_commands.py",
+        "compile_commands_cases_test.py",
+    ],
+    # No __init__.py is made: the test imports the module by its name.
+    legacy_create_init = 0,
+    deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
+)
+
 # The body of every clang-tidy test of a translation unit (sq_tidy_test), and
 # of every include-what-you-use test (sq_iwyu_test), which imports the first.
 exports_files(

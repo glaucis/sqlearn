@@ -440,15 +440,35 @@ leaving the rest of the environment off it: its `bin` holds a linker. A new
 source in one of those three directories has no compile flags until
 `just check local analysis` runs again.
 
-To check it, once the plugin has started clangd: `ps -o args= -p $(pgrep -x
-clangd)` shows only `clangd --background-index`, since the plugin starts it by
-name, so `lsof -p $(pgrep -x clangd) | awk '$4=="txt"{print $9; exit}'` names
-the binary, which must be under the checkout's `tools/.pixi/`, not
-`/usr/bin/clangd`. After
+Bazel writes a database of its own beside CMake's until part 7 of
+[the move to Bazel](../specs/bazel.md), when `.clangd` moves to it:
+`tools/bin/bazel run //engine/bazel:compile_commands` writes
+`compile_commands.json` at the checkout's root (git ignores it), one entry a
+unit of the clang-tidy tests: the groups and their tests in the flavour the
+command names (`dev` by default), the benchmarks, the bindings and the
+extension in `release`, as Bazel builds them, so all three directories above
+have their flags in it. Each line is Bazel's own compile line, read as
+clang-tidy's tests read it (`engine/bazel/compile_lines.py`): a group's headers
+found at their `engine/src/` paths, never at the links Bazel makes under
+`bazel-out/`, the source and its folders in the checkout, and Bazel's own
+folders under the execution root, which the entry's `directory` names through
+the checkout's `bazel-out` link (without the link it refuses, with
+`Fix: tools/bin/bazel build //...`). Run it again after a new source or a
+changed flag. `.clangd` still names CMake's databases, so clangd reads this one
+only when told to: `tools/.pixi/envs/default/bin/clangd
+--compile-commands-dir=. --check=<file>` from the root shows the entry it reads.
+Its index then goes in a `.cache/` at the root.
+
+To check it, once the plugin has started clangd:
+`ps -o args= -p $(pgrep -x clangd)` shows only `clangd --background-index`,
+since the plugin starts it by name, so
+`lsof -p $(pgrep -x clangd) | awk '$4=="txt"{print $9; exit}'` names the binary,
+which must be under the checkout's `tools/.pixi/`, not `/usr/bin/clangd`. After
 a few minutes `ls engine/build/llvm-dev/.cache/clangd/index | wc -l` is
-non-zero, and no `.cache/` exists at the root or in `engine/`. The bindings'
-files join the index only once clangd has opened one of them. `clangd
---check=<file>` from the root shows which database and command a file gets.
+non-zero, and no `.cache/` exists in `engine/`, nor at the root unless clangd
+was given Bazel's database. The bindings' files join the index only once clangd
+has opened one of them. `clangd --check=<file>` from the root shows which
+database and command a file gets.
 
 CodeGraph indexes sqlearn's own code,
 `engine/` included; the root `codegraph.json` leaves out the submodules

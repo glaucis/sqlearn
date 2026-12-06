@@ -71,15 +71,15 @@ from"; ADR 0016.
   through `compile_lines.py` (the group headers at their source paths). It
   writes nothing else, and refuses a unit the mapping cannot place.
 
-- [ ] **Step 1: Write the failing tests**: cases of the writer on a fixture
+- [x] **Step 1: Write the failing tests**: cases of the writer on a fixture
   of two units (the entry's three fields; the mapping applied; a run outside
   `bazel run` refused, with its `Fix:` line); an analysis case that the
   database's units are exactly the tidy tests' (one list, so the cover test
   holds both).
-- [ ] **Step 2: Run** `tools/bin/bazel test //engine/bazel:all` → the new
+- [x] **Step 2: Run** `tools/bin/bazel test //engine/bazel:all` → the new
   cases fail.
-- [ ] **Step 3: Write** the rule, the writer and the target.
-- [ ] **Step 4: Run** step 2's command → pass; `tools/bin/bazel run
+- [x] **Step 3: Write** the rule, the writer and the target.
+- [x] **Step 4: Run** step 2's command → pass; `tools/bin/bazel run
   //engine/bazel:compile_commands` → the file at the root, its entries'
   count the units'. Then the locked clangd, given it by flag so `.clangd`
   is not read for the database: `tools/.pixi/envs/default/bin/clangd
@@ -91,12 +91,12 @@ from"; ADR 0016.
   each read with the entry the step wrote (its output names the command), a
   group header found at its `engine/src/` path. Write what each printed in
   the task's report. `git status` shows nothing new.
-- [ ] **Step 5: Break on purpose**: the mapping's `-Iengine/src` taken out
+- [x] **Step 5: Break on purpose**: the mapping's `-Iengine/src` taken out
   of the writer → clangd's check of a raw header finds it under
   `bazel-out/.../_virtual_includes/` (the case of step 1 fails first); the
   checkout's `bazel-out` link removed → the run target refuses with its
   `Fix:` line. Put both back.
-- [ ] **Step 6: Commit**: `feat: clangd's compile database from Bazel
+- [x] **Step 6: Commit**: `feat: clangd's compile database from Bazel
   (#106)`.
 
 ### Task 7: The docs and their doctests

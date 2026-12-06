@@ -50,6 +50,7 @@ functions its definitions name (gersemi), engine/bazel/buildifier_warnings.txt
 """
 
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":compile_commands.bzl", "sq_compile_units")
 load(":tree.bzl", "sq_tree")
 
 _MAIN = "//engine/bazel:check_main.py"
@@ -254,15 +255,28 @@ def sq_checks(exclude = {}):
         visibility = ["//:__subpackages__"],
     )
 
-    # The source of each clang-tidy test of a translation unit made above
-    # in the package (engine/bazel/tidy.bzl), for //:checks_cover_test.
-    tidied = []
-    for rule in native.existing_rules().values():
-        if rule["kind"].startswith("_sq_tidy_unit"):
-            tidied.append(native.package_relative_label(rule["src"]))
+    # The units of the clang-tidy tests made above in the package
+    # (engine/bazel/tidy.bzl): one list, of which each unit's source goes to
+    # //:checks_cover_test (the file, not the unit, so the filegroup is the
+    # same on Linux, where a unit of macOS's alone is not read) and each
+    # unit to clangd's compile database (engine/bazel/compile_commands.bzl):
+    # a source the cover test holds has its entry.
+    units = [
+        rule
+        for rule in native.existing_rules().values()
+        if rule["kind"].startswith("_sq_tidy_unit")
+    ]
     native.filegroup(
         name = "tidied_files",
-        srcs = tidied + [prefix + b + ":tidied_files" for b in below],
+        srcs = [native.package_relative_label(rule["src"]) for rule in units] +
+               [prefix + b + ":tidied_files" for b in below],
+        visibility = ["//:__subpackages__"],
+    )
+    sq_compile_units(
+        name = "compile_units",
+        units = [":" + rule["name"] for rule in units] +
+                [prefix + b + ":compile_units" for b in below],
+        testonly = True,
         visibility = ["//:__subpackages__"],
     )
 
