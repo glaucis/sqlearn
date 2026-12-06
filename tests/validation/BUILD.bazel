@@ -54,10 +54,12 @@ sq_pytest_files(
         # It runs the validation runners, which import duckdb and record
         # the results' environment (scikit-learn's version among it), in the
         # scratch repository of conftest.py.
+        # It reads validation/BUILD.bazel: every runner has its target.
         "test___main__.py": {
             "data": [
                 "conftest.py",
                 "//:justfiles",
+                "//validation:BUILD.bazel",
             ],
             "deps": _SCIKIT_LEARN,
             "imports_sqlearn": True,

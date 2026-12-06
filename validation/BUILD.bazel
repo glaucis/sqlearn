@@ -2,8 +2,11 @@
 # them (engine/bazel/pytest.bzl's SQ_SUITE). Never tests.json or
 # environment.json, which the checks write.
 
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:validate.bzl", "sq_validate_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -22,6 +25,38 @@ py_library(
     name = "lib",
     srcs = [":sources"],
     imports = [".."],
+)
+
+# Read by test___main__.py: every runner of __main__.RUNNERS has its target.
+exports_files(["BUILD.bazel"])
+
+sq_validate_test(
+    name = "validate_gram_test",
+    runner = "validation.sqlearn.gram.validate_gram",
+)
+
+sq_validate_test(
+    name = "validate_linalg_test",
+    runner = "validation.sqlearn.linalg.validate_linalg",
+)
+
+# Copies each area's results and the environment from its runner test's last
+# passed outputs into the tree, the one writer of them under Bazel:
+#   tools/bin/bazel run //validation:results -- gram linalg
+py_binary(
+    name = "results",
+    srcs = ["//engine/bazel:validate_main.py"],
+    args = ["results"],
+    main = "//engine/bazel:validate_main.py",
+    # __main__ imports what the runners share (_cases: the module, numpy).
+    deps = [
+        ":lib",
+        "//engine/module:site_lib",
+    ] + sq_on_our_platforms([
+        "@sqlearn_pypi//mpmath",
+        "@sqlearn_pypi//numpy",
+        "@sqlearn_pypi//pandas",
+    ]),
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

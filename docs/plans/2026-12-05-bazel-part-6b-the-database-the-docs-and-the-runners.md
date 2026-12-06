@@ -192,27 +192,33 @@ from"; ADR 0016.
   //validation:validate_<area>_test`, an area whose test has no outputs or
   whose last run failed (its `test.xml`).
 
-- [ ] **Step 1: Write the failing tests**: `test___main__.py`'s cases for
+- [x] **Step 1: Write the failing tests**: `test___main__.py`'s cases for
   `--out` (the files in the folder, no record written, exit 1 on a failed
   case of a stand-in runner) and the one-target-a-runner case; cases of the
   run target on a fixture of `bazel-testlogs` (a passed run copied; a
   failed one refused; none refused).
-- [ ] **Step 2: Run** `tools/bin/bazel test //tests/validation:test___main__
+- [x] **Step 2: Run** `tools/bin/bazel test //tests/validation:test___main__
   //validation:all` → the new cases fail.
-- [ ] **Step 3: Write** the option, the targets and the run target.
-- [ ] **Step 4: Run** step 2's command → pass, both runners passing on the
+- [x] **Step 3: Write** the option, the targets and the run target.
+- [x] **Step 4: Run** step 2's command → pass, both runners passing on the
   tree; write each cold time and its counts, beside `just validate local gram
   linalg deep`'s on the same tree (the same counts, the same results files
   less their run-dependent fields, if any: name them). `tools/bin/bazel run
   //validation:results -- gram linalg` → `git diff` on the two results
   files and `environment.json` shows only what the old command's run also
-  changes.
-- [ ] **Step 5: Break on purpose**: one exact value of
+  changes. As built: gram's counts equal (anomaly 57, pass 251), its
+  differences the `threads: default` cases the old run moves too; linalg's
+  one case fewer (`cholesky` on `gram-duplicate`, refused under Bazel's
+  numpy, OpenBLAS's `macosx_11_0_arm64` wheel, answered and `recorded`
+  under `.venv`'s Accelerate one), and `environment.json`'s `blas`,
+  `python` and `sqlearn` differ; rules_python 2.5.2 cannot take the
+  14_0 wheel (the controller's ruling: keep the hub's; task 8's report).
+- [x] **Step 5: Break on purpose**: one exact value of
   `validate_gram.py`'s cases changed → `validate_gram_test` fails naming the
   case, and `bazel run //validation:results -- gram` then refuses; a runner
   added to `RUNNERS` with no target → the case fails. Put both back and
   restore the results files (`git checkout -- validation/`).
-- [ ] **Step 6: Commit**: `test: the validation runners as targets (#106)`.
+- [x] **Step 6: Commit**: `test: the validation runners as targets (#106)`.
 
 ### Task 9: The checks on Linux and in the full tier
 

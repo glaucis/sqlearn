@@ -139,6 +139,36 @@ from the last only in their last digits (DuckDB sums in thread-finish order, ADR
 0043): discard those changes to the results files, and check that no `result`
 moved between `pass` and `fail`.
 
+## Under Bazel, until part 7
+
+Each runner of `RUNNERS` is also a test, `//validation:validate_<area>_test`
+(`sq_validate_test`, `engine/bazel/validate.bzl`; a runner with no target fails
+a case of `tests/validation/test___main__.py`). It runs
+`python -m validation --out "$TEST_UNDECLARED_OUTPUTS_DIR" <runner>` from a
+copy of `validation/`, prints the counts and fails on a failed case, keeping no
+record: Bazel's cache is the record, and the test reruns when the module or a
+file of `validation/` changes. It is tagged `check` and `validate`, in the
+by-change tier. A test never writes the tree; to put a passed run's files in
+it:
+
+```sh
+tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test
+tools/bin/bazel run //validation:results -- gram linalg
+```
+
+`:results` copies each area's `<area>.results.json` and `environment.json`
+from that test's last outputs (`bazel-testlogs`, which `bazel run` points at
+the default `dev` configuration's, so run the tests with no `--config`),
+refusing an area whose last run failed or is missing, with its `Fix:` line.
+Its files differ from the old command's in what Bazel's environment differs
+in: Python (rules_python's 3.12.16), sqlearn (`0`, the unstamped
+`0+unknown`), and numpy's BLAS. Bazel's numpy is the `macosx_11_0_arm64`
+wheel, on OpenBLAS, where `.venv` has `macosx_14_0_arm64`, on Accelerate:
+rules_python 2.5.2 picks the lowest macOS version a wheel is built for, and
+cannot exclude older ones. linalg's matrices come from numpy's QR, so its
+inputs differ: `cholesky` on `gram-duplicate` is refused under Bazel's numpy
+and answered (one `recorded` case and its residual) under `.venv`'s.
+
 ## When a runner reruns
 
 Each runner keeps records of its passed runs (`validation/_record.py`, in git's
