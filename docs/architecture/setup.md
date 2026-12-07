@@ -142,7 +142,8 @@ calls Bazel, and the CMake build is the one the checks run. Bazel's own checks
 (`engine/bazel/checks.bzl`, one test a kind a directory) print, after each
 failed step, its own `Fix:` line: `just fmt local all` for a formatter,
 `tools/bin/buildifier` on the files for a Bazel file, an edit at the lines
-named for the others.
+named for the others. `just fmt local bazel` (and `all`) runs buildifier's
+formatting, its lint off, over every Bazel file git lists.
 
 The workspace is at the root: `MODULE.bazel` names each rule set's version,
 `MODULE.bazel.lock` (committed) holds each one's checksum, and `.bazelrc` gives
@@ -395,18 +396,21 @@ reformats your files.
 `.githooks/pre-commit` exports the files going into the commit, the index git
 hands it, to a temporary directory, and runs `just pre-commit` there against the
 repository's own `.venv`. That is the linting, ty, the spelling, the docstrings'
-signatures, the lockfile and gitleaks (a key, a token or a password in the files
-committed). A failure refuses the commit, and the message names the recipe and
-the cure: `just fmt local all` for formatting, `uv lock` for the lockfile,
-`uv sync` for a missing tool. It checks the files in the commit, not the files
-on disk, so another agent's unfinished file in the same working tree refuses
-nothing. It runs no tests; the tests of what the commit touches are yours to run
-before a commit (`CLAUDE.md`'s "Checks", ADR 0090). A failure HEAD already
-carries refuses every commit on its branch but the one that mends it. Where
-`just` is not found, the commit is refused with the cure,
-`brew install just uv`. A checkout with no `.venv` is refused too, since the
-hook would have nothing to run the checks with; the cure is `just setup` in that
-checkout.
+signatures, the lockfile, buildifier's formatting of the Bazel files
+(`_bazel-format`, its lint off, so a commit of a Bazel file is clean without a
+Bazel run) and gitleaks (a key, a token or a password in the files committed). A
+failure refuses the commit, and the message names the recipe and the cure:
+`just fmt local all` for formatting, `just fmt local bazel` for the Bazel files
+alone, `uv lock` for the lockfile, `uv sync` for a missing tool, and
+`just build local module` for a check that imports the built module. It checks
+the files in the commit, not the files on disk, so another agent's unfinished
+file in the same working tree refuses nothing. It runs no tests; the tests of
+what the commit touches are yours to run before a commit (`CLAUDE.md`'s
+"Checks", ADR 0090). A failure HEAD already carries refuses every commit on its
+branch but the one that mends it. Where `just` is not found, the commit is
+refused with the cure, `brew install just uv`. A checkout with no `.venv` is
+refused too, since the hook would have nothing to run the checks with; the cure
+is `just setup` in that checkout.
 
 A merge that completes without conflicts runs git's `pre-merge-commit` hook
 instead of `pre-commit`. `.githooks/pre-merge-commit` hands over to
@@ -434,56 +438,42 @@ Never skip either hook with `--no-verify`.
 ## The editor tools
 
 clangd, the locked LLVM's, is the language server for the C++. The root
-`.clangd` points it at the `llvm-dev` preset's compile database
-(`engine/build/llvm-dev/compile_commands.json`), which
-`just flavor=llvm-dev build local engine` writes. That build lacks the bindings,
-the extension and the benchmarks, so for `engine/src/bindings/`,
-`engine/extension/src/` and `engine/bench/` it reads the database
-`just check local analysis` merges (`engine/build/tidy/`). It does not index or
-check the submodules or the build's outputs, nor the tests that fail on purpose
-(`must_not_compile`, `must_not_pass_tidy`, `canary`). Its index goes in a
-`.cache/` beside the database it reads. Claude Code's `clangd-lsp` plugin starts
-the `clangd` first on the PATH, so link the locked one there once per machine,
-from the checkout
-(`ln -sf "$PWD/tools/.pixi/envs/default/bin/clangd" ~/.local/bin/clangd`),
-leaving the rest of the environment off it: its `bin` holds a linker. A new
-source in one of those three directories has no compile flags until
-`just check local analysis` runs again.
-
-Bazel writes a database of its own beside CMake's until part 7 of
-[the move to Bazel](../specs/bazel.md), when `.clangd` moves to it:
-`tools/bin/bazel run //engine/bazel:compile_commands` writes
-`compile_commands.json` at the checkout's root (git ignores it), one entry a
-unit of the clang-tidy tests: the groups and their tests in the flavour the
-command names (`dev` by default), the benchmarks, the bindings and the extension
-in `release`, as Bazel builds them, so all three directories above have their
-flags in it. Each line is Bazel's own compile line, read as clang-tidy's tests
-read it (`engine/bazel/compile_lines.py`): a group's headers found at their
-`engine/src/` paths, never at the links Bazel makes under `bazel-out/`, the
-source and its folders in the checkout, and Bazel's own folders under the
-execution root, which the entry's `directory` names through the checkout's
-`bazel-out` link (without the link it refuses, with
+`.clangd` points it at Bazel's compile database, `compile_commands.json` at the
+checkout's root (git ignores it), which `just build local database` writes
+(`tools/bin/bazel run //engine/bazel:compile_commands`, part 6 of
+[the move to Bazel](../specs/bazel.md); `.clangd` moved to it in part 7). It
+holds one entry a unit of the clang-tidy tests: the groups and their tests in
+the flavour the command names (`dev` by default), the benchmarks, the bindings
+and the extension in `release`, as Bazel builds them, so every directory of our
+C++ has its flags in the one database. Each line is Bazel's own compile line,
+read as clang-tidy's tests read it (`engine/bazel/compile_lines.py`): a group's
+headers found at their `engine/src/` paths, never at the links Bazel makes
+under `bazel-out/`, the source and its folders in the checkout, and Bazel's own
+folders under the execution root, which the entry's `directory` names through
+the checkout's `bazel-out` link (without the link it refuses, with
 `Fix: tools/bin/bazel build //...`). Build the flavour it reads first
 (`tools/bin/bazel build //...`, or `--config=<flavour>` for another): the run
 builds only the units' files, so the generated headers under `bazel-out/` and
 the folders under `external/` that the lines name exist only once a build has
 made them, and clangd finds no header there before. Run it again after a new
-source or a changed flag. `.clangd` still names CMake's databases, so clangd
-reads this one only when told to:
-`tools/.pixi/envs/default/bin/clangd --compile-commands-dir=. --check=<file>`
-from the root shows the entry it reads. Its index then goes in a `.cache/` at
-the root.
+source or a changed flag: a new source has no compile flags until then. The
+database is macOS's default toolchain's alone (Xcode's clang, part 6's
+ruling). clangd does not index or check the submodules or the build's outputs,
+nor the tests that fail on purpose (`must_not_compile`, `must_not_pass_tidy`,
+`canary`). Its index goes in a `.cache/` at the root, beside the database.
+Claude Code's `clangd-lsp` plugin starts the `clangd` first on the PATH, so link
+the locked one there once per machine, from the checkout
+(`ln -sf "$PWD/tools/.pixi/envs/default/bin/clangd" ~/.local/bin/clangd`),
+leaving the rest of the environment off it: its `bin` holds a linker.
 
 To check it, once the plugin has started clangd:
 `ps -o args= -p $(pgrep -x clangd)` shows only `clangd --background-index`,
 since the plugin starts it by name, so
 `lsof -p $(pgrep -x clangd) | awk '$4=="txt"{print $9; exit}'` names the binary,
 which must be under the checkout's `tools/.pixi/`, not `/usr/bin/clangd`. After
-a few minutes `ls engine/build/llvm-dev/.cache/clangd/index | wc -l` is
-non-zero, and no `.cache/` exists in `engine/`, nor at the root unless clangd
-was given Bazel's database. The bindings' files join the index only once clangd
-has opened one of them. `clangd --check=<file>` from the root shows which
-database and command a file gets.
+a few minutes `ls .cache/clangd/index | wc -l` is non-zero, and no `.cache/`
+exists in `engine/`. `tools/.pixi/envs/default/bin/clangd --check=<file>` from
+the root shows which database and command a file gets.
 
 CodeGraph indexes sqlearn's own code,
 `engine/` included; the root `codegraph.json` leaves out the submodules

@@ -473,14 +473,13 @@ def test_the_bindings_headers_alone_see_what_the_wheel_gives_them() -> None:
         assert _what_a_unit_sees(llvm[name]) == _what_a_unit_sees(arguments), name
 
 
-def test_clangd_reads_the_llvm_dev_compile_database() -> None:
-    """The root .clangd points clangd at llvm-dev's compile_commands.json, the
-    build of the locked LLVM, whose clangd it is (ADR 0084)."""
-    assert "llvm-dev" in _configure_presets()
+def test_clangd_reads_bazels_compile_database() -> None:
+    """The root .clangd points clangd at the root's compile_commands.json,
+    Bazel's, which ``just build local database`` writes, and at no CMake
+    database (ruling 13 of part 7a)."""
     text = (REPO / ".clangd").read_text()
-    found = re.search(r"^\s*CompilationDatabase:\s*(\S+)\s*$", text, re.MULTILINE)
-    assert found is not None
-    assert found.group(1) == "engine/build/llvm-dev"
+    found = re.findall(r"^\s*CompilationDatabase:\s*(\S+)\s*$", text, re.MULTILINE)
+    assert found == ["."]
 
 
 def test_link_options_go_only_on_targets_that_link(tmp_path: Path) -> None:

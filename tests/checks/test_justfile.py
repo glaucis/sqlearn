@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import subprocess
 
 import pytest
@@ -27,7 +28,7 @@ def test_no_file_of_recipes_passes_two_hundred_and_twenty_lines():
 
 
 TYPES = {
-    "fmt": ["python", "markdown", "engine"],
+    "fmt": ["python", "markdown", "engine", "bazel"],
     "fetch": ["mathjax", "inventories", "mull"],
     "check": [
         *("format", "lint", "spelling", "typing", "docstrings", "analysis"),
@@ -391,3 +392,35 @@ def test_the_cpp_tests_build_no_module(tmp_path, recipe, module):
     assert calls
     started = f"run --no-project python -m validation.{module} "
     assert all(call.startswith(started) for call in calls)
+
+
+def test_the_hooks_checks_hold_buildifiers_formatting():
+    """A commit of a Bazel file is clean by the hook alone (ruling 12 of part
+    7a): ``pre-commit`` runs ``_bazel-format``."""
+    recipe = _justfile.dump()["recipes"]["pre-commit"]
+    assert "_bazel-format" in [d["recipe"] for d in recipe["dependencies"]]
+
+
+@pytest.mark.skipif(
+    shutil.which("buildifier") is None,
+    reason="the locked buildifier (bash tools/fetch.sh)",
+)
+def test_fmt_bazel_formats_gits_bazel_files_and_no_other(work):
+    """buildifier, its lint off, over the Bazel files git lists or would
+    take: a misformatted ``.bzl`` and ``BUILD.bazel`` are rewritten; an
+    ignored one and a file of another kind are left."""
+    run, root = work
+    misformatted = 'x=struct(a=1,b="two")\n'
+    (root / ".gitignore").write_text("ignored/\n")
+    for path in ("defs.bzl", "pkg/BUILD.bazel", "ignored/BUILD.bazel", "a.txt"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(misformatted)
+    done = run("_fmt-bazel")
+    assert done.returncode == 0, done.stderr
+    # A BUILD file's call takes a line an argument; a .bzl's need not.
+    assert (root / "defs.bzl").read_text() == 'x = struct(a = 1, b = "two")\n'
+    assert (root / "pkg/BUILD.bazel").read_text() == (
+        'x = struct(\n    a = 1,\n    b = "two",\n)\n'
+    )
+    assert (root / "ignored/BUILD.bazel").read_text() == misformatted
+    assert (root / "a.txt").read_text() == misformatted

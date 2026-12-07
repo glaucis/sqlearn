@@ -33,6 +33,24 @@ _spelling:
 _lockfile: _tools-build
     uv lock --check
 
+# buildifier's formatting alone, as the Bazel check's format step runs it, so a
+# commit of a Bazel file is clean by the hook alone (ruling 12 of part 7a):
+# over git's Bazel files in a checkout, every one of the export's (the hook's,
+# which has no .git). Its lint is the Bazel check's.
+# Check the Bazel files' formatting
+[private]
+_bazel-format:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    list=(find . -type f '(' -name BUILD.bazel -o -name '*.bzl' -o -name MODULE.bazel -o -name REPO.bazel ')' -print0)
+    if [ -e .git ]; then
+        list=(git ls-files -z -- ':(glob)**/BUILD.bazel' ':(glob)**/*.bzl' ':(glob)**/MODULE.bazel' ':(glob)**/REPO.bazel')
+    fi
+    if ! "${list[@]}" | xargs -0 -r buildifier --mode=check --lint=off; then
+        echo "Fix: just fmt local bazel, then stage what it changed"
+        exit 1
+    fi
+
 # Compare each docstring under src/, or in the files named, with its signature
 # (pydoclint); DOC111, types written in the docstring, is numpydoc's own style
 # and is not a finding

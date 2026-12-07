@@ -45,4 +45,4 @@ _prove:
 
 # What the commit hook runs: the quick checks, on the files going into the commit
 [group('plain')]
-pre-commit: _prove _lint-python _types _lint-markdown _spelling _docstring-args _devdata _lockfile _secrets
+pre-commit: _prove _lint-python _types _lint-markdown _spelling _docstring-args _devdata _lockfile _bazel-format _secrets

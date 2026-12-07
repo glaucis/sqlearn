@@ -234,6 +234,15 @@ def _never_the_real_caches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(_stores, "_tool_path", refuse)
 
 
+@pytest.fixture(autouse=True)
+def _never_the_real_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The system's temporary folder is every program's: a test lists and
+    removes the checks' copies of a stand-in, ``<tmp_path>/temp``."""
+    temp = tmp_path / "temp"
+    temp.mkdir(exist_ok=True)
+    monkeypatch.setattr(_stores, "_temp", lambda: temp)
+
+
 def _caches(tmp_path: Path) -> dict[str, Path]:
     """Return stand-in folders for the shared caches, under `tmp_path`."""
     return {
@@ -245,6 +254,7 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
         "bazel_repository_cache": tmp_path / "bazel-repository-cache",
         "duckdb_ccache": tmp_path / "duckdb-ccache",
         "duckdb_sanitize_ccache": tmp_path / "duckdb-sanitize-ccache",
+        "temp": tmp_path / "temp",
     }
 
 
@@ -641,3 +651,73 @@ def test_a_copy_that_cannot_be_removed_stops_nothing(tmp_path, monkeypatch):
     removed = _stores.trim(1, tmp_path)
     assert [p.name for p in removed] == ["copy01"]
     assert _left(folder) == ["copy00", "copy02"]
+
+
+def _copy(temp: Path, name: str, hours: float) -> Path:
+    """Make a check's copy in `temp`, read-only as ``check_main.copy_root``
+    leaves it, written `hours` hours ago."""
+    folder = temp / name
+    (folder / "root" / "sub").mkdir(parents=True)
+    (folder / "root" / "sub" / "file").write_bytes(b"c" * 4096)
+    when = time.time() - hours * 3600
+    for path in (folder / "root" / "sub" / "file", folder / "root" / "sub"):
+        path.chmod(0o444 if path.is_file() else 0o555)
+    for path in (folder / "root" / "sub" / "file", folder / "root" / "sub"):
+        os.utime(path, (when, when))
+    (folder / "root").chmod(0o555)
+    os.utime(folder / "root", (when, when))
+    os.utime(folder, (when, when))
+    return folder
+
+
+def test_a_checks_copy_of_yesterday_is_stale_and_one_of_this_hour_is_not(
+    tmp_path: Path,
+) -> None:
+    """``check_main.copy_root``'s ``sq-check-*`` folders in the system's
+    temporary folder go after a day; another program's folder never."""
+    temp = tmp_path / "temp"
+    old = _copy(temp, "sq-check-old", hours=25)
+    _copy(temp, "sq-check-new", hours=0.5)
+    _copy(temp, "another-old", hours=48)
+    assert _stores.stale(tmp_path, TODAY, TAG) == [old]
+
+
+def test_clean_stale_removes_a_read_only_copy(tmp_path: Path) -> None:
+    """The copy is read-only; it goes all the same, and is printed whole."""
+    temp = tmp_path / "temp"
+    old = _copy(temp, "sq-check-old", hours=25)
+    new = _copy(temp, "sq-check-new", hours=0.5)
+    assert _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc") == [old]
+    assert not old.exists()
+    assert new.exists()
+
+
+def test_a_link_named_like_a_copy_is_never_followed(tmp_path: Path) -> None:
+    """Neither listed nor its target cut."""
+    temp = tmp_path / "temp"
+    outside = _copy(tmp_path, "outside", hours=48)
+    os.symlink(outside, temp / "sq-check-link")
+    assert _stores.stale(tmp_path, TODAY, TAG) == []
+    assert _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc") == []
+    assert (outside / "root" / "sub" / "file").exists()
+
+
+def test_the_warning_names_a_stale_copy_by_its_whole_path(tmp_path: Path) -> None:
+    """It lies outside the checkout."""
+    old = _copy(tmp_path / "temp", "sq-check-old", hours=25)
+    root = tmp_path / "root"
+    root.mkdir()
+    text = _stores.warning(root, TODAY, TAG)
+    assert text is not None
+    assert f"Stale on this Mac: {old} (" in text
+
+
+def test_the_copies_row_counts_the_copies_alone(tmp_path: Path) -> None:
+    """The checks' copies are a store; the rest of the temporary folder is
+    not theirs."""
+    temp = tmp_path / "temp"
+    copy = _copy(temp, "sq-check-a", hours=1)
+    (temp / "other").write_bytes(b"o" * 200_000)
+    store = _store(tmp_path, "sq-check-*")
+    assert _stores.store_size(store) == _stores.size(copy)
+    assert store.path == temp

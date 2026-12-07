@@ -11,8 +11,11 @@ import datetime
 import hashlib
 import os
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
+import time
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -21,6 +24,16 @@ from pathlib import Path
 STALE_DAYS = 14
 """A folder of ``engine/build`` or ``.venvs`` unused for more than this is
 stale."""
+
+COPY_PREFIX = "sq-check-"
+"""The folders ``engine/bazel/check_main.py``'s ``copy_root`` makes in the
+system's temporary folder, when the test's own lies under a checkout's
+settings; the check removes its own, and one it left is stale after
+``COPY_HOURS``."""
+
+COPY_HOURS = 24
+"""A check's copy last used more than this many hours ago is stale: no check
+runs for a day (ruling 14 of part 7a)."""
 
 MARKER = ".sq-last-used"
 """The file the recipes that use a folder touch; ``last_used`` reads it beside
@@ -71,6 +84,9 @@ class Store:
         Other paths that count in its size, beside `path`.
     exclude : tuple of Path
         Paths under `path` that another store counts.
+    pattern : str
+        When given, only the direct children of `path` that match it count,
+        and `path` itself is not the store's.
     """
 
     name: str
@@ -80,6 +96,7 @@ class Store:
     cleaned_by: str
     also: tuple[Path, ...] = ()
     exclude: tuple[Path, ...] = ()
+    pattern: str = ""
 
 
 def _git_dir(root: Path) -> Path:
@@ -132,6 +149,12 @@ def _pixi_cache() -> Path:
     return base / "rattler" / "cache"
 
 
+def _temp() -> Path:
+    """Return the system's temporary folder, where ``check_main.copy_root``
+    makes its copies (``tempfile.mkdtemp``)."""
+    return Path(tempfile.gettempdir())
+
+
 def _bazel_output_base(root: Path, output_root: Path) -> Path:
     """Return the output base Bazel gives the checkout at `root`: the MD5 of its
     real path, under the output root."""
@@ -154,6 +177,7 @@ def stores(
     bazel_repository_cache: Path | None = None,
     duckdb_ccache: Path | None = None,
     duckdb_sanitize_ccache: Path | None = None,
+    temp: Path | None = None,
 ) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
@@ -180,6 +204,9 @@ def stores(
     duckdb_sanitize_ccache : Path, optional
         The ccache of the sanitized DuckDB's step;
         :data:`DUCKDB_SANITIZE_CCACHE` when omitted.
+    temp : Path, optional
+        The system's temporary folder, the checks' copies' place; ``_temp``
+        when omitted.
 
     Returns
     -------
@@ -319,7 +346,7 @@ def stores(
         Store(
             "compile_commands.json",
             root / "compile_commands.json",
-            "tools/bin/bazel run //engine/bazel:compile_commands",
+            "just build local database (bazel run //engine/bazel:compile_commands)",
             "one file",
             "nothing (the next run rewrites it; by hand: rm)",
         ),
@@ -337,6 +364,15 @@ def stores(
             "each keeps its newest few",
             "the checks",
             also=(git / "sqlearn-passed", git / "sqlearn-validation"),
+        ),
+        Store(
+            f"{COPY_PREFIX}*",
+            temp or _temp(),
+            "a check whose own scratch folder lies under a checkout's settings "
+            "(engine/bazel/check_main.py's copy_root)",
+            "one a check while it runs",
+            f"the check; clean local stale ({COPY_HOURS} hours unused)",
+            pattern=f"{COPY_PREFIX}*",
         ),
     ]
 
@@ -381,8 +417,11 @@ def store_size(store: Store) -> int:
     -------
     int
         ``size`` of `path` and of each of `also`, less ``size`` of each of
-        `exclude`.
+        `exclude`; with a `pattern`, ``size`` of each child of `path` that
+        matches it.
     """
+    if store.pattern:
+        return sum(size(p) for p in sorted(store.path.glob(store.pattern)))
     total = sum(size(p) for p in (store.path, *store.also))
     return total - sum(size(p) for p in store.exclude)
 
@@ -432,8 +471,27 @@ def _children(folder: Path) -> list[Path]:
     return sorted(found)
 
 
-def stale(root: Path, today: datetime.date, tag: str) -> list[Path]:
-    """Return the folders of the checkout at `root` that are stale.
+def _copies(temp: Path, now: float) -> list[Path]:
+    """Return the checks' copies in `temp` last used more than
+    ``COPY_HOURS`` before `now`."""
+    cutoff = now - COPY_HOURS * 3600
+    return [
+        folder
+        for folder in _children(temp)
+        if folder.name.startswith(COPY_PREFIX) and last_used(folder) < cutoff
+    ]
+
+
+def stale(
+    root: Path,
+    today: datetime.date,
+    tag: str,
+    *,
+    temp: Path | None = None,
+    now: float | None = None,
+) -> list[Path]:
+    """Return the folders of the checkout at `root` that are stale, and the
+    checks' copies.
 
     Parameters
     ----------
@@ -444,6 +502,10 @@ def stale(root: Path, today: datetime.date, tag: str) -> list[Path]:
     tag : str
         This Python's ``sys.implementation.cache_tag``, such as
         ``cpython-312``.
+    temp : Path, optional
+        The system's temporary folder; ``_temp`` when omitted.
+    now : float, optional
+        The moment the copies' ages count to; the clock's when omitted.
 
     Returns
     -------
@@ -451,7 +513,8 @@ def stale(root: Path, today: datetime.date, tag: str) -> list[Path]:
         Under ``build/``, a ``cpython-*`` or ``coverage-cpython-*`` folder of
         another Python (none when `tag` is empty); under ``engine/build/``
         and ``.venvs/``, a folder last used more than ``STALE_DAYS`` before
-        `today`. Symlinks are never listed.
+        `today`; in `temp`, a check's copy (``COPY_PREFIX``) last used more
+        than ``COPY_HOURS`` before `now`. Symlinks are never listed.
     """
     found = (
         [
@@ -468,17 +531,34 @@ def stale(root: Path, today: datetime.date, tag: str) -> list[Path]:
     ).timestamp()
     for base in (root / "engine" / "build", root / ".venvs"):
         found += [f for f in _children(base) if last_used(f) < cutoff]
+    found += _copies(temp or _temp(), time.time() if now is None else now)
     return found
 
 
-def _removable(folder: Path, root: Path) -> bool:
-    """Return whether `folder` is a real directory directly in a store's base."""
+def _removable(folder: Path, root: Path, temp: Path) -> bool:
+    """Return whether `folder` is a real directory directly in a store's
+    base, or a check's copy directly in `temp`."""
     if folder.is_symlink() or not folder.is_dir():
         return False
+    if folder.parent == temp and folder.name.startswith(COPY_PREFIX):
+        return True
     for base in (root / "build", root / "engine" / "build", root / ".venvs"):
         if folder.parent == base and not base.is_symlink():
             return base.resolve().is_relative_to(root.resolve())
     return False
+
+
+def _shown(folder: Path, root: Path) -> str:
+    """Return `folder` as said: from `root` when under it, else whole."""
+    return str(folder.relative_to(root) if folder.is_relative_to(root) else folder)
+
+
+def _removed(folder: Path) -> None:
+    """Remove `folder`, read-only files too: a check's copy is read-only."""
+    for path in [folder, *folder.rglob("*")]:
+        if not path.is_symlink():
+            path.chmod(path.lstat().st_mode | stat.S_IWUSR)
+    shutil.rmtree(folder)
 
 
 def _wheel_count(folder: Path) -> int:
@@ -583,6 +663,7 @@ def clean_stale(
     today: datetime.date,
     tag: str,
     uv_cache: Path | None = None,
+    temp: Path | None = None,
 ) -> list[Path]:
     """Remove what ``stale`` lists, then all but the newest of uv's
     cached sqlearn builds (``trim``).
@@ -604,6 +685,8 @@ def clean_stale(
     uv_cache : Path, optional
         uv's cache folder, for the count and size of its sqlearn builds;
         ``uv cache dir`` names it when omitted.
+    temp : Path, optional
+        The system's temporary folder; ``_temp`` when omitted.
 
     Returns
     -------
@@ -614,14 +697,15 @@ def clean_stale(
     """
     removed = []
     freed = 0
-    for folder in stale(root, today, tag):
-        if not _removable(folder, root):
+    temp = temp or _temp()
+    for folder in stale(root, today, tag, temp=temp):
+        if not _removable(folder, root, temp):
             continue
         nbytes = size(folder)
-        shutil.rmtree(folder)
+        _removed(folder)
         removed.append(folder)
         freed += nbytes
-        print(f"removed {folder.relative_to(root)}  {_human(nbytes)}")  # noqa: T201
+        print(f"removed {_shown(folder, root)}  {_human(nbytes)}")  # noqa: T201
     print(f"freed {_human(freed)}")  # noqa: T201
     copies = trim(1, uv_cache)
     wheels = _wheels(uv_cache or _uv_cache())
@@ -655,7 +739,7 @@ def warning(root: Path, today: datetime.date, tag: str) -> str | None:
     if not folders:
         return None
     lines = [
-        f"Stale on this Mac: {f.relative_to(root)} ({_human(size(f))})" for f in folders
+        f"Stale on this Mac: {_shown(f, root)} ({_human(size(f))})" for f in folders
     ]
     return "\n".join([*lines, "Fix: just clean local stale"])
 
@@ -682,6 +766,7 @@ def report(
     bazel_repository_cache: Path | None = None,
     duckdb_ccache: Path | None = None,
     duckdb_sanitize_ccache: Path | None = None,
+    temp: Path | None = None,
 ) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
@@ -710,12 +795,15 @@ def report(
     duckdb_sanitize_ccache : Path, optional
         The ccache of the sanitized DuckDB's step;
         :data:`DUCKDB_SANITIZE_CCACHE` when omitted.
+    temp : Path, optional
+        The system's temporary folder; ``_temp`` when omitted.
 
     Returns
     -------
     str
         The lines, joined by newlines. A store's age is its folder's own
-        modification time; a missing store reads ``absent``, size 0.
+        modification time, a pattern's its oldest match's; a missing store
+        reads ``absent``, size 0.
     """
     lines = []
     for store in stores(
@@ -728,11 +816,16 @@ def report(
         bazel_repository_cache,
         duckdb_ccache,
         duckdb_sanitize_ccache,
+        temp,
     ):
+        paths = (
+            sorted(store.path.glob(store.pattern)) if store.pattern else [store.path]
+        )
         try:
-            modified = datetime.date.fromtimestamp(store.path.lstat().st_mtime)
+            oldest_time = min(p.lstat().st_mtime for p in paths)
+            modified = datetime.date.fromtimestamp(oldest_time)
             age = f"{(today - modified).days} days"
-        except OSError:
+        except (OSError, ValueError):
             age = "absent"
         lines.append(
             f"{store.name:<22} {_human(store_size(store)):>10}  {age:>8}  "

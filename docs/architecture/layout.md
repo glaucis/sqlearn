@@ -70,7 +70,7 @@ sqlearn/
   LICENSE                Apache-2.0
   NOTICE                 the notices of the code compiled in (ADR 0066)
   THIRD_PARTY.md         each library compiled in, its version and licence
-  .clangd                clangd reads llvm-dev's compile database
+  .clangd                clangd reads Bazel's compile database at the root
   codegraph.json         CodeGraph leaves the submodules out
   CITATION.cff           how to cite, from the first release
   CLAUDE.md              the agents' instructions

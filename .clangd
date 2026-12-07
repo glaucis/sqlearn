@@ -1,9 +1,11 @@
-# clangd (the locked LLVM's, ADR 0084) reads the compile commands of the
-# llvm-dev preset, engine/build/llvm-dev/compile_commands.json, which
-# `just preset=llvm-dev build local engine` writes. The directory is relative to this file.
+# clangd (the locked LLVM's, ADR 0084) reads Bazel's compile commands, the
+# root's compile_commands.json, which `just build local database` writes
+# (bazel run //engine/bazel:compile_commands, macOS's default toolchain): one
+# entry a unit of ours, the bindings, the extension and the benchmarks among
+# them (ruling 13 of part 7a). The directory is relative to this file.
 # Each fragment below applies where its PathMatch does; later ones win.
 CompileFlags:
-  CompilationDatabase: engine/build/llvm-dev
+  CompilationDatabase: .
 Diagnostics:
   ClangTidy:
     # clangd's own include cleaner does this job; tidy's would repeat it.
@@ -21,13 +23,6 @@ Diagnostics:
       - 'pthread/.*'
 InlayHints:
   Enabled: false
----
-# The bindings, the extension and the benchmarks are not in the llvm-dev
-# database: only the one `just check local analysis` merges has their commands.
-If:
-  PathMatch: engine/(src/bindings|extension/src|bench)/.*
-CompileFlags:
-  CompilationDatabase: engine/build/tidy
 ---
 # DuckDB, the other submodules and the build's outputs: read, not checked.
 If:

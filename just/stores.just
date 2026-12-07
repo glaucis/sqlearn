@@ -4,7 +4,9 @@
 #   just [dry=yes] clean local <type ...>
 #
 #   stale   the build folders and environments not used for 14 days, another
-#           Python's wheel build, and uv's older built copies of sqlearn
+#           Python's wheel build, uv's older built copies of sqlearn, and
+#           the checks' copies (sq-check-*) left in the temporary folder for
+#           a day
 #   builds  every build folder and tool cache: the next build is a cold one,
 #           minutes for DuckDB
 #   caches  the GitHub Actions caches no rule keeps; needs gh, signed in
@@ -26,7 +28,7 @@ clean *words:
 # Each folder removed is rebuilt by its recipe, and a recipe that uses one marks
 # it (.sq-last-used). It runs no uv cache command that takes the cache's lock:
 # the uv run around it holds that lock, and it would wait for itself (#93).
-# Remove the folders not used for 14 days and uv's older copies of sqlearn
+# Remove the folders not used for 14 days, uv's older copies of sqlearn, the checks' day-old copies
 [private]
 _clean-stale depth="fast":
     @uv run --locked python -m validation._stores --clean-stale
