@@ -763,7 +763,7 @@ now on runs the new commands on GitHub.
   `//engine/module:_duckdb.map`.
 - Consumes: `//engine/module:site`, `:_duckdb.map` (parts 2 and 3).
 
-- [ ] **Step 1: Write the failing tests.** In `test_backend.py`: the editable
+- [x] **Step 1: Write the failing tests.** In `test_backend.py`: the editable
   wheel `build_editable` writes holds exactly `sqlearn.pth` and the dist-info;
   the `.pth`'s two lines in order; both `prepare_metadata_*` hooks write the
   same `METADATA`; `build_wheel` and `build_sdist` refuse with `Fix:`; the
@@ -778,12 +778,12 @@ now on runs the new commands on GitHub.
   and replaces a changed file. In `test__crash_report.py`: with no map
   passed, the reader takes `build/module/_duckdb.map` and its "no map"
   message names `just build local module`.
-- [ ] **Step 2: Run them** → fail (no backend, no module, the old path).
-- [ ] **Step 3: Write** the backend, `_module`, the recipes and the
+- [x] **Step 2: Run them** → fail (no backend, no module, the old path).
+- [x] **Step 3: Write** the backend, `_module`, the recipes and the
   `pyproject.toml` changes; then `uv lock` (scikit-build-core, and the build
   group's nanobind and numpy, leave the lock; nanobind and numpy stay where
   `lint`, `test` and the runtime name them).
-- [ ] **Step 4: Run** the tests → pass. Then, on this checkout: `just
+- [x] **Step 4: Run** the tests → pass. Then, on this checkout: `just
   _lockfile` and `uv lock --check` → pass (the backend's metadata read
   offline from `.venv`); `rm -rf build/module && uv sync --locked` → no build
   line in its output; `just build local module` → `build/module/` filled;
@@ -792,12 +792,12 @@ now on runs the new commands on GitHub.
   `src/`, `build/module/`, git's version; `[d.name for d in m.distributions()
   if d.name == "sqlearn"]` has one; the hook's `ty check` passes on the tree
   (a commit of the task's files); `just test local python` → pass.
-- [ ] **Step 5: Planted faults**, each undone: the site's dist-info copied too
+- [x] **Step 5: Planted faults**, each undone: the site's dist-info copied too
   → `test__module`'s case fails; `engine/**` back among `cache-keys` with
   scikit-build-core's backend → the stand-ins' case fails, a stand-in having
   run; the backend's `build_editable` made to return early without writing
   the mark → the case fails (it cannot pass by not building).
-- [ ] **Step 6: Commit**: `build: uv sync compiles nothing; just build local
+- [x] **Step 6: Commit**: `build: uv sync compiles nothing; just build local
   module (#106)`, `pyproject.toml` and `uv.lock` in it together. The `build/`
   folders CMake wrote stay until task 18 removes them;
   `engine/.compiler-stamp` and its `.gitignore` line until task 13.
