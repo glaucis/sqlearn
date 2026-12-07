@@ -1002,18 +1002,18 @@ queue is asked only for `dry=yes`.
 - Test: `//tests/githooks:test_pre_commit`, `//tests/validation:test__stores`,
   `//tests/checks:test_justfile`
 
-- [ ] **Step 1: Write the failing tests**: a commit staging a `BUILD.bazel`
+- [x] **Step 1: Write the failing tests**: a commit staging a `BUILD.bazel`
   that buildifier would change is refused by the hook, naming `just fmt local
   bazel`; `just fmt local bazel` formats a misformatted `.bzl` in a scratch
   repository; `stale` lists a `sq-check-*` folder of yesterday and not one of
   this hour.
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Write** them; `.clangd` on the root's database.
-- [ ] **Step 4: Run** → pass; `just fmt local all` → no change on the tree;
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Write** them; `.clangd` on the root's database.
+- [x] **Step 4: Run** → pass; `just fmt local all` → no change on the tree;
   `just build local database`, then clangd (the locked one) on
   `engine/src/core/error.cpp` and one file of `engine/src/bindings/`
   (`clangd --check=<file>`) → no error but part 6's known tweak notes.
-- [ ] **Step 5: Commit**: `build: buildifier in fmt and the hook; clangd on
+- [x] **Step 5: Commit**: `build: buildifier in fmt and the hook; clangd on
   Bazel's database (#106)`.
 
 ### Task 9: The checkpoint: the two timings
