@@ -911,7 +911,7 @@ now on runs the new commands on GitHub.
 - Produces: `just verify local [fast | deep | sweep]`, `just dry=yes verify
   local`, as rulings 5 and 8.
 
-- [ ] **Step 1: Write the failing tests** (`test__command.py`, a stand-in
+- [x] **Step 1: Write the failing tests** (`test__command.py`, a stand-in
   Bazel writing events): `verify` makes one `bazel test` with
   `--test_tag_filters=-full` over `tests(//...)`, runs `build module` and the
   seven plain checks, each started before Bazel ends, and prints every
@@ -922,12 +922,12 @@ now on runs the new commands on GitHub.
   `--check_tests_up_to_date`, exits 0 when Bazel answers non-zero, lists the
   tests the events say would run, and runs no plain check; no `bench` type
   ever runs (inventory §5's "no check runs a benchmark").
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Write** it.
-- [ ] **Step 4: Run** → pass; on this Mac `just verify local` → pass; again
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Write** it.
+- [x] **Step 4: Run** → pass; on this Mac `just verify local` → pass; again
   → pass, nothing executed but the `external` tests and the plain checks;
   `just dry=yes verify local` → lists the `external` tests alone.
-- [ ] **Step 5: Commit**: `build: verify's depths and dry= on Bazel (#106)`.
+- [x] **Step 5: Commit**: `build: verify's depths and dry= on Bazel (#106)`.
 
 ### Task 7: The bench queue on Bazel's identity
 
