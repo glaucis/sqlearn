@@ -23,7 +23,7 @@
 # holds.
 #
 #   bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows]
-#       [--row <name> ...] [--cached] [--events <folder>]
+#       [--row <name> ...] [--cached | --check] [--events <folder>]
 #       [-- <bazel option> ...]
 #   bash engine/bazel/full.sh --patterns every|cxx|release|python
 #
@@ -33,14 +33,18 @@
 # and runs nothing. --row runs that row of the place alone (once or more:
 # those rows, in ROWS' order); a row the place has not is refused. --cached
 # takes Bazel's cached test results (no --nocache_test_results): `fast`'s,
-# never the full tier's. --events
+# never the full tier's. --check (just's dry=yes) is --cached asking Bazel
+# which tests are out of date (--check_tests_up_to_date), building nothing
+# first and running no test: a row's non-zero exit is Bazel's answer, read
+# from its events, no failure. --events
 # writes each row's build events to <folder>/<row>.json (bazel.yml reads
 # them). Options after -- go to every command (--config=ci). SQ_BAZEL names
 # another Bazel (full_rows_test's stand-in); tools/bin/bazel by default.
 # On macOS, with no DEVELOPER_DIR, it hands Bazel the Xcode the tools' proof
 # accepts (python -m validation._tools developer), as `just` does, so a row
 # run here and by `just` share Bazel's test cache (.bazelrc's
-# --test_env=DEVELOPER_DIR).
+# --test_env=DEVELOPER_DIR); where the proof accepts none, it stops with the
+# proof's Fix: line and runs no row.
 # //engine/bazel/tests:full_rows_test holds the rows to .bazelrc's flavours.
 set -uo pipefail
 
@@ -100,6 +104,7 @@ place=""
 dry=0
 rows=0
 cached=0
+check=0
 chosen=()
 events=""
 extra=()
@@ -110,6 +115,7 @@ while [ "$#" -gt 0 ]; do
     --rows) rows=1 && shift ;;
     --row) [ -n "${2:-}" ] && chosen+=("$2") && shift 2 || { echo "--row needs a row's name (--rows lists them)" >&2; exit 2; } ;;
     --cached) cached=1 && shift ;;
+    --check) check=1 && cached=1 && shift ;;
     --events) events="${2:-}" && shift 2 || { echo "--events needs a folder" >&2; exit 2; } ;;
     --patterns)
       case "${2:-}" in
@@ -128,7 +134,7 @@ while [ "$#" -gt 0 ]; do
     --) shift && extra=("$@") && break ;;
     *)
       echo "full.sh: unknown argument '$1'." >&2
-      echo "Fix: bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows] [--row <name> ...] [--cached] [--events <folder>] [-- <bazel option> ...]" >&2
+      echo "Fix: bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows] [--row <name> ...] [--cached | --check] [--events <folder>] [-- <bazel option> ...]" >&2
       exit 2
       ;;
   esac
@@ -167,9 +173,10 @@ if [ "$dry" -eq 0 ]; then
   cd "$(dirname "$0")/../.." || exit 2
   if [ -n "$events" ]; then mkdir -p "$events" || exit 2; fi
   # just hands Bazel the Xcode the tools' proof accepts (ruling 9 of part
-  # 7a): so does a bare full.sh, so both share Bazel's test cache. None when
-  # the proof accepts none (it then refuses the command), or there is no
-  # checkout's validation/ here (full_rows_test's runfiles).
+  # 7a): so does a bare full.sh, so both share Bazel's test cache. Where the
+  # proof accepts none, it prints why and its Fix: line, and nothing runs; no
+  # proof is asked where there is no checkout's validation/ (full_rows_test's
+  # runfiles).
   if [ "$(uname)" = Darwin ] && [ -z "${DEVELOPER_DIR:-}" ] && [ -f validation/_tools.py ]; then
     developer=$(uv run --no-project python -m validation._tools developer) || exit 2
     if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
@@ -212,7 +219,10 @@ for row in "${ROWS[@]}"; do
   # Every test afresh, but under --cached (just's fast).
   fresh=(--nocache_test_results)
   if [ "$cached" -eq 1 ]; then fresh=(); fi
-  test=(test "${opts[@]}" ${fresh[@]+"${fresh[@]}"} "$filter" ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} -- "${pats[@]}")
+  # --check asks, and builds nothing first.
+  asked=()
+  if [ "$check" -eq 1 ]; then asked=(--check_tests_up_to_date) && built=""; fi
+  test=(test "${opts[@]}" ${fresh[@]+"${fresh[@]}"} "$filter" ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} ${asked[@]+"${asked[@]}"} -- "${pats[@]}")
   if [ "$dry" -eq 1 ]; then
     if [ -n "$built" ]; then echo "$name: tools/bin/bazel ${build[*]}"; fi
     echo "$name: tools/bin/bazel ${test[*]}"
@@ -231,7 +241,9 @@ for row in "${ROWS[@]}"; do
   names+=("$name")
   times+=("$(((end - start) / 60))m$(printf '%02d' $(((end - start) % 60)))s")
   loads+=("$(load)")
-  if [ "$ok" -eq 1 ]; then
+  if [ "$check" -eq 1 ]; then
+    results+=(asked)
+  elif [ "$ok" -eq 1 ]; then
     results+=(passed)
   else
     results+=(failed)

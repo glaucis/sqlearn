@@ -372,6 +372,22 @@ def _xcode_problems(root: Path) -> list[str]:
     return [f"Xcode {build} is in use ({folder}), and {accepts}"]
 
 
+def _xcode_fix(xcode: Sequence[str]) -> None:
+    """Print the ``Fix:`` line of the Xcode problems `xcode`, if any."""
+    if any(p.startswith("No Xcode ") for p in xcode):
+        print(  # noqa: T201
+            "Fix: install an Xcode of an accepted build, then sudo xcode-select "
+            "--switch /Applications/<its name>.app (or set DEVELOPER_DIR)",
+            file=sys.stderr,
+        )
+    elif xcode:
+        print(  # noqa: T201
+            "Fix: use an accepted Xcode (DEVELOPER_DIR, or sudo xcode-select "
+            f"--switch); to accept this one, add its build to {EXPECTED}'s builds",
+            file=sys.stderr,
+        )
+
+
 def developer_dir() -> str | None:
     """Return the developer folder of the Xcode the proof accepts, for Bazel.
 
@@ -383,7 +399,8 @@ def developer_dir() -> str | None:
     str or None
         The folder, as ``DEVELOPER_DIR`` or xcode-select names it; None off
         macOS, or when the Xcode in use is not one ``tools/expected.toml``
-        accepts (the proof then refuses the command first).
+        accepts (the proof then refuses the command first, and
+        ``python -m validation._tools developer`` refuses full.sh).
     """
     if sys.platform != "darwin":
         return None
@@ -975,11 +992,27 @@ def cli(
             print(f"{argv[1]} {path} {to}")  # noqa: T201
         return 0
     if list(argv) == ["developer"]:
-        # engine/bazel/full.sh's: the Xcode just hands Bazel, or nothing.
+        # engine/bazel/full.sh's: the Xcode just hands Bazel, nothing off
+        # macOS, and a refusal where the proof accepts none, so a bare
+        # full.sh never tests under another Xcode than just's.
         developer = developer_dir()
         if developer:
             print(developer)  # noqa: T201
-        return 0
+            return 0
+        if sys.platform != "darwin":
+            return 0
+        try:
+            found = _xcode_problems(_checkout())
+        except _UnreadableError as error:
+            print(  # noqa: T201
+                f"{error}\nFix: git diff tools, and put right what changed",
+                file=sys.stderr,
+            )
+            return 1
+        for problem in found:
+            print(problem, file=sys.stderr)  # noqa: T201
+        _xcode_fix(found)
+        return 1
     if list(argv) not in ([], ["deep"]):
         raise SystemExit(
             "python -m validation._tools takes nothing, deep, developer, or links "
@@ -1018,18 +1051,7 @@ def cli(
         elif rest[0].startswith(_REPOSITORY):
             fix = "git diff tools, and put right what changed"
         print(f"Fix: {fix}", file=sys.stderr)  # noqa: T201
-    if any(p.startswith("No Xcode ") for p in xcode):
-        print(  # noqa: T201
-            "Fix: install an Xcode of an accepted build, then sudo xcode-select "
-            "--switch /Applications/<its name>.app (or set DEVELOPER_DIR)",
-            file=sys.stderr,
-        )
-    elif xcode:
-        print(  # noqa: T201
-            "Fix: use an accepted Xcode (DEVELOPER_DIR, or sudo xcode-select "
-            f"--switch); to accept this one, add its build to {EXPECTED}'s builds",
-            file=sys.stderr,
-        )
+    _xcode_fix(xcode)
     if found:
         return 1
     if not quiet:

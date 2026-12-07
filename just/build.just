@@ -20,7 +20,8 @@
 #
 # Bazel decides what to build or test again (its caches remember); deep reruns
 # the tests of docs and package, and empties build/module/ once the module is
-# built (Bazel's caches still answer).
+# built (Bazel's caches still answer). package is the full tier's: `verify`
+# builds it at deep alone.
 # Options: flavor= (engine: dev by default, a config of .bazelrc), out= (site:
 # _site by default).
 # package, site and database are not built on Windows (#89), nor docs and the
@@ -73,7 +74,7 @@ _build-module depth="fast":
 # and dist/.checked its hash once all of it passed.
 # Build the wheel, then check it and its licences
 [private]
-[metadata('systems=macos linux')]
+[metadata('full', 'systems=macos linux')]
 _build-package depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail

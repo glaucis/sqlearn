@@ -33,11 +33,15 @@
 # <what>, which pieces: one type of the task, several, or all. With none, the
 # command runs nothing and lists them: just test local.
 #
-# The last word, how far earlier passes are trusted:
+# The last word, how far earlier passes are trusted. Bazel's caches are the
+# only memory: what Bazel does not run (the plain checks, build module) has
+# none, and runs each time.
 #
-#   fast   skip what passed when nothing it reads has changed; the default
-#   deep   run everything named, whatever happened before
-#   sweep  as deep, and fail when a piece that fast would have skipped fails
+#   fast   take a test's cached result when nothing it reads has changed; the
+#          default
+#   deep   run every test named again, afresh (compiles still from the cache)
+#   sweep  fast, then deep, and fail naming each test that passed from the
+#          cache and fails afresh: a missed rerun, an input it does not declare
 #
 # How the words are read: the first is the place, the last is the depth when it
 # is one of the three, and every word between is a type. Anything else runs
@@ -46,7 +50,7 @@
 # Options stand before the task, name=value, any number; a name that is not here
 # stops the command:
 #
-#   dry=      no       yes shows what would run, and runs nothing
+#   dry=      no       yes asks Bazel which tests are out of date, and runs nothing
 #   flavor=   dev      the C++ build, a config of .bazelrc: build and test engine
 #   python=   3.12     test python: one version, a list (3.12,3.14) or all
 #   seconds=  60       test fuzz: for how long
@@ -67,9 +71,11 @@
 #   release       what only a release needs
 #
 # A recipe named _<task>-<type> is that type, and no one types it: its [metadata]
-# says which options it reads, on which systems it exists, whether it
-# remembers a pass, and whether Bazel runs it (bazel): a command's Bazel types
-# run in one Bazel run (validation/_bazel.py), each its own row of the table.
+# says which options it reads, on which systems it exists, whether Bazel runs it
+# (bazel), whether full.sh's rows do (rows), whether it is the full tier's
+# (full: verify runs it at deep alone), whether verify leaves it out (by-hand),
+# and a benchmark's queue (memory): a command's Bazel types run in one Bazel run
+# (validation/_bazel.py), each its own row of the table.
 # Any other name that starts with _ is a step of one.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]

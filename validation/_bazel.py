@@ -26,6 +26,14 @@ there (``rows_test``), ``fast`` taking Bazel's cached results
 ``seconds=`` other than 60 runs each merge of its corpus instead
 (``full_type``).
 
+``sweep`` runs a type's tests at ``fast``, then afresh, and names each test
+that passed from a cache in the first and failed in the second, a missed
+rerun (``missed``, read from the two runs' build events). ``dry=yes`` asks
+Bazel which tests are out of date (``--check_tests_up_to_date``, a row's
+through ``full.sh --check``) and runs none; at ``deep`` every test would
+run, so nothing is asked. ``verify``'s by-change tier is ``tier``: every
+test less those tagged ``full``, in one Bazel run in ``dev``.
+
 Every Bazel command ``just`` starts has ``DEVELOPER_DIR`` set to the Xcode
 the tools' proof accepts (``environment``). Bazel is ``SQ_BAZEL``, else the
 checkout's ``tools/bin/bazel``, as for ``engine/bazel/full.sh``. Run as
@@ -234,14 +242,19 @@ ROWS: dict[tuple[str, str], tuple[str, ...]] = {
     ("fuzz", "macos"): ("fuzzing",),
     ("mutate", "macos"): ("mutate",),
     ("coverage", "macos"): ("coverage", "python-coverage"),
-    # The twins python=3.13, 3.14 or all adds (``python``), the dev row's
-    # targets, run in its flavour, the command's by default.
-    ("python", "macos"): ("dev",),
-    ("python", "linux"): ("dev",),
 }
 """The full tier's types of ``test``, by ``(type, place)``: the rows of
 ``engine/bazel/full.sh --place <place>`` each runs (ruling 7 of part 7a);
 ``test__bazel`` holds each a row ``full.sh --rows`` prints."""
+
+TWINS_ROW = "dev"
+"""The row of full.sh whose targets are the twins ``python=3.13``, ``3.14``
+or ``all`` adds to ``test python``: they run by its selection (``python``),
+in the command's one Bazel run and flavour, never by full.sh."""
+
+TIER = "//..."
+"""The by-change tier's pattern: every test, the full tier's out by its tag
+(``tier``)."""
 
 LEAKS = Selection(patterns=("//engine/...",), name=r":leaks_\w+$")
 """``test leaks``: macOS's ``leaks`` on each group's release program, the
@@ -555,6 +568,7 @@ def test(
     depth: str,
     dry: bool,
     events: Path,
+    tag_filters: str | None = None,  # noqa: PT028 (no pytest test: Bazel's verb)
 ) -> int:
     """Run the tests `labels` in one Bazel command.
 
@@ -575,6 +589,8 @@ def test(
         run none.
     events : Path
         Where the build events go.
+    tag_filters : str or None
+        Bazel's ``--test_tag_filters``, when `labels` are patterns.
 
     Returns
     -------
@@ -608,6 +624,8 @@ def test(
             f"--target_pattern_file={patterns}",
             f"--build_event_json_file={events}",
         ]
+        if tag_filters is not None:
+            command.append(f"--test_tag_filters={tag_filters}")
         if depth == "deep" and not build_only:
             command.append("--nocache_test_results")
         if dry:
@@ -644,6 +662,9 @@ class Row:
     built : bool
         Its targets were built, not run (``bazel build``): `passed` counts
         those built.
+    dry : bool
+        Bazel was only asked which are out of date: `cached` counts those
+        that are not.
     """
 
     type: str
@@ -653,6 +674,7 @@ class Row:
     skipped: int
     would_run: int
     built: bool = False
+    dry: bool = False
 
     @property
     def code(self) -> int:
@@ -669,6 +691,8 @@ class Row:
         what = "targets" if self.built else "tests"
         if self.would_run:
             return f"would run: {self.would_run} of {total} {what}{skipped}"
+        if self.dry and (self.cached or not total):
+            return f"would be skipped: {self.cached} up to date{skipped}"
         if self.failed:
             return f"failed: {self.failed} of {total} {what}{skipped}"
         if not (self.passed or self.cached):
@@ -747,6 +771,8 @@ def rows(
     done = _built(events) if present and built else set()
     skipped = set(_bazel_runs.skipped(events)) if present else set()
     dry = present and _dry(events)
+    # Bazel calls a test that takes no cached result up to date all the same.
+    uncached = set(_bazel_runs.uncached(events)) if dry else set()
     found = []
     for kind, names in kinds.items():
         count = dict.fromkeys(("passed", "failed", "cached", "skipped", "would_run"), 0)
@@ -761,17 +787,213 @@ def rows(
                 count["passed" if label in done else "failed"] += 1
             elif dry:
                 # A test out of date has no status, or none at all.
-                count["cached" if passed else "would_run"] += 1
+                fresh = passed and label not in uncached
+                count["cached" if fresh else "would_run"] += 1
             elif outcome is None or not passed:
                 count["failed"] += 1
             else:
                 count["cached" if outcome.cached else "passed"] += 1
-        found.append(Row(kind, **count, built=built))
+        found.append(Row(kind, **count, built=built, dry=dry))
     return found
 
 
+PASSING = ("PASSED", "FLAKY")
+"""Bazel's words for a test that passed."""
+
+MISSED_FIX = (
+    "Fix: declare what it reads in its target (data, deps or env in its "
+    "BUILD.bazel), so a change to it reruns the test; "
+    "bazel test --nocache_test_results <label> runs it afresh"
+)
+"""What a missed rerun's line ends with."""
+
+
+def tier(root: Path, *, depth: str, dry: bool, events: Path) -> int:
+    """Run the by-change tier: every test, the full tier's out, in one
+    Bazel run in ``dev`` (``verify``'s, ruling 8 of part 7a).
+
+    Parameters
+    ----------
+    root : Path
+        The checkout Bazel runs in.
+    depth : str
+        ``fast`` takes Bazel's cached results; ``deep`` runs every test.
+    dry : bool
+        Ask which tests are out of date, and run none.
+    events : Path
+        Where the build events go.
+
+    Returns
+    -------
+    int
+        As ``test``.
+    """
+    return test(
+        root,
+        [TIER],
+        build_only=False,
+        flavor="dev",
+        depth=depth,
+        dry=dry,
+        events=events,
+        tag_filters="-full",
+    )
+
+
+def would_run(events: Path) -> list[str]:
+    """Return the tests a dry run's events (``--check_tests_up_to_date``)
+    found out of date: each chosen, not skipped, with no passing result; and
+    each that takes no cached result (``external``, ``no-cache``), which
+    Bazel calls up to date though it runs each time."""
+    if not events.exists() or events.stat().st_size == 0:
+        return []
+    passed = {o.label for o in _bazel_runs.tested(events) if o.status in PASSING}
+    passed -= set(_bazel_runs.uncached(events))
+    skipped = set(_bazel_runs.skipped(events))
+    return [
+        label
+        for label in _bazel_runs.selected(events)
+        if label not in passed and label not in skipped
+    ]
+
+
+def missed(fast: Path, deep: Path) -> list[str]:
+    """Return each test that passed from a cache in the run `fast` and failed
+    afresh in the run `deep`: a missed rerun, an input it reads and does not
+    declare (docs/specs/bazel.md §6.10).
+
+    Parameters
+    ----------
+    fast, deep : Path
+        The two runs' build-event files, in one flavour.
+
+    Returns
+    -------
+    list of str
+        The labels, sorted. A test of `deep` failed when its result is not a
+        pass, or when it was chosen, not skipped, and has none (its build
+        failed).
+    """
+    present = [p for p in (fast, deep) if p.exists() and p.stat().st_size > 0]
+    if len(present) < len((fast, deep)):
+        return []
+    cached = {
+        o.label for o in _bazel_runs.tested(fast) if o.cached and o.status in PASSING
+    }
+    results = {o.label: o.status for o in _bazel_runs.tested(deep)}
+    chosen = set(_bazel_runs.selected(deep)) - set(_bazel_runs.skipped(deep))
+    failed = {label for label, status in results.items() if status not in PASSING}
+    failed |= {label for label in chosen if label not in results}
+    return sorted(cached & failed)
+
+
+def say_missed(holes: Sequence[str]) -> None:
+    """Print each missed rerun of `holes`, then its ``Fix:``."""
+    for label in holes:
+        _say(
+            f"\n{label}: a missed rerun: it passed from Bazel's cache, and "
+            "fails afresh: an input it reads and does not declare.",
+            err=True,
+        )
+    if holes:
+        _say(MISSED_FIX, err=True)
+
+
+def sweep(
+    root: Path,
+    labels: Sequence[str],
+    *,
+    build_only: bool,
+    flavor: str,
+    folder: Path,
+) -> tuple[int, Path, list[str]]:
+    """Run `labels` at ``fast``, then afresh, and compare (``sweep``).
+
+    Parameters
+    ----------
+    root : Path
+        The checkout Bazel runs in.
+    labels : sequence of str
+        The tests.
+    build_only : bool
+        ``bazel build`` them: a build keeps no results, so it runs once.
+    flavor : str
+        The flavour of both runs.
+    folder : Path
+        Where each run's build events go (``fast.json``, ``deep.json``).
+
+    Returns
+    -------
+    tuple of int, Path and list of str
+        The second run's code, its events (the command's rows) and each
+        missed rerun (``missed``); the code is 1 when there is one.
+    """
+    deep = folder / "deep.json"
+    if build_only:
+        code = test(
+            root,
+            labels,
+            build_only=True,
+            flavor=flavor,
+            depth="fast",
+            dry=False,
+            events=deep,
+        )
+        return code, deep, []
+    fast = folder / "fast.json"
+    test(
+        root,
+        labels,
+        build_only=False,
+        flavor=flavor,
+        depth="fast",
+        dry=False,
+        events=fast,
+    )
+    code = test(
+        root,
+        labels,
+        build_only=False,
+        flavor=flavor,
+        depth="deep",
+        dry=False,
+        events=deep,
+    )
+    holes = missed(fast, deep)
+    return (code or (1 if holes else 0)), deep, holes
+
+
+def place_rows(root: Path, place: str) -> list[str]:
+    """Return the rows of ``engine/bazel/full.sh --place <place>``, in its
+    order (``--rows``).
+
+    Raises
+    ------
+    QueryFailed
+        When full.sh does not answer.
+    """
+    script = root / "engine" / "bazel" / "full.sh"
+    done = subprocess.run(
+        ["bash", str(script), "--place", place, "--rows"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        msg = f"full.sh --place {place} --rows failed:\n{done.stderr}"
+        raise QueryFailed(msg)
+    return done.stdout.split()
+
+
 def rows_test(
-    root: Path, rows: Sequence[str], *, place: str, depth: str, events: Path
+    root: Path,
+    rows: Sequence[str],
+    *,
+    place: str,
+    depth: str,
+    events: Path,
+    dry: bool = False,
 ) -> int:
     """Run `rows` of ``engine/bazel/full.sh --place <place>``.
 
@@ -781,7 +1003,7 @@ def rows_test(
         The checkout Bazel runs in.
     rows : sequence of str
         The rows (``ROWS``), run in full.sh's order, each one Bazel run,
-        every one even when another fails.
+        every one even when another fails; none names every row.
     place : str
         The place whose rows they are.
     depth : str
@@ -789,12 +1011,14 @@ def rows_test(
         every test again.
     events : Path
         The folder each row's build events go to, ``<row>.json``.
+    dry : bool
+        Ask which tests are out of date (``--check``), and run none.
 
     Returns
     -------
     int
         full.sh's exit code: 1 when a row failed, 2 for a row the place has
-        not.
+        not; under `dry`, 0 whatever Bazel answered.
 
     Raises
     ------
@@ -811,6 +1035,7 @@ def rows_test(
         place,
         *(word for row in rows for word in ("--row", row)),
         *(["--cached"] if depth == "fast" else []),
+        *(["--check"] if dry else []),
         "--events",
         str(events),
     ]
@@ -863,17 +1088,100 @@ def _merge(root: Path, seconds: str) -> int:
     return code
 
 
-def _row(events: Path, name: str) -> Row:
-    """Return the row `name` of full.sh, read from its build events."""
+def row(events: Path, name: str) -> Row:
+    """Return the row `name` of full.sh, read from its build events: every
+    test the row chose (``_bazel_runs.selected``), dry or not."""
     present = events.exists() and events.stat().st_size > 0
-    labels = [o.label for o in _bazel_runs.tested(events)] if present else []
-    labels += _bazel_runs.skipped(events) if present else []
-    (row,) = rows(events, {name: sorted(set(labels))})
-    return row
+    labels = _bazel_runs.selected(events) if present else []
+    labels += [o.label for o in _bazel_runs.tested(events)] if present else []
+    (counted,) = rows(events, {name: sorted(set(labels))})
+    return counted
+
+
+def _rows_type(
+    root: Path, kind: str, chosen: Sequence[str], *, place: str, depth: str, dry: bool
+) -> int:
+    """Run the rows `chosen` of the type `kind`, saying each row's tests;
+    at ``sweep`` fast then afresh, naming each missed rerun."""
+    if dry and depth != "fast":
+        # deep reruns every test: there is nothing to ask Bazel.
+        for name in chosen:
+            _say(f"test {kind}, row {name}: would run: every test of it, afresh")
+        return 0
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(scratch)
+        if depth == "sweep":
+            rows_test(root, chosen, place=place, depth="fast", events=folder / "fast")
+        code = rows_test(
+            root,
+            chosen,
+            place=place,
+            depth="deep" if depth == "sweep" else depth,
+            dry=dry,
+            events=folder / "deep",
+        )
+        said = [row(folder / "deep" / f"{name}.json", name) for name in chosen]
+        holes = (
+            [
+                label
+                for name in chosen
+                for label in missed(
+                    folder / "fast" / f"{name}.json", folder / "deep" / f"{name}.json"
+                )
+            ]
+            if depth == "sweep"
+            else []
+        )
+    for each in said:
+        _say(f"test {kind}, row {each.type}: {each.said}")
+    say_missed(holes)
+    if dry:
+        return 0
+    return code or (1 if holes else 0) or max((r.code for r in said), default=1)
+
+
+def _leaks(root: Path, flavor: str, *, depth: str, dry: bool) -> int:
+    """Run the leaks_* tests of the release row alone, in its flavour."""
+    kind = "leaks"
+    if dry and depth != "fast":
+        _say(f"test {kind}: would run: every leaks_* test of the row {flavor}, afresh")
+        return 0
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(scratch)
+        try:
+            names = found(root, {kind: (LEAKS,)})[kind]
+            if depth == "sweep":
+                code, events, holes = sweep(
+                    root, names, build_only=False, flavor=flavor, folder=folder
+                )
+            else:
+                events, holes = folder / "deep.json", []
+                code = test(
+                    root,
+                    names,
+                    build_only=False,
+                    flavor=flavor,
+                    depth=depth,
+                    dry=dry,
+                    events=events,
+                )
+        except (NoTests, QueryFailed) as error:
+            _say(str(error), err=True)
+            return 1
+        (said,) = rows(events, {f"{flavor} ({kind})": names})
+    _say(f"test {kind}, row {said.type}: {said.said}")
+    say_missed(holes)
+    return code or said.code
 
 
 def full_type(
-    root: Path, kind: str, *, place: str, depth: str, seconds: str = FUZZ_SECONDS
+    root: Path,
+    kind: str,
+    *,
+    place: str,
+    depth: str,
+    dry: bool = False,
+    seconds: str = FUZZ_SECONDS,
 ) -> int:
     """Run the full tier's type `kind` of ``test`` on `place`, saying each
     row's tests.
@@ -887,7 +1195,10 @@ def full_type(
     place : str
         This machine's place.
     depth : str
-        ``fast`` or ``deep``.
+        ``fast``, ``deep`` or ``sweep`` (fast, then afresh, compared).
+    dry : bool
+        Ask which tests are out of date and run none: at ``fast`` Bazel is
+        asked (``full.sh --check``); afresh every test would run.
     seconds : str
         ``fuzz``'s ``seconds=``: other than ``FUZZ_SECONDS``, each merge of
         the corpus runs for it instead of the fuzzing row.
@@ -895,9 +1206,13 @@ def full_type(
     Returns
     -------
     int
-        0 when every row passed; 2 for a type with no row on `place`.
+        0 when every row passed; 1 for a missed rerun; 2 for a type with no
+        row on `place`.
     """
     if kind == "fuzz" and seconds != FUZZ_SECONDS:
+        if dry:
+            _say(f"test fuzz: would run: each merge of the corpus, {seconds} s")
+            return 0
         return _merge(root, seconds)
     chosen = ROWS.get((kind, place))
     if chosen is None:
@@ -908,31 +1223,9 @@ def full_type(
             err=True,
         )
         return 2
-    with tempfile.TemporaryDirectory() as scratch:
-        events = Path(scratch)
-        if kind == "leaks":
-            # The row's flavour, its leaks_* tests alone.
-            try:
-                names = found(root, {kind: (LEAKS,)})[kind]
-                code = test(
-                    root,
-                    names,
-                    build_only=False,
-                    flavor=chosen[0],
-                    depth=depth,
-                    dry=False,
-                    events=events / f"{kind}.json",
-                )
-            except (NoTests, QueryFailed) as error:
-                _say(str(error), err=True)
-                return 1
-            said = rows(events / f"{kind}.json", {f"{chosen[0]} ({kind})": names})
-        else:
-            code = rows_test(root, chosen, place=place, depth=depth, events=events)
-            said = [_row(events / f"{name}.json", name) for name in chosen]
-    for row in said:
-        _say(f"test {kind}, row {row.type}: {row.said}")
-    return code or max((row.code for row in said), default=1)
+    if kind == "leaks":
+        return _leaks(root, chosen[0], depth=depth, dry=dry)
+    return _rows_type(root, kind, chosen, place=place, depth=depth, dry=dry)
 
 
 def cli(argv: Sequence[str]) -> int:
@@ -946,16 +1239,19 @@ def cli(argv: Sequence[str]) -> int:
     Returns
     -------
     int
-        The run's code, or the row's when the run passed and it failed.
+        The run's code, or the row's when the run passed and it failed; 1
+        for a missed rerun at ``sweep``.
     """
     task, kind, depth = argv
     root = Path.cwd()
-    if task == "test" and any(k == kind for k, _ in ROWS) and kind != "python":
+    dry = os.environ.get("SQ_DRY") == "yes"
+    if task == "test" and any(k == kind for k, _ in ROWS):
         return full_type(
             root,
             kind,
             place=system(),
-            depth="deep" if depth == "sweep" else depth,
+            depth=depth,
+            dry=dry,
             seconds=os.environ.get("SQ_SECONDS", FUZZ_SECONDS),
         )
     try:
@@ -975,29 +1271,39 @@ def cli(argv: Sequence[str]) -> int:
         # It reaches Bazel's --config=: refused before anything runs.
         _say(refused, err=True)
         return 2
-    dry = os.environ.get("SQ_DRY") == "yes"
     start = time.monotonic()
+    holes: list[str] = []
     with tempfile.TemporaryDirectory() as scratch:
         events = Path(scratch) / "events.json"
         try:
             names = found(root, {kind: chosen})[kind]
             if not names:
                 raise no_tests(f"{task} {kind}")
-            code = test(
-                root,
-                names,
-                build_only=build_only,
-                flavor=flavor,
-                depth="deep" if depth == "sweep" else depth,
-                dry=dry,
-                events=events,
-            )
+            if depth == "sweep" and not dry:
+                code, events, holes = sweep(
+                    root,
+                    names,
+                    build_only=build_only,
+                    flavor=flavor,
+                    folder=Path(scratch),
+                )
+            else:
+                code = test(
+                    root,
+                    names,
+                    build_only=build_only,
+                    flavor=flavor,
+                    depth="deep" if depth == "sweep" else depth,
+                    dry=dry,
+                    events=events,
+                )
         except (NoTests, QueryFailed) as error:
             _say(str(error), err=True)
             return 1
-        (row,) = rows(events, {kind: names}, built=build_only)
-    _say(f"\n{task} {kind}: {row.said}  {time.monotonic() - start:.1f} s")
-    return code or row.code
+        (said,) = rows(events, {kind: names}, built=build_only)
+    _say(f"\n{task} {kind}: {said.said}  {time.monotonic() - start:.1f} s")
+    say_missed(holes)
+    return code or said.code
 
 
 if __name__ == "__main__":

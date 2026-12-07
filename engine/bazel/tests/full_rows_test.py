@@ -64,10 +64,16 @@ fault:
   another place, or of none, is refused with its `Fix:`, running nothing;
 - `--cached` (just's `fast`) leaves `--nocache_test_results` out of every
   row, and nothing else changes;
+- `--check` (just's `dry=yes`) is `--cached` with
+  `--check_tests_up_to_date` on every row's test command, and no row's
+  build: it asks which tests are out of date and runs none; Bazel's
+  non-zero answer is no failure, so with a stand-in Bazel whose tsan row
+  answers 3 it exits 0;
 - run outside just on macOS, with no DEVELOPER_DIR, full.sh hands Bazel
   the Xcode the tools' proof accepts (`python -m validation._tools
   developer`), as just does, so the two share Bazel's test cache; a
-  DEVELOPER_DIR given is kept; off macOS none is set.
+  DEVELOPER_DIR given is kept; off macOS none is set; when the proof
+  accepts no Xcode, full.sh stops with exit 2 and runs no row.
 
     full_rows_test.py <full.sh> <.bazelrc> <flags.bzl> <check_tests.txt>
         <skipped_on_linux.txt>
@@ -632,6 +638,50 @@ def check_cached(script: str) -> list[str]:
     return faults
 
 
+def check_check(script: str) -> list[str]:
+    """Return the faults of `--check`: `--cached` asking, building nothing.
+
+    Each test command is `--cached`'s with `--check_tests_up_to_date`, no
+    row builds first, and a row Bazel answers non-zero for is no failure.
+    """
+    faults = []
+    for place in PLACES:
+        done = full(script, "--dry", "--check", "--place", place)
+        cached = full(script, "--dry", "--cached", "--place", place)
+        wanted = [
+            line.replace(" -- ", " --check_tests_up_to_date -- ", 1)
+            for line in cached.stdout.splitlines()
+            if " tools/bin/bazel build " not in line
+        ]
+        if done.returncode != 0 or done.stdout.splitlines() != wanted:
+            faults.append(
+                f"{place}: --check --dry is not --cached --dry asking, its builds "
+                f"out:\n{done.stdout}{done.stderr}"
+            )
+    with tempfile.TemporaryDirectory() as scratch:
+        fake = Path(scratch) / "bazel"
+        fake.write_text(FAKE)
+        fake.chmod(0o755)
+        log = Path(scratch) / "log"
+        done = subprocess.run(
+            ["bash", script, "--place", "linux", "--check"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={**os.environ, "SQ_BAZEL": str(fake), "SQ_FAKE_LOG": str(log)},
+        )
+        ran = log.read_text().splitlines() if log.exists() else []
+    if done.returncode != 0:
+        faults.append(
+            f"--check: a tsan row answered 3, and full.sh exited {done.returncode}"
+        )
+    if [r for r in ran if not r.startswith("test ")] or not ran:
+        faults.append(f"--check ran a command but a test, or none: {ran}")
+    if any("--check_tests_up_to_date" not in r for r in ran):
+        faults.append(f"--check: a row asked no question: {ran}")
+    return faults
+
+
 DEVELOPER = "/stand/in/Xcode.app/Contents/Developer"
 # A stand-in Bazel that writes the DEVELOPER_DIR it is handed.
 SAYS_DEVELOPER = """#!/bin/sh
@@ -693,6 +743,33 @@ def check_developer_dir(script: str) -> list[str]:
                 faults.append(
                     f"DEVELOPER_DIR {given or 'unset'}: Bazel was handed {said}, "
                     f"not [{wanted}] (exit {done.returncode}):\n{done.stderr}"
+                )
+        if on_macos:
+            # The proof accepts no Xcode: full.sh stops, and runs no row.
+            refuses = folder / "uv"
+            refuses.write_text(
+                f'#!/bin/sh\necho "$*" >> "{root}/uv.log"\n'
+                'echo "Fix: use an accepted Xcode" >&2\nexit 1\n'
+            )
+            log = root / "log-refused"
+            done = subprocess.run(
+                [
+                    "bash",
+                    str(root / "engine" / "bazel" / "full.sh"),
+                    "--place",
+                    "macos",
+                    "--row",
+                    "tsan",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=environment | {"SQ_FAKE_LOG": str(log)},
+            )
+            if done.returncode != 2 or log.exists() or "Fix:" not in done.stderr:
+                faults.append(
+                    f"no accepted Xcode: full.sh exited {done.returncode}, not 2 "
+                    f"with a Fix: line and no row run:\n{done.stderr}"
                 )
         asked = (
             (root / "uv.log").read_text().split() if (root / "uv.log").exists() else []
@@ -804,6 +881,7 @@ def main(argv: list[str]) -> int:
     faults += check_no_uptime(script)
     faults += check_one_row(script)
     faults += check_cached(script)
+    faults += check_check(script)
     faults += check_developer_dir(script)
     for fault in faults:
         sys.stderr.write(fault + "\n")

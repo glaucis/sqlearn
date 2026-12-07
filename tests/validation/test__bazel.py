@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from validation import _bazel, _command, _tools
+from validation import _bazel, _bazel_runs, _command, _tools
 
 HOME = Path(__file__).resolve().parents[2]
 
@@ -46,9 +46,13 @@ if args[0] == "query":
         else:
             print(label)
     sys.exit(0)
+# A run afresh writes events-deep when there is one, else events.
+given = here / "events"
+if "--nocache_test_results" in args and (here / "events-deep").exists():
+    given = here / "events-deep"
 for arg in args:
-    if arg.startswith("--build_event_json_file=") and (here / "events").exists():
-        pathlib.Path(arg.split("=", 1)[1]).write_text((here / "events").read_text())
+    if arg.startswith("--build_event_json_file=") and given.exists():
+        pathlib.Path(arg.split("=", 1)[1]).write_text(given.read_text())
     if arg.startswith("--target_pattern_file="):
         (here / "patterns").write_text(pathlib.Path(arg.split("=", 1)[1]).read_text())
 code = here / "code"
@@ -381,12 +385,19 @@ def test_a_dry_build_counts_what_would_be_built(tmp_path):
     )
     (row,) = _bazel.rows(events, {"engine": ["//a:fresh", "//a:stale"]}, built=True)
     assert row == _bazel.Row(
-        "engine", passed=0, failed=0, cached=1, skipped=0, would_run=1, built=True
+        "engine",
+        passed=0,
+        failed=0,
+        cached=1,
+        skipped=0,
+        would_run=1,
+        built=True,
+        dry=True,
     )
     assert row.code == 0
     assert row.said == "would run: 1 of 2 targets"
     (fresh,) = _bazel.rows(events, {"engine": ["//a:fresh"]}, built=True)
-    assert fresh.said == "passed: 0 built, 1 up to date"
+    assert fresh.said == "would be skipped: 1 up to date"
 
 
 @pytest.mark.parametrize("flavor", ["x; touch y", "a b", "../x", "nothing"])
@@ -482,7 +493,7 @@ def test_a_dry_run_runs_nothing_and_counts_what_would_run(stand_in, tmp_path):
     assert found == 0
     (row,) = _bazel.rows(events, {"format": ["//a:one", "//b:two", "//c:three"]})
     assert row == _bazel.Row(
-        "format", passed=0, failed=0, cached=1, skipped=0, would_run=2
+        "format", passed=0, failed=0, cached=1, skipped=0, would_run=2, dry=True
     )
     assert row.code == 0
 
@@ -578,8 +589,6 @@ def test_the_full_tiers_types_have_their_rows():
         ("fuzz", "macos"): ("fuzzing",),
         ("mutate", "macos"): ("mutate",),
         ("coverage", "macos"): ("coverage", "python-coverage"),
-        ("python", "macos"): ("dev",),
-        ("python", "linux"): ("dev",),
     }
 
 
@@ -650,6 +659,174 @@ def test_sixty_seconds_is_the_fuzzing_row(stand_in):
     assert "--nocache_test_results" not in run
 
 
+def configured(label: str, *tags: str) -> dict[str, Any]:
+    """Return the event of a test target configured, with its tags."""
+    return {
+        "id": {"targetConfigured": {"label": label}},
+        "configured": {"targetKind": "py_test rule", "testSize": "SMALL", "tag": tags},
+    }
+
+
+def filters(value: str) -> dict[str, Any]:
+    """Return the canonical command line's event with ``--test_tag_filters``."""
+    line = command_line()
+    option = {"optionName": "test_tag_filters", "optionValue": value}
+    line["structuredCommandLine"]["sections"][0]["optionList"]["option"] = [option]
+    return line
+
+
+def test_a_runs_tests_are_read_from_its_events_whatever_ran(tmp_path):
+    """Each test configured that the tag filters let through, an
+    incompatible one among them: a dry run's out-of-date tests have no
+    result of their own."""
+    events = write(
+        tmp_path / "events.json",
+        [
+            filters("-full"),
+            configured("//a:one"),
+            configured("//a:twin", "full"),
+            *skipped("//a:other"),
+            {"id": {"targetConfigured": {"label": "//a:lib"}}, "configured": {}},
+        ],
+    )
+    assert _bazel_runs.selected(events) == ["//a:one", "//a:other"]
+
+
+def test_a_dry_run_counts_a_test_of_no_cache_as_one_that_would_run(tmp_path):
+    """Bazel's ``--check_tests_up_to_date`` calls an ``external`` test up to
+    date, but it takes no cached result: it runs each time, so it is said to."""
+    events = write(
+        tmp_path / "events.json",
+        [
+            command_line("check_tests_up_to_date"),
+            configured("//a:outside", "external"),
+            configured("//a:kept"),
+            result("//a:outside", cached=True),
+            result("//a:kept", cached=True),
+        ],
+    )
+    assert _bazel.would_run(events) == ["//a:outside"]
+    (outside, kept) = _bazel.rows(events, {"o": ["//a:outside"], "k": ["//a:kept"]})
+    assert outside.said == "would run: 1 of 1 tests"
+    assert kept.said == "would be skipped: 1 up to date"
+
+
+def test_a_missed_rerun_is_a_test_cached_fast_and_failing_afresh(tmp_path):
+    """Read from the two runs' events: ``cachedLocally`` in the first, a
+    failure in the second; a failure seen by both, or a test fresh in the
+    first, is none."""
+    fast = write(
+        tmp_path / "fast.json",
+        [
+            result("//a:hole", cached=True),
+            result("//a:both", "FAILED"),
+            result("//a:fresh"),
+            result("//a:kept", cached=True),
+        ],
+    )
+    deep = write(
+        tmp_path / "deep.json",
+        [
+            filters(""),
+            configured("//a:built"),
+            result("//a:hole", "FAILED"),
+            result("//a:both", "FAILED"),
+            result("//a:fresh", "FAILED"),
+            result("//a:kept"),
+        ],
+    )
+    assert _bazel.missed(fast, deep) == ["//a:hole"]
+    built = write(tmp_path / "built.json", [result("//a:built", cached=True)])
+    assert _bazel.missed(built, deep) == ["//a:built"]
+
+
+def test_the_by_change_tier_is_every_test_less_the_full_tiers(stand_in, tmp_path):
+    """``verify``'s one run: ``//...`` with ``--test_tag_filters=-full``, in
+    dev, cached at fast, afresh at deep."""
+    for depth in ("fast", "deep"):
+        _bazel.tier(HOME, depth=depth, dry=False, events=tmp_path / "e.json")
+    fast, deep = calls(stand_in)
+    for run in (fast, deep):
+        assert run[:2] == ["test", "--config=dev"]
+        assert "--test_tag_filters=-full" in run
+    assert "--nocache_test_results" not in fast
+    assert "--nocache_test_results" in deep
+    assert (stand_in / "patterns").read_text().split() == ["//..."]
+
+
+def test_a_dry_row_asks_bazel_and_builds_nothing(stand_in, tmp_path):
+    """``full.sh --check``: each row's tests asked, cached, none run."""
+    write(
+        stand_in / "events",
+        [command_line("check_tests_up_to_date"), filters(""), configured("//a:one")],
+    )
+    code = _bazel.rows_test(
+        HOME, ("tsan",), place="linux", depth="fast", dry=True, events=tmp_path
+    )
+    assert code == 0
+    (run,) = calls(stand_in)
+    assert "--check_tests_up_to_date" in run
+    assert "--nocache_test_results" not in run
+
+
+def test_a_dry_type_of_rows_says_what_would_run(stand_in, capsys):
+    """At fast, Bazel is asked (``--check``); the row counts what would run."""
+    write(
+        stand_in / "events",
+        [
+            command_line("check_tests_up_to_date"),
+            filters("-check"),
+            configured("//a:one"),
+        ],
+    )
+    code = _bazel.full_type(HOME, "sanitize", place="linux", depth="fast", dry=True)
+    assert code == 0
+    assert all("--check_tests_up_to_date" in run for run in calls(stand_in))
+    assert "would run: 1 of 1 tests" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_a_dry_deep_type_of_rows_asks_nothing(stand_in, capsys, depth):
+    """deep reruns every test: nothing to ask."""
+    code = _bazel.full_type(HOME, "sanitize", place="linux", depth=depth, dry=True)
+    assert code == 0
+    assert calls(stand_in) == []
+    out = capsys.readouterr().out
+    assert "tsan" in out
+    assert "would run" in out
+
+
+def test_a_sweep_of_rows_names_a_missed_rerun(stand_in, capsys):
+    """fast (``--cached``), then deep; a test cached in the first that fails
+    in the second is named, and the sweep fails."""
+    write(stand_in / "events", [result("//a:one", cached=True)])
+    write(stand_in / "events-deep", [result("//a:one", "FAILED")])
+    (stand_in / "code").write_text("0")
+    code = _bazel.full_type(HOME, "sanitize", place="linux", depth="sweep")
+    assert code == 1
+    runs = calls(stand_in)
+    assert ["--nocache_test_results" in r for r in runs] == [False] * 2 + [True] * 2
+    out = capsys.readouterr()
+    assert "//a:one: a missed rerun" in out.out + out.err
+    assert "Fix:" in out.out + out.err
+
+
+def test_a_sweep_of_a_selection_runs_fast_then_deep(stand_in, monkeypatch, capsys):
+    """``just test local engine sweep``: two Bazel runs over the same tests;
+    a test cached in the first and failing in the second is named."""
+    (stand_in / "answer").write_text("//engine/src/core:core_test\n")
+    write(stand_in / "events", [result("//engine/src/core:core_test", cached=True)])
+    write(stand_in / "events-deep", [result("//engine/src/core:core_test", "FAILED")])
+    monkeypatch.chdir(HOME)
+    assert _bazel.cli(["test", "engine", "sweep"]) == 1
+    query, fast, deep = calls(stand_in)
+    assert query[0] == "query"
+    assert "--nocache_test_results" not in fast
+    assert "--nocache_test_results" in deep
+    out = capsys.readouterr()
+    assert "core_test: a missed rerun" in out.out + out.err
+
+
 def test_a_type_with_no_row_here_is_refused(stand_in, capsys):
     """``test leaks`` on Linux: no row runs it there."""
     assert _bazel.full_type(HOME, "leaks", place="linux", depth="fast") == 2
@@ -669,7 +846,9 @@ def test_all_pythons_run_by_change_with_the_dev_rows_twins(stand_in, monkeypatch
     monkeypatch.setenv("SQ_PYTHON", "all")
     monkeypatch.delenv("SQ_FLAVOR", raising=False)
     monkeypatch.chdir(HOME)
-    assert _bazel.ROWS["python", "macos"] == ("dev",)
+    assert _bazel.TWINS_ROW == "dev"
+    assert "dev" in full_rows("macos")
+    assert "dev" in full_rows("linux")
     _bazel.cli(["test", "python", "fast"])
     query, run = calls(stand_in)
     assert "_py313$" in query[-1]

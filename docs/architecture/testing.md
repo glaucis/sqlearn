@@ -786,13 +786,12 @@ nothing. `-n auto` and the slow tier work as in "The passes".
 
 ### The audit
 
-`just test local python sweep` (and any sweep with the Python tests in it)
-builds a wheel whose C++ is instrumented with source-based coverage
-(`SQLEARN_AUDIT_COVERAGE`; DuckDB is not instrumented; the build has its own uv
-cache key), runs each declared test set and runner on it, and fails when one ran
-code of a group outside its declared groups and their links, naming the group to
-add. Code that runs when the module loads belongs to the shared part. It is the
-check that a claim is not too small; its first real run awaits Tomas's go-ahead.
+No sweep runs the audit of the groups' claims any more: its recipe went with
+uv's build of the module (part 7 of the move to Bazel, task 3), and Bazel's
+declared dependencies are the claims now. A sweep runs `fast`, then `deep`, and
+fails naming each test that passed from Bazel's cache and fails afresh, a missed
+rerun (`validation/_bazel.py`'s `missed`); `validation/_audit.py` stays, unrun,
+until part 7's deletions.
 
 ### Benchmarks
 

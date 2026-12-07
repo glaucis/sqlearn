@@ -1,6 +1,6 @@
 """What a run of ``bazel.yml`` reads of itself: its tests, and its cache.
 
-``tested``, ``ran`` and ``skipped`` read a build-event file (Bazel's
+``tested``, ``ran``, ``selected`` and ``skipped`` read a build-event file (Bazel's
 ``--build_event_json_file``, one JSON event a line); ``skipped`` sets the
 tests skipped as incompatible beside one row of
 ``engine/bazel/skipped_on_linux.txt``, the one list of them. ``listing``,
@@ -195,6 +195,63 @@ def skipped(bep: Path) -> list[str]:
             ):
                 found.append(label)
     return found
+
+
+def selected(bep: Path) -> list[str]:
+    """Return the tests the run `bep` chose, in its order.
+
+    Parameters
+    ----------
+    bep : Path
+        A build-event file of ``bazel test``.
+
+    Returns
+    -------
+    list of str
+        Each test target configured (a target with a test size) whose tags
+        pass the command's ``--test_tag_filters``: those skipped as
+        incompatible among them, and those a run with
+        ``--check_tests_up_to_date`` found out of date, which have no
+        result of their own.
+    """
+    filters: list[str] = []
+    for event in _events(bep):
+        given = _tag_filters(event)
+        if given is not None:
+            filters = given
+    tests = _configured_tags(bep)
+    return [label for label, tags in tests.items() if _passes(tags, filters)]
+
+
+UNCACHED = ("external", "no-cache")
+"""The tags of a test whose result Bazel never takes from a cache."""
+
+
+def uncached(bep: Path) -> list[str]:
+    """Return the tests the run `bep` chose that take no cached result, each
+    tagged one of ``UNCACHED``: they run every time, though
+    ``--check_tests_up_to_date`` calls them up to date."""
+    tags = _configured_tags(bep)
+    return [
+        label for label in selected(bep) if set(UNCACHED) & set(tags.get(label, ()))
+    ]
+
+
+def _configured_tags(bep: Path) -> dict[str, list[str]]:
+    """Return each test target configured in the run `bep`, with its tags."""
+    tests: dict[str, list[str]] = {}
+    for event in _events(bep):
+        key = event.get("id", {})
+        configured = event.get("configured")
+        if (
+            isinstance(key, dict)
+            and "targetConfigured" in key
+            and isinstance(configured, dict)
+            and "testSize" in configured
+        ):
+            label = str(key["targetConfigured"]["label"])
+            tests[label] = [str(t) for t in configured.get("tag", [])]
+    return tests
 
 
 def expected(path: Path, row: str) -> dict[str, str]:

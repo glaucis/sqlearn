@@ -1321,17 +1321,39 @@ def test_without_developer_dir_the_xcode_is_xcode_selects(
     ]
 
 
-@pytest.mark.parametrize("found", ["/an/Xcode.app/Contents/Developer", None])
+@pytest.mark.parametrize(
+    ("found", "system"),
+    [("/an/Xcode.app/Contents/Developer", "darwin"), (None, "linux")],
+)
 def test_developer_prints_the_xcode_bazel_is_handed(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     found: str | None,
+    system: str,
 ) -> None:
     """``python -m validation._tools developer``, full.sh's: the developer
-    folder ``just`` hands Bazel, or nothing where it hands none."""
+    folder ``just`` hands Bazel, or nothing off macOS, where it hands none."""
     monkeypatch.setattr(_tools, "developer_dir", lambda: found)
+    monkeypatch.setattr(_tools.sys, "platform", system)
     assert _tools.cli(["developer"]) == 0
     assert capsys.readouterr().out == (f"{found}\n" if found else "")
+
+
+def test_developer_refuses_where_the_proof_accepts_no_xcode(
+    made: Made, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    """On macOS, an Xcode the proof refuses: full.sh stops there, with the
+    proof's words and its ``Fix:``, so a bare full.sh and ``just`` never test
+    under two Xcodes and split Bazel's cache unseen."""
+    chosen = xcode(tmp_path / "chosen", "27A9275")
+    monkeypatch.setenv("DEVELOPER_DIR", str(chosen))
+    monkeypatch.setattr(_tools.sys, "platform", "darwin")
+    monkeypatch.setattr(_tools, "_checkout", lambda: made.root)
+    assert _tools.cli(["developer"]) == 1
+    done = capsys.readouterr()
+    assert done.out == ""
+    assert "Xcode 27A9275 is in use" in done.err
+    assert "Fix:" in done.err
 
 
 @pytest.mark.parametrize("text", ["?", "[xcode]\n", '[xcode]\nbuilds = "27B52"\n'])

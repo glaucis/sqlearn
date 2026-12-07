@@ -90,6 +90,27 @@ def test_verify_leaves_out_only_what_changes_a_committed_file_or_repeats():
     } - out
 
 
+def test_verify_runs_the_full_tiers_types_at_deep_alone():
+    """A type whose every target is the full tier's runs at deep alone
+    (ruling 8 of part 7a): full.sh's rows' types and the wheel."""
+    kinds = _command.verified(_justfile.REPO, _command.VERIFIED)
+    deep = {f"{k.task} {k.name}" for k in kinds if k.rows or k.full}
+    assert deep == {
+        *("test sanitize", "test leaks", "test fuzz", "test mutate"),
+        *("test coverage", "build package"),
+    }
+
+
+def test_verify_never_runs_a_benchmark():
+    """No check runs a benchmark (ADR 0072): bench is no task verify runs."""
+    assert "bench" not in _command.VERIFIED
+    assert not [
+        k
+        for k in _command.verified(_justfile.REPO, _command.VERIFIED)
+        if k.task == "bench"
+    ]
+
+
 REMEMBERED_BY_BAZEL = {
     ("build", "package"): (
         "its tests are Bazel's, which remember their passes; _checks keeps "
