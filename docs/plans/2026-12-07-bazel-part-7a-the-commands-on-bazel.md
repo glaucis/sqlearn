@@ -1027,9 +1027,9 @@ hook's new step not being part of it).
 - Modify: `docs/plans/2026-12-03-bazel.md` ("Measured", "Part 7, the
   checkpoint")
 
-- [ ] **Step 1: The baseline**: `just verify local` on the clean tree →
+- [x] **Step 1: The baseline**: `just verify local` on the clean tree →
   passes; again → passes, its wall time and load written (the warm no-op).
-- [ ] **Step 2: The two timings** (ruling 1's protocol): the three runs
+- [x] **Step 2: The two timings** (ruling 1's protocol): the three runs
   after one line of `engine/tests/core/test_parse_version.cpp`, then the
   three after one line of `engine/src/core/parse_version.cpp`, each line
   reverted after it and a `just verify local` run to bring the cache back.
@@ -1037,13 +1037,13 @@ hook's new step not being part of it).
   cached, and from one run of each a Bazel profile (`--profile`, read with
   `bazel analyze-profile`): the analysis, the critical path, the `external`
   tests', the `build_test`s' and the plain checks' times.
-- [ ] **Step 3: The verdict.** Write the table under "Measured". **If either
+- [x] **Step 3: The verdict.** Write the table under "Measured". **If either
   median misses (30 s, 3 minutes), stop** (the stop rule), with where the
   time went and the ways on: narrowing the six `external` tests of
   `//tests/...` (ruling 21), the validation runners `full` (his open
   question), the benchmark programs' `build_test`s `full`, `vulnerabilities`
   out of `verify`, a measure of the Bazel server's own overhead.
-- [ ] **Step 4: Commit**: `docs: part 7's checkpoint, the two timings
+- [x] **Step 4: Commit**: `docs: part 7's checkpoint, the two timings
   (#106)`.
 
 Then the main session writes "Part 7a, as built" (each departure with its
