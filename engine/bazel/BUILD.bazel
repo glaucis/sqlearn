@@ -147,13 +147,16 @@ exports_files(["leaks_test.sh"])
 exports_files(["fuzz.sh"])
 
 # The full tier's one command (engine/bazel/full.sh), for the test of its
-# rows beside flags.bzl's flavours (//engine/bazel/tests:full_rows_test) and
-# for bazel.yml's test, which reads the rows' names from it.
+# rows beside flags.bzl's flavours (//engine/bazel/tests:full_rows_test), for
+# bazel.yml's test, which reads the rows' names from it, and for the test of
+# just's selections (//tests/validation:test__bazel), which reads its
+# patterns and flags.bzl's flavours of the locked LLVM.
 exports_files(
     ["full.sh"],
     visibility = [
         "//engine/bazel/tests:__pkg__",
         "//tests/checks:__pkg__",
+        "//tests/validation:__pkg__",
     ],
 )
 
@@ -166,7 +169,10 @@ exports_files(
 
 exports_files(
     ["flags.bzl"],
-    visibility = ["//engine/bazel/tests:__pkg__"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
 )
 
 py_binary(

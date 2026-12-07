@@ -85,26 +85,25 @@ incompatible there (`windows_checks_test`). What it skips as incompatible is
 run begins with the analysis of `//...`, kept going, which names each target
 with no Windows answer and fails the run on one (every target has its answer
 since part 8b; a select left without one is seen there, even where no test
-reaches it). Each group's program, the canaries MSVC has
-(`asan` in `dev`, `msvc_leak` in `debug`, with the debug heap's leak check
-linked into every test program there), `conversion` and its control run in
-`dev` by change; the `[dies]` cases of `crash_test`, which MSVC's `dev` filters
-out as CMake does, run in the full tier's `debug` and `release` rows. The
-module, `_duckdb.pyd`, is linked in release whatever the flavour, and the Python
-tests run on Bazel's Python 3.12 alone, today's scope: the files of
-`tests/conftest.py`'s `WINDOWS_SKIPPED` (the Mac's and Linux's tooling) are
-incompatible there through `SQ_WINDOWS_SKIPPED` in `engine/bazel/pytest.bzl`,
-held equal to it by `windows_skipped_test`, and those whose subject Windows does
-not build or not exercise (the crash report on a POSIX signal, `sqlearn_gram`,
-the linear algebra) through `SQ_WINDOWS_NOT_BUILT`, each with its reason; a
-skip on Windows
+reaches it). Each group's program, the canaries MSVC has (`asan` in `dev`,
+`msvc_leak` in `debug`, with the debug heap's leak check linked into every test
+program there), `conversion` and its control run in `dev` by change; the
+`[dies]` cases of `crash_test`, which MSVC's `dev` filters out as CMake does,
+run in the full tier's `debug` and `release` rows. The module, `_duckdb.pyd`, is
+linked in release whatever the flavour, and the Python tests run on Bazel's
+Python 3.12 alone, today's scope: the files of `tests/conftest.py`'s
+`WINDOWS_SKIPPED` (the Mac's and Linux's tooling) are incompatible there through
+`SQ_WINDOWS_SKIPPED` in `engine/bazel/pytest.bzl`, held equal to it by
+`windows_skipped_test`, and those whose subject Windows does not build or not
+exercise (the crash report on a POSIX signal, `sqlearn_gram`, the linear
+algebra) through `SQ_WINDOWS_NOT_BUILT`, each with its reason; a skip on Windows
 alone is listed under `skips_on["windows"]`. `test_extension` compiles its user
 extension with MSVC's `cl` from `@sq_msvc`'s environment (`msvc = True`), never
 the runner's `PATH`. With `-f today=true` the `today` job configures today's
-presets and runs `just preset=<p> test local engine` for `release`, `debug` and
-`dev`, with CTest's JUnit files, then builds the module with uv's sync and runs
-today's Python tests of the files Bazel has targets for (`just runner bazel
-today`), to set beside Bazel's twins.
+presets and builds and runs each (`cmake --build`, then CTest) for `release`,
+`debug` and `dev`, with CTest's JUnit files, then builds the module with uv's
+sync and runs today's Python tests of the files Bazel has targets for
+(`just runner bazel today`), to set beside Bazel's twins.
 
 **The full tier under Bazel** (part 5 of the move): one command,
 `bash engine/bazel/full.sh --place macos` on this Mac and `--place linux` or

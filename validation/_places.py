@@ -24,7 +24,7 @@ class Stage:
     words : tuple of str
         The task, then its types.
     options : tuple of str
-        The options before the task, as ``preset=release``.
+        The options before the task, as ``flavor=release``.
     depth : str
         Its depth whatever the run's is; none is the run's.
     """
@@ -114,7 +114,7 @@ _LINUX = (
             _MODULE,
             (
                 Stage(("check", "lockfile")),
-                Stage(("test", "engine", "sanitize", "python"), ("preset=release",)),
+                Stage(("test", "engine", "sanitize", "python"), ("flavor=release",)),
             ),
         ),
     ),
@@ -126,9 +126,9 @@ _WINDOWS = (
         (
             _MODULE,
             (
-                Stage(("test", "engine"), ("preset=release",)),
-                Stage(("test", "engine"), ("preset=debug",)),
-                Stage(("test", "engine"), ("preset=dev",)),
+                Stage(("test", "engine"), ("flavor=release",)),
+                Stage(("test", "engine"), ("flavor=debug",)),
+                Stage(("test", "engine"), ("flavor=dev",)),
                 Stage(("test", "python")),
             ),
         ),

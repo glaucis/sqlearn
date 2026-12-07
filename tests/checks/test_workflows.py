@@ -916,8 +916,7 @@ def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
     assert tests["if"] == "runner.os == 'Windows'"
     assert "for preset in release debug dev; do" in tests["run"]
     assert (
-        'CC=cl CXX=cl CMAKE_GENERATOR=Ninja just preset="$preset" test local engine '
-        "|| s=1;"
+        'CC=cl CXX=cl cmake --build "engine/build/$preset" --parallel -- -k 0 || s=1;'
     ) in tests["run"]
     assert (
         'ctest --test-dir "engine/build/$preset" --output-junit '

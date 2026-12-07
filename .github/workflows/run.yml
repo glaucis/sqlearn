@@ -28,7 +28,7 @@ on:
         type: string
         default: fast
       options:
-        description: The options before the task, a space between, as preset=tsan
+        description: The options before the task, a space between, as flavor=tsan
         required: false
         type: string
         default: ""
@@ -52,7 +52,7 @@ on:
         type: string
         default: fast
       options:
-        description: The options before the task, a space between, as preset=tsan
+        description: The options before the task, a space between, as flavor=tsan
         required: false
         type: string
         default: ""

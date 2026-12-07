@@ -3,7 +3,7 @@
 #
 #   just [options] test local <type ...> [fast | deep | sweep]
 #
-#   python    the Python tests, in three passes: quick in parallel, alone, slow
+#   python    the Python tests, each file's target on 3.12, its slow tier out
 #   engine    the C++ tests, and the tests that must fail to compile
 #   sql       DuckDB's test program with the sqlearn extension, on our SQL tests
 #   sanitize  the C++ tests under each sanitizer, and on macOS the SQL tests
@@ -12,23 +12,20 @@
 #   mutate    mutation testing of the C++ with Mull
 #   coverage  both coverage gates: the C++ lines and the Python's
 #
-# Every type remembers what passed. python, engine, sql and sanitize do by what
-# each test reads; leaks, fuzz, mutate and coverage by the fingerprints of the
-# groups they work on, so a change to Python runs none of the first three, and a
-# comment in the C++ neither. fuzz with a seconds= of its own always fuzzes, and
-# that is remembered as no pass.
+# python, engine and sql are Bazel's, run in one Bazel run a command; the
+# others remember what passed, by the fingerprints of the groups they work
+# on, so a change to Python runs none of them, and a comment in the C++
+# neither. fuzz with a seconds= of its own always fuzzes, and that is
+# remembered as no pass.
 # Coverage is which share of the lines the
 # tests execute, failing below 95 %: nothing is skipped by it.
 #
-# Options: preset= (engine: the build, dev by default), python= (python: one
-# version, a list as 3.12,3.14, or all; only 3.12's passes are remembered),
-# seconds= (fuzz: 60 by default).
+# Options: flavor= (engine: a config of .bazelrc, dev by default), python=
+# (python: one version, a list as 3.12,3.14, or all), seconds= (fuzz: 60 by
+# default).
 #
 # leaks, mutate, fuzz and coverage exist on macOS alone; sql and sanitize are
-# not on Windows yet (#89), where engine and python run by CMake and pytest.
-
-# The Python versions the package is tested on
-matrix := "3.12 3.13 3.14"
+# not on Windows yet (#89), where Bazel runs engine and python with MSVC.
 
 # Test what is named: python, engine, sql, sanitize, leaks, fuzz, mutate, coverage
 [group('tasks')]
@@ -36,90 +33,38 @@ matrix := "3.12 3.13 3.14"
 test *words: _compiler-stamp
     @{{ command }} test "$@"
 
-# Each version has an environment of its own in .venvs/, made from the lock, but
-# 3.12 (the floor), which is the project's: there each set of tests is skipped
-# while what it reads is unchanged (validation/_pytest_sets.py). The others run
-# every test, whole. A version's uv is told its Python, or a uv a test starts
-# would take .python-version's and remake the environment mid-run.
+# python, engine and sql are Bazel's (validation/_bazel.py): a command runs
+# every one it names in one Bazel run, fast taking Bazel's cached results,
+# deep running every test again; each body runs its tests alone.
+# python: each test file's target on Python 3.12, from a copy of what it
+# declares (engine/bazel/pytest.bzl), its slow tier the full tier's; with
+# python=3.13, 3.14, a list or all, each version's twins too.
 # Run the Python tests
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 [metadata('options=python')]
 _test-python depth="fast":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    versions="$SQ_PYTHON"
-    if [ "$versions" = all ]; then versions="{{ matrix }}"; fi
-    versions="${versions//,/ }"
-    # Every version first: a run of no test, or of part of a list, is no pass.
-    known=0
-    for v in $versions; do
-        known=1
-        case " {{ matrix }} " in *" $v "*) ;; *) known=0; break ;; esac
-    done
-    if [ "$known" -eq 0 ]; then
-        echo "python=$SQ_PYTHON is not a version the project supports: {{ matrix }}" >&2
-        echo "Fix: just python=3.13 ..., python=3.12,3.14 or python=all" >&2
-        exit 2
-    fi
-    first=0
-    run() { local code=0; "$@" || code=$?; if [ "$first" -eq 0 ]; then first=$code; fi; }
-    if [ "{{ os() }}" = windows ]; then
-        if [ "$versions" != 3.12 ]; then
-            echo "Windows has its tests on 3.12 alone (#89), not python=$SQ_PYTHON." >&2
-            echo "Fix: leave python= out" >&2
-            exit 2
-        fi
-        uv run --locked pytest -m ""
-        exit
-    fi
-    # The skip of one version is not the skip of them all.
-    if [ "$versions" != 3.12 ]; then unset SQ_REPORT; fi
-    for v in $versions; do
-        if [ "$v" = 3.12 ]; then
-            run uv run --locked python -m validation._pytest_sets {{ if depth == "fast" { "" } else { "--all" } }}
-            continue
-        fi
-        export UV_PROJECT_ENVIRONMENT=.venvs/py$v UV_PYTHON=$v
-        # Exactly the lock first: uv run leaves a package the lock no longer
-        # has, such as an official duckdb over sqlearn's.
-        uv sync --locked
-        touch "$UV_PROJECT_ENVIRONMENT/.sq-last-used"
-        run uv run --locked python -m validation._pytest_sets --suite --ignore tests/githooks
-        unset UV_PROJECT_ENVIRONMENT UV_PYTHON
-    done
-    exit "$first"
+    {{ bazel_type }} test python {{ depth }}
 
-# With no project (--no-project): these tests need no DuckDB, and uv would build it.
-# Each group whose program changed since it passed (validation/_ctest.py), and
-# the must-not-compile tests. On Windows the preset is built and tested by CMake
-# alone, going on past a failed file, so one run names every file MSVC refuses.
+# Our C++ in the flavour (full.sh's CXX patterns): each group's tests, the
+# tests that must fail to compile, the canaries and Bazel's own rules' tests,
+# the checks and the full tier out.
 # Build the C++ and run its tests
 [private]
-[metadata('memory')]
-[metadata('options=preset')]
+[metadata('bazel')]
+[metadata('options=flavor')]
 _test-engine depth="fast":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ "{{ os() }}" != windows ]; then
-        exec uv run --no-project python -m validation._ctest "$SQ_PRESET" {{ if depth == "fast" { "" } else { "--all" } }}
-    fi
-    head -n 1 engine/.compiler-stamp
-    first=0
-    run() { local code=0; "$@" || code=$?; if [ "$first" -eq 0 ]; then first=$code; fi; }
-    run cmake -S engine --preset "$SQ_PRESET"
-    run cmake --build engine/build/"$SQ_PRESET" --parallel -- -k 0
-    run ctest --test-dir engine/build/"$SQ_PRESET" --output-on-failure
-    exit "$first"
+    {{ bazel_type }} test engine {{ depth }}
 
-# DuckDB's unittest with the sqlearn extension (the sqllogic preset, minutes the
-# first time), then engine/extension/test/sql/*.test.
+# DuckDB's unittest with the sqlearn extension, built in release whatever the
+# flavour, on engine/extension/test/sql/*.test; the sanitized twins are the
+# full tier's.
 # Run the sqlearn extension's SQL tests
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 [metadata('systems=macos linux')]
 _test-sql depth="fast":
-    {{ checks }} sql {{ depth }}
+    {{ bazel_type }} test sql {{ depth }}
 
 # dev (address, undefined behaviour), tsan, lsan, and on macOS tysan (#87), each
 # with its canaries; on macOS the extension's SQL tests too, under

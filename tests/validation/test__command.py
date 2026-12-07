@@ -18,7 +18,7 @@ JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 export SQ_DRY := env("SQ_DRY", "no")
-export SQ_PRESET := env("SQ_PRESET", "dev")
+export SQ_FLAVOR := env("SQ_FLAVOR", "dev")
 export SQ_SECONDS := env("SQ_SECONDS", "60")
 
 # The Python tests
@@ -30,7 +30,7 @@ _test-python depth:
 
 # The C++ tests
 [private]
-[metadata('memory', 'options=preset')]
+[metadata('memory', 'options=flavor')]
 _test-engine depth:
     @echo engine {{ depth }} >> calls.log
     @if [ -e engine-fails ]; then exit $(cat engine-fails); fi
@@ -96,7 +96,7 @@ def test_a_tasks_types_are_its_private_recipes_in_the_files_order(repo):
     found = _command.types(repo, "test")
     assert list(found) == ["python", "engine", "fuzz", "leaks"]
     assert found["engine"].doc == "The C++ tests"
-    assert found["engine"].options == ("preset",)
+    assert found["engine"].options == ("flavor",)
     assert found["engine"].memory
     assert not found["fuzz"].memory
     assert found["leaks"].systems == ("windows",)
@@ -276,14 +276,14 @@ def test_a_runner_is_never_given_work_that_is_not_pushed(repo, capfd, words, sta
 def test_another_place_is_started_on_github(repo, monkeypatch):
     """The words, the options given and the types go to what starts runs."""
     given = []
-    monkeypatch.setenv("SQ_PRESET", "tsan")
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
     monkeypatch.setattr(
         _remote, "run", lambda *args, **more: given.append((args, more)) or 7
     )
     assert _command.run("test", ["linux", "x64", "engine"], repo) == 7
     ((task, words, options, kinds, root), more) = given[0]
     assert (task, words.places, words.types) == ("test", ("linux-x64",), ("engine",))
-    assert options == ["preset=tsan"]
+    assert options == ["flavor=tsan"]
     assert list(kinds) == ["python", "engine", "fuzz", "leaks"]
     assert (root, more) == (repo, {"dry": False})
     assert calls(repo) == []
@@ -568,7 +568,7 @@ def test_a_piece_is_not_stopped_by_another_platforms_signal_number(repo, capfd):
     assert "stopped" in row(capfd.readouterr().out, "engine")
 
 
-NARROWED = [("PYTHON", "3.13"), ("PYTHON", ""), ("PRESET", "release"), ("SECONDS", "1")]
+NARROWED = [("PYTHON", "3.13"), ("PYTHON", ""), ("FLAVOR", "release"), ("SECONDS", "1")]
 
 
 @pytest.mark.parametrize(("name", "value"), NARROWED)
@@ -691,3 +691,114 @@ def test_a_sweep_of_an_uncommitted_tree_says_so(whole, capfd):
     (whole / "new.txt").write_text("new\n")
     _command.run("verify", ["local", "sweep"], whole)
     assert "uncommitted: the sweep is remembered as HEAD's" in capfd.readouterr().out
+
+
+BAZEL_TYPES = """
+# Check that every file is formatted
+[private]
+[metadata('bazel')]
+_check-format depth:
+    @echo format-recipe >> calls.log
+
+# Lint the Python and the Markdown
+[private]
+[metadata('bazel')]
+_check-lint depth:
+    @echo lint-recipe >> calls.log
+
+# Check for conflict markers
+[private]
+_check-files depth:
+    @echo files {{ depth }} >> calls.log
+"""
+
+BAZEL = """#!{python}
+import json, pathlib, sys
+here = pathlib.Path(__file__).parent
+args = sys.argv[1:]
+with open(here / "bazel.log", "a") as log:
+    log.write(json.dumps(args) + "\\n")
+labels = {{"check_format": "//a:format", "check_lint": "//a:lint"}}
+if args[0] == "query":
+    print("\\n".join(v for k, v in labels.items() if k in args[-1]))
+    sys.exit(0)
+dry = "--check_tests_up_to_date" in args
+fails = (here / "format-fails").exists()
+pattern = next(a for a in args if a.startswith("--target_pattern_file="))
+events = next(a for a in args if a.startswith("--build_event_json_file="))
+ran = pathlib.Path(pattern.split("=", 1)[1]).read_text().split()
+option = {{"optionName": "check_tests_up_to_date" if dry else "keep_going"}}
+given = {{"optionList": {{"option": [option]}}}}
+line = {{"commandLineLabel": "canonical", "sections": [given]}}
+lines = [{{"id": {{"structuredCommandLine": {{}}}}, "structuredCommandLine": line}}]
+for label in [] if dry else ran:
+    status = "FAILED" if fails and label == "//a:format" else "PASSED"
+    key = {{"testResult": {{"label": label}}}}
+    lines.append({{"id": key, "testResult": {{"status": status}}}})
+text = "".join(json.dumps(e) + "\\n" for e in lines)
+pathlib.Path(events.split("=", 1)[1]).write_text(text)
+sys.exit(3 if fails else 0)
+"""
+
+
+@pytest.fixture
+def bazel_repo(repo, tmp_path, monkeypatch):
+    """The scratch repository with two Bazel types of check and a plain one,
+    and a stand-in Bazel (``SQ_BAZEL``) whose query names one test a type."""
+    (repo / "justfile").write_text(JUSTFILE + BAZEL_TYPES)
+    folder = tmp_path / "stand-in"
+    folder.mkdir()
+    program = folder / "bazel"
+    program.write_text(BAZEL.format(python=sys.executable))
+    program.chmod(0o755)
+    monkeypatch.setenv("SQ_BAZEL", str(program))
+    return repo
+
+
+def bazel_calls(repo):
+    """Return the stand-in Bazel's calls, each its arguments."""
+    log = repo.parent / "stand-in" / "bazel.log"
+    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_the_bazel_types_run_in_one_bazel_test_and_the_others_as_before(
+    bazel_repo, capfd
+):
+    """Every Bazel type of a command in one run; their recipes are not run."""
+    assert _command.run("check", ["local", "format", "lint", "files"], bazel_repo) == 0
+    assert calls(bazel_repo) == ["files fast"]
+    tests = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
+    assert len(tests) == 1
+    out = capfd.readouterr().out
+    assert "passed" in row(out, "format")
+    assert "passed" in row(out, "lint")
+    assert "passed" in row(out, "files")
+
+
+def test_a_failing_bazel_type_hides_no_other(bazel_repo, capfd):
+    """Its row fails, the other type of the same run passes, the plain one runs."""
+    (bazel_repo.parent / "stand-in" / "format-fails").touch()
+    assert _command.run("check", ["local", "format", "lint", "files"], bazel_repo) != 0
+    out = capfd.readouterr().out
+    assert "failed" in row(out, "format")
+    assert "passed" in row(out, "lint")
+    assert "passed" in row(out, "files")
+
+
+def test_a_dry_run_of_bazel_types_says_what_would_run(bazel_repo, capfd, monkeypatch):
+    """Bazel is asked which tests are out of date; nothing runs."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    assert _command.run("check", ["local", "format", "lint"], bazel_repo) == 0
+    (test,) = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
+    assert "--check_tests_up_to_date" in test
+    out = capfd.readouterr().out
+    assert "would run" in row(out, "format")
+    assert "would run" in row(out, "lint")
+
+
+def test_the_flavour_reaches_bazel_when_a_type_reads_it(bazel_repo, monkeypatch):
+    """``just flavor=tsan ...``: a type that reads no flavour runs in dev."""
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
+    _command.run("check", ["local", "format"], bazel_repo)
+    (test,) = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
+    assert "--config=dev" in test

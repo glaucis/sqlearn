@@ -132,7 +132,7 @@ def test_windows_runs_its_three_builds_and_the_python(place):
         for stage in machine.stages
         for one in stage
         if one.words == ("test", "engine")
-    ] == [("preset=release",), ("preset=debug",), ("preset=dev",)]
+    ] == [("flavor=release",), ("flavor=debug",), ("flavor=dev",)]
 
 
 @pytest.mark.parametrize("place", EVERY)

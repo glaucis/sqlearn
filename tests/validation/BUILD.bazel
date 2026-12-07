@@ -64,6 +64,22 @@ sq_pytest_files(
             "deps": _SCIKIT_LEARN,
             "imports_sqlearn": True,
         },
+        # Its guards ask the checkout's Bazel (on an output base of their
+        # own) about every package: they read every BUILD file, so it runs
+        # every time. That Bazel locks the repository cache's contents/,
+        # which a sandbox lets no test write, so it runs unsandboxed
+        # (no-sandbox). It reads the justfile's recipes, full.sh's patterns
+        # and flags.bzl's flavours of the locked LLVM.
+        "test__bazel.py": {
+            "data": [
+                "//:justfiles",
+                "//engine/bazel:flags.bzl",
+                "//engine/bazel:full.sh",
+            ],
+            "external": True,
+            "tags": ["no-sandbox"],
+            "tree": True,
+        },
         "test__bazel_runs.py": {"data": ["//engine/bazel:skipped_on_linux.txt"]},
         "test__bench.py": {"data": ["conftest.py"]},
         # ccache comes from the locked tools' folder on PATH.
@@ -122,7 +138,12 @@ sq_pytest_files(
                 ),
             },
         },
-        "test__libraries.py": {"data": ["//:libraries"]},
+        # It runs the real check on the page: `just check local libraries`
+        # (validation/_bazel.py).
+        "test__libraries.py": {
+            "data": ["//:libraries"],
+            "tags": ["check_libraries"],
+        },
         # The real check reads Bazel's facts of the module as a build of
         # the wheel (build/bazel), THIRD_PARTY.md, NOTICE and each row's
         # licence file.

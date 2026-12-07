@@ -20,7 +20,8 @@
 # (Ninja, uv). deep builds from source: for the module that is DuckDB, minutes
 # (ccache still answers for a file it compiled before); the wheel's build folder
 # is the module's, which a `verify` at deep has built from nothing before it.
-# Options: preset= (engine: dev by default), out= (site: _site by default).
+# Options: flavor= (engine: dev by default, a CMake preset until Bazel builds
+# it), out= (site: _site by default).
 # package and site are not proven on Windows (#89); every system has the rest.
 
 # Build what is named: engine, module, package, docs, site, stubs, api
@@ -29,11 +30,11 @@
 build *words: _compiler-stamp
     @{{ command }} build "$@"
 
-# Build sqlearn's C++ and its test programs, with one preset
+# Build sqlearn's C++ and its test programs, in one flavour
 [private]
-[metadata('options=preset')]
+[metadata('options=flavor')]
 _build-engine depth="fast":
-    @just --justfile '{{ justfile() }}' _engine-build "$SQ_PRESET" {{ if depth == "fast" { "" } else { "--clean-first" } }}
+    @just --justfile '{{ justfile() }}' _engine-build "$SQ_FLAVOR" {{ if depth == "fast" { "" } else { "--clean-first" } }}
 
 # uv builds it unasked the first time a command needs it, minutes with no word of
 # explanation: this is the same build, asked for.
@@ -112,8 +113,8 @@ _engine-build preset *flags:
     preset="$1"
     shift
     if [[ ! "$preset" =~ ^[a-z][a-z0-9-]*$ ]]; then
-        echo "preset=$preset is not a preset of engine/CMakePresets.json." >&2
-        echo "Fix: just preset=dev ..." >&2
+        echo "flavor=$preset is not a preset of engine/CMakePresets.json." >&2
+        echo "Fix: just flavor=dev ..." >&2
         exit 2
     fi
     cd engine

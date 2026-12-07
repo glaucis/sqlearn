@@ -144,13 +144,18 @@ def sq_headers_twice(name, library, hdrs, local_defines = SQ_DEFINES, visibility
         deps = [library],
         visibility = visibility or ["//visibility:private"],
     )
+
+    # Both are `just check local headers`' (validation/_bazel.py), by their
+    # tag; neither is a check of the `check` tag, which reads files alone.
     build_test(
         name = name + "_test",
         targets = [":" + name],
+        tags = ["check_headers"],
     )
     _cover_test(
         name = name + "_cover_test",
         target_under_test = ":" + name,
         library = library,
         units = ":" + name + "_units",
+        tags = ["check_headers"],
     )

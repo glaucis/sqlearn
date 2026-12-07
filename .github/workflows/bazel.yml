@@ -412,9 +412,10 @@ jobs:
       # Windows stage configures them, with Ninja and the prepare action's cl:
       # each preset's compile and link lines, read beside
       # engine/bazel/flags.bzl's MSVC rows; then today's engine tests of each
-      # preset, `just test local engine` (CMake builds and CTest runs), every
-      # preset whatever another gave, and CTest's JUnit file of each, to set
-      # beside Bazel's twins (each test's output, its cases' count with it).
+      # preset, as `just test local engine` ran them before part 7 put it on
+      # Bazel (CMake builds, going on past a failed file, and CTest runs),
+      # every preset whatever another gave, and CTest's JUnit file of each,
+      # to set beside Bazel's twins (each test's output, its cases' count).
       # A failure is written, not fixed: the CMake build is not changed.
       # Bazel alone is fetched there.
       - name: Bazel's tools on Windows
@@ -431,7 +432,7 @@ jobs:
         run: >-
           mkdir -p "$RUNNER_TEMP/today" && s=0; for preset in release debug dev; do
           echo "== today's engine tests, preset $preset ==";
-          CC=cl CXX=cl CMAKE_GENERATOR=Ninja just preset="$preset" test local engine || s=1;
+          CC=cl CXX=cl cmake --build "engine/build/$preset" --parallel -- -k 0 || s=1;
           ctest --test-dir "engine/build/$preset" --output-junit "$RUNNER_TEMP/today/ctest-$preset.xml" > "$RUNNER_TEMP/today/ctest-$preset.log" 2>&1 || s=1;
           done; exit "$s"
       # Then today's Python tests on Windows (part 8b's task 10), as on

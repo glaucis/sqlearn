@@ -236,7 +236,8 @@ def sq_pytest(
         placed = {},
         msvc = False,
         python_versions = SQ_PYTHON_VERSIONS,
-        size = None):
+        size = None,
+        tags = []):
     """One test file, run by pytest from a copy of what it declares.
 
     Args:
@@ -282,6 +283,9 @@ def sq_pytest(
         size: Bazel's size of `<name>` and of `<name>_slow`, each test's
             timeout the size's own; None, `<name>` is medium and its slow
             tier large.
+        tags: Tags of every target of the file, beside those made here: a
+            `check_<type>` tag makes it that type of `just check`
+            (validation/_bazel.py's SELECTIONS).
     """
     if tree and placed:
         fail("{}: placed is for a copy, and tree = True runs from the checkout.\nFix: drop one".format(name))
@@ -363,7 +367,7 @@ def sq_pytest(
               "(SQ_WINDOWS_SKIPPED, SQ_WINDOWS_NOT_BUILT).\n" +
               "Fix: take them out, or the file out of those lists").format(place))
 
-    tags = []
+    tags = list(tags)
     if external:
         # no-cache: its results never enter the disk cache, which it would
         # grow on every run (part 5's two-run probe, bazel.yml's `changed`).

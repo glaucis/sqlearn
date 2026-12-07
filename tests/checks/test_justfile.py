@@ -78,11 +78,12 @@ def test_verify_leaves_out_only_what_changes_a_committed_file_or_repeats():
 
 
 def test_every_type_of_the_selection_says_it_remembers():
-    """The metadata and the memory agree, type by type."""
+    """The metadata and the memory agree, type by type; a Bazel type
+    remembers nothing of its own (Bazel's caches do)."""
     for task in ("check", "test", "build"):
         for kind in _command.types(_justfile.REPO, task).values():
-            known = kind.name in _checks.TASKS or (
-                kind.name in (*("python", "engine", "sanitize"),) and task == "test"
+            known = not kind.bazel and (
+                kind.name in _checks.TASKS or (kind.name, task) == ("sanitize", "test")
             )
             assert kind.memory == known, f"{task} {kind.name}"
 
@@ -256,17 +257,6 @@ def work(tmp_path):
     return run, tmp_path
 
 
-@pytest.mark.parametrize("python", ["", ",", " ", "3.11", "3.12,3.11", "x; touch y"])
-def test_no_python_or_an_unknown_one_is_refused(work, python):
-    """A run of no test is not a pass, and nothing of a list runs before it."""
-    run, root = work
-    done = run("_test-python", "deep", python=python)
-    assert done.returncode == 2, done.stdout + done.stderr
-    assert "Fix: just python=3.13" in done.stderr
-    assert not (root / "calls.log").exists()
-    assert not (root / "y").exists()
-
-
 @pytest.mark.parametrize("seconds", ["0", "", "-1", "1.5", "a", "5; touch y"])
 def test_a_fuzzing_time_that_is_none_is_refused(work, seconds):
     """0 would be no limit at all."""
@@ -277,13 +267,13 @@ def test_a_fuzzing_time_that_is_none_is_refused(work, seconds):
     assert not (root / "y").exists()
 
 
-@pytest.mark.parametrize("preset", ["", "x; touch y", "a b", "../x"])
-def test_a_preset_that_is_no_name_is_refused(work, preset):
+@pytest.mark.parametrize("flavor", ["", "x; touch y", "a b", "../x"])
+def test_a_flavor_that_is_no_name_is_refused(work, flavor):
     """It reaches a shell and a path."""
     run, root = work
-    done = run("_build-engine", preset=preset)
+    done = run("_build-engine", flavor=flavor)
     assert done.returncode != 0
-    assert "Fix: just preset=dev" in done.stderr
+    assert "Fix: just flavor=dev" in done.stderr
     assert not (root / "y").exists()
 
 
@@ -314,8 +304,11 @@ def test_the_site_is_laid_out_in_a_folder_of_its_own(work, out):
     assert (root / out / "index.html").exists()
 
 
-@pytest.mark.parametrize("recipe", ["_test-engine", "_test-sanitize"])
-def test_the_cpp_tests_build_no_module(tmp_path, recipe):
+@pytest.mark.parametrize(
+    ("recipe", "module"),
+    [("_test-engine", "_bazel"), ("_test-sanitize", "_ctest")],
+)
+def test_the_cpp_tests_build_no_module(tmp_path, recipe, module):
     """They are sqlearn's own C++, with no DuckDB: a `uv run` that installs the
     project would compile it first (928 of 996 seconds, run 46461583835). The
     recipe is run with a stand-in `uv` that keeps its arguments."""
@@ -337,5 +330,5 @@ def test_the_cpp_tests_build_no_module(tmp_path, recipe):
     assert done.returncode == 0, done.stderr
     calls = (tmp_path / "calls").read_text().splitlines()
     assert calls
-    started = "run --no-project python -m validation._ctest "
+    started = f"run --no-project python -m validation.{module} "
     assert all(call.startswith(started) for call in calls)

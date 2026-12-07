@@ -5,7 +5,7 @@
 #   just test local python engine        two types of test, skipping what passed
 #   just test local mutate deep          mutation testing, rerun
 #   just check local format lint         two checks, on the files that changed
-#   just preset=tsan test local engine   the C++ tests on another build
+#   just flavor=tsan test local engine   the C++ tests in another flavour
 #   just dry=yes verify local            what everything would run; runs nothing
 #
 # <task>, what kind of work, each explained at the top of its file under just/:
@@ -47,7 +47,7 @@
 # stops the command:
 #
 #   dry=      no       yes shows what would run, and runs nothing
-#   preset=   dev      the C++ build: build and test engine
+#   flavor=   dev      the C++ build, a config of .bazelrc: build and test engine
 #   python=   3.12     test python: one version, a list (3.12,3.14) or all
 #   seconds=  60       test fuzz: for how long
 #   profile=  no       bench: yes records where the time goes
@@ -67,8 +67,10 @@
 #   release       what only a release needs
 #
 # A recipe named _<task>-<type> is that type, and no one types it: its [metadata]
-# says which options it reads, on which systems it exists and whether it
-# remembers a pass. Any other name that starts with _ is a step of one.
+# says which options it reads, on which systems it exists, whether it
+# remembers a pass, and whether Bazel runs it (bazel): a command's Bazel types
+# run in one Bazel run (validation/_bazel.py), each its own row of the table.
+# Any other name that starts with _ is a step of one.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -107,13 +109,19 @@ import 'just/tools.just'
 import 'just/validate.just'
 import 'just/verify.just'
 
-# The options, each before the task (just preset=tsan test local engine) and
+# The options, each before the task (just flavor=tsan test local engine) and
 # exported, so that it holds when a recipe starts another
 dry := env("SQ_DRY", "no")
 
 export SQ_DRY := dry
 
-preset := env("SQ_PRESET", "dev")
+flavor := env("SQ_FLAVOR", "dev")
+
+export SQ_FLAVOR := flavor
+
+# preset= was flavor='s name: given, the command refuses it with its fix
+# (validation/_words.py). It is empty unless typed.
+preset := ""
 
 export SQ_PRESET := preset
 
@@ -137,6 +145,10 @@ export SQ_OUT := out
 # (--no-project): a command that builds nothing must not build the module first,
 # on a runner least of all.
 command := "uv run --no-project python -m validation._command"
+
+# What runs one Bazel type's tests alone, a recipe's body: a command runs
+# every Bazel type it names in one Bazel run instead, never this.
+bazel_type := "uv run --no-project python -m validation._bazel"
 
 # List the recipes
 default:

@@ -26,6 +26,8 @@ sq_pytest_files(
                 "//:justfiles",
                 "//engine:cmake_files",
             ],
+            # `just check local links` (validation/_bazel.py).
+            "tags": ["check_links"],
         },
         # docs/conf.py imports sqlearn and Sphinx; DuckDB's pinned tag is read
         # from the engine's pins (engine/cmake/pins.cmake).
@@ -46,6 +48,7 @@ sq_pytest_files(
         # repository's and git's state of the checkout, so it runs every time.
         "test_links.py": {
             "external": True,
+            "tags": ["check_links"],
             "tree": True,
         },
         "test_site.py": {

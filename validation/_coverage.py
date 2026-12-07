@@ -62,7 +62,7 @@ ANY_VIRTUAL = re.compile(
 
 FIXES = {
     "cmake": {
-        "nothing": "Fix: just preset=coverage build local engine, then check that "
+        "nothing": "Fix: just flavor=coverage build local engine, then check that "
         "ctest --preset coverage lists the groups' programs",
         "unmeasured": "Fix: give its group TESTS in engine/CMakeLists.txt "
         "(sq_add_group)",

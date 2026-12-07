@@ -579,7 +579,7 @@ def test_the_scan_sees_each_compile():
     (init,) = [s for s in scan["steps"] if "codeql-action/init@" in s.get("uses", "")]
     assert init["with"]["trap-caching"] is False
     assert init["with"]["build-mode"] == "manual"
-    order = ["init@", "just preset=release build local engine", "analyze@"]
+    order = ["init@", "just flavor=release build local engine", "analyze@"]
     at = [next(i for i, r in enumerate(found) if o in r) for o in order]
     assert at == sorted(at)
 

@@ -37,5 +37,5 @@ jobs:
           # Each scan would leave 219 MB in the Actions cache.
           trap-caching: false
       # sqlearn's own C++ groups (SQ_ENGINE_ONLY): ours to scan, not DuckDB's.
-      - run: just preset=release build local engine
+      - run: just flavor=release build local engine
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

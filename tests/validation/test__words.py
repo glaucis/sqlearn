@@ -72,7 +72,7 @@ def test_types_run_in_the_tasks_order_whatever_was_typed():
         ("macos x64 all", "macOS has arm64 alone"),
         ("local arm64 all", "arm64 follows a system"),
         ("local python linux", "linux is a place"),
-        ("local python preset=tsan", "Fix: write it before the task"),
+        ("local python flavor=tsan", "Fix: write it before the task"),
     ],
 )
 def test_a_slip_is_refused_and_says_what_to_type(typed, said):
@@ -92,8 +92,8 @@ def test_a_refusal_over_types_lists_them(typed):
 def test_an_option_after_the_task_is_shown_where_it_goes():
     """The fix is the command as it should have been typed."""
     with pytest.raises(_words.Refused) as refused:
-        read("local", "python", "preset=tsan")
-    assert "just preset=tsan test local python" in str(refused.value)
+        read("local", "python", "flavor=tsan")
+    assert "just flavor=tsan test local python" in str(refused.value)
 
 
 PLACES = [["local"], ["macos"], ["macos", "arm64"], ["linux"], ["linux", "x64"]]
@@ -149,3 +149,24 @@ def test_a_reserved_word_is_no_type():
     for word in ("fast", "deep", "sweep", "all", "linux", "x64", "local", "everywhere"):
         with pytest.raises(ValueError, match=word):
             _words.read("test", ["local", "all"], ("python", word))
+
+
+DEFAULTS = {"dry": "no", "flavor": "dev", "python": "3.12"}
+
+
+def test_an_option_is_read_from_its_variable():
+    """``just flavor=tsan ...`` sets SQ_FLAVOR, read back as the option."""
+    found = _words.options({"SQ_FLAVOR": "tsan"}, DEFAULTS)
+    assert found == {"dry": "no", "flavor": "tsan", "python": "3.12"}
+
+
+def test_an_option_not_given_is_its_default():
+    """And an old name left empty, as the justfile exports it, is none."""
+    assert _words.options({"SQ_PRESET": ""}, DEFAULTS)["flavor"] == "dev"
+
+
+def test_preset_is_refused_with_its_new_name():
+    """``preset=`` became ``flavor=`` (Bazel's configs): typed, it says so."""
+    with pytest.raises(_words.Refused) as refused:
+        _words.options({"SQ_PRESET": "tsan"}, DEFAULTS)
+    assert "Fix: just flavor=tsan" in str(refused.value)

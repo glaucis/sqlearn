@@ -37,10 +37,12 @@ sq_pytest_files(
     },
     options = {
         # The stubs' comparison: nanobind's stubgen over Bazel's module,
-        # formatted by the lock's ruff, against the committed stubs.
+        # formatted by the lock's ruff, against the committed stubs: `just
+        # check local stubs` (validation/_bazel.py).
         "test_bindings.py": {
             "data": ["//:src/sqlearn/_native.pyi"],
             "imports_sqlearn": True,
+            "tags": ["check_stubs"],
         },
         # The bindings' sources (engine/src/bindings), for a nanobind type of
         # sqlearn's own.

@@ -5,13 +5,16 @@ the justfile's private recipes ``_<task>-<type>``, in the files' order, so what
 can be typed and what exists are the same list; a type's facts are its recipe's
 ``[metadata]``:
 
-- ``options=preset seconds``: the options it reads;
+- ``options=flavor seconds``: the options it reads;
 - ``systems=macos linux``: where it exists, every system when absent;
 - ``memory``: it remembers what it passed on, so ``fast`` can skip it;
+- ``bazel``: Bazel runs its tests (``validation._bazel``'s ``SELECTIONS``);
 - ``by-hand``: ``verify`` leaves it out.
 
-Each piece is run by ``just`` itself, its output passing through, every one
-even when an earlier one failed; the first failure's code is the command's. A
+A command's Bazel types run in one Bazel run, ahead of the rest, each its own
+row of the closing table, read from the run's build events. Each other piece
+is run by ``just`` itself, its output passing through, every one even when an
+earlier one failed; the first failure's code is the command's. A
 piece that skips itself writes why to the file ``SQ_REPORT`` names. The closing
 table is printed and kept, the ten newest, in ``sqlearn-checks/logs/`` of git's
 common directory.
@@ -31,11 +34,11 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from validation import _checks, _memory, _stores, _sweep, _tools, _tree, _words
+from validation import _bazel, _checks, _memory, _stores, _sweep, _tools, _tree, _words
 
 OPTIONS = {
     "dry": "no",
-    "preset": "dev",
+    "flavor": "dev",
     "python": "3.12",
     "seconds": "60",
     "profile": "no",
@@ -85,6 +88,8 @@ class Type:
     by_hand : bool
         Whether ``verify`` leaves it out: it writes a committed file, or
         repeats another type.
+    bazel : bool
+        Whether Bazel runs its tests, in the command's one Bazel run.
     recipe : str
         The private recipe that runs it.
     """
@@ -96,6 +101,7 @@ class Type:
     systems: tuple[str, ...]
     memory: bool
     by_hand: bool = False
+    bazel: bool = False
 
     @property
     def recipe(self) -> str:
@@ -195,6 +201,7 @@ def types(root: Path, task: str) -> dict[str, Type]:
             systems=facts.get("systems", tuple(_words.SYSTEMS)),
             memory="memory" in facts,
             by_hand="by-hand" in facts,
+            bazel="bazel" in facts,
         )
     return result
 
@@ -211,12 +218,12 @@ def _set() -> list[tuple[str, str]]:
 
 def _given() -> list[tuple[str, str]]:
     """Return each option with its value, where that is not the default."""
-    found = []
-    for name, default in OPTIONS.items():
-        value = os.environ.get(f"SQ_{name.upper()}", default)
-        if value != default and name != "dry":
-            found.append((name, value))
-    return found
+    found = _words.options(os.environ, OPTIONS)
+    return [
+        (name, value)
+        for name, value in found.items()
+        if value != OPTIONS[name] and name != "dry"
+    ]
 
 
 def _unused(chosen: Sequence[Type]) -> list[str]:
@@ -311,10 +318,71 @@ def _would(kind: Type, depth: str, root: Path) -> Done:
     return Done(kind.name, f"would run: {', '.join(units)}{''.join(reasons)}")
 
 
+def _bazel_pieces(
+    kinds: Sequence[Type], depth: str, root: Path
+) -> tuple[dict[str, Done], int]:
+    """Run the Bazel types `kinds` in one Bazel run, and return each one's
+    row by its recipe, and Bazel's code.
+
+    A type whose query names no test fails alone; the others still run. At
+    ``sweep`` Bazel runs as at ``deep``. The flavour is the command's
+    ``flavor=`` when a type reads it, else ``dev``.
+    """
+    if not kinds:
+        return {}, 0
+    dry = os.environ.get("SQ_DRY") == "yes"
+    reads = any("flavor" in kind.options for kind in kinds)
+    flavor = _words.options(os.environ, OPTIONS)["flavor"] if reads else "dev"
+    named = ", ".join(f"{kind.task} {kind.name}" for kind in kinds)
+    _say(f"\n== {named} ({depth}, by one Bazel run, flavour {flavor})")
+    start = time.monotonic()
+    done: dict[str, Done] = {}
+    found: dict[str, tuple[Type, list[str]]] = {}
+    chosen: dict[str, _bazel.Selection] = {}
+    for kind in kinds:
+        try:
+            chosen[kind.recipe] = _bazel.selection(kind.task, kind.name, os.environ)
+            found[kind.recipe] = (kind, _bazel.labels(root, [chosen[kind.recipe]]))
+        except (_bazel.NoTests, _bazel.QueryFailed, ValueError) as error:
+            _say(str(error), error=True)
+            done[kind.recipe] = Done(kind.name, "failed: it selects no test", 1)
+    if not found:
+        return done, 1
+    code = 0
+    with tempfile.TemporaryDirectory() as scratch:
+        events = Path(scratch) / "events.json"
+        try:
+            code = _bazel.test(
+                root,
+                [chosen[recipe] for recipe in found],
+                flavor=flavor,
+                depth="deep" if depth == "sweep" else depth,
+                dry=dry,
+                events=events,
+            )
+        except KeyboardInterrupt:
+            code = STOPPED
+        except (_bazel.NoTests, _bazel.QueryFailed) as error:
+            _say(str(error), error=True)
+            code = 1
+        rows = _bazel.rows(
+            events, {recipe: names for recipe, (_, names) in found.items()}
+        )
+    seconds = time.monotonic() - start
+    for row in rows:
+        kind = found[row.type][0]
+        said = "stopped" if code == STOPPED else row.said
+        done[row.type] = Done(
+            kind.name, said, STOPPED if code == STOPPED else row.code, seconds
+        )
+    return done, code
+
+
 def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done], int]:
     """Run each piece that exists here, and return what happened and the code.
 
-    At ``sweep`` each piece's memory is asked before it runs: a failure it
+    The Bazel types run first, in one Bazel run (``_bazel_pieces``). At
+    ``sweep`` each other piece's memory is asked before it runs: a failure it
     would have skipped is a hole, and the code is then 1. When the Python
     tests are among the pieces, the audit of the groups' claims ends it.
     """
@@ -329,8 +397,11 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
         asked = {
             kind.recipe: _memory.due(kind.task, kind.name, root)
             for kind in chosen
-            if here in kind.systems
+            if here in kind.systems and not kind.bazel
         }
+    by_bazel, bazel_code = _bazel_pieces(
+        [kind for kind in chosen if kind.bazel and here in kind.systems], depth, root
+    )
     done: list[Done] = []
     holes: list[str] = []
     audited = any((k.task, k.name) == ("test", "python") for k in chosen)
@@ -344,6 +415,11 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
         if here not in kind.systems:
             done.append(Done(name, f"left out: not on {_words.NAMES[here]}"))
             continue
+        if kind.bazel:
+            done.append(replace(by_bazel[kind.recipe], name=name))
+            continue
+        if bazel_code == STOPPED:
+            return done, STOPPED
         if os.environ.get("SQ_DRY") == "yes":
             done.append(replace(_would(kind, depth, root), name=name))
             continue
@@ -359,7 +435,11 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
             f"\n{hole}: a missed rerun: fast would have skipped it, but it fails "
             f"in full.\n{_sweep.FIX}"
         )
-    return done, 1 if holes else next((d.code for d in done if d.code != 0), 0)
+    if bazel_code == STOPPED:
+        return done, STOPPED
+    if holes:
+        return done, 1
+    return done, next((d.code for d in done if d.code != 0), bazel_code)
 
 
 def _warn(root: Path, *, stores: bool = False) -> None:
@@ -482,6 +562,11 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
     if os.environ.get("SQ_DRY", "no") not in ("yes", "no"):
         _say("dry takes yes or no.\nFix: just dry=yes ...", error=True)
         return REFUSED
+    try:
+        _words.options(os.environ, OPTIONS)
+    except _words.Refused as refused:
+        _say(str(refused), error=True)
+        return REFUSED
     if read.places != ("local",):
         # It needs this module's types and table, so it is imported here.
         from validation import _remote
@@ -520,9 +605,28 @@ def _run_here(
         return REFUSED
     for line in _unused(chosen):
         _say(line)
+    if not _known_flavor(chosen, root):
+        return REFUSED
     done, code = _pieces(chosen, read.depth, root)
     _close(" ".join([task, *words]), done, root)
     return code
+
+
+def _known_flavor(chosen: Sequence[Type], root: Path) -> bool:
+    """Return whether ``flavor=`` names a flavour of ``.bazelrc``, when a
+    Bazel type reads it, saying which it takes when not."""
+    if not any(kind.bazel and "flavor" in kind.options for kind in chosen):
+        return True
+    flavor = _words.options(os.environ, OPTIONS)["flavor"]
+    known = _bazel.flavors(root) if (root / ".bazelrc").exists() else [flavor]
+    if flavor in known:
+        return True
+    _say(
+        f"flavor={flavor} is no flavour of .bazelrc: {', '.join(known)}.\n"
+        f"Fix: just flavor={OPTIONS['flavor']} ...",
+        error=True,
+    )
+    return False
 
 
 def _proved(task: str, depth: str) -> bool:

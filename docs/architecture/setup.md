@@ -355,17 +355,21 @@ plain commands are `setup`, `doctor`, `stores`, `upgrade`, `compilers`,
 name that starts with `_` is a step no one types: a type's own recipe
 (`_test-engine`) or a part of one.
 
-`just preset=<preset> build local engine` configures and builds `engine/` with a
+`just flavor=<preset> build local engine` configures and builds `engine/` with a
 CMake preset (`engine/CMakePresets.json`: `dev`, `debug`, `release`, `profile`,
 `llvm-dev`, and the sanitizer, fuzzing, coverage, mutation and SQL-test presets)
-into `engine/build/<preset>`, and `just preset=<preset> test local engine` runs
-its C++ tests with CTest. Each preset sets a flavour (`SQ_FLAVOR`,
-`engine/cmake/hardening.cmake`), which gives our sources their optimisation and
-debug levels, hardening and sanitizers; CMake's build-type defaults keep only
-what is not a level there (`-DNDEBUG`, so DuckDB's headers inline into our
-objects as into DuckDB's), and DuckDB's and the third-party libraries' sources
-keep CMake's defaults whole. `just compilers` prints which C++26 features each
-compiler here has; rerun it after an Xcode or compiler update.
+into `engine/build/<preset>`, until part 7 of the move to Bazel puts it on Bazel
+too. `just flavor=<flavour> test local engine` runs our C++ tests by Bazel, in a
+flavour of `.bazelrc` (`dev` by default), and `just check local <type>` and
+`just test local python | engine | sql` each run in one Bazel run
+(`validation/_bazel.py`); `preset=` is refused with its fix. Each preset sets a
+flavour (`SQ_FLAVOR`, `engine/cmake/hardening.cmake`), which gives our sources
+their optimisation and debug levels, hardening and sanitizers; CMake's
+build-type defaults keep only what is not a level there (`-DNDEBUG`, so DuckDB's
+headers inline into our objects as into DuckDB's), and DuckDB's and the
+third-party libraries' sources keep CMake's defaults whole. `just compilers`
+prints which C++26 features each compiler here has; rerun it after an Xcode or
+compiler update.
 
 A sweep of the Python tests (`just test local python sweep`, or `just verify
 local sweep`) ends with the audit of the C++ groups' claims: it builds the
@@ -435,7 +439,7 @@ Never skip either hook with `--no-verify`.
 clangd, the locked LLVM's, is the language server for the C++. The root
 `.clangd` points it at the `llvm-dev` preset's compile database
 (`engine/build/llvm-dev/compile_commands.json`), which
-`just preset=llvm-dev build local engine` writes. That build lacks the bindings,
+`just flavor=llvm-dev build local engine` writes. That build lacks the bindings,
 the extension and the benchmarks, so for `engine/src/bindings/`,
 `engine/extension/src/` and `engine/bench/` it reads the database
 `just check local analysis` merges (`engine/build/tidy/`). It does not index or

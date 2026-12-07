@@ -12,8 +12,8 @@ from validation import _places, _runner
 JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-preset := env("SQ_PRESET", "dev")
-export SQ_PRESET := preset
+flavor := env("SQ_FLAVOR", "dev")
+export SQ_FLAVOR := flavor
 python := env("SQ_PYTHON", "3.12")
 export SQ_PYTHON := python
 
@@ -33,9 +33,9 @@ _test-python depth:
 
 # The C++ tests
 [private]
-[metadata('options=preset')]
+[metadata('options=flavor')]
 _test-engine depth:
-    @echo engine {{{{ depth }}}} $SQ_PRESET >> calls.log
+    @echo engine {{{{ depth }}}} $SQ_FLAVOR >> calls.log
     @echo rows=${{SQ_ROWS:-}} place=${{SQ_PLACE:-}} >> seen.log
     @if [ -e engine-fails ]; then exit 7; fi
 
@@ -55,7 +55,7 @@ HOME = _runner.HOME
 STAGES = (
     (_places.Stage(("build", "module"), depth="fast"),),
     (
-        _places.Stage(("test", "engine"), ("preset=release",)),
+        _places.Stage(("test", "engine"), ("flavor=release",)),
         _places.Stage(("test", "python")),
     ),
     (_places.Stage(("build", "docs")),),
@@ -105,12 +105,12 @@ def calls(repo):
 
 def test_a_piece_runs_by_its_words(repo):
     """Place, task, type and depth, with a row named as the job is."""
-    code, rows = run(repo, types="engine python", depth="deep", options="preset=tsan")
+    code, rows = run(repo, types="engine python", depth="deep", options="flavor=tsan")
     assert code == 0
     assert calls(repo) == ["python deep all", "engine deep tsan"]
     assert [(r["name"], r["said"], r["code"]) for r in rows] == [
-        ("macos-arm64_test_python preset=tsan", "passed", 0),
-        ("macos-arm64_test_engine preset=tsan", "passed", 0),
+        ("macos-arm64_test_python flavor=tsan", "passed", 0),
+        ("macos-arm64_test_engine flavor=tsan", "passed", 0),
     ]
     assert all(r["seconds"] > 0 for r in rows)
 
@@ -127,7 +127,7 @@ def test_a_machine_runs_its_stages_in_order(repo):
     ]
     assert [r["name"] for r in rows] == [
         "macos-arm64_build_module",
-        "macos-arm64_test_engine preset=release",
+        "macos-arm64_test_engine flavor=release",
         "macos-arm64_test_python",
         "macos-arm64_build_docs",
     ]
@@ -140,10 +140,10 @@ def test_a_failed_piece_does_not_stop_its_stage_and_stops_the_next(repo):
     assert code == 7
     assert calls(repo) == ["module fast", "engine fast release", "python fast 3.12"]
     said = {r["name"]: (r["said"], r["code"]) for r in rows}
-    assert said["macos-arm64_test_engine preset=release"] == ("failed (exit 7)", 7)
+    assert said["macos-arm64_test_engine flavor=release"] == ("failed (exit 7)", 7)
     assert said["macos-arm64_test_python"] == ("passed", 0)
     assert said["macos-arm64_build_docs"] == (
-        "not run: test engine preset=release failed",
+        "not run: test engine flavor=release failed",
         0,
     )
 
@@ -235,7 +235,7 @@ def test_the_rows_so_far_are_kept_when_a_run_is_cut_short(repo, monkeypatch):
     (rows,) = (repo / "out").glob("*.json")
     assert [r["name"] for r in json.loads(rows.read_text())] == [
         "macos-arm64_build_module",
-        "macos-arm64_test_engine preset=release",
+        "macos-arm64_test_engine flavor=release",
         "macos-arm64_test_python",
     ]
 

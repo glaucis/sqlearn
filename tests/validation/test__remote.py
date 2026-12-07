@@ -99,8 +99,8 @@ def test_verify_of_a_staged_system_runs_it():
 
 def test_an_option_reaches_the_run():
     """It stands before the task there too."""
-    (start,), _ = starts("test linux x64 engine", ["preset=tsan"])
-    assert start.inputs["options"] == "preset=tsan"
+    (start,), _ = starts("test linux x64 engine", ["flavor=tsan"])
+    assert start.inputs["options"] == "flavor=tsan"
 
 
 def test_a_piece_that_does_not_exist_there_is_refused():
@@ -142,8 +142,8 @@ def test_a_benchmark_never_starts_elsewhere():
 
 def test_verify_takes_no_option_elsewhere():
     """Its machines' own commands have theirs."""
-    with pytest.raises(_words.Refused, match="preset=tsan"):
-        starts("verify linux", ["preset=tsan"])
+    with pytest.raises(_words.Refused, match="flavor=tsan"):
+        starts("verify linux", ["flavor=tsan"])
 
 
 def git(root, *args):

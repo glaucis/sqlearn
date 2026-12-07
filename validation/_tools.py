@@ -372,6 +372,30 @@ def _xcode_problems(root: Path) -> list[str]:
     return [f"Xcode {build} is in use ({folder}), and {accepts}"]
 
 
+def developer_dir() -> str | None:
+    """Return the developer folder of the Xcode the proof accepts, for Bazel.
+
+    ``just`` hands it to every Bazel command it starts as ``DEVELOPER_DIR``,
+    so an ``xcode-select`` to another Xcode changes nothing it builds.
+
+    Returns
+    -------
+    str or None
+        The folder, as ``DEVELOPER_DIR`` or xcode-select names it; None off
+        macOS, or when the Xcode in use is not one ``tools/expected.toml``
+        accepts (the proof then refuses the command first).
+    """
+    if sys.platform != "darwin":
+        return None
+    try:
+        if _xcode_problems(_checkout()):
+            return None
+    except _UnreadableError:
+        return None
+    folder = _developer()
+    return None if folder is None else str(folder)
+
+
 def identity(root: Path) -> str:
     """Return what tools the repository asks for on this machine.
 
