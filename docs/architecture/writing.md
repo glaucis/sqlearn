@@ -73,7 +73,7 @@ Only MD013, the line length, is enabled. Another rule joins with its reason.
 Write inline math as `$...$` and display math as `$$...$$`, as in MyST. The
 site renders it with MathJax, which the build bundles under
 `docs/_static/mathjax` (`just fetch local mathjax`), so a page reads with no
-network ([ADR 0006](../adr/0006-local-and-offlin.md)). The formula below is
+network ([ADR 0006](../adr/0006-local-and-offline.md)). The formula below is
 the page's check that the pipeline works.
 
 ## Text notebooks
