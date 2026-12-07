@@ -3,17 +3,15 @@
 #   tools/bin/bazel test //tests/validation:all
 # The files of fate D (docs/specs/bazel-inventory.md §4) are not ported: their
 # modules go when Bazel replaces them. conftest.py (D) is not a test file; the
-# targets of test___main__.py, test__bench.py and test__profile.py declare it
-# for its scratch fixture. The files of engine/ a target reads are each named
-# in its comment.
+# target of test___main__.py declares it for its scratch fixture, and those
+# of test__bench.py and test__profile.py _fake_bazel.py, Bazel's stand-in for
+# the bench queue. The files of engine/ a target reads are each named in its
+# comment.
 
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
-# The groups' manifest the bench queue reads is CMake's configured build's
-# (build/<cache tag>/sq_groups.json), which Bazel's tests never read; it goes
-# with the queue's move at part 7.
 # The results' environment names scikit-learn's version
 # (validation/_cases.py's environment()), which the runners' records and the
 # cases read.
@@ -26,11 +24,6 @@ _LICENCE_TEXTS = [
     "@duckdb_python//:licences",
     "@openblas//:licences",
 ]
-
-_MANIFEST = (
-    "it reads the groups' manifest of CMake's configured build " +
-    "(build/cpython-312/sq_groups.json), whose queue moves to Bazel at part 7"
-)
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
@@ -81,7 +74,7 @@ sq_pytest_files(
             "tree": True,
         },
         "test__bazel_runs.py": {"data": ["//engine/bazel:skipped_on_linux.txt"]},
-        "test__bench.py": {"data": ["conftest.py"]},
+        "test__bench.py": {"data": ["_fake_bazel.py"]},
         # ccache comes from the locked tools' folder on PATH.
         "test__build_cache.py": {},
         # The cases import duckdb and name the results' environment.
@@ -168,7 +161,7 @@ sq_pytest_files(
         "test__places.py": {"data": ["//:justfiles"]},
         "test__profile.py": {
             "data": [
-                "conftest.py",
+                "_fake_bazel.py",
                 "data/samply-small.json",
                 "data/samply-small.json.syms.json",
             ],
@@ -198,27 +191,23 @@ sq_pytest_files(
         # root.
         "test__words.py": {"writable": True},
         "test_duckdb_builds.py": {"imports_sqlearn": True},
-        # The benchmarks' pages, and the groups CMake declares (the engine's
-        # CMakeLists.txt), which the bench queue reads; the benchmark runs
-        # DuckDB.
+        # The benchmarks' pages, and Bazel's manifest of the groups
+        # (//engine:groups, at engine/groups.json), which the bench queue
+        # holds GROUPS to, and linalg's the programs' sources the queue
+        # lists; the benchmark runs DuckDB.
         "test_gram_benchmark.py": {
             "data": [
                 "//:docs/benchmarks/gram.md",
-                "//engine:CMakeLists.txt",
+                "//engine:groups",
             ],
-            "deselect": {
-                "test_gram_benchmark.py::test_where_sqlearn_gram_is_built_the_queue_lists_the_benchmark": _MANIFEST,
-            },
             "imports_sqlearn": True,
         },
         "test_linalg_benchmark.py": {
             "data": [
                 "//:docs/benchmarks/linalg.md",
-                "//engine:CMakeLists.txt",
+                "//engine:groups",
+                "//engine/bench:programs",
             ],
-            "deselect": {
-                "test_linalg_benchmark.py::test_where_the_linear_algebra_is_built_the_queue_lists_both_benchmarks": _MANIFEST,
-            },
             "imports_sqlearn": True,
         },
     },

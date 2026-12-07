@@ -337,10 +337,16 @@
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bench:bench_buffer_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_linalg_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_linalg_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
@@ -794,10 +800,16 @@
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bench:bench_buffer_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_linalg_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_linalg_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
@@ -1364,10 +1376,16 @@
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bench:bench_buffer_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_linalg_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_linalg_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
@@ -1764,10 +1782,16 @@
 //engine/bazel:compile_commands_cases_test clangd's compile database, built on macOS's default toolchain alone; no check runs on Windows (ruling 9)
 //engine/bazel:compile_lines_cases_test the compile lines' rewriting, clangd's and clang-tidy's, Clang's lines alone; no check runs on Windows (ruling 9)
 //engine/bazel:licence_facts_cases_test the licence facts' test; the licence check is not built on Windows, stage 3 of #89 (ruling 10)
+//engine/bench:bench_buffer_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_buffer_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_buffer_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_hardening_built_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_hardening_built_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_profile_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
 //engine/bench:bench_hardening_flags_release_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library
+//engine/bench:bench_linalg_built_profile_test a benchmark program's build in profile; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
+//engine/bench:bench_linalg_built_release_test a benchmark program's build in release; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_profile_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:bench_linalg_flags_release_test a benchmark program's flags; the benchmarks are not built on Windows, as no stage builds them (ruling 10)
 //engine/bench:hardening_modes_flags_dev_test libc++'s hardening modes, macOS's alone: libc++ is macOS's standard library

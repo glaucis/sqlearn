@@ -739,6 +739,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     ]
     leaks_and_benchmarks = [
         "//engine/bazel/tests:crash_out_of_leaks_test",
+        "//engine/bench:bench_hardening_built_profile_test",
+        "//engine/bench:bench_hardening_built_release_test",
         "//engine/bench:bench_hardening_flags_profile_test",
         "//engine/bench:bench_hardening_flags_release_test",
     ]

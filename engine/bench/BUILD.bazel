@@ -11,6 +11,7 @@
 # both toolchains: its ABI tags keep the three modes' copies of an inline
 # function apart, which libstdc++ has not.
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
@@ -18,6 +19,7 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_DEFINES_OWN_HARDENING", "SQ_LINKOPTS")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
+load("//engine/bazel:release.bzl", "sq_in_profile", "sq_in_release")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 
 package(features = [
@@ -26,11 +28,15 @@ package(features = [
 ])
 
 # The benchmarks' programs, which the justfile's bench types name one each
-# (tests/checks/test_justfile.py).
+# (tests/checks/test_justfile.py), and the bench queue lists
+# (tests/validation/test_linalg_benchmark.py).
 filegroup(
     name = "programs",
     srcs = glob(["bench_*.cpp"]),
-    visibility = ["//tests/checks:__pkg__"],
+    visibility = [
+        "//tests/checks:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
 )
 
 cc_library(
@@ -139,6 +145,41 @@ _BENCHMARKS = {
         deps = bench["deps"] + ["@nanobench"],
     )
     for program, bench in _BENCHMARKS.items()
+]
+
+# Each program built in both flavours by change, a build_test each (part 7a's
+# ruling 11): no test reads a program and bazel test builds only what tests
+# read (.bazelrc's --build_tests_only), so without them a commit that broke
+# one would pass. A by-change run is dev, where the programs are
+# incompatible: each test reaches its flavour through the transition
+# (engine/bazel/release.bzl), which lands in the folder --config=<flavour>
+# builds in, so the bench queue's `bazel build --config=<flavour>`
+# (just/bench.just) finds them built. Where a program is not built
+# (bench_hardening off macOS, none on Windows), its tests are incompatible
+# too, each a line of engine/bazel/skipped_on_linux.txt or
+# skipped_on_windows.txt.
+_IN_FLAVOR = {
+    "profile": sq_in_profile,
+    "release": sq_in_release,
+}
+
+[
+    _IN_FLAVOR[flavor](
+        name = "{}_in_{}".format(program, flavor),
+        srcs = [":" + program],
+    )
+    for program in _BENCHMARKS
+    for flavor in _IN_FLAVOR
+]
+
+[
+    build_test(
+        name = "{}_built_{}_test".format(program, flavor),
+        size = "small",
+        targets = [":{}_in_{}".format(program, flavor)],
+    )
+    for program in _BENCHMARKS
+    for flavor in _IN_FLAVOR
 ]
 
 # The benchmark programs' flags in the two flavours that build them: our

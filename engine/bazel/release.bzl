@@ -31,6 +31,11 @@ and release_folder_py313_test and release_folder_py314_test hold it).
 - `sq_in_release(name, srcs)`: builds `srcs` under it and forwards their
   files and runfiles; the transition's smallest user, for any file that must
   come from the release.
+- `sq_profile_transition` and `sq_in_profile(name, srcs)`: the same to the
+  profile flavour, the other one the benchmark programs are built in
+  (engine/bench/BUILD.bazel): its suffix, `profile`, and Python's version
+  set back to the default, so it lands in the folder `--config=profile`
+  builds in, as the release one does in release's.
 - `sq_default_python_transition`: sets Python's version back to the default
   alone, the flavour kept: for what is the same whatever version a test
   runs on, as a test's copy (engine/bazel/tree.bzl), so a test on 3.13 and
@@ -51,6 +56,15 @@ sq_release_transition = transition(
     outputs = [_SUFFIX, _PYTHON],
 )
 
+def _to_profile(_settings, _attr):
+    return {_SUFFIX: "profile", _PYTHON: SQ_DEFAULT_PYTHON}
+
+sq_profile_transition = transition(
+    implementation = _to_profile,
+    inputs = [],
+    outputs = [_SUFFIX, _PYTHON],
+)
+
 def _to_default_python(_settings, _attr):
     return {_PYTHON: SQ_DEFAULT_PYTHON}
 
@@ -60,7 +74,7 @@ sq_default_python_transition = transition(
     outputs = [_PYTHON],
 )
 
-def _in_release_impl(ctx):
+def _in_flavor_impl(ctx):
     infos = [src[DefaultInfo] for src in ctx.attr.srcs]
     return [DefaultInfo(
         files = depset(transitive = [info.files for info in infos]),
@@ -68,13 +82,26 @@ def _in_release_impl(ctx):
     )]
 
 sq_in_release = rule(
-    implementation = _in_release_impl,
+    implementation = _in_flavor_impl,
     doc = "Build `srcs` in the release flavour and forward their files and runfiles.",
     attrs = {
         "srcs": attr.label_list(
             doc = "The targets built in release.",
             allow_files = True,
             cfg = sq_release_transition,
+            mandatory = True,
+        ),
+    },
+)
+
+sq_in_profile = rule(
+    implementation = _in_flavor_impl,
+    doc = "Build `srcs` in the profile flavour and forward their files and runfiles.",
+    attrs = {
+        "srcs": attr.label_list(
+            doc = "The targets built in profile.",
+            allow_files = True,
+            cfg = sq_profile_transition,
             mandatory = True,
         ),
     },

@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
-from validation import _bench, _checks, _groups, _load, _profile
+from validation import _bench, _load, _profile
 
 _LATER_LIMIT = 300
 _LATER_EVERY = 30
@@ -42,25 +42,26 @@ def _items(root: Path) -> list[_bench.Due]:
     return out
 
 
-def presets(root: Path, only: str | None = None) -> list[str]:
-    """Return the engine presets the due items need.
+def flavors(root: Path, only: str | None = None) -> list[str]:
+    """Return the flavours Bazel builds in before the due items run.
 
     Parameters
     ----------
     root : Path
-        The repository's working tree, built.
+        The repository's working tree.
     only : str, optional
         The one benchmark asked about; every due one when omitted.
 
     Returns
     -------
     list of str
-        ``release`` when a due benchmark is a ``bench_`` program, ``profile``
-        when a profile is due; empty when nothing needs one.
+        ``release`` when a benchmark is due (a program's own, a script's
+        groups' archives: ``_bench.labels``), ``profile`` when a profile is
+        due; empty when nothing is.
     """
     listed = [i for i in _bench.due(root) if only in (None, i.name)]
     out: list[str] = []
-    if any(i.kind == "bench" and i.name.startswith("bench_") for i in listed):
+    if any(i.kind == "bench" for i in listed):
         out.append("release")
     if any(i.kind == "profile" for i in listed):
         out.append("profile")
@@ -76,7 +77,7 @@ def _profile_needs_samply(root: Path) -> bool:
 
 def _newest(root: Path, item: _bench.Due) -> dict[str, Any]:
     key = "profile" if item.kind == "profile" else "bench"
-    records = _checks.load(_checks.record_dir(root), f"{key}-{item.name}")
+    records = _bench.load_record(_bench.records_dir(root), f"{key}-{item.name}")
     return dict(records[-1]) if records else {}
 
 
@@ -119,8 +120,8 @@ def run(
     Parameters
     ----------
     root : Path
-        The repository's working tree, built, with the presets the items need
-        already built (``presets``).
+        The repository's working tree, with what the items measure already
+        built in their flavours (``flavors``, ``_bench.labels``).
     wait : callable
         Waits for an idle machine before the first item; False when it never
         came. Tests pass a fake.
@@ -139,7 +140,7 @@ def run(
     items = [i for i in _items(root) if only in (None, i.name)]
     if not items:
         print("nothing is due")  # noqa: T201
-        _checks.report(only or "", "it is not out of date")
+        _skipped(only or "", "it is not out of date")
         return 0
     if any(i.kind == "profile" for i in items) and shutil.which("samply") is None:
         print("samply is not installed.\nFix: brew install samply")  # noqa: T201
@@ -163,7 +164,7 @@ def run(
         runner = _bench.run if item.kind == "bench" else _profile.run
         try:
             status = runner(root, item.name)
-        except _groups.Unreadable as error:
+        except _bench.Unreadable as error:
             print(f"{item.kind} {item.name}: {error}")  # noqa: T201
             status = 1
         if status == 0:
@@ -175,31 +176,41 @@ def run(
     return code
 
 
+def _skipped(name: str, why: str) -> None:
+    """Say that the type `name` skipped itself, to the command running it:
+    the file ``SQ_REPORT`` names, when the piece (``SQ_PIECE``) is that type's
+    (``validation/_command.py``'s closing table)."""
+    piece = os.environ.get("SQ_PIECE", "").partition("-")[2]
+    path = os.environ.get("SQ_REPORT")
+    if path and piece == name:
+        Path(path).write_text(why + "\n", encoding="utf-8")
+
+
 def _cores() -> int:
     return os.cpu_count() or 1
 
 
 def cli(argv: Sequence[str], root: Path | None = None) -> int:
-    """Parse ``presets`` or ``run`` and act in `root` (the current directory)."""
+    """Parse ``flavors`` or ``run`` and act in `root` (the current directory)."""
     here = root or Path.cwd()
     try:
         only = argv[1] if len(argv) == 2 else None
-        if argv[:1] == ["presets"] and len(argv) <= 2:
+        if argv[:1] == ["flavors"] and len(argv) <= 2:
             if _profile_needs_samply(here):
                 print(  # noqa: T201
                     "samply is not installed.\nFix: brew install samply",
                     file=sys.stderr,
                 )
                 return 1
-            for preset in presets(here, only):
-                print(preset)  # noqa: T201
+            for flavor in flavors(here, only):
+                print(flavor)  # noqa: T201
             return 0
         if argv[:1] == ["run"] and len(argv) <= 2:
             return run(here, only=only)
-    except _groups.Unreadable as error:
+    except _bench.Unreadable as error:
         print(f"queue: {error}", file=sys.stderr)  # noqa: T201
         return 1
-    print("usage: python -m validation._queue presets | run [<name>]")  # noqa: T201
+    print("usage: python -m validation._queue flavors | run [<name>]")  # noqa: T201
     return 2
 
 

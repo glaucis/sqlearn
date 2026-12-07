@@ -798,33 +798,46 @@ until part 7's deletions.
 `validation/_bench.py` gives each benchmark (an `engine/bench/` program, and a
 page's script under `validation/benchmarks/`, two today, `duckdb_builds` and
 `gram`: the old Python's are in `old_python/validation/benchmarks/`) an identity
-of its claimed groups, its own files and the shared part. A script whose group
-is declared in `engine/CMakeLists.txt` (`sq_add_group`) but left out of this
-platform's build (`gram` where BLAS is not built) is left out, and
+from Bazel's outputs (ruling 11 of part 7a's plan): a program's is its own
+program's bytes in `release` (`bazel cquery --config=release`); a script's is
+its bytes, each group of its `GROUPS`' closure with the bytes of its
+`:<group>_module` archive in `release`, the module in `build/module/`, and the
+Python it times (`src`, `validation` and the settings); the machine is in each.
+`GROUPS` is held to Bazel's manifest of the groups (`//engine:groups`): a group
+it has not (a typo) is refused on every platform, with a `Fix:` line; a group it
+has whose archive Bazel does not build here leaves the script out, and
 `just bench local <name>` says it is not built on this platform, naming the
-group; a group declared nowhere (a typo in `GROUPS`) is refused on every
-platform. `just dry=yes bench local all` lists the benchmarks whose identity has
+group. A program Bazel does not build here (`bench_hardening` off macOS) is not
+listed. `just dry=yes bench local all` lists the benchmarks whose identity has
 no recorded run, with the time, cores and peak memory of the last run, and runs
-nothing. After the benchmarks it lists one profile for each `bench_` program
+nothing: it builds only the manifest, a file written at analysis. After the
+benchmarks it lists one profile for each `bench_` program
 (`profile bench_buffer  never run`, or `last 1.2 s`), due until a clean
-`profile-<name>` record holds the identity of the program's profile build
-(`engine/build/profile/bench`: the same parts as the benchmark's, with that
-binary's bytes). `just bench local <name> deep` runs one after Tomas's go-ahead
-(ADR 0072): it builds the release preset first (only for a `bench_` program),
-and records the identity, the numbers and the load. A run is recorded as
-`loaded` when the machine was not idle just before it started (the 1-minute load
-at or above a quarter of the cores, `validation/_load.py`), or when the load
-after it, less the run's own share of it (its cores times `1 - e^(-wall/60)`, as
-that is how much of it the average holds), is at or above that: it is kept, but
-only a clean record clears "due" or gives the last numbers, so the benchmark
-stays due. Only `python -m validation._bench run`, called directly, refuses a
-program older than its sources (with a `Fix:` line), since nothing has rebuilt
-it. The page is written by hand. The pages `explore-correlations`,
+`profile-<name>` record holds the identity of the program in `profile`.
+`just bench local <name> deep` runs one after Tomas's go-ahead (ADR 0072): it
+first builds what the benchmark measures with `bazel build --config=release`
+(`python -m validation._bench labels release <name>`: a program, or a script's
+manifest and archives, and the module by `just build local module` for a
+script), and records the identity, the numbers and the load. Every program is
+built in `release` and in `profile` by change, a `build_test` each
+(`engine/bench/BUILD.bazel`, through the transitions of
+`engine/bazel/release.bzl`), so a commit that breaks one fails. A run is
+recorded as `loaded` when the machine was not idle just before it started (the
+1-minute load at or above a quarter of the cores, `validation/_load.py`), or
+when the load after it, less the run's own share of it (its cores times
+`1 - e^(-wall/60)`, as that is how much of it the average holds), is at or above
+that: it is kept, but only a clean record clears "due" or gives the last
+numbers, so the benchmark stays due. Only `python -m validation._bench run`,
+called directly, refuses a program Bazel would rebuild (`--check_up_to_date` of
+its `:<name>_in_<flavour>`) or has not built (with a `Fix:` line), since
+nothing has built it. The records (`bench-<name>`, `profile-<name>`) are in
+`sqlearn-checks/` of git's common directory, written and read by `_bench`
+alone. The page is written by hand. The pages `explore-correlations`,
 `explore-larger-than-memory` and `generators-on-many-threads` have no script, so
 nothing lists them.
 
 `just profile=yes bench local <name>` (after Tomas's go-ahead, ADR 0072) builds
-the `profile` preset and records one program under samply
+the program with `bazel build --config=profile` and records it under samply
 (`validation/_profile.py`:
 `samply record --save-only --unstable-presymbolicate`; `brew install samply`,
 which `just doctor` lists as optional). The recording is in
@@ -839,19 +852,21 @@ that is new in the top 30, or left it having fallen more than 2 points, is
 listed; a previous summary that does not read is skipped). The five newest
 directories are kept, and the newest clean one beyond them; only directories of
 that name form (`-2`, `-3` after it when two runs share a second) are ever
-deleted. The record `profile-<name>` (identity of the profile build's binary,
+deleted. The record `profile-<name>` (identity of the program in `profile`,
 seconds, cores, `loaded`, both loads, the summary's path) clears the profile's
-"due" when clean, as a benchmark's does. A failed samply, a stale profile build,
+"due" when clean, as a benchmark's does. A failed samply, a program Bazel would
+rebuild or has not built in `profile`,
 or a recording that cannot be summarised saves no record and says why (with a
 `Fix:` line), and removes the directory.
 
 `just bench local all` (`validation/_queue.py`) runs every due item on one
-go-ahead from Tomas (ADR 0081, ADR 0072). It builds the `release` preset when a
-due benchmark is a `bench_` program and the `profile` preset when a profile is
-due (`python -m validation._queue presets` names them), then runs the queue.
+go-ahead from Tomas (ADR 0081, ADR 0072). It builds in `release` what a due
+benchmark measures and in `profile` the program of a due profile
+(`python -m validation._queue flavors` names the flavours), then runs the
+queue.
 With nothing due it says `nothing is due`. A profile due and samply missing
 stops it before anything is built or run (`Fix: brew install samply`, from
-`presets` already). It waits for an idle machine for at most 30 minutes (the
+`flavors` already). It waits for an idle machine for at most 30 minutes (the
 1-minute load below a quarter of the cores, looked at every 30 s); never idle,
 it runs nothing, prints the load and the threshold, and exits 3. The order is
 each name's benchmark and then its profile when both are due; an item due alone

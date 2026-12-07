@@ -28,13 +28,6 @@ exports_files([
     "cmake/tools.cmake",
 ])
 
-# What the tooling's Python tests read of the engine's sources
-# (tests/validation): the groups CMake declares (the benchmarks' queue).
-exports_files(
-    ["CMakeLists.txt"],
-    visibility = ["//tests/validation:__pkg__"],
-)
-
 # Mull's settings: an input of every compile of ours in mutate
 # (engine/bazel/flags.bzl, SQ_COMPILER_INPUTS), which the plugin reads
 # through MULL_CONFIG (engine/bazel/toolchain/BUILD.bazel), and of the
@@ -235,7 +228,8 @@ sq_tier_test(
 # The layering's manifest of Bazel's groups (engine/bazel/layering.bzl): each
 # sq_group's entry, its name, folder and group dependencies, named here one
 # by one, and the folders no group may include (CMake's sq_groups.json's
-# shared directories).
+# shared directories). The bench queue holds a script's GROUPS to it
+# (validation/_bench.py), and its tests read it (tests/validation).
 sq_groups_manifest(
     name = "groups",
     groups = [
@@ -249,6 +243,7 @@ sq_groups_manifest(
         "engine/src/bindings",
         "engine/extension",
     ],
+    visibility = ["//tests/validation:__pkg__"],
 )
 
 # The layering check on it: the rules Bazel's layering_check has no twin of

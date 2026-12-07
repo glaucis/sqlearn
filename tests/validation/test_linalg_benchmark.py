@@ -14,7 +14,7 @@ import duckdb
 import numpy as np
 import pytest
 
-from validation import _bench, _groups
+from validation import _bench
 from validation.benchmarks import linalg
 from validation.sqlearn.linalg import validate_linalg
 
@@ -34,15 +34,16 @@ def test_the_script_names_its_page_and_the_linalg_group():
     assert (REPO / linalg.PAGE).is_file()
 
 
-def test_the_linalg_group_is_declared_in_the_cmake_source():
+def test_the_linalg_group_is_in_bazels_manifest():
     """On every platform: a typo in GROUPS is refused, not left out."""
-    assert set(linalg.GROUPS) <= _bench.declared(REPO)
+    groups = _bench.read_manifest(REPO / _bench.MANIFEST_FILE)
+    assert set(linalg.GROUPS) <= set(groups)
 
 
 @needs_linalg
 def test_where_the_linear_algebra_is_built_the_queue_lists_both_benchmarks():
-    """The script and the variants' program, from this build's manifest."""
-    groups, _ = _groups.load(_groups.installed_build(REPO))
+    """The script and the variants' program, from Bazel's manifest."""
+    groups = _bench.read_manifest(REPO / _bench.MANIFEST_FILE)
     names = [b.name for b in _bench._benchmarks(REPO, groups)]
     assert "linalg" in names
     assert "bench_linalg" in names

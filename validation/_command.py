@@ -362,13 +362,13 @@ def _would(kind: Type, depth: str, root: Path) -> Done:
     cache, so it would run, but a benchmark the queue does not find due and
     a ``clean stale`` with nothing stale."""
     if kind.task == "bench" and depth == "fast":
-        # Imported here: the queue reads the groups, which the command needs
-        # nowhere else.
-        from validation import _bench, _groups
+        # Imported here: the queue asks Bazel for its outputs, which the
+        # command needs nowhere else.
+        from validation import _bench
 
         try:
             due = [d.kind for d in _bench.due(root) if d.name == kind.name]
-        except _groups.Unreadable as error:
+        except _bench.Unreadable as error:
             return Done(kind.name, f"would run: {error}")
         if not due:
             return Done(kind.name, "would be skipped: measured on the same build")
