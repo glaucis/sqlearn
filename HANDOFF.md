@@ -87,6 +87,29 @@ context... and just keep going...". Taken to allow pushes, GitHub runs and
 merge all to main... spawn agents to write part 4 plan and update handoff
 update handoff. commit all and push."); never benchmarks.
 
+**His word of 2026-12-05, for parts 6, 8 and 7**: "start a new nested session
+that implements part 6 ... When it is done and good ... check its result
+yourself, then spawn subagents to write the plan for part 8, with a fresh
+subagent to review it, and commit it. Then a nested new session implements part
+8, and the same again for part 7. Do not use Fable agents or sessions. If there
+are any issues or faults, document all of them in the index plan and
+HANDOFF.md. Take the plans' rulings as written and list them under 'Waiting on
+Tomas'. No benchmarks. ... If you need permissions on GitHub, like pushes,
+actions or runs, merging into main, or changing ADRs: just do it." Parts 6
+and 8 ran so (merged 2026-12-06 and 2026-12-07); part 7's plans are written,
+reviewed and committed (`9567bcd`); its nested session is not started. How the
+coordinating session worked: it starts one nested session per part (a fresh
+context, `use_worktree: false`, a brief naming the plans, the branch, the
+authorisations and what "done" means), stays out of the checkout while it
+runs, relays each note to him in a line, then checks the merge itself
+(`main` = `origin/main`, the plans archived, the row ticked, the faults written
+here and in the index plan) before the next plan's subagents (one writer, then
+a fresh reviewer, the findings sent back to the writer, the coordinator
+committing the plans on `main`). A fault found in library code on the way
+(part 8's `sqlearn_eigh`) is fixed test-first in its own commit with a fresh
+reviewer, the property never loosened, and any change in what a `sqlearn_*`
+function answers listed here for him.
+
 **Part 8 in one paragraph** (plans
 `docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
 and
@@ -572,8 +595,11 @@ reopen what he has ruled.
   locked ones back. For a throwaway script use `/usr/bin/python3`, or go through
   `just`. (2026-12-04)
 - **`start_session` is refused on an automated turn**: the app starts a nested
-  session only on a turn of Tomas's own. Part 3 ran in the coordinating session
-  for that reason; ask him to start the part's session. (2026-12-04)
+  session only on a turn of Tomas's own, not on a turn a nested session's note
+  or a subagent's report began, even within his own coordinating conversation.
+  Part 3 ran in the coordinating session for that reason; parts 8 and 7 waited
+  for his reply "start part N". Ask him in one line, with the plans committed
+  first. (2026-12-04, again 2026-12-07)
 - **Two controllers must never run in one checkout**: when part 2 started, the
   session that started the work and the one it started each ran a task-1
   implementer, and both wrote the same files. One checkout, one controller: a
