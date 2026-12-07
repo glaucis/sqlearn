@@ -388,6 +388,44 @@ TEST_CASE("an eigenvalue past a double's range is refused, not answered infinite
     }
 }
 
+TEST_CASE("eigenvalues LAPACK leaves out of order are answered ascending, each with its vector",
+          "[linalg]") {
+    // The fuzzer's 6 × 6 matrix (engine/fuzz/corpus/linalg/
+    // eigenvalues_out_of_order): six values from 1e-312 to 1.2e240, its upper
+    // triangle filled column by column with them in turn and mirrored. On it
+    // Accelerate's dsyevd returns info 0 with the values unsorted (−1.2e240,
+    // 1.2e240, 2.7e224, 1.2e-229, 1.9e240, −7.4e239).
+    const std::vector<double> six{0x1.b000000000000p-15,   -0x1.000e700000000p+17,
+                                  0x1.55555555555a0p-2,    0x0.0003fc9999999p-1022,
+                                  0x0.a9a3fd0000000p-1022, 0x1.71c71c71c0000p+797};
+    constexpr std::size_t p = 6;
+    std::vector<double> a(p * p);
+    std::size_t next = 0;
+    for (std::size_t j = 0; j < p; ++j) {
+        for (std::size_t i = 0; i <= j; ++i) {
+            const double value = six.at(next % six.size());
+            ++next;
+            a.at((j * p) + i) = value;
+            a.at((i * p) + j) = value;
+        }
+    }
+    CHECK_FALSE(refusal(a, p).has_value());
+    const auto got = decompose(a, p);
+    INFO("values " << got.values.at(0) << ", " << got.values.at(1) << ", " << got.values.at(2)
+                   << ", " << got.values.at(3) << ", " << got.values.at(4) << ", "
+                   << got.values.at(5));
+    CHECK(std::ranges::is_sorted(got.values));
+    // Each vector moved with its value: A v_k = λ_k v_k, and Vᵀ V = I.
+    const double scale = norm_inf(a, p);
+    const auto bound = 64 * static_cast<double>(p) * eps;
+    for (std::size_t k = 0; k < p; ++k) {
+        CHECK(residual(a, p, got, k) <= bound * scale);
+        for (std::size_t l = 0; l < p; ++l) {
+            CHECK(std::abs(dot(got.vectors, p, k, l) - (k == l ? 1.0 : 0.0)) <= bound);
+        }
+    }
+}
+
 // The benchmark's variants (SQ_LINALG_VARIANTS, a preset's build alone, never
 // the module): MRRR (dsyevr) beside dsyevd, and Accelerate's own threads for
 // one large matrix, each held to dsyevd's bounds before its time can choose
