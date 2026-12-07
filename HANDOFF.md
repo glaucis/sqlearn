@@ -3,15 +3,17 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-07 · Branch: `main` (part 8 of the move to Bazel, Windows,
-merged on 2026-12-07, after part 6 on 2026-12-06 and parts 1 to 5 before it;
-`main` holds Phase 3a, all but its benchmark run) · Checks on part 8's final
-tree: `just verify local` passed on `92ff4c9` (load 7.3 at the start, every
-row), and `just check local all` on this closing commit; the final runs on
-`03cdbdd` green on all four places in both tiers (Windows x64 47714568893,
-47714572777; arm64 47714576209, 47714579608; Linux x64 47714583065,
-47714586775; arm64 47714590770, 47714593790); Linux by change on the eigh fix
-`f924519` green (47720513677, 47720516650)
+Updated: 2026-12-07 · Branch: `bazel-part-7` (part 7 of the move to Bazel,
+the cut-over, **stopped at task 9's checkpoint**: 7a's tasks 1 to 9 built and
+reviewed, `cf3f34b` to this commit, pushed, not merged; `main` as on
+2026-12-07, part 8 merged) · Checks on the stop's tree: every task's
+`just check local all` passed (task 8's last on `b06c4c6`, 20 rows), and the
+by-change tier on this Mac (1,010 tests, 963 pass, 47 skipped as
+incompatible); task 9's `just verify local` runs all passed (the timings);
+Linux by change green on `b06c4c6` (47937911649, 47937917792), Linux full on
+`264acb5` (47782155481, 47782165546), Windows by change on `a772daa`
+(47777727041, 47777732143); this commit, docs alone, `just check local links
+spelling` and the hook
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -26,8 +28,9 @@ Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
 (below). Part 5, the full tier's proofs, is merged (2026-12-05, `4ad560f`), its
 mark met for every kind of proof. Part 6, every check a Bazel test target, is
 merged (2026-12-06), its mark met. Part 8, Windows (#89's stages 1 and 2) under
-Bazel, is merged (2026-12-07), its mark met. Part 7, the cut-over, is next: its
-four plans are written (2026-12-07) and reviewed (fixes applied), not built:
+Bazel, is merged (2026-12-07), its mark met. Part 7, the cut-over, **stopped on
+2026-12-07 at task 9's checkpoint under the stop rule** (below, and "Waiting on
+the user", the first item); its four plans were written and reviewed that day:
 `docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md` (tasks 1 to 9,
 ending in a checkpoint that measures the pass mark's two timings before anything
 is deleted), `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md`
@@ -35,8 +38,8 @@ is deleted), `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md`
 14 to 18) and
 `docs/plans/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md` (tasks 19 to
 22, the mark and the merge); its twenty-seven rulings are 7a's "Settled before
-this plan", his to overrule; a nested session builds them on `bazel-part-7`, as
-his word of 2026-12-04 says (below).** Read, in this order:
+this plan", his to overrule; a nested session built 7a on `bazel-part-7`, as
+his word of 2026-12-05 says (below).** Read, in this order:
 `docs/plans/2026-12-03-bazel.md` (the index: the nine parts, each one's pass
 mark and state, what is measured, what waits on him), `docs/specs/bazel.md` (the
 design, the agent's, on his word "I will approve ... if you can just do it"),
@@ -96,8 +99,9 @@ are any issues or faults, document all of them in the index plan and
 HANDOFF.md. Take the plans' rulings as written and list them under 'Waiting on
 Tomas'. No benchmarks. ... If you need permissions on GitHub, like pushes,
 actions or runs, merging into main, or changing ADRs: just do it." Parts 6
-and 8 ran so (merged 2026-12-06 and 2026-12-07); part 7's plans are written,
-reviewed and committed (`9567bcd`); its nested session is not started. How the
+and 8 ran so (merged 2026-12-06 and 2026-12-07); part 7's plans were written,
+reviewed and committed (`9567bcd`), and its nested session built 7a until the
+checkpoint stopped it (2026-12-07). How the
 coordinating session worked: it starts one nested session per part (a fresh
 context, `use_worktree: false`, a brief naming the plans, the branch, the
 authorisations and what "done" means), stays out of the checkout while it
@@ -109,6 +113,34 @@ committing the plans on `main`). A fault found in library code on the way
 (part 8's `sqlearn_eigh`) is fixed test-first in its own commit with a fresh
 reviewer, the property never loosened, and any change in what a `sqlearn_*`
 function answers listed here for him.
+
+**Part 7, where it stands** (the index plan's "Part 7a, as built" and
+"Measured", "Part 7, the checkpoint"): started on his word of 2026-12-05 (the
+same again for part 7, below), built by a nested session on `bazel-part-7`, cut
+from `main` at `23999c2`, Opus implementers and reviewers, each task reviewed
+and fixed. 7a's tasks 1 to 8 are built and reviewed: every `just` command
+runs Bazel (the checks and the by-change tests in one query and one `bazel
+test`; `validate`, `build engine`, `docs`, `package`, `site`, and the new
+by-hand `build results` and `build database`; the full tier's types as
+`full.sh`'s rows; `preset=` refused for `flavor=`); `checks.yml` runs Bazel's
+checks on Linux; `uv sync` compiles nothing (our own build backend,
+`engine/backend/`), and `just build local module` puts Bazel's module into
+`build/module/`, which `.venv`'s `sqlearn.pth` names; `verify` is one
+by-change Bazel run with the plain checks beside it, `deep` every `full.sh`
+row, `sweep` both compared; the bench queue reads Bazel's identity;
+buildifier is in `fmt` and the hook; clangd reads Bazel's database. Task 9
+measured the pass mark's two timings: after one changed line of a C++ test
+file `just verify local` took a median 41.2 s against 30 s (missed), after one
+live line of core's `error.cpp` 98.6 s against 3 minutes (met). The stop rule
+fired: 7b (the workflows), 7c (the deletions) and 7d (the docs, the mark, the
+merge) are not built, nothing is deleted, nothing merged; the branch is
+pushed. The CMake build is still in the tree beside Bazel. Faults found and
+fixed on the way: the backend's METADATA in CRLF on Windows (`b44a2f9`); the
+Actions caches over 8 GB failing every clean job (the merged `bazel-part-8`'s
+four entries deleted, 3.66 GB); Bazel 9.3.3's `--check_tests_up_to_date`
+exiting 1 alike for out of date and a broken BUILD (`28d200f`); a fresh check
+copy judged stale (`b06c4c6`); and the plan's own defect, ruling 1's source
+line not existing and `parse_version.cpp` dead in the module.
 
 **Part 8 in one paragraph** (plans
 `docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
@@ -256,6 +288,46 @@ everything, the wheel users install included. How a tool's version moves:
   goes on. Look at `gh run list` before saying a run started or failed.
 
 ## Waiting on the user
+
+- **Part 7 stopped at its checkpoint: may the agent shorten the by-change
+  tier's slowest tests, then measure again?** After one changed line of a C++
+  test file `just verify local` took 41.2 s (median, load 10 to 11) against
+  the pass mark's 30 s; after one live line of `error.cpp` 98.6 s against 3
+  minutes (met). The C++ change itself spans 15 to 20 s; what holds the
+  command is the `external` tests, run at every `verify` whatever changed,
+  above all `//tests/githooks:test_commit_msg` (21.4 s alone, 25.5 to 30.4 s
+  in the test-file runs), then `test_links`, `test__bazel` (7a's own) and
+  `test_tools_by_path`. The agent recommends splitting or sharding
+  `test_commit_msg` and narrowing the seven `external` tests of `//tests/...`
+  to the files they read, so a C++ change no longer runs them, then taking the
+  timing again before 7b: it cuts the path without loosening anything (each
+  test still runs when what it reads changes). It costs one or two tasks
+  before 7b, overturns ruling 21 (they stay `external`), and meeting 30 s
+  afterwards is an inference, not measured. The other ways (tag them `full`,
+  a loosening; narrow part 4's six alone, borderline; and others) are weighed
+  in the index plan's "Waiting on Tomas", its first item. (since 2026-12-07)
+- **Part 7's rulings and findings, built, his to overrule** (the index plan,
+  "Waiting on Tomas", its second item: the twenty-seven settled rulings, every
+  task's rulings, the controller's, the findings, and the deferred minors
+  routed to 7b, 7c and 7d). Above all: **rulings 1 to 8** (how the pass mark
+  is read; one Bazel run a command; the module into `.venv` by our own
+  backend; the types; the depths; `flavor=`; the rows; `verify`), **21** (the
+  `external` tests stay `external`: the stop's question), **24** (the Linux
+  wheel's AVX2 floor goes with CMake) and **27** (Windows outside
+  `everywhere` and the release); **`gram.results.json` changes on every
+  `just build local results`** (DuckDB's reference sums and the worst entry
+  move, every verdict the same): pin the runner's threads, or accept a
+  refresh?; **a page script's benchmark identity holds the module's bytes**,
+  so any engine change makes every script due and `GROUPS` narrows nothing;
+  **the merged `bazel-part-8`'s four Actions entries deleted** at task 5
+  (`bazel-linux-arm64-47720516650-1`, `bazel-linux-x64-47720513677-1`,
+  `bazel-windows-arm64-47714579608-1`, `bazel-windows-x64-47714572777-1`,
+  3.66 GB), before ruling 20's task 13; **`dry=yes` lists 22 clang-tidy and
+  include-what-you-use units** a real run takes from the cache;
+  **`test__bazel` unsandboxed**, a second Bazel server at every `verify`.
+  (since 2026-12-07)
+- **Branch `bazel-part-7`**: pushed, not merged; it stays until part 7 is
+  done. (since 2026-12-07)
 
 - **Part 8's rulings and findings, built, his to overrule** (each in the index
   plan, "Waiting on Tomas", its first item). Above all:
@@ -502,14 +574,12 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 7, the cut-over, the move's last part,
-   by its four plans, written and reviewed 2026-12-07, built on `bazel-part-7`
-   in one nested session:
-   `docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md` (tasks 1 to
-   9: every type of `just` on Bazel, `checks.yml` on Linux, the module into
-   `.venv` by `just build local module` while `uv sync` compiles nothing, the
-   bench queue, buildifier, clangd; task 9 measures the two timings and stops
-   the part if one misses),
+1. **The move to Bazel (#106)**: his answer on part 7's checkpoint (the first
+   item of "Waiting on the user"), then the rest of part 7 on `bazel-part-7`,
+   in a nested session: whatever his answer asks first (on the agent's
+   recommendation, `test_commit_msg` split or sharded and the seven
+   `external` tests of `//tests/...` narrowed, then task 9's timing taken
+   again), then
    `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md` (tasks 10 to
    13: GitHub's commands through `bazel.yml`, macOS among its places, the site,
    scan and release on Bazel, the old workflows gone),
@@ -517,11 +587,15 @@ GitHub runs only on Tomas's word, asked once with what they start and cost
    every property of the inventory's §5 homed or retired, then the deletions)
    and `docs/plans/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md`
    (tasks 19 to 22: the pages, the ADRs, `CLAUDE.md`, the timings, the mark,
-   the review, the merge). Its rulings are 7a's "Settled before this plan",
-   his to overrule. Windows' stages 3 and 4 (#89) stay paused. #103 is the
-   idea it carries out. Then the audit of what still runs twice
-   (`docs/plans/2026-12-04-bazel-audit-by-change.md`, on his word) and the
-   review of the tooling's size.
+   the review, the merge). 7a (tasks 1 to 9) is built
+   (`docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md`); the
+   ledger, with each deferred minor's owner, is
+   `.superpowers/sdd/2026-12-07-bazel-part-7a-the-commands-on-bazel/` (not
+   committed; the minors are also in the index plan). Its rulings are 7a's
+   "Settled before this plan", his to overrule. Windows' stages 3 and 4 (#89)
+   stay paused. #103 is the idea it carries out. Then the audit of what still
+   runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`, on his word)
+   and the review of the tooling's size.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -563,6 +637,23 @@ question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. He decided Clang for Linux and was asked again: do not
 reopen what he has ruled.
 
+- **A line dead-stripped from the module measures nothing of its
+  dependents**: the module links with `-Wl,-dead_strip`, so a changed line of
+  `parse_version.cpp` (every symbol `<<dead>>` in `build/module/_duckdb.map`)
+  left `_duckdb.abi3.so` byte-identical, and part 7's first "group source"
+  timing paid nothing of the module's tests. Check the map before timing a
+  change, and the module's digest after. (2026-12-07)
+- **Bazel 9.3.3's `--check_tests_up_to_date` exits 1 for a test out of date
+  and for a broken BUILD file alike**, with or without `--keep_going`, and
+  its events tell them apart in neither: run `bazel build --nobuild` over the
+  same labels first, which exits 0 clean and 1 on a broken package
+  (`28d200f`). `bazel test --nobuild` exits 1 even when clean. (2026-12-07)
+- **Bazel 9.3.3 has no `analyze-profile`**: read `command.profile.gz`
+  (written by default) as a Chrome trace with a script. (2026-12-07)
+- **The hook checks the index, not the tree**: a planted fault staged while
+  the real work sat unstaged was committed (`43bd01f`, never pushed), since
+  the hook's export held `HEAD`'s justfile without the new check. Stage the
+  work before proving a hook on it. (2026-12-07)
 - **A `continue-on-error` hides a failure on one place**: the analysis step's
   hid an arm64-only failure (rumdl and typos have no win_arm64 wheel) for four
   tasks, while x64's log was read as the answer. Read both places' logs, and
@@ -591,9 +682,12 @@ reopen what he has ruled.
 - **A `uv run` outside `just` reconfigures `build/cpython-*` with Homebrew's
   CMake**: one bare `uv run python`, meant only to read a file, pointed
   `build/cpython-312/CMakeCache.txt` at Homebrew's cmake and ninja before the
-  tools' check stopped the configure; the next `just test local python` put the
-  locked ones back. For a throwaway script use `/usr/bin/python3`, or go through
-  `just`. (2026-12-04)
+  tools' check stopped the configure. The cure is `just build local module`
+  (part 7's task 1, when it recurred): `just test local python` runs under
+  Bazel on `bazel-part-7` and repairs nothing. On that branch `uv sync` builds
+  sqlearn by our own backend, which compiles nothing (`b9d33d6`), so the trap
+  is `main`'s alone until part 7 merges. For a throwaway script use
+  `/usr/bin/python3`, or go through `just`. (2026-12-04, again 2026-12-07)
 - **`start_session` is refused on an automated turn**: the app starts a nested
   session only on a turn of Tomas's own, not on a turn a nested session's note
   or a subagent's report began, even within his own coordinating conversation.
