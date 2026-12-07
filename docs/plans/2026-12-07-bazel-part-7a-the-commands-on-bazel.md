@@ -832,16 +832,16 @@ now on runs the new commands on GitHub.
 - Consumes: `//validation:validate_<area>_test` (part 6b), `//:docs_test`,
   `//engine/wheel:wheel` (part 3).
 
-- [ ] **Step 1: Write the failing tests.** `test___main__.py`: `--write gram`
+- [x] **Step 1: Write the failing tests.** `test___main__.py`: `--write gram`
   in the scratch repository writes `gram.results.json` and
   `environment.json` and no record; a failed case exits 1. `test__wheel.py`:
   no uv smoke path is left (the old case deleted, its property "checked
   installed" held by `--site-packages`' cases). `test_justfile.py`: `build
   results`, `database`, `site`, `stubs`, `api` are by-hand; `verify` leaves
   out exactly those (the property "a proof changes no committed file").
-- [ ] **Step 2: Run them** → fail.
-- [ ] **Step 3: Write** the recipes, `//:site`, `--write`.
-- [ ] **Step 4: Run** them → pass; `just validate local gram linalg` →
+- [x] **Step 2: Run them** → fail.
+- [x] **Step 3: Write** the recipes, `//:site`, `--write`.
+- [x] **Step 4: Run** them → pass; `just validate local gram linalg` →
   Bazel's two targets pass; `just build local results` → the committed
   results unchanged but for the environment's version line (git's, as
   before), any other change a finding written in the report, not committed;
@@ -849,9 +849,9 @@ now on runs the new commands on GitHub.
   out=/tmp/site build local site` refused (outside the checkout, as today),
   `just build local site` → `_site/dev/index.html`; `just build local
   database` → the root's `compile_commands.json`.
-- [ ] **Step 5: Planted fault**, undone: a doctest broken in a page → `just
+- [x] **Step 5: Planted fault**, undone: a doctest broken in a page → `just
   build local docs` fails naming it.
-- [ ] **Step 6: Commit**: `build: validate, build and the results on Bazel
+- [x] **Step 6: Commit**: `build: validate, build and the results on Bazel
   (#106)`.
 
 ### Task 5: The full tier's types as `full.sh`'s rows
