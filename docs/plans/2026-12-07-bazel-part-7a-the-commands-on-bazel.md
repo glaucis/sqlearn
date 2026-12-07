@@ -694,16 +694,16 @@ now on runs the new commands on GitHub.
   justfile has; `checks.yml`'s runner)
 - Test: `//tests/checks:test_workflows`
 
-- [ ] **Step 1: Write the failing test**: `checks.yml` runs on
+- [x] **Step 1: Write the failing test**: `checks.yml` runs on
   `ubuntu-24.04` and its one check step names exactly today's types →
   fails (`xcode-27`).
-- [ ] **Step 2: Write** it → the test passes.
-- [ ] **Step 3: Run [GitHub]**: the push starts `checks.yml` → green; its
+- [x] **Step 2: Write** it → the test passes.
+- [x] **Step 3: Run [GitHub]**: the push starts `checks.yml` → green; its
   minutes and the count of Bazel tests it ran written (beside part 6's Linux
   check counts); a planted spelling fault on a scratch commit (`test: break
   ... on purpose (#106)`, then `git revert`) → red naming the file, then
   green again.
-- [ ] **Step 4: Commit**: `ci: the push's checks run Bazel on Linux (#106)`.
+- [x] **Step 4: Commit**: `ci: the push's checks run Bazel on Linux (#106)`.
 
 ### Task 3: The module into `.venv`, and `uv sync` compiling nothing
 
