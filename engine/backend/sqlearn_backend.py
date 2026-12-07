@@ -85,7 +85,8 @@ def _write_metadata(metadata_directory: str) -> str:
     version = _version()
     folder = Path(metadata_directory) / _dist_info(version)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "METADATA").write_text(_metadata(version), encoding="utf-8")
+    # Bytes, as the wheel holds them: text mode writes CRLF on Windows.
+    (folder / "METADATA").write_bytes(_metadata(version).encode())
     return folder.name
 
 
