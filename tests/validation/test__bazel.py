@@ -35,7 +35,15 @@ with open(here / "calls.jsonl", "a") as log:
     seen = {{"argv": args, "DEVELOPER_DIR": os.environ.get("DEVELOPER_DIR")}}
     log.write(json.dumps(seen) + "\\n")
 if args[0] == "query":
-    sys.stdout.write((here / "answer").read_text())
+    # The answer: one test a line, its label and its tags.
+    for line in (here / "answer").read_text().splitlines():
+        label, _, tags = line.partition(" ")
+        if "--output=streamed_jsonproto" in args:
+            attribute = [{{"name": "tags", "stringListValue": tags.split(",")}}]
+            rule = {{"name": label, "ruleClass": "py_test", "attribute": attribute}}
+            print(json.dumps({{"type": "RULE", "rule": rule}}))
+        else:
+            print(label)
     sys.exit(0)
 for arg in args:
     if arg.startswith("--build_event_json_file=") and (here / "events").exists():
@@ -55,7 +63,7 @@ def stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     program = folder / "bazel"
     program.write_text(STAND_IN.format(python=sys.executable))
     program.chmod(0o755)
-    (folder / "answer").write_text("//b:two\n//a:one\n")
+    (folder / "answer").write_text("//b:two check_lint\n//a:one check,check_format\n")
     monkeypatch.setenv("SQ_BAZEL", str(program))
     return folder
 
@@ -119,8 +127,8 @@ def write(path: Path, events: list[dict[str, Any]]) -> Path:
     return path
 
 
-ONE = _bazel.Selection('attr(tags, "\\bcheck_format\\b", tests(//...))')
-TWO = _bazel.Selection('attr(tags, "\\bcheck_lint\\b", tests(//...))')
+ONE = _bazel.Selection(tag="check_format")
+TWO = _bazel.Selection(tag="check_lint")
 
 
 def test_every_bazel_recipe_has_a_selection_and_every_selection_its_recipe():
@@ -159,6 +167,63 @@ def test_one_query_names_the_labels_of_every_selection(stand_in):
     assert call[-1] == f"({ONE.query}) + ({TWO.query})"
 
 
+def test_one_query_sorts_every_types_tests(stand_in):
+    """A command asks Bazel once, and sorts each label into its types by the
+    selections' own test of it."""
+    found = _bazel.found(HOME, {"format": [ONE], "lint": [TWO]})
+    assert found == {"format": ["//a:one"], "lint": ["//b:two"]}
+    (call,) = calls(stand_in)
+    assert call[0] == "query"
+    assert "--output=streamed_jsonproto" in call
+    assert call[-1] == f"({ONE.query}) + ({TWO.query})"
+
+
+def test_a_type_of_no_test_is_found_empty(stand_in):
+    """Its caller fails it with no_tests' Fix: line; the others are kept."""
+    (stand_in / "answer").write_text("//b:two check_lint\n")
+    found = _bazel.found(HOME, {"format": [ONE], "lint": [TWO]})
+    assert found == {"format": [], "lint": ["//b:two"]}
+    said = str(_bazel.no_tests("check format"))
+    assert "check format" in said
+    assert "Fix:" in said
+
+
+@pytest.mark.parametrize(
+    ("selection", "label", "tags", "holds"),
+    [
+        (
+            _bazel.Selection(tag="check_format"),
+            "//a:b",
+            ["check", "check_format"],
+            True,
+        ),
+        (_bazel.Selection(tag="check_format"), "//a:b", ["check_formats"], False),
+        (
+            _bazel.Selection(tag="check_links"),
+            "//a:b_py313",
+            ["check_links", "full"],
+            False,
+        ),
+        (_bazel.SELECTIONS["test", "engine"], "//engine/src/core:core_test", [], True),
+        (
+            _bazel.SELECTIONS["test", "engine"],
+            "//engine/src/core:format",
+            ["check"],
+            False,
+        ),
+        (_bazel.SELECTIONS["test", "engine"], "//engine/extension:x", [], False),
+        (_bazel.SELECTIONS["test", "engine"], "//engines:x", [], False),
+        (_bazel.SELECTIONS["test", "python"], "//tests:t", [], True),
+        (_bazel.SELECTIONS["test", "python"], "//tests/docs:t_py313", ["full"], False),
+        (_bazel.python("3.13")[0], "//tests/docs:t_py313", ["full"], True),
+        (_bazel.python("3.13")[0], "//tests/docs:t_slow_py313", ["full"], False),
+    ],
+)
+def test_a_selection_holds_what_its_query_names(selection, label, tags, holds):
+    """By tag, by package (``-p`` leaving ``p`` out), by name for the twins."""
+    assert selection.holds(label, tags) == holds
+
+
 def test_a_selection_of_no_test_fails_naming_its_type(stand_in):
     """A type whose query finds nothing is no pass (Bazel's exit 4 is none)."""
     (stand_in / "answer").write_text("")
@@ -178,11 +243,19 @@ def test_a_selection_of_no_test_fails_naming_its_type(stand_in):
     ],
 )
 def test_the_run_has_its_options(stand_in, tmp_path, depth, dry, nocache, up_to_date):
-    """One ``bazel test`` over the labels, in the flavour, going on past a failure."""
+    """One ``bazel test`` over the labels found, asking no query again, in the
+    flavour, going on past a failure."""
     events = tmp_path / "events.json"
-    _bazel.test(HOME, [ONE, TWO], flavor="tsan", depth=depth, dry=dry, events=events)
-    query, run = calls(stand_in)
-    assert query[0] == "query"
+    _bazel.test(
+        HOME,
+        ["//a:one", "//b:two"],
+        build_only=False,
+        flavor="tsan",
+        depth=depth,
+        dry=dry,
+        events=events,
+    )
+    (run,) = calls(stand_in)
     assert run[0] == "test"
     assert "--config=tsan" in run
     assert "--keep_going" in run
@@ -200,7 +273,7 @@ def test_no_python_or_an_unknown_one_is_refused(stand_in, python, monkeypatch):
     """A run of no test is not a pass, and nothing runs before the refusal."""
     monkeypatch.setenv("SQ_PYTHON", python)
     with pytest.raises(ValueError, match=r"Fix: just python=3\.13"):
-        _bazel.selection("test", "python", os.environ)
+        _bazel.selections("test", "python", os.environ)
     monkeypatch.chdir(HOME)
     assert _bazel.cli(["test", "python", "deep"]) == 2
     assert calls(stand_in) == []
@@ -209,10 +282,10 @@ def test_no_python_or_an_unknown_one_is_refused(stand_in, python, monkeypatch):
 def test_another_python_runs_its_twins(stand_in, monkeypatch):
     """python=3.12,3.14: 3.12's targets and 3.14's twins, the slow tier out."""
     monkeypatch.setenv("SQ_PYTHON", "3.12,3.14")
-    found = _bazel.selection("test", "python", os.environ).query
-    assert _bazel.SELECTIONS["test", "python"].query in found
-    assert 'filter("_py314$"' in found
-    assert "_py313" not in found
+    found = _bazel.selections("test", "python", os.environ)
+    assert found[0] == _bazel.SELECTIONS["test", "python"]
+    assert found[1].name == "(?<!_slow)_py314$"
+    assert len(found) == 2
 
 
 def test_a_flavour_of_the_locked_llvm_alone_names_llvm_first_on_macos():
@@ -228,9 +301,29 @@ def test_no_test_target_is_a_failure(stand_in, tmp_path, code, back):
     (stand_in / "code").write_text(str(code))
     events = tmp_path / "events.json"
     found = _bazel.test(
-        HOME, [ONE], flavor="dev", depth="fast", dry=False, events=events
+        HOME,
+        ["//a:one"],
+        build_only=False,
+        flavor="dev",
+        depth="fast",
+        dry=False,
+        events=events,
     )
     assert found == back
+
+
+def test_a_run_of_no_label_fails():
+    """Nothing to run is no pass, and Bazel is not started."""
+    with pytest.raises(_bazel.NoTests):
+        _bazel.test(
+            HOME,
+            [],
+            build_only=False,
+            flavor="dev",
+            depth="fast",
+            dry=False,
+            events=HOME / "unused.json",
+        )
 
 
 def test_a_dry_run_runs_nothing_and_counts_what_would_run(stand_in, tmp_path):
@@ -248,7 +341,13 @@ def test_a_dry_run_runs_nothing_and_counts_what_would_run(stand_in, tmp_path):
     )
     events = tmp_path / "events.json"
     found = _bazel.test(
-        HOME, [ONE, TWO], flavor="dev", depth="fast", dry=True, events=events
+        HOME,
+        ["//a:one", "//b:two"],
+        build_only=False,
+        flavor="dev",
+        depth="fast",
+        dry=True,
+        events=events,
     )
     assert found == 0
     (row,) = _bazel.rows(events, {"format": ["//a:one", "//b:two", "//c:three"]})
@@ -303,7 +402,16 @@ def test_bazel_is_handed_the_proved_xcode():
 def test_the_stand_in_is_handed_the_proved_xcode(stand_in, tmp_path):
     """The environment above is the one each Bazel command runs in."""
     events = tmp_path / "events.json"
-    _bazel.test(HOME, [ONE], flavor="dev", depth="fast", dry=False, events=events)
+    _bazel.found(HOME, {"format": [ONE]})
+    _bazel.test(
+        HOME,
+        ["//a:one"],
+        build_only=False,
+        flavor="dev",
+        depth="fast",
+        dry=False,
+        events=events,
+    )
     for line in (stand_in / "calls.jsonl").read_text().splitlines():
         assert json.loads(line)["DEVELOPER_DIR"] == _tools.developer_dir() or (
             sys.platform != "darwin"
@@ -350,6 +458,27 @@ def query(expression: str) -> set[str]:
 def test_every_selection_names_a_test(real, key):
     """No type is a tag misspelt, or a query that selects nothing here."""
     assert _bazel.labels(HOME, [_bazel.SELECTIONS[key]])
+
+
+TWIN_SELECTIONS = [_bazel.python(v)[0] for v in _bazel.PYTHONS[1:]]
+
+
+@pytest.fixture(scope="module")
+def every_test(real) -> dict[str, list[str]]:
+    """Every test of the checkout, with its tags, by one real query."""
+    return _bazel.tagged(HOME, "tests(//...)")
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [*(_bazel.SELECTIONS[k] for k in sorted(_bazel.SELECTIONS)), *TWIN_SELECTIONS],
+)
+def test_each_selections_sorting_is_its_query(every_test, selection):
+    """The Python test of a label (``holds``), on every test of the checkout,
+    names exactly what the selection's own query names: the one query a
+    command asks cannot drift from SELECTIONS."""
+    held = {label for label, tags in every_test.items() if selection.holds(label, tags)}
+    assert sorted(held ^ query(selection.query)) == []
 
 
 ELSEWHERE = {

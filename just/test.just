@@ -12,8 +12,10 @@
 #   mutate    mutation testing of the C++ with Mull
 #   coverage  both coverage gates: the C++ lines and the Python's
 #
-# python, engine and sql are Bazel's, run in one Bazel run a command; the
-# others remember what passed, by the fingerprints of the groups they work
+# python, engine and sql are Bazel's, run in one Bazel run a command, so they
+# share one flavour: just flavor=tsan test local engine python runs the
+# Python tests in tsan's folder too (their module is release's whatever the
+# flavour). The others remember what passed, by the fingerprints of the groups they work
 # on, so a change to Python runs none of them, and a comment in the C++
 # neither. fuzz with a seconds= of its own always fuzzes, and that is
 # remembered as no pass.

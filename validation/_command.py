@@ -324,9 +324,10 @@ def _bazel_pieces(
     """Run the Bazel types `kinds` in one Bazel run, and return each one's
     row by its recipe, and Bazel's code.
 
-    A type whose query names no test fails alone; the others still run. At
-    ``sweep`` Bazel runs as at ``deep``. The flavour is the command's
-    ``flavor=`` when a type reads it, else ``dev``.
+    One query names every type's tests (``_bazel.found``); a type that names
+    no test fails alone, and the others still run. At ``sweep`` Bazel runs as
+    at ``deep``. The types share one flavour: the command's ``flavor=`` when
+    a type reads it, else ``dev``.
     """
     if not kinds:
         return {}, 0
@@ -337,44 +338,65 @@ def _bazel_pieces(
     _say(f"\n== {named} ({depth}, by one Bazel run, flavour {flavor})")
     start = time.monotonic()
     done: dict[str, Done] = {}
-    found: dict[str, tuple[Type, list[str]]] = {}
-    chosen: dict[str, _bazel.Selection] = {}
+    chosen: dict[str, tuple[_bazel.Selection, ...]] = {}
+    by_recipe = {kind.recipe: kind for kind in kinds}
     for kind in kinds:
         try:
-            chosen[kind.recipe] = _bazel.selection(kind.task, kind.name, os.environ)
-            found[kind.recipe] = (kind, _bazel.labels(root, [chosen[kind.recipe]]))
-        except (_bazel.NoTests, _bazel.QueryFailed, ValueError) as error:
+            chosen[kind.recipe] = _bazel.selections(kind.task, kind.name, os.environ)
+        except ValueError as error:
             _say(str(error), error=True)
-            done[kind.recipe] = Done(kind.name, "failed: it selects no test", 1)
+            done[kind.recipe] = Done(kind.name, "refused: see above", REFUSED)
+    try:
+        # One query for the command: each label sorted into its types.
+        found = _bazel.found(root, chosen) if chosen else {}
+    except _bazel.QueryFailed as error:
+        _say(str(error), error=True)
+        found = {}
+        for recipe in chosen:
+            done[recipe] = Done(by_recipe[recipe].name, "failed: Bazel's query", 1)
+    for recipe, names in list(found.items()):
+        if not names:
+            kind = by_recipe[recipe]
+            _say(str(_bazel.no_tests(f"{kind.task} {kind.name}")), error=True)
+            done[recipe] = Done(kind.name, "failed: it selects no test", 1)
+            del found[recipe]
     if not found:
         return done, 1
+    # The tests in one Bazel run; builds alone (bazel build) in a second.
+    runs: dict[bool, list[str]] = {}
+    for recipe in found:
+        built = {s.build_only for s in chosen[recipe]}
+        runs.setdefault(built.pop(), []).append(recipe)
     code = 0
-    with tempfile.TemporaryDirectory() as scratch:
-        events = Path(scratch) / "events.json"
-        try:
-            code = _bazel.test(
-                root,
-                [chosen[recipe] for recipe in found],
-                flavor=flavor,
-                depth="deep" if depth == "sweep" else depth,
-                dry=dry,
-                events=events,
-            )
-        except KeyboardInterrupt:
-            code = STOPPED
-        except (_bazel.NoTests, _bazel.QueryFailed) as error:
-            _say(str(error), error=True)
-            code = 1
-        rows = _bazel.rows(
-            events, {recipe: names for recipe, (_, names) in found.items()}
-        )
+    rows: list[_bazel.Row] = []
+    for build_only, recipes in runs.items():
+        with tempfile.TemporaryDirectory() as scratch:
+            events = Path(scratch) / "events.json"
+            try:
+                ran = _bazel.test(
+                    root,
+                    sorted({label for r in recipes for label in found[r]}),
+                    build_only=build_only,
+                    flavor=flavor,
+                    depth="deep" if depth == "sweep" else depth,
+                    dry=dry,
+                    events=events,
+                )
+            except KeyboardInterrupt:
+                ran = STOPPED
+            code = code or ran
+            rows += _bazel.rows(events, {r: found[r] for r in recipes})
+        if code == STOPPED:
+            break
     seconds = time.monotonic() - start
     for row in rows:
-        kind = found[row.type][0]
+        kind = by_recipe[row.type]
         said = "stopped" if code == STOPPED else row.said
         done[row.type] = Done(
             kind.name, said, STOPPED if code == STOPPED else row.code, seconds
         )
+    for recipe in found:
+        done.setdefault(recipe, Done(by_recipe[recipe].name, "stopped", STOPPED))
     return done, code
 
 

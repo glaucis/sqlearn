@@ -1,12 +1,14 @@
 """The types of a ``just`` command that Bazel runs, in one Bazel run.
 
 A type of a task is a recipe ``_<task>-<type>``; one whose ``[metadata]``
-says ``bazel`` is a query of Bazel's tests (``SELECTIONS``), each a
-query expression over ``//...`` on tags or packages (docs/specs/bazel.md
-§6.10). A command's Bazel types become one union of their expressions, one
-``bazel query`` naming the labels, and one ``bazel test`` over them
+says ``bazel`` is a selection of Bazel's tests (``SELECTIONS``), by a tag or
+by packages (docs/specs/bazel.md §6.10). Each selection is written once, as
+data, and gives both its query expression (``Selection.query``) and the same
+test in Python (``Selection.holds``), so a command's Bazel types cost one
+``bazel query`` of their union, each label sorted into its types by its tags
+and package (``found``), and one ``bazel test`` over the labels
 (``--target_pattern_file``), in one flavour, going on past a failure: each
-Bazel run pays its analysis once. A selection that names no test fails, as
+Bazel call pays its analysis once. A type that names no test fails, as
 Bazel's exit 4, "no test targets", does. The closing table's row of each
 type is read back from the run's build events (``rows``), by its labels.
 
@@ -30,7 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,37 +45,91 @@ NO_TESTS = 4
 """Bazel's exit code when no test target was found: a failure here."""
 
 
-@dataclass(frozen=True)
-class Selection:
-    """The tests of one type.
-
-    Attributes
-    ----------
-    query : str
-        A Bazel query expression over ``//...``.
-    flavor : str or None
-        The flavour it runs in; None for the command's ``flavor=``.
-    build_only : bool
-        ``bazel build`` its targets, not ``bazel test``.
-    """
-
-    query: str
-    flavor: str | None = None
-    build_only: bool = False
-
-
-def _every(expression: str) -> str:
-    """Return the tests `expression` names, the checks and the full tier out."""
-    tests = f"tests({expression})"
-    return f'{tests} except attr(tags, "\\b(check|full)\\b", {tests})'
-
-
 def _tagged(tag: str) -> str:
     """Return the tests tagged `tag`, the full tier's out (a test's twins)."""
     return (
         f'attr(tags, "\\b{tag}\\b", tests(//...)) '
         'except attr(tags, "\\bfull\\b", tests(//...))'
     )
+
+
+def _patterns(patterns: Sequence[str]) -> str:
+    """Return target patterns as a query expression: ``-p`` is ``- p``."""
+    return " ".join(f"- {p[1:]}" if p.startswith("-") else p for p in patterns)
+
+
+def _matches(pattern: str, label: str) -> bool:
+    """Return whether the target pattern `pattern` (``//a/...`` or a label)
+    names `label`."""
+    if pattern.endswith("/..."):
+        package = pattern.removeprefix("//").removesuffix("/...")
+        found = label.removeprefix("//").partition(":")[0]
+        return (
+            package in ("", ".") or found == package or found.startswith(package + "/")
+        )
+    if pattern == "//...":
+        return True
+    return pattern == label
+
+
+def _within(label: str, patterns: Sequence[str]) -> bool:
+    """Return whether `patterns`, read in order as Bazel does, name `label`."""
+    named = False
+    for pattern in patterns:
+        if pattern.startswith("-"):
+            named = named and not _matches(pattern[1:], label)
+        else:
+            named = named or _matches(pattern, label)
+    return named
+
+
+@dataclass(frozen=True)
+class Selection:
+    """The tests of one type, written once: its query and its test of a
+    label are both read from these fields.
+
+    Attributes
+    ----------
+    tag : str or None
+        Its tests are those tagged `tag`, the full tier's out.
+    patterns : tuple of str
+        Else the tests of these target patterns (``-p`` leaves ``p`` out),
+        the checks and the full tier's out.
+    name : str or None
+        With `patterns`: the tests whose label this regular expression finds
+        alone, the full tier's kept (another Python's twins).
+    build_only : bool
+        ``bazel build`` its targets, not ``bazel test``.
+    """
+
+    tag: str | None = None
+    patterns: tuple[str, ...] = ()
+    name: str | None = None
+    build_only: bool = False
+
+    @property
+    def query(self) -> str:
+        """Its Bazel query expression."""
+        if self.tag is not None:
+            return _tagged(self.tag)
+        tests = f"tests({_patterns(self.patterns)})"
+        if self.name is not None:
+            return f'filter("{self.name}", {tests})'
+        return f'{tests} except attr(tags, "\\b(check|full)\\b", {tests})'
+
+    def holds(self, label: str, tags: Collection[str]) -> bool:
+        """Return whether a test, `label` tagged `tags`, is one of its own.
+
+        The query's own test in Python, for a test of any selection's answer
+        (``found``); ``test__bazel`` holds the two equal on the real Bazel.
+        """
+        if self.tag is not None:
+            return self.tag in tags and "full" not in tags
+        if not _within(label, self.patterns):
+            return False
+        if self.name is not None:
+            return re.search(self.name, label) is not None
+        return not {"check", "full"} & set(tags)
 
 
 CXX = (
@@ -86,11 +142,6 @@ CXX = (
 )
 """Our C++ in a flavour: ``engine/bazel/full.sh``'s ``CXX`` patterns, word for
 word (``test__bazel`` holds them equal)."""
-
-
-def _patterns(patterns: Sequence[str]) -> str:
-    """Return target patterns as a query expression: ``-p`` is ``- p``."""
-    return " ".join(f"- {p[1:]}" if p.startswith("-") else p for p in patterns)
 
 
 CHECKS = (
@@ -113,13 +164,11 @@ CHECKS = (
 ``libraries`` and ``stubs``)."""
 
 SELECTIONS: dict[tuple[str, str], Selection] = {
-    **{("check", kind): Selection(_tagged(f"check_{kind}")) for kind in CHECKS},
-    ("test", "python"): Selection(_every("//tests/...")),
-    ("test", "engine"): Selection(_every(_patterns(CXX))),
-    ("test", "sql"): Selection(
-        _every("//engine/extension/...")
-        + " except tests(//engine/extension:sql_sanitized)"
-    ),
+    **{("check", kind): Selection(tag=f"check_{kind}") for kind in CHECKS},
+    ("test", "python"): Selection(patterns=("//tests/...",)),
+    ("test", "engine"): Selection(patterns=CXX),
+    # Its sanitized twins (:sql_sanitized) are the full tier's.
+    ("test", "sql"): Selection(patterns=("//engine/extension/...",)),
 }
 """Each Bazel type of a task, by ``(task, type)``."""
 
@@ -159,7 +208,7 @@ PYTHONS = ("3.12", "3.13", "3.14")
 """The Python versions the tests run on; the first is ``test python``'s."""
 
 
-def python(versions: str) -> Selection:
+def python(versions: str) -> tuple[Selection, ...]:
     """Return ``test python``'s selection on `versions` (``python=``).
 
     Parameters
@@ -169,7 +218,7 @@ def python(versions: str) -> Selection:
 
     Returns
     -------
-    Selection
+    tuple of Selection
         3.12's targets, and each other version's twins (``_py313``), the
         slow tier's out: the twins are the full tier's, named here by hand.
 
@@ -187,27 +236,25 @@ def python(versions: str) -> Selection:
             "python=all"
         )
         raise ValueError(msg)
-    parts = []
-    for version in chosen:
-        if version == PYTHONS[0]:
-            parts.append(SELECTIONS["test", "python"].query)
-            continue
-        twin = "_py" + version.replace(".", "")
-        parts.append(
-            f'filter("{twin}$", tests(//tests/...)) '
-            f'except filter("_slow{twin}$", tests(//tests/...))'
+    return tuple(
+        SELECTIONS["test", "python"]
+        if version == PYTHONS[0]
+        else Selection(
+            patterns=("//tests/...",),
+            name=f"(?<!_slow)_py{version.replace('.', '')}$",
         )
-    if len(parts) == 1:
-        return Selection(parts[0])
-    return Selection(" + ".join(f"({part})" for part in parts))
+        for version in chosen
+    )
 
 
-def selection(task: str, kind: str, environ: Mapping[str, str]) -> Selection:
-    """Return the selection of the type `kind` of `task`, under the options
+def selections(
+    task: str, kind: str, environ: Mapping[str, str]
+) -> tuple[Selection, ...]:
+    """Return the selections of the type `kind` of `task`, under the options
     of `environ` (``python=`` for ``test python``)."""
     if (task, kind) == ("test", "python"):
         return python(environ.get("SQ_PYTHON", PYTHONS[0]))
-    return SELECTIONS[task, kind]
+    return (SELECTIONS[task, kind],)
 
 
 class NoTests(Exception):  # noqa: N818
@@ -248,6 +295,33 @@ def _named(chosen: Sequence[Selection]) -> str:
     return ", ".join(names) or "the selection"
 
 
+def no_tests(named: str) -> NoTests:
+    """Return the failure of the type `named`, whose selection names no test."""
+    return NoTests(
+        f"{named}: Bazel's query names no test, so nothing would run.\n"
+        "Fix: tag its tests (check_<type> for a check), or correct its "
+        "selection in validation/_bazel.py's SELECTIONS"
+    )
+
+
+def _run_query(root: Path, expression: str, *options: str) -> str:
+    """Return what Bazel's query of `expression` prints, with `options`."""
+    done = subprocess.run(
+        [bazel(root), "query", *options, expression],
+        cwd=root,
+        env=environment(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode != 0:
+        msg = (
+            f"bazel query {expression} failed (exit {done.returncode}):\n{done.stderr}"
+        )
+        raise QueryFailed(msg)
+    return done.stdout
+
+
 def query(root: Path, expression: str) -> list[str]:
     """Return the labels Bazel's query of `expression` finds, sorted.
 
@@ -268,20 +342,79 @@ def query(root: Path, expression: str) -> list[str]:
     QueryFailed
         When the query fails.
     """
-    done = subprocess.run(
-        [bazel(root), "query", "--output=label", expression],
-        cwd=root,
-        env=environment(),
-        capture_output=True,
-        text=True,
-        check=False,
+    found = _run_query(root, expression, "--output=label")
+    return sorted(line for line in found.splitlines() if line.strip())
+
+
+def tagged(root: Path, expression: str) -> dict[str, list[str]]:
+    """Return each test Bazel's query of `expression` finds, with its tags.
+
+    One query, its answer as JSON a target (``streamed_jsonproto``), the
+    tags alone of each rule's attributes.
+
+    Raises
+    ------
+    QueryFailed
+        When the query fails.
+    """
+    found = _run_query(
+        root,
+        expression,
+        "--output=streamed_jsonproto",
+        "--proto:output_rule_attrs=tags",
+        "--noproto:rule_inputs_and_outputs",
+        "--noproto:locations",
     )
-    if done.returncode != 0:
-        msg = (
-            f"bazel query {expression} failed (exit {done.returncode}):\n{done.stderr}"
+    tests: dict[str, list[str]] = {}
+    for line in found.splitlines():
+        if not line.strip():
+            continue
+        rule = json.loads(line).get("rule")
+        if not isinstance(rule, dict):
+            continue
+        tags = next(
+            (
+                a.get("stringListValue", [])
+                for a in rule.get("attribute", [])
+                if a.get("name") == "tags"
+            ),
+            [],
         )
-        raise QueryFailed(msg)
-    return sorted(line for line in done.stdout.splitlines() if line.strip())
+        tests[str(rule["name"])] = [str(tag) for tag in tags]
+    return tests
+
+
+def found(root: Path, kinds: Mapping[str, Sequence[Selection]]) -> dict[str, list[str]]:
+    """Return each type's labels, by one query of the union of them all.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout Bazel runs in.
+    kinds : mapping of str to sequence of Selection
+        Each type's selections.
+
+    Returns
+    -------
+    dict of str to list of str
+        Each type's labels, sorted; an empty list for a type that names no
+        test, which its caller fails (``no_tests``).
+
+    Raises
+    ------
+    QueryFailed
+        When the query fails.
+    """
+    union = [s for chosen in kinds.values() for s in chosen]
+    tests = tagged(root, " + ".join(f"({s.query})" for s in union))
+    return {
+        kind: sorted(
+            label
+            for label, tags in tests.items()
+            if any(s.holds(label, tags) for s in chosen)
+        )
+        for kind, chosen in kinds.items()
+    }
 
 
 def labels(root: Path, chosen: Sequence[Selection]) -> list[str]:
@@ -304,16 +437,10 @@ def labels(root: Path, chosen: Sequence[Selection]) -> list[str]:
     NoTests
         When they name no test.
     """
-    found = query(root, " + ".join(f"({s.query})" for s in chosen))
-    if not found:
-        named = _named(chosen)
-        msg = (
-            f"{named}: Bazel's query names no test, so nothing would run.\n"
-            f"Fix: tag its tests (check_<type> for a check), or correct its "
-            f"query in validation/_bazel.py's SELECTIONS"
-        )
-        raise NoTests(msg)
-    return found
+    answer = query(root, " + ".join(f"({s.query})" for s in chosen))
+    if not answer:
+        raise no_tests(_named(chosen))
+    return answer
 
 
 def needs_llvm(root: Path) -> list[str]:
@@ -351,21 +478,24 @@ def configs(root: Path, flavor: str, place: str | None = None) -> list[str]:
 
 def test(
     root: Path,
-    chosen: Sequence[Selection],
+    labels: Sequence[str],
     *,
+    build_only: bool,
     flavor: str,
     depth: str,
     dry: bool,
     events: Path,
 ) -> int:
-    """Run the tests of `chosen` in one Bazel command.
+    """Run the tests `labels` in one Bazel command.
 
     Parameters
     ----------
     root : Path
         The checkout Bazel runs in.
-    chosen : sequence of Selection
-        The selections, all of one kind (tests, or builds alone).
+    labels : sequence of str
+        The tests, as ``found`` sorted them into types: no query is asked.
+    build_only : bool
+        ``bazel build`` them, not ``bazel test``.
     flavor : str
         The flavour (``.bazelrc``'s config).
     depth : str
@@ -385,22 +515,18 @@ def test(
     Raises
     ------
     ValueError
-        For a depth it does not know, or tests and builds in one run.
+        For a depth it does not know.
     NoTests
-        When the selections name no test.
+        When `labels` is empty.
     """
     if depth not in DEPTHS:
         msg = f"depth {depth} is none of {', '.join(DEPTHS)}"
         raise ValueError(msg)
-    built = {s.build_only for s in chosen}
-    if len(built) != 1:
-        msg = "one Bazel run either tests or builds: split the selections"
-        raise ValueError(msg)
-    found = labels(root, chosen)
-    build_only = built.pop()
+    if not labels:
+        raise no_tests("the command")
     with tempfile.TemporaryDirectory() as scratch:
         patterns = Path(scratch) / "labels.txt"
-        patterns.write_text("".join(f"{label}\n" for label in found), encoding="utf-8")
+        patterns.write_text("".join(f"{label}\n" for label in labels), encoding="utf-8")
         command = [
             bazel(root),
             "build" if build_only else "test",
@@ -551,21 +677,24 @@ def cli(argv: Sequence[str]) -> int:
     task, kind, depth = argv
     root = Path.cwd()
     try:
-        chosen = selection(task, kind, os.environ)
+        chosen = selections(task, kind, os.environ)
     except ValueError as error:
         _say(str(error), err=True)
         return 2
-    flavor = chosen.flavor or os.environ.get("SQ_FLAVOR") or "dev"
+    built = {s.build_only for s in chosen}
     dry = os.environ.get("SQ_DRY") == "yes"
     start = time.monotonic()
     with tempfile.TemporaryDirectory() as scratch:
         events = Path(scratch) / "events.json"
         try:
-            found = labels(root, [chosen])
+            names = found(root, {kind: chosen})[kind]
+            if not names:
+                raise no_tests(f"{task} {kind}")
             code = test(
                 root,
-                [chosen],
-                flavor=flavor,
+                names,
+                build_only=built.pop(),
+                flavor=os.environ.get("SQ_FLAVOR") or "dev",
                 depth="deep" if depth == "sweep" else depth,
                 dry=dry,
                 events=events,
@@ -573,7 +702,7 @@ def cli(argv: Sequence[str]) -> int:
         except (NoTests, QueryFailed) as error:
             _say(str(error), err=True)
             return 1
-        (row,) = rows(events, {kind: found})
+        (row,) = rows(events, {kind: names})
     _say(f"\n{task} {kind}: {row.said}  {time.monotonic() - start:.1f} s")
     return code or row.code
 

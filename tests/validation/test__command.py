@@ -720,7 +720,11 @@ with open(here / "bazel.log", "a") as log:
     log.write(json.dumps(args) + "\\n")
 labels = {{"check_format": "//a:format", "check_lint": "//a:lint"}}
 if args[0] == "query":
-    print("\\n".join(v for k, v in labels.items() if k in args[-1]))
+    for tag, label in labels.items():
+        if tag in args[-1]:
+            attribute = [{{"name": "tags", "stringListValue": ["check", tag]}}]
+            rule = {{"name": label, "attribute": attribute}}
+            print(json.dumps({{"type": "RULE", "rule": rule}}))
     sys.exit(0)
 dry = "--check_tests_up_to_date" in args
 fails = (here / "format-fails").exists()
@@ -769,6 +773,8 @@ def test_the_bazel_types_run_in_one_bazel_test_and_the_others_as_before(
     assert calls(bazel_repo) == ["files fast"]
     tests = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
     assert len(tests) == 1
+    queries = [c for c in bazel_calls(bazel_repo) if c[0] == "query"]
+    assert len(queries) == 1
     out = capfd.readouterr().out
     assert "passed" in row(out, "format")
     assert "passed" in row(out, "lint")
