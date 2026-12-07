@@ -1384,3 +1384,37 @@ def test_bazels_full_run_skips_the_wheels_cached_tests():
         "The wheel shown by auditwheel and tried in the manylinux image"
     )
     assert tried["if"] == f"runner.os == 'Linux' && {wheel}"
+
+
+PUSH_CHECKS = [
+    "format",
+    "lint",
+    "spelling",
+    "links",
+    "lockfile",
+    "secrets",
+    "devdata",
+    "docstrings",
+    "commits",
+    "attribution",
+    "workflows",
+    "leftovers",
+    "files",
+]
+"""The types checked on each push: those that need no build of ours."""
+
+
+def test_the_pushs_checks_run_on_linux_by_change():
+    """checks.yml runs on ubuntu-24.04, where Bazel's checks are proven
+    (parts 4 and 6), not on the Mac (part 7a's ruling 17): its one check
+    step names today's types, each a type of `just check`, by change from
+    a cold Bazel, nothing restored or saved."""
+    (job,) = _load(WORKFLOWS / "checks.yml")["jobs"].values()
+    assert job["runs-on"] == _places.PLACES["linux-x64"].runner == "ubuntu-24.04"
+    (prepare,) = [s for s in job["steps"] if "actions/prepare" in s.get("uses", "")]
+    assert prepare["with"] == {"place": "linux-x64"}
+    (step,) = [s for s in job["steps"] if s.get("run", "").startswith("just check")]
+    assert step["run"].split() == ["just", "check", "local", *PUSH_CHECKS]
+    recipes = _justfile.dump()["recipes"]
+    assert [t for t in PUSH_CHECKS if f"_check-{t}" not in recipes] == []
+    assert [s for s in job["steps"] if "actions/cache" in s.get("uses", "")] == []

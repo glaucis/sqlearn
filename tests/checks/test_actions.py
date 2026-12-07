@@ -511,7 +511,8 @@ def test_a_push_is_checked_by_what_needs_no_build():
         for s in job("checks")["steps"]
         if s.get("run", "").startswith("just check local")
     ]
-    assert step["run"] == f"just check local {PUSH} deep"
+    # By change: a cold Bazel runs every check once (part 7a's ruling 17).
+    assert step["run"] == f"just check local {PUSH}"
     # On a branch, every commit main does not have: a push that followed at
     # once, or one that failed, would leave the earlier one's unread.
     assert step["env"] == {
@@ -530,10 +531,10 @@ def test_a_push_builds_nothing():
         "--only-group test --only-group build"
     )
     quiet = 'echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"'
-    order = [sync, quiet, f"just check local {PUSH} deep"]
+    order = [sync, quiet, f"just check local {PUSH}"]
     assert [r for r in found if r in order] == order
     assert not [r for r in found if "cache" in r or "build local" in r]
-    assert job("checks")["runs-on"] == _places.PLACES["macos-arm64"].runner
+    assert job("checks")["runs-on"] == _places.PLACES["linux-x64"].runner
     (checkout,) = [s for s in job("checks")["steps"] if "checkout" in s.get("uses", "")]
     assert checkout["with"]["fetch-depth"] == 0
 
