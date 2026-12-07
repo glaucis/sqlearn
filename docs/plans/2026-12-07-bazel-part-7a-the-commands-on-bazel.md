@@ -964,28 +964,28 @@ queue is asked only for `dry=yes`.
   outputs; `_bench.records_dir`, `load_record`, `save_record` (`_profile`
   their one other reader).
 
-- [ ] **Step 1: Write the failing tests**: a group's identity changes when
+- [x] **Step 1: Write the failing tests**: a group's identity changes when
   its archive's bytes do and not when another group's do; a script whose
   `GROUPS` names a group Bazel's manifest has not is refused with `Fix:`; a
   record written by `save_record` is read back by `load_record` from
   `sqlearn-checks/`; `due` runs nothing (inventory §5); the two queue tests
   part 3 deselected pass on Bazel's manifest.
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Write** it; `engine/bench`'s `build_test`s and the
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Write** it; `engine/bench`'s `build_test`s and the
   transition.
-- [ ] **Step 4: Run** → pass; `just dry=yes bench local all` → lists every
+- [x] **Step 4: Run** → pass; `just dry=yes bench local all` → lists every
   benchmark as due (the identities are new), runs none; `tools/bin/bazel test
   --test_tag_filters=-full //...` (in `dev`) builds the `build_test`s in
   `release`'s and `profile`'s folders: the cold time of that first build and
   the seconds the `build_test`s add to a warm by-change run with nothing
   changed are measured and written (ruling 11's cost).
-- [ ] **Step 5: Planted fault**, undone: a compile error in
+- [x] **Step 5: Planted fault**, undone: a compile error in
   `engine/bench/bench_buffer.cpp` → `tools/bin/bazel test
   --test_tag_filters=-full //...` fails (it did not before: part 5's final
   review).
-- [ ] **Step 6: Runs [GitHub]**: both Linux and both Windows places by
+- [x] **Step 6: Runs [GitHub]**: both Linux and both Windows places by
   change → green, the skip lists exact.
-- [ ] **Step 7: Commit**: `build: the bench queue reads Bazel's identity
+- [x] **Step 7: Commit**: `build: the bench queue reads Bazel's identity
   (#106)`.
 
 ### Task 8: buildifier, the hook, clangd, and the copy folder's cleaner
