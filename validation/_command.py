@@ -9,6 +9,9 @@ can be typed and what exists are the same list; a type's facts are its recipe's
 - ``systems=macos linux``: where it exists, every system when absent;
 - ``memory``: it remembers what it passed on, so ``fast`` can skip it;
 - ``bazel``: Bazel runs its tests (``validation._bazel``'s ``SELECTIONS``);
+- ``rows``: the full tier's rows of ``engine/bazel/full.sh`` run it
+  (``validation._bazel``'s ``ROWS``), each one Bazel run, remembering
+  nothing of their own;
 - ``by-hand``: ``verify`` leaves it out.
 
 A command's Bazel types run in one Bazel run, ahead of the rest, each its own
@@ -90,6 +93,8 @@ class Type:
         repeats another type.
     bazel : bool
         Whether Bazel runs its tests, in the command's one Bazel run.
+    rows : bool
+        Whether the full tier's rows run it, Bazel's caches its memory.
     recipe : str
         The private recipe that runs it.
     """
@@ -102,6 +107,7 @@ class Type:
     memory: bool
     by_hand: bool = False
     bazel: bool = False
+    rows: bool = False
 
     @property
     def recipe(self) -> str:
@@ -202,6 +208,7 @@ def types(root: Path, task: str) -> dict[str, Type]:
             memory="memory" in facts,
             by_hand="by-hand" in facts,
             bazel="bazel" in facts,
+            rows="rows" in facts,
         )
     return result
 
@@ -307,6 +314,16 @@ def _help(kinds: dict[str, Type]) -> str:
 
 def _would(kind: Type, depth: str, root: Path) -> Done:
     """Return what a dry run says of one piece."""
+    if kind.rows:
+        # Bazel's caches are its memory: its rows would run, each test from
+        # the cache when it passed on the same inputs.
+        found = " ".join(_bazel.ROWS.get((kind.name, system()), ()))
+        seconds = _words.options(os.environ, OPTIONS)["seconds"]
+        if kind.name == "fuzz" and seconds != _bazel.FUZZ_SECONDS:
+            return Done(kind.name, f"would run: each merge of the corpus, {seconds} s")
+        if kind.name == "leaks":
+            return Done(kind.name, f"would run: the leaks_* tests of the row {found}")
+        return Done(kind.name, f"would run: full.sh's rows {found}")
     due = _memory.due(kind.task, kind.name, root) if depth == "fast" else None
     if due is None:
         return Done(kind.name, "would run")
@@ -421,7 +438,7 @@ def _pieces(chosen: Sequence[Type], depth: str, root: Path) -> tuple[list[Done],
         asked = {
             kind.recipe: _memory.due(kind.task, kind.name, root)
             for kind in chosen
-            if here in kind.systems and not kind.bazel
+            if here in kind.systems and not kind.bazel and not kind.rows
         }
     by_bazel, bazel_code = _bazel_pieces(
         [kind for kind in chosen if kind.bazel and here in kind.systems], depth, root

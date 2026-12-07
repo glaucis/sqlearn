@@ -18,6 +18,14 @@ check cannot be left out of ``just check local all``; and ``test python``'s
 selection with the full tier's twins (``TWINS``) is ``tests(//tests/...)``
 less ``PYTHON_EXCLUDED``.
 
+The full tier's types are rows of ``engine/bazel/full.sh`` (``ROWS``):
+``test sanitize``, ``mutate``, ``coverage`` and ``fuzz`` run their rows
+there (``rows_test``), ``fast`` taking Bazel's cached results
+(``--cached``), ``deep`` rerunning every test; ``test leaks`` runs the
+``leaks_*`` tests of the release row alone, in its flavour; ``fuzz`` with a
+``seconds=`` other than 60 runs each merge of its corpus instead
+(``full_type``).
+
 Every Bazel command ``just`` starts has ``DEVELOPER_DIR`` set to the Xcode
 the tools' proof accepts (``environment``). Bazel is ``SQ_BAZEL``, else the
 checkout's ``tools/bin/bazel``, as for ``engine/bazel/full.sh``. Run as
@@ -216,6 +224,36 @@ twins, with its reason."""
 
 PYTHONS = ("3.12", "3.13", "3.14")
 """The Python versions the tests run on; the first is ``test python``'s."""
+
+
+ROWS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("sanitize", "macos"): ("llvm-dev", "tsan", "lsan", "tysan", "sanitized-sql"),
+    ("sanitize", "linux"): ("tsan", "lsan"),
+    # Its leaks_* tests alone (LEAKS), in the row's flavour.
+    ("leaks", "macos"): ("release",),
+    ("fuzz", "macos"): ("fuzzing",),
+    ("mutate", "macos"): ("mutate",),
+    ("coverage", "macos"): ("coverage", "python-coverage"),
+    # The twins python=3.13, 3.14 or all adds (``python``), the dev row's
+    # targets, run in its flavour, the command's by default.
+    ("python", "macos"): ("dev",),
+    ("python", "linux"): ("dev",),
+}
+"""The full tier's types of ``test``, by ``(type, place)``: the rows of
+``engine/bazel/full.sh --place <place>`` each runs (ruling 7 of part 7a);
+``test__bazel`` holds each a row ``full.sh --rows`` prints."""
+
+LEAKS = Selection(patterns=("//engine/...",), name=r":leaks_\w+$")
+"""``test leaks``: macOS's ``leaks`` on each group's release program, the
+release row's ``leaks_<group>`` tests (engine/bazel/leaks.bzl)."""
+
+MERGES = 'attr(name, "^merge_", //engine/fuzz:all)'
+"""The merges of the fuzz corpus and what they run: a merge is an
+``sh_binary``, ``bazel run //engine/fuzz:merge_<target> -- <seconds>``
+(engine/bazel/fuzz.bzl); ``merge_<target>_program`` is the program it runs."""
+
+FUZZ_SECONDS = "60"
+"""The fuzzing row's seconds a target: ``seconds=`` other than it merges."""
 
 
 def python(versions: str) -> tuple[Selection, ...]:
@@ -732,6 +770,171 @@ def rows(
     return found
 
 
+def rows_test(
+    root: Path, rows: Sequence[str], *, place: str, depth: str, events: Path
+) -> int:
+    """Run `rows` of ``engine/bazel/full.sh --place <place>``.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout Bazel runs in.
+    rows : sequence of str
+        The rows (``ROWS``), run in full.sh's order, each one Bazel run,
+        every one even when another fails.
+    place : str
+        The place whose rows they are.
+    depth : str
+        ``fast`` takes Bazel's cached results (``--cached``); ``deep`` runs
+        every test again.
+    events : Path
+        The folder each row's build events go to, ``<row>.json``.
+
+    Returns
+    -------
+    int
+        full.sh's exit code: 1 when a row failed, 2 for a row the place has
+        not.
+
+    Raises
+    ------
+    ValueError
+        For a depth it does not know.
+    """
+    if depth not in DEPTHS:
+        msg = f"depth {depth} is none of {', '.join(DEPTHS)}"
+        raise ValueError(msg)
+    command = [
+        "bash",
+        str(root / "engine" / "bazel" / "full.sh"),
+        "--place",
+        place,
+        *(word for row in rows for word in ("--row", row)),
+        *(["--cached"] if depth == "fast" else []),
+        "--events",
+        str(events),
+    ]
+    _say(f"$ {' '.join(command)}")
+    return subprocess.run(command, cwd=root, env=environment(), check=False).returncode
+
+
+def merges(root: Path) -> list[str]:
+    """Return the merges of the fuzz corpus Bazel's query finds, sorted: each
+    ``sh_binary`` of ``MERGES``, never the program a merge runs.
+
+    Raises
+    ------
+    QueryFailed
+        When the query fails.
+    """
+    found = _run_query(
+        root,
+        MERGES,
+        "--output=streamed_jsonproto",
+        "--proto:output_rule_attrs=tags",
+        "--noproto:rule_inputs_and_outputs",
+        "--noproto:locations",
+    )
+    rules = (json.loads(line).get("rule") for line in found.splitlines() if line)
+    return sorted(
+        str(rule["name"])
+        for rule in rules
+        if isinstance(rule, dict) and rule.get("ruleClass") == "sh_binary"
+    )
+
+
+def _merge(root: Path, seconds: str) -> int:
+    """Run each merge of the fuzz corpus for `seconds`, every one even when
+    another fails; return the first failure's code, 1 when none is found."""
+    try:
+        found = merges(root)
+    except QueryFailed as error:
+        _say(str(error), err=True)
+        return 1
+    if not found:
+        _say(str(no_tests(f"fuzz seconds={seconds}")), err=True)
+        return 1
+    code = 0
+    for label in found:
+        command = [bazel(root), "run", label, "--", seconds]
+        _say(f"$ {' '.join(command)}")
+        ran = subprocess.run(command, cwd=root, env=environment(), check=False)
+        code = code or ran.returncode
+    return code
+
+
+def _row(events: Path, name: str) -> Row:
+    """Return the row `name` of full.sh, read from its build events."""
+    present = events.exists() and events.stat().st_size > 0
+    labels = [o.label for o in _bazel_runs.tested(events)] if present else []
+    labels += _bazel_runs.skipped(events) if present else []
+    (row,) = rows(events, {name: sorted(set(labels))})
+    return row
+
+
+def full_type(
+    root: Path, kind: str, *, place: str, depth: str, seconds: str = FUZZ_SECONDS
+) -> int:
+    """Run the full tier's type `kind` of ``test`` on `place`, saying each
+    row's tests.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout Bazel runs in.
+    kind : str
+        ``sanitize``, ``leaks``, ``fuzz``, ``mutate`` or ``coverage``.
+    place : str
+        This machine's place.
+    depth : str
+        ``fast`` or ``deep``.
+    seconds : str
+        ``fuzz``'s ``seconds=``: other than ``FUZZ_SECONDS``, each merge of
+        the corpus runs for it instead of the fuzzing row.
+
+    Returns
+    -------
+    int
+        0 when every row passed; 2 for a type with no row on `place`.
+    """
+    if kind == "fuzz" and seconds != FUZZ_SECONDS:
+        return _merge(root, seconds)
+    chosen = ROWS.get((kind, place))
+    if chosen is None:
+        where = ", ".join(p for k, p in ROWS if k == kind)
+        _say(
+            f"test {kind} has no row of full.sh on {place}.\n"
+            f"Fix: run it where it has one: {where}",
+            err=True,
+        )
+        return 2
+    with tempfile.TemporaryDirectory() as scratch:
+        events = Path(scratch)
+        if kind == "leaks":
+            # The row's flavour, its leaks_* tests alone.
+            try:
+                names = found(root, {kind: (LEAKS,)})[kind]
+                code = test(
+                    root,
+                    names,
+                    build_only=False,
+                    flavor=chosen[0],
+                    depth=depth,
+                    dry=False,
+                    events=events / f"{kind}.json",
+                )
+            except (NoTests, QueryFailed) as error:
+                _say(str(error), err=True)
+                return 1
+            said = rows(events / f"{kind}.json", {f"{chosen[0]} ({kind})": names})
+        else:
+            code = rows_test(root, chosen, place=place, depth=depth, events=events)
+            said = [_row(events / f"{name}.json", name) for name in chosen]
+    for row in said:
+        _say(f"test {kind}, row {row.type}: {row.said}")
+    return code or max((row.code for row in said), default=1)
+
+
 def cli(argv: Sequence[str]) -> int:
     """Run one type's selection alone: ``<task> <type> <depth>``.
 
@@ -747,6 +950,14 @@ def cli(argv: Sequence[str]) -> int:
     """
     task, kind, depth = argv
     root = Path.cwd()
+    if task == "test" and any(k == kind for k, _ in ROWS) and kind != "python":
+        return full_type(
+            root,
+            kind,
+            place=system(),
+            depth="deep" if depth == "sweep" else depth,
+            seconds=os.environ.get("SQ_SECONDS", FUZZ_SECONDS),
+        )
     try:
         chosen = selections(task, kind, os.environ)
     except ValueError as error:

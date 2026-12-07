@@ -15,12 +15,14 @@
 # python, engine and sql are Bazel's, run in one Bazel run a command, so they
 # share one flavour: just flavor=tsan test local engine python runs the
 # Python tests in tsan's folder too (their module is release's whatever the
-# flavour). The others remember what passed, by the fingerprints of the groups they work
-# on, so a change to Python runs none of them, and a comment in the C++
-# neither. fuzz with a seconds= of its own always fuzzes, and that is
-# remembered as no pass.
-# Coverage is which share of the lines the
-# tests execute, failing below 95 %: nothing is skipped by it.
+# flavour). python=3.13, 3.14 or all adds each version's twins, the full
+# tier's dev row's targets, to that run. sanitize, leaks, fuzz, mutate and
+# coverage are the full tier's rows (engine/bazel/full.sh --row), each row its
+# own Bazel run in its own flavour. Bazel's caches remember what passed: fast
+# takes a test's cached result when nothing it reads changed, deep runs every
+# test again. fuzz with a seconds= of its own runs each merge of the corpus,
+# which always fuzzes. Coverage is which share of the lines the tests execute,
+# failing below 95 %.
 #
 # Options: flavor= (engine: a config of .bazelrc, dev by default), python=
 # (python: one version, a list as 3.12,3.14, or all), seconds= (fuzz: 60 by
@@ -68,59 +70,61 @@ _test-engine depth="fast":
 _test-sql depth="fast":
     {{ bazel_type }} test sql {{ depth }}
 
-# dev (address, undefined behaviour), tsan, lsan, and on macOS tysan (#87), each
-# with its canaries; on macOS the extension's SQL tests too, under
-# AddressSanitizer with its leak check and UndefinedBehaviorSanitizer
-# (sqllogic-sanitize: DuckDB's tree once more, minutes the first time; macOS
-# alone for that cost, though sqlearn_gram is built on Linux too). Every
-# preset runs, a failing one included.
+# The full tier's types are rows of engine/bazel/full.sh (validation/_bazel.py's
+# ROWS, ruling 7 of part 7a), each row one Bazel run in its flavour, every row
+# even when one fails; fast takes Bazel's cached results (--cached), deep runs
+# every test again; Bazel's caches are their memory. Each row's tests are said
+# after it.
+# On macOS the rows llvm-dev (address and undefined behaviour under the locked
+# LLVM), tsan, lsan, tysan (#87), each with its canaries, and sanitized-sql (the
+# extension's SQL tests on the sanitized DuckDB, minutes the first time); on
+# Linux tsan and lsan.
 # Run the C++ tests under each sanitizer
 [private]
-[metadata('memory')]
+[metadata('rows')]
 [metadata('systems=macos linux')]
 _test-sanitize depth="fast":
-    uv run --no-project python -m validation._ctest dev tsan lsan {{ if os() == "macos" { "tysan sqllogic-sanitize" } else { "" } }} {{ if depth == "fast" { "" } else { "--all" } }}
+    {{ bazel_type }} test sanitize {{ depth }}
 
-# Each group's test program of the release build runs alone, then again under
-# leaks --atExit, which looks for memory no pointer reaches at the end. A
-# failing program, any leak, or no program found fails.
+# The release row's leaks_<group> tests alone, in its flavour: each group's test
+# program of the release build under leaks --atExit, which looks for memory no
+# pointer reaches at the end (engine/bazel/leaks.bzl). A failing program, any
+# leak, or no test found fails.
 # Look for leaks in the C++ tests of the release build
 [private]
-[metadata('memory')]
+[metadata('rows')]
 [metadata('systems=macos')]
 _test-leaks depth="fast":
-    {{ checks }} leaks {{ depth }}
+    {{ bazel_type }} test leaks {{ depth }}
 
-# libFuzzer on the fuzzing preset, on a scratch copy of each target's corpus,
-# then the new inputs (each at most 4,096 bytes) merged into
-# engine/fuzz/corpus/<target>/, which fails past 500 files or 1 MiB
-# (validation/_fuzz.py). An input that crashes, leaks, runs out of memory or
-# time is kept there, named, and fails.
+# The fuzzing row: each target for 60 s under libFuzzer, on its corpus, and its
+# replays (engine/bazel/fuzz.bzl). With a seconds= of its own, each merge of the
+# corpus instead, bazel run //engine/fuzz:merge_<target> -- <seconds>, which
+# fuzzes that long and merges the new inputs into engine/fuzz/corpus/<target>/.
 # Fuzz each target
 [private]
-[metadata('memory')]
+[metadata('rows')]
 [metadata('options=seconds')]
 [metadata('systems=macos')]
 _test-fuzz depth="fast":
-    {{ checks }} fuzz {{ if seconds == "60" { depth } else { "deep --no-record" } }}
+    {{ bazel_type }} test fuzz {{ depth }}
 
-# Mull's mutants are compiled into our groups (the mutate preset) and run on
-# test_core and test_raw. A surviving mutant engine/mull.yml gives no reason for
-# fails (validation/_mutate.py).
+# The mutate row: Mull's mutants compiled into our groups, run on their tests. A
+# surviving mutant engine/mull.yml gives no reason for fails.
 # Run mutation testing on the C++
 [private]
-[metadata('memory')]
+[metadata('rows')]
 [metadata('systems=macos')]
 _test-mutate depth="fast":
-    {{ checks }} mutate {{ depth }}
+    {{ bazel_type }} test mutate {{ depth }}
 
-# The C++ gate: the coverage preset (LLVM's source-based coverage), the lines of
-# engine/src outside bindings/ (validation/_coverage.py). The Python gate: every
-# Python test on 3.12, [tool.coverage.report]'s floor, whose outcomes are
-# written to validation/tests.json. Both run, a failing one included.
+# The coverage row, the C++ gate (LLVM's source-based coverage, the lines of
+# engine/src outside bindings/), and the python-coverage row, the Python gate
+# (every Python test on 3.12 under pytest-cov, [tool.coverage.report]'s
+# floor). Both run, a failing one included.
 # Hold the C++ and the Python to their coverage gates
 [private]
-[metadata('memory')]
+[metadata('rows')]
 [metadata('systems=macos')]
 _test-coverage depth="fast":
-    {{ checks }} coverage {{ depth }}
+    {{ bazel_type }} test coverage {{ depth }}

@@ -1233,7 +1233,7 @@ def test_the_module_runs_by_the_standard_library_alone(made: Made) -> None:
         text=True,
         check=False,
     )
-    assert "takes nothing, deep, or links" in done.stderr, done.stderr
+    assert "takes nothing, deep, developer, or links" in done.stderr, done.stderr
 
 
 def test_the_links_are_those_of_the_fetch() -> None:
@@ -1319,6 +1319,19 @@ def test_without_developer_dir_the_xcode_is_xcode_selects(
         f"Xcode 27A9275 is in use ({chosen}), and tools/expected.toml accepts "
         f"{BUILD} alone"
     ]
+
+
+@pytest.mark.parametrize("found", ["/an/Xcode.app/Contents/Developer", None])
+def test_developer_prints_the_xcode_bazel_is_handed(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    found: str | None,
+) -> None:
+    """``python -m validation._tools developer``, full.sh's: the developer
+    folder ``just`` hands Bazel, or nothing where it hands none."""
+    monkeypatch.setattr(_tools, "developer_dir", lambda: found)
+    assert _tools.cli(["developer"]) == 0
+    assert capsys.readouterr().out == (f"{found}\n" if found else "")
 
 
 @pytest.mark.parametrize("text", ["?", "[xcode]\n", '[xcode]\nbuilds = "27B52"\n'])

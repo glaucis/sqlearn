@@ -9,7 +9,10 @@
 #
 # It takes a place and a depth, and no type. It runs `check`, `test`, `validate`
 # and `build`, each with all its types but those a hand asks for; never `fmt`,
-# since a proof changes no file, nor `bench` (ADR 0072). A committed tree that
+# since a proof changes no file, nor `bench` (ADR 0072). The full tier's types
+# (test sanitize, leaks, fuzz, mutate, coverage) are rows of
+# engine/bazel/full.sh, fast taking Bazel's cached results, deep rerunning
+# every test. A committed tree that
 # passed is remembered with its place (Python, platform, machine, tools), so fast runs
 # nothing again there; deep and sweep always run.
 #

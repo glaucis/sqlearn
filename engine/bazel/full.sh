@@ -17,21 +17,30 @@
 # Every row runs even when one fails; the closing table gives each row,
 # passed or failed, its time and the load at its end (n/a where no
 # `uptime` is found, as in Git's bash), and the command exits 1 when any
-# row failed. Until part 7 cuts `just` over,
-# `just verify local deep` keeps its meaning and stays the judge;
-# docs/architecture/testing.md says which proofs each row holds.
+# row failed. `just test local sanitize | leaks | fuzz | mutate | coverage`
+# run rows of it (validation/_bazel.py's ROWS, `--row`, `fast` adding
+# `--cached`); docs/architecture/testing.md says which proofs each row
+# holds.
 #
 #   bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows]
-#       [--events <folder>] [-- <bazel option> ...]
+#       [--row <name> ...] [--cached] [--events <folder>]
+#       [-- <bazel option> ...]
 #   bash engine/bazel/full.sh --patterns every|cxx|release|python
 #
 # --dry prints each row's commands and the flavours with no row, and runs
 # nothing; --rows prints the place's rows' names, one a line; --patterns
 # prints one set of patterns below on one line (full_rows_test reads them),
-# and runs nothing. --events
+# and runs nothing. --row runs that row of the place alone (once or more:
+# those rows, in ROWS' order); a row the place has not is refused. --cached
+# takes Bazel's cached test results (no --nocache_test_results): `fast`'s,
+# never the full tier's. --events
 # writes each row's build events to <folder>/<row>.json (bazel.yml reads
 # them). Options after -- go to every command (--config=ci). SQ_BAZEL names
 # another Bazel (full_rows_test's stand-in); tools/bin/bazel by default.
+# On macOS, with no DEVELOPER_DIR, it hands Bazel the Xcode the tools' proof
+# accepts (python -m validation._tools developer), as `just` does, so a row
+# run here and by `just` share Bazel's test cache (.bazelrc's
+# --test_env=DEVELOPER_DIR).
 # //engine/bazel/tests:full_rows_test holds the rows to .bazelrc's flavours.
 set -uo pipefail
 
@@ -90,6 +99,8 @@ NO_ROW=(
 place=""
 dry=0
 rows=0
+cached=0
+chosen=()
 events=""
 extra=()
 while [ "$#" -gt 0 ]; do
@@ -97,6 +108,8 @@ while [ "$#" -gt 0 ]; do
     --place) place="${2:-}" && shift 2 || { echo "--place needs macos, linux or windows" >&2; exit 2; } ;;
     --dry) dry=1 && shift ;;
     --rows) rows=1 && shift ;;
+    --row) [ -n "${2:-}" ] && chosen+=("$2") && shift 2 || { echo "--row needs a row's name (--rows lists them)" >&2; exit 2; } ;;
+    --cached) cached=1 && shift ;;
     --events) events="${2:-}" && shift 2 || { echo "--events needs a folder" >&2; exit 2; } ;;
     --patterns)
       case "${2:-}" in
@@ -115,7 +128,7 @@ while [ "$#" -gt 0 ]; do
     --) shift && extra=("$@") && break ;;
     *)
       echo "full.sh: unknown argument '$1'." >&2
-      echo "Fix: bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows] [--events <folder>] [-- <bazel option> ...]" >&2
+      echo "Fix: bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows] [--row <name> ...] [--cached] [--events <folder>] [-- <bazel option> ...]" >&2
       exit 2
       ;;
   esac
@@ -129,16 +142,38 @@ case "$place" in
     ;;
 esac
 
+# The place's rows, in ROWS' order.
+named=()
+for row in "${ROWS[@]}"; do
+  IFS='|' read -r where name _ <<< "$row"
+  if [ "$where" = "$place" ]; then named+=("$name"); fi
+done
 if [ "$rows" -eq 1 ]; then
-  for row in "${ROWS[@]}"; do
-    IFS='|' read -r where name _ <<< "$row"
-    if [ "$where" = "$place" ]; then echo "$name"; fi
-  done
+  printf '%s\n' "${named[@]}"
   exit 0
 fi
+# Each row --row names is one of the place's, or nothing runs.
+for name in ${chosen[@]+"${chosen[@]}"}; do
+  case " ${named[*]} " in
+    *" $name "*) ;;
+    *)
+      echo "full.sh --place $place has no row '$name': its rows are ${named[*]}." >&2
+      echo "Fix: bash engine/bazel/full.sh --place $place --row <one of them> (--rows lists them)" >&2
+      exit 2
+      ;;
+  esac
+done
 if [ "$dry" -eq 0 ]; then
   cd "$(dirname "$0")/../.." || exit 2
   if [ -n "$events" ]; then mkdir -p "$events" || exit 2; fi
+  # just hands Bazel the Xcode the tools' proof accepts (ruling 9 of part
+  # 7a): so does a bare full.sh, so both share Bazel's test cache. None when
+  # the proof accepts none (it then refuses the command), or there is no
+  # checkout's validation/ here (full_rows_test's runfiles).
+  if [ "$(uname)" = Darwin ] && [ -z "${DEVELOPER_DIR:-}" ] && [ -f validation/_tools.py ]; then
+    developer=$(uv run --no-project python -m validation._tools developer) || exit 2
+    if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
+  fi
 fi
 bazel="${SQ_BAZEL:-tools/bin/bazel}"
 
@@ -160,6 +195,9 @@ failed=0
 for row in "${ROWS[@]}"; do
   IFS='|' read -r where name built options patterns <<< "$row"
   [ "$where" = "$place" ] || continue
+  if [ "${#chosen[@]}" -gt 0 ]; then
+    case " ${chosen[*]} " in *" $name "*) ;; *) continue ;; esac
+  fi
   read -ra opts <<< "$options"
   read -ra pats <<< "$patterns"
   bep=()
@@ -171,7 +209,10 @@ for row in "${ROWS[@]}"; do
   # (full_rows_test holds it).
   filter=--test_tag_filters=-check
   if [ "$name" = dev ] && [ "$place" != windows ]; then filter=--test_tag_filters=; fi
-  test=(test "${opts[@]}" --nocache_test_results "$filter" ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} -- "${pats[@]}")
+  # Every test afresh, but under --cached (just's fast).
+  fresh=(--nocache_test_results)
+  if [ "$cached" -eq 1 ]; then fresh=(); fi
+  test=(test "${opts[@]}" ${fresh[@]+"${fresh[@]}"} "$filter" ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} -- "${pats[@]}")
   if [ "$dry" -eq 1 ]; then
     if [ -n "$built" ]; then echo "$name: tools/bin/bazel ${build[*]}"; fi
     echo "$name: tools/bin/bazel ${test[*]}"
@@ -199,6 +240,8 @@ for row in "${ROWS[@]}"; do
 done
 
 if [ "$dry" -eq 1 ]; then
+  # The flavours with no row belong to the place's whole tier, not to a row.
+  if [ "${#chosen[@]}" -gt 0 ]; then exit 0; fi
   for flavour in "${NO_ROW[@]}"; do
     IFS='|' read -r where name why <<< "$flavour"
     case " $where " in *" $place "*) echo "no row: $name: $why" ;; esac

@@ -100,17 +100,16 @@ REMEMBERED_BY_BAZEL = {
 
 
 def test_every_type_of_the_selection_says_it_remembers():
-    """The metadata and the memory agree, type by type; a Bazel type
-    remembers nothing of its own (Bazel's caches do)."""
+    """The metadata and the memory agree, type by type; a Bazel type, or
+    one of the full tier's rows, remembers nothing of its own (Bazel's
+    caches do)."""
     for task in ("check", "test", "build"):
         for kind in _command.types(_justfile.REPO, task).values():
             known = (
                 not kind.bazel
+                and not kind.rows
                 and (task, kind.name) not in REMEMBERED_BY_BAZEL
-                and (
-                    kind.name in _checks.TASKS
-                    or (kind.name, task) == ("sanitize", "test")
-                )
+                and kind.name in _checks.TASKS
             )
             assert kind.memory == known, f"{task} {kind.name}"
 
@@ -333,7 +332,7 @@ def test_the_site_is_never_laid_outside_the_checkout(work):
 
 @pytest.mark.parametrize(
     ("recipe", "module"),
-    [("_test-engine", "_bazel"), ("_test-sanitize", "_ctest")],
+    [("_test-engine", "_bazel"), ("_test-sanitize", "_bazel")],
 )
 def test_the_cpp_tests_build_no_module(tmp_path, recipe, module):
     """They are sqlearn's own C++, with no DuckDB: a `uv run` that installs the

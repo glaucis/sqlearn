@@ -928,9 +928,10 @@ def cli(
     Parameters
     ----------
     argv : sequence of str
-        Nothing, ``deep`` to hash every file, or ``links`` and a place: the
-        lines that place's ``tools/links.txt`` must have, for an environment
-        installed afresh.
+        Nothing, ``deep`` to hash every file, ``developer`` to print the
+        Xcode's folder ``just`` hands Bazel (``developer_dir``), or ``links``
+        and a place: the lines that place's ``tools/links.txt`` must have,
+        for an environment installed afresh.
     root : Path, optional
         The checkout; when omitted the one whose tools ``SQ_TOOLS`` names, else
         the one holding this file.
@@ -973,10 +974,16 @@ def cli(
         for path, to in links.items():
             print(f"{argv[1]} {path} {to}")  # noqa: T201
         return 0
+    if list(argv) == ["developer"]:
+        # engine/bazel/full.sh's: the Xcode just hands Bazel, or nothing.
+        developer = developer_dir()
+        if developer:
+            print(developer)  # noqa: T201
+        return 0
     if list(argv) not in ([], ["deep"]):
         raise SystemExit(
-            "python -m validation._tools takes nothing, deep, or links and a place "
-            f"({', '.join(ARCHIVES)})"
+            "python -m validation._tools takes nothing, deep, developer, or links "
+            f"and a place ({', '.join(ARCHIVES)})"
         )
     found = []
     if root is None:

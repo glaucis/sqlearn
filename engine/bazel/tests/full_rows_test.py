@@ -59,6 +59,15 @@ fault:
 - with a stand-in Bazel and no `uptime` on the PATH, as in Git's bash,
   `full.sh --place windows` runs its three rows and its table's load
   column says `n/a`.
+- `--row <name>` (once or more) runs those rows alone, in ROWS' order:
+  `--dry --row tsan` prints the tsan row and nothing else; a row of
+  another place, or of none, is refused with its `Fix:`, running nothing;
+- `--cached` (just's `fast`) leaves `--nocache_test_results` out of every
+  row, and nothing else changes;
+- run outside just on macOS, with no DEVELOPER_DIR, full.sh hands Bazel
+  the Xcode the tools' proof accepts (`python -m validation._tools
+  developer`), as just does, so the two share Bazel's test cache; a
+  DEVELOPER_DIR given is kept; off macOS none is set.
 
     full_rows_test.py <full.sh> <.bazelrc> <flags.bzl> <check_tests.txt>
         <skipped_on_linux.txt>
@@ -572,6 +581,129 @@ def check_planted_windows(
 CALLED = ("date", "dirname", "sed")
 
 
+def full(script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Return what `full.sh <args>` did."""
+    return subprocess.run(
+        ["bash", script, *args], capture_output=True, text=True, check=False
+    )
+
+
+def check_one_row(script: str) -> list[str]:
+    """Return the faults of `--row`: one row, two, and one refused."""
+    faults = []
+    every = dry(script, "macos")
+    for chosen in (["tsan"], ["lsan", "tsan"]):
+        words = [w for name in chosen for w in ("--row", name)]
+        done = full(script, "--dry", "--place", "macos", *words)
+        # In ROWS' order, whatever order they are named in.
+        wanted = [line for line in every if line.partition(": ")[0] in chosen]
+        if done.returncode != 0 or done.stdout.splitlines() != wanted or not wanted:
+            faults.append(
+                f"--dry --row {' --row '.join(chosen)} printed, exit "
+                f"{done.returncode}:\n{done.stdout}{done.stderr}not:\n"
+                + "\n".join(wanted)
+            )
+    for place, name in (("macos", "debug"), ("linux", "tysan"), ("macos", "none")):
+        done = full(script, "--dry", "--place", place, "--row", name)
+        if done.returncode != 2 or "Fix:" not in done.stderr or done.stdout:
+            faults.append(
+                f"--place {place} --row {name}: exit {done.returncode}, not 2 "
+                f"with a Fix: line and nothing run:\n{done.stdout}{done.stderr}"
+            )
+    return faults
+
+
+def check_cached(script: str) -> list[str]:
+    """Return the faults of `--cached`: no `--nocache_test_results`.
+
+    No row reruns its cached tests, and each command is otherwise the same.
+    """
+    faults = []
+    for place in PLACES:
+        done = full(script, "--dry", "--cached", "--place", place)
+        fresh = dry(script, place)
+        cached = done.stdout.splitlines()
+        wanted = [line.replace(" --nocache_test_results", "") for line in fresh]
+        if done.returncode != 0 or cached != wanted:
+            faults.append(
+                f"{place}: --cached --dry is not --dry less --nocache_test_results:"
+                f"\n{done.stdout}{done.stderr}"
+            )
+    return faults
+
+
+DEVELOPER = "/stand/in/Xcode.app/Contents/Developer"
+# A stand-in Bazel that writes the DEVELOPER_DIR it is handed.
+SAYS_DEVELOPER = """#!/bin/sh
+echo "${DEVELOPER_DIR:-none}" >> "$SQ_FAKE_LOG"
+"""
+
+
+def check_developer_dir(script: str) -> list[str]:
+    """Return the faults of the Xcode full.sh hands Bazel.
+
+    A copy of full.sh in a scratch checkout with a `validation/_tools.py`,
+    a stand-in `uv` that answers the proof's developer folder, and a
+    stand-in Bazel that writes what it is handed.
+    """
+    faults = []
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        (root / "engine" / "bazel").mkdir(parents=True)
+        shutil.copy(script, root / "engine" / "bazel" / "full.sh")
+        (root / "validation").mkdir()
+        (root / "validation" / "_tools.py").write_text("")
+        folder = root / "bin"
+        folder.mkdir()
+        uv = folder / "uv"
+        uv.write_text(f'#!/bin/sh\necho "$*" >> "{root}/uv.log"\necho {DEVELOPER}\n')
+        uv.chmod(0o755)
+        fake = folder / "bazel"
+        fake.write_text(SAYS_DEVELOPER)
+        fake.chmod(0o755)
+        environment = {k: v for k, v in os.environ.items() if k != "DEVELOPER_DIR"} | {
+            "PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}",
+            "SQ_BAZEL": str(fake),
+        }
+        on_macos = sys.platform == "darwin"
+        for given, wanted in (
+            (None, DEVELOPER if on_macos else "none"),
+            ("/given/Developer", "/given/Developer"),
+        ):
+            log = root / f"log-{given is None}"
+            env = environment | {"SQ_FAKE_LOG": str(log)}
+            if given is not None:
+                env["DEVELOPER_DIR"] = given
+            done = subprocess.run(
+                [
+                    "bash",
+                    str(root / "engine" / "bazel" / "full.sh"),
+                    "--place",
+                    "macos",
+                    "--row",
+                    "tsan",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+            )
+            said = log.read_text().split() if log.exists() else []
+            if done.returncode != 0 or said != [wanted]:
+                faults.append(
+                    f"DEVELOPER_DIR {given or 'unset'}: Bazel was handed {said}, "
+                    f"not [{wanted}] (exit {done.returncode}):\n{done.stderr}"
+                )
+        asked = (
+            (root / "uv.log").read_text().split() if (root / "uv.log").exists() else []
+        )
+        if on_macos and asked[-2:] != ["validation._tools", "developer"]:
+            faults.append(
+                f"the proof was asked {asked}, not validation._tools developer"
+            )
+    return faults
+
+
 def check_no_uptime(script: str) -> list[str]:
     """Return the faults of a Windows run where no `uptime` is found.
 
@@ -670,6 +802,9 @@ def main(argv: list[str]) -> int:
         dry(script, WINDOWS), every, alone_flavours, windows
     )
     faults += check_no_uptime(script)
+    faults += check_one_row(script)
+    faults += check_cached(script)
+    faults += check_developer_dir(script)
     for fault in faults:
         sys.stderr.write(fault + "\n")
     if faults:

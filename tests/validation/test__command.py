@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from validation import _checks, _command, _remote
+from validation import _bazel, _checks, _command, _remote
 
 JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -349,6 +349,52 @@ def test_a_sweep_passes_on_a_failures_code_fast_would_have_run(repo, capfd, memo
     memory.update(engine={"engine": ["changed"]})
     (repo / "engine-fails").write_text("3")
     assert _command.run("test", ["local", "engine", "sweep"], repo) == 3
+    assert "missed rerun" not in capfd.readouterr().out
+
+
+SANITIZE = """
+# The C++ tests under each sanitizer
+[private]
+[metadata('rows')]
+_test-sanitize depth:
+    @echo sanitize {{ depth }} >> calls.log
+    @if [ -e sanitize-fails ]; then exit $(cat sanitize-fails); fi
+"""
+
+
+@pytest.fixture
+def rows(repo):
+    """The scratch repository with a type of the full tier's rows."""
+    (repo / "justfile").write_text(JUSTFILE + SANITIZE)
+    return repo
+
+
+def test_a_type_of_the_full_tiers_rows_remembers_nothing(rows):
+    """Its rows are Bazel's, which remember their passes."""
+    found = _command.types(rows, "test")["sanitize"]
+    assert found.rows
+    assert not found.memory
+
+
+def test_a_dry_run_of_rows_names_them_and_asks_no_memory(
+    rows, capfd, monkeypatch, memory
+):
+    """full.sh's rows would run: no memory of its own is asked."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    memory.update(sanitize={"tsan": []})
+    assert _command.run("test", ["local", "sanitize"], rows) == 0
+    assert calls(rows) == []
+    said = row(capfd.readouterr().out, "sanitize")
+    wanted = _bazel.ROWS["sanitize", _command.system()]
+    assert f"would run: full.sh's rows {' '.join(wanted)}" in said
+
+
+def test_a_sweep_of_rows_asks_no_memory(rows, capfd, memory):
+    """A failing row is its own failure, never a hole in a memory it has
+    not."""
+    memory.update(sanitize={"tsan": []})
+    (rows / "sanitize-fails").write_text("3")
+    assert _command.run("test", ["local", "sanitize", "sweep"], rows) == 3
     assert "missed rerun" not in capfd.readouterr().out
 
 

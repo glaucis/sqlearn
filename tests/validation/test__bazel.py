@@ -35,12 +35,13 @@ with open(here / "calls.jsonl", "a") as log:
     seen = {{"argv": args, "DEVELOPER_DIR": os.environ.get("DEVELOPER_DIR")}}
     log.write(json.dumps(seen) + "\\n")
 if args[0] == "query":
-    # The answer: one test a line, its label and its tags.
+    # The answer: one target a line, its label, its tags and its kind.
     for line in (here / "answer").read_text().splitlines():
-        label, _, tags = line.partition(" ")
+        label, tags, kind = (line.split(" ") + ["", ""])[:3]
         if "--output=streamed_jsonproto" in args:
             attribute = [{{"name": "tags", "stringListValue": tags.split(",")}}]
-            rule = {{"name": label, "ruleClass": "py_test", "attribute": attribute}}
+            kind = kind or "py_test"
+            rule = {{"name": label, "ruleClass": kind, "attribute": attribute}}
             print(json.dumps({{"type": "RULE", "rule": rule}}))
         else:
             print(label)
@@ -545,6 +546,141 @@ def test_the_stand_in_is_handed_the_proved_xcode(stand_in, tmp_path):
         assert json.loads(line)["DEVELOPER_DIR"] == _tools.developer_dir() or (
             sys.platform != "darwin"
         )
+
+
+def full_rows(place: str) -> list[str]:
+    """Return ``full.sh --rows --place <place>``."""
+    script = HOME / "engine" / "bazel" / "full.sh"
+    done = subprocess.run(
+        ["bash", str(script), "--rows", "--place", place],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return done.stdout.split()
+
+
+def test_the_full_tiers_types_are_rows_full_sh_runs():
+    """Each type of the full tier is rows of full.sh's place, none other
+    (ruling 7 of part 7a)."""
+    assert {place for _, place in _bazel.ROWS} == {"macos", "linux"}
+    for (kind, place), rows in _bazel.ROWS.items():
+        assert rows, f"{kind} on {place}"
+        assert set(rows) <= set(full_rows(place)), f"{kind} on {place}"
+
+
+def test_the_full_tiers_types_have_their_rows():
+    """As ruling 7 names them; Linux sanitizes by tsan and lsan alone."""
+    assert _bazel.ROWS == {
+        ("sanitize", "macos"): ("llvm-dev", "tsan", "lsan", "tysan", "sanitized-sql"),
+        ("sanitize", "linux"): ("tsan", "lsan"),
+        ("leaks", "macos"): ("release",),
+        ("fuzz", "macos"): ("fuzzing",),
+        ("mutate", "macos"): ("mutate",),
+        ("coverage", "macos"): ("coverage", "python-coverage"),
+        ("python", "macos"): ("dev",),
+        ("python", "linux"): ("dev",),
+    }
+
+
+@pytest.mark.parametrize(("depth", "fresh"), [("fast", False), ("deep", True)])
+def test_a_type_of_rows_runs_full_sh_on_them(stand_in, tmp_path, depth, fresh):
+    """``test sanitize`` on Linux: full.sh's tsan and lsan rows, one Bazel
+    run each; fast takes Bazel's cached results (``--cached``), deep reruns
+    every test; each row's events into the folder."""
+    code = _bazel.rows_test(
+        HOME, ("tsan", "lsan"), place="linux", depth=depth, events=tmp_path
+    )
+    assert code == 0
+    ran = [c for c in calls(stand_in) if c[0] == "test"]
+    assert [c[1] for c in ran] == ["--config=tsan", "--config=lsan"]
+    for run, row in zip(ran, ("tsan", "lsan"), strict=True):
+        assert ("--nocache_test_results" in run) == fresh
+        assert f"--build_event_json_file={tmp_path}/{row}.json" in run
+    assert [c for c in calls(stand_in) if c[0] != "test"] == []
+
+
+def test_leaks_runs_the_leaks_tests_alone_in_the_release_rows_flavour(stand_in):
+    """``test leaks``: the ``leaks_*`` tests a query finds, of the release
+    row, in its flavour, afresh at deep; nothing else of the row. The
+    stand-in writes no events: no test is seen to pass, so it fails."""
+    (stand_in / "answer").write_text(
+        "//engine/src/core:leaks_core full\n"
+        "//engine/src/raw:leaks_raw full\n"
+        "//engine/bazel/tests:crash_out_of_leaks_test\n"
+    )
+    assert _bazel.full_type(HOME, "leaks", place="macos", depth="deep") == 1
+    query, run = calls(stand_in)
+    assert query[0] == "query"
+    assert run[0] == "test"
+    assert _bazel.configs(HOME, "release", "macos") == ["--config=release"]
+    assert "--config=release" in run
+    assert "--nocache_test_results" in run
+    assert (stand_in / "patterns").read_text().split() == [
+        "//engine/src/core:leaks_core",
+        "//engine/src/raw:leaks_raw",
+    ]
+
+
+def test_another_seconds_runs_each_merge_of_the_corpus(stand_in):
+    """``just seconds=30 test local fuzz``: ``bazel run`` of each merge the
+    query finds, for 30 seconds, writing the corpus; the program a merge
+    runs (``merge_linalg_program``) is no merge."""
+    (stand_in / "answer").write_text(
+        "//engine/fuzz:merge_linalg manual sh_binary\n"
+        "//engine/fuzz:merge_linalg_program manual _in_fuzzing\n"
+        "//engine/fuzz:merge_moments manual sh_binary\n"
+    )
+    found = _bazel.full_type(HOME, "fuzz", place="macos", depth="fast", seconds="30")
+    assert found == 0
+    query, *runs = calls(stand_in)
+    assert query[0] == "query"
+    assert runs == [
+        ["run", "//engine/fuzz:merge_linalg", "--", "30"],
+        ["run", "//engine/fuzz:merge_moments", "--", "30"],
+    ]
+
+
+def test_sixty_seconds_is_the_fuzzing_row(stand_in):
+    """The default: the full tier's fuzzing row, cached at fast. The stand-in
+    writes no events: no test is seen to pass, so it fails."""
+    assert _bazel.full_type(HOME, "fuzz", place="macos", depth="fast") == 1
+    (run,) = calls(stand_in)
+    assert run[:3] == ["test", "--config=llvm", "--config=fuzzing"]
+    assert "--nocache_test_results" not in run
+
+
+def test_a_type_with_no_row_here_is_refused(stand_in, capsys):
+    """``test leaks`` on Linux: no row runs it there."""
+    assert _bazel.full_type(HOME, "leaks", place="linux", depth="fast") == 2
+    assert calls(stand_in) == []
+    assert "Fix:" in capsys.readouterr().err
+
+
+def test_all_pythons_run_by_change_with_the_dev_rows_twins(stand_in, monkeypatch):
+    """``python=all``: 3.12's targets by change and the two twins' query, of
+    the dev row, in one Bazel run in its flavour; the slow tier out."""
+    (stand_in / "answer").write_text(
+        "//tests/a:test_x\n"
+        "//tests/a:test_x_py313 full\n"
+        "//tests/a:test_x_py314 full\n"
+        "//tests/a:test_x_slow full\n"
+    )
+    monkeypatch.setenv("SQ_PYTHON", "all")
+    monkeypatch.delenv("SQ_FLAVOR", raising=False)
+    monkeypatch.chdir(HOME)
+    assert _bazel.ROWS["python", "macos"] == ("dev",)
+    _bazel.cli(["test", "python", "fast"])
+    query, run = calls(stand_in)
+    assert "_py313$" in query[-1]
+    assert "_py314$" in query[-1]
+    assert "--config=dev" in run
+    assert "--nocache_test_results" not in run
+    assert (stand_in / "patterns").read_text().split() == [
+        "//tests/a:test_x",
+        "//tests/a:test_x_py313",
+        "//tests/a:test_x_py314",
+    ]
 
 
 @pytest.fixture(scope="module")
