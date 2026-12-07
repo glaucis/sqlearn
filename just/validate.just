@@ -18,7 +18,7 @@
 # Validate the areas named: gram, linalg
 [group('tasks')]
 [positional-arguments]
-validate *words: _compiler-stamp
+validate *words:
     @{{ command }} validate "$@"
 
 # Where sqlearn_gram is not built (Windows, until #89), its cases are skipped

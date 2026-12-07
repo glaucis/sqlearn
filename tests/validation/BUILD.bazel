@@ -114,7 +114,7 @@ sq_pytest_files(
             "imports_sqlearn": True,
             # Its own skipif reason; macOS runs it.
             "skips_on": {"linux": {
-                "test__crash_report.py::test_no_map_names_the_rebuild_that_writes_it": (
+                "test__crash_report.py::test_no_map_names_the_command_that_places_it": (
                     "the reader runs on macOS"
                 ),
             }},
@@ -161,6 +161,8 @@ sq_pytest_files(
             "imports_sqlearn": True,
             "tree": True,
         },
+        # It places a made-up site, and runs `python -m validation._module`.
+        "test__module.py": {},
         # Mull's settings, of the engine's sources.
         "test__mutate.py": {"data": ["//engine:mull.yml"]},
         "test__places.py": {"data": ["//:justfiles"]},

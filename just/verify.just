@@ -18,7 +18,7 @@
 # Run everything, at a depth
 [group('tasks')]
 [positional-arguments]
-verify *words: _compiler-stamp
+verify *words:
     @{{ command }} verify "$@"
 
 # A command proves the tools itself; the hook's checks are no command. Windows

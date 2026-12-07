@@ -3,7 +3,7 @@
 #   just [options] build local <type ...> [fast | deep]
 #
 #   engine   our own C++ and its test programs, no DuckDB: engine/build/<preset>/
-#   module   the Python module, DuckDB with our C++: build/<tag>/, the environment
+#   module   the Python module, DuckDB with our C++, Bazel's: build/module/, .venv's
 #   package  the wheel, then its checks and its licences: dist/
 #   docs     the documentation site, its examples run as tests: docs/_build/
 #   site     the same site laid out for GitHub Pages: the folder out= names
@@ -17,9 +17,8 @@
 #
 # docs and package remember a pass (package is built again when dist/ holds no
 # wheel); the rest decide for themselves what to build again
-# (Ninja, uv). deep builds from source: for the module that is DuckDB, minutes
-# (ccache still answers for a file it compiled before); the wheel's build folder
-# is the module's, which a `verify` at deep has built from nothing before it.
+# (Ninja, Bazel). deep builds the engine from source; for the module it empties
+# build/module/, and Bazel's caches still answer.
 # Options: flavor= (engine: dev by default, a CMake preset until Bazel builds
 # it), out= (site: _site by default).
 # package and site are not proven on Windows (#89); every system has the rest.
@@ -27,7 +26,7 @@
 # Build what is named: engine, module, package, docs, site, stubs, api
 [group('tasks')]
 [positional-arguments]
-build *words: _compiler-stamp
+build *words:
     @{{ command }} build "$@"
 
 # Build sqlearn's C++ and its test programs, in one flavour
@@ -36,20 +35,27 @@ build *words: _compiler-stamp
 _build-engine depth="fast":
     @just --justfile '{{ justfile() }}' _engine-build "$SQ_FLAVOR" {{ if depth == "fast" { "" } else { "--clean-first" } }}
 
-# uv builds it unasked the first time a command needs it, minutes with no word of
-# explanation: this is the same build, asked for.
-# Build the Python module, DuckDB with sqlearn's C++
+# uv sync installs sqlearn editable and compiles nothing (engine/backend/): its
+# path file names src/, then build/module/, which this fills from Bazel's site
+# (//engine/module:site, the module always in release) and the module's map,
+# which the crash report reads there (validation/_module.py). A file whose
+# bytes did not change is not copied again; deep empties the folder first.
+# Bazel is handed the proved Xcode, as every Bazel command of just is.
+# Build the Python module, DuckDB with sqlearn's C++, and put it into .venv
 [private]
 _build-module depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ {{ depth }} = fast ]; then
-        exec uv sync --locked
-    fi
-    # Its build folder first: with it there, Ninja would find DuckDB built.
-    tag=$(uv run --no-project python -c 'import sys; print(sys.implementation.cache_tag)')
-    rm -rf "build/${tag:?}"
-    uv sync --locked --reinstall-package sqlearn
+    bazel="${SQ_BAZEL:-tools/bin/bazel}"
+    developer=$(uv run --no-project python -c 'from validation import _tools; print(_tools.developer_dir() or "")')
+    if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
+    if [ {{ depth }} != fast ]; then rm -rf build/module; fi
+    "$bazel" build //engine/module:site //engine/module:_duckdb.map
+    files=$("$bazel" cquery --output=files '//engine/module:site + //engine/module:_duckdb.map')
+    root=$("$bazel" info execution_root)
+    site=$(grep '/site$' <<<"$files")
+    map=$(grep '/_duckdb\.map$' <<<"$files")
+    uv run --no-project python -m validation._module "$root/$site" "$root/$map" build/module
 
 # In a clean environment of its own, from the git checkout whose submodules
 # sq_check_pins() reads: --no-config leaves out [tool.uv]'s

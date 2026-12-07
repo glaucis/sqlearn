@@ -348,7 +348,6 @@ def _recipe(name: str) -> str:
         ("_fuzz-run", "build/fuzzing/.sq-last-used"),
         ("_headers-alone", "engine/build/llvm-dev/.sq-last-used"),
         ("_fetch-mull", "engine/build/mull/.sq-last-used"),
-        ("_audit-groups", ".venvs/coverage/.sq-last-used"),
     ],
 )
 def test_each_recipe_marks_the_folder_it_uses(recipe: str, marker: str) -> None:

@@ -58,10 +58,10 @@ doctor:
 
 # Write engine/.compiler-stamp, the C++ compiler's --version (CXX; else on Linux
 # the locked Clang, which compiles there (ADR 0085); else c++) and
-# the SDK's, when it changed: one of uv's cache keys (pyproject.toml), so the
-# next uv run rebuilds the module after a compiler update; rewritten only on a
-# change, since uv keys a file on its modification time
-# Write the compiler's identity, one of uv's cache keys, when it changed
+# the SDK's, when it changed; rewritten only on a change. uv no longer builds
+# the module, so no task needs it: `just runner cache-hash` alone reads it,
+# until part 7's task 13 deletes both
+# Write the compiler's identity, which the runners' cache hash reads
 [private]
 _compiler-stamp:
     #!/usr/bin/env bash
@@ -96,9 +96,12 @@ _compiler-stamp:
         mv "$new" "$stamp"
     fi
 
-# Point git at .githooks, fetch the locked tools (not on Windows), check the toolchain (a
-# missing tool is reported, and the rest still runs), fetch the submodules and build the locked environment;
-# exits 1 when a tool is missing
+# Point git at .githooks, fetch the locked tools (not on Windows), check the
+# toolchain (a missing tool is reported, and the rest still runs), fetch the
+# submodules, then what Bazel builds with (tools/bin/bazel fetch //...: after it
+# a build needs no network, docs/architecture/setup.md), the locked environment,
+# which compiles nothing, and last the module, Bazel's, into it; exits 1 when a
+# tool is missing
 # Make a fresh checkout ready: the hooks, the tools, the submodules, the environment
 [group('setup')]
 setup:
@@ -111,12 +114,12 @@ setup:
         bash tools/fetch.sh
         uv run --no-project python -m validation._tools
     fi
-    # After the fetch: the compiler it names may have been fetched now.
-    "{{ just_executable() }}" --justfile "{{ justfile() }}" _compiler-stamp
     "{{ just_executable() }}" --justfile "{{ justfile() }}" doctor || doctor=$?
     git submodule update --init
     git -C engine/duckdb-python submodule update --init external/duckdb
+    tools/bin/bazel fetch //...
     uv sync --locked
+    "{{ just_executable() }}" --justfile "{{ justfile() }}" build local module
     exit "$doctor"
 
 # Install the build group into the project's environment from uv.lock, keeping

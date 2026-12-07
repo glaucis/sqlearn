@@ -104,29 +104,26 @@ coverage and Mull. gitleaks is the pre-commit hook's secret check. samply, which
 version, or `samply (optional): missing` and `Fix: brew install samply`, and
 never changes the exit code.
 
-`uv sync` builds the package from source: DuckDB, its Python module and
-sqlearn's C++ in one binary, from the submodules under `engine/`. The first
-build took 3 min 36 s here (2026-11-23), and `just setup` on a fresh clone about
-10 minutes with the submodules' fetch. ccache keeps the compiled objects
-(`engine/cmake/ccache.cmake`). `uv run` builds the module again when a commit or
-a file of the engine changes (`[tool.uv] cache-keys` in `pyproject.toml`).
-sqlearn builds in the project's environment, not in an isolated one
-(`no-build-isolation-package`): an isolated build's environment had a new path
-each time, so every object that reads nanobind's or numpy's headers missed
-ccache, 56 of 68 after each commit (about 24 s). Now only what changed compiles.
-uv installs the `build` group, exactly `[build-system].requires`, before it
-builds sqlearn. Locking reads sqlearn's version from its build backend, so it
-needs that group installed: `just check local lockfile` and `just upgrade` run
-`just _tools-build` first. Before a bare `uv lock` or `uv add` in an empty
-environment, run `just _tools-build`. The wheel `just build local package` makes
-is still built in isolation (`--no-config`). A compiler update rebuilds the
-module too: `just setup` and every task that builds or tests first run
-`just _compiler-stamp`, which writes the compiler's and
-the SDK's versions to `engine/.compiler-stamp` (git-ignored, one of the cache
-keys) when they changed, and only then, since uv keys a file on its modification
-time. A build without the submodules, with one at a commit other than its pin,
-or with one holding local edits fails at configure with the line that fixes it
-(`engine/cmake/pins.cmake`): the submodules are never edited.
+`uv sync` compiles nothing (part 7 of [the move to Bazel](../specs/bazel.md)).
+It installs sqlearn editable through sqlearn's own build backend,
+`engine/backend/sqlearn_backend.py`: a `sqlearn.pth` naming the checkout's
+`src/` then `build/module/`, and sqlearn's metadata, its version
+setuptools-scm's from git. The module, DuckDB with sqlearn's C++ in one binary,
+is Bazel's: `just build local module` builds `//engine/module:site` and copies
+its binary, `duckdb/`, `adbc_driver_duckdb/`, `_duckdb-stubs/` and the module's
+linker map into `build/module/` (`validation/_module.py`), a file only when its
+bytes changed; `just setup` runs it last. A `.venv` whose `build/module/` is
+older than the C++ in hand imports the old binary until that command runs again.
+uv makes the editable install again when the commit, the tags, `pyproject.toml`
+or the backend change (`[tool.uv] cache-keys`), never on the C++. sqlearn builds
+in the project's environment (`no-build-isolation-package`), so locking and
+syncing read the backend's one requirement, setuptools-scm, from `.venv`,
+offline: uv installs the `build` group, exactly `[build-system].requires`,
+before it builds sqlearn. Locking reads sqlearn's version from the backend, so
+it needs that group installed: `just check local lockfile` and `just upgrade`
+run `just _tools-build` first. Before a bare `uv lock` or `uv add` in an empty
+environment, run `just _tools-build`. The backend refuses a wheel or an sdist:
+the wheel is Bazel's (`just build local package`).
 
 ### Bazel, beside CMake until the cut-over
 

@@ -28,7 +28,7 @@
 # Run the benchmarks named, only with Tomas's go-ahead: bench_buffer, bench_hardening, bench_linalg, duckdb_builds, gram, linalg
 [group('tasks')]
 [positional-arguments]
-bench *words: _compiler-stamp
+bench *words:
     @{{ command }} bench "$@"
 
 # Measure the raw layer's buffer against the standard's

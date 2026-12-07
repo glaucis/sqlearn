@@ -179,7 +179,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | mpmath | Kept | The exact arithmetic of the validation's cases (validation/_cases.py); 1.4.1 of 2026-03-15 is the latest release. | — |
 | mypy | Kept | The second opinion on src/'s types, strict, after ty (`just check local typing`); its latest tag, v2.4.1, is of 2026-10-28. | — |
 | myst-nb | Kept | Reads the Markdown notebooks of the site (docs/conf.py); v1.4.0 of 2026-03-02 is the latest release. | — |
-| nanobind | Kept | A build requirement pinned exactly, and the stub generator's package (`just check local stubs`); v3.1.0, the latest tag, see the row above. | — |
+| nanobind | Kept | The stub generator's package (`just check local stubs`), pinned exactly at Bazel's version; v3.1.0, the latest tag, see the row above. | — |
 | numpy | Kept | The one runtime dependency, for the small matrix a Gram step solves (ADR 0057); 2.5.5 of 2026-11-15 is out, 2.5.4 is the floor. | — |
 | numpydoc | Kept | Reads the docstrings' sections for the site and the docstring check; v1.11.0 of 2026-09-15 is the latest release. | — |
 | pandas | Kept | A reference the validation's cases run against and whose version they record (validation/_cases.py); 3.1.2 of 2026-11-30 is out. | — |
@@ -190,9 +190,8 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | pytest-xdist | Kept | Runs the Python tests in parallel (validation/_pytest_sets.py); v3.8.0 of 2025-07-01 is the latest release, its repository pushed to on 2026-12-02. | — |
 | ruff | Kept | Formats and lints the Python (`just check local lint`); 0.17.6 of 2026-11-19 is out, 0.17.3 is the floor. | — |
 | rumdl | Kept | Formats and lints the Markdown (`just fmt local all`); v0.3.10 of 2026-11-29 is the latest release. | — |
-| scikit-build-core | Kept | The build backend that runs engine/CMakeLists.txt (ADR 0008); pinned at v1.1.2 of 2026-11-02, the latest release. | — |
 | scikit-learn | Kept | The validation reads its version as a reference (`version("scikit-learn")`, validation/_cases.py; ADR 0016); 1.9.1 of 2026-09-11 is the latest release. Dropped from the docs group. | — |
-| setuptools-scm | Kept | Takes the version from git; pinned at 10.3.4, and its repository pushed to on 2026-11-27. | — |
+| setuptools-scm | Kept | Takes the version from git, the one requirement of sqlearn's build backend (`engine/backend/`); pinned at 10.3.4, and its repository pushed to on 2026-11-27. | — |
 | sphinx | Kept | Builds the site (ADR 0009); v9.2.0 of 2026-10-21 is the latest release. | — |
 | sphinxcontrib-bibtex | Kept | The site's bibliography (docs/bibliography.md); the latest tag, 2.7.0, is of 2026-05-06. | — |
 | ty | Kept | The fast type checker, first of two (`just check local typing`); 1.0.0 of 2026-12-01 is the latest release. | — |

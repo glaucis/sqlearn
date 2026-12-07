@@ -4,8 +4,9 @@ The crash handler writes addresses, not names (it may not allocate in a
 signal): each frame's address, the image it falls in and that image's load
 address. This turns them into names and says whose code each frame is.
 
-The module's names come from the linker's map, ``build/<cache tag>/_duckdb.map``
-(``engine/CMakeLists.txt``): nanobind links the module with ``-x -S``, which
+The module's names come from the linker's map, ``build/module/_duckdb.map``,
+copied there with the module by ``just build local module`` (Bazel's
+``//engine/module:_duckdb.map``): nanobind links the module with ``-x -S``, which
 keeps none of sqlearn's (hidden) names in the binary, so ``atos`` alone would
 name a sqlearn frame after the DuckDB symbol before it. The map lists every
 symbol with the object it came from, so a frame's owner is read from that
@@ -17,8 +18,8 @@ system.
 
 A user's report is read with the map of the release that wrote it
 (``--map``, a release asset), checked against the build line in the file
-beside it (``<map>.build``); without ``--map``, the build directory's map,
-checked against the sqlearn installed here.
+beside it (``<map>.build``); without ``--map``, the map placed beside the
+module, checked against the sqlearn installed here.
 """
 
 from __future__ import annotations
@@ -33,13 +34,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from validation import _groups
-
 MODULE = "_duckdb.abi3.so"
 """The image sqlearn's and DuckDB's code is in."""
 
 MAP_NAME = "_duckdb.map"
-"""The linker's map of the module, in the wheel's build directory."""
+"""The linker's map of the module, placed beside it in ``MODULE_DIR``."""
+
+MODULE_DIR = Path("build") / "module"
+"""Where ``just build local module`` places the module and its map."""
 
 
 @dataclass(frozen=True)
@@ -551,12 +553,12 @@ def _installed_build() -> str:
 
 
 def _the_map(repo: Path) -> Path | None:
-    """The module's map in the wheel's build directory, or None.
+    """The module's map placed beside it, or None.
 
-    That directory alone: `just test local python sweep` leaves a coverage build beside
-    it, whose map is another link's.
+    That folder alone: a CMake build's folder under ``build/`` holds another
+    link's map.
     """
-    found = repo / _groups.WHEEL_BUILD / MAP_NAME
+    found = repo / MODULE_DIR / MAP_NAME
     return found if found.is_file() else None
 
 
@@ -589,17 +591,17 @@ def main(argv: list[str]) -> int:
         print(  # noqa: T201
             f"The report was written by the build\n  {report.build}\nand this "
             f"one is\n  {here}\nso its addresses name nothing here.\nFix: "
-            "check out the commit the report's build names, then uv sync "
-            "--locked, and read it there; or pass --map with the map of the "
+            "check out the commit the report's build names, then just build "
+            "local module, and read it there; or pass --map with the map of the "
             "release that wrote it"
         )
         return 1
     map_path = _the_map(Path(__file__).resolve().parents[1])
     if map_path is None:
         print(  # noqa: T201
-            "There is no linker map of the module (build/<cache tag>/"
-            f"{MAP_NAME}), so sqlearn's frames cannot be named.\nFix: uv sync "
-            "--reinstall-package sqlearn, whose link writes it"
+            f"There is no linker map of the module ({MODULE_DIR.as_posix()}/"
+            f"{MAP_NAME}), so sqlearn's frames cannot be named.\nFix: just "
+            "build local module, which places it beside the module"
         )
         return 1
     return _show(report, map_path)

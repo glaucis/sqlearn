@@ -5,6 +5,7 @@
 # ported. The files of engine/ a target reads are each named in its comment.
 
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
@@ -36,6 +37,26 @@ sq_pytest_files(
         ),
     },
     options = {
+        # The build backend uv installs sqlearn with, and its METADATA writer;
+        # its slow case runs `uv sync --locked` in the checkout, setuptools-scm
+        # reading git, into a scratch environment given the backend's
+        # requirements (the network is off), with compilers on PATH that fail.
+        "test_backend.py": {
+            "data": [
+                "//:README.md",
+                "//:uv.lock",
+                "//engine/backend:sqlearn_backend.py",
+                "//engine/bazel:metadata.py",
+            ],
+            "deps": sq_on_our_platforms([
+                "@sqlearn_pypi//packaging",
+                "@sqlearn_pypi//setuptools",
+                "@sqlearn_pypi//setuptools_scm",
+                "@sqlearn_pypi//vcs_versioning",
+            ]),
+            "slow": True,
+            "tree": True,
+        },
         # The stubs' comparison: nanobind's stubgen over Bazel's module,
         # formatted by the lock's ruff, against the committed stubs: `just
         # check local stubs` (validation/_bazel.py).

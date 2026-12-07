@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from validation import _crash_report as cr
-from validation import _groups
 
 REPO = Path(__file__).resolve().parents[2]
 BUILD = "sqlearn 0.1, DuckDB 2.0.1 (8d78114e90), AppleClang 21, Release"
@@ -205,7 +204,7 @@ def test_a_real_crash_is_read_with_sqlearns_frames_named(tmp_path, capsys):
     named from the map, and the crash (ctypes reading address 0) is neither
     sqlearn's nor DuckDB's."""
     if cr._the_map(REPO) is None:
-        pytest.skip("no map here yet: uv sync links the module with it")
+        pytest.skip("no map here yet: just build local module places it")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONFAULTHANDLER",)}
     env["HOME"] = str(tmp_path)
     subprocess.run(
@@ -233,16 +232,16 @@ def test_a_real_crash_is_read_with_sqlearns_frames_named(tmp_path, capsys):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the reader runs on macOS")
-def test_no_map_names_the_rebuild_that_writes_it(tmp_path, capsys, monkeypatch):
+def test_no_map_names_the_command_that_places_it(tmp_path, capsys, monkeypatch):
     """Without the module's map, sqlearn's frames cannot be named: refused,
-    naming the reinstall whose link writes it."""
+    naming where it is read and the command that places it there."""
     report = tmp_path / "report.txt"
     report.write_text(REPORT.replace(BUILD, _installed_build()))
     monkeypatch.setattr(cr, "_the_map", lambda repo: None)
     assert cr.main([str(report)]) == 1
     out = capsys.readouterr().out
-    assert cr.MAP_NAME in out
-    assert "Fix: uv sync --reinstall-package sqlearn" in out
+    assert f"build/module/{cr.MAP_NAME}" in out
+    assert "Fix: just build local module" in out
 
 
 # The same two symbols as MAP, at the same addresses, as GNU ld (bfd) writes
@@ -416,17 +415,17 @@ def test_a_gnu_maps_local_function_is_named_from_its_section():
     ]
 
 
-def test_the_local_map_is_the_wheel_builds_not_the_audits(tmp_path):
-    """After `just test local python sweep`, build/ also holds the coverage build, whose
-    name sorts first: the map read is still the wheel build's."""
-    wheel = tmp_path / _groups.WHEEL_BUILD / cr.MAP_NAME
-    audit = (
-        tmp_path / "build" / f"coverage-{sys.implementation.cache_tag}" / cr.MAP_NAME
-    )
-    for path in (wheel, audit):
+def test_the_local_map_is_the_one_placed_beside_the_module(tmp_path):
+    """`just build local module` copies the map with the module into
+    build/module/: that one is read, never a CMake build's of build/."""
+    placed = tmp_path / "build" / "module" / cr.MAP_NAME
+    cmake = tmp_path / "build" / sys.implementation.cache_tag / cr.MAP_NAME
+    for path in (cmake, placed):
         path.parent.mkdir(parents=True)
         path.write_text("")
-    assert cr._the_map(tmp_path) == wheel
+    assert cr._the_map(tmp_path) == placed
+    placed.unlink()
+    assert cr._the_map(tmp_path) is None
 
 
 def test_windows_has_no_dladdr_to_load(monkeypatch):

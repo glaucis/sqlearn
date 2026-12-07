@@ -32,7 +32,7 @@
 # Test what is named: python, engine, sql, sanitize, leaks, fuzz, mutate, coverage
 [group('tasks')]
 [positional-arguments]
-test *words: _compiler-stamp
+test *words:
     @{{ command }} test "$@"
 
 # python, engine and sql are Bazel's (validation/_bazel.py): a command runs
@@ -124,22 +124,3 @@ _test-mutate depth="fast":
 [metadata('systems=macos')]
 _test-coverage depth="fast":
     {{ checks }} coverage {{ depth }}
-
-# A sweep ends with it: the skipping relies on these claims. It builds DuckDB a
-# second time, then takes up to an hour on every core.
-# Audit the C++ groups' claims (validation/_audit.py): build the coverage wheel
-# (sqlearn's C++ with source-based coverage, DuckDB not) into .venvs/coverage,
-# measure a bare import, then each Python test set and validation runner a group
-# claims, and fail when one ran a group outside its declared groups
-# Audit the C++ groups' claims by coverage
-[private]
-_audit-groups:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    export UV_PROJECT_ENVIRONMENT=.venvs/coverage SQLEARN_AUDIT_COVERAGE=1
-    uv sync --locked --reinstall-package sqlearn
-    touch .venvs/coverage/.sq-last-used
-    # The audit's own process loads the module too: its profile goes apart,
-    # never measured.
-    rm -rf build/audit-self && mkdir -p build/audit-self
-    LLVM_PROFILE_FILE="$PWD/build/audit-self/%p.profraw" uv run --locked python -m validation._audit

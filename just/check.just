@@ -39,7 +39,7 @@
 # Check what is named: format, lint, spelling, typing, docstrings, ... (just check local lists them)
 [group('tasks')]
 [positional-arguments]
-check *words: _compiler-stamp
+check *words:
     @{{ command }} check "$@"
 
 # Each Bazel type's body runs its tests alone (just _check-format, typed by
