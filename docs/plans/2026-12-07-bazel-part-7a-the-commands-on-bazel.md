@@ -875,7 +875,7 @@ now on runs the new commands on GitHub.
   place: str, depth: str, events: Path) -> int`.
 - Consumes: `full.sh`'s `ROWS` (part 5, widened by part 8).
 
-- [ ] **Step 1: Write the failing tests.** `full_rows_test.py`: `--row tsan
+- [x] **Step 1: Write the failing tests.** `full_rows_test.py`: `--row tsan
   --dry` prints the `tsan` row alone; `--cached --dry` prints no
   `--nocache_test_results`; `--row` of a Windows row with `--place macos`
   refused. `test__bazel.py`: `ROWS` names only rows `full.sh --rows` prints
@@ -884,13 +884,13 @@ now on runs the new commands on GitHub.
   `seconds=30 test local fuzz` runs `bazel run //engine/fuzz:merge_<t> --
   30` for each merge run target the query finds, `merge_linalg_program`
   filtered out (ruling 7).
-- [ ] **Step 2: Run them** → fail.
-- [ ] **Step 3: Write** them.
-- [ ] **Step 4: Run** → pass; `just test local sanitize` (cached) → the rows'
+- [x] **Step 2: Run them** → fail.
+- [x] **Step 3: Write** them.
+- [x] **Step 4: Run** → pass; `just test local sanitize` (cached) → the rows'
   table, most from the cache; `just test local leaks deep` → `leaks_*` run
   afresh; `bash engine/bazel/full.sh --place macos` → passes (its time and
   load into the report).
-- [ ] **Step 5: Commit**: `build: the full tier's types by full.sh's rows
+- [x] **Step 5: Commit**: `build: the full tier's types by full.sh's rows
   (#106)`.
 
 ### Task 6: `verify` on Bazel
