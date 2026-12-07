@@ -624,11 +624,11 @@ guards; `flavor=`; the proved Xcode handed to Bazel.
   Xcode `_xcode_problems` accepts (`None` off macOS).
 - Consumes: `validation/_bazel_runs.py`'s events reader (`bazel.yml`'s).
 
-- [ ] **Step 1: Read what was built early for part 7** (the list under "Not
+- [x] **Step 1: Read what was built early for part 7** (the list under "Not
   in this part"): for each, whether it is used as built, and the flaws found,
   each fixed in the task that owns the file. Write the list in the task's
   report.
-- [ ] **Step 2: Write the failing tests.** In `test__bazel.py`, against a
+- [x] **Step 2: Write the failing tests.** In `test__bazel.py`, against a
   stand-in `bazel` on `PATH` (a script recording its arguments and answering
   a fixed query): every key of `SELECTIONS` is a `(task, type)` whose recipe
   `_<task>-<type>` exists in the justfile and carries
@@ -648,10 +648,10 @@ guards; `flavor=`; the proved Xcode handed to Bazel.
   query equals `tests(//tests/...)` less `PYTHON_EXCLUDED`. In
   `test__words.py`: `flavor=tsan` is read; `preset=tsan` is refused with
   `Fix: just flavor=tsan`.
-- [ ] **Step 3: Run them** → `tools/bin/bazel test
+- [x] **Step 3: Run them** → `tools/bin/bazel test
   //tests/validation:test__bazel //tests/validation:test__words` fails (no
   module, no option).
-- [ ] **Step 4: Write** `_bazel.py`, `developer_dir`, the four tags, the
+- [x] **Step 4: Write** `_bazel.py`, `developer_dir`, the four tags, the
   recipes: each Bazel type's recipe `_<task>-<type>` gets
   `[metadata('bazel')]` and a body that runs its own selection alone
   (`{{ bazel_type }} <task> <type> {{ depth }}`, for `just _check-format`
@@ -660,7 +660,7 @@ guards; `flavor=`; the proved Xcode handed to Bazel.
   table. `check headers`' and `stubs`' old bodies (CMake's `sq_headers_alone`,
   `.venv`'s stubgen) go; `check links`, `libraries`, `analysis`, `includes`
   stop calling `validation._checks`.
-- [ ] **Step 5: Planted faults**, each undone: `check_format` written
+- [x] **Step 5: Planted faults**, each undone: `check_format` written
   `check_formats` in `SELECTIONS` → the real-Bazel case fails naming the
   type; a recipe with `[metadata('bazel')]` and no key → the first case
   fails; a test tagged `check` and `check_newkind` in a scratch `BUILD.bazel`
@@ -670,12 +670,12 @@ guards; `flavor=`; the proved Xcode handed to Bazel.
   `CHECK` in `engine/tests/core` → `just test local engine python` fails on
   `engine` while `python`'s row still shows its tests passed (one failing
   piece hides no other, within one command).
-- [ ] **Step 6: Run** the three tests → pass; `just check local all` → every
+- [x] **Step 6: Run** the three tests → pass; `just check local all` → every
   type passes, its table naming each; `just test local python engine sql` →
   pass; `tools/bin/bazel test --test_tag_filters=-full //...` → as many as
   before plus the new. The tag change in `group.bzl` touches shared files:
   both Linux places by change (**[GitHub]**), green.
-- [ ] **Step 7: Commit**: `build: just's checks and by-change tests run by
+- [x] **Step 7: Commit**: `build: just's checks and by-change tests run by
   Bazel (#106)`.
 
 ### Task 2: `checks.yml` on Bazel
