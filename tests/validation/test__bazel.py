@@ -402,6 +402,28 @@ def test_a_flavor_that_is_none_of_bazelrcs_is_refused(stand_in, monkeypatch, fla
     assert _bazel.unknown_flavor(HOME, "tsan") is None
 
 
+def test_an_empty_flavor_is_refused_where_a_type_reads_it(stand_in, monkeypatch):
+    """``just flavor= build local engine``: refused, as the command refuses
+    it, never taken for ``dev``."""
+    monkeypatch.setenv("SQ_FLAVOR", "")
+    monkeypatch.chdir(HOME)
+    assert _bazel.cli(["build", "engine", "fast"]) == 2
+    assert calls(stand_in) == []
+
+
+@pytest.mark.parametrize("flavor", ["", "tsan"])
+def test_a_type_that_reads_no_flavor_runs_in_dev(stand_in, monkeypatch, flavor):
+    """``validate`` and ``build docs`` read no ``flavor=``: run alone, they
+    take ``dev`` whatever it says, as the command does."""
+    monkeypatch.setenv("SQ_FLAVOR", flavor)
+    monkeypatch.chdir(HOME)
+    (stand_in / "answer").write_text("//validation:validate_gram_test check\n")
+    _bazel.cli(["validate", "gram", "fast"])
+    (run,) = [c for c in calls(stand_in) if c[0] == "test"]
+    assert "--config=dev" in run
+    assert not any(a.startswith("--config=") and a != "--config=dev" for a in run)
+
+
 @pytest.mark.parametrize(("code", "back"), [(0, 0), (3, 3), (1, 1), (4, 1)])
 def test_no_test_target_is_a_failure(stand_in, tmp_path, code, back):
     """Bazel's exit 4, "no test targets", comes back 1; the others as they are."""

@@ -40,6 +40,8 @@ def root(scratch, monkeypatch):
     (standins / f"{ODD}.py").write_text(_source("anomaly"))
     monkeypatch.syspath_prepend(str(standins))
     monkeypatch.chdir(tmp_path)
+    # The scratch repository's validation/, where --write puts the environment.
+    monkeypatch.setattr(entry, "ROOT", tmp_path / "validation")
     for name in (GOOD, BAD, ODD):
         monkeypatch.delitem(sys.modules, name, raising=False)
     yield tmp_path / "validation"
@@ -67,6 +69,20 @@ def test_write_puts_the_results_and_the_environment_in_the_tree_and_no_record(
     assert not _results(root, ODD).exists()
     assert f"{GOOD}: {{'pass': 1}}" in capsys.readouterr().out
     assert _record.load(_record.record_dir(root.parent.resolve()), GOOD) == []
+
+
+def test_write_puts_the_environment_in_the_repository_not_the_working_folder(
+    root, monkeypatch, tmp_path
+):
+    """``validation/environment.json`` is the repository's, beside the results,
+    wherever the command runs from."""
+    monkeypatch.setattr(entry, "RUNNERS", (GOOD,))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert entry._cli(["--write", GOOD]) == 0
+    assert (root / "environment.json").is_file()
+    assert not (elsewhere / "validation" / "environment.json").exists()
 
 
 def test_write_exits_1_on_a_failed_case_and_still_writes(root, monkeypatch, capsys):

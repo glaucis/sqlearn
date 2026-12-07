@@ -264,7 +264,8 @@ def _cli(argv: Sequence[str]) -> int:
     runners = tuple(args.runners) or RUNNERS
     if args.out is not None:
         return run_out(runners, args.out)
-    return write(runners, Path.cwd())
+    # The repository's, wherever the command runs from: beside the results.
+    return write(runners, ROOT.parent)
 
 
 if __name__ == "__main__":

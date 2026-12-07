@@ -486,6 +486,16 @@ def unknown_flavor(root: Path, flavor: str) -> str | None:
     )
 
 
+def reads_flavor(root: Path, task: str, kind: str) -> bool:
+    """Return whether the type `kind` of `task` reads ``flavor=``, as its
+    recipe's ``[metadata]`` in `root`'s justfile says."""
+    # Imported here: the command imports this module.
+    from validation import _command
+
+    found = _command.types(root, task).get(kind)
+    return found is not None and "flavor" in found.options
+
+
 def system() -> str:
     """Return this machine's system, by the grammar's word."""
     return {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
@@ -744,7 +754,11 @@ def cli(argv: Sequence[str]) -> int:
         return 2
     built = {s.build_only for s in chosen}
     build_only = built.pop()
-    flavor = os.environ.get("SQ_FLAVOR") or "dev"
+    # As the command does: a type that reads flavor= takes it as given (an
+    # empty one refused below), every other one dev.
+    flavor = (
+        os.environ.get("SQ_FLAVOR", "dev") if reads_flavor(root, task, kind) else "dev"
+    )
     refused = unknown_flavor(root, flavor)
     if refused is not None:
         # It reaches Bazel's --config=: refused before anything runs.
