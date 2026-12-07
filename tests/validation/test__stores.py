@@ -721,3 +721,37 @@ def test_the_copies_row_counts_the_copies_alone(tmp_path: Path) -> None:
     store = _store(tmp_path, "sq-check-*")
     assert _stores.store_size(store) == _stores.size(copy)
     assert store.path == temp
+
+
+def test_a_copy_made_this_hour_of_old_files_is_not_stale(tmp_path: Path) -> None:
+    """``copytree`` gives ``root`` its source's old time: the copy is judged
+    by its own folder's, set when it was made, so a running check's copy is
+    neither listed nor removed."""
+    copy = _copy(tmp_path / "temp", "sq-check-running", hours=72)
+    now = time.time()
+    os.utime(copy, (now, now))
+    assert _stores.stale(tmp_path, TODAY, TAG) == []
+    assert _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc") == []
+    assert (copy / "root" / "sub" / "file").exists()
+
+
+def test_a_copy_that_cannot_be_removed_stops_nothing_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another user's copy on a shared temporary folder: it is left for the
+    next time, and the rest still go."""
+    temp = tmp_path / "temp"
+    theirs = _copy(temp, "sq-check-a", hours=25)
+    ours = _copy(temp, "sq-check-b", hours=25)
+    real = _stores.shutil.rmtree
+
+    def some(path: Path) -> None:
+        if Path(path).name == theirs.name:
+            raise PermissionError
+        real(path)
+
+    monkeypatch.setattr(_stores.shutil, "rmtree", some)
+    removed = _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc")
+    assert removed == [ours]
+    assert theirs.exists()
+    assert not ours.exists()

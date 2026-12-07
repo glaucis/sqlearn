@@ -32,7 +32,7 @@ settings; the check removes its own, and one it left is stale after
 ``COPY_HOURS``."""
 
 COPY_HOURS = 24
-"""A check's copy last used more than this many hours ago is stale: no check
+"""A check's copy made more than this many hours ago is stale: no check
 runs for a day (ruling 14 of part 7a)."""
 
 MARKER = ".sq-last-used"
@@ -371,7 +371,7 @@ def stores(
             "a check whose own scratch folder lies under a checkout's settings "
             "(engine/bazel/check_main.py's copy_root)",
             "one a check while it runs",
-            f"the check; clean local stale ({COPY_HOURS} hours unused)",
+            f"the check; clean local stale (made {COPY_HOURS} hours ago)",
             pattern=f"{COPY_PREFIX}*",
         ),
     ]
@@ -472,14 +472,22 @@ def _children(folder: Path) -> list[Path]:
 
 
 def _copies(temp: Path, now: float) -> list[Path]:
-    """Return the checks' copies in `temp` last used more than
-    ``COPY_HOURS`` before `now`."""
+    """Return the checks' copies in `temp` made more than ``COPY_HOURS``
+    before `now`.
+
+    A copy is judged by its own folder's time, set when ``mkdtemp`` made it
+    and ``root`` was put in it, never by ``root``'s: ``copytree`` gives that
+    the copied folder's time, days old for a running check's copy.
+    """
     cutoff = now - COPY_HOURS * 3600
-    return [
-        folder
-        for folder in _children(temp)
-        if folder.name.startswith(COPY_PREFIX) and last_used(folder) < cutoff
-    ]
+    found = []
+    for folder in _children(temp):
+        if not folder.name.startswith(COPY_PREFIX):
+            continue
+        with contextlib.suppress(OSError):
+            if folder.lstat().st_mtime < cutoff:
+                found.append(folder)
+    return found
 
 
 def stale(
@@ -513,8 +521,8 @@ def stale(
         Under ``build/``, a ``cpython-*`` or ``coverage-cpython-*`` folder of
         another Python (none when `tag` is empty); under ``engine/build/``
         and ``.venvs/``, a folder last used more than ``STALE_DAYS`` before
-        `today`; in `temp`, a check's copy (``COPY_PREFIX``) last used more
-        than ``COPY_HOURS`` before `now`. Symlinks are never listed.
+        `today`; in `temp`, a check's copy (``COPY_PREFIX``) made more than
+        ``COPY_HOURS`` before `now`. Symlinks are never listed.
     """
     found = (
         [
@@ -553,12 +561,20 @@ def _shown(folder: Path, root: Path) -> str:
     return str(folder.relative_to(root) if folder.is_relative_to(root) else folder)
 
 
-def _removed(folder: Path) -> None:
-    """Remove `folder`, read-only files too: a check's copy is read-only."""
-    for path in [folder, *folder.rglob("*")]:
-        if not path.is_symlink():
-            path.chmod(path.lstat().st_mode | stat.S_IWUSR)
-    shutil.rmtree(folder)
+def _removed(folder: Path) -> bool:
+    """Remove `folder`, read-only files too: a check's copy is read-only.
+
+    Return whether it went; one that cannot (another user's, on a shared
+    temporary folder) is left for the next time, as ``trim`` leaves one.
+    """
+    try:
+        for path in [folder, *folder.rglob("*")]:
+            if not path.is_symlink():
+                path.chmod(path.lstat().st_mode | stat.S_IWUSR)
+        shutil.rmtree(folder)
+    except OSError:
+        return False
+    return True
 
 
 def _wheel_count(folder: Path) -> int:
@@ -702,7 +718,9 @@ def clean_stale(
         if not _removable(folder, root, temp):
             continue
         nbytes = size(folder)
-        _removed(folder)
+        if not _removed(folder):
+            print(f"left {_shown(folder, root)}: it cannot be removed")  # noqa: T201
+            continue
         removed.append(folder)
         freed += nbytes
         print(f"removed {_shown(folder, root)}  {_human(nbytes)}")  # noqa: T201

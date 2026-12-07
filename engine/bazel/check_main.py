@@ -72,8 +72,8 @@ or above for clang-format; the warnings for buildifier's lint); a tool it
 cannot start, or a program of the lock's packages its import path lacks
 (never one of the same name from elsewhere). Exit 1 when any step failed,
 every tool's output kept, and after each failed step its own `Fix:` line
-(FIXES): `just fmt local all` for a formatter, buildifier's command on the
-files for Bazel's, an edit at the lines named for the others.
+(FIXES): `just fmt local all` for a formatter, `just fmt local bazel` for
+Bazel's files, an edit at the lines named for the others.
 """
 
 import argparse
@@ -550,7 +550,7 @@ FIXES = {
     "rumdl fmt": _FORMAT,
     "clang-format": _FORMAT,
     "gersemi": _FORMAT,
-    "buildifier": "Fix: tools/bin/buildifier {files}",
+    "buildifier": "Fix: just fmt local bazel",
     "ruff check": "Fix: edit at each line ruff check named above",
     "rumdl check": "Fix: just fmt local all, then edit at each line still named",
     "buildifier lint": (

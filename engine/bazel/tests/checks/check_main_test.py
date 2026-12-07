@@ -311,7 +311,7 @@ FIX_OF = {
     "rumdl fmt": "Fix: just fmt local all",
     "clang-format": "Fix: just fmt local all",
     "gersemi": "Fix: just fmt local all",
-    "buildifier": "Fix: tools/bin/buildifier engine/BUILD.bazel",
+    "buildifier": "Fix: just fmt local bazel",
     "ruff check": "Fix: edit at each line ruff check named above",
     "rumdl check": "Fix: just fmt local all, then edit",
     "buildifier lint": "Fix: tools/bin/buildifier -lint=fix",

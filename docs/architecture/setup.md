@@ -141,9 +141,9 @@ one commit. The move is
 calls Bazel, and the CMake build is the one the checks run. Bazel's own checks
 (`engine/bazel/checks.bzl`, one test a kind a directory) print, after each
 failed step, its own `Fix:` line: `just fmt local all` for a formatter,
-`tools/bin/buildifier` on the files for a Bazel file, an edit at the lines
-named for the others. `just fmt local bazel` (and `all`) runs buildifier's
-formatting, its lint off, over every Bazel file git lists.
+`just fmt local bazel` for a Bazel file, an edit at the lines named for the
+others. `just fmt local bazel` (and `all`) runs buildifier's formatting, its
+lint off, over every Bazel file git lists.
 
 The workspace is at the root: `MODULE.bazel` names each rule set's version,
 `MODULE.bazel.lock` (committed) holds each one's checksum, and `.bazelrc` gives

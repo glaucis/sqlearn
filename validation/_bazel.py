@@ -662,6 +662,8 @@ def analysis(root: Path, flavor: str, patterns: Path) -> int:
     A dry run's 1 is its answer only after this passed: Bazel answers 1 to
     an out-of-date test and to a broken BUILD file alike (``OUT_OF_DATE``).
     """
+    # `bazel build` reads none of .bazelrc's `test:` lines, so a failure of
+    # the test configuration alone passes here and still reads "out of date".
     command = [
         bazel(root),
         "build",
