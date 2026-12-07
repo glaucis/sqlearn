@@ -93,7 +93,11 @@ Every numeric element type is accepted and computed as DOUBLE.
 
 - **`sqlearn_eigh(a)`**: the eigen-decomposition of a symmetric matrix.
   Returns `STRUCT(values DOUBLE[], vectors DOUBLE[][])`:
-  - `values` in ascending order, as LAPACK and numpy give them (the agent's
+  - `values` in ascending order, as LAPACK and numpy give them, except that
+    sqlearn sorts the pairs where LAPACK returns them unsorted with info 0
+    (found by the fuzzer on Accelerate's `dsyevd`, `f924519`, input
+    `engine/fuzz/corpus/linalg/eigenvalues_out_of_order`), so on such a matrix
+    its order differs from numpy-on-Accelerate's (the agent's
     call: the order anyone reading `eigh` expects; PCA reverses it), as
     computed: a rank-deficient Gram matrix gives tiny negatives where the
     exact value is 0, and they are returned, not clamped (the agent's call:

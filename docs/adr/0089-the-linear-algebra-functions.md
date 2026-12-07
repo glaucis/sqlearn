@@ -40,7 +40,11 @@ priority."
   `sqlearn_gram`'s `xtx` has (LIST, not ARRAY: ADR 0088). Every numeric element
   type is accepted and computed as DOUBLE.
 - **`sqlearn_eigh`** returns `STRUCT(values DOUBLE[], vectors DOUBLE[][])`:
-  - `values` ascending, as LAPACK and numpy give them, and as computed: a
+  - `values` ascending, as LAPACK and numpy give them (sqlearn sorts the pairs
+    where LAPACK returns them unsorted with info 0, as the fuzzer found on
+    Accelerate's `dsyevd`, `f924519`, `engine/fuzz/corpus/linalg/
+    eigenvalues_out_of_order`; on such a matrix the order differs from
+    numpy-on-Accelerate's), and as computed: a
     rank-deficient Gram matrix gives tiny negatives where the exact value is 0,
     returned, not clamped (PCA clamps them, as variance);
   - `vectors[k]` is the k-th eigenvector, a row (numpy's are columns);

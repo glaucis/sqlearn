@@ -22,8 +22,10 @@ namespace {
 
 /// Put the eigenpairs in ascending order of value where LAPACK left them out
 /// of it, each vector moving with its value: a selection sort, as LAPACK's
-/// own dsteqr sorts (its label 160), which swaps the fewest vectors. Already
-/// ascending, nothing moves.
+/// own dsteqr sorts (its label 160), which swaps the fewest vectors. It is not
+/// stable on ties, which is harmless: the vectors of equal values span one
+/// eigenspace, and the order is deterministic. Already ascending, nothing
+/// moves.
 /// @param p The order.
 /// @param values The eigenvalues, finite.
 /// @param vectors Their vectors, vector k at [k · p, k · p + p).
