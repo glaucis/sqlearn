@@ -3,17 +3,17 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-07 · Branch: `bazel-part-7` (part 7 of the move to Bazel,
-the cut-over, **stopped at task 9's checkpoint**: 7a's tasks 1 to 9 built and
-reviewed, `cf3f34b` to this commit, pushed, not merged; `main` as on
-2026-12-07, part 8 merged) · Checks on the stop's tree: every task's
-`just check local all` passed (task 8's last on `b06c4c6`, 20 rows), and the
-by-change tier on this Mac (1,010 tests, 963 pass, 47 skipped as
-incompatible); task 9's `just verify local` runs all passed (the timings);
-Linux by change green on `b06c4c6` (47937911649, 47937917792), Linux full on
-`264acb5` (47782155481, 47782165546), Windows by change on `a772daa`
-(47777727041, 47777732143); this commit, docs alone, `just check local links
-spelling` and the hook
+Updated: 2026-12-07 · Branch: `bazel-part-7` (part 7 of the move to Bazel, the
+cut-over, **stopped at task 9's checkpoint**: 7a's tasks 1 to 9 built and
+reviewed, `cf3f34b` to this commit, pushed, not merged; `main` as on 2026-12-07,
+part 8 merged) · Checks on the stop's tree: tasks 1 to 8's
+`just check local all` passed (task 9 was docs alone; task 8's last on
+`b06c4c6`, 20 rows), and the by-change tier on this Mac (1,010 tests, 963 pass,
+47 skipped as incompatible); task 9's `just verify local` runs all passed (the
+timings); Linux by change green on `b06c4c6` (47937911649, 47937917792), Linux
+full on `264acb5` (47782155481, 47782165546), Windows by change on `a772daa`
+(47777727041, 47777732143); this commit, docs alone,
+`just check local links spelling` and the hook
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -118,29 +118,30 @@ function answers listed here for him.
 "Measured", "Part 7, the checkpoint"): started on his word of 2026-12-05 (the
 same again for part 7, below), built by a nested session on `bazel-part-7`, cut
 from `main` at `23999c2`, Opus implementers and reviewers, each task reviewed
-and fixed. 7a's tasks 1 to 8 are built and reviewed: every `just` command
-runs Bazel (the checks and the by-change tests in one query and one `bazel
-test`; `validate`, `build engine`, `docs`, `package`, `site`, and the new
+and fixed. 7a's tasks 1 to 8 are built and reviewed: every Bazel type of `just`
+runs through one Bazel run (`fmt` but `fmt bazel`, `fetch`, `clean`, `bench` and
+the plain checks do not; the checks and the by-change tests in one query and one
+`bazel test`; `validate`, `build engine`, `docs`, `package`, `site`, and the new
 by-hand `build results` and `build database`; the full tier's types as
 `full.sh`'s rows; `preset=` refused for `flavor=`); `checks.yml` runs Bazel's
 checks on Linux; `uv sync` compiles nothing (our own build backend,
 `engine/backend/`), and `just build local module` puts Bazel's module into
-`build/module/`, which `.venv`'s `sqlearn.pth` names; `verify` is one
-by-change Bazel run with the plain checks beside it, `deep` every `full.sh`
-row, `sweep` both compared; the bench queue reads Bazel's identity;
-buildifier is in `fmt` and the hook; clangd reads Bazel's database. Task 9
-measured the pass mark's two timings: after one changed line of a C++ test
-file `just verify local` took a median 41.2 s against 30 s (missed), after one
-live line of core's `error.cpp` 98.6 s against 3 minutes (met). The stop rule
-fired: 7b (the workflows), 7c (the deletions) and 7d (the docs, the mark, the
-merge) are not built, nothing is deleted, nothing merged; the branch is
-pushed. The CMake build is still in the tree beside Bazel. Faults found and
-fixed on the way: the backend's METADATA in CRLF on Windows (`b44a2f9`); the
-Actions caches over 8 GB failing every clean job (the merged `bazel-part-8`'s
-four entries deleted, 3.66 GB); Bazel 9.3.3's `--check_tests_up_to_date`
-exiting 1 alike for out of date and a broken BUILD (`28d200f`); a fresh check
-copy judged stale (`b06c4c6`); and the plan's own defect, ruling 1's source
-line not existing and `parse_version.cpp` dead in the module.
+`build/module/`, which `.venv`'s `sqlearn.pth` names; `verify` is one by-change
+Bazel run with the plain checks beside it, `deep` every `full.sh` row, `sweep`
+both compared; the bench queue reads Bazel's identity; buildifier is in `fmt`
+and the hook; clangd reads Bazel's database. Task 9 measured the pass mark's two
+timings: after one changed line of a C++ test file `just verify local` took a
+median 41.2 s against 30 s (missed), after one live line of core's `error.cpp`
+98.6 s against 3 minutes (met). The stop rule fired: 7b (the workflows), 7c (the
+deletions) and 7d (the docs, the mark, the merge) are not built, nothing is
+deleted, nothing merged; the branch is pushed. The CMake build is still in the
+tree beside Bazel. Faults found and fixed on the way: the backend's METADATA in
+CRLF on Windows (`b44a2f9`); the Actions caches over 8 GB failing every clean
+job (the merged `bazel-part-8`'s four entries deleted, 3.66 GB); Bazel 9.3.3's
+`--check_tests_up_to_date` exiting 1 alike for out of date and a broken BUILD
+(`28d200f`); a fresh check copy judged stale (`b06c4c6`). Found and worked
+around, not fixed: the plan's own defect, ruling 1's source line not existing
+and `parse_version.cpp` dead in the module (the timing taken on `error.cpp`).
 
 **Part 8 in one paragraph** (plans
 `docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
@@ -300,9 +301,11 @@ everything, the wheel users install included. How a tool's version moves:
   `test_tools_by_path`. The agent recommends splitting or sharding
   `test_commit_msg` and narrowing the seven `external` tests of `//tests/...`
   to the files they read, so a C++ change no longer runs them, then taking the
-  timing again before 7b: it cuts the path without loosening anything (each
-  test still runs when what it reads changes). It costs one or two tasks
-  before 7b, overturns ruling 21 (they stay `external`), and meeting 30 s
+  timing again before 7b: it cuts the path, and loosens nothing where the
+  declared input lists are true (`sweep` catches a missing input only when it
+  makes a test fail). It costs one or two tasks before 7b, overturns ruling
+  21 (they stay `external`), loosens exactly as far as the lists are wrong
+  (most of all `test__bazel`'s wide one), and meeting 30 s
   afterwards is an inference, not measured. The other ways (tag them `full`,
   a loosening; narrow part 4's six alone, borderline; and others) are weighed
   in the index plan's "Waiting on Tomas", its first item. (since 2026-12-07)
@@ -639,7 +642,8 @@ reopen what he has ruled.
 
 - **A line dead-stripped from the module measures nothing of its
   dependents**: the module links with `-Wl,-dead_strip`, so a changed line of
-  `parse_version.cpp` (every symbol `<<dead>>` in `build/module/_duckdb.map`)
+  `parse_version.cpp` (every symbol of its own, `sq::core::*`, `<<dead>>` in
+  `build/module/_duckdb.map`)
   left `_duckdb.abi3.so` byte-identical, and part 7's first "group source"
   timing paid nothing of the module's tests. Check the map before timing a
   change, and the module's digest after. (2026-12-07)
