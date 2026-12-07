@@ -10,8 +10,9 @@
 # nothing, then runs <program> with <args> in its place. The sanitizers read
 # their options left to right, so the flavour's come first and the user's
 # (a --test_env=TSAN_OPTIONS=... of the command) win. With SQ_SANITIZER_ENV
-# empty or unset it changes nothing. Every test program and canary of ours
-# runs through it (sq_launched_test, engine/bazel/compile_test.bzl).
+# empty or unset it changes nothing. SQ_PATH_FIRST, when set, is a folder
+# put first on the PATH. Every test program and canary of ours runs through
+# it (sq_launched_test, engine/bazel/compile_test.bzl).
 set -eu
 
 if [ "$#" -lt 1 ]; then
@@ -43,5 +44,13 @@ for entry in ${SQ_SANITIZER_ENV:-}; do
     fi
 done
 set +f
+
+# A folder put first on the PATH, SQ_PATH_FIRST, a variable of the test's
+# own: on Windows the folder of MSVC's AddressSanitizer runtime, which dev's
+# programs load (flags.bzl's SQ_TEST_ENVIRONMENT). Empty or unset, nothing.
+if [ -n "${SQ_PATH_FIRST:-}" ]; then
+    PATH="$SQ_PATH_FIRST:$PATH"
+    export PATH
+fi
 
 exec "$@"

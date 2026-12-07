@@ -3,14 +3,15 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-06 · Branch: `main` (part 6 of the move to Bazel merged on
-2026-12-06, after part 5 on 2026-12-05 and parts 1 to 4 before it; `main` holds
-Phase 3a, all but its benchmark run) · Checks on `c36530c`, part 6's last
-commit before the merge: `just check local all` and `just verify local` passed
-(load 3.1 at the start; sql, sanitize, leaks, fuzz, mutate, coverage, gram,
-linalg, package and docs ran); the by-change tier on Linux green (x64
-47614712512, arm64 47614714787); the full tier on `d82074f` passed on this Mac
-in 19.0 minutes (11 rows) and on Linux (x64 47609762931, arm64 47609767757)
+Updated: 2026-12-07 · Branch: `main` (part 8 of the move to Bazel, Windows,
+merged on 2026-12-07, after part 6 on 2026-12-06 and parts 1 to 5 before it;
+`main` holds Phase 3a, all but its benchmark run) · Checks on part 8's final
+tree: `just verify local` passed on `92ff4c9` (load 7.3 at the start, every
+row), and `just check local all` on this closing commit; the final runs on
+`03cdbdd` green on all four places in both tiers (Windows x64 47714568893,
+47714572777; arm64 47714576209, 47714579608; Linux x64 47714583065,
+47714586775; arm64 47714590770, 47714593790); Linux by change on the eigh fix
+`f924519` green (47720513677, 47720516650)
 
 Verify with: `just check local all` and the test types the work touches;
 `just verify local` and `just verify local deep` only on Tomas's word (ADR
@@ -24,11 +25,11 @@ built, reviewed and merged into `main` (2026-12-04), each pass mark met; part 4,
 Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
 (below). Part 5, the full tier's proofs, is merged (2026-12-05, `4ad560f`), its
 mark met for every kind of proof. Part 6, every check a Bazel test target, is
-merged (2026-12-06), its mark met. Part 8's plans (Windows, #89) are written
-(`docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md` and
-`docs/plans/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md`),
-reviewed by a fresh subagent; a nested session builds them, as his word of
-2026-12-04 says (below).** Read, in this order: `docs/plans/2026-12-03-bazel.md`
+merged (2026-12-06), its mark met. Part 8, Windows (#89's stages 1 and 2)
+under Bazel, is merged (2026-12-07), its mark met. Part 7, the cut-over, is
+next: no plan is written; the coordinating session's subagents write it, then
+a nested session builds it, as his word of 2026-12-04 says (below).** Read, in
+this order: `docs/plans/2026-12-03-bazel.md`
 (the index: the nine parts, each one's pass mark and state, what is measured,
 what waits on him), `docs/specs/bazel.md` (the design, the agent's, on his word
 "I will approve ... if you can just do it"), `docs/specs/bazel-inventory.md`
@@ -78,6 +79,28 @@ context... and just keep going...". Taken to allow pushes, GitHub runs and
 `just verify local`; not merges, until his later word ("when part 3 is done.
 merge all to main... spawn agents to write part 4 plan and update handoff
 update handoff. commit all and push."); never benchmarks.
+
+**Part 8 in one paragraph** (plans
+`docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
+and
+`docs/plans/archived/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md`;
+the index plan's "Part 8a, as built", "Part 8b, as built", "Part 8's pass mark,
+line by line" and "Measured"): today's two green Windows stages are green under
+Bazel on GitHub's `windows-2025` and `windows-11-arm`, by change and in the full
+tier, no test lost. Windows is a place of the build; Bazel 9.3.3's release
+binaries pinned in `tools/checksums.txt`; a rule-based MSVC toolchain of ours
+(`@sq_msvc`, the image's Visual Studio, no flag of its own, `/Brepro`), MSVC's
+flags in the one file, links declaring their `.pdb` and a cached one fetched
+(`.bazelrc`'s `--remote_download_regex`); the groups' tests in `dev`, `debug`
+and `release`; DuckDB's step `:step_msvc` (Ninja, `/MT`, ccache, 30 and 23
+minutes cold, about a minute warm); the module `_duckdb.pyd` of the stable ABI,
+linked in `release` alone; Bazel's Python 3.12 and today's Python tests
+(`SQ_WINDOWS_SKIPPED`, `SQ_WINDOWS_NOT_BUILT`). No check runs on Windows, and
+what CMake does not build there Bazel does not either. `full.sh --place windows`
+is three rows; `bazel.yml -f place=windows-x64|windows-arm64`. By change 597
+tests, 165 pass, 432 skipped as listed; the full tier `dev` 168, `debug` 145,
+`release` 166. `just verify local` found a Phase 3a fault on the way (eigh's
+unsorted eigenvalues on Accelerate), fixed in `f924519`.
 
 **Part 6 in one paragraph** (plans
 `docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md` and
@@ -203,6 +226,46 @@ everything, the wheel users install included. How a tool's version moves:
   goes on. Look at `gh run list` before saying a run started or failed.
 
 ## Waiting on the user
+
+- **Part 8's rulings and findings, built, his to overrule** (each in the index
+  plan, "Waiting on Tomas", its first item). Above all:
+  **ruling 9's departure**, the five Windows sources get no clang-tidy unit (no
+  check runs on Windows; a clang-tidy of the image's Visual Studio untried: try
+  it?); **the Windows Bazel checksums** taken from GitHub's digests and the
+  release's `.sha256` files, not a local `shasum` (a compromised source would
+  fool both); **the merged branches' cache entries deleted**, `bazel-part-4`'s
+  (`bazel-linux-arm64-47471504003-1`, `bazel-linux-x64-47471501207-1`),
+  `bazel-part-5`'s (`bazel-linux-x64-47550128448-1`,
+  `bazel-linux-arm64-47550131789-1`) and, past the ruling's names,
+  `bazel-part-6`'s (`bazel-linux-arm64-47614714787-1`,
+  `bazel-linux-x64-47614712512-1`);
+  **`sqlearn_eigh` now sorts eigenpairs LAPACK left unsorted** (`f924519`, ADR
+  0089's clause in `92ff4c9`), sort chosen over refusal, untried on OpenBLAS
+  beyond the green Linux runs; **the `.pdb` fetch regex** in `.bazelrc` (every
+  cached `.pdb` downloaded); **a loss: Windows keeps no folder read-only**
+  (`pytest_main_test`'s two read-only cases skipped there);
+  **the module linked in `release` alone**; **`python3.lib`'s one source**
+  rules_python's abi3 headers; **`DUCKDB_STATIC_BUILD` on every place**;
+  **`_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS` not given** to the extension,
+  where CMake's DuckDB directory gives it;
+  **ccache knows `cl` by its content alone** (`CCACHE_COMPILERCHECK=content`: a
+  changed compiler DLL could be served stale objects);
+  **`wrapper_test`'s TERM race** (47700385230), undiagnosed (a follow-up
+  issue?); **today's Windows Python tests stop at collection errors**
+  (`test__tools.py`, `test_linalg_benchmark.py`), written, not fixed;
+  **the pre-commit hook runs no buildifier**; **the docs tagger** flips
+  `docs/architecture/testing.md`'s `type` and wrote into a test fixture (exclude
+  fixtures, pin the type?). The rest, briefly: the twenty rulings settled before
+  the plans; MSVC's tools as `bin/`, the minimal environment, `/Brepro`, the
+  identity `MSVC 19.52.37029.0`; `:step_msvc` in `<output base>/_duckdb` with no
+  lock, `CMAKE_OBJECT_PATH_MAX 240`; `/Gw` on the extension;
+  `MSYS2_ARG_CONV_EXCL`; the wheel package not Windows' until stage 3; Windows'
+  three full rows, the Python tests run twice there; a broken crash handler
+  passes by change on Windows; `msvc_profile_lines` never run; the stable ABI
+  held by the DLL names alone; the reference run's count (821 skipped, not 816);
+  task 11's review folded into the whole-branch review. (since 2026-12-07)
+- **Branch `bazel-part-8`**: merged; on GitHub and here. Delete it, with the
+  other `bazel-part-*` branches below? (since 2026-12-07)
 
 - **Part 6's rulings and findings, built, his to overrule** (each in the
   index plan, "Waiting on Tomas", its first two items, part 6a's and 6b's).
@@ -409,16 +472,12 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 8, Windows (#89), by its two plans
-   `docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
-   (tasks 1 to 6, the first stage, ending in a checkpoint) and
-   `docs/plans/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md`
-   (tasks 7 to 11, the second stage and the mark), written 2026-12-06, built on
-   `bazel-part-8` in one nested session; its twenty rulings are 8a's "Settled
-   before this plan", his to overrule; then part 7, the cut-over, its plan
-   written when part 8 is done. #103 is the idea it carries out. The review of
-   the tooling's size follows it, of what is left. For the cut-over (part 7,
-   listed in the index plan's "What each later part must settle"): `.clangd`
+1. **The move to Bazel (#106)**: part 7, the cut-over, the move's last part:
+   its plan next, written by the coordinating session's subagents, then built
+   on `bazel-part-7` in one nested session. Windows' stages 3 and 4 (#89) stay
+   paused. #103 is the idea it carries out. The review of the tooling's size
+   follows it, of what is left. For the cut-over (listed in the index plan's
+   "What each later part must settle", Windows' items among them): `.clangd`
    onto Bazel's database, `just check` and `just validate` by the tags
    `check_<kind>` and `validate`, `just fmt` learning buildifier, the deletions
    of `_checks.py`, `_tidy.py`, `_record.py` and the test files of fate D or R;
@@ -437,8 +496,8 @@ GitHub runs only on Tomas's word, asked once with what they start and cost
    and `std::mdspan` (below). The seams for G2's and G3's specs are on #82,
    #99 and #100.
 
-Later, in no order: #89 Windows (stage 3, then 4;
-`docs/plans/2026-11-30-windows.md`);
+Later, in no order: #89 Windows (stage 3, then 4, paused; stages 1 and 2 are
+under Bazel since part 8; `docs/plans/2026-11-30-windows.md`);
 #91 (a cold run compiles DuckDB twice); a sweep, the first since the justfile
 rewrite (`just verify local sweep`, up to an hour on every core, on his word);
 the module's fingerprint taken once a command (6 to 13 s each type); the long
@@ -465,6 +524,26 @@ question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. He decided Clang for Linux and was asked again: do not
 reopen what he has ruled.
 
+- **A `continue-on-error` hides a failure on one place**: the analysis step's
+  hid an arm64-only failure (rumdl and typos have no win_arm64 wheel) for four
+  tasks, while x64's log was read as the answer. Read both places' logs, and
+  make a step a gate as soon as it can be. (2026-12-07)
+- **A full run after a by-change run restores a pruned entry**: each place
+  keeps one Actions entry, and a by-change run prunes the full rows' files
+  from it, so the next full run recompiles them. (2026-12-07)
+- **A failed `bazel.yml` run still saves its cache entry** (`always()`): a
+  later run's "cached" results may come from a failed run that executed them.
+  (2026-12-07)
+- **Windows' actions run unsandboxed**, so a tool looks above its folder up to
+  the execroot: a child pytest with no config of its own took the execroot as
+  its root (`03cdbdd`). Give such a tool its own config. (2026-12-07)
+- **Git's bash turns `/W4`-style arguments into paths** (MSYS2's conversion):
+  an MSVC flag passed through a shell script needs `MSYS2_ARG_CONV_EXCL`
+  (`b8c7f73`). (2026-12-07)
+- **A cached MSVC link comes without its `.pdb`** unless the link declares it
+  (`generate_pdb_file`) and the command fetches it (`.bazelrc`'s
+  `--remote_download_regex`); only the full tier's fresh runs see it.
+  (2026-12-07)
 - **`bazel test --test_tag_filters=-full` still builds a filtered test's
   data**, and every non-test target the patterns name: it built the sanitized
   DuckDB in the by-change tier until `.bazelrc` gained `test
@@ -556,6 +635,26 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Part 8 of the move to Bazel, Windows (#89's stages 1 and 2), merged into
+  `main`** (2026-12-07, branch `bazel-part-8`, `3dc15d1` to `342b0e6`; plans
+  archived,
+  `docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
+  and
+  `docs/plans/archived/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md`),
+  run on his word of 2026-12-04 by a nested session with subagents, each task
+  reviewed and fixed; the whole branch reviewed in four slices (0 Critical, 2
+  Important: no Linux full run on the branch, then run on `7f94c8e`; row 8 stale
+  and a commit misnamed, fixed in `e4e4a25`; the re-review clean). Faults found
+  and fixed on the way: the analysis of `//...` failing on `windows-11-arm` from
+  task 7 to 11 behind `continue-on-error` (`0b8bdcc`); a cached MSVC link
+  without its `.pdb` (`1d15798`, `fdc4ce3`); Git's bash turning `/W4` into a
+  path (`b8c7f73`); LNK4217 on every module link, `DUCKDB_STATIC_BUILD` missing
+  since part 2 (`7398f8f`); today's Linux `today` job running no Python test
+  since part 6 (`89dcfac`); the child pytest's root rising to the execroot on
+  Windows (`03cdbdd`). `just verify local` failed on `e4e4a25`: fuzzing found
+  `sqlearn_eigh` passing on eigenvalues Accelerate's `dsyevd` left unsorted, a
+  Phase 3a fault, fixed in `f924519` and `92ff4c9`; it then passed on `92ff4c9`.
 
 - **Part 6 of the move to Bazel, merged into `main`** (2026-12-06, branch
   `bazel-part-6`, `cd7749a` to `c36530c`; plans archived,

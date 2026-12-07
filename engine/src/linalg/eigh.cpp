@@ -20,18 +20,42 @@ namespace sq::linalg {
 
 namespace {
 
-/// Check what a driver answered, then write the vectors out with the sign
-/// rule.
+/// Put the eigenpairs in ascending order of value where LAPACK left them out
+/// of it, each vector moving with its value: a selection sort, as LAPACK's
+/// own dsteqr sorts (its label 160), which swaps the fewest vectors. It is not
+/// stable on ties, which is harmless: the vectors of equal values span one
+/// eigenspace, and the order is deterministic. Already ascending, nothing
+/// moves.
+/// @param p The order.
+/// @param values The eigenvalues, finite.
+/// @param vectors Their vectors, vector k at [k · p, k · p + p).
+void ascending(std::size_t p, std::span<double> values, std::span<double> vectors) {
+    if (std::ranges::is_sorted(values)) {
+        return;
+    }
+    for (std::size_t i = 0; i + 1 < p; ++i) {
+        const auto rest = values.subspan(i);
+        const auto least = std::ranges::min_element(rest);
+        if (least != rest.begin()) {
+            const auto k = i + static_cast<std::size_t>(least - rest.begin());
+            std::iter_swap(rest.begin(), least);
+            std::ranges::swap_ranges(vectors.subspan(i * p, p), vectors.subspan(k * p, p));
+        }
+    }
+}
+
+/// Check what a driver answered, put it in ascending order, then write the
+/// vectors out with the sign rule.
 /// @param driver LAPACK's routine, for the message.
 /// @param p The order.
 /// @param info LAPACK's info.
-/// @param values The eigenvalues it wrote.
-/// @param from Its vectors, vector k at [k · p, k · p + p).
+/// @param values The eigenvalues it wrote, put in ascending order here.
+/// @param from Its vectors, vector k at [k · p, k · p + p), moved with them.
 /// @param to The vectors returned, the same layout.
 /// @throws sq::core::Error when LAPACK did not converge, or a value is not
 ///         finite.
-void finish(std::string_view driver, std::size_t p, int info, std::span<const double> values,
-            std::span<const double> from, std::span<double> to) {
+void finish(std::string_view driver, std::size_t p, int info, std::span<double> values,
+            std::span<double> from, std::span<double> to) {
     // A negative info is an argument LAPACK refused, the workspace too
     // small among them: a bug of the caller's.
     SQ_EXPECTS(info >= 0);
@@ -60,6 +84,15 @@ void finish(std::string_view driver, std::size_t p, int info, std::span<const do
             "eigenvalues are the true ones times s and whose eigenvectors are the same, and keep "
             "s beside it");
     }
+
+    // LAPACK promises the values ascending when info is 0, but Accelerate's
+    // dsyevd (and dsyev) can return them unsorted with info 0 on a badly
+    // scaled matrix. Reference LAPACK's dsteqr has such a path: at its
+    // iteration cap it returns before its sort, with info 0 when every
+    // off-diagonal has deflated. The pairs themselves were within eigh's
+    // bounds; only their order was wrong, and a permutation is exact
+    // (engine/fuzz/corpus/linalg/eigenvalues_out_of_order).
+    ascending(p, values, from);
 
     // The sign rule: each vector's entry of largest |·| positive, the first
     // such entry on a tie. A negation is exact.

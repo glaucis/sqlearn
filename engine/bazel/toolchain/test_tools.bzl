@@ -14,6 +14,10 @@ the Python tests what they run by name beside Bazel's own Python:
   `versions`: every Python test has it among its inputs, so a moved tool
   reruns them.
 
+On Windows each link is named with `.exe`, as Windows finds a program on the
+PATH (`bin/just.exe`), and `bin/just`, `bin/uv` and `bin/git` are aliases of
+them, so every label is the same on every place (part 8b's task 10).
+
 It is not part of the C++ toolchains' identity: a moved uv need not recompile
 the C++. The repository is made again when PATH or DEVELOPER_DIR changes, when
 a program found moves (each is watched where it really is), or when the tools'
@@ -29,7 +33,17 @@ _PROGRAMS = {
     "git": "install git",
 }
 
+# On Windows, each program's label as on every other place.
+_ALIAS = """
+alias(
+    name = "bin/{name}",
+    actual = "bin/{name}.exe",
+)
+"""
+
 def _impl(rctx):
+    windows = rctx.os.name.startswith("windows")
+    suffix = ".exe" if windows else ""
     lines = []
     for name, fix in _PROGRAMS.items():
         program = rctx.which(name)
@@ -38,7 +52,7 @@ def _impl(rctx):
 
         # The program itself, not Homebrew's link to it: an upgrade moves it.
         rctx.watch(program.realpath)
-        rctx.symlink(program, "bin/" + name)
+        rctx.symlink(program, "bin/" + name + suffix)
         done = rctx.execute([str(program), "--version"], timeout = 60)
         if done.return_code != 0:
             fail("{} --version failed: {}\nFix: {}".format(program, done.stderr.strip(), fix))
@@ -61,8 +75,8 @@ package(default_visibility = ["//visibility:public"])
 filegroup(
     name = "bin",
     srcs = [
-        "bin/just",
-        "bin/uv",
+        "bin/just{suffix}",
+        "bin/uv{suffix}",
     ],
 )
 
@@ -70,7 +84,7 @@ filegroup(
 # runfiles.
 filegroup(
     name = "git",
-    srcs = ["bin/git"],
+    srcs = ["bin/git{suffix}"],
     data = ["identity"],
 )
 
@@ -80,7 +94,7 @@ exports_files([
     "tools_bin",
     "versions",
 ])
-""")
+{aliases}""".format(suffix = suffix, aliases = "".join([_ALIAS.format(name = name) for name in _PROGRAMS]) if windows else ""))
 
 sq_test_tools = repository_rule(
     implementation = _impl,

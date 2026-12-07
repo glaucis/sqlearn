@@ -6,7 +6,8 @@ It holds what the wheel's CMake build installs (engine/cmake/
 duckdb_package.cmake and pyproject.toml's packages), laid out as a
 site-packages folder:
 
-- `_duckdb.abi3.so`, the binary;
+- the binary at the folder's top, under its own name: `_duckdb.abi3.so` on
+  macOS and Linux, `_duckdb.pyd` on Windows (sq_module, SQ_MODULE_NAME);
 - `duckdb/`, `adbc_driver_duckdb/` and `_duckdb-stubs/`, duckdb-python's
   packages as they are, but for two files its own build backend would write
   and ours does not run: `duckdb/_version.py`, whose one line reading the
@@ -91,7 +92,7 @@ if [ "$count" != 1 ]; then
 fi
 
 mkdir -p "$site/duckdb"
-cp "$module" "$site/_duckdb.abi3.so"
+cp "$module" "$site/${module##*/}"
 while read -r source place; do
   mkdir -p "$site/${place%/*}"
   cp "$source" "$site/$place"
@@ -222,7 +223,7 @@ sq_site = rule(
     doc = "The folder a Python imports sqlearn and duckdb from: the binary, duckdb-python's packages, sqlearn and its metadata.",
     attrs = {
         "module": attr.label(
-            doc = "The binary, _duckdb.abi3.so (sq_module).",
+            doc = "The binary, _duckdb.abi3.so or on Windows _duckdb.pyd (sq_module), copied under its own name.",
             allow_single_file = True,
             mandatory = True,
         ),

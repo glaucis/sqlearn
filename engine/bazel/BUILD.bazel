@@ -9,7 +9,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
 
 # The per-directory checks (engine/bazel/checks.bzl): the main each runs, the
 # cover test's body (//:checks_cover_test), the warnings buildifier's lint
@@ -25,8 +25,12 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
+# Not Windows': no check runs there (ruling 9 of part 8a), and rumdl and
+# typos have no win_arm64 wheel, so the hub would build them from their
+# sources with Rust in the analysis of //... (run 47705551261).
 py_library(
     name = "check_tools",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     visibility = ["//visibility:public"],
     deps = sq_on_our_platforms([
         "@sqlearn_pypi//gersemi",
@@ -38,9 +42,11 @@ py_library(
 
 # The docstrings checks' tools (numpydoc, pydoclint), each run on this
 # Python as `python -m`; and the typing test's (ty, mypy), run in an
-# environment of their own (check_main.py's typing kind).
+# environment of their own (check_main.py's typing kind). Checks' tools, so
+# not Windows'.
 py_library(
     name = "docstring_tools",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     visibility = ["//visibility:public"],
     deps = sq_on_our_platforms([
         "@sqlearn_pypi//numpydoc",
@@ -50,6 +56,7 @@ py_library(
 
 py_library(
     name = "typing_tools",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     visibility = ["//visibility:public"],
     deps = sq_on_our_platforms([
         "@sqlearn_pypi//mypy",
@@ -76,6 +83,10 @@ py_test(
     srcs = ["compile_lines_cases_test.py"],
     # No __init__.py is made: the test imports the module by its name.
     legacy_create_init = 0,
+    # Not Windows': the compile lines' rewriting is clangd's and clang-tidy's,
+    # Clang's lines alone, and no check runs on Windows (ruling 9 of part 8a's
+    # plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
@@ -105,6 +116,10 @@ py_test(
     ],
     # No __init__.py is made: the test imports the module by its name.
     legacy_create_init = 0,
+    # Not Windows': clangd's compile database is built on macOS's default
+    # toolchain alone (part 6), and no check runs on Windows (ruling 9 of part
+    # 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = [":compile_lines"] + sq_on_our_platforms(["@sqlearn_pypi//pytest"]),
 )
 
@@ -142,6 +157,13 @@ exports_files(
     ],
 )
 
+# A Windows runner's home .bazelrc (part 8, ruling 5), which bazel.yml copies
+# there: for bazel.yml's test, which reads its startup lines.
+exports_files(
+    ["windows_runner.bazelrc"],
+    visibility = ["//tests/checks:__pkg__"],
+)
+
 exports_files(
     ["flags.bzl"],
     visibility = ["//engine/bazel/tests:__pkg__"],
@@ -157,11 +179,15 @@ py_binary(
     deps = ["//validation:lib"],
 )
 
-# The tests a Linux run skips as incompatible, a section a row: read by
-# bazel.yml's skip check (validation/_bazel_runs.py skipped), held by its
-# test and by one_home_test to be the one list.
+# The tests a Linux run, and a Windows run, skips as incompatible, a list a
+# system and a section a row: read by bazel.yml's skip check
+# (validation/_bazel_runs.py skipped), held by its test and by one_home_test
+# to be the one list of their system, both of one scheme.
 exports_files(
-    ["skipped_on_linux.txt"],
+    [
+        "skipped_on_linux.txt",
+        "skipped_on_windows.txt",
+    ],
     visibility = [
         "//engine/bazel/tests:__pkg__",
         "//tests/checks:__pkg__",
@@ -203,6 +229,9 @@ py_test(
         "licence_facts_cases_test.py",
     ],
     legacy_create_init = 0,
+    # Not Windows': the licence check is not built there, stage 3 of #89 (ruling
+    # 10 of part 8a's plan).
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

@@ -3,7 +3,8 @@
 # (engine/bazel/toolchain/test_tools.bzl) gives just, uv and git, whose
 # versions are the three lines of `versions`; an `identity` of 64 hexadecimal
 # digits; and `tools_bin`, the checkout's tools/bin with the locked tools in
-# it.
+# it. On Windows each program is named with .exe, as Windows finds it on the
+# PATH, and tools/bin holds Bazel alone (ADR 0084: no pixi lock there).
 #
 #   test_tools_test.sh <bin/just, bin/uv and bin/git> <versions> <identity> <tools_bin>
 set -u
@@ -19,9 +20,9 @@ uv=
 git=
 while [ $# -gt 3 ]; do
     case $1 in
-    */bin/just) just=$1 ;;
-    */bin/uv) uv=$1 ;;
-    */bin/git) git=$1 ;;
+    */bin/just | */bin/just.exe) just=$1 ;;
+    */bin/uv | */bin/uv.exe) uv=$1 ;;
+    */bin/git | */bin/git.exe) git=$1 ;;
     *) fail "an unexpected file of :bin: $1" ;;
     esac
     shift
@@ -55,7 +56,11 @@ fi
 if [ ! -d "$tools_bin" ]; then
     fail "tools_bin leads to no folder: $tools_bin"
 fi
-for tool in cmake ccache gitleaks; do
+case $(uname -s) in
+MINGW* | MSYS*) locked="bazel.exe" ;;
+*) locked="cmake ccache gitleaks" ;;
+esac
+for tool in $locked; do
     [ -x "$tools_bin/$tool" ] || fail "tools_bin holds no $tool"
 done
 

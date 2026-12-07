@@ -1,0 +1,43 @@
+# MSVC's debug heap's leak check (engine/tests/CMakeLists.txt, lines 79-92;
+# engine/cmake/groups.cmake, lines 215-219): `:leak_check`, which every
+# group's test program links in MSVC's debug flavour (flags.bzl's
+# SQ_TEST_PROGRAM_DEPS), and the source of its canary,
+# //engine/tests/canary:msvc_leak. Every object of it is kept: nothing calls
+# into it, its object registers its exit handler as the program starts.
+# Windows' alone: <crtdbg.h> is MSVC's runtime's.
+
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_TEST_PROGRAM_COPTS")
+
+package(features = [
+    "layering_check",
+    "parse_headers",
+])
+
+exports_files(
+    ["leak_canary.cpp"],
+    visibility = ["//engine/tests/canary:__pkg__"],
+)
+
+# Compiled as a group's test program compiles its sources (CMake adds the
+# file to each test program), /wd4702 among them.
+cc_library(
+    name = "leak_check",
+    srcs = ["leak_check.cpp"],
+    additional_compiler_inputs = SQ_COMPILER_INPUTS,
+    copts = SQ_COPTS + SQ_TEST_PROGRAM_COPTS,
+    local_defines = SQ_DEFINES,
+    target_compatible_with = ["@platforms//os:windows"],
+    visibility = ["//visibility:public"],
+    alwayslink = True,
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files and those below it, for //engine:bazel_files
+# (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

@@ -46,9 +46,17 @@ def test_a_child_python_with_an_environment_of_its_own_imports_it_too() -> None:
 
 
 def test_the_tools_come_first_on_the_path() -> None:
-    """PATH starts with the tools' folder."""
-    first = os.environ["PATH"].split(os.pathsep)[0]
-    assert Path(first).resolve() == Path(os.environ["SQ_EXPECTED_TOOLS"]).resolve()
+    """PATH starts with the tools' folder.
+
+    On Windows it starts with the folders the tools' links lead to: a
+    program run through a link looks for its DLLs beside the link.
+    """
+    tools = Path(os.environ["SQ_EXPECTED_TOOLS"])
+    wanted = [tools.resolve()]
+    if sys.platform == "win32":
+        wanted = sorted({link.resolve().parent for link in tools.iterdir()})
+    found = [Path(p).resolve() for p in os.environ["PATH"].split(os.pathsep)]
+    assert found[: len(wanted)] == wanted
 
 
 def test_uv_runs_the_tests_python() -> None:

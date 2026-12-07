@@ -22,6 +22,7 @@ reruns what it cannot affect), and an include climbing out with `..`. So:
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":checks.bzl", "sq_before_checks")
+load(":platforms.bzl", "sq_check_compatibility")
 
 _GroupEntryInfo = provider(
     doc = "A group's entry in the layering's manifest.",
@@ -132,5 +133,8 @@ def sq_layering_test(name, manifest, folders, **kwargs):
             "check",
             "check_analysis",
         ],
+        # No check runs on Windows (ruling 9 of part 8a's plan), and the
+        # layering stays Clang's (ruling 15).
+        target_compatible_with = sq_check_compatibility(kwargs.pop("target_compatible_with", [])),
         **kwargs
     )

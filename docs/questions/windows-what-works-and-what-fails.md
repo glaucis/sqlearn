@@ -421,3 +421,111 @@ Nothing yet.
 | 46353914815 | `5c9b84d` | `windows` | arm64 **passed**, x64 failed | 5 (x64), 11 (arm64) | x64: the working set settles past 5% (`test_steady_memory`) |
 | 46355408635 | `145437a` | `windows` | **passed** | 7 (x64), 9 (arm64) | stage 2 green; caches 2 GB each (DuckDB's Release with debug information) |
 | 46354250534 | `f96ebfe` | `windows-wheels` | cancelled | 27 | cancelled before it saved two more 2 GB caches; saved partial ones (1.5 and 0.7 GB) |
+
+## 8. Under Bazel (part 8 of the move, 2026-12-06)
+
+Stages 1 and 2 again, built by Bazel with a toolchain of ours over the image's
+MSVC, beside the CMake jobs above, before part 7 deletes them. Every run and
+ruling is in [the move's plan](../plans/2026-12-03-bazel.md), "Part 8a, as
+built" and "Part 8b, as built"; here each problem met, with its run, as §3
+and §4 are written.
+
+### 8.1 Bazel on the runner: the processor, the paths, the shell
+
+- **Git's bash says `x86_64` on `windows-11-arm`** (§3.2 again):
+  `tools/fetch.sh` reads the processor from the registry, so the arm64 runner
+  gets Bazel's arm64 binary, and the toolchain checks `vcvarsall.bat`'s
+  processor against the registry's (runs 47624290758, 47624293339: the probe
+  green).
+- **The output root `C:/sqb`**: the default root under the user's profile
+  eats about 75 of MSVC's 260 characters; the runner's home `.bazelrc`
+  shortens it (`engine/bazel/windows_runner.bazelrc`).
+- **A shell script is no Windows program**: a Starlark test rule whose
+  program was a `.sh` failed with error 193 ("not a valid Win32 application",
+  47640111650); every test now runs through `sanitizer_env.sh` under Git's
+  bash, named by `BAZEL_SH`.
+
+### 8.2 The MSVC toolchain
+
+- **rules_cc's legacy features speak GCC**: with `no_legacy_features` there
+  was no `strip` action (47630441490), and `/Zs` writes no file, so the
+  header's parse became a compile of the header alone (47631340636); a link
+  of archives alone fails LNK1561 (47631782883). Green at 47632214568 and
+  47632217458.
+- **The action key and the runner's `PATH`**: the toolchain's environment is
+  `vcvarsall.bat`'s own additions alone; the key's `PATH` still holds Git's
+  folders, Bazel's own from `BAZEL_SH` (47635651919), accepted as stable.
+- **A relink must give the same bytes**: `/Brepro` on the compile, the
+  archive and the link, and `relink_test` failed without it (the planted
+  fault, 47636134500).
+
+### 8.3 Stage 1: the flags, the canaries, the `.pdb`
+
+- **Today's lines read from today's presets on the runner** (47638261902,
+  47638264887): MSVC 14.52, `-std:c++23`, no `/GR`; Bazel's four flavours are
+  written from them.
+- **A link from the disk cache came without its `.pdb`**: the `asan` canary's
+  report named no file and `crash_test`'s stack no function (47651223628,
+  47651226443); the links now declare their `.pdb` and every command fetches
+  it beside a cached program (47653703551, 47653706124 green). The by-change
+  tier cannot see this: a cached result travels with its cached link.
+- **A Windows test's log is sometimes cut** at its end (Git's bash, the
+  console's last write): the result is read from the exit code, never from
+  the log.
+- Stage 1 green by change and in the full tier on both places on `1d15798`
+  (47652082872, 47652085494), then a second full round there failed for the
+  `.pdb` never fetched (47653060942, 47653067016); green in both tiers since
+  `fdc4ce3` (47653703551, 47653706124), every CTest test of 46355408635
+  beside its twin.
+
+### 8.4 Stage 2: DuckDB's step under MSVC
+
+- **ccache refuses to run without `USERPROFILE`** (47660765041).
+- **Object paths past 260 characters**: C1083 at 88 of 479 compiles, a path of
+  268 (47661454390); the step's folder moved to the output base's `_duckdb`,
+  then `CMAKE_OBJECT_PATH_MAX 240`, the longest path 238 (47669401026).
+- **Cold, the step takes 30.1 minutes on x64 and 22.6 on arm64**
+  (47665513653, 47665516459; §4.3 measured 26 to 31 under CMake); warm 66 and
+  97 s, 459 of 459 ccache hits; with nothing changed, not run.
+- **Git's bash turns an MSVC flag into a path**: `/W4` became `C:/Program
+  Files/Git/W4` (the planted fault, 47677046692); `MSYS2_ARG_CONV_EXCL` keeps
+  the step's flags as written.
+
+### 8.5 Stage 2: the module and the Python tests
+
+- **System headers warned as ours**: nanobind's C4864 under `/WX` until the
+  toolchain gave system folders as `/external:I` (47674946503).
+- **LNK4217 on every module link**: the registration loader lacked
+  `DUCKDB_STATIC_BUILD`, which CMake gives inside `_duckdb` (47683465198 after
+  the fix: none).
+- **git through a link exits 0xC0000135**: a program run through a link looks
+  for its DLLs beside the link, so each test tool's own folder goes on `PATH`
+  (47688926407).
+- **The tests' git reads no system configuration**: a CRLF checkout read every
+  submodule file as edited (`pins_test`); it reads with `core.autocrlf=true`
+  on Windows.
+- **DuckDB's `INSTALL` with no `USERPROFILE`**: `test_extension` failed with
+  "Failed to get length for normalized path" (47687054870); the test gets its
+  own.
+- **Windows keeps no folder read-only**: `pytest_main_test`'s two read-only
+  cases are skipped there, a loss.
+- **Today's Python tests on today's tree stop at collection errors** in two
+  files of `WINDOWS_SKIPPED` (`test__tools.py`'s `os.geteuid`,
+  `test_linalg_benchmark.py`'s import; 47691803570), written, not fixed.
+- **The reference count**: run 46355408635's last line is 50 passed and 821
+  skipped (§4.7 says 816).
+- Stage 2 green in both tiers on both places since `50ae735` (47702036468,
+  47702039546, 47702051408, 47702054621), and again on `0b8bdcc`
+  (47706575546, 47706581596, 47706578651, 47706584647), and after the
+  whole-branch review on `03cdbdd` (47714568893, 47714576209, 47714572777,
+  47714579608).
+- **A child pytest climbs to the execroot's config** on Windows, where tests
+  run unsandboxed: `pytest_main_test`'s fixture listed the execroot while a
+  `local-spawn-runner.*` file vanished (47712746632); the child now has a
+  config of its own (`03cdbdd`).
+
+### 8.6 What stays paused
+
+Stage 3 (the wheels, their checks, `just crash-report` on MSVC's map) and
+stage 4 (Windows in the whole tier, the checks on Windows, clang-tidy for the
+five Windows sources) wait for #89, now to be built on Bazel.

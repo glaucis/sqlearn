@@ -15,8 +15,9 @@ An entry of a list is one of:
   stands for any text, as a `*` does. An entry with two, or with a `*`
   beside one, fails the test's analysis rather than be read wrong.
 
-`defines` are allowed on a compile as `-D<define>`, exactly: a target's
-SQ_DEFINES, which engine/bazel/flags.bzl gives as definitions, not options.
+`defines` are allowed on a compile as `-D<define>` (MSVC's `/D<define>` on
+Windows), exactly: a target's SQ_DEFINES, which engine/bazel/flags.bzl gives
+as definitions, not options.
 
 A list left out is not looked at; a list given fails the test when the
 target has no action of its mnemonic. An argument that is the path of one of
@@ -28,7 +29,18 @@ The first element of the command line is the tool, not an argument
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest")
 load("//engine/bazel:actions.bzl", "ARCHIVE", "COMPILE", "LINK", "arguments", "cpp_actions", "line", "sq_analysis_test_rule")
+load("//engine/bazel:platforms.bzl", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_release_transition")
+
+# How a compile spells a definition at each place: Clang's -D, MSVC's /D.
+_DEFINE = sq_by_place(
+    "the spelling of a definition",
+    macos_arm64 = "-D",
+    linux_x86_64 = "-D",
+    linux_aarch64 = "-D",
+    windows_x86_64 = "/D",
+    windows_aarch64 = "/D",
+)
 
 def _parse(allowed):
     """Return the exact entries, the patterns (start, end) and the options with a value."""
@@ -77,7 +89,7 @@ def _impl(ctx):
     label = analysistest.target_under_test(env).label
     allowed = {
         ARCHIVE: ctx.attr.archive,
-        COMPILE: ctx.attr.compile + ["-D" + d for d in ctx.attr.defines],
+        COMPILE: ctx.attr.compile + [ctx.attr.define_prefix + d for d in ctx.attr.defines],
         LINK: ctx.attr.link,
     }
     _, tool_patterns, _ = _parse(ctx.attr.tools)
@@ -110,7 +122,8 @@ _ATTRS = {
     "archive": attr.string_list(doc = "The arguments allowed on an archive."),
     "checked": attr.string_list(doc = "The mnemonics whose list was given, each held."),
     "compile": attr.string_list(doc = "The arguments allowed on a compile."),
-    "defines": attr.string_list(doc = "Definitions allowed on a compile, each as -D<define>."),
+    "define_prefix": attr.string(default = "-D", doc = "How a compile spells a definition: -D, or MSVC's /D."),
+    "defines": attr.string_list(doc = "Definitions allowed on a compile, each as -D<define> (/D<define> under MSVC)."),
     "link": attr.string_list(doc = "The arguments allowed on a link."),
     "tools": attr.string_list(doc = "Patterns of the tools a held line may be run by; empty, not looked at."),
 }
@@ -199,5 +212,6 @@ def sq_args_test(name, target, compile = None, archive = None, link = None, defi
         archive = [] if archive == None else archive,
         link = [] if link == None else link,
         defines = defines,
+        define_prefix = _DEFINE,
         **kwargs
     )

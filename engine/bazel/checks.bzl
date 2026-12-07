@@ -61,6 +61,7 @@ functions its definitions name (gersemi), engine/bazel/buildifier_warnings.txt
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":compile_commands.bzl", "sq_compile_units")
+load(":platforms.bzl", "sq_check_compatibility")
 load(":tree.bzl", "sq_tree")
 
 _MAIN = "//engine/bazel:check_main.py"
@@ -242,6 +243,8 @@ def sq_checks(exclude = {}):
                 data = data,
                 deps = [_PYTHON_TOOLS] + ([_DOCSTRING_TOOLS] if kind == "docstrings" else []),
                 tags = ["check", "check_" + kind],
+                # No check runs on Windows (ruling 9 of part 8a's plan).
+                target_compatible_with = sq_check_compatibility(),
                 # No __init__.py is made: the main imports nothing of ours.
                 legacy_create_init = 0,
             )
@@ -489,6 +492,8 @@ def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "sm
                list(tools.values()),
         deps = [_PYTHON_TOOLS] + deps,
         tags = ["check", "check_" + kind] + tags,
+        # No check runs on Windows (ruling 9 of part 8a's plan).
+        target_compatible_with = sq_check_compatibility(),
         # No __init__.py is made: the main imports nothing of ours.
         legacy_create_init = 0,
     )

@@ -470,6 +470,20 @@ def test_older_bazel_entries_go() -> None:
     assert unowned == []
 
 
+@pytest.mark.parametrize("place", ["windows-arm64", "windows-x64"])
+def test_a_windows_bazel_entry_is_cleaned_by_bazels_rule(place: str) -> None:
+    """bazel.yml saves Windows' entries as Linux's (part 8): the newest of
+    the place on its ref stays, an older one goes, and a key of a Windows
+    processor the table does not have is no Bazel entry at all."""
+    old = _bazel(1, place, created="2026-12-04T09:00:00Z")
+    new = _bazel(2, place, created="2026-12-04T11:00:00Z")
+    linux = _bazel(3, created="2026-12-04T08:00:00Z")
+    for order in ([old, new, linux], [linux, new, old]):
+        assert gc.plan(order, now=NOW) == ([old], [])
+    unknown = _cache(4, "bazel-windows-x86-4-1")
+    assert gc.plan([unknown], now=NOW) == ([], [unknown])
+
+
 def test_a_bazel_entry_of_an_unknown_place_goes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

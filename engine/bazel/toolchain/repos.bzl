@@ -1,6 +1,7 @@
 """The repositories that make each compiler outside the workspace visible to
-cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang, and
-@sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084); and
+cc_tool (docs/specs/bazel.md, §6.2): @sq_apple_clang, Xcode's clang,
+@sq_locked_llvm, the clang of tools/.pixi/envs/default (ADR 0084), and
+@sq_msvc, Visual Studio's MSVC on Windows (part 8a's ruling 4); and
 @sq_build_tools, the locked CMake, Ninja and ccache that DuckDB's step runs
 (engine/bazel/duckdb/step.bzl), with this machine's cores (for the step's
 resource_set) and the step's ccache store, and the locked include-what-you-use
@@ -9,7 +10,8 @@ buildifier, a pinned release binary (tools/checksums.txt).
 @sq_locked_llvm also links the same LLVM's clang-tidy and clang-format.
 
 Each writes, for each tool, a small wrapper (wrapper.sh, its @TOOL@ the
-tool) that runs the tool by its absolute path, so the compiler finds its own resource folder and standard library as
+tool), through the one loop `_tools`, that runs the tool by its absolute
+path, so the compiler finds its own resource folder and standard library as
 it does outside Bazel. The wrapper adds no argument: it only puts the
 execution root in place of the word __BAZEL_EXECUTION_ROOT__, which the
 toolchain's repeatable-build settings name (-ffile-prefix-map, -oso_prefix),
@@ -18,7 +20,13 @@ copy of a params file a long link writes them to.
 
 What the compiler finds of the machine (the SDK, the folders of its built-in
 headers) is read here, once, and handed to the toolchain's own macro
-(apple.bzl, llvm.bzl), which writes the arguments by name.
+(apple.bzl, llvm.bzl, msvc.bzl), which writes the arguments by name.
+
+On Windows no wrapper is written: Bazel starts an action's tool itself
+(CreateProcess), which runs no shell script, and MSVC's line names no
+execution root to put in place (msvc.bzl: no prefix map). There `_tools`
+links the one folder of MSVC's tools as bin/, so cl.exe runs from beside the
+files it loads.
 """
 
 # What each failure of a repository below says to do, after its "Fix: ":
@@ -40,16 +48,34 @@ def _run(rctx, command, fix, environment = {}):
         ))
     return done.stdout.strip()
 
-def _wrap(rctx, name, tool, dsymutil = ""):
-    """Write the wrapper bin/<name> for the tool at an absolute path.
+def _tools(rctx, tools, dsymutil = ""):
+    """Write a wrapper bin/<name> for each tool of `tools`: the one loop of them.
 
-    And the dsymutil a link that asks for a .dSYM runs after it (macOS alone).
+    Every toolchain's repository rule calls it (Xcode's clang, the locked
+    LLVM, and MSVC's at part 8's task 3), so a wrapper is written one way.
+
+    Args:
+        rctx: The repository's context.
+        tools: Each wrapper's name to the absolute path of the tool it runs.
+        dsymutil: The dsymutil a link that asks for a .dSYM runs after the
+            tool (macOS alone); empty elsewhere.
     """
+    if rctx.os.name.startswith("windows"):
+        # Each tool is the file of its name in one folder, linked as bin/:
+        # cl.exe finds its compiler's DLLs beside it.
+        folders = {str(rctx.path(tool).dirname): True for tool in tools.values()}
+        named = [name for name, tool in tools.items() if rctx.path(tool).basename.lower() != name.lower()]
+        if len(folders) != 1 or named:
+            fail("The tools {} are not each its name in one folder.\nFix: give _tools the tools of one folder, by their own names".format(tools))
+        rctx.symlink(folders.keys()[0], "bin")
+        return
     template = Label("//engine/bazel/toolchain:wrapper.sh")
 
     # Watched, so an edit of the wrapper writes every wrapper again.
     rctx.watch(template)
-    rctx.file("bin/" + name, rctx.read(template).replace("@TOOL@", tool).replace("@DSYMUTIL@", dsymutil), executable = True)
+    text = rctx.read(template)
+    for name, tool in tools.items():
+        rctx.file("bin/" + name, text.replace("@TOOL@", tool).replace("@DSYMUTIL@", dsymutil), executable = True)
 
 def _builtin_includes(rctx, compiler, arguments, fix):
     """Return the folders the compiler searches for <...> headers by itself."""
@@ -177,8 +203,7 @@ filegroup(name = "symbolizer", visibility = ["//visibility:public"])
     # (engine/bazel/compile_test.bzl, sq_canary), linked to as the readers of
     # the locked LLVM are (llvm.bzl).
     dsymutil = _run(rctx, ["xcrun", "--find", "dsymutil"], _XCODE_FIX, environment)
-    for name, tool in tools.items():
-        _wrap(rctx, name, tool, dsymutil)
+    _tools(rctx, tools, dsymutil)
     rctx.symlink(_run(rctx, ["xcrun", "--find", "atos"], _XCODE_FIX, environment), "bin/atos")
     includes = _builtin_includes(rctx, clang, ["-isysroot", sdk], _XCODE_FIX)
     _module_map(rctx, includes, _XCODE_FIX)
@@ -199,7 +224,42 @@ sq_apple_clang = repository_rule(
 _LLVM_READERS = ["llvm-cov", "llvm-nm", "llvm-objdump", "llvm-profdata", "llvm-readelf", "llvm-symbolizer"]
 _LLVM_CHECKS = ["clang-tidy", "clang-format"]
 
+# The locked LLVM's labels on Windows, where tools/pixi.lock locks nothing
+# (ADR 0084): names, so the packages that load @sq_locked_llvm//:defs.bzl or
+# name one load there, as @sq_apple_clang's do on Linux. What uses one is not
+# built on Windows (its checks, part 8a's ruling 9); the toolchain itself is
+# incompatible there (engine/bazel/toolchain/BUILD.bazel).
+_LLVM_ON_WINDOWS = """# Written by engine/bazel/toolchain/repos.bzl: the locked LLVM, which Windows has not.
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "bin/clang++",
+    "defs.bzl",
+    "module.modulemap",
+])
+""" + "".join(["""
+filegroup(name = "{}")
+""".format(name) for name in [
+    "clang-format",
+    "clang-tidy",
+    "cov",
+    "nm",
+    "objdump",
+    "profdata",
+    "readelf",
+    "standard_library_run_path",
+    "symbolizer",
+    "system",
+    "tools",
+]])
+
 def _locked_llvm_impl(rctx):
+    if rctx.os.name.startswith("windows"):
+        rctx.file("bin/clang++", "")
+        rctx.file("module.modulemap", "")
+        rctx.file("defs.bzl", "# Written by engine/bazel/toolchain/repos.bzl: no lock on Windows.\nSYSROOT = \"\"\n")
+        rctx.file("BUILD.bazel", _LLVM_ON_WINDOWS)
+        return
     root = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default")
     clang = root.get_child("bin").get_child("clang")
     if not clang.exists:
@@ -235,9 +295,11 @@ def _locked_llvm_impl(rctx):
             fail("The locked dsymutil is not at {}.\nFix: bash tools/fetch.sh".format(tool))
         rctx.watch(tool)
         dsymutil = str(tool)
-    for name in ["clang", "clang++"]:
-        _wrap(rctx, name, str(root.get_child("bin").get_child(name)), dsymutil)
-    _wrap(rctx, "archiver", str(root.get_child("bin").get_child(archiver)), dsymutil)
+    _tools(rctx, {
+        "clang": str(root.get_child("bin").get_child("clang")),
+        "clang++": str(root.get_child("bin").get_child("clang++")),
+        "archiver": str(root.get_child("bin").get_child(archiver)),
+    }, dsymutil)
 
     # The readers the tests take (:nm, :objdump, :readelf), links to the
     # locked ones: llvm-nm and llvm-readelf read Mach-O and ELF alike, and
@@ -288,6 +350,218 @@ sq_locked_llvm = repository_rule(
     doc = "The locked LLVM of tools/.pixi/envs/default; on macOS the SDK as xcrun finds it.",
 )
 
+# MSVC (part 8a's ruling 4): Visual Studio's C++ tools of the image, found by
+# vswhere, their environment from vcvarsall.bat for the machine's own
+# processor, never a cross build. Each processor's name in the registry,
+# vcvarsall.bat's argument for it, the component that holds its tools, and
+# cl's banner's last words.
+_MSVC_PROCESSORS = {
+    "amd64": struct(registry = "AMD64", vcvarsall = "amd64", component = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", banner = "for x64", asan = "x86_64"),
+    "aarch64": struct(registry = "ARM64", vcvarsall = "arm64", component = "Microsoft.VisualStudio.Component.VC.Tools.ARM64", banner = "for ARM64", asan = "aarch64"),
+}
+
+# What vcvarsall.bat runs in: the system's own values alone, each read from
+# Bazel's client, so the runner's tool cache, Git's folders and the job's
+# variables (a PATH, an INCLUDE already set) cannot reach it. ComSpec,
+# PATHEXT and PROCESSOR_ARCHITECTURE are the system's too: cmd starts its
+# `for /f` commands by ComSpec and finds them by PATHEXT, and vcvarsall.bat
+# reads the processor.
+_MSVC_KEPT = ["SystemRoot", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "TEMP"]
+
+# What the actions take of vcvarsall.bat's answer: INCLUDE, LIB, LIBPATH
+# whole, and the PATH folders it added.
+_MSVC_TAKEN = ["INCLUDE", "LIB", "LIBPATH"]
+
+def _msvc_fix(processor):
+    """Return MSVC's Fix: line for a processor, as registry names it."""
+    return ("install Visual Studio's C++ tools for {} (the image's Visual Studio, as vswhere finds it); " +
+            "on GitHub, a windows-2025 or windows-11-arm runner has them").format(processor)
+
+def _msvc_env(rctx, name, processor):
+    """Return a variable of Bazel's client, by any case Windows gives it."""
+    for each in [name, name.upper(), name.lower()]:
+        value = rctx.getenv(each, "")
+        if value:
+            return value
+    fail("{} is not set where Bazel runs, and vcvarsall.bat reads it.\nFix: run Bazel with the system's {} set, which Windows sets; {}".format(name, name, _msvc_fix(processor)))
+
+def _msvc_processor(rctx):
+    """Return this machine's processor, failing when Bazel is not built for it."""
+    wanted = _MSVC_PROCESSORS.get(rctx.os.arch)
+    if wanted == None:
+        fail("Bazel runs on {}, which MSVC's toolchain does not build for.\nFix: run Bazel on x64 or arm64 Windows, with Visual Studio's C++ tools for AMD64 or ARM64".format(rctx.os.arch))
+    root = _msvc_env(rctx, "SystemRoot", wanted.registry)
+    done = rctx.execute([
+        root + "\\System32\\reg.exe",
+        "query",
+        "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+        "/v",
+        "PROCESSOR_ARCHITECTURE",
+    ], timeout = 60)
+    found = ""
+    for line in done.stdout.splitlines():
+        words = [word for word in line.replace("\t", " ").split(" ") if word]
+        if len(words) == 3 and words[0] == "PROCESSOR_ARCHITECTURE":
+            found = words[2]
+    if found != wanted.registry:
+        # Git's bash is an emulated x64 program on arm64: a Bazel fetched
+        # by its answer would be x64 too, and compile x64 objects that run
+        # emulated (review focus 1).
+        fail("Bazel runs as {} on a machine the registry says is {}: it would compile for the wrong processor.\nFix: bash tools/fetch.sh, which takes the Bazel of the registry's processor, whose Visual Studio's C++ tools for {} then build".format(wanted.registry, found or "unknown", found or "the machine's processor"))
+    return wanted
+
+def _msvc_sets(text, marker):
+    """Return the variables cmd's `set` printed after a marker line, by upper-case name."""
+    values = {}
+    reading = False
+    for line in text.splitlines():
+        line = line.rstrip("\r")
+        if line.startswith("::"):
+            reading = line == marker
+        elif reading and "=" in line:
+            name, _, value = line.partition("=")
+            values[name.upper()] = value
+    return values
+
+def _msvc_install(rctx, processor):
+    """Return the folder of the Visual Studio vswhere finds with the processor's C++ tools."""
+    vswhere = _msvc_env(rctx, "ProgramFiles(x86)", processor.registry) + "\\Microsoft Visual Studio\\Installer\\vswhere.exe"
+    install = _run(rctx, [vswhere, "-latest", "-products", "*", "-requires", processor.component, "-property", "installationPath"], _msvc_fix(processor.registry))
+    if not install:
+        fail("vswhere finds no Visual Studio with {}.\nFix: {}".format(processor.component, _msvc_fix(processor.registry)))
+    return struct(vswhere = vswhere, install = install)
+
+def _msvc_impl(rctx):
+    if not rctx.os.name.startswith("windows"):
+        # MSVC is Windows' alone: its labels, each failing at use, which
+        # nothing builds elsewhere (the toolchain is incompatible there).
+        rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl: MSVC, Windows only.
+MSVC_ENV = {}
+MSVC_VERSION = ""
+ASAN_RUNTIME_DIR = ""
+""")
+        rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: MSVC, Windows only.
+load("@@//engine/bazel/toolchain:msvc.bzl", "sq_msvc_elsewhere")
+
+exports_files(["defs.bzl"])
+
+sq_msvc_elsewhere(["cl", "link", "lib", "tools", "system", "material"])
+""")
+        return
+    processor = _msvc_processor(rctx)
+    root = _msvc_env(rctx, "SystemRoot", processor.registry)
+    found = _msvc_install(rctx, processor)
+    vswhere = found.vswhere
+    install = found.install
+    studio = _run(rctx, [vswhere, "-latest", "-products", "*", "-requires", processor.component, "-property", "catalog_productDisplayVersion"], _msvc_fix(processor.registry))
+    vcvarsall = install + "\\VC\\Auxiliary\\Build\\vcvarsall.bat"
+    if not rctx.path(vcvarsall).exists:
+        fail("Visual Studio at {} has no vcvarsall.bat.\nFix: {}".format(install, _msvc_fix(processor.registry)))
+
+    # Another Visual Studio there makes the repository again.
+    rctx.watch(vcvarsall)
+
+    # The script: every variable cleared, the system's own set, what that
+    # gives printed, then vcvarsall.bat's answer printed.
+    system_path = ";".join([root + "\\System32", root, root + "\\System32\\Wbem", root + "\\System32\\WindowsPowerShell\\v1.0\\"])
+    kept = ["set \"{}={}\"".format(name, _msvc_env(rctx, name, processor.registry)) for name in _MSVC_KEPT]
+    rctx.file("vcvars.bat", "\r\n".join([
+        "@echo off",
+        "for /f \"delims==\" %%v in ('set') do set \"%%v=\"",
+    ] + kept + [
+        "set \"ComSpec={}\\System32\\cmd.exe\"".format(root),
+        "set \"PATHEXT=.COM;.EXE;.BAT;.CMD\"",
+        "set \"PROCESSOR_ARCHITECTURE={}\"".format(processor.registry),
+        "set \"PATH={}\"".format(system_path),
+        "echo ::before",
+        "set",
+        "call \"{}\" {} >nul".format(vcvarsall, processor.vcvarsall),
+        "if errorlevel 1 exit /b 1",
+        "echo ::after",
+        "set",
+    ]) + "\r\n")
+    done = rctx.execute([root + "\\System32\\cmd.exe", "/d", "/c", str(rctx.path("vcvars.bat")).replace("/", "\\")], timeout = 300)
+    rctx.delete("vcvars.bat")
+    if done.return_code != 0:
+        fail("vcvarsall.bat {} failed: {}\nFix: {}".format(processor.vcvarsall, (done.stderr + done.stdout).strip()[-2000:], _msvc_fix(processor.registry)))
+    before = _msvc_sets(done.stdout, "::before")
+    after = _msvc_sets(done.stdout, "::after")
+    env = {}
+    for name in _MSVC_TAKEN:
+        if not after.get(name):
+            fail("vcvarsall.bat {} set no {}: MSVC's environment is not there.\nFix: {}".format(processor.vcvarsall, name, _msvc_fix(processor.registry)))
+        env[name] = after[name]
+    had = [folder.lower() for folder in before.get("PATH", "").split(";")]
+    added = [folder for folder in after.get("PATH", "").split(";") if folder and folder.lower() not in had]
+    env["PATH"] = ";".join(added)
+
+    # The tools: cl.exe, link.exe and lib.exe of the first folder vcvarsall.bat
+    # added that holds cl.exe, the compiler of its argument.
+    tools = [folder for folder in added if rctx.path(folder + "\\cl.exe").exists]
+    if not tools:
+        fail("No folder vcvarsall.bat {} added holds cl.exe: {}.\nFix: {}".format(processor.vcvarsall, env["PATH"], _msvc_fix(processor.registry)))
+    folder = tools[0]
+    for name in ["cl.exe", "link.exe", "lib.exe"]:
+        if not rctx.path(folder + "\\" + name).exists:
+            fail("{} is not beside cl.exe in {}.\nFix: {}".format(name, folder, _msvc_fix(processor.registry)))
+    _tools(rctx, {name: folder + "\\" + name for name in ["cl.exe", "link.exe", "lib.exe"]})
+
+    # cl's banner: its version, and the processor it compiles for, which
+    # must be the machine's (review focus 1).
+    banner = rctx.execute([folder + "\\cl.exe"], environment = env | {"PATH": env["PATH"] + ";" + system_path}, timeout = 60)
+    first = [line.strip() for line in (banner.stderr + banner.stdout).splitlines() if "Version" in line]
+    if not first or not first[0].endswith(processor.banner):
+        fail("cl.exe of {} does not compile {}: {}.\nFix: {}".format(folder, processor.banner, first[0] if first else (banner.stderr + banner.stdout).strip(), _msvc_fix(processor.registry)))
+    version = first[0].split("Version ")[1].split(" ")[0]
+
+    # AddressSanitizer's runtime, which a dev test program loads (part 8a's
+    # task 4): the folder of the processor's DLL, among those added; empty
+    # when none holds it, and the canary of task 4 then fails.
+    asan = [each for each in added if rctx.path("{}\\clang_rt.asan_dynamic-{}.dll".format(each, processor.asan)).exists]
+
+    rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl from vcvarsall.bat {arch}.
+# The environment of every action of MSVC's toolchain.
+MSVC_ENV = {env}
+# cl's version, from its banner.
+MSVC_VERSION = {version}
+# The folder of clang_rt.asan_dynamic-{asan}.dll, or empty.
+ASAN_RUNTIME_DIR = {asan_dir}
+""".format(
+        arch = processor.vcvarsall,
+        env = repr(env),
+        version = repr(version),
+        asan = processor.asan,
+        asan_dir = repr(asan[0] if asan else ""),
+    ))
+
+    # What the tools' identity reads of MSVC (identity.bzl): Visual Studio,
+    # cl's banner and the environment the toolchain takes.
+    rctx.file("material", "\n".join([
+        "vcvarsall.bat " + processor.vcvarsall,
+        "Visual Studio " + studio,
+        first[0],
+    ] + ["{}={}".format(name, env[name]) for name in _MSVC_TAKEN + ["PATH"]]) + "\n")
+    rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl from vcvarsall.bat {arch}.
+load("@@//engine/bazel/toolchain:msvc.bzl", "sq_msvc_tools")
+
+exports_files(["defs.bzl"])
+
+sq_msvc_tools(
+    env = {env},
+    includes = {includes},
+)
+""".format(
+        arch = processor.vcvarsall,
+        env = repr(env),
+        includes = repr([each for each in env["INCLUDE"].split(";") if each]),
+    ))
+
+sq_msvc = repository_rule(
+    implementation = _msvc_impl,
+    local = True,
+    doc = "MSVC of the image's Visual Studio on Windows, for the machine's processor: its tools and vcvarsall.bat's environment; elsewhere labels that fail at use.",
+)
+
 # The locked LLVM's binary tools on Linux, @sq_build_tools' :binutils: the
 # names CMake looks for beside a Clang (CMakeFindBinUtils), the linker among
 # them, so it finds none of the system's.
@@ -332,7 +606,108 @@ _PINNED_TOOLS = ["buildifier"]
 # (python3.8.imp among them), :iwyu_mappings.
 _IWYU_MAPPINGS = "share/include-what-you-use"
 
+# @sq_build_tools' labels on Windows, where tools/pixi.lock locks nothing
+# (ADR 0084): the checks' tools are names with no file, so the packages that
+# name one load there, as @sq_locked_llvm's are (_LLVM_ON_WINDOWS); no check
+# runs on Windows (part 8a's ruling 9), nor BLAS (ruling 10). DuckDB's step's
+# CMake, Ninja and ccache are the image's, written by _windows_build_tools.
+_BUILD_TOOLS_ON_WINDOWS = """# Written by engine/bazel/toolchain/repos.bzl: Visual Studio's CMake and Ninja, the PATH's ccache.
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["defs.bzl"])
+""" + "".join(["""
+filegroup(name = "{}")
+""".format(name) for name in _CHECK_TOOLS + _PINNED_TOOLS + [
+    "binutils",
+    "iwyu_mappings",
+]]) + "".join(["""
+filegroup(
+    name = "{name}",
+    srcs = [
+        "{name}/bin/{name}.exe",
+        "@sq_tools_identity//:identity",
+    ],
+)
+""".format(name = name) for name in _STEP_TOOLS])
+
+# The ccache of `just runner tools` (just/tools.just), the one DuckDB's step
+# takes on Windows: its version, as `ccache --version` prints it first.
+_WINDOWS_CCACHE = "4.14.3"
+
+# Where Visual Studio keeps the CMake and Ninja it ships, under its folder
+# (part 8a's ruling 3): each linked whole, so cmake.exe finds its share/
+# beside its bin/.
+_WINDOWS_CMAKE = "\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake"
+_WINDOWS_NINJA = "\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\Ninja"
+
+def _windows_build_tools(rctx):
+    """Write @sq_build_tools on Windows: Visual Studio's CMake and Ninja, the PATH's ccache.
+
+    The step's tools, each a folder linked as <tool>/bin, so its labels end as
+    elsewhere (bin/<tool>.exe): CMake and Ninja of the Visual Studio vswhere
+    finds with the processor's C++ tools, as @sq_msvc's; ccache from the PATH,
+    `just runner tools`' pinned zip, refused at any other version. The cores
+    from NUMBER_OF_PROCESSORS, the store under the user's profile, which
+    actions/cache saves as ~ (stores.md), and what the step's shell needs on
+    its PATH: Git's own tools beside the bash Bazel runs (BAZEL_SH), and the
+    system's. The checks' tools are labels with no file: no check runs on
+    Windows (part 8a's ruling 9).
+    """
+    processor = _msvc_processor(rctx)
+    install = _msvc_install(rctx, processor).install
+    for name, folder, program in [
+        ("cmake", install + _WINDOWS_CMAKE, "bin\\cmake.exe"),
+        ("ninja", install + _WINDOWS_NINJA, "ninja.exe"),
+    ]:
+        if not rctx.path(folder + "\\" + program).exists:
+            fail("Visual Studio at {} has no {} ({}).\nFix: {}, with its C++ CMake tools".format(install, name, folder + "\\" + program, _msvc_fix(processor.registry)))
+        rctx.watch(folder + "\\" + program)
+        rctx.symlink(folder, name if name == "cmake" else name + "/bin")
+    ccache = rctx.which("ccache")
+    if ccache == None:
+        fail("ccache is not on the PATH Bazel sees, and DuckDB's step compiles through it.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache {} and puts it on the PATH".format(_WINDOWS_CCACHE))
+    done = rctx.execute([str(ccache), "--version"], timeout = 60)
+    first = done.stdout.strip().splitlines()[0].strip() if done.stdout.strip() else ""
+    if done.return_code != 0 or first != "ccache version " + _WINDOWS_CCACHE:
+        fail("The ccache at {} says '{}', not ccache version {}.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache {} and puts it first on the PATH".format(ccache, first or done.stderr.strip(), _WINDOWS_CCACHE, _WINDOWS_CCACHE))
+    rctx.watch(ccache)
+    rctx.symlink(ccache.dirname, "ccache/bin")
+    cores = rctx.getenv("NUMBER_OF_PROCESSORS", "")
+    if not cores.isdigit() or int(cores) < 1:
+        fail("NUMBER_OF_PROCESSORS is '{}', so this machine's cores are not known.\nFix: run Bazel with the system's NUMBER_OF_PROCESSORS, which Windows sets; {}".format(cores, _msvc_fix(processor.registry)))
+    profile = rctx.getenv("USERPROFILE", "").replace("\\", "/")
+    if not profile:
+        fail("USERPROFILE is not set, so DuckDB's step's store ({}) has no place.\nFix: run Bazel with the system's USERPROFILE, which Windows sets; {}".format(_DUCKDB_CCACHE, _msvc_fix(processor.registry)))
+    shell = rctx.getenv("BAZEL_SH", "").replace("/", "\\")
+    if not shell.lower().endswith("\\bin\\bash.exe"):
+        fail("BAZEL_SH is {}, not Git for Windows' bin\\bash.exe, beside whose usr\\bin DuckDB's step finds its shell's tools.\nFix: set BAZEL_SH to Git's bash, as bazel.yml does; {}".format(shell, _msvc_fix(processor.registry)))
+    git_tools = shell.rpartition("\\bin\\")[0] + "\\usr\\bin"
+    root = _msvc_env(rctx, "SystemRoot", processor.registry)
+    rctx.file("defs.bzl", """# Written by engine/bazel/toolchain/repos.bzl on Windows.
+# The step's resource_set alone, never its command line or environment.
+CORES = {cores}
+CCACHE_STORE = "{store}"
+CCACHE_SANITIZE_STORE = ""
+# What DuckDB's step adds to MSVC's environment (engine/bazel/duckdb/step.bzl):
+# its shell's tools and the system's after MSVC's PATH, the processor, which
+# CMake reads as CMAKE_SYSTEM_PROCESSOR, and the user's profile, which ccache
+# refuses to run without (run 47660765041); the same on every runner.
+STEP_ENV = {env}
+""".format(
+        cores = int(cores),
+        store = _DUCKDB_CCACHE.replace("~", profile, 1),
+        env = repr({
+            "PATH": ";".join([git_tools, root + "\\System32", root]),
+            "PROCESSOR_ARCHITECTURE": processor.registry,
+            "USERPROFILE": profile.replace("/", "\\"),
+        }),
+    ))
+    rctx.file("BUILD.bazel", _BUILD_TOOLS_ON_WINDOWS)
+
 def _build_tools_impl(rctx):
+    if rctx.os.name.startswith("windows"):
+        _windows_build_tools(rctx)
+        return
     environment = rctx.workspace_root.get_child("tools").get_child(".pixi").get_child("envs").get_child("default")
     root = environment.get_child("bin")
     for name in _STEP_TOOLS + _CHECK_TOOLS:
@@ -404,6 +779,8 @@ def _build_tools_impl(rctx):
 CORES = {cores}
 CCACHE_STORE = "{store}"
 CCACHE_SANITIZE_STORE = "{sanitize_store}"
+# Windows' alone (engine/bazel/duckdb/step.bzl).
+STEP_ENV = {{}}
 """.format(
         cores = cores,
         store = _DUCKDB_CCACHE.replace("~", home, 1),

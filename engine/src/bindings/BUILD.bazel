@@ -9,7 +9,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
+load("//engine/bazel:flags.bzl", "SQ_BINDINGS_DEFINES", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES")
 load("//engine/bazel:headers_twice.bzl", "sq_headers_twice")
 load("//engine/bazel:platforms.bzl", "SQ_CPPTRACE_DEFINES")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
@@ -23,12 +23,13 @@ package(features = [
 
 # What duckdb-python's interface target gives whatever compiles against it
 # (CMake's _duckdb_dependencies): DuckDB linked statically, nanobind's domain
-# shared with duckdb-python's, and Python's stable ABI from 3.12 (cp312-abi3).
+# shared with duckdb-python's, and Python's stable ABI from 3.12 (cp312-abi3);
+# then their own, under MSVC alone (flags.bzl, SQ_BINDINGS_DEFINES).
 _DEFINES = [
     "DUCKDB_STATIC_BUILD",
     "NB_DOMAIN=duckdb",
     "Py_LIMITED_API=0x030C0000",
-]
+] + SQ_BINDINGS_DEFINES
 
 # The definitions a library they depend on passes on: cpptrace's, through
 # crash (engine/bazel/group.bzl, _DEPENDENCY_DEFINES).

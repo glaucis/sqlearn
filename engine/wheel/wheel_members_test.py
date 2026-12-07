@@ -2,7 +2,7 @@
 
 //engine/wheel:wheel_members_test: every file of the site folder
 (engine/bazel/site.bzl), byte for byte, the binary among them equal to the
-module Bazel links (//engine/module:_duckdb.abi3.so: the wheel strips
+module Bazel links (//engine/module:_duckdb, _duckdb.abi3.so: the wheel strips
 nothing), and the six files of its dist-info: METADATA, WHEEL, RECORD and
 the three licences, which METADATA's `License-File` lines name, one each.
 

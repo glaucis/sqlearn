@@ -29,6 +29,16 @@ fix="Fix: run these two commands
   git submodule update --init
   git -C engine/duckdb-python submodule update --init external/duckdb"
 
+# On Windows the checkout's line ends follow core.autocrlf, true in the
+# runner's system configuration, which the tests' git (a link to Git's
+# cmd/git.exe, run from the runfiles) does not read: every file of every
+# submodule read as edited (runs 47688926407, 47688929437). Its status reads
+# them as the checkout wrote them; an LF file is never read as edited so.
+crlf=
+case $(uname -s) in
+MINGW* | MSYS*) crlf="-c core.autocrlf=true" ;;
+esac
+
 failed=0
 check() {
     dir=$1 name=$2
@@ -52,7 +62,7 @@ check() {
         failed=1
         return
     fi
-    edits=$("$git" -C "$root/engine/$dir" status --porcelain --ignore-submodules=all)
+    edits=$("$git" -C "$root/engine/$dir" $crlf status --porcelain --ignore-submodules=all)
     if [ -n "$edits" ]; then
         echo "engine/$dir has local edits, at its pinned commit:" >&2
         printf '%s\n' "$edits" | head -10 | sed 's/^/  /' >&2

@@ -6,20 +6,57 @@
 # none of ours.
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
-load("@sqlearn//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
+load("@sqlearn//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS_WITHOUT_RUN_TIME_CHECKS")
+load("@sqlearn//engine/bazel:platforms.bzl", "sq_by_compiler", "sq_by_place")
 
 package(default_visibility = ["//visibility:public"])
 
 # Its CMakeLists.txt: CMAKE_CXX_STANDARD 11 (GNU extensions on, CMake's
-# default), its warnings, and libc++ named on Apple's systems.
-_COPTS = SQ_THIRD_PARTY_COPTS + [
-    "-Wall",
-    "-Wno-missing-braces",
-    "-Wno-unused-command-line-argument",
-] + select({
-    "@platforms//os:macos": ["-stdlib=libc++"],
-    "//conditions:default": [],
-}) + ["-std=gnu++11"]
+# default), its warnings, and libc++ named on Apple's systems. Under MSVC
+# (lines 15-22): big objects, a name-truncation warning off, warnings as
+# errors, and no run-time checks in any compile (the third-party flags
+# without them), for its Random.cpp's /O2; C++11 is MSVC's default, so no
+# standard (run 47638261902's lines).
+_COPTS = SQ_THIRD_PARTY_COPTS_WITHOUT_RUN_TIME_CHECKS + sq_by_place(
+    "RapidCheck's own compile options",
+    linux_aarch64 = [
+        "-Wall",
+        "-Wno-missing-braces",
+        "-Wno-unused-command-line-argument",
+        "-std=gnu++11",
+    ],
+    linux_x86_64 = [
+        "-Wall",
+        "-Wno-missing-braces",
+        "-Wno-unused-command-line-argument",
+        "-std=gnu++11",
+    ],
+    macos_arm64 = [
+        "-Wall",
+        "-Wno-missing-braces",
+        "-Wno-unused-command-line-argument",
+        "-stdlib=libc++",
+        "-std=gnu++11",
+    ],
+    windows_aarch64 = [
+        "/bigobj",
+        "/wd4503",
+        "/WX",
+    ],
+    windows_x86_64 = [
+        "/bigobj",
+        "/wd4503",
+        "/WX",
+    ],
+)
+
+# Random.cpp's own level, after the rest (lines 76-82): -O3, MSVC's /O2.
+_RANDOM_LEVEL = sq_by_compiler(
+    "RapidCheck's Random.cpp's level",
+    apple = ["-O3"],
+    llvm = ["-O3"],
+    msvc = ["/O2"],
+)
 
 _SOURCES = [
     "src/BeforeMinimalTestCase.cpp",
@@ -64,13 +101,13 @@ _HEADERS = glob([
 
 _PRIVATE_HEADERS = glob(["src/**/*.h"])
 
-# Random.cpp alone takes -O3 after the rest, as its CMakeLists.txt gives it
-# ("Random is used a LOT").
+# Random.cpp alone takes -O3 (MSVC's /O2) after the rest, as its
+# CMakeLists.txt gives it ("Random is used a LOT").
 cc_library(
     name = "random",
     srcs = ["src/Random.cpp"] + _PRIVATE_HEADERS,
     hdrs = _HEADERS,
-    copts = _COPTS + ["-O3"],
+    copts = _COPTS + _RANDOM_LEVEL,
     includes = ["include"],
     linkstatic = True,
     visibility = ["//visibility:private"],

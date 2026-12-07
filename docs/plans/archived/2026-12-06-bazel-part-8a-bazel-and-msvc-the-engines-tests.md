@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, windows, msvc, github-actions, toolchain]
 summary: "Plan of part 8a of the move to Bazel, the first half of the Windows trial before part 7: Windows as a place of the build, Bazel's pinned release binary on GitHub's Windows runners, a rule-based MSVC toolchain with no flag of its own, MSVC's flags and the third-party libraries, and the groups' tests in dev, debug and release on Windows x64 and arm64, today's first green stage under Bazel. It holds the constraints, rulings and files both halves share; part 8b follows it on the same branch."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md]
+related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md]
 ---
 # The move to Bazel, part 8a: Bazel and MSVC, the engine's tests
 
@@ -46,16 +46,16 @@ of the runners' Visual Studio (18.12 on 2026-11-30), Git for Windows' bash,
 Catch2, RapidCheck and cpptrace (dbghelp, the Windows API) from their
 submodules, GitHub's `windows-2025` and `windows-11-arm`.
 
-**Spec:** [the move to Bazel](../specs/bazel.md), §6.1, §6.2, §6.3, §6.4,
+**Spec:** [the move to Bazel](../../specs/bazel.md), §6.1, §6.2, §6.3, §6.4,
 §6.11, §8's row 8 and the paragraph after the table, §9, §10's last line;
-[the inventory](../specs/bazel-inventory.md), §1 (the raw and crash rows),
+[the inventory](../../specs/bazel-inventory.md), §1 (the raw and crash rows),
 §1.3 (MSVC's flags), §2 (the Windows column), §8.10; the Windows spec
-[`docs/specs/windows.md`](../specs/windows.md) (§4.1 to §4.8) and its log
-[`docs/questions/windows-what-works-and-what-fails.md`](../questions/windows-what-works-and-what-fails.md);
-[the index plan](2026-12-03-bazel.md), "What each later part must settle" (the
-part 8 item of §9, "Part 8, from part 4", "from part 5a", "from part 5b",
-"from part 6"), the rule on work built early, "Part 4, as built" (how Linux
-on GitHub was done), "Waiting on Tomas" (Linux's skip list's size).
+[`docs/specs/windows.md`](../../specs/windows.md) (§4.1 to §4.8) and its log
+[`docs/questions/windows-what-works-and-what-fails.md`](../../questions/windows-what-works-and-what-fails.md);
+[the index plan](../2026-12-03-bazel.md), "What each later part must settle"
+(the part 8 item of §9, "Part 8, from part 4", "from part 5a", "from part 5b",
+"from part 6"), the rule on work built early, "Part 4, as built" (how Linux on
+GitHub was done), "Waiting on Tomas" (Linux's skip list's size).
 
 The sections below up to "The files" are shared: 8b refers to them and does
 not repeat them.
@@ -362,9 +362,15 @@ first six are the ones he should read first.
     module maps, which `cl` has not: the MSVC toolchain does not offer the
     feature, so a package asking for it gets nothing on Windows, and macOS
     and Linux keep holding the layering (and `//engine:layering_test`, a
-    check, runs there alone, ruling 9). `parse_headers` is offered, as
-    `/Zs /TP`. Costs: an include of a group not depended on, written in a
-    Windows-only file, is caught nowhere; there are five such files.
+    check, runs there alone, ruling 9). `parse_headers` is offered, as a
+    compile of the header alone, `/TP /c <header>`, into the `.processed`
+    file Bazel declares for it (changed in task 3: `/Zs /TP`, as planned,
+    writes no output, and Bazel fails the action that wants it, runs
+    47631340636 and 47631343361; no wrapper on Windows could write the empty
+    file the Clang toolchains' wrapper writes). Costs: an include of a group
+    not depended on, written in a Windows-only file, is caught nowhere; there
+    are five such files; a header's parse on MSVC also generates its code, a
+    little more time than a syntax check.
 16. **DuckDB's step on Windows** (8b, task 8) runs today's CMake answers of the
     Windows log's §4: Ninja (never Visual Studio's generator, which ignores
     ccache), the static C runtime (`MultiThreaded`), DuckDB's Release with no
@@ -395,7 +401,12 @@ first six are the ones he should read first.
     are; today's tree skips some on `win32` inside files that run
     (`tests/engine/test_gram_memory.py`, `test_linalg_memory.py`, the three
     "POSIX signals" cases of `test_crash_report.py`, `test_build.py`'s), and
-    each is such a line (task 10).
+    each is such a line (task 10). *Amended in task 10*: `SQ_WINDOWS_NOT_BUILT`
+    holds the files whose subject is not built **or not exercised** on
+    Windows: `test_crash_report.py`, `test_gram_memory.py` and
+    `test_linalg_memory.py` are there, not under `skips_on`, since every test
+    of each skips on `win32` today (the crash report's three are POSIX
+    signals', its subject built).
 19. **Stage 1 has a Windows pattern set of its own.** Before 8b no Python
     exists on Windows under Bazel, and `//engine/...` holds
     `//engine/bazel/python/...`, the module, the extension, the wheel and
@@ -550,14 +561,14 @@ its one helper before MSVC makes a third (spec §9, part 8's item).
   wrapper a tool from a `{name: absolute path}` dict and is the one loop the
   Apple, locked-LLVM and (task 3) MSVC rules call.
 
-- [ ] **Step 1: Read what parts 1 to 6 built for Windows.** The index plan
+- [x] **Step 1: Read what parts 1 to 6 built for Windows.** The index plan
   lists no piece built early for part 8. Read the Windows-facing ones
   (`_ELSEWHERE`, `identity.bzl`'s and `fetch.sh`'s refusals, `step.sh`'s
   `case`, the cover test's five sources, `bazel.yml`'s place check,
   `sq_pytest`'s `skips_on` systems, `skipped_on_linux.txt`'s scheme) and
   write in the task's report which each later task changes; a flaw found is
   fixed in the task that owns the file.
-- [ ] **Step 2: Write the failing tests.** In `places_test.bzl`, analysis
+- [x] **Step 2: Write the failing tests.** In `places_test.bzl`, analysis
   tests under `--platforms=//engine/bazel/platforms:windows_x86_64` and
   `:windows_aarch64` (a transition on the test's target, as part 5a's
   `crash_out_of_tysan_test` does for flavours): a stand-in target whose
@@ -571,20 +582,20 @@ its one helper before MSVC makes a third (spec §9, part 8's item).
   `toolchain_failures_test.py`: each repository rule's failure on an
   unknown system still ends with a `Fix:` line (its cases unchanged, the
   message read from the new constant).
-- [ ] **Step 3: Run them** → `tools/bin/bazel test
+- [x] **Step 3: Run them** → `tools/bin/bazel test
   //engine/bazel/tests:places_test //engine/bazel/tests:one_home_test`
   fails (the settings and keywords do not exist).
-- [ ] **Step 4: Write** the settings, the keywords, `SQ_WINDOWS`,
+- [x] **Step 4: Write** the settings, the keywords, `SQ_WINDOWS`,
   `SQ_NOT_ON_WINDOWS`, the message; and the helper `_tools` in `repos.bzl`,
   with `_apple_clang_impl` and `_locked_llvm_impl` calling it (no wrapper's
   bytes change: the wrappers' digests in the tools' identity are read
   before and after, and equal). `SQ_PLATFORMS` and `sq_on_our_platforms`
   keep the three places until task 7 gives the hub its Windows branches.
-- [ ] **Step 5: Run** the three tests → pass; `tools/bin/bazel test
+- [x] **Step 5: Run** the three tests → pass; `tools/bin/bazel test
   --test_tag_filters=-full //...` → as many pass as before, plus the new;
   no target recompiled (`--build_event_json_file`, no `CppCompile`
   executed: the helper changed no wrapper).
-- [ ] **Step 6: Commit**: `build: Windows as a place of Bazel's build
+- [x] **Step 6: Commit**: `build: Windows as a place of Bazel's build
   (#106)`.
 
 ### Task 2: Bazel on GitHub's Windows runners
@@ -648,7 +659,7 @@ probe that compiles nothing.
   `bazel-windows-x64-<run>-<attempt>`; the probe's checks, which later tasks
   extend.
 
-- [ ] **Step 1: Write the failing tests.** In `test_tools_fetch.py`: with a
+- [x] **Step 1: Write the failing tests.** In `test_tools_fetch.py`: with a
   fake `uname` printing `MINGW64_NT-10.0-26100` and `x86_64`, and a fake
   `reg` printing `PROCESSOR_ARCHITECTURE    REG_SZ    ARM64`,
   `fetch.sh` chooses `bazel-9.3.3-windows-arm64.exe` (read from the URL it
@@ -662,10 +673,10 @@ probe that compiles nothing.
   `test__github_caches.py`: two `bazel-windows-arm64-` keys on one ref, the
   older deleted and the newer kept; today `BAZEL` does not match them, so
   the case fails.
-- [ ] **Step 2: Run** `tools/bin/bazel test //tests/checks:test_tools_fetch
+- [x] **Step 2: Run** `tools/bin/bazel test //tests/checks:test_tools_fetch
   //tests/checks:test_workflows //tests/validation:test__github_caches` → the
   new cases fail.
-- [ ] **Step 3: Write** `fetch.sh`'s branch, the checksums, the `.bazelrc`
+- [x] **Step 3: Write** `fetch.sh`'s branch, the checksums, the `.bazelrc`
   line, the runner file, `bazel.yml`'s Windows steps. The probe
   `shell_test.sh` checks, each failing with its `Fix:` line: `BASH_VERSION`
   is set and `$BASH` is under `Git` (not `System32`, WSL's); its own runfiles
@@ -680,11 +691,11 @@ probe that compiles nothing.
   under `uv run` on Windows) each run in this round and their output is read
   in the log; one that fails on Windows paths or line ends is fixed here,
   with a case in `tests/validation/test__bazel_runs.py`.
-- [ ] **Step 4: Run** the two Mac tests → pass; `tools/bin/bazel test
+- [x] **Step 4: Run** the two Mac tests → pass; `tools/bin/bazel test
   --test_tag_filters=-full //...` on the Mac → passes (the `.bazelrc` line
   is Windows' alone).
-- [ ] **Step 5: Commit**: `ci: Bazel on GitHub's Windows runners (#106)`.
-- [ ] **Step 6 [GitHub]**: push; read the cache's usage (`gh api
+- [x] **Step 5: Commit**: `ci: Bazel on GitHub's Windows runners (#106)`.
+- [x] **Step 6 [GitHub]**: push; read the cache's usage (`gh api
   repos/glaucis/sqlearn/actions/cache/usage`); if a Windows save could take
   it past 7 GB, delete the merged branches' entries first (ruling 13, each
   key in the report); past 8 GB after that, stop;
@@ -693,14 +704,14 @@ probe that compiles nothing.
   `windows-arm64`. Expected: `fetch.sh` names the place's binary, Bazel
   starts, the probe passes and prints its paths. A failure is read in full
   before the next round. Write the run ids, minutes and the longest path.
-- [ ] **Step 7 [GitHub]**: the analysis round, as every later round begins:
+- [x] **Step 7 [GitHub]**: the analysis round, as every later round begins:
   `bazel build --nobuild --keep_going --config=ci //...` on both places
   (a `bazel.yml` step before the tests' build, on Windows alone, `if:
   runner.os == 'Windows'`, its log kept). Expected now: it fails, naming
   every package that has no Windows answer yet (the toolchain first). Save
   the list in the task's report: it is tasks 3 to 9's work list, each line
   ticked by the task that clears it.
-- [ ] **Step 8 [GitHub]**: both Linux places by change on the branch →
+- [x] **Step 8 [GitHub]**: both Linux places by change on the branch →
   green, as part 6's last runs on `bazel-part-6` (47614712512,
   47614714787, its tree merged into `main` unchanged), the skip check exact.
   Commit any fix with its own message.
@@ -749,7 +760,7 @@ probe that compiles nothing.
   toolchains `//engine/bazel/toolchain:msvc_on_windows_x86_64` and
   `_aarch64`.
 
-- [ ] **Step 1: Write the failing tests.** On the Mac, in
+- [x] **Step 1: Write the failing tests.** On the Mac, in
   `toolchain_failures_test.py`: `sq_msvc`'s `fail(` messages each end with a
   `Fix:` line naming Visual Studio's C++ tools for the processor. On
   Windows: `args_test` (part 1's, now compatible there) holds the compile,
@@ -762,12 +773,14 @@ probe that compiles nothing.
   (two `cc_binary` targets over one `cc_library`, written for this task: no
   part wrote such a test for macOS) and holds their bytes equal
   (`/Brepro`).
-- [ ] **Step 2: Run** the Mac test → fails (no `sq_msvc`).
-- [ ] **Step 3: Write** `sq_msvc`, the macro, the identity's Windows branch,
+- [x] **Step 2: Run** the Mac test → fails (no `sq_msvc`).
+- [x] **Step 3: Write** `sq_msvc`, the macro, the identity's Windows branch,
   the registrations. The toolchain's `cc_args`: ruling 4's list, every one
   named for what it does, as `engine/bazel/toolchain/BUILD.bazel` names
-  Apple's; the feature `parse_headers` (a header's parse is `/Zs /TP` of
-  the header, MSVC's syntax check alone); no `layering_check`, which is
+  Apple's; the feature `parse_headers` (a header's parse is `/TP /c` of
+  the header into its `.processed` file, a compile of it alone; changed in
+  task 3 from `/Zs /TP`, MSVC's syntax check, which writes no output, ruling
+  15); no `layering_check`, which is
   Clang's module maps and which MSVC has not (a package that asks for it
   gets nothing on MSVC; macOS and Linux keep holding the layering, and a
   case of `args_test` holds that no module-map argument reaches `cl`);
@@ -778,9 +791,9 @@ probe that compiles nothing.
   feature of GCC's syntax (`-c`, `-o`, `-I`, `-MD`, `-MF`, `-Wl,`) off, by
   overriding it with ours or by `no_legacy_features`, so `args_test`'s
   allow-list is the whole line.
-- [ ] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier →
+- [x] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier →
   passes, unchanged.
-- [ ] **Step 5 [GitHub]**: both Windows places with the patterns
+- [x] **Step 5 [GitHub]**: both Windows places with the patterns
   `//engine/bazel/toolchain/probe/... ` → the probe's tests pass. **The
   stop condition of ruling 4**: if rules_cc 0.2.29's rule-based rules
   cannot give `cl` a working compile, archive and link (an action Bazel
@@ -792,9 +805,9 @@ probe that compiles nothing.
   changed: its build events (`just runner bazel ran`) show no action
   executed and no test run (ruling 4's minimal environment: an action key
   holding a folder of the runner's `PATH` would rerun here).
-- [ ] **Step 6 [GitHub]**: Linux both places by change → green (the
+- [x] **Step 6 [GitHub]**: Linux both places by change → green (the
   identity's and `repos.bzl`'s changes touched Linux's repositories).
-- [ ] **Step 7: Commit**: `build: a toolchain of ours for MSVC (#106)`.
+- [x] **Step 7: Commit**: `build: a toolchain of ours for MSVC (#106)`.
 
 ### Task 4: MSVC's flags, the canaries and the third-party libraries
 
@@ -845,7 +858,7 @@ probe that compiles nothing.
   extra options of a test program, `/wd4702` on MSVC, `[]` elsewhere);
   `//engine/tests/msvc:leak_check`.
 
-- [ ] **Step 1: Write the failing tests.** `flags_test.bzl` gains a row a
+- [x] **Step 1: Write the failing tests.** `flags_test.bzl` gains a row a
   flavour for Windows: the exact compile and link options of a group in
   `dev`, `debug`, `release` and `profile` under each Windows platform, copied
   from the CMake lines above (each option's line written beside it in a
@@ -853,7 +866,7 @@ probe that compiles nothing.
   fails with "needs Clang; MSVC builds dev, debug, release and profile" and
   `Fix:`. `canaries_test_dev` on Windows expects `asan` alone,
   `canaries_test_debug` `msvc_leak` alone.
-- [ ] **Step 2 [GitHub]: Today's compile lines, read.** The rows are
+- [x] **Step 2 [GitHub]: Today's compile lines, read.** The rows are
   written from CMake's real lines, not from the CMake files alone, since
   CMake adds its own on MSVC: `CMAKE_CXX_FLAGS`' `/DWIN32 /D_WINDOWS /GR
   /EHsc`, the release's `/O2 /Ob2 /DNDEBUG`, the debug's `/Ob0 /Od /RTC1`
@@ -871,8 +884,9 @@ probe that compiles nothing.
 - [ ] **Step 3: Run** the flags tests on the Mac → the macOS and Linux rows
   pass unchanged; **[GitHub]**: both Windows places with the patterns
   `//engine/bazel:all //engine/bazel/tests:canaries_test_dev` → the new
-  rows fail (no Windows branch).
-- [ ] **Step 4: Write** the branches, the third-party files, the canaries,
+  rows fail (no Windows branch). Not run; see the index plan's "Part 8a, as
+  built", its departures.
+- [x] **Step 4: Write** the branches, the third-party files, the canaries,
   the must-not-compile list. Every MSVC option of ours comes from
   `flags.bzl` (Review focus 2). The leak check's canary expects
   "sqlearn: the debug heap found blocks never freed", as CMake's. `dev`'s
@@ -881,17 +895,17 @@ probe that compiles nothing.
   `/fsanitize=address` name its libraries themselves and `link.exe` infers
   them; if Bazel's link misses them, that is read and brought to the
   review, not mended with an option CMake does not give.
-- [ ] **Step 5 [GitHub]**: both Windows places with `-f
+- [x] **Step 5 [GitHub]**: both Windows places with `-f
   patterns='//engine/bazel/... //engine/tests/...'`, once a flavour: `-f
   flavor=dev` (the default), `debug` and `release` → the flags tests,
   `conversion` failing and its control building, the `asan` canary failing
   with "ERROR: AddressSanitizer: heap-buffer-overflow" in `dev`, the
   `msvc_leak` canary failing with its report in `debug`, and cpptrace's
   test, all pass.
-- [ ] **Step 6**: the Mac's by-change tier and both Linux places by change →
+- [x] **Step 6**: the Mac's by-change tier and both Linux places by change →
   green (the flags' macOS and Linux branches unchanged: their tests say
   so).
-- [ ] **Step 7: Commit**: `build: MSVC's flags under Bazel (#106)`.
+- [x] **Step 7: Commit**: `build: MSVC's flags under Bazel (#106)`.
 
 ### Task 5: The groups on Windows, by change
 
@@ -935,33 +949,33 @@ probe that compiles nothing.
   <CXX_WINDOWS>` green on Windows; `skipped_on_windows.txt`'s `[change]`
   section, which 8b extends.
 
-- [ ] **Step 1: Write the failing tests**: `windows_checks_test` (on the Mac:
+- [x] **Step 1: Write the failing tests**: `windows_checks_test` (on the Mac:
   a stand-in macro file with a `check` rule call that sets its own
   `target_compatible_with` fails it, by its cases file, as `full_rows_test`'s
   stand-in); `one_home_test` holds that the skip lists are two files of one
   scheme, read by one check.
-- [ ] **Step 2: Run** → `windows_checks_test` fails (no macro calls
+- [x] **Step 2: Run** → `windows_checks_test` fails (no macro calls
   `sq_check_compatibility()` yet).
-- [ ] **Step 3: Write** the groups' Windows sources, the incompatibilities,
+- [x] **Step 3: Write** the groups' Windows sources, the incompatibilities,
   the constant on the checks, the workflow's filter. Each group's
   `<g>_args_test` on Windows holds its lines to the MSVC branch of
   `flags.bzl`, as on macOS and Linux.
-- [ ] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier → the
+- [x] **Step 4: Run** the Mac tests → pass; the Mac's by-change tier → the
   same count as before plus the new tests, and no Mac or Linux skip list
   line changed.
-- [ ] **Step 5 [GitHub]**: both Windows places by change with the default
+- [x] **Step 5 [GitHub]**: both Windows places by change with the default
       patterns, `CXX_WINDOWS` (ruling 19: the module, the extension, DuckDB's
       step and the Python-run tests wait for 8b) → the analysis round clean,
       every group's test passes in `dev`, with AddressSanitizer. The skip check
       prints every test skipped as incompatible; each becomes a line of
       `[change]` with its reason, or is read as a test the stage lost and fixed.
       Write the run ids, times, the tests' count.
-- [ ] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
+- [x] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
   the Windows handler on purpose (#106)`) making `handler_windows.cpp`'s
   filter return before it writes the report → crash's test fails on both
   Windows places alone (macOS and Linux do not compile the file); reverted,
   checked exact, the next run green.
-- [ ] **Step 7: Commit**: `build: the groups' tests on Windows under Bazel
+- [x] **Step 7: Commit**: `build: the groups' tests on Windows under Bazel
   (#106)`.
 
 ### Task 6: Checkpoint: today's first stage under Bazel
@@ -991,30 +1005,30 @@ probe that compiles nothing.
   run table, "Measured", the two twins' lists)
 - Test: `//engine/bazel/tests:full_rows_test`; the runs below
 
-- [ ] **Step 1: Save the reference list.** From the log of run 46355408635
+- [x] **Step 1: Save the reference list.** From the log of run 46355408635
   (`gh run view 46355408635 --log`), its `verify-windows-engine` part: each
   CTest test each preset (`release`, `debug` with the leak check, `dev`)
   ran on each runner, into the index plan under "Part 8a, as built" (one
   list; the two runners' differences, if any, named). Runs 46337537636 and
   46338377901, the first green, are named beside it as the stage's start
   (no leak check then).
-- [ ] **Step 2: Write the failing test**: `full_rows_test`'s Windows case;
+- [x] **Step 2: Write the failing test**: `full_rows_test`'s Windows case;
   run it → fails (no Windows rows).
-- [ ] **Step 3: Write** the rows and the workflow's full tier on Windows;
+- [x] **Step 3: Write** the rows and the workflow's full tier on Windows;
   run `full_rows_test` → passes.
-- [ ] **Step 4 [GitHub]**: both Windows places with `tier=full -f
+- [x] **Step 4 [GitHub]**: both Windows places with `tier=full -f
   today=true` → every row green; the skip check exact on each row; the
   `today` job gives today's CTest list on today's tree (its failures
   written, not fixed: the CMake build is not changed). Then by change twice
   with nothing changed between (the second warm): write each run's minutes,
   the entry's size and the cache's usage (ruling 13).
-- [ ] **Step 5: The twins.** Each test of step 1's list, and of the `today`
+- [x] **Step 5: The twins.** Each test of step 1's list, and of the `today`
       job's list where it differs (a test added since 2026-11-30), beside its
       Bazel twin in the runs of step 4 (a group's program, by its test cases'
       count from its log; the canaries; `conversion` and its control), or a line
       saying why it is gone. A test with neither is the stage not met: the part
       stops (the stop rule).
-- [ ] **Step 6: Commit**: `ci: the first Windows stage under Bazel, in full
+- [x] **Step 6: Commit**: `ci: the first Windows stage under Bazel, in full
   (#106)`, and `docs: part 8a of the move to Bazel, as built (#106)`.
 
 If stage 1 is not green on both places in both tiers, and nothing in this

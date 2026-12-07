@@ -16,13 +16,21 @@ package(features = [
 
 # An implicit narrowing from 64 to 32 bits. Clang names the diagnostic by
 # -Wconversion's member for that narrowing, which -Wno-conversion turns off
-# with the rest of its group.
+# with the rest of its group. MSVC refuses it as C4244, which its control
+# turns off alone (engine/tests/CMakeLists.txt, lines 10-15).
 sq_must_not_compile(
     name = "conversion",
     src = "conversion.cpp",
     diagnostic = "[-Werror,-Wshorten-64-to-32]",
+    msvc_diagnostic = "C4244",
+    msvc_off = ["/wd4244"],
     warning = "conversion",
 )
+
+# The three below are not built on Windows, as CMake leaves them out under
+# MSVC (engine/tests/CMakeLists.txt, lines 10-31): MSVC has no warning for an
+# implicit fallthrough outside /analyze, and -Wunsafe-buffer-usage and the
+# dangling span's -Wdangling and -Wlifetime-safety are Clang's alone.
 
 # A switch case falling into the next without [[fallthrough]].
 sq_must_not_compile(

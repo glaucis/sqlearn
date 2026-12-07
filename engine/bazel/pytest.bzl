@@ -15,17 +15,26 @@ and the tests' tools (`@sq_test_tools`).
   `slow`. Each runs on Python 3.12, the default, by change; for each other
   version of `python_versions` it has a twin, `<name>_py313` and
   `<name>_slow_py313`, on that version and in the full tier, from the same
-  copy. A file whose every test is slow is `slow_only`: `<name>_slow`
-  alone, since a target that runs no test fails, and a `not slow` target of
-  it would run none; its main fails on a test not marked slow, which no tier
-  would then run.
+  copy, never on Windows (`sq_python_compatibility`). A file whose every
+  test is slow is `slow_only`: `<name>_slow` alone, since a target that runs
+  no test fails, and a `not slow` target of it would run none; its main
+  fails on a test not marked slow, which no tier would then run.
 - `sq_skip_arguments(skips_on, allowed_skips = {}, prefix = "")`: a
-  target's `skips_on` (`{"linux": {id: reason}, "macos": {id: reason}}`,
-  the skips of one system alone) as each system's `--allowed-skip`
-  arguments, `{"linux": [...], "macos": [...]}`, which sq_pytest hands to
-  one select (`sq_by_place`). A pure function, so its refusals are tested
-  as data: an empty reason, a system it does not know, an id under both
-  systems, or under one and in `allowed_skips`.
+  target's `skips_on` (`{"linux": {id: reason}, "macos": {id: reason},
+  "windows": {id: reason}}`, the skips of one system alone) as each
+  system's `--allowed-skip` arguments, `{"linux": [...], "macos": [...],
+  "windows": [...]}`, which sq_pytest hands to one select (`sq_by_place`).
+  A pure function, so its refusals are tested as data: an empty reason, a
+  system it does not know, an id under both linux and macos, or under one
+  system and in `allowed_skips`.
+- `SQ_WINDOWS_SKIPPED` and `SQ_WINDOWS_NOT_BUILT`: the test files whose
+  targets are incompatible on Windows (part 8's ruling 18): the first is
+  tests/conftest.py's WINDOWS_SKIPPED exactly, the Mac's and Linux's
+  tooling (//engine/bazel/tests:windows_skipped_test holds the two equal);
+  the second, each with its reason, the files whose subject Windows does
+  not build or run (ruling 10). `sq_windows_lists(name)` writes both, for
+  that test, and `sq_pytest_files` exports a package's files of the second
+  to it, which fails when one is no file of the checkout.
 - `sq_pytest_files(files, not_ported, options = {})`: one `sq_pytest` a file
   of `options`, named as the file without `.py`; a file of `not_ported` gets
   none, and loading fails when a file of `files` is in neither. It also
@@ -52,8 +61,9 @@ and the tests' tools (`@sq_test_tools`).
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS")
-load(":platforms.bzl", "sq_by_place", "sq_on_our_platforms")
+load("@sq_msvc//:defs.bzl", "MSVC_ENV")
+load("//engine/bazel/python:package.bzl", "SQ_DEFAULT_PYTHON", "SQ_PYTHON_VERSIONS", "sq_python_compatibility")
+load(":platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_on_our_platforms")
 load(":tree.bzl", "sq_tree")
 
 SQ_SUITE = [
@@ -69,6 +79,18 @@ _TOOLS = "@sq_test_tools//:bin"
 _TOOLS_PROGRAM = "@sq_test_tools//:bin/just"
 _TOOLS_BIN = "@sq_test_tools//:tools_bin"
 _IDENTITY = "@sq_test_tools//:identity"
+
+# git among the tests' tools on Windows alone, whose system folders hold
+# none (test_raw_layer and the copy's git reads find it on the PATH there);
+# macOS and Linux keep the system's.
+SQ_TEST_GIT = sq_by_place(
+    "the tests' git",
+    linux_aarch64 = [],
+    linux_x86_64 = [],
+    macos_arm64 = [],
+    windows_aarch64 = ["@sq_test_tools//:git"],
+    windows_x86_64 = ["@sq_test_tools//:git"],
+)
 _GITCONFIG = "//tests:bazel.gitconfig"
 
 # The default's targets set no python_version: py_test's transition would
@@ -95,8 +117,68 @@ def _ids(kind, src, reasons):
         ids.append(native.package_name() + "/" + id)
     return ids
 
-# The systems a skip may be of: macOS arm64, and Linux on both its places.
-_SYSTEMS = ("linux", "macos")
+# The systems a skip may be of: macOS arm64, Linux on both its places, and
+# Windows on both its places.
+_SYSTEMS = ("linux", "macos", "windows")
+
+# tests/conftest.py's WINDOWS_SKIPPED, exactly: the tests of the Mac's and
+# Linux's tooling, which no Windows job runs (docs/specs/windows.md §4.8).
+# Each file or folder's targets are incompatible on Windows
+# (//engine/bazel/tests:windows_skipped_test holds the two equal, both ways).
+SQ_WINDOWS_SKIPPED = (
+    "tests/checks/",
+    "tests/docs/",
+    "tests/githooks/",
+    "tests/validation/",
+    "tests/engine/test_coverage.py",
+    "tests/engine/test_presets.py",
+    "tests/engine/test_sanitizers.py",
+    "tests/engine/test_sqllogic.py",
+    "tests/engine/test_tidy.py",
+)
+
+# The test files outside SQ_WINDOWS_SKIPPED whose targets are incompatible
+# on Windows all the same, each with its reason: each would run no test
+# there (every one of its tests skips on Windows, and a target that runs
+# none fails, engine/bazel/pytest_main.py), since its subject is not built
+# or run there (part 8's rulings 10 and 18).
+SQ_WINDOWS_NOT_BUILT = {
+    "tests/engine/test_crash_report.py": (
+        "the crash report on a POSIX signal, every test of it skipped on " +
+        "win32 today (none ran in run 46355408635); Windows' crash report, " +
+        "read with MSVC's map, is stage 3 of #89"
+    ),
+    "tests/engine/test_gram_memory.py": (
+        "sqlearn_gram, not built on Windows: the gram group needs BLAS, off " +
+        "there as CMake's SQ_BLAS is (ruling 10); its test skips there today"
+    ),
+    "tests/engine/test_linalg_memory.py": (
+        "sqlearn_eigh and the other linear algebra, not built on Windows: " +
+        "the linalg group needs LAPACK, off there as CMake's SQ_LAPACK is " +
+        "(ruling 10); its tests skip there today"
+    ),
+}
+
+def _on_windows(place):
+    """Return whether the test file at `place` runs on Windows."""
+    return not place.startswith(SQ_WINDOWS_SKIPPED) and place not in SQ_WINDOWS_NOT_BUILT
+
+def sq_windows_lists(name):
+    """Write SQ_WINDOWS_SKIPPED and SQ_WINDOWS_NOT_BUILT, one JSON file.
+
+    Args:
+        name: The target, `<name>.json`: `{"skipped": [...],
+            "not_built": {file: reason}}`.
+    """
+    write_file(
+        name = name,
+        out = name + ".json",
+        content = [json.encode({
+            "not_built": SQ_WINDOWS_NOT_BUILT,
+            "skipped": list(SQ_WINDOWS_SKIPPED),
+        })],
+        testonly = True,
+    )
 
 def sq_skip_arguments(skips_on, allowed_skips = {}, prefix = ""):
     """Return each system's `--allowed-skip` arguments of `skips_on`.
@@ -152,6 +234,7 @@ def sq_pytest(
         skips_on = {},
         deselect = {},
         placed = {},
+        msvc = False,
         python_versions = SQ_PYTHON_VERSIONS,
         size = None):
     """One test file, run by pytest from a copy of what it declares.
@@ -180,12 +263,19 @@ def sq_pytest(
             it from a copy of the copy in TEST_TMPDIR (never with tree).
         allowed_skips: `<file>::<test>` (with its parameters) to the reason it
             may skip; a listed test that runs fails the target.
-        skips_on: `{"linux": {id: reason}, "macos": {id: reason}}`, the
-            skips of one system alone (sq_skip_arguments), each as
-            allowed_skips on that system and a skip not allowed elsewhere.
+        skips_on: `{"linux": {id: reason}, "macos": {id: reason},
+            "windows": {id: reason}}`, the skips of one system alone
+            (sq_skip_arguments), each as allowed_skips on that system and a
+            skip not allowed elsewhere; `windows` only for a file Windows
+            runs (neither SQ_WINDOWS_SKIPPED's nor SQ_WINDOWS_NOT_BUILT's).
         deselect: `<file>::<test>` to the reason it is not run.
         placed: A label of one file or folder to a place of its own in the
             copy (engine/bazel/tree.bzl).
+        msvc: The test runs MSVC's tools (cl, and the CMake of its Visual
+            Studio): on Windows the main puts @sq_msvc's environment
+            (MSVC_ENV, vcvarsall.bat's) on the test's, never the runner's
+            PATH; elsewhere it is empty, and the test takes its tools as
+            every test does.
         python_versions: The Pythons it runs on, 3.12 among them: 3.12's
             targets by change, each other's, `<name>_py313` (and
             `<name>_slow_py313`), in the full tier.
@@ -261,7 +351,17 @@ def sq_pytest(
         macos_arm64 = by_system["macos"],
         linux_x86_64 = by_system["linux"],
         linux_aarch64 = by_system["linux"],
+        windows_x86_64 = by_system["windows"],
+        windows_aarch64 = by_system["windows"],
     )
+
+    # The files of the Mac's and Linux's tooling, and those whose subject
+    # Windows does not build, are not Windows' (ruling 18).
+    windows = [] if _on_windows(place) else SQ_NOT_ON_WINDOWS
+    if skips_on.get("windows") and not _on_windows(place):
+        fail(("skips_on[\"windows\"] of {} names skips of a file not run on Windows " +
+              "(SQ_WINDOWS_SKIPPED, SQ_WINDOWS_NOT_BUILT).\n" +
+              "Fix: take them out, or the file out of those lists").format(place))
 
     tags = []
     if external:
@@ -274,12 +374,15 @@ def sq_pytest(
     common = dict(
         srcs = [_MAIN],
         main = _MAIN,
-        data = files + [_TOOLS, _TOOLS_PROGRAM, _TOOLS_BIN, _IDENTITY, _GITCONFIG],
+        data = files + [_TOOLS, _TOOLS_PROGRAM, _TOOLS_BIN, _IDENTITY, _GITCONFIG] + SQ_TEST_GIT,
         deps = ["//tests:requirements"] + deps + (
             ["//engine/module:site_lib"] if imports_sqlearn else []
         ),
         # No __init__.py is made: the tests import by the copy's own layout.
         legacy_create_init = 0,
+        # MSVC's environment, empty but on Windows, which the main puts on
+        # the test's (SQ_MSVC_PATH first on PATH).
+        env = {"SQ_MSVC_" + key: value for key, value in MSVC_ENV.items()} if msvc else {},
     )
     for version in python_versions:
         # uv runs the test's Python on every version, the default's too:
@@ -294,6 +397,10 @@ def sq_pytest(
             suffix = "_py" + version.replace(".", "")
             on = {"python_version": version}
             tier = ["full"]
+
+        # Windows' tests run on 3.12 alone (ruling 10 of part 8a's plan):
+        # the other versions' twins are incompatible there.
+        on = on | {"target_compatible_with": sq_python_compatibility(version) + windows}
         if not slow_only:
             py_test(
                 name = name + suffix,
@@ -343,6 +450,13 @@ def sq_pytest_files(files, not_ported, options = {}):
         fail(("{} in {} is named nowhere: neither ported (options) nor not ported.\n" +
               "Fix: give it its arguments in options ({{}} for none), or its fate in " +
               "not_ported").format(", ".join(neither), native.package_name()))
+
+    # The package's files of SQ_WINDOWS_NOT_BUILT, which
+    # //engine/bazel/tests:windows_skipped_test is given to find.
+    package = native.package_name() + "/"
+    not_built = [f.removeprefix(package) for f in SQ_WINDOWS_NOT_BUILT if f.startswith(package) and "/" not in f.removeprefix(package)]
+    if not_built:
+        native.exports_files(not_built, visibility = ["//engine/bazel/tests:__pkg__"])
     gate = []
     for file in files:
         if file in not_ported:

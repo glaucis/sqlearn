@@ -37,6 +37,11 @@ sq_group(
         "//engine/tests/linalg:test_eigh.cpp",
         "//engine/tests/linalg:test_solve.cpp",
     ],
+    # Over raw's LAPACK, which CMake builds where SQ_LAPACK is on, so not on
+    # Windows (engine/CMakeLists.txt, the group's `if(SQ_LAPACK)`; ruling 10
+    # of part 8a's plan): every target of it is incompatible there, and so
+    # is whatever links it.
+    windows_skipped = "no LAPACK on Windows (CMake's SQ_LAPACK is off there)",
     deps = [
         "//engine/src/core",
         "//engine/src/raw",

@@ -24,7 +24,6 @@ tool is never taken in the other's records.
 
 import json
 import os
-import pwd
 import re
 import shlex
 from collections.abc import Iterator
@@ -200,6 +199,25 @@ def _outside(
     return None
 
 
+def compile_arguments(entry: dict[str, Any], windows: bool) -> list[str]:
+    """Return a compile's arguments, the compiler first.
+
+    The place decides how a command is split, never its text: on Windows
+    (`windows`) a command keeps its backslashes (shlex's POSIX rules would
+    read each as an escape), split without them, each word's quotes taken
+    off; elsewhere by POSIX's rules, a backslash an escape.
+    step_arguments_test.py holds this to made-up commands.
+    """
+    if "arguments" in entry:
+        return list(entry["arguments"])
+    if windows:
+        return [
+            word[1:-1] if len(word) > 1 and word[0] == word[-1] == '"' else word
+            for word in shlex.split(entry["command"], posix=False)
+        ]
+    return shlex.split(entry["command"])
+
+
 def _entry_words(entry: dict[str, Any]) -> Iterator[tuple[str, bool]]:
     """Yield every word of a compile entry that could be a path, and whether whole."""
     arguments = entry.get("arguments") or shlex.split(entry["command"])
@@ -279,7 +297,13 @@ links it under Bazel's output base, never the system's."""
 
 
 def home() -> Path:
-    """Return the user's home folder, from the system, not HOME (a test's own)."""
+    """Return the user's home folder, from the system, not HOME (a test's own).
+
+    pwd is POSIX's alone: imported here, so the step's flags test, which
+    reads CMake's cache through this module, imports it on Windows too.
+    """
+    import pwd
+
     return Path(pwd.getpwuid(os.getuid()).pw_dir)
 
 

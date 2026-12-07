@@ -170,23 +170,32 @@ Bazel's rule sets are pins like any other: `MODULE.bazel` names each version,
 commit of their own (ADRs 0084 and 0086, each amended for it). So are the
 Python interpreters of rules_python (§6.7).
 
+On Windows (part 8, 2026-12-06; the index plan's "Part 8a, as built") Bazel is
+its two release binaries, `bazel-9.3.3-windows-x86_64.exe` and
+`-arm64.exe`, pinned in `tools/checksums.txt` and fetched by `tools/fetch.sh`
+by the processor the registry names (Git's bash says `x86_64` on the arm64
+runner); `fetch.sh` installs Bazel alone there, since `tools/pixi.lock` has no
+Windows platform (ADR 0084). `bazel.yml` writes the runner's home `.bazelrc`
+(`engine/bazel/windows_runner.bazelrc`: the output root `C:/sqb`, symlinks
+on) and names Git's bash in `BAZEL_SH`; no sandbox runs there.
+
 ### 6.2 Toolchains
 
-Two C++ toolchains, both of compilers already on the machine: Apple clang, and
-the locked LLVM under `tools/.pixi`. They are written with rules_cc's
-rule-based toolchain rules and carry **no flag of their own**: no
-optimisation, warning, hardening, language-standard or sanitizer flag reaches
-a compile of ours from anywhere but `flags.bzl` (§6.3). A toolchain carries
-only (a) what finds the SDK and the standard library; (b) Bazel's own
-arguments for inputs, outputs and include paths (`-c`, `-o`, `-MD`, `-MF`,
-`-I`, `-iquote`, `-isystem`); and (c) the settings that make a build's bytes
-repeatable, each written down by name in the toolchain: `-frandom-seed`,
-`-ffile-prefix-map` or `-fdebug-prefix-map`, `-no-canonical-prefixes`, and on
-macOS `-oso_prefix` and `ZERO_AR_DATE=1`. Without (c) a relink of the same
-objects changes a program's bytes, and a test reruns for nothing. Each
-toolchain defines the features `parse_headers` and `layering_check` itself,
-and a repository rule makes each compiler outside the workspace visible to it.
-apple_support's and rules_cc's
+Two C++ toolchains on macOS and Linux, both of compilers already on the machine:
+Apple clang, and the locked LLVM under `tools/.pixi`; on Windows a third, MSVC's
+(part 8, `engine/bazel/toolchain/msvc.bzl`). They are written with rules_cc's
+rule-based toolchain rules and carry **no flag of their own**: no optimisation,
+warning, hardening, language-standard or sanitizer flag reaches a compile of
+ours from anywhere but `flags.bzl` (§6.3). A toolchain carries only (a) what
+finds the SDK and the standard library; (b) Bazel's own arguments for inputs,
+outputs and include paths (`-c`, `-o`, `-MD`, `-MF`, `-I`, `-iquote`,
+`-isystem`); and (c) the settings that make a build's bytes repeatable, each
+written down by name in the toolchain: `-frandom-seed`, `-ffile-prefix-map` or
+`-fdebug-prefix-map`, `-no-canonical-prefixes`, and on macOS `-oso_prefix` and
+`ZERO_AR_DATE=1`. Without (c) a relink of the same objects changes a program's
+bytes, and a test reruns for nothing. Each toolchain defines the features
+`parse_headers` and `layering_check` itself, and a repository rule makes each
+compiler outside the workspace visible to it. apple_support's and rules_cc's
 default toolchains add flags (`-fstack-protector`, `_FORTIFY_SOURCE=1`, `-O2`,
 `-std=c++17`) and hand them to DuckDB's step too, which is the largest row of
 the prototype's list of differences. On Linux the one toolchain is the locked
@@ -195,6 +204,25 @@ Clang with the lock's glibc 2.28.
 Bazel does not track a tool outside the workspace. So the tools' identity (the
 lock's part for this machine, Xcode's build) is made an input of each
 toolchain by a repository rule: a tool that moves reruns everything, as today.
+
+As built in part 8 (2026-12-06): a third toolchain, MSVC's on Windows
+(`@sq_msvc`, `engine/bazel/toolchain/msvc.bzl`), written with the same
+rule-based rules and with no flag of its own. It runs `vcvarsall.bat` once for
+the machine's own processor (never a cross build), from a minimal environment,
+and gives every action `cl`, `link` and `lib` by path, with `INCLUDE`, `LIB`,
+`LIBPATH` and the `PATH` entries `vcvarsall.bat` added, nothing of the
+runner's. Its (b) is MSVC's spelling of Bazel's arguments (`/c`, `/Fo`, `/I`,
+`/external:I` with `/external:W0` for third-party and system folders, `/D`,
+`/showIncludes`, `/OUT:`, `/WHOLEARCHIVE:`), every legacy feature of GCC's
+syntax off; its (c) is `/Brepro` on the compile, the archive and the link
+(a relink gives the same bytes, `relink_test`). It offers `parse_headers` as
+a compile of the header alone (`/TP /c`) and no `layering_check` (Clang's
+module maps; macOS and Linux hold the layering). The image's Visual Studio
+(MSVC, CMake, Ninja) and `just runner tools`' ccache are unlocked, their
+versions in the tools' identity, so a new image reruns everything. Every
+program's link declares its `.pdb`, fetched beside a cached program as macOS's
+`.dSYM` is; the module's own link (`module.bzl`) does not yet, since nothing
+reads its `.pdb` before stage 3 of #89.
 
 ### 6.3 Flags and flavours
 
@@ -519,12 +547,15 @@ restored as the newest of the place on this ref, else the default
 branch's; saved however the run ended
 when the run added or grew a file, since the disk cache holds no failed
 action's outputs; pruned of every file the run did not read only after a run
-of the default patterns and the wheel that passed, since a narrower run would
-drop every other target's results; and cleaned at the end of every run by
-`clean.yml`, which keeps each place's newest entry on each ref and removes one
-unread for 7 days. An entry past 2 GB is brought to Tomas before the next save;
-measured, an entry is under 1 GB (`docs/plans/2026-12-03-bazel.md`,
-"Measured").
+of the default patterns that passed, with the wheel where the place builds
+one (Windows builds none), since a narrower run would drop every other
+target's results; and cleaned at the end of every run by `clean.yml`, which
+keeps each place's newest entry on each ref and removes one unread for 7
+days. An entry past 2 GB is brought to Tomas before the next save; measured,
+a Linux entry 0.7 to 1.1 GB (1.08 GB after a full run), a Windows one
+0.85 to 0.98 GB, once 1.46 GB
+(part 8b's task 9, ccache holding a planted fault's objects;
+`docs/plans/2026-12-03-bazel.md`, "Measured").
 
 ### 6.12 What stays outside Bazel
 

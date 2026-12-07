@@ -7,7 +7,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
-load("//engine/bazel:pytest.bzl", "sq_pytest")
+load("//engine/bazel:pytest.bzl", "SQ_TEST_GIT", "sq_pytest")
 load("//engine/bazel:tree.bzl", "sq_tree")
 load(":skips_on_test.bzl", "sq_skips_on_refused_test", "sq_skips_on_test")
 load(":tree_refused_test.bzl", "sq_tree_refused_test")
@@ -20,7 +20,9 @@ filegroup(
 
 py_test(
     name = "pytest_main_test",
-    size = "small",
+    # Medium: its forty child pytests took 49 to over 60 s on Windows (run
+    # 47690339181 timed it out as small), under 35 s on this Mac.
+    size = "medium",
     srcs = ["pytest_main_test.py"],
     data = [
         "fixtures/test_two_pass.py",
@@ -30,7 +32,7 @@ py_test(
         "@sq_test_tools//:bin",
         "@sq_test_tools//:bin/just",
         "@sq_test_tools//:tools_bin",
-    ],
+    ] + SQ_TEST_GIT,
     env = {
         "SQ_FIXTURE": "$(rootpath fixtures/test_two_pass.py)",
         "SQ_GITCONFIG": "$(rootpath //tests:bazel.gitconfig)",
@@ -139,8 +141,23 @@ sq_skips_on_refused_test(
 
 sq_skips_on_refused_test(
     name = "skips_on_refuses_another_system_test",
-    message = "names windows",
+    message = "names freebsd",
     other = {"x.py::t": "r"},
+)
+
+# Windows' skips are refused as the others' are: with no reason, and one
+# also in allowed_skips.
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_an_empty_windows_reason_test",
+    message = "with no reason",
+    windows = {"x.py::t": ""},
+)
+
+sq_skips_on_refused_test(
+    name = "skips_on_refuses_a_windows_allowed_skip_test",
+    allowed_skips = {"x.py::t": "r"},
+    message = "under one system and in allowed_skips",
+    windows = {"x.py::t": "r"},
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

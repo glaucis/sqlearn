@@ -7,9 +7,9 @@ flag //engine:version's (0+unknown unless the command line gives one, as a
 preset's build has no version from scikit-build-core), DuckDB's version and
 commit read from engine/cmake/pins.cmake when the action runs (one place
 for the pins), the compiler as CMake names it
-(AppleClang <version>.<build> or Clang <version>) from the C++ toolchain's
-own compiler, the build type of the flavour's preset, and the system and
-processor built for.
+(AppleClang <version>.<build>, Clang <version>, or MSVC
+<major>.<minor>.<patch>.<build>) from the C++ toolchain's own compiler, the
+build type of the flavour's preset, and the system and processor built for.
 
 - `SQ_VERSION`: the flag's label, an attribute's default for each reader:
   the build identity, the extension's describe file
@@ -28,7 +28,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load(":platforms.bzl", "sq_cc_toolchain")
+load(":platforms.bzl", "sq_by_place", "sq_cc_toolchain")
 
 # The header's name, as version.cpp includes it.
 _HEADER = "build_identity.hpp"
@@ -49,12 +49,16 @@ _BUILD_TYPES = {
     "tysan": "Debug",
 }
 
-# CMake's "${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}" of each place.
-_TARGETS = {
-    "macos_arm64": "Darwin arm64",
-    "linux_x86_64": "Linux x86_64",
-    "linux_aarch64": "Linux aarch64",
-}
+# CMake's "${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}" of each place: on
+# Windows CMake's processor is the registry's name of it (AMD64, ARM64).
+_TARGET = sq_by_place(
+    "the build identity's system and processor",
+    macos_arm64 = "Darwin arm64",
+    linux_x86_64 = "Linux x86_64",
+    linux_aarch64 = "Linux aarch64",
+    windows_x86_64 = "Windows AMD64",
+    windows_aarch64 = "Windows ARM64",
+)
 
 # The version an unstamped build says (docs/specs/bazel.md, §6.6): the
 # default of the flag //engine:version, which the build identity, the
@@ -102,21 +106,46 @@ sq_version_file = rule(
 SQ_PIN_READER = r"""pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }"""
 
 # $1 the compiler, $2 the template, $3 pins.cmake, $4 the header, $5 the
-# build type, $6 the target, $7 sqlearn's version (checked by sq_version).
+# build type, $6 the target, $7 sqlearn's version (checked by sq_version),
+# $8 the source MSVC's preprocessor reads (a declared input, _MSC_PROBE).
 # Each other value is refused, as CMake refuses it, when a C++ string
 # literal cannot hold it as it is.
 _COMMAND = r"""
 set -eu
-cxx=$1 template=$2 pins=$3 header=$4 build_type=$5 target=$6 sqlearn_version=$7
-macros=$("$cxx" -x c++ -dM -E /dev/null)
-macro() { printf '%s\n' "$macros" | sed -n "s/^#define $1 //p"; }
-version="$(macro __clang_major__).$(macro __clang_minor__).$(macro __clang_patchlevel__)"
-apple=$(macro __apple_build_version__)
-if [ -n "$apple" ]; then
-  compiler="AppleClang $version.$apple"
-else
-  compiler="Clang $version"
-fi
+cxx=$1 template=$2 pins=$3 header=$4 build_type=$5 target=$6 sqlearn_version=$7 probe=$8
+case "$cxx" in
+*/cl.exe)
+  # MSVC, as CMake identifies it: _MSC_FULL_VER (19 52 37025) and
+  # _MSC_BUILD, which cl's preprocessor writes out (/EP). Under Git's bash
+  # cl's options are kept from its path rewriting, and Git's own folders
+  # come after the toolchain's for sed.
+  export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+  PATH="$PATH:/usr/bin:/bin"
+  found=$("$cxx" /nologo /EP "$probe" 2> /dev/null | sed -n 's/^sq_msc \([0-9]*\) \([0-9]*\)/\1 \2/p')
+  full=${found%% *} build=${found#* }
+  case "$full-$build" in
+    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*) ;;
+    *)
+      echo "$cxx gave no _MSC_FULL_VER and _MSC_BUILD: '$found'." >&2
+      echo "Fix: check the toolchain's cl.exe (engine/bazel/toolchain/msvc.bzl)" >&2
+      exit 1
+      ;;
+  esac
+  rest=${full#??}
+  compiler="MSVC ${full%???????}.${rest%?????}.${rest#??}.$build"
+  ;;
+*)
+  macros=$("$cxx" -x c++ -dM -E /dev/null)
+  macro() { printf '%s\n' "$macros" | sed -n "s/^#define $1 //p"; }
+  version="$(macro __clang_major__).$(macro __clang_minor__).$(macro __clang_patchlevel__)"
+  apple=$(macro __apple_build_version__)
+  if [ -n "$apple" ]; then
+    compiler="AppleClang $version.$apple"
+  else
+    compiler="Clang $version"
+  fi
+  ;;
+esac
 """ + SQ_PIN_READER + r"""
 tag=$(pin SQ_DUCKDB_TAG)
 commit=$(pin SQ_DUCKDB_COMMIT)
@@ -143,6 +172,10 @@ sed -e "s|@SQ_SQLEARN_VERSION@|$sqlearn_version|" \
     "$template" > "$header"
 """
 
+# What MSVC's preprocessor writes out for the command's MSVC branch: a
+# declared input, so the action writes nothing but its header.
+_MSC_PROBE = "sq_msc _MSC_FULL_VER _MSC_BUILD\n"
+
 def _header_impl(ctx):
     found = sq_cc_toolchain(ctx)
     cc = found.toolchain
@@ -157,9 +190,11 @@ def _header_impl(ctx):
         ),
     )
     header = ctx.actions.declare_file("{}/{}".format(ctx.label.name, _HEADER))
+    probe = ctx.actions.declare_file("{}/msc_probe.cpp".format(ctx.label.name))
+    ctx.actions.write(probe, _MSC_PROBE)
     ctx.actions.run_shell(
         outputs = [header],
-        inputs = [ctx.file.template, ctx.file.pins],
+        inputs = [ctx.file.template, ctx.file.pins, probe],
         # The compiler, with the tools' identity (engine/bazel/toolchain/):
         # another compiler writes the header again.
         tools = cc.all_files,
@@ -172,6 +207,7 @@ def _header_impl(ctx):
             ctx.attr.build_type,
             ctx.attr.target,
             sq_version(ctx),
+            probe.path,
         ],
         env = env,
         mnemonic = "BuildIdentity",
@@ -211,12 +247,10 @@ def sq_build_identity(name, visibility = None):
             for flavor, build_type in _BUILD_TYPES.items()
         }),
         pins = Label("//engine:cmake/pins.cmake"),
-        target = select(
-            {Label("//engine/bazel/platforms:" + place): target for place, target in _TARGETS.items()},
-            no_match_error = "The build identity knows Apple silicon's macOS and Linux on x86-64 or arm64 alone (ADR 0062).\nFix: build on one of those places",
-        ),
+        target = _TARGET,
         template = Label("//engine:cmake/build_identity.hpp.in"),
-        visibility = ["//visibility:private"],
+        # Read by //engine/bazel/tests:identity_compiler_test.
+        visibility = [Label("//engine/bazel/tests:__pkg__")],
     )
     cc_library(
         name = name,

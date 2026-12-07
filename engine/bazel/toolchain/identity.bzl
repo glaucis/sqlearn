@@ -16,6 +16,14 @@ The tools that run are those installed, not those the lock names: a package
 installed and not locked, or locked and not installed, fails the repository
 with `Fix: bash tools/fetch.sh` (installed.bzl), and the folder conda-meta,
 one file a package installed, is watched.
+
+On Windows, which tools/pixi.lock does not name (ADR 0084), the tools are the
+image's and unlocked, and the identity holds their versions instead (part
+8a's ruling 3): Visual Studio's version, cl's banner and the environment
+vcvarsall.bat gave the toolchain (@sq_msvc//:material), and what
+`cmake --version`, `ninja --version` (Visual Studio's, on that PATH) and
+`ccache --version` (the PATH's, `just runner tools`' pinned zip) print. A
+moved image reruns every action of the tools.
 """
 
 load(":installed.bzl", "sq_installed_problems")
@@ -66,6 +74,15 @@ def sq_digest(rctx, path):
     Returns:
         Its SHA-256, in hexadecimal.
     """
+    if rctx.os.name.startswith("windows"):
+        # Windows' own program: certutil prints the digest on its second line.
+        command = [rctx.getenv("SYSTEMROOT", "C:\\Windows") + "\\System32\\certutil.exe", "-hashfile", str(path), "SHA256"]
+        done = rctx.execute(command, timeout = 60)
+        lines = done.stdout.strip().splitlines()
+        digest = lines[1].strip().replace(" ", "").lower() if done.return_code == 0 and len(lines) > 1 else ""
+        if len(digest) != 64:
+            fail("{} failed: {}\nFix: certutil.exe is Windows' own: repair the system's, or run Bazel where it is".format(" ".join(command), (done.stderr + done.stdout).strip()))
+        return digest
     if rctx.os.name == "mac os x":
         command = ["/usr/bin/shasum", "-a", "256", str(path)]
         fix = "/usr/bin/shasum is macOS's own: repair the system's, or run Bazel where it is"
@@ -93,10 +110,58 @@ def _installed(rctx, tools, locked):
         fail("The tools installed are not tools/pixi.lock's:\n" + "\n".join(problems[:-1]) + "\nFix: bash tools/fetch.sh")
     return [name.removesuffix(".json") for name in installed]
 
+# pixi's names of the Windows places, which tools/pixi.lock does not lock.
+_WINDOWS = {
+    "amd64": "win-64",
+    "aarch64": "win-arm64",
+}
+
+def _windows_material(rctx):
+    """Return Windows' material: MSVC's, then the versions of CMake, Ninja and ccache."""
+    place = _WINDOWS.get(rctx.os.arch)
+    if place == None:
+        fail("No tools are known for {} on {}.\nFix: build on Windows x64 or arm64, with Visual Studio's C++ tools for the processor".format(rctx.os.name, rctx.os.arch))
+    msvc = rctx.read(Label("@sq_msvc//:material"))
+    path = ""
+    for line in msvc.splitlines():
+        if line.startswith("PATH="):
+            path = line.removeprefix("PATH=")
+    material = [place, msvc.strip()]
+    for name, fix in [
+        ("cmake", "install Visual Studio's CMake (its C++ CMake tools component), which vcvarsall.bat puts on the PATH"),
+        ("ninja", "install Visual Studio's Ninja (its C++ CMake tools component), which vcvarsall.bat puts on the PATH"),
+    ]:
+        found = [each for each in path.split(";") if each and rctx.path(each + "\\" + name + ".exe").exists]
+        if not found:
+            fail("No folder of MSVC's PATH holds {}.exe: {}.\nFix: {}".format(name, path, fix))
+        material.append(_version(rctx, found[0] + "\\" + name + ".exe", fix))
+    ccache = rctx.which("ccache")
+    if ccache == None:
+        fail("ccache is not on the PATH Bazel sees.\nFix: just runner tools <X64|ARM64>, which installs the pinned ccache and puts it on the PATH")
+    material.append(_version(rctx, str(ccache), "just runner tools <X64|ARM64>, which installs the pinned ccache"))
+    return material
+
+def _version(rctx, program, fix):
+    """Return the first line a program prints for --version."""
+    done = rctx.execute([program, "--version"], timeout = 60)
+    if done.return_code != 0 or not done.stdout.strip():
+        fail("{} --version failed: {}\nFix: {}".format(program, done.stderr.strip(), fix))
+    return done.stdout.strip().splitlines()[0].strip()
+
 def _impl(rctx):
+    if rctx.os.name.startswith("windows"):
+        material = _windows_material(rctx)
+        rctx.file("material", "\n".join(material) + "\n")
+        identity = sq_digest(rctx, rctx.path("material"))
+        rctx.delete("material")
+        rctx.file("identity", identity + "\n")
+        rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/identity.bzl.
+exports_files(["identity"])
+""")
+        return
     place = _PLACES.get((rctx.os.name, rctx.os.arch))
     if place == None:
-        fail("No tools are locked for {} on {}.\nFix: build on macOS arm64, Linux x86-64 or Linux aarch64, the places tools/pixi.lock names (Windows waits for #89)".format(rctx.os.name, rctx.os.arch))
+        fail("No tools are locked for {} on {}.\nFix: build on macOS arm64, Linux x86-64 or Linux aarch64, the places tools/pixi.lock names, or Windows x64 or arm64 with Visual Studio".format(rctx.os.name, rctx.os.arch))
     tools = rctx.workspace_root.get_child("tools")
     lock = tools.get_child("pixi.lock")
     expected = tools.get_child("expected.toml")

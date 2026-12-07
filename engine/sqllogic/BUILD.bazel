@@ -16,7 +16,7 @@ load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:copies_test.bzl", "sq_copies_test")
 load("//engine/bazel:flags.bzl", "SQ_LINKOPTS")
-load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK")
+load("//engine/bazel:platforms.bzl", "SQ_ALWAYSLINK_ALLOWED", "SQ_BLAS_LINK", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS")
 load("//engine/bazel:sanitize.bzl", "sq_in_sanitize")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_static_extension_registration")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "LINK_ALLOWED")
@@ -66,11 +66,13 @@ cc_binary(
     # The flavour's sanitizers' runtime: none in release.
     linkopts = SQ_LINKOPTS,
     tags = ["manual"],
+    # Not Windows': no SQL test runs there, and DuckDB's test runner is not
+    # built there (ruling 10 of part 8a's plan).
     target_compatible_with = select({
         "//engine:flavor_release": [],
         "//engine:flavor_sanitize": [],
         "//conditions:default": [":built_in_the_release_flavour_alone"],
-    }),
+    }) + SQ_NOT_ON_WINDOWS,
     visibility = ["//engine/extension:__pkg__"],
     deps = [
         ":registration",

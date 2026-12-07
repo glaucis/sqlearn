@@ -114,8 +114,35 @@ filegroup(
         "macos_arm64",
         "linux_x86_64",
         "linux_aarch64",
+        "windows_x86_64",
+        "windows_aarch64",
     ]
 ]
+
+# A flavour on either Windows place: MSVC's four are built there (dev's
+# AddressSanitizer runtime on the tests' PATH, debug's leak check), any
+# other is refused (flags.bzl's SQ_FLAVOR_REFUSAL).
+[
+    selects.config_setting_group(
+        name = flavor + "_on_windows",
+        match_any = [
+            ":{}_on_windows_x86_64".format(flavor),
+            ":{}_on_windows_aarch64".format(flavor),
+        ],
+    )
+    for flavor in SQ_FLAVORS
+]
+
+# dev where Clang compiles: its UndefinedBehaviorSanitizer, which MSVC has
+# not (hardening.cmake, lines 81-87), and so its canary.
+selects.config_setting_group(
+    name = "dev_under_clang",
+    match_any = [
+        ":dev_on_macos_arm64",
+        ":dev_on_linux_x86_64",
+        ":dev_on_linux_aarch64",
+    ],
+)
 
 # A flavour of the locked LLVM under Xcode's clang on macOS, the keys of
 # flags.bzl's SQ_FLAVOR_REFUSAL: each fails with its Fix: line.

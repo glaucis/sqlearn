@@ -6,9 +6,11 @@ only parity.sh held it, and part 7 deletes what it reads).
 `:<canary>_flavours` (engine/bazel/compile_test.bzl, sq_canary): whether its
 program and test are compatible there, and which sanitizers its compile
 options and its sanitizer options turn on there. The flavour carries a
-sanitizer when its options name it in -fsanitize= (fuzzing's
-fuzzer-no-link is no sanitizer), or when an entry of SQ_TEST_ENVIRONMENT
-turns it on (dev's leak check under the locked LLVM); each canary of
+sanitizer when its options name it in -fsanitize= (MSVC's /fsanitize=;
+fuzzing's fuzzer-no-link is no sanitizer), when an entry of
+SQ_TEST_ENVIRONMENT turns it on (dev's leak check under the locked LLVM), or
+when its test programs link a check (SQ_TEST_PROGRAM_DEPS: MSVC's debug
+heap's leak check, in Windows' debug); each canary of
 _SANITIZERS whose sanitizer it carries must be built, each other one must
 not, and a sanitizer it carries with no canary fails too. So a `select` that
 skips a canary where its sanitizer is on, or builds one where it is off,
@@ -93,6 +95,7 @@ def _settings(flavor, compiler = "apple"):
 # the rule is made. On Linux the compiler setting changes nothing: the
 # locked Clang is the one toolchain there.
 _dev_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("dev"))
+_debug_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("debug"))
 _llvm_dev_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("dev", "llvm"))
 _tsan_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("tsan"))
 _lsan_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settings = _settings("lsan", "llvm"))
@@ -102,6 +105,7 @@ _sanitize_canaries_test = analysistest.make(_impl, attrs = _ATTRS, config_settin
 
 _TESTS = {
     "dev": _dev_canaries_test,
+    "debug": _debug_canaries_test,
     "llvm_dev": _llvm_dev_canaries_test,
     "tsan": _tsan_canaries_test,
     "lsan": _lsan_canaries_test,

@@ -7,14 +7,22 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@sqlearn//engine/bazel:flags.bzl", "SQ_THIRD_PARTY_COPTS")
+load("@sqlearn//engine/bazel:platforms.bzl", "sq_by_compiler")
 
 package(default_visibility = ["//visibility:public"])
 
 # Catch2's CMake (CMake/CatchMiscFunctions.cmake) strips its own folder from
-# the paths its objects record; here the folder is this repository's.
-_COPTS = SQ_THIRD_PARTY_COPTS + [
-    "-ffile-prefix-map={}/=".format(package_relative_label(":x").workspace_root),
-]
+# the paths its objects record; here the folder is this repository's. MSVC
+# has no such option, and CMake gives Catch2 nothing of its own there (run
+# 47638261902's lines).
+_PREFIX_MAP = "-ffile-prefix-map={}/=".format(package_relative_label(":x").workspace_root)
+
+_COPTS = SQ_THIRD_PARTY_COPTS + sq_by_compiler(
+    "Catch2's own compile options",
+    apple = [_PREFIX_MAP],
+    llvm = [_PREFIX_MAP],
+    msvc = [],
+)
 
 # catch2/catch_user_config.hpp as CMake's configure_file writes it with
 # Catch2's defaults: every option undefined, the console reporter, 80

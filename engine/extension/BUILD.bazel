@@ -11,7 +11,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_EXTENSION_COPTS", "SQ_THIRD_PARTY_COPTS")
-load("//engine/bazel:platforms.bzl", "sq_with_the_step")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel:sql_test.bzl", "sq_sql_tests")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 load("//engine/bazel/duckdb:static_extensions.bzl", "sq_extension_describe")
@@ -23,23 +23,51 @@ package(features = [
     "parse_headers",
 ])
 
-# What CMake gives the extension beside our flags: DuckDB's
-# DUCKDB_BUILD_LIBRARY (build_static_extension), and SQ_GRAM and SQ_LINALG,
-# which tell its entry to register sqlearn_gram and the linear algebra
-# (engine/extension/CMakeLists.txt). Bazel builds macOS and Linux, where both
-# groups are built (on Accelerate, or OpenBLAS); Windows waits for #89.
-_DEFINES = [
-    "DUCKDB_BUILD_LIBRARY",
+# What the extension has where gram and linalg are built (SQ_BLAS and
+# SQ_LAPACK, engine/extension/CMakeLists.txt, lines 14 to 30): macOS and
+# Linux, on Accelerate or OpenBLAS. Their functions' sources, the groups'
+# module copies, and SQ_GRAM and SQ_LINALG, which tell its entry to register
+# sqlearn_gram and the linear algebra; on Windows, where CMake builds
+# neither (no BLAS until #89), the extension is as it was, with none of
+# them (ruling 10 of part 8a's plan).
+_BLAS_SOURCES = [
+    "src/gram_function.cpp",
+    "src/gram_function.hpp",
+    "src/linalg_functions.cpp",
+    "src/linalg_functions.hpp",
+]
+
+_BLAS_GROUPS = [
+    "//engine/src/gram:gram_module",
+    "//engine/src/linalg:linalg_module",
+]
+
+_BLAS_DEFINES = [
     "SQ_GRAM",
     "SQ_LINALG",
 ]
+
+# What CMake gives the extension beside our flags: DuckDB's
+# DUCKDB_BUILD_LIBRARY (build_static_extension), and where gram and linalg
+# are built SQ_GRAM and SQ_LINALG.
+_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + sq_by_place(
+    "the extension's BLAS definitions",
+    linux_aarch64 = _BLAS_DEFINES,
+    linux_x86_64 = _BLAS_DEFINES,
+    macos_arm64 = _BLAS_DEFINES,
+    windows_aarch64 = [],
+    windows_x86_64 = [],
+)
 
 # The extension is linked before DuckDB's archive, which only DuckDB's step
 # makes: built by the release's compiler alone, as the step is. Under
 # --config=llvm on macOS it is skipped, never compiled against a DuckDB of
 # another compiler (engine/bazel/duckdb/BUILD.bazel); on Linux the locked
-# Clang compiles both.
-_WITH_THE_STEP = sq_with_the_step("the extension")
+# Clang compiles both, on Windows MSVC (part 8b's task 9).
+_WITH_THE_STEP = sq_with_the_step(
+    "the extension",
+    on_windows = True,
+)
 
 # The objects the module and the SQL tests' program take whole: the entry
 # and the functions. Every object is kept (alwayslink), as every object of
@@ -47,11 +75,14 @@ _WITH_THE_STEP = sq_with_the_step("the extension")
 # comes after it on a link and calls its entry.
 cc_library(
     name = "sqlearn_extension",
-    srcs = [
-        "src/gram_function.cpp",
-        "src/gram_function.hpp",
-        "src/linalg_functions.cpp",
-        "src/linalg_functions.hpp",
+    srcs = sq_by_place(
+        "the extension's BLAS functions",
+        linux_aarch64 = _BLAS_SOURCES,
+        linux_x86_64 = _BLAS_SOURCES,
+        macos_arm64 = _BLAS_SOURCES,
+        windows_aarch64 = [],
+        windows_x86_64 = [],
+    ) + [
         "src/messages.hpp",
         "src/sqlearn_extension.cpp",
     ],
@@ -67,8 +98,14 @@ cc_library(
     deps = [
         ":sqlearn_describe_objects",
         "//engine/src/core:core_module",
-        "//engine/src/gram:gram_module",
-        "//engine/src/linalg:linalg_module",
+    ] + sq_by_place(
+        "the groups of the extension's BLAS functions",
+        linux_aarch64 = _BLAS_GROUPS,
+        linux_x86_64 = _BLAS_GROUPS,
+        macos_arm64 = _BLAS_GROUPS,
+        windows_aarch64 = [],
+        windows_x86_64 = [],
+    ) + [
         "//engine/src/raw:raw_module",
         "@duckdb_python//:duckdb_headers",
         # For the link's order alone: the extension comes before DuckDB.
@@ -136,7 +173,7 @@ sq_args_test(
 
 # The rendered describe file names the extension, its entry, its version and
 # DuckDB's, and leaves no word of the template unfilled: a template DuckDB
-# changed fails here.
+# changed fails here. On every place: Windows runs it under Git's bash.
 sh_test(
     name = "describe_test",
     size = "small",

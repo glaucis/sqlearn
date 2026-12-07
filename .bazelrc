@@ -18,7 +18,12 @@ common --experimental_disk_cache_gc_max_age=14d
 # .dSYM no runfile names (engine/bazel/toolchain/BUILD.bazel,
 # generate_dsym_file; //engine/bazel/tests:report_lines_real_test).
 # --output_groups=+dsyms was tried and fetches nothing under bazel test.
-common --remote_download_regex=.*\.dSYM/.*
+# On Windows the same for every program's .pdb, which MSVC's toolchain
+# declares (generate_pdb_file, engine/bazel/toolchain/msvc.bzl): the asan
+# canary's report and crash_test's stack read it beside the program, and a
+# cached link left it in the cache alone (part 8a's task 6, run 47653060942).
+# One pattern for both: the option is read once.
+common --remote_download_regex=.*\.dSYM/.*|.*\.pdb
 
 # MODULE.bazel.lock is committed and read, never rewritten: a build pins the
 # rule sets and resolves nothing anew. Move a pin by hand, then:
@@ -96,3 +101,11 @@ test:ci --test_output=errors
 # Linux's own sandbox, seen to be on by //engine/bazel/tests:sandbox_test;
 # local for the actions tagged no-sandbox alone (DuckDB's step).
 build:linux --spawn_strategy=linux-sandbox,local
+
+# Windows (part 8): every test reads a runfiles tree, as on macOS and Linux,
+# not a manifest alone. Its links need startup --windows_enable_symlinks, and
+# MSVC's path limits the short output root startup --output_user_root=C:/sqb:
+# startup options this file cannot choose by system, so they are the runner's
+# home .bazelrc, engine/bazel/windows_runner.bazelrc, which bazel.yml copies
+# there (//engine/bazel/toolchain/probe/windows:shell_test holds both).
+build:windows --enable_runfiles

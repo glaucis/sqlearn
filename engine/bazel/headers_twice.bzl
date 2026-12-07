@@ -80,7 +80,9 @@ def _cover_impl(ctx):
     compiled = []
     for action in cpp_actions(env, [COMPILE]):
         argv = arguments(action)
-        compiled += [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "-c"]
+
+        # Clang's -c, MSVC's /c, each before the source it compiles.
+        compiled += [argv[i + 1] for i in range(len(argv) - 1) if argv[i] in ("-c", "/c")]
     for header in headers:
         # A header given at a _virtual_includes link ends as its include
         # path does; one given at its source, under engine/src.

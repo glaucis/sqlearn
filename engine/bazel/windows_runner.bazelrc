@@ -1,0 +1,14 @@
+# A Windows runner's own Bazel settings (part 8, ruling 5): bazel.yml copies
+# this file to the runner's home .bazelrc, which Bazel reads after the
+# workspace's, since a startup option cannot be chosen by system in the
+# workspace's .bazelrc. A Windows machine of a developer's would need the
+# same home file (docs/architecture/stores.md).
+
+# A short output root: cl.exe and link.exe still meet Windows' 260-character
+# paths, and the default root under the user's profile, with its hash, eats
+# about 75 of them before bazel-out. A row of docs/architecture/stores.md.
+startup --output_user_root=C:/sqb
+# Real links, for the runfiles trees (build:windows --enable_runfiles in the
+# workspace's .bazelrc): the runner's user is an administrator, who may make
+# them.
+startup --windows_enable_symlinks

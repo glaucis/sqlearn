@@ -17,7 +17,8 @@ _TOKEN = "build_identity"
 def _compiled(argv):
     """Return the base name of the file a compile line compiles."""
     for i in range(len(argv) - 1):
-        if argv[i] == "-c":
+        # Clang's -c, MSVC's /c, each before the source it compiles.
+        if argv[i] in ("-c", "/c"):
             return argv[i + 1].rpartition("/")[2]
     for i in range(1, len(argv)):
         if argv[i] == "-o":

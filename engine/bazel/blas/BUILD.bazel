@@ -10,6 +10,9 @@
 # - Linux: OpenBLAS, from its submodule (@openblas), built by OpenBLAS's step
 #   (:step, step.bzl) with blas.cmake's arguments, and linked static through
 #   :openblas, its headers a system include.
+# - Windows: none. CMake's SQ_BLAS and SQ_LAPACK are off there (ruling 10 of
+#   part 8a's plan), so every target here is incompatible, and raw names
+#   this one on macOS and Linux alone (engine/src/raw/BUILD.bazel).
 #
 # Its tests (and raw's, which link it, //engine/src/raw:blas_link_test):
 #   tools/bin/bazel test //engine/bazel/blas:all
@@ -18,16 +21,18 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_OPENBLAS_LINK", "sq_by_place")
+load("//engine/bazel:platforms.bzl", "SQ_ACCELERATE_LINK", "SQ_NOT_ON_WINDOWS", "SQ_OPENBLAS_LINK", "sq_by_place")
 load(":step.bzl", "sq_openblas_step")
 
 # Built on Linux alone: macOS's BLAS is Accelerate, so OpenBLAS is never
-# built there, whatever the command names.
+# built there, whatever the command names; Windows has no BLAS.
 _LINUX_ALONE = sq_by_place(
     "OpenBLAS (Linux's BLAS)",
     linux_aarch64 = [],
     linux_x86_64 = [],
     macos_arm64 = ["@platforms//:incompatible"],
+    windows_aarch64 = ["@platforms//:incompatible"],
+    windows_x86_64 = ["@platforms//:incompatible"],
 )
 
 _OPENBLAS_HEADERS = [
@@ -45,19 +50,26 @@ cc_library(
         linux_aarch64 = _OPENBLAS_HEADERS,
         linux_x86_64 = _OPENBLAS_HEADERS,
         macos_arm64 = [],
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
     linkopts = sq_by_place(
         "BLAS and LAPACK (engine/cmake/blas.cmake)",
         linux_aarch64 = [],
         linux_x86_64 = [],
         macos_arm64 = SQ_ACCELERATE_LINK,
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
     visibility = ["//engine/src/raw:__pkg__"],
     deps = sq_by_place(
         "BLAS and LAPACK (engine/cmake/blas.cmake)",
         linux_aarch64 = [":openblas"],
         linux_x86_64 = [":openblas"],
         macos_arm64 = [],
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
 )
 
@@ -76,6 +88,8 @@ sq_openblas_step(
         linux_aarch64 = "ARMV8",
         linux_x86_64 = "PRESCOTT",
         macos_arm64 = "",
+        windows_aarch64 = "",
+        windows_x86_64 = "",
     ),
     target_compatible_with = _LINUX_ALONE,
 )
@@ -108,6 +122,8 @@ py_test(
         linux_aarch64 = ["ARMV8"],
         linux_x86_64 = ["PRESCOTT"],
         macos_arm64 = [],
+        windows_aarch64 = [],
+        windows_x86_64 = [],
     ),
     data = [
         ":report/CMakeCache.txt",

@@ -309,7 +309,8 @@ def test_a_file_that_grew_changed(
 
 
 def test_ported_files_from_labels(tmp_path: Path) -> None:
-    """Each target's file, the tiers' and versions' twins one file."""
+    """Each target's file, the tiers' and versions' twins one file; the
+    package's checks and the coverage gate, py_tests of no test file, none."""
     bazel = tmp_path / "tools" / "bin" / "bazel"
     bazel.parent.mkdir(parents=True)
     bazel.write_text(
@@ -319,13 +320,31 @@ def test_ported_files_from_labels(tmp_path: Path) -> None:
         "echo //tests/engine:test_steady_memory_slow\n"
         "echo //tests:test_environment_py313\n"
         "echo //tests/validation:test__load_py314\n"
+        "echo //tests/checks:format\n"
+        "echo //tests:coverage_test\n"
     )
     bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    assert br.ported(tmp_path) == [
+    files = [
         "tests/engine/test_steady_memory.py",
         "tests/test_environment.py",
         "tests/validation/test__load.py",
     ]
+    for name in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    assert br.ported(tmp_path) == files
+
+
+def test_a_ported_file_that_is_not_there_is_refused(tmp_path: Path) -> None:
+    """A target whose name maps to no file would run nothing under today's
+    pytest: refused, with the file named, never an empty green run."""
+    bazel = tmp_path / "tools" / "bin" / "bazel"
+    bazel.parent.mkdir(parents=True)
+    bazel.write_text("#!/bin/sh\necho //tests/engine:test_gone_slow\n")
+    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
+    with pytest.raises(RuntimeError, match=r"tests/engine/test_gone\.py") as raised:
+        br.ported(tmp_path)
+    assert "Fix:" in str(raised.value)
 
 
 def test_ported_fails_when_bazel_does(tmp_path: Path) -> None:
@@ -696,7 +715,10 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     libc++'s hardening modes (their library, their benchmark and raw's
     test of them), macOS's alone; and 51 of part 6's task 5:
     include-what-you-use on each unit with a clang-tidy test, macOS's
-    alone, as today's `systems=macos`."""
+    alone, as today's `systems=macos`; and part 8's Windows probe (its
+    shell, its program's machine type, its relink, MSVC's
+    environment) and part 8a's task 4 (MSVC's flags a flavour, its
+    refusals, the leak check's canary), Windows' alone."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -723,6 +745,30 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     assert set(before) <= set(found)
     assert set(sanitizers) <= set(found)
     assert set(leaks_and_benchmarks) <= set(found)
+    windows = [
+        "//engine/bazel/toolchain/probe:msvc_env_test",
+        "//engine/bazel/toolchain/probe/windows:machine_test",
+        "//engine/bazel/toolchain/probe/windows:relink_test",
+        "//engine/bazel/toolchain/probe/windows:shell_test",
+        "//engine/bazel/tests:lsan_needs_clang_test",
+        "//engine/bazel/tests:tsan_needs_clang_test",
+        "//engine/bazel/tests:pdb_of_core_test",
+        "//engine/bazel/tests:pdb_of_crash_test",
+        "//engine/tests/canary:msvc_leak",
+    ] + [
+        f"//engine/bazel/tests:msvc_{flavour}_{kind}"
+        for flavour in ("dev", "debug", "release", "profile")
+        for kind in (
+            "ours",
+            "ours_program",
+            "ours_raw",
+            "catch2",
+            "cpptrace",
+            "rapidcheck",
+            "lines",
+        )
+    ]
+    assert set(windows) <= set(found)
     tidy = [
         "//engine/bench:bench_hardening_tidy_bench_hardening",
         "//engine/bench:hardening_modes_tidy_hardening_extensive",
@@ -743,6 +789,7 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         - set(before)
         - set(sanitizers)
         - set(leaks_and_benchmarks)
+        - set(windows)
         - set(tidy)
         - set(includes)
     )

@@ -6,12 +6,21 @@ binary Bazel links (engine/bazel/module.bzl). sqlearn and duckdb import from
 it: sqlearn says the build's version (the flag //engine:version's, from
 //engine:version_file), duckdb the pinned 2.0.1; the binary
 registers its five extensions when it loads, sqlearn's among them, which
-the loader's list must name; and nothing comes from .venv.
+the loader's list must name; the binary has the place's name
+(`_duckdb.abi3.so` on macOS and Linux, `_duckdb.pyd` on Windows); the
+functions the extension registers where gram and linalg are built (SQ_GRAM,
+SQ_LINALG: macOS and Linux, on their BLAS) are there, and on Windows, where
+neither is built (no BLAS, #89), they are not; on Windows the binary
+names python3.dll, the stable ABI's, and no python3XY.dll of one version
+(part 8b's task 10: its import table's names, read as the binary's bytes);
+and nothing comes from .venv.
 
-    module_imports_test.py <the site folder> <the version file>
+    module_imports_test.py <the site folder> <the version file> \
+        <the binary's name> <with | without the BLAS functions>
 """
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -27,9 +36,31 @@ LOADED = ("core_functions", "json", "parquet", "icu", "sqlearn")
 two capabilities (httplib, loadable_extensions) are not extensions it
 shows."""
 
+BLAS_FUNCTIONS = (
+    "sqlearn_gram",
+    "sqlearn_gram_target",
+    "sqlearn_eigh",
+    "sqlearn_cholesky",
+    "sqlearn_solve",
+    "sqlearn_inv",
+)
+"""What the extension registers under SQ_GRAM and SQ_LINALG
+(engine/extension/src/sqlearn_extension.cpp), where gram and linalg are
+built: macOS and Linux, not Windows (engine/extension/BUILD.bazel)."""
 
-def main(site: str, version_file: str) -> int:
+WITH_BLAS = {"with": True, "without": False}
+"""The fourth argument: whether the place builds the BLAS functions."""
+
+
+def main(site: str, version_file: str, binary: str, blas: str) -> int:
     """Return 0 when every check passes, 1 when one fails, each said."""
+    if blas not in WITH_BLAS:
+        print(  # noqa: T201
+            f"The fourth argument is {blas!r}, not one of {', '.join(WITH_BLAS)}.\n"
+            "Fix: give the test the place's word (engine/module/BUILD.bazel)",
+            file=sys.stderr,
+        )
+        return 1
     version = Path(version_file).read_text(encoding="utf-8").strip()
     import _duckdb
     import duckdb
@@ -79,6 +110,58 @@ def main(site: str, version_file: str) -> int:
         f"(missing: {', '.join(missing) or 'none'})",
         "name each in the loader's list (//engine/module:registration_loader)",
     )
+    registered = {
+        name
+        for (name,) in connection.sql(
+            "SELECT DISTINCT function_name FROM duckdb_functions() "
+            "WHERE starts_with(function_name, 'sqlearn_')"
+        ).fetchall()
+    }
+    if WITH_BLAS[blas]:
+        missing = [name for name in BLAS_FUNCTIONS if name not in registered]
+        check(
+            not missing,
+            f"the extension registers {', '.join(BLAS_FUNCTIONS)} "
+            f"(missing: {', '.join(missing) or 'none'})",
+            "compile gram_function.cpp and linalg_functions.cpp with SQ_GRAM "
+            "and SQ_LINALG where gram and linalg are built "
+            "(engine/extension/BUILD.bazel)",
+        )
+    else:
+        present = [name for name in BLAS_FUNCTIONS if name in registered]
+        check(
+            not present,
+            f"the extension registers none of {', '.join(BLAS_FUNCTIONS)} "
+            f"(it registers: {', '.join(present) or 'none'})",
+            "leave gram_function.cpp, linalg_functions.cpp, SQ_GRAM and "
+            "SQ_LINALG out where no BLAS is built (engine/extension/BUILD.bazel)",
+        )
+    check(
+        os.path.basename(_duckdb.__file__ or "") == binary,
+        f"the binary is {binary} (it is {_duckdb.__file__})",
+        "name the module by the place (sq_module's out, engine/module/BUILD.bazel)",
+    )
+
+    if binary.endswith(".pyd") and _duckdb.__file__:
+        # The DLLs a Windows binary imports are named in its import table as
+        # plain text: the stable ABI's is python3.dll.
+        named = sorted(
+            {
+                m.decode().lower()
+                for m in re.findall(
+                    rb"python3\d*\.dll",
+                    Path(_duckdb.__file__).read_bytes(),
+                    re.IGNORECASE,
+                )
+            }
+        )
+        check(
+            named == ["python3.dll"],
+            "the binary imports python3.dll alone of Python's DLLs "
+            f"(it names {', '.join(named) or 'none'})",
+            "link the module against python3.lib, the stable ABI's, never "
+            "python3XY.lib (engine/bazel/module.bzl)",
+        )
 
     folder = os.path.realpath(site)
     for module, file in [
@@ -116,4 +199,4 @@ def main(site: str, version_file: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1], sys.argv[2]))
+    sys.exit(main(*sys.argv[1:5]))

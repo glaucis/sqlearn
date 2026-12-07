@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, windows, msvc, duckdb, python, github-actions]
 summary: "Plan of part 8b of the move to Bazel, the second half of the Windows trial before part 7: Bazel's Python and the package hub on Windows, DuckDB's step under MSVC, the extension, the bindings and the module _duckdb.pyd, the Python tests of today's Windows scope, and the part's pass mark (today's two green Windows stages green under Bazel, or brought to Tomas). It depends on part 8a's places, toolchain and flags."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/architecture/stores.md, docs/architecture/testing.md]
+related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/architecture/stores.md, docs/architecture/testing.md]
 ---
 # The move to Bazel, part 8b: DuckDB, the module and the Python tests
 
@@ -70,7 +70,7 @@ step and the module take over).
   elsewhere, where a module leaves CPython's symbols to the interpreter) for
   task 9.
 
-- [ ] **Step 1 [GitHub]: whether the lock needs Windows' facts.** Both
+- [x] **Step 1 [GitHub]: whether the lock needs Windows' facts.** Both
   Windows places with `-f patterns=//engine/bazel/python:all`. If
   `--lockfile_mode=error` accepts the committed lock there (an extension
   that keeps no facts by platform), there is nothing to add: go to step 2.
@@ -81,18 +81,18 @@ step and the module take over).
   `MODULE.bazel.lock` (the second place's facts added to the first's), read
   the diff: Windows' facts alone (ruling 14). A diff that touches macOS's or
   Linux's facts is read before anything is committed.
-- [ ] **Step 2: Write the failing test**: `python_versions_test`'s Windows
+- [x] **Step 2: Write the failing test**: `python_versions_test`'s Windows
   case (3.12's twin compatible, `_py313` and `_py314` not); on the Mac it
   reads the declared compatibilities and fails (no Windows rule yet).
-- [ ] **Step 3: Write** the Windows branches.
-- [ ] **Step 4: Run** the Mac test → passes; the Mac's by-change tier → as
+- [x] **Step 3: Write** the Windows branches.
+- [x] **Step 4: Run** the Mac test → passes; the Mac's by-change tier → as
   before, `MODULE.bazel.lock` read with `--lockfile_mode=error`.
-- [ ] **Step 5 [GitHub]**: both Windows places with `-f
+- [x] **Step 5 [GitHub]**: both Windows places with `-f
   patterns=//engine/bazel/python/... //engine/bazel/tests:python_versions_test`
   → green, `lock_test` among them, with `--lockfile_mode=error` (no fetch
   outside the lock). Linux both places by change → green (`SQ_PLATFORMS`
   moved).
-- [ ] **Step 6: Commit**: `build: Bazel's Python and the hub on Windows
+- [x] **Step 6: Commit**: `build: Bazel's Python and the hub on Windows
   (#106)` (the lock in the same commit).
 
 ### Task 8: DuckDB's step under MSVC
@@ -132,18 +132,18 @@ step and the module take over).
   (`:duckdb_static`, the extensions', duckdb-python's objects) on Windows,
   for task 9.
 
-- [ ] **Step 1: Write the failing tests**: in `toolchain_failures_test.py`,
+- [x] **Step 1: Write the failing tests**: in `toolchain_failures_test.py`,
   `@sq_build_tools`' Windows refusals (no Visual Studio, a ccache of another
   version) each end with `Fix:`; `step_flags_test`'s Windows expectations
   (written from today's `build/cpython-312/compile_commands.json` of run
   46355408635's logs where they name a compile line, else from
   `CMakeLists.txt`'s settings).
-- [ ] **Step 2: Run** the Mac test → fails.
-- [ ] **Step 3: Write** the Windows branches.
-- [ ] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass;
+- [x] **Step 2: Run** the Mac test → fails.
+- [x] **Step 3: Write** the Windows branches.
+- [x] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass;
   DuckDB's step on the Mac not rerun (its action key unchanged: the BEP shows
   no `SqDuckdbStep` executed).
-- [ ] **Step 5 [GitHub]**: both Windows places with `-f
+- [x] **Step 5 [GitHub]**: both Windows places with `-f
   patterns=//engine/bazel/duckdb/...` → the step builds cold, its tests pass.
   Write the minutes (CMake's took 26 to 31 cold), the ccache statistics, the
   longest path under the step's build folder (Review focus 5; past 240
@@ -153,9 +153,9 @@ step and the module take over).
   step that a second run with nothing changed reruns is read before going
   on (its action key holds a path or a count of this runner: part 4's
   lesson).
-- [ ] **Step 6 [GitHub]**: Linux both places by change → green, DuckDB's
+- [x] **Step 6 [GitHub]**: Linux both places by change → green, DuckDB's
   step there not rerun (its action key unchanged).
-- [ ] **Step 7: Commit**: `build: DuckDB's step under MSVC (#106)`.
+- [x] **Step 7: Commit**: `build: DuckDB's step under MSVC (#106)`.
 
 ### Task 9: The extension, the bindings and the module on Windows
 
@@ -190,28 +190,28 @@ step and the module take over).
 - Produces: `//engine/module:_duckdb` (`_duckdb.pyd` on Windows) and
   `//engine/module:site`, which every Python test declares.
 
-- [ ] **Step 1: Write the failing test**: `module_imports_test`'s Windows
+- [x] **Step 1: Write the failing test**: `module_imports_test`'s Windows
   case (the module's name and the functions it must and must not have by
   place); on the Mac it passes unchanged, its Windows half seen failing in
   step 2.
-- [ ] **Step 2 [GitHub]**: both Windows places with `patterns` set to
+- [x] **Step 2 [GitHub]**: both Windows places with `patterns` set to
   `//engine/module/...`, `//engine/extension/...` and
   `//engine/src/bindings/...` → the analysis round fails on the module's
   place selects (no Windows branch).
-- [ ] **Step 3: Write** the Windows branches. The bindings' and the
+- [x] **Step 3: Write** the Windows branches. The bindings' and the
   extension's `_args_test` hold their lines to `flags.bzl`'s MSVC branch and
   the one define.
-- [ ] **Step 4: Run** the Mac's by-change tier → as before (the module's
+- [x] **Step 4: Run** the Mac's by-change tier → as before (the module's
   bytes on macOS unchanged: its digest read before and after).
-- [ ] **Step 5 [GitHub]**: both Windows places with the same patterns →
+- [x] **Step 5 [GitHub]**: both Windows places with the same patterns →
   the module links, imports, and answers; write the module's size and the
   map's. Linux both places by change → green.
-- [ ] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
+- [x] **Step 6: Break on purpose [GitHub]**: a scratch commit (`test: break
   DuckDB's step on purpose (#106)`) giving the step one flag of ours
   (`/W4`, from `flags.bzl`, on DuckDB's compiles) → `step_flags_test` fails
   on both Windows places, naming it; reverted, checked exact, the next run
   green.
-- [ ] **Step 7: Commit**: `build: the module _duckdb.pyd under Bazel (#106)`.
+- [x] **Step 7: Commit**: `build: the module _duckdb.pyd under Bazel (#106)`.
 
 ### Task 10: The Python tests on Windows, and the second stage
 
@@ -251,17 +251,17 @@ step and the module take over).
 - Consumes: task 9's site; 8a's skip check.
 - Produces: the second stage's targets; Windows' full rows complete.
 
-- [ ] **Step 1: Write the failing tests**: `windows_skipped_test` (a
+- [x] **Step 1: Write the failing tests**: `windows_skipped_test` (a
   stand-in list missing one folder fails it, and so does one that holds a
   file of `SQ_WINDOWS_NOT_BUILT`, by its cases file);
   `skips_on_test`'s Windows cases (a reason missing, a name repeated under
   `windows` and in `allowed_skips`, each refused with `Fix:`).
-- [ ] **Step 2: Run** them on the Mac → fail.
-- [ ] **Step 3: Write** the list, the system, the rows, the `today` job's
+- [x] **Step 2: Run** them on the Mac → fail.
+- [x] **Step 3: Write** the list, the system, the rows, the `today` job's
   Windows steps.
-- [ ] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass, as
+- [x] **Step 4: Run** the Mac tests and the Mac's by-change tier → pass, as
   many as before plus the new.
-- [ ] **Step 5 [GitHub]**: both Windows places by change, default patterns,
+- [x] **Step 5 [GitHub]**: both Windows places by change, default patterns,
   with `-f today=true` → Bazel's run green; today's job gives today's counts
   on today's tree (its pass, fail and skip counts; a failure there is
   written in "Part 8b, as built", not fixed: the CMake build is not
@@ -269,20 +269,20 @@ step and the module take over).
   and run 46355408635's (50 passed, 816 skipped that day, by file from its
   log), the differences named: a test today runs and Bazel does not is the
   stage not met, unless a line says why it is gone.
-- [ ] **Step 6: The two ported tests, seen.** `test_steady_memory` (the
+- [x] **Step 6: The two ported tests, seen.** `test_steady_memory` (the
   working set through `GetProcessMemoryInfo`, measured from round 6 on
   Windows) and `test_extension`'s user extension compiled with `cl` and
   `/wd4141` (the Windows log's §4.4 and §4.5) passed in step 5, read in the
   test log: `cl` found in the test's environment from `@sq_msvc`'s
   `MSVC_ENV`, never from a runner's `PATH` alone. If either needs a tool the
   test does not declare, it is declared, not taken from the runner.
-- [ ] **Step 7 [GitHub]**: both Windows places with `tier=full` → the three
+- [x] **Step 7 [GitHub]**: both Windows places with `tier=full` → the three
   rows green, the skip check exact on each.
-- [ ] **Step 8: Break on purpose [GitHub]**: a scratch commit (`test: break a
+- [x] **Step 8: Break on purpose [GitHub]**: a scratch commit (`test: break a
   Windows test on purpose (#106)`) making the working-set probe's Windows
   branch return a growing number → `test_steady_memory` fails on both Windows
   places alone; reverted, checked exact, the next run green.
-- [ ] **Step 9: Commit**: `ci: the Python tests on Windows under Bazel
+- [x] **Step 9: Commit**: `ci: the Python tests on Windows under Bazel
   (#106)`.
 
 If stage 2 is not green on both places in both tiers, and nothing in this
@@ -307,20 +307,20 @@ and 6 are written with the stop, the branch is not merged, and he is asked.
   resumes), `docs/architecture/testing.md`, `docs/architecture/stores.md`
   (sizes measured), `HANDOFF.md` (by the main session)
 
-- [ ] **Step 1: The mark, line by line.** For each stage (ruling 1): the
+- [x] **Step 1: The mark, line by line.** For each stage (ruling 1): the
   runs where it was green on each place, by change and in full; the twins'
   list of task 6 and the counts of task 10, each difference with its
   reason. A test of a stage with no twin and no reason is the mark missed:
   stop (the stop rule).
-- [ ] **Step 2: The final runs [GitHub]**: on the branch's last code commit,
+- [x] **Step 2: The final runs [GitHub]**: on the branch's last code commit,
   both Windows places by change and with `tier=full`, both Linux places by
   change; dispatched again if the code moved after them. Write each run's
   id, minutes, the entry's size and the cache's usage.
-- [ ] **Step 3: The Mac**: `bash engine/bazel/full.sh --place macos` on that
+- [x] **Step 3: The Mac**: `bash engine/bazel/full.sh --place macos` on that
   commit → passes; write its time and load. `just check local all`, `just
   test local python`, `just test local engine`, and `tools/bin/bazel test
   --test_tag_filters=-full //...` → pass. Name each in the report.
-- [ ] **Step 4: Each "Part 8" item, settled.** The index plan's items, each
+- [x] **Step 4: Each "Part 8" item, settled.** The index plan's items, each
   with the task and the commit that settled it: where Bazel comes from on
   Windows (task 2, ruling 2); DuckDB's step under MSVC (task 8); one helper
   for the toolchains' tool loop (task 1); every `sq_pytest` target with a
@@ -332,7 +332,7 @@ and 6 are written with the stop, the branch is not merged, and he is asked.
   this part does not build them; a clang-tidy of the image's Visual Studio
   was not tried (ruling 3's logic would accept one), and whether to try it
   is his, under "Waiting on Tomas".
-- [ ] **Step 5: Write the pages**: "Part 8b, as built" with each departure
+- [x] **Step 5: Write the pages**: "Part 8b, as built" with each departure
   from the plans and its reason; "Measured" (each Windows run's minutes cold
   and warm, the step's ccache, the entry's size, the longest path, the
   module's size, the targets' and tests' counts on Windows); under "Waiting
@@ -346,7 +346,7 @@ and 6 are written with the stop, the branch is not merged, and he is asked.
   `WINDOWS_SKIPPED` and `windows_skipped_test` with it) and to #89's stages 3
   and 4 (the Windows wheel and its checks, `just crash-report` on Bazel's
   map, clang-tidy for the five sources, the checks on Windows).
-- [ ] **Step 6: Commit**: `docs: part 8 of the move to Bazel, measured
+- [x] **Step 6: Commit**: `docs: part 8 of the move to Bazel, measured
   (#106)`.
 
 Then the main session: a fresh reviewer over the whole branch (in slices if

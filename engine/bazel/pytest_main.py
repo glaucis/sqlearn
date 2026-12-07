@@ -69,14 +69,37 @@ import os
 import shutil
 import stat
 import sys
+import sysconfig
 import tempfile
 import venv
 from pathlib import Path
 
 import pytest
 
-SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
+WINDOWS = os.name == "nt"
+"""Whether the tests run on Windows (part 8 of docs/plans/2026-12-03-bazel.md):
+a venv's programs are in `Scripts/`, its packages in `Lib/site-packages`,
+and the system's folders are SystemRoot's."""
+
+if WINDOWS:
+    _ROOT = os.environ.get("SYSTEMROOT", r"C:\Windows")
+    SYSTEM_PATH = (
+        rf"{_ROOT}\System32",
+        _ROOT,
+        rf"{_ROOT}\System32\Wbem",
+        rf"{_ROOT}\System32\WindowsPowerShell\v1.0",
+    )
+else:
+    SYSTEM_PATH = ("/usr/bin", "/bin", "/usr/sbin", "/sbin")
 """The system's folders, after the tests' tools on PATH."""
+
+PROGRAMS = "Scripts" if WINDOWS else "bin"
+"""The folder of an environment's programs."""
+
+MSVC = "SQ_MSVC_"
+"""The prefix of MSVC's environment (@sq_msvc's MSVC_ENV), which the macro
+gives a target that runs MSVC's tools, on Windows alone (engine/bazel/pytest.bzl,
+`msvc`): its PATH goes first on the test's, its other variables are set."""
 
 TREE = "tree"
 """The `--root` of a test run from the checkout itself."""
@@ -372,7 +395,11 @@ def _scripts(imports: list[str], base: Path) -> Path:
     `python -m ruff` looks in the user scheme's scripts folder among others,
     `<PYTHONUSERBASE>/bin`, which this folder is, as `.venv/bin` holds them.
     """
-    scripts = base / "bin"
+    # The user scheme's scripts folder under `base`: `<base>/bin`, as
+    # PYTHONUSERBASE gives it on macOS and Linux; on Windows
+    # `<base>/Python3XY/Scripts`.
+    scheme = sysconfig.get_preferred_scheme("user")
+    scripts = Path(sysconfig.get_path("scripts", scheme, vars={"userbase": str(base)}))
     scripts.mkdir(parents=True, exist_ok=True)
     for entry in imports:
         if Path(entry).name != "site-packages":
@@ -401,15 +428,20 @@ def _child_python(imports: list[str], base: Path) -> Path:
     `.venv` interpreter does.
     """
     folder = base / "child"
-    venv.EnvBuilder(symlinks=True, with_pip=False).create(folder)
-    packages = sorted((folder / "lib").glob("python3.*/site-packages"))
+    # On Windows a venv's python.exe is a launcher that reads pyvenv.cfg, not
+    # a link.
+    venv.EnvBuilder(symlinks=not WINDOWS, with_pip=False).create(folder)
+    if WINDOWS:
+        packages = sorted(folder.glob("Lib/site-packages"))
+    else:
+        packages = sorted((folder / "lib").glob("python3.*/site-packages"))
     if len(packages) != 1:
         sys.exit(
             f"{folder} holds no one site-packages folder: {packages}.\n"
             "Fix: the Python of the test is CPython 3, as rules_python's is"
         )
     (packages[0] / "sq_imports.pth").write_text("".join(f"{e}\n" for e in imports))
-    return folder / "bin" / "python3"
+    return folder / PROGRAMS / ("python.exe" if WINDOWS else "python3")
 
 
 def _output_base(runfiles: Path) -> Path | None:
@@ -428,12 +460,35 @@ def _output_base(runfiles: Path) -> Path | None:
     return base
 
 
+def _home(environment: Path) -> Path | None:
+    """Return the `home` its pyvenv.cfg names, the Python it was made from.
+
+    main refuses an environment with no pyvenv.cfg before it asks; the
+    refusal is here too, so no caller meets a traceback instead.
+    """
+    config = environment / "pyvenv.cfg"
+    if not config.is_file():
+        sys.exit(
+            f"{environment} holds no pyvenv.cfg: no Python it was made from.\n"
+            "Fix: run the test as a py_test of rules_python, which makes "
+            "an environment of its own (engine/bazel/pytest.bzl)"
+        )
+    for line in config.read_text().splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "home":
+            return Path(value.strip())
+    return None
+
+
 def _bazels(environment: Path) -> bool:
     """Whether the environment lies in the test's runfiles or the output base.
 
     Each path is taken as given and as resolved, since a sandbox stages its
     inputs as links. Only sys.prefix is read: an environment under the
-    output base whose `home` is another Python's passes.
+    output base whose `home` is another Python's passes. On Windows
+    rules_python makes the environment in the system's temporary folder
+    (`bazel.<name>.venv.*`, run 47683465198's module_imports_test), so there
+    the Python it was made from, its pyvenv.cfg's `home`, must lie in them.
     """
     given = os.environ.get("RUNFILES_DIR") or os.environ.get("TEST_SRCDIR")
     if not given:
@@ -443,11 +498,10 @@ def _bazels(environment: Path) -> bool:
         places.append(runfiles)
         if (base := _output_base(runfiles)) is not None:
             places.append(base)
-    return any(
-        path.is_relative_to(place)
-        for path in (environment, environment.resolve())
-        for place in places
-    )
+    paths = [environment, environment.resolve()]
+    if WINDOWS and (home := _home(environment)) is not None:
+        paths = [home, home.resolve()]
+    return any(path.is_relative_to(place) for path in paths for place in places)
 
 
 def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> None:
@@ -463,7 +517,12 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
     `uv run` sets them today: `uv run --no-project python` in a recipe then
     runs the test's Python, never one uv would download or find elsewhere.
     """
-    tools = Path(arguments.tools).absolute().parent
+    tools = [Path(arguments.tools).absolute().parent]
+    if WINDOWS:
+        # A Windows program run through a link looks for its DLLs beside the
+        # link: Git's git.exe failed so (0xC0000135, run 47688926407). Each
+        # program's own folder goes on PATH in its link's place.
+        tools = sorted({link.resolve().parent for link in tools[0].iterdir()})
     tools_bin = Path(arguments.tools_bin).resolve()
     here = Path(__file__).absolute().parent
     imports = [
@@ -495,15 +554,15 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
         {
             "PATH": os.pathsep.join(
                 [
-                    str(tools),
+                    *map(str, tools),
                     str(tools_bin),
-                    str(environment / "bin"),
+                    str(environment / PROGRAMS),
                     str(scripts),
                     *SYSTEM_PATH,
                 ]
             ),
             "VIRTUAL_ENV": str(environment),
-            "PYTHONUSERBASE": str(scripts.parent),
+            "PYTHONUSERBASE": str(scratch / "python"),
             "HOME": str(scratch),
             "GIT_CONFIG_GLOBAL": str(Path(arguments.gitconfig).absolute()),
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -516,6 +575,17 @@ def _environment(arguments: argparse.Namespace, scratch: Path, root: Path) -> No
             "PYTEST_DEBUG_TEMPROOT": str(scratch),
         }
     )
+    if WINDOWS:
+        # Windows' programs read the user's home from USERPROFILE, which
+        # Bazel's test environment does not pass: DuckDB's INSTALL found an
+        # empty home there (run 47687054870). It is the test's own, as HOME.
+        os.environ["USERPROFILE"] = str(scratch)
+    msvc = {k[len(MSVC) :]: v for k, v in os.environ.items() if k.startswith(MSVC)}
+    if msvc:
+        # MSVC's tools, as vcvarsall.bat gives them to the build's actions
+        # (@sq_msvc): first on PATH, never the runner's own.
+        os.environ["PATH"] = os.pathsep.join([msvc.pop("PATH"), os.environ["PATH"]])
+        os.environ.update(msvc)
     if arguments.uv_python:
         # `uv run` takes the test's own Python, never one it would fetch,
         # nor the version a `.python-version` names: the checkout's in tree

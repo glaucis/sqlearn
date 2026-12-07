@@ -42,6 +42,7 @@ the analysis, with its Fix: line.
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":checks.bzl", "sq_before_checks")
+load(":platforms.bzl", "sq_check_compatibility")
 load(":release.bzl", "sq_release_transition")
 
 _COMPILE = "CppCompile"
@@ -184,6 +185,11 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
         **kwargs: The test's own attributes (target_compatible_with).
     """
     sq_before_checks("sq_tidy_test", name)
+
+    # No check runs on Windows (ruling 9 of part 8a's plan): the caller's
+    # constraints, and never there, given once to the unit and once to the
+    # test, each through the function.
+    given = kwargs.pop("target_compatible_with", [])
     unit = name + "_unit"
     (_sq_tidy_unit_in_release if in_release else _sq_tidy_unit)(
         name = unit,
@@ -193,7 +199,7 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
         tags = ["manual"],
         # Where the test is not built, nor is the unit read: a source of one
         # platform alone is compiled nowhere else.
-        target_compatible_with = kwargs.get("target_compatible_with"),
+        target_compatible_with = sq_check_compatibility(given),
         visibility = ["//visibility:private"],
     )
     args = [
@@ -218,6 +224,7 @@ def sq_tidy_test(name, target, src, expect = None, in_release = False, **kwargs)
             "check",
             "check_analysis",
         ],
+        target_compatible_with = sq_check_compatibility(given),
         # No __init__.py is made: the body imports the module by its name.
         legacy_create_init = 0,
         **kwargs
@@ -298,7 +305,8 @@ def sq_iwyu_test(name, target, src, in_release = False, **kwargs):
             "check",
             "check_includes",
         ],
-        target_compatible_with = compatible,
+        # macOS's alone, so never on Windows (ruling 9 of part 8a's plan).
+        target_compatible_with = sq_check_compatibility(compatible),
         # No __init__.py is made: the body imports the modules by their names.
         legacy_create_init = 0,
         **kwargs

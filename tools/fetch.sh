@@ -14,6 +14,11 @@
 #   bin/                the chosen tools alone, for the front of the PATH: never
 #                       the environment's whole bin, which holds a linker
 #
+# On Windows (Git's bash) it fetches Bazel alone, bazel.exe, copied into bin/:
+# pixi.lock has no Windows platform, and no check runs there (ADR 0084). The
+# processor is the registry's, as `just runner check` reads it: Git's bash is
+# an x64 program, emulated on arm64, so its uname -m says x86_64 there.
+#
 # What is there already is kept, so it costs a second when nothing changed. It
 # needs bash, curl and tar, and no Python: it runs before anything else does.
 set -euo pipefail
@@ -39,7 +44,25 @@ case "$depth" in
     *) fail "tools/fetch.sh takes nothing, or deep, and not '$depth'." "$again" ;;
 esac
 
+# Git's bash names the system MINGW64_NT-<version> or MSYS_NT-<version>. exe is
+# the suffix of Bazel's release binary and of the program in place, Windows'
+# alone.
+windows=
+exe=
 case "$(uname -s) $(uname -m)" in
+    MINGW* | MSYS*)
+        windows=yes exe=.exe
+        processor=$(reg query 'HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment' //v PROCESSOR_ARCHITECTURE 2> /dev/null |
+            tr -d '\r' | awk '$1 == "PROCESSOR_ARCHITECTURE" { print $3 }') || processor=
+        case "$processor" in
+            AMD64) bazel=windows-x86_64 ;;
+            ARM64) bazel=windows-arm64 ;;
+            *)
+                fail "No tools are locked for $(uname -s) $(uname -m), whose processor the registry names '${processor:-nothing}'." \
+                    "run it on Windows x64 or arm64, whose registry names AMD64 or ARM64"
+                ;;
+        esac
+        ;;
     "Darwin arm64")
         pixi=aarch64-apple-darwin gitleaks=darwin_arm64 bazel=darwin-arm64
         buildifier=darwin-arm64
@@ -54,7 +77,7 @@ case "$(uname -s) $(uname -m)" in
         ;;
     *)
         fail "No tools are locked for $(uname -s) $(uname -m)." \
-            "run it on macOS arm64, or on Linux x86_64 or aarch64"
+            "run it on macOS arm64, or on Linux x86_64 or aarch64, or on Windows x64 or arm64"
         ;;
 esac
 
@@ -70,7 +93,7 @@ if [ -e "$top/.pixi/config.toml" ]; then
     fail "tools/.pixi/config.toml holds settings that change what pixi installs." \
         "remove it, then $again"
 fi
-for name in pixi gitleaks bazel buildifier; do
+for name in pixi gitleaks "bazel$exe" buildifier; do
     if [ -d "$top/.pixi-bin/$name" ]; then
         fail "tools/.pixi-bin/$name is a folder, where a program goes." \
             "remove it, then $again"
@@ -209,12 +232,16 @@ pinned() { # how the archive's name starts, and how it ends
     echo "$found"
 }
 
-pixi_line=$(pinned pixi- "$pixi.tar.gz")
-pixi_own=$(pinned pixi- "$pixi.tar.gz:pixi")
-gitleaks_line=$(pinned gitleaks_ "_$gitleaks.tar.gz")
-gitleaks_own=$(pinned gitleaks_ "_$gitleaks.tar.gz:gitleaks")
-bazel_line=$(pinned bazel- "-$bazel")
-buildifier_line=$(pinned buildifier "-$buildifier")
+bazel_line=$(pinned bazel- "-$bazel$exe")
+# Which binary this place takes, said: on Windows the registry chose it.
+echo "Bazel: ${bazel_line#* }"
+if [ -z "$windows" ]; then
+    pixi_line=$(pinned pixi- "$pixi.tar.gz")
+    pixi_own=$(pinned pixi- "$pixi.tar.gz:pixi")
+    gitleaks_line=$(pinned gitleaks_ "_$gitleaks.tar.gz")
+    gitleaks_own=$(pinned gitleaks_ "_$gitleaks.tar.gz:gitleaks")
+    buildifier_line=$(pinned buildifier "-$buildifier")
+fi
 
 # Make one program ready, unless the pinned one is in place already.
 ready=()
@@ -262,16 +289,52 @@ binary() { # name, its line
     chmod 755 "$work/$name.d/$name"
     ready+=("$name")
 }
-program pixi "$pixi_line" "$pixi_own"
-program gitleaks "$gitleaks_line" "$gitleaks_own"
-binary bazel "$bazel_line"
-binary buildifier "$buildifier_line"
+if [ -n "$windows" ]; then
+    echo "pixi, gitleaks and buildifier are not fetched on Windows: tools/pixi.lock has no Windows platform, and no check runs there (ADR 0084)."
+else
+    program pixi "$pixi_line" "$pixi_own"
+    program gitleaks "$gitleaks_line" "$gitleaks_own"
+fi
+binary "bazel$exe" "$bazel_line"
+[ -n "$windows" ] || binary buildifier "$buildifier_line"
 
 # Each is whole before any is put in place.
 mkdir -p "$top/.pixi-bin"
 for name in ${ready[@]+"${ready[@]}"}; do
     mv -f "$work/$name.d/$name" "$top/.pixi-bin/$name"
 done
+
+listed() { # folder: each link's target, each file's digest and whether it runs
+    local entry
+    for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+        if [ -L "$entry" ]; then
+            echo "${entry##*/} $(readlink "$entry")"
+        elif [ -d "$entry" ]; then
+            echo "${entry##*/} folder"
+        elif [ -x "$entry" ]; then
+            echo "${entry##*/} $(digest "$entry") runs"
+        elif [ -e "$entry" ]; then
+            echo "${entry##*/} $(digest "$entry")"
+        fi
+    done
+}
+# bin/ is put in place whole, unless it holds what it should already.
+place_bin() {
+    if [ -L "$top/bin" ] || ! [ -d "$top/bin" ] ||
+        [ "$(listed "$top/bin")" != "$(listed "$work/bin")" ]; then
+        if [ -e "$top/bin" ] || [ -L "$top/bin" ]; then mv "$top/bin" "$work/old"; fi
+        mv "$work/bin" "$top/bin"
+    fi
+}
+
+# Windows' bin/ holds Bazel alone, a copy: a link made by Git's bash is a
+# copy, or nothing, unless Windows lets the user make links.
+if [ -n "$windows" ]; then
+    mkdir "$work/bin"
+    cp "$top/.pixi-bin/bazel.exe" "$work/bin/bazel.exe"
+    place_bin
+    exit 0
+fi
 
 # Afresh: the old environment is put aside, and put back unless the new one is
 # whole.
@@ -309,26 +372,7 @@ ln -s ../.pixi-bin/bazel "$work/bin/bazel"
 ln -s ../.pixi-bin/buildifier "$work/bin/buildifier"
 ln -s ../commitlint "$work/bin/commitlint"
 
-listed() { # folder: each link's target, each file's digest and whether it runs
-    local entry
-    for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-        if [ -L "$entry" ]; then
-            echo "${entry##*/} $(readlink "$entry")"
-        elif [ -d "$entry" ]; then
-            echo "${entry##*/} folder"
-        elif [ -x "$entry" ]; then
-            echo "${entry##*/} $(digest "$entry") runs"
-        elif [ -e "$entry" ]; then
-            echo "${entry##*/} $(digest "$entry")"
-        fi
-    done
-}
-
-if [ -L "$top/bin" ] || ! [ -d "$top/bin" ] ||
-    [ "$(listed "$top/bin")" != "$(listed "$work/bin")" ]; then
-    if [ -e "$top/bin" ] || [ -L "$top/bin" ]; then mv "$top/bin" "$work/old"; fi
-    mv "$work/bin" "$top/bin"
-fi
+place_bin
 
 # Whole: what was put aside is not put back.
 if [ -d "$work/environment" ]; then mv "$work/environment" "$work/replaced"; fi

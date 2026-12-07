@@ -2,23 +2,33 @@
 # The full tier's one command (docs/specs/bazel.md §5, ADR 0090): every row
 # of a place, one Bazel command a row, each test run afresh
 # (--nocache_test_results), while every compile and link may come from a
-# cache. The dev row runs everything, with no tag filter: every check
-# (format, lint, spelling, docstrings, typing, clang-tidy,
-# include-what-you-use, the layering, the workflows, the docs, the
-# validation runners: every test tagged `check`) runs there, afresh, once a
-# tier. Every other row filters the checks out (--test_tag_filters=-check):
-# a check reads the source, not the flavour's program, so a flavour's row
-# would run it again for nothing. Every row runs even when one fails; the closing
-# table gives each row, passed or failed, its time and the load at its end,
-# and the command exits 1 when any row failed. Until part 7 cuts `just` over,
+# cache. On macOS and Linux the dev row runs everything, with no tag
+# filter: every check (format, lint, spelling, docstrings, typing,
+# clang-tidy, include-what-you-use, the layering, the workflows, the docs,
+# the validation runners: every test tagged `check`) runs there, afresh,
+# once a tier. Every other row filters the checks out
+# (--test_tag_filters=-check): a check reads the source, not the flavour's
+# program, so a flavour's row would run it again for nothing. On Windows
+# no check runs (part 8a's ruling 9), so every row filters them, dev's too;
+# its rows are MSVC's dev, debug and release (ruling 12): dev over
+# everything, as elsewhere; debug over our C++; release over the release
+# row's patterns and the Python tests, which read the module (part 8b's
+# task 10).
+# Every row runs even when one fails; the closing table gives each row,
+# passed or failed, its time and the load at its end (n/a where no
+# `uptime` is found, as in Git's bash), and the command exits 1 when any
+# row failed. Until part 7 cuts `just` over,
 # `just verify local deep` keeps its meaning and stays the judge;
 # docs/architecture/testing.md says which proofs each row holds.
 #
-#   bash engine/bazel/full.sh --place macos|linux [--dry | --rows]
+#   bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows]
 #       [--events <folder>] [-- <bazel option> ...]
+#   bash engine/bazel/full.sh --patterns every|cxx|release|python
 #
 # --dry prints each row's commands and the flavours with no row, and runs
-# nothing; --rows prints the place's rows' names, one a line. --events
+# nothing; --rows prints the place's rows' names, one a line; --patterns
+# prints one set of patterns below on one line (full_rows_test reads them),
+# and runs nothing. --events
 # writes each row's build events to <folder>/<row>.json (bazel.yml reads
 # them). Options after -- go to every command (--config=ci). SQ_BAZEL names
 # another Bazel (full_rows_test's stand-in); tools/bin/bazel by default.
@@ -36,13 +46,21 @@ EVERY="//... -//engine/extension:sql_sanitized -//tests:coverage_test"
 # folder is another (engine/bazel/sanitize.bzl), and its tests there built a
 # second sanitized DuckDB, 7 minutes cold on this Mac (part 5, task 11).
 CXX="//engine/... -//engine/extension/... -//engine/module/... -//engine/wheel/... -//engine/sqllogic/... -//engine/bazel/duckdb/..."
+# The patterns of the release row: the engine, the SQL tests, the module,
+# the wheel, but the sanitized SQL tests, which have a row of their own.
+RELEASE="//engine/... -//engine/extension:sql_sanitized"
+# The Python tests, which read the module (built in release whatever the
+# flavour), but the coverage gate, which has a row of its own on macOS:
+# Windows' release row runs them beside RELEASE, as stage 2 under CMake
+# tested the release module (part 8b's task 10).
+PYTHON="//tests/... -//tests:coverage_test"
 
 # One row a line: place|row|built first by name|options|test patterns.
 # macOS's flavours of the locked LLVM alone take --config=llvm first
 # (engine/bazel/flags.bzl, SQ_NEEDS_LLVM); on Linux it is the one compiler.
 ROWS=(
   "macos|dev||--config=dev|$EVERY"
-  "macos|release|//engine/bench:all|--config=release|//engine/... -//engine/extension:sql_sanitized"
+  "macos|release|//engine/bench:all|--config=release|$RELEASE"
   "macos|llvm-dev||--config=llvm --config=dev|$CXX"
   "macos|tsan||--config=tsan|$CXX"
   "macos|lsan||--config=llvm --config=lsan|$CXX"
@@ -53,15 +71,20 @@ ROWS=(
   "macos|coverage||--config=llvm --config=coverage|//engine:coverage_test"
   "macos|python-coverage||--config=dev|//tests:coverage_test"
   "linux|dev||--config=dev|$EVERY"
-  "linux|release|//engine/bench:all|--config=release|//engine/... -//engine/extension:sql_sanitized"
+  "linux|release|//engine/bench:all|--config=release|$RELEASE"
   "linux|tsan||--config=tsan|$CXX"
   "linux|lsan||--config=lsan|$CXX"
+  "windows|dev||--config=dev|$EVERY"
+  "windows|debug||--config=debug|$CXX"
+  "windows|release||--config=release|$RELEASE $PYTHON"
 )
 
-# The flavours of .bazelrc with no row, and why.
+# The flavours a place builds with no row there, and why: one line a
+# place, its places a space between.
 NO_ROW=(
-  "debug|no proof runs it: its flags tests (engine/bazel/flags_test.bzl) hold its -O0, by change"
-  "profile|no proof runs it: it builds the benchmark programs, which no check runs (ADR 0072); its flags tests hold its levels, by change"
+  "macos linux|debug|no proof runs it on macOS or Linux: its flags tests (engine/bazel/flags_test.bzl) hold its -O0, by change"
+  "macos linux|profile|no proof runs it: it builds the benchmark programs, which no check runs (ADR 0072); its flags tests hold its levels, by change"
+  "windows|profile|no Windows stage of #89 built it, and no proof runs it: the benchmarks are not built on Windows (part 8a's ruling 10); MSVC's flags rows (engine/bazel/tests, msvc_profile_*) hold its flags on each target by change, and msvc_profile_lines its whole lines only under bazel.yml's -f flavor=profile, never run yet"
 )
 
 place=""
@@ -71,23 +94,37 @@ events=""
 extra=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --place) place="${2:-}" && shift 2 || { echo "--place needs macos or linux" >&2; exit 2; } ;;
+    --place) place="${2:-}" && shift 2 || { echo "--place needs macos, linux or windows" >&2; exit 2; } ;;
     --dry) dry=1 && shift ;;
     --rows) rows=1 && shift ;;
     --events) events="${2:-}" && shift 2 || { echo "--events needs a folder" >&2; exit 2; } ;;
+    --patterns)
+      case "${2:-}" in
+        every) echo "$EVERY" ;;
+        cxx) echo "$CXX" ;;
+        release) echo "$RELEASE" ;;
+        python) echo "$PYTHON" ;;
+        *)
+          echo "full.sh --patterns takes every, cxx, release or python, not '${2:-}'." >&2
+          echo "Fix: bash engine/bazel/full.sh --patterns every" >&2
+          exit 2
+          ;;
+      esac
+      exit 0
+      ;;
     --) shift && extra=("$@") && break ;;
     *)
       echo "full.sh: unknown argument '$1'." >&2
-      echo "Fix: bash engine/bazel/full.sh --place macos|linux [--dry | --rows] [--events <folder>] [-- <bazel option> ...]" >&2
+      echo "Fix: bash engine/bazel/full.sh --place macos|linux|windows [--dry | --rows] [--events <folder>] [-- <bazel option> ...]" >&2
       exit 2
       ;;
   esac
 done
 case "$place" in
-  macos | linux) ;;
+  macos | linux | windows) ;;
   *)
-    echo "full.sh runs on macos or linux, not '$place'." >&2
-    echo "Fix: --place macos on the Mac, --place linux on GitHub's runners (bazel.yml); Windows waits for #89" >&2
+    echo "full.sh runs on macos, linux or windows, not '$place'." >&2
+    echo "Fix: --place macos on the Mac, --place linux or windows on GitHub's runners (bazel.yml)" >&2
     exit 2
     ;;
 esac
@@ -105,9 +142,14 @@ if [ "$dry" -eq 0 ]; then
 fi
 bazel="${SQ_BAZEL:-tools/bin/bazel}"
 
-# The load averages, for the table: what else the machine was doing.
+# The load averages, for the table: what else the machine was doing. Git's
+# bash on Windows has no uptime: there the column says n/a.
 load() {
-  uptime | sed -E 's/.*load averages?: //'
+  if command -v uptime > /dev/null; then
+    uptime | sed -E 's/.*load averages?: //'
+  else
+    echo n/a
+  fi
 }
 
 names=()
@@ -125,9 +167,10 @@ for row in "${ROWS[@]}"; do
   # macOS's bash 3.2 calls an empty array unbound under set -u: each is
   # expanded only when it has a word.
   build=(build "${opts[@]}" ${extra[@]+"${extra[@]}"} -- "$built")
-  # The dev row alone runs the checks (full_rows_test holds it).
+  # The dev row alone runs the checks, but on Windows, where none runs
+  # (full_rows_test holds it).
   filter=--test_tag_filters=-check
-  if [ "$name" = dev ]; then filter=--test_tag_filters=; fi
+  if [ "$name" = dev ] && [ "$place" != windows ]; then filter=--test_tag_filters=; fi
   test=(test "${opts[@]}" --nocache_test_results "$filter" ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} -- "${pats[@]}")
   if [ "$dry" -eq 1 ]; then
     if [ -n "$built" ]; then echo "$name: tools/bin/bazel ${build[*]}"; fi
@@ -157,7 +200,8 @@ done
 
 if [ "$dry" -eq 1 ]; then
   for flavour in "${NO_ROW[@]}"; do
-    echo "no row: ${flavour%%|*}: ${flavour#*|}"
+    IFS='|' read -r where name why <<< "$flavour"
+    case " $where " in *" $place "*) echo "no row: $name: $why" ;; esac
   done
   exit 0
 fi
@@ -169,6 +213,6 @@ for i in "${!names[@]}"; do
   printf '%-16s %-7s %-8s %s\n' "${names[$i]}" "${results[$i]}" "${times[$i]}" "${loads[$i]}"
 done
 if [ "$failed" -eq 1 ]; then
-  echo "Fix: read each failed row's log above; bazel test --config=<its flavour> --test_tag_filters=<its filter> <its patterns> runs it again (the dev row's filter empty, every other's -check)"
+  echo "Fix: read each failed row's log above; bazel test --config=<its flavour> --test_tag_filters=<its filter> <its patterns> runs it again (the dev row's filter empty on macOS and Linux, every other's -check)"
 fi
 exit "$failed"

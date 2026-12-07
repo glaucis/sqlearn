@@ -9,7 +9,7 @@ into the tree (engine/bazel/validate_main.py).
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":checks.bzl", "sq_before_checks")
-load(":platforms.bzl", "sq_on_our_platforms")
+load(":platforms.bzl", "sq_check_compatibility", "sq_on_our_platforms")
 load(":tree.bzl", "sq_tree")
 
 _MAIN = "//engine/bazel:validate_main.py"
@@ -71,4 +71,7 @@ def sq_validate_test(name, runner, size = "medium"):
             "check_validate",
             "validate",
         ],
+        # No check runs on Windows (ruling 9 of part 8a's plan), nor do the
+        # runners (ruling 10).
+        target_compatible_with = sq_check_compatibility(),
     )

@@ -6,9 +6,10 @@
 # (engine/bazel/sanitizer_env.sh), so a flavour whose sanitizer is off, or
 # lets a finding pass, fails. Each is built where its sanitizer is carried
 # (engine/bazel/compile_test.bzl, _SANITIZERS): asan and ubsan in dev (and
-# fuzzing), lsan in lsan and in the locked LLVM's dev (its leak check), tsan
-# in tsan, tysan in tysan; in a flavour without its sanitizer it is not
-# built, which //engine/bazel/tests:canaries_test_<flavour> holds.
+# fuzzing; asan alone in MSVC's dev), lsan in lsan and in the locked LLVM's
+# dev (its leak check), tsan in tsan, tysan in tysan, msvc_leak in MSVC's
+# debug; in a flavour without its sanitizer it is not built, which
+# //engine/bazel/tests:canaries_test_<flavour> holds.
 
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
@@ -49,6 +50,15 @@ sq_canary(
     name = "tysan",
     src = "tysan.cpp",
     sanitizer = "type",
+)
+
+# MSVC's debug heap's leak check (engine/tests/msvc), linked into every test
+# program in MSVC's debug: a Catch2 program that leaks, which the check must
+# fail with its report. Windows' debug alone.
+sq_canary(
+    name = "msvc_leak",
+    src = "//engine/tests/msvc:leak_canary.cpp",
+    sanitizer = "msvc_leak",
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's
