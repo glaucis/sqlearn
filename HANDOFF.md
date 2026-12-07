@@ -25,25 +25,32 @@ built, reviewed and merged into `main` (2026-12-04), each pass mark met; part 4,
 Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
 (below). Part 5, the full tier's proofs, is merged (2026-12-05, `4ad560f`), its
 mark met for every kind of proof. Part 6, every check a Bazel test target, is
-merged (2026-12-06), its mark met. Part 8, Windows (#89's stages 1 and 2)
-under Bazel, is merged (2026-12-07), its mark met. Part 7, the cut-over, is
-next: no plan is written; the coordinating session's subagents write it, then
-a nested session builds it, as his word of 2026-12-04 says (below).** Read, in
-this order: `docs/plans/2026-12-03-bazel.md`
-(the index: the nine parts, each one's pass mark and state, what is measured,
-what waits on him), `docs/specs/bazel.md` (the design, the agent's, on his word
-"I will approve ... if you can just do it"), `docs/specs/bazel-inventory.md`
-(the build today, what becomes of each check, module and test, the properties
-that must still hold, Bazel as read that day). His rule for the checks: two
-tiers, by change at every commit ("all I want all is just based on changes to
-maximum") and a full run only on his word. For the weeks of the move `CLAUDE.md`
-has the rule: at a commit the tests of what it touches, `just check local all`
-before work is called done, `just verify local` only on his word. How the move
-is run: one part at a time on a branch `bazel-part-<n>` of this checkout,
-subagents task by task with a fresh reviewer each, the CMake build untouched
-until part 7, a missed pass mark stopped and brought to him. Why, measured:
-`just verify local` took 17.4 minutes after three changed lines of one C++ test
-(`docs/questions/archived/before-phase-4.md`).
+merged (2026-12-06), its mark met. Part 8, Windows (#89's stages 1 and 2) under
+Bazel, is merged (2026-12-07), its mark met. Part 7, the cut-over, is next: its
+four plans are written (2026-12-07) and reviewed (fixes applied), not built:
+`docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md` (tasks 1 to 9,
+ending in a checkpoint that measures the pass mark's two timings before anything
+is deleted), `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md`
+(tasks 10 to 13), `docs/plans/2026-12-07-bazel-part-7c-the-deletions.md` (tasks
+14 to 18) and
+`docs/plans/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md` (tasks 19 to
+22, the mark and the merge); its twenty-seven rulings are 7a's "Settled before
+this plan", his to overrule; a nested session builds them on `bazel-part-7`, as
+his word of 2026-12-04 says (below).** Read, in this order:
+`docs/plans/2026-12-03-bazel.md` (the index: the nine parts, each one's pass
+mark and state, what is measured, what waits on him), `docs/specs/bazel.md` (the
+design, the agent's, on his word "I will approve ... if you can just do it"),
+`docs/specs/bazel-inventory.md` (the build today, what becomes of each check,
+module and test, the properties that must still hold, Bazel as read that day).
+His rule for the checks: two tiers, by change at every commit ("all I want all
+is just based on changes to maximum") and a full run only on his word. For the
+weeks of the move `CLAUDE.md` has the rule: at a commit the tests of what it
+touches, `just check local all` before work is called done, `just verify local`
+only on his word. How the move is run: one part at a time on a branch
+`bazel-part-<n>` of this checkout, subagents task by task with a fresh reviewer
+each, the CMake build untouched until part 7, a missed pass mark stopped and
+brought to him. Why, measured: `just verify local` took 17.4 minutes after three
+changed lines of one C++ test (`docs/questions/archived/before-phase-4.md`).
 
 **What each part built, settled and measured is in the index plan** ("Part 1,
 as built", "Part 2, as built", "Part 3, as built", "Measured", "What each later
@@ -472,17 +479,26 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: part 7, the cut-over, the move's last part:
-   its plan next, written by the coordinating session's subagents, then built
-   on `bazel-part-7` in one nested session. Windows' stages 3 and 4 (#89) stay
-   paused. #103 is the idea it carries out. The review of the tooling's size
-   follows it, of what is left. For the cut-over (listed in the index plan's
-   "What each later part must settle", Windows' items among them): `.clangd`
-   onto Bazel's database, `just check` and `just validate` by the tags
-   `check_<kind>` and `validate`, `just fmt` learning buildifier, the deletions
-   of `_checks.py`, `_tidy.py`, `_record.py` and the test files of fate D or R;
-   `docs/specs/foundation.md` still states the old rules, and ADRs 0071 and 0089
-   name CMake files.
+1. **The move to Bazel (#106)**: part 7, the cut-over, the move's last part,
+   by its four plans, written and reviewed 2026-12-07, built on `bazel-part-7`
+   in one nested session:
+   `docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md` (tasks 1 to
+   9: every type of `just` on Bazel, `checks.yml` on Linux, the module into
+   `.venv` by `just build local module` while `uv sync` compiles nothing, the
+   bench queue, buildifier, clangd; task 9 measures the two timings and stops
+   the part if one misses),
+   `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md` (tasks 10 to
+   13: GitHub's commands through `bazel.yml`, macOS among its places, the site,
+   scan and release on Bazel, the old workflows gone),
+   `docs/plans/2026-12-07-bazel-part-7c-the-deletions.md` (tasks 14 to 18:
+   every property of the inventory's §5 homed or retired, then the deletions)
+   and `docs/plans/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md`
+   (tasks 19 to 22: the pages, the ADRs, `CLAUDE.md`, the timings, the mark,
+   the review, the merge). Its rulings are 7a's "Settled before this plan",
+   his to overrule. Windows' stages 3 and 4 (#89) stay paused. #103 is the
+   idea it carries out. Then the audit of what still runs twice
+   (`docs/plans/2026-12-04-bazel-audit-by-change.md`, on his word) and the
+   review of the tooling's size.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
