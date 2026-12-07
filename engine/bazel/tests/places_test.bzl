@@ -1,6 +1,6 @@
 """places_test: the selects of engine/bazel/platforms.bzl read under the
 Windows places, on any machine (part 8a's task 1,
-docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
+docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
 
 Each test reads a stand-in target under another place than the machine's: a
 transition on the test's target sets `--platforms` to one of

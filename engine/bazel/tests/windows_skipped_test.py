@@ -1,7 +1,7 @@
 """Hold Bazel's Windows lists of Python test files to today's.
 
 On Windows the Python tests are today's scope (ruling 18 of
-docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md):
+docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md):
 the targets of the files and folders of `SQ_WINDOWS_SKIPPED`
 (engine/bazel/pytest.bzl) are incompatible there, and that list must be
 tests/conftest.py's `WINDOWS_SKIPPED`, which the old commands skip on

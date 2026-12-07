@@ -46,7 +46,7 @@ SQ_PYTHON_VERSIONS = [SQ_DEFAULT_PYTHON, "3.13", "3.14"]
 
 # The versions Windows' tests run on: 3.12 alone, as just/test.just runs
 # them today (ruling 10 of
-# docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
+# docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
 SQ_WINDOWS_PYTHON_VERSIONS = [SQ_DEFAULT_PYTHON]
 
 def sq_python_compatibility(version):

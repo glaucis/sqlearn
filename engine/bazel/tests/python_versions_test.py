@@ -10,7 +10,7 @@ one pip.parse a version), on Windows too since part 8b's task 7.
 3.12's also reads `--compatibilities`, each version's target_compatible_with
 under each place (engine/bazel/tests/python_compatibilities.bzl): Windows'
 tests run on 3.12 alone, as `just/test.just` runs them today (ruling 10 of
-docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md),
+docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md),
 every other place on every version.
 
 With `--machine`, the processor the interpreter runs on, as

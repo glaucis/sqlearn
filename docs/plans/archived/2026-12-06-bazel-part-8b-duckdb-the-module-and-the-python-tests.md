@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, windows, msvc, duckdb, python, github-actions]
 summary: "Plan of part 8b of the move to Bazel, the second half of the Windows trial before part 7: Bazel's Python and the package hub on Windows, DuckDB's step under MSVC, the extension, the bindings and the module _duckdb.pyd, the Python tests of today's Windows scope, and the part's pass mark (today's two green Windows stages green under Bazel, or brought to Tomas). It depends on part 8a's places, toolchain and flags."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/architecture/stores.md, docs/architecture/testing.md]
+related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/architecture/stores.md, docs/architecture/testing.md]
 ---
 # The move to Bazel, part 8b: DuckDB, the module and the Python tests
 

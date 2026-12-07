@@ -62,7 +62,7 @@ GONE = ("sq_on_macos",)
 
 # Text in platforms.bzl alone, once, inside one string: the constant every
 # no_match_error's Fix: line ends with, for the places not built (ruling 11
-# of docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
+# of docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md).
 ONE_CONSTANT = "Windows builds the two stages of part 8 alone; the rest waits for #89"
 
 _OPEN = {"(", "[", "{"}

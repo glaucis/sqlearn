@@ -1,7 +1,7 @@
 """Hold every check to the one function that keeps it off Windows.
 
 No check runs on Windows (ruling 9 of
-docs/plans/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md):
+docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md):
 each test tagged `check` is incompatible there through
 `sq_check_compatibility()` of engine/bazel/platforms.bzl, which adds
 `SQ_NOT_ON_WINDOWS` to what its caller gives, and Windows' by-change run
