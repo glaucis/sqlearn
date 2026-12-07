@@ -40,7 +40,10 @@ TYPES = {
         *("python", "engine", "sql", "sanitize", "leaks", "fuzz", "mutate"),
         "coverage",
     ],
-    "build": ["engine", "module", "package", "docs", "site", "stubs", "api"],
+    "build": [
+        *("engine", "module", "package", "docs", "site", "stubs", "api"),
+        *("results", "database"),
+    ],
     "validate": ["gram", "linalg"],
     "bench": [
         "bench_buffer",
@@ -71,10 +74,29 @@ def test_the_benchmarks_are_the_programs_there_are():
 
 
 def test_verify_leaves_out_only_what_changes_a_committed_file_or_repeats():
-    """A proof changes none of the user's files."""
+    """A proof changes no committed file: the by-hand types are the ones
+    that write one (stubs, api, results) or a file of the user's (the site,
+    clangd's database), and verify leaves out exactly those."""
     kinds = [k for t in TYPES for k in _command.types(_justfile.REPO, t).values()]
     out = {f"{k.task} {k.name}" for k in kinds if k.by_hand}
-    assert out == {"build stubs", "build api", "build site"}
+    assert out == {
+        *("build stubs", "build api", "build site"),
+        *("build results", "build database"),
+    }
+    proved = [k for t in _command.VERIFIED for k in kinds if k.task == t]
+    verified = _command.verified(_justfile.REPO, _command.VERIFIED)
+    assert {f"{k.task} {k.name}" for k in verified} == {
+        f"{k.task} {k.name}" for k in proved
+    } - out
+
+
+REMEMBERED_BY_BAZEL = {
+    ("build", "package"): (
+        "its tests are Bazel's, which remember their passes; _checks keeps "
+        "its row until part 7's deletions"
+    ),
+}
+"""The types _checks still has a row of that remember nothing of their own."""
 
 
 def test_every_type_of_the_selection_says_it_remembers():
@@ -82,8 +104,13 @@ def test_every_type_of_the_selection_says_it_remembers():
     remembers nothing of its own (Bazel's caches do)."""
     for task in ("check", "test", "build"):
         for kind in _command.types(_justfile.REPO, task).values():
-            known = not kind.bazel and (
-                kind.name in _checks.TASKS or (kind.name, task) == ("sanitize", "test")
+            known = (
+                not kind.bazel
+                and (task, kind.name) not in REMEMBERED_BY_BAZEL
+                and (
+                    kind.name in _checks.TASKS
+                    or (kind.name, task) == ("sanitize", "test")
+                )
             )
             assert kind.memory == known, f"{task} {kind.name}"
 
@@ -267,16 +294,6 @@ def test_a_fuzzing_time_that_is_none_is_refused(work, seconds):
     assert not (root / "y").exists()
 
 
-@pytest.mark.parametrize("flavor", ["", "x; touch y", "a b", "../x"])
-def test_a_flavor_that_is_no_name_is_refused(work, flavor):
-    """It reaches a shell and a path."""
-    run, root = work
-    done = run("_build-engine", flavor=flavor)
-    assert done.returncode != 0
-    assert "Fix: just flavor=dev" in done.stderr
-    assert not (root / "y").exists()
-
-
 @pytest.mark.parametrize("out", ["", "docs", ".", "..", "/", "just", "sub/../docs"])
 def test_the_site_is_never_laid_over_what_it_did_not_make(work, out):
     """The folder is emptied first, so it must be the site's own."""
@@ -292,16 +309,26 @@ def test_the_site_is_never_laid_over_what_it_did_not_make(work, out):
 
 @pytest.mark.parametrize("out", ["_site", "new", "sub/new"])
 def test_the_site_is_laid_out_in_a_folder_of_its_own(work, out):
-    """And again over itself."""
+    """And again over itself: the redirect at its root, an empty dev/ for
+    //:site's pages, what an earlier run left gone."""
     run, root = work
-    for path in ("docs/_build/html/index.html", "docs/_redirect/index.html"):
-        (root / path).parent.mkdir(parents=True, exist_ok=True)
-        (root / path).write_text(path)
+    (root / "docs/_redirect").mkdir(parents=True)
+    (root / "docs/_redirect/index.html").write_text("redirect")
     for _ in range(2):
         done = run("_site-lay", out=out)
         assert done.returncode == 0, done.stderr
-    assert (root / out / "dev" / "index.html").exists()
-    assert (root / out / "index.html").exists()
+        assert list((root / out / "dev").iterdir()) == []
+        (root / out / "dev" / "index.html").write_text("a page")
+    assert (root / out / "index.html").read_text() == "redirect"
+
+
+def test_the_site_is_never_laid_outside_the_checkout(work):
+    """/tmp/site: refused as today, nothing made there."""
+    run, root = work
+    done = run("_site-lay", out=str(root.parent / "elsewhere"))
+    assert done.returncode != 0
+    assert "Fix: just out=_site" in done.stderr
+    assert not (root.parent / "elsewhere").exists()
 
 
 @pytest.mark.parametrize(

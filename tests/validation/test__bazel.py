@@ -217,6 +217,22 @@ def test_a_type_of_no_test_is_found_empty(stand_in):
         (_bazel.SELECTIONS["test", "python"], "//tests/docs:t_py313", ["full"], False),
         (_bazel.python("3.13")[0], "//tests/docs:t_py313", ["full"], True),
         (_bazel.python("3.13")[0], "//tests/docs:t_slow_py313", ["full"], False),
+        (_bazel.Selection(patterns=("//...",)), "//a/b:c", [], True),
+        (_bazel.Selection(patterns=("//...", "-//a/...")), "//a/b:c", [], False),
+        (_bazel.SELECTIONS["build", "engine"], "//engine/src/core:core_test", [], True),
+        (_bazel.SELECTIONS["build", "docs"], "//:docs_test", ["check_docs"], True),
+        (
+            _bazel.SELECTIONS["validate", "gram"],
+            "//validation:validate_gram_test",
+            ["check", "check_validate"],
+            True,
+        ),
+        (
+            _bazel.SELECTIONS["validate", "gram"],
+            "//validation:validate_linalg_test",
+            ["check", "check_validate"],
+            False,
+        ),
     ],
 )
 def test_a_selection_holds_what_its_query_names(selection, label, tags, holds):
@@ -293,6 +309,97 @@ def test_a_flavour_of_the_locked_llvm_alone_names_llvm_first_on_macos():
     assert _bazel.configs(HOME, "lsan", "macos") == ["--config=llvm", "--config=lsan"]
     assert _bazel.configs(HOME, "lsan", "linux") == ["--config=lsan"]
     assert _bazel.configs(HOME, "tsan", "macos") == ["--config=tsan"]
+
+
+@pytest.mark.parametrize(
+    ("depth", "dry", "up_to_date"),
+    [("fast", False, False), ("deep", False, False), ("fast", True, True)],
+)
+def test_a_build_type_builds_and_runs_nothing(
+    stand_in, tmp_path, depth, dry, up_to_date
+):
+    """``build engine``: one ``bazel build`` of its labels in the flavour; deep
+    reruns no test, since none runs; a dry run asks what is out of date."""
+    _bazel.test(
+        HOME,
+        ["//a:one"],
+        build_only=True,
+        flavor="dev",
+        depth=depth,
+        dry=dry,
+        events=tmp_path / "events.json",
+    )
+    (run,) = calls(stand_in)
+    assert run[0] == "build"
+    assert "--config=dev" in run
+    assert "--nocache_test_results" not in run
+    assert ("--check_up_to_date" in run) == up_to_date
+    assert "--check_tests_up_to_date" not in run
+
+
+def completed(label: str, *, success: bool) -> dict[str, Any]:
+    """Return a target's completion event, as Bazel 9.3.3 writes it."""
+    key = {"label": label, "configuration": CONFIGURATION}
+    done = {"success": True, "outputGroup": []} if success else {"outputGroup": []}
+    return {"id": {"targetCompleted": key}, "completed": done}
+
+
+def test_the_rows_of_a_build_count_what_was_built(tmp_path):
+    """Built, not built (a failed build), or skipped as incompatible."""
+    events = write(
+        tmp_path / "events.json",
+        [
+            command_line("keep_going"),
+            completed("//a:built", success=True),
+            completed("//a:broken", success=False),
+            *skipped("//a:incompatible"),
+        ],
+    )
+    kinds = {"engine": ["//a:built", "//a:broken", "//a:unbuilt", "//a:incompatible"]}
+    (row,) = _bazel.rows(events, kinds, built=True)
+    assert row == _bazel.Row(
+        "engine", passed=1, failed=2, cached=0, skipped=1, would_run=0, built=True
+    )
+    assert row.code == 1
+    assert row.said == "failed: 2 of 4 targets, 1 skipped (incompatible)"
+    (good,) = _bazel.rows(events, {"engine": ["//a:built"]}, built=True)
+    assert good.said == "passed: 1 built"
+    assert good.code == 0
+
+
+def test_a_dry_build_counts_what_would_be_built(tmp_path):
+    """``--check_up_to_date``: a target up to date completes; one out of date
+    does not, which is its answer, not a failure."""
+    events = write(
+        tmp_path / "events.json",
+        [
+            command_line("check_up_to_date"),
+            completed("//a:fresh", success=True),
+            completed("//a:stale", success=False),
+        ],
+    )
+    (row,) = _bazel.rows(events, {"engine": ["//a:fresh", "//a:stale"]}, built=True)
+    assert row == _bazel.Row(
+        "engine", passed=0, failed=0, cached=1, skipped=0, would_run=1, built=True
+    )
+    assert row.code == 0
+    assert row.said == "would run: 1 of 2 targets"
+    (fresh,) = _bazel.rows(events, {"engine": ["//a:fresh"]}, built=True)
+    assert fresh.said == "passed: 0 built, 1 up to date"
+
+
+@pytest.mark.parametrize("flavor", ["x; touch y", "a b", "../x", "nothing"])
+def test_a_flavor_that_is_none_of_bazelrcs_is_refused(stand_in, monkeypatch, flavor):
+    """It reaches Bazel's ``--config=``: a type run alone refuses it before
+    Bazel starts, as the command does."""
+    monkeypatch.setenv("SQ_FLAVOR", flavor)
+    monkeypatch.chdir(HOME)
+    assert _bazel.cli(["build", "engine", "fast"]) == 2
+    assert calls(stand_in) == []
+    said = _bazel.unknown_flavor(HOME, flavor)
+    assert said is not None
+    assert "Fix: just flavor=dev" in said
+    assert _bazel.unknown_flavor(HOME, "tsan") is None
 
 
 @pytest.mark.parametrize(("code", "back"), [(0, 0), (3, 3), (1, 1), (4, 1)])
@@ -481,18 +588,12 @@ def test_each_selections_sorting_is_its_query(every_test, selection):
     assert sorted(held ^ query(selection.query)) == []
 
 
-ELSEWHERE = {
-    "check_docs": "build docs, not yet a Bazel type (task 4 of part 7)",
-    "check_validate": "validate gram and linalg, not Bazel types yet (part 7's task 4)",
-}
-"""The checks run by another task's type, by their kind's tag."""
-
-
-def test_every_check_is_in_a_check_type(real):
-    """A new kind of check cannot be left out of ``just check local all``."""
+def test_every_check_is_in_a_type(real):
+    """A new kind of check cannot be left out of the command that runs it:
+    ``just check local all``, or ``build docs`` and ``validate <area>``,
+    whose tests are checks too."""
     checks = query('attr(tags, "\\bcheck\\b", tests(//...))')
-    chosen = [s.query for k, s in _bazel.SELECTIONS.items() if k[0] == "check"]
-    chosen += [f'attr(tags, "\\b{tag}\\b", tests(//...))' for tag in ELSEWHERE]
+    chosen = [s.query for s in _bazel.SELECTIONS.values() if not s.build_only]
     covered = query(" + ".join(f"({q})" for q in chosen))
     assert sorted(checks - covered) == []
 

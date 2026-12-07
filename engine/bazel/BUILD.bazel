@@ -20,6 +20,7 @@ exports_files(
         "buildifier_warnings.txt",
         "check_main.py",
         "checks_cover.py",
+        "site_main.py",
         "validate_main.py",
     ],
     visibility = ["//visibility:public"],

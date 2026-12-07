@@ -385,7 +385,9 @@ def _bazel_pieces(
             except KeyboardInterrupt:
                 ran = STOPPED
             code = code or ran
-            rows += _bazel.rows(events, {r: found[r] for r in recipes})
+            rows += _bazel.rows(
+                events, {r: found[r] for r in recipes}, built=build_only
+            )
         if code == STOPPED:
             break
     seconds = time.monotonic() - start
@@ -503,6 +505,18 @@ def _close(title: str, done: Sequence[Done], root: Path) -> None:
     _warn(root, stores=title.startswith("verify"))
 
 
+def verified(root: Path, tasks: Sequence[str]) -> list[Type]:
+    """Return the types ``verify`` runs: every type of `tasks` but the
+    by-hand ones, which write a committed file or one of the user's (a proof
+    changes neither)."""
+    return [
+        kind
+        for task in tasks
+        for kind in types(root, task).values()
+        if not kind.by_hand
+    ]
+
+
 def _verify(words: _words.Words, root: Path) -> int:
     """Run every type of every task ``VERIFIED`` names, then remember the tree.
 
@@ -512,12 +526,7 @@ def _verify(words: _words.Words, root: Path) -> int:
     dry = os.environ.get("SQ_DRY") == "yes"
     title = f"verify local {words.depth}"
     tree, place = _tree.checkable(root), _checks.place()
-    chosen = [
-        kind
-        for task in VERIFIED
-        for kind in types(root, task).values()
-        if not kind.by_hand
-    ]
+    chosen = verified(root, VERIFIED)
     read = {option for kind in chosen for option in kind.options}
     narrowed = [f"{n}={v}" for n, v in _given() if n in read]
     for line in _unused(chosen):
@@ -639,15 +648,10 @@ def _known_flavor(chosen: Sequence[Type], root: Path) -> bool:
     Bazel type reads it, saying which it takes when not."""
     if not any(kind.bazel and "flavor" in kind.options for kind in chosen):
         return True
-    flavor = _words.options(os.environ, OPTIONS)["flavor"]
-    known = _bazel.flavors(root) if (root / ".bazelrc").exists() else [flavor]
-    if flavor in known:
+    refused = _bazel.unknown_flavor(root, _words.options(os.environ, OPTIONS)["flavor"])
+    if refused is None:
         return True
-    _say(
-        f"flavor={flavor} is no flavour of .bazelrc: {', '.join(known)}.\n"
-        f"Fix: just flavor={OPTIONS['flavor']} ...",
-        error=True,
-    )
+    _say(refused, error=True)
     return False
 
 

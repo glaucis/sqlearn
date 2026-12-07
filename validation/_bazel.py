@@ -61,14 +61,14 @@ def _patterns(patterns: Sequence[str]) -> str:
 def _matches(pattern: str, label: str) -> bool:
     """Return whether the target pattern `pattern` (``//a/...`` or a label)
     names `label`."""
+    if pattern == "//...":
+        return True
     if pattern.endswith("/..."):
         package = pattern.removeprefix("//").removesuffix("/...")
         found = label.removeprefix("//").partition(":")[0]
         return (
             package in ("", ".") or found == package or found.startswith(package + "/")
         )
-    if pattern == "//...":
-        return True
     return pattern == label
 
 
@@ -169,6 +169,16 @@ SELECTIONS: dict[tuple[str, str], Selection] = {
     ("test", "engine"): Selection(patterns=CXX),
     # Its sanitized twins (:sql_sanitized) are the full tier's.
     ("test", "sql"): Selection(patterns=("//engine/extension/...",)),
+    # What test engine tests, built and not run.
+    ("build", "engine"): Selection(patterns=CXX, build_only=True),
+    # Sphinx's html and doctest builders over the docs (//:docs_test).
+    ("build", "docs"): Selection(tag="check_docs"),
+    **{
+        ("validate", area): Selection(
+            patterns=("//validation/...",), name=f":validate_{area}_test$"
+        )
+        for area in ("gram", "linalg")
+    },
 }
 """Each Bazel type of a task, by ``(task, type)``."""
 
@@ -464,6 +474,18 @@ def flavors(root: Path) -> list[str]:
     return re.findall(r"^build:(\S+) --platform_suffix=", text, re.MULTILINE)
 
 
+def unknown_flavor(root: Path, flavor: str) -> str | None:
+    """Return why `flavor` is no flavour of `root`'s ``.bazelrc``, with its
+    ``Fix:`` line; None when it is one (or there is no ``.bazelrc``)."""
+    known = flavors(root) if (root / ".bazelrc").exists() else [flavor]
+    if flavor in known:
+        return None
+    return (
+        f"flavor={flavor} is no flavour of .bazelrc: {', '.join(known)}.\n"
+        "Fix: just flavor=dev ..."
+    )
+
+
 def system() -> str:
     """Return this machine's system, by the grammar's word."""
     return {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
@@ -571,6 +593,9 @@ class Row:
         Tests skipped as incompatible with this machine.
     would_run : int
         Tests a dry run found out of date.
+    built : bool
+        Its targets were built, not run (``bazel build``): `passed` counts
+        those built.
     """
 
     type: str
@@ -579,6 +604,7 @@ class Row:
     cached: int
     skipped: int
     would_run: int
+    built: bool = False
 
     @property
     def code(self) -> int:
@@ -592,12 +618,17 @@ class Row:
         """The row's words in the closing table."""
         total = self.passed + self.failed + self.cached + self.skipped + self.would_run
         skipped = f", {self.skipped} skipped (incompatible)" if self.skipped else ""
+        what = "targets" if self.built else "tests"
         if self.would_run:
-            return f"would run: {self.would_run} of {total} tests{skipped}"
+            return f"would run: {self.would_run} of {total} {what}{skipped}"
         if self.failed:
-            return f"failed: {self.failed} of {total} tests{skipped}"
+            return f"failed: {self.failed} of {total} {what}{skipped}"
         if not (self.passed or self.cached):
-            return f"failed: no test ran here, {total} skipped (incompatible)"
+            done = "target built" if self.built else "test ran"
+            return f"failed: no {done} here, {total} skipped (incompatible)"
+        if self.built:
+            fresh = f", {self.cached} up to date" if self.cached else ""
+            return f"passed: {self.passed} built{fresh}{skipped}"
         return f"passed: {self.passed} ran, {self.cached} cached{skipped}"
 
 
@@ -609,19 +640,41 @@ def _events(path: Path) -> Iterator[dict[str, object]]:
 
 
 def _dry(path: Path) -> bool:
-    """Return whether the run of `path` was ``--check_tests_up_to_date``."""
+    """Return whether the run of `path` was ``--check_tests_up_to_date``, or
+    a build's ``--check_up_to_date``."""
     for event in _events(path):
         line = event.get("structuredCommandLine")
         if not isinstance(line, dict) or line.get("commandLineLabel") != "canonical":
             continue
         for section in line.get("sections", []):
             for option in section.get("optionList", {}).get("option", []):
-                if option.get("optionName") == "check_tests_up_to_date":
+                if option.get("optionName") in (
+                    "check_tests_up_to_date",
+                    "check_up_to_date",
+                ):
                     return True
     return False
 
 
-def rows(events: Path, kinds: Mapping[str, Sequence[str]]) -> list[Row]:
+def _built(path: Path) -> set[str]:
+    """Return the targets the run of `path` completed with success."""
+    found = set()
+    for event in _events(path):
+        key = event.get("id", {})
+        completed = event.get("completed")
+        if (
+            isinstance(key, dict)
+            and "targetCompleted" in key
+            and isinstance(completed, dict)
+            and completed.get("success") is True
+        ):
+            found.add(str(key["targetCompleted"]["label"]))
+    return found
+
+
+def rows(
+    events: Path, kinds: Mapping[str, Sequence[str]], *, built: bool = False
+) -> list[Row]:
     """Return each type's row, read from a Bazel run's build events.
 
     Parameters
@@ -630,16 +683,20 @@ def rows(events: Path, kinds: Mapping[str, Sequence[str]]) -> list[Row]:
         The build-event file.
     kinds : mapping of str to sequence of str
         Each type's labels, in the table's order.
+    built : bool
+        The run was ``bazel build``: a label passed when it was built.
 
     Returns
     -------
     list of Row
         One a type. A label with no passing result was not run: a failure,
         or in a dry run (``--check_tests_up_to_date``) a test that would
-        run, whose result has no status.
+        run, whose result has no status. Of a build, a label not built is a
+        failure, or in a dry run (``--check_up_to_date``) one that would be.
     """
     present = events.exists() and events.stat().st_size > 0
     outcomes = {o.label: o for o in _bazel_runs.tested(events)} if present else {}
+    done = _built(events) if present and built else set()
     skipped = set(_bazel_runs.skipped(events)) if present else set()
     dry = present and _dry(events)
     found = []
@@ -650,6 +707,10 @@ def rows(events: Path, kinds: Mapping[str, Sequence[str]]) -> list[Row]:
             passed = outcome is not None and outcome.status in ("PASSED", "FLAKY")
             if label in skipped:
                 count["skipped"] += 1
+            elif built and dry:
+                count["cached" if label in done else "would_run"] += 1
+            elif built:
+                count["passed" if label in done else "failed"] += 1
             elif dry:
                 # A test out of date has no status, or none at all.
                 count["cached" if passed else "would_run"] += 1
@@ -657,7 +718,7 @@ def rows(events: Path, kinds: Mapping[str, Sequence[str]]) -> list[Row]:
                 count["failed"] += 1
             else:
                 count["cached" if outcome.cached else "passed"] += 1
-        found.append(Row(kind, **count))
+        found.append(Row(kind, **count, built=built))
     return found
 
 
@@ -682,6 +743,13 @@ def cli(argv: Sequence[str]) -> int:
         _say(str(error), err=True)
         return 2
     built = {s.build_only for s in chosen}
+    build_only = built.pop()
+    flavor = os.environ.get("SQ_FLAVOR") or "dev"
+    refused = unknown_flavor(root, flavor)
+    if refused is not None:
+        # It reaches Bazel's --config=: refused before anything runs.
+        _say(refused, err=True)
+        return 2
     dry = os.environ.get("SQ_DRY") == "yes"
     start = time.monotonic()
     with tempfile.TemporaryDirectory() as scratch:
@@ -693,8 +761,8 @@ def cli(argv: Sequence[str]) -> int:
             code = test(
                 root,
                 names,
-                build_only=built.pop(),
-                flavor=os.environ.get("SQ_FLAVOR") or "dev",
+                build_only=build_only,
+                flavor=flavor,
                 depth="deep" if depth == "sweep" else depth,
                 dry=dry,
                 events=events,
@@ -702,7 +770,7 @@ def cli(argv: Sequence[str]) -> int:
         except (NoTests, QueryFailed) as error:
             _say(str(error), err=True)
             return 1
-        (row,) = rows(events, {kind: names})
+        (row,) = rows(events, {kind: names}, built=build_only)
     _say(f"\n{task} {kind}: {row.said}  {time.monotonic() - start:.1f} s")
     return code or row.code
 

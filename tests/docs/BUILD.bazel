@@ -34,7 +34,7 @@ sq_pytest_files(
         "test_conf.py": {
             "data": [
                 "//:justfiles",
-                "//:site",
+                "//:site_files",
                 "//engine:cmake/pins.cmake",
             ],
             "deps": sq_on_our_platforms([
@@ -55,7 +55,7 @@ sq_pytest_files(
             "data": [
                 "//:README.md",
                 "//:github_workflows",
-                "//:site",
+                "//:site_files",
             ],
         },
     },

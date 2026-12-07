@@ -2,44 +2,51 @@
 #
 #   just [options] build local <type ...> [fast | deep]
 #
-#   engine   our own C++ and its test programs, no DuckDB: engine/build/<preset>/
-#   module   the Python module, DuckDB with our C++, Bazel's: build/module/, .venv's
-#   package  the wheel, then its checks and its licences: dist/
-#   docs     the documentation site, its examples run as tests: docs/_build/
-#   site     the same site laid out for GitHub Pages: the folder out= names
-#   stubs    the type stubs, from the built engine: src/sqlearn/_native.pyi
-#   api      the list of public names: tests/public_api.txt
+#   engine    our own C++ and its test programs, no DuckDB, by Bazel in a flavour
+#   module    the Python module, DuckDB with our C++, Bazel's: build/module/, .venv's
+#   package   the wheel, by Bazel after its tests and its licences: dist/
+#   docs      the documentation site, its examples run as tests: //:docs_test
+#   site      the same site laid out for GitHub Pages: the folder out= names
+#   stubs     the type stubs, from the built engine: src/sqlearn/_native.pyi
+#   api       the list of public names: tests/public_api.txt
+#   results   the validation's results, from .venv: validation/**/*.results.json
+#   database  clangd's compile database, Bazel's: compile_commands.json
 #
-# A wheel is never built without being checked. stubs and api write files that
-# are committed, and site repeats docs, so `verify` leaves the three out: a
-# proof changes none of your files, and `check local stubs` and the API's test
-# say when one is out of date.
+# A wheel is never built without being checked. stubs, api and results write
+# files that are committed, site and database files of yours, so `verify`
+# leaves the five out: a proof changes none of your files, and `check local
+# stubs`, the API's test and `validate local <area>` say when one is out of
+# date.
 #
-# docs and package remember a pass (package is built again when dist/ holds no
-# wheel); the rest decide for themselves what to build again
-# (Ninja, Bazel). deep builds the engine from source; for the module it empties
-# build/module/, and Bazel's caches still answer.
-# Options: flavor= (engine: dev by default, a CMake preset until Bazel builds
-# it), out= (site: _site by default).
-# package and site are not proven on Windows (#89); every system has the rest.
+# Bazel decides what to build or test again (its caches remember); deep reruns
+# the tests of docs and package, and empties build/module/ once the module is
+# built (Bazel's caches still answer).
+# Options: flavor= (engine: dev by default, a config of .bazelrc), out= (site:
+# _site by default).
+# package, site and database are not built on Windows (#89), nor docs and the
+# results, whose checks do not run there; every system has the rest.
 
-# Build what is named: engine, module, package, docs, site, stubs, api
+# Build what is named: engine, module, package, docs, site, stubs, api, results, database
 [group('tasks')]
 [positional-arguments]
 build *words:
     @{{ command }} build "$@"
 
+# What `test local engine` tests (validation/_bazel.py's CXX, full.sh's), built
+# and not run, so never the sanitized DuckDB a bare `bazel build //engine/...`
+# builds on macOS.
 # Build sqlearn's C++ and its test programs, in one flavour
 [private]
-[metadata('options=flavor')]
+[metadata('bazel', 'options=flavor')]
 _build-engine depth="fast":
-    @just --justfile '{{ justfile() }}' _engine-build "$SQ_FLAVOR" {{ if depth == "fast" { "" } else { "--clean-first" } }}
+    {{ bazel_type }} build engine {{ depth }}
 
 # uv sync installs sqlearn editable and compiles nothing (engine/backend/): its
 # path file names src/, then build/module/, which this fills from Bazel's site
 # (//engine/module:site, the module always in release) and the module's map,
 # which the crash report reads there (validation/_module.py). A file whose
-# bytes did not change is not copied again; deep empties the folder first.
+# bytes did not change is not copied again; deep empties the folder once the
+# module is built, so a failed build leaves .venv the module it had.
 # Bazel is handed the proved Xcode, as every Bazel command of just is.
 # Build the Python module, DuckDB with sqlearn's C++, and put it into .venv
 [private]
@@ -49,44 +56,69 @@ _build-module depth="fast":
     bazel="${SQ_BAZEL:-tools/bin/bazel}"
     developer=$(uv run --no-project python -c 'from validation import _tools; print(_tools.developer_dir() or "")')
     if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
-    if [ {{ depth }} != fast ]; then rm -rf build/module; fi
     "$bazel" build //engine/module:site //engine/module:_duckdb.map
     files=$("$bazel" cquery --output=files '//engine/module:site + //engine/module:_duckdb.map')
     root=$("$bazel" info execution_root)
     site=$(grep '/site$' <<<"$files")
     map=$(grep '/_duckdb\.map$' <<<"$files")
+    if [ {{ depth }} != fast ]; then rm -rf build/module; fi
     uv run --no-project python -m validation._module "$root/$site" "$root/$map" build/module
 
-# In a clean environment of its own, from the git checkout whose submodules
-# sq_check_pins() reads: --no-config leaves out [tool.uv]'s
-# no-build-isolation-package. Then on Linux its tag and its trial, in the manylinux
-# image (validation/_manylinux.py), and its checks (validation/_wheel.py): its tags,
-# the one module inside, that it imports; and every library compiled in listed
-# and allowed (validation/_licences.py). dist/ holds this wheel alone.
+# The wheel's tests (engine/wheel/BUILD.bazel: what it holds, its METADATA,
+# validation/_wheel.py's check installed without uv, on Linux its ELF and its
+# tag) and the licence check of Bazel's graph (validation/_licences.py); then
+# the wheel Bazel packed, unstamped (0+unknown: only the release stamps its
+# version), into dist/, and on Linux tried in the manylinux image
+# (validation/_manylinux.py), asked for first. dist/ holds this wheel alone,
+# and dist/.checked its hash once all of it passed.
 # Build the wheel, then check it and its licences
 [private]
-[metadata('memory')]
+[metadata('systems=macos linux')]
 _build-package depth="fast":
     #!/usr/bin/env bash
     set -euo pipefail
-    # A skip must leave the wheel that passed: with none there, or another, it
-    # is built. No environment is needed, so none is built for the answer.
-    depth={{ depth }}
-    if [ "$(git hash-object dist/*.whl 2>/dev/null)" != "$(cat dist/.checked 2>/dev/null)" ]; then depth=deep; fi
-    ls dist/*.whl > /dev/null 2>&1 || depth=deep
-    {{ bare_checks }} package "$depth"
+    bazel="${SQ_BAZEL:-tools/bin/bazel}"
+    developer=$(uv run --no-project python -c 'from validation import _tools; print(_tools.developer_dir() or "")')
+    if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
+    rm -f dist/*.whl dist/.checked
+    # uname, as a test can fake it.
+    linux=$([ "$(uname -s)" = Linux ] && echo 1 || echo 0)
+    if [ "$linux" = 1 ]; then
+        uv run --locked --only-group test python -m validation._manylinux --ready
+    fi
+    "$bazel" test --test_output=errors {{ if depth == "fast" { "" } else { "--nocache_test_results" } }} //engine/wheel:all //tests/validation:test__licences
+    wheel=$("$bazel" cquery --output=files //engine/wheel:wheel)
+    root=$("$bazel" info execution_root)
+    mkdir -p dist
+    cp "$root/$wheel" dist/
+    chmod u+w dist/*.whl
+    if [ "$linux" = 1 ]; then
+        uv run --locked --only-group test python -m validation._manylinux --tried dist/*.whl
+    fi
+    git hash-object dist/*.whl > dist/.checked
 
+# //:docs_test: Sphinx's html builder, then its doctest builder, warnings as
+# errors, every page read again, from a copy of docs/ and src/ on Bazel's
+# module, MathJax placed.
 # Build the documentation site and run its examples
 [private]
-[metadata('memory')]
+[metadata('bazel', 'systems=macos linux')]
 _build-docs depth="fast":
-    {{ checks }} docs {{ depth }}
+    {{ bazel_type }} build docs {{ depth }}
 
-# The dev site under dev/, and the root's redirect to it (docs/_redirect).
+# The dev site under dev/, written by //:site (Sphinx's html builder from
+# //:docs_test's copy, warnings as errors, MathJax placed: the doctests are
+# build docs'), and the root's redirect to it (docs/_redirect).
 # Lay the site out for GitHub Pages
 [private]
-[metadata('by-hand', 'options=out')]
-_build-site depth="fast": _site-pages _site-lay
+[metadata('by-hand', 'options=out', 'systems=macos linux')]
+_build-site depth="fast": _site-lay
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bazel="${SQ_BAZEL:-tools/bin/bazel}"
+    developer=$(uv run --no-project python -c 'from validation import _tools; print(_tools.developer_dir() or "")')
+    if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
+    "$bazel" run //:site -- --out "$PWD/$SQ_OUT/dev"
 
 # nanobind's stubgen, signatures only (a docstring stays on its function),
 # formatted as ruff formats the package.
@@ -109,6 +141,31 @@ _build-stubs depth="fast":
 _build-api depth="fast":
     uv run --locked python tests/public_api.py
 
+# Every runner of validation/__main__.py's RUNNERS in .venv, on the module just
+# placed there and Accelerate's numpy on macOS, as the committed results always
+# were (`validate local <area>` is Bazel's gate, which writes nothing). Fails
+# on a failed case; the files are written all the same: commit them only when
+# it passed.
+# Write the validation's results and environment.json into the tree
+[private]
+[metadata('by-hand', 'systems=macos linux')]
+_build-results depth="fast": (_build-module depth)
+    uv run --locked python -m validation --write
+
+# clangd's database (.clangd), at the checkout's root: one entry a unit of the
+# clang-tidy tests, from Bazel's own compile lines, on macOS's default
+# toolchain (//engine/bazel:compile_commands).
+# Write clangd's compile database
+[private]
+[metadata('by-hand', 'systems=macos')]
+_build-database depth="fast":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    bazel="${SQ_BAZEL:-tools/bin/bazel}"
+    developer=$(uv run --no-project python -c 'from validation import _tools; print(_tools.developer_dir() or "")')
+    if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
+    "$bazel" run //engine/bazel:compile_commands
+
 # Ninja builds what changed; `flags` is --clean-first for everything.
 # Configure and build a preset of the engine
 [private]
@@ -128,43 +185,10 @@ _engine-build preset *flags:
     cmake --build --preset "$preset" --parallel "$@"
     touch "build/$preset/.sq-last-used"
 
-# Every page is read again (--fresh-env): an incremental build repeats no warning
-# of a page it did not reread.
-# Build the site, then run its examples, warnings as errors
-[private]
-_site-pages: _fetch-mathjax
-    uv run --locked sphinx-build -W --keep-going --fresh-env -b html docs docs/_build/html
-    uv run --locked sphinx-build -W --keep-going --fresh-env -b doctest docs docs/_build/doctest
-
-# Build the wheel, then run both its checks
-[private]
-_package-run:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    rm -f dist/*.whl dist/.checked
-    # The image it is tried in first: without it the build would be for nothing.
-    if [ "$(uname -s)" = Linux ]; then
-        uv run --locked --only-group test python -m validation._manylinux --ready
-    fi
-    uv build --wheel --no-config
-    first=0
-    # On Linux it is tagged and tried in the manylinux image (ADR 0085), and what
-    # passed takes its place in dist/. uname, as a test can fake it.
-    if [ "$(uname -s)" = Linux ]; then
-        uv run --locked --only-group test python -m validation._manylinux dist/*.whl || first=$?
-    fi
-    uv run --locked --only-group test python -m validation._wheel dist/*.whl || { code=$?; [ "$first" -ne 0 ] || first=$code; }
-    if [ "{{ os() }}" = windows ]; then
-        echo "licences: not checked on Windows yet (#89)"
-    else
-        uv run --locked --only-group test python -m validation._licences || { code=$?; [ "$first" -ne 0 ] || first=$code; }
-    fi
-    if [ "$first" -eq 0 ]; then git hash-object dist/*.whl > dist/.checked; fi
-    exit "$first"
-
 # The folder is emptied first, so only one the site made, or a new or an empty
-# one inside the checkout, is taken (.sq-site marks it).
-# Copy the built pages to the folder out= names
+# one inside the checkout, is taken (.sq-site marks it); dev/ is left empty for
+# //:site's pages.
+# Check, empty and mark the folder out= names, and put the redirect in it
 [private]
 _site-lay:
     #!/usr/bin/env bash
@@ -183,5 +207,4 @@ _site-lay:
     rm -rf "${SQ_OUT:?}"
     mkdir -p "$SQ_OUT/dev"
     touch "$SQ_OUT/.sq-site"
-    cp -R docs/_build/html/. "$SQ_OUT/dev/"
     cp docs/_redirect/index.html "$SQ_OUT/index.html"
