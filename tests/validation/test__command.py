@@ -440,6 +440,11 @@ _check-files depth:
 _check-secrets depth:
     @echo secrets {{ depth }} >> calls.log
 
+# Check the lockfile
+[private]
+_check-lockfile depth:
+    @echo check-lockfile {{ depth }} >> calls.log
+
 # The Python tests
 [private]
 [metadata('bazel', 'options=python')]
@@ -583,7 +588,8 @@ for _ in range(200):
     time.sleep(0.05)
 with open("calls.log", "a") as log:
     log.write("bazel end\\n")
-sys.exit(3 if failed else 0)
+# Bazel 9.3.3 answers 1 for a test out of date, 3 for one that failed.
+sys.exit((1 if dry else 3) if failed else 0)
 """
 
 PLAIN = ["files", "secrets", "module"]
@@ -701,6 +707,16 @@ def test_verify_checks_the_lockfile_first_and_stops_there(whole):
     assert _command.run("verify", ["local", "deep"], whole) == 5
     assert calls(whole) == ["lockfile"]
     assert len(bazel_calls(whole)) == before
+
+
+@pytest.mark.parametrize("depth", ["fast", "deep"])
+def test_verify_checks_the_lockfile_once(whole, capfd, depth):
+    """The gate is the lockfile's check: ``check lockfile`` is not run again
+    among the plain pieces, and its row says the gate passed."""
+    assert _command.run("verify", ["local", depth], whole) == 0
+    assert calls(whole).count("lockfile") == 1
+    assert not [x for x in calls(whole) if x.startswith("check-lockfile")]
+    assert "passed" in row(capfd.readouterr().out, "check lockfile")
 
 
 def full_runs(repo):
@@ -860,6 +876,8 @@ if args[0] == "query":
             attribute = [{{"name": "tags", "stringListValue": ["check", tag]}}]
             rule = {{"name": label, "attribute": attribute}}
             print(json.dumps({{"type": "RULE", "rule": rule}}))
+    sys.exit(0)
+if "--nobuild" in args:
     sys.exit(0)
 dry = "--check_tests_up_to_date" in args
 fails = (here / "format-fails").exists()

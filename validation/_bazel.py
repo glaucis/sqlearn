@@ -595,8 +595,10 @@ def test(
     Returns
     -------
     int
-        Bazel's exit code, 4 (no test target) as 1; 0 when `dry`, whatever
-        Bazel answered.
+        Bazel's exit code, 4 (no test target) as 1. When `dry`, 0 for
+        Bazel's answer (0, or 1 for a test out of date) once the analysis,
+        proved first, passed; else the analysis's code, Bazel's, or 1 when
+        it wrote no events.
 
     Raises
     ------
@@ -632,13 +634,69 @@ def test(
             command.append(
                 "--check_up_to_date" if build_only else "--check_tests_up_to_date"
             )
+            analysed = analysis(root, flavor, patterns)
+            if analysed != 0:
+                return analysed
         _say(f"$ {' '.join(command)}")
         code = subprocess.run(
             command, cwd=root, env=environment(), check=False
         ).returncode
     if dry:
-        return 0
+        return dry_code(code, events)
     return 1 if code == NO_TESTS else code
+
+
+OUT_OF_DATE = 1
+"""Bazel 9.3.3's exit under ``--check_tests_up_to_date`` (and a build's
+``--check_up_to_date``) when a test or a target is out of date: its
+BUILD_FAILURE, the code a package that fails to load or analyse also gives,
+which its build events tell apart in neither under ``--keep_going``. So a dry
+run proves the analysis first (``analysis``)."""
+
+
+def analysis(root: Path, flavor: str, patterns: Path) -> int:
+    """Analyse the targets of the file `patterns` in `flavor`, building
+    nothing (``bazel build --nobuild``), and return Bazel's code: 0 when
+    every package loads and every target analyses.
+
+    A dry run's 1 is its answer only after this passed: Bazel answers 1 to
+    an out-of-date test and to a broken BUILD file alike (``OUT_OF_DATE``).
+    """
+    command = [
+        bazel(root),
+        "build",
+        *configs(root, flavor),
+        "--keep_going",
+        "--skip_incompatible_explicit_targets",
+        "--nobuild",
+        f"--target_pattern_file={patterns}",
+    ]
+    _say(f"$ {' '.join(command)}")
+    code = subprocess.run(command, cwd=root, env=environment(), check=False).returncode
+    if code != 0:
+        _say(
+            f"The analysis failed (exit {code}): Bazel could not say which tests "
+            "are out of date.\nFix: read Bazel's errors above, then "
+            "tools/bin/bazel build --nobuild <the patterns> until it passes",
+            err=True,
+        )
+    return code
+
+
+def dry_code(code: int, events: Path) -> int:
+    """Return a dry run's code from Bazel's `code` and its `events`: 0 for
+    its answer (0, or ``OUT_OF_DATE``) with events written, else Bazel's code,
+    or 1 when it wrote none."""
+    if code not in (0, OUT_OF_DATE):
+        return 1 if code == NO_TESTS else code
+    if not events.exists() or events.stat().st_size == 0:
+        _say(
+            "Bazel wrote no build events: it said nothing of the tests.\n"
+            "Fix: read Bazel's errors above",
+            err=True,
+        )
+        return 1
+    return 0
 
 
 @dataclass(frozen=True)
@@ -1018,7 +1076,9 @@ def rows_test(
     -------
     int
         full.sh's exit code: 1 when a row failed, 2 for a row the place has
-        not; under `dry`, 0 whatever Bazel answered.
+        not; under `dry`, 1 when Bazel could not answer for a row (its
+        analysis failed, or it answered other than 0 or ``OUT_OF_DATE``, or
+        wrote no events).
 
     Raises
     ------
@@ -1136,7 +1196,7 @@ def _rows_type(
         _say(f"test {kind}, row {each.type}: {each.said}")
     say_missed(holes)
     if dry:
-        return 0
+        return code
     return code or (1 if holes else 0) or max((r.code for r in said), default=1)
 
 

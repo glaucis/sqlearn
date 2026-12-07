@@ -46,6 +46,11 @@ if args[0] == "query":
         else:
             print(label)
     sys.exit(0)
+# The analysis a dry run proves first (--nobuild) answers code-nobuild, 0
+# when there is none, and writes no events.
+if "--nobuild" in args:
+    code = here / "code-nobuild"
+    sys.exit(int(code.read_text()) if code.exists() else 0)
 # A run afresh writes events-deep when there is one, else events.
 given = here / "events"
 if "--nocache_test_results" in args and (here / "events-deep").exists():
@@ -78,6 +83,12 @@ def calls(folder: Path) -> list[list[str]]:
     log = folder / "calls.jsonl"
     lines = log.read_text().splitlines() if log.exists() else []
     return [json.loads(line)["argv"] for line in lines]
+
+
+def asked(folder: Path) -> list[list[str]]:
+    """Return the stand-in's calls but the analyses a dry run proves first
+    (``--nobuild``)."""
+    return [run for run in calls(folder) if "--nobuild" not in run]
 
 
 def result(
@@ -276,8 +287,17 @@ def test_the_run_has_its_options(stand_in, tmp_path, depth, dry, nocache, up_to_
         dry=dry,
         events=events,
     )
-    (run,) = calls(stand_in)
+    *analysed, run = calls(stand_in)
     assert run[0] == "test"
+    if dry:
+        # Proved first: the same labels, in the flavour, analysed alone.
+        (first,) = analysed
+        assert first[:2] == ["build", "--config=tsan"]
+        assert "--nobuild" in first
+        assert "--keep_going" in first
+        assert any(a.startswith("--target_pattern_file=") for a in first)
+    else:
+        assert analysed == []
     assert "--config=tsan" in run
     assert "--keep_going" in run
     assert "--skip_incompatible_explicit_targets" in run
@@ -334,7 +354,7 @@ def test_a_build_type_builds_and_runs_nothing(
         dry=dry,
         events=tmp_path / "events.json",
     )
-    (run,) = calls(stand_in)
+    (run,) = asked(stand_in)
     assert run[0] == "build"
     assert "--config=dev" in run
     assert "--nocache_test_results" not in run
@@ -468,9 +488,10 @@ def test_a_run_of_no_label_fails():
 
 
 def test_a_dry_run_runs_nothing_and_counts_what_would_run(stand_in, tmp_path):
-    """``--check_tests_up_to_date`` answers non-zero when a test is out of date:
-    its answer, not a failure."""
-    (stand_in / "code").write_text("3")
+    """``--check_tests_up_to_date`` answers 1 when a test is out of date (Bazel
+    9.3.3's BUILD_FAILURE): its answer, not a failure, once the analysis
+    passed."""
+    (stand_in / "code").write_text("1")
     write(
         stand_in / "events",
         [
@@ -764,7 +785,7 @@ def test_a_dry_row_asks_bazel_and_builds_nothing(stand_in, tmp_path):
         HOME, ("tsan",), place="linux", depth="fast", dry=True, events=tmp_path
     )
     assert code == 0
-    (run,) = calls(stand_in)
+    (run,) = asked(stand_in)
     assert "--check_tests_up_to_date" in run
     assert "--nocache_test_results" not in run
 
@@ -781,7 +802,7 @@ def test_a_dry_type_of_rows_says_what_would_run(stand_in, capsys):
     )
     code = _bazel.full_type(HOME, "sanitize", place="linux", depth="fast", dry=True)
     assert code == 0
-    assert all("--check_tests_up_to_date" in run for run in calls(stand_in))
+    assert all("--check_tests_up_to_date" in run for run in asked(stand_in))
     assert "would run: 1 of 1 tests" in capsys.readouterr().out
 
 
@@ -946,3 +967,76 @@ def test_the_python_tests_are_every_test_of_tests_but_those_named(real):
     assert sorted(excluded - every) == [], "an exclusion that is no test"
     assert sorted(excluded & python) == [], "an exclusion that test python runs"
     assert sorted((python | twins) ^ (every - excluded)) == []
+
+
+def _dry_test(tmp_path: Path) -> int:
+    """Run one dry ``test`` of two labels, its events in `tmp_path`."""
+    return _bazel.test(
+        HOME,
+        ["//a:one", "//b:two"],
+        build_only=False,
+        flavor="dev",
+        depth="fast",
+        dry=True,
+        events=tmp_path / "events.json",
+    )
+
+
+@pytest.mark.parametrize(("nobuild", "code"), [("1", "1"), ("0", "2"), ("0", "37")])
+def test_a_dry_run_bazel_could_not_answer_fails(stand_in, tmp_path, nobuild, code):
+    """A package that fails to load or analyse (the analysis, proved first,
+    answers 1), a refused option (2) or Bazel's own crash is no answer: the
+    dry run fails, where an out-of-date test's 1 passes."""
+    (stand_in / "code-nobuild").write_text(nobuild)
+    (stand_in / "code").write_text(code)
+    write(stand_in / "events", [command_line("check_tests_up_to_date")])
+    assert _dry_test(tmp_path) != 0
+
+
+def test_a_dry_run_that_writes_no_events_fails(stand_in, tmp_path):
+    """Bazel stopped before it said anything: no row can be read."""
+    assert not (stand_in / "events").exists()
+    assert _dry_test(tmp_path) != 0
+
+
+@pytest.mark.parametrize(("nobuild", "code"), [("1", "1"), ("0", "2")])
+def test_a_dry_row_bazel_could_not_answer_fails(stand_in, tmp_path, nobuild, code):
+    """``full.sh --check``: a row whose analysis fails, or whose ``bazel test``
+    is refused, fails; its type says so."""
+    (stand_in / "code-nobuild").write_text(nobuild)
+    (stand_in / "code").write_text(code)
+    write(
+        stand_in / "events",
+        [command_line("check_tests_up_to_date"), filters(""), configured("//a:one")],
+    )
+    code_of = _bazel.rows_test(
+        HOME, ("tsan",), place="linux", depth="fast", dry=True, events=tmp_path
+    )
+    assert code_of == 1
+    assert _bazel.full_type(HOME, "sanitize", place="linux", depth="fast", dry=True)
+
+
+def test_a_dry_row_that_writes_no_events_fails(stand_in, tmp_path):
+    """Its out-of-date answer (1) with no events is no answer."""
+    (stand_in / "code").write_text("1")
+    code = _bazel.rows_test(
+        HOME, ("tsan",), place="linux", depth="fast", dry=True, events=tmp_path
+    )
+    assert code == 1
+
+
+def test_a_dry_row_out_of_date_is_its_answer(stand_in, tmp_path):
+    """Analysis passed, Bazel answers 1 with its events: no failure."""
+    (stand_in / "code").write_text("1")
+    write(
+        stand_in / "events",
+        [command_line("check_tests_up_to_date"), filters(""), configured("//a:one")],
+    )
+    code = _bazel.rows_test(
+        HOME, ("tsan",), place="linux", depth="fast", dry=True, events=tmp_path
+    )
+    assert code == 0
+    analysed, asked = calls(stand_in)
+    assert analysed[0] == "build"
+    assert "--nobuild" in analysed
+    assert "--check_tests_up_to_date" in asked

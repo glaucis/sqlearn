@@ -35,8 +35,12 @@
 # takes Bazel's cached test results (no --nocache_test_results): `fast`'s,
 # never the full tier's. --check (just's dry=yes) is --cached asking Bazel
 # which tests are out of date (--check_tests_up_to_date), building nothing
-# first and running no test: a row's non-zero exit is Bazel's answer, read
-# from its events, no failure. --events
+# first and running no test. Bazel 9.3.3 answers 1 for a test out of date
+# and for a package that fails to load or analyse alike, and its events tell
+# them apart in neither, so each row's analysis is proved first (bazel build
+# --nobuild): after it, a 1 is Bazel's answer, read from the row's events, no
+# failure; a failed analysis, any other code, or no events written fails the
+# row. --events
 # writes each row's build events to <folder>/<row>.json (bazel.yml reads
 # them). Options after -- go to every command (--config=ci). SQ_BAZEL names
 # another Bazel (full_rows_test's stand-in); tools/bin/bazel by default.
@@ -229,8 +233,10 @@ for row in "${ROWS[@]}"; do
   asked=()
   if [ "$check" -eq 1 ]; then asked=(--check_tests_up_to_date) && built=""; fi
   test=(test "${opts[@]}" ${fresh[@]+"${fresh[@]}"} "$filter" ${extra[@]+"${extra[@]}"} ${bep[@]+"${bep[@]}"} ${asked[@]+"${asked[@]}"} -- "${pats[@]}")
+  analysed=(build "${opts[@]}" ${extra[@]+"${extra[@]}"} --nobuild -- "${pats[@]}")
   if [ "$dry" -eq 1 ]; then
     if [ -n "$built" ]; then echo "$name: tools/bin/bazel ${build[*]}"; fi
+    if [ "$check" -eq 1 ]; then echo "$name: tools/bin/bazel ${analysed[*]}"; fi
     echo "$name: tools/bin/bazel ${test[*]}"
     continue
   fi
@@ -241,13 +247,29 @@ for row in "${ROWS[@]}"; do
     echo "\$ tools/bin/bazel ${build[*]}"
     "$bazel" "${build[@]}" || ok=0
   fi
-  echo "\$ tools/bin/bazel ${test[*]}"
-  "$bazel" "${test[@]}" || ok=0
+  if [ "$check" -eq 1 ]; then
+    echo "\$ tools/bin/bazel ${analysed[*]}"
+    "$bazel" "${analysed[@]}" || ok=0
+  fi
+  # A failed build still runs the row's tests (each with its own failure); a
+  # failed analysis leaves nothing to ask.
+  if [ "$check" -eq 0 ] || [ "$ok" -eq 1 ]; then
+    echo "\$ tools/bin/bazel ${test[*]}"
+    "$bazel" "${test[@]}"
+    code=$?
+    if [ "$check" -eq 0 ]; then
+      [ "$code" -eq 0 ] || ok=0
+    else
+      # 1 is Bazel's "out of date" (the analysis passed); no events, no answer.
+      case "$code" in 0 | 1) ;; *) ok=0 ;; esac
+      if [ -n "$events" ] && [ ! -s "$events/$name.json" ]; then ok=0; fi
+    fi
+  fi
   end=$(date +%s)
   names+=("$name")
   times+=("$(((end - start) / 60))m$(printf '%02d' $(((end - start) % 60)))s")
   loads+=("$(load)")
-  if [ "$check" -eq 1 ]; then
+  if [ "$ok" -eq 1 ] && [ "$check" -eq 1 ]; then
     results+=(asked)
   elif [ "$ok" -eq 1 ]; then
     results+=(passed)

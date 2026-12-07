@@ -79,6 +79,10 @@ VERIFIED = ("check", "test", "validate", "build")
 """The tasks ``verify`` runs, in order: never ``bench`` (ADR 0072), nor
 ``fmt`` (a proof changes no file)."""
 
+LOCKFILE = ("check", "lockfile")
+"""The type whose recipe is ``verify``'s gate (``_lockfile``): when the gate
+passed, it is not run again."""
+
 UNTYPED = "by change, of no type"
 """``verify``'s row of the by-change tier's tests no type selects (the
 module's, DuckDB's step's, the SQL runner's, the root's, the runners')."""
@@ -685,7 +689,8 @@ def _verify(words: _words.Words, root: Path) -> int:
     """Run ``verify local [fast | deep | sweep]`` (ruling 8 of part 7a).
 
     It reads no option: each one given is said to change nothing. The
-    lockfile is checked first, and a stale one stops it there.
+    lockfile is checked first, and a stale one stops it there; one that
+    passed is ``check lockfile``'s row, which is not run again.
     """
     dry = os.environ.get("SQ_DRY") == "yes"
     title = f"verify local {words.depth}"
@@ -694,15 +699,22 @@ def _verify(words: _words.Words, root: Path) -> int:
     for name in OPTIONS:
         if name != "dry":
             os.environ.pop(f"SQ_{name.upper()}", None)
+    gate: list[Done] = []
     if not dry:
+        start = time.monotonic()
         code = subprocess.run(
             _just(root, "_lockfile"), cwd=root, check=False
         ).returncode
         if code != 0:
             _close(title, [Done("check lockfile", f"failed (exit {code})", code)], root)
             return code
+        gate = [Done("check lockfile", "passed (first)", 0, time.monotonic() - start)]
     here = system()
-    chosen = [k for k in verified(root, VERIFIED) if k.task != "bench"]
+    chosen = [
+        k
+        for k in verified(root, VERIFIED)
+        if k.task != "bench" and not (gate and (k.task, k.name) == LOCKFILE)
+    ]
     with tempfile.TemporaryDirectory() as scratch:
         folder = Path(scratch)
         holes: list[str] = []
@@ -723,6 +735,7 @@ def _verify(words: _words.Words, root: Path) -> int:
                     done.append(
                         Done("sweep", f"failed: {len(holes)} missed rerun(s)", 1)
                     )
+    done = gate + done
     _close(title, done, root)
     if dry:
         return code

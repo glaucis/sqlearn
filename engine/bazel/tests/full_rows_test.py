@@ -70,9 +70,12 @@ fault:
   row, and nothing else changes;
 - `--check` (just's `dry=yes`) is `--cached` with
   `--check_tests_up_to_date` on every row's test command, and no row's
-  build: it asks which tests are out of date and runs none; Bazel's
-  non-zero answer is no failure, so with a stand-in Bazel whose tsan row
-  answers 3 it exits 0;
+  build but its analysis (`bazel build --nobuild` of the row's patterns),
+  proved first: it asks which tests are out of date and runs none. Bazel
+  answers 1 for a test out of date, which is no failure once the analysis
+  passed, so with a stand-in Bazel whose tsan row answers 1 it exits 0;
+  a tsan row whose analysis fails, or whose test command answers 2, fails
+  it (exit 1), its table naming tsan failed;
 - run outside just on macOS, with no DEVELOPER_DIR, full.sh hands Bazel
   the Xcode the tools' proof accepts (`python -m validation._tools
   developer`), as just does, so the two share Bazel's test cache; a
@@ -675,11 +678,53 @@ def check_cached(script: str) -> list[str]:
     return faults
 
 
-def check_check(script: str) -> list[str]:
-    """Return the faults of `--check`: `--cached` asking, building nothing.
+# A stand-in Bazel for --check: tsan's analysis (build --nobuild) answers
+# SQ_FAKE_ANALYSIS, its test command SQ_FAKE_TEST; every other command 0.
+FAKE_CHECK = """#!/bin/sh
+echo "$*" >> "$SQ_FAKE_LOG"
+case " $* " in
+  *" --config=tsan "*"--nobuild "*) exit "${SQ_FAKE_ANALYSIS:-0}" ;;
+  *" --config=tsan "*) exit "${SQ_FAKE_TEST:-0}" ;;
+esac
+exit 0
+"""
 
-    Each test command is `--cached`'s with `--check_tests_up_to_date`, no
-    row builds first, and a row Bazel answers non-zero for is no failure.
+
+def _checked(script: str, analysis: int, test: int) -> tuple[int, str, list[str]]:
+    """Return full.sh --place linux --check's code, output and commands.
+
+    FAKE_CHECK's tsan row answers `analysis` to its analysis and `test` to
+    its test command.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        fake = Path(scratch) / "bazel"
+        fake.write_text(FAKE_CHECK)
+        fake.chmod(0o755)
+        log = Path(scratch) / "log"
+        done = subprocess.run(
+            ["bash", script, "--place", "linux", "--check"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={
+                **os.environ,
+                "SQ_BAZEL": str(fake),
+                "SQ_FAKE_LOG": str(log),
+                "SQ_FAKE_ANALYSIS": str(analysis),
+                "SQ_FAKE_TEST": str(test),
+            },
+        )
+        ran = log.read_text().splitlines() if log.exists() else []
+    return done.returncode, done.stdout, ran
+
+
+def check_check(script: str) -> list[str]:
+    """Return the faults of `--check`: `--cached` asking, analysing first.
+
+    It builds nothing. Each test command is `--cached`'s with
+    `--check_tests_up_to_date`, after one `build --nobuild` a row; an
+    out-of-date answer (1) is no failure, a failed analysis or another code
+    is.
     """
     faults = []
     for place in PLACES:
@@ -690,32 +735,36 @@ def check_check(script: str) -> list[str]:
             for line in cached.stdout.splitlines()
             if " tools/bin/bazel build " not in line
         ]
-        if done.returncode != 0 or done.stdout.splitlines() != wanted:
+        lines = done.stdout.splitlines()
+        asked = [line for line in lines if " --nobuild " not in line]
+        analysed = [line for line in lines if " --nobuild " in line]
+        rows = [line for line in wanted if " tools/bin/bazel test " in line]
+        if done.returncode != 0 or asked != wanted or len(analysed) != len(rows):
             faults.append(
                 f"{place}: --check --dry is not --cached --dry asking, its builds "
-                f"out:\n{done.stdout}{done.stderr}"
+                f"out but one analysis a row:\n{done.stdout}{done.stderr}"
             )
-    with tempfile.TemporaryDirectory() as scratch:
-        fake = Path(scratch) / "bazel"
-        fake.write_text(FAKE)
-        fake.chmod(0o755)
-        log = Path(scratch) / "log"
-        done = subprocess.run(
-            ["bash", script, "--place", "linux", "--check"],
-            capture_output=True,
-            text=True,
-            check=False,
-            env={**os.environ, "SQ_BAZEL": str(fake), "SQ_FAKE_LOG": str(log)},
-        )
-        ran = log.read_text().splitlines() if log.exists() else []
-    if done.returncode != 0:
-        faults.append(
-            f"--check: a tsan row answered 3, and full.sh exited {done.returncode}"
-        )
-    if [r for r in ran if not r.startswith("test ")] or not ran:
-        faults.append(f"--check ran a command but a test, or none: {ran}")
-    if any("--check_tests_up_to_date" not in r for r in ran):
+    code, _, ran = _checked(script, 0, 1)
+    if code != 0:
+        faults.append(f"--check: a tsan row answered 1, and full.sh exited {code}")
+    tests = [r for r in ran if r.startswith("test ")]
+    analyses = [r for r in ran if r.startswith("build ") and " --nobuild " in r]
+    if len(tests) + len(analyses) != len(ran) or not ran:
+        faults.append(f"--check ran a command but a test or an analysis: {ran}")
+    if len(analyses) != len(tests):
+        faults.append(f"--check: a row's analysis was not proved first: {ran}")
+    if any("--check_tests_up_to_date" not in r for r in tests):
         faults.append(f"--check: a row asked no question: {ran}")
+    for analysis, test, what in (
+        (1, 0, "its analysis failed"),
+        (0, 2, "it answered 2"),
+    ):
+        code, out, _ = _checked(script, analysis, test)
+        table = out[out.rfind("The full tier") :]
+        if code != 1 or not re.search(r"^tsan +failed", table, re.MULTILINE):
+            faults.append(
+                f"--check: a tsan row {what}, and full.sh exited {code}:\n{table}"
+            )
     return faults
 
 

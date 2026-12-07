@@ -13,7 +13,10 @@
 #                               missed rerun, an input it does not declare
 #   just dry=yes verify local   asks Bazel which tests are out of date
 #                               (--check_tests_up_to_date), lists them, and runs
-#                               nothing; at deep, every test would run
+#                               nothing; at deep, every test would run. The
+#                               analysis is proved first (--nobuild): Bazel
+#                               answers 1 to a test out of date and to a
+#                               broken BUILD file alike
 #
 # It takes a place and a depth, and no type, nor any option: each one given is
 # said to change nothing. It runs `check`, `test`, `validate` and `build`, every
@@ -26,7 +29,8 @@
 # build package) runs at deep alone. The plain checks (lockfile, secrets,
 # commits, attribution, leftovers, files, vulnerabilities) have no cache and
 # run each time; vulnerabilities asks the network. The lockfile is checked
-# first, and a stale one stops it there. Nothing is remembered but by Bazel.
+# first, and a stale one stops it there; one that passed is check lockfile's
+# row, not run again. Nothing is remembered but by Bazel.
 #
 # pre-commit is the hook's: the quick checks, on the files going into a commit.
 
