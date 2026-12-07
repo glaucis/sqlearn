@@ -10,8 +10,12 @@ fault:
 - .bazelrc's flavours are flags.bzl's SQ_FLAVORS but sanitize, each
   written `build:<f> --platform_suffix=<f>` (another form is refused);
 - every `bazel test` of a row has `--nocache_test_results`; the dev row's
-  tag filter is the empty one, `--test_tag_filters=`, every other row's
-  `--test_tag_filters=-check`, and none has another;
+  tag filter is the empty one, `--test_tag_filters=`, the release row's
+  (and Windows' dev and debug rows') `--test_tag_filters=-check`, every
+  other row's `--test_tag_filters=-check,-bench_build` (the benchmark
+  programs' build_tests, which would build release and profile again with
+  the row's compiler: a planted lsan row keeping them is checked to fail),
+  and none has another;
 - every test tagged `check` (//:check_tests lists them) is run by a row of
   each place, or, on Linux, is a line of skipped_on_linux.txt (macOS's
   alone); and it is run by the dev row alone, afresh once a tier, never
@@ -93,6 +97,15 @@ WINDOWS = "windows"
 NO_FILTER = "--test_tag_filters="
 # Every other row's: the checks run in the dev row alone.
 NO_CHECKS = "--test_tag_filters=-check"
+# A flavour's row but release's (and Windows' debug, MSVC's): the benchmark
+# programs' build_tests (engine/bench, tag bench_build) reach release and
+# profile through their transitions, so a sanitizer's or the locked LLVM's
+# row would build them again, with its own compiler under --config=llvm,
+# into the folders Xcode's builds use; they prove nothing beyond the dev
+# and release rows.
+NO_BENCH = "--test_tag_filters=-check,-bench_build"
+# The rows that keep the benchmark programs' build_tests.
+BENCH_ROWS = ("dev", "release", "debug")
 LLVM = "--config=llvm"
 # The endings of a pattern that names a package, not one target.
 PACKAGES = ("/...", ":all", ":*")
@@ -273,6 +286,8 @@ def check_place(
         filters = [w for w in words if w.startswith("--test_tag_filters")]
         # No check runs on Windows (ruling 9): its dev row filters them too.
         wanted_filter = NO_FILTER if row == "dev" and place != WINDOWS else NO_CHECKS
+        if row not in BENCH_ROWS:
+            wanted_filter = NO_BENCH
         if filters != [wanted_filter]:
             faults.append(
                 f"{place} {row}: tag filters {filters}, not [{wanted_filter}] alone"
@@ -371,7 +386,8 @@ def runs(words: list[str], label: str, filtered: bool = False) -> bool:
     what the patterns before it named); `-check` filters every check out,
     and `filtered` reads a test that is no check, which it lets through.
     """
-    if words[1:2] != ["test"] or (NO_CHECKS in words and not filtered):
+    checks_out = NO_CHECKS in words or NO_BENCH in words
+    if words[1:2] != ["test"] or (checks_out and not filtered):
         return False
     taken = False
     for pattern in patterns(words):
@@ -449,6 +465,27 @@ def check_planted_checks(macos: list[str], linux: list[str]) -> list[str]:
     if not any(f.startswith("macos release: runs the check") for f in found):
         faults.append(f"planted: the release row running {inside} passes")
     return faults
+
+
+def check_planted_bench(
+    macos: list[str],
+    every: list[str],
+    alone: list[str],
+    windows: tuple[list[str], dict[str, list[str]]],
+) -> list[str]:
+    """Return the faults of a planted LLVM row keeping the benchmarks' tests.
+
+    macOS's lsan row with ``-check`` alone, building the benchmark programs'
+    build_tests again, must be refused.
+    """
+    planted = [
+        line.replace(NO_BENCH, NO_CHECKS) if line.startswith("lsan: ") else line
+        for line in macos
+    ]
+    found = check_place("macos", planted, every, alone, windows)
+    if not any(f.startswith("macos lsan: tag filters") for f in found):
+        return ["planted: macOS's lsan row building the benchmarks' build_tests passes"]
+    return []
 
 
 FAKE = """#!/bin/sh
@@ -878,6 +915,7 @@ def main(argv: list[str]) -> int:
     faults += check_planted_windows(
         dry(script, WINDOWS), every, alone_flavours, windows
     )
+    faults += check_planted_bench(dry(script, "macos"), every, alone_flavours, windows)
     faults += check_no_uptime(script)
     faults += check_one_row(script)
     faults += check_cached(script)

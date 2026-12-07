@@ -176,6 +176,9 @@ _IN_FLAVOR = {
     build_test(
         name = "{}_built_{}_test".format(program, flavor),
         size = "small",
+        # The full tier's flavour rows but release leave them out
+        # (engine/bazel/full.sh, full_rows_test).
+        tags = ["bench_build"],
         targets = [":{}_in_{}".format(program, flavor)],
     )
     for program in _BENCHMARKS

@@ -152,7 +152,11 @@ def test_due_runs_nothing(bazel):
     assert not (bazel.root / "ran.txt").exists()
     calls = bazel.calls()
     assert {call[0] for call in calls} <= {"info", "build", "cquery"}
-    built = [call for call in calls if call[0] == "build"]
+    built = [
+        call
+        for call in calls
+        if call[0] == "build" and "--check_up_to_date" not in call
+    ]
     assert built == [["build", "--config=release", "//engine:groups"]]
 
 
@@ -244,6 +248,44 @@ def test_a_program_is_due_again_when_its_binary_changes(bazel):
     bazel.program("release", "bench_thing", "#!/bin/sh\nexit 0\n# rebuilt\n")
     benches = [i.name for i in _bench.due(bazel.root) if i.kind == "bench"]
     assert "bench_thing" in benches
+
+
+def test_an_edit_not_yet_built_makes_a_recorded_program_due(bazel):
+    """Its bytes on disk are a record's, but Bazel would rebuild it: due, in
+    the benchmark and in the profile, each by its own flavour."""
+    bazel.program("release", "bench_thing")
+    bazel.program("profile", "bench_thing")
+    assert _bench.run(bazel.root, "standin") == 0
+    assert _bench.run(bazel.root, "bench_thing") == 0
+    _save_profile(bazel)
+    assert _bench.due(bazel.root) == []
+    bazel.stale = ["//engine/bench:bench_thing_in_release"]
+    bazel.save()
+    assert [(i.name, i.kind) for i in _bench.due(bazel.root)] == [
+        ("bench_thing", "bench")
+    ]
+    bazel.stale = ["//engine/bench:bench_thing_in_profile"]
+    bazel.save()
+    [profile] = _bench.due(bazel.root)
+    assert (profile.name, profile.kind, profile.last_seconds) == (
+        "bench_thing",
+        "profile",
+        1.2,
+    )
+
+
+def test_an_edit_not_yet_built_makes_a_recorded_script_due(bazel):
+    """A group's archive Bazel would rebuild in release: the script of that
+    group is due, with its last numbers, and one of another group is not."""
+    _elsewhere(bazel, "b")
+    _bench.run(bazel.root, "standin")
+    _bench.run(bazel.root, "elsewhere")
+    assert _bench.due(bazel.root) == []
+    bazel.stale = ["//engine/src/b:b_module"]
+    bazel.save()
+    [item] = _bench.due(bazel.root)
+    assert item.name == "elsewhere"
+    assert item.last_seconds is not None
 
 
 def test_a_programs_identity_is_not_its_groups(bazel):

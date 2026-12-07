@@ -774,11 +774,77 @@ def clean(record: dict[str, Any]) -> bool:
     return not record.get("loaded", False)
 
 
+def _up_to_date(root: Path, labels: Sequence[str], *config: str) -> bool:
+    """Return whether Bazel would run no action for `labels`: its
+    ``--check_up_to_date``, which builds nothing."""
+    if not labels:
+        return True
+    try:
+        _bazel_output(root, "build", *config, "--check_up_to_date", *labels)
+    except Unreadable:
+        return False
+    return True
+
+
+def _wrapper(name: str, flavor: str) -> str:
+    """Return the program `name`'s build_test target in `flavor`
+    (engine/bench/BUILD.bazel): the program through the transition, asked in
+    dev, without the top-level program's own runfiles."""
+    return f"//{PROGRAMS.as_posix()}:{name}_in_{flavor}"
+
+
+def _out_of_date(
+    root: Path, built: Outputs, items: Sequence[_Benchmark]
+) -> dict[str, set[str]]:
+    """Return the items whose outputs Bazel would rebuild: an edit not yet
+    built, whose old bytes on disk would match the last record.
+
+    One question a flavour for every item, then one an item only when that
+    fails. A script asks of its groups' archives in release, a program of
+    its program in release (``bench``) and in profile (``profile``).
+
+    Returns
+    -------
+    dict of str to set of str
+        ``bench`` and ``profile``, each with the names out of date.
+    """
+    out: dict[str, set[str]] = {"bench": set(), "profile": set()}
+    scripts: dict[str, list[str]] = {}
+    for item in items:
+        if item.program:
+            continue
+        groups = (
+            set(built.groups)
+            if item.groups is None
+            else closure(built.groups, item.groups)
+        )
+        scripts[item.name] = sorted(
+            built.labels["release"][g] for g in groups & built.built()
+        )
+    every = sorted({label for labels in scripts.values() for label in labels})
+    if not _up_to_date(root, every, "--config=release"):
+        out["bench"] |= {
+            name
+            for name, labels in scripts.items()
+            if not _up_to_date(root, labels, "--config=release")
+        }
+    programs = [i.name for i in items if i.program]
+    for kind, flavor in (("bench", "release"), ("profile", "profile")):
+        present = [n for n in programs if n in built.built_programs(flavor)]
+        if not _up_to_date(root, [_wrapper(n, flavor) for n in present]):
+            out[kind] |= {
+                n for n in present if not _up_to_date(root, [_wrapper(n, flavor)])
+            }
+    return out
+
+
 def due(root: Path) -> list[Due]:
     """Return the benchmarks and profiles whose identity has no clean record.
 
-    Runs none, and builds only the manifest. The profiles, one for each C++
-    program, come after the benchmarks.
+    Runs none, and builds only the manifest. An item whose outputs Bazel
+    would rebuild (an edit not yet built: ``--check_up_to_date``) is due
+    whatever its bytes on disk, which are the last build's. The profiles, one
+    for each C++ program, come after the benchmarks.
 
     Parameters
     ----------
@@ -799,11 +865,14 @@ def due(root: Path) -> list[Due]:
     built = outputs(root)
     benchmarks = _here(root, built)
     python = _python(root)
+    unbuilt = _out_of_date(root, built, benchmarks)
     out: list[Due] = []
     for item in benchmarks:
         records = [r for r in _records(root, item.name) if clean(r)]
         identity = _identity(root, item, built, "" if item.program else python)
-        if any(r["digest"] == identity for r in records):
+        if item.name not in unbuilt["bench"] and any(
+            r["digest"] == identity for r in records
+        ):
             continue
         last = records[-1] if records else None
         out.append(
@@ -820,7 +889,9 @@ def due(root: Path) -> list[Due]:
             continue
         records = [r for r in _records(root, item.name, _PROFILE_KEY) if clean(r)]
         identity = _identity(root, item, built, "", "profile")
-        if any(r["digest"] == identity for r in records):
+        if item.name not in unbuilt["profile"] and any(
+            r["digest"] == identity for r in records
+        ):
             continue
         out.append(
             Due(
@@ -869,10 +940,7 @@ def stale(root: Path, built: Outputs, name: str, flavor: str = "release") -> str
     path = program(built, name, flavor)
     if path is None or not path.is_file():
         return f"it is not built in {flavor}"
-    label = f"//{PROGRAMS.as_posix()}:{name}_in_{flavor}"
-    try:
-        _bazel_output(root, "build", "--check_up_to_date", label)
-    except Unreadable:
+    if not _up_to_date(root, [_wrapper(name, flavor)]):
         return f"{name} is out of date in {flavor}"
     return None
 

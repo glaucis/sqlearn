@@ -821,20 +821,22 @@ manifest and archives, and the module by `just build local module` for a
 script), and records the identity, the numbers and the load. Every program is
 built in `release` and in `profile` by change, a `build_test` each
 (`engine/bench/BUILD.bazel`, through the transitions of
-`engine/bazel/release.bzl`), so a commit that breaks one fails. A run is
-recorded as `loaded` when the machine was not idle just before it started (the
-1-minute load at or above a quarter of the cores, `validation/_load.py`), or
-when the load after it, less the run's own share of it (its cores times
-`1 - e^(-wall/60)`, as that is how much of it the average holds), is at or above
-that: it is kept, but only a clean record clears "due" or gives the last
-numbers, so the benchmark stays due. Only `python -m validation._bench run`,
-called directly, refuses a program Bazel would rebuild (`--check_up_to_date` of
-its `:<name>_in_<flavour>`) or has not built (with a `Fix:` line), since
-nothing has built it. The records (`bench-<name>`, `profile-<name>`) are in
-`sqlearn-checks/` of git's common directory, written and read by `_bench`
-alone. The page is written by hand. The pages `explore-correlations`,
-`explore-larger-than-memory` and `generators-on-many-threads` have no script, so
-nothing lists them.
+`engine/bazel/release.bzl`), so a commit that breaks one fails; the full tier
+runs them in its dev and release rows alone (tag `bench_build`,
+`engine/bazel/full.sh`), never again with a sanitizer's or the locked LLVM's
+compiler. A run is recorded as `loaded` when the machine was not idle just
+before it started (the 1-minute load at or above a quarter of the cores,
+`validation/_load.py`), or when the load after it, less the run's own share of
+it (its cores times `1 - e^(-wall/60)`, as that is how much of it the average
+holds), is at or above that: it is kept, but only a clean record clears "due" or
+gives the last numbers, so the benchmark stays due. Only
+`python -m validation._bench run`, called directly, refuses a program Bazel
+would rebuild (`--check_up_to_date` of its `:<name>_in_<flavour>`) or has not
+built (with a `Fix:` line), since nothing has built it. The records
+(`bench-<name>`, `profile-<name>`) are in `sqlearn-checks/` of git's common
+directory, written and read by `_bench` alone. The page is written by hand. The
+pages `explore-correlations`, `explore-larger-than-memory` and
+`generators-on-many-threads` have no script, so nothing lists them.
 
 `just profile=yes bench local <name>` (after Tomas's go-ahead, ADR 0072) builds
 the program with `bazel build --config=profile` and records it under samply
@@ -860,10 +862,11 @@ or a recording that cannot be summarised saves no record and says why (with a
 `Fix:` line), and removes the directory.
 
 `just bench local all` (`validation/_queue.py`) runs every due item on one
-go-ahead from Tomas (ADR 0081, ADR 0072). It builds in `release` what a due
-benchmark measures and in `profile` the program of a due profile
-(`python -m validation._queue flavors` names the flavours), then runs the
-queue.
+go-ahead from Tomas (ADR 0081, ADR 0072). It first builds in `release` what each
+item measures, and in `profile` each program (Bazel's caches make it seconds
+when nothing changed), then runs the queue, so an edit not yet built is never
+taken for the last record's bytes; `due` alone (as under `dry=yes`) counts an
+item as due when Bazel would rebuild its outputs (`--check_up_to_date`).
 With nothing due it says `nothing is due`. A profile due and samply missing
 stops it before anything is built or run (`Fix: brew install samply`, from
 `flavors` already). It waits for an idle machine for at most 30 minutes (the

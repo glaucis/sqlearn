@@ -61,8 +61,10 @@ _bench-bench_linalg depth="fast": (_measure "bench_linalg" depth)
 # What an item measures is built first, by Bazel in the flavour it is
 # measured in (validation/_bench.py's labels): a program in release (its
 # profile in profile), a page script's groups' archives in release and the
-# module in build/module/ (_build-module). fast builds only the flavours a
-# due item needs (validation/_queue.py's flavors).
+# module in build/module/ (_build-module). fast builds both flavours of a
+# program before the queue asks whether it is due (Bazel's caches make it
+# seconds when nothing changed), since the bytes of an edit not yet built
+# would match the last record; the queue then runs what is due.
 # Run one benchmark, its profile, or whichever is out of date
 [private]
 _measure name depth:
@@ -86,8 +88,8 @@ _measure name depth:
         exec "${python[@]}" validation._profile run {{ name }}
     fi
     if [ {{ depth }} = fast ]; then
-        flavors=$("${python[@]}" validation._queue flavors {{ name }})
-        for flavor in $flavors; do build "$flavor"; done
+        build release
+        case {{ name }} in bench_*) build profile ;; esac
         exec "${python[@]}" validation._queue run {{ name }}
     fi
     build release

@@ -96,7 +96,7 @@ ROWS=(
 # place, its places a space between.
 NO_ROW=(
   "macos linux|debug|no proof runs it on macOS or Linux: its flags tests (engine/bazel/flags_test.bzl) hold its -O0, by change"
-  "macos linux|profile|no proof runs it: it builds the benchmark programs, which no check runs (ADR 0072); its flags tests hold its levels, by change"
+  "macos linux|profile|no proof runs it: its programs are the benchmarks, which no check runs (ADR 0072); the benchmark programs are built in it by change (engine/bench's build_tests, through the transition), and its flags tests hold its levels, by change"
   "windows|profile|no Windows stage of #89 built it, and no proof runs it: the benchmarks are not built on Windows (part 8a's ruling 10); MSVC's flags rows (engine/bazel/tests, msvc_profile_*) hold its flags on each target by change, and msvc_profile_lines its whole lines only under bazel.yml's -f flavor=profile, never run yet"
 )
 
@@ -213,8 +213,14 @@ for row in "${ROWS[@]}"; do
   # expanded only when it has a word.
   build=(build "${opts[@]}" ${extra[@]+"${extra[@]}"} -- "$built")
   # The dev row alone runs the checks, but on Windows, where none runs
-  # (full_rows_test holds it).
+  # (full_rows_test holds it). A row but dev, release and Windows' debug
+  # leaves out the benchmark programs' build_tests too (tag bench_build,
+  # engine/bench/BUILD.bazel): they reach release and profile through their
+  # transitions, so a sanitizer's or the locked LLVM's row would build them
+  # again with its own compiler into the folders Xcode's builds use, and
+  # prove nothing the dev and release rows do not.
   filter=--test_tag_filters=-check
+  case "$name" in dev | release | debug) ;; *) filter=--test_tag_filters=-check,-bench_build ;; esac
   if [ "$name" = dev ] && [ "$place" != windows ]; then filter=--test_tag_filters=; fi
   # Every test afresh, but under --cached (just's fast).
   fresh=(--nocache_test_results)

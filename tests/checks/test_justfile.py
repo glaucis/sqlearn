@@ -73,6 +73,18 @@ def test_the_benchmarks_are_the_programs_there_are():
     assert sorted(TYPES["bench"]) == sorted(names)
 
 
+def test_a_benchmark_is_built_before_the_queue_asks_if_it_is_due():
+    """fast builds what the item measures, in release and, for a program, in
+    profile, before the queue reads its bytes: the bytes of an edit not yet
+    built would match the last record."""
+    text = (_justfile.REPO / "just" / "bench.just").read_text(encoding="utf-8")
+    fast = text[text.index("if [ {{ depth }} = fast ]") :]
+    fast = fast[: fast.index("validation._queue run")]
+    assert "build release" in fast
+    assert re.search(r"bench_\*\).*build profile", fast, re.DOTALL)
+    assert "flavors" not in fast
+
+
 def test_verify_leaves_out_only_what_changes_a_committed_file_or_repeats():
     """A proof changes no committed file: the by-hand types are the ones
     that write one (stubs, api, results) or a file of the user's (the site,
