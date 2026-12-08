@@ -60,8 +60,15 @@ _build-module depth="fast":
     "$bazel" build //engine/module:site //engine/module:_duckdb.map
     files=$("$bazel" cquery --output=files '//engine/module:site + //engine/module:_duckdb.map')
     root=$("$bazel" info execution_root)
-    site=$(grep '/site$' <<<"$files")
-    map=$(grep '/_duckdb\.map$' <<<"$files")
+    site=$(grep '/site$' <<<"$files" || true)
+    map=$(grep '/_duckdb\.map$' <<<"$files" || true)
+    for wanted in site:"$site" _duckdb.map:"$map"; do
+        if [ -z "${wanted#*:}" ]; then
+            echo "Bazel's cquery named no ${wanted%%:*} of //engine/module (it named: ${files:-nothing})." >&2
+            echo "Fix: tools/bin/bazel cquery --output=files '//engine/module:site + //engine/module:_duckdb.map', and correct the targets' outputs in engine/module/BUILD.bazel" >&2
+            exit 1
+        fi
+    done
     if [ {{ depth }} != fast ]; then rm -rf build/module; fi
     uv run --no-project python -m validation._module "$root/$site" "$root/$map" build/module
 

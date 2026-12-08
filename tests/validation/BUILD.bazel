@@ -121,7 +121,8 @@ sq_pytest_files(
             "tree": True,
         },
         # It places a made-up site, and runs `python -m validation._module`.
-        "test__module.py": {},
+        # It runs _build-module with a stand-in Bazel.
+        "test__module.py": {"data": ["//:justfiles"]},
         # Mull's settings, of the engine's sources.
         "test__mutate.py": {"data": ["//engine:mull.yml"]},
         "test__places.py": {"data": ["//:justfiles"]},

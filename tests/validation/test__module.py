@@ -5,6 +5,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+from tests import _justfile
 from validation import _module
 
 REPO = Path(__file__).resolve().parents[2]
@@ -106,3 +109,47 @@ def test_the_command_places_the_site(tmp_path):
     assert done.returncode == 0, done.stderr
     assert (dest / BINARY).read_text() == "the module"
     assert "6 files copied" in done.stdout
+
+
+BAZEL = """#!/bin/sh
+case "$1" in
+  cquery) printf '%s\\n' {files} ;;
+  info) echo /execroot ;;
+esac
+"""
+
+
+@pytest.mark.parametrize(
+    ("files", "missing"),
+    [
+        ("bazel-out/x/bin/engine/module/_duckdb.map", "site"),
+        ("bazel-out/x/bin/engine/module/site", "_duckdb.map"),
+    ],
+)
+def test_the_recipe_says_which_output_bazel_did_not_name(tmp_path, files, missing):
+    """``_build-module``: a cquery that names no site, or no map, is refused
+    with what is missing and a ``Fix:`` line, not a silent exit."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "bazel").write_text(BAZEL.format(files=files))
+    (tools / "uv").write_text("#!/bin/sh\nexit 0\n")
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    work = tmp_path / "work"
+    work.mkdir()
+    _justfile.copy(work)
+    done = subprocess.run(
+        ["just", "_build-module", "fast"],
+        cwd=work,
+        env={
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "SQ_BAZEL": str(tools / "bazel"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode != 0
+    assert missing in done.stderr
+    assert "Fix:" in done.stderr
