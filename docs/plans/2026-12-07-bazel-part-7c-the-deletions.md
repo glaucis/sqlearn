@@ -357,19 +357,19 @@ names a deletion.
 - Delete: `engine/bazel/tests/windows_skipped_test` and its file
 - Test: `//tests/validation:test__stores`, `//engine/bazel/tests:all`
 
-- [ ] **Step 1: Write the failing test**: `test__stores.py`: `stale` in a
+- [x] **Step 1: Write the failing test**: `test__stores.py`: `stale` in a
   scratch checkout with `build/cpython-312/`, `build/module/`,
   `engine/build/dev/`, `.venvs/py313/` and `sqlearn-checks/{bench-gram,docs}`
   removes `build/cpython-312/`, `engine/build/dev/`, `.venvs/py313/` and
   `sqlearn-checks/docs`, keeps `build/module/` and `bench-gram`; every store
   the page lists is listed by `stores()` (the page's test, kept).
-- [ ] **Step 2: Run** → fail; **Step 3: Write** them; the Windows path out.
-- [ ] **Step 4: Run** → pass; on this Mac `just dry=yes clean local stale`
+- [x] **Step 2: Run** → fail; **Step 3: Write** them; the Windows path out.
+- [x] **Step 4: Run** → pass; on this Mac `just dry=yes clean local stale`
   → lists the retired folders; then `just clean local stale` → removes them
   (sizes written into the report); `just stores` → no retired row.
   `bazel.yml` on both Windows places by change (**[GitHub]**) → green with
   `SQ_WINDOWS_SKIPPED` the one list.
-- [ ] **Step 5: Commit**: `build: the old Windows path and the Mac's old
+- [x] **Step 5: Commit**: `build: the old Windows path and the Mac's old
   stores go (#106)`.
 
 Then the main session writes "Part 7c, as built" (each deleted file's count of
