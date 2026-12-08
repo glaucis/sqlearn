@@ -88,19 +88,19 @@ The workflows before the actions' redesign (#92), which deleted them:
   sqlearn's builds, which nothing removes (#93). `just clean` also removes
   `build/` and `engine/build/`: one cold DuckDB build to come back from.
 - `just done` prints a warning when something is stale. Today nothing is.
-- Sizes after the clean-up of 2026-11-30 (Tomas: "clean up all local
-  things... what we do not need in this project"): `build/` 0.3 GB,
-  `engine/build/` 1.0 GB (`dev`, `llvm-dev`, `release`, `sqllogic`, Mull's
-  download), `.venv/` 1.1 GB, ccache 3.2 of 5 GB, uv's whole cache 2.5 GB. 41
-  GB were freed: uv's cached sqlearn builds (630 wheels, 8.2 GB), then `uv
-  cache prune` (38 GiB of entries nothing used, Tomas's word that his other
-  projects are safe), `.venvs/` (4.1 GB), the six preset folders the release
-  tier alone uses (`tsan`, `lsan`, `tysan`, `coverage`, `mutate`, `fuzzing`)
-  and the coverage wheel's build, the Bazel prototype's worktree (1.9 GB; its
-  branch `claude/bazel-prototype-266e9b` is kept, local only), and the parked
-  stale builds. What was removed comes back by itself: the first `just
-  verify` rebuilds the presets from ccache and remakes the three Python
-  environments, minutes each.
+- Sizes after the clean-up of 2026-11-30 (Tomas: "clean up all local things...
+  what we do not need in this project"): `build/` 0.3 GB, `engine/build/` 1.0 GB
+  (`dev`, `llvm-dev`, `release`, `sqllogic`, Mull's download), `.venv/` 1.1 GB,
+  ccache 3.2 of 5 GB, uv's whole cache 2.5 GB. 41 GB were freed: uv's cached
+  sqlearn builds (630 wheels, 8.2 GB), then `uv cache prune` (38 GiB of entries
+  nothing used, Tomas's word that his other projects are safe), `.venvs/` (4.1
+  GB), the six preset folders the release tier alone uses (`tsan`, `lsan`,
+  `tysan`, `coverage`, `mutate`, `fuzzing`) and the coverage wheel's build, the
+  Bazel prototype's worktree (1.9 GB; its branch `claude/bazel-prototype-266e9b`
+  was kept until 2026-12-08, then deleted; its report is
+  `docs/questions/archived/bazel-prototype.md`), and the parked stale builds.
+  What was removed comes back by itself: the first `just verify` rebuilds the
+  presets from ccache and remakes the three Python environments, minutes each.
 
 **Tomas's settings on GitHub** (2026-11-29): cache retention 365 days, size
 limit 50 GB, Actions budget $0. With that budget the cache turns read-only
