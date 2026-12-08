@@ -61,6 +61,9 @@ def sq_apple_tools(sdk, includes):
             "@rules_cc//cc/toolchains/actions:link_actions",
         ],
         args = ["-isysroot", sdk],
+        # SDKROOT names the same SDK, so no compiler takes xcode-select's
+        # (engine/bazel/flags_test.bzl holds the two equal).
+        env = {"SDKROOT": sdk},
         allowlist_absolute_include_directories = includes,
         visibility = ["//visibility:public"],
     )

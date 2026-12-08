@@ -86,6 +86,10 @@ def sq_llvm_tools(libcxx, includes, sdk = None):
                 "@rules_cc//cc/toolchains/actions:link_actions",
             ],
             args = ["-isysroot", sdk],
+            # This clang adds xcode-select's SDK after -isysroot unless
+            # SDKROOT names one: on GitHub's xcode-27, whose default Xcode is
+            # another, it read Xcode 27.1's headers (run 47975340640).
+            env = {"SDKROOT": sdk},
             allowlist_absolute_include_directories = includes,
             visibility = ["//visibility:private"],
         )
