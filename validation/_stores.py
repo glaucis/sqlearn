@@ -249,9 +249,29 @@ def stores(
         Store(
             "build/profiles/",
             root / "build" / "profiles",
-            "bench local <program> profile (validation/_profile.py)",
+            "profile=yes bench local <program> (validation/_profile.py)",
             "the five newest recordings a program",
             "the profile, at its sixth; clean local builds",
+        ),
+        Store(
+            "dist/",
+            root / "dist",
+            "build local package (Bazel's //engine/wheel:wheel, copied)",
+            "one wheel",
+            "build local package, at each run; clean local builds",
+        ),
+        Store(
+            "the linters' caches",
+            root / ".ruff_cache",
+            "fmt local python and markdown; mypy and coverage run by hand",
+            "the tools' own",
+            "clean local builds",
+            also=(
+                root / ".rumdl_cache",
+                root / ".mypy_cache",
+                root / ".coverage",
+                root / "htmlcov",
+            ),
         ),
         Store(
             ".venv/",
@@ -302,7 +322,7 @@ def stores(
             output_base,
             "every command of tools/bin/bazel",
             "one a checkout",
-            "nothing yet (by hand: tools/bin/bazel clean --expunge)",
+            "nothing (by hand: tools/bin/bazel clean --expunge)",
         ),
         Store(
             "Bazel's install base",
