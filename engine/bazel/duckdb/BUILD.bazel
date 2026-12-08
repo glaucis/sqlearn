@@ -111,9 +111,9 @@ sq_duckdb_step(
 # The sanitized DuckDB (engine/bazel/sanitize.bzl): the same project, every
 # compile carrying dev's sanitizers beside Release's levels, built by the
 # locked LLVM through its own ccache store, as CMake's sanitized SQL build
-# built DuckDB before Bazel replaced it. The
-# SQL tests' sanitized runner links it (//engine/sqllogic:unittest_sanitized).
-# macOS alone; `manual`, so only what links it builds it.
+# built DuckDB before Bazel replaced it. The SQL tests' sanitized runner
+# links it (//engine/sqllogic:unittest_sanitized). macOS alone; `manual`, so
+# only what links it builds it.
 sq_duckdb_step(
     name = "step_sanitized",
     outs = ["sanitized/" + out for out in _OUTS],

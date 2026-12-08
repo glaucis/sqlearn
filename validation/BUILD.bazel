@@ -47,7 +47,7 @@ sq_validate_test(
 # committed results come from `just build local results`, in .venv, and
 # these files are not committed (Bazel's numpy is on OpenBLAS, its Python
 # 3.12.16, its version 0, and linalg gives one case fewer;
-# docs/architecture/validation.md, "Under Bazel, until part 7").
+# docs/architecture/validation.md, "Under Bazel").
 py_binary(
     name = "results",
     srcs = ["//engine/bazel:validate_main.py"],

@@ -10,11 +10,6 @@ related: [docs/architecture/overview.md, docs/adr/0090-the-build-and-the-checks-
 How a part of [the overview](overview.md) goes from idea to merged code, where
 each kind of document goes, and which agents and skills do the work.
 
-> **Until the cut-over to Bazel.** What this page says of the checks holds
-> until the move to Bazel cuts over
-> ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md), part 7 of
-> [the plan](../plans/2026-12-03-bazel.md)), and is rewritten then.
-
 ## From idea to merge
 
 1. **Spec.** Every part becomes a spec through `superpowers:brainstorming`,
@@ -30,25 +25,11 @@ each kind of document goes, and which agents and skills do the work.
 
 Small work outside a plan runs on `main`, done by one agent.
 
-What runs at each point (two tiers, ADR 0090: by change at every commit, and in
-full only on Tomas's word):
-
-| When | Recipe |
-|---|---|
-| A commit | the pre-commit hook: `just pre-commit` over the files committed; and the tests of what the commit touches: `just test local engine` for the C++, `just test local sql` for the extension, `just test local python` for the Python and the tooling, the Bazel targets of a Bazel file. A docs-only commit needs the hook alone |
-| A push | none: a push runs no suite |
-| A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs; `just verify local` on `main` runs nothing for a tree that passed |
-| Work is done | `just check local all` and every test type the work touches, each command that ran and passed named |
-| A full run, on Tomas's word | `just verify local`: the lockfile (first: a stale lock exits at once, even for a passed tree), then every type of `check`, `test`, `validate` and `build`, each on what changed, then the tree is remembered. Asked for, with its cost, before a group or a phase merges, before a release, and after a change to flags, toolchains or tools |
-| A release | `just verify local deep` on this Mac, on Tomas's word: the same, nothing skipped and every Python, by hand before `1.0.0`. `release.yml`, started by hand on a `vX.Y.0` tag: everything verified everywhere at sweep, its wheels compiled from source alone, and CodeQL; then the wheels and their maps on a GitHub Release. The pieces are [the actions' spec](../specs/archived/github-actions.md)'s; on each push the checks that need no build run by themselves (`checks.yml`), and `just verify everywhere` starts the rest |
-
-`just verify local` remembers each tree that passed in `sqlearn-passed`, in the
-git common directory (the 50 newest, shared by worktrees), with the place it
-passed in (Python, platform, machine, tools): in a new place it runs again. Only
-a committed tree counts, the checks' own outputs aside, so a fast-forward or a
-`--no-ff` merge of a passed tree runs nothing. Each check runs only on what
-changed since it passed, and `just verify local` runs every one even when one
-fails: [testing](testing.md), "How each check finds what changed".
+What runs at each point, a commit, a push, a merge, the end of work, a full run
+and a release, is [testing](testing.md)'s table "When each tier runs": two tiers
+([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)), by change
+at every commit and in full only on Tomas's word, both run by Bazel, whose
+caches are the only memory of what passed.
 
 ## Where things go
 

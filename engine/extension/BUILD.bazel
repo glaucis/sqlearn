@@ -172,8 +172,9 @@ sq_args_test(
 )
 
 # The rendered describe file names the extension, its entry, its version and
-# DuckDB's tag (read from engine/cmake/pins.cmake), and leaves no word of the template unfilled: a template DuckDB
-# changed fails here. On every place: Windows runs it under Git's bash.
+# DuckDB's tag (read from engine/cmake/pins.cmake), and leaves no word of the
+# template unfilled: a template DuckDB changed fails here. On every place:
+# Windows runs it under Git's bash.
 sh_test(
     name = "describe_test",
     size = "small",

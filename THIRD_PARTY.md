@@ -25,20 +25,18 @@ the wheel's last build: every source file it compiled and every include
 directory it read lies in a library below, in sqlearn's own code or in the
 system's SDK; every input of `_duckdb`'s link (`build.ninja`) was built in that
 build or is the system's; on Linux, every static library and object the linker
-took from outside the build (its map, `_duckdb.map`) lies in a library
-below; every licence is
-one ADR 0066 allows; every licence text that is a file has the SHA-256 the row's
-last column pins, so a text a submodule bump changed is read again, and the
-row's licence set to what it says, before the row passes (a web page's text has
-none to pin: a dash); and numpy, the one runtime dependency, declares licences
-it allows too (ADR 0066's amendment allows its 0BSD and CC0-1.0 for numpy
-alone). A digest pins the licence file alone: a licence stated only in a
-library's source headers (Redis's sds in HyperLogLog) is not covered by it. The
-paths are those of CMake's compile database
-(`build/<cache tag>/compile_commands.json`) or of Bazel's facts of the module
-(`compiled.txt` and `link.txt`, `engine/bazel/licences.bzl`): `<build>` is that
-build directory, and a path holding `*` is a pattern for a directory outside
-the repository, such as the build environment's `site-packages`.
+took from outside the build (its map, `_duckdb.map`) lies in a library below;
+every licence is one ADR 0066 allows; every licence text that is a file has the
+SHA-256 the row's last column pins, so a text a submodule bump changed is read
+again, and the row's licence set to what it says, before the row passes (a web
+page's text has none to pin: a dash); and numpy, the one runtime dependency,
+declares licences it allows too (ADR 0066's amendment allows its 0BSD and
+CC0-1.0 for numpy alone). A digest pins the licence file alone: a licence stated
+only in a library's source headers (Redis's sds in HyperLogLog) is not covered
+by it. The paths are those of Bazel's facts of the module (`compiled.txt` and
+`link.txt`, `engine/bazel/licences.bzl`): `<build>` is Bazel's output folder,
+and a path holding `*` is a pattern for a directory outside the repository, such
+as the build environment's `site-packages`.
 
 ## Compiled into the wheel
 
@@ -90,8 +88,7 @@ Notes:
   Bazel builds them. DuckDB's static-extension describe file and loader are
   rendered from DuckDB's templates (`extension/loader/*.c.in`, MIT) into
   `<build>/engine/extension/sqlearn_describe.c` and
-  `<build>/engine/module/registration_loader.c`, where CMake renders them
-  under `<build>/duckdb-python/duckdb`. CPython's headers come from
+  `<build>/engine/module/registration_loader.c`. CPython's headers come from
   rules_python's interpreter, whose include root
   `python_3_12_aarch64-apple-darwin/include` (on Linux
   `python_3_12_x86_64-unknown-linux-gnu/include` and
@@ -166,4 +163,4 @@ not here.
 | Catch2 | 3.16.1 | BSL-1.0 | [LICENSE.txt](engine/third_party/catch2/LICENSE.txt) |
 | RapidCheck | commit `2c3c436` (no tags) | BSD-2-Clause | [LICENSE.md](engine/third_party/rapidcheck/LICENSE.md) |
 | nanobench | 4.6.0 | MIT | [LICENSE](engine/third_party/nanobench/LICENSE) |
-| Mull (`just fetch local mull`, not a submodule) | 0.39.1 | Apache-2.0 | [LICENSE](https://github.com/mull-project/mull/blob/0.39.1/LICENSE) |
+| Mull (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`, not a submodule) | 0.39.1 | Apache-2.0 | [LICENSE](https://github.com/mull-project/mull/blob/0.39.1/LICENSE) |
