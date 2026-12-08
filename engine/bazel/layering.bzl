@@ -11,8 +11,8 @@ reruns what it cannot affect), and an include climbing out with `..`. So:
   entry, its name, its folder (the package) and its group dependencies by
   name, with its files and its tests', which the check reads.
 - `sq_groups_manifest(name, groups, shared)`: every entry gathered into one
-  manifest (`<name>.json`), in the form of CMake's (validation/_groups.py's
-  `read`), with the shared directories; its runfiles are every group's files.
+  manifest (`<name>.json`, which validation/_layering.py's `read` reads),
+  with the shared directories; its runfiles are every group's files.
 - `sq_layering_test(name, manifest, folders)`: `python -m
   validation._layering --manifest <it> --folder <each folder under
   engine/src>` from the runfiles' root, which holds the groups' files: every
@@ -64,12 +64,9 @@ def _manifest_impl(ctx):
     ctx.actions.write(manifest, json.encode_indent({
         "groups": [
             {
-                "bench": [],
                 "depends": e.depends,
                 "dir": e.dir,
                 "name": e.name,
-                "python_tests": [],
-                "validation": [],
             }
             for e in entries
         ],
@@ -128,7 +125,7 @@ def sq_layering_test(name, manifest, folders, **kwargs):
         env = {"GIT_DIR": "/nonexistent"},
         # validation/ has its own __init__.py: none is made.
         legacy_create_init = 0,
-        # The layering is today's analysis's second step (validation/_checks.py).
+        # The layering is a check of the analysis kind (`just check local analysis`).
         tags = [
             "check",
             "check_analysis",

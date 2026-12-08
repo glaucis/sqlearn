@@ -94,12 +94,9 @@ class FakeBazel:
         manifest = {
             "groups": [
                 {
-                    "bench": [],
                     "depends": list(on),
                     "dir": f"engine/src/{name}",
                     "name": name,
-                    "python_tests": [],
-                    "validation": [],
                 }
                 for name, on in depends.items()
             ],

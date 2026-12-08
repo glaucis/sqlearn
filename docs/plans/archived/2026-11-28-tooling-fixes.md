@@ -2,7 +2,7 @@
 type: task
 tags: [tooling, checks, build, ccache, uv, test-selection, cleanup]
 summary: "Plan for the small tooling fixes before the rewrite: the SQL tests' data files, the 24 s rebuild, just done's order, the compiler stamp, and the follow-ups of issues #85 and #86."
-related: [HANDOFF.md, justfile, pyproject.toml, engine/sqllogic/CMakeLists.txt, engine/cmake/sql_tests.cmake, validation/_groups.py, validation/_checks.py, docs/architecture/setup.md, docs/architecture/testing.md]
+related: [HANDOFF.md, justfile, pyproject.toml, engine/sqllogic/CMakeLists.txt, engine/cmake/sql_tests.cmake, docs/architecture/setup.md, docs/architecture/testing.md]
 ---
 # The small tooling fixes: implementation plan
 

@@ -7,7 +7,7 @@ source-based coverage (engine/bazel/flags.bzl). The test runs
 validation/_coverage.py on the programs it is given, each with its
 arguments (`--run`), their profiles in TEST_TMPDIR, then merges them with the
 locked llvm-profdata and gates llvm-cov's report of engine/src outside
-bindings/ as CMake's gate does: at least 95 % of the lines, and no `.cpp` of
+bindings/: at least 95 % of the lines, and no `.cpp` of
 engine/src that no program compiles. It fails as `_coverage.py` fails: a
 program failing, no profile written ("nothing was measured"), a report of no
 file, a source unmeasured, or the lines below the floor.
@@ -26,7 +26,7 @@ paths, while the printed table still shows Bazel's `_virtual_includes`
 names for them.
 
 `bazel coverage` was tried first (task 10 of part 5) and not kept: its
-totals were not CMake's gate's (its lcov counted no header line, and the
+totals were not the old CMake gate's (its lcov counted no header line, and the
 crash group's children went unmeasured), and it put the coverage flags on
 the module's release objects too, failing their args tests; the index plan
 (docs/plans/2026-12-03-bazel.md, "Part 5b, as built") has every number.
@@ -83,8 +83,8 @@ def sq_coverage_test(name, replays, **kwargs):
     Args:
         name: The test's name.
         replays: A replay program to the labels of the files it is run on,
-            each on its command line after it (its kept corpus), as CTest's
-            replay tests of CMake's coverage preset.
+            each on its command line after it (its kept corpus), as the
+            replay tests run it (engine/fuzz/BUILD.bazel).
         **kwargs: The py_test's other attributes.
     """
     runs = {"//engine/src/{}:test_{}".format(g, g): [] for g in _groups()} | replays

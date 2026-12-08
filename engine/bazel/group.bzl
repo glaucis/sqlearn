@@ -658,7 +658,7 @@ def sq_group(
     )
 
     # macOS's leaks on the release program, but where the group says why
-    # not (skip_leaks), as just/slow.just's _leaks-run.
+    # not (skip_leaks).
     if skip_leaks == None:
         sq_leaks_test(
             name = "leaks_" + name,

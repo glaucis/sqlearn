@@ -16,8 +16,6 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-from validation import _checks
-
 RULES = Path(__file__).resolve().parents[1] / "commitlint.config.mjs"
 """The commit conventions, as commitlint reads them."""
 
@@ -61,11 +59,32 @@ def _git(root: Path, *args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def _listed(root: Path) -> list[str]:
-    """Return every file git tracks or would, the checks' outputs among them."""
-    out = _git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+def _listed(root: Path, *pathspecs: str) -> list[str]:
+    """Return every file git tracks or would under `pathspecs` (every file
+    when none is given), the checks' outputs among them, sorted."""
+    out = _git(
+        root,
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+        "--",
+        *pathspecs,
+    )
     names = sorted({name for name in (out or "").split("\0") if name})
     return [name for name in names if (root / name).is_file()]
+
+
+def _root() -> Path:
+    """Return the working tree holding the current directory."""
+    top = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return Path(top)
 
 
 def _base(root: Path) -> str:
@@ -253,11 +272,7 @@ def files(root: Path) -> int:
         1 when one is found, else 0.
     """
     found = []
-    spaced = {
-        name
-        for spec in SPACED
-        for name in _checks._listed((f":(glob)**/{spec}",), root)
-    }
+    spaced = {name for spec in SPACED for name in _listed(root, f":(glob)**/{spec}")}
     for name, lines in _texts(root):
         for number, line in enumerate(lines, 1):
             if MARKER.match(line):
@@ -293,7 +308,7 @@ def workflows(root: Path) -> int:
     int
         1 when either tool finds something or is not installed, else 0.
     """
-    if not _checks._listed((".github/workflows",), root):
+    if not _listed(root, ".github/workflows"):
         return 0
     lint, audit = _tool("actionlint"), _tool("zizmor")
     if lint is None or audit is None:
@@ -332,7 +347,7 @@ def cli(argv: Sequence[str]) -> int:
     int
         Its exit code.
     """
-    return CHECKS[argv[0]](_checks._root())
+    return CHECKS[argv[0]](_root())
 
 
 if __name__ == "__main__":

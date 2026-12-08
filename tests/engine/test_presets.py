@@ -15,9 +15,12 @@ from typing import Any
 
 import pytest
 
-from validation import _groups, _llvm
+from validation import _llvm
 
 REPO = Path(__file__).resolve().parents[2]
+
+WHEEL_BUILD = Path("build") / sys.implementation.cache_tag
+"""CMake's build of the wheel (``build/<cache tag>``), until it goes."""
 ENGINE = REPO / "engine"
 PRESETS = ENGINE / "CMakePresets.json"
 
@@ -131,7 +134,7 @@ def _wheel_build(name: str) -> list[Path]:
     That build's folder alone: `just test local python sweep` leaves a coverage build
     beside it in build/, whose name sorts first.
     """
-    found = REPO / _groups.WHEEL_BUILD / name
+    found = REPO / WHEEL_BUILD / name
     return [found] if found.is_file() else []
 
 

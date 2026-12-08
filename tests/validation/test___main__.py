@@ -3,6 +3,7 @@ the gate."""
 
 import json
 import os
+import subprocess
 import sys
 import types
 from datetime import datetime
@@ -11,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from validation import __main__ as entry
-from validation import _record
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -29,10 +29,15 @@ def _source(result: str) -> str:
 
 
 @pytest.fixture
-def root(scratch, monkeypatch):
-    """The scratch repository with three stand-in runners, importable and its
+def root(tmp_path, monkeypatch):
+    """A scratch repository with three stand-in runners, importable and its
     working folder; its ``validation/``."""
-    tmp_path = scratch.root
+    tmp_path = tmp_path / "repo"
+    tmp_path.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    # As the real repository does: a run that imports the stand-ins writes
+    # bytecode beside them unless PYTHONDONTWRITEBYTECODE is set.
+    (tmp_path / ".gitignore").write_text("__pycache__/\n")
     standins = tmp_path / "standins"
     standins.mkdir()
     (standins / f"{GOOD}.py").write_text(_source("pass"))
@@ -68,7 +73,6 @@ def test_write_puts_the_results_and_the_environment_in_the_tree_and_no_record(
     assert "groups" not in environment
     assert not _results(root, ODD).exists()
     assert f"{GOOD}: {{'pass': 1}}" in capsys.readouterr().out
-    assert _record.load(_record.record_dir(root.parent.resolve()), GOOD) == []
 
 
 def test_write_puts_the_environment_in_the_repository_not_the_working_folder(
@@ -208,7 +212,6 @@ def test_out_writes_the_results_and_the_environment_there_and_no_record(
     assert "groups" not in json.loads((out / "environment.json").read_text())
     assert not _results(root, GOOD).exists()
     assert not (root / "environment.json").exists()
-    assert _record.load(_record.record_dir(root.parent.resolve()), GOOD) == []
 
 
 def test_out_exits_1_on_a_failed_case_and_still_writes(root, tmp_path, monkeypatch):

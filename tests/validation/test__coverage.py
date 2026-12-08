@@ -1,5 +1,5 @@
-"""The coverage gate of our C++: the programs it measures, the totals it
-reads from llvm-cov, the sources no program compiles, and the floor."""
+"""The coverage gate of our C++: the programs it runs, the totals it reads
+from llvm-cov, the sources no program compiles, and the floor."""
 
 from pathlib import Path
 
@@ -28,30 +28,6 @@ def _export(files: dict[str, tuple[int, int]], totals: dict[str, tuple[int, int]
             }
         ],
     }
-
-
-def test_the_programs_are_the_tests_that_run_a_program_of_the_build(tmp_path):
-    """Each test whose command runs a program of the build, once; never a
-    must-not-compile test, whose command is cmake."""
-    build = tmp_path / "build"
-    (build / "fuzz").mkdir(parents=True)
-    for name in ("test_core", "test_raw", "fuzz/replay"):
-        (build / name).write_text("")
-    listing = {
-        "tests": [
-            {"name": "test_core", "command": [str(build / "test_core")]},
-            {"name": "test_raw", "command": [str(build / "test_raw")]},
-            {"name": "replay", "command": [str(build / "fuzz/replay"), "/corpus/a"]},
-            {"name": "again", "command": [str(build / "test_core"), "--order", "rand"]},
-            {"name": "must_not_compile.x", "command": ["/bin/cmake", "--build", "."]},
-            {"name": "disabled"},
-        ]
-    }
-    assert _coverage.programs(listing, build) == [
-        build / "fuzz/replay",
-        build / "test_core",
-        build / "test_raw",
-    ]
 
 
 def test_the_totals_are_lines_regions_and_branches():
@@ -95,7 +71,7 @@ def test_a_source_of_another_platform_is_not_unmeasured(
 ):
     """No build here compiles a Windows source, so no program here can; on
     Windows one that no program compiles is named like any other."""
-    monkeypatch.setattr(_coverage._groups.sys, "platform", platform)
+    monkeypatch.setattr(_coverage.sys, "platform", platform)
     src = tmp_path / "engine" / "src"
     (src / "raw").mkdir(parents=True)
     (src / "raw" / "c_windows.cpp").write_text("")
@@ -232,3 +208,79 @@ def test_a_header_the_mapping_cannot_place_is_named(tmp_path):
     assert _coverage.unplaced(names, tmp_path) == [
         f"{built}/raw/_virtual_includes/raw_other/other/buffer.hpp"
     ]
+
+
+@pytest.mark.parametrize(
+    ("platform", "other"), [("darwin", False), ("linux", False), ("win32", True)]
+)
+def test_blas_and_the_gram_group_are_another_platforms_on_windows(
+    monkeypatch, platform, other
+):
+    """BLAS is Accelerate on macOS and OpenBLAS on Linux; Windows builds none
+    until its port resumes (#89): ``raw/blas.cpp``, the gram group, their
+    tests and the extension's ``sqlearn_gram`` are compiled on the Mac and
+    Linux, so on Windows no program compiles them and they are another
+    platform's. Every other source of raw, and the rest of the extension,
+    stays this platform's."""
+    monkeypatch.setattr(_coverage.sys, "platform", platform)
+    for name in (
+        "engine/src/raw/blas.cpp",
+        "engine/src/gram/moments.cpp",
+        "engine/tests/raw/test_blas.cpp",
+        "engine/tests/gram/test_moments.cpp",
+        "/checkout/engine/src/gram/moments.cpp",
+        "engine/extension/src/gram_function.cpp",
+        "engine/fuzz/fuzz_moments.cpp",
+        "engine/fuzz/replay_moments.cpp",
+        "engine/fuzz/moments_property.hpp",
+    ):
+        assert _coverage.other_platform(name) is other, name
+    assert not _coverage.other_platform("engine/src/raw/buffer.cpp")
+    assert not _coverage.other_platform("engine/src/raw/blas.hpp")
+    assert not _coverage.other_platform("engine/src/raw/borrowed.hpp")
+    assert not _coverage.other_platform("engine/extension/src/gram_function.hpp")
+    assert not _coverage.other_platform("engine/extension/src/sqlearn_extension.cpp")
+
+
+@pytest.mark.parametrize(
+    ("platform", "other"), [("darwin", False), ("linux", False), ("win32", True)]
+)
+def test_lapack_and_the_linalg_group_are_another_platforms_on_windows(
+    monkeypatch, platform, other
+):
+    """LAPACK is Accelerate's on macOS and OpenBLAS's on Linux; Windows
+    builds none until its port resumes (#89): ``raw/lapack.cpp``, the linalg
+    group and their tests are compiled on the Mac and Linux, so on Windows no
+    program compiles them and they are another platform's. raw's header
+    stays this platform's everywhere."""
+    monkeypatch.setattr(_coverage.sys, "platform", platform)
+    for name in (
+        "engine/src/raw/lapack.cpp",
+        "engine/tests/raw/test_lapack.cpp",
+        "engine/src/linalg/eigh.cpp",
+        "engine/src/linalg/matrix.hpp",
+        "engine/tests/linalg/test_eigh.cpp",
+        "/checkout/engine/src/linalg/eigh.cpp",
+        "engine/src/linalg/",
+        "engine/extension/src/linalg_functions.cpp",
+        "engine/fuzz/fuzz_linalg.cpp",
+        "engine/fuzz/replay_linalg.cpp",
+        "engine/fuzz/linalg_property.hpp",
+    ):
+        assert _coverage.other_platform(name) is other, name
+    assert not _coverage.other_platform("engine/src/raw/lapack.hpp")
+    assert not _coverage.other_platform("engine/extension/src/linalg_functions.hpp")
+    assert _coverage.other_platform("engine/src/raw/blas.cpp") is (platform == "win32")
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_a_windows_source_is_another_platforms_off_windows(monkeypatch, platform):
+    """A source only Windows' build compiles (named ``*_windows.cpp``, or
+    under ``engine/tests/msvc/``) is another platform's on the Mac and
+    Linux, and this platform's on Windows."""
+    monkeypatch.setattr(_coverage.sys, "platform", platform)
+    assert _coverage.other_platform("engine/src/crash/handler_windows.cpp")
+    assert _coverage.other_platform("engine/tests/msvc/test_x.cpp")
+    assert not _coverage.other_platform("engine/src/crash/handler.cpp")
+    monkeypatch.setattr(_coverage.sys, "platform", "win32")
+    assert not _coverage.other_platform("engine/src/crash/handler_windows.cpp")

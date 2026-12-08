@@ -28,13 +28,14 @@ format checks copy) fails, named: those checks would not read it. When
 `--typed` is given (//:typing_test's files), a Python file git lists under
 src/, tests/, docs/ or validation/ that is not among them fails, named:
 ty and mypy would not see it. When `--tidy-sources` is given (our C++
-sources as git pathspecs, _tidy.SOURCES' form), each source git lists under
-them has a clang-tidy test of its translation unit (`--tidied`, every
-package's `:tidied_files`, engine/bazel/tidy.bzl), but those `--not-tidied`
-names with its reason (a source of another platform, which no build here
-compiles); a source with none fails, named, and so does a test of a file of a
-submodule or of another repository: clang-tidy checks our C++ alone; and
-so does a test of a file under a folder `--never-tidied` names. When
+sources as git pathspecs, as `//:checks_cover_test` names them), each source
+git lists under them has a clang-tidy test of its translation unit
+(`--tidied`, every package's `:tidied_files`, engine/bazel/tidy.bzl), but
+those `--not-tidied` names with its reason (a source of another platform,
+which no build here compiles); a source with none fails, named, and so does
+a test of a file of a submodule or of another repository: clang-tidy checks
+our C++ alone; and so does a test of a file under a folder `--never-tidied`
+names. When
 `--included` is given too (every package's `:included_files`), each of
 those sources with a clang-tidy test has an include-what-you-use test of the
 same unit (sq_iwyu_test, macOS's alone, but named on every place): one with
@@ -159,7 +160,8 @@ def _gitlinks(checkout: Path) -> set[str]:
 def cxx_sources(checkout: Path, pathspecs: list[str]) -> set[str]:
     """Return our C++ sources, the files git lists under `pathspecs`.
 
-    The pathspecs are _tidy.SOURCES' form; a submodule's gitlink is left out.
+    The pathspecs are git's (`engine/src/*.cpp`, `:(exclude)...`); a
+    submodule's gitlink is left out.
     """
     gitlinks = _gitlinks(checkout)
     return {
@@ -210,7 +212,7 @@ def untidied(
 ) -> list[str]:
     """Return a refusal of each C++ source of ours without its clang-tidy test.
 
-    The sources are those git lists under `pathspecs` (_tidy.SOURCES' form),
+    The sources are those git lists under `pathspecs` (git's pathspecs),
     less the files `not_tidied` names, each with its reason (a source of
     another platform: no build here compiles it). A test of a file outside
     the checkout (`../<repository>/...`) or in a submodule is refused too:

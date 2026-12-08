@@ -2,7 +2,7 @@
 type: architecture
 tags: [validation, testing, scikit-learn, accuracy, ulps, checks]
 summary: "Explains sqlearn's validation: every result compared with an exact canonical value and with the reference libraries, the results and what they mean, the runners, their data, how to run them, how each reruns only when what it uses changed, and what is planned."
-related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/architecture/testing.md, docs/specs/selection-by-group.md, validation/__main__.py, validation/_cases.py, validation/_record.py, validation/_groups.py]
+related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/architecture/testing.md, docs/specs/selection-by-group.md, validation/__main__.py, validation/_cases.py]
 ---
 # Validation
 

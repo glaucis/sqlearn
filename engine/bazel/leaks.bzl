@@ -1,5 +1,5 @@
 """sq_leaks_test: macOS's `leaks` on a group's release test program
-(docs/specs/bazel.md, §6.9), Bazel's form of just/slow.just's _leaks-run.
+(docs/specs/bazel.md, §6.9).
 
 `:leaks_<group>` runs `test_<group>` alone first, then under
 `/usr/bin/leaks --atExit` (engine/bazel/leaks_test.sh), and fails with

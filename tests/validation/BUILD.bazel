@@ -1,12 +1,9 @@
 # The tooling's Python tests under Bazel (engine/bazel/pytest.bzl): one
 # target a test file, run from a copy of what it declares.
 #   tools/bin/bazel test //tests/validation:all
-# The files of fate D (docs/specs/bazel-inventory.md §4) are not ported: their
-# modules go when Bazel replaces them. conftest.py (D) is not a test file; the
-# target of test___main__.py declares it for its scratch fixture, and those
-# of test__bench.py and test__profile.py _fake_bazel.py, Bazel's stand-in for
-# the bench queue. The files of engine/ a target reads are each named in its
-# comment.
+# The targets of test__bench.py and test__profile.py declare _fake_bazel.py,
+# Bazel's stand-in for the bench queue. The files of engine/ a target reads
+# are each named in its comment.
 
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_on_our_platforms")
@@ -27,30 +24,14 @@ _LICENCE_TEXTS = [
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {
-        "test__audit.py": "D: the audit, which Bazel's graph replaces",
-        "test__checks.py": "D: records and digests, which Bazel's cache replaces",
-        "test__ctest.py": "D: a group's identity under CTest, which Bazel's targets replace",
-        "test__groups.py": "D: the groups' fingerprints, which Bazel's cache replaces",
-        "test__memory.py": "D: what a check type remembers, which Bazel's cache replaces",
-        "test__pytest_sets.py": "D: the pytest sets, which one target a test file replaces",
-        "test__record.py": "D: the runners' records, which Bazel's cache replaces",
-        "test__sweep.py": "D: the last sweep, which Bazel's --nocache_test_results run replaces",
-        "test__tidy.py": (
-            "D: the tidy compile database; part 6 gives each of its properties " +
-            "a Bazel home (engine/bazel/tidy.bzl, //:checks_cover_test), and " +
-            "part 7 deletes the file with CMake"
-        ),
-        "test__tree.py": "D: the passed tree, which Bazel's cache replaces",
-    },
+    not_ported = {},
     options = {
         # It runs the validation runners, which import duckdb and record
-        # the results' environment (scikit-learn's version among it), in the
-        # scratch repository of conftest.py.
+        # the results' environment (scikit-learn's version among it), in a
+        # scratch repository of its own.
         # It reads validation/BUILD.bazel: every runner has its target.
         "test___main__.py": {
             "data": [
-                "conftest.py",
                 "//:justfiles",
                 "//validation:BUILD.bazel",
             ],
@@ -119,24 +100,10 @@ sq_pytest_files(
             }},
         },
         # The engine's kept corpora: the cap holds for each.
-        "test__fuzz.py": {
-            "data": [
-                "//:justfiles",
-                "//engine/fuzz:corpus",
-            ],
-        },
+        "test__fuzz.py": {"data": ["//engine/fuzz:corpus"]},
         "test__github_caches.py": {"data": ["//:github_actions"]},
         "test__hygiene.py": {"data": ["//:commitlint.config.mjs"]},
-        "test__layering.py": {
-            "deselect": {
-                "test__layering.py::test_the_real_engine_has_no_problems": (
-                    "its subject is CMake's configured build (engine/build/llvm-dev), " +
-                    "which goes at part 7; //engine:layering_test holds the property " +
-                    "on Bazel's manifest of the groups (//engine:groups), with Bazel's " +
-                    "layering_check (docs/specs/bazel.md §6.4)"
-                ),
-            },
-        },
+        "test__layering.py": {},
         # It runs the real check on the page: `just check local libraries`
         # (validation/_bazel.py).
         "test__libraries.py": {
@@ -181,11 +148,6 @@ sq_pytest_files(
                 "//:stores",
                 "//engine/bazel/toolchain:repos.bzl",
             ],
-        },
-        # A child pytest imports duckdb, and runs with -n 2 (pytest-xdist).
-        "test__tests_report.py": {
-            "deps": sq_on_our_platforms(["@sqlearn_pypi//pytest_xdist"]),
-            "imports_sqlearn": True,
         },
         # It proves the checkout's installed tools, every file of tools/.pixi.
         "test__tools.py": {"tree": True},

@@ -39,8 +39,7 @@ sq_group(
     skip_leaks = "test_crash forks a child for each case, and under leaks " +
                  "--atExit those children hang until their alarm ends them, " +
                  "so its cases fail for the tool's sake; its leaks are " +
-                 "LeakSanitizer's, in the lsan flavour (just/slow.just, " +
-                 "_leaks-run)",
+                 "LeakSanitizer's, in the lsan flavour",
     # ThreadSanitizer intercepts signals and delivers them late, so the
     # cases tagged [signals], which test how the handler chains a signal
     # (delivery, masks, SA_NODEFER, SA_RESETHAND, re-entry), cannot be

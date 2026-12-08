@@ -16,7 +16,7 @@ settings file a tool searches upward for, into a folder of tempfile's, so
 no tool reads the checkout's settings through Bazel's execution root.
 
 Each kind's tools run in order on the files they take, each whatever another
-gave, as `validation/_checks.py`'s `run` does today:
+gave:
 
 - format: `ruff format --check --force-exclude` (Python),
   `rumdl fmt --check` (Markdown), the locked `clang-format --dry-run

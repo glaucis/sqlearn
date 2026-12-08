@@ -433,8 +433,8 @@ def sq_pytest_files(files, not_ported, options = {}):
 
     Args:
         files: The package's test files, `glob(["test_*.py"])`.
-        not_ported: A file to its fate and reason, as `"D: the scratch CMake
-            engine of _ctest"`: it gets no target.
+        not_ported: A file to its fate and reason, as `"R: the SQL tests
+            under CTest"`: it gets no target.
         options: A ported file to the arguments of its sq_pytest (`{}` for
             none).
     """

@@ -355,7 +355,6 @@ def _recipe(name: str) -> str:
     ("recipe", "marker"),
     [
         ("_engine-build", '"build/$preset/.sq-last-used"'),
-        ("_fuzz-run", "build/fuzzing/.sq-last-used"),
         ("_headers-alone", "engine/build/llvm-dev/.sq-last-used"),
         ("_fetch-mull", "engine/build/mull/.sq-last-used"),
     ],

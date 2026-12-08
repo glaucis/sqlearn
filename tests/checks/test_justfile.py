@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from tests import _justfile
-from validation import _checks, _command, _words
+from validation import _command, _words
 
 
 def test_every_file_under_just_is_imported():
@@ -124,28 +124,13 @@ def test_verify_never_runs_a_benchmark():
     ]
 
 
-REMEMBERED_BY_BAZEL = {
-    ("build", "package"): (
-        "its tests are Bazel's, which remember their passes; _checks keeps "
-        "its row until part 7's deletions"
-    ),
-}
-"""The types _checks still has a row of that remember nothing of their own."""
-
-
-def test_every_type_of_the_selection_says_it_remembers():
-    """The metadata and the memory agree, type by type; a Bazel type, or
-    one of the full tier's rows, remembers nothing of its own (Bazel's
-    caches do)."""
+def test_no_type_of_check_test_or_build_says_it_remembers():
+    """Bazel's caches are the only memory of a check, a test or a build
+    (ruling 5 of part 7a): no type of theirs says it remembers anything of
+    its own; a benchmark's queue alone does (``bench``)."""
     for task in ("check", "test", "build"):
         for kind in _command.types(_justfile.REPO, task).values():
-            known = (
-                not kind.bazel
-                and not kind.rows
-                and (task, kind.name) not in REMEMBERED_BY_BAZEL
-                and kind.name in _checks.TASKS
-            )
-            assert kind.memory == known, f"{task} {kind.name}"
+            assert not kind.memory, f"{task} {kind.name}"
 
 
 def test_every_option_and_system_a_type_names_exists():
@@ -317,16 +302,6 @@ def work(tmp_path):
     return run, tmp_path
 
 
-@pytest.mark.parametrize("seconds", ["0", "", "-1", "1.5", "a", "5; touch y"])
-def test_a_fuzzing_time_that_is_none_is_refused(work, seconds):
-    """0 would be no limit at all."""
-    run, root = work
-    done = run("_fuzz-run", seconds=seconds)
-    assert done.returncode == 2
-    assert "Fix: just seconds=120" in done.stderr
-    assert not (root / "y").exists()
-
-
 @pytest.mark.parametrize("out", ["", "docs", ".", "..", "/", "just", "sub/../docs"])
 def test_the_site_is_never_laid_over_what_it_did_not_make(work, out):
     """The folder is emptied first, so it must be the site's own."""
@@ -424,3 +399,32 @@ def test_fmt_bazel_formats_gits_bazel_files_and_no_other(work):
     )
     assert (root / "ignored/BUILD.bazel").read_text() == misformatted
     assert (root / "a.txt").read_text() == misformatted
+
+
+def _recipe_text(recipe):
+    """The recipe as ``just`` prints it."""
+    return subprocess.run(
+        ["just", "--justfile", str(_justfile.REPO / "justfile"), "--show", recipe],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+SETUP_FETCH = (
+    "git submodule update --init\n"
+    "git -C engine/duckdb-python submodule update --init external/duckdb"
+)
+
+
+def test_doctor_names_llvm_by_the_justfile_variable():
+    """``doctor`` finds clang through ``llvm``, not a second literal path."""
+    assert "/opt/homebrew/opt/llvm" not in _recipe_text("doctor")
+
+
+def test_setup_fetches_no_nested_submodule_but_duckdbs():
+    """``setup`` fetches the top-level submodules and DuckDB, nested in
+    duckdb-python; RapidCheck's ``ext/`` stays unfetched."""
+    body = _recipe_text("setup")
+    assert "--recursive" not in body
+    assert SETUP_FETCH in "\n".join(line.strip() for line in body.splitlines())

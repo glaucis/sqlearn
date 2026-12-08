@@ -3,14 +3,19 @@ wheel's build, ADR 0066's licences, and numpy's declared licence."""
 
 import hashlib
 import json
+import sys
 from importlib import metadata
 from pathlib import Path
 
 import pytest
 
-from validation import _groups, _licences
+from validation import _licences
 
 REPO = Path(__file__).resolve().parents[2]
+
+BUILD = Path("build") / sys.implementation.cache_tag
+"""The scratch repository's build of the wheel, as CMake's wheel build
+names it (``build/<cache tag>``), holding its compile database."""
 
 HEADER = """# Third-party code
 
@@ -38,7 +43,7 @@ def scratch(tmp_path, rows, compiled, includes=(), notice=None):
     file, and a build whose compile database compiles `compiled` with the
     include directories `includes` (made, so they exist)."""
     repo = tmp_path / "repo"
-    build = repo / _groups.WHEEL_BUILD
+    build = repo / BUILD
     build.mkdir(parents=True)
     (repo / "LICENSE").write_text(LICENCE)
     (repo / "THIRD_PARTY.md").write_text(
@@ -142,7 +147,7 @@ def test_a_path_outside_the_repository_matches_a_pattern(tmp_path):
         [row("nanobind", "BSD-3-Clause", ["*/site-packages/nanobind"])],
         ["engine/src/a.cpp"],
     )
-    db = repo / _groups.WHEEL_BUILD / "compile_commands.json"
+    db = repo / BUILD / "compile_commands.json"
     entries = json.loads(db.read_text())
     gone = "/gone/lib/python3.12/site-packages"
     entries[0]["command"] += f" -isystem {gone}/nanobind/include -I{gone}/other"
@@ -156,7 +161,7 @@ def test_a_stale_include_inside_the_repository_is_ignored(tmp_path):
     """An include directory of the repository that does not exist holds
     nothing the build could read."""
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    db = repo / _groups.WHEEL_BUILD / "compile_commands.json"
+    db = repo / BUILD / "compile_commands.json"
     entries = json.loads(db.read_text())
     entries[0]["command"] += f" -I{repo / 'third_party/none/include'}"
     db.write_text(json.dumps(entries))
@@ -263,7 +268,7 @@ def test_a_foreign_archive_linked_into_duckdb_fails(tmp_path, monkeypatch):
     reads it as macOS's wherever the test runs."""
     monkeypatch.setattr(_licences.sys, "platform", "darwin")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    build = repo / _groups.WHEEL_BUILD
+    build = repo / BUILD
     write_link(
         build,
         [
@@ -291,7 +296,7 @@ def test_only_the_systems_libraries_are_linked_by_name(tmp_path):
     """-l names pass only for the system's own libraries."""
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     names = ["dl", "m", "pthread", "c", "c++", "System", "rt", "stdc++", "gcc_s"]
-    write_link(repo / _groups.WHEEL_BUILD, [f"-l{n}" for n in names] + ["-lssl"])
+    write_link(repo / BUILD, [f"-l{n}" for n in names] + ["-lssl"])
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
     assert "-lssl" in found[0]
@@ -310,7 +315,7 @@ def test_a_name_or_directory_in_the_next_token_is_checked_alike(tmp_path):
     ``-l dl`` passes."""
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     write_link(
-        repo / _groups.WHEEL_BUILD,
+        repo / BUILD,
         ["-l", "ssl", "-l", "dl", "-L", "/opt/homebrew/lib"],
     )
     found = _licences.problems(repo, "MIT")
@@ -325,7 +330,7 @@ def test_on_linux_only_libc_and_the_compiler_runtime_pass(tmp_path, monkeypatch)
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
     write_link(
-        repo / _groups.WHEEL_BUILD,
+        repo / BUILD,
         [
             "/usr/lib/x86_64-linux-gnu/libc.so.6",
             "/lib/x86_64-linux-gnu/libm.so.6",
@@ -412,7 +417,7 @@ def test_a_foreign_archive_in_the_facts_link_fails(tmp_path, monkeypatch):
 def test_a_build_without_the_link_statement_fails(tmp_path):
     """No _duckdb link in build.ninja is a problem, not a pass."""
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    (repo / _groups.WHEEL_BUILD / "build.ninja").write_text("rule x\n  command = x\n")
+    (repo / BUILD / "build.ninja").write_text("rule x\n  command = x\n")
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
     assert "_duckdb" in found[0]
@@ -502,7 +507,7 @@ def write_map(repo, *inputs):
     for path in ("duckdb-python/libduckdb_static.a", *inputs):
         shown = f"{path}(member.o)" if path.endswith(".a") else path
         lines += [shown, "    duckdb-python/x.cpp.o (symbol)"]
-    (repo / _groups.WHEEL_BUILD / "_duckdb.map").write_text("\n".join(lines) + "\n")
+    (repo / BUILD / "_duckdb.map").write_text("\n".join(lines) + "\n")
 
 
 @pytest.mark.parametrize("name", ["libstdc++", "libgcc"])
@@ -651,7 +656,7 @@ def test_an_archive_opened_and_not_used_is_not_in_the_wheel(tmp_path, monkeypatc
     named with its member."""
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    with (repo / _groups.WHEEL_BUILD / "_duckdb.map").open("a") as out:
+    with (repo / BUILD / "_duckdb.map").open("a") as out:
         out.write("LOAD /usr/lib64/libmvec_nonshared.a\n")
     assert _licences.problems(repo, "MIT") == []
 
@@ -680,7 +685,7 @@ def test_on_linux_a_build_without_its_map_fails(tmp_path, monkeypatch):
     """No map is a problem, not a pass: what the linker took is not known."""
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    (repo / _groups.WHEEL_BUILD / "_duckdb.map").unlink()
+    (repo / BUILD / "_duckdb.map").unlink()
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
     assert "_duckdb.map" in found[0]
@@ -702,7 +707,7 @@ def test_what_the_build_made_needs_no_row_by_its_full_path(tmp_path, monkeypatch
     not from outside."""
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    write_map(repo, (repo / _groups.WHEEL_BUILD / "libours.a").resolve().as_posix())
+    write_map(repo, (repo / BUILD / "libours.a").resolve().as_posix())
     assert _licences.problems(repo, "MIT") == []
 
 

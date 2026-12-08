@@ -2,7 +2,7 @@
 type: spec
 tags: [justfile, recipes, naming, grammar, ci, refactor]
 summary: "Draft spec for splitting the 1,238-line justfile into kind-based files with one grammar for every task: `just [options] <task> <where> <what ...> [fast | deep | sweep]`."
-related: [docs/questions/sqlearn-complete-setup.md, docs/questions/justfile-restructuring-guide.md, docs/adr/0083-linux-and-windows-on-github-alone.md, validation/_checks.py, tests/checks/test_workflows.py]
+related: [docs/questions/sqlearn-complete-setup.md, docs/questions/justfile-restructuring-guide.md, docs/adr/0083-linux-and-windows-on-github-alone.md, tests/checks/test_workflows.py]
 mdindex: [type=d4f02e]
 ---
 # The justfile: small files, names that say what is done, one grammar

@@ -1665,8 +1665,7 @@ sq_left_out_test(
 
 # The crash group alone has no `leaks` test (its skip_leaks: its forked
 # children hang under leaks --atExit), every other group's runs on macOS's
-# release programs, as just/slow.just's _leaks-run leaves test_crash alone
-# out.
+# release programs.
 sq_left_out_test(
     name = "crash_out_of_leaks_test",
     flavor = "leaks",

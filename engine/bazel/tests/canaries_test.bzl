@@ -166,8 +166,8 @@ def _left_out_impl(ctx):
     if left != want and leaks:
         analysistest.fail(env, ("Under macOS's leaks the tests of {} are left out, not those of {} alone: " +
                                 "a group left out of leaks unseen is a check lost.\nFix: say why in the " +
-                                "group's skip_leaks, or take it out (engine/bazel/group.bzl), as " +
-                                "just/slow.just's _leaks-run leaves test_crash alone out").format(
+                                "group's skip_leaks, or take it out (engine/bazel/group.bzl): only " +
+                                "test_crash is left out").format(
             ", ".join(left) or "no group",
             ", ".join(want) or "no group",
         ))

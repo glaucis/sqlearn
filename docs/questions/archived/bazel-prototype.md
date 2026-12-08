@@ -2,7 +2,7 @@
 type: question
 tags: [bazel, build-system, cmake, prototype, engine]
 summary: "A Bazel prototype of sqlearn's engine checked item by item against today's home-made selection of checks, with the evidence, and whether to move from CMake."
-related: [docs/plans/archived/2026-11-27-bazel-prototype.md, docs/questions/test-selection.md, docs/architecture/testing.md, engine/CMakeLists.txt, validation/_ctest.py, validation/_checks.py]
+related: [docs/plans/archived/2026-11-27-bazel-prototype.md, docs/questions/test-selection.md, docs/architecture/testing.md, engine/CMakeLists.txt]
 ---
 # Can sqlearn's engine move from CMake to Bazel now?
 

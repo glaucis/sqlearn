@@ -14,7 +14,7 @@ package(default_visibility = ["//tests:__subpackages__"])
 
 # The suite's own files, which every test reads (SQ_SUITE): the root
 # conftest.py (the locked tools on PATH, SQ_TOOLS, SQ_PROVED and the two
-# autouse fixtures; its scratch engine of _ctest goes at part 7), the
+# autouse fixtures), the
 # helpers, the public API's record, the stand-in sitecustomize and git's
 # configuration for the tests.
 filegroup(

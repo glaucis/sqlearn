@@ -9,13 +9,12 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
 
 from tests import _justfile
-from validation import _command, _llvm, _remote, _tidy, _tools
+from validation import _command, _llvm, _remote, _tools
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -604,10 +603,9 @@ def test_a_folder_says_what_compiles_it(tmp_path: Path) -> None:
 
 
 def test_nothing_asks_for_gcc() -> None:
-    """Clang alone compiles on Linux (ADR 0085). validation/tests.json holds the
-    names of the last run's tests."""
+    """Clang alone compiles on Linux (ADR 0085)."""
     done = subprocess.run(
-        ["git", "grep", "-l", GCC, "--", ":!docs", ":!*.md", ":!validation/tests.json"],
+        ["git", "grep", "-l", GCC, "--", ":!docs", ":!*.md"],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -1080,23 +1078,3 @@ def test_tests_run_with_borrowed_tools(tmp_path: Path, system: str) -> None:
     )
     llvm = tmp_path / "lent" / ".pixi" / "envs" / "default"
     assert done.stdout == f"{lent / 'cmake'} {llvm}\n"
-
-
-def test_a_script_of_the_tools_writes_nothing_beside_itself(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The proof names each file that no package has, a __pycache__ among them."""
-    seen: list[str | None] = []
-
-    def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        seen.append(kwargs["env"].get("PYTHONDONTWRITEBYTECODE"))
-        return subprocess.CompletedProcess(argv, 0)
-
-    monkeypatch.delenv("PYTHONDONTWRITEBYTECODE", raising=False)
-    monkeypatch.setattr(_tidy, "database", lambda root: tmp_path)
-    monkeypatch.setattr(_tidy, "sources", lambda root: [])
-    monkeypatch.setattr(_tidy.shutil, "which", lambda name: f"/t/bin/{name}")
-    monkeypatch.setattr(_tidy.subprocess, "run", run)
-    assert _tidy.tidy(tmp_path) == 0
-    assert _tidy.iwyu(tmp_path) == 0
-    assert seen == ["1", "1"]

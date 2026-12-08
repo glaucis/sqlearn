@@ -1,8 +1,8 @@
 # The checks' Python tests under Bazel (engine/bazel/pytest.bzl): one target a
 # test file, run from a copy of what it declares.
 #   tools/bin/bazel test //tests/checks:all
-# The files of fate R and D (docs/specs/bazel-inventory.md §4) are not
-# ported. The files of engine/ a target reads are each named in its comment.
+# The files of fate R (docs/specs/bazel-inventory.md §4) are not ported.
+# The files of engine/ a target reads are each named in its comment.
 
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:pytest.bzl", "sq_pytest_files")
@@ -10,14 +10,9 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 sq_pytest_files(
     files = glob(["test_*.py"]),
     not_ported = {
-        "test_engine_groups.py": "D: CMake's groups, which Bazel's targets replace",
         "test_pins_check.py": (
             "R: sq_check_pins() by cmake -P, whose Bazel twin is " +
             "//engine/bazel/tests:pins_test (part 2); rewritten at part 7"
-        ),
-        "test_tasks.py": (
-            "D: the tasks' recipes as they are (the stamp, doctor, setup's " +
-            "submodules, the tests' report), which move to Bazel"
         ),
     },
     options = {

@@ -1,18 +1,16 @@
-"""The layering check: each group's ``DEPENDS`` against what it includes.
+"""The layering check: each group's ``deps`` against what it includes.
 
 On a scratch tree of ``engine/src/<group>/`` and ``engine/tests/<group>/``
 files, with the groups written by hand, as the manifest would hold them.
 """
 
 import json
+import re
 import subprocess
-from pathlib import Path
 
 import pytest
 
-from validation import _groups, _layering
-
-REPO = Path(__file__).resolve().parents[2]
+from validation import _layering
 
 SHARED = ("engine/src/bindings", "engine/extension")
 """The manifest's shared directories."""
@@ -20,14 +18,7 @@ SHARED = ("engine/src/bindings", "engine/extension")
 
 def _group(name, depends=()):
     """Return a group of `name` built on `depends`, claiming nothing."""
-    return _groups.Group(
-        name=name,
-        dir=f"engine/src/{name}",
-        depends=tuple(depends),
-        python_tests=(),
-        validation=(),
-        bench=(),
-    )
+    return _layering.Group(name=name, dir=f"engine/src/{name}", depends=tuple(depends))
 
 
 def _write(root, files):
@@ -58,7 +49,7 @@ def test_an_include_of_a_group_not_depended_on_is_refused(tmp_path):
     assert "raw" in found[0]
     assert "crash" in found[0]
     assert 'engine/src/raw/a.cpp:2: #include "crash/h.hpp"' in found[0]
-    assert "Fix: add crash to DEPENDS" in found[0]
+    assert "Fix: add crash to deps" in found[0]
 
 
 def test_an_include_of_a_group_not_depended_on_in_its_tests_is_refused(tmp_path):
@@ -73,7 +64,7 @@ def test_an_include_of_a_group_not_depended_on_in_its_tests_is_refused(tmp_path)
     groups = {"raw": _group("raw"), "crash": _group("crash")}
     (found,) = _layering.problems(tmp_path, groups, shared=SHARED)
     assert "engine/tests/raw/test_a.cpp:1" in found
-    assert "Fix: add crash to DEPENDS" in found
+    assert "Fix: add crash to deps" in found
 
 
 def test_an_angle_include_counts(tmp_path):
@@ -119,7 +110,7 @@ def test_a_dependency_of_a_dependency_must_be_named(tmp_path):
         "crash": _group("crash", ["raw"]),
     }
     (found,) = _layering.problems(tmp_path, groups, shared=SHARED)
-    assert "Fix: add core to DEPENDS of crash" in found
+    assert "Fix: add core to deps of crash" in found
 
 
 def test_a_dependency_nothing_includes_is_stale(tmp_path):
@@ -139,7 +130,7 @@ def test_a_dependency_nothing_includes_is_stale(tmp_path):
 
 
 def test_a_dependency_only_the_tests_include_is_stale(tmp_path):
-    """The archive links ``DEPENDS`` for the group's code: tests do not count."""
+    """A group's ``deps`` are for its own code: its tests do not count."""
     _write(
         tmp_path,
         {
@@ -197,33 +188,22 @@ def test_the_bindings_may_include_any_group(tmp_path):
     assert _layering.problems(tmp_path, groups, shared=SHARED) == []
 
 
-def test_the_real_engine_has_no_problems():
-    """The engine's declarations match what its files include."""
-    build = REPO / "engine" / "build" / "llvm-dev"
-    if not (build / _groups.MANIFEST).is_file():
-        pytest.skip(f"no configured build at {build}: just check local analysis")
-    groups, shared = _groups.load(build)
-    assert _layering.problems(REPO, groups, shared=shared) == []
-
-
 def test_the_command_reports_each_problem_and_fails(tmp_path, capsys):
     """``python -m validation._layering`` prints the problems, exit 1."""
-    build = tmp_path / "build"
-    build.mkdir()
-    claims = {"depends": [], "python_tests": [], "validation": [], "bench": []}
-    manifest = {
-        "groups": [
-            {"name": name, "dir": f"engine/src/{name}", **claims}
-            for name in ("core", "raw")
-        ],
-        "shared": list(SHARED),
-    }
-    (build / _groups.MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+    manifest = _bazel_manifest(tmp_path / "groups.json", {"core": (), "raw": ()})
     _write(tmp_path, {"engine/src/raw/a.cpp": '#include "core/x.hpp"\n'})
-    assert _layering.cli(["--root", str(tmp_path), "--build", str(build)]) == 1
-    assert "Fix: add core to DEPENDS" in capsys.readouterr().out
+    argv = ["--root", str(tmp_path), "--manifest", str(manifest)]
+    assert _layering.cli(argv) == 1
+    assert "Fix: add core to deps" in capsys.readouterr().out
     _write(tmp_path, {"engine/src/raw/a.cpp": "int a() { return 1; }\n"})
-    assert _layering.cli(["--root", str(tmp_path), "--build", str(build)]) == 0
+    assert _layering.cli(argv) == 0
+
+
+def test_the_command_needs_a_manifest(tmp_path):
+    """There is no default build to read the groups from: Bazel's manifest
+    is named, or the command refuses to run."""
+    with pytest.raises(SystemExit):
+        _layering.cli(["--root", str(tmp_path)])
 
 
 def test_a_file_git_ignores_is_not_checked(tmp_path):
@@ -263,10 +243,9 @@ def test_an_include_climbing_out_with_dots_is_refused(tmp_path):
 def _bazel_manifest(path, groups, shared=SHARED):
     """Write a manifest of Bazel's groups (//engine:groups): each group's
     name, folder and group dependencies, and the shared directories."""
-    claims = {"python_tests": [], "validation": [], "bench": []}
     manifest = {
         "groups": [
-            {"name": n, "dir": f"engine/src/{n}", "depends": list(d), **claims}
+            {"name": n, "dir": f"engine/src/{n}", "depends": list(d)}
             for n, d in groups.items()
         ],
         "shared": list(shared),
@@ -318,3 +297,62 @@ def test_a_group_folder_no_manifest_names_is_refused(tmp_path, capsys):
     capsys.readouterr()
     assert _layering.cli([*argv, "--folder", "core", "--folder", "other"]) == 1
     assert "engine/src/other" in capsys.readouterr().out
+
+
+def test_the_manifest_reads_as_groups(tmp_path):
+    """``read`` gives each group with its folder and dependencies, and the
+    shared directories."""
+    manifest = _bazel_manifest(tmp_path / "groups.json", {"a": (), "b": ("a",)})
+    groups, shared = _layering.read(manifest)
+    assert groups["b"] == _layering.Group(name="b", dir="engine/src/b", depends=("a",))
+    assert shared == SHARED
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        (None, "could not be read"),
+        ('{"groups": [', "could not be read"),
+        ('{"shared": []}', "holds no list of groups"),
+        ('{"groups": [{"dir": "engine/src/a"}], "shared": []}', "a group with no name"),
+        (
+            '{"groups": [{"name": "a", "depends": []}], "shared": []}',
+            "has no directory",
+        ),
+        (
+            '{"groups": [{"name": "a", "dir": "d", "depends": ["z"]}], "shared": []}',
+            "depends on unknown z",
+        ),
+        (
+            '{"groups": [{"name": "a", "dir": "d", "depends": "b"}], "shared": []}',
+            "not a list",
+        ),
+    ],
+)
+def test_a_manifest_that_cannot_be_read_says_why(tmp_path, capsys, text, said):
+    """A missing, broken or malformed manifest is ``Unreadable``, and the
+    command fails naming why, with its fix."""
+    manifest = tmp_path / "groups.json"
+    if text is not None:
+        manifest.write_text(text, encoding="utf-8")
+    with pytest.raises(_layering.Unreadable, match=re.escape(said)):
+        _layering.read(manifest)
+    argv = ["--root", str(tmp_path), "--manifest", str(manifest)]
+    assert _layering.cli(argv) == 1
+    out = capsys.readouterr().out
+    assert said in out
+    assert "Fix: build //engine:groups" in out
+
+
+def test_closure_follows_depends():
+    """The groups named and every group they are built on, transitively."""
+    groups = {
+        "core": _group("core"),
+        "raw": _group("raw", ["core"]),
+        "crash": _group("crash", ["raw"]),
+        "other": _group("other"),
+    }
+    assert _layering.closure(groups, ["crash"]) == {"crash", "raw", "core"}
+    assert _layering.closure(groups, []) == set()
+    with pytest.raises(_layering.Unreadable, match="nowhere"):
+        _layering.closure(groups, ["nowhere"])

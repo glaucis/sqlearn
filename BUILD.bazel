@@ -367,7 +367,7 @@ py_test(
         "$(rootpaths //engine:clang_format_settings)",
         "--typed",
         "$(rootpaths :typing_files)",
-        # Our C++ sources, as _tidy.SOURCES (validation/_tidy.py) gives them:
+        # Our C++ sources, as git pathspecs:
         # each has its clang-tidy test (engine/bazel/tidy.bzl), but the
         # cases and canaries, which hold a fault on purpose, the tysan
         # flavour's own, and the sources of Windows, named: no check runs

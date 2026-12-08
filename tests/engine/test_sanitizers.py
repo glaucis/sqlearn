@@ -19,9 +19,12 @@ from typing import Any
 import pytest
 
 from tests import _justfile
-from validation import _groups, _llvm
+from validation import _llvm
 
 REPO = Path(__file__).resolve().parents[2]
+
+WHEEL_BUILD = Path("build") / sys.implementation.cache_tag
+"""CMake's build of the wheel (``build/<cache tag>``), until it goes."""
 ENGINE = REPO / "engine"
 CMAKE = ENGINE / "cmake"
 EXPECT = ENGINE / "tests" / "canary" / "expect_finding.cmake"
@@ -77,18 +80,6 @@ def test_each_sanitizer_has_a_preset_of_its_flavour() -> None:
     data = json.loads((ENGINE / "CMakePresets.json").read_text())
     for kind in ("buildPresets", "testPresets"):
         assert set(SANITIZERS) <= {p["name"] for p in data[kind]}, kind
-
-
-def test_the_sanitize_type_runs_every_sanitizer_preset() -> None:
-    """dev (ASan, UBSan) and each sanitizer preset; what it remembers of them
-    is of the same ones."""
-    from validation import _memory
-
-    recipe = _justfile.text().split("\n_test-sanitize ", 1)[1].split("\n\n", 1)[0]
-    assert "validation._ctest dev tsan lsan" in recipe
-    assert "tysan" in recipe
-    assert "--all" in recipe
-    assert _memory.SANITIZERS == ("dev", "tsan", "lsan", "tysan")
 
 
 def test_the_sanitize_type_runs_the_sql_tests_under_the_sanitizers() -> None:
@@ -386,7 +377,7 @@ def test_a_presets_build_checks_the_compiler_by_version(
 
 def test_the_wheels_build_checks_the_compiler_by_version() -> None:
     """The wheel's build, as configured here, launches ccache the same way."""
-    cache = REPO / _groups.WHEEL_BUILD / "CMakeCache.txt"
+    cache = REPO / WHEEL_BUILD / "CMakeCache.txt"
     caches = [cache] if cache.is_file() else []
     if not caches:
         pytest.skip("no wheel build here yet: uv sync makes one")

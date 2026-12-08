@@ -1,20 +1,18 @@
 """Mutation testing of sqlearn's C++ with Mull (``just test local mutate``).
 
-The ``mutate`` preset compiles our groups with Mull's plugin for LLVM 23
-(``engine/cmake/hardening.cmake``), which builds every mutant of the paths
+The ``mutate`` flavour compiles our groups with Mull's plugin for LLVM 23
+(``engine/bazel/flags.bzl``), which builds every mutant of the paths
 ``engine/mull.yml`` takes into the programs, each off until mull-runner turns
-it on. ``run`` runs mull-runner on each program of ``PROGRAMS``, mutants on
-lines no test reaches included, into one SQLite report, then mull-reporter
-over it, so a mutant counts as killed when any program kills it (a core
-mutant the raw group's tests never reach is killed by core's). Results are
-never cached: Mull's cache keeps a killed mutant killed after the tests
-change. A mutant run times out after ``MINIMUM_TIMEOUT``, not Mull's own
-ten baseline runs.
-
-Under Bazel (``//engine:mutate_test``, ``engine/bazel/mutate.bzl``) the
-programs are Bazel's, given by path with ``--programs``, and the report goes
-to the test's kept outputs (``TEST_UNDECLARED_OUTPUTS_DIR``), never into
-CMake's build.
+it on. ``//engine:mutate_test`` (``engine/bazel/mutate.bzl``) gives the
+groups' programs by path with ``--programs``; ``run`` runs mull-runner on
+each, mutants on lines no test reaches included, into one SQLite report,
+then mull-reporter over it, so a mutant counts as killed when any program
+kills it (a core mutant the raw group's tests never reach is killed by
+core's). The report goes to the test's kept outputs
+(``TEST_UNDECLARED_OUTPUTS_DIR``), or a temporary folder outside Bazel.
+Results are never cached: Mull's cache keeps a killed mutant killed after
+the tests change. A mutant run times out after ``MINIMUM_TIMEOUT``, not
+Mull's own ten baseline runs.
 
 A survivor (``Survived``, or ``NoCoverage``: no test reached it) fails the
 run unless ``engine/mull.yml``'s ``survivors`` list names it with a reason;
@@ -36,12 +34,6 @@ from pathlib import Path
 from typing import Any
 
 from validation import _llvm
-
-PROGRAMS = ("test_core", "test_raw")
-"""The test programs Mull runs: each group's own."""
-
-PRESET = "mutate"
-"""The preset whose programs carry the mutants."""
 
 MINIMUM_TIMEOUT = 10_000
 """How long one mutant run may take, in milliseconds, before Mull ends it as
@@ -191,23 +183,22 @@ def verdict(found: set[str], kept: dict[str, str]) -> tuple[list[str], list[str]
 def run(
     engine: Path,
     tools: Path,
-    programs: Sequence[Path] | None = None,
-    out: Path | None = None,
+    programs: Sequence[Path],
+    out: Path,
     shown: Path | None = None,
 ) -> int:
-    """Run Mull on each program of ``PROGRAMS`` and judge the survivors.
+    """Run Mull on each of `programs` and judge the survivors.
 
     Parameters
     ----------
     engine : Path
-        The ``engine`` directory, its ``mutate`` preset built.
+        The ``engine`` directory, whose ``mull.yml`` the run reads.
     tools : Path
         The directory of ``mull-runner`` and ``mull-reporter``.
-    programs : sequence of Path, optional
-        The programs to run, in place of ``PROGRAMS`` in the ``mutate``
-        preset's build (Bazel's).
-    out : Path, optional
-        Where the report goes, in place of ``mull`` in that build.
+    programs : sequence of Path
+        The programs to run, built in the ``mutate`` flavour.
+    out : Path
+        Where the report goes; emptied first.
     shown : Path, optional
         Where a reader finds ``out`` once the run ends, when that is
         elsewhere (Bazel's kept outputs, in bazel-testlogs).
@@ -224,11 +215,6 @@ def run(
     except ValueError as error:
         _say(str(error), error=True)
         return 1
-    build = engine / "build" / PRESET
-    if programs is None:
-        programs = [build / program for program in PROGRAMS]
-    if out is None:
-        out = build / "mull"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     env = {
@@ -331,7 +317,7 @@ def cli(argv: Sequence[str]) -> int:
     argv : sequence of str
         The arguments after the program's name: the directory of Mull's tools
         (or ``mull-runner`` in it), then ``--programs`` and the programs'
-        paths when they are Bazel's.
+        paths.
 
     Returns
     -------
@@ -348,37 +334,30 @@ def cli(argv: Sequence[str]) -> int:
         "--programs",
         type=Path,
         nargs="+",
-        help="the programs to run, built elsewhere than CMake's mutate preset",
+        required=True,
+        help="the programs to run, built in the mutate flavour",
     )
     args = parser.parse_args(argv)
     tools = args.tools.resolve()
     if tools.is_file():
         tools = tools.parent
-    if args.programs:
-        # Bazel's runfiles link engine/mull.yml to the checkout's, which
-        # Mull's report names its files under.
-        engine = Path("engine/mull.yml").resolve().parent
-        programs = [p.absolute() for p in args.programs]
-        kept = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
-        if not kept:
-            # Outside Bazel the report has no home: a temporary folder,
-            # removed at the end (ADR 0082: no store without a cleaner).
-            with tempfile.TemporaryDirectory() as scratch:
-                return run(engine, tools, programs, Path(scratch) / "mull")
-        # Bazel keeps the outputs in bazel-testlogs/<package>/<name>/.
-        target = os.environ.get("TEST_TARGET", "")
-        shown = None
-        if target.startswith("//") and ":" in target:
-            package, name = target.removeprefix("//").split(":", 1)
-            shown = Path("bazel-testlogs", package, name, "test.outputs", "mull")
-        return run(engine, tools, programs, Path(kept) / "mull", shown)
-    top = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    return run(Path(top) / "engine", tools)
+    # Bazel's runfiles link engine/mull.yml to the checkout's, which
+    # Mull's report names its files under.
+    engine = Path("engine/mull.yml").resolve().parent
+    programs = [p.absolute() for p in args.programs]
+    kept = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
+    if not kept:
+        # Outside Bazel the report has no home: a temporary folder,
+        # removed at the end (ADR 0082: no store without a cleaner).
+        with tempfile.TemporaryDirectory() as scratch:
+            return run(engine, tools, programs, Path(scratch) / "mull")
+    # Bazel keeps the outputs in bazel-testlogs/<package>/<name>/.
+    target = os.environ.get("TEST_TARGET", "")
+    shown = None
+    if target.startswith("//") and ":" in target:
+        package, name = target.removeprefix("//").split(":", 1)
+        shown = Path("bazel-testlogs", package, name, "test.outputs", "mull")
+    return run(engine, tools, programs, Path(kept) / "mull", shown)
 
 
 if __name__ == "__main__":

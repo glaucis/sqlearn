@@ -1,6 +1,6 @@
 # The checks' and runners' modules (validation/), as the Python tests read
-# them (engine/bazel/pytest.bzl's SQ_SUITE). Never tests.json or
-# environment.json, which the checks write.
+# them (engine/bazel/pytest.bzl's SQ_SUITE). Never environment.json, which
+# the runners write.
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
