@@ -308,13 +308,13 @@ names a deletion.
   `//tests/checks:test_tools_by_path`, `//tests/docs:test_commands`,
   `//:checks_cover_test`, `//:docs_test`
 
-- [ ] **Step 1: Write the failing test**: `cmake_files_test` → fails, listing
+- [x] **Step 1: Write the failing test**: `cmake_files_test` → fails, listing
   the files to go.
-- [ ] **Step 2: The replacements' proof, on the commit before**: `bash
+- [x] **Step 2: The replacements' proof, on the commit before**: `bash
   engine/bazel/full.sh --place macos --cached` → every row passes (the
   rows replaced every preset); `just build local engine package docs` →
   pass.
-- [ ] **Step 3: Delete, move and rewrite.** Then the grep below, one line in
+- [x] **Step 3: Delete, move and rewrite.** Then the grep below, one line in
   the shell → every hit is the step's project, history, or rewritten now (the
   docs' hits are 7d's: listed for task 19, not left unlisted):
 
@@ -322,7 +322,7 @@ names a deletion.
   git grep -nE 'CMakeLists|CMakePresets|engine/cmake/(blas|cpptrace|duckdb_package|groups|hardening|headers_alone|sql_tests|toolchain-llvm|warnings)|expect_(finding|gap)\.cmake|sqlearn_config|parity\.sh|engine/build|build/cpython|preset' -- ':!docs/plans/archived' ':!docs/specs/archived' ':!docs/adr/archived' ':!docs/specs/bazel-inventory.md' ':!old_python' ':!docs/questions/archived'
   ```
 
-- [ ] **Step 4: Run** `cmake_files_test` → pass; `tools/bin/bazel test
+- [x] **Step 4: Run** `cmake_files_test` → pass; `tools/bin/bazel test
   --test_tag_filters=-full //...` → pass, **DuckDB's step not rerun** (its
   action from the cache in the build events; `engine/cmake/pins.cmake`,
   `ccache.cmake` and `tools.cmake` unchanged); `just check local all` →
@@ -330,9 +330,9 @@ names a deletion.
   of `engine/cmake` and `engine/bazel/duckdb`) among them (part 6's item:
   what is left of CMake keeps its format check); both Linux and both Windows
   places by change (**[GitHub]**) → green, the skip lists exact.
-- [ ] **Step 5: Planted fault**, undone: a stray `engine/cmake/extra.cmake`
+- [x] **Step 5: Planted fault**, undone: a stray `engine/cmake/extra.cmake`
   staged → `cmake_files_test` fails naming it.
-- [ ] **Step 6: Commit**: `build: CMake no longer builds our code (#106)`.
+- [x] **Step 6: Commit**: `build: CMake no longer builds our code (#106)`.
 
 ### Task 18: The old Windows path and the Mac's old stores
 
