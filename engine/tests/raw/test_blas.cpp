@@ -227,7 +227,7 @@ TEST_CASE("a matrix whose order squared wraps around is refused", "[raw]") {
           }) == limit_check);
 }
 
-// The benchmark's checks (SQ_LINALG_VARIANTS, a preset's build alone).
+// The benchmark's checks (SQ_LINALG_VARIANTS, the development copy alone).
 
 TEST_CASE("multiply gives the product of two square matrices, column-major", "[raw]") {
     // [[1, 2], [3, 4]] [[5, 6], [7, 8]] = [[19, 22], [43, 50]], column-major.

@@ -1,7 +1,7 @@
 """The locked LLVM as a C++ toolchain's tools (docs/specs/bazel.md, §6.2): the
 macro the repository @sq_locked_llvm calls (repos.bzl), with what it found of
 this machine. It writes the tools and class (a) of §6.2, what finds the SDK and
-the standard library, as engine/cmake/toolchain-llvm.cmake does; the toolchain
+the standard library, as CMake's toolchain file did before Bazel; the toolchain
 itself is //engine/bazel/toolchain:locked_llvm.
 """
 
@@ -127,8 +127,8 @@ def sq_llvm_tools(libcxx, includes, sdk = None):
     # locked environment's folder. A feature, on by default, so a link that
     # loads no standard library from it turns it off: the module, which
     # holds libstdc++ inside it on Linux and must name no folder of this
-    # checkout (engine/bazel/module.bzl; engine/cmake/toolchain-llvm.cmake
-    # gives a module's link -pthread alone).
+    # checkout (engine/bazel/module.bzl; CMake's toolchain file gave a
+    # module's link -pthread alone).
     cc_args(
         name = "standard_library_run_path_args",
         actions = ["@rules_cc//cc/toolchains/actions:link_actions"],

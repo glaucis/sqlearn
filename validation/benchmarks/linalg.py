@@ -45,8 +45,8 @@ the median is kept, with the child's peak memory.
 
 The variants the spec leaves to measurement (dsyevd against dsyevr, dgesvx
 against dgesv with dgecon, Accelerate's threads for one large matrix) are
-not here: they exist only in a preset's build, never in the module this
-script times, and ``bench_linalg`` measures them
+not here: they exist only in the groups' development copies, never in the
+module this script times, and ``bench_linalg`` measures them
 (``engine/bench/bench_linalg.cpp``).
 """
 

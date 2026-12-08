@@ -1,7 +1,7 @@
 /// @file
 /// Must not compile under sqlearn's warnings: pointer arithmetic outside
 /// engine/src/raw/, which -Wunsafe-buffer-usage refuses. It compiles cleanly
-/// without that flag (the control target, engine/tests/CMakeLists.txt).
+/// without that flag (the control target, BUILD.bazel).
 
 namespace sq::must_not_compile {
 

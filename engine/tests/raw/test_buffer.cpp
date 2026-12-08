@@ -32,7 +32,7 @@ bool on_64_bytes(const void *pointer) {
 /// Whether a sanitizer's allocator serves the program: on a request larger
 /// than it can serve it ends the program instead of throwing
 /// std::bad_alloc, so the test of that request is skipped (it runs in the
-/// debug, release, profile, coverage and mutate presets).
+/// debug, release, profile, coverage and mutate flavours).
 /// Clang names a sanitizer through __has_feature; MSVC, which has
 /// AddressSanitizer alone, through __SANITIZE_ADDRESS__.
 // NOLINTBEGIN(cppcoreguidelines-macro-usage): only the preprocessor reads these features

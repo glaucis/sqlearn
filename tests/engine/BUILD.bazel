@@ -9,7 +9,6 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {},
     options = {
         # The build backend uv installs sqlearn with, and its METADATA writer;
         # its slow case runs `uv sync --locked` in the checkout, setuptools-scm

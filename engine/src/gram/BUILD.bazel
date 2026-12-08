@@ -1,4 +1,4 @@
-# The gram group (engine/CMakeLists.txt, the sq_add_group call for gram): the
+# The gram group: the
 # moments of centred columns (count, means, XᵀX), merged by Chan's formula,
 # the pure core of sqlearn_gram, over raw's BLAS. Its validation runner is
 # CMake's for now (validation/sqlearn/gram/validate_gram.py).
@@ -18,9 +18,8 @@ sq_group(
     srcs = ["moments.cpp"],
     hdrs = ["moments.hpp"],
     tests = ["//engine/tests/gram:test_moments.cpp"],
-    # Over raw's BLAS, which CMake builds where SQ_BLAS is on, so not on
-    # Windows (engine/CMakeLists.txt, the group's `if(SQ_BLAS)`; ruling 10
-    # of part 8a's plan): every target of it is incompatible there, and so
+    # Over raw's BLAS, which is built where SQ_BLAS was on in CMake, so not
+    # on Windows (ruling 10 of part 8a's plan): every target of it is incompatible there, and so
     # is whatever links it.
     windows_skipped = "no BLAS on Windows (CMake's SQ_BLAS is off there)",
     deps = [

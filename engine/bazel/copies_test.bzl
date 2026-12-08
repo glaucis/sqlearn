@@ -3,7 +3,7 @@ group it names, and never the other (engine/bazel/group.bzl).
 
 A group has two copies: the development one, `:<group>`, with the test-only
 definitions (SQ_LINALG_VARIANTS, SQ_CRASH_TEST_HOOKS), which the tests,
-replays and benchmarks link, as every program of a CMake preset links the
+replays and benchmarks link, as every program of a CMake preset linked the
 libraries that carry them; and the module's, `:<group>_module`, the shipped
 objects, which carry none. A test program that took a module copy would
 test objects compiled another way; the module, if it took a development

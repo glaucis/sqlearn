@@ -58,7 +58,6 @@ py_library(
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {},
     options = {
         "test_environment.py": {
             "imports_sqlearn": True,

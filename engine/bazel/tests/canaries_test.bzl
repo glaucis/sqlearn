@@ -1,6 +1,6 @@
 """sq_canaries_test: an analysis test that each sanitizer's canary is built in
 every flavour that carries its sanitizer, and in no other (part 1's review:
-only parity.sh held it, and part 7 deletes what it reads).
+only a script beside CMake's build held it, which part 7 deleted).
 
 `canaries_test_<flavour>` reads, in that flavour, each canary's
 `:<canary>_flavours` (engine/bazel/compile_test.bzl, sq_canary): whether its
@@ -175,7 +175,7 @@ def _left_out_impl(ctx):
         analysistest.fail(env, ("In {} the tests of {} are left out, not those of {} alone: a group whose " +
                                 "tests leave a flavour unseen is a check lost.\nFix: name the flavour in " +
                                 "the group's skip_flavors with why, or take it out (engine/bazel/group.bzl), " +
-                                "as engine/CMakeLists.txt gives the group no TESTS there").format(
+                                "as a group whose tests do not run there says").format(
             ctx.attr.flavor,
             ", ".join(left) or "no group",
             ", ".join(want) or "no group",

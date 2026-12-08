@@ -1,7 +1,7 @@
 """Each header compiled alone, twice in a unit of its own (docs/specs/bazel.md
 §6.4; docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task
-5): Bazel's twin of engine/cmake/headers_alone.cmake's
-sq_headers_alone_sources, "twice, so a missing guard fails".
+5): what CMake's sq_headers_alone_sources did before Bazel, "twice, so a
+missing guard fails".
 
 Bazel's `parse_headers` compiles each header alone, so a header that leans on
 an include it does not make fails the build; but a header parsed once never

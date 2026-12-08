@@ -1,5 +1,4 @@
-# MSVC's debug heap's leak check (engine/tests/CMakeLists.txt, lines 79-92;
-# engine/cmake/groups.cmake, lines 215-219): `:leak_check`, which every
+# MSVC's debug heap's leak check: `:leak_check`, which every
 # group's test program links in MSVC's debug flavour (flags.bzl's
 # SQ_TEST_PROGRAM_DEPS), and the source of its canary,
 # //engine/tests/canary:msvc_leak. Every object of it is kept: nothing calls

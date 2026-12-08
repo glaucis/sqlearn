@@ -1124,20 +1124,6 @@ def test_bazels_test_logs_name_no_path_to_tar():
     assert '(cd "$RUNNER_TEMP/testlogs" && tar -x -f -)' in run
 
 
-def test_bazel_on_macos_fetches_mull_before_the_tests():
-    """test_tools_by_path reads Mull's plugin where `just fetch local mull`
-    puts it, which a fresh runner lacks: on macOS, Mull's place, it is
-    fetched before the tests, so the test runs there rather than skips
-    (run 47964469628)."""
-    fetch = _bazel_step("Mull, as just fetch local mull fetches it")
-    assert fetch["if"] == "runner.os == 'macOS'"
-    assert fetch["run"] == "just fetch local mull"
-    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
-    assert names.index("Mull, as just fetch local mull fetches it") < names.index(
-        "The tests"
-    )
-
-
 def test_no_step_of_bazel_needs_a_newer_bash_than_macoss():
     """xcode-27's /bin/bash is 3.2, which has no mapfile or readarray (run
     47971239996 copied no wheel): every step runs there."""

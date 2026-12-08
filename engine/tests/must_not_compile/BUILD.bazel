@@ -1,4 +1,4 @@
-# The must-not-compile cases (engine/tests/CMakeLists.txt, lines 4-62): each
+# The must-not-compile cases: each
 # file breaks one rule of sqlearn's warnings and nothing else. Compiled with
 # a group's options (SQ_COPTS, outside raw/), the hardening define included,
 # it must fail with its own warning's diagnostic; its control, the same file
@@ -17,7 +17,7 @@ package(features = [
 # An implicit narrowing from 64 to 32 bits. Clang names the diagnostic by
 # -Wconversion's member for that narrowing, which -Wno-conversion turns off
 # with the rest of its group. MSVC refuses it as C4244, which its control
-# turns off alone (engine/tests/CMakeLists.txt, lines 10-15).
+# turns off alone.
 sq_must_not_compile(
     name = "conversion",
     src = "conversion.cpp",
@@ -28,7 +28,7 @@ sq_must_not_compile(
 )
 
 # The three below are not built on Windows, as CMake leaves them out under
-# MSVC (engine/tests/CMakeLists.txt, lines 10-31): MSVC has no warning for an
+# MSVC: MSVC has no warning for an
 # implicit fallthrough outside /analyze, and -Wunsafe-buffer-usage and the
 # dangling span's -Wdangling and -Wlifetime-safety are Clang's alone.
 

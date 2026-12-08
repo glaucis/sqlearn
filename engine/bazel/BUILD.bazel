@@ -4,11 +4,13 @@
 # test runs (sql_test.bzl), the main each Python test runs (pytest.bzl), and
 # tree.bzl, as data of its own test.
 
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:identity.bzl", "SQ_PIN_READER")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
 
 # The per-directory checks (engine/bazel/checks.bzl): the main each runs, the
@@ -66,6 +68,24 @@ py_library(
 )
 
 exports_files(["sql_test.sh"])
+
+# The one reader of engine/cmake/pins.cmake (identity.bzl's SQ_PIN_READER),
+# as a file a test's shell sources: `pin NAME` prints the pin of the file at
+# $pins. LF line ends on every place, as the actions' shell reads them.
+write_file(
+    name = "pin_reader",
+    out = "pin_reader.sh",
+    content = [SQ_PIN_READER],
+    newline = "unix",
+    visibility = ["//engine:__subpackages__"],
+)
+
+# The build identity's template (engine/bazel/identity.bzl), which
+# core/version.cpp's build_identity.hpp is written from.
+exports_files(
+    ["build_identity.hpp.in"],
+    visibility = ["//visibility:public"],
+)
 
 # A translation unit's compile line for the C++ checks, from Bazel's own
 # CppCompile action (engine/bazel/tidy.bzl): the group headers'

@@ -233,8 +233,8 @@ sq_check(
 # imported ahead of the module's own copy, as the editable install has it
 # today; the module (//engine/module:site) gives the binary, duckdb and
 # sqlearn's metadata. MathJax is Bazel's (@sq_mathjax, fetched once into the
-# repository cache at just/fetch.just's pins), placed where the recipe puts
-# it; intersphinx reads the committed docs/_inventories/.
+# repository cache at its pins), placed at docs/_static/mathjax/, where
+# docs/conf.py reads it; intersphinx reads the committed docs/_inventories/.
 filegroup(
     name = "docs_files",
     srcs = glob(
@@ -354,7 +354,7 @@ py_test(
         "--left-out",
         "'old_python=the frozen library, reference alone, never checked (ADR 0073)'",
         "--left-out",
-        "'.claude=Claude Code reads its settings here; .bazelignore keeps the folder out, for its worktrees, and an agent cannot read the file under its own sandbox; typos spells it through just check until part 7'",
+        "'.claude=Claude Code reads its settings here; .bazelignore keeps the folder out, for its worktrees, and an agent cannot read the file under its own sandbox; the pre-commit hook'\"'\"'s typos spells it at every commit, and no Bazel test reads it (ruling 26 of part 7a'\"'\"'s plan)'",
         "--left-out",
         "'.mdindex=the docs index'\"'\"'s own setting, config.json, beside its state, which changes under every run of the indexer (REPO.bazel)'",
         "--taken",

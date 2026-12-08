@@ -1,6 +1,6 @@
 """The fuzz targets' programs, tests and merge runs under Bazel
-(docs/specs/bazel.md, §6.5; engine/fuzz/CMakeLists.txt's fuzz_<target>),
-macOS alone with the locked LLVM, as the fuzzing preset is today.
+(docs/specs/bazel.md, §6.5; CMake's fuzz_<target> before Bazel),
+macOS alone with the locked LLVM, as CMake's fuzzing preset was.
 
 sq_fuzz_target (engine/bazel/compile_test.bzl) makes, beside the objects and
 the replay of each target:

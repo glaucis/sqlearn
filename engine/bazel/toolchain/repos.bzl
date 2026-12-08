@@ -278,7 +278,7 @@ def _locked_llvm_impl(rctx):
         arguments = ["-isysroot", values["sdk"]]
 
         # Homebrew keeps libc++ in lib/c++, conda-forge in lib
-        # (engine/cmake/toolchain-llvm.cmake).
+        #.
         libcxx = root.get_child("lib").get_child("c++")
         values["libcxx"] = str(libcxx if libcxx.exists else root.get_child("lib"))
         archiver = "llvm-libtool-darwin"
@@ -729,8 +729,7 @@ def _build_tools_impl(rctx):
         rctx.symlink(tool, "bin/" + name)
 
     # On Linux the locked LLVM's archiver and binary tools too, which CMake
-    # finds beside the locked Clang outside Bazel (engine/cmake/blas.cmake's
-    # build, the wheel's): the steps give the archiver and its index
+    # found beside the locked Clang outside Bazel: the steps give the archiver and its index
     # by name, and DuckDB's finds the rest on its PATH, where this folder comes
     # first. None on macOS, whose steps take Xcode's.
     binutils = []

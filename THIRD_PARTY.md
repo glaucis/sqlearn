@@ -2,7 +2,7 @@
 type: note
 tags: [licences, third-party, compliance, build, wheel]
 summary: "Lists the third-party libraries compiled into sqlearn's wheel, with versions, SPDX licences, licence texts, source paths and SHA-256 digests, and the rules the licence check applies."
-related: [docs/adr/0066-permissive-licences-never-copyleft.md, NOTICE, validation/_licences.py, uv.lock, engine/CMakeLists.txt, engine/cmake/cpptrace.cmake, engine/cmake/blas.cmake, engine/duckdb-python/external/duckdb/extension/icu/README.md]
+related: [docs/adr/0066-permissive-licences-never-copyleft.md, NOTICE, validation/_licences.py, uv.lock, engine/duckdb-python/external/duckdb/extension/icu/README.md]
 mdindex: [type=edb465, tags=480fe2]
 ---
 # Third-party code
@@ -108,16 +108,16 @@ Notes:
   Unicode-DFS-2015. ADR 0066's amendment (2026-11-24) counts Unicode's data
   licence as permissive; `validation/_licences.py` allows it for utf8proc's
   row alone.
-- **cpptrace** is built with its symbol back-end set to libdl (the
-  system's `dladdr`) and, on macOS, its unwinding to the system's libunwind
-  (`engine/cmake/cpptrace.cmake`). Its default back-end on macOS and Linux,
-  libdwarf, is LGPL-2.1 and would be fetched at configure time with zstd;
-  neither is configured, fetched or compiled. Of cpptrace's own files, those
-  for libdwarf compile to nothing without it.
+- **cpptrace** is built with its symbol back-end set to libdl (the system's
+  `dladdr`) and, on macOS, its unwinding to the system's libunwind
+  (`engine/bazel/third_party/cpptrace.BUILD`). Its default back-end on macOS and
+  Linux, libdwarf, is LGPL-2.1 and would be fetched at configure time with zstd;
+  neither is configured, fetched or compiled. Of cpptrace's own files, those for
+  libdwarf compile to nothing without it.
 - **OpenBLAS** is compiled into the Linux wheels alone, the BLAS under
   `sqlearn_gram` and the LAPACK under the linear algebra (macOS has Accelerate,
   the system's). Its own CMake builds it from the submodule in a build of its
-  own, `<build>/third_party/openblas` (`engine/cmake/blas.cmake`): a static
+  own (`engine/bazel/blas/step.sh`): a static
   archive of its BLAS, CBLAS and LAPACK in double precision, without Fortran or
   threads of its own, with every processor's kernels. Its objects are therefore
   not in the wheel build's compile database: the check sees its headers'
@@ -155,10 +155,11 @@ Notes:
 
 ## Development only, never shipped
 
-These build or test sqlearn's C++ and are never compiled into the wheel:
-the test programs and the benchmarks link them, in a preset's build alone
-(`engine/CMakeLists.txt`). The Python tools of development (ruff, gersemi
-and the rest) are in `uv.lock`'s development groups, not here.
+These build or test sqlearn's C++ and are never compiled into the wheel: the
+test programs and the benchmarks link them, in Bazel's builds of them alone
+(`engine/bazel/group.bzl`, `engine/bench/BUILD.bazel`). The Python tools of
+development (ruff, gersemi and the rest) are in `uv.lock`'s development groups,
+not here.
 
 | Library | Version | Licence | Licence text |
 | --- | --- | --- | --- |

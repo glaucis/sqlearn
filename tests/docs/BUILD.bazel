@@ -9,7 +9,6 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {},
     options = {
         # What describes the commands as they are (the test's CURRENT): a
         # file it globs and the copy lacks is not seen, so each is declared.

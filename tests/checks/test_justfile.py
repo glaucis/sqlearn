@@ -29,7 +29,7 @@ def test_no_file_of_recipes_passes_two_hundred_and_twenty_lines():
 
 TYPES = {
     "fmt": ["python", "markdown", "engine", "bazel"],
-    "fetch": ["mathjax", "inventories", "mull"],
+    "fetch": ["inventories"],
     "check": [
         *("format", "lint", "spelling", "typing", "docstrings", "analysis"),
         *("includes", "headers", "links", "libraries", "lockfile", "secrets"),
@@ -160,7 +160,6 @@ def test_each_option_is_a_variable_exported_with_its_default():
 
 
 FETCHED = {
-    "mathjax": ["docs/_static/mathjax/tex-chtml.js"],
     "inventories": ["docs/_inventories/python.inv", "docs/_inventories/duckdb.inv"],
 }
 
@@ -180,12 +179,6 @@ def test_fast_skips_a_download_that_is_there_and_deep_takes_it_again(
     for path in FETCHED[name]:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text("there\n")
-    pins = [
-        _justfile.dump()["assignments"][v]["value"]
-        for v in ("mathjax_version", "mathjax_integrity", "font_integrity")
-    ]
-    if name == "mathjax":
-        (tmp_path / "docs/_static/mathjax/.pinned").write_text("\n".join(pins) + "\n")
     tools = tmp_path / "bin"
     tools.mkdir()
     (tools / "curl").write_text(CURL)

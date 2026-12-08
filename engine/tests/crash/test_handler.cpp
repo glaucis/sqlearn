@@ -5,7 +5,7 @@
 ///
 /// The cases tagged [signals] test how the handler chains a signal
 /// (delivery, masks, SA_NODEFER, SA_RESETHAND, re-entry); the tsan flavour
-/// runs the group with `~[signals]` (engine/CMakeLists.txt), since
+/// runs the group with `~[signals]`, since
 /// ThreadSanitizer intercepts signals and delivers them late.
 #include "core/version.hpp"
 #include "crash/handler.hpp"
@@ -74,9 +74,8 @@ constexpr int returned = 99;
 constexpr int previous_code = 7;
 /// The longest a child may take before SIGALRM ends it. The alarm guards
 /// the ordinary builds only: ThreadSanitizer defers signals, and a child
-/// hung under it outlived the alarm. CTest's TIMEOUT on test_crash
-/// (sq_test_timeout, engine/cmake/groups.cmake) is the guard for every
-/// build.
+/// hung under it outlived the alarm. Bazel's timeout on the group's test
+/// (`moderate`, engine/bazel/group.bzl) is the guard for every build.
 constexpr unsigned child_seconds = 20;
 
 /// A scratch directory, removed with everything in it at the end of a test.

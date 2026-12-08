@@ -241,8 +241,8 @@ _REFUSED_TESTS = {
 _APPLE_TOOLCHAIN = Label("//engine/bazel/toolchain:apple_clang")
 
 # A flavour MSVC does not build, on Windows: analysis fails with CMake's
-# message and a Fix: line (sq_flavor_guard, which MSVC's toolchain carries;
-# hardening.cmake, lines 136-141), never a build of the flavour by MSVC.
+# message and a Fix: line (sq_flavor_guard, which MSVC's toolchain carries),
+# never a build of the flavour by MSVC.
 def _needs_clang_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.expect_failure(env, "The flavour {} needs Clang; MSVC builds dev, debug, release and profile.".format(ctx.attr.flavor))

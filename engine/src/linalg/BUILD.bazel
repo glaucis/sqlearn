@@ -1,4 +1,4 @@
-# The linalg group (engine/CMakeLists.txt, the sq_add_group call for linalg):
+# The linalg group:
 # a matrix's checks and its decompositions (eigh, cholesky, solve, inv) over
 # raw's LAPACK, the pure core of the sqlearn_* linear algebra. Its validation
 # runner is CMake's for now (validation/sqlearn/linalg/validate_linalg.py).
@@ -30,16 +30,15 @@ sq_group(
     # The benchmark's variants (dsyevr beside dsyevd, dgesv and dgecon
     # beside dgesvx; docs/benchmarks/linalg.md), on the development copy
     # alone, as raw's: :linalg_module, which the module takes, never
-    # has them (CMake gives them to a preset's build alone).
+    # has them.
     defines = ["SQ_LINALG_VARIANTS"],
     tests = [
         "//engine/tests/linalg:test_cholesky.cpp",
         "//engine/tests/linalg:test_eigh.cpp",
         "//engine/tests/linalg:test_solve.cpp",
     ],
-    # Over raw's LAPACK, which CMake builds where SQ_LAPACK is on, so not on
-    # Windows (engine/CMakeLists.txt, the group's `if(SQ_LAPACK)`; ruling 10
-    # of part 8a's plan): every target of it is incompatible there, and so
+    # Over raw's LAPACK, which is built where SQ_LAPACK was on in CMake, so
+    # not on Windows (ruling 10 of part 8a's plan): every target of it is incompatible there, and so
     # is whatever links it.
     windows_skipped = "no LAPACK on Windows (CMake's SQ_LAPACK is off there)",
     deps = [

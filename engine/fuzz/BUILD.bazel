@@ -1,5 +1,5 @@
 # The fuzz targets and the replays of their kept corpora
-# (engine/fuzz/CMakeLists.txt). A target's source compiles in every flavour,
+#. A target's source compiles in every flavour,
 # so it cannot rot, as `:fuzz_<target>_objects`. Each replay, CTest's
 # replay_<target>, runs every file of corpus/<target>/ through the target's
 # property: each file is in its data and on its command line, so a file

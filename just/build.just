@@ -167,25 +167,6 @@ _build-database depth="fast":
     if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
     "$bazel" run //engine/bazel:compile_commands
 
-# Ninja builds what changed; `flags` is --clean-first for everything.
-# Configure and build a preset of the engine
-[private]
-[positional-arguments]
-_engine-build preset *flags:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    preset="$1"
-    shift
-    if [[ ! "$preset" =~ ^[a-z][a-z0-9-]*$ ]]; then
-        echo "flavor=$preset is not a preset of engine/CMakePresets.json." >&2
-        echo "Fix: just flavor=dev ..." >&2
-        exit 2
-    fi
-    cd engine
-    cmake --preset "$preset"
-    cmake --build --preset "$preset" --parallel "$@"
-    touch "build/$preset/.sq-last-used"
-
 # The folder is emptied first, so only one the site made, or a new or an empty
 # one inside the checkout, is taken (.sq-site marks it); dev/ is left empty for
 # //:site's pages.

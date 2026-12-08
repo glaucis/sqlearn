@@ -1,6 +1,5 @@
 #!/bin/sh
-# The hook's gap check under Bazel (//engine/tests/tysan:tysan_hook_needed),
-# the twin of expect_gap.cmake:
+# The hook's gap check under Bazel (//engine/tests/tysan:tysan_hook_needed):
 #
 #   expect_gap.sh <program>
 #
@@ -24,7 +23,7 @@ code=$?
 printf '%s\n' "$output"
 if [ "$code" -eq 0 ]; then
     echo "$program exited 0: TypeSanitizer no longer reports an exception that reuses freed memory, so its runtime hooks aligned_alloc itself." >&2
-    echo "Fix: delete the hook (engine/tests/tysan/, its targets and tests in engine/tests/tysan/BUILD.bazel and engine/tests/CMakeLists.txt, SQ_PROGRAM_DEPS in engine/bazel/flags.bzl, and its link in sq_target_flavor, engine/cmake/hardening.cmake)" >&2
+    echo "Fix: delete the hook (engine/tests/tysan/, its targets and tests in engine/tests/tysan/BUILD.bazel, and SQ_PROGRAM_DEPS in engine/bazel/flags.bzl, which links it into every program of the tysan flavour)" >&2
     exit 1
 fi
 if ! printf '%s\n' "$output" | grep -q -F -e "ERROR: TypeSanitizer: type-aliasing-violation"; then

@@ -106,8 +106,8 @@ std::optional<sq::core::Error> try_solve(const std::vector<double> &a, std::size
         out);
 }
 
-/// Return x with A x = b by the benchmark's `driver` (SQ_LINALG_VARIANTS, a
-/// preset's build alone), or sqlearn's refusal.
+/// Return x with A x = b by the benchmark's `driver` (SQ_LINALG_VARIANTS, the
+/// development copy alone), or sqlearn's refusal.
 /// @param a The matrix, column-major.
 /// @param p Its order.
 /// @param b The right-hand sides, column-major p × rhs.
@@ -566,7 +566,7 @@ TEST_CASE("inv refuses a matrix whose 1-norm is past a double", "[linalg]") {
     CHECK(error.why().contains("column sum"));
 }
 
-// The benchmark's variant (SQ_LINALG_VARIANTS, a preset's build alone, never
+// The benchmark's variant (SQ_LINALG_VARIANTS, the development copy, never
 // the module): numpy's dgesv (dgetrf, dgetrs) with dgecon for the rcond,
 // beside dgesvx, held to dgesvx's bounds before its time can count
 // (docs/specs/native-engine-phase-3a.md §4.2).

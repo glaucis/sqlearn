@@ -122,7 +122,7 @@ LINUX_RUNTIME = re.compile(
 never the rest of ``/usr/lib``."""
 
 MAP = "_duckdb.map"
-"""The linker's map in the wheel's build (``engine/CMakeLists.txt``)."""
+"""The linker's map beside the module (``//engine/module:_duckdb.map``)."""
 
 SYSTEM_NAMES = frozenset(
     {"dl", "m", "pthread", "c", "c++", "System", "rt", "stdc++", "gcc_s"}

@@ -129,13 +129,12 @@ GNU_SECTION_FUNCTION = re.compile(r"^\.text(?:\.(?:unlikely|hot|startup|exit))?\
 GNU_SYMBOL = re.compile(r"^\s+0x([0-9a-fA-F]+)\s+(\S+)$")
 """A symbol of the input section above it: address, name."""
 
-OURS = re.compile(r"^bazel-out/[^/]+/bin/engine/(?:src/(?P<group>[^/]+)|extension)/")
+OURS = re.compile(r"^bazel-out/[^/]+/bin/engine/(?:src/[^/]+|extension)/")
 """An object of sqlearn's: a group's (``engine/src/<group>``) or the
 extension's, in Bazel's output folder of any configuration
 (``bazel-out/<cfg>/bin/``), as an archive's member
 (``…/engine/src/core/libcore_module.lo(error.o)``) or an object linked alone
-(``…/engine/src/core/_objs/core_module/error.o``). The group is read as
-``_coverage.VIRTUAL`` reads a header's: the folder after ``engine/src``."""
+(``…/engine/src/core/_objs/core_module/error.o``)."""
 
 DUCKDBS = re.compile(r"^bazel-out/[^/]+/bin/engine/(?:bazel/duckdb|module)/")
 """An object of DuckDB's: the libraries DuckDB's step builds
@@ -569,8 +568,8 @@ def _installed_build() -> str:
 def _the_map(repo: Path) -> Path | None:
     """The module's map placed beside it, or None.
 
-    That folder alone: a CMake build's folder under ``build/`` holds another
-    link's map.
+    That folder alone: another folder under ``build/`` holds another link's
+    map.
     """
     found = repo / MODULE_DIR / MAP_NAME
     return found if found.is_file() else None

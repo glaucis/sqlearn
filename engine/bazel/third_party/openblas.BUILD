@@ -2,7 +2,7 @@
 # engine/cmake/pins.cmake names (SQ_OPENBLAS_COMMIT), never edited: Linux's
 # BLAS and LAPACK. Its sources are the input of OpenBLAS's step
 # (//engine/bazel/blas:step, engine/bazel/blas/step.bzl), which builds it
-# with its own CMake as engine/cmake/blas.cmake does; its licence files are
+# with its own CMake (engine/bazel/blas/step.sh); its licence files are
 # the ones THIRD_PARTY.md's rows link and the licence check reads
 # (tests/validation/BUILD.bazel). macOS builds none of it: its BLAS is
 # Accelerate.

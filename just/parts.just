@@ -67,14 +67,6 @@ _docstring-args *files:
     # a failure with no DOC line at all is an error, not a pass
     if [ $rc -eq 1 ] && ! grep -q 'DOC111' <<<"$out"; then printf '%s\n' "$out"; exit 1; fi
 
-# The bindings' headers too; they build alone in the wheel's build as well.
-# Build every header under engine/src alone, on the llvm-dev preset
-[private]
-_headers-alone:
-    cd engine && cmake --preset llvm-dev
-    cd engine && cmake --build --preset llvm-dev --target sq_headers_alone sq_headers_alone_bindings
-    touch engine/build/llvm-dev/.sq-last-used
-
 # Search the package for the development data's name
 [private]
 _devdata:

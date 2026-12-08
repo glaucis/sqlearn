@@ -53,7 +53,7 @@ build --strip=never
 build --process_headers_in_dependencies
 
 # The flavour of our sources (engine/bazel/flags.bzl): dev unless
-# --config=<flavour> names another of CMake's presets' ten. A flavour is the
+# --config=<flavour> names another of the ten. A flavour is the
 # output folder's suffix, read by //engine:flavor_<name>, so a switch between
 # flavours recompiles nothing, and the transition to release
 # (engine/bazel/release.bzl) lands in the folder --config=release builds in.

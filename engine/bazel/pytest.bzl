@@ -420,7 +420,7 @@ def sq_pytest(
                 **(common | on)
             )
 
-def sq_pytest_files(files, not_ported, options = {}):
+def sq_pytest_files(files, not_ported = {}, options = {}):
     """One sq_pytest a ported test file, named as the file without `.py`.
 
     Every file of `files` is in `options` or in `not_ported`, so a new test
@@ -429,7 +429,7 @@ def sq_pytest_files(files, not_ported, options = {}):
     Args:
         files: The package's test files, `glob(["test_*.py"])`.
         not_ported: A file to its fate and reason, as `"R: the SQL tests
-            under CTest"`: it gets no target.
+            under CTest"`: it gets no target (none by default).
         options: A ported file to the arguments of its sq_pytest (`{}` for
             none).
     """

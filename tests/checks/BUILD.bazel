@@ -8,7 +8,6 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {},
     options = {
         # The benchmarks' C++ programs (engine/bench/bench_*.cpp), which the
         # bench types name one each.
@@ -33,9 +32,6 @@ sq_pytest_files(
             "external": True,
             # Each with its own skipif reason; macOS runs them all.
             "skips_on": {"linux": {
-                "test_tools_by_path.py::test_the_plugin_names_the_locked_llvm": (
-                    "what only macOS has: the SDK, libc++"
-                ),
                 "test_tools_by_path.py::test_the_proof_takes_the_xcode_the_caller_chose": (
                     "Xcode is macOS's"
                 ),

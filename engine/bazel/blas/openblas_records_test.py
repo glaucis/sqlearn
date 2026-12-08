@@ -1,8 +1,8 @@
-"""Hold OpenBLAS's step to engine/cmake/blas.cmake's arguments.
+"""Hold OpenBLAS's step to its arguments.
 
 The step's records test (//engine/bazel/blas:openblas_records_test), on the
-CMake cache the step hands over: each argument blas.cmake gives OpenBLAS's
-CMake is there with its value, the TARGET of this place among them (its
+CMake cache the step hands over: each argument of ARGUMENTS, step.sh's
+list, is there with its value, the TARGET of this place among them (its
 common code for the oldest processor of the architecture, never the
 runner's), the pin as SQ_OPENBLAS_COMMIT, and no compiler launcher: no test
 of the library reads which processor OpenBLAS was built for, so this one
@@ -56,8 +56,9 @@ ARGUMENTS = {
     "BUILD_BENCHMARKS": "OFF",
     "BUILD_DOUBLE": "ON",
 }
-"""blas.cmake's arguments with their values, but TARGET, the pin and the
-tools, which are this place's."""
+"""step.sh's arguments with their values, as CMake's ExternalProject gave
+them before Bazel, but TARGET, the pin and the tools, which are this
+place's."""
 
 NO_LAUNCHER = ("CMAKE_C_COMPILER_LAUNCHER", "CMAKE_ASM_COMPILER_LAUNCHER")
 """No ccache: Bazel caches the step's outputs whole."""
@@ -67,7 +68,7 @@ PIN = re.compile(r'^set\(SQ_OPENBLAS_COMMIT "([0-9a-f]{40})"\)$', re.MULTILINE)
 
 
 def failures(values: dict[str, str], pin: str, target: str) -> list[str]:
-    """Return each argument of blas.cmake the cache does not hold as given."""
+    """Return each argument of ARGUMENTS the cache does not hold as given."""
     wanted = {**ARGUMENTS, "TARGET": target, "SQ_OPENBLAS_COMMIT": pin}
     found = [
         f"{name} is {values.get(name, 'not set')}, not {value}"
@@ -101,7 +102,7 @@ def place_failures(record: Path, pins: Path, compiler: str) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    """Return 0 when the cache holds blas.cmake's arguments; print each that differs."""
+    """Return 0 when the cache holds the step's arguments; print each that differs."""
     record, pins = Path(argv[1]), Path(argv[2])
     values = cache(record)
     pinned = PIN.search(pins.read_text(encoding="utf-8"))
@@ -121,14 +122,14 @@ def main(argv: list[str]) -> int:
     if found:
         print(  # noqa: T201
             f"{len(found)} failures in all.\n"
-            "Fix: give OpenBLAS's step engine/cmake/blas.cmake's arguments, "
+            "Fix: give OpenBLAS's step these arguments (engine/bazel/blas/step.sh), "
             "and each tool and path from Bazel (engine/bazel/blas/step.bzl, "
             "step.sh)",
             file=sys.stderr,
         )
         return 1
     print(  # noqa: T201
-        f"OpenBLAS was built with blas.cmake's arguments, TARGET {argv[4]}, "
+        f"OpenBLAS was built with its arguments, TARGET {argv[4]}, "
         "by Bazel's tools alone"
     )
     return 0

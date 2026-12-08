@@ -1,4 +1,4 @@
-# The core group (engine/CMakeLists.txt, the sq_add_group call for core):
+# The core group:
 # errors, preconditions and the build's version, with no dependency. Its
 # build identity is a header written by //engine/bazel:identity.bzl, seen by
 # version.cpp alone (CMake's sq_build_identity): version.cpp is compiled in

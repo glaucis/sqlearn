@@ -59,7 +59,7 @@ Decomposition decompose(const std::vector<double> &a, std::size_t p) {
 }
 
 /// Return the eigen-decomposition of `a` by the benchmark's `driver`
-/// (SQ_LINALG_VARIANTS, a preset's build alone), with its scratch.
+/// (SQ_LINALG_VARIANTS, the development copy alone), with its scratch.
 /// @param a The matrix, symmetric and finite.
 /// @param p Its order.
 /// @param driver Which LAPACK driver.
@@ -426,7 +426,7 @@ TEST_CASE("eigenvalues LAPACK leaves out of order are answered ascending, each w
     }
 }
 
-// The benchmark's variants (SQ_LINALG_VARIANTS, a preset's build alone, never
+// The benchmark's variants (SQ_LINALG_VARIANTS, the development copy, never
 // the module): MRRR (dsyevr) beside dsyevd, and Accelerate's own threads for
 // one large matrix, each held to dsyevd's bounds before its time can choose
 // it (docs/specs/native-engine-phase-3a.md §4.2).

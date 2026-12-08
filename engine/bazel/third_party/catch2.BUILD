@@ -1,6 +1,6 @@
 # Catch2 3.16.1 from engine/third_party/catch2, at the commit
 # engine/cmake/pins.cmake names (SQ_CATCH2_COMMIT), as its own CMake builds
-# it for engine/CMakeLists.txt: the library and its main, with the flavour's
+# it for our CMake build before Bazel: the library and its main, with the flavour's
 # third-party flags (SQ_THIRD_PARTY_COPTS) and none of our warnings. Its own
 # BUILD.bazel, which this file stands in for, sets CATCH_CONFIG_BAZEL_SUPPORT;
 # CMake does not, so neither does this.

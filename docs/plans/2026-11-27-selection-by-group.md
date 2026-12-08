@@ -2,7 +2,7 @@
 type: plan
 tags: [checks, selection, tests, validation, benchmarks, groups, plan]
 summary: "Plan for selecting by group: a CMake manifest of the C++ groups and what they claim, comment-free per-group fingerprints of the module, per-group records for the validation runners and the Python test sets, the module fingerprint in the other checks, the coverage audit, and the benchmarks' due list."
-related: [docs/specs/selection-by-group.md, engine/cmake/groups.cmake]
+related: [docs/specs/selection-by-group.md]
 ---
 # Selecting by group Implementation Plan
 

@@ -18,9 +18,6 @@ from validation import _command, _llvm, _remote, _tools
 
 REPO = Path(__file__).resolve().parents[2]
 
-mac = pytest.mark.skipif(
-    sys.platform != "darwin", reason="what only macOS has: the SDK, libc++"
-)
 fetched = pytest.mark.skipif(
     not (REPO / "tools" / "bin").is_dir(), reason="bash tools/fetch.sh"
 )
@@ -271,7 +268,7 @@ def test_a_deep_command_trusts_no_earlier_proof(unproved: list[bool]) -> None:
 
 
 @pytest.mark.parametrize(
-    "words", [["clean", "local", "stale"], ["fetch", "local", "mathjax"]]
+    "words", [["clean", "local", "stale"], ["fetch", "local", "inventories"]]
 )
 def test_what_uses_no_tool_needs_none(words: list[str], unproved: list[bool]) -> None:
     """Cleaning and fetching work in a checkout without them."""
@@ -661,35 +658,6 @@ def test_a_hook_without_the_tools_takes_no_other(tmp_path: Path) -> None:
     done = _hook(tmp_path, PATH=f"{tmp_path / 'other'}:/usr/bin:/bin")
     assert done.returncode == 1
     assert "Fix: bash tools/fetch.sh" in done.stderr
-
-
-@mac
-@fetched
-def test_the_plugin_names_the_locked_llvm(tmp_path: Path) -> None:
-    """Mull's plugin, built for Homebrew's LLVM, is led to the one it runs in, and
-    again when that one moves."""
-    mull = REPO / "engine" / "build" / "mull"
-    plugins = list(mull.glob("*/lib/mull-ir-frontend-23"))
-    if not plugins:
-        pytest.skip("just fetch local mull")
-    linked = subprocess.run(
-        ["otool", "-L", str(plugins[0])], capture_output=True, text=True, check=True
-    ).stdout
-    assert "/opt/homebrew" not in linked
-    for library in ("libLLVM", "libclang-cpp"):
-        assert f"{REPO}/tools/.pixi/envs/default/lib/{library}.23.1.dylib" in linked
-    subprocess.run(["codesign", "--verify", str(plugins[0])], check=True)
-    root = plugins[0].parents[1] / "llvm-root"
-    assert root.read_text() == f"{REPO}/tools/.pixi/envs/default\n"
-
-
-def test_mull_is_fetched_again_when_the_llvm_moved() -> None:
-    """What is there is kept only for the LLVM it was led to."""
-    body = _justfile.dump()["recipes"]["_fetch-mull"]["body"]
-    text = "\n".join(str(line) for line in body)
-    assert "llvm-root" in text
-    assert "install_name_tool" in text
-    assert "codesign" in text
 
 
 def _macos_runner(tmp_path: Path, developer: Path) -> tuple[int, str, str, str]:

@@ -1,6 +1,6 @@
 # RapidCheck from engine/third_party/rapidcheck, at the commit
 # engine/cmake/pins.cmake names (SQ_RAPIDCHECK_COMMIT), as its own CMake
-# builds it for engine/CMakeLists.txt: the library alone (no tests, examples
+# built it for our CMake build before Bazel: the library alone (no tests, examples
 # or extras but its Catch2 header, sq_rapidcheck_catch), with its own C++11
 # and warnings, the flavour's third-party flags (SQ_THIRD_PARTY_COPTS) and
 # none of ours.

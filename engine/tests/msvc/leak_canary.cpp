@@ -1,7 +1,7 @@
 /// @file
 /// The leak check's canary (tests/msvc/leak_check.cpp): one test that drops
 /// a heap block's last pointer. Its CTest test passes only when the check
-/// failed the program with its report (canary/expect_finding.cmake).
+/// failed the program with its report.
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdlib>

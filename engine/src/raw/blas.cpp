@@ -1,6 +1,6 @@
 /// @file
 /// BLAS over a CBLAS: Accelerate's on macOS, OpenBLAS's on Linux
-/// (engine/cmake/blas.cmake). The spans' sizes checked, then their pointers
+///. The spans' sizes checked, then their pointers
 /// handed to the library, the one place they are. The same code for both:
 /// only the header, the library's integer and the threading call differ.
 #include "raw/blas.hpp"

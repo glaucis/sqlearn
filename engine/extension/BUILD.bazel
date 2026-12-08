@@ -1,4 +1,4 @@
-# The sqlearn DuckDB extension (engine/extension/CMakeLists.txt): its SQL
+# The sqlearn DuckDB extension: its SQL
 # functions and its load-time settings, compiled by Bazel file by file
 # against the submodules' headers, outside DuckDB's step, so an edit of a
 # sqlearn_* function compiles one file. It is linked into the module and the
@@ -23,11 +23,11 @@ package(features = [
     "parse_headers",
 ])
 
-# What the extension has where gram and linalg are built (SQ_BLAS and
-# SQ_LAPACK, engine/extension/CMakeLists.txt, lines 14 to 30): macOS and
+# What the extension has where gram and linalg are built (CMake's SQ_BLAS
+# and SQ_LAPACK before Bazel): macOS and
 # Linux, on Accelerate or OpenBLAS. Their functions' sources, the groups'
 # module copies, and SQ_GRAM and SQ_LINALG, which tell its entry to register
-# sqlearn_gram and the linear algebra; on Windows, where CMake builds
+# sqlearn_gram and the linear algebra; on Windows, where CMake built
 # neither (no BLAS until #89), the extension is as it was, with none of
 # them (ruling 10 of part 8a's plan).
 _BLAS_SOURCES = [
@@ -172,7 +172,7 @@ sq_args_test(
 )
 
 # The rendered describe file names the extension, its entry, its version and
-# DuckDB's, and leaves no word of the template unfilled: a template DuckDB
+# DuckDB's tag (read from engine/cmake/pins.cmake), and leaves no word of the template unfilled: a template DuckDB
 # changed fails here. On every place: Windows runs it under Git's bash.
 sh_test(
     name = "describe_test",
@@ -181,16 +181,20 @@ sh_test(
     args = [
         "$(rootpath :sqlearn_describe)",
         "$(rootpath //engine:version_file)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+        "$(rootpath //engine/bazel:pin_reader)",
     ],
     data = [
         ":sqlearn_describe",
+        "//engine:cmake/pins.cmake",
         "//engine:version_file",
+        "//engine/bazel:pin_reader",
     ],
 )
 
-# The SQL tests (engine/sqllogic/CMakeLists.txt): one test a file DuckDB's
+# The SQL tests: one test a file DuckDB's
 # runner takes (every .test, .test_slow and .test_coverage at any depth, as
-# engine/cmake/sql_tests.cmake selects them), each run by the runner built in
+# CMake selected them before Bazel), each run by the runner built in
 # the release flavour, with every file under test/ beside it (a data file a
 # test reads), so an edit to one reruns the tests that may read it.
 sq_sql_tests(

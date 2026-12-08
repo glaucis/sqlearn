@@ -93,8 +93,7 @@ _EVERY_FLAVOUR = [
     "mutate",
 ]
 
-# The rows of Clang's flags (warnings.cmake's and hardening.cmake's Clang
-# lines), not Windows': MSVC's are the msvc_* rows below (part 8a's task 4),
+# The rows of Clang's flags (flags.bzl's Clang rows), not Windows': MSVC's are the msvc_* rows below (part 8a's task 4),
 # and on Windows each Clang row is incompatible, listed in
 # engine/bazel/skipped_on_windows.txt (part 8b's task 10).
 _CLANG = SQ_NOT_ON_WINDOWS
@@ -120,7 +119,7 @@ _THIRD_PARTY = [
     "@rapidcheck",
 ]
 
-# warnings.cmake, lines 8-21 and Clang's 52-53.
+# Our warnings, as CMake's build of our code gave them, and Clang's.
 _WARNINGS = [
     "-Wall",
     "-Wextra",
@@ -135,7 +134,7 @@ _WARNINGS = [
     "-Werror",
     "-Wdocumentation",
     "-Wthread-safety",
-    # A probe in CMake (warnings.cmake, lines 54-77); both toolchains accept
+    # A probe in CMake; both toolchains accept
     # it today: see the note above _WARNINGS in engine/bazel/flags.bzl.
     "-Wlifetime-safety",
 ]
@@ -143,7 +142,7 @@ _WARNINGS = [
 _BUFFER_WARNING = ["-Wunsafe-buffer-usage"]
 
 # The hardened standard library: libc++'s mode on macOS, libstdc++'s
-# assertions on Linux (hardening.cmake, lines 28-29 and 306-314).
+# assertions on Linux.
 _EXTENSIVE = sq_by_place(
     "the hardened standard library's extensive mode",
     linux_aarch64 = ["-D_GLIBCXX_ASSERTIONS"],
@@ -222,7 +221,7 @@ _FAST = sq_by_place(
     for flavor in _EVERY_FLAVOUR
 ]
 
-# dev: hardening.cmake, lines 156 and 176-179. assert stays on: no NDEBUG,
+# dev: assert stays on: no NDEBUG,
 # as CMake's Debug build type.
 [
     sq_flags_test(
@@ -256,7 +255,7 @@ _FAST = sq_by_place(
     for target in _OURS
 ]
 
-# release: hardening.cmake, lines 31-79 and 269-281, with CMake's Release
+# release: the release hardening and levels, with CMake's Release
 # -DNDEBUG (sq_flavor_levels_only keeps it). -fstack-clash-protection is
 # left out on macOS: neither toolchain takes it there.
 [
@@ -303,15 +302,15 @@ _FAST = sq_by_place(
     for target in _OURS
 ]
 
-# The eight other flavours (hardening.cmake, lines 149-292; part 5), each held
-# on a group's development copy (core), its test program (test_core: its
+# The eight other flavours, each held on a group's development copy (core), its test program (test_core: its
 # compiles and its link) and a third-party library (cpptrace), in two suites:
 # `<flavour>_flavour_must_test`, what CMake's line for it gives, and
 # `<flavour>_flavour_must_not_test`, never fast math or FMA contraction
 # turned on, never another flavour's sanitizer or instrumentation. The
-# lists are written here from hardening.cmake, not read from flags.bzl.
+# lists are written here from CMake's lines for each flavour, as CMake's
+# build of our code gave them, not read from flags.bzl.
 
-# The sanitizer flavours' levels: CMake's SQ_DEBUG_OPTIONS (line 156).
+# The sanitizer flavours' levels: CMake's SQ_DEBUG_OPTIONS.
 _SANITIZER_LEVELS = [
     "-O1",
     "-g",
@@ -319,7 +318,7 @@ _SANITIZER_LEVELS = [
     "-ftrivial-auto-var-init=pattern",
 ]
 
-# Each flavour's sanitizers (lines 185-220), on the compile and the link of
+# Each flavour's sanitizers, on the compile and the link of
 # ours and on the compile of third-party code (sq_flavor_everywhere).
 _SANITIZER_OF = {
     "tsan": ["-fsanitize=thread"],
@@ -386,7 +385,7 @@ _LINUX_SECTIONS = sq_by_place(
     macos_arm64 = [],
 )
 
-# The release hardening, in release and profile (lines 46-79).
+# The release hardening, in release and profile.
 _RELEASE_HARDENING = [
     "-U_FORTIFY_SOURCE",
     "-D_FORTIFY_SOURCE=3",
@@ -477,8 +476,7 @@ _FLAVOUR = {
         third_party = ["-g"] + _SANITIZER_OF["lsan"] + ["-fno-sanitize-recover=all"] + _EXTENSIVE,
         third_party_not = ["-DNDEBUG"],
     ),
-    # Lines 194-198; cpptrace without TypeSanitizer (engine/cmake/cpptrace.cmake,
-    # lines 57-59), after the flavour's -fsanitize=type.
+    # cpptrace without TypeSanitizer, after the flavour's -fsanitize=type.
     "tysan": dict(
         # Catch2 and RapidCheck keep TypeSanitizer: cpptrace alone leaves it.
         catch2_not = ["-fno-sanitize=type"],
@@ -529,12 +527,10 @@ _FLAVOUR = {
             "-fcoverage-mapping",
         ],
     ),
-    # The sanitized DuckDB's (engine/bazel/sanitize.bzl): CMake's
-    # sqllogic-sanitize preset, dev's options and sanitizers on ours with
-    # Release's -DNDEBUG, which ours keep (sq_flavor_levels_only),
-    # Release's levels and the sanitizers on third-party code, as the
-    # preset's add_compile_options gives every object
-    # (engine/sqllogic/CMakeLists.txt, lines 41-58).
+    # The sanitized DuckDB's (engine/bazel/sanitize.bzl): dev's options and
+    # sanitizers on ours with Release's -DNDEBUG, which ours keep
+    # (sq_flavor_levels_only), Release's levels and the sanitizers on
+    # third-party code, as on every object of the sanitized DuckDB.
     "sanitize": dict(
         link = [
             "-fsanitize=address,undefined",
@@ -591,8 +587,7 @@ _FLAVOUR = {
     ),
 }
 
-# The flavours CMake builds with the locked LLVM alone (hardening.cmake, lines
-# 160-173).
+# The flavours built with the locked LLVM alone.
 _NEEDS_LLVM = [
     "lsan",
     "tysan",
@@ -714,7 +709,7 @@ _OURS_KINDS = [
 ]
 
 # The language: C++23 without extensions, hidden symbols, position-
-# independent code (groups.cmake, lines 11-23).
+# independent code.
 [
     sq_flags_test(
         name = "cxx23_%s_%s" % (
@@ -822,18 +817,18 @@ sq_canaries_test(
 sq_canaries_test(flavor = "debug")
 
 # MSVC's flags on Windows, a row a flavour (part 8a, task 4), written here
-# from the lines today's presets give on GitHub's Windows runners (runs
+# from the lines CMake's presets gave on GitHub's Windows runners (runs
 # 47638261902 and 47638264887, the same on x64 and arm64), not read from
-# flags.bzl; profile, which no Windows stage configured, from hardening.cmake
-# and CMake's RelWithDebInfo defaults. Each option's source beside it. Two
+# flags.bzl; profile, which no Windows stage configured, from CMake's
+# RelWithDebInfo defaults with our levels. Each option's source beside it. Two
 # tests a flavour and target: `msvc_<flavour>_<kind>` (sq_flags_test), every
 # option there and none of Clang's or rules_cc's MSVC defaults; and
 # `msvc_<flavour>_lines` (sq_args_test), no option on a compile or link of
 # ours but those and the toolchain's own (the probe's lists), run in its own
 # flavour alone (bazel.yml's -f flavor=<flavour>).
 
-# warnings.cmake, lines 24-49 and 85-88, and CMake's own /EHsc
-# (CMAKE_CXX_FLAGS) and C++23 (groups.cmake, line 14: -std:c++23).
+# MSVC's warnings and floating point, CMake's own /EHsc (CMAKE_CXX_FLAGS)
+# and C++23.
 _MSVC_OURS = [
     "/EHsc",
     "-std:c++23",
@@ -853,8 +848,8 @@ _MSVC_OURS = [
     "/fp:precise",
 ]
 
-# CMake's /DWIN32 /D_WINDOWS (CMAKE_CXX_FLAGS), windows.h's (groups.cmake,
-# lines 25-29) and the STL's hardening (hardening.cmake, line 146).
+# CMake's /DWIN32 /D_WINDOWS (CMAKE_CXX_FLAGS), windows.h's and the STL's
+# hardening.
 _MSVC_OURS_DEFINES = [
     "WIN32",
     "_WINDOWS",
@@ -882,10 +877,8 @@ _MSVC_NEVER = [
     "/fp:contract",
 ]
 
-# Each flavour (hardening.cmake, lines 93-147; CMake's /subsystem:console on
-# every program's link): ours (`ours`, a group's
-# compile: the runtime, /Z7 in every flavour as groups.cmake line 22 gives
-# ours, the levels; `ours_defines`, beyond _MSVC_OURS_DEFINES), the link of a
+# Each flavour (CMake's /subsystem:console on every program's link): ours
+# (`ours`, a group's compile: the runtime, /Z7 in every flavour, the levels; `ours_defines`, beyond _MSVC_OURS_DEFINES), the link of a
 # program of ours (`link`), third-party code (`third_party`, CMake's own
 # flags, its build type's defaults, the runtime, /Z7 in Debug and
 # RelWithDebInfo alone, dev's AddressSanitizer, the hardening define), and
@@ -1181,8 +1174,8 @@ sq_canaries_test(
 
 # The sanitizers' options go before the user's, who wins
 # (engine/bazel/sanitizer_env.sh): its cases, then the flavour's own, whose
-# entries are written here from CMake's SQ_TEST_ENVIRONMENT
-# (engine/cmake/hardening.cmake, lines 176-211), not read from flags.bzl.
+# entries are written here from CMake's SQ_TEST_ENVIRONMENT, not read from
+# flags.bzl.
 sh_test(
     name = "sanitizer_env_test",
     size = "small",
@@ -1309,6 +1302,31 @@ sh_test(
     ],
 )
 
+# No CMake file of ours but DuckDB's step's project
+# (engine/bazel/duckdb/CMakeLists.txt) and the three files of engine/cmake/
+# it includes: the first line of part 7's pass mark, read from git's listing
+# outside the submodules (OpenBLAS's own CMake is its submodule's). It reads
+# git's state, which Bazel does not see, so it runs every time.
+sh_test(
+    name = "cmake_files_test",
+    size = "small",
+    srcs = ["cmake_files_test.sh"],
+    args = [
+        "$(rootpath @sq_test_tools//:git)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+    ],
+    data = [
+        "//engine:cmake/pins.cmake",
+        "@sq_test_tools//:git",
+    ],
+    # Its results never enter the disk cache (no-cache), which a test run
+    # every time would grow on every run.
+    tags = [
+        "external",
+        "no-cache",
+    ],
+)
+
 # And its own cases, on a scratch checkout of stand-in submodules
 # (pins_cases_test.sh): every pin matched passes; a submodule missing, moved
 # (DuckDB nested in duckdb-python among them) or edited, a pin that is no
@@ -1331,67 +1349,6 @@ sh_test(
         "//engine:cmake/pins.cmake",
         "@sq_test_tools//:git",
     ],
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
-)
-
-# Bazel's Mull (engine/bazel/toolchain/mull.bzl) is the release
-# just/fetch.just pins: the version and both archives' SHA-256, read from
-# both files, on every place (it reads text alone).
-sh_test(
-    name = "mull_pins_test",
-    size = "small",
-    srcs = ["mull_pins_test.sh"],
-    args = [
-        "$(rootpath //engine/bazel/toolchain:mull.bzl)",
-        "$(rootpaths //:justfiles)",
-    ],
-    data = [
-        "//:justfiles",
-        "//engine/bazel/toolchain:mull.bzl",
-    ],
-    # Not Windows': Mull is macOS's alone (ruling 10 of part 8a's plan).
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
-)
-
-# Bazel's MathJax (engine/bazel/toolchain/mathjax.bzl) is the release
-# just/fetch.just pins: the version and both tarballs' integrities, read
-# from both files, on every place (it reads text alone).
-sh_test(
-    name = "mathjax_pins_test",
-    size = "small",
-    srcs = ["mathjax_pins_test.sh"],
-    args = [
-        "$(rootpath //engine/bazel/toolchain:mathjax.bzl)",
-        "$(rootpaths //:justfiles)",
-    ],
-    data = [
-        "//:justfiles",
-        "//engine/bazel/toolchain:mathjax.bzl",
-    ],
-    # Not Windows': the docs are not built there (ruling 10 of part 8a's plan).
-    target_compatible_with = SQ_NOT_ON_WINDOWS,
-)
-
-# And it lays the two packages out as the recipe's copy lines do: its
-# mathjax/ holds the files of the tree _fetch-mathjax writes into
-# docs/_static/mathjax/, less the recipe's .pinned stamp, and no other.
-py_test(
-    name = "mathjax_layout_test",
-    size = "small",
-    srcs = ["mathjax_layout_test.py"],
-    args = [
-        "$(rootpath @sq_mathjax//:mathjax/tex-chtml.js)",
-        "$(rootpaths //:justfiles)",
-    ],
-    data = [
-        "//:justfiles",
-        "@sq_mathjax//:files",
-        "@sq_mathjax//:mathjax/tex-chtml.js",
-        "@sq_mathjax//:npm",
-    ],
-    # No __init__.py is made: the test imports nothing of this package.
-    legacy_create_init = 0,
-    # Not Windows': the docs are not built there (ruling 10 of part 8a's plan).
     target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
@@ -1455,8 +1412,8 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
-# cpptrace is compiled with the back-ends engine/cmake/cpptrace.cmake chooses
-# and nothing of libdwarf or zstd: its archive's symbols say so, read by the
+# cpptrace is compiled with the back-ends its overlay chooses
+# (engine/bazel/third_party/cpptrace.BUILD) and nothing of libdwarf or zstd: its archive's symbols say so, read by the
 # locked llvm-nm, or on Windows, where none is locked, from the archive's
 # names themselves (cpptrace_test.sh).
 sh_test(
@@ -1654,7 +1611,7 @@ sh_test(
 
 # The crash group's tests alone leave the tysan flavour (its skip_flavors:
 # TypeSanitizer cannot see the kernel's writes of siginfo and ucontext),
-# every other group's run there, as engine/CMakeLists.txt has it.
+# every other group's run there.
 sq_left_out_test(
     name = "crash_out_of_tysan_test",
     flavor = "tysan",

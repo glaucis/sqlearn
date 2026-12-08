@@ -1,25 +1,21 @@
 """@sq_mull: Mull's runner, reporter and frontend plugin for LLVM 23, from
-Mull's GitHub release for macOS arm64 (docs/specs/bazel.md; Bazel's form of
-just/fetch.just's _fetch-mull, which part 7 retires).
+Mull's GitHub release for macOS arm64 (docs/specs/bazel.md): the one home of
+Mull's pins, since part 7 deleted the fetch recipe that came before it.
 
 The two archives are downloaded once into Bazel's repository cache
 (docs/architecture/stores.md), each checked against its SHA-256 below. The
 plugin names Homebrew's LLVM by its path; it is led to the locked LLVM's
 libraries (tools/.pixi/envs/default/lib), the clang it is loaded into, with
-`install_name_tool`, and signed again with `codesign`, as _fetch-mull does:
-two LLVMs in one clang would not work. A moved lock, or the libraries
+`install_name_tool`, and signed again with `codesign`: two LLVMs in one
+clang would not work. A moved lock, or the libraries
 themselves, make the repository again.
 
-Mull exists on macOS alone here, as `just fetch local mull`: elsewhere the
-repository holds the same names with no file, and nothing builds the
-flavour mutate there (engine/bazel/flags.bzl).
-
-The pins are just/fetch.just's: //engine/bazel/tests:mull_pins_test holds
-them equal until part 7 deletes that recipe.
+Mull exists on macOS alone here: elsewhere the repository holds the same
+names with no file, and nothing builds the flavour mutate there
+(engine/bazel/flags.bzl).
 """
 
-# Mull's release, and the SHA-256 of each archive (just/fetch.just's
-# mull_version, mull_runner_sha256 and mull_plugin_sha256).
+# Mull's release, and the SHA-256 of each archive.
 MULL_VERSION = "0.39.1"
 MULL_RUNNER_SHA256 = "2ffeb4d0d91199c4c7588b26f018e70a057b2fd784f01421bcbdea0592106e3b"
 MULL_PLUGIN_SHA256 = "73521db507f6483b01cb72a263f7c3079164b34c77a771fbc873d87df7ba04bd"
@@ -27,7 +23,7 @@ MULL_PLUGIN_SHA256 = "73521db507f6483b01cb72a263f7c3079164b34c77a771fbc873d87df7
 _RELEASE = "https://github.com/mull-project/mull/releases/download/" + MULL_VERSION
 
 # The runner and reporter, and the plugin for LLVM 23, each built on macOS
-# 26.7.2 (the archives' names, as just/fetch.just's).
+# 26.7.2 (the archives' names).
 _RUNNER = "Mull-{}-macOS-aarch64-26.7.2.zip".format(MULL_VERSION)
 _PLUGIN_ARCHIVE = "Mull-23-{}-LLVM-23.1.4-macOS-aarch64-26.7.2.zip".format(MULL_VERSION)
 

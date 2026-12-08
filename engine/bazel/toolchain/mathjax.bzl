@@ -1,46 +1,40 @@
 """@sq_mathjax: MathJax 4 and its font, for the docs (//:docs_test), from the
-npm registry (docs/specs/bazel.md; Bazel's form of just/fetch.just's
-_fetch-mathjax, which part 7 retires).
+npm registry (docs/specs/bazel.md): the one home of MathJax's pins and of its
+layout, since part 7 deleted the fetch recipe that came before it.
 
 The two tarballs are downloaded once into Bazel's repository cache
 (docs/architecture/stores.md), each checked against its sha512 `integrity`
 below: a tarball whose bytes differ is refused, and nothing is laid out.
-Each is unpacked whole under `npm/<name>/`, the names the recipe gives them
-(`mathjax`, `font`), and what the docs read is copied under `mathjax/` as
-the recipe's copy lines lay out docs/_static/mathjax/: `tex-chtml.js` and
-`LICENSE`; MathJax's `input/`, `ui/` and `a11y/` whole; the font's `chtml/`
-under `fonts/mathjax-newcm-font/`. The recipe's `.pinned` stamp is not
-written: the repository is made again when a pin here moves.
-
-The pins are just/fetch.just's: //engine/bazel/tests:mathjax_pins_test holds
-them equal, and //engine/bazel/tests:mathjax_layout_test holds `mathjax/` to
-the recipe's copy lines, until part 7 deletes that recipe.
+Each is unpacked whole under `npm/<name>/` (`mathjax`, `font`), and what
+the docs read is copied under `mathjax/`, which //:docs_test places at
+docs/_static/mathjax/: `tex-chtml.js` and `LICENSE`; MathJax's `input/`,
+`ui/` and `a11y/` whole; the font's `chtml/` under
+`fonts/mathjax-newcm-font/`. The repository is made again when a pin here
+moves.
 """
 
-# MathJax's release, and the sha512 integrity of each tarball
-# (just/fetch.just's mathjax_version, mathjax_integrity and font_integrity).
+# MathJax's release, and the sha512 integrity of each tarball.
 MATHJAX_VERSION = "4.1.3"
 MATHJAX_INTEGRITY = "sha512-BN/8Pkgn7G1pIDYJqd9md+JHsE/jydSYbyOZnSdSA0WziuVO8mRxdYiWFumkVVly/8U+hm9DpIIoWuvySverzw=="
 FONT_INTEGRITY = "sha512-gzAB3dFHilHX1l5x2xUqRL+1jDQt3Fyza1DkEMVXWC4E8SvsGdlgEza47HYi2WhVcgfkvf4zgUGzuhbq3Pjlew=="
 
 _REGISTRY = "https://registry.npmjs.org"
 
-# Each package: the recipe's name for it, its npm name, its tarball's name
-# and its integrity.
+# Each package: its name under npm/, its npm name, its tarball's name and
+# its integrity.
 _PACKAGES = [
     ("mathjax", "mathjax", "mathjax", MATHJAX_INTEGRITY),
     ("font", "@mathjax/mathjax-newcm-font", "mathjax-newcm-font", FONT_INTEGRITY),
 ]
 
-# The recipe's copy lines: (folders?, sources under npm/, target under
-# mathjax/).
+# What is copied: (folders?, sources under npm/, target under mathjax/).
 _COPIES = [
     (False, ["mathjax/tex-chtml.js", "mathjax/LICENSE"], ""),
     (True, ["mathjax/input", "mathjax/ui", "mathjax/a11y"], ""),
     (True, ["font/chtml"], "fonts/mathjax-newcm-font"),
 ]
 
-_FIX = "look at the registry's answer; the pins move with just/fetch.just's, in one commit"
+_FIX = "look at the registry's answer; the version and both integrities move together, in one commit"
 
 _BUILD = """# Written by engine/bazel/toolchain/mathjax.bzl: MathJax {version}.
 package(default_visibility = ["//visibility:public"])
@@ -51,12 +45,6 @@ exports_files(["mathjax/tex-chtml.js"])
 filegroup(
     name = "files",
     srcs = glob(["mathjax/**"]),
-)
-
-# The two packages, whole, as unpacked (//engine/bazel/tests:mathjax_layout_test).
-filegroup(
-    name = "npm",
-    srcs = glob(["npm/**"]),
 )
 """
 
@@ -88,5 +76,5 @@ def _mathjax_impl(rctx):
 
 sq_mathjax = repository_rule(
     implementation = _mathjax_impl,
-    doc = "MathJax and its font from npm, at just/fetch.just's pins, laid out as docs/_static/mathjax/.",
+    doc = "MathJax and its font from npm, at the pins above, laid out as docs/_static/mathjax/.",
 )

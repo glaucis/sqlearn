@@ -44,14 +44,14 @@ sq_test_tools = use_repo_rule("//engine/bazel/toolchain:test_tools.bzl", "sq_tes
 sq_test_tools(name = "sq_test_tools")
 
 # Mull's runner, reporter and LLVM 23 plugin, for the flavour mutate on
-# macOS: downloaded into the repository cache at just/fetch.just's pins, the
+# macOS: downloaded into the repository cache at its pins, the
 # plugin led to the locked LLVM (engine/bazel/toolchain/mull.bzl).
 sq_mull = use_repo_rule("//engine/bazel/toolchain:mull.bzl", "sq_mull")
 
 sq_mull(name = "sq_mull")
 
 # MathJax and its font, for the docs (//:docs_test): downloaded into the
-# repository cache at just/fetch.just's pins, each tarball checked by its
+# repository cache at its pins, each tarball checked by its
 # integrity, laid out as docs/_static/mathjax/ (engine/bazel/toolchain/mathjax.bzl).
 sq_mathjax = use_repo_rule("//engine/bazel/toolchain:mathjax.bzl", "sq_mathjax")
 

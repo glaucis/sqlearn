@@ -1,6 +1,6 @@
 """sq_group, the one macro every C++ group of engine/src/ uses
-(docs/specs/bazel.md, §6.4): Bazel's form of engine/cmake/groups.cmake's
-sq_add_group.
+(docs/specs/bazel.md, §6.4): Bazel's form of CMake's sq_add_group, which
+it replaced.
 
 A group gives these targets in its package:
 
@@ -9,7 +9,7 @@ A group gives these targets in its package:
   compiled against the other groups' development copies, whose definitions
   reach it as CMake's PUBLIC ones do. A program takes only the objects it
   uses (as CMake's archive). Tests, replays and benchmarks link it, as every
-  program of a CMake preset links the libraries that carry the test-only
+  program of a CMake preset linked the libraries that carry the test-only
   definitions.
 - `:<name>_module`, the shipped objects: the same sources with no test-only
   definition and every object kept (alwayslink), against the other groups'
@@ -86,7 +86,7 @@ CMake builds there: `not_on_windows` names what macOS and Linux alone build
 handler, with no clang-tidy test: no check runs there), and `windows_skipped`
 a group not built there at all (gram and linalg). A test program there adds
 SQ_TEST_PROGRAM_COPTS (MSVC's /wd4702) and, in MSVC's debug, links the debug
-heap's leak check (SQ_TEST_PROGRAM_DEPS), as groups.cmake gives every test
+heap's leak check (SQ_TEST_PROGRAM_DEPS), as CMake gave every test
 program under MSVC; `test_args_on_windows` gives its arguments in one of
 MSVC's flavours (crash's `~[dies]` in dev, CMake's ARGS).
 
@@ -118,8 +118,7 @@ load(":platforms.bzl", "SQ_BLAS_LINK", "SQ_CPPTRACE_DEFINES", "SQ_CPPTRACE_LINK"
 load(":tidy.bzl", "sq_tidy_tests")
 
 # What every test program links besides its group: Catch2 with its main,
-# and RapidCheck with its Catch2 header (engine/CMakeLists.txt,
-# sq_rapidcheck_catch), compiled from the submodules
+# and RapidCheck with its Catch2 header, compiled from the submodules
 # (engine/bazel/third_party/).
 _TEST_LIBRARIES = [
     "@catch2",
@@ -130,8 +129,8 @@ _TEST_LIBRARIES = [
 
 _NO_TEST = "a group without a test: say `tests = None` and why"
 
-# The group allowed raw memory, which takes SQ_RAW_COPTS (CMake's choice by
-# name, engine/CMakeLists.txt).
+# The group allowed raw memory, which takes SQ_RAW_COPTS (chosen by name,
+# as CMake chose it).
 _RAW = "raw"
 
 # The test-only definitions a group may give its development copy. Each
@@ -598,9 +597,8 @@ def sq_group(
         {"//conditions:default": []},
     )
 
-    # The program's copts: the group's, and MSVC's C4702 off (groups.cmake,
-    # lines 209-214). Its deps: in MSVC's debug, the debug heap's leak check
-    # too (lines 215-219).
+    # The program's copts: the group's, and MSVC's C4702 off. Its deps: in
+    # MSVC's debug, the debug heap's leak check too.
     program_copts = copts + SQ_TEST_PROGRAM_COPTS
     cc_binary(
         name = program,
@@ -641,8 +639,7 @@ def sq_group(
             {"//conditions:default": []},
         ),
         data = data,
-        # CTest's TIMEOUT of 300 s (groups.cmake, SQ_TEST_TIMEOUT) is
-        # `moderate`'s.
+        # CTest's TIMEOUT of 300 s, before Bazel, is `moderate`'s.
         size = "small",
         timeout = "moderate",
         target_compatible_with = compatible,

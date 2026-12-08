@@ -1,7 +1,7 @@
 /// @file
 /// LAPACK over Accelerate's on macOS (ACCELERATE_NEW_LAPACK) and OpenBLAS's
 /// on Linux (reference LAPACK from C, OpenBLAS's own routines where it has
-/// them; engine/cmake/blas.cmake), 32-bit integers in both: the spans' sizes
+/// them; engine/bazel/blas), 32-bit integers in both: the spans' sizes
 /// checked, then their pointers handed to the library, the one place they
 /// are. The same code for both: only the declarations, the library's integer
 /// and the threading calls differ.
@@ -23,7 +23,7 @@
 #include <openblas_config.h> // IWYU pragma: keep (blasint)
 
 // OpenBLAS installs no lapack.h without LAPACKE, which is not built
-// (engine/cmake/blas.cmake): the routines called here, declared as its C
+//: the routines called here, declared as its C
 // LAPACK defines them (lapack-netlib/SRC/*.c, OpenBLAS's interface/lapack),
 // with no hidden lengths for the character arguments. They return nothing
 // the code reads: info carries the outcome (dlange_ its norm).

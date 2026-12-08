@@ -1,6 +1,6 @@
 # The bindings: sqlearn._native, built against DuckDB's, duckdb-python's and
-# nanobind's headers with duckdb-python's definitions (engine/CMakeLists.txt,
-# sq_bindings), compiled by Bazel file by file, outside DuckDB's step. They
+# nanobind's headers with duckdb-python's definitions (CMake's sq_bindings
+# before Bazel), compiled by Bazel file by file, outside DuckDB's step. They
 # need the module, so they are no group: no test program of their own, and
 # only the module takes them. Their tests:
 #   tools/bin/bazel test //engine/src/bindings:all

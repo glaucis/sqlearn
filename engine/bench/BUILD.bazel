@@ -1,7 +1,7 @@
 # The hardening benchmark's operations, one file for each of libc++'s modes
 # none, fast and extensive (hardening_ops.hpp), which the raw group's test of
 # them (engine/tests/raw/test_hardening_modes.cpp) links in every flavour:
-# engine/bench/CMakeLists.txt's sq_hardening_modes. And the benchmark
+# CMake's sq_hardening_modes before Bazel. And the benchmark
 # programs, below.
 #
 # Each file sets _LIBCPP_HARDENING_MODE itself, before any header, so the
@@ -89,15 +89,15 @@ sq_flags_test(
     target = ":hardening_modes",
 )
 
-# The benchmark programs (docs/specs/bazel.md, §6.12; ADR 0072), as
-# engine/bench/CMakeLists.txt builds them: built in the optimised flavours,
+# The benchmark programs (docs/specs/bazel.md, §6.12; ADR 0072), as CMake
+# built them before Bazel: built in the optimised flavours,
 # release and profile, alone, since a timing of the sanitized or -O0 build
 # measures the build, not the code. Elsewhere incompatible, never `manual`,
 # so a build of //engine/... or :all skips them in dev and builds them in
 # release. No target runs one, and no check does: the bench queue runs them
 # by hand, on Tomas's go-ahead (part 7 points it at these). Each with our
 # flags, nanobench (@nanobench, a system include) and the groups'
-# development copies, as CMake's preset objects carry SQ_LINALG_VARIANTS.
+# development copies, which carry SQ_LINALG_VARIANTS.
 # Not on Windows, where no stage builds them (ruling 10 of part 8a's plan).
 _OPTIMISED = select({
     "//engine:flavor_profile": [],

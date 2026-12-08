@@ -92,7 +92,7 @@ export SQ_TOOLS := tools
 
 export PATH := if os() == "windows" { env("PATH") } else { tools + ":" + env("PATH") }
 
-# LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as engine/cmake/toolchain-llvm.cmake finds it
+# LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as Bazel's @sq_locked_llvm finds it
 llvm_named := env("SQ_LLVM_ROOT", "")
 llvm_root := if llvm_named != "" { llvm_named } else { parent_directory(tools) / ".pixi" / "envs" / "default" }
 llvm := llvm_root + "/bin"

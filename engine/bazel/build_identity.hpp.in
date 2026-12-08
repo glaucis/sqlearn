@@ -1,10 +1,10 @@
 /// @file
-/// The build identity, written by CMake (sq_build_identity in
-/// engine/CMakeLists.txt) into the build directory, and included by
+/// The build identity, written by Bazel (sq_build_identity in
+/// engine/bazel/identity.bzl) into the output tree, and included by
 /// core/version.cpp alone. A header rather than definitions on the command
 /// line: Mull re-reads a file's command line from its debug information,
 /// cannot parse a quoted value with a space in it (the compiler's), and
-/// would warn on every build of the mutate preset.
+/// would warn on every build of the mutate flavour.
 #pragma once
 
 #define SQ_SQLEARN_VERSION "@SQ_SQLEARN_VERSION@"

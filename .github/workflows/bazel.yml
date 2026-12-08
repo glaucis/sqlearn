@@ -301,13 +301,6 @@ jobs:
       - name: The tests' targets, built
         if: inputs.tier != 'full'
         run: tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters="$TAG_FILTERS" --skip_incompatible_explicit_targets --target_pattern_file="$RUNNER_TEMP/targets.txt"
-      # test_tools_by_path reads Mull's plugin where `just fetch local mull`
-      # puts it (engine/build/mull), which a fresh runner lacks: macOS, the
-      # place of Mull's proof, fetches it, so the test runs rather than
-      # skips (run 47964469628).
-      - name: Mull, as just fetch local mull fetches it
-        if: runner.os == 'macOS'
-        run: just fetch local mull
       - name: The time the tests start, marked
         run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests

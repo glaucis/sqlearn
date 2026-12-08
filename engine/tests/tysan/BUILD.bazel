@@ -1,6 +1,5 @@
-# TypeSanitizer's hook for aligned_alloc on macOS (SQ_TYSAN_HOOK,
-# engine/cmake/hardening.cmake, lines 194-211, which says why;
-# engine/tests/CMakeLists.txt, lines 101-130): the shared library every
+# TypeSanitizer's hook for aligned_alloc on macOS (aligned_alloc_hook.cpp
+# says why): the shared library every
 # program of the tysan flavour loads (engine/bazel/flags.bzl's
 # SQ_PROGRAM_DEPS), and its two tests on one program that throws one
 # exception type after another. With the hook the program must pass; without

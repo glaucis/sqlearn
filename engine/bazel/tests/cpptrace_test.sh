@@ -1,8 +1,9 @@
 #!/bin/sh
 # The cpptrace test (//engine/bazel/tests:cpptrace_test): Bazel's form of
-# engine/cmake/cpptrace.cmake's guard. cpptrace's archive calls none of
-# libdwarf (LGPL-2.1, never in what ships, ADR 0066) or zstd, and takes its
-# symbols and stack through the back-ends that file chooses: dladdr and, on
+# CMake's cpptrace guard. cpptrace's archive calls none of libdwarf
+# (LGPL-2.1, never in what ships, ADR 0066) or zstd, and takes its symbols
+# and stack through the back-ends engine/bazel/third_party/cpptrace.BUILD
+# chooses: dladdr and, on
 # macOS, the system's libunwind; on Windows dbghelp's SymInitialize and the
 # Windows API's RtlCaptureStackBackTrace.
 #
@@ -57,7 +58,7 @@ if [ -n "$foreign" ]; then
 fi
 for name in $want; do
     if ! printf '%s\n' "$symbols" | grep -qE " U _?$name\$"; then
-        echo "$archive does not call $name: not the back-end engine/cmake/cpptrace.cmake chooses." >&2
+        echo "$archive does not call $name: not the back-end cpptrace.BUILD chooses." >&2
         echo "Fix: see the local_defines of engine/bazel/third_party/cpptrace.BUILD" >&2
         failed=1
     fi

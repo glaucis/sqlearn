@@ -1,7 +1,7 @@
 /// @file
 /// The debug heap's leak check for MSVC's debug flavour (spec §3.2 of
 /// docs/specs/native-engine-phase-1.md; docs/specs/windows.md §4.10). Every
-/// test program of that flavour links it (engine/cmake/groups.cmake).
+/// test program of that flavour links it.
 ///
 /// Its object is built in the library initialisation segment, before any
 /// object of the program or its libraries (Catch2's, RapidCheck's), so the

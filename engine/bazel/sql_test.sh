@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One SQL test (engine/bazel/sql_test.bzl): DuckDB's sqllogictest runner over
 # one file of the extension's tests, as CTest's sqllogic test runs them all
-# (engine/sqllogic/CMakeLists.txt).
+#.
 #
 #   sql_test.sh <runner> <test directory> <file>
 #

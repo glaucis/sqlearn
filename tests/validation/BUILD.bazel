@@ -24,7 +24,6 @@ _LICENCE_TEXTS = [
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {},
     options = {
         # It runs the validation runners, which import duckdb and record
         # the results' environment (scikit-learn's version among it), in a

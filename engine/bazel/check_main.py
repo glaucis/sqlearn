@@ -732,7 +732,7 @@ def mathjax_missing(html: Path) -> str | None:
     return (
         f"{MATHJAX} is not in the html build: the pages would load no MathJax.\n"
         "Fix: place MathJax at docs/_static/mathjax (//:docs_test's placed "
-        ":mathjax; by hand, just fetch local mathjax)"
+        ":mathjax, from @sq_mathjax)"
     )
 
 

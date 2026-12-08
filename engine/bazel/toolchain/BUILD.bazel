@@ -36,16 +36,6 @@ exports_files(
     ],
 )
 
-# Mull's and MathJax's pins, which //engine/bazel/tests:mull_pins_test and
-# :mathjax_pins_test hold to just/fetch.just's.
-exports_files(
-    [
-        "mathjax.bzl",
-        "mull.bzl",
-    ],
-    visibility = ["//engine/bazel/tests:__pkg__"],
-)
-
 # The wrapper every tool of the two toolchains is run through, which repos.bzl
 # fills in for each tool; tests/:wrapper_test runs it.
 exports_files(
@@ -154,7 +144,7 @@ _DSYM_ON_MACOS = sq_by_place(
 
 # Apple's archiver and linker write each object's modification time unless
 # ZERO_AR_DATE is set, so a rebuilt object of the same bytes would change the
-# archive and the program (engine/cmake/groups.cmake, sq_stable_link).
+# archive and the program.
 cc_args(
     name = "zero_ar_date",
     actions = [
@@ -281,7 +271,7 @@ cc_feature(
 )
 
 # (b) Another repository's include folders as system ones (-isystem), the
-# same as CMake's SYSTEM on the third-party targets (engine/CMakeLists.txt):
+# same as CMake's SYSTEM on the third-party targets:
 # our warnings, as errors, cover our code and not the headers of Catch2,
 # RapidCheck or cpptrace. On in both toolchains.
 cc_feature(

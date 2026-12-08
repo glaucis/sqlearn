@@ -1,6 +1,5 @@
 #!/bin/sh
-# A canary's check under Bazel (sq_canary, engine/bazel/compile_test.bzl),
-# the twin of expect_finding.cmake:
+# A canary's check under Bazel (sq_canary, engine/bazel/compile_test.bzl):
 #
 #   REPORT=<the sanitizer's report> [WHERE=<the fault's file>:] expect_finding.sh <program>
 #

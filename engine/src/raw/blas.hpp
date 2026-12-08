@@ -77,7 +77,7 @@ void single_threaded_blas() noexcept;
 
 #ifdef SQ_LINALG_VARIANTS
 /// Overwrite `c` with the product a b of two n × n matrices (dgemm), for the
-/// benchmark's checks of its answers alone: a preset's build, never the
+/// benchmark's checks of its answers alone: the development copy, never the
 /// module users get.
 /// @param a The left matrix, column-major, exactly n · n values.
 /// @param b The right matrix, column-major, exactly n · n values.
