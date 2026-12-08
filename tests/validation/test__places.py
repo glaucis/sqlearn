@@ -170,12 +170,19 @@ def test_a_machine_that_is_not_there_is_refused(place, name):
         _places.machine(place, name)
 
 
-def test_bazel_has_linux_and_windows_each_runner_once():
-    """bazel.yml's places (macOS joins at task 11): each a place of the
-    table, and no runner's label serves two of them."""
-    assert _places.BAZEL == ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
+def test_bazel_has_macos_linux_and_windows_each_runner_once():
+    """bazel.yml's places (macOS since part 7b's task 11): each a place of
+    the table, and no runner's label serves two of them."""
+    assert _places.BAZEL == (
+        "macos-arm64",
+        "linux-x64",
+        "linux-arm64",
+        "windows-x64",
+        "windows-arm64",
+    )
     runners = [_places.PLACES[name].runner for name in _places.BAZEL]
     assert runners == [
+        "xcode-27",
         "ubuntu-24.04",
         "ubuntu-24.04-arm",
         "windows-2025",

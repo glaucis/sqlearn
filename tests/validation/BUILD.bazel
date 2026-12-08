@@ -73,7 +73,12 @@ sq_pytest_files(
             "tags": ["no-sandbox"],
             "tree": True,
         },
-        "test__bazel_runs.py": {"data": ["//engine/bazel:skipped_on_linux.txt"]},
+        "test__bazel_runs.py": {
+            "data": [
+                "//engine/bazel:skipped_on_linux.txt",
+                "//engine/bazel:skipped_on_macos.txt",
+            ],
+        },
         "test__bench.py": {"data": ["_fake_bazel.py"]},
         # ccache comes from the locked tools' folder on PATH.
         "test__build_cache.py": {},

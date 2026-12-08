@@ -1729,8 +1729,9 @@ sq_python_compatibilities(name = "python_compatibilities")
 # What part 2 wrote twice has one home (engine/bazel/platforms.bzl and
 # //engine/bazel/platforms): a second copy of a setting, a literal, the
 # toolchain's search or the message of a place not built yet fails here; so
-# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt or
-# skipped_on_windows.txt, a skip list off their one scheme, or the tag
+# does a Bazel file that writes a test of engine/bazel/skipped_on_linux.txt,
+# skipped_on_windows.txt or skipped_on_macos.txt, a skip list off their one
+# scheme, or the tag
 # "external" without "no-cache" beside it.
 py_test(
     name = "one_home_test",
@@ -1740,11 +1741,13 @@ py_test(
         "--skips",
         "$(rootpath //engine/bazel:skipped_on_linux.txt)",
         "$(rootpath //engine/bazel:skipped_on_windows.txt)",
+        "$(rootpath //engine/bazel:skipped_on_macos.txt)",
         "$(rootpaths //:checked_bazel_files)",
     ],
     data = [
         "//:checked_bazel_files",
         "//engine/bazel:skipped_on_linux.txt",
+        "//engine/bazel:skipped_on_macos.txt",
         "//engine/bazel:skipped_on_windows.txt",
     ],
     # No __init__.py is made: the test imports nothing of this package.

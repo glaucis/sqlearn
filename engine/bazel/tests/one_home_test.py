@@ -8,14 +8,15 @@ search for the C++ toolchain, and the message of a place not built yet; part
 this test fails, naming each second copy, when one comes back.
 
     one_home_test.py --skips <skipped_on_linux.txt> <skipped_on_windows.txt>
-        <every Bazel file of ours ...>
+        <skipped_on_macos.txt> <every Bazel file of ours ...>
 
 The files are //:checked_bazel_files: every BUILD.bazel, .bzl,
 MODULE.bazel and REPO.bazel of the repository the checks take. The tests
 a run skips as incompatible are listed in one list a system,
-engine/bazel/skipped_on_linux.txt and engine/bazel/skipped_on_windows.txt,
-and there alone: no Bazel file writes one of their labels (the workflow's
-test holds bazel.yml to them). The two are one scheme, read by one check:
+engine/bazel/skipped_on_linux.txt, engine/bazel/skipped_on_windows.txt and
+engine/bazel/skipped_on_macos.txt, and there alone: no Bazel file writes one
+of their labels (the workflow's test holds bazel.yml to them). The three are
+one scheme, read by one check:
 each names that check (`python -m validation._bazel_runs skipped`, which
 bazel.yml runs with the list of its system), opens with its `[change]`
 section, and holds only `[row]` lines and lines of a label, a space and a
@@ -220,6 +221,7 @@ def _once(what: str, places: list[Place], home: str) -> list[str]:
 SKIPS = (
     "engine/bazel/skipped_on_linux.txt",
     "engine/bazel/skipped_on_windows.txt",
+    "engine/bazel/skipped_on_macos.txt",
 )
 
 # The one check that reads both lists, as each names it in its header.
@@ -463,7 +465,7 @@ def problems(files: dict[str, str]) -> list[str]:
 
 def main(argv: list[str]) -> int:
     """Return 0 when everything written once has one home."""
-    given = argv[2:4]
+    given = argv[2 : 2 + len(SKIPS)]
     if (
         argv[1:2] != ["--skips"]
         or len(given) != len(SKIPS)
@@ -471,9 +473,10 @@ def main(argv: list[str]) -> int:
     ):
         print(  # noqa: T201
             f"one_home_test.py takes --skips {' '.join(SKIPS)} first.\n"
-            "Fix: give it $(rootpath //engine/bazel:skipped_on_linux.txt) "
-            "and $(rootpath //engine/bazel:skipped_on_windows.txt) after "
-            "--skips in its BUILD.bazel",
+            "Fix: give it $(rootpath //engine/bazel:skipped_on_linux.txt), "
+            "$(rootpath //engine/bazel:skipped_on_windows.txt) and "
+            "$(rootpath //engine/bazel:skipped_on_macos.txt) after --skips "
+            "in its BUILD.bazel",
             file=sys.stderr,
         )
         return 1
@@ -487,7 +490,9 @@ def main(argv: list[str]) -> int:
             file=sys.stderr,
         )
         return 1
-    files = {path: Path(path).read_text(encoding="utf-8") for path in argv[4:]}
+    files = {
+        path: Path(path).read_text(encoding="utf-8") for path in argv[2 + len(SKIPS) :]
+    }
     if "engine/BUILD.bazel" not in files:
         print(  # noqa: T201
             "//engine:bazel_files holds no engine/BUILD.bazel.\n"

@@ -1,6 +1,7 @@
 """The GitHub workflows: each step a `just` recipe, each action pinned to a
 commit, the release's checks, the machine's and the cache's hash."""
 
+import json
 import os
 import platform
 import re
@@ -771,9 +772,15 @@ def test_bazel_runs_on_the_places_tables_runners():
         )
         assert found, name
         assert yaml.safe_load(found[1]) == {
-            place: _places.PLACES[place].runner
-            for place in ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
+            place: _places.PLACES[place].runner for place in _places.BAZEL
         }
+    assert _places.BAZEL == (
+        "macos-arm64",
+        "linux-x64",
+        "linux-arm64",
+        "windows-x64",
+        "windows-arm64",
+    )
 
 
 LINUX_ALONE = ("sysctl", "find /tmp", "-printf", "_manylinux")
@@ -1032,8 +1039,9 @@ def test_bazel_on_windows_reads_wheel_as_false_and_says_so():
     started with the default says so; the prune's whole is then the
     default patterns alone."""
     env = _bazel()["jobs"]["bazel"]["env"]
-    assert env["BUILDS_WHEEL"] == "${{ startsWith(inputs.place, 'linux-') }}"
-    assert env["WHEEL"] == "${{ inputs.wheel && startsWith(inputs.place, 'linux-') }}"
+    builds = "!startsWith(inputs.place, 'windows-')"
+    assert env["BUILDS_WHEEL"] == f"${{{{ {builds} }}}}"
+    assert env["WHEEL"] == f"${{{{ inputs.wheel && {builds} }}}}"
     said = _bazel_step("The wheel, not built on Windows")
     assert said["if"] == "runner.os == 'Windows' && inputs.wheel"
     assert "stage 3 of #89" in said["run"]
@@ -1046,15 +1054,13 @@ def test_bazel_on_windows_filters_the_checks_and_reads_its_own_skip_list():
     """No check runs on Windows (part 8a's ruling 9): its by-change build and
     tests filter the tag `check` out beside `full`, every other place's
     `full` alone; and the skip check reads the list of the place's system,
-    engine/bazel/skipped_on_windows.txt there, skipped_on_linux.txt
-    elsewhere (both files exist)."""
+    which validation/_bazel_runs.py chooses by the place (--place), never
+    the workflow (every system's file exists)."""
     env = _bazel()["jobs"]["bazel"]["env"]
     windows = "startsWith(inputs.place, 'windows-')"
     assert env["TAG_FILTERS"] == f"${{{{ {windows} && '-full,-check' || '-full' }}}}"
-    assert env["SKIPS"] == (
-        f"engine/bazel/skipped_on_${{{{ {windows} && 'windows' || 'linux' }}}}.txt"
-    )
-    for system in ("linux", "windows"):
+    assert "SKIPS" not in env
+    for system in ("macos", "linux", "windows"):
         assert (REPO / "engine" / "bazel" / f"skipped_on_{system}.txt").is_file()
     for name in ("The tests' targets, built", "The tests"):
         run = _bazel_step(name)["run"]
@@ -1106,7 +1112,7 @@ def test_bazels_skip_check_reads_the_list_after_the_tests():
     assert step["if"] == "always()"
     assert (
         'just runner bazel skipped "$RUNNER_TEMP/bep.json" '
-        '--expected "$SKIPS" --row change'
+        '--place "$PLACE" --row change'
     ) in step["run"]
     names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
     assert names.index("The tests") < names.index(SKIP_CHECK)
@@ -1121,13 +1127,13 @@ def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
         tmp_path,
         TYPES="//...",
         FLAVOR="dev",
-        SKIPS="engine/bazel/skipped_on_windows.txt",
+        PLACE="windows-x64",
     )
     assert found == code
     assert "skipped, not listed: //a:b_test" in summary
     args = (tmp_path / "bin" / "args").read_text()
     assert args.startswith("runner bazel skipped")
-    assert "--expected engine/bazel/skipped_on_windows.txt --row change" in args
+    assert "--place windows-x64 --row change" in args
 
 
 def test_bazels_skip_check_says_it_did_not_run_on_named_types(tmp_path):
@@ -1198,17 +1204,24 @@ def test_bazels_changed_gives_its_answer_alone_to_the_outputs(tmp_path):
 
 
 def test_bazel_names_no_test_of_the_skip_list():
-    """engine/bazel/skipped_on_linux.txt is the one list: the workflow
-    names none of its tests."""
+    """engine/bazel/skipped_on_linux.txt and skipped_on_macos.txt are each
+    their system's one list: no step of the workflow names one of their
+    tests (Windows' list names the wheel's tests, which its run never
+    asks for)."""
     listed = [
         line.split()[0]
-        for line in (REPO / "engine/bazel/skipped_on_linux.txt")
+        for system in ("linux", "macos")
+        for line in (REPO / f"engine/bazel/skipped_on_{system}.txt")
         .read_text()
         .splitlines()
         if line.startswith("//")
     ]
     assert listed
-    text = (WORKFLOWS / "bazel.yml").read_text()
+    text = "\n".join(
+        json.dumps(step)
+        for job in _bazel()["jobs"].values()
+        for step in job.get("steps", [])
+    )
     assert [label for label in listed if label.split(":")[1] in text] == []
 
 
@@ -1220,7 +1233,9 @@ def test_bazel_names_no_test_of_the_skip_list():
         ("windows-x64", "change", 0),
         ("windows-arm64", "change", 0),
         ("windows-x64", "full", 0),
-        ("macos-arm64", "change", 1),
+        ("macos-arm64", "change", 0),
+        ("macos-arm64", "full", 0),
+        ("macos-x64", "change", 1),
         ("windows-x86", "change", 1),
         ("linux-x64", "full-debug", 1),
         ("linux-x64", "change-release", 0),
@@ -1228,11 +1243,14 @@ def test_bazel_names_no_test_of_the_skip_list():
     ],
 )
 def test_bazel_refuses_a_place_it_does_not_build(place, tier, code):
-    """Before anything is fetched, with what to do, in both jobs: Linux's
-    and Windows' places alone, and a flavour other than dev's in a full run,
-    whose rows name their own."""
+    """Before anything is fetched, with what to do, in both jobs: macOS's,
+    Linux's and Windows' places alone, and a flavour other than dev's in a
+    full run, whose rows name their own. Today's commands have no macOS
+    job: there today's job refuses macOS too."""
     tier, _, flavor = tier.partition("-")
     for job in ("bazel", "today"):
+        if job == "today" and place.startswith("macos-"):
+            code = 1
         (step,) = [
             step
             for step in _bazel()["jobs"][job]["steps"]
@@ -1288,6 +1306,19 @@ def _fake_just_appending(folder: Path) -> Path:
 
 
 ROWS = {
+    "macos-arm64": [
+        "dev",
+        "release",
+        "llvm-dev",
+        "tsan",
+        "lsan",
+        "tysan",
+        "sanitized-sql",
+        "fuzzing",
+        "mutate",
+        "coverage",
+        "python-coverage",
+    ],
     "linux-x64": ["dev", "release", "tsan", "lsan"],
     "windows-arm64": ["dev", "debug", "release"],
 }
@@ -1349,16 +1380,11 @@ def test_bazels_full_tier_checks_each_rows_skips(tmp_path, place):
     (tmp_path / "engine" / "bazel" / "full.sh").symlink_to(
         REPO / "engine" / "bazel" / "full.sh"
     )
-    system = place.partition("-")[0]
-    skips = f"engine/bazel/skipped_on_{system}.txt"
-    found, summary = _run_bazel_step(
-        SKIP_CHECK, tmp_path, TIER="full", PLACE=place, SKIPS=skips
-    )
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, TIER="full", PLACE=place)
     assert found == 1
     rows = ROWS[place]
     assert (folder / "args").read_text().splitlines() == [
-        f"runner bazel skipped {tmp_path}/full/{row}.json "
-        f"--expected {skips} --row {row}"
+        f"runner bazel skipped {tmp_path}/full/{row}.json --place {place} --row {row}"
         for row in rows
     ]
     assert "skipped, not listed: //a:b" in summary

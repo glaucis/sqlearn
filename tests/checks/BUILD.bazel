@@ -71,6 +71,7 @@ sq_pytest_files(
         # that start it; the justfiles, for the types `just` sends.
         "test_actions.py": {
             "data": [
+                "//:github_actions",
                 "//:github_workflows",
                 "//:justfiles",
             ],
@@ -83,6 +84,7 @@ sq_pytest_files(
                 "//:justfiles",
                 "//engine/bazel:full.sh",
                 "//engine/bazel:skipped_on_linux.txt",
+                "//engine/bazel:skipped_on_macos.txt",
                 "//engine/bazel:skipped_on_windows.txt",
                 "//engine/bazel:windows_runner.bazelrc",
                 "//:.bazelrc",

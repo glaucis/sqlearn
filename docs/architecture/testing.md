@@ -75,6 +75,16 @@ and, on Linux, `sandbox_test`. On Windows they are three: the probe's
 there: `//:checks_cover_test` and `sandbox_test`, the git hooks', checks' and
 docs' files of `WINDOWS_SKIPPED`, and every 3.13 and 3.14 twin).
 
+**On macOS on GitHub** (part 7b's task 11): `bazel.yml` runs on `xcode-27`
+as `macos-arm64`, in `everywhere` beside Linux's two places, with the Xcode
+`tools/expected.toml` names for the runner (`DEVELOPER_DIR`, set by the
+prepare action's `just runner tools`), by change with the tag filter `-full`,
+the full tier's macOS rows (`full.sh --place macos`) and the wheel. What it
+skips as incompatible is `engine/bazel/skipped_on_macos.txt`, a section a tier
+and row, every row's header even when it lists none; `just runner bazel
+skipped --place <place>` reads the list of the place's system. This Mac stays a
+place of its own: the runner tests what is pushed, never in its stead.
+
 **On Windows under Bazel** (part 8 of the move, until part 7 cuts over):
 `bazel.yml` runs on `windows-2025` and `windows-11-arm` with MSVC, its own
 rule-based toolchain (`@sq_msvc`, `engine/bazel/toolchain/msvc.bzl`) and Bazel's

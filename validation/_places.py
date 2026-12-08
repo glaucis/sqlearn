@@ -160,11 +160,12 @@ PLACES: dict[str, Place] = {
 }
 """Each place by its name, in the order the words give them."""
 
-BAZEL = ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
+BAZEL = ("macos-arm64", "linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
 """The places ``bazel.yml`` builds and tests on, each its runner's label once
-(``tests/checks/test_actions.py`` holds its ``runs-on`` to them); macOS joins
-at part 7b's task 11. The stages above are ``run.yml``'s and ``verify.yml``'s
-until task 13 deletes them."""
+(``tests/checks/test_actions.py`` holds its ``runs-on`` to them); macOS on
+GitHub's ``xcode-27`` since part 7b's task 11, its Xcode the one
+``tools/expected.toml`` names for the runner. The stages above are
+``run.yml``'s and ``verify.yml``'s until task 13 deletes them."""
 
 
 def machine(place: str, name: str) -> Machine:

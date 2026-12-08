@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from validation import _command, _remote, _words
+from validation import _command, _places, _remote, _words
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -92,17 +92,17 @@ def test_a_row_type_is_the_full_tier():
 
 
 def test_everywhere_is_each_place_bazel_has_that_is_not_staged():
-    """macOS is not yet one of bazel.yml's places (task 11); Windows is
-    staged, outside everywhere (ruling 27): each left out, and said."""
+    """macOS and Linux's two places (task 11); Windows is staged, outside
+    everywhere (ruling 27): each left out, and said."""
     found, left = starts("verify everywhere")
     assert brief(found) == [
+        ("macos-arm64", "change", "//..."),
         ("linux-x64", "change", "//..."),
         ("linux-arm64", "change", "//..."),
     ]
     assert [(d.name, d.code) for d in left] == [
         ("windows-x64_verify", 0),
         ("windows-arm64_verify", 0),
-        ("macos-arm64_verify", 0),
     ]
     assert all("left out" in d.said for d in left)
 
@@ -118,10 +118,20 @@ def test_verify_of_a_staged_system_runs_it():
     assert left == []
 
 
-def test_a_place_bazel_has_not_is_refused():
+def test_a_place_bazel_has_not_is_refused(monkeypatch: pytest.MonkeyPatch):
     """Nothing starts where bazel.yml has no runner."""
+    monkeypatch.setattr(_places, "BAZEL", ("linux-x64", "linux-arm64"))
     with pytest.raises(_words.Refused, match=r"bazel\.yml has no place macos-arm64"):
         starts("test macos python")
+
+
+def test_macos_is_one_of_bazels_places():
+    """By its own name (task 11); verify tests its wheel, as Linux's."""
+    found, left = starts("test macos python")
+    assert brief(found) == [("macos-arm64", "change", "test:python")]
+    assert left == []
+    (verify,), _ = starts("verify macos")
+    assert verify.inputs["wheel"] == "true"
 
 
 def test_flavor_reaches_the_run():

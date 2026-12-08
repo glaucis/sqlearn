@@ -2,8 +2,9 @@
 
 ``tested``, ``ran``, ``selected`` and ``skipped`` read a build-event file (Bazel's
 ``--build_event_json_file``, one JSON event a line); ``skipped`` sets the
-tests skipped as incompatible beside one row of
-``engine/bazel/skipped_on_linux.txt``, the one list of them. ``listing``,
+tests skipped as incompatible beside one row of the list of the place's
+system (``skip_list``: ``engine/bazel/skipped_on_<system>.txt``, the one list
+of them on macOS, Linux or Windows), or of a list named. ``listing``,
 ``changed`` and ``prune`` keep the three paths of the run's one Actions cache
 entry (``STORES``, docs/architecture/stores.md): the entry is saved only when
 the run added a file (``changed`` names each store's first it counts), and
@@ -38,6 +39,19 @@ STORES = {
 """The entry's three paths under the home folder, by name: Bazel's disk cache
 (``.bazelrc``), its downloads (never the unpacked ``contents/``) and DuckDB's
 step's ccache (``engine/bazel/toolchain/repos.bzl``)."""
+
+ROOT = Path(__file__).resolve().parents[1]
+"""The checkout, which holds the skip lists."""
+
+SKIP_LISTS = {
+    "macos": "engine/bazel/skipped_on_macos.txt",
+    "linux": "engine/bazel/skipped_on_linux.txt",
+    "windows": "engine/bazel/skipped_on_windows.txt",
+}
+"""The tests each system skips as incompatible, one list a system."""
+
+PROCESSORS = ("arm64", "x64")
+"""A place's second word, its processor."""
 
 PRUNED = ("ac", "cas")
 """The disk cache's folders of entries; ``gc/`` and ``tmp/`` are Bazel's own."""
@@ -257,6 +271,36 @@ def _configured_tags(bep: Path) -> dict[str, list[str]]:
             label = str(key["targetConfigured"]["label"])
             tests[label] = [str(t) for t in configured.get("tag", [])]
     return tests
+
+
+def skip_list(place: str) -> Path:
+    """Return the list of the tests `place` skips as incompatible.
+
+    Parameters
+    ----------
+    place : str
+        A place of ``bazel.yml``, as ``macos-arm64``: its system, a dash and
+        its processor.
+
+    Returns
+    -------
+    Path
+        The one list of its system under the checkout (``SKIP_LISTS``).
+
+    Raises
+    ------
+    ValueError
+        When the place is not a known system and processor.
+    """
+    system, _, processor = place.partition("-")
+    if system not in SKIP_LISTS or processor not in PROCESSORS:
+        msg = (
+            f"There is no skip list for the place '{place}': a place is a "
+            f"system ({', '.join(SKIP_LISTS)}), a dash and a processor "
+            f"({', '.join(PROCESSORS)})."
+        )
+        raise ValueError(msg)
+    return ROOT / SKIP_LISTS[system]
 
 
 def expected(path: Path, row: str) -> dict[str, str]:
@@ -685,7 +729,9 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     one.add_argument("--only", nargs="*", default=[])
     check = commands.add_parser("skipped")
     check.add_argument("bep", type=Path)
-    check.add_argument("--expected", type=Path, required=True)
+    listed = check.add_mutually_exclusive_group(required=True)
+    listed.add_argument("--expected", type=Path)
+    listed.add_argument("--place")
     check.add_argument("--row", required=True)
     commands.add_parser("today").add_argument("out", type=Path)
     chosen = commands.add_parser("select")
@@ -729,7 +775,18 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     if args.what == "tested":
         return _tested(args.bep)
     if args.what == "skipped":
-        return _skipped(args.bep, args.expected, args.row)
+        if args.place is None:
+            return _skipped(args.bep, args.expected, args.row)
+        try:
+            listed = skip_list(args.place)
+        except ValueError as error:
+            _say(
+                f"{error}\nFix: give bazel.yml's place, as macos-arm64 or "
+                "linux-x64, or the list itself with --expected",
+                err=True,
+            )
+            return 1
+        return _skipped(args.bep, listed, args.row)
     if args.what == "select":
         return _select(args.out, args.types)
     if args.what == "table":

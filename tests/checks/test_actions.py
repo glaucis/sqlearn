@@ -180,3 +180,71 @@ def test_the_checks_allow_linuxs_sandbox_before_bazel():
     first = min(i for i, run in enumerate(runs) if run.startswith("just check"))
     assert allowed < first
     assert job["runs-on"].startswith("ubuntu-")
+
+
+def test_macos_is_one_of_bazels_places_on_xcode_27():
+    """macos-arm64 runs on GitHub's xcode-27, in `everywhere` beside Linux's
+    two places, Windows' staged (part 7b's rulings 16 and 27)."""
+    assert "macos-arm64" in _places.BAZEL
+    assert _places.PLACES["macos-arm64"].runner == "xcode-27"
+    assert not _places.PLACES["macos-arm64"].staged
+    read = _words.read("verify", ["everywhere"], None)
+    found, _ = _remote.starts("verify", read, (), {})
+    assert [s.inputs["place"] for s in found] == [
+        "macos-arm64",
+        "linux-x64",
+        "linux-arm64",
+    ]
+    (macos,) = [s for s in found if s.inputs["place"] == "macos-arm64"]
+    assert macos.inputs["wheel"] == "true"
+
+
+def test_bazel_on_macos_takes_the_proved_xcode_before_bazel_starts():
+    """The prepare action's `just runner tools` gives every later step the
+    Xcode tools/expected.toml names for the runner as DEVELOPER_DIR
+    (ruling 9): it runs before any step that starts Bazel, and no step
+    sets DEVELOPER_DIR otherwise."""
+    steps = bazel()["jobs"]["bazel"]["steps"]
+    prepare = next(
+        i for i, s in enumerate(steps) if s.get("uses") == "./.github/actions/prepare"
+    )
+    first = min(
+        i
+        for i, s in enumerate(steps)
+        if "tools/bin/bazel" in s.get("run", "")
+        or "just runner bazel" in s.get("run", "")
+    )
+    assert prepare < first
+    action = (REPO / ".github/actions/prepare/action.yml").read_text()
+    assert 'run: just runner tools "${{ runner.arch }}"' in action
+    tools = (REPO / "just/tools.just").read_text()
+    assert 'echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"' in tools
+    for job in bazel()["jobs"].values():
+        assert "DEVELOPER_DIR" not in json.dumps(job.get("env", {}))
+        for one in job.get("steps", []):
+            assert "DEVELOPER_DIR" not in json.dumps(one.get("env", {}))
+
+
+def test_bazel_on_macos_builds_its_wheel_and_sets_no_sandbox():
+    """macOS builds and tests the wheel, as Linux does, and copies it out;
+    AppArmor's setting and the manylinux image are Linux's alone."""
+    env = bazel()["jobs"]["bazel"]["env"]
+    builds = "!startsWith(inputs.place, 'windows-')"
+    assert env["BUILDS_WHEEL"] == f"${{{{ {builds} }}}}"
+    assert env["WHEEL"] == f"${{{{ inputs.wheel && {builds} }}}}"
+    assert step("The wheel and the module's map, copied out")["if"] == (
+        "env.WHEEL == 'true'"
+    )
+    for name in (
+        "Linux's sandbox allowed its user namespaces",
+        "The wheel shown by auditwheel and tried in the manylinux image",
+    ):
+        assert "runner.os == 'Linux'" in step(name)["if"], name
+
+
+def test_bazels_full_tier_on_macos_has_the_time_of_its_rows():
+    """macOS's full tier is eleven rows on a smaller machine than the Mac
+    (17 to 20 minutes here, and a sanitized DuckDB besides): its job has
+    longer than Linux's 150 minutes, and no more than GitHub's 360."""
+    minutes = bazel()["jobs"]["bazel"]["timeout-minutes"]
+    assert minutes == "${{ startsWith(inputs.place, 'macos-') && 300 || 150 }}"

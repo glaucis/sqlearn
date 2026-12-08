@@ -968,3 +968,127 @@ def test_the_table_of_the_full_tier_is_a_row_a_row(tmp_path: Path) -> None:
         ("linux-x64 row dev", "passed: 1 ran, 0 cached", 0),
         ("linux-x64 row tsan", "failed: no test ran here, 0 skipped (incompatible)", 1),
     ]
+
+
+@pytest.mark.parametrize(
+    ("place", "system"),
+    [
+        ("macos-arm64", "macos"),
+        ("linux-x64", "linux"),
+        ("linux-arm64", "linux"),
+        ("windows-x64", "windows"),
+        ("windows-arm64", "windows"),
+    ],
+)
+def test_each_place_reads_the_skip_list_of_its_system(place: str, system: str) -> None:
+    """One list a system, named by the place's first word: macOS's own
+    since part 7b's task 11, beside Linux's and Windows'."""
+    assert br.skip_list(place) == REPO / "engine" / "bazel" / f"skipped_on_{system}.txt"
+
+
+@pytest.mark.parametrize("place", ["solaris-x64", "macos", "linux-x86", ""])
+def test_a_place_of_no_known_system_has_no_skip_list(place: str) -> None:
+    """Never a guess at a list: the place is named, with its Fix."""
+    with pytest.raises(ValueError, match="no skip list"):
+        br.skip_list(place)
+
+
+def test_the_skip_check_reads_the_list_of_the_place(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`--place` reads the list of the place's system under the checkout:
+    on macOS, skipped_on_macos.txt."""
+    lists = tmp_path / "checkout" / "engine" / "bazel"
+    lists.mkdir(parents=True)
+    (lists / "skipped_on_macos.txt").write_text(f"[change]\n{SHAPE}  macOS's list\n")
+    (lists / "skipped_on_linux.txt").write_text(SKIP_LIST)
+    monkeypatch.setattr(br, "ROOT", tmp_path / "checkout")
+    bep = _bep(tmp_path, _command_line("-full"), _configured(SHAPE), _skipped(SHAPE))
+    argv = ["skipped", str(bep), "--place", "macos-arm64", "--row", "change"]
+    assert br.cli(argv) == 0
+    assert f"{SHAPE} skipped: macOS's list" in capsys.readouterr().out
+    argv[3] = "linux-x64"
+    assert br.cli(argv) == 1
+    assert f"listed, not skipped: {RAW}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        [],
+        ["--place", "macos-arm64", "--expected", "x.txt"],
+    ],
+)
+def test_the_skip_check_takes_a_place_or_a_list(
+    tmp_path: Path, given: list[str]
+) -> None:
+    """One of them: never two lists, never none."""
+    bep = _bep(tmp_path, _command_line("-full"))
+    assert br.cli(["skipped", str(bep), *given, "--row", "change"]) == 2
+
+
+def test_the_skip_check_of_an_unknown_place_fails_with_a_fix(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A place no list is for is said, not read as Linux's."""
+    bep = _bep(tmp_path, _command_line("-full"))
+    argv = ["skipped", str(bep), "--place", "solaris-x64", "--row", "change"]
+    assert br.cli(argv) == 1
+    err = capsys.readouterr().err
+    assert "no skip list" in err
+    assert "Fix:" in err
+
+
+def test_macoss_skip_list_has_a_section_a_row_and_skips_no_macos_test() -> None:
+    """The file a macOS run checks (part 7b's task 11): [change] and one
+    section a row of full.sh's macOS rows; every row skips the tests of
+    Linux and Windows alone (MSVC's flags and lines rows, its probes,
+    OpenBLAS's records, the ELF module, Linux's sandbox), and none of
+    macOS's own: the Mach-O module's shape, include-what-you-use, libc++'s
+    hardening modes."""
+    path = REPO / "engine" / "bazel" / "skipped_on_macos.txt"
+    rows = [
+        "dev",
+        "release",
+        "llvm-dev",
+        "tsan",
+        "lsan",
+        "tysan",
+        "sanitized-sql",
+        "fuzzing",
+        "mutate",
+        "coverage",
+        "python-coverage",
+    ]
+    sections = [
+        line[1:-1] for line in path.read_text().splitlines() if line.startswith("[")
+    ]
+    assert sections == ["change", *rows]
+    change = br.expected(path, "change")
+    elsewhere = [
+        "//engine/bazel/blas:openblas_records_test",
+        "//engine/bazel/tests:sandbox_test",
+        "//engine/bazel/toolchain/probe/windows:shell_test",
+        "//engine/bazel/toolchain/probe:conda_config_test",
+        "//engine/bazel/toolchain/probe:msvc_env_test",
+        "//engine/module:module_linux_test",
+    ] + [
+        f"//engine/bazel/tests:msvc_{flavour}_{kind}"
+        for flavour in ("dev", "debug", "release", "profile")
+        for kind in ("ours", "ours_program", "ours_raw", "lines")
+    ]
+    assert set(elsewhere) <= set(change)
+    for row in ("dev", "release", "tsan", "lsan", "tysan", "mutate"):
+        assert "//engine/bazel/tests:msvc_dev_ours" in br.expected(path, row), row
+    for row in rows:
+        found = br.expected(path, row) if row != "change" else change
+        assert not [
+            label
+            for label in found
+            if "_includes_" in label
+            or "hardening" in label
+            or label == "//engine/module:module_shape_test"
+        ], row
+        assert all(found.values()), row

@@ -238,9 +238,10 @@ def starts(
     result = []
     for place in places:
         if task == "verify":
-            # The wheel where the place builds one (Windows' is #89's stage 3).
+            # The wheel where the place builds one, macOS and Linux (Windows'
+            # is #89's stage 3).
             types, here = EVERY, tier
-            wheel = "true" if place.startswith("linux-") else "false"
+            wheel = "false" if place.startswith("windows-") else "true"
         else:
             named, out = _here(task, words, kinds, place)
             left += out

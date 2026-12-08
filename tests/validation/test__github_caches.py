@@ -484,6 +484,22 @@ def test_a_windows_bazel_entry_is_cleaned_by_bazels_rule(place: str) -> None:
     assert gc.plan([unknown], now=NOW) == ([], [unknown])
 
 
+def test_a_macos_bazel_entry_is_cleaned_by_bazels_rule() -> None:
+    """bazel.yml saves macOS's entries as Linux's (part 7b's task 11): the
+    newest of the place on its ref stays, an older one goes, one unread for
+    7 days goes, and an Intel Mac's goes, a place the table does not have
+    (no Intel Macs, ADR 0062)."""
+    old = _bazel(1, "macos-arm64", created="2026-12-04T09:00:00Z")
+    new = _bazel(2, "macos-arm64", created="2026-12-04T11:00:00Z")
+    linux = _bazel(3, created="2026-12-04T08:00:00Z")
+    for order in ([old, new, linux], [linux, new, old]):
+        assert gc.plan(order, now=NOW) == ([old], [])
+    unread = _bazel(4, "macos-arm64", ref=gc.MAIN, accessed="2026-11-27T12:00:00Z")
+    assert gc.plan([unread], now=NOW) == ([unread], [])
+    intel = _bazel(5, "macos-x64")
+    assert gc.plan([intel], now=NOW) == ([intel], [])
+
+
 def test_a_bazel_entry_of_an_unknown_place_goes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
