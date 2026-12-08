@@ -258,14 +258,11 @@ jobs:
       - name: "[DEBUG-sdk7] the SDK the locked LLVM reads"
         if: runner.os == 'macOS'
         run: >-
-          set -x; s=$(xcrun --sdk macosx --show-sdk-path); for f in SDKSettings.json usr/include/stdint.h usr/include/sys/wait.h; do ls -la "$s/$f"; python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$s/$f"; done; ls -la "$s" "$s/usr"; xcode-select -p; xcrun --sdk macosx --show-sdk-path; env -u DEVELOPER_DIR xcrun --sdk macosx --show-sdk-path;
-          for x in /Applications/Xcode_27.1.app /Applications/Xcode_27.2.app; do ls -la "$x/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/" || true; done;
-          ls -la /Applications | grep -i xcode;
-          tools/bin/bazel build --config=ci --config=llvm --config=dev --nobuild @rapidcheck//:random || true;
-          grep -E "sdk|includes" "$(tools/bin/bazel info output_base)/external/+sq_locked_llvm+sq_locked_llvm/BUILD.bazel" || true;
-          tools/bin/bazel aquery --config=ci --config=llvm --config=dev 'mnemonic(CppCompile, @rapidcheck//:random)' 2>/dev/null | grep -A1 -- -isysroot || true;
-          tools/bin/bazel build --config=ci --config=llvm --config=dev -s @rapidcheck//:random 2>&1 | tail -60 || true;
-          f=$(tools/bin/bazel info --config=llvm --config=dev output_path)/darwin_arm64-fastbuild-dev*/bin/external/+new_local_repository+rapidcheck/_objs/random/Random.d; ls $f && head -5 $f || true
+          set -x; o=$(tools/bin/bazel info output_base);
+          tools/bin/bazel build --config=ci --config=llvm --config=dev --disk_cache= --noremote_accept_cached --verbose_failures -s @rapidcheck//:random 2>&1 | grep -v "^  '/App" | tail -80 || true;
+          find "$o/execroot/_main/bazel-out" -path '*rapidcheck/_objs/random/Random.d' -exec sh -c 'echo "== $1"; grep -c Xcode_27.1 "$1"; grep -c Xcode_27.2 "$1"; head -c 1500 "$1"' sh {} \; || true;
+          grep -c Xcode_27.1 "$o/external/+sq_locked_llvm+sq_locked_llvm/module.modulemap" || true; grep -c Xcode_27.2 "$o/external/+sq_locked_llvm+sq_locked_llvm/module.modulemap" || true;
+          cat "$o/external/+sq_locked_llvm+sq_locked_llvm/BUILD.bazel" || true
       - name: The tests' targets, chosen
         if: inputs.tier != 'full'
         env:
