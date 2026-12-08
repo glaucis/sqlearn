@@ -132,9 +132,9 @@ the wheel is Bazel's (`just build local package`).
 
 Bazel builds the C++ and runs every check and test
 ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md),
-[the spec](../specs/bazel.md)); every task of `just` but the plain checks runs
-through it. Bazel 9.3.3 is `tools/bin/bazel`, never another on the `PATH`: its
-own release binary, pinned in `tools/checksums.txt` and fetched into
+[the spec](../specs/archived/bazel.md)); every task of `just` but the plain
+checks runs through it. Bazel 9.3.3 is `tools/bin/bazel`, never another on the
+`PATH`: its own release binary, pinned in `tools/checksums.txt` and fetched into
 `tools/.pixi-bin/` by `bash tools/fetch.sh`, as pixi and gitleaks are, and
 proved before each command with them. It embeds its own JDK and runs as a
 server, as Bazel is meant to. conda-forge's package was not taken: it is a
@@ -451,28 +451,29 @@ clangd, the locked LLVM's, is the language server for the C++. The root
 `.clangd` points it at Bazel's compile database, `compile_commands.json` at the
 checkout's root (git ignores it), which `just build local database` writes
 (`tools/bin/bazel run //engine/bazel:compile_commands`, part 6 of
-[the move to Bazel](../specs/bazel.md); `.clangd` moved to it in part 7). It
-holds one entry a unit of the clang-tidy tests: the groups and their tests in
-the flavour the command names (`dev` by default), the benchmarks, the bindings
-and the extension in `release`, as Bazel builds them, so every directory of our
-C++ has its flags in the one database. Each line is Bazel's own compile line,
-read as clang-tidy's tests read it (`engine/bazel/compile_lines.py`): a group's
-headers found at their `engine/src/` paths, never at the links Bazel makes
-under `bazel-out/`, the source and its folders in the checkout, and Bazel's own
-folders under the execution root, which the entry's `directory` names through
-the checkout's `bazel-out` link (without the link it refuses, with
+[the move to Bazel](../specs/archived/bazel.md); `.clangd` moved to it in part
+7). It holds one entry a unit of the clang-tidy tests: the groups and their
+tests in the flavour the command names (`dev` by default), the benchmarks, the
+bindings and the extension in `release`, as Bazel builds them, so every
+directory of our C++ has its flags in the one database. Each line is Bazel's own
+compile line, read as clang-tidy's tests read it
+(`engine/bazel/compile_lines.py`): a group's headers found at their
+`engine/src/` paths, never at the links Bazel makes under `bazel-out/`, the
+source and its folders in the checkout, and Bazel's own folders under the
+execution root, which the entry's `directory` names through the checkout's
+`bazel-out` link (without the link it refuses, with
 `Fix: tools/bin/bazel build //...`). Build the flavour it reads first
 (`tools/bin/bazel build //...`, or `--config=<flavour>` for another): the run
 builds only the units' files, so the generated headers under `bazel-out/` and
 the folders under `external/` that the lines name exist only once a build has
 made them, and clangd finds no header there before. Run it again after a new
 source or a changed flag: a new source has no compile flags until then. The
-database is macOS's default toolchain's alone (Xcode's clang, part 6's
-ruling). clangd does not index or check the submodules or the build's outputs,
-nor the tests that fail on purpose (`must_not_compile`, `must_not_pass_tidy`,
-`canary`). Its index goes in a `.cache/` at the root, beside the database.
-Claude Code's `clangd-lsp` plugin starts the `clangd` first on the PATH, so link
-the locked one there once per machine, from the checkout
+database is macOS's default toolchain's alone (Xcode's clang, part 6's ruling).
+clangd does not index or check the submodules or the build's outputs, nor the
+tests that fail on purpose (`must_not_compile`, `must_not_pass_tidy`, `canary`).
+Its index goes in a `.cache/` at the root, beside the database. Claude Code's
+`clangd-lsp` plugin starts the `clangd` first on the PATH, so link the locked
+one there once per machine, from the checkout
 (`ln -sf "$PWD/tools/.pixi/envs/default/bin/clangd" ~/.local/bin/clangd`),
 leaving the rest of the environment off it: its `bin` holds a linker.
 

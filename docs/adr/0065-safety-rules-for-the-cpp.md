@@ -96,6 +96,6 @@ proofs in the full tier, run only on Tomas's word: every sanitizer, the leak
 check, fuzzing, mutation and coverage. A data race, a leak or a fuzzing find is
 then caught at the next full run, not at the commit that brought it; until the
 cut-over to Bazel the full run is `just verify local`.
-[The spec](../specs/bazel.md) keeps AddressSanitizer with
+[The spec](../specs/archived/bazel.md) keeps AddressSanitizer with
 UndefinedBehaviorSanitizer in the by-change tier, as the flavour the C++ tests
 run in (§5, the agent's call). Every rule above still holds.

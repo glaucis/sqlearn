@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, audit, caching, checks, tiers, github-actions, hooks]
 summary: "Brief for the audit that follows the move to Bazel: agents list everything that can run, probe with single changes what runs again and what does not, locally, at a commit and on GitHub, and report each piece of work that repeats, runs too widely, or is missed."
-related: [docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/plans/2026-12-03-bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, docs/architecture/stores.md, HANDOFF.md]
+related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-03-bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, docs/architecture/stores.md, HANDOFF.md]
 ---
 # After the move to Bazel: the audit of what still runs twice
 
@@ -13,14 +13,15 @@ related: [docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/plans/2026-12
 
 Status: written on 2026-12-04, before parts 2 to 7 of the move were built, at
 Tomas's request. The design is the agent's. **Run it when part 7 is ticked in
-[the index plan](2026-12-03-bazel.md)**, not before: until the cut-over the old
-commands still run and most of this has nothing to measure. Issue
+[the index plan](archived/2026-12-03-bazel.md)**, not before: until the cut-over
+the old commands still run and most of this has nothing to measure. Issue
 [#106](https://github.com/glaucis/sqlearn/issues/106).
 
-Every command and target named here is what [the spec](../specs/bazel.md) says
-it will be. Parts 2 to 7 may have named things otherwise. Before a probe, check
-the name as built (`just --list`, the root `justfile`'s comment,
-`docs/architecture/testing.md`), and use the built one.
+Every command and target named here is what
+[the spec](../specs/archived/bazel.md) says it will be. Parts 2 to 7 may have
+named things otherwise. Before a probe, check the name as built (`just --list`,
+the root `justfile`'s comment, `docs/architecture/testing.md`), and use the
+built one.
 
 ## 1. What is audited
 
@@ -52,9 +53,10 @@ The audit looks for five kinds of failing. Name each finding by its kind.
 ## 2. Before you start
 
 **Read first:** `CLAUDE.md` and `HANDOFF.md` as they are then;
-[the spec](../specs/bazel.md), §5 (the tiers, and the three limits of "by
-change" it states), §6.8 (the checks) and §6.12 (what stays outside Bazel);
-[the index plan](2026-12-03-bazel.md), "Measured" and "Properties retired";
+[the spec](../specs/archived/bazel.md), §5 (the tiers, and the three limits of
+"by change" it states), §6.8 (the checks) and §6.12 (what stays outside Bazel);
+[the index plan](archived/2026-12-03-bazel.md), "Measured" and "Properties
+retired";
 [the stores page](../architecture/stores.md);
 [how to answer Tomas](../agents/working-with-tomas.md).
 

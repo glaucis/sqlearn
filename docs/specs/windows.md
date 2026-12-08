@@ -16,10 +16,10 @@ a call of its own, it says "(spec's call)".
 
 **Amended on 2026-12-03 by
 [ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: the build
-moves to Bazel. Part 8 of [the Bazel spec](bazel.md) (§8) tries the two stages
-green today (the engine's tests, the Python tests) under Bazel before part 7
-deletes the CMake build they use, and brings it to Tomas if Bazel with MSVC
-cannot carry them. What this spec decides on CMake, its presets and ccache
+moves to Bazel. Part 8 of [the Bazel spec](archived/bazel.md) (§8) tries the two
+stages green today (the engine's tests, the Python tests) under Bazel before
+part 7 deletes the CMake build they use, and brings it to Tomas if Bazel with
+MSVC cannot carry them. What this spec decides on CMake, its presets and ccache
 (§4.4, §4.6, §4.7) is redone for Bazel then. The pause of #89 holds for
 everything beyond those two stages.
 

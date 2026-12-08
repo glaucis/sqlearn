@@ -8,8 +8,8 @@ mdindex: [type=1f5087, tags=1bbbb9, summary=c9c19b]
 # How should sqlearn choose which tests and validation run for a change?
 
 Answered, and archived at the cut-over to Bazel (part 7 of
-[the move](../../specs/bazel.md), 2026-12-07): Bazel's build graph and its
-caches choose what runs, by change at every commit, and the full tier runs
+[the move](../../specs/archived/bazel.md), 2026-12-07): Bazel's build graph and
+its caches choose what runs, by change at every commit, and the full tier runs
 everything on Tomas's word
 ([ADR 0090](../../adr/0090-the-build-and-the-checks-move-to-bazel.md),
 [testing](../../architecture/testing.md)). The design this question weighed,

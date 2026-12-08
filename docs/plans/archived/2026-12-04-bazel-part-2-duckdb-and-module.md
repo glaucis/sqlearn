@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, duckdb, extension, bindings, module, sql-tests, macos]
 summary: "Plan of part 2 of the move to Bazel: sq_group's two copies, the flavour carried by the output folder's suffix, Bazel's own Python, DuckDB built once by a CMake step of our own rule, sqlearn's extension and bindings compiled by Bazel, the one binary linked by Bazel, and one test target a SQL test file, on macOS beside the CMake build."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel-part-1-foundations.md, docs/questions/archived/bazel-prototype.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel-part-1-foundations.md, docs/questions/archived/bazel-prototype.md]
 ---
 # The move to Bazel, part 2: DuckDB's step, the module and the SQL tests
 
@@ -27,11 +27,11 @@ output folder's suffix alone, so DuckDB is compiled once.
 the packages of `uv.lock`), CMake, Ninja and ccache from the tools' lock,
 DuckDB 2.0.1, duckdb-python, nanobind 3.1.0.
 
-**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.3, §6.5, §6.6 and
-§8's row 2; [the inventory](../../specs/bazel-inventory.md), §1.1, §1.4, §1.5,
-§5 and §8.3; [the index plan](../2026-12-03-bazel.md), "What each later part
-must settle", part 2. The prototype's step is the starting point, not the
-answer:
+**Spec:** [the move to Bazel](../../specs/archived/bazel.md), §5, §6.3, §6.5,
+§6.6 and §8's row 2; [the inventory](../../specs/archived/bazel-inventory.md),
+§1.1, §1.4, §1.5, §5 and §8.3; [the index plan](2026-12-03-bazel.md), "What each
+later part must settle", part 2. The prototype's step is the starting point, not
+the answer:
 `git show claude/bazel-prototype-266e9b:engine/bazel/duckdb/CMakeLists.txt`.
 
 ## Global constraints

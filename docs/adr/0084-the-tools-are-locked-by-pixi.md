@@ -73,5 +73,5 @@ reports another version (9.3.2); the release binary embeds its own JDK. The rule
 sets Bazel itself fetches are pinned by `MODULE.bazel` and `MODULE.bazel.lock`,
 which holds each one's checksum, and the Python it runs by rules_python's pinned
 interpreters; they are not in the pixi lock. The agent's call, in
-[the spec](../specs/bazel.md) (§6.1), under
+[the spec](../specs/archived/bazel.md) (§6.1), under
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md).

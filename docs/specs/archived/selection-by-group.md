@@ -7,8 +7,8 @@ related: [docs/specs/native-engine-phase-1.md, docs/architecture/testing.md, doc
 # Selecting by group
 
 **Status, 2026-12-07:** archived as superseded: the cut-over (part 7 of
-[the move to Bazel](../../plans/2026-12-03-bazel.md), ADR 0090) deleted what it
-built (the manifest, the fingerprints, the Python sets, the audit; the
+[the move to Bazel](../../plans/archived/2026-12-03-bazel.md), ADR 0090) deleted
+what it built (the manifest, the fingerprints, the Python sets, the audit; the
 benchmarks' due list now reads Bazel's outputs); Bazel's own record of what is
 up to date replaced it. The line below still says draft.
 

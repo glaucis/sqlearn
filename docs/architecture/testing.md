@@ -2,15 +2,15 @@
 type: architecture
 tags: [testing, pytest, coverage, hooks, tiers, checks, bazel]
 summary: "Explains how tests are written, the two tiers Bazel runs (by change at every commit, the full tier on Tomas's word), what each type of check, test, validate and build runs under Bazel, the depths and options, the full tier's rows, the targets and tags, each proof, the benchmarks' identity, the hook tests, and coverage."
-related: [docs/architecture/layout.md, docs/architecture/validation.md, docs/architecture/setup.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/bazel.md, pyproject.toml, validation/_bazel.py, validation/_bench.py, engine/bazel/full.sh, engine/.clang-format, ".gersemirc"]
+related: [docs/architecture/layout.md, docs/architecture/validation.md, docs/architecture/setup.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/specs/archived/bazel.md, pyproject.toml, validation/_bazel.py, validation/_bench.py, engine/bazel/full.sh, engine/.clang-format, ".gersemirc"]
 mdindex: [type=4ca303]
 ---
 # Testing
 
-How the tests are written and run. Bazel builds the C++ and runs every check
-and test ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md),
-[the spec](../specs/bazel.md)); `just` is how they are asked for. The pytest
-settings are in `pyproject.toml`.
+How the tests are written and run. Bazel builds the C++ and runs every check and
+test ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md),
+[the spec](../specs/archived/bazel.md)); `just` is how they are asked for. The
+pytest settings are in `pyproject.toml`.
 
 ## Writing a test
 
@@ -48,7 +48,7 @@ Where a test goes is in [the layout](layout.md): `tests/` mirrors the root.
 ## Two tiers
 
 Every check and test is a Bazel test target, in one of two tiers
-([the spec](../specs/bazel.md), §5):
+([the spec](../specs/archived/bazel.md), §5):
 
 - **By change** is every test not tagged `full`: `bazel test
   --test_tag_filters=-full //...`. Bazel runs a test again only when a file it
@@ -78,7 +78,7 @@ This table is the rule; `CLAUDE.md`, the spec and the other pages link it.
 | A commit | the pre-commit hook: `just pre-commit` over the files committed ([setup](setup.md)); and the tests of what the commit touches: `just test local engine` for the C++, `just test local sql` for the extension, `just test local python` for the Python and the tooling, `just check local <type>` for a check's own files, the Bazel targets of a Bazel file; a commit touching a package no type of `just test local` selects (`//engine/module`, `//engine/sqllogic`, `//engine/bazel/duckdb`, `//engine/wheel`, the root's `//:`, `//validation`) runs `tools/bin/bazel test --test_tag_filters=-full <its package>/...` (`//:all` for the root's), or `just verify local`, whose row "by change, of no type" runs them. A docs-only commit needs the hook alone |
 | A push | none here: `checks.yml` runs the checks that need no build on GitHub's Linux runner |
 | A merge to `main` | the pre-merge-commit hook runs what the pre-commit hook runs |
-| Work is done | `just check local all`, every test type the work touches, and the validation runner of an area whose numbers it touches (`just validate local <area>`, ADR 0016), each command that ran and passed named; `just verify local`, the whole by-change tier, under 45 s after one changed line of a C++ test file (the move's pass mark, raised by Tomas from 30 s on 2026-12-08; what it measured is in the [index plan](../plans/2026-12-03-bazel.md)) |
+| Work is done | `just check local all`, every test type the work touches, and the validation runner of an area whose numbers it touches (`just validate local <area>`, ADR 0016), each command that ran and passed named; `just verify local`, the whole by-change tier, under 45 s after one changed line of a C++ test file (the move's pass mark, raised by Tomas from 30 s on 2026-12-08; what it measured is in the [index plan](../plans/archived/2026-12-03-bazel.md)) |
 | A full run, on Tomas's word | `just verify local deep`: every row of `full.sh` afresh. Asked for, with its cost, before a group or a phase merges, before a release, and after a change to flags, toolchains or tools |
 | A release | `release.yml`, started by hand on a `vX.Y.0` tag: `bazel.yml` on `macos-arm64`, `linux-x64` and `linux-arm64` in the full tier, cold (no cache) and stamped with the tag's version, then the wheels and their maps on a GitHub Release; `just verify local deep` here first, on Tomas's word |
 

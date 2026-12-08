@@ -68,7 +68,7 @@ So a bot could finish the actions' pins and `uv.lock` alone.
 Under [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)'s two tiers,
 `just check local all` runs before work is called done, not at every commit: the
 vulnerability check runs then, and weekly on GitHub, no longer before every
-commit. [The spec](../specs/bazel.md) keeps it a recipe outside Bazel, since it
-needs the network (§6.8). No bot opens update pull requests, and every pin moves
-by hand, as above. `MODULE.bazel`'s versions and `MODULE.bazel.lock` are pins
-like the others and move by hand, in their own commits.
+commit. [The spec](../specs/archived/bazel.md) keeps it a recipe outside Bazel,
+since it needs the network (§6.8). No bot opens update pull requests, and every
+pin moves by hand, as above. `MODULE.bazel`'s versions and `MODULE.bazel.lock`
+are pins like the others and move by hand, in their own commits.

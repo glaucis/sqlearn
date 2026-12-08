@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, sanitizers, fuzzing, mutation, coverage, full-tier, linux]
 summary: "Plan of part 5b of the move to Bazel, the second half of the full tier's proofs: the sanitized DuckDB and the SQL tests under it, fuzzing, Mull and both coverage gates, each tool tried under Bazel before its driver is kept or dropped, then one command for the full tier, run on this Mac and on both Linux places, and the part's pass mark. It depends on part 5a's flavours, launcher and dSYM."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-5a-the-flavours-and-the-sanitizers.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md]
 ---
 # The move to Bazel, part 5b: the tools and the full tier
 

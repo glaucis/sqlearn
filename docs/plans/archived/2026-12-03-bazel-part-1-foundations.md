@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, toolchains, cpp, tests, macos]
 summary: "Plan of part 1 of the move to Bazel: Bazel in the tools' lock, two toolchains that carry our flags alone, the five C++ groups with their tests, must-not-compile cases, canaries and replays under Bazel on macOS, beside the CMake build."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/bazel-prototype.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/bazel-prototype.md]
 ---
 # The move to Bazel, part 1: foundations
 
@@ -25,10 +25,10 @@ them.
 **Tech stack:** Bazel 9.3.3, rules_cc (rule-based toolchains), bazel_skylib,
 rules_testing (analysis tests), rules_shell, Catch2, RapidCheck, cpptrace.
 
-**Spec:** [the move to Bazel](../../specs/bazel.md), §6.1 to §6.4 and §8's row
-1; [the inventory](../../specs/bazel-inventory.md), §1.1 to §1.4, §1.8, §5 and
-§8. The prototype is the starting point, not the answer: branch
-`claude/bazel-prototype-266e9b` (read a file with
+**Spec:** [the move to Bazel](../../specs/archived/bazel.md), §6.1 to §6.4 and
+§8's row 1; [the inventory](../../specs/archived/bazel-inventory.md), §1.1 to
+§1.4, §1.8, §5 and §8. The prototype is the starting point, not the answer:
+branch `claude/bazel-prototype-266e9b` (read a file with
 `git show claude/bazel-prototype-266e9b:<path>`), its report
 `docs/questions/archived/bazel-prototype.md`.
 

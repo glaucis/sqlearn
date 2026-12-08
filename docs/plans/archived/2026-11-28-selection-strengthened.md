@@ -8,7 +8,7 @@ mdindex: [type=0ebb42, tags=1b09e6, summary=5784db]
 # The selection, strengthened: implementation plan
 
 **Status, 2026-12-07:** archived as superseded: the cut-over (part 7 of
-[the move to Bazel](../2026-12-03-bazel.md), ADR 0090) deleted what it built;
+[the move to Bazel](2026-12-03-bazel.md), ADR 0090) deleted what it built;
 Bazel's own record of what is up to date replaced it. Built, though its boxes
 were never ticked; the justfile's rewrite had renamed `just affected` to `just
 dry=yes verify local` and made `just sweep` the depth `sweep`.

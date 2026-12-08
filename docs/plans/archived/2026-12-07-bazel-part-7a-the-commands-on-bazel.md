@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, cut-over, justfile, checks, tiers, uv]
 summary: "Plan of part 7a of the move to Bazel, the first quarter of the cut-over: every type of just's one grammar run by Bazel (checks by their tags, the tests by change and the full tier's rows), checks.yml on Bazel, verify's three depths and dry= on Bazel's caches, the module put into .venv by one command while uv sync compiles nothing, the bench queue's identity from Bazel, buildifier in fmt and the hook, clangd on Bazel's database, and a last task measuring the pass mark's two timings before anything is deleted. It holds the constraints, rulings and files the four plans of part 7 share."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/2026-12-07-bazel-part-7c-the-deletions.md, docs/plans/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md, docs/specs/justfile.md, docs/adr/0008-just-task-runner.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/architecture/setup.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, docs/plans/archived/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md, docs/specs/justfile.md, docs/adr/0008-just-task-runner.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/architecture/setup.md]
 ---
 # The move to Bazel, part 7a: the commands on Bazel
 
@@ -65,16 +65,16 @@ the folder `just build local module` fills from Bazel's site folder.
 10.3.4 (already locked), buildifier 10.2.0 (already pinned), the locked LLVM's
 clangd.
 
-**Spec:** [the move to Bazel](../specs/bazel.md), §5 (the two tiers, "Until
-the cut-over"), §6.6 (the module, the wheel and the environment: "At part 7 uv
-stops building sqlearn"), §6.7, §6.8, §6.9, §6.10 (the commands), §6.11, §6.12
-(what stays outside Bazel), §7, §8's row 7, §9 ("How the module reaches
-`.venv`, at part 7"); [the inventory](../specs/bazel-inventory.md), §2 (every
-piece and its fate), §3, §4, §5 (the properties), §6, §7 (the docs that name
-commands); [the index plan](2026-12-03-bazel.md), "What each later part must
-settle" (every item that names part 7), "Found by part 1's review" (finding
-3), "Properties retired", "Waiting on Tomas"; the justfile's spec
-[`docs/specs/justfile.md`](../specs/justfile.md) (the grammar, §5).
+**Spec:** [the move to Bazel](../../specs/archived/bazel.md), §5 (the two tiers,
+"Until the cut-over"), §6.6 (the module, the wheel and the environment: "At part
+7 uv stops building sqlearn"), §6.7, §6.8, §6.9, §6.10 (the commands), §6.11,
+§6.12 (what stays outside Bazel), §7, §8's row 7, §9 ("How the module reaches
+`.venv`, at part 7"); [the inventory](../../specs/archived/bazel-inventory.md),
+§2 (every piece and its fate), §3, §4, §5 (the properties), §6, §7 (the docs
+that name commands); [the index plan](2026-12-03-bazel.md), "What each later
+part must settle" (every item that names part 7), "Found by part 1's review"
+(finding 3), "Properties retired", "Waiting on Tomas"; the justfile's spec
+[`docs/specs/justfile.md`](../../specs/justfile.md) (the grammar, §5).
 
 The sections below up to "The files" are shared: 7b, 7c and 7d refer to them
 and do not repeat them.
@@ -164,8 +164,8 @@ and do not repeat them.
 
 Each is the agent's call, his to overrule, with what it rests on and what it
 costs if it is wrong. Task 22 copies this list under "Waiting on Tomas". He
-should read first rulings 1 to 8, 24 (the Linux wheel's AVX2 floor goes with
-CMake) and 27 (Windows stays outside `everywhere`).
+should read first rulings 1 to 8, 24 (the Linux wheel's AVX2 floor; its
+premise corrected in 7c, below) and 27 (Windows stays outside `everywhere`).
 
 1. **The pass mark, read.**
    - *No CMake file of ours* is: `git ls-files` outside the submodules lists,
@@ -453,7 +453,11 @@ CMake) and 27 (Windows stays outside `everywhere`).
     `-march=x86-64-v3` (ADR 0062's safe CPU build), his open question on the
     AVX2 floor unanswered: the CMake wheel that had the floor goes with CMake.
     Rests on: ADR 0062 as written. Costs: if he wants the floor, `flags.bzl`
-    gains it later; no wheel is released meanwhile.
+    gains it later; no wheel is released meanwhile. **Correction (7c): the
+    premise is false.** Bazel's Linux wheel keeps DuckDB's own
+    `-march=x86-64-v3` (`engine/bazel/duckdb/step_flags_test.py`); only our
+    code lacks `-march`, so the AVX2 floor does not go with CMake (the index
+    plan, ruling 24).
 25. **The selection's plans and spec are archived as superseded** (task 20):
     `docs/plans/2026-11-27-selection-by-group.md`,
     `docs/plans/2026-11-28-selection-strengthened.md`,

@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, cut-over, github-actions, workflows, release]
 summary: "Plan of part 7b of the move to Bazel, the second quarter of the cut-over: just's commands for GitHub's places start bazel.yml with type names its runner resolves, macOS joins it as a place, site.yml, scan.yml and weekly.yml run on Bazel, the release builds its wheels with Bazel stamped with setuptools-scm's version, and run.yml, verify.yml, wheels.yml, the old cache actions and the today job go together once each replacement has passed on GitHub. It depends on part 7a's commands."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/2026-12-07-bazel-part-7c-the-deletions.md, docs/specs/archived/github-actions.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/stores.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, docs/specs/archived/github-actions.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/architecture/stores.md]
 ---
 # The move to Bazel, part 7b: the workflows on Bazel
 

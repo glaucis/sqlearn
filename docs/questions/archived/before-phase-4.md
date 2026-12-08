@@ -2,13 +2,13 @@
 type: question
 tags: [phase-4, checks, tiers, bazel, test-selection, planning]
 summary: "What sqlearn builds next and in what order, before, in and after Phase 4: the measured time of the checks, the checks in three tiers, the Bazel check-in, where each idea issue goes, the order of the groups, and the questions for Tomas."
-related: [HANDOFF.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/architecture/testing.md, docs/architecture/engine-inventory.md, docs/specs/native-engine.md, docs/specs/justfile.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/bazel-weighed-again.md, docs/questions/archived/test-selection.md, docs/specs/bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md]
+related: [HANDOFF.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/architecture/testing.md, docs/architecture/engine-inventory.md, docs/specs/native-engine.md, docs/specs/justfile.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/bazel-weighed-again.md, docs/questions/archived/test-selection.md, docs/specs/archived/bazel.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md]
 ---
 # What is built next: before, in and after Phase 4
 
 Answered on 2026-12-03 by Tomas (the answers are at the end), and recorded in
 [ADR 0090](../../adr/0090-the-build-and-the-checks-move-to-bazel.md), the
-[spec of the move to Bazel](../../specs/bazel.md) and
+[spec of the move to Bazel](../../specs/archived/bazel.md) and
 [the inventory](../../architecture/engine-inventory.md). Asked by him the same
 day, Phase 3a merged: one decision on what to
 build next, in what order and how, taking in the ideas filed since Phase 2 (#99

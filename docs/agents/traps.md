@@ -9,7 +9,7 @@ mdindex: [type=edb465, tags=b03d8e, summary=257465]
 
 > **History before the cut-over to Bazel (2026-12-07).** The recipes, presets,
 > folders and records this page names are those of the build before part 7 of
-> [the move to Bazel](../specs/bazel.md): most are gone. The traps that still
+> [the move to Bazel](../specs/archived/bazel.md): most are gone. The traps that still
 > hold are in `HANDOFF.md`'s "Dead ends and traps"; how the build works now is
 > [setup](../architecture/setup.md) and [testing](../architecture/testing.md).
 > After pulling part 7 into a checkout that built before it, run

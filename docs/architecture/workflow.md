@@ -3,7 +3,7 @@ type: architecture
 tags: [workflow, process, docs-layout, checks, release, agents]
 summary: "Describes how work flows from spec to merge, where each document kind lives, the check tiers per change, archiving rules, and the agents and skills used."
 mdindex: [type=4ca303, tags=940949, summary=4014ce, related=b142bb]
-related: [docs/architecture/overview.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-03-bazel.md, docs/specs/archived/github-actions.md, docs/architecture/testing.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md]
+related: [docs/architecture/overview.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/github-actions.md, docs/architecture/testing.md, docs/agents/issue-tracker.md, docs/agents/domain.md, docs/adr/index.md]
 ---
 # How work runs
 

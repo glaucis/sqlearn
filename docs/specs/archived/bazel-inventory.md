@@ -2,9 +2,15 @@
 type: reference
 tags: [bazel, build-system, inventory, cmake, checks, tests, validation]
 summary: "Inventory for the move to Bazel, read on 2026-12-03 at commit 35559d3: the build as it is today, every check, module of validation/ and test file with its proposed fate, the properties that must still hold, what stays outside a build graph, the docs that name commands, and Bazel's own facts with their sources."
-related: [docs/specs/bazel.md, docs/questions/archived/before-phase-4.md, docs/architecture/testing.md]
+related: [docs/specs/archived/bazel.md, docs/questions/archived/before-phase-4.md, docs/architecture/testing.md]
 ---
 # The move to Bazel: the inventory
+
+Status: built. The move it was read for is done (parts 1 to 8, the cut-over
+built 2026-12-07 to 2026-12-08 and merged 2026-12-08); every property of §5
+has its test or its retirement in the index plan
+(`docs/plans/archived/2026-12-03-bazel.md`, "Inventory §5, line by line" and
+"Properties retired"). Archived as built.
 
 Read on 2026-12-03 at commit `35559d3` by three research agents, for the spec
 [the move to Bazel](bazel.md). Nothing was run: no build, no test, no benchmark.
@@ -404,7 +410,7 @@ Left out or stale:
 
 ## 2. Every piece and its fate
 
-Costs are from [the question file](../questions/archived/before-phase-4.md)
+Costs are from [the question file](../../questions/archived/before-phase-4.md)
 (`docs/questions/archived/before-phase-4.md`, tables of 2026-12-03) and
 `docs/architecture/testing.md`, not measured again. Fates: **(a)** cached Bazel
 test or action, by change; **(b)** full-tier target, on request; **(c)** plain

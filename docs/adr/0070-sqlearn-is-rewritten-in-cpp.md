@@ -97,6 +97,6 @@ fixed made the C++ copy the Python's shape and doubled the work on its tests.
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md): the sanitizers and
 fuzzing of a group's gate run in the full tier, only on Tomas's word, and an
 agent asks for a full run, saying its cost, before a group or a phase merges
-([the spec](../specs/bazel.md), §5, the agent's call). From the cut-over Bazel
-selects the Python tests, and every test that imports sqlearn depends on the one
-binary. The rest of the gate and of this record holds.
+([the spec](../specs/archived/bazel.md), §5, the agent's call). From the
+cut-over Bazel selects the Python tests, and every test that imports sqlearn
+depends on the one binary. The rest of the gate and of this record holds.

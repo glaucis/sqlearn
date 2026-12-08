@@ -2,7 +2,7 @@
 type: spec
 tags: [bazel, build-system, checks, tiers, test-selection, cmake]
 summary: "Spec of the move of sqlearn's build and checks from CMake and its own selection to Bazel: two tiers (by change, and full on Tomas's word), what Bazel builds and what stays outside it, the eight parts with their pass marks, and what is deleted."
-related: [docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/before-phase-4.md, docs/questions/archived/bazel-prototype.md, docs/architecture/testing.md, docs/adr/0008-just-task-runner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, HANDOFF.md]
+related: [docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/questions/archived/before-phase-4.md, docs/questions/archived/bazel-prototype.md, docs/architecture/testing.md, docs/adr/0008-just-task-runner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, HANDOFF.md]
 ---
 # The move to Bazel
 
@@ -10,10 +10,12 @@ Status: the direction is Tomas's (2026-12-03, below); the design in this file
 is the agent's, written on his word to go on without waiting ("I will approve
 ... if you can just do it"), and every choice marked "the agent's call" is
 open to his correction. ADR
-[0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md) records the
+[0090](../../adr/0090-the-build-and-the-checks-move-to-bazel.md) records the
 ruling. Issue [#106](https://github.com/glaucis/sqlearn/issues/106). The plans:
-`docs/plans/2026-12-03-bazel.md` and one plan a part. Built: parts 1 to 8, the
-cut-over (part 7) on 2026-12-07; what each part built is the index plan's.
+`docs/plans/archived/2026-12-03-bazel.md` and one plan a part. **Built**: parts
+1 to 8, the cut-over (part 7) built 2026-12-07 to 2026-12-08 and merged
+2026-12-08, every pass mark met; archived as built. What each part built is
+the index plan's.
 
 ## 1. Why
 
@@ -23,7 +25,7 @@ proofs took 47 %, the Python tests run twice 43 % (2,032 of the 2,209 test the
 tooling), and seven pieces saying "unchanged" 8 %. The per-commit rule cost 5.6
 to 6.7 minutes after an engine edit, and 3.7 minutes for a docs-only commit.
 The measurements are in
-[the question](../questions/archived/before-phase-4.md).
+[the question](../../questions/archived/before-phase-4.md).
 
 Tomas, 2026-12-03:
 
@@ -131,7 +133,7 @@ wheel and DuckDB's step are always built in `release`, whatever flavour the
 command names (§6.3).
 
 When each tier runs, the full one included, is one table:
-[the testing page's](../architecture/testing.md#when-each-tier-runs).
+[the testing page's](../../architecture/testing.md#when-each-tier-runs).
 
 **The limits of "by change"**, said once so nothing more is promised:
 

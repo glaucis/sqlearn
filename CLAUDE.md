@@ -59,23 +59,26 @@ built.
   centred columns as a DuckDB aggregate, BLAS under it), is built: spec
   `docs/specs/archived/native-engine-phase-2.md`, plan
   `docs/plans/archived/2026-12-02-native-engine-phase-2.md`, ADRs 0087–0088,
-  issue #80. The library is rewritten in C++
-  (ADR 0070, superseding 0067), from scratch: the old Python, its tests and
-  runners are in `old_python/`, never run (ADR 0073), and the rewrite comes
-  before any new area. sqlearn's own models are a goal, built in the engine;
-  outside models stay supported (ADR 0017, 0068). The Actions and caches work is
-  built: spec `docs/specs/archived/actions-and-caches.md`, plan
+  issue #80. The library is rewritten in C++ (ADR 0070, superseding 0067), from
+  scratch: the old Python, its tests and runners are in `old_python/`, never run
+  (ADR 0073), and the rewrite comes before any new area. sqlearn's own models
+  are a goal, built in the engine; outside models stay supported (ADR 0017,
+  0068). The Actions and caches work is built: spec
+  `docs/specs/archived/actions-and-caches.md`, plan
   `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADR 0082, the page
   `docs/architecture/stores.md`, issue #90; Linux and Windows are developed and
   proven on GitHub alone (ADR 0083). The justfile's one grammar and GitHub's
   actions as its pieces are built: specs `docs/specs/justfile.md` and
   `docs/specs/archived/github-actions.md`, plans in `docs/plans/archived/`,
   issue #92. The build and the checks are on Bazel (#106, ADR 0090, spec
-  `docs/specs/bazel.md`, the index plan `docs/plans/2026-12-03-bazel.md` and
-  one plan a part): parts 1 to 8 are built, the cut-over (part 7) on
-  2026-12-07, and CMake builds none of our code. **Next:** the audit of what
-  still runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`), on
-  Tomas's word; then Phase 3b (#81), from `HANDOFF.md`'s "Next up".
+  `docs/specs/archived/bazel.md`, the index plan
+  `docs/plans/archived/2026-12-03-bazel.md` and one plan a part, all archived):
+  parts 1 to 8 are built, the cut-over (part
+  7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds
+  none of our code. **Next:** the audit of what still runs twice
+  (`docs/plans/2026-12-04-bazel-audit-by-change.md`), on Tomas's word; the
+  review of the tooling's size; then Phase 3b (#81), from `HANDOFF.md`'s
+  "Next up".
 
 Rules from the ADRs:
 

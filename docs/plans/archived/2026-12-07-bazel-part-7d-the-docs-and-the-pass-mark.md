@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, cut-over, docs, adr, measurements, pass-mark]
 summary: "Plan of part 7d of the move to Bazel, the last quarter of the cut-over: the architecture pages, the ADRs, the specs, CLAUDE.md and README rewritten for the commands as built; the two timings of the pass mark measured on the branch's last code, the tooling's size counted again, the disk cache's clean-up seen to run; then the pass mark line by line, the whole-branch review, just verify local, the plans archived and the move's row ticked on the branch, the merge, and main's old cache layers deleted. It depends on parts 7a to 7c."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/2026-12-07-bazel-part-7c-the-deletions.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0008-just-task-runner.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/foundation.md, docs/architecture/testing.md, docs/architecture/setup.md, HANDOFF.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/plans/archived/2026-12-07-bazel-part-7a-the-commands-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0008-just-task-runner.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0089-the-linear-algebra-functions.md, docs/specs/foundation.md, docs/architecture/testing.md, docs/architecture/setup.md, HANDOFF.md]
 ---
 # The move to Bazel, part 7d: the docs and the pass mark
 
@@ -159,7 +159,7 @@ counted again, part 1's finding 3).
   mark's timings"; "Part 7, the tooling counted"; "Part 1's finding 3,
   seen"), `docs/architecture/stores.md` (the disk cache's bound as seen)
 
-- [ ] **Step 1: The two timings** on the branch's last code commit, ruling 1's
+- [x] **Step 1: The two timings** on the branch's last code commit, ruling 1's
       protocol: three runs after one line of
       `engine/tests/core/test_parse_version.cpp`, three after one line of
       `engine/src/core/parse_version.cpp`, each with its wall time, the load
@@ -168,14 +168,14 @@ counted again, part 1's finding 3).
       marks (45 s, raised from 30 s by Tomas on 2026-12-08, "Raise the mark to
       45 s"; and 3 minutes) and beside task 9's checkpoint. A miss is the stop
       rule's.
-- [ ] **Step 2: The tooling counted again** (the index plan's part 7 item;
+- [x] **Step 2: The tooling counted again** (the index plan's part 7 item;
   `HANDOFF.md`'s waiting question on its size): lines of `validation/`
   (Python, less `validation/sqlearn/` and `benchmarks/`, then with them),
   `tests/` (Python), `engine/bazel/` (Starlark, shell, Python), `engine/src/`
   (C++ alone, then with its tests, benchmarks and fuzzers), counted with
   `git ls-files | xargs wc -l` by suffix, beside the counts of 2026-12-02
   (14,980 of `validation/`, 23,681 of Python tests, 2,723 of `engine/src`).
-- [ ] **Step 3: The disk cache's clean-up seen to run** (part 1's finding 3:
+- [x] **Step 3: The disk cache's clean-up seen to run** (part 1's finding 3:
   the stores page gives its bound as fact): in a scratch disk cache
   (`--disk_cache=<scratch>`), a build that writes past a small
   `--experimental_disk_cache_gc_max_size`, then the server idle past
@@ -183,7 +183,7 @@ counted again, part 1's finding 3).
   help build` first; if Bazel 9.3.3 names them otherwise, as it names them),
   then the folder's size read: smaller, and the newest entries kept. The
   page's row says what was seen, with the date.
-- [ ] **Step 4: Commit**: `docs: part 7's timings and counts (#106)`.
+- [x] **Step 4: Commit**: `docs: part 7's timings and counts (#106)`.
 
 ### Task 22: The pass mark, the review, the merge
 
@@ -200,7 +200,7 @@ counted again, part 1's finding 3).
   `docs/specs/bazel-inventory.md` to `docs/specs/archived/`, their status
   lines saying built
 
-- [ ] **Step 1: The mark, line by line**, a table as part 8's:
+- [x] **Step 1: The mark, line by line**, a table as part 8's:
   - no CMake file of ours but the step's project and OpenBLAS's build:
     `//engine/bazel/tests:cmake_files_test` passes, its list written;
   - `uv sync` compiles nothing: task 3's stand-ins' case passes on the last
@@ -212,7 +212,7 @@ counted again, part 1's finding 3).
     by `bazel query` on the last commit, each retired line under "Properties
     retired".
   A line not met is the stop rule's: the branch is not merged.
-- [ ] **Step 2: Each "Part 7" item settled**, a table: every item of "What
+- [x] **Step 2: Each "Part 7" item settled**, a table: every item of "What
   each later part must settle" that names part 7 (§9's list; from parts 2,
   3, 4, 5a, 5b, 5's final review, 6 and 8), with the task and the commit
   that settled it, or the ruling that left it (26, 21) and why. Part 2's
@@ -220,7 +220,7 @@ counted again, part 1's finding 3).
   settled as it stands, since the message names the package's own
   `test/sql` folder, which is where a SQL file goes under Bazel too; its
   row says so.
-- [ ] **Step 3: The final runs [GitHub]**: on the branch's last code commit,
+- [x] **Step 3: The final runs [GitHub]**: on the branch's last code commit,
   `just verify everywhere` (by change: `macos-arm64` and both Linux places)
   and `just verify windows` (both Windows places, ruling 27), then `just
   verify linux deep` and `just verify windows deep`; every run green, each
@@ -228,17 +228,17 @@ counted again, part 1's finding 3).
   `just test local python engine sql`, `just validate local gram linalg`,
   `bash engine/bazel/full.sh --place macos` → pass, each named with its time
   and load.
-- [ ] **Step 4: Write the pages** of steps 1 and 2, "Part 7d, as built", and
+- [x] **Step 4: Write the pages** of steps 1 and 2, "Part 7d, as built", and
   under "Waiting on Tomas" every ruling (one line each, his to overrule),
   "Properties retired" marked as shown to him at the cut-over (spec §6.7),
   and every finding. Commit: `docs: part 7 of the move to Bazel, measured
   (#106)`.
-- [ ] **Step 5: The review**: a fresh reviewer over the whole branch, in
+- [x] **Step 5: The review**: a fresh reviewer over the whole branch, in
   slices (the commands, 7a; the workflows, 7b; the deletions, 7c; the docs,
   7d), each given the code and the plans, not this session's conclusions;
   its findings fixed and re-reviewed. Then `just verify local` (his word of
   2026-12-04 covers it: by change now, its time written beside the marks).
-- [ ] **Step 6: Close on the branch** (as part 8 did), one commit, `docs:
+- [x] **Step 6: Close on the branch** (as part 8 did), one commit, `docs:
   the move to Bazel, done (#106)`: row 7 ticked with its state; the four
   plans, the index plan and the two specs archived as the Move line above
   says, every link to them fixed (`CLAUDE.md`, `HANDOFF.md`, the ADRs,
@@ -258,6 +258,8 @@ counted again, part 1's finding 3).
   mark's table and the runs, and #106 closed with its milestone item; a
   comment on #89 that stages 1 and 2 are Bazel's and 3 and 4 stay paused; the
   branch's GitHub caches left to `clean.yml`.
+
+Steps 7 and 8 come after the merge: see `HANDOFF.md`.
 
 If a line of the mark cannot be met, and nothing found explains it, the
 branch is not merged: what was found goes under "Waiting on Tomas" in the

@@ -136,5 +136,5 @@ only on Tomas's word
 ([ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)): an agent asks for
 it, saying its cost, and the benchmarks still wait for his go-ahead (ADR 0072).
 DuckDB itself stays a CMake build, which Bazel starts
-([the spec](../specs/bazel.md), §6.5, the agent's call). The rest of this record
-holds.
+([the spec](../specs/archived/bazel.md), §6.5, the agent's call). The rest of
+this record holds.

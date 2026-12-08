@@ -411,7 +411,7 @@ Binding from the first commit.
 [ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: `just
 verify` runs only on Tomas's word, so it no longer runs after every merge by
 itself; an agent asks for a full run, saying its cost, before a group or a
-phase merges ([the Bazel spec](bazel.md), §5). The rest holds.
+phase merges ([the Bazel spec](archived/bazel.md), §5). The rest holds.
 
 Revised 2026-11-27 (Tomas): ADR 0067 ported the library under its Python
 tests, unchanged; ADR 0070 replaces that with a rewrite.

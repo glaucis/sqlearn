@@ -13,12 +13,12 @@ built. [Issue #92](https://github.com/glaucis/sqlearn/issues/92); the branch is
 the date), **proposed** (the agent's, not yet answered) or **open**. A plan in
 `docs/plans/` follows once the open points are closed. Built since (#92, the
 plans in `docs/plans/archived/`). Replaced at the cut-over to Bazel (part 7 of
-[the move](bazel.md), 2026-12-07): what each type runs (§6's tables, their
-recipes and "Remembers a pass today"), the memory of a pass behind `fast` (§5.3,
-§7.1, §7.2: Bazel's caches are the only memory now), `verify` (§7, replaced on
-2026-12-03 by ADR 0090), `preset=` (§5.5, now `flavor=`), and `everywhere`
-(§5.1: Windows stays outside it until #89 resumes). The grammar (§5), the files
-(§4) and the rules for a name (§3) stand. What runs now:
+[the move](archived/bazel.md), 2026-12-07): what each type runs (§6's tables,
+their recipes and "Remembers a pass today"), the memory of a pass behind `fast`
+(§5.3, §7.1, §7.2: Bazel's caches are the only memory now), `verify` (§7,
+replaced on 2026-12-03 by ADR 0090), `preset=` (§5.5, now `flavor=`), and
+`everywhere` (§5.1: Windows stays outside it until #89 resumes). The grammar
+(§5), the files (§4) and the rules for a name (§3) stand. What runs now:
 [the testing page](../architecture/testing.md).
 
 It draws on two proposals, `docs/questions/sqlearn-complete-setup.md` (its Part
@@ -694,7 +694,8 @@ The checks run in two tiers instead: by change at every commit, and in full only
 on Tomas's word. Until the cut-over to Bazel, `just verify local` still holds
 the release proofs and runs only on his word; after it, `just verify local` is
 the by-change tier and `just verify local deep` the full one
-([the Bazel spec](bazel.md), §5). The text is kept as the record of 2026-11-30.
+([the Bazel spec](archived/bazel.md), §5). The text is kept as the record of
+2026-11-30.
 
 **Agreed** (Tomas, 2026-11-30):
 
@@ -742,8 +743,8 @@ default depth.
 sanitizers, the leak check, fuzzing, the coverage gate and mutation are the full
 tier, run only on Tomas's word, not pieces of every `verify`. The skipping built
 here stays until the cut-over, when Bazel's own record of what is up to date
-replaces it ([the Bazel spec](bazel.md), §5 and §6.9). The text is kept as the
-record of 2026-11-30.
+replaces it ([the Bazel spec](archived/bazel.md), §5 and §6.9). The text is kept
+as the record of 2026-11-30.
 
 **Agreed** (Tomas, 2026-11-30, choice A).
 

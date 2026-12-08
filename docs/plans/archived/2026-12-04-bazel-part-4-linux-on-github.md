@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, linux, github-actions, openblas, manylinux, caches]
 summary: "Plan of part 4 of the move to Bazel: Linux x64 and arm64 on GitHub's runners. Part 2's and part 3's leftovers first on macOS, then one workflow of Bazel's with its caches, OpenBLAS and DuckDB's step on Linux, the module, the SQL and Python tests, and the manylinux wheel, until both places are green and a second run with nothing changed runs no test but the external ones."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/plans/archived/2026-12-04-bazel-part-3-python-tests-and-wheel.md, docs/plans/archived/2026-12-04-bazel-part-2-duckdb-and-module.md, docs/architecture/stores.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0085-clang-is-linuxs-only-compiler.md, docs/plans/archived/2026-12-04-bazel-part-3-python-tests-and-wheel.md, docs/plans/archived/2026-12-04-bazel-part-2-duckdb-and-module.md, docs/architecture/stores.md]
 ---
 # The move to Bazel, part 4: Linux x64 and arm64 on GitHub
 
@@ -34,15 +34,15 @@ hub `@sqlearn_pypi` read from `uv.lock`), the lock's LLVM 23.1.6, libstdc++
 Ninja and ccache from the lock, GitHub Actions (`actions/cache` at its pinned
 commit, `gh`), Docker and the manylinux_2_28 images of `tools/images.txt`.
 
-**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.2, §6.5, §6.6,
-§6.7, §6.11 and §8's row 4; [the inventory](../../specs/bazel-inventory.md),
-§1.4, §1.5 (5 and 6), §1.6, §1.7, §5 and §8.8;
-[the index plan](../2026-12-03-bazel.md), "What each later part must settle",
-part 4 and every item parts 2 and 3 handed to it, and "Found by part 1's
-review", finding 2. ADR 0083: Linux is developed and proven on GitHub alone.
-The facts of GitHub Actions this plan leans on are those of
-`docs/specs/archived/github-actions.md` ("Established"): a run by hand needs
-its workflow file on the default branch.
+**Spec:** [the move to Bazel](../../specs/archived/bazel.md), §5, §6.2, §6.5,
+§6.6, §6.7, §6.11 and §8's row 4;
+[the inventory](../../specs/archived/bazel-inventory.md), §1.4, §1.5 (5 and 6),
+§1.6, §1.7, §5 and §8.8; [the index plan](2026-12-03-bazel.md), "What each later
+part must settle", part 4 and every item parts 2 and 3 handed to it, and "Found
+by part 1's review", finding 2. ADR 0083: Linux is developed and proven on
+GitHub alone. The facts of GitHub Actions this plan leans on are those of
+`docs/specs/archived/github-actions.md` ("Established"): a run by hand needs its
+workflow file on the default branch.
 
 This plan has nine tasks: three on this Mac alone, then six that each end in
 runs on GitHub.

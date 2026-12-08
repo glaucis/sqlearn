@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, windows, msvc, github-actions, toolchain]
 summary: "Plan of part 8a of the move to Bazel, the first half of the Windows trial before part 7: Windows as a place of the build, Bazel's pinned release binary on GitHub's Windows runners, a rule-based MSVC toolchain with no flag of its own, MSVC's flags and the third-party libraries, and the groups' tests in dev, debug and release on Windows x64 and arm64, today's first green stage under Bazel. It holds the constraints, rulings and files both halves share; part 8b follows it on the same branch."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-06-bazel-part-8b-duckdb-the-module-and-the-python-tests.md, docs/plans/2026-11-30-windows.md, docs/specs/windows.md, docs/questions/windows-what-works-and-what-fails.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/architecture/stores.md, docs/architecture/testing.md]
 ---
 # The move to Bazel, part 8a: Bazel and MSVC, the engine's tests
 
@@ -46,13 +46,13 @@ of the runners' Visual Studio (18.12 on 2026-11-30), Git for Windows' bash,
 Catch2, RapidCheck and cpptrace (dbghelp, the Windows API) from their
 submodules, GitHub's `windows-2025` and `windows-11-arm`.
 
-**Spec:** [the move to Bazel](../../specs/bazel.md), §6.1, §6.2, §6.3, §6.4,
-§6.11, §8's row 8 and the paragraph after the table, §9, §10's last line;
-[the inventory](../../specs/bazel-inventory.md), §1 (the raw and crash rows),
-§1.3 (MSVC's flags), §2 (the Windows column), §8.10; the Windows spec
+**Spec:** [the move to Bazel](../../specs/archived/bazel.md), §6.1, §6.2, §6.3,
+§6.4, §6.11, §8's row 8 and the paragraph after the table, §9, §10's last line;
+[the inventory](../../specs/archived/bazel-inventory.md), §1 (the raw and crash
+rows), §1.3 (MSVC's flags), §2 (the Windows column), §8.10; the Windows spec
 [`docs/specs/windows.md`](../../specs/windows.md) (§4.1 to §4.8) and its log
 [`docs/questions/windows-what-works-and-what-fails.md`](../../questions/windows-what-works-and-what-fails.md);
-[the index plan](../2026-12-03-bazel.md), "What each later part must settle"
+[the index plan](2026-12-03-bazel.md), "What each later part must settle"
 (the part 8 item of §9, "Part 8, from part 4", "from part 5a", "from part 5b",
 "from part 6"), the rule on work built early, "Part 4, as built" (how Linux on
 GitHub was done), "Waiting on Tomas" (Linux's skip list's size).
