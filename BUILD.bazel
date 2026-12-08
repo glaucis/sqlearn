@@ -67,6 +67,7 @@ filegroup(
 exports_files(
     [
         ".bazelrc",
+        ".clangd",
         ".gitmodules",
         "commitlint.config.mjs",
         "docs/benchmarks/gram.md",

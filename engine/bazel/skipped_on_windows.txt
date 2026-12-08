@@ -96,6 +96,7 @@
 //engine/bazel/tests:dev_flavour_ours_program a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:full_rows_test full.sh's rows, held on macOS and Linux: a Windows test finds bash as WSL's launcher, not Git's; Windows' rows run there by full.sh itself
 //engine/bazel/tests:fuzz_sh_test fuzzing, macOS's alone (ruling 10 of part 8a's plan)
+//engine/bazel/tests:pins_cases_test the pins test's own cases, on scratch repositories a POSIX shell's git makes; the pins test itself runs here
 //engine/bazel/tests:fuzzing_flavour_must_catch2 a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_core a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_cpptrace a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
@@ -409,6 +410,8 @@
 //engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
 //engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
 //engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine/tests/tysan:expect_gap_closed_test expect_gap.sh's closed-gap branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
+//engine/tests/tysan:expect_gap_without_report_test expect_gap.sh's no-report branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
 //engine/wheel:metadata_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
 //engine/wheel:wheel_members_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
 //engine/wheel:writers_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
@@ -545,6 +548,7 @@
 //engine/bazel/tests:dev_flavour_ours_program a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:full_rows_test full.sh's rows, held on macOS and Linux: a Windows test finds bash as WSL's launcher, not Git's; Windows' rows run there by full.sh itself
 //engine/bazel/tests:fuzz_sh_test fuzzing, macOS's alone (ruling 10 of part 8a's plan)
+//engine/bazel/tests:pins_cases_test the pins test's own cases, on scratch repositories a POSIX shell's git makes; the pins test itself runs here
 //engine/bazel/tests:fuzzing_flavour_must_catch2 a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_core a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_cpptrace a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
@@ -878,6 +882,8 @@
 //engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
 //engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
 //engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine/tests/tysan:expect_gap_closed_test expect_gap.sh's closed-gap branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
+//engine/tests/tysan:expect_gap_without_report_test expect_gap.sh's no-report branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
 //engine/wheel:installed_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
 //engine/wheel:metadata_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
 //engine/wheel:wheel_members_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
@@ -1118,6 +1124,7 @@
 //engine/bazel/tests:dev_flavour_ours_program a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:full_rows_test full.sh's rows, held on macOS and Linux: a Windows test finds bash as WSL's launcher, not Git's; Windows' rows run there by full.sh itself
 //engine/bazel/tests:fuzz_sh_test fuzzing, macOS's alone (ruling 10 of part 8a's plan)
+//engine/bazel/tests:pins_cases_test the pins test's own cases, on scratch repositories a POSIX shell's git makes; the pins test itself runs here
 //engine/bazel/tests:fuzzing_flavour_must_catch2 a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_core a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_cpptrace a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
@@ -1437,6 +1444,8 @@
 //engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
 //engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
 //engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine/tests/tysan:expect_gap_closed_test expect_gap.sh's closed-gap branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
+//engine/tests/tysan:expect_gap_without_report_test expect_gap.sh's no-report branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
 //engine:coverage_test the C++ coverage gate, a full proof of the coverage flavour on macOS alone (engine/bazel/coverage.bzl)
 //engine:mutate_test Mull's run, a full proof of the mutate flavour on macOS alone (engine/bazel/mutate.bzl)
 
@@ -1524,6 +1533,7 @@
 //engine/bazel/tests:dev_flavour_ours_program a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:full_rows_test full.sh's rows, held on macOS and Linux: a Windows test finds bash as WSL's launcher, not Git's; Windows' rows run there by full.sh itself
 //engine/bazel/tests:fuzz_sh_test fuzzing, macOS's alone (ruling 10 of part 8a's plan)
+//engine/bazel/tests:pins_cases_test the pins test's own cases, on scratch repositories a POSIX shell's git makes; the pins test itself runs here
 //engine/bazel/tests:fuzzing_flavour_must_catch2 a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_core a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
 //engine/bazel/tests:fuzzing_flavour_must_cpptrace a row of Clang's flags (warnings.cmake's and hardening.cmake's Clang lines); MSVC's are the msvc_* rows (part 8a's task 4)
@@ -1858,6 +1868,8 @@
 //engine/tests/must_not_compile:fallthrough.control a must-not-compile case of a Clang warning MSVC has not; MSVC's case is conversion alone (task 4)
 //engine/tests/tysan:tysan_hook_exceptions TypeSanitizer's hook, the tysan flavour's on macOS alone
 //engine/tests/tysan:tysan_hook_needed TypeSanitizer's hook, the tysan flavour's on macOS alone
+//engine/tests/tysan:expect_gap_closed_test expect_gap.sh's closed-gap branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
+//engine/tests/tysan:expect_gap_without_report_test expect_gap.sh's no-report branch, on macOS alone, where the gap check of TypeSanitizer's hook runs
 //engine/wheel:installed_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
 //engine/wheel:metadata_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)
 //engine/wheel:wheel_members_test the wheel's test; the wheel is stage 3's of #89 (ruling 10 of part 8a's plan)

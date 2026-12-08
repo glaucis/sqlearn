@@ -669,7 +669,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     alone, as today's `systems=macos`; and part 8's Windows probe (its
     shell, its program's machine type, its relink, MSVC's
     environment) and part 8a's task 4 (MSVC's flags a flavour, its
-    refusals, the leak check's canary), Windows' alone."""
+    refusals, the leak check's canary), Windows' alone; and 2 of part 7's
+    task 14: expect_gap.sh's own cases, macOS's, where the gap check runs."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -687,6 +688,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         "//engine/tests/canary:tysan",
         "//engine/tests/tysan:tysan_hook_exceptions",
         "//engine/tests/tysan:tysan_hook_needed",
+        "//engine/tests/tysan:expect_gap_closed_test",
+        "//engine/tests/tysan:expect_gap_without_report_test",
     ]
     leaks_and_benchmarks = [
         "//engine/bazel/tests:crash_out_of_leaks_test",

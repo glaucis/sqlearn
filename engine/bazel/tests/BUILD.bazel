@@ -1159,6 +1159,17 @@ sh_test(
     data = ["//:.bazelrc"],
 )
 
+# The root's .clangd reads Bazel's compile database, the root's
+# compile_commands.json, and no other (clangd_test.sh; ruling 13 of part
+# 7a's plan). On every place: it reads text alone.
+sh_test(
+    name = "clangd_test",
+    size = "small",
+    srcs = ["clangd_test.sh"],
+    args = ["$(rootpath //:.clangd)"],
+    data = ["//:.clangd"],
+)
+
 # The sanitized DuckDB's flavour carries AddressSanitizer (its leak check
 # on) and UndefinedBehaviorSanitizer: their three canaries, which its SQL
 # tests' twins run (engine/bazel/sql_test.bzl). The full tier's, as they are.
@@ -1296,6 +1307,31 @@ sh_test(
         "external",
         "no-cache",
     ],
+)
+
+# And its own cases, on a scratch checkout of stand-in submodules
+# (pins_cases_test.sh): every pin matched passes; a submodule missing, moved
+# (DuckDB nested in duckdb-python among them) or edited, a pin that is no
+# full hash, a gitlink off its pin and a submodule no pin names each fail,
+# named with its fix, the fetch `just setup` runs. Not Windows': its scratch
+# repositories are made by a POSIX shell's git.
+sh_test(
+    name = "pins_cases_test",
+    size = "small",
+    srcs = ["pins_cases_test.sh"],
+    args = [
+        "$(rootpath @sq_test_tools//:git)",
+        "$(rootpath :pins_test.sh)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+        "$(rootpaths //:justfiles)",
+    ],
+    data = [
+        ":pins_test.sh",
+        "//:justfiles",
+        "//engine:cmake/pins.cmake",
+        "@sq_test_tools//:git",
+    ],
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Bazel's Mull (engine/bazel/toolchain/mull.bzl) is the release
