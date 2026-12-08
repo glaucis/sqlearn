@@ -23,7 +23,7 @@ searched for one). `NOTICE` holds each one's licence text and notices.
 `just build local package` (`validation/_licences.py`) checks this file against
 the wheel's last build: every source file it compiled and every include
 directory it read lies in a library below, in sqlearn's own code or in the
-system's SDK; every input of `_duckdb`'s link (`build.ninja`) was built in that
+system's SDK; every input of `_duckdb`'s link (`link.txt`) was built in that
 build or is the system's; on Linux, every static library and object the linker
 took from outside the build (its map, `_duckdb.map`) lies in a library below;
 every licence is one ADR 0066 allows; every licence text that is a file has the

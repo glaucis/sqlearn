@@ -1,5 +1,6 @@
-"""The licence check (``just build local package``): THIRD_PARTY.md against the
-wheel's build, ADR 0066's licences, and numpy's declared licence."""
+"""The licence check (``just build local package``): THIRD_PARTY.md against
+Bazel's facts of the module, ADR 0066's licences, and numpy's declared
+licence."""
 
 import hashlib
 import json
@@ -13,9 +14,10 @@ from validation import _licences
 
 REPO = Path(__file__).resolve().parents[2]
 
-BUILD = Path("build") / sys.implementation.cache_tag
-"""The scratch repository's build of the wheel, as CMake's wheel build
-names it (``build/<cache tag>``), holding its compile database."""
+BUILD = Path("build") / "bazel"
+"""Where the scratch repository's facts of the module lie, as the licence
+check's test places //engine/module:licence_facts (tests/validation/
+BUILD.bazel): ``compiled.txt``, ``link.txt`` and, on Linux, the map."""
 
 HEADER = """# Third-party code
 
@@ -40,8 +42,9 @@ def row(name, spdx, paths, text="LICENSE", digest=PINNED):
 
 def scratch(tmp_path, rows, compiled, includes=(), notice=None):
     """A scratch repository: THIRD_PARTY.md of `rows`, NOTICE, a licence
-    file, and a build whose compile database compiles `compiled` with the
-    include directories `includes` (made, so they exist)."""
+    file, and Bazel's facts of the module, whose compiled.txt holds the
+    places `compiled` and the include folders `includes`, whose link.txt
+    holds one archive of the build, and the linker's map."""
     repo = tmp_path / "repo"
     build = repo / BUILD
     build.mkdir(parents=True)
@@ -53,37 +56,17 @@ def scratch(tmp_path, rows, compiled, includes=(), notice=None):
     if notice is None:
         notice = "".join(f"## {n}\n\ntext\n\n" for n in names)
     (repo / "NOTICE").write_text(notice)
-    for include in includes:
-        (repo / include).mkdir(parents=True, exist_ok=True)
-    flags = " ".join(f"-I{repo / i}" for i in includes)
-    entries = [
-        {
-            "directory": str(build),
-            "command": f"c++ {flags} -c {repo / f}",
-            "file": str(repo / f),
-        }
-        for f in compiled
-    ]
-    (build / "compile_commands.json").write_text(json.dumps(entries))
-    write_link(build, ["duckdb-python/libduckdb_static.a"])
+    places = [*compiled, *includes]
+    (build / "compiled.txt").write_text("".join(f"{p}\n" for p in places))
+    write_link(build, ["engine/bazel/duckdb/lib/libduckdb_static.a"])
     write_map(repo)
     return repo
 
 
-def write_link(build, inputs, objects=("duckdb-python/x.cpp.o",)):
-    """Write build.ninja with _duckdb's link statement: `objects` as its
-    explicit inputs, `inputs` as its LINK_LIBRARIES."""
-    (build / "build.ninja").write_text(
-        "rule CXX_MODULE_LIBRARY_LINKER___duckdb_Release\n"
-        "  command = c++ $in -o $out $LINK_LIBRARIES\n\n"
-        "build duckdb-python/_duckdb.abi3.so: "
-        "CXX_MODULE_LIBRARY_LINKER___duckdb_Release "
-        + " ".join(objects)
-        + " | duckdb-python/libduckdb_static.a || duckdb-python/other\n"
-        "  LINK_LIBRARIES = " + "  ".join(inputs) + "\n"
-        "  TARGET_FILE = duckdb-python/_duckdb.abi3.so\n\n"
-        "build _duckdb.abi3.so: phony duckdb-python/_duckdb.abi3.so\n"
-    )
+def write_link(build, inputs):
+    """Write the facts' link.txt: `inputs`, one a line, as the linker gets
+    them."""
+    (build / "link.txt").write_text("".join(f"{i}\n" for i in inputs))
 
 
 def test_a_permissive_file_passes(tmp_path):
@@ -141,31 +124,17 @@ def test_a_missing_library_fails(tmp_path):
 
 
 def test_a_path_outside_the_repository_matches_a_pattern(tmp_path):
-    """The build environment's headers, gone after the build, still count."""
+    """A place outside the repository (a wheel's headers in Bazel's hub)
+    matches a row's pattern; another outside place does not."""
+    gone = "/gone/lib/python3.12/site-packages"
     repo = scratch(
         tmp_path,
         [row("nanobind", "BSD-3-Clause", ["*/site-packages/nanobind"])],
-        ["engine/src/a.cpp"],
+        ["engine/src/a.cpp", f"{gone}/nanobind/include", f"{gone}/other"],
     )
-    db = repo / BUILD / "compile_commands.json"
-    entries = json.loads(db.read_text())
-    gone = "/gone/lib/python3.12/site-packages"
-    entries[0]["command"] += f" -isystem {gone}/nanobind/include -I{gone}/other"
-    db.write_text(json.dumps(entries))
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
     assert f"{gone}/other" in found[0]
-
-
-def test_a_stale_include_inside_the_repository_is_ignored(tmp_path):
-    """An include directory of the repository that does not exist holds
-    nothing the build could read."""
-    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    db = repo / BUILD / "compile_commands.json"
-    entries = json.loads(db.read_text())
-    entries[0]["command"] += f" -I{repo / 'third_party/none/include'}"
-    db.write_text(json.dumps(entries))
-    assert _licences.problems(repo, "MIT") == []
 
 
 def test_a_licence_file_that_is_not_there_fails(tmp_path):
@@ -252,14 +221,18 @@ def test_numpys_licence_must_be_allowed(tmp_path):
     assert "numpy" in found[0]
 
 
-def test_no_build_names_the_fix(tmp_path):
-    """Without the wheel's build there is nothing to check against."""
+def test_no_facts_name_bazels_fix(tmp_path):
+    """Without Bazel's facts of the module there is nothing to check
+    against; the fix places them, and the command that runs the check."""
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "THIRD_PARTY.md").write_text(HEADER)
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
-    assert "Fix: uv sync --locked" in found[0]
+    assert "build/bazel" in found[0]
+    assert "//engine/module:licence_facts" in found[0]
+    assert "just build local package" in found[0]
+    assert "uv sync" not in found[0]
 
 
 def test_a_foreign_archive_linked_into_duckdb_fails(tmp_path, monkeypatch):
@@ -272,14 +245,13 @@ def test_a_foreign_archive_linked_into_duckdb_fails(tmp_path, monkeypatch):
     write_link(
         build,
         [
-            "duckdb-python/libduckdb_static.a",
+            "engine/bazel/duckdb/lib/libduckdb_static.a",
             "/opt/homebrew/lib/libfoo.a",
             "-Wl,-force_load,/elsewhere/libbar.a",
             "-L/opt/homebrew/lib",
             "-lbaz",
             "/usr/lib/libz.dylib",
-            "-framework",
-            "Accelerate",
+            "-framework Accelerate",
             "-ldl",
         ],
     )
@@ -343,84 +315,75 @@ def test_on_linux_only_libc_and_the_compiler_runtime_pass(tmp_path, monkeypatch)
     assert "libssl" in found[0]
 
 
-def facts(tmp_path, rows, compiled, link):
-    """A scratch repository whose one build is Bazel's facts folder,
-    ``build/bazel``: `compiled` its compiled.txt, `link` its link.txt."""
-    repo = tmp_path / "repo"
-    build = repo / "build" / "bazel"
-    build.mkdir(parents=True)
-    (repo / "LICENSE").write_text(LICENCE)
-    (repo / "THIRD_PARTY.md").write_text(HEADER + "".join(rows))
-    names = [r.split("|")[1].strip() for r in rows]
-    (repo / "NOTICE").write_text("".join(f"## {n}\n\ntext\n\n" for n in names))
-    (build / "compiled.txt").write_text("".join(f"{p}\n" for p in compiled))
-    (build / "link.txt").write_text("".join(f"{i}\n" for i in link))
-    return repo
-
-
-def test_a_facts_folder_is_read_as_a_build(tmp_path, monkeypatch):
-    """Bazel's facts, a source of a row and one archive inside the build,
-    pass as CMake's compile database and link do."""
-    monkeypatch.setattr(_licences.sys, "platform", "darwin")
-    repo = facts(
-        tmp_path,
-        [row("fmt", "MIT", ["third_party/fmt"])],
-        ["engine/src/core/a.cpp", "third_party/fmt/format.cc"],
-        ["engine/bazel/duckdb/lib/libduckdb_static.a", "-framework Accelerate"],
-    )
-    assert _licences.problems(repo, "MIT") == []
-
-
-def test_a_place_of_the_facts_in_no_row_fails(tmp_path, monkeypatch):
-    """A place of compiled.txt that no row holds is named, with its fix."""
-    monkeypatch.setattr(_licences.sys, "platform", "darwin")
-    repo = facts(
-        tmp_path,
-        [row("fmt", "MIT", ["third_party/fmt"])],
-        ["third_party/fmt/format.cc", "third_party/zlib/inflate.c"],
-        ["engine/bazel/duckdb/lib/libduckdb_static.a"],
-    )
-    found = _licences.problems(repo, "MIT")
-    assert len(found) == 1
-    assert "third_party/zlib/inflate.c" in found[0]
-    assert "Fix:" in found[0]
-
-
 def test_only_the_build_identity_is_ours_of_what_bazel_generates(tmp_path, monkeypatch):
     """Bazel's build identity header is sqlearn's own; another file Bazel
     generates under engine/src is not, and needs its row."""
     monkeypatch.setattr(_licences.sys, "platform", "darwin")
     identity = "<build>/engine/src/core/build_identity_header/build_identity.hpp"
     other = "<build>/engine/src/core/generated_elsewhere.c"
-    repo = facts(tmp_path, [], [identity, other], [])
+    repo = scratch(tmp_path, [], [identity, other])
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
     assert other in found[0]
 
 
-def test_a_foreign_archive_in_the_facts_link_fails(tmp_path, monkeypatch):
-    """An archive from outside the build in link.txt fails as build.ninja's
-    does."""
+@pytest.mark.parametrize(
+    "place", ["<build>/headers_alone/core/a.hpp.cpp", "<build>/generated/x.h"]
+)
+def test_cmakes_generated_folders_are_not_ours(tmp_path, monkeypatch, place):
+    """CMake's folders of generated files are gone with CMake's build: a
+    place Bazel's facts give there lies in no library and fails."""
     monkeypatch.setattr(_licences.sys, "platform", "darwin")
-    repo = facts(
-        tmp_path,
-        [],
-        ["engine/src/core/a.cpp"],
-        ["engine/bazel/duckdb/lib/libduckdb_static.a", "/opt/homebrew/lib/libz.a"],
-    )
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp", place])
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
-    assert "/opt/homebrew/lib/libz.a is linked into _duckdb (bazel)" in found[0]
-    assert "Fix:" in found[0]
+    assert place in found[0]
 
 
-def test_a_build_without_the_link_statement_fails(tmp_path):
-    """No _duckdb link in build.ninja is a problem, not a pass."""
+def cmake_build(repo, compiled):
+    """Write what CMake's wheel build left, ``build/<cache tag>``: a compile
+    database of `compiled`, a ``compiled.txt`` of them, and a link."""
+    build = repo / "build" / sys.implementation.cache_tag
+    build.mkdir(parents=True)
+    entries = [
+        {"directory": str(build), "command": f"c++ -c {repo / f}", "file": f}
+        for f in compiled
+    ]
+    (build / "compile_commands.json").write_text(json.dumps(entries))
+    (build / "compiled.txt").write_text("".join(f"{f}\n" for f in compiled))
+    (build / "link.txt").write_text("/opt/homebrew/lib/libz.a\n")
+
+
+def test_a_cmake_build_is_never_read(tmp_path, monkeypatch):
+    """A build folder CMake left beside Bazel's facts is not what the wheel
+    is built from: what it names is not checked."""
+    monkeypatch.setattr(_licences.sys, "platform", "darwin")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
-    (repo / BUILD / "build.ninja").write_text("rule x\n  command = x\n")
+    cmake_build(repo, ["third_party/readline/a.c"])
+    assert _licences.problems(repo, "MIT") == []
+
+
+def test_a_cmake_build_alone_is_no_build(tmp_path):
+    """Without Bazel's facts, CMake's old build does not stand in for them."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "THIRD_PARTY.md").write_text(HEADER)
+    cmake_build(repo, ["engine/src/a.cpp"])
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
-    assert "_duckdb" in found[0]
+    assert "//engine/module:licence_facts" in found[0]
+
+
+def test_facts_without_their_link_name_bazels_fix(tmp_path):
+    """Facts with no link.txt are a problem, not a pass, and the fix is
+    Bazel's target that writes it."""
+    repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
+    (repo / BUILD / "link.txt").unlink()
+    found = _licences.problems(repo, "MIT")
+    assert len(found) == 1
+    assert "link.txt" in found[0]
+    assert "//engine/module:licence_facts" in found[0]
+    assert "uv sync" not in found[0]
 
 
 def test_a_term_allowed_for_one_row_passes_only_for_it(tmp_path):
@@ -485,8 +448,8 @@ def test_the_spdx_expressions_evaluate():
 
 
 def test_the_real_file_passes_against_the_wheels_build():
-    """THIRD_PARTY.md, NOTICE and numpy, against the last build of the wheel
-    (``uv sync`` makes it)."""
+    """THIRD_PARTY.md, NOTICE and numpy, against Bazel's facts of the module
+    (``//engine/module:licence_facts``, placed in the test's copy)."""
     expression = metadata.metadata("numpy")["License-Expression"]
     found = _licences.problems(REPO, expression)
     # In full: pytest's own words stop at the first few letters.
@@ -504,9 +467,9 @@ def write_map(repo, *inputs):
     """Write GNU ld's map of _duckdb, with a member of each archive and each
     object of `inputs`, after one of the build's own."""
     lines = ["Archive member included to satisfy reference by file (symbol)", ""]
-    for path in ("duckdb-python/libduckdb_static.a", *inputs):
+    for path in ("engine/bazel/duckdb/lib/libduckdb_static.a", *inputs):
         shown = f"{path}(member.o)" if path.endswith(".a") else path
-        lines += [shown, "    duckdb-python/x.cpp.o (symbol)"]
+        lines += [shown, "    engine/src/core/libcore_module.lo (symbol)"]
     (repo / BUILD / "_duckdb.map").write_text("\n".join(lines) + "\n")
 
 
@@ -562,7 +525,7 @@ def test_the_runtime_exception_is_printed_with_its_rows(tmp_path):
 def test_a_static_library_the_linker_took_by_itself_needs_a_row(
     tmp_path, monkeypatch, path
 ):
-    """The compiler adds its runtime to the link without build.ninja naming it:
+    """The compiler adds its runtime to the link without link.txt naming it:
     the linker's map does, and what it holds is listed or fails."""
     monkeypatch.setattr(_licences.sys, "platform", "linux")
     repo = scratch(tmp_path, [], ["engine/src/a.cpp"])
@@ -689,7 +652,8 @@ def test_on_linux_a_build_without_its_map_fails(tmp_path, monkeypatch):
     found = _licences.problems(repo, "MIT")
     assert len(found) == 1
     assert "_duckdb.map" in found[0]
-    assert "Fix:" in found[0]
+    assert "//engine/module:licence_facts" in found[0]
+    assert "uv sync" not in found[0]
 
 
 @pytest.mark.parametrize("name", ["libstdc++", "libgcc"])
