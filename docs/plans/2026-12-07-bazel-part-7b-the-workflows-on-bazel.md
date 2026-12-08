@@ -229,7 +229,7 @@ index plan's "Part 7, from part 4" and "from part 8".
   `//tests/validation:test__wheel`, `:test__bazel_runs`,
   `:test__github_caches`, `:test__places`
 
-- [ ] **Step 1: Write the failing tests**: `release.yml` calls `bazel.yml`
+- [x] **Step 1: Write the failing tests**: `release.yml` calls `bazel.yml`
   for `macos-arm64`, `linux-x64` and `linux-arm64` with `cold: true` and the
   version, and no Windows place; no workflow calls `verify.yml`, `run.yml` or
   `wheels.yml`, nor names `just runner row | run | matrix | cache-hash |
@@ -237,8 +237,8 @@ index plan's "Part 7, from part 4" and "from part 8".
   python -m setuptools_scm`'s; `just release assets` takes Bazel's map;
   `bazel.yml` has no `today` job and one uv pin; `_github_caches` deletes the
   old layers' keys.
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: The replacements' proof [GitHub]**: `bazel.yml` on
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: The replacements' proof [GitHub]**: `bazel.yml` on
   `linux-x64` and `macos-arm64` with `-f cold=true -f version=0.0.0.dev0`
   → green; the wheels' names carry `0.0.0.dev0`, `METADATA` says it, the run
   restored and saved no entry, DuckDB's step compiled with ccache off; and
@@ -247,7 +247,7 @@ index plan's "Part 7, from part 4" and "from part 8".
   `.gnu.build.attributes` and ten extra libstdc++ exports (part 4's finding)
   named from the map in that run's artifact, each with the object it comes
   from; a fault is written, not fixed here, unless it is the wheel's.
-- [ ] **Step 4: Write** the rewrite and the deletions, then run the tests →
+- [x] **Step 4: Write** the rewrite and the deletions, then run the tests →
   pass; the grep below, one line in the shell → only history in comments,
   each rewritten:
 
@@ -255,13 +255,13 @@ index plan's "Part 7, from part 4" and "from part 8".
   git grep -nE 'run\.yml|verify\.yml|wheels\.yml|_runner\b|cache-restore|cache-save|cache-hash|_build_cache|compiler-stamp' -- .github just justfile validation tests engine
   ```
 
-- [ ] **Step 5: This branch's old layers [GitHub]**: `just clean local
+- [x] **Step 5: This branch's old layers [GitHub]**: `just clean local
   caches` after the push → `bazel-part-7`'s and the merged branches' CMake
   layers (`build-*`, `ccache-*`) listed and deleted by the rule, `main`'s
   left until task 22 (the old workflows on `main` still read them until the
   merge); `clean.yml`'s 8 GB check green; each key deleted written in "Part
   7b, as built".
-- [ ] **Step 6: Commit**: `ci: the release's wheels by Bazel; the old
+- [x] **Step 6: Commit**: `ci: the release's wheels by Bazel; the old
   workflows go (#106)`.
 
 Then the main session writes "Part 7b, as built" (the runs, their minutes,
