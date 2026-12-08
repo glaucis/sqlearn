@@ -246,7 +246,7 @@ commit both of these into it, without being asked:
   Read it before a commit and before you call work done; in short, the table
   being the rule: at a commit, the hook and the tests of what the commit touches
   (`just test local engine`, `sql`, `python`, or `just check local <type>`; for
-  a package no `just test` type selects, such as `//engine/module`,
+  a package no type of `just test local` selects, such as `//engine/module`,
   `//engine/sqllogic`, `//engine/bazel/duckdb`, `//engine/wheel`, `//:` or
   `//validation`,
   `tools/bin/bazel test --test_tag_filters=-full <its package>/...` or
