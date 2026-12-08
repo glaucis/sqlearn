@@ -244,13 +244,17 @@ commit both of these into it, without being asked:
 - **The checks run in two tiers (ADR 0090), by change and full, and when each
   runs is one table: "When each tier runs" in `docs/architecture/testing.md`.**
   Read it before a commit and before you call work done; in short, the table
-  being the rule: at a commit, the hook and the tests of what the
-  commit touches (`just test local engine`, `sql`, `python`, or `just check
-  local <type>`); when work is done, `just check local all`, the test types it
-  touches, `just validate local <area>` where its numbers move (ADR 0016), and
-  `just verify local`, the by-change tier; `just verify local deep`, the full
-  tier, only on Tomas's word, asked for with its cost. Name each command that
-  ran and passed; a reviewer's verdict says which ran.
+  being the rule: at a commit, the hook and the tests of what the commit touches
+  (`just test local engine`, `sql`, `python`, or `just check local <type>`; for
+  a package no `just test` type selects, such as `//engine/module`,
+  `//engine/sqllogic`, `//engine/bazel/duckdb`, `//engine/wheel`, `//:` or
+  `//validation`,
+  `tools/bin/bazel test --test_tag_filters=-full <its package>/...` or
+  `just verify local`); when work is done, `just check local all`, the test
+  types it touches, `just validate local <area>` where its numbers move (ADR
+  0016), and `just verify local`, the by-change tier; `just verify local deep`,
+  the full tier, only on Tomas's word, asked for with its cost. Name each
+  command that ran and passed; a reviewer's verdict says which ran.
 - **Bazel's caches are the only memory**: `fast`, the default, takes a test's
   cached result when nothing it reads changed; `deep` reruns every test, with
   compiles and links from the cache; `sweep` proves the skipping. A test that

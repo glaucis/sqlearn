@@ -20,8 +20,10 @@ Tomas's word (below).
 Amended at part 7 of the move to Bazel (2026-12-07): `just` runs Bazel, its
 grammar kept (`just <task> <where> <what ...> [fast | deep | sweep]`); CMake
 no longer builds sqlearn's own C++; `just verify local` is the by-change tier
-and `just verify local deep` the full one. When each runs is the table "When
-each tier runs" of [the testing page](../architecture/testing.md).
+and `just verify local deep` the full one. The earlier "only on Tomas's word"
+now means `just verify local deep`; `just verify local` runs when work is
+done. When each runs is the table "When each tier runs" of
+[the testing page](../architecture/testing.md).
 
 ## Context
 
@@ -48,5 +50,7 @@ the checks to Bazel, and `just` stays the one way in: at the cut-over (part 7 of
 Bazel, and CMake no longer builds sqlearn's own C++. The checks run in two
 tiers: by change at every commit, and in full only on Tomas's word. So `verify`
 no longer runs at every review, merge and release by itself: an agent asks for
-it. Until the cut-over the recipes run unchanged. One name for each job, and
-what a commit runs changed in the justfile and never in the hook, still hold.
+it. (Since part 7 that word is for `just verify local deep`;
+`just verify local`, the by-change tier, runs when work is done.) Until the
+cut-over the recipes run unchanged. One name for each job, and what a commit
+runs changed in the justfile and never in the hook, still hold.

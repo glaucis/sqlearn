@@ -121,7 +121,8 @@ was taken off by part 2's first task.)
 cache; compiles and links are still taken from the cache, so DuckDB is not
 rebuilt. So each check of §6.8 is a test target, which fails and reruns in a
 full run, not a bare build action. A cold proof, every cache emptied first, is
-done by hand before a release. The agent's call.
+done by hand before a release; since part 7, `release.yml` runs the full tier
+cold itself (`bazel.yml` with no cache). The agent's call.
 
 **Flavours in the by-change run**, the agent's call: the C++ groups' tests run
 in `dev` at each commit, as `just test local engine` does today; the same tests
