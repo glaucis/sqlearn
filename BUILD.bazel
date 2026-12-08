@@ -3,10 +3,11 @@
 # README.md and the licence files are what the wheel carries beside sqlearn
 # (pyproject.toml's readme and license-files).
 
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//engine/bazel:checks.bzl", "sq_check", "sq_checks", "sq_paths")
 load("//engine/bazel:declares_test.bzl", "sq_declares_test")
-load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_check_compatibility", "sq_on_our_platforms")
 load("//engine/bazel:tree.bzl", "sq_folder")
 
 exports_files(
@@ -66,6 +67,7 @@ filegroup(
 exports_files(
     [
         ".bazelrc",
+        ".clangd",
         ".gitmodules",
         "commitlint.config.mjs",
         "docs/benchmarks/gram.md",
@@ -144,9 +146,10 @@ filegroup(
 )
 
 # The site's settings and pages (docs/conf.py, the version switcher, the
-# root's redirect), which the tests of the site read.
+# root's redirect), which the tests of the site read (//:site is the site's
+# pages).
 filegroup(
-    name = "site",
+    name = "site_files",
     srcs = [
         "docs/_redirect/index.html",
         "docs/_static/switcher.json",
@@ -162,7 +165,7 @@ exports_files(
     visibility = ["//tests:__subpackages__"],
 )
 
-# The types (just check local typing until part 7): ty over src, tests and
+# The types (just check local typing): ty over src, tests and
 # docs ([tool.ty.src]), then mypy strict over src ([tool.mypy] files), in an
 # environment with the module and the stubs, and every package of the lock
 # their Python imports. It declares every Python file of those folders and
@@ -197,14 +200,14 @@ sq_check(
 )
 
 # The development data's name in no module of the package (ADR 0053; just
-# check local devdata until part 7).
+# check local devdata).
 sq_check(
     name = "devdata_test",
     files = glob(["src/sqlearn/**/*.py"]),
     kind = "devdata",
 )
 
-# GitHub's workflow files (just check local workflows until part 7): the
+# GitHub's workflow files (just check local workflows): the
 # locked actionlint, then zizmor offline at today's level, over .github/.
 # actionlint runs without shellcheck (-shellcheck=), since no lock holds
 # one: the run: scripts go unchecked here, where today's just run checks
@@ -223,15 +226,15 @@ sq_check(
     },
 )
 
-# The docs and their doctests (just build local docs until part 7): Sphinx's
-# html builder, then its doctest builder, each warnings as errors over every
-# page read again, as _site-pages runs them (just/build.just), from a copy
-# of docs/ (every file the checks take there) and src/sqlearn, which is
+# The docs and their doctests (just build local docs): Sphinx's html
+# builder, then its doctest builder, each warnings as errors over every page
+# read again, from a copy of docs/ (every file the checks take there) and
+# src/sqlearn, which is
 # imported ahead of the module's own copy, as the editable install has it
 # today; the module (//engine/module:site) gives the binary, duckdb and
 # sqlearn's metadata. MathJax is Bazel's (@sq_mathjax, fetched once into the
-# repository cache at just/fetch.just's pins), placed where the recipe puts
-# it; intersphinx reads the committed docs/_inventories/.
+# repository cache at its pins), placed at docs/_static/mathjax/, where
+# docs/conf.py reads it; intersphinx reads the committed docs/_inventories/.
 filegroup(
     name = "docs_files",
     srcs = glob(
@@ -246,6 +249,16 @@ sq_folder(
     srcs = ["@sq_mathjax//:files"],
     prefix = "mathjax/",
 )
+
+_DOCS_PACKAGES = sq_on_our_platforms([
+    "@sqlearn_pypi//ipykernel",
+    "@sqlearn_pypi//myst_nb",
+    "@sqlearn_pypi//numpy",
+    "@sqlearn_pypi//numpydoc",
+    "@sqlearn_pypi//pydata_sphinx_theme",
+    "@sqlearn_pypi//sphinx",
+    "@sqlearn_pypi//sphinxcontrib_bibtex",
+])
 
 sq_check(
     name = "docs_test",
@@ -264,15 +277,39 @@ sq_check(
     # being read-only, until the pages go to a folder of the test's own.
     tags = ["block-network"],
     tools = {"--site": "//engine/module:site"},
-    deps = sq_on_our_platforms([
-        "@sqlearn_pypi//ipykernel",
-        "@sqlearn_pypi//myst_nb",
-        "@sqlearn_pypi//numpy",
-        "@sqlearn_pypi//numpydoc",
-        "@sqlearn_pypi//pydata_sphinx_theme",
-        "@sqlearn_pypi//sphinx",
-        "@sqlearn_pypi//sphinxcontrib_bibtex",
-    ]),
+    deps = _DOCS_PACKAGES,
+)
+
+# The site's pages for GitHub Pages (just build local site, which lays the
+# folder out first): Sphinx's html builder, as //:docs_test runs it, from
+# the same copy and module, into the folder --out names:
+#   tools/bin/bazel run //:site -- --out <folder>
+# (engine/bazel/site_main.py). testonly, as the copy it reads.
+py_binary(
+    name = "site",
+    testonly = True,
+    srcs = [
+        "//engine/bazel:check_main.py",
+        "//engine/bazel:site_main.py",
+    ],
+    args = [
+        "--root",
+        "$(rootpath :docs_test_tree)",
+        "--site",
+        "$(rootpath //engine/module:site)",
+    ],
+    data = [
+        ":docs_test_tree",
+        "//engine/module:site",
+    ],
+    # The main imports check_main by its name, from its own folder: no
+    # __init__.py is made.
+    imports = ["engine/bazel"],
+    legacy_create_init = 0,
+    main = "//engine/bazel:site_main.py",
+    # As //:docs_test: no check runs on Windows (ruling 9 of part 8a's plan).
+    target_compatible_with = sq_check_compatibility(),
+    deps = _DOCS_PACKAGES,
 )
 
 # The copy //:docs_test runs from holds every file the checks take under
@@ -317,7 +354,7 @@ py_test(
         "--left-out",
         "'old_python=the frozen library, reference alone, never checked (ADR 0073)'",
         "--left-out",
-        "'.claude=Claude Code reads its settings here; .bazelignore keeps the folder out, for its worktrees, and an agent cannot read the file under its own sandbox; typos spells it through just check until part 7'",
+        "'.claude=Claude Code reads its settings here; .bazelignore keeps the folder out, for its worktrees, and an agent cannot read the file under its own sandbox; the pre-commit hook'\"'\"'s typos spells it at every commit, and no Bazel test reads it (ruling 26 of part 7a'\"'\"'s plan)'",
         "--left-out",
         "'.mdindex=the docs index'\"'\"'s own setting, config.json, beside its state, which changes under every run of the indexer (REPO.bazel)'",
         "--taken",
@@ -330,7 +367,7 @@ py_test(
         "$(rootpaths //engine:clang_format_settings)",
         "--typed",
         "$(rootpaths :typing_files)",
-        # Our C++ sources, as _tidy.SOURCES (validation/_tidy.py) gives them:
+        # Our C++ sources, as git pathspecs:
         # each has its clang-tidy test (engine/bazel/tidy.bzl), but the
         # cases and canaries, which hold a fault on purpose, the tysan
         # flavour's own, and the sources of Windows, named: no check runs

@@ -3,7 +3,7 @@ type: adr
 tags: [just, task-runner, build, bazel, cmake, checks]
 summary: "ADR accepting just as the single root task runner for formatting, checks, tests and docs, amended by the Phase 1 spec for C++ builds and by ADR 0090 for Bazel and the two tiers of checks."
 mdindex: [type=0fc814, tags=f0df8f, related=de4fb0]
-related: [docs/specs/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/2026-12-03-bazel.md, docs/specs/foundation.md]
+related: [docs/specs/native-engine-phase-1.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-03-bazel.md, docs/specs/foundation.md]
 ---
 # 0008: just as the task runner
 
@@ -17,6 +17,13 @@ release tier (§3.1). Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03):
 Bazel replaces CMake under `just` at the cut-over, and `verify` runs only on
 Tomas's word (below).
+Amended at part 7 of the move to Bazel (2026-12-07): `just` runs Bazel, its
+grammar kept (`just <task> <where> <what ...> [fast | deep | sweep]`); CMake
+no longer builds sqlearn's own C++; `just verify local` is the by-change tier
+and `just verify local deep` the full one. The earlier "only on Tomas's word"
+now means `just verify local deep`; `just verify local` runs when work is
+done. When each runs is the table "When each tier runs" of
+[the testing page](../architecture/testing.md).
 
 ## Context
 
@@ -39,9 +46,11 @@ is in [specs/foundation.md](../specs/foundation.md).
 
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) moves the build and
 the checks to Bazel, and `just` stays the one way in: at the cut-over (part 7 of
-[the plan](../plans/2026-12-03-bazel.md)) each recipe becomes a short call of
-Bazel, and CMake no longer builds sqlearn's own C++. The checks run in two
-tiers: by change at every commit, and in full only on Tomas's word. So `verify`
-no longer runs at every review, merge and release by itself: an agent asks for
-it. Until the cut-over the recipes run unchanged. One name for each job, and
-what a commit runs changed in the justfile and never in the hook, still hold.
+[the plan](../plans/archived/2026-12-03-bazel.md)) each recipe becomes a short
+call of Bazel, and CMake no longer builds sqlearn's own C++. The checks run in
+two tiers: by change at every commit, and in full only on Tomas's word. So
+`verify` no longer runs at every review, merge and release by itself: an agent
+asks for it. (Since part 7 that word is for `just verify local deep`;
+`just verify local`, the by-change tier, runs when work is done.) Until the
+cut-over the recipes run unchanged. One name for each job, and what a commit
+runs changed in the justfile and never in the hook, still hold.

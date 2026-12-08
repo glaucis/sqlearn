@@ -10,9 +10,9 @@
 /// mode's file declares, so each file's instantiation is a symbol of its own:
 /// an inline function of ours shared by the three would be one symbol, and the
 /// linker would keep one mode's copy for all three. libc++'s own inline
-/// functions carry the mode in their ABI tag (engine/cmake/hardening.cmake),
+/// functions carry the mode in their ABI tag,
 /// so its copies stay apart too. libstdc++ and MSVC's STL have no such tags,
-/// and the files are built only with libc++ (engine/bench/CMakeLists.txt).
+/// and the files are built only with libc++.
 ///
 /// The container indexes are the checks under measurement: written with
 /// operator[], the form the hardened modes check, and not with .at(), which

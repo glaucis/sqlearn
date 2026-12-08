@@ -2,7 +2,7 @@
 type: question
 tags: [windows, msvc, ci, cross-platform, decisions]
 summary: "Running log of Windows support for sqlearn: what works, what fails, and open decisions for Tomas, across the stage 1 and stage 2 CI runs."
-related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/native-engine-phase-1.md, engine/cmake/ccache.cmake, engine/cmake/warnings.cmake, engine/cmake/hardening.cmake]
+related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/native-engine-phase-1.md, engine/cmake/ccache.cmake]
 mdindex: [type=1f5087, tags=57a05d, summary=d89d0f]
 ---
 # Windows: what works, what fails, and why
@@ -426,8 +426,8 @@ Nothing yet.
 
 Stages 1 and 2 again, built by Bazel with a toolchain of ours over the image's
 MSVC, beside the CMake jobs above, before part 7 deletes them. Every run and
-ruling is in [the move's plan](../plans/2026-12-03-bazel.md), "Part 8a, as
-built" and "Part 8b, as built"; here each problem met, with its run, as §3
+ruling is in [the move's plan](../plans/archived/2026-12-03-bazel.md), "Part 8a,
+as built" and "Part 8b, as built"; here each problem met, with its run, as §3
 and §4 are written.
 
 ### 8.1 Bazel on the runner: the processor, the paths, the shell

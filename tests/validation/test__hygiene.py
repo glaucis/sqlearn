@@ -310,7 +310,7 @@ def test_a_subject_is_read_for_attribution(repo):
     assert _hygiene.attribution(repo) == 1
 
 
-@pytest.mark.parametrize("name", ["tests.json", "environment.json", "a.results.json"])
+@pytest.mark.parametrize("name", ["environment.json", "a.results.json"])
 def test_the_checks_outputs_are_files_of_a_commit_too(repo, name):
     """They are no input of a check, and a conflict in one is committed all
     the same."""

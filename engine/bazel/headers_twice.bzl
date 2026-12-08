@@ -1,7 +1,7 @@
 """Each header compiled alone, twice in a unit of its own (docs/specs/bazel.md
 §6.4; docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task
-5): Bazel's twin of engine/cmake/headers_alone.cmake's
-sq_headers_alone_sources, "twice, so a missing guard fails".
+5): what CMake's sq_headers_alone_sources did before Bazel, "twice, so a
+missing guard fails".
 
 Bazel's `parse_headers` compiles each header alone, so a header that leans on
 an include it does not make fails the build; but a header parsed once never
@@ -144,13 +144,18 @@ def sq_headers_twice(name, library, hdrs, local_defines = SQ_DEFINES, visibility
         deps = [library],
         visibility = visibility or ["//visibility:private"],
     )
+
+    # Both are `just check local headers`' (validation/_bazel.py), by their
+    # tag; neither is a check of the `check` tag, which reads files alone.
     build_test(
         name = name + "_test",
         targets = [":" + name],
+        tags = ["check_headers"],
     )
     _cover_test(
         name = name + "_cover_test",
         target_under_test = ":" + name,
         library = library,
         units = ":" + name + "_units",
+        tags = ["check_headers"],
     )

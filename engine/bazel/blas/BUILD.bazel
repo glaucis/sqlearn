@@ -1,5 +1,5 @@
 # BLAS and LAPACK, the libraries under raw/blas.cpp and raw/lapack.cpp:
-# Bazel's form of engine/cmake/blas.cmake's sq_blas, the one target that
+# CMake's sq_blas, as Bazel's: the one target that
 # whatever calls or links them links. CMake's SQ_BLAS and SQ_LAPACK are
 # options of the build, not definitions on any compile, so this target gives
 # none.
@@ -8,7 +8,7 @@
 #   headers come from the SDK the toolchain names (-isysroot), and the
 #   framework is this target's link option alone.
 # - Linux: OpenBLAS, from its submodule (@openblas), built by OpenBLAS's step
-#   (:step, step.bzl) with blas.cmake's arguments, and linked static through
+#   (:step, step.bzl) with its arguments, and linked static through
 #   :openblas, its headers a system include.
 # - Windows: none. CMake's SQ_BLAS and SQ_LAPACK are off there (ruling 10 of
 #   part 8a's plan), so every target here is incompatible, and raw names
@@ -46,7 +46,7 @@ cc_library(
     # module of the target raw names (strict: a dependency's dependency's
     # module is not raw's). Accelerate's are the SDK's, the system's.
     hdrs = sq_by_place(
-        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        "BLAS and LAPACK",
         linux_aarch64 = _OPENBLAS_HEADERS,
         linux_x86_64 = _OPENBLAS_HEADERS,
         macos_arm64 = [],
@@ -54,7 +54,7 @@ cc_library(
         windows_x86_64 = [],
     ),
     linkopts = sq_by_place(
-        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        "BLAS and LAPACK",
         linux_aarch64 = [],
         linux_x86_64 = [],
         macos_arm64 = SQ_ACCELERATE_LINK,
@@ -64,7 +64,7 @@ cc_library(
     target_compatible_with = SQ_NOT_ON_WINDOWS,
     visibility = ["//engine/src/raw:__pkg__"],
     deps = sq_by_place(
-        "BLAS and LAPACK (engine/cmake/blas.cmake)",
+        "BLAS and LAPACK",
         linux_aarch64 = [":openblas"],
         linux_x86_64 = [":openblas"],
         macos_arm64 = [],
@@ -74,7 +74,7 @@ cc_library(
 )
 
 # OpenBLAS's step: its common code for the oldest processor of each
-# architecture (blas.cmake's TARGET), every processor's kernels beside it.
+# architecture, every processor's kernels beside it.
 sq_openblas_step(
     name = "step",
     outs = [
@@ -105,7 +105,7 @@ cc_library(
     deps = [":step"],
 )
 
-# OpenBLAS's step was given blas.cmake's arguments: its CMake cache holds
+# OpenBLAS's step was given its arguments (step.sh): its CMake cache holds
 # each, the TARGET of this place among them, and no launcher; and, as it
 # runs outside the sandbox, every path it names is one it may read, its
 # compiler the toolchain's, its archiver, index and linker the lock's.

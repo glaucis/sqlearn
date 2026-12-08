@@ -433,7 +433,7 @@ TEST_CASE("gecon_one gives NaN when the rcond LAPACK computed is infinite", "[ra
     CHECK(std::isnan(sq::raw::gecon_one(lu, 1, anorm, work, iwork)));
 }
 
-// The benchmark's variants (SQ_LINALG_VARIANTS, a preset's build alone).
+// The benchmark's variants (SQ_LINALG_VARIANTS, the development copy alone).
 
 TEST_CASE("syevr_workspace is LAPACK's query, at least dsyevr's minimum", "[raw]") {
     // 1 and 1 for an order of 0; from 1 on, at least 26n doubles and 10n
@@ -562,7 +562,7 @@ TEST_CASE("BLAS threading is set per thread", "[raw]") {
 }
 #else
 TEST_CASE("OpenBLAS without threads of its own takes one thread and refuses many", "[raw]") {
-    // Built with USE_THREAD=0 (engine/cmake/blas.cmake): nothing to set, and
+    // Built with USE_THREAD=0: nothing to set, and
     // a caller asking for the library's threads is told it has none.
     CHECK(sq::raw::set_blas_threads(false));
     CHECK_FALSE(sq::raw::set_blas_threads(true));

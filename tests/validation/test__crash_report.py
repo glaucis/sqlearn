@@ -9,9 +9,14 @@ from pathlib import Path
 import pytest
 
 from validation import _crash_report as cr
-from validation import _groups
 
 REPO = Path(__file__).resolve().parents[2]
+
+MAC_OUT = "bazel-out/darwin_arm64-fastbuild-release/bin"
+"""Bazel's output folder of the release on macOS, as ld64's map names it."""
+
+LINUX_OUT = "bazel-out/k8-fastbuild-release/bin"
+"""The same on Linux x64, as GNU ld's map names it."""
 BUILD = "sqlearn 0.1, DuckDB 2.0.1 (8d78114e90), AppleClang 21, Release"
 
 REPORT = f"""sqlearn crash report
@@ -29,12 +34,12 @@ stack, innermost first:
 end of report
 """
 
-MAP = """# Path: duckdb-python/_duckdb.abi3.so
+MAP = """# Path: bazel-out/darwin_arm64-fastbuild-release/bin/engine/module/_duckdb.abi3.so
 # Arch: arm64
 # Object files:
 [  0] linker synthesized
-[  1] CMakeFiles/sq_core.dir/src/core/version.cpp.o
-[  2] duckdb-python/duckdb/src/libduckdb_static.a(ub_duckdb_main.cpp.o)
+[  1] bazel-out/darwin_arm64-fastbuild-release/bin/engine/src/core/libcore_version_module.lo(version.o)
+[  2] bazel-out/darwin_arm64-fastbuild-release/bin/engine/bazel/duckdb/lib/libduckdb_static.a(ub_duckdb_main.cpp.o)
 # Sections:
 # Address\tSize    \tSegment\tSection
 0x00000F60\t0x00001000\t__TEXT\t__text
@@ -47,7 +52,7 @@ MAP = """# Path: duckdb-python/_duckdb.abi3.so
 # Dead Stripped Symbols:
 #        \tSize    \tFile  Name
 <<dead>> \t0x00000010\t[  2] __ZN6duckdb4GoneEv
-"""
+"""  # noqa: E501 (the map's own lines)
 
 
 def test_a_report_gives_its_signal_build_and_frames():
@@ -72,7 +77,9 @@ def test_the_map_finds_the_symbol_holding_an_offset():
     describe = symbols.symbol_at(0xF60)
     assert describe is not None
     assert describe.name == "__ZN2sq4core8describeERKNS0_13BuildIdentityE"
-    assert describe.source == "CMakeFiles/sq_core.dir/src/core/version.cpp.o"
+    assert describe.source == (
+        f"{MAC_OUT}/engine/src/core/libcore_version_module.lo(version.o)"
+    )
     assert symbols.symbol_at(0xF9F) == describe
     lock = symbols.symbol_at(0xFA0)
     assert lock is not None
@@ -89,21 +96,41 @@ def test_the_map_finds_the_symbol_holding_an_offset():
 @pytest.mark.parametrize(
     ("source", "owner"),
     [
-        ("CMakeFiles/sq_core.dir/src/core/version.cpp.o", "sqlearn"),
-        ("CMakeFiles/sq_bindings.dir/src/bindings/module.cpp.o", "sqlearn"),
+        (f"{MAC_OUT}/engine/src/core/libcore_version_module.lo(version.o)", "sqlearn"),
+        (f"{MAC_OUT}/engine/src/bindings/libbindings.lo(module.o)", "sqlearn"),
+        (f"{LINUX_OUT}/engine/src/crash/_objs/crash_module/handler.o", "sqlearn"),
         (
-            "duckdb-python/duckdb/extension/sqlearn/libsqlearn_extension.a(x.o)",
+            f"{MAC_OUT}/engine/extension/libsqlearn_extension.lo(gram_function.o)",
             "sqlearn",
         ),
-        ("duckdb-python/duckdb/src/libduckdb_static.a(ub_duckdb_main.cpp.o)", "DuckDB"),
-        ("duckdb-python/duckdb/extension/json/libjson_extension.a(x.o)", "DuckDB"),
-        ("duckdb-python/src/CMakeFiles/python_src.dir/dataframe.cpp.o", "DuckDB"),
         (
-            "duckdb-python/CMakeFiles/_duckdb.dir/_duckdb_static_extension_loader.cpp.o",
+            f"{MAC_OUT}/engine/extension/libsqlearn_describe_objects.lo(sqlearn_describe.o)",
+            "sqlearn",
+        ),
+        (
+            f"{MAC_OUT}/engine/bazel/duckdb/lib/libduckdb_static.a(ub_duckdb_main.cpp.o)",
             "DuckDB",
         ),
-        ("duckdb-python/libnanobind-static-abi3.a(common.cpp.o)", "nanobind"),
-        ("third_party/cpptrace/libcpptrace.a(unwind.cpp.o)", "cpptrace"),
+        (f"{LINUX_OUT}/engine/bazel/duckdb/lib/libjson_extension.a(x.cpp.o)", "DuckDB"),
+        (
+            f"{MAC_OUT}/engine/bazel/duckdb/lib/libsq_duckdb_python.a(dataframe.cpp.o)",
+            "DuckDB",
+        ),
+        (
+            f"{MAC_OUT}/engine/module/libregistration.lo(registration_loader.o)",
+            "DuckDB",
+        ),
+        (
+            f"{MAC_OUT}/engine/bazel/duckdb/lib/libnanobind-static-abi3.a(common.cpp.o)",
+            "nanobind",
+        ),
+        (
+            f"{MAC_OUT}/external/+new_local_repository+cpptrace/libcpptrace.a(unwind.o)",
+            "cpptrace",
+        ),
+        # A folder of engine/ that holds no code of the module's is no one's.
+        (f"{MAC_OUT}/engine/bazel/tests/libx.lo(x.o)", "unknown"),
+        ("engine/src/core/error.o", "unknown"),
         ("linker synthesized", "unknown"),
     ],
 )
@@ -205,7 +232,7 @@ def test_a_real_crash_is_read_with_sqlearns_frames_named(tmp_path, capsys):
     named from the map, and the crash (ctypes reading address 0) is neither
     sqlearn's nor DuckDB's."""
     if cr._the_map(REPO) is None:
-        pytest.skip("no map here yet: uv sync links the module with it")
+        pytest.skip("no map here yet: just build local module places it")
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONFAULTHANDLER",)}
     env["HOME"] = str(tmp_path)
     subprocess.run(
@@ -233,16 +260,16 @@ def test_a_real_crash_is_read_with_sqlearns_frames_named(tmp_path, capsys):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="the reader runs on macOS")
-def test_no_map_names_the_rebuild_that_writes_it(tmp_path, capsys, monkeypatch):
+def test_no_map_names_the_command_that_places_it(tmp_path, capsys, monkeypatch):
     """Without the module's map, sqlearn's frames cannot be named: refused,
-    naming the reinstall whose link writes it."""
+    naming where it is read and the command that places it there."""
     report = tmp_path / "report.txt"
     report.write_text(REPORT.replace(BUILD, _installed_build()))
     monkeypatch.setattr(cr, "_the_map", lambda repo: None)
     assert cr.main([str(report)]) == 1
     out = capsys.readouterr().out
-    assert cr.MAP_NAME in out
-    assert "Fix: uv sync --reinstall-package sqlearn" in out
+    assert f"build/module/{cr.MAP_NAME}" in out
+    assert "Fix: just build local module" in out
 
 
 # The same two symbols as MAP, at the same addresses, as GNU ld (bfd) writes
@@ -252,7 +279,7 @@ GNU_MAP = """Archive member included to satisfy reference by file (symbol)
 
 Discarded input sections
 
- .text          0x0000000000000000        0x0 CMakeFiles/sq_core.dir/src/core/gone.cpp.o
+ .text          0x0000000000000000        0x0 bazel-out/k8-fastbuild-release/bin/engine/src/core/_objs/core_module/gone.o
 
 Memory Configuration
 
@@ -264,17 +291,17 @@ Linker script and memory map
 .text           0x0000000000000f60     0x1000
  *(.text.unlikely .text.*_unlikely .text.unlikely.*)
  .text._ZN2sq4core8describeERKNS0_13BuildIdentityE
-                0x0000000000000f60       0x40 CMakeFiles/sq_core.dir/src/core/version.cpp.o
+                0x0000000000000f60       0x40 bazel-out/k8-fastbuild-release/bin/engine/src/core/libcore_version_module.lo(version.o)
                 0x0000000000000f60                _ZN2sq4core8describeERKNS0_13BuildIdentityE
- .text          0x0000000000000fa0       0x20 duckdb-python/duckdb/src/libduckdb_static.a(ub_duckdb_main.cpp.o)
+ .text          0x0000000000000fa0       0x20 bazel-out/k8-fastbuild-release/bin/engine/bazel/duckdb/lib/libduckdb_static.a(ub_duckdb_main.cpp.o)
                 0x0000000000000fa0                _ZN6duckdb13ClientContext4LockEv
  *fill*         0x0000000000000fc0       0x40
- .text          0x0000000000001000       0x30 duckdb-python/libnanobind-static-abi3.a(common.cpp.o)
+ .text          0x0000000000001000       0x30 bazel-out/k8-fastbuild-release/bin/engine/bazel/duckdb/lib/libnanobind-static-abi3.a(common.cpp.o)
                 0x0000000000001000                _ZN8nanobind6detail1aEv
                 0x0000000000001010                _ZN8nanobind6detail1bEv
 
 .rodata         0x0000000000002000       0x10
- .rodata        0x0000000000002000       0x10 CMakeFiles/sq_core.dir/src/core/version.cpp.o
+ .rodata        0x0000000000002000       0x10 bazel-out/k8-fastbuild-release/bin/engine/src/core/libcore_version_module.lo(version.o)
                 0x0000000000002000                _ZN2sq4core4nameE
 """  # noqa: E501 (the map's own columns)
 
@@ -394,11 +421,11 @@ GNU_LOCAL_MAP = """Linker script and memory map
 
 .text           0x0000000000001000     0x1000
  .text.unlikely._ZN2sq4core8describeERKNS0_13BuildIdentityE
-                0x0000000000001000       0x10 CMakeFiles/sq_core.dir/src/core/version.cpp.o
+                0x0000000000001000       0x10 bazel-out/k8-fastbuild-release/bin/engine/src/core/libcore_version_module.lo(version.o)
  .text._ZN2sq5crash12_GLOBAL__N_19on_signalEi
-                0x0000000000001010       0x30 CMakeFiles/sq_crash.dir/src/crash/handler.cpp.o
+                0x0000000000001010       0x30 bazel-out/k8-fastbuild-release/bin/engine/src/crash/libcrash_module.lo(handler.o)
  .text._ZN2sq4core8describeERKNS0_13BuildIdentityE
-                0x0000000000001040       0x20 CMakeFiles/sq_core.dir/src/core/version.cpp.o
+                0x0000000000001040       0x20 bazel-out/k8-fastbuild-release/bin/engine/src/core/libcore_version_module.lo(version.o)
                 0x0000000000001040                _ZN2sq4core8describeERKNS0_13BuildIdentityE
 """  # noqa: E501 (the map's own columns)
 
@@ -416,17 +443,17 @@ def test_a_gnu_maps_local_function_is_named_from_its_section():
     ]
 
 
-def test_the_local_map_is_the_wheel_builds_not_the_audits(tmp_path):
-    """After `just test local python sweep`, build/ also holds the coverage build, whose
-    name sorts first: the map read is still the wheel build's."""
-    wheel = tmp_path / _groups.WHEEL_BUILD / cr.MAP_NAME
-    audit = (
-        tmp_path / "build" / f"coverage-{sys.implementation.cache_tag}" / cr.MAP_NAME
-    )
-    for path in (wheel, audit):
+def test_the_local_map_is_the_one_placed_beside_the_module(tmp_path):
+    """`just build local module` copies the map with the module into
+    build/module/: that one is read, never another folder's of build/."""
+    placed = tmp_path / "build" / "module" / cr.MAP_NAME
+    other = tmp_path / "build" / sys.implementation.cache_tag / cr.MAP_NAME
+    for path in (other, placed):
         path.parent.mkdir(parents=True)
         path.write_text("")
-    assert cr._the_map(tmp_path) == wheel
+    assert cr._the_map(tmp_path) == placed
+    placed.unlink()
+    assert cr._the_map(tmp_path) is None
 
 
 def test_windows_has_no_dladdr_to_load(monkeypatch):

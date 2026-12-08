@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# The fuzz targets' run under Bazel (engine/bazel/fuzz.bzl), Bazel's form of
-# just/slow.just's _fuzz-run, in two modes:
+# The fuzz targets' run under Bazel (engine/bazel/fuzz.bzl), in two modes:
 #
 #   fuzz.sh test <program> <corpus file>...
 #   fuzz.sh merge <program> <cap> <target> [seconds]
@@ -17,13 +16,12 @@
 # (validation/_fuzz.py); a failing input is kept there, named, and fails.
 #
 # The merge mode runs the program bare, not through the sanitizers'
-# launcher (engine/bazel/sanitizer_env.sh), as just/slow.just's _fuzz-run
-# runs it: the fuzzing flavour puts no sanitizer option of its own in the
-# environment (engine/bazel/flags.bzl's SQ_TEST_ENVIRONMENT).
+# launcher (engine/bazel/sanitizer_env.sh): the fuzzing flavour puts no
+# sanitizer option of its own in the environment (engine/bazel/flags.bzl's
+# SQ_TEST_ENVIRONMENT).
 #
 # Every run passes -max_len=4096, validation/_fuzz.py's MAX_LEN, so no
-# input libFuzzer writes is longer, and the rest of _fuzz-run's options
-# (-timeout=10 -detect_leaks=0).
+# input libFuzzer writes is longer, and -timeout=10 -detect_leaks=0.
 set -euo pipefail
 
 max_len=4096
@@ -151,9 +149,11 @@ case "$mode" in
         [ "$#" -ge 2 ] || usage "merge needs <cap> <target>."
         cap="$1"
         target="$2"
-        seconds="${3:-60}"
+        # An empty time is refused, not taken as 60: `just seconds= test
+        # local fuzz` hands it on.
+        seconds="${3-60}"
         if [[ ! "$seconds" =~ ^[1-9][0-9]*$ ]]; then
-            echo "$seconds is not a number of seconds." >&2
+            echo "'$seconds' is not a number of seconds." >&2
             echo "Fix: tools/bin/bazel run //engine/fuzz:merge_$target -- 120" >&2
             exit 2
         fi

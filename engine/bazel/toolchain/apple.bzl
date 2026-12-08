@@ -61,6 +61,12 @@ def sq_apple_tools(sdk, includes):
             "@rules_cc//cc/toolchains/actions:link_actions",
         ],
         args = ["-isysroot", sdk],
+        # SDKROOT names the same SDK, so no compiler takes xcode-select's.
+        # Both are written from the one `sdk` argument, so they cannot
+        # drift; no test reads the toolchain's environment (an analysis
+        # test sees none of it). The proof is the runner's locked-LLVM rows:
+        # run 47975340640 failed without it, 48003262894 passed with it.
+        env = {"SDKROOT": sdk},
         allowlist_absolute_include_directories = includes,
         visibility = ["//visibility:public"],
     )

@@ -1,27 +1,22 @@
-"""The workflows made of small pieces (docs/specs/archived/github-actions.md): one piece
-in one place, and the steps every job shares."""
+"""The workflow that builds and tests, ``bazel.yml``: its jobs, its inputs,
+its places, its cache entry, its table, and what starts any workflow (part 7b
+of docs/plans/2026-12-03-bazel.md), and the release that calls it."""
 
 import json
-import os
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
 
-from validation import _places
+from validation import _bazel_runs, _command, _places, _remote, _words
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOWS = REPO / ".github" / "workflows"
-ACTIONS = REPO / ".github" / "actions"
 
 
 def load(name: str) -> dict[str, Any]:
-    """A workflow by its name, or an action by `actions/<name>`."""
-    if name.startswith("actions/"):
-        return yaml.safe_load((REPO / ".github" / name / "action.yml").read_text())
+    """A workflow by its name."""
     return yaml.safe_load((WORKFLOWS / f"{name}.yml").read_text())
 
 
@@ -30,844 +25,361 @@ def on(workflow: dict[str, Any]) -> dict[str, Any]:
     return workflow.get("on", workflow.get(True)) or {}
 
 
-def job(name: str) -> dict[str, Any]:
-    """The one job of a workflow."""
-    (found,) = load(name)["jobs"].values()
+def bazel() -> dict[str, Any]:
+    """bazel.yml."""
+    return load("bazel")
+
+
+def step(name: str) -> dict[str, Any]:
+    """The step of the job `bazel` that `name` names."""
+    (found,) = [s for s in bazel()["jobs"]["bazel"]["steps"] if s.get("name") == name]
     return found
 
 
-def runs(steps: list[dict[str, Any]]) -> list[str]:
-    """Each step's `run`, or the action it uses."""
-    return [step.get("run") or step.get("uses", "") for step in steps]
+def uses(prefix: str) -> list[dict[str, Any]]:
+    """The steps of the job `bazel` that use an action starting `prefix`."""
+    steps = bazel()["jobs"]["bazel"]["steps"]
+    return [s for s in steps if s.get("uses", "").startswith(prefix)]
 
 
-def test_run_takes_the_words_as_its_inputs():
-    """Started by hand or called by an assembly, with the same inputs."""
-    triggers = on(load("run"))
-    assert list(triggers) == ["workflow_dispatch", "workflow_call"]
-    names = ["place", "task", "types", "depth", "options"]
-    for trigger in triggers.values():
-        assert list(trigger["inputs"]) == names
-        assert {i["type"] for i in trigger["inputs"].values()} == {"string"}
-        assert [i["required"] for i in trigger["inputs"].values()] == [
-            *(True, True, True),
-            *(False, False),
-        ]
+def test_bazel_is_its_job_and_the_cleaning():
+    """Two jobs: the build and tests, and the caches' cleaning."""
+    assert list(bazel()["jobs"]) == ["bazel", "clean"]
 
 
-def test_run_is_one_job_named_as_its_command():
-    """Its name is the command it runs (§3.1)."""
-    assert job("run")["name"] == (
-        "${{ inputs.place }}_${{ inputs.task }}_${{ inputs.types }}"
+def test_bazel_takes_the_same_inputs_dispatched_or_called():
+    """Called by another workflow, it takes what `just` dispatches, with the
+    same defaults: a call cannot narrow a run unseen."""
+    triggers = on(bazel())
+    dispatched = triggers["workflow_dispatch"]["inputs"]
+    called = triggers["workflow_call"]["inputs"]
+    names = [
+        "place",
+        "tier",
+        "types",
+        "flavor",
+        "wheel",
+        "cold",
+        "version",
+        "lock",
+    ]
+    assert list(dispatched) == list(called) == names
+    for name in names:
+        assert called[name].get("default") == dispatched[name].get("default"), name
+        assert called[name]["required"] == dispatched[name]["required"], name
+    assert dispatched["types"]["default"] == "//..."
+    assert dispatched["tier"]["default"] == "change"
+    assert dispatched["cold"]["default"] is False
+    assert dispatched["version"]["default"] == ""
+    assert {i["type"] for i in called.values()} == {"string", "boolean"}
+
+
+def test_what_just_sends_is_what_bazel_takes():
+    """Every input `just` sends is one of bazel.yml's, each tier one of its
+    choices."""
+    dispatched = on(bazel())["workflow_dispatch"]["inputs"]
+    read = _words.read("verify", ["linux", "deep"], None)
+    found, _ = _remote.starts("verify", read, (), {})
+    kinds = _command.types(REPO, "test")
+    read = _words.read("test", ["linux", "python"], tuple(kinds))
+    more, _ = _remote.starts("test", read, (), kinds)
+    for start in [*found, *more]:
+        assert start.workflow == "bazel.yml"
+        assert set(start.inputs) <= set(dispatched)
+        assert start.inputs["tier"] in dispatched["tier"]["options"]
+        assert start.inputs["flavor"] in dispatched["flavor"]["options"]
+
+
+def test_the_flavours_just_sends_are_bazels_choices():
+    """_remote refuses a flavour before GitHub does: its list is the
+    workflow's, in order."""
+    dispatched = on(bazel())["workflow_dispatch"]["inputs"]
+    assert list(_remote.FLAVORS) == dispatched["flavor"]["options"]
+
+
+def test_bazels_runners_are_the_places_tables():
+    """GitHub reads no Python: the job's map of runners is _places's, for
+    the places bazel.yml has, and its first step refuses any other."""
+    wanted = {name: _places.PLACES[name].runner for name in _places.BAZEL}
+    text = bazel()["jobs"]["bazel"]["runs-on"]
+    found = re.fullmatch(
+        r"\$\{\{ fromJSON\('(.*)'\)\[inputs\.place\] \|\| 'ubuntu-24.04' \}\}",
+        text,
     )
-
-
-@pytest.mark.parametrize("name", ["run", "wheels"])
-def test_a_place_runs_on_its_own_runner(name):
-    """The workflow's map is the table's: GitHub reads no Python."""
-    text = job(name)["runs-on"]
-    found = re.fullmatch(r"\$\{\{ fromJSON\('(.*)'\)\[inputs\.place\] \}\}", text)
     assert found
-    assert json.loads(found[1]) == {n: p.runner for n, p in _places.PLACES.items()}
-
-
-def test_run_hands_the_words_over_as_data():
-    """Never in a line's text, where an input would be code."""
-    (step,) = [s for s in job("run")["steps"] if "just runner run" in s.get("run", "")]
-    assert step["env"] == {
-        "SQ_PLACE": "${{ inputs.place }}",
-        "SQ_TASK": "${{ inputs.task }}",
-        "SQ_TYPES": "${{ inputs.types }}",
-        "SQ_DEPTH": "${{ inputs.depth || 'fast' }}",
-        "SQ_OPTIONS": "${{ inputs.options }}",
-    }
-    assert step["run"] == (
-        'just runner run "$RUNNER_TEMP/table" 2>&1 | tee "$RUNNER_TEMP/run.log"'
-    )
-
-
-def test_no_line_holds_an_input():
-    """In any workflow or action, but the runner's own facts."""
-    held = []
-    for path in [*WORKFLOWS.glob("*.yml"), *ACTIONS.glob("*/action.yml")]:
-        for line in path.read_text().splitlines():
-            if re.match(r"\s*(- )?run:", line):
-                for found in re.findall(r"\$\{\{ ([^}]*) \}\}", line):
-                    if found not in ("runner.os", "runner.arch"):
-                        held.append((path.name, found))
-    assert held == []
-
-
-def test_the_rows_are_kept_however_the_run_ended():
-    """A run's table is read from them (§4)."""
-    (step,) = [
-        s
-        for s in job("run")["steps"]
-        if s.get("with", {}).get("name", "").startswith("table-")
-    ]
-    assert step["if"] == "always()"
-    assert step["with"]["path"] == "${{ runner.temp }}/table"
-    assert step["with"]["name"] == (
-        "table-${{ inputs.place }}-${{ inputs.task }}-${{ inputs.types }}"
-    )
-
-
-def test_the_skipped_tests_are_in_the_summary():
-    """Whatever a test skips is said (the testing page)."""
-    (step,) = [s for s in job("run")["steps"] if "^SKIPPED" in s.get("run", "")]
-    assert step["if"] == "always()"
-    assert '"$RUNNER_TEMP/run.log"' in step["run"]
-
-
-def test_a_failed_windows_run_keeps_what_debugging_it_needs():
-    """The crash dumps, the programs and their symbols."""
-    (step,) = [
-        s
-        for s in job("run")["steps"]
-        if s.get("with", {}).get("name", "").startswith("debug-")
-    ]
-    assert step["if"] == "failure() && runner.os == 'Windows'"
-    for path in ("${{ runner.temp }}/dumps", "engine/build/*/*.pdb", "build/*/*.map"):
-        assert path in step["with"]["path"].splitlines()
-
-
-def test_the_machine_is_checked_before_any_tool():
-    """Another processor under a runner's name stops the job first; then the
-    place's environment, its tools, and MSVC's environment, which the cache's
-    hash reads through the compiler stamp."""
-    steps = load("actions/prepare")["runs"]["steps"]
-    order = [
-        "extractions/setup-just",
-        'just runner check "${{ runner.os }}" "${{ runner.arch }}"',
-        'just runner env "$PLACE"',
-        'just runner tools "${{ runner.arch }}"',
-        'just runner msvc "${{ runner.arch }}"',
-        "git submodule update --init",
-        "git -C engine/duckdb-python submodule update --init external/duckdb",
-    ]
-    found = runs(steps)
-    at = [next(i for i, s in enumerate(found) if s.startswith(o)) for o in order]
-    assert at == sorted(at)
-    uses = [i for i, s in enumerate(found) if s.startswith("just runner")]
-    assert uses[0] == at[1]
-
-
-def test_the_place_is_handed_over_as_data():
-    """`prepare`'s input is a step's environment."""
-    steps = load("actions/prepare")["runs"]["steps"]
-    (step,) = [s for s in steps if s.get("run", "").startswith("just runner env")]
-    assert step["env"] == {"PLACE": "${{ inputs.place }}"}
-
-
-def test_every_place_gets_its_tools():
-    """Each builds on its runner, the Linux wheel too."""
-    prepare = load("actions/prepare")
-    # uv-version: bazel.yml's alone, empty for the old workflows.
-    assert list(prepare["inputs"]) == ["place", "uv-version"]
-    assert prepare["inputs"]["uv-version"]["default"] == ""
-    conditions = {
-        step["run"].split()[2]: step.get("if")
-        for step in prepare["runs"]["steps"]
-        if re.match("just runner (tools|msvc)", step.get("run", ""))
-    }
-    assert conditions == {"tools": None, "msvc": "runner.os == 'Windows'"}
-
-
-CACHE = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-"""The commit `actions/cache` is pinned to: its restore and save halves."""
-
-
-DUCKDB_PATH = "${{ runner.temp }}/ccache-duckdb"
-OURS_PATH = "${{ runner.temp }}/ccache"
-SLOT_KEY = "sqlearn-${{ inputs.place }}-${{ inputs.slot }}-"
-
-
-def test_the_tools_are_fetched_afresh_in_every_job():
-    """From conda-forge, in 3 to 10 s: a cache of them took longer, unpacked
-    (run 46779747772, #92), so prepare restores and saves nothing."""
-    found = load("actions/prepare")["runs"]["steps"]
-    assert [s["uses"] for s in found if "actions/cache" in s.get("uses", "")] == []
-    (fetch,) = [s for s in found if s.get("run", "").startswith("just runner tools")]
-    assert "env" not in fetch
-
-
-def steps(name: str) -> list[dict[str, Any]]:
-    """The steps of a composite action."""
-    return load(f"actions/{name}")["runs"]["steps"]
-
-
-def using(name: str, half: str) -> dict[str, dict[str, Any]]:
-    """The `actions/cache/<half>` steps of an action, by the path each keeps."""
-    found = [
-        s for s in steps(name) if s.get("uses", "").startswith(f"actions/cache/{half}@")
-    ]
-    assert [s["uses"] for s in found] == [f"actions/cache/{half}@{CACHE}"] * 2
-    return {s["with"]["path"]: s for s in found}
-
-
-def test_duckdbs_layer_is_restored_by_its_own_key_alone():
-    """Named after the compiler, DuckDB's commit and the place: another's would
-    be of no use, so no key is tried by its beginning."""
-    restore = using("cache-restore", "restore")[DUCKDB_PATH]
-    assert restore["with"]["key"] == (
-        "duckdb-${{ inputs.place }}-${{ steps.hash.outputs.hash }}"
-    )
-    assert "restore-keys" not in restore["with"]
-    inputs = load("actions/cache-restore")["inputs"]
-    assert list(inputs) == ["place", "slot", "fills"]
-
-
-def test_sqlearns_layer_is_the_newest_of_its_slot():
-    """GitHub gives the newest that begins so (§6.5)."""
-    restore = using("cache-restore", "restore")[OURS_PATH]
-    assert restore["with"]["restore-keys"].strip() == SLOT_KEY
-    assert restore["with"]["key"] == (
-        SLOT_KEY + "${{ github.run_id }}-${{ github.run_attempt }}"
-    )
-
-
-def test_the_layers_are_saved_under_what_they_are_restored_from():
-    """`actions/cache` versions a cache by its paths."""
-    restored = using("cache-restore", "restore")
-    saved = using("cache-save", "save")
-    assert set(saved) == set(restored) == {DUCKDB_PATH, OURS_PATH}
-    assert saved[OURS_PATH]["with"]["key"] == restored[OURS_PATH]["with"]["key"]
-    assert saved[DUCKDB_PATH]["with"]["key"] == "${{ inputs.duckdb-key }}"
-    outputs = load("actions/cache-restore")["outputs"]
-    assert outputs["duckdb-key"]["value"] == (
-        "${{ steps.duckdb.outputs.cache-primary-key }}"
-    )
-
-
-def test_only_a_passed_run_on_main_saves():
-    """A failed one leaves the good cache as it is (§6.5)."""
-    good = "github.ref == 'refs/heads/main' && inputs.status == 'success'"
-    saved = using("cache-save", "save")
-    assert saved[OURS_PATH]["if"] == good
-    assert saved[DUCKDB_PATH]["if"] == (
-        f"{good} && inputs.fills == 'true' && inputs.duckdb-restored != 'true'"
-    )
-
-
-def test_the_copies_go_before_the_save():
-    """Trimmed, and counted again, or the size it holds would not be true."""
-    found = runs(steps("cache-save"))
-    trim, count = (
-        found.index("just runner stores trim"),
-        found.index("ccache --cleanup"),
-    )
-    saves = [i for i, s in enumerate(found) if s.startswith("actions/cache/save@")]
-    assert trim < count < min(saves)
-
-
-def test_the_statistics_are_this_runs_own_in_the_layers():
-    """The counters travel inside the restored store: zeroed once ccache knows
-    its folder, printed before anything is dropped."""
-    found = runs(steps("cache-restore"))
-    last = max(i for i, s in enumerate(found) if s.startswith("actions/cache/restore@"))
-    told = found.index("just runner stores env")
-    assert last < told < found.index("ccache --zero-stats")
-    saving = runs(steps("cache-save"))
-    stats = 'ccache --show-stats --verbose | tee -a "$GITHUB_STEP_SUMMARY"'
-    assert saving.index(stats) < saving.index("just runner stores trim")
-
-
-@pytest.mark.parametrize(
-    ("just", "code", "written"),
-    [
-        (f"echo {'a' * 40}", 0, f"hash={'a' * 40}\n"),
-        ("exit 1", 1, ""),
-        ("echo", 1, ""),
-        ("echo abc", 1, ""),
-    ],
-)
-def test_no_hash_is_no_key(tmp_path, just, code, written):
-    """An empty or short one would find another hash's cache."""
-    (step,) = [s for s in steps("cache-restore") if s.get("id") == "hash"]
-    fake = tmp_path / "just"
-    fake.write_text(f"#!/bin/sh\n{just}\n")
-    fake.chmod(0o755)
-    out = tmp_path / "out"
-    out.touch()
-    done = subprocess.run(
-        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step["run"]],
-        env={
-            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
-            "GITHUB_OUTPUT": str(out),
-        },
-        check=False,
-    )
-    assert bool(done.returncode) == bool(code)
-    assert out.read_text() == written
-
-
-def test_a_run_restores_its_machines_slot():
-    """A piece alone reads the proof's, whose build it shares."""
-    (step,) = [s for s in job("run")["steps"] if s.get("id") == "cache"]
-    assert step["uses"] == "./.github/actions/cache-restore"
-    assert step["with"] == {
-        "place": "${{ inputs.place }}",
-        "slot": "${{ inputs.task == 'verify' && inputs.types || 'proof' }}",
-        "fills": "${{ inputs.task == 'verify' && inputs.types == 'proof' }}",
-    }
-
-
-def test_a_whole_machine_alone_saves_its_slot():
-    """One piece's run would replace a good cache by a part of it; and the
-    proof, which builds both of DuckDB's builds, alone fills its layer."""
-    last = job("run")["steps"][-1]
-    assert last["uses"] == "./.github/actions/cache-save"
-    assert last["if"] == "always() && inputs.task == 'verify'"
-    assert last["with"] == {
-        "place": "${{ inputs.place }}",
-        "slot": "${{ inputs.types }}",
-        "fills": "${{ inputs.types == 'proof' }}",
-        "duckdb-key": "${{ steps.cache.outputs.duckdb-key }}",
-        "duckdb-restored": "${{ steps.cache.outputs.duckdb-restored }}",
-        "status": "${{ job.status }}",
-    }
-
-
-def test_the_cleaning_is_one_recipe_by_hand_or_called():
-    """The one workflow that may delete a cache; it needs uv and just alone."""
-    workflow = load("clean")
-    assert list(on(workflow)) == ["workflow_dispatch", "workflow_call"]
-    assert workflow["permissions"] == {"contents": "read"}
-    cleaning = job("clean")
-    assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
-    assert cleaning["env"] == {"GH_TOKEN": "${{ github.token }}"}
-    assert [s["run"] for s in cleaning["steps"] if "run" in s] == [
-        "just clean local caches"
-    ]
-    (uv,) = [
-        s
-        for s in cleaning["steps"]
-        if s.get("uses", "").startswith("astral-sh/setup-uv@")
-    ]
-    assert uv["with"] == {"enable-cache": False}
-
-
-def wheel_steps() -> dict[str, dict[str, Any]]:
-    """The wheels' steps by their run, or the action each uses."""
-    return dict(zip(runs(job("wheels")["steps"]), job("wheels")["steps"], strict=True))
-
-
-def test_a_wheel_is_one_places():
-    """By hand or called; cold when it is a release's."""
-    triggers = on(load("wheels"))
-    assert list(triggers) == ["workflow_dispatch", "workflow_call"]
-    for trigger in triggers.values():
-        assert list(trigger["inputs"]) == ["place", "cold"]
-        assert trigger["inputs"]["place"]["type"] == "string"
-        assert trigger["inputs"]["cold"]["type"] == "boolean"
-        assert trigger["inputs"]["cold"]["default"] is False
-    assert job("wheels")["name"] == "${{ inputs.place }}_build_package"
-
-
-def test_a_cold_wheel_restores_nothing_on_linux():
-    """Nor anywhere: what users install holds nothing an earlier run left (§6.6).
-    ccache is off in the job's environment before the build, and no step of the
-    cache runs."""
-    found = wheel_steps()
-    off = 'echo "CCACHE_DISABLE=1" >> "$GITHUB_ENV"'
-    assert found[off]["if"] == "inputs.cold"
-    order = list(found)
-    assert order.index(off) < order.index("just build local package deep")
-    cached = {r: s["if"] for r, s in found.items() if "cache-" in r}
-    assert cached == {
-        "./.github/actions/cache-restore": "!inputs.cold",
-        "./.github/actions/cache-save": "always() && !inputs.cold",
-    }
-
-
-def test_the_linux_wheel_is_built_on_the_runner():
-    """As every place's is, with the place's tools (ADR 0085): no step is another
-    builder's, and the one that builds has no condition on the system."""
-    found = wheel_steps()
-    text = (WORKFLOWS / "wheels.yml").read_text()
-    assert "cibuildwheel" not in text
-    assert "CIBW_" not in text
-    assert found["./.github/actions/prepare"]["with"] == {
-        "place": "${{ inputs.place }}"
-    }
-    assert "if" not in found["just build local package deep"]
-    order = list(found)
-    assert order.index("./.github/actions/prepare") < order.index(
-        "just build local package deep"
-    )
-
-
-def test_a_wheels_layers():
-    """Its place's DuckDB, which it takes and does not fill, and its own slot."""
-    found = wheel_steps()
-    assert found["./.github/actions/cache-restore"]["with"] == {
-        "place": "${{ inputs.place }}",
-        "slot": "wheel",
-        "fills": "false",
-    }
-    last = job("wheels")["steps"][-1]
-    assert last["uses"] == "./.github/actions/cache-save"
-    assert last["if"] == "always() && !inputs.cold"
-    assert last["with"]["slot"] == "wheel"
-    assert last["with"]["fills"] == "false"
-
-
-def test_the_proof_alone_fills_duckdbs_layer():
-    """It builds both of DuckDB's builds: another's would lack one of them."""
-    filling = {
-        (path.stem, step["with"]["fills"])
-        for path in WORKFLOWS.glob("*.yml")
-        for one in load(path.stem)["jobs"].values()
-        for step in one.get("steps", [])
-        if step.get("uses", "").startswith("./.github/actions/cache-")
-    }
-    assert filling == {
-        ("run", "${{ inputs.task == 'verify' && inputs.types == 'proof' }}"),
-        ("run", "${{ inputs.types == 'proof' }}"),
-        ("wheels", "false"),
-        ("site", "false"),
-        # Today's commands beside Bazel's (bazel.yml's job today).
-        ("bazel", "false"),
-    }
-
-
-def test_a_wheel_is_kept_with_its_map():
-    """For the release: the wheel and the crash report's map, seven days."""
-    found = wheel_steps()
-    maps = "just release assets dist/*.whl build/*/_duckdb.map assets"
-    assert "if" not in found[maps]
-    order = list(found)
-    assert order.index("just build local package deep") < order.index(maps)
-    assert "if" not in found["cp dist/*.whl assets/"]
-    assert order.index(maps) < order.index("cp dist/*.whl assets/")
-    (keep,) = [
-        s
-        for s in job("wheels")["steps"]
-        if s.get("with", {}).get("name", "").startswith("release-")
-    ]
-    at = job("wheels")["steps"].index(keep)
-    assert order.index("cp dist/*.whl assets/") < at
-    assert keep["with"] == {
-        "name": "release-${{ inputs.place }}",
-        "path": "assets/",
-        "if-no-files-found": "error",
-        "retention-days": 7,
-    }
-
-
-def test_a_failed_linux_wheel_is_kept_to_look_into():
-    """Building it again costs the most of a run; a release takes nothing of it."""
-    (kept,) = [
-        s
-        for s in job("wheels")["steps"]
-        if s.get("if") == "failure() && runner.os == 'Linux'"
-    ]
-    assert kept["with"] == {
-        "name": "debug-${{ inputs.place }}-build-package",
-        "path": "dist/*.whl\nbuild/*/_duckdb.map\n",
-        "if-no-files-found": "warn",
-        "retention-days": 7,
-    }
-
-
-def test_a_wheels_row_is_written_however_it_ended():
-    """The Mac reads it as any run's."""
-    row = wheel_steps()['just runner row "$RUNNER_TEMP/table"']
-    assert row["if"] == "always()"
-    assert row["env"] == {
-        "SQ_PLACE": "${{ inputs.place }}",
-        "SQ_STATUS": "${{ job.status }}",
-    }
+    assert json.loads(found[1]) == wanted
+    first = bazel()["jobs"]["bazel"]["steps"][0]["run"]
+    assert f'case "$PLACE" in {"|".join(_places.BAZEL)}) ;;' in first
+
+
+def test_bazels_cache_entry_is_its_three_stores():
+    """Restored and saved by one key and the three paths _bazel_runs keeps:
+    the disk cache, the downloads and DuckDB's ccache."""
+    (restore,) = uses("actions/cache/restore@")
+    (save,) = uses("actions/cache/save@")
+    paths = [f"~/{path}" for path in _bazel_runs.STORES.values()]
+    assert restore["with"]["path"].split() == save["with"]["path"].split() == paths
+    assert restore["with"]["key"] == save["with"]["key"]
+
+
+def test_bazel_ends_with_the_cleaning_alone_allowed_to_delete():
+    """However the run ended; the cleaning's job alone may write the
+    Actions caches."""
+    clean = bazel()["jobs"]["clean"]
+    assert clean["uses"] == "./.github/workflows/clean.yml"
+    assert clean["needs"] == "bazel"
+    assert clean["if"] == "always()"
+    assert clean["permissions"]["actions"] == "write"
+    rights = bazel()["jobs"]["bazel"].get("permissions", {})
+    assert rights.get("actions") != "write"
+
+
+def test_bazels_table_is_the_one_just_reads():
+    """Its name is the place's, as validation/_remote.py downloads it, and
+    it is written and kept however the run ended."""
     (table,) = [
         s
-        for s in job("wheels")["steps"]
-        if s.get("with", {}).get("name", "").startswith("table-")
+        for s in uses("actions/upload-artifact@")
+        if s["with"]["name"] == "bazel-${{ inputs.place }}-tested"
     ]
     assert table["if"] == "always()"
-    assert table["with"]["name"] == "table-${{ inputs.place }}-build-package"
+    assert table["with"]["if-no-files-found"] == "error"
+    start = _remote.Start("bazel.yml", {"place": "linux-x64"})
+    assert start.tables() == ["bazel-linux-x64-tested"]
+    written = step("The table of what was tested")
+    assert written["if"] == "always()"
+    assert 'out="$RUNNER_TEMP/tested/bazel-$PLACE-tested.json"' in written["run"]
+    assert table["with"]["path"] == "${{ runner.temp }}/tested"
 
 
-PUSH = (
-    "format lint spelling links lockfile secrets devdata docstrings "
-    "commits attribution workflows leftovers files"
-)
-"""The checks on each push (§5.2): those that need no build."""
-
-
-def test_the_checks_start_on_a_push_to_any_branch():
-    """And in no other way; a new push ends the one before it."""
-    workflow = load("checks")
-    assert on(workflow) == {"push": {"branches": ["**"]}}
-    assert workflow["concurrency"] == {
-        "group": "checks-${{ github.ref }}",
-        "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
-    }
-
-
-def test_a_push_is_checked_by_what_needs_no_build():
-    """The floor: the proof is verify, started by hand (§5.2)."""
-    (step,) = [
-        s
-        for s in job("checks")["steps"]
-        if s.get("run", "").startswith("just check local")
+def test_an_upload_kept_however_the_run_ended_overwrites_its_name():
+    """upload-artifact refuses a name already in the run unless told to
+    overwrite: a "Re-run failed jobs" attempt uploads the first attempt's
+    names again."""
+    kept = [
+        s for s in uses("actions/upload-artifact@") if "always()" in s.get("if", "")
     ]
-    assert step["run"] == f"just check local {PUSH} deep"
-    # On a branch, every commit main does not have: a push that followed at
-    # once, or one that failed, would leave the earlier one's unread.
-    assert step["env"] == {
-        "SQ_BASE": (
-            "${{ github.ref == 'refs/heads/main' && github.event.before || '' }}"
-        )
-    }
+    assert len(kept) == 4
+    for one in kept:
+        assert one["with"].get("overwrite") is True, one["with"]["name"]
 
 
-def test_a_push_builds_nothing():
-    """The tools' groups alone are installed, and no `uv run` installs the
-    project, which would build DuckDB; no cache is kept."""
-    found = runs(job("checks")["steps"])
-    sync = (
-        "uv sync --locked --only-group lint --only-group docs "
-        "--only-group test --only-group build"
-    )
-    quiet = 'echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"'
-    order = [sync, quiet, f"just check local {PUSH} deep"]
-    assert [r for r in found if r in order] == order
-    assert not [r for r in found if "cache" in r or "build local" in r]
-    assert job("checks")["runs-on"] == _places.PLACES["macos-arm64"].runner
-    (checkout,) = [s for s in job("checks")["steps"] if "checkout" in s.get("uses", "")]
-    assert checkout["with"]["fetch-depth"] == 0
-
-
-def test_the_vulnerabilities_are_looked_up_weekly():
-    """What they are changes with the outside world, not with a commit."""
-    workflow = load("weekly")
-    assert list(on(workflow)) == ["schedule"]
-    ((cron,),) = [entry.values() for entry in on(workflow)["schedule"]]
-    assert re.fullmatch(r"\d+ \d+ \* \* 1", cron)
-    assert runs(job("weekly")["steps"])[-1] == "just check local vulnerabilities"
+def test_every_action_bazel_uses_is_pinned_to_a_commit():
+    """A tag can be moved; a commit cannot."""
+    for job in bazel()["jobs"].values():
+        for one in job.get("steps", []):
+            action = one.get("uses", "")
+            if action and not action.startswith("./"):
+                assert re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", action), action
 
 
 def test_nothing_else_starts_by_itself():
-    """The builds and `verify` start by a person alone (§5.1)."""
-    alone = {"workflow_dispatch", "workflow_call"}
-    started = {
-        path.stem: set(on(load(path.stem))) - alone for path in WORKFLOWS.glob("*.yml")
-    }
-    assert {name: how for name, how in started.items() if how} == {
-        "site": {"push"},
-        "checks": {"push"},
-        "weekly": {"schedule"},
-    }
-    assert on(load("site"))["push"] == {"branches": ["main"]}
+    """A schedule is weekly.yml's alone, a push checks.yml's and site.yml's;
+    every other workflow starts by hand or is called."""
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        triggers = set(on(yaml.safe_load(path.read_text())))
+        if path.name == "weekly.yml":
+            # And by hand, so a change to it can be tried.
+            assert triggers == {"schedule", "workflow_dispatch"}
+        elif path.name == "checks.yml":
+            assert triggers == {"push"}
+        elif path.name == "site.yml":
+            assert triggers == {"push", "workflow_dispatch"}
+        else:
+            assert triggers <= {"workflow_dispatch", "workflow_call"}, path.name
 
 
-def jobs(name: str) -> dict[str, Any]:
-    """A workflow's jobs."""
-    return load(name)["jobs"]
-
-
-def test_the_scan_sees_each_compile():
-    """CodeQL reads what the compiler compiles: a cached object is unseen, so
-    the scan restores no layer, ccache is off, and it keeps no cache of its own
-    (219 MB a scan)."""
-    scan = job("scan")
-    assert list(on(load("scan"))) == ["workflow_dispatch", "workflow_call"]
-    assert scan["permissions"] == {"contents": "read", "security-events": "write"}
-    assert scan["env"] == {"CCACHE_DISABLE": "1"}
-    found = runs(scan["steps"])
-    assert not [r for r in found if "cache-" in r]
-    (init,) = [s for s in scan["steps"] if "codeql-action/init@" in s.get("uses", "")]
-    assert init["with"]["trap-caching"] is False
-    assert init["with"]["build-mode"] == "manual"
-    order = ["init@", "just preset=release build local engine", "analyze@"]
-    at = [next(i for i, r in enumerate(found) if o in r) for o in order]
-    assert at == sorted(at)
-
-
-def test_the_site_takes_the_two_layers():
-    """Built as the Linux release is, its own layer saved; it never fills
-    DuckDB's, which the proof does."""
-    found = dict(
-        zip(
-            runs(jobs("site")["build"]["steps"]),
-            jobs("site")["build"]["steps"],
-            strict=True,
-        )
+def test_the_checks_allow_linuxs_sandbox_before_bazel():
+    """checks.yml runs Bazel's checks on Ubuntu 24.04, whose AppArmor
+    refuses the sandbox's user namespaces unless allowed first (task 2)."""
+    (job,) = load("checks")["jobs"].values()
+    runs = [s.get("run", "") for s in job["steps"]]
+    allowed = runs.index(
+        "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
     )
-    assert found["./.github/actions/prepare"]["with"] == {"place": "linux-x64"}
-    assert found["./.github/actions/cache-restore"]["with"] == {
-        "place": "linux-x64",
-        "slot": "site",
-        "fills": "false",
-    }
-    save = jobs("site")["build"]["steps"][-1]
-    assert save["uses"] == "./.github/actions/cache-save"
-    assert save["if"] == "always()"
-    assert (save["with"]["slot"], save["with"]["fills"]) == ("site", "false")
+    first = min(i for i, run in enumerate(runs) if run.startswith("just check"))
+    assert allowed < first
+    assert job["runs-on"].startswith("ubuntu-")
 
 
-def test_the_site_is_built_then_deployed():
-    """By a push to main or by hand."""
-    assert on(load("site")) == {
-        "push": {"branches": ["main"]},
-        "workflow_dispatch": None,
-    }
-    assert jobs("site")["deploy"]["needs"] == "build"
-    assert jobs("site")["deploy"]["permissions"] == {
-        "pages": "write",
-        "id-token": "write",
-    }
-
-
-@pytest.mark.parametrize(
-    ("name", "needs"),
-    [("verify", ["matrix", "machines", "wheels"]), ("site", ["build"])],
-)
-def test_what_saves_ends_with_the_cleaning(name, needs):
-    """However it ended; it alone is given the right to delete."""
-    cleaning = jobs(name)["clean"]
-    assert cleaning["uses"] == "./.github/workflows/clean.yml"
-    assert cleaning["needs"] == needs
-    assert cleaning["if"] == (
-        "always() && inputs.clean" if name == "verify" else "always()"
-    )
-    assert cleaning["permissions"] == {"contents": "read", "actions": "write"}
-
-
-def test_a_right_is_given_to_the_one_job_that_needs_it():
-    """A called workflow can be given no more than its caller's job has, so a
-    call is named here with what it passes on."""
-    wider = {
-        (path.stem, name): given
-        for path in WORKFLOWS.glob("*.yml")
-        for name, one in jobs(path.stem).items()
-        if (given := one.get("permissions")) is not None
-    }
-    clean = {"contents": "read", "actions": "write"}
-    scan = {"contents": "read", "security-events": "write"}
-    assert wider == {
-        ("clean", "clean"): clean,
-        ("verify", "clean"): clean,
-        ("site", "clean"): clean,
-        ("site", "deploy"): {"pages": "write", "id-token": "write"},
-        ("scan", "scan"): scan,
-        ("release", "verify"): clean,
-        ("release", "scan"): scan,
-        ("release", "release"): {"contents": "write"},
-        ("release", "clean"): clean,
-        # Bazel's trial beside the old workflows (part 4 of the move to
-        # Bazel): its job lists the cache it saved.
-        ("bazel", "bazel"): {"contents": "read", "actions": "read"},
-        ("bazel", "clean"): clean,
-    }
-    for path in WORKFLOWS.glob("*.yml"):
-        assert load(path.stem)["permissions"] == {"contents": "read"}
-
-
-def test_verify_takes_its_places():
-    """By hand, or called by the release, which builds its wheels cold."""
-    triggers = on(load("verify"))
-    assert list(triggers) == ["workflow_dispatch", "workflow_call"]
-    for trigger in triggers.values():
-        assert list(trigger["inputs"]) == ["places", "depth", "cold", "clean"]
-        assert trigger["inputs"]["cold"]["type"] == "boolean"
-        assert trigger["inputs"]["cold"]["default"] is False
-        assert trigger["inputs"]["clean"]["type"] == "boolean"
-        assert trigger["inputs"]["clean"]["default"] is True
-
-
-def test_verify_has_no_logic_of_its_own():
-    """The table says what runs; one machine failing stops no other, and no
-    wheel is built of what failed (§3.5)."""
-    verify = jobs("verify")
-    matrix = verify["matrix"]
-    (step,) = [s for s in matrix["steps"] if s.get("id") == "matrix"]
-    assert step["run"] == 'just runner matrix "$PLACES"'
-    assert step["env"] == {"PLACES": "${{ inputs.places }}"}
-    machines = verify["machines"]
-    assert machines["uses"] == "./.github/workflows/run.yml"
-    assert machines["strategy"] == {
-        "fail-fast": False,
-        "matrix": {"include": "${{ fromJSON(needs.matrix.outputs.machines) }}"},
-    }
-    assert machines["with"] == {
-        "place": "${{ matrix.place }}",
-        "task": "verify",
-        "types": "${{ matrix.machine }}",
-        "depth": "${{ inputs.depth || 'fast' }}",
-    }
-    wheels = verify["wheels"]
-    assert wheels["uses"] == "./.github/workflows/wheels.yml"
-    assert wheels["needs"] == ["matrix", "machines"]
-    assert "if" not in wheels
-    assert wheels["strategy"] == {
-        "fail-fast": False,
-        "matrix": {"place": "${{ fromJSON(needs.matrix.outputs.wheels) }}"},
-    }
-    assert wheels["with"] == {
-        "place": "${{ matrix.place }}",
-        "cold": "${{ inputs.cold }}",
-    }
-
-
-def test_what_the_mac_gives_a_run_is_what_the_run_takes():
-    """Each input `_remote` starts a workflow with is one it has."""
-    given = {
-        "run": ["place", "task", "types", "depth", "options"],
-        "verify": ["places", "depth"],
-        "wheels": ["place"],
-    }
-    for name, inputs in given.items():
-        takes = on(load(name))["workflow_dispatch"]["inputs"]
-        assert set(inputs) <= set(takes)
-        needed = {k for k, v in takes.items() if v["required"]}
-        assert needed <= set(inputs)
-
-
-def test_a_release_needs_everything():
-    """A tag, checked first; everywhere at sweep with its wheels compiled from
-    source alone; the scan; then the release."""
-    triggers = on(load("release"))
-    assert list(triggers) == ["workflow_dispatch"]
-    tag = triggers["workflow_dispatch"]["inputs"]["tag"]
-    assert (tag["required"], tag["type"]) == (True, "string")
-    release = jobs("release")
-    assert list(release) == ["tag", "verify", "scan", "release", "clean"]
-    assert runs(release["tag"]["steps"])[-2:] == [
-        'just release check-tag "$TAG"',
-        'just release check-ref "$TAG" "$GITHUB_REF"',
+def test_macos_is_one_of_bazels_places_on_xcode_27():
+    """macos-arm64 runs on GitHub's xcode-27, in `everywhere` beside Linux's
+    two places, Windows' staged (part 7b's rulings 16 and 27)."""
+    assert "macos-arm64" in _places.BAZEL
+    assert _places.PLACES["macos-arm64"].runner == "xcode-27"
+    assert not _places.PLACES["macos-arm64"].staged
+    read = _words.read("verify", ["everywhere"], None)
+    found, _ = _remote.starts("verify", read, (), {})
+    assert [s.inputs["place"] for s in found] == [
+        "macos-arm64",
+        "linux-x64",
+        "linux-arm64",
     ]
-    assert release["tag"]["env"] == {"TAG": "${{ inputs.tag }}"}
-    assert release["verify"]["needs"] == release["scan"]["needs"] == "tag"
-    assert release["verify"]["uses"] == "./.github/workflows/verify.yml"
-    assert release["verify"]["with"] == {
-        "places": "everywhere",
-        "depth": "sweep",
+    (macos,) = [s for s in found if s.inputs["place"] == "macos-arm64"]
+    assert macos.inputs["wheel"] == "true"
+
+
+def test_bazel_on_macos_takes_the_proved_xcode_before_bazel_starts():
+    """The prepare action's `just runner tools` gives every later step the
+    Xcode tools/expected.toml names for the runner as DEVELOPER_DIR
+    (ruling 9): it runs before any step that starts Bazel, and no step
+    sets DEVELOPER_DIR otherwise."""
+    steps = bazel()["jobs"]["bazel"]["steps"]
+    prepare = next(
+        i for i, s in enumerate(steps) if s.get("uses") == "./.github/actions/prepare"
+    )
+    first = min(
+        i
+        for i, s in enumerate(steps)
+        if "tools/bin/bazel" in s.get("run", "")
+        or "just runner bazel" in s.get("run", "")
+    )
+    assert prepare < first
+    action = (REPO / ".github/actions/prepare/action.yml").read_text()
+    assert 'run: just runner tools "${{ runner.arch }}"' in action
+    tools = (REPO / "just/tools.just").read_text()
+    assert 'echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"' in tools
+    for job in bazel()["jobs"].values():
+        assert "DEVELOPER_DIR" not in json.dumps(job.get("env", {}))
+        for one in job.get("steps", []):
+            assert "DEVELOPER_DIR" not in json.dumps(one.get("env", {}))
+
+
+def test_bazel_on_macos_builds_its_wheel_and_sets_no_sandbox():
+    """macOS builds and tests the wheel, as Linux does, and copies it out;
+    AppArmor's setting and the manylinux image are Linux's alone."""
+    env = bazel()["jobs"]["bazel"]["env"]
+    builds = "!startsWith(inputs.place, 'windows-')"
+    assert env["BUILDS_WHEEL"] == f"${{{{ {builds} }}}}"
+    assert env["WHEEL"] == f"${{{{ inputs.wheel && {builds} }}}}"
+    assert step("The wheel and the module's map, copied out")["if"] == (
+        "env.WHEEL == 'true'"
+    )
+    for name in (
+        "Linux's sandbox allowed its user namespaces",
+        "The wheel shown by auditwheel and tried in the manylinux image",
+    ):
+        assert "runner.os == 'Linux'" in step(name)["if"], name
+
+
+def test_bazels_full_tier_on_macos_has_the_time_of_its_rows():
+    """macOS's full tier is eleven rows on a smaller machine than the Mac
+    (17 to 20 minutes here, and a sanitized DuckDB besides): its job has
+    longer than Linux's 150 minutes, and no more than GitHub's 360."""
+    minutes = bazel()["jobs"]["bazel"]["timeout-minutes"]
+    assert minutes == "${{ startsWith(inputs.place, 'macos-') && 300 || 150 }}"
+
+
+COLD = "A cold run, or a stamped one, in Bazel's settings of the home"
+"""bazel.yml's step that turns the caches off, or gives Bazel the version."""
+
+
+def test_a_cold_run_restores_saves_and_prunes_nothing():
+    """`cold` (the release's): no entry restored, the disk cache not pruned,
+    nothing saved, the save's check not run; the settings that turn the
+    caches off come before any step that starts Bazel."""
+    steps = bazel()["jobs"]["bazel"]["steps"]
+    (restore,) = uses("actions/cache/restore@")
+    assert restore["if"] == "!inputs.cold"
+    assert (
+        "!inputs.cold"
+        in step("The disk cache, pruned of what this run did not use")["if"]
+    )
+    assert step("Whether the caches gained a file")["if"] == (
+        "always() && !inputs.cold"
+    )
+    gained = "always() && !inputs.cold && steps.changed.outputs.changed == 'true'"
+    (save,) = uses("actions/cache/save@")
+    assert save["if"] == gained
+    assert step("The saved entry is there")["if"] == gained
+    names = [s.get("name") for s in steps]
+    first = min(
+        i
+        for i, s in enumerate(steps)
+        if "tools/bin/bazel" in s.get("run", "")
+        or "just runner bazel" in s.get("run", "")
+    )
+    assert names.index(COLD) < first
+    assert step(COLD)["if"] == "inputs.cold || inputs.version != ''"
+
+
+def test_a_stamped_wheel_is_read_back_and_its_map_named_for_the_release():
+    """With a version, after the wheel is copied out: its name and METADATA
+    read back, then the map and build line the release attaches written
+    beside it, kept in the place's wheel artifact."""
+    steps = bazel()["jobs"]["bazel"]["steps"]
+    names = [s.get("name") for s in steps]
+    order = [
+        "The wheel and the module's map, copied out",
+        "The stamped wheel's name and METADATA, read back",
+        "The release's map and its build line",
+    ]
+    assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
+    for name in order[1:]:
+        assert step(name)["if"] == "env.WHEEL == 'true' && inputs.version != ''"
+    assert step(order[2])["run"] == (
+        'just release assets "$RUNNER_TEMP"/wheel/*.whl '
+        '"$RUNNER_TEMP/map/_duckdb.map" "$RUNNER_TEMP/assets"'
+    )
+    (kept,) = [
+        s
+        for s in uses("actions/upload-artifact@")
+        if s["with"]["name"] == "wheel-${{ inputs.place }}-${{ github.run_id }}"
+        and s.get("if") == "always() && env.WHEEL == 'true'"
+    ]
+    assert "${{ runner.temp }}/assets" in kept["with"]["path"].splitlines()
+
+
+def release() -> dict[str, Any]:
+    """release.yml."""
+    return load("release")
+
+
+def test_the_release_is_bazels_full_tier_cold_and_stamped_on_three_places():
+    """Ruling 19: the tag checked and its version read first, then
+    bazel.yml once a place (its artifacts' names are the place's), full,
+    cold, stamped with `just release version`'s, on macOS and Linux's two
+    places; Windows not among them (ruling 27)."""
+    jobs = release()["jobs"]
+    assert list(jobs) == ["tag", "bazel", "scan", "release", "clean"]
+    tag = jobs["tag"]
+    assert tag["outputs"]["version"] == "${{ steps.version.outputs.version }}"
+    (version,) = [s for s in tag["steps"] if s.get("id") == "version"]
+    assert "$(just release version)" in version["run"]
+    called = jobs["bazel"]
+    assert called["uses"] == "./.github/workflows/bazel.yml"
+    assert called["needs"] == "tag"
+    assert called["strategy"]["matrix"]["place"] == [
+        "macos-arm64",
+        "linux-x64",
+        "linux-arm64",
+    ]
+    assert called["strategy"]["fail-fast"] is False
+    assert called["with"] == {
+        "place": "${{ matrix.place }}",
+        "tier": "full",
         "cold": True,
-        "clean": False,
+        "version": "${{ needs.tag.outputs.version }}",
     }
-    # A cleaning that fails takes no release with it: it comes after.
-    assert release["clean"]["needs"] == "release"
-    assert release["clean"]["if"] == "always()"
-    assert release["scan"]["uses"] == "./.github/workflows/scan.yml"
-    assert release["release"]["needs"] == ["tag", "verify", "scan"]
-    assert "if" not in release["release"]
-
-
-def test_the_assets_are_checked_before_they_are_published():
-    """The wheels are the tag's commit's and version's."""
-    found = runs(jobs("release")["release"]["steps"])
-    check = found.index('just release check-assets "$TAG" assets')
-    publish = found.index(
-        'gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*'
+    assert called["permissions"] == {"contents": "read", "actions": "write"}
+    assert not any(
+        p.startswith("windows-") for p in called["strategy"]["matrix"]["place"]
     )
-    assert check < publish
-    (take,) = [
-        s
-        for s in jobs("release")["release"]["steps"]
-        if "download-artifact" in s.get("uses", "")
+    assert jobs["release"]["needs"] == ["tag", "bazel", "scan"]
+
+
+def test_the_release_attaches_the_wheels_and_maps_bazel_kept():
+    """The assets are the wheel-<place>-<run> artifacts' wheels and the
+    maps and build lines written beside them, checked against the tag."""
+    steps = release()["jobs"]["release"]["steps"]
+    (download,) = [
+        s for s in steps if s.get("uses", "").startswith("actions/download-artifact@")
     ]
-    assert take["with"]["pattern"] == "release-*"
-    (checkout,) = [
-        s
-        for s in jobs("release")["release"]["steps"]
-        if "actions/checkout@" in s.get("uses", "")
-    ]
-    assert checkout["with"]["fetch-depth"] == 0
-
-
-def test_every_checkout_keeps_no_token():
-    """zizmor's medium finding (§9.4)."""
-    for path in WORKFLOWS.glob("*.yml"):
-        for one in jobs(path.stem).values():
-            for step in one.get("steps", []):
-                if "actions/checkout@" in step.get("uses", ""):
-                    assert step["with"]["persist-credentials"] is False, path.stem
-
-
-def test_every_just_has_its_version_named():
-    """A runner takes the newest otherwise (§9.4)."""
-    found = [
-        step
-        for path in [*WORKFLOWS.glob("*.yml"), *ACTIONS.glob("*/action.yml")]
-        for document in [yaml.safe_load(path.read_text())]
-        for step in (
-            document["runs"]["steps"]
-            if "runs" in document
-            else [s for j in document["jobs"].values() for s in j.get("steps", [])]
-        )
-        if "setup-just@" in step.get("uses", "")
-    ]
-    assert found
-    assert {s["with"]["just-version"] for s in found} == {"1.59.0"}
-
-
-def test_the_files_are_those_of_the_plan():
-    """Few files for many names (§3.3)."""
-    assert {p.stem for p in WORKFLOWS.glob("*.yml")} == {
-        *("run", "verify", "wheels", "scan", "release", "clean"),
-        *("site", "checks", "weekly"),
-        # Bazel's trial, until the workflows move to it at part 7.
-        "bazel",
-    }
-    assert {p.parent.name for p in ACTIONS.glob("*/action.yml")} == {
-        "prepare",
-        "cache-restore",
-        "cache-save",
-    }
-
-
-@pytest.mark.parametrize("name", ["run", "wheels", "verify"])
-def test_no_start_is_cancelled_by_another(name):
-    """GitHub keeps one waiting run of a group and cancels the one before it:
-    these are not grouped, so each started runs."""
-    assert "concurrency" not in load(name)
-    assert all("concurrency" not in j for j in jobs(name).values())
-
-
-def test_the_trim_knows_what_was_restored():
-    """Nothing is dropped from a run that restored no layer."""
-    (step,) = [s for s in steps("cache-save") if "stores trim" in s.get("run", "")]
-    assert step["env"] == {"RESTORED": "${{ inputs.duckdb-restored }}"}
-    (step,) = [s for s in steps("cache-restore") if "stores env" in s.get("run", "")]
-    assert step["env"] == {
-        "RESTORED": "${{ steps.duckdb.outputs.cache-hit }}",
-        "FILLS": "${{ inputs.fills }}",
-    }
-
-
-@pytest.mark.parametrize(
-    ("ref", "code"),
-    [("refs/tags/v1.0.0", 0), ("refs/heads/main", 1), ("refs/tags/v1.1.0", 1)],
-)
-def test_a_release_started_on_another_ref_stops_at_once(ref, code):
-    """Not after the hours it takes to come to its assets."""
-    done = subprocess.run(
-        ["just", "release", "check-ref", "v1.0.0", ref],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert bool(done.returncode) == bool(code)
-    assert ("Use workflow from: v1.0.0" in done.stdout) == bool(code)
-
-
-def test_a_runner_uses_uvs_own_python_alone():
-    """`uv run` puts its Python's scripts folder first on the PATH, and Ubuntu's
-    own Python's is /usr/local/bin, whose CMake is older than the installed one
-    (run 46472431496). Said before anything runs uv."""
-    found = runs(steps("prepare"))
-    told = 'echo "UV_PYTHON_PREFERENCE=only-managed" >> "$GITHUB_ENV"'
-    assert told in found
-    assert found.index(told) < found.index(
-        'just runner check "${{ runner.os }}" "${{ runner.arch }}"'
-    )
-
-
-def test_what_a_run_did_not_use_goes_before_the_save():
-    """After the statistics, before ccache counts what is left."""
-    found = runs(steps("cache-save"))
-    at = found.index("just runner stores evict")
-    assert found.index("just runner stores trim") < at
-    assert at < found.index("ccache --cleanup")
+    assert download["with"]["pattern"] == "wheel-*"
+    assert "merge-multiple" not in download["with"]
+    runs = [s.get("run", "") for s in steps]
+    gathered = next(i for i, r in enumerate(runs) if '"$d"/assets/*' in r)
+    checked = runs.index('just release check-assets "$TAG" assets')
+    created = next(i for i, r in enumerate(runs) if r.startswith("gh release create"))
+    assert gathered < checked < created
+    assert '"$d"/wheel/*.whl' in runs[gathered]

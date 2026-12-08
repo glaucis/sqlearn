@@ -55,7 +55,7 @@ second copy comes back.
   LAPACK (//engine/bazel/blas), which every program linking raw carries.
 - `SQ_OPENBLAS_LINK`: the link option OpenBLAS, Linux's BLAS and LAPACK,
   gives whatever links it (//engine/bazel/blas:openblas): libm, as
-  engine/cmake/blas.cmake's `m`; its archive is an input, not an option.
+  CMake's sq_blas gave it; its archive is an input, not an option.
 - `SQ_BLAS_LINK`: the link options of the BLAS of each place, which every
   program linking raw carries: `SQ_ACCELERATE_LINK` on macOS,
   `SQ_OPENBLAS_LINK` on Linux, nothing on Windows (no BLAS there).
@@ -134,7 +134,7 @@ def sq_not_built(what, fix, built = _EVERY_PLACE):
     """
     return "Not built here under Bazel: {}, built on {} alone.\n{}; {}.".format(what, built, fix, _ELSEWHERE)
 
-_BUILD_THERE = "Fix: build on one of them, or with CMake (engine/CMakeLists.txt)"
+_BUILD_THERE = "Fix: build on one of them, or with CMake"
 
 def sq_on_our_platforms(labels):
     """Return `labels` on each of SQ_PLATFORMS, and a select that fails elsewhere."""

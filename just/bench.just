@@ -15,7 +15,7 @@
 #   linalg           sqlearn_eigh, _cholesky, _solve and _inv against numpy, on
 #                    one thread and threaded (where LAPACK is built: macOS)
 #   bench_linalg     the linear algebra's LAPACK variants and Accelerate's
-#                    threads, in the release preset alone
+#                    threads, in the release flavour alone
 #
 # fast runs a benchmark, and its profile, only when the script or the C++ it
 # measures changed since its last run, and only while the machine is idle: it
@@ -28,7 +28,7 @@
 # Run the benchmarks named, only with Tomas's go-ahead: bench_buffer, bench_hardening, bench_linalg, duckdb_builds, gram, linalg
 [group('tasks')]
 [positional-arguments]
-bench *words: _compiler-stamp
+bench *words:
     @{{ command }} bench "$@"
 
 # Measure the raw layer's buffer against the standard's
@@ -58,21 +58,39 @@ _bench-linalg depth="fast": (_measure "linalg" depth)
 [metadata('memory', 'options=profile')]
 _bench-bench_linalg depth="fast": (_measure "bench_linalg" depth)
 
-# The presets an item needs are built first, only when it needs one.
+# What an item measures is built first, by Bazel in the flavour it is
+# measured in (validation/_bench.py's labels): a program in release (its
+# profile in profile), a page script's groups' archives in release and the
+# module in build/module/ (_build-module). fast builds both flavours of a
+# program before the queue asks whether it is due (Bazel's caches make it
+# seconds when nothing changed), since the bytes of an edit not yet built
+# would match the last record; the queue then runs what is due.
 # Run one benchmark, its profile, or whichever is out of date
 [private]
 _measure name depth:
     #!/usr/bin/env bash
     set -euo pipefail
     j=(just --justfile '{{ justfile() }}')
+    python=(uv run --locked python -m)
+    bazel="${SQ_BAZEL:-tools/bin/bazel}"
+    developer=$(uv run --no-project python -c 'from validation import _tools; print(_tools.developer_dir() or "")')
+    if [ -n "$developer" ]; then export DEVELOPER_DIR="$developer"; fi
+    build() {
+        local labels
+        labels=$("${python[@]}" validation._bench labels "$1" {{ name }})
+        if [ -n "$labels" ]; then
+            "$bazel" build --config="$1" $labels
+        fi
+    }
+    case {{ name }} in bench_*) ;; *) "${j[@]}" _build-module ;; esac
     if [ "$SQ_PROFILE" = yes ]; then
-        "${j[@]}" _engine-build profile
-        exec uv run --locked python -m validation._profile run {{ name }}
+        build profile
+        exec "${python[@]}" validation._profile run {{ name }}
     fi
     if [ {{ depth }} = fast ]; then
-        presets=$(uv run --locked python -m validation._queue presets {{ name }})
-        for preset in $presets; do "${j[@]}" _engine-build "$preset"; done
-        exec uv run --locked python -m validation._queue run {{ name }}
+        build release
+        case {{ name }} in bench_*) build profile ;; esac
+        exec "${python[@]}" validation._queue run {{ name }}
     fi
-    "${j[@]}" _engine-build release
-    exec uv run --locked python -m validation._bench run {{ name }}
+    build release
+    exec "${python[@]}" validation._bench run {{ name }}

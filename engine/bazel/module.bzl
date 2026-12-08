@@ -1,7 +1,7 @@
 """sq_module: the one binary, _duckdb.abi3.so (_duckdb.pyd on Windows), linked
 by Bazel (docs/specs/bazel.md §6.6): DuckDB's _duckdb and sqlearn's _native in one
 loadable module, every library of ours and of DuckDB's step linked into it
-statically, as engine/CMakeLists.txt's _duckdb target links them today.
+statically, as CMake's _duckdb target linked them before Bazel.
 
 It is built in the release flavour whatever the command names
 (engine/bazel/release.bzl), so one command builds it once, and DuckDB under
@@ -128,7 +128,7 @@ def _windows_options(map):
     # The release flavour's (Control Flow Guard, the .pdb, the link as it
     # is without it), then the linker's map, which names each object the
     # link took (MSVC's own format, docs/specs/windows.md §4.9), as
-    # engine/CMakeLists.txt gives it. No /subsystem:console: a program's.
+    # CMake gave it. No /subsystem:console: a program's.
     # link.exe also writes beside the DLL three files no action declares:
     # its .pdb (/DEBUG), and _duckdb.lib and _duckdb.exp, the import library
     # and exports file of a DLL that exports PyInit__duckdb. Nothing reads

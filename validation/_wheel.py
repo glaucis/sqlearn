@@ -10,12 +10,12 @@ of its own it imports, answers ``sq.version()`` with its own version, and
 has DuckDB's official extensions loaded without the network (ADR 0006,
 0061).
 
-The wheel is installed in an environment of uv's, made for the check and thrown
-away. On Linux it comes here tagged, and tried in the manylinux image
-(``validation/_manylinux.py``). Under Bazel, where uv has neither its cache nor
-the network, ``--site-packages`` installs it without uv (`install`): a
-``venv`` of this Python, each member checked against the wheel's ``RECORD``,
-the dependencies' folders named in a ``.pth`` file.
+The wheel is installed one way, without uv or pip (`install`): a ``venv``
+of this Python, each member checked against the wheel's ``RECORD``, the
+dependencies' folders, each given by ``--site-packages``, named in a ``.pth``
+file; Bazel's ``//engine/wheel:wheel_test`` runs it so, where uv has neither
+its cache nor the network. On Linux the wheel is also tried in the manylinux
+image (``validation/_manylinux.py``).
 """
 
 import base64
@@ -48,6 +48,13 @@ WINDOWS = ("win_amd64", "win_arm64")
 """The Windows tags a release ships: 64-bit, x64 and arm64, never win32."""
 
 FIX = "Fix: build the wheel with just build local package, from a clean checkout"
+
+NOT_INSTALLED = (
+    "installed: not checked, no folder of its dependencies named.\n"
+    "Fix: name each before the wheel, --site-packages <folder> (as "
+    "//engine/wheel:wheel_test does): the wheel is installed without uv"
+)
+"""The answer to a call that names no folder of the wheel's dependencies."""
 
 SMOKE = """
 import sys
@@ -138,30 +145,6 @@ def _failed(what: str, done: "subprocess.CompletedProcess[str]") -> list[str]:
         f"{what}: {line}"
         for line in said.splitlines() or [f"it said nothing (exit {done.returncode})"]
     ]
-
-
-def _smoke(wheel: Path, version: str) -> list[str]:
-    """Import the wheel's sqlearn in its own environment and run `SMOKE`."""
-    command = [
-        "uv",
-        "run",
-        "--isolated",
-        "--no-project",
-        "--with",
-        str(wheel.resolve()),
-        "python",
-        "-c",
-        SMOKE,
-        version,
-    ]
-    # Outside the checkout, so nothing of it is imported instead of the wheel.
-    with tempfile.TemporaryDirectory() as away:
-        done = subprocess.run(
-            command, cwd=away, capture_output=True, text=True, check=False
-        )
-    if done.returncode == 0:
-        return []
-    return _failed("installed", done)
 
 
 def _record_hash(data: bytes) -> str:
@@ -333,8 +316,27 @@ def _build_line(wheel: Path) -> str:
     return done.stdout.strip()
 
 
+BAZEL_MAP = "/bin/engine/module/"
+"""What every line naming an object of the module's own package holds in
+Bazel's map of it (``//engine/module:_duckdb.map``), ld64's and GNU ld's
+alike: ``bazel-out/<configuration>/bin/engine/module/libregistration.lo``."""
+
+
 def _assets(wheel: Path, linker_map: Path, out: Path) -> int:
-    """Copy `linker_map` into `out` under its release name, its build line beside it."""
+    """Copy `linker_map` into `out` under its release name, its build line beside it.
+
+    Refused, nothing written, unless the map is Bazel's link of the module:
+    the crash report names objects by the paths Bazel's map gives them.
+    """
+    text = linker_map.read_text(encoding="utf-8", errors="replace")
+    if BAZEL_MAP not in text:
+        print(  # noqa: T201
+            f"{linker_map} is not Bazel's map of the module: no object of "
+            f"its package (*{BAZEL_MAP}*) is named in it.\n"
+            "Fix: pass the map bazel.yml copies out beside the wheel, "
+            "//engine/module:_duckdb.map"
+        )
+        return 1
     stem = asset_stem(wheel.name)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(linker_map, out / f"{stem}.map")
@@ -352,7 +354,8 @@ def main(argv: list[str]) -> int:
         ``[wheel]``, or ``["--assets", wheel, map, out]`` to write the
         release's map and build line (`asset_stem`) into ``out``. Before the
         wheel, ``--site-packages <folder>`` (once a folder) installs it with
-        `install`, those folders its dependencies', in place of uv.
+        `install`, those folders its dependencies': the one way it is
+        checked installed, so a wheel with none named is refused.
 
     Returns
     -------
@@ -375,12 +378,10 @@ def main(argv: list[str]) -> int:
     if not findings:
         tags = NAME.match(wheel.name)
         version = tags["version"] if tags else ""
-        smoke = (
-            _installed_smoke(wheel, version, site_packages)
-            if site_packages
-            else _smoke(wheel, version)
-        )
-        findings = _abi3audit(wheel) + smoke
+        if not site_packages:
+            print(NOT_INSTALLED)  # noqa: T201
+            return 1
+        findings = _abi3audit(wheel) + _installed_smoke(wheel, version, site_packages)
     for finding in findings:
         print(finding)  # noqa: T201
     if findings:

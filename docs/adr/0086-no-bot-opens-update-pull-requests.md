@@ -12,6 +12,11 @@ last of issue #92. Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03): the
 vulnerability check runs before work is called done, not at every commit
 (below).
+Amended at part 7 of the move to Bazel (2026-12-07): the submodules' lines
+are still `engine/cmake/pins.cmake`'s, held by
+`//engine/bazel/tests:pins_test`; Mull and MathJax are pinned by their
+repository rules (`engine/bazel/toolchain/mull.bzl`, `mathjax.bzl`), not by
+the justfile, whose fetches of them are gone.
 
 ## Context
 
@@ -63,7 +68,7 @@ So a bot could finish the actions' pins and `uv.lock` alone.
 Under [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)'s two tiers,
 `just check local all` runs before work is called done, not at every commit: the
 vulnerability check runs then, and weekly on GitHub, no longer before every
-commit. [The spec](../specs/bazel.md) keeps it a recipe outside Bazel, since it
-needs the network (§6.8). No bot opens update pull requests, and every pin moves
-by hand, as above. `MODULE.bazel`'s versions and `MODULE.bazel.lock` are pins
-like the others and move by hand, in their own commits.
+commit. [The spec](../specs/archived/bazel.md) keeps it a recipe outside Bazel,
+since it needs the network (§6.8). No bot opens update pull requests, and every
+pin moves by hand, as above. `MODULE.bazel`'s versions and `MODULE.bazel.lock`
+are pins like the others and move by hand, in their own commits.

@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, sanitizers, flavours, leaks, benchmarks, full-tier]
 summary: "Plan of part 5a of the move to Bazel, the first half of the full tier's proofs: the leftovers parts 1 to 4 handed on, the runner's bookkeeping, AddressSanitizer's file and line, the eight flavours of CMake's presets, the sanitizers with their canaries and options, macOS's leaks and the benchmark programs. It holds the constraints, rulings and files both halves share; part 5b follows it on the same branch."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md, docs/architecture/stores.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-05-bazel-part-5b-the-tools-and-the-full-tier.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0086-no-bot-opens-update-pull-requests.md, docs/plans/archived/2026-12-04-bazel-part-4-linux-on-github.md, docs/architecture/stores.md]
 ---
 # The move to Bazel, part 5a: the flavours and the sanitizers
 
@@ -40,13 +40,14 @@ clang and the locked LLVM 23.1.6 (its `llvm-symbolizer`, `dsymutil`,
 of `engine/cmake/pins.cmake`), macOS's `/usr/bin/leaks`, GitHub Actions
 (`bazel.yml`).
 
-**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.3, §6.5, §6.9,
-§6.10 and §8's row 5; [the inventory](../../specs/bazel-inventory.md), §1.1
-(the canaries, the tysan hook, fuzz, bench), §1.2, §1.3, §2.2, §2.3, §5 and
-§8.6; [the index plan](../2026-12-03-bazel.md), "What each later part must
-settle" (part 5, its "From part 2" and "From part 3" items, and "Part 5, from
-part 4"), "Found by part 1's review" (finding 1), "Left by the part's reviews"
-(part 3's `slow_only`), the rule on work built early, and "Waiting on Tomas".
+**Spec:** [the move to Bazel](../../specs/archived/bazel.md), §5, §6.3, §6.5,
+§6.9, §6.10 and §8's row 5;
+[the inventory](../../specs/archived/bazel-inventory.md), §1.1 (the canaries,
+the tysan hook, fuzz, bench), §1.2, §1.3, §2.2, §2.3, §5 and §8.6;
+[the index plan](2026-12-03-bazel.md), "What each later part must settle" (part
+5, its "From part 2" and "From part 3" items, and "Part 5, from part 4"), "Found
+by part 1's review" (finding 1), "Left by the part's reviews" (part 3's
+`slow_only`), the rule on work built early, and "Waiting on Tomas".
 
 The sections below up to "The files" are shared: 5b refers to them and does
 not repeat them.

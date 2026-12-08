@@ -5,7 +5,7 @@
 #   just test local python engine        two types of test, skipping what passed
 #   just test local mutate deep          mutation testing, rerun
 #   just check local format lint         two checks, on the files that changed
-#   just preset=tsan test local engine   the C++ tests on another build
+#   just flavor=tsan test local engine   the C++ tests in another flavour
 #   just dry=yes verify local            what everything would run; runs nothing
 #
 # <task>, what kind of work, each explained at the top of its file under just/:
@@ -28,16 +28,20 @@
 #   macos       GitHub's macOS runner
 #   linux       GitHub's Linux runners
 #   windows     GitHub's Windows runners
-#   everywhere  every system on GitHub
+#   everywhere  every system on GitHub but Windows, until #89 resumes
 #
 # <what>, which pieces: one type of the task, several, or all. With none, the
 # command runs nothing and lists them: just test local.
 #
-# The last word, how far earlier passes are trusted:
+# The last word, how far earlier passes are trusted. Bazel's caches are the
+# only memory: what Bazel does not run (the plain checks, build module) has
+# none, and runs each time.
 #
-#   fast   skip what passed when nothing it reads has changed; the default
-#   deep   run everything named, whatever happened before
-#   sweep  as deep, and fail when a piece that fast would have skipped fails
+#   fast   take a test's cached result when nothing it reads has changed; the
+#          default
+#   deep   run every test named again, afresh (compiles still from the cache)
+#   sweep  fast, then deep, and fail naming each test that passed from the
+#          cache and fails afresh: a missed rerun, an input it does not declare
 #
 # How the words are read: the first is the place, the last is the depth when it
 # is one of the three, and every word between is a type. Anything else runs
@@ -46,8 +50,8 @@
 # Options stand before the task, name=value, any number; a name that is not here
 # stops the command:
 #
-#   dry=      no       yes shows what would run, and runs nothing
-#   preset=   dev      the C++ build: build and test engine
+#   dry=      no       yes asks Bazel which tests are out of date, and runs nothing
+#   flavor=   dev      the C++ build, a config of .bazelrc: build and test engine
 #   python=   3.12     test python: one version, a list (3.12,3.14) or all
 #   seconds=  60       test fuzz: for how long
 #   profile=  no       bench: yes records where the time goes
@@ -67,8 +71,12 @@
 #   release       what only a release needs
 #
 # A recipe named _<task>-<type> is that type, and no one types it: its [metadata]
-# says which options it reads, on which systems it exists and whether it
-# remembers a pass. Any other name that starts with _ is a step of one.
+# says which options it reads, on which systems it exists, whether Bazel runs it
+# (bazel), whether full.sh's rows do (rows), whether it is the full tier's
+# (full: verify runs it at deep alone), whether verify leaves it out (by-hand),
+# and a benchmark's queue (memory): a command's Bazel types run in one Bazel run
+# (validation/_bazel.py), each its own row of the table.
+# Any other name that starts with _ is a step of one.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
@@ -84,7 +92,7 @@ export SQ_TOOLS := tools
 
 export PATH := if os() == "windows" { env("PATH") } else { tools + ":" + env("PATH") }
 
-# LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as engine/cmake/toolchain-llvm.cmake finds it
+# LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as Bazel's @sq_locked_llvm finds it
 llvm_named := env("SQ_LLVM_ROOT", "")
 llvm_root := if llvm_named != "" { llvm_named } else { parent_directory(tools) / ".pixi" / "envs" / "default" }
 llvm := llvm_root + "/bin"
@@ -100,20 +108,25 @@ import 'just/release.just'
 import 'just/run.just'
 import 'just/runner.just'
 import 'just/setup.just'
-import 'just/slow.just'
 import 'just/stores.just'
 import 'just/test.just'
 import 'just/tools.just'
 import 'just/validate.just'
 import 'just/verify.just'
 
-# The options, each before the task (just preset=tsan test local engine) and
+# The options, each before the task (just flavor=tsan test local engine) and
 # exported, so that it holds when a recipe starts another
 dry := env("SQ_DRY", "no")
 
 export SQ_DRY := dry
 
-preset := env("SQ_PRESET", "dev")
+flavor := env("SQ_FLAVOR", "dev")
+
+export SQ_FLAVOR := flavor
+
+# preset= was flavor='s name: given, the command refuses it with its fix
+# (validation/_words.py). It is empty unless typed.
+preset := ""
 
 export SQ_PRESET := preset
 
@@ -137,6 +150,10 @@ export SQ_OUT := out
 # (--no-project): a command that builds nothing must not build the module first,
 # on a runner least of all.
 command := "uv run --no-project python -m validation._command"
+
+# What runs one Bazel type's tests alone, a recipe's body: a command runs
+# every Bazel type it names in one Bazel run instead, never this.
+bazel_type := "uv run --no-project python -m validation._bazel"
 
 # List the recipes
 default:

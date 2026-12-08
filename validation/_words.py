@@ -6,11 +6,16 @@ depth when it is one; every word between is a type of the task. Anything else
 is refused with what to type instead, so a slip never runs the wrong thing.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 DEPTHS = ("fast", "deep", "sweep")
 """How far earlier passes are trusted; the first is the default."""
+
+TIERS = {"fast": "change", "deep": "full", "sweep": "full"}
+"""Each depth as a tier of ``bazel.yml`` on GitHub: ``fast`` the by-change
+tier, ``deep`` and ``sweep`` the full tier, every row afresh (part 7b's ruling
+15: a runner keeps no record to compare a sweep with)."""
 
 SYSTEMS = {
     "macos": ("arm64",),
@@ -30,6 +35,10 @@ PLACES = ("local", *SYSTEMS, "everywhere")
 
 RESERVED = frozenset({*DEPTHS, *PLACES, *PROCESSORS, "all"})
 """The words with a meaning of their own: no type has one as its name."""
+
+RENAMED = {"preset": "flavor"}
+"""The options that took another name, each by its old one: ``preset=``
+named a CMake preset, ``flavor=`` names Bazel's config (``.bazelrc``)."""
 
 
 class Refused(Exception):  # noqa: N818
@@ -151,3 +160,41 @@ def read(task: str, words: Sequence[str], types: Sequence[str] | None) -> Words:
         raise Refused(msg)
     chosen = tuple(t for t in types if "all" in rest or t in rest)
     return Words(places, chosen, depth)
+
+
+def options(environ: Mapping[str, str], defaults: Mapping[str, str]) -> dict[str, str]:
+    """Return each option a command was given, else its default.
+
+    ``just flavor=tsan test local engine`` sets the justfile's variable,
+    exported as ``SQ_FLAVOR``. An option of an old name is empty unless
+    typed.
+
+    Parameters
+    ----------
+    environ : mapping of str to str
+        The environment the command runs in.
+    defaults : mapping of str to str
+        Each option the command takes, with its default.
+
+    Returns
+    -------
+    dict of str to str
+        Each option of `defaults` with its value.
+
+    Raises
+    ------
+    Refused
+        When an option of an old name (``RENAMED``) is given.
+    """
+    for old, new in RENAMED.items():
+        given = environ.get(f"SQ_{old.upper()}", "")
+        if given:
+            msg = (
+                f"{old}= is {new}= now, the name of Bazel's config.\n"
+                f"Fix: just {new}={given} ..."
+            )
+            raise Refused(msg)
+    return {
+        name: environ.get(f"SQ_{name.upper()}", default)
+        for name, default in defaults.items()
+    }

@@ -1,14 +1,14 @@
 """The coverage gate of sqlearn's C++ (``just test local coverage``).
 
-The ``coverage`` preset builds our groups and their tests with Clang's
-source-based coverage (``-fprofile-instr-generate -fcoverage-mapping``,
-``engine/cmake/hardening.cmake``) under the locked LLVM, whose
-``llvm-profdata`` and ``llvm-cov`` read the profile format its clang
-writes. ``run`` runs every CTest test of that build with
-``LLVM_PROFILE_FILE`` pointing at a fresh directory, merges the profiles,
-prints llvm-cov's report of ``engine/src/`` (lines, regions, functions and
-branches, per file), and fails when fewer than ``FLOOR`` per cent of the
-lines ran.
+Under Bazel (``//engine:coverage_test``, ``engine/bazel/coverage.bzl``) the
+coverage flavour (``--config=llvm --config=coverage``) builds our groups and
+their tests with Clang's source-based coverage (``-fprofile-instr-generate
+-fcoverage-mapping``, ``engine/bazel/flags.bzl``) under the locked LLVM,
+whose ``llvm-profdata`` and ``llvm-cov`` read the profile format its clang
+writes. ``run_bazel`` runs each program it is given with ``LLVM_PROFILE_FILE``
+pointing at a fresh directory, merges the profiles, prints llvm-cov's report
+of ``engine/src/`` (lines, regions, functions and branches, per file), and
+fails when fewer than ``FLOOR`` per cent of the lines ran.
 
 The report reads ``engine/src/`` alone, so the tests, the fuzz targets, the
 benchmarks, the test libraries and the standard library are never in it;
@@ -30,7 +30,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from validation import _groups, _llvm
+from validation import _llvm
 from validation._mutate import BAZEL_TEST_PROTOCOL
 
 LLVM = _llvm.bin_dir()
@@ -38,9 +38,6 @@ LLVM = _llvm.bin_dir()
 
 FLOOR = 95.0
 """The least per cent of lines that must run, as the Python package's floor."""
-
-PRESET = "coverage"
-"""The preset the gate measures."""
 
 KINDS = ("lines", "regions", "branches")
 """The totals printed; only the lines are gated."""
@@ -60,56 +57,61 @@ ANY_VIRTUAL = re.compile(
 )
 """Any file of a group's ``_virtual_includes`` folders, by its include path."""
 
-FIXES = {
-    "cmake": {
-        "nothing": "Fix: just preset=coverage build local engine, then check that "
-        "ctest --preset coverage lists the groups' programs",
-        "unmeasured": "Fix: give its group TESTS in engine/CMakeLists.txt "
-        "(sq_add_group)",
-    },
-    "bazel": {
-        "nothing": "Fix: build the programs in the coverage flavour "
-        "(--config=llvm --config=coverage), whose link carries "
-        "-fprofile-instr-generate, and list them in //engine:coverage_test",
-        "unmeasured": "Fix: put it in its group's srcs (engine/src/<group>/"
-        "BUILD.bazel, sq_group), with the tests that reach it, and its "
-        "group's program in //engine:coverage_test",
-    },
-}
-"""The ``Fix:`` lines of each build the gate reads."""
+WINDOWS_ONLY = re.compile(r"(_windows\.cpp$|(^|/)engine/tests/msvc/)")
+"""A source only Windows' build compiles (docs/specs/windows.md): named
+``*_windows.cpp``, or under ``engine/tests/msvc/``."""
+
+BLAS_ONLY = re.compile(
+    r"(^|/)engine/(src/raw/blas\.cpp$|tests/raw/test_blas\.cpp$|(src|tests)/gram/"
+    r"|extension/src/gram_function\.cpp$|fuzz/(fuzz|replay)_moments\.cpp$"
+    r"|fuzz/moments_property\.hpp$)"
+)
+"""A source only a build with BLAS compiles: ``raw/blas.cpp``, the gram
+group, their tests, the moments' fuzz target, its replay and property, and
+the extension's ``sqlearn_gram``. BLAS is Accelerate on macOS and OpenBLAS
+on Linux; Windows builds none until its port resumes (#89)."""
+
+LAPACK_ONLY = re.compile(
+    r"(^|/)engine/(src/raw/lapack\.cpp$|tests/raw/test_lapack\.cpp$|(src|tests)/linalg/"
+    r"|extension/src/linalg_functions\.cpp$|fuzz/(fuzz|replay)_linalg\.cpp$"
+    r"|fuzz/linalg_property\.hpp$)"
+)
+"""A source only a build with LAPACK compiles: ``raw/lapack.cpp``, the linalg
+group, their tests, the linear algebra's fuzz target, its replay and
+property, and the extension's linear algebra functions. LAPACK is
+Accelerate's on macOS and OpenBLAS's on Linux, wherever BLAS is; Windows
+builds none until its port resumes (#89)."""
+
+NOTHING_FIX = (
+    "Fix: build the programs in the coverage flavour "
+    "(--config=llvm --config=coverage), whose link carries "
+    "-fprofile-instr-generate, and list them in //engine:coverage_test"
+)
+"""The ``Fix:`` line of a gate that measured nothing."""
+
+UNMEASURED_FIX = (
+    "Fix: put it in its group's srcs (engine/src/<group>/"
+    "BUILD.bazel, sq_group), with the tests that reach it, and its "
+    "group's program in //engine:coverage_test"
+)
+"""The ``Fix:`` line of a source no program compiles."""
+
+
+def other_platform(name: str) -> bool:
+    """Whether the source `name` (a path from the repository's root, with
+    ``/``) is compiled only on another platform than this one: a Windows
+    source on the Mac or Linux, or one of BLAS's or LAPACK's on Windows, so
+    no program here can compile it."""
+    if sys.platform != "win32" and WINDOWS_ONLY.search(name) is not None:
+        return True
+    return sys.platform == "win32" and (
+        BLAS_ONLY.search(name) is not None or LAPACK_ONLY.search(name) is not None
+    )
 
 
 def _say(text: str, *, error: bool = False) -> None:
     """Print `text` at once (to stderr when `error`), before a program run after."""
     print(text, file=sys.stderr if error else sys.stdout, flush=True)
-
-
-def programs(listing: dict[str, Any], build: Path) -> list[Path]:
-    """Return the programs of the build the tests run, each once, sorted.
-
-    Parameters
-    ----------
-    listing : dict
-        CTest's ``--show-only=json-v1`` listing.
-    build : Path
-        The build directory.
-
-    Returns
-    -------
-    list of Path
-        Each test's program, when it is a file inside `build`; a test whose
-        command is another program (cmake, for the must-not-compile tests)
-        has none.
-    """
-    found: set[Path] = set()
-    for test in listing.get("tests", []):
-        command = test.get("command")
-        if not command:
-            continue
-        program = Path(command[0])
-        if program.is_relative_to(build) and program.is_file():
-            found.add(program)
-    return sorted(found)
 
 
 def totals(export: dict[str, Any]) -> dict[str, tuple[int, int]]:
@@ -136,8 +138,8 @@ def totals(export: dict[str, Any]) -> dict[str, tuple[int, int]]:
 def unmeasured(src: Path, export: dict[str, Any]) -> list[Path]:
     """Return the ``.cpp`` files of `src` outside bindings/ the report lacks.
 
-    A source of another platform (``_groups.other_platform``) is not among
-    them: no build here compiles it.
+    A source of another platform (``other_platform``) is not among them: no
+    build here compiles it.
 
     Parameters
     ----------
@@ -157,7 +159,7 @@ def unmeasured(src: Path, export: dict[str, Any]) -> list[Path]:
         for path in sorted(src.rglob("*.cpp"))
         if not path.is_relative_to(src / "bindings")
         and path not in reported
-        and not _groups.other_platform(path.as_posix())
+        and not other_platform(path.as_posix())
     ]
 
 
@@ -349,7 +351,6 @@ def measure(
     *,
     root: Path | None = None,
     llvm: Path = LLVM,
-    build: str = "cmake",
 ) -> int:
     """Merge the profiles, print the report of `src`, and gate it.
 
@@ -364,25 +365,21 @@ def measure(
     work : Path
         Where the merged profile goes.
     root : Path, optional
-        Bazel's: the folder llvm-cov reads the programs' relative paths
-        against, ``src``'s parent's parent; its headers are mapped back
-        (``equivalences``). None for CMake's absolute paths.
+        The folder llvm-cov reads the programs' relative paths against,
+        ``src``'s parent's parent; its headers are mapped back
+        (``equivalences``). None for programs whose paths are absolute.
     llvm : Path, default ``LLVM``
         The folder of llvm-profdata and llvm-cov.
-    build : str, default ``"cmake"``
-        Whose ``Fix:`` lines the failures print, a key of ``FIXES``.
 
     Returns
     -------
     int
         0 when the gate passes; 1 otherwise, nothing measured included.
     """
-    fixes = FIXES[build]
     raw = sorted(profiles.glob("*.profraw"))
     if not binaries or not raw:
         _say(
-            "No instrumented program ran, so nothing was measured.\n"
-            + fixes["nothing"],
+            "No instrumented program ran, so nothing was measured.\n" + NOTHING_FIX,
             error=True,
         )
         return 1
@@ -438,7 +435,7 @@ def measure(
         names = ", ".join(str(p.relative_to(src.parent)) for p in missing)
         _say(
             f"\nNo test program compiles {names}, so its lines are in no total.\n"
-            + fixes["unmeasured"],
+            + UNMEASURED_FIX,
             error=True,
         )
         failed = True
@@ -461,42 +458,6 @@ def measure(
         )
         failed = True
     return 1 if failed else 0
-
-
-def run(engine: Path) -> int:
-    """Run the tests of the coverage build, print the report, and gate it.
-
-    Parameters
-    ----------
-    engine : Path
-        The ``engine`` directory, its ``coverage`` preset built.
-
-    Returns
-    -------
-    int
-        0 when the gate passes; the tests' exit code when they fail; 1
-        otherwise.
-    """
-    build = engine / "build" / PRESET
-    profiles = build / "profiles"
-    shutil.rmtree(profiles, ignore_errors=True)
-    profiles.mkdir(parents=True)
-    env = dict(os.environ, LLVM_PROFILE_FILE=str(profiles / "%p-%m.profraw"))
-    tests = subprocess.run(
-        ["ctest", "--preset", PRESET], cwd=engine, env=env, check=False
-    )
-    if tests.returncode != 0:
-        _say("The C++ tests failed under the coverage build.", error=True)
-        return tests.returncode
-    listing = subprocess.run(
-        ["ctest", "--preset", PRESET, "--show-only=json-v1"],
-        cwd=engine,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    binaries = programs(json.loads(listing), build)
-    return measure(profiles, binaries, engine / "src", build)
 
 
 def run_bazel(runs: Sequence[Sequence[Path | str]], llvm: Path) -> int:
@@ -539,54 +500,43 @@ def run_bazel(runs: Sequence[Sequence[Path | str]], llvm: Path) -> int:
             work,
             root=root,
             llvm=llvm,
-            build="bazel",
         )
 
 
 def cli(argv: Sequence[str]) -> int:
-    """Run the gate on the working tree's engine.
+    """Run the gate on Bazel's programs (``//engine:coverage_test``).
 
     Parameters
     ----------
     argv : sequence of str
-        The arguments after the program's name: none for CMake's coverage
-        preset; for Bazel's programs, ``--llvm`` and a ``--run`` each.
+        The arguments after the program's name: ``--llvm`` and a ``--run``
+        each program.
 
     Returns
     -------
     int
-        ``run``'s exit code, or ``run_bazel``'s.
+        ``run_bazel``'s exit code.
     """
     parser = argparse.ArgumentParser(prog="python -m validation._coverage")
     parser.add_argument(
         "--llvm",
         type=Path,
-        help="the folder of llvm-cov and llvm-profdata, or llvm-cov (Bazel's)",
+        required=True,
+        help="the folder of llvm-cov and llvm-profdata, or llvm-cov",
     )
     parser.add_argument(
         "--run",
         nargs="+",
         action="append",
+        required=True,
         metavar="PROGRAM",
         help="a program of Bazel's coverage flavour, then its arguments",
     )
     args = parser.parse_args(argv)
-    if args.run:
-        if args.llvm is None:
-            parser.error("--run needs --llvm, the locked LLVM's llvm-cov")
-        llvm = args.llvm.absolute()
-        if llvm.is_file():
-            llvm = llvm.parent
-        return run_bazel(args.run, llvm)
-    if args.llvm is not None:
-        parser.error("--llvm is for Bazel's programs, with --run")
-    top = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    return run(Path(top) / "engine")
+    llvm = args.llvm.absolute()
+    if llvm.is_file():
+        llvm = llvm.parent
+    return run_bazel(args.run, llvm)
 
 
 if __name__ == "__main__":

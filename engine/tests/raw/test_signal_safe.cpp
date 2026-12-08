@@ -361,7 +361,7 @@ TEST_CASE("the loaded images hold this program's code, with its path", "[raw]") 
     // Every image is listed, not the first alone: the program and the
     // system's libraries it loads, among them the C++ standard library it was
     // built with (libc++, or GCC's libstdc++ on Linux). On Windows the C++
-    // library is linked in statically, as DuckDB's is (hardening.cmake), so
+    // library is linked in statically, as DuckDB's is, so
     // the system library every program loads stands for it: kernel32,
     // whose path comes in any case.
 #if defined(_WIN32)

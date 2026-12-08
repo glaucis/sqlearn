@@ -51,7 +51,7 @@ _LINK_MACOS = _SDK + [
 ]
 
 # (a) LLVM's own libc++, found and loaded from the locked environment
-# (engine/cmake/toolchain-llvm.cmake): a link's alone. Its run path is the
+#: a link's alone. Its run path is the
 # toolchain's feature sq_standard_library_run_path (llvm.bzl), below.
 _LINK_LLVM_ON_MACOS = ["-L*/tools/.pixi/envs/default/lib"]
 

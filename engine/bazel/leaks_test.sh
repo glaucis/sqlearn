@@ -1,6 +1,6 @@
 #!/bin/sh
 # macOS's leak check of one release test program (sq_leaks_test,
-# engine/bazel/leaks.bzl), as just/slow.just's _leaks-run:
+# engine/bazel/leaks.bzl):
 #
 #   leaks_test.sh <program> <args...>
 #

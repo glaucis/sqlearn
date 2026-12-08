@@ -26,92 +26,100 @@
 #   files            no conflict marker, large file, .DS_Store or stray whitespace
 #   vulnerabilities  every locked dependency against the public lists (uv audit)
 #
-# The first ten remember what passed (validation/_checks.py): fast skips them
-# while what they read is byte for byte that of their last pass, and the first
-# five of those with files of their own look at the changed files alone. The
-# rest take a moment and run each time. No option is read. analysis, includes
-# and headers build, and need LLVM and include-what-you-use; every system has
-# the rest. commits and attribution read the commits origin/main does not have.
-# vulnerabilities asks the network, and is the only type that does.
+# Bazel runs thirteen of them, each its tests by a tag (check_<type>,
+# validation/_bazel.py): format, lint, spelling, typing, docstrings, analysis,
+# includes, headers, links, libraries, devdata, stubs and workflows. A command
+# runs every one it names in one Bazel run; fast takes Bazel's cached results,
+# deep runs every test again. The rest take a moment and run each time. No
+# option is read. includes exists on macOS alone (include-what-you-use);
+# analysis and headers compile, on macOS and Linux. commits and attribution
+# read the commits origin/main does not have. vulnerabilities asks the
+# network, and is the only type that does.
 
 # Check what is named: format, lint, spelling, typing, docstrings, ... (just check local lists them)
 [group('tasks')]
 [positional-arguments]
-check *words: _compiler-stamp
+check *words:
     @{{ command }} check "$@"
 
+# Each Bazel type's body runs its tests alone (just _check-format, typed by
+# hand); a command runs them all in one Bazel run instead.
 # Check that every file is formatted
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 _check-format depth="fast":
-    {{ checks }} format {{ depth }}
+    {{ bazel_type }} check format {{ depth }}
 
-# ruff's rules on the Python, rumdl's on the Markdown.
+# ruff's rules on the Python, rumdl's on the Markdown, buildifier's on Bazel's
+# files.
 # Lint the Python and the Markdown
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 _check-lint depth="fast":
-    {{ checks }} lint {{ depth }}
+    {{ bazel_type }} check lint {{ depth }}
 
 # Check the spelling, in every file
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 _check-spelling depth="fast":
-    {{ checks }} spelling {{ depth }}
+    {{ bazel_type }} check spelling {{ depth }}
 
 # ty is fast and answers first; mypy, strict, is the second opinion on src/.
 # Check the Python type annotations
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 _check-typing depth="fast":
-    {{ checks }} typing {{ depth }}
+    {{ bazel_type }} check typing {{ depth }}
 
 # numpydoc reads a docstring's sections; pydoclint compares it with the
-# function's signature (_docstring-args).
+# function's signature.
 # Check each docstring against its function
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 _check-docstrings depth="fast":
-    {{ checks }} docstrings {{ depth }}
+    {{ bazel_type }} check docstrings {{ depth }}
 
 # clang-tidy with Clang's static analyser (engine/.clang-tidy, every finding an
-# error), from one compile database of the llvm-dev, release and wheel builds
-# (validation/_tidy.py), then the layering of the groups.
+# error), one test a translation unit over Bazel's own compile line, then the
+# layering of the groups.
 # Analyse the C++, for bugs and bad patterns
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 [metadata('systems=macos linux')]
 _check-analysis depth="fast":
-    {{ checks }} analysis {{ depth }}
+    {{ bazel_type }} check analysis {{ depth }}
 
-# The same compile database as the analysis, with engine/iwyu.imp's mappings.
+# One test a translation unit, with engine/iwyu.imp's mappings.
 # Check that each C++ file includes what it uses
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 [metadata('systems=macos')]
 _check-includes depth="fast":
-    {{ checks }} includes {{ depth }}
+    {{ bazel_type }} check includes {{ depth }}
 
+# Each header compiled alone, twice in a unit of its own, so a header without
+# its guard fails (engine/bazel/headers_twice.bzl).
 # Build every C++ header by itself
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 [metadata('systems=macos linux')]
 _check-headers depth="fast":
-    {{ checks }} headers {{ depth }}
+    {{ bazel_type }} check headers {{ depth }}
 
-# Every relative link and every related: path (tests/docs/test_links.py).
+# Every relative link and every related: path (tests/docs/test_links.py), and
+# the commands the docs name (tests/docs/test_commands.py).
 # Check that every link in the Markdown names a file
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 _check-links depth="fast":
-    {{ checks }} links {{ depth }}
+    {{ bazel_type }} check links {{ depth }}
 
 # The libraries the repository pulls in against the page that reviews them.
 # Check that every library pulled in has a verdict
 [private]
-[metadata('memory')]
+[metadata('bazel')]
 _check-libraries depth="fast":
-    {{ checks }} libraries {{ depth }}
+    {{ bazel_type }} check libraries {{ depth }}
 
 # Check that uv.lock matches pyproject.toml
 [private]
@@ -125,25 +133,18 @@ _check-secrets depth="fast":
 
 # Refuse the development data's name in the package (ADR 0053)
 [private]
+[metadata('bazel')]
 _check-devdata depth="fast":
-    @just --justfile '{{ justfile() }}' _devdata
+    {{ bazel_type }} check devdata {{ depth }}
 
-# The stubs are written by `just build local stubs` and committed; this writes
-# them afresh beside and compares.
+# The stubs are written by `just build local stubs` and committed; nanobind's
+# stubgen over Bazel's module writes them afresh beside and compares
+# (tests/engine/test_bindings.py).
 # Check that the type stubs match the built engine
 [private]
+[metadata('bazel')]
 _check-stubs depth="fast":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    tmp=$(mktemp -d)
-    trap 'rm -rf "$tmp"' EXIT
-    uv run --locked python -m nanobind.stubgen -q -D -m sqlearn._native -o "$tmp/raw.pyi"
-    uv run --locked ruff format --stdin-filename src/sqlearn/_native.pyi < "$tmp/raw.pyi" > "$tmp/_native.pyi"
-    if ! diff -u src/sqlearn/_native.pyi "$tmp/_native.pyi"; then
-        echo "src/sqlearn/_native.pyi differs from the engine's stubs."
-        echo "Fix: just build local stubs"
-        exit 1
-    fi
+    {{ bazel_type }} check stubs {{ depth }}
 
 # Check the form of each new commit's message
 [private]
@@ -157,8 +158,9 @@ _check-attribution depth="fast":
 
 # Check GitHub's workflow files, for mistakes and weaknesses
 [private]
+[metadata('bazel')]
 _check-workflows depth="fast":
-    uv run --no-project python -m validation._hygiene workflows
+    {{ bazel_type }} check workflows {{ depth }}
 
 # Check that no debugging session's log line was left in
 [private]

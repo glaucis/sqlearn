@@ -236,9 +236,8 @@ sh_test(
 
 # The module on Linux (module_linux_test.sh): it needs libc and no C++
 # runtime from the system, names no folder of this checkout, exports
-# PyInit__duckdb and nothing of libstdc++'s, libgcc's or OpenBLAS's
-# (tests/engine/test_build.py's two Linux rows), read by the locked LLVM's
-# readers. Linux's alone.
+# PyInit__duckdb and nothing of libstdc++'s, libgcc's or OpenBLAS's, read
+# by the locked LLVM's readers. Linux's alone.
 sh_test(
     name = "module_linux_test",
     size = "small",

@@ -1,8 +1,9 @@
 """sq_flags_test: an analysis test of the flags a target's actions carry under
-one flavour (docs/specs/bazel.md, §6.3), the home of what
-tests/engine/test_presets.py pins for CMake. It reads each action's arguments
-with the helpers every analysis test shares (engine/bazel/actions.bzl):
-`must` is held on every C++ compile, `must_not` on every compile, archive
+one flavour (docs/specs/bazel.md, §6.3): the flags each flavour must and
+must not give (fast math, FMA contraction, the warnings, the hardening, one
+optimisation level), on our code and on third-party code. It reads each
+action's arguments with the helpers every analysis test shares
+(engine/bazel/actions.bzl): `must` is held on every C++ compile, `must_not` on every compile, archive
 and link, `link_must` on every link, and `once` and `inputs` on every
 compile.
 
@@ -240,8 +241,8 @@ _REFUSED_TESTS = {
 _APPLE_TOOLCHAIN = Label("//engine/bazel/toolchain:apple_clang")
 
 # A flavour MSVC does not build, on Windows: analysis fails with CMake's
-# message and a Fix: line (sq_flavor_guard, which MSVC's toolchain carries;
-# hardening.cmake, lines 136-141), never a build of the flavour by MSVC.
+# message and a Fix: line (sq_flavor_guard, which MSVC's toolchain carries),
+# never a build of the flavour by MSVC.
 def _needs_clang_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.expect_failure(env, "The flavour {} needs Clang; MSVC builds dev, debug, release and profile.".format(ctx.attr.flavor))

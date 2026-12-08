@@ -2,7 +2,7 @@
 type: architecture
 tags: [validation, testing, scikit-learn, accuracy, ulps, checks]
 summary: "Explains sqlearn's validation: every result compared with an exact canonical value and with the reference libraries, the results and what they mean, the runners, their data, how to run them, how each reruns only when what it uses changed, and what is planned."
-related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/architecture/testing.md, docs/specs/selection-by-group.md, validation/__main__.py, validation/_cases.py, validation/_record.py, validation/_groups.py]
+related: [docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md, docs/architecture/testing.md, validation/__main__.py, validation/BUILD.bazel, validation/_cases.py]
 ---
 # Validation
 
@@ -104,8 +104,7 @@ rounded (two-products and `math.fsum`). A matrix whose triangles differ must be
 refused by `eigh` and `cholesky`. Where LAPACK is not built (Windows,
 until #89), its cases are skipped; it passes on macOS here and on Linux x64 and
 arm64 on GitHub's runners (runs 47108396384 and 47108401572). Its cases take
-about 27 seconds here, and `just validate local linalg` about 50, with the
-module's fingerprints; the module's docstring has every measure, bound and
+about 27 seconds here; the module's docstring has every measure, bound and
 trade-off.
 
 The old Python library's 24 runners are in `old_python/validation/`
@@ -113,24 +112,42 @@ The old Python library's 24 runners are in `old_python/validation/`
 aggregates, preprocessing, metrics, feature selection, PCA, exploration, whole
 pipelines and the development data. They stay as reference for what each group's
 validation must check. A group's runners are written for its C++ when it is
-rebuilt, each listed in `RUNNERS` (`validation/__main__.py`), claimed by its
-group (`VALIDATION` in `sq_add_group`) and run as a type of
-`just validate local <area>`, its area (`_validate-gram` and `_validate-linalg`
-in `just/validate.just`). Each runner's `cases()` returns its cases, and its
-results go to the `*.results.json` beside it, with the rules at the top.
-`environment.json` records what they were measured with: the libraries, Python,
-the OS and its release, the machine and numpy's BLAS.
+rebuilt, each listed in `RUNNERS` (`validation/__main__.py`), given its test in
+`validation/BUILD.bazel` and run as a type of `just validate local <area>`, its
+area (`_validate-gram` and `_validate-linalg` in `just/validate.just`). Each
+runner's `cases()` returns its cases, and its results go to the `*.results.json`
+beside it, with the rules at the top. `environment.json` records what they were
+measured with: the libraries, Python, the OS and its release, the machine and
+numpy's BLAS.
 
 ## Running it
 
-- `just validate local all` runs each runner whose inputs changed since it last
-  passed (below), each in a process of its own.
-- `just validate local all deep` reruns every runner whatever its records say:
-  at a release, so its results come from one full run.
-- `just verify local` runs it with the other tasks, at its own depth.
-- One area alone: `just validate local gram`, which runs
-  `uv run --locked python -m validation validation.sqlearn.gram.validate_gram`
-  (`--all` before the name reruns it whatever its records say).
+Each runner of `RUNNERS` is a Bazel test, `//validation:validate_<area>_test`
+(`sq_validate_test`, `engine/bazel/validate.bzl`; a runner with no target fails
+a case of `tests/validation/test___main__.py`). It runs
+`python -m validation --out "$TEST_UNDECLARED_OUTPUTS_DIR" <runner>` from a copy
+of `validation/`, prints the counts and fails on a failed case. It is tagged
+`check`, `check_validate` and `validate`, in the by-change tier, so every commit
+whose change it reads reruns it. A test never writes the tree.
+
+- `just validate local gram linalg` (or `all`) is the gate: it runs the areas'
+  tests in one Bazel run, each taken from Bazel's cache when nothing it reads
+  changed (the module, `validation/`, the lock's packages), and fails on a
+  failed case (ADR 0016). `deep` reruns them whatever the cache says.
+- `just verify local` runs them with every other test of the by-change tier;
+  `just verify local deep` runs them afresh, in the full tier's `dev` row.
+- `just build local results`, by hand, writes the committed results: it builds
+  the module into `.venv` (`just build local module`), then runs every runner
+  there, `uv run --locked python -m validation --write`, which writes each
+  `*.results.json` and `environment.json` into the tree, on `.venv`'s Python
+  and numpy (Accelerate's on macOS). It fails on a failed case, and writes the
+  files all the same: commit them only when it passed. `verify` never runs it,
+  since a proof changes no file of yours.
+
+The gate and the writer are two runs of the same runners because Bazel's
+environment differs from `.venv`'s (below): until Tomas rules on Bazel's numpy,
+the committed files come from `.venv`, as they always have (ruling 10 of part
+7a's plan).
 
 The old runners' full
 run took about 47 minutes: each case is computed several ways, the exact side in
@@ -139,22 +156,11 @@ from the last only in their last digits (DuckDB sums in thread-finish order, ADR
 0043): discard those changes to the results files, and check that no `result`
 moved between `pass` and `fail`.
 
-## Under Bazel, until part 7
+## Under Bazel
 
-Each runner of `RUNNERS` is also a test, `//validation:validate_<area>_test`
-(`sq_validate_test`, `engine/bazel/validate.bzl`; a runner with no target fails
-a case of `tests/validation/test___main__.py`). It runs
-`python -m validation --out "$TEST_UNDECLARED_OUTPUTS_DIR" <runner>` from a copy
-of `validation/`, prints the counts and fails on a failed case, keeping no
-record: Bazel's cache is the record, and the test reruns when the module or a
-file of `validation/` changes. It is tagged `check`, `check_validate` and
-`validate`, in the by-change tier. A test never writes the tree.
-
-Until part 7 and Tomas's ruling on numpy, the results files committed in
-`validation/` come from the old command, `just validate local <area>`, and
-from it alone. `:results` is for inspecting a Bazel run: its files are not
-committed, since Bazel's run differs from the old one (below). To put a
-passed run's files in the tree for a look:
+`//validation:results` is for inspecting a Bazel run: its files are not
+committed, since Bazel's run differs from `.venv`'s. To put a passed run's files
+in the tree for a look:
 
 ```sh
 tools/bin/bazel test //validation:validate_gram_test //validation:validate_linalg_test
@@ -168,8 +174,11 @@ refusing an area whose last run failed or is missing, with its `Fix:` line.
 It copies the last run whatever changed since, and prints each area with that
 run's time (its `test.xml`'s): run the two commands together, as above, so the
 copy is of the tree in hand. A runner that gives no case fails its test, with
-its `Fix:` line, and `--out` cannot be given with `--all`.
-Its files differ from the old command's in what Bazel's environment differs
+its `Fix:` line, and `--out` cannot be given with `--write`. Typed outside
+`just`, `tools/bin/bazel` takes the Xcode `xcode-select` names, where `just`
+hands it the proved one ([setup](setup.md)), so its cached results may not be
+`just`'s.
+Its files differ from `.venv`'s in what Bazel's environment differs
 in: Python (rules_python's 3.12.16), sqlearn (`0`, the unstamped
 `0+unknown`), and numpy's BLAS. Bazel's numpy is the `macosx_11_0_arm64`
 wheel, on OpenBLAS, where `.venv` has `macosx_14_0_arm64`, on Accelerate:
@@ -180,27 +189,19 @@ and answered (one `recorded` case and its residual) under `.venv`'s.
 
 ## When a runner reruns
 
-Each runner keeps records of its passed runs (`validation/_record.py`, in git's
-common directory, shared by every worktree). A record holds the SHA-256 of every
-repository file the runner imported and of `uv.lock`, the environment, and the
-key `groups`: the fingerprints of the C++ groups the runner uses and of the
-module's shared part (`validation/_groups.py`). A runner is skipped, printing
-`unchanged since a passed run`, while the newest record matching all of that
-passed. The full description is in [Testing](testing.md) ("Selecting by group"
-and "The validation runners"); the design is the
-[selecting by group spec](../specs/selection-by-group.md).
-
-What reruns:
+Bazel's cache is the only record: a runner's test reruns when a file it
+declares changes, and is answered from the cache otherwise. What it declares is
+its copy of `validation/`, the module (`//engine/module:site`, built in
+`release`) and the lock's packages it imports (mpmath, numpy, pandas,
+scikit-learn).
 
 | Change | Runners rerun |
 |---|---|
-| a docs page, a comment, CMake text, a C++ test or fuzz input | none |
-| a real change in a group's C++ | the runners that group claims, and those no group claims |
-| `validation/__main__.py`, `_cases.py`, `_groups.py`, `uv.lock` | every runner: every runner imports them |
-| one runner's own module | that runner |
+| a docs page, a comment that leaves the module's bytes as they were, a C++ test or fuzz input | none |
+| a change in the module's bytes: any group's C++ the module holds, DuckDB's pin | every runner: each imports the module |
+| a file of `validation/`, a package of the lock a runner imports | every runner: each copies the whole folder |
 
-A runner whose groups' fingerprints, or whose files, changed while it ran
-records no pass; a failing run reruns every time.
+A failing run is never cached as a pass, so it reruns every time.
 
 ## What stays Python, and what is planned
 

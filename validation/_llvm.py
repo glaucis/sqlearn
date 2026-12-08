@@ -2,8 +2,7 @@
 
 The prefix is ``SQ_LLVM_ROOT`` when it is set, else the locked one (ADR 0084):
 the environment beside the tools that ``SQ_TOOLS`` names, this checkout's when
-nothing does. So do ``engine/cmake/toolchain-llvm.cmake`` and the justfile's
-``llvm`` find it.
+nothing does. So does the justfile's ``llvm`` find it.
 """
 
 import os

@@ -8,7 +8,7 @@ history, each test run replays all of them, and the replay program takes
 each file on its command line. The recipe passes :data:`MAX_LEN` to
 libFuzzer as ``-max_len``, so no input it writes is longer. Bazel's merge
 run (``bazel run //engine/fuzz:merge_<target>``, engine/bazel/fuzz.sh) checks
-the cap with the same :func:`main`, naming its own program in the fix
+the cap with :func:`main`, naming its own program in the fix
 (``--program``).
 """
 
@@ -27,18 +27,25 @@ MAX_LEN = 4096
 """The longest input libFuzzer makes (``-max_len``): the corpus's largest
 file when the cap was set."""
 
+PROGRAM = (
+    "$(tools/bin/bazel cquery --config=llvm --config=fuzzing --output=files "
+    "//engine/fuzz:fuzz_{target})"
+)
+"""The fuzz program a fix runs when none is given: Bazel's, in the fuzzing
+flavour, ``{target}`` the corpus's target."""
+
 
 def problems(corpus: Path, program: str | None = None) -> list[str]:
     """Return what makes `corpus`, one target's directory, break the cap.
 
     Each problem names the target, what it holds against the cap, and the
-    fix, which runs `program`: by default CMake's fuzzing build's
-    ``engine/build/fuzzing/fuzz/fuzz_<target>``.
+    fix, which runs `program`: by default Bazel's fuzzing program,
+    ``//engine/fuzz:fuzz_<target>``, as ``PROGRAM`` names it.
     """
     files = sorted(p for p in corpus.iterdir() if p.is_file())
     size = sum(p.stat().st_size for p in files)
     target = corpus.name
-    program = program or f"engine/build/fuzzing/fuzz/fuzz_{target}"
+    program = program or PROGRAM.format(target=target)
     fix = (
         f"Fix: keep only the inputs that add coverage: run "
         f"{program} -merge=1 <an empty directory> "

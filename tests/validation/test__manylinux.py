@@ -292,8 +292,8 @@ def test_a_version_that_no_symbol_has_is_read_too(version, refused):
 )
 def test_a_blas_symbol_the_module_exports_is_refused(name, ndx, refused):
     """OpenBLAS is linked into the Linux module with its symbols hidden
-    (engine/CMakeLists.txt, --exclude-libs): exported, they could take the
-    place of another module's BLAS, or the other way round."""
+    : exported, they could take the
+     place of another module's BLAS, or the other way round."""
     line = f"    9: 0000000000123450   120 FUNC    GLOBAL DEFAULT {ndx:>4} {name}\n"
     found = _manylinux.symbol_findings(SOUND + line)
     assert len(found) == refused

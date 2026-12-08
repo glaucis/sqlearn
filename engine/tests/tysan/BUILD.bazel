@@ -1,6 +1,5 @@
-# TypeSanitizer's hook for aligned_alloc on macOS (SQ_TYSAN_HOOK,
-# engine/cmake/hardening.cmake, lines 194-211, which says why;
-# engine/tests/CMakeLists.txt, lines 101-130): the shared library every
+# TypeSanitizer's hook for aligned_alloc on macOS (aligned_alloc_hook.cpp
+# says why): the shared library every
 # program of the tysan flavour loads (engine/bazel/flags.bzl's
 # SQ_PROGRAM_DEPS), and its two tests on one program that throws one
 # exception type after another. With the hook the program must pass; without
@@ -11,6 +10,7 @@
 
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_import.bzl", "cc_import")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:compile_test.bzl", "sq_launched_test")
@@ -91,6 +91,29 @@ sq_launched_test(
     tags = ["tysan_hook"],
     target_compatible_with = _TYSAN_ON_MACOS,
 )
+
+# expect_gap.sh's two failing branches, held to a stand-in program by
+# change, without the flavour (expect_gap_test.sh): a program that passes,
+# the gap closed, must fail it with the line that says to delete the hook;
+# one that fails without TypeSanitizer's report must fail it too. On macOS
+# alone, where the gap check runs.
+[
+    sh_test(
+        name = "expect_gap_%s_test" % case,
+        size = "small",
+        srcs = ["expect_gap_test.sh"],
+        args = [
+            "$(rootpath :expect_gap.sh)",
+            case,
+        ],
+        data = [":expect_gap.sh"],
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for case in [
+        "closed",
+        "without_report",
+    ]
+]
 
 # Format, lint and spelling, one test a kind a directory of this package's
 # files (engine/bazel/checks.bzl).

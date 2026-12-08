@@ -1,12 +1,12 @@
 """The sanitized DuckDB's configuration (docs/specs/bazel.md §6.5): the SQL
 tests run a second time, macOS alone in the full tier, by a runner whose every
 object carries AddressSanitizer and UndefinedBehaviorSanitizer, DuckDB's
-among them, as CMake's sqllogic-sanitize preset builds it
-(engine/sqllogic/CMakeLists.txt, lines 41-58).
+among them, as CMake's sqllogic-sanitize preset built it
+.
 
 The flavour `sanitize` (engine/bazel/flags.bzl) has no --config of .bazelrc:
 it is reached by this transition alone, which sets the output folder's suffix
-to `sanitize` and the compiler to the locked LLVM (the preset's toolchain),
+to `sanitize` and the compiler to the locked LLVM (that preset's toolchain),
 and rules_python's version back to the default, as the transition to release
 does (engine/bazel/release.bzl). The compiler is a Starlark setting, so from a
 command under Xcode's clang the configuration is a folder of its own,

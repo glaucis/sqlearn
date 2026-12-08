@@ -1,7 +1,7 @@
 #!/bin/sh
 # The build identity's compiler (//engine/bazel/tests:identity_compiler_test):
-# build_identity.hpp's SQ_COMPILER names the compiler as CMake does
-# (engine/CMakeLists.txt, sq_build_identity: "${CMAKE_CXX_COMPILER_ID}
+# build_identity.hpp's SQ_COMPILER names the compiler as CMake did
+# (sq_build_identity: "${CMAKE_CXX_COMPILER_ID}
 # ${CMAKE_CXX_COMPILER_VERSION}"), by the form expected of the toolchain in
 # force (engine/bazel/identity.bzl):
 #

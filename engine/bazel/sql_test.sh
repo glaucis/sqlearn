@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One SQL test (engine/bazel/sql_test.bzl): DuckDB's sqllogictest runner over
 # one file of the extension's tests, as CTest's sqllogic test runs them all
-# (engine/sqllogic/CMakeLists.txt).
+#.
 #
 #   sql_test.sh <runner> <test directory> <file>
 #
@@ -35,6 +35,14 @@ for variable in ASAN_SYMBOLIZER_PATH LSAN_SYMBOLIZER_PATH UBSAN_SYMBOLIZER_PATH 
     *) export "$variable=$PWD/$value" ;;
     esac
 done
+
+# Each file tests the extension: one without a line `require sqlearn` would
+# not ask the runner for it, and --require would hold it to nothing.
+if ! grep -q -x -F "require sqlearn" "$directory/$file"; then
+    echo "sql_test.sh: $file has no line \"require sqlearn\"." >&2
+    echo "Fix: begin $file with require sqlearn, as every file under $directory/test/sql does" >&2
+    exit 1
+fi
 
 log=$TEST_TMPDIR/unittest.log
 status=0

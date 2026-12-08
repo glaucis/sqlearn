@@ -2,7 +2,7 @@
 type: question
 tags: [bazel, build-system, cmake, prototype, engine]
 summary: "A Bazel prototype of sqlearn's engine checked item by item against today's home-made selection of checks, with the evidence, and whether to move from CMake."
-related: [docs/plans/archived/2026-11-27-bazel-prototype.md, docs/questions/test-selection.md, docs/architecture/testing.md, engine/CMakeLists.txt, validation/_ctest.py, validation/_checks.py]
+related: [docs/plans/archived/2026-11-27-bazel-prototype.md, docs/questions/archived/test-selection.md, docs/architecture/testing.md]
 ---
 # Can sqlearn's engine move from CMake to Bazel now?
 
@@ -11,7 +11,7 @@ Answered by
 (2026-11-28): the engine stays on CMake for now. The prototype of 2026-11-27 and
 28 ([plan](../../plans/archived/2026-11-27-bazel-prototype.md)) answers Tomas's
 question "why not adopt Bazel from the start?" and part B of the
-[test-selection research](../test-selection.md). It was built on the branch
+[test-selection research](test-selection.md). It was built on the branch
 `claude/bazel-prototype-266e9b`, beside the CMake build, which it leaves
 untouched; that branch is not merged. Bazel 9.3.3 through bazelisk 1.31.0, on
 macOS 27.2 (Apple silicon), Apple clang 21.0.0.

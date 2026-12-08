@@ -2,7 +2,7 @@
 type: architecture
 tags: [python-versions, support-policy, testing, build, wheel]
 summary: "Defines sqlearn's Python version support policy, the version matrix locations, and how tests and wheel builds run across versions."
-related: [docs/adr/0007-python-3-12-floor.md, pyproject.toml, justfile, validation/_groups.py]
+related: [docs/adr/0007-python-3-12-floor.md, pyproject.toml, justfile]
 mdindex: [type=4ca303, tags=d94e51, summary=8c386d]
 ---
 # Python versions
@@ -27,28 +27,26 @@ The support policy:
 ## Where the versions are written
 
 `requires-python = ">=3.12"` in `pyproject.toml` sets the floor. The matrix,
-3.12, 3.13 and 3.14, lives in two places: the `matrix` variable of the
-`justfile` and the classifiers in `pyproject.toml`. A version joins or leaves
-both in one commit.
+3.12, 3.13 and 3.14, is written in four places, and a version joins or leaves
+all four in one commit: the classifiers in `pyproject.toml`;
+`SQ_PYTHON_VERSIONS` in `engine/bazel/python/package.bzl`, the first its
+default; the two lists of `MODULE.bazel`, Bazel's interpreters
+(`python.toolchain`) and their packages read from `uv.lock` (`pip.parse`), each
+comment naming the others; and `PYTHONS` in `validation/_bazel.py`, the versions
+`python=` takes.
 
-`just python=all test local python` runs the tests, the slow tier included, on
-each version in an environment of its own, `.venvs/py<version>`, and `.venv`
-stays on 3.12. uv fetches an interpreter it lacks on first use. Each version's
-run goes in three passes (`python -m validation._pytest_sets --suite`: the fast
-tests in parallel, the serial ones, the slow tier). The first version of the
-matrix, the floor, is the release tier's one run of the whole suite: it adds the
-hook tests (`tests/githooks`, which run under that environment as under
-`.venv`), measures coverage and applies its gate (`fail_under`) and writes the
-outcomes to `validation/tests.json`; the others leave the hook tests out and
-measure and write nothing.
+The Python tests run on Bazel's own interpreters, rules_python's, not on
+`.venv`'s: each test file is a target on 3.12, run by change at every commit
+(`just test local python`), and on each later version it has a twin,
+`<name>_py313` and `<name>_py314` (with `<name>_slow_py313` and so on for its
+slow tier), which the full tier's `dev` row runs (`engine/bazel/pytest.bzl`).
+`just python=all test local python` adds every version's twins to the one Bazel
+run, and `just python=3.14 test local python` one version's; the slow tier stays
+the full tier's. `.venv` stays on 3.12 for the work done in it by hand
+(`uv run`, `just build local results`). The Python coverage gate runs on 3.12
+alone, on macOS, in its own full-tier row (`python-coverage`). On Windows only
+3.12 runs: every twin is incompatible there.
 
-The wheel is one stable-ABI build for every version (`wheel.py-api`), so uv
-builds it once and installs that same wheel into the other environments: on a
-clean machine `build/cpython-313` and `build/cpython-314` never exist, only the
-directory of the Python that built (`build/cpython-312`). A test that reads
-the wheel's build, such as the groups' manifest `sq_groups.json`, asks
-`validation._groups.installed_build` for it, which reads the directory from
-the editable hook scikit-build-core installs with the package; it never
-assumes `build/<this Python's tag>`. A `build/cpython-313` left by an earlier
-build on this Mac hides such a mistake: three tests passed here and failed on
-GitHub's runner that way (2026-11-29).
+The wheel is one stable-ABI build for every version (`cp312-abi3`), compiled
+once by Bazel against 3.12's headers (`//engine/wheel`); the module it holds,
+`_duckdb`, is the one every test reads, whatever version runs it.

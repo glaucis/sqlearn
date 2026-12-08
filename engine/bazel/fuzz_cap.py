@@ -1,7 +1,6 @@
 """The fuzz corpus's cap for Bazel's merge run (engine/bazel/fuzz.sh).
 
-validation/_fuzz.py's main, run by Bazel's own Python, as just/slow.just's
-_fuzz-run runs it by uv:
+validation/_fuzz.py's main, run by Bazel's own Python:
 
     fuzz_cap --program <fuzz program> <corpus directory>...
 """

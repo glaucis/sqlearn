@@ -1,5 +1,5 @@
 """sq_sql_tests: one Bazel test a SQL test file (docs/specs/bazel.md), where
-CTest's one sqllogic test runs them all (engine/sqllogic/CMakeLists.txt), so
+CTest's one sqllogic test runs them all, so
 an edit to one file reruns that file's test alone.
 
 Each test runs DuckDB's sqllogictest runner over its file with sql_test.sh:
@@ -19,8 +19,8 @@ DuckDB under it compiled once.
   in the sanitized DuckDB's configuration, engine/bazel/sanitize.bzl), each
   file's twin `sql_<…>_sanitized`, the same file under that runner, and the
   canaries of that build, `<name>_sanitized_canary_<canary>` (asan, ubsan,
-  lsan, as CMake's sqllogic-sanitize preset adds them,
-  engine/sqllogic/CMakeLists.txt, lines 162-168), each run through the
+  lsan, as CMake's sqllogic-sanitize preset added them), each run through
+  the
   launcher with that flavour's options (ASAN_OPTIONS=detect_leaks=1) and
   the locked LLVM's symbolizer, so a report names file and line; the
   test_suite `<name>_sanitized` of them. Each is `full` and macOS's alone,

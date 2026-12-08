@@ -49,35 +49,33 @@ pandas from the docs group (`docs/conf.py` has not loaded sphinx-gallery since
 the old Python left). scikit-learn stays in the test group: the validation reads
 its version as a reference.
 
-## OpenBLAS: why a submodule built by CMake
+## OpenBLAS: why a submodule built by its own CMake
 
 OpenBLAS (Linux's BLAS, spec §4.3 of
 `docs/specs/archived/native-engine-phase-2.md`) is the submodule
 `engine/third_party/openblas`, pinned at v0.3.34's commit, and built by its own
-CMake in a build of its own (`engine/cmake/blas.cmake`), not taken from the
-lock. conda-forge's `libopenblas` (0.3.34, read 2026-12-02) is a shared library
+CMake in a build of its own, not taken from the lock: OpenBLAS's step,
+`//engine/bazel/blas:step` (`engine/bazel/blas/step.bzl`, its arguments in
+`step.sh`), one action that runs OpenBLAS's own CMake with the locked CMake and
+Ninja over the submodule, by the locked Clang with no launcher and none of our
+flags. conda-forge's `libopenblas` (0.3.34, read 2026-12-02) is a shared library
 alone, built with threads of its own (pthreads or OpenMP), and needs
 libgfortran: the wheel must link it statically and keep DuckDB's threads the
 only ones (ADR 0063). Its own CMake, as a separate build rather than added
-beside ours, keeps its global settings and its generated headers (it writes them
-at the top of the build it is in) out of our build, and its flags its own: no
-flavour of ours reaches it. The build is double precision, CBLAS and LAPACK,
-with no Fortran, so it leaves out the single and complex kernels; its objects go
-through ccache like every other. LAPACK (Phase 3a, spec §4.3 of
+beside ours, keeps its global settings and its generated headers out of our
+build, and its flags its own: no flavour of ours reaches it. The build is double
+precision, CBLAS and LAPACK, with no Fortran, so it leaves out the single and
+complex kernels. LAPACK (Phase 3a, spec §4.3 of
 `docs/specs/native-engine-phase-3a.md`) is the reference LAPACK OpenBLAS
 carries, built from the C translation it ships (`C_LAPACK`): a Fortran compiler
 would bring libgfortran into the wheel, and OpenBLAS puts its own routines in
 place of reference ones where it has them (`dpotrf`, `dgetrf`).
 
-Under Bazel (part 4 of [the move to Bazel](../specs/bazel.md)) the same build is
-OpenBLAS's step, `//engine/bazel/blas:step` (`engine/bazel/blas/step.bzl`): one
-action that runs OpenBLAS's own CMake with the locked CMake and Ninja over the
-submodule, with exactly `blas.cmake`'s arguments, by the locked Clang with no
-launcher, and hands Bazel its static archive and its two installed headers
+The step hands Bazel its static archive and its two installed headers
 (`cblas.h`, `openblas_config.h`), a system include of
 `//engine/bazel/blas:openblas`. It has no ccache: Bazel caches its outputs
 whole, and a moved pin or tool builds it again. Its CMake cache is an output
-too, which `//engine/bazel/blas:openblas_records_test` holds to `blas.cmake`'s
+too, which `//engine/bazel/blas:openblas_records_test` holds to the step's
 arguments, the place's `TARGET` among them. The Python packages Bazel takes
 from `uv.lock` (the hub, `rules_python`'s row below) are the host's: Linux
 x86-64's or aarch64's wheels on a runner, macOS arm64's on the Mac.
@@ -124,7 +122,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | NumPy's C headers | Kept | The one runtime dependency's headers, for the arrays the bindings hand over (ADR 0057); numpy 2.5.5 of 2026-11-15 is the latest, pinned in step with uv.lock. | — |
 | CPython's C API headers | Kept | The stable ABI's headers, one wheel for 3.12 and up (`wheel.py-api` in pyproject.toml); the interpreter's own, nothing to replace. | — |
 | cpptrace, with its libdl symbol back-end | Kept | Names the frames of a crash report without libdwarf, whose LGPL is out (ADR 0065, 0066); v1.0.4, released 2025-07-25, is the latest, pushed to as late as 2026-11-13, no advisories. | — |
-| OpenBLAS | Kept | The BLAS under `sqlearn_gram` and the LAPACK under the linear algebra on Linux (spec §4.3 of `docs/specs/archived/native-engine-phase-2.md` and of `docs/specs/native-engine-phase-3a.md`), static in the module, built from its submodule by `engine/cmake/blas.cmake`: without threads of its own, with its locks, every processor's kernels (`DYNAMIC_ARCH`), double precision, CBLAS and LAPACK from C; v0.3.34 of 2026-07-16 is the latest, no published advisories. | — |
+| OpenBLAS | Kept | The BLAS under `sqlearn_gram` and the LAPACK under the linear algebra on Linux (spec §4.3 of `docs/specs/archived/native-engine-phase-2.md` and of `docs/specs/native-engine-phase-3a.md`), static in the module, built from its submodule by OpenBLAS's step (`//engine/bazel/blas:step`): without threads of its own, with its locks, every processor's kernels (`DYNAMIC_ARCH`), double precision, CBLAS and LAPACK from C; v0.3.34 of 2026-07-16 is the latest, no published advisories. | — |
 | Reference LAPACK (OpenBLAS's) | Kept | The LAPACK routines OpenBLAS does not replace with its own (`dsyevd`, `dgesvx`, `dgetri`, `dgecon`), OpenBLAS's C translation of them (3.7.0's, its Fortran 3.12.0's) built with it; moves only when OpenBLAS's pin does. | — |
 | libstdc++ | Kept | The C++ runtime the locked Clang links on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
 | libgcc | Kept | The compiler's runtime on Linux, under the GCC exception (ADR 0066, 0085); the lock's own build. | — |
@@ -132,7 +130,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Catch2 | Kept | The C++ test framework (ADR 0065); v3.16.1 of 2026-10-08 is the latest, no advisories. | — |
 | RapidCheck | Kept | Property tests of the C++, with Catch2; no tagged release exists, and the pinned commit 2c3c436 of 2026-10-05 is its newest on master, no advisories. | — |
 | nanobench | Kept | The C++ benchmarks' timer (ADR 0072); v4.6.0 of 2026-08-14 is the latest, no advisories. | — |
-| Mull (`just fetch local mull`, not a submodule) | Kept | Mutation testing of the C++ groups (ADR 0065), which Apple clang cannot run; 0.39.1 of 2026-11-19 is the latest, no advisories. | — |
+| Mull (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`, not a submodule) | Kept | Mutation testing of the C++ groups (ADR 0065), which Apple clang cannot run; 0.39.1 of 2026-11-19 is the latest, no advisories. | — |
 
 ## Submodules
 
@@ -150,12 +148,12 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
 | actionlint | Kept | Checks the workflow files (`just check local workflows`); 1.7.12 of 2026-03-30 is the latest release. | — |
-| ccache | Kept | Keeps compiled objects across builds and checkouts (ADR 0082); 4.14.3 is locked, 4.14.4 of 2026-11-30 is out. | — |
+| ccache | Kept | Keeps DuckDB's step's compiled objects across builds and checkouts (ADR 0082); 4.14.3 is locked, 4.14.4 of 2026-11-30 is out. | — |
 | clang | Kept | The compiler under the sanitizers, clang-tidy and Linux's release builds (ADR 0008, 0085); LLVM 23.1.6 is locked, 23.1.7 of 2026-12-02 is out. | — |
 | clang-no-conda-cfg | Kept | Stops conda's Clang reading a settings file of the machine (HANDOFF's trap of 2026-12-01); a switch, no code of its own. | — |
 | clang-tools | Kept | clang-tidy, clang-format and clangd, of the same LLVM release (ADR 0065). | — |
 | clangxx | Kept | The C++ driver of the same locked Clang (ADR 0085). | — |
-| cmake | Kept | Builds the C++ (ADR 0008); 4.5.1 of 2026-11-19 is the latest release. | — |
+| cmake | Kept | Builds DuckDB's step and OpenBLAS's, each its own CMake project (Bazel builds our C++); 4.5.1 of 2026-11-19 is the latest release. | — |
 | commitlint | Kept | Refuses a commit message without the project's form (commit-msg hook); 21.3.0 of 2026-11-28 is the latest release. | — |
 | compiler-rt | Kept | The sanitizers' and fuzzers' runtime, of the same release (ADR 0065). | — |
 | compiler-rt23_linux-64 | Kept | The sanitizers' runtime for Linux on x86-64, of the same release. | — |
@@ -164,8 +162,8 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | include-what-you-use | Kept | Checks each C++ file includes what it uses (`just check local includes`); 0.27 of 2026-10-05 is the latest release. | — |
 | libcxx-devel | Kept | LLVM's own C++ library, which the macOS builds under the locked LLVM (the sanitizers, Mull) load through their rpath (validation/_llvm.py); of the same release. | — |
 | lld | Kept | The linker of the locked Clang on Linux (ADR 0085), of the same release. | — |
-| llvm-tools | Kept | llvm-cov and llvm-profdata, which the coverage audit reads (validation/_audit.py), of the same release. | — |
-| ninja | Kept | The build's runner under CMake; 1.13.2 of 2025-11-20 is the latest release, its repository pushed to on 2026-11-28. | — |
+| llvm-tools | Kept | llvm-cov and llvm-profdata, which the C++ coverage gate reads (`//engine:coverage_test`), and llvm-nm and llvm-readelf, which the tests of a binary's symbols read (`@sq_locked_llvm`), of the same release. | — |
+| ninja | Kept | The runner under CMake of DuckDB's step and OpenBLAS's; 1.13.2 of 2025-11-20 is the latest release, its repository pushed to on 2026-11-28. | — |
 | zizmor | Kept | Looks for weaknesses in the workflow files; 1.33.1 of 2026-11-22 is the latest release. | — |
 
 ## Python packages
@@ -179,7 +177,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | mpmath | Kept | The exact arithmetic of the validation's cases (validation/_cases.py); 1.4.1 of 2026-03-15 is the latest release. | — |
 | mypy | Kept | The second opinion on src/'s types, strict, after ty (`just check local typing`); its latest tag, v2.4.1, is of 2026-10-28. | — |
 | myst-nb | Kept | Reads the Markdown notebooks of the site (docs/conf.py); v1.4.0 of 2026-03-02 is the latest release. | — |
-| nanobind | Kept | A build requirement pinned exactly, and the stub generator's package (`just check local stubs`); v3.1.0, the latest tag, see the row above. | — |
+| nanobind | Kept | The stub generator's package (`just check local stubs`), pinned exactly at Bazel's version; v3.1.0, the latest tag, see the row above. | — |
 | numpy | Kept | The one runtime dependency, for the small matrix a Gram step solves (ADR 0057); 2.5.5 of 2026-11-15 is out, 2.5.4 is the floor. | — |
 | numpydoc | Kept | Reads the docstrings' sections for the site and the docstring check; v1.11.0 of 2026-09-15 is the latest release. | — |
 | pandas | Kept | A reference the validation's cases run against and whose version they record (validation/_cases.py); 3.1.2 of 2026-11-30 is out. | — |
@@ -187,12 +185,11 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 | pydoclint | Kept | Compares each docstring with its function's signature (`just check local docstrings`); 0.12.0 of 2026-10-28 is the latest release. | — |
 | pytest | Kept | The Python tests' runner; 9.2.0 of 2026-10-27 is the latest release. | — |
 | pytest-cov | Kept | Coverage of the Python tests (`just test local coverage`); the latest tag, v7.1.0, is of 2026-03-21. | — |
-| pytest-xdist | Kept | Runs the Python tests in parallel (validation/_pytest_sets.py); v3.8.0 of 2025-07-01 is the latest release, its repository pushed to on 2026-12-02. | — |
+| pytest-xdist | Kept | The workers of the child pytest of `//engine/bazel/tests/pytest`, which proves a parallel run keeps its folders in the test's own; v3.8.0 of 2025-07-01 is the latest release, its repository pushed to on 2026-12-02. | — |
 | ruff | Kept | Formats and lints the Python (`just check local lint`); 0.17.6 of 2026-11-19 is out, 0.17.3 is the floor. | — |
 | rumdl | Kept | Formats and lints the Markdown (`just fmt local all`); v0.3.10 of 2026-11-29 is the latest release. | — |
-| scikit-build-core | Kept | The build backend that runs engine/CMakeLists.txt (ADR 0008); pinned at v1.1.2 of 2026-11-02, the latest release. | — |
 | scikit-learn | Kept | The validation reads its version as a reference (`version("scikit-learn")`, validation/_cases.py; ADR 0016); 1.9.1 of 2026-09-11 is the latest release. Dropped from the docs group. | — |
-| setuptools-scm | Kept | Takes the version from git; pinned at 10.3.4, and its repository pushed to on 2026-11-27. | — |
+| setuptools-scm | Kept | Takes the version from git, the one requirement of sqlearn's build backend (`engine/backend/`); pinned at 10.3.4, and its repository pushed to on 2026-11-27. | — |
 | sphinx | Kept | Builds the site (ADR 0009); v9.2.0 of 2026-10-21 is the latest release. | — |
 | sphinxcontrib-bibtex | Kept | The site's bibliography (docs/bibliography.md); the latest tag, 2.7.0, is of 2026-05-06. | — |
 | ty | Kept | The fast type checker, first of two (`just check local typing`); 1.0.0 of 2026-12-01 is the latest release. | — |
@@ -202,7 +199,7 @@ DuckDB 2.0.1 pins, and none can be replaced without editing DuckDB.
 
 | Library | Kept or replaced | Why | Issue |
 | --- | --- | --- | --- |
-| bazel | Kept | The build of the move to Bazel (ADR 0090, `docs/specs/bazel.md`), beside CMake until the cut-over; 9.3.3 of 2026-11-19 is the current long-term release. Its own release binary, which embeds its JDK: conda-forge's package is a wrapper that needs a JDK package and reports 9.3.2. | #106 |
+| bazel | Kept | The build of the move to Bazel (ADR 0090, `docs/specs/archived/bazel.md`), which builds the C++ and runs every check and test; 9.3.3 of 2026-11-19 is the current long-term release. Its own release binary, which embeds its JDK: conda-forge's package is a wrapper that needs a JDK package and reports 9.3.2. | #106 |
 | buildtools | Kept | buildifier formats and lints Bazel's own files (`check_format`, `check_lint` under Bazel, #106); 10.2.0 of 2026-10-28 is the latest release, Apache-2.0, development only. Its own release binary for each place: conda-forge's package is built for `linux-64` alone. | #106 |
 | gitleaks | Kept | Looks for secrets in each commit (the pre-commit hook); 8.30.1 is pinned. | — |
 | pixi | Kept | Installs what `tools/pixi.lock` names (ADR 0084); 0.85.0 is pinned. | — |

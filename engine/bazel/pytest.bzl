@@ -28,13 +28,14 @@ and the tests' tools (`@sq_test_tools`).
   system it does not know, an id under both linux and macos, or under one
   system and in `allowed_skips`.
 - `SQ_WINDOWS_SKIPPED` and `SQ_WINDOWS_NOT_BUILT`: the test files whose
-  targets are incompatible on Windows (part 8's ruling 18): the first is
-  tests/conftest.py's WINDOWS_SKIPPED exactly, the Mac's and Linux's
-  tooling (//engine/bazel/tests:windows_skipped_test holds the two equal);
-  the second, each with its reason, the files whose subject Windows does
-  not build or run (ruling 10). `sq_windows_lists(name)` writes both, for
-  that test, and `sq_pytest_files` exports a package's files of the second
-  to it, which fails when one is no file of the checkout.
+  targets are incompatible on Windows (part 8's ruling 18): the first, the
+  one list of them, the folders of the Mac's and Linux's tooling; the
+  second, each with its reason, the files whose subject Windows does not
+  build or run (ruling 10). `sq_pytest_files` refuses, at loading, a list
+  that is not as it must be (`_windows_faults`): an entry of the first
+  twice, a file of the second under the first, with no reason or not a
+  test file under tests/, and a file of the second in its package that is
+  not one of the package's ported test files.
 - `sq_pytest_files(files, not_ported, options = {})`: one `sq_pytest` a file
   of `options`, named as the file without `.py`; a file of `not_ported` gets
   none, and loading fails when a file of `files` is in neither. It also
@@ -121,20 +122,15 @@ def _ids(kind, src, reasons):
 # Windows on both its places.
 _SYSTEMS = ("linux", "macos", "windows")
 
-# tests/conftest.py's WINDOWS_SKIPPED, exactly: the tests of the Mac's and
-# Linux's tooling, which no Windows job runs (docs/specs/windows.md §4.8).
-# Each file or folder's targets are incompatible on Windows
-# (//engine/bazel/tests:windows_skipped_test holds the two equal, both ways).
+# The tests of the Mac's and Linux's tooling, which no Windows job runs
+# (docs/specs/windows.md §4.8; their tests assume a POSIX shell and tools):
+# each folder's targets are incompatible on Windows, the one list of them
+# since tests/conftest.py's skip of the old commands went (part 7's task 18).
 SQ_WINDOWS_SKIPPED = (
     "tests/checks/",
     "tests/docs/",
     "tests/githooks/",
     "tests/validation/",
-    "tests/engine/test_coverage.py",
-    "tests/engine/test_presets.py",
-    "tests/engine/test_sanitizers.py",
-    "tests/engine/test_sqllogic.py",
-    "tests/engine/test_tidy.py",
 )
 
 # The test files outside SQ_WINDOWS_SKIPPED whose targets are incompatible
@@ -163,22 +159,37 @@ def _on_windows(place):
     """Return whether the test file at `place` runs on Windows."""
     return not place.startswith(SQ_WINDOWS_SKIPPED) and place not in SQ_WINDOWS_NOT_BUILT
 
-def sq_windows_lists(name):
-    """Write SQ_WINDOWS_SKIPPED and SQ_WINDOWS_NOT_BUILT, one JSON file.
+def _windows_faults(package, files):
+    """Return each fault of the two Windows lists, as `fail` would say it.
 
     Args:
-        name: The target, `<name>.json`: `{"skipped": [...],
-            "not_built": {file: reason}}`.
+        package: The package being loaded, as `tests/engine`.
+        files: Its ported test files.
+
+    Returns:
+        A list of messages, each with its Fix: line; empty when all is well.
     """
-    write_file(
-        name = name,
-        out = name + ".json",
-        content = [json.encode({
-            "not_built": SQ_WINDOWS_NOT_BUILT,
-            "skipped": list(SQ_WINDOWS_SKIPPED),
-        })],
-        testonly = True,
-    )
+    found = []
+    seen = {}
+    for entry in SQ_WINDOWS_SKIPPED:
+        if entry in seen and not seen[entry]:
+            found.append("{} is twice in SQ_WINDOWS_SKIPPED.\nFix: name it once".format(entry))
+        seen[entry] = entry in seen
+    for file, reason in sorted(SQ_WINDOWS_NOT_BUILT.items()):
+        if file.startswith(SQ_WINDOWS_SKIPPED):
+            found.append(("{} is in SQ_WINDOWS_NOT_BUILT and under SQ_WINDOWS_SKIPPED.\n" +
+                          "Fix: take it out of SQ_WINDOWS_NOT_BUILT").format(file))
+        if not reason.strip():
+            found.append(("{} is in SQ_WINDOWS_NOT_BUILT with no reason.\n" +
+                          "Fix: say why its subject is not built on Windows").format(file))
+        if not (file.startswith("tests/") and file.endswith(".py")):
+            found.append(("{} in SQ_WINDOWS_NOT_BUILT is not a test file under tests/.\n" +
+                          "Fix: name the file as tests/<path>.py").format(file))
+        elif file.rpartition("/")[0] == package and file.rpartition("/")[2] not in files:
+            found.append(("{} in SQ_WINDOWS_NOT_BUILT is no ported test file of {}.\n" +
+                          "Fix: take it out, or name the file it became " +
+                          "(engine/bazel/pytest.bzl)").format(file, package))
+    return found
 
 def sq_skip_arguments(skips_on, allowed_skips = {}, prefix = ""):
     """Return each system's `--allowed-skip` arguments of `skips_on`.
@@ -236,7 +247,8 @@ def sq_pytest(
         placed = {},
         msvc = False,
         python_versions = SQ_PYTHON_VERSIONS,
-        size = None):
+        size = None,
+        tags = []):
     """One test file, run by pytest from a copy of what it declares.
 
     Args:
@@ -282,6 +294,9 @@ def sq_pytest(
         size: Bazel's size of `<name>` and of `<name>_slow`, each test's
             timeout the size's own; None, `<name>` is medium and its slow
             tier large.
+        tags: Tags of every target of the file, beside those made here: a
+            `check_<type>` tag makes it that type of `just check`
+            (validation/_bazel.py's SELECTIONS).
     """
     if tree and placed:
         fail("{}: placed is for a copy, and tree = True runs from the checkout.\nFix: drop one".format(name))
@@ -363,7 +378,7 @@ def sq_pytest(
               "(SQ_WINDOWS_SKIPPED, SQ_WINDOWS_NOT_BUILT).\n" +
               "Fix: take them out, or the file out of those lists").format(place))
 
-    tags = []
+    tags = list(tags)
     if external:
         # no-cache: its results never enter the disk cache, which it would
         # grow on every run (part 5's two-run probe, bazel.yml's `changed`).
@@ -421,7 +436,7 @@ def sq_pytest(
                 **(common | on)
             )
 
-def sq_pytest_files(files, not_ported, options = {}):
+def sq_pytest_files(files, not_ported = {}, options = {}):
     """One sq_pytest a ported test file, named as the file without `.py`.
 
     Every file of `files` is in `options` or in `not_ported`, so a new test
@@ -429,8 +444,8 @@ def sq_pytest_files(files, not_ported, options = {}):
 
     Args:
         files: The package's test files, `glob(["test_*.py"])`.
-        not_ported: A file to its fate and reason, as `"D: the scratch CMake
-            engine of _ctest"`: it gets no target.
+        not_ported: A file to its fate and reason, as `"R: the SQL tests
+            under CTest"`: it gets no target (none by default).
         options: A ported file to the arguments of its sq_pytest (`{}` for
             none).
     """
@@ -451,12 +466,11 @@ def sq_pytest_files(files, not_ported, options = {}):
               "Fix: give it its arguments in options ({{}} for none), or its fate in " +
               "not_ported").format(", ".join(neither), native.package_name()))
 
-    # The package's files of SQ_WINDOWS_NOT_BUILT, which
-    # //engine/bazel/tests:windows_skipped_test is given to find.
-    package = native.package_name() + "/"
-    not_built = [f.removeprefix(package) for f in SQ_WINDOWS_NOT_BUILT if f.startswith(package) and "/" not in f.removeprefix(package)]
-    if not_built:
-        native.exports_files(not_built, visibility = ["//engine/bazel/tests:__pkg__"])
+    # The Windows lists, and the package's files of SQ_WINDOWS_NOT_BUILT
+    # among its ported files, so a renamed or deleted file is not left named.
+    faults = _windows_faults(native.package_name(), [f for f in files if f not in not_ported])
+    if faults:
+        fail("\n\n".join(faults))
     gate = []
     for file in files:
         if file in not_ported:

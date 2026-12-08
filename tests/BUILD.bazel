@@ -1,8 +1,7 @@
 # The Python tests under Bazel (docs/specs/bazel.md §6.7): one target a test
 # file (engine/bazel/pytest.bzl), run from a copy of what it declares.
 #   tools/bin/bazel test //tests/...
-# The old command, just test local python, still judges the branch until the
-# cut-over (part 7).
+# `just test local python` runs them (validation/_bazel.py).
 
 load("@rules_python//python:py_library.bzl", "py_library")
 load("//engine/bazel:checks.bzl", "sq_checks")
@@ -14,7 +13,7 @@ package(default_visibility = ["//tests:__subpackages__"])
 
 # The suite's own files, which every test reads (SQ_SUITE): the root
 # conftest.py (the locked tools on PATH, SQ_TOOLS, SQ_PROVED and the two
-# autouse fixtures; its scratch engine of _ctest goes at part 7), the
+# autouse fixtures), the
 # helpers, the public API's record, the stand-in sitecustomize and git's
 # configuration for the tests.
 filegroup(
@@ -59,7 +58,6 @@ py_library(
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {},
     options = {
         "test_environment.py": {
             "imports_sqlearn": True,

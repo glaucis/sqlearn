@@ -2,7 +2,7 @@
 /// The hardening benchmark's operations (engine/bench/hardening_ops.hpp),
 /// compiled under libc++'s none, fast and extensive modes: each mode gives
 /// the same answers, and a hardened one stops an index past the end. Built
-/// only where the standard library is libc++ (engine/bench/CMakeLists.txt).
+/// only where the standard library is libc++.
 #include "hardening_ops.hpp"
 
 #include <catch2/catch_test_macros.hpp>

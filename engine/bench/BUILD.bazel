@@ -1,7 +1,7 @@
 # The hardening benchmark's operations, one file for each of libc++'s modes
 # none, fast and extensive (hardening_ops.hpp), which the raw group's test of
 # them (engine/tests/raw/test_hardening_modes.cpp) links in every flavour:
-# engine/bench/CMakeLists.txt's sq_hardening_modes. And the benchmark
+# CMake's sq_hardening_modes before Bazel. And the benchmark
 # programs, below.
 #
 # Each file sets _LIBCPP_HARDENING_MODE itself, before any header, so the
@@ -11,6 +11,7 @@
 # both toolchains: its ABI tags keep the three modes' copies of an inline
 # function apart, which libstdc++ has not.
 
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
@@ -18,6 +19,7 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_COMPILER_INPUTS", "SQ_COPTS", "SQ_DEFINES", "SQ_DEFINES_OWN_HARDENING", "SQ_LINKOPTS")
 load("//engine/bazel:flags_test.bzl", "sq_flags_test")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS")
+load("//engine/bazel:release.bzl", "sq_in_profile", "sq_in_release")
 load("//engine/bazel:tidy.bzl", "sq_tidy_tests")
 
 package(features = [
@@ -26,11 +28,15 @@ package(features = [
 ])
 
 # The benchmarks' programs, which the justfile's bench types name one each
-# (tests/checks/test_justfile.py).
+# (tests/checks/test_justfile.py), and the bench queue lists
+# (tests/validation/test_linalg_benchmark.py).
 filegroup(
     name = "programs",
     srcs = glob(["bench_*.cpp"]),
-    visibility = ["//tests/checks:__pkg__"],
+    visibility = [
+        "//tests/checks:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
 )
 
 cc_library(
@@ -83,15 +89,15 @@ sq_flags_test(
     target = ":hardening_modes",
 )
 
-# The benchmark programs (docs/specs/bazel.md, §6.12; ADR 0072), as
-# engine/bench/CMakeLists.txt builds them: built in the optimised flavours,
+# The benchmark programs (docs/specs/bazel.md, §6.12; ADR 0072), as CMake
+# built them before Bazel: built in the optimised flavours,
 # release and profile, alone, since a timing of the sanitized or -O0 build
 # measures the build, not the code. Elsewhere incompatible, never `manual`,
 # so a build of //engine/... or :all skips them in dev and builds them in
 # release. No target runs one, and no check does: the bench queue runs them
 # by hand, on Tomas's go-ahead (part 7 points it at these). Each with our
 # flags, nanobench (@nanobench, a system include) and the groups'
-# development copies, as CMake's preset objects carry SQ_LINALG_VARIANTS.
+# development copies, which carry SQ_LINALG_VARIANTS.
 # Not on Windows, where no stage builds them (ruling 10 of part 8a's plan).
 _OPTIMISED = select({
     "//engine:flavor_profile": [],
@@ -139,6 +145,44 @@ _BENCHMARKS = {
         deps = bench["deps"] + ["@nanobench"],
     )
     for program, bench in _BENCHMARKS.items()
+]
+
+# Each program built in both flavours by change, a build_test each (part 7a's
+# ruling 11): no test reads a program and bazel test builds only what tests
+# read (.bazelrc's --build_tests_only), so without them a commit that broke
+# one would pass. A by-change run is dev, where the programs are
+# incompatible: each test reaches its flavour through the transition
+# (engine/bazel/release.bzl), which lands in the folder --config=<flavour>
+# builds in, so the bench queue's `bazel build --config=<flavour>`
+# (just/bench.just) finds them built. Where a program is not built
+# (bench_hardening off macOS, none on Windows), its tests are incompatible
+# too, each a line of engine/bazel/skipped_on_linux.txt or
+# skipped_on_windows.txt.
+_IN_FLAVOR = {
+    "profile": sq_in_profile,
+    "release": sq_in_release,
+}
+
+[
+    _IN_FLAVOR[flavor](
+        name = "{}_in_{}".format(program, flavor),
+        srcs = [":" + program],
+    )
+    for program in _BENCHMARKS
+    for flavor in _IN_FLAVOR
+]
+
+[
+    build_test(
+        name = "{}_built_{}_test".format(program, flavor),
+        size = "small",
+        # The full tier's flavour rows but release leave them out
+        # (engine/bazel/full.sh, full_rows_test).
+        tags = ["bench_build"],
+        targets = [":{}_in_{}".format(program, flavor)],
+    )
+    for program in _BENCHMARKS
+    for flavor in _IN_FLAVOR
 ]
 
 # The benchmark programs' flags in the two flavours that build them: our

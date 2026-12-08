@@ -9,19 +9,15 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
 
 from tests import _justfile
-from validation import _command, _llvm, _remote, _tidy, _tools
+from validation import _command, _llvm, _remote, _tools
 
 REPO = Path(__file__).resolve().parents[2]
 
-mac = pytest.mark.skipif(
-    sys.platform != "darwin", reason="what only macOS has: the SDK, libc++"
-)
 fetched = pytest.mark.skipif(
     not (REPO / "tools" / "bin").is_dir(), reason="bash tools/fetch.sh"
 )
@@ -272,7 +268,7 @@ def test_a_deep_command_trusts_no_earlier_proof(unproved: list[bool]) -> None:
 
 
 @pytest.mark.parametrize(
-    "words", [["clean", "local", "stale"], ["fetch", "local", "mathjax"]]
+    "words", [["clean", "local", "stale"], ["fetch", "local", "inventories"]]
 )
 def test_what_uses_no_tool_needs_none(words: list[str], unproved: list[bool]) -> None:
     """Cleaning and fetching work in a checkout without them."""
@@ -427,187 +423,10 @@ def test_libcxx_is_found_in_either_layout(
     assert _llvm.libcxx_dir() == tmp_path / layout
 
 
-def _toolchain(tmp_path: Path, root: Path, before: str = "") -> tuple[int, str]:
-    """Read the toolchain file with an LLVM, in a folder whose cache says `before`."""
-    script = tmp_path / "say.cmake"
-    script.write_text(
-        f"{before}\nset(APPLE TRUE)\nset(CMAKE_HOST_SYSTEM_NAME Darwin)\n"
-        f'include("{REPO}/engine/cmake/toolchain-llvm.cmake")\n'
-        'message("${CMAKE_CXX_COMPILER}|${SQ_LLVM_LIBCXX_DIR}")\n'
-    )
-    done = subprocess.run(
-        ["cmake", "-P", str(script)],
-        env={**os.environ, "SQ_LLVM_ROOT": str(root)},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return done.returncode, done.stderr
-
-
-def _llvm_at(root: Path, layout: str = "lib") -> Path:
-    """Make a prefix that looks like LLVM's."""
-    for name in ("clang", "clang++"):
-        _program(root / "bin", name, name)
-    (root / layout).mkdir(parents=True, exist_ok=True)
-    return root
-
-
-@mac
-@pytest.mark.parametrize("layout", ["lib/c++", "lib"])
-def test_the_toolchain_finds_libcxx_in_either_layout(
-    tmp_path: Path, layout: str
-) -> None:
-    """By the same rule, in CMake's words."""
-    root = _llvm_at(tmp_path / "llvm", layout)
-    said = f"{root}/bin/clang++|{root / layout}\n"
-    assert _toolchain(tmp_path, root) == (0, said)
-    again = f'set(SQ_LLVM_ROOT "{root}" CACHE PATH "")'
-    assert _toolchain(tmp_path, root, again) == (0, said)
-
-
-def test_a_folder_of_another_llvm_is_refused(tmp_path: Path) -> None:
-    """CMake keeps the archiver, the linker flags and what else it found of it."""
-    root = _llvm_at(tmp_path / "llvm")
-    before = 'set(SQ_LLVM_ROOT "/an/earlier/one" CACHE PATH "")'
-    code, said = _toolchain(tmp_path, root, before)
-    assert code != 0
-    assert "was made with the LLVM at /an/earlier/one" in " ".join(said.split())
-    assert "Fix:" in said
-
-
-def _linux(tmp_path: Path, root: Path) -> dict[str, str]:
-    """What the toolchain file says on Linux, with an LLVM at `root`."""
-    names = (
-        "CMAKE_C_COMPILER",
-        "CMAKE_CXX_COMPILER",
-        "CMAKE_CXX_FLAGS_INIT",
-        "CMAKE_CXX_STANDARD_LIBRARIES_INIT",
-        "CMAKE_EXE_LINKER_FLAGS_INIT",
-        "CMAKE_SHARED_LINKER_FLAGS_INIT",
-        "CMAKE_MODULE_LINKER_FLAGS_INIT",
-    )
-    script = tmp_path / "say.cmake"
-    script.write_text(
-        "unset(APPLE)\nset(CMAKE_HOST_SYSTEM_NAME Linux)\n"
-        f'include("{REPO}/engine/cmake/toolchain-llvm.cmake")\n'
-        + "".join(f'message("{name}=${{{name}}}")\n' for name in names)
-    )
-    done = subprocess.run(
-        ["cmake", "-P", str(script)],
-        env={**os.environ, "SQ_LLVM_ROOT": str(root)},
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return dict(line.split("=", 1) for line in done.stderr.splitlines())
-
-
-def test_linux_asks_for_no_libcxx(tmp_path: Path) -> None:
-    """Its library is libstdc++, the one Clang takes there by itself (ADR 0085)."""
-    said = _linux(tmp_path, _llvm_at(tmp_path / "llvm"))
-    assert said["CMAKE_CXX_FLAGS_INIT"] == ""
-    assert said["CMAKE_CXX_STANDARD_LIBRARIES_INIT"] == ""
-
-
-def test_linux_compiles_c_and_cxx_with_one_clang(tmp_path: Path) -> None:
-    """Both from the one prefix, DuckDB's C among them."""
-    root = _llvm_at(tmp_path / "llvm")
-    said = _linux(tmp_path, root)
-    assert said["CMAKE_C_COMPILER"] == f"{root}/bin/clang"
-    assert said["CMAKE_CXX_COMPILER"] == f"{root}/bin/clang++"
-
-
-def test_linux_links_threads_and_a_program_finds_its_library(tmp_path: Path) -> None:
-    """glibc 2.28 keeps threads apart; a program loads the lock's libstdc++, which
-    the module, with its own inside, must not be told to look for."""
-    root = _llvm_at(tmp_path / "a llvm")
-    said = _linux(tmp_path, root)
-    program = f'-pthread "-Wl,-rpath,{root}/lib"'
-    assert said["CMAKE_EXE_LINKER_FLAGS_INIT"] == program
-    assert said["CMAKE_SHARED_LINKER_FLAGS_INIT"] == program
-    assert said["CMAKE_MODULE_LINKER_FLAGS_INIT"] == "-pthread"
-
-
-@pytest.mark.parametrize(
-    ("system", "given", "expected"),
-    [
-        ("Linux", "", "TOOLCHAIN"),
-        ("Linux", 'set(CMAKE_TOOLCHAIN_FILE "/another.cmake")', "/another.cmake"),
-        ("Linux", f"set({GCC} ON)", "TOOLCHAIN"),
-        ("Darwin", "", ""),
-        ("Windows", "", ""),
-    ],
-)
-def test_the_locked_clang_compiles_on_linux_alone(
-    tmp_path: Path, system: str, given: str, expected: str
-) -> None:
-    """Whatever preset or build reads the engine's CMake, the release's too, and no
-    other system."""
-    script = tmp_path / "say.cmake"
-    script.write_text(
-        f"set(CMAKE_HOST_SYSTEM_NAME {system})\n{given}\n"
-        f'include("{REPO}/engine/cmake/tools.cmake")\n'
-        'sq_choose_compiler()\nmessage("${CMAKE_TOOLCHAIN_FILE}")\n'
-    )
-    done = subprocess.run(
-        ["cmake", "-P", str(script)], capture_output=True, text=True, check=True
-    )
-    toolchain = f"{REPO}/engine/cmake/toolchain-llvm.cmake"
-    assert done.stderr == expected.replace("TOOLCHAIN", toolchain) + "\n"
-
-
-def test_the_engine_chooses_its_compiler_before_it_is_looked_for() -> None:
-    """project() finds the compiler, so nothing chosen after it counts."""
-    text = (REPO / "engine" / "CMakeLists.txt").read_text()
-    lines = [line.strip() for line in text.splitlines()]
-    project = next(i for i, line in enumerate(lines) if line.startswith("project("))
-    assert lines.index("sq_choose_compiler()") < project
-
-
-def _choice(tmp_path: Path, before: str, after: str = "") -> tuple[int, str]:
-    """What choosing says in a folder whose cache has `before`."""
-    script = tmp_path / "say.cmake"
-    script.write_text(
-        f"set(CMAKE_HOST_SYSTEM_NAME Linux)\n{before}\n"
-        f'include("{REPO}/engine/cmake/tools.cmake")\nsq_choose_compiler()\n{after}\n'
-    )
-    done = subprocess.run(
-        ["cmake", "-P", str(script)], capture_output=True, text=True, check=False
-    )
-    return done.returncode, done.stderr
-
-
-CLANG = f"{REPO}/engine/cmake/toolchain-llvm.cmake"
-
-
-@pytest.mark.parametrize(
-    ("before", "goes_on"),
-    [(CLANG, True), ("GCC", False), ("/another/toolchain-llvm.cmake", False)],
-)
-def test_a_folder_of_the_other_compiler_is_refused(
-    tmp_path: Path, before: str, goes_on: bool
-) -> None:
-    """CMake would drop its cache, and the settings in it, or keep the old one."""
-    cached = f'set(SQ_LINUX_COMPILER "{before}" CACHE INTERNAL "")'
-    code, said = _choice(tmp_path, cached)
-    assert (code == 0) == goes_on
-    assert ("Fix:" in said) != goes_on
-    other = f"made with another compiler ({before})"
-    assert (other in " ".join(said.split())) != goes_on
-
-
-def test_a_folder_says_what_compiles_it(tmp_path: Path) -> None:
-    """Or the next configure could not tell that another does."""
-    code, said = _choice(tmp_path, "", 'message("$CACHE{SQ_LINUX_COMPILER}")')
-    assert (code, said) == (0, f"{CLANG}\n")
-
-
 def test_nothing_asks_for_gcc() -> None:
-    """Clang alone compiles on Linux (ADR 0085). validation/tests.json holds the
-    names of the last run's tests."""
+    """Clang alone compiles on Linux (ADR 0085)."""
     done = subprocess.run(
-        ["git", "grep", "-l", GCC, "--", ":!docs", ":!*.md", ":!validation/tests.json"],
+        ["git", "grep", "-l", GCC, "--", ":!docs", ":!*.md"],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -790,33 +609,6 @@ def test_the_locked_cmake_finds_its_own(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
 
 
-def test_the_engine_checks_what_was_found() -> None:
-    """Once the compiler, Ninja and ccache are known."""
-    text = (REPO / "engine" / "CMakeLists.txt").read_text()
-    assert 0 < text.index("\nsq_ccache()") < text.index("\nsq_check_found()")
-
-
-@mac
-def test_a_folder_with_a_space_in_its_name_links(tmp_path: Path) -> None:
-    """The LLVM is inside the checkout, which may lie anywhere."""
-    root = _llvm_at(tmp_path / "a space" / "llvm")
-    script = tmp_path / "say.cmake"
-    script.write_text(
-        "set(APPLE TRUE)\nset(CMAKE_HOST_SYSTEM_NAME Darwin)\n"
-        f'include("{REPO}/engine/cmake/toolchain-llvm.cmake")\n'
-        "separate_arguments(x UNIX_COMMAND "
-        '"${CMAKE_EXE_LINKER_FLAGS_INIT}")\nmessage("${x}")\n'
-    )
-    done = subprocess.run(
-        ["cmake", "-P", str(script)],
-        env={**os.environ, "SQ_LLVM_ROOT": str(root)},
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert done.stderr == f"-L{root}/lib;-Wl,-rpath,{root}/lib\n"
-
-
 def test_a_folder_that_does_not_say_its_tools_is_refused(tmp_path: Path) -> None:
     """It was made before the tools were locked."""
     assert _folder(tmp_path, "cmake").returncode == 0
@@ -826,48 +618,6 @@ def test_a_folder_that_does_not_say_its_tools_is_refused(tmp_path: Path) -> None
     done = _folder(tmp_path, "cmake")
     assert done.returncode != 0
     assert "Fix:" in done.stderr
-
-
-def test_the_engine_checks_its_tools_before_anything_is_found() -> None:
-    """project() finds the compiler, and with it the rest."""
-    text = (REPO / "engine" / "CMakeLists.txt").read_text()
-    assert 0 < text.index("\nsq_check_tools()") < text.index("\nproject(")
-
-
-@fetched
-def test_no_build_folder_here_names_homebrews_tools() -> None:
-    """What the folders run, by what they say they run; git is no locked tool."""
-    folders = [*(REPO / "engine" / "build").glob("*"), *(REPO / "build").glob("*")]
-    named: dict[str, set[str]] = {}
-    for folder in folders:
-        if (folder / "build.ninja").is_file():
-            text = (folder / "build.ninja").read_text(errors="replace")
-            found = set(re.findall(r"/(?:opt/homebrew|home/linuxbrew)/\S+", text))
-            found -= {"/opt/homebrew/bin/git"}
-            if found:
-                named[folder.name] = found
-    assert named == {}
-
-
-def test_the_toolchains_llvm_is_the_locked_one(tmp_path: Path) -> None:
-    """Without a variable, and beside the tools that SQ_TOOLS names."""
-    script = tmp_path / "say.cmake"
-    script.write_text(
-        "set(APPLE TRUE)\nset(CMAKE_HOST_SYSTEM_NAME Darwin)\n"
-        f'include("{REPO}/engine/cmake/toolchain-llvm.cmake")\n'
-    )
-    ambient = {
-        k: v for k, v in os.environ.items() if k not in ("SQ_TOOLS", "SQ_LLVM_ROOT")
-    }
-    done = subprocess.run(
-        ["cmake", "-P", str(script)],
-        env={**ambient, "SQ_TOOLS": "/c/tools/bin"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert "/c/tools/.pixi/envs/default" in done.stderr
-    assert "Fix: bash tools/fetch.sh" in done.stderr
 
 
 def _hook(tmp_path: Path, **env: str) -> subprocess.CompletedProcess[str]:
@@ -908,35 +658,6 @@ def test_a_hook_without_the_tools_takes_no_other(tmp_path: Path) -> None:
     done = _hook(tmp_path, PATH=f"{tmp_path / 'other'}:/usr/bin:/bin")
     assert done.returncode == 1
     assert "Fix: bash tools/fetch.sh" in done.stderr
-
-
-@mac
-@fetched
-def test_the_plugin_names_the_locked_llvm(tmp_path: Path) -> None:
-    """Mull's plugin, built for Homebrew's LLVM, is led to the one it runs in, and
-    again when that one moves."""
-    mull = REPO / "engine" / "build" / "mull"
-    plugins = list(mull.glob("*/lib/mull-ir-frontend-23"))
-    if not plugins:
-        pytest.skip("just fetch local mull")
-    linked = subprocess.run(
-        ["otool", "-L", str(plugins[0])], capture_output=True, text=True, check=True
-    ).stdout
-    assert "/opt/homebrew" not in linked
-    for library in ("libLLVM", "libclang-cpp"):
-        assert f"{REPO}/tools/.pixi/envs/default/lib/{library}.23.1.dylib" in linked
-    subprocess.run(["codesign", "--verify", str(plugins[0])], check=True)
-    root = plugins[0].parents[1] / "llvm-root"
-    assert root.read_text() == f"{REPO}/tools/.pixi/envs/default\n"
-
-
-def test_mull_is_fetched_again_when_the_llvm_moved() -> None:
-    """What is there is kept only for the LLVM it was led to."""
-    body = _justfile.dump()["recipes"]["_fetch-mull"]["body"]
-    text = "\n".join(str(line) for line in body)
-    assert "llvm-root" in text
-    assert "install_name_tool" in text
-    assert "codesign" in text
 
 
 def _macos_runner(tmp_path: Path, developer: Path) -> tuple[int, str, str, str]:
@@ -1082,21 +803,111 @@ def test_tests_run_with_borrowed_tools(tmp_path: Path, system: str) -> None:
     assert done.stdout == f"{lent / 'cmake'} {llvm}\n"
 
 
-def test_a_script_of_the_tools_writes_nothing_beside_itself(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+# DuckDB's step takes ccache from engine/cmake/ccache.cmake: its launcher's
+# compiler check, and the packages that name the locked Clang.
+
+
+def _launcher(tmp_path: Path, before: str) -> str:
+    """Return the C++ launcher ``sq_ccache`` sets, from `before`, ccache faked."""
+    fake = tmp_path / "bin" / "ccache"
+    fake.parent.mkdir(exist_ok=True)
+    fake.write_text("#!/bin/sh\n")
+    fake.chmod(0o755)
+    script = tmp_path / "run.cmake"
+    script.write_text(
+        f'include("{(REPO / "engine" / "cmake" / "ccache.cmake").as_posix()}")\n'
+        f"{before}\n"
+        f'sq_ccache("{fake.parent.as_posix()}")\n'
+        'message(STATUS "CXX=${CMAKE_CXX_COMPILER_LAUNCHER}")\n'
+        'message(STATUS "C=${CMAKE_C_COMPILER_LAUNCHER}")\n'
+    )
+    done = subprocess.run(
+        ["cmake", "-P", str(script)], capture_output=True, text=True, check=True
+    )
+    return done.stdout
+
+
+def test_ccache_asks_the_compiler_behind_a_shim_for_its_version(
+    tmp_path: Path,
 ) -> None:
-    """The proof names each file that no package has, a __pycache__ among them."""
-    seen: list[str | None] = []
+    """ccache's default check is the compiler's file and time: /usr/bin/c++, the
+    xcrun shim, stays the same through an Xcode update, so old objects would
+    serve the new compiler. ``sq_ccache`` sets the check to its --version."""
+    fake = (tmp_path / "bin" / "ccache").as_posix()
+    check = "CCACHE_COMPILERCHECK=%compiler% --version"
+    for before in ("", f'set(CMAKE_CXX_COMPILER_LAUNCHER "{fake}")'):
+        out = _launcher(tmp_path, before)
+        for language in ("CXX", "C"):
+            line = next(x for x in out.splitlines() if f"-- {language}=" in x)
+            assert check in line, (before, line)
+            assert line.endswith(fake), line
+    other = _launcher(tmp_path, 'set(CMAKE_CXX_COMPILER_LAUNCHER "/bin/distcc")')
+    assert "-- CXX=/bin/distcc" in other
 
-    def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        seen.append(kwargs["env"].get("PYTHONDONTWRITEBYTECODE"))
-        return subprocess.CompletedProcess(argv, 0)
 
-    monkeypatch.delenv("PYTHONDONTWRITEBYTECODE", raising=False)
-    monkeypatch.setattr(_tidy, "database", lambda root: tmp_path)
-    monkeypatch.setattr(_tidy, "sources", lambda root: [])
-    monkeypatch.setattr(_tidy.shutil, "which", lambda name: f"/t/bin/{name}")
-    monkeypatch.setattr(_tidy.subprocess, "run", run)
-    assert _tidy.tidy(tmp_path) == 0
-    assert _tidy.iwyu(tmp_path) == 0
-    assert seen == ["1", "1"]
+def _locked_clang(tmp_path: Path, packages: list[str]) -> Path:
+    """A prefix that holds a compiler and the records of its packages."""
+    prefix = tmp_path / "prefix"
+    shutil.rmtree(prefix / "conda-meta", ignore_errors=True)
+    (prefix / "conda-meta").mkdir(parents=True)
+    for name in packages:
+        (prefix / "conda-meta" / f"{name}.json").write_text("{}")
+    (prefix / "bin").mkdir(exist_ok=True)
+    # The locked Clang, as the machine's c++ is GCC on Linux: by this name ccache
+    # gives it an option that is Clang's alone (run 46761096827).
+    real = _llvm.bin_dir() / "clang++"
+    if not real.exists():
+        pytest.skip("bash tools/fetch.sh")
+    compiler = prefix / "bin" / "clang++"
+    if not compiler.exists():
+        compiler.write_text(f'#!/bin/sh\nexec "{real}" "$@"\n')
+        compiler.chmod(0o755)
+    return compiler
+
+
+PACKAGES = [
+    "clang-23-23.1.6-h1_1",
+    "libclang-cpp23.1-23.1.6-h1_1",
+    "ccache-4.14.3-h1_0",
+]
+"""The records of a locked Clang's packages, as conda-meta holds them."""
+
+
+@pytest.mark.parametrize("folder", ["pla[i]n", "pla*n", "pla?n", "a space"])
+def test_a_checkouts_name_hides_no_package(tmp_path: Path, folder: str) -> None:
+    """CMake reads some letters of a path as a pattern."""
+    place = tmp_path / folder
+    place.mkdir()
+    first = _packages_word(_locked_clang(place, PACKAGES))
+    assert re.fullmatch(r"[0-9a-f]{64}", first)
+    assert _packages_word(_locked_clang(place, [*PACKAGES, "more-1.0-h1_0"])) != first
+
+
+def test_a_clang_reached_by_a_link_is_the_same(tmp_path: Path) -> None:
+    """Its packages are beside the program the link leads to."""
+    compiler = _locked_clang(tmp_path, PACKAGES)
+    link = tmp_path / "elsewhere" / "clang++"
+    link.parent.mkdir()
+    link.symlink_to(compiler)
+    assert _packages_word(link) == _packages_word(compiler) != ""
+
+
+def test_an_environment_without_records_is_refused(tmp_path: Path) -> None:
+    """Nothing would say when its compiler moved."""
+    with pytest.raises(subprocess.CalledProcessError) as raised:
+        _packages_word(_locked_clang(tmp_path, []))
+    assert "Fix: bash tools/fetch.sh deep" in " ".join(raised.value.stderr.split())
+
+
+def _packages_word(compiler: Path) -> str:
+    """What names the packages of a compiler."""
+    script = compiler.parent / "say.cmake"
+    script.write_text(
+        f'include("{(REPO / "engine" / "cmake" / "ccache.cmake").as_posix()}")\n'
+        f'set(CMAKE_CXX_COMPILER "{compiler.as_posix()}")\n'
+        'sq_compiler_packages(found)\nmessage("${found}")\n'
+    )
+    done = subprocess.run(
+        ["cmake", "-P", str(script)], capture_output=True, text=True, check=True
+    )
+    return done.stderr.strip()

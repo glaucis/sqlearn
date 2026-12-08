@@ -1,7 +1,5 @@
 """The fuzz corpus's cap: at most 500 files and 1 MiB per target."""
 
-import re
-import subprocess
 from pathlib import Path
 
 from validation import _fuzz
@@ -55,22 +53,14 @@ def test_main_fails_naming_each_corpus_over_the_cap(tmp_path, capsys):
     assert _fuzz.main([]) == 0
 
 
-def test_the_fuzz_recipe_passes_max_len_and_checks_the_cap():
-    """The fuzz type gives libFuzzer -max_len=MAX_LEN, on the fuzzing run and on
-    the merge, and checks each target's corpus after its merge."""
-    shown = subprocess.run(
-        ["just", "--justfile", str(REPO / "justfile"), "--show", "_fuzz-run"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-    runs = [line for line in shown.splitlines() if '"$binary"' in line]
-    assert len(runs) == 2, runs
-    for line in runs:
-        assert f"-max_len={_fuzz.MAX_LEN}" in line, line
-    merge = next(i for i, line in enumerate(shown.splitlines()) if "-merge=1" in line)
-    after = shown.splitlines()[merge + 1 :]
-    assert any(re.search(r"python -m validation\._fuzz .*\$corpus", x) for x in after)
+def test_the_fix_names_bazels_fuzz_program_by_default(tmp_path):
+    """With no program given, the fix runs Bazel's fuzzing program of the
+    target, never one of a CMake build."""
+    corpus = _corpus(tmp_path, 501, 1)
+    [found] = _fuzz.problems(corpus)
+    target = corpus.name
+    assert f"--config=fuzzing --output=files //engine/fuzz:fuzz_{target})" in found
+    assert "engine/build" not in found
 
 
 def test_the_committed_corpus_keeps_the_cap():

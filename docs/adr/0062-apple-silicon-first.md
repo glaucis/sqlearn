@@ -19,6 +19,13 @@ unwind info or without; macOS 27 unwinds it. Rather than drop the
 hardening on macOS, the floor rises: macOS 27 is out, and sqlearn ships
 well after it. The wheel is tagged `macosx_27_0_arm64`, and the release
 workflow's macOS jobs run on GitHub's `xcode-27` image (macOS 27).
+Amended at part 7 of the move to Bazel (2026-12-07), a finding, not a
+decision: Bazel's Linux wheel keeps DuckDB's own architecture profile,
+`-march=x86-64-v3` on x64 (an AVX2 floor) and `-march=armv8-a` on arm64,
+which DuckDB's step passes to every DuckDB compile
+(`engine/bazel/duckdb/step_flags_test.py`, `PLACE_NEEDS`); only sqlearn's
+own code has no `-march`. Whether that floor or the safe build below is
+right is Tomas's open question.
 
 ## Context
 

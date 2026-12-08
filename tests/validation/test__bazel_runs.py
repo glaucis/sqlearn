@@ -3,7 +3,7 @@
 import json
 import os
 import re
-import stat
+import sys
 import time
 from pathlib import Path
 
@@ -306,55 +306,6 @@ def test_a_file_that_grew_changed(
     assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
     _file(stores["ccache"] / "stats", 5)
     assert _changed(tmp_path, capsys, marker) == "changed=true"
-
-
-def test_ported_files_from_labels(tmp_path: Path) -> None:
-    """Each target's file, the tiers' and versions' twins one file; the
-    package's checks and the coverage gate, py_tests of no test file, none."""
-    bazel = tmp_path / "tools" / "bin" / "bazel"
-    bazel.parent.mkdir(parents=True)
-    bazel.write_text(
-        "#!/bin/sh\n"
-        '[ "$1 $2" = "query kind(py_test, //tests/...)" ] || exit 3\n'
-        "echo //tests/validation:test__load\n"
-        "echo //tests/engine:test_steady_memory_slow\n"
-        "echo //tests:test_environment_py313\n"
-        "echo //tests/validation:test__load_py314\n"
-        "echo //tests/checks:format\n"
-        "echo //tests:coverage_test\n"
-    )
-    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    files = [
-        "tests/engine/test_steady_memory.py",
-        "tests/test_environment.py",
-        "tests/validation/test__load.py",
-    ]
-    for name in files:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text("")
-    assert br.ported(tmp_path) == files
-
-
-def test_a_ported_file_that_is_not_there_is_refused(tmp_path: Path) -> None:
-    """A target whose name maps to no file would run nothing under today's
-    pytest: refused, with the file named, never an empty green run."""
-    bazel = tmp_path / "tools" / "bin" / "bazel"
-    bazel.parent.mkdir(parents=True)
-    bazel.write_text("#!/bin/sh\necho //tests/engine:test_gone_slow\n")
-    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    with pytest.raises(RuntimeError, match=r"tests/engine/test_gone\.py") as raised:
-        br.ported(tmp_path)
-    assert "Fix:" in str(raised.value)
-
-
-def test_ported_fails_when_bazel_does(tmp_path: Path) -> None:
-    """No list is no test run, never an empty green one."""
-    bazel = tmp_path / "tools" / "bin" / "bazel"
-    bazel.parent.mkdir(parents=True)
-    bazel.write_text("#!/bin/sh\necho //tests:test_a\nexit 7\n")
-    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    with pytest.raises(RuntimeError, match="Fix:"):
-        br.ported(tmp_path)
 
 
 def test_an_unknown_command_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
@@ -718,7 +669,8 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     alone, as today's `systems=macos`; and part 8's Windows probe (its
     shell, its program's machine type, its relink, MSVC's
     environment) and part 8a's task 4 (MSVC's flags a flavour, its
-    refusals, the leak check's canary), Windows' alone."""
+    refusals, the leak check's canary), Windows' alone; and 2 of part 7's
+    task 14: expect_gap.sh's own cases, macOS's, where the gap check runs."""
     found = br.expected(REPO / "engine" / "bazel" / "skipped_on_linux.txt", "change")
     before = [
         "//engine/bench:hardening_modes_flags_dev_test",
@@ -736,9 +688,13 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
         "//engine/tests/canary:tysan",
         "//engine/tests/tysan:tysan_hook_exceptions",
         "//engine/tests/tysan:tysan_hook_needed",
+        "//engine/tests/tysan:expect_gap_closed_test",
+        "//engine/tests/tysan:expect_gap_without_report_test",
     ]
     leaks_and_benchmarks = [
         "//engine/bazel/tests:crash_out_of_leaks_test",
+        "//engine/bench:bench_hardening_built_profile_test",
+        "//engine/bench:bench_hardening_built_release_test",
         "//engine/bench:bench_hardening_flags_profile_test",
         "//engine/bench:bench_hardening_flags_release_test",
     ]
@@ -808,3 +764,284 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     ]
     assert all(label.startswith("//engine/bazel/tests:") for label in flavours)
     assert all(found.values())
+
+
+QUERY_STAND_IN = """#!{python}
+import json, pathlib, sys
+here = pathlib.Path(__file__).parent
+with open(here / "calls.jsonl", "a") as log:
+    log.write(json.dumps(sys.argv[1:]) + "\\n")
+for line in (here / "answer").read_text().splitlines():
+    label, tags = (line.split(" ") + [""])[:2]
+    attribute = [{{"name": "tags", "stringListValue": tags.split(",")}}]
+    rule = {{"name": label, "ruleClass": "py_test", "attribute": attribute}}
+    print(json.dumps({{"type": "RULE", "rule": rule}}))
+"""
+
+
+@pytest.fixture
+def query(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A stand-in Bazel answering every query with its file ``answer``: one
+    target a line, its label and its tags."""
+    folder = tmp_path / "bazel"
+    folder.mkdir()
+    program = folder / "bazel"
+    program.write_text(QUERY_STAND_IN.format(python=sys.executable))
+    program.chmod(0o755)
+    (folder / "answer").write_text(
+        "//tests:a_test\n//tests:format check,check_format\n"
+        "//engine/src/raw:raw_test\n//tests:a_test_py313 full\n"
+    )
+    monkeypatch.setenv("SQ_BAZEL", str(program))
+    return folder
+
+
+def test_select_writes_the_labels_of_the_types_named(
+    tmp_path: Path, query: Path
+) -> None:
+    """The runner's own query, once, of the named types' union: one label a
+    line for --target_pattern_file, and each type's labels beside it."""
+    out = tmp_path / "targets.txt"
+    assert br.cli(["select", str(out), "test:python", "check:format"]) == 0
+    assert out.read_text() == "//tests:a_test\n//tests:format\n"
+    assert json.loads(out.with_suffix(".json").read_text()) == {
+        "test:python": ["//tests:a_test"],
+        "check:format": ["//tests:format"],
+    }
+    assert len((query / "calls.jsonl").read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize("named", ["test:nothing", "python", "test:sanitize"])
+def test_select_refuses_a_type_it_does_not_know(
+    tmp_path: Path, query: Path, capsys: pytest.CaptureFixture[str], named: str
+) -> None:
+    """Not a task:type of _bazel.SELECTIONS: refused before any query, with
+    its Fix, and no file written."""
+    out = tmp_path / "targets.txt"
+    assert br.cli(["select", str(out), "test:python", named]) == 2
+    assert f"{named} is not a Bazel type" in capsys.readouterr().err
+    assert not out.exists()
+    assert not (query / "calls.jsonl").exists()
+
+
+def test_select_fails_on_a_type_that_names_no_test(
+    tmp_path: Path, query: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A run would be green for doing nothing: it fails, with its Fix."""
+    (query / "answer").write_text("//tests:a_test\n")
+    out = tmp_path / "targets.txt"
+    assert br.cli(["select", str(out), "test:python", "check:format"]) == 1
+    err = capsys.readouterr().err
+    assert "check:format: Bazel's query names no test" in err
+    assert "Fix:" in err
+    assert not out.exists()
+
+
+def _table(tmp_path: Path, *args: str) -> list[dict[str, object]]:
+    """Run ``table`` and return the rows it wrote."""
+    out = tmp_path / "tested" / "bazel-linux-x64-tested.json"
+    assert br.cli(["table", str(out), "--place", "linux-x64", *args]) == 0
+    rows: list[dict[str, object]] = json.loads(out.read_text())
+    return rows
+
+
+def test_the_table_has_a_row_a_type_selected(tmp_path: Path) -> None:
+    """Each type's labels, read back from the run's events."""
+    one, two = "//tests:a_test", "//engine/src/raw:raw_test"
+    bep = _bep(
+        tmp_path,
+        _attempt(one),
+        _summary(one),
+        _attempt(two, "FAILED"),
+        _summary(two, "FAILED"),
+    )
+    selected = tmp_path / "targets.json"
+    selected.write_text(json.dumps({"test:python": [one], "test:engine": [two]}))
+    rows = _table(tmp_path, "--events", str(bep), "--selected", str(selected))
+    assert rows == [
+        {
+            "name": "linux-x64 test python",
+            "said": "passed: 1 ran, 0 cached",
+            "code": 0,
+            "seconds": None,
+        },
+        {
+            "name": "linux-x64 test engine",
+            "said": "failed: 1 of 1 tests",
+            "code": 1,
+            "seconds": None,
+        },
+    ]
+
+
+def test_the_table_of_every_test_is_one_row(tmp_path: Path) -> None:
+    """//...: no selection, one row of every test the events name, the wheel's
+    beside it when its events are given."""
+    one, two = "//tests:a_test", "//engine/wheel:wheel_test"
+    bep = _bep(tmp_path, _attempt(one, local=True), _summary(one))
+    wheel = tmp_path / "wheel"
+    wheel.mkdir()
+    bep_wheel = _bep(wheel, _attempt(two), _summary(two))
+    rows = _table(tmp_path, "--events", str(bep), "--wheel", str(bep_wheel))
+    assert [(r["name"], r["said"], r["code"]) for r in rows] == [
+        ("linux-x64 by change", "passed: 0 ran, 1 cached", 0),
+        ("linux-x64 wheel", "passed: 1 ran, 0 cached", 0),
+    ]
+
+
+def test_the_table_of_events_never_written_fails(tmp_path: Path) -> None:
+    """Bazel stopped before testing: no row passes."""
+    selected = tmp_path / "targets.json"
+    selected.write_text(json.dumps({"test:python": ["//tests:a_test"]}))
+    rows = _table(
+        tmp_path,
+        "--events",
+        str(tmp_path / "bep.json"),
+        "--selected",
+        str(selected),
+        "--wheel",
+        str(tmp_path / "bep-wheel.json"),
+    )
+    assert [(r["name"], r["code"]) for r in rows] == [
+        ("linux-x64 test python", 1),
+        ("linux-x64 wheel", 1),
+    ]
+
+
+def test_the_table_of_the_full_tier_is_a_row_a_row(tmp_path: Path) -> None:
+    """Each row of full.sh by its events, a row never written failed."""
+    full = tmp_path / "full"
+    full.mkdir()
+    label = "//tests:a_test"
+    (full / "dev.json").write_text(
+        _bep(tmp_path, _attempt(label), _summary(label)).read_text()
+    )
+    rows = _table(tmp_path, "--full", str(full), "dev", "tsan")
+    assert [(r["name"], r["said"], r["code"]) for r in rows] == [
+        ("linux-x64 row dev", "passed: 1 ran, 0 cached", 0),
+        ("linux-x64 row tsan", "failed: no test ran here, 0 skipped (incompatible)", 1),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("place", "system"),
+    [
+        ("macos-arm64", "macos"),
+        ("linux-x64", "linux"),
+        ("linux-arm64", "linux"),
+        ("windows-x64", "windows"),
+        ("windows-arm64", "windows"),
+    ],
+)
+def test_each_place_reads_the_skip_list_of_its_system(place: str, system: str) -> None:
+    """One list a system, named by the place's first word: macOS's own
+    since part 7b's task 11, beside Linux's and Windows'."""
+    assert br.skip_list(place) == REPO / "engine" / "bazel" / f"skipped_on_{system}.txt"
+
+
+@pytest.mark.parametrize("place", ["solaris-x64", "macos", "linux-x86", ""])
+def test_a_place_of_no_known_system_has_no_skip_list(place: str) -> None:
+    """Never a guess at a list: the place is named, with its Fix."""
+    with pytest.raises(ValueError, match="no skip list"):
+        br.skip_list(place)
+
+
+def test_the_skip_check_reads_the_list_of_the_place(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`--place` reads the list of the place's system under the checkout:
+    on macOS, skipped_on_macos.txt."""
+    lists = tmp_path / "checkout" / "engine" / "bazel"
+    lists.mkdir(parents=True)
+    (lists / "skipped_on_macos.txt").write_text(f"[change]\n{SHAPE}  macOS's list\n")
+    (lists / "skipped_on_linux.txt").write_text(SKIP_LIST)
+    monkeypatch.setattr(br, "ROOT", tmp_path / "checkout")
+    bep = _bep(tmp_path, _command_line("-full"), _configured(SHAPE), _skipped(SHAPE))
+    argv = ["skipped", str(bep), "--place", "macos-arm64", "--row", "change"]
+    assert br.cli(argv) == 0
+    assert f"{SHAPE} skipped: macOS's list" in capsys.readouterr().out
+    argv[3] = "linux-x64"
+    assert br.cli(argv) == 1
+    assert f"listed, not skipped: {RAW}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        [],
+        ["--place", "macos-arm64", "--expected", "x.txt"],
+    ],
+)
+def test_the_skip_check_takes_a_place_or_a_list(
+    tmp_path: Path, given: list[str]
+) -> None:
+    """One of them: never two lists, never none."""
+    bep = _bep(tmp_path, _command_line("-full"))
+    assert br.cli(["skipped", str(bep), *given, "--row", "change"]) == 2
+
+
+def test_the_skip_check_of_an_unknown_place_fails_with_a_fix(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A place no list is for is said, not read as Linux's."""
+    bep = _bep(tmp_path, _command_line("-full"))
+    argv = ["skipped", str(bep), "--place", "solaris-x64", "--row", "change"]
+    assert br.cli(argv) == 1
+    err = capsys.readouterr().err
+    assert "no skip list" in err
+    assert "Fix:" in err
+
+
+def test_macoss_skip_list_has_a_section_a_row_and_skips_no_macos_test() -> None:
+    """The file a macOS run checks (part 7b's task 11): [change] and one
+    section a row of full.sh's macOS rows; every row skips the tests of
+    Linux and Windows alone (MSVC's flags and lines rows, its probes,
+    OpenBLAS's records, the ELF module, Linux's sandbox), and none of
+    macOS's own: the Mach-O module's shape, include-what-you-use, libc++'s
+    hardening modes."""
+    path = REPO / "engine" / "bazel" / "skipped_on_macos.txt"
+    rows = [
+        "dev",
+        "release",
+        "llvm-dev",
+        "tsan",
+        "lsan",
+        "tysan",
+        "sanitized-sql",
+        "fuzzing",
+        "mutate",
+        "coverage",
+        "python-coverage",
+    ]
+    sections = [
+        line[1:-1] for line in path.read_text().splitlines() if line.startswith("[")
+    ]
+    assert sections == ["change", *rows]
+    change = br.expected(path, "change")
+    elsewhere = [
+        "//engine/bazel/blas:openblas_records_test",
+        "//engine/bazel/tests:sandbox_test",
+        "//engine/bazel/toolchain/probe/windows:shell_test",
+        "//engine/bazel/toolchain/probe:conda_config_test",
+        "//engine/bazel/toolchain/probe:msvc_env_test",
+        "//engine/module:module_linux_test",
+    ] + [
+        f"//engine/bazel/tests:msvc_{flavour}_{kind}"
+        for flavour in ("dev", "debug", "release", "profile")
+        for kind in ("ours", "ours_program", "ours_raw", "lines")
+    ]
+    assert set(elsewhere) <= set(change)
+    for row in ("dev", "release", "tsan", "lsan", "tysan", "mutate"):
+        assert "//engine/bazel/tests:msvc_dev_ours" in br.expected(path, row), row
+    for row in rows:
+        found = br.expected(path, row) if row != "change" else change
+        assert not [
+            label
+            for label in found
+            if "_includes_" in label
+            or "hardening" in label
+            or label == "//engine/module:module_shape_test"
+        ], row
+        assert all(found.values()), row

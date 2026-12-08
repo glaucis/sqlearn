@@ -12,13 +12,13 @@ import sys
 
 import pytest
 
-from validation import _checks, _command, _remote
+from validation import _command, _remote
 
 JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 export SQ_DRY := env("SQ_DRY", "no")
-export SQ_PRESET := env("SQ_PRESET", "dev")
+export SQ_FLAVOR := env("SQ_FLAVOR", "dev")
 export SQ_SECONDS := env("SQ_SECONDS", "60")
 
 # The Python tests
@@ -30,7 +30,7 @@ _test-python depth:
 
 # The C++ tests
 [private]
-[metadata('memory', 'options=preset')]
+[metadata('memory', 'options=flavor')]
 _test-engine depth:
     @echo engine {{ depth }} >> calls.log
     @if [ -e engine-fails ]; then exit $(cat engine-fails); fi
@@ -51,6 +51,17 @@ _test-leaks depth:
 [private]
 _build-engine depth:
     @echo build {{ depth }} >> calls.log
+
+# Remove what is stale
+[private]
+_clean-stale depth:
+    @echo clean {{ depth }} >> calls.log
+
+# A benchmark
+[private]
+[metadata('memory')]
+_bench-bench_x depth:
+    @echo bench {{ depth }} >> calls.log
 """
 
 
@@ -96,7 +107,7 @@ def test_a_tasks_types_are_its_private_recipes_in_the_files_order(repo):
     found = _command.types(repo, "test")
     assert list(found) == ["python", "engine", "fuzz", "leaks"]
     assert found["engine"].doc == "The C++ tests"
-    assert found["engine"].options == ("preset",)
+    assert found["engine"].options == ("flavor",)
     assert found["engine"].memory
     assert not found["fuzz"].memory
     assert found["leaks"].systems == ("windows",)
@@ -143,7 +154,7 @@ def test_a_piece_that_failed_is_never_called_skipped(repo, capfd, monkeypatch):
     assert "failed (exit 4)" in row(capfd.readouterr().out, "python")
 
 
-def test_a_dry_run_runs_nothing(repo, capfd, monkeypatch, memory):
+def test_a_dry_run_runs_nothing(repo, capfd, monkeypatch):
     """Each piece is named, and none is run."""
     monkeypatch.setenv("SQ_DRY", "yes")
     assert _command.run("test", ["local", "engine", "fuzz"], repo) == 0
@@ -228,7 +239,14 @@ def test_the_closing_table_is_kept_in_a_log(repo, capfd):
     the ten newest are kept."""
     for _ in range(12):
         _command.run("test", ["local", "fuzz"], repo)
-    logs = sorted((_checks.record_dir(repo) / "logs").glob("*.log"))
+    common = subprocess.run(
+        ["git", "rev-parse", "--git-common-dir"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    logs = sorted((repo / common / "sqlearn-checks" / "logs").glob("*.log"))
     assert len(logs) == 10
     text = logs[-1].read_text()
     assert "test local fuzz" in text
@@ -276,14 +294,14 @@ def test_a_runner_is_never_given_work_that_is_not_pushed(repo, capfd, words, sta
 def test_another_place_is_started_on_github(repo, monkeypatch):
     """The words, the options given and the types go to what starts runs."""
     given = []
-    monkeypatch.setenv("SQ_PRESET", "tsan")
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
     monkeypatch.setattr(
         _remote, "run", lambda *args, **more: given.append((args, more)) or 7
     )
     assert _command.run("test", ["linux", "x64", "engine"], repo) == 7
     ((task, words, options, kinds, root), more) = given[0]
     assert (task, words.places, words.types) == ("test", ("linux-x64",), ("engine",))
-    assert options == ["preset=tsan"]
+    assert options == ["flavor=tsan"]
     assert list(kinds) == ["python", "engine", "fuzz", "leaks"]
     assert (root, more) == (repo, {"dry": False})
     assert calls(repo) == []
@@ -301,216 +319,49 @@ def test_verify_elsewhere_has_no_types(repo, monkeypatch):
     assert (task, words.depth, kinds, more) == ("verify", "deep", {}, {"dry": True})
 
 
-@pytest.fixture
-def memory(monkeypatch):
-    """What each type answers, by its name; None (no memory) by default."""
-    known = {}
-    monkeypatch.setattr(
-        _command._memory, "due", lambda task, name, root: known.get(name)
-    )
-    return known
-
-
-def test_a_dry_run_says_what_would_be_skipped_and_why_the_rest_runs(
-    repo, capfd, monkeypatch, memory
-):
-    """Each piece by its memory, unit by unit."""
-    monkeypatch.setenv("SQ_DRY", "yes")
-    memory.update(python={"library": []}, engine={"core": [], "raw": ["raw.hpp: new"]})
-    assert _command.run("test", ["local", "python", "engine"], repo) == 0
-    out = capfd.readouterr().out
-    assert "would be skipped: unchanged since a passed run" in row(out, "python")
-    assert "would run: raw" in row(out, "engine")
-    assert "raw.hpp: new" in out
-    assert calls(repo) == []
-
-
-def test_a_dry_deep_run_would_run_everything(repo, capfd, monkeypatch, memory):
-    """deep asks no memory."""
-    monkeypatch.setenv("SQ_DRY", "yes")
-    memory.update(python={"library": []})
-    _command.run("test", ["local", "python", "deep"], repo)
-    assert "would run" in row(capfd.readouterr().out, "python")
-
-
-def test_a_sweep_fails_on_a_failure_fast_would_have_skipped(repo, capfd, memory):
-    """The failure is a hole in the skipping, named with its fix."""
-    memory.update(engine={"engine": []})
-    (repo / "engine-fails").write_text("3")
-    assert _command.run("test", ["local", "engine", "fuzz", "sweep"], repo) == 1
-    assert calls(repo) == ["engine sweep", "fuzz sweep"]
-    out = capfd.readouterr().out
-    assert "engine: a missed rerun" in out
-    assert "Fix:" in out
-
-
-def test_a_sweep_passes_on_a_failures_code_fast_would_have_run(repo, capfd, memory):
-    """An ordinary failure is no hole."""
-    memory.update(engine={"engine": ["changed"]})
-    (repo / "engine-fails").write_text("3")
-    assert _command.run("test", ["local", "engine", "sweep"], repo) == 3
-    assert "missed rerun" not in capfd.readouterr().out
-
-
-def test_an_old_sweep_is_said_under_the_table(repo, capfd):
-    """A warning only: the code is the command's."""
-    assert _command.run("test", ["local", "fuzz"], repo) == 0
-    out = capfd.readouterr().out
-    assert out.index("No sweep has passed here") > out.index("fuzz  passed")
-
-
-WHOLE = (
-    JUSTFILE
-    + """
-# The formatting
+SANITIZE = """
+# The C++ tests under each sanitizer
 [private]
-[metadata('memory')]
-_check-format depth:
-    @echo format {{ depth }} >> calls.log
-
-# The site's copy
-[private]
-[metadata('by-hand')]
-_build-site depth:
-    @echo site {{ depth }} >> calls.log
-
-# The claims
-[private]
-_audit-groups:
-    @echo audit >> calls.log
-
-_lockfile:
-    @echo lockfile >> calls.log
-    @if [ -e lock-fails ]; then exit 5; fi
+[metadata('rows')]
+_test-sanitize depth:
+    @echo sanitize {{ depth }} dry=$SQ_DRY >> calls.log
+    @if [ -e sanitize-fails ]; then exit $(cat sanitize-fails); fi
 """
-)
-PIECES = ["format", "python", "engine", "fuzz", "build"]
 
 
 @pytest.fixture
-def whole(repo, on_linux, memory):
-    """The scratch repository with every task ``verify`` runs."""
-    (repo / "justfile").write_text(WHOLE)
-    (repo / ".gitignore").write_text("calls.log\nengine-fails\nunchanged\nlock-fails\n")
-    git(repo, "add", "-A")
-    git(repo, "commit", "-qm", "whole")
+def rows(repo):
+    """The scratch repository with a type of the full tier's rows."""
+    (repo / "justfile").write_text(JUSTFILE + SANITIZE)
     return repo
 
 
-def ran(repo):
-    """Return the pieces that ran, the lockfile's check left out."""
-    return [x for x in calls(repo) if x != "lockfile"]
+def test_a_type_of_the_full_tiers_rows_remembers_nothing(rows):
+    """Its rows are Bazel's, which remember their passes."""
+    found = _command.types(rows, "test")["sanitize"]
+    assert found.rows
+    assert not found.memory
 
 
-def test_verify_runs_every_piece_of_every_task(whole, capfd):
-    """check, test, validate, build, in this order; a piece made by hand out."""
-    assert _command.run("verify", ["local"], whole) == 0
-    assert ran(whole) == [f"{p} fast" for p in PIECES]
-    out = capfd.readouterr().out
-    assert "passed" in row(out, "check format")
-    assert "not on Linux" in row(out, "test leaks")
-    assert "build site" not in out
-
-
-def test_verify_checks_the_lockfile_first_and_stops_there(whole):
-    """A stale lock would fail inside uv, with uv's error."""
-    assert _command.run("verify", ["local"], whole) == 0
-    assert calls(whole)[0] == "lockfile"
-    (whole / "calls.log").unlink()
-    (whole / "lock-fails").touch()
-    assert _command.run("verify", ["local", "deep"], whole) == 5
-    assert calls(whole) == ["lockfile"]
-
-
-def test_a_verified_tree_runs_nothing_again(whole, capfd):
-    """The second run says so, and the pass is the tree's."""
-    _command.run("verify", ["local"], whole)
-    (whole / "calls.log").unlink()
-    assert _command.run("verify", ["local"], whole) == 0
-    assert ran(whole) == []
-    assert "already passed" in capfd.readouterr().out
-
-
-@pytest.mark.parametrize("depth", ["deep", "sweep"])
-def test_a_verified_tree_is_run_again_when_asked(whole, depth):
-    """deep and sweep run whatever happened before."""
-    _command.run("verify", ["local"], whole)
-    (whole / "calls.log").unlink()
-    assert _command.run("verify", ["local", depth], whole) == 0
-    assert ran(whole)[: len(PIECES)] == [f"{p} {depth}" for p in PIECES]
-
-
-def test_a_failed_verify_remembers_nothing(whole):
-    """Every piece ran, and the next run runs again."""
-    (whole / "engine-fails").write_text("3")
-    assert _command.run("verify", ["local"], whole) == 3
-    assert ran(whole) == [f"{p} fast" for p in PIECES]
-    (whole / "engine-fails").unlink()
-    (whole / "calls.log").unlink()
-    _command.run("verify", ["local"], whole)
-    assert ran(whole) != []
-
-
-def test_verify_deep_tests_every_python(whole, monkeypatch):
-    """Unless a version is named."""
-    seen = whole.parent / "seen"
-    text = (whole / "justfile").read_text()
-    (whole / "justfile").write_text(
-        text.replace(
-            "@echo python {{ depth }}", f'@echo "$SQ_PYTHON" > "{seen}"; echo python'
-        ).replace(
-            "export SQ_DRY",
-            'export SQ_PYTHON := env("SQ_PYTHON", "3.12")\nexport SQ_DRY',
-        )
-    )
-    _command.run("verify", ["local"], whole)
-    assert seen.read_text() == "3.12\n"
-    _command.run("verify", ["local", "deep"], whole)
-    assert seen.read_text() == "all\n"
-    monkeypatch.setenv("SQ_PYTHON", "3.13")
-    _command.run("verify", ["local", "deep"], whole)
-    assert seen.read_text() == "3.13\n"
-
-
-def test_a_dry_verify_runs_nothing_and_remembers_nothing(whole, monkeypatch):
-    """Neither the pieces nor the lockfile, and the tree did not pass."""
+@pytest.mark.parametrize("depth", ["fast", "deep", "sweep"])
+def test_a_dry_run_of_rows_hands_its_rows_the_question(rows, monkeypatch, depth):
+    """Its recipe asks Bazel which of its rows' tests are out of date
+    (``validation._bazel.full_type``), at the depth typed; nothing else runs."""
     monkeypatch.setenv("SQ_DRY", "yes")
-    assert _command.run("verify", ["local"], whole) == 0
-    assert calls(whole) == []
-    assert not _command._tree.passed(_command._tree.checkable(whole), whole)
+    assert _command.run("test", ["local", "sanitize", depth], rows) == 0
+    assert calls(rows) == [f"sanitize {depth} dry=yes"]
 
 
-def saved(repo):
-    """Return whether a passed sweep is remembered."""
-    return (_checks.record_dir(repo) / _command._sweep.SWEEP).exists()
-
-
-def test_a_whole_sweep_audits_the_claims_and_is_remembered(whole):
-    """The skipping relies on the claims, and the date starts the cadence."""
-    assert _command.run("verify", ["local", "sweep"], whole) == 0
-    assert calls(whole)[-1] == "audit"
-    assert saved(whole)
-
-
-@pytest.mark.parametrize(
-    "words", [["local", "all", "sweep"], ["local", "python", "sweep"]]
-)
-def test_a_narrower_sweep_is_not_remembered_as_the_whole(whole, words):
-    """A part proves nothing of the rest."""
-    assert _command.run("test", words, whole) == 0
-    assert "audit" in calls(whole)
-    assert not saved(whole)
-
-
-def test_a_failed_sweep_is_not_remembered(whole):
-    """A hole or a failure, the cadence still runs."""
-    (whole / "engine-fails").write_text("3")
-    assert _command.run("verify", ["local", "sweep"], whole) == 3
-    assert not saved(whole)
+def test_a_sweep_of_rows_is_its_recipes(rows):
+    """The recipe compares fast and deep itself (``_bazel.full_type``); its
+    code is the command's, and no memory is asked."""
+    (rows / "sanitize-fails").write_text("3")
+    assert _command.run("test", ["local", "sanitize", "sweep"], rows) == 3
+    assert calls(rows) == ["sanitize sweep dry=no"]
 
 
 def test_a_task_with_no_type_runs_nothing_and_says_so(repo, capfd):
-    """``validate`` has no runner until the rewrite's first group."""
+    """A task whose file holds no type yet."""
     assert _command.run("validate", ["local", "all"], repo) == 0
     assert "validate has no type yet: nothing to run" in capfd.readouterr().out
 
@@ -552,15 +403,6 @@ def test_a_reader_that_goes_away_is_no_traceback(repo):
     assert "BrokenPipe" not in done.stderr
 
 
-def test_verify_warns_of_stale_folders_under_its_table(whole, capfd, monkeypatch):
-    """A warning only: the code and what ran are the same."""
-    monkeypatch.setattr(_command._stores, "warning", lambda *args: "Stale: build/x")
-    assert _command.run("verify", ["local"], whole) == 0
-    out = capfd.readouterr().out
-    assert out.index("Stale: build/x") > out.index("check format")
-    assert ran(whole) == [f"{p} fast" for p in PIECES]
-
-
 def test_a_piece_is_not_stopped_by_another_platforms_signal_number(repo, capfd):
     """just gives 130 for Control-C, and a piece may too: both end the command."""
     (repo / "engine-fails").write_text("130")
@@ -568,77 +410,416 @@ def test_a_piece_is_not_stopped_by_another_platforms_signal_number(repo, capfd):
     assert "stopped" in row(capfd.readouterr().out, "engine")
 
 
-NARROWED = [("PYTHON", "3.13"), ("PYTHON", ""), ("PRESET", "release"), ("SECONDS", "1")]
+VERIFY = """
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+export SQ_DRY := env("SQ_DRY", "no")
+
+# Check the formatting
+[private]
+[metadata('bazel')]
+_check-format depth:
+    @echo format-recipe {{ depth }} >> calls.log
+
+# Check for conflict markers
+[private]
+_check-files depth:
+    @echo files {{ depth }} >> calls.log
+    @if [ -e files-fails ]; then exit 5; fi
+
+# Refuse a secret
+[private]
+_check-secrets depth:
+    @echo secrets {{ depth }} >> calls.log
+
+# Check the lockfile
+[private]
+_check-lockfile depth:
+    @echo check-lockfile {{ depth }} >> calls.log
+
+# The Python tests
+[private]
+[metadata('bazel', 'options=python')]
+_test-python depth:
+    @echo python-recipe {{ depth }} >> calls.log
+
+# The C++ tests
+[private]
+[metadata('bazel', 'options=flavor')]
+_test-engine depth:
+    @echo engine-recipe {{ depth }} >> calls.log
+
+# The C++ tests under each sanitizer
+[private]
+[metadata('rows')]
+_test-sanitize depth:
+    @echo sanitize {{ depth }} >> calls.log
+
+# The leak check
+[private]
+[metadata('rows', 'systems=macos')]
+_test-leaks depth:
+    @echo leaks {{ depth }} >> calls.log
+
+# Build the C++
+[private]
+[metadata('bazel', 'options=flavor')]
+_build-engine depth:
+    @echo build-engine-recipe {{ depth }} >> calls.log
+
+# Put the module into .venv
+[private]
+_build-module depth:
+    @echo module {{ depth }} >> calls.log
+
+# Build the wheel
+[private]
+[metadata('full')]
+_build-package depth:
+    @echo package {{ depth }} >> calls.log
+
+# Lay the site out
+[private]
+[metadata('by-hand')]
+_build-site depth:
+    @echo site {{ depth }} >> calls.log
+
+# A benchmark
+[private]
+[metadata('memory')]
+_bench-x depth:
+    @echo bench {{ depth }} >> calls.log
+
+_lockfile:
+    @echo lockfile >> calls.log
+    @if [ -e lock-fails ]; then exit 5; fi
+"""
+
+TESTS = {
+    "//a:format": ["check", "check_format"],
+    "//tests/a:test_a": [],
+    "//tests/a:test_a_py313": ["full"],
+    "//engine/src/core:core_test": [],
+    "//engine/module:module_test": [],
+}
+"""The stand-in's tests and their tags: one a type, a twin of the full tier,
+and one of no type (``//engine/module``)."""
+
+VERIFY_BAZEL = """#!{python}
+import json, pathlib, sys, time
+here = pathlib.Path(__file__).parent
+args = sys.argv[1:]
+with open(here / "bazel.log", "a") as log:
+    log.write(json.dumps(args) + "\\n")
+TESTS = {tests}
+def lines(name):
+    path = here / name
+    return path.read_text().split() if path.exists() else []
+if args[0] == "query":
+    for label, tags in TESTS.items():
+        attribute = [{{"name": "tags", "stringListValue": tags}}]
+        rule = {{"name": label, "ruleClass": "py_test", "attribute": attribute}}
+        print(json.dumps({{"type": "RULE", "rule": rule}}))
+    sys.exit(0)
+if args[0] != "test":
+    sys.exit(0)
+patterns = args[args.index("--") + 1:] if "--" in args else []
+for arg in args:
+    if arg.startswith("--target_pattern_file="):
+        patterns = pathlib.Path(arg.split("=", 1)[1]).read_text().split()
+def named(label):
+    for pattern in patterns:
+        if pattern == "//..." or pattern == label:
+            return True
+        if pattern.endswith("/...") and label.startswith(pattern[:-4]):
+            return True
+    return False
+def given(name, default=None):
+    found = [a.split("=", 1)[1] for a in args if a.startswith(f"--{{name}}=")]
+    return found[-1] if found else default
+filters = given("test_tag_filters", "")
+out = {{f[1:] for f in filters.split(",") if f.startswith("-")}}
+dry = "--check_tests_up_to_date" in args
+fresh = "--nocache_test_results" in args
+events = given("build_event_json_file")
+options = [{{"optionName": "test_tag_filters", "optionValue": filters}}]
+if dry:
+    options.append({{"optionName": "check_tests_up_to_date", "optionValue": "1"}})
+sections = [{{"optionList": {{"option": options}}}}]
+line = {{"commandLineLabel": "canonical", "sections": sections}}
+found = [{{"id": {{"structuredCommandLine": {{}}}}, "structuredCommandLine": line}}]
+failed = False
+for label, tags in TESTS.items():
+    if not named(label):
+        continue
+    found.append({{
+        "id": {{"targetConfigured": {{"label": label}}}},
+        "configured": {{"targetKind": "py_test", "testSize": "SMALL", "tag": tags}},
+    }})
+    if out & set(tags):
+        continue
+    done = {{"targetCompleted": {{"label": label}}}}
+    found.append({{"id": done, "completed": {{"success": True}}}})
+    cached = not fresh and label in lines("cached")
+    key = {{"testResult": {{"label": label}}}}
+    if dry and not cached:
+        found.append({{"id": key, "aborted": {{}}}})
+        failed = True
+        continue
+    status = "FAILED" if label in lines("fails") and not cached else "PASSED"
+    failed = failed or status == "FAILED"
+    outcome = {{"status": status, "cachedLocally": cached}}
+    found.append({{"id": key, "testResult": outcome}})
+pathlib.Path(events).write_text("".join(json.dumps(e) + "\\n" for e in found))
+wanted = lines("wait-for")
+for _ in range(200):
+    log = pathlib.Path("calls.log")
+    seen = log.read_text() if log.exists() else ""
+    if all(f"{{w}} " in seen for w in wanted):
+        break
+    time.sleep(0.05)
+with open("calls.log", "a") as log:
+    log.write("bazel end\\n")
+# Bazel 9.3.3 answers 1 for a test out of date, 3 for one that failed.
+sys.exit((1 if dry else 3) if failed else 0)
+"""
+
+PLAIN = ["files", "secrets", "module"]
+"""The pieces Bazel does not run that ``verify`` runs at fast: the plain
+checks and ``build module``."""
 
 
-@pytest.mark.parametrize(("name", "value"), NARROWED)
-@pytest.mark.parametrize("depth", ["fast", "deep", "sweep"])
-def test_a_verify_with_an_option_is_no_pass_of_the_tree(
-    whole, monkeypatch, name, value, depth
+@pytest.fixture
+def whole(repo, on_linux, tmp_path, monkeypatch):
+    """The scratch repository with every task ``verify`` runs, a stand-in
+    Bazel (``SQ_BAZEL``) and the real ``engine/bazel/full.sh``."""
+    (repo / "justfile").write_text(VERIFY)
+    (repo / ".gitignore").write_text("calls.log\nfiles-fails\nlock-fails\n")
+    script = repo / "engine" / "bazel" / "full.sh"
+    script.parent.mkdir(parents=True)
+    script.write_text((_command.HOME / "engine" / "bazel" / "full.sh").read_text())
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "whole")
+    folder = tmp_path / "stand-in"
+    folder.mkdir()
+    program = folder / "bazel"
+    program.write_text(
+        VERIFY_BAZEL.format(python=sys.executable, tests=json.dumps(TESTS))
+    )
+    program.chmod(0o755)
+    monkeypatch.setenv("SQ_BAZEL", str(program))
+    return repo
+
+
+def stand_in(repo, name, *lines):
+    """Write the stand-in Bazel's file `name`: one label (or piece) a line."""
+    (repo.parent / "stand-in" / name).write_text("".join(f"{x}\n" for x in lines))
+
+
+def bazel_tests(repo):
+    """Return the stand-in Bazel's ``test`` calls, each its arguments."""
+    return [c for c in bazel_calls(repo) if c[0] == "test"]
+
+
+def ran(repo):
+    """Return the pieces that ran, the lockfile's gate and Bazel's end out."""
+    return [x for x in calls(repo) if x not in ("lockfile", "bazel end")]
+
+
+def test_verify_is_one_by_change_bazel_run_with_the_plain_pieces_beside_it(
+    whole, capfd
 ):
-    """It tested something else, or less: neither the tree nor the sweep is
-    remembered, and it is never skipped for a tree that passed."""
-    monkeypatch.setenv(f"SQ_{name}", value)
-    assert _command.run("verify", ["local", depth], whole) == 0
-    assert not _command._tree.passed(_command._tree.checkable(whole), whole)
-    assert not saved(whole)
-    monkeypatch.delenv(f"SQ_{name}")
-    _command.run("verify", ["local"], whole)
-    (whole / "calls.log").unlink()
-    monkeypatch.setenv(f"SQ_{name}", value)
-    _command.run("verify", ["local"], whole)
-    assert ran(whole) != []
-
-
-def test_verify_says_an_option_it_does_not_read(whole, capfd, monkeypatch):
-    """As every command does."""
-    monkeypatch.setenv("SQ_OUT", "elsewhere")
-    _command.run("verify", ["local"], whole)
-    assert "out=elsewhere changes nothing here" in capfd.readouterr().out
-
-
-def test_a_tree_that_failed_deep_is_passed_no_more(whole):
-    """The failure just seen is not skipped by the next fast run."""
-    _command.run("verify", ["local"], whole)
-    (whole / "engine-fails").write_text("3")
-    assert _command.run("verify", ["local", "deep"], whole) == 3
-    (whole / "calls.log").unlink()
-    assert _command.run("verify", ["local"], whole) == 3
-    assert ran(whole) != []
-
-
-def test_a_sweep_asks_every_memory_before_anything_runs(repo, monkeypatch):
-    """What one piece records is never taken for what another remembered."""
-    seen = []
-
-    def due(task, name, root):
-        seen.append((name, calls(repo)))
-        return {name: []}
-
-    monkeypatch.setattr(_command._memory, "due", due)
-    _command.run("test", ["local", "engine", "fuzz", "sweep"], repo)
-    assert seen == [("engine", []), ("fuzz", [])]
-
-
-def test_a_verified_tree_still_hears_the_warnings(whole, capfd, monkeypatch):
-    """They are about the machine, whatever is skipped."""
-    _command.run("verify", ["local"], whole)
-    capfd.readouterr()
-    monkeypatch.setattr(_command._stores, "warning", lambda *args: "Stale: build/x")
-    _command.run("verify", ["local"], whole)
+    """``tests(//...)`` less ``full``, in one ``bazel test`` in dev, every
+    Bazel type's row read from its events; the plain checks and ``build
+    module`` each started before Bazel ends; the full tier's types left to
+    ``deep``; no recipe of a Bazel type run, no full.sh."""
+    stand_in(whole, "wait-for", *PLAIN)
+    assert _command.run("verify", ["local"], whole) == 0
+    (test,) = bazel_tests(whole)
+    assert "--test_tag_filters=-full" in test
+    assert "--config=dev" in test
+    assert "--nocache_test_results" not in test
+    assert len([c for c in bazel_calls(whole) if c[0] == "query"]) == 1
+    assert sorted(ran(whole)) == sorted(f"{p} fast" for p in PLAIN)
+    done = calls(whole)
+    for piece in PLAIN:
+        assert done.index(f"{piece} fast") < done.index("bazel end"), done
     out = capfd.readouterr().out
-    assert "already passed" in out
-    assert "Stale: build/x" in out
-    assert "No sweep has passed here" in out
+    assert "passed: 1 ran" in row(out, "check format")
+    assert "passed: 1 ran" in row(out, "test python")
+    assert "passed: 1 ran" in row(out, "test engine")
+    assert "passed: 1 built" in row(out, "build engine")
+    assert "passed" in row(out, "check files")
+    assert "passed" in row(out, "build module")
+    assert "full tier" in row(out, "test sanitize")
+    assert "full tier" in row(out, "build package")
+    assert "not on Linux" in row(out, "test leaks")
+    assert "build site" not in out
 
 
-def test_a_dry_verify_of_a_passed_tree_says_so(whole, capfd, monkeypatch):
-    """It is what the command would do."""
-    _command.run("verify", ["local"], whole)
+def test_verify_runs_the_tests_of_no_type_too(whole, capfd):
+    """``//engine/module``'s test belongs to no ``just test`` type, but the
+    by-change tier is every test, so it runs, in a row of its own."""
+    assert _command.run("verify", ["local"], whole) == 0
+    said = row(capfd.readouterr().out, "by change, of no type")
+    assert "passed: 1 ran" in said
+
+
+def test_verify_fast_takes_bazels_cached_results(whole, capfd):
+    """A test that passed on the same inputs is answered from the cache, as
+    the events' ``cachedLocally`` says; fast never asks it afresh."""
+    stand_in(whole, "cached", "//engine/src/core:core_test", "//a:format")
+    assert _command.run("verify", ["local"], whole) == 0
+    out = capfd.readouterr().out
+    assert "passed: 0 ran, 1 cached" in row(out, "test engine")
+    assert "passed: 0 ran, 1 cached" in row(out, "check format")
+    assert "passed: 1 ran, 0 cached" in row(out, "test python")
+
+
+def test_a_failing_plain_check_and_a_failing_bazel_test_are_both_shown(whole, capfd):
+    """Every piece runs, each failure in its row, and the first failure's
+    code, in the table's order, is the command's."""
+    (whole / "files-fails").touch()
+    stand_in(whole, "fails", "//engine/src/core:core_test")
+    assert _command.run("verify", ["local"], whole) == 5
+    out = capfd.readouterr().out
+    assert "failed (exit 5)" in row(out, "check files")
+    assert "failed: 1 of 1 tests" in row(out, "test engine")
+    assert "passed" in row(out, "test python")
+    assert "passed" in row(out, "check secrets")
+
+
+def test_verify_checks_the_lockfile_first_and_stops_there(whole):
+    """A stale lock would fail inside uv, with uv's error."""
+    assert _command.run("verify", ["local"], whole) == 0
+    assert calls(whole)[0] == "lockfile"
+    (whole / "calls.log").unlink()
+    (whole / "lock-fails").touch()
+    before = len(bazel_calls(whole))
+    assert _command.run("verify", ["local", "deep"], whole) == 5
+    assert calls(whole) == ["lockfile"]
+    assert len(bazel_calls(whole)) == before
+
+
+@pytest.mark.parametrize("depth", ["fast", "deep"])
+def test_verify_checks_the_lockfile_once(whole, capfd, depth):
+    """The gate is the lockfile's check: ``check lockfile`` is not run again
+    among the plain pieces, and its row says the gate passed."""
+    assert _command.run("verify", ["local", depth], whole) == 0
+    assert calls(whole).count("lockfile") == 1
+    assert not [x for x in calls(whole) if x.startswith("check-lockfile")]
+    assert "passed" in row(capfd.readouterr().out, "check lockfile")
+
+
+def full_runs(repo):
+    """Return the stand-in Bazel's ``test`` calls that full.sh made."""
+    return [c for c in bazel_tests(repo) if "--" in c]
+
+
+def test_verify_deep_runs_every_row_of_the_place_afresh(whole, capfd):
+    """``full.sh --place linux``: each of its rows one Bazel run, every test
+    afresh (no ``cachedLocally`` in their events, though the cache holds
+    them); the plain pieces and the wheel beside them; nothing by change."""
+    stand_in(whole, "cached", "//engine/src/core:core_test", "//a:format")
+    stand_in(whole, "wait-for", *PLAIN, "package")
+    assert _command.run("verify", ["local", "deep"], whole) == 0
+    runs = full_runs(whole)
+    assert len(runs) == len(bazel_tests(whole)) == 4
+    assert all("--nocache_test_results" in r for r in runs)
+    assert sorted(ran(whole)) == sorted(f"{p} deep" for p in [*PLAIN, "package"])
+    out = capfd.readouterr().out
+    for name in ("dev", "release", "tsan", "lsan"):
+        assert re.search(r"passed: \d+ ran, 0 cached", row(out, f"row {name}")), out
+    assert "passed" in row(out, "build package")
+
+
+def test_a_sweep_fails_naming_a_test_cached_fast_and_failing_afresh(whole, capfd):
+    """fast, then deep: a test that passed from the cache and fails afresh is
+    a missed rerun, an input it reads and does not declare."""
+    stand_in(whole, "cached", "//engine/src/core:core_test")
+    stand_in(whole, "fails", "//engine/src/core:core_test")
+    assert _command.run("verify", ["local", "sweep"], whole) == 1
+    fast, *rows_run = bazel_tests(whole)
+    assert "--test_tag_filters=-full" in fast
+    assert "--nocache_test_results" not in fast
+    assert rows_run == full_runs(whole)
+    assert len(rows_run) == 4
+    said = capfd.readouterr()
+    assert "//engine/src/core:core_test: a missed rerun" in said.err
+    assert "Fix: declare what it reads" in said.err
+    assert "1 missed rerun" in row(said.out, "sweep")
+
+
+def test_a_sweep_calls_no_failure_seen_by_both_a_hole(whole, capfd):
+    """A test that fails fast too is an ordinary failure: its code stands."""
+    stand_in(whole, "fails", "//engine/src/core:core_test")
+    assert _command.run("verify", ["local", "sweep"], whole) == 1
+    said = capfd.readouterr()
+    assert "missed rerun" not in said.out + said.err
+
+
+def test_a_dry_verify_asks_bazel_and_lists_what_would_run(whole, capfd, monkeypatch):
+    """``--check_tests_up_to_date`` over the same tests: Bazel's non-zero
+    exit is its answer; the tests out of date are listed, the cached one is
+    not; no plain check runs, and nothing is remembered."""
     monkeypatch.setenv("SQ_DRY", "yes")
-    capfd.readouterr()
-    _command.run("verify", ["local"], whole)
-    assert "already passed" in capfd.readouterr().out
+    stand_in(whole, "cached", "//engine/src/core:core_test")
+    assert _command.run("verify", ["local"], whole) == 0
+    (test,) = bazel_tests(whole)
+    assert "--check_tests_up_to_date" in test
+    assert "--test_tag_filters=-full" in test
+    assert calls(whole) == ["bazel end"]
+    out = capfd.readouterr().out
+    assert "would run: 1 of 1 tests" in row(out, "test python")
+    assert "would be skipped: 1 up to date" in row(out, "test engine")
+    assert "would run" in row(out, "check files")
+    listed = out[out.index("Would run:") :]
+    assert "//tests/a:test_a" in listed
+    assert "//engine/module:module_test" in listed
+    assert "core_test" not in listed
+
+
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_a_dry_deep_verify_names_every_row_and_runs_nothing(
+    whole, capfd, monkeypatch, depth
+):
+    """deep reruns every test, so there is nothing to ask Bazel."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    assert _command.run("verify", ["local", depth], whole) == 0
+    assert calls(whole) == []
+    assert bazel_tests(whole) == []
+    out = capfd.readouterr().out
+    assert "would run" in row(out, "row dev")
+    assert "would run" in row(out, "build package")
+
+
+@pytest.mark.parametrize("depth", ["fast", "deep", "sweep"])
+def test_verify_never_runs_a_benchmark(whole, depth):
+    """No check runs a benchmark (ADR 0072, the inventory's §5)."""
+    _command.run("verify", ["local", depth], whole)
+    assert not [x for x in calls(whole) if x.startswith("bench")]
+
+
+def test_verify_says_each_option_changes_nothing(whole, capfd, monkeypatch):
+    """It runs the whole tier, in its own flavours: an option given is said,
+    and never narrows it."""
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
+    monkeypatch.setenv("SQ_PYTHON", "3.13")
+    assert _command.run("verify", ["local"], whole) == 0
+    out = capfd.readouterr().out
+    assert "flavor=tsan changes nothing here" in out
+    assert "python=3.13 changes nothing here" in out
+    (test,) = bazel_tests(whole)
+    assert "--config=dev" in test
+    assert "passed: 1 ran" in row(out, "test python")
+
+
+def test_verify_warns_of_stale_folders_under_its_table(whole, capfd, monkeypatch):
+    """A warning only: the code and what ran are the same."""
+    monkeypatch.setattr(_command._stores, "warning", lambda *args: "Stale: build/x")
+    assert _command.run("verify", ["local"], whole) == 0
+    out = capfd.readouterr().out
+    assert out.index("Stale: build/x") > out.index("check format")
 
 
 @pytest.mark.parametrize("what", ["trim", "warning"])
@@ -655,39 +836,169 @@ def test_housekeeping_that_fails_changes_no_result(whole, capfd, monkeypatch, wh
     assert "check format" in capfd.readouterr().out
 
 
-def test_a_passed_tree_merged_or_fast_forwarded_to_runs_nothing(whole, capfd):
-    """The tree is what passed, whatever commit holds it."""
-    git(whole, "checkout", "-qb", "side")
-    (whole / "b.txt").write_text("b\n")
-    git(whole, "add", "-A")
-    git(whole, "commit", "-qm", "more")
-    _command.run("verify", ["local"], whole)
-    git(whole, "checkout", "-q", "main")
-    git(whole, "merge", "-q", "--no-ff", "--no-edit", "side")
-    (whole / "calls.log").unlink()
-    _command.run("verify", ["local"], whole)
-    assert ran(whole) == []
+BAZEL_TYPES = """
+# Check that every file is formatted
+[private]
+[metadata('bazel')]
+_check-format depth:
+    @echo format-recipe >> calls.log
+
+# Lint the Python and the Markdown
+[private]
+[metadata('bazel')]
+_check-lint depth:
+    @echo lint-recipe >> calls.log
+
+# Check for conflict markers
+[private]
+_check-files depth:
+    @echo files {{ depth }} >> calls.log
+"""
+
+BAZEL = """#!{python}
+import json, pathlib, sys
+here = pathlib.Path(__file__).parent
+args = sys.argv[1:]
+with open(here / "bazel.log", "a") as log:
+    log.write(json.dumps(args) + "\\n")
+labels = {{"check_format": "//a:format", "check_lint": "//a:lint"}}
+if args[0] == "query":
+    for tag, label in labels.items():
+        if tag in args[-1]:
+            attribute = [{{"name": "tags", "stringListValue": ["check", tag]}}]
+            rule = {{"name": label, "attribute": attribute}}
+            print(json.dumps({{"type": "RULE", "rule": rule}}))
+    sys.exit(0)
+if "--nobuild" in args:
+    sys.exit(0)
+dry = "--check_tests_up_to_date" in args
+fails = (here / "format-fails").exists()
+pattern = next(a for a in args if a.startswith("--target_pattern_file="))
+events = next(a for a in args if a.startswith("--build_event_json_file="))
+ran = pathlib.Path(pattern.split("=", 1)[1]).read_text().split()
+option = {{"optionName": "check_tests_up_to_date" if dry else "keep_going"}}
+given = {{"optionList": {{"option": [option]}}}}
+line = {{"commandLineLabel": "canonical", "sections": [given]}}
+lines = [{{"id": {{"structuredCommandLine": {{}}}}, "structuredCommandLine": line}}]
+for label in [] if dry else ran:
+    status = "FAILED" if fails and label == "//a:format" else "PASSED"
+    key = {{"testResult": {{"label": label}}}}
+    lines.append({{"id": key, "testResult": {{"status": status}}}})
+text = "".join(json.dumps(e) + "\\n" for e in lines)
+pathlib.Path(events.split("=", 1)[1]).write_text(text)
+sys.exit(3 if fails else 0)
+"""
 
 
-def test_an_output_rewritten_by_a_piece_leaves_the_tree_remembered(whole):
-    """The checks' own outputs are never inputs."""
-    (whole / "validation").mkdir()
-    (whole / "validation" / "tests.json").write_text("{}\n")
-    text = (whole / "justfile").read_text()
-    (whole / "justfile").write_text(
-        text.replace(
-            "@echo format {{ depth }} >> calls.log",
-            "@echo format {{ depth }} >> calls.log; date > validation/tests.json",
-        )
+@pytest.fixture
+def bazel_repo(repo, tmp_path, monkeypatch):
+    """The scratch repository with two Bazel types of check and a plain one,
+    and a stand-in Bazel (``SQ_BAZEL``) whose query names one test a type."""
+    (repo / "justfile").write_text(JUSTFILE + BAZEL_TYPES)
+    folder = tmp_path / "stand-in"
+    folder.mkdir()
+    program = folder / "bazel"
+    program.write_text(BAZEL.format(python=sys.executable))
+    program.chmod(0o755)
+    monkeypatch.setenv("SQ_BAZEL", str(program))
+    return repo
+
+
+def bazel_calls(repo):
+    """Return the stand-in Bazel's calls, each its arguments."""
+    log = repo.parent / "stand-in" / "bazel.log"
+    return [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+
+
+def test_the_bazel_types_run_in_one_bazel_test_and_the_others_as_before(
+    bazel_repo, capfd
+):
+    """Every Bazel type of a command in one run; their recipes are not run."""
+    assert _command.run("check", ["local", "format", "lint", "files"], bazel_repo) == 0
+    assert calls(bazel_repo) == ["files fast"]
+    tests = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
+    assert len(tests) == 1
+    queries = [c for c in bazel_calls(bazel_repo) if c[0] == "query"]
+    assert len(queries) == 1
+    out = capfd.readouterr().out
+    assert "passed" in row(out, "format")
+    assert "passed" in row(out, "lint")
+    assert "passed" in row(out, "files")
+
+
+def test_a_failing_bazel_type_hides_no_other(bazel_repo, capfd):
+    """Its row fails, the other type of the same run passes, the plain one runs."""
+    (bazel_repo.parent / "stand-in" / "format-fails").touch()
+    assert _command.run("check", ["local", "format", "lint", "files"], bazel_repo) != 0
+    out = capfd.readouterr().out
+    assert "failed" in row(out, "format")
+    assert "passed" in row(out, "lint")
+    assert "passed" in row(out, "files")
+
+
+def test_a_dry_run_of_bazel_types_says_what_would_run(bazel_repo, capfd, monkeypatch):
+    """Bazel is asked which tests are out of date; nothing runs."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    assert _command.run("check", ["local", "format", "lint"], bazel_repo) == 0
+    (test,) = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
+    assert "--check_tests_up_to_date" in test
+    out = capfd.readouterr().out
+    assert "would run" in row(out, "format")
+    assert "would run" in row(out, "lint")
+
+
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_a_dry_deep_run_of_bazel_types_asks_bazel_nothing(
+    bazel_repo, capfd, monkeypatch, depth
+):
+    """Afresh every test would run, so Bazel is not asked which are out of
+    date, nor queried."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    assert _command.run("check", ["local", "format", "lint", depth], bazel_repo) == 0
+    assert bazel_calls(bazel_repo) == []
+    out = capfd.readouterr().out
+    assert "would run: every test of it, afresh" in row(out, "format")
+    assert "would run: every test of it, afresh" in row(out, "lint")
+
+
+def test_the_flavour_reaches_bazel_when_a_type_reads_it(bazel_repo, monkeypatch):
+    """``just flavor=tsan ...``: a type that reads no flavour runs in dev."""
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
+    _command.run("check", ["local", "format"], bazel_repo)
+    (test,) = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
+    assert "--config=dev" in test
+
+
+def test_a_dry_clean_names_the_folders_and_uvs_old_copies(repo, capfd, monkeypatch):
+    """``just dry=yes clean local stale`` names everything it would remove:
+    the stale folders and uv's oldest copy; with none, it would be skipped.
+    Nothing runs."""
+    from validation import _stores
+
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.setattr(_stores, "stale", lambda *args: [repo / "build" / "x"])
+    monkeypatch.setattr(_stores, "oldest", lambda keep: [repo / "copy"])
+    assert _command.run("clean", ["local", "stale"], repo) == 0
+    assert f"would run: build/x, {repo / 'copy'}" in row(
+        capfd.readouterr().out, "stale"
     )
-    git(whole, "add", "-A")
-    git(whole, "commit", "-qm", "outputs")
-    _command.run("verify", ["local"], whole)
-    assert _command._tree.passed(_command._tree.checkable(whole), whole)
+    monkeypatch.setattr(_stores, "stale", lambda *args: [])
+    monkeypatch.setattr(_stores, "oldest", lambda keep: [])
+    assert _command.run("clean", ["local", "stale"], repo) == 0
+    assert "would be skipped: nothing is stale" in row(capfd.readouterr().out, "stale")
+    assert calls(repo) == []
 
 
-def test_a_sweep_of_an_uncommitted_tree_says_so(whole, capfd):
-    """It is remembered as HEAD's."""
-    (whole / "new.txt").write_text("new\n")
-    _command.run("verify", ["local", "sweep"], whole)
-    assert "uncommitted: the sweep is remembered as HEAD's" in capfd.readouterr().out
+def test_an_unreadable_benchmark_is_a_reason_not_a_traceback(repo, capfd, monkeypatch):
+    """A dry run of a benchmark the queue cannot read (no build to ask
+    Bazel about) says why it would run, and raises nothing."""
+    from validation import _bench
+
+    def broken(root):
+        raise _bench.Unreadable("no manifest")
+
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.setattr(_bench, "due", broken)
+    assert _command.run("bench", ["local", "bench_x"], repo) == 0
+    assert "would run: no manifest" in row(capfd.readouterr().out, "bench_x")
+    assert calls(repo) == []

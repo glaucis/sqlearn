@@ -2126,19 +2126,6 @@ wheels = [
 ]
 
 [[package]]
-name = "scikit-build-core"
-version = "1.1.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "packaging" },
-    { name = "pathspec" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/30/8a/a1777e7eef0e91cc182b8a1eea3b88be6520c7b5afaf08232a7d8899c0ae/scikit_build_core-1.1.2.tar.gz", hash = "sha256:7893709119c5ab1be75cd10442383132c9433b9f104dacef5185949efbea7974", size = 519494, upload-time = "2026-11-03T02:12:41.676Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/8e/f13e5d7dc75fc979464d5bcc1bc762b07133df3d09d667c34727dfd8b0e8/scikit_build_core-1.1.2-py3-none-any.whl", hash = "sha256:7f4f959a467692db50bdd1ea7ce1507f2c7972e6023b753ee302d169bc4cec85", size = 295520, upload-time = "2026-11-03T02:12:39.967Z" },
-]
-
-[[package]]
 name = "scikit-learn"
 version = "1.9.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2534,9 +2521,6 @@ dependencies = [
 
 [package.dev-dependencies]
 build = [
-    { name = "nanobind" },
-    { name = "numpy" },
-    { name = "scikit-build-core" },
     { name = "setuptools-scm" },
 ]
 docs = [
@@ -2575,12 +2559,7 @@ test = [
 requires-dist = [{ name = "numpy", specifier = ">=2.5.4" }]
 
 [package.metadata.requires-dev]
-build = [
-    { name = "nanobind", specifier = "==3.1.0" },
-    { name = "numpy", specifier = "==2.5.4" },
-    { name = "scikit-build-core", specifier = "==1.1.2" },
-    { name = "setuptools-scm", specifier = "==10.3.4" },
-]
+build = [{ name = "setuptools-scm", specifier = "==10.3.4" }]
 docs = [
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "myst-nb", specifier = ">=1.4.0" },

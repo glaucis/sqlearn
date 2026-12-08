@@ -7,6 +7,18 @@ mdindex: [type=edb465, tags=b03d8e, summary=257465]
 ---
 # Traps and dead ends
 
+> **History before the cut-over to Bazel (2026-12-07).** The recipes, presets,
+> folders and records this page names are those of the build before part 7 of
+> [the move to Bazel](../specs/archived/bazel.md): most are gone. The traps that still
+> hold are in `HANDOFF.md`'s "Dead ends and traps"; how the build works now is
+> [setup](../architecture/setup.md) and [testing](../architecture/testing.md).
+> After pulling part 7 into a checkout that built before it, run
+> `just clean local stale` once: CMake's `engine/build/` and `.venvs/` are no
+> longer ignored by git or Bazel, and they, the wheel builds under `build/` and
+> the old records are no longer used; it removes them. A bare `uv run` no
+> longer rebuilds sqlearn with another CMake: `uv sync` compiles nothing, and
+> `just build local module` puts the module into `.venv`.
+
 What earlier sessions tried that failed, what bit, and what to do instead,
 moved here from `HANDOFF.md` on 2026-11-30 so that the handoff stays short
 enough to load whole into every session. Nothing was cut: the text below is

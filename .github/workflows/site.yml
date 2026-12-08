@@ -1,7 +1,9 @@
 # The documentation site (spec §3.6): on each push to main, build the Sphinx
 # site with its doctests and publish it on GitHub Pages, at
-# https://glaucis.github.io/sqlearn/dev/. It runs no library tests: verify
-# does (verify.yml, started by hand).
+# https://glaucis.github.io/sqlearn/dev/. It runs no library tests: bazel.yml
+# does, started by hand. Bazel builds it (//:docs_test, //:site), from the
+# newest Linux x64 entry bazel.yml saved, read alone: this job saves none. A
+# dispatch on another branch builds the site and deploys nothing.
 name: Site
 
 on:
@@ -38,27 +40,29 @@ jobs:
       - uses: ./.github/actions/prepare
         with:
           place: linux-x64
-      - id: cache
-        uses: ./.github/actions/cache-restore
+      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, and
+      # .bazelrc asks Linux's sandbox for every action: allowed on this
+      # throwaway runner alone, as bazel.yml does.
+      - name: Linux's sandbox allowed its user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # bazel.yml's newest Linux x64 entry, its three stores, so DuckDB is
+      # not compiled afresh at each push; nothing is saved.
+      - name: Bazel's caches, read alone
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          place: linux-x64
-          slot: site
-          fills: "false"
+          path: |
+            ~/.cache/sqlearn/bazel-disk-cache
+            ~/.cache/sqlearn/bazel-repository-cache/content_addressable
+            ~/.cache/sqlearn/duckdb-ccache
+          key: site-${{ github.run_id }}
+          restore-keys: |
+            bazel-linux-x64-
+      - run: just build local docs
       - run: just check local links
       - run: just build local site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
-      - name: The build cache, saved after a build that passed
-        if: always()
-        uses: ./.github/actions/cache-save
-        with:
-          place: linux-x64
-          slot: site
-          fills: "false"
-          duckdb-key: ${{ steps.cache.outputs.duckdb-key }}
-          duckdb-restored: ${{ steps.cache.outputs.duckdb-restored }}
-          status: ${{ job.status }}
 
   clean:
     needs: [build]
@@ -68,8 +72,10 @@ jobs:
       actions: write
     uses: ./.github/workflows/clean.yml
 
+  # The Pages environment takes main alone: elsewhere the job is skipped.
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       pages: write

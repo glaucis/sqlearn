@@ -25,9 +25,9 @@ docs/plans/archived/2026-12-05-bazel-part-6a-the-checks-of-each-file.md, task 4)
 - `sq_iwyu_test(name, target, src, in_release = False, **kwargs)`: the
   include-what-you-use test of the same unit: the same aspect, unit file
   and execution root (engine/bazel/iwyu_test.py), the locked
-  include-what-you-use run with today's arguments (validation/_tidy.py's
-  iwyu: `--error`, `--no_fwd_decls`, engine/iwyu.imp and the python3.8.imp
-  it ships, `--check_also` for the headers of engine/src). macOS's alone,
+  include-what-you-use run with its arguments (`--error`,
+  `--no_fwd_decls`, engine/iwyu.imp and the python3.8.imp it ships,
+  `--check_also` for the headers of engine/src). macOS's alone,
   as today's `systems=macos` (`target_compatible_with`; each a line of
   engine/bazel/skipped_on_linux.txt). Tagged `check` and `check_includes`.
 - `sq_tidy_tests(target, srcs, prefix = None, **kwargs)`: one
@@ -295,7 +295,7 @@ def sq_iwyu_test(name, target, src, in_release = False, **kwargs):
             "--mapping",
             "$(rootpath {})".format(_OUR_MAPPINGS),
             # The mappings it ships, of which the body takes Python's C
-            # API's (python3.8.imp), as validation/_tidy.py does.
+            # API's (python3.8.imp).
             "--shipped",
             "$(rootpaths {})".format(_IWYU_MAPPINGS),
         ],

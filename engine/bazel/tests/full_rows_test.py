@@ -10,8 +10,12 @@ fault:
 - .bazelrc's flavours are flags.bzl's SQ_FLAVORS but sanitize, each
   written `build:<f> --platform_suffix=<f>` (another form is refused);
 - every `bazel test` of a row has `--nocache_test_results`; the dev row's
-  tag filter is the empty one, `--test_tag_filters=`, every other row's
-  `--test_tag_filters=-check`, and none has another;
+  tag filter is the empty one, `--test_tag_filters=`, the release row's
+  (and Windows' dev and debug rows') `--test_tag_filters=-check`, every
+  other row's `--test_tag_filters=-check,-bench_build` (the benchmark
+  programs' build_tests, which would build release and profile again with
+  the row's compiler: a planted lsan row keeping them is checked to fail),
+  and none has another;
 - every test tagged `check` (//:check_tests lists them) is run by a row of
   each place, or, on Linux, is a line of skipped_on_linux.txt (macOS's
   alone); and it is run by the dev row alone, afresh once a tier, never
@@ -59,6 +63,24 @@ fault:
 - with a stand-in Bazel and no `uptime` on the PATH, as in Git's bash,
   `full.sh --place windows` runs its three rows and its table's load
   column says `n/a`.
+- `--row <name>` (once or more) runs those rows alone, in ROWS' order:
+  `--dry --row tsan` prints the tsan row and nothing else; a row of
+  another place, or of none, is refused with its `Fix:`, running nothing;
+- `--cached` (just's `fast`) leaves `--nocache_test_results` out of every
+  row, and nothing else changes;
+- `--check` (just's `dry=yes`) is `--cached` with
+  `--check_tests_up_to_date` on every row's test command, and no row's
+  build but its analysis (`bazel build --nobuild` of the row's patterns),
+  proved first: it asks which tests are out of date and runs none. Bazel
+  answers 1 for a test out of date, which is no failure once the analysis
+  passed, so with a stand-in Bazel whose tsan row answers 1 it exits 0;
+  a tsan row whose analysis fails, or whose test command answers 2, fails
+  it (exit 1), its table naming tsan failed;
+- run outside just on macOS, with no DEVELOPER_DIR, full.sh hands Bazel
+  the Xcode the tools' proof accepts (`python -m validation._tools
+  developer`), as just does, so the two share Bazel's test cache; a
+  DEVELOPER_DIR given is kept; off macOS none is set; when the proof
+  accepts no Xcode, full.sh stops with exit 2 and runs no row.
 
     full_rows_test.py <full.sh> <.bazelrc> <flags.bzl> <check_tests.txt>
         <skipped_on_linux.txt>
@@ -78,6 +100,15 @@ WINDOWS = "windows"
 NO_FILTER = "--test_tag_filters="
 # Every other row's: the checks run in the dev row alone.
 NO_CHECKS = "--test_tag_filters=-check"
+# A flavour's row but release's (and Windows' debug, MSVC's): the benchmark
+# programs' build_tests (engine/bench, tag bench_build) reach release and
+# profile through their transitions, so a sanitizer's or the locked LLVM's
+# row would build them again, with its own compiler under --config=llvm,
+# into the folders Xcode's builds use; they prove nothing beyond the dev
+# and release rows.
+NO_BENCH = "--test_tag_filters=-check,-bench_build"
+# The rows that keep the benchmark programs' build_tests.
+BENCH_ROWS = ("dev", "release", "debug")
 LLVM = "--config=llvm"
 # The endings of a pattern that names a package, not one target.
 PACKAGES = ("/...", ":all", ":*")
@@ -258,6 +289,8 @@ def check_place(
         filters = [w for w in words if w.startswith("--test_tag_filters")]
         # No check runs on Windows (ruling 9): its dev row filters them too.
         wanted_filter = NO_FILTER if row == "dev" and place != WINDOWS else NO_CHECKS
+        if row not in BENCH_ROWS:
+            wanted_filter = NO_BENCH
         if filters != [wanted_filter]:
             faults.append(
                 f"{place} {row}: tag filters {filters}, not [{wanted_filter}] alone"
@@ -356,7 +389,8 @@ def runs(words: list[str], label: str, filtered: bool = False) -> bool:
     what the patterns before it named); `-check` filters every check out,
     and `filtered` reads a test that is no check, which it lets through.
     """
-    if words[1:2] != ["test"] or (NO_CHECKS in words and not filtered):
+    checks_out = NO_CHECKS in words or NO_BENCH in words
+    if words[1:2] != ["test"] or (checks_out and not filtered):
         return False
     taken = False
     for pattern in patterns(words):
@@ -434,6 +468,27 @@ def check_planted_checks(macos: list[str], linux: list[str]) -> list[str]:
     if not any(f.startswith("macos release: runs the check") for f in found):
         faults.append(f"planted: the release row running {inside} passes")
     return faults
+
+
+def check_planted_bench(
+    macos: list[str],
+    every: list[str],
+    alone: list[str],
+    windows: tuple[list[str], dict[str, list[str]]],
+) -> list[str]:
+    """Return the faults of a planted LLVM row keeping the benchmarks' tests.
+
+    macOS's lsan row with ``-check`` alone, building the benchmark programs'
+    build_tests again, must be refused.
+    """
+    planted = [
+        line.replace(NO_BENCH, NO_CHECKS) if line.startswith("lsan: ") else line
+        for line in macos
+    ]
+    found = check_place("macos", planted, every, alone, windows)
+    if not any(f.startswith("macos lsan: tag filters") for f in found):
+        return ["planted: macOS's lsan row building the benchmarks' build_tests passes"]
+    return []
 
 
 FAKE = """#!/bin/sh
@@ -572,6 +627,246 @@ def check_planted_windows(
 CALLED = ("date", "dirname", "sed")
 
 
+def full(script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    """Return what `full.sh <args>` did."""
+    return subprocess.run(
+        ["bash", script, *args], capture_output=True, text=True, check=False
+    )
+
+
+def check_one_row(script: str) -> list[str]:
+    """Return the faults of `--row`: one row, two, and one refused."""
+    faults = []
+    every = dry(script, "macos")
+    for chosen in (["tsan"], ["lsan", "tsan"]):
+        words = [w for name in chosen for w in ("--row", name)]
+        done = full(script, "--dry", "--place", "macos", *words)
+        # In ROWS' order, whatever order they are named in.
+        wanted = [line for line in every if line.partition(": ")[0] in chosen]
+        if done.returncode != 0 or done.stdout.splitlines() != wanted or not wanted:
+            faults.append(
+                f"--dry --row {' --row '.join(chosen)} printed, exit "
+                f"{done.returncode}:\n{done.stdout}{done.stderr}not:\n"
+                + "\n".join(wanted)
+            )
+    for place, name in (("macos", "debug"), ("linux", "tysan"), ("macos", "none")):
+        done = full(script, "--dry", "--place", place, "--row", name)
+        if done.returncode != 2 or "Fix:" not in done.stderr or done.stdout:
+            faults.append(
+                f"--place {place} --row {name}: exit {done.returncode}, not 2 "
+                f"with a Fix: line and nothing run:\n{done.stdout}{done.stderr}"
+            )
+    return faults
+
+
+def check_cached(script: str) -> list[str]:
+    """Return the faults of `--cached`: no `--nocache_test_results`.
+
+    No row reruns its cached tests, and each command is otherwise the same.
+    """
+    faults = []
+    for place in PLACES:
+        done = full(script, "--dry", "--cached", "--place", place)
+        fresh = dry(script, place)
+        cached = done.stdout.splitlines()
+        wanted = [line.replace(" --nocache_test_results", "") for line in fresh]
+        if done.returncode != 0 or cached != wanted:
+            faults.append(
+                f"{place}: --cached --dry is not --dry less --nocache_test_results:"
+                f"\n{done.stdout}{done.stderr}"
+            )
+    return faults
+
+
+# A stand-in Bazel for --check: tsan's analysis (build --nobuild) answers
+# SQ_FAKE_ANALYSIS, its test command SQ_FAKE_TEST; every other command 0.
+FAKE_CHECK = """#!/bin/sh
+echo "$*" >> "$SQ_FAKE_LOG"
+case " $* " in
+  *" --config=tsan "*"--nobuild "*) exit "${SQ_FAKE_ANALYSIS:-0}" ;;
+  *" --config=tsan "*) exit "${SQ_FAKE_TEST:-0}" ;;
+esac
+exit 0
+"""
+
+
+def _checked(script: str, analysis: int, test: int) -> tuple[int, str, list[str]]:
+    """Return full.sh --place linux --check's code, output and commands.
+
+    FAKE_CHECK's tsan row answers `analysis` to its analysis and `test` to
+    its test command.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        fake = Path(scratch) / "bazel"
+        fake.write_text(FAKE_CHECK)
+        fake.chmod(0o755)
+        log = Path(scratch) / "log"
+        done = subprocess.run(
+            ["bash", script, "--place", "linux", "--check"],
+            capture_output=True,
+            text=True,
+            check=False,
+            env={
+                **os.environ,
+                "SQ_BAZEL": str(fake),
+                "SQ_FAKE_LOG": str(log),
+                "SQ_FAKE_ANALYSIS": str(analysis),
+                "SQ_FAKE_TEST": str(test),
+            },
+        )
+        ran = log.read_text().splitlines() if log.exists() else []
+    return done.returncode, done.stdout, ran
+
+
+def check_check(script: str) -> list[str]:
+    """Return the faults of `--check`: `--cached` asking, analysing first.
+
+    It builds nothing. Each test command is `--cached`'s with
+    `--check_tests_up_to_date`, after one `build --nobuild` a row; an
+    out-of-date answer (1) is no failure, a failed analysis or another code
+    is.
+    """
+    faults = []
+    for place in PLACES:
+        done = full(script, "--dry", "--check", "--place", place)
+        cached = full(script, "--dry", "--cached", "--place", place)
+        wanted = [
+            line.replace(" -- ", " --check_tests_up_to_date -- ", 1)
+            for line in cached.stdout.splitlines()
+            if " tools/bin/bazel build " not in line
+        ]
+        lines = done.stdout.splitlines()
+        asked = [line for line in lines if " --nobuild " not in line]
+        analysed = [line for line in lines if " --nobuild " in line]
+        rows = [line for line in wanted if " tools/bin/bazel test " in line]
+        if done.returncode != 0 or asked != wanted or len(analysed) != len(rows):
+            faults.append(
+                f"{place}: --check --dry is not --cached --dry asking, its builds "
+                f"out but one analysis a row:\n{done.stdout}{done.stderr}"
+            )
+    code, _, ran = _checked(script, 0, 1)
+    if code != 0:
+        faults.append(f"--check: a tsan row answered 1, and full.sh exited {code}")
+    tests = [r for r in ran if r.startswith("test ")]
+    analyses = [r for r in ran if r.startswith("build ") and " --nobuild " in r]
+    if len(tests) + len(analyses) != len(ran) or not ran:
+        faults.append(f"--check ran a command but a test or an analysis: {ran}")
+    if len(analyses) != len(tests):
+        faults.append(f"--check: a row's analysis was not proved first: {ran}")
+    if any("--check_tests_up_to_date" not in r for r in tests):
+        faults.append(f"--check: a row asked no question: {ran}")
+    for analysis, test, what in (
+        (1, 0, "its analysis failed"),
+        (0, 2, "it answered 2"),
+    ):
+        code, out, _ = _checked(script, analysis, test)
+        table = out[out.rfind("The full tier") :]
+        if code != 1 or not re.search(r"^tsan +failed", table, re.MULTILINE):
+            faults.append(
+                f"--check: a tsan row {what}, and full.sh exited {code}:\n{table}"
+            )
+    return faults
+
+
+DEVELOPER = "/stand/in/Xcode.app/Contents/Developer"
+# A stand-in Bazel that writes the DEVELOPER_DIR it is handed.
+SAYS_DEVELOPER = """#!/bin/sh
+echo "${DEVELOPER_DIR:-none}" >> "$SQ_FAKE_LOG"
+"""
+
+
+def check_developer_dir(script: str) -> list[str]:
+    """Return the faults of the Xcode full.sh hands Bazel.
+
+    A copy of full.sh in a scratch checkout with a `validation/_tools.py`,
+    a stand-in `uv` that answers the proof's developer folder, and a
+    stand-in Bazel that writes what it is handed.
+    """
+    faults = []
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        (root / "engine" / "bazel").mkdir(parents=True)
+        shutil.copy(script, root / "engine" / "bazel" / "full.sh")
+        (root / "validation").mkdir()
+        (root / "validation" / "_tools.py").write_text("")
+        folder = root / "bin"
+        folder.mkdir()
+        uv = folder / "uv"
+        uv.write_text(f'#!/bin/sh\necho "$*" >> "{root}/uv.log"\necho {DEVELOPER}\n')
+        uv.chmod(0o755)
+        fake = folder / "bazel"
+        fake.write_text(SAYS_DEVELOPER)
+        fake.chmod(0o755)
+        environment = {k: v for k, v in os.environ.items() if k != "DEVELOPER_DIR"} | {
+            "PATH": f"{folder}{os.pathsep}{os.environ.get('PATH', '')}",
+            "SQ_BAZEL": str(fake),
+        }
+        on_macos = sys.platform == "darwin"
+        for given, wanted in (
+            (None, DEVELOPER if on_macos else "none"),
+            ("/given/Developer", "/given/Developer"),
+        ):
+            log = root / f"log-{given is None}"
+            env = environment | {"SQ_FAKE_LOG": str(log)}
+            if given is not None:
+                env["DEVELOPER_DIR"] = given
+            done = subprocess.run(
+                [
+                    "bash",
+                    str(root / "engine" / "bazel" / "full.sh"),
+                    "--place",
+                    "macos",
+                    "--row",
+                    "tsan",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=env,
+            )
+            said = log.read_text().split() if log.exists() else []
+            if done.returncode != 0 or said != [wanted]:
+                faults.append(
+                    f"DEVELOPER_DIR {given or 'unset'}: Bazel was handed {said}, "
+                    f"not [{wanted}] (exit {done.returncode}):\n{done.stderr}"
+                )
+        if on_macos:
+            # The proof accepts no Xcode: full.sh stops, and runs no row.
+            refuses = folder / "uv"
+            refuses.write_text(
+                f'#!/bin/sh\necho "$*" >> "{root}/uv.log"\n'
+                'echo "Fix: use an accepted Xcode" >&2\nexit 1\n'
+            )
+            log = root / "log-refused"
+            done = subprocess.run(
+                [
+                    "bash",
+                    str(root / "engine" / "bazel" / "full.sh"),
+                    "--place",
+                    "macos",
+                    "--row",
+                    "tsan",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=environment | {"SQ_FAKE_LOG": str(log)},
+            )
+            if done.returncode != 2 or log.exists() or "Fix:" not in done.stderr:
+                faults.append(
+                    f"no accepted Xcode: full.sh exited {done.returncode}, not 2 "
+                    f"with a Fix: line and no row run:\n{done.stderr}"
+                )
+        asked = (
+            (root / "uv.log").read_text().split() if (root / "uv.log").exists() else []
+        )
+        if on_macos and asked[-2:] != ["validation._tools", "developer"]:
+            faults.append(
+                f"the proof was asked {asked}, not validation._tools developer"
+            )
+    return faults
+
+
 def check_no_uptime(script: str) -> list[str]:
     """Return the faults of a Windows run where no `uptime` is found.
 
@@ -669,7 +964,12 @@ def main(argv: list[str]) -> int:
     faults += check_planted_windows(
         dry(script, WINDOWS), every, alone_flavours, windows
     )
+    faults += check_planted_bench(dry(script, "macos"), every, alone_flavours, windows)
     faults += check_no_uptime(script)
+    faults += check_one_row(script)
+    faults += check_cached(script)
+    faults += check_check(script)
+    faults += check_developer_dir(script)
     for fault in faults:
         sys.stderr.write(fault + "\n")
     if faults:

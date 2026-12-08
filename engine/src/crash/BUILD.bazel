@@ -1,6 +1,6 @@
 # The crash group: a handler for the fatal signals, writing a report with
 # cpptrace's signal-safe stack trace to a local file, never sent anywhere
-# (ADR 0006; engine/CMakeLists.txt, the sq_add_group call for crash). On
+# (ADR 0006). On
 # Windows its handler is an unhandled exception filter and SIGABRT's, each
 # crash a child process the test program starts again, as Windows has no fork
 # (docs/specs/windows.md §4.5; #89): handler_windows.cpp and its tests in
@@ -20,8 +20,7 @@ sq_group(
     srcs = ["report_directory.cpp"],
     hdrs = ["handler.hpp"],
     # The tests' hook into the report (handler.hpp), on the development copy
-    # alone: :crash_module, which the module takes, never has it (CMake gives
-    # it to a preset's build alone).
+    # alone: :crash_module, which the module takes, never has it.
     defines = ["SQ_CRASH_TEST_HOOKS"],
     # The POSIX handler and its tests, which fork a child for each case.
     not_on_windows = {
@@ -32,35 +31,31 @@ sq_group(
     skip_flavors = {
         "tysan": "TypeSanitizer cannot see the kernel's writes of siginfo and " +
                  "ucontext, and every crash case reads them, so its findings " +
-                 "there are the tool's limit, not our code's (engine/CMakeLists.txt, " +
-                 "lines 373-390)",
+                 "there are the tool's limit, not our code's",
     },
     # The one group out of macOS's leaks (//engine/bazel/tests:crash_out_of_leaks_test).
     skip_leaks = "test_crash forks a child for each case, and under leaks " +
                  "--atExit those children hang until their alarm ends them, " +
                  "so its cases fail for the tool's sake; its leaks are " +
-                 "LeakSanitizer's, in the lsan flavour (just/slow.just, " +
-                 "_leaks-run)",
+                 "LeakSanitizer's, in the lsan flavour",
     # ThreadSanitizer intercepts signals and delivers them late, so the
     # cases tagged [signals], which test how the handler chains a signal
     # (delivery, masks, SA_NODEFER, SA_RESETHAND, re-entry), cannot be
-    # trusted under it: the tsan flavour runs the rest of the group
-    # (engine/CMakeLists.txt, lines 359-366).
+    # trusted under it: the tsan flavour runs the rest of the group.
     test_args_by_flavor = {"tsan": ["~[signals]"]},
     # MSVC's AddressSanitizer takes a fault before any exception filter,
     # reports it and ends the process: the cases that crash on purpose
     # ([dies]) would test its runtime, not sqlearn's handler, so MSVC's dev
-    # runs the rest (engine/CMakeLists.txt, lines 367-372; run 46335977014).
+    # runs the rest.
     test_args_on_windows = {"dev": ["~[dies]"]},
     # Its cases crash forked children, which die before the coverage
     # runtime writes their profile at exit: in the coverage flavour the
     # program writes it first (engine/tests/crash/test_handler.cpp), as
-    # CMake gives test_crash SQ_COVERAGE (engine/CMakeLists.txt, lines
-    # 404-409). Without it handler.cpp counts no line
+    # CMake gave test_crash SQ_COVERAGE. Without it handler.cpp counts no line
     # (//engine:coverage_test).
     test_defines_by_flavor = {"coverage": ["SQ_COVERAGE"]},
     tests = ["//engine/tests/crash:test_report_directory.cpp"],
-    # Windows' handler and its tests (engine/CMakeLists.txt, lines 379-386).
+    # Windows' handler and its tests.
     windows_alone = {
         "srcs": ["handler_windows.cpp"],
         "tests": ["//engine/tests/crash:test_handler_windows.cpp"],

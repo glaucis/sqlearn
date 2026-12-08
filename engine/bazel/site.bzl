@@ -2,9 +2,8 @@
 binary Bazel links (engine/bazel/module.bzl); part 3's wheel packs the same
 folder (docs/specs/bazel.md §6.6).
 
-It holds what the wheel's CMake build installs (engine/cmake/
-duckdb_package.cmake and pyproject.toml's packages), laid out as a
-site-packages folder:
+It holds what the wheel's CMake build installed before Bazel (duckdb-python's
+packages and sqlearn's), laid out as a site-packages folder:
 
 - the binary at the folder's top, under its own name: `_duckdb.abi3.so` on
   macOS and Linux, `_duckdb.pyd` on Windows (sq_module, SQ_MODULE_NAME);
@@ -35,8 +34,8 @@ load(":identity.bzl", "SQ_PIN_READER", "SQ_VERSION", "sq_version")
 load(":release.bzl", "sq_release_transition")
 
 # duckdb/_version.py's line that reads the version of a distribution named
-# duckdb, replaced by the pinned version (engine/cmake/duckdb_package.cmake's
-# SQ_DUCKDB_VERSION_LINE).
+# duckdb, replaced by the pinned version, as the wheel's CMake build replaced
+# it before Bazel.
 _VERSION_LINE = '__version__: str = _dist_version("duckdb")'
 
 # The two files of duckdb/ the build writes in place of the package's own.
@@ -87,7 +86,7 @@ if [ "$count" != 1 ]; then
   echo "duckdb/_version.py changed upstream: the line" >&2
   echo "  $line" >&2
   echo "occurs $count times in $version_py, not once." >&2
-  echo "Fix: review the substitution in engine/bazel/site.bzl (_VERSION_LINE) and engine/cmake/duckdb_package.cmake" >&2
+  echo "Fix: review the substitution in engine/bazel/site.bzl (_VERSION_LINE): the line duckdb/_version.py reads its version with" >&2
   exit 1
 fi
 
@@ -114,6 +113,9 @@ EOF
 mkdir -p "$site/sqlearn-$version.dist-info"
 cp "$metadata" "$site/sqlearn-$version.dist-info/METADATA"
 """
+
+# The command, as a file its test runs (//engine/bazel:site_version_line_test).
+SQ_SITE_COMMAND = _COMMAND
 
 SqSiteInfo = provider(
     doc = "The site folder's sqlearn version, the name of its dist-info.",

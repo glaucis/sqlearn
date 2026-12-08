@@ -1,7 +1,7 @@
 /// @file
 /// The hardening benchmark's operations (hardening_ops.hpp) under libc++'s
 /// `fast` mode. The mode is this file's own, set before any header; the
-/// target drops the flavour's (engine/bench/CMakeLists.txt), so it is the
+/// target drops the flavour's, so it is the
 /// only one.
 // libc++'s own switch, set before any header: its name is reserved to the
 // library, and only a macro sets it.

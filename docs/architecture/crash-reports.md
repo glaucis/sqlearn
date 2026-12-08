@@ -94,25 +94,25 @@ other part of it. It reads reports on macOS and on Linux.
 **Where the names come from.** The module is linked with nanobind's `-x -S`,
 which drops every local symbol, so none of sqlearn's functions (hidden by
 design) is named in the binary, and `atos` would name each after the DuckDB
-symbol before it. The link writes a map of the module beside the build
-(`build/<cache tag>/_duckdb.map`, never in the wheel): every symbol's address
-and the object file it came from. The reader names the module's frames from
-it, and takes their owner from that object: sqlearn's groups and extension,
-DuckDB's library, extensions and Python module, nanobind, cpptrace. Other
-images are named by `atos` on macOS and `addr2line` on Linux, and owned by
-Python (its library, program or extension modules) or the system. ld64 writes
-the map on macOS and GNU ld (the locked one) on Linux, each in its own
-format; the reader takes both. GNU ld's map lists only the link's global
-symbols, so sqlearn's own code is built on Linux with each function in its
-own section (`-ffunction-sections`), whose name names a function of internal
-linkage too; DuckDB's is not, so on Linux a frame in one of DuckDB's
-internal functions is named after the DuckDB function before it, and is
-still owned by DuckDB. A library of the system's shared cache is
-named through the reader's own process (`atos -p`), where it sits at the
-same address until the next boot: its file on disk is not the copy that
-ran, and `atos -o` on it gives wrong names. After a reboot those frames may
-go unnamed. The map gives no file and line; a separate debug-symbols file
-(`.dSYM`) would, if that is wanted later.
+symbol before it. Bazel's link writes a map of the module beside it, never in
+the wheel, and `just build local module` copies it with the module into
+`build/module/_duckdb.map`, where the reader looks: every symbol's address and
+the object file it came from, by its path in Bazel's output folder. The reader
+names the module's frames from it, and takes their owner from that object:
+sqlearn's groups and extension, DuckDB's library, extensions and Python module,
+nanobind, cpptrace. Other images are named by `atos` on macOS and `addr2line` on
+Linux, and owned by Python (its library, program or extension modules) or the
+system. ld64 writes the map on macOS and GNU ld (the locked one) on Linux, each
+in its own format; the reader takes both. GNU ld's map lists only the link's
+global symbols, so sqlearn's own code is built on Linux with each function in
+its own section (`-ffunction-sections`), whose name names a function of internal
+linkage too; DuckDB's is not, so on Linux a frame in one of DuckDB's internal
+functions is named after the DuckDB function before it, and is still owned by
+DuckDB. A library of the system's shared cache is named through the reader's own
+process (`atos -p`), where it sits at the same address until the next boot: its
+file on disk is not the copy that ran, and `atos -o` on it gives wrong names.
+After a reboot those frames may go unnamed. The map gives no file and line; a
+separate debug-symbols file (`.dSYM`) would, if that is wanted later.
 
 **Whose bug it is.** The reader skips the crash handler's own frames
 (`sq::crash`, cpptrace, `_sigtramp`) and takes the nearest frame to the

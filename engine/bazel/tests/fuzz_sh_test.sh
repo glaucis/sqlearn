@@ -231,6 +231,22 @@ else
     if grep -q -- "-merge=1" "$c/log"; then fail "merge_crash: merged after a failure"; fi
 fi
 
+# A merge's time that is none is refused before the program runs (`just
+# seconds=<n> test local fuzz` hands it on): 0 would be no limit at all, and
+# an empty one is no 60.
+for bad in 0 "" -1 1.5 a "5; touch y"; do
+    c="$root/merge_bad_seconds_$(printf '%s' "$bad" | tr -c 'a-z0-9' '_')"
+    if STUB=clean merge_mode "$c" 3 "$bad"; then
+        fail "merge_bad_seconds '$bad': passed"
+    else
+        grep -q "is not a number of seconds" "$c/out" || fail "merge_bad_seconds '$bad': $(cat "$c/out")"
+        grep -q "Fix: tools/bin/bazel run //engine/fuzz:merge_parse_version -- 120" "$c/out" ||
+            fail "merge_bad_seconds '$bad': no Fix: $(cat "$c/out")"
+        [ ! -e "$c/log" ] || fail "merge_bad_seconds '$bad': the program ran"
+        [ ! -e "$c/ws/y" ] && [ ! -e y ] || fail "merge_bad_seconds '$bad': a command ran"
+    fi
+done
+
 # Not under bazel run: refused.
 c="$root/merge_outside"
 mkdir -p "$c"

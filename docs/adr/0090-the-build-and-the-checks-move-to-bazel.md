@@ -2,14 +2,18 @@
 type: adr
 tags: [build-system, bazel, cmake, checks, tiers, test-selection]
 summary: "Records Tomas's ruling of 2026-12-03 that sqlearn's build and checks move to Bazel before Phase 3b and Phase 4, and that the checks run in two tiers: by change at every commit, and in full only on his word."
-related: [docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/questions/archived/before-phase-4.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/adr/0008-just-task-runner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md]
+related: [docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/questions/archived/before-phase-4.md, docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, docs/adr/0008-just-task-runner.md, docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md]
 ---
 # 0090: The build and the checks move to Bazel
 
 Status: accepted (2026-12-03). Decided by Tomas on 2026-12-03. Supersedes
 [ADR 0080](archived/0080-the-engine-stays-on-cmake-for-now.md). The design is
-[the spec](../specs/bazel.md), the agent's; issue
+[the spec](../specs/archived/bazel.md), the agent's; issue
 [#106](https://github.com/glaucis/sqlearn/issues/106).
+Amended at part 7 of the move to Bazel (2026-12-07): the cut-over is built;
+the consequence "until the cut-over the old commands run" closed that day.
+The two tiers run as the table "When each tier runs" of
+[the testing page](../architecture/testing.md) says, its one wording.
 
 ## Context
 

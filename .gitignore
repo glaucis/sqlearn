@@ -16,10 +16,6 @@ dist/
 docs/_build/
 docs/examples/
 docs/reference/generated/
-docs/_static/mathjax/
-docs/_static/.mathjax.*
-# The test matrix's environments, one per Python version
-.venvs/
 # Tool caches and reports; DuckDB's spill directory
 /.tmp/
 .ruff_cache/
@@ -30,9 +26,7 @@ docs/_static/.mathjax.*
 htmlcov/
 # Notebooks are generated; lessons are stored as text
 *.ipynb
-# What the C++ build writes
-/engine/build/
-/engine/.compiler-stamp
+# What the build writes: the module, the profiles (build/), clangd's database
 /build/
 /compile_commands.json
 # clangd's index

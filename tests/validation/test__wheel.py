@@ -5,7 +5,6 @@ import base64
 import hashlib
 import os
 import subprocess
-import sys
 import zipfile
 from pathlib import Path
 
@@ -122,15 +121,50 @@ def test_release_assets_copy_the_map_and_write_its_build_line(tmp_path, monkeypa
         tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl", GOOD
     )
     linker_map = tmp_path / "_duckdb.map"
-    linker_map.write_text("# Path: _duckdb.abi3.so\n")
+    linker_map.write_text(BAZEL_MAP)
     out = tmp_path / "out"
     monkeypatch.setattr(
         _wheel, "_build_line", lambda path: "sqlearn 1.0.0, DuckDB 2.0.1"
     )
     assert _wheel.main(["--assets", str(wheel), str(linker_map), str(out)]) == 0
     stem = "sqlearn-1.0.0-macosx_27_0_arm64"
-    assert (out / f"{stem}.map").read_text() == "# Path: _duckdb.abi3.so\n"
+    assert (out / f"{stem}.map").read_text() == BAZEL_MAP
     assert (out / f"{stem}.map.build").read_text() == "sqlearn 1.0.0, DuckDB 2.0.1\n"
+
+
+BAZEL_MAP = (
+    "# Path: bazel-out/darwin_arm64-fastbuild-release/bin/engine/module/"
+    "_duckdb.abi3.so\n# Object files:\n"
+    "[  1] bazel-out/darwin_arm64-fastbuild-release/bin/engine/module/"
+    "libregistration.lo(registration_loader.o)\n"
+)
+"""The head of Bazel's map of the module (//engine/module:_duckdb.map)."""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# Path: /w/build/cpython-312/_duckdb.abi3.so\n# Object files:\n"
+        "[  1] CMakeFiles/_duckdb.dir/registration_loader.o\n",
+        "",
+    ],
+    ids=["cmakes", "empty"],
+)
+def test_a_release_map_is_bazels_map_of_the_module(tmp_path, monkeypatch, capsys, text):
+    """A map that is not Bazel's link of the module (CMake's, or none) is
+    refused, nothing written: the crash report reads Bazel's object paths."""
+    wheel = _wheel_file(
+        tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl", GOOD
+    )
+    linker_map = tmp_path / "_duckdb.map"
+    linker_map.write_text(text)
+    out = tmp_path / "out"
+    monkeypatch.setattr(_wheel, "_build_line", lambda path: "unused")
+    assert _wheel.main(["--assets", str(wheel), str(linker_map), str(out)]) == 1
+    said = capsys.readouterr().out
+    assert "is not Bazel's map of the module" in said
+    assert "Fix:" in said
+    assert not out.exists()
 
 
 @pytest.mark.parametrize("program", ["abi3audit", "sqlearn"])
@@ -138,16 +172,15 @@ def test_a_check_that_dies_without_a_word_is_a_failure(
     tmp_path, capsys, monkeypatch, program
 ):
     """A module that crashes on import says nothing on its way."""
-    wheel = _wheel_file(
-        tmp_path, "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl", GOOD
-    )
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
 
     def run(command, **given):
         dies = ("abi3audit" in command) == (program == "abi3audit")
         return subprocess.CompletedProcess(command, -11 if dies else 0, "", "")
 
     monkeypatch.setattr(_wheel.subprocess, "run", run)
-    assert _wheel.main([str(wheel)]) == 1
+    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
+    assert _wheel.main(argv) == 1
     out = capsys.readouterr().out
     assert "exit -11" in out
     assert "Fix:" in out
@@ -155,9 +188,7 @@ def test_a_check_that_dies_without_a_word_is_a_failure(
 
 def test_both_of_a_failed_checks_streams_are_said(tmp_path, capsys, monkeypatch):
     """abi3audit writes its findings to one, and a trace goes to the other."""
-    wheel = _wheel_file(
-        tmp_path, "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl", GOOD
-    )
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
     monkeypatch.setattr(
         _wheel.subprocess,
         "run",
@@ -165,14 +196,15 @@ def test_both_of_a_failed_checks_streams_are_said(tmp_path, capsys, monkeypatch)
             command, 1, "found\n", "traced\n"
         ),
     )
-    assert _wheel.main([str(wheel)]) == 1
+    argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
+    assert _wheel.main(argv) == 1
     assert capsys.readouterr().out.splitlines()[:4] == [
         *("abi3audit: found", "abi3audit: traced"),
         *("installed: found", "installed: traced"),
     ]
 
 
-def test_the_wheel_is_checked_installed_by_uv_alone(tmp_path, capsys):
+def test_no_flag_says_the_wheel_is_installed(tmp_path, capsys):
     """The manylinux image has a trial of its own: no flag says it is installed."""
     wheel = _wheel_file(
         tmp_path, "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl", GOOD
@@ -202,27 +234,48 @@ def _recipe(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+WHEEL = "sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl"
+"""The wheel the stand-in Bazel packed, unstamped as a build of the checkout."""
+
+BAZEL = """#!/bin/sh
+echo "bazel $*" >> "{calls}"
+case "$1" in
+  test) exit {test} ;;
+  cquery) echo bazel-out/x/bin/engine/wheel/{wheel} ;;
+  info) echo "{root}" ;;
+esac
+"""
+
+UV = """#!/bin/sh
+while [ "$1" != python ]; do shift; done; shift
+if [ "$1" = -c ]; then exit 0; fi
+echo "$2 $3${{4:+ $4}}" >> "{calls}"
+case "$3" in --ready) exit {ready} ;; --tried) exit {tried} ;; esac
+"""
+
+
 def _package(
-    tmp_path: Path, system: str, codes: dict[str, int]
+    tmp_path: Path, system: str, codes: dict[str, int], depth: str = "fast"
 ) -> tuple[subprocess.CompletedProcess[str], list[str], Path]:
-    """Run the package's recipe on one system, with a stand-in uv that builds a
-    wheel and answers each check by its code; what ran, with the wheel it saw."""
+    """Run ``_build-package`` on one system, with a stand-in Bazel that packed
+    a wheel (read-only, as Bazel's outputs are) and answers its tests by
+    `codes`'s ``test``, and a stand-in uv that answers the image's steps by
+    ``--ready`` and ``--tried``; what ran, and dist/."""
+    calls = tmp_path / "calls"
+    root = tmp_path / "execroot"
+    packed = root / "bazel-out" / "x" / "bin" / "engine" / "wheel" / WHEEL
+    packed.parent.mkdir(parents=True)
+    packed.write_text("the wheel Bazel packed")
+    packed.chmod(0o444)
     tools = tmp_path / "bin"
     tools.mkdir()
-    checks = {name: code for name, code in codes.items() if name != "--ready"}
-    cases = "".join(f"  {name}) exit {code} ;;\n" for name, code in checks.items())
-    # The manylinux step puts the wheel it tagged in the built one's place.
+    (tools / "bazel").write_text(
+        BAZEL.format(calls=calls, test=codes.get("test", 0), wheel=WHEEL, root=root)
+    )
     (tools / "uv").write_text(
-        "#!/bin/sh\n"
-        f'if [ "$1" = build ]; then echo "$*" >> "{tmp_path}/calls"; '
-        "echo built > dist/a-linux.whl; exit; fi\n"
-        'while [ "$1" != python ]; do shift; done\n'
-        f'echo "$3 $4" >> "{tmp_path}/calls"\n'
-        f'if [ "$4" = --ready ]; then exit {codes.get("--ready", 0)}; fi\n'
-        f'if [ "$3" = validation._manylinux ] && '
-        f"[ {codes.get('validation._manylinux', 0)} = 0 ]; "
-        "then rm dist/a-linux.whl; echo tagged > dist/a-manylinux.whl; fi\n"
-        f'case "$3" in\n{cases}esac\n'
+        UV.format(
+            calls=calls, ready=codes.get("--ready", 0), tried=codes.get("--tried", 0)
+        )
     )
     (tools / "uname").write_text(f"#!/bin/sh\necho {system}\n")
     for tool in tools.iterdir():
@@ -230,54 +283,89 @@ def _package(
     work = tmp_path / "work"
     (work / "dist").mkdir(parents=True)
     (work / "dist" / "old.whl").write_text("an earlier wheel")
+    (work / "dist" / ".checked").write_text("an earlier hash")
     _justfile.copy(work)
     done = subprocess.run(
-        ["just", "_package-run"],
+        ["just", "_build-package", depth],
         cwd=work,
-        env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
+        env={
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "SQ_BAZEL": str(tools / "bazel"),
+        },
         capture_output=True,
         text=True,
         check=False,
     )
-    return done, (tmp_path / "calls").read_text().splitlines(), work / "dist"
+    ran = calls.read_text().splitlines() if calls.exists() else []
+    return done, ran, work / "dist"
 
 
-def test_linuxs_wheel_is_tagged_and_tried_before_it_is_checked(tmp_path):
-    """What is checked, and remembered, is the wheel that the image left."""
+TESTED = (
+    "bazel test --test_output=errors //engine/wheel:all "
+    "//tests/validation:test__licences"
+)
+"""The wheel's tests (what it holds, its METADATA, _wheel.py's check
+installed without uv, its two installs) and the licence check of Bazel's
+graph."""
+
+PACKED = [
+    "bazel cquery --output=files //engine/wheel:wheel",
+    "bazel info execution_root",
+]
+
+
+def _git_hash(path: Path) -> str:
+    """git's hash of `path`, as dist/.checked holds it."""
+    return subprocess.run(
+        ["git", "hash-object", str(path)], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def test_the_package_is_bazels_wheel_once_its_tests_passed(tmp_path):
+    """dist/ holds Bazel's wheel alone, writable, and .checked its hash."""
+    done, calls, dist = _package(tmp_path, "Darwin", {})
+    assert done.returncode == 0, done.stderr
+    assert calls == [TESTED, *PACKED]
+    assert sorted(p.name for p in dist.iterdir()) == [".checked", WHEEL]
+    assert (dist / WHEEL).read_text() == "the wheel Bazel packed"
+    assert (dist / ".checked").read_text() == _git_hash(dist / WHEEL)
+    (dist / WHEEL).write_text("writable")
+
+
+def test_deep_reruns_the_wheels_tests(tmp_path):
+    """Bazel's cached passes are not taken."""
+    done, calls, _ = _package(tmp_path, "Darwin", {}, "deep")
+    assert done.returncode == 0, done.stderr
+    assert calls[0] == TESTED.replace("errors", "errors --nocache_test_results")
+
+
+def test_linuxs_wheel_is_tried_in_the_image_before_it_is_remembered(tmp_path):
+    """The image is asked for first: without it the build would be for
+    nothing; the wheel tried is the one in dist/."""
     done, calls, dist = _package(tmp_path, "Linux", {})
     assert done.returncode == 0, done.stderr
     assert calls == [
         "validation._manylinux --ready",
-        "build --wheel --no-config",
-        "validation._manylinux dist/a-linux.whl",
-        "validation._wheel dist/a-manylinux.whl",
-        "validation._licences ",
+        TESTED,
+        *PACKED,
+        f"validation._manylinux --tried dist/{WHEEL}",
     ]
-    assert sorted(p.name for p in dist.iterdir()) == [".checked", "a-manylinux.whl"]
-    digest = subprocess.run(
-        ["git", "hash-object", str(dist / "a-manylinux.whl")],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    assert (dist / ".checked").read_text() == digest
+    assert (dist / ".checked").read_text() == _git_hash(dist / WHEEL)
 
 
-def test_no_other_systems_wheel_goes_to_an_image(tmp_path):
-    """macOS's is as it was."""
-    done, calls, dist = _package(tmp_path, "Darwin", {})
-    assert done.returncode == 0, done.stderr
-    assert calls[1:] == ["validation._wheel dist/a-linux.whl", "validation._licences "]
-    assert (dist / ".checked").exists()
+def test_a_failed_test_of_the_wheel_fails_the_package(tmp_path):
+    """With Bazel's code; no wheel is copied, nothing is remembered."""
+    done, calls, dist = _package(tmp_path, "Darwin", {"test": 3})
+    assert done.returncode == 3
+    assert calls == [TESTED]
+    assert list(dist.iterdir()) == []
 
 
 def test_a_linux_wheel_that_was_not_tried_fails(tmp_path):
-    """Whatever the other checks say, and by its own code; they run all the same,
-    and nothing is remembered."""
-    codes = {"validation._manylinux": 3, "validation._wheel": 1}
-    done, calls, dist = _package(tmp_path, "Linux", codes)
-    assert done.returncode == 3
-    assert calls[3:] == ["validation._wheel dist/a-linux.whl", "validation._licences "]
+    """By its own code, and nothing is remembered."""
+    done, _, dist = _package(tmp_path, "Linux", {"--tried": 5})
+    assert done.returncode == 5
     assert not (dist / ".checked").exists()
 
 
@@ -286,70 +374,6 @@ def test_a_linux_wheel_that_cannot_be_tried_is_not_built(tmp_path):
     done, calls, _ = _package(tmp_path, "Linux", {"--ready": 1})
     assert done.returncode == 1
     assert calls == ["validation._manylinux --ready"]
-
-
-@pytest.mark.parametrize("failed", ["_wheel", "_licences"])
-@pytest.mark.parametrize("system", ["Linux", "Darwin"])
-def test_a_check_after_it_that_fails_fails_the_package(tmp_path, system, failed):
-    """With its code, and nothing is remembered."""
-    done, _, dist = _package(tmp_path, system, {f"validation.{failed}": 4})
-    assert done.returncode == 4
-    assert not (dist / ".checked").exists()
-
-
-def test_the_package_type_checks_the_wheel_it_builds(tmp_path):
-    """A stand-in uv builds a wheel without the module: the real checks refuse
-    it, the licences are read all the same, and the type fails."""
-    name = "sqlearn-0.1.dev9-cp312-abi3-macosx_27_0_arm64.whl"
-    bad = _wheel_file(
-        tmp_path, name, tuple(m for m in GOOD if not m.startswith("_duckdb"))
-    )
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    (tools / "uname").write_text("#!/bin/sh\necho Darwin\n")
-    (tools / "uname").chmod(0o755)
-    (tools / "uv").write_text(
-        "#!/bin/sh\n"
-        f'echo "$*" >> "{tmp_path}/calls"\n'
-        f'if [ "$1" = build ]; then mkdir -p dist; cp "{bad}" dist/; exit; fi\n'
-        'while [ "$1" != python ]; do shift; done; shift\n'
-        'if [ "$2" = validation._licences ]; then exit 0; fi\n'
-        f'exec "{sys.executable}" "$@"\n'
-    )
-    (tools / "uv").chmod(0o755)
-    work = tmp_path / "work"
-    (work / "dist").mkdir(parents=True)
-    (work / "dist" / "old.whl").write_text("an earlier wheel")
-    _justfile.copy(work)
-    done = subprocess.run(
-        ["just", "_package-run"],
-        cwd=work,
-        env={
-            **os.environ,
-            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
-            "PYTHONPATH": str(REPO),
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 1, done.stdout + done.stderr
-    assert "_duckdb" in done.stdout
-    assert "Fix:" in done.stdout
-    assert "validation._licences" in (tmp_path / "calls").read_text()
-    assert [p.name for p in (work / "dist").iterdir()] == [name]
-
-
-def test_what_tags_and_tries_the_wheel_reruns_it():
-    """A change of the image, of what is asked in it, or of how readelf is found."""
-    from validation import _checks
-
-    assert {
-        "validation/_manylinux.py",
-        "validation/_wheel.py",
-        "validation/_llvm.py",
-        "tools/images.txt",
-    } <= set(_checks.TASKS["package"].inputs)
 
 
 def test_the_release_assets_recipe_reaches_the_copy(tmp_path):
@@ -461,6 +485,20 @@ def test_a_wheel_is_installed_from_its_record_without_uv(tmp_path, capsys, monke
     argv = ["--site-packages", str(_dependency(tmp_path)), str(wheel)]
     assert _wheel.main(argv) == 0, capsys.readouterr().out
     assert capsys.readouterr().out == f"{STAND_IN_NAME}: sound\n"
+    assert not mark.exists()
+
+
+def test_no_uv_checks_the_wheel(tmp_path, capsys, monkeypatch):
+    """The one way a wheel is checked installed is our installer's: with no
+    folder of its dependencies named, it is refused, saying how, and no uv
+    is started."""
+    wheel = _recorded_wheel(tmp_path, STAND_IN)
+    mark = _failing_uv(tmp_path, monkeypatch)
+    monkeypatch.setattr(_wheel, "_abi3audit", lambda path: [])
+    assert _wheel.main([str(wheel)]) == 1
+    out = capsys.readouterr().out
+    assert "--site-packages" in out
+    assert "Fix:" in out
     assert not mark.exists()
 
 

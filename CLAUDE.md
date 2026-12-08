@@ -59,22 +59,26 @@ built.
   centred columns as a DuckDB aggregate, BLAS under it), is built: spec
   `docs/specs/archived/native-engine-phase-2.md`, plan
   `docs/plans/archived/2026-12-02-native-engine-phase-2.md`, ADRs 0087–0088,
-  issue #80. The library is rewritten in C++
-  (ADR 0070, superseding 0067), from scratch: the old Python, its tests and
-  runners are in `old_python/`, never run (ADR 0073), and the rewrite comes
-  before any new area. sqlearn's own models are a goal, built in the engine;
-  outside models stay supported (ADR 0017, 0068). The Actions and caches work is
-  built: spec `docs/specs/archived/actions-and-caches.md`, plan
+  issue #80. The library is rewritten in C++ (ADR 0070, superseding 0067), from
+  scratch: the old Python, its tests and runners are in `old_python/`, never run
+  (ADR 0073), and the rewrite comes before any new area. sqlearn's own models
+  are a goal, built in the engine; outside models stay supported (ADR 0017,
+  0068). The Actions and caches work is built: spec
+  `docs/specs/archived/actions-and-caches.md`, plan
   `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADR 0082, the page
   `docs/architecture/stores.md`, issue #90; Linux and Windows are developed and
   proven on GitHub alone (ADR 0083). The justfile's one grammar and GitHub's
   actions as its pieces are built: specs `docs/specs/justfile.md` and
   `docs/specs/archived/github-actions.md`, plans in `docs/plans/archived/`,
-  issue #92. **Next:** the build and the checks move to Bazel (#106, ADR 0090,
-  spec `docs/specs/bazel.md`, the index plan `docs/plans/2026-12-03-bazel.md`
-  and one plan a part): parts 1 to 6 and 8 (Windows, #89's stages 1 and 2)
-  are done, part 7, the cut-over, is next; then Phase 3b (#81), from
-  `HANDOFF.md`'s "Next up".
+  issue #92. The build and the checks are on Bazel (#106, ADR 0090, spec
+  `docs/specs/archived/bazel.md`, the index plan
+  `docs/plans/archived/2026-12-03-bazel.md` and one plan a part, all archived):
+  parts 1 to 8 are built, the cut-over (part
+  7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds
+  none of our code. **Next:** the audit of what still runs twice
+  (`docs/plans/2026-12-04-bazel-audit-by-change.md`), on Tomas's word; the
+  review of the tooling's size; then Phase 3b (#81), from `HANDOFF.md`'s
+  "Next up".
 
 Rules from the ADRs:
 
@@ -99,11 +103,14 @@ Rules from the ADRs:
   `sqlearn` holds `sqlearn/`, `duckdb/` and the one binary with sqlearn's
   C++ inside. With numpy it is the whole runtime; anything else needs a
   written reason (0005, 0057, 0060, 0061).
-- The C++ is C++23, built by CMake under `just`: Apple clang for the release and
+- The C++ is C++23, built by Bazel under `just`: Apple clang for the release and
   everyday builds, the LLVM pixi locks for clang-tidy, clangd, the sanitizers
   Apple clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks
   for everything, the release wheel included (0008, 0084,
-  0085, spec §3.8 of `docs/specs/native-engine-phase-1.md`).
+  0085, 0090, spec §3.8 of `docs/specs/native-engine-phase-1.md`). Our flags
+  are in one file, `engine/bazel/flags.bzl`; DuckDB is a CMake build that
+  Bazel starts, compiled with its own flags (its `-march=x86-64-v3` on Linux
+  x64, Tomas's open question beside ADR 0062's safe build).
 - Runtime code carries only permissive licences approved by the OSI (MIT,
   BSD, Apache-2.0, PSF, Boost, zlib, Unicode, ISC), never copyleft, each
   listed in the third-party file (0004, 0066). Three exceptions, by name:
@@ -222,11 +229,13 @@ commit both of these into it, without being asked:
 
 - **Once per clone, run `just setup`.** It installs the git hooks, checks the
   locked tools (`bash tools/fetch.sh`, ADR 0084) and proves them
-  (`just doctor`), fetches the submodules and syncs the environment, which
-  builds DuckDB with sqlearn's C++ (minutes the first time). Homebrew gives
-  just and uv alone (and libomp, for a dev dependency); every other tool is the
-  lock's, and Xcode's build is `tools/expected.toml`'s. How a tool's version
-  moves: `docs/architecture/setup.md`.
+  (`just doctor`), fetches the submodules and Bazel's repositories, syncs the
+  environment, which compiles nothing, and builds the module with Bazel into
+  `build/module/` (`just build local module`; DuckDB's step takes minutes the
+  first time). Run `just build local module` again after a C++ change, or
+  `.venv` imports the old binary. Homebrew gives just and uv alone; every other
+  tool is the lock's, and Xcode's build is `tools/expected.toml`'s. How a tool's
+  version moves: `docs/architecture/setup.md`.
 - **One grammar:**
   `just [options] <task> <where> <what ...> [fast | deep | sweep]`, as
   `just test local python engine`. The tasks are `check`, `test`, `validate`,
@@ -235,38 +244,36 @@ commit both of these into it, without being asked:
   `justfile`'s comment explains all of it, and each file under `just/` its own
   task. `fast`, the default, skips what passed on the same inputs; `deep` skips
   nothing; `sweep` proves the skipping.
-- **The checks run in two tiers (ADR 0090): by change at every commit, and in
-  full only on Tomas's word.** Until the move to Bazel cuts over (spec
-  `docs/specs/bazel.md` §5), the old commands serve them as follows.
-- **At every commit, the tests of what the commit touches pass:**
-  `just test local engine` for the C++, `just test local sql` for the
-  extension, `just test local python` for the Python and the tooling, the
-  Bazel targets of a Bazel file. A docs-only commit needs the hook alone. The
-  pre-commit hook runs `just pre-commit` (lint, ty, the
-  spelling, the docstrings' signatures, the lockfile, gitleaks) over the files
-  going into the commit and refuses the commit when it fails; the commit-msg
-  hook runs commitlint. Never `--no-verify`. Run `just fmt local all` before
-  you commit: it wraps the Markdown at 80 columns and formats the Python, the
-  C++ and the CMake files, and nothing else reformats your files.
-- **Before you say any work is done, `just check local all`, every test type the
-  work touches, and the validation runner of a group whose numbers it touches
-  (`just validate local <runner>`, ADR 0016) pass.** Name each command that ran
-  and passed.
-- **`just verify local` and `just verify local deep` run only on Tomas's
-  word**: `verify` still holds the release proofs (fuzzing, every sanitizer,
-  the leak check, mutation, coverage, the wheel), 17 minutes after one changed
-  C++ line. Ask, saying the cost, before a group or a phase merges, before a
-  release, and after a change to flags, toolchains or tools. `verify` runs every
-  type of `check`, `test`, `validate` and `build`, each piece only when what it
-  reads changed since it passed (by group: a comment, a CMake comment or a docs
-  edit reruns almost nothing), every one even when another fails, and remembers
-  the tree that passed (nothing uncommitted but the checks' outputs), so a
-  passed tree (after a fast-forward or a merge too) runs nothing again in the
-  same place (Python, platform, machine, tools), and everything in a new one.
-  `just dry=yes verify local` shows what would run, and runs nothing.
-  `just verify local deep` is the release proof: nothing skipped, every Python,
-  by hand before `1.0.0` (an hour or more). A reviewer's verdict says which ran
-  and passed. How a check finds what changed: `docs/architecture/testing.md`.
+- **The checks run in two tiers (ADR 0090), by change and full, and when each
+  runs is one table: "When each tier runs" in `docs/architecture/testing.md`.**
+  Read it before a commit and before you call work done; in short, the table
+  being the rule: at a commit, the hook and the tests of what the commit touches
+  (`just test local engine`, `sql`, `python`, or `just check local <type>`; for
+  a package no type of `just test local` selects, such as `//engine/module`,
+  `//engine/sqllogic`, `//engine/bazel/duckdb`, `//engine/wheel`, `//:` or
+  `//validation`,
+  `tools/bin/bazel test --test_tag_filters=-full <its package>/...` or
+  `just verify local`); when work is done, `just check local all`, the test
+  types it touches, `just validate local <area>` where its numbers move (ADR
+  0016), and `just verify local`, the by-change tier; `just verify local deep`,
+  the full tier, only on Tomas's word, asked for with its cost. Name each
+  command that ran and passed; a reviewer's verdict says which ran.
+- **Bazel's caches are the only memory**: `fast`, the default, takes a test's
+  cached result when nothing it reads changed; `deep` reruns every test, with
+  compiles and links from the cache; `sweep` proves the skipping. A test that
+  reads a file it does not declare is not rerun when that file changes.
+  `just dry=yes verify local` shows what would run, and runs nothing. How it
+  works: `docs/architecture/testing.md`.
+- **The hook**: the pre-commit hook runs `just pre-commit` (lint, ty, the
+  spelling, the docstrings' signatures, the lockfile, buildifier's format,
+  gitleaks) over the files going into the commit and refuses the commit when
+  it fails; the commit-msg hook runs commitlint. Never `--no-verify`. Run `just
+  fmt local all` before you commit: it wraps the Markdown at 80 columns and
+  formats the Python, the C++, the CMake and the Bazel files, and nothing else
+  reformats your files.
+- **The committed validation results** under `validation/` are written by `just
+  build local results` (the runners in `.venv`); `just validate local <area>`
+  is the gate and writes nothing.
 - **`just --list` names every command**, and `just <task> local` its types. Each
   command ends with a table of what passed, failed or was skipped, and why.
 - **The conventions are in `docs/architecture/`**: the layout, the Python

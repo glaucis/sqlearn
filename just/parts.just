@@ -2,10 +2,6 @@
 # The hook runs them on an export of the index, which has no .git, so they
 # remember nothing and look at every file.
 
-# How a check runs only when what it reads changed (tests set it on a scratch repository)
-bare_checks := "uv run --no-project python -m validation._checks"
-checks := "uv run --locked python -m validation._checks"
-
 # Lint the Python and check its formatting
 [private]
 _lint-python:
@@ -33,6 +29,24 @@ _spelling:
 _lockfile: _tools-build
     uv lock --check
 
+# buildifier's formatting alone, as the Bazel check's format step runs it, so a
+# commit of a Bazel file is clean by the hook alone (ruling 12 of part 7a):
+# over git's Bazel files in a checkout, every one of the export's (the hook's,
+# which has no .git). Its lint is the Bazel check's.
+# Check the Bazel files' formatting
+[private]
+_bazel-format:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    list=(find . -type f '(' -name BUILD.bazel -o -name '*.bzl' -o -name MODULE.bazel -o -name REPO.bazel ')' -print0)
+    if [ -e .git ]; then
+        list=(git ls-files -z -- ':(glob)**/BUILD.bazel' ':(glob)**/*.bzl' ':(glob)**/MODULE.bazel' ':(glob)**/REPO.bazel')
+    fi
+    if ! "${list[@]}" | xargs -0 -r buildifier --mode=check --lint=off; then
+        echo "Fix: just fmt local bazel, then stage what it changed"
+        exit 1
+    fi
+
 # Compare each docstring under src/, or in the files named, with its signature
 # (pydoclint); DOC111, types written in the docstring, is numpydoc's own style
 # and is not a finding
@@ -52,14 +66,6 @@ _docstring-args *files:
     if [ -n "$bad" ]; then printf '%s\n' "$bad"; exit 1; fi
     # a failure with no DOC line at all is an error, not a pass
     if [ $rc -eq 1 ] && ! grep -q 'DOC111' <<<"$out"; then printf '%s\n' "$out"; exit 1; fi
-
-# The bindings' headers too; they build alone in the wheel's build as well.
-# Build every header under engine/src alone, on the llvm-dev preset
-[private]
-_headers-alone:
-    cd engine && cmake --preset llvm-dev
-    cd engine && cmake --build --preset llvm-dev --target sq_headers_alone sq_headers_alone_bindings
-    touch engine/build/llvm-dev/.sq-last-used
 
 # Search the package for the development data's name
 [private]

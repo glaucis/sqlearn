@@ -13,7 +13,7 @@ rebuilds the execution root in TEST_TMPDIR as clang-tidy's test does
 (tidy_test.execution_root), rewrites the line with the root
 (compile_lines.rewrite: every group header named by its absolute source
 path), and runs the locked include-what-you-use on it, with today's
-arguments (validation/_tidy.py's iwyu): `--error`, `--no_fwd_decls`, each
+arguments: `--error`, `--no_fwd_decls`, each
 mapping (engine/iwyu.imp, and python3.8.imp, which include-what-you-use
 ships), and `--check_also` for the headers of engine/src under the root, so
 a header with no source of its own (core/expects.hpp) is checked through the

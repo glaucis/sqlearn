@@ -31,6 +31,12 @@ exempted by an ADR of its own, as the rule below says.
 Amended by [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)
 (2026-12-03): the release proofs run in the full tier, only on Tomas's word
 (below).
+Amended at part 7 of the move to Bazel (2026-12-07): the warnings are the
+rows of `engine/bazel/flags.bzl` (`_WARNINGS`, `_MSVC_WARNINGS`), not
+`engine/cmake/warnings.cmake`, which is gone; the sanitizers, fuzzing and
+the static analysis are Bazel test targets, the sanitizers and fuzzing in the
+full tier (`just verify local deep`, and `bazel.yml`'s `tier=full` started by
+hand).
 
 ## Context
 
@@ -90,6 +96,6 @@ proofs in the full tier, run only on Tomas's word: every sanitizer, the leak
 check, fuzzing, mutation and coverage. A data race, a leak or a fuzzing find is
 then caught at the next full run, not at the commit that brought it; until the
 cut-over to Bazel the full run is `just verify local`.
-[The spec](../specs/bazel.md) keeps AddressSanitizer with
+[The spec](../specs/archived/bazel.md) keeps AddressSanitizer with
 UndefinedBehaviorSanitizer in the by-change tier, as the flavour the C++ tests
 run in (§5, the agent's call). Every rule above still holds.

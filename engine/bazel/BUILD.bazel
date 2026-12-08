@@ -4,12 +4,16 @@
 # test runs (sql_test.bzl), the main each Python test runs (pytest.bzl), and
 # tree.bzl, as data of its own test.
 
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
+load("//engine/bazel:identity.bzl", "SQ_PIN_READER")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
+load("//engine/bazel:site.bzl", "SQ_SITE_COMMAND")
 
 # The per-directory checks (engine/bazel/checks.bzl): the main each runs, the
 # cover test's body (//:checks_cover_test), the warnings buildifier's lint
@@ -20,6 +24,7 @@ exports_files(
         "buildifier_warnings.txt",
         "check_main.py",
         "checks_cover.py",
+        "site_main.py",
         "validate_main.py",
     ],
     visibility = ["//visibility:public"],
@@ -65,6 +70,41 @@ py_library(
 )
 
 exports_files(["sql_test.sh"])
+
+# The one reader of engine/cmake/pins.cmake (identity.bzl's SQ_PIN_READER),
+# as a file a test's shell sources: `pin NAME` prints the pin of the file at
+# $pins. LF line ends on every place, as the actions' shell reads them.
+write_file(
+    name = "pin_reader",
+    out = "pin_reader.sh",
+    content = [SQ_PIN_READER],
+    newline = "unix",
+    visibility = ["//engine:__subpackages__"],
+)
+
+# The site's command (site.bzl's SQ_SITE_COMMAND), as a file: its refusal of
+# a duckdb/_version.py whose version line is missing or doubled upstream.
+write_file(
+    name = "site_command",
+    out = "site_command.sh",
+    content = [SQ_SITE_COMMAND],
+    newline = "unix",
+)
+
+sh_test(
+    name = "site_version_line_test",
+    size = "small",
+    srcs = ["site_version_line_test.sh"],
+    args = ["$(rootpath :site_command)"],
+    data = [":site_command"],
+)
+
+# The build identity's template (engine/bazel/identity.bzl), which
+# core/version.cpp's build_identity.hpp is written from.
+exports_files(
+    ["build_identity.hpp.in"],
+    visibility = ["//visibility:public"],
+)
 
 # A translation unit's compile line for the C++ checks, from Bazel's own
 # CppCompile action (engine/bazel/tidy.bzl): the group headers'
@@ -147,13 +187,16 @@ exports_files(["leaks_test.sh"])
 exports_files(["fuzz.sh"])
 
 # The full tier's one command (engine/bazel/full.sh), for the test of its
-# rows beside flags.bzl's flavours (//engine/bazel/tests:full_rows_test) and
-# for bazel.yml's test, which reads the rows' names from it.
+# rows beside flags.bzl's flavours (//engine/bazel/tests:full_rows_test), for
+# bazel.yml's test, which reads the rows' names from it, and for the test of
+# just's selections (//tests/validation:test__bazel), which reads its
+# patterns and flags.bzl's flavours of the locked LLVM.
 exports_files(
     ["full.sh"],
     visibility = [
         "//engine/bazel/tests:__pkg__",
         "//tests/checks:__pkg__",
+        "//tests/validation:__pkg__",
     ],
 )
 
@@ -166,7 +209,10 @@ exports_files(
 
 exports_files(
     ["flags.bzl"],
-    visibility = ["//engine/bazel/tests:__pkg__"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
 )
 
 py_binary(
@@ -179,13 +225,15 @@ py_binary(
     deps = ["//validation:lib"],
 )
 
-# The tests a Linux run, and a Windows run, skips as incompatible, a list a
-# system and a section a row: read by bazel.yml's skip check
-# (validation/_bazel_runs.py skipped), held by its test and by one_home_test
-# to be the one list of their system, both of one scheme.
+# The tests a macOS run, a Linux run and a Windows run skip as
+# incompatible, a list a system and a section a row: read by bazel.yml's
+# skip check (validation/_bazel_runs.py skipped --place), held by its test
+# and by one_home_test to be the one list of their system, all of one
+# scheme.
 exports_files(
     [
         "skipped_on_linux.txt",
+        "skipped_on_macos.txt",
         "skipped_on_windows.txt",
     ],
     visibility = [

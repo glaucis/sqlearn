@@ -1,7 +1,7 @@
 """The C++ tests that are not a group's own program
 (docs/specs/bazel-inventory.md, §1.1): Bazel's form of
-engine/tests/CMakeLists.txt's must-not-compile cases
-and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
+the must-not-compile cases and canaries, and of the fuzz targets and
+replays, which CMake's build of our code once built.
 
 - sq_must_not_compile: a source that breaks one of our warnings must fail to
   compile with that warning's diagnostic, and its control, the same source
@@ -27,7 +27,7 @@ and canaries, and of engine/fuzz/CMakeLists.txt's fuzz targets and replays.
   (flags.bzl's SQ_TEST_ENVIRONMENT) before the user's, with the program's
   .dSYM beside it and the symbolizer of the compiler in force. Every test
   program and canary of ours runs so (sq_group's too), as CMake's
-  sq_test_environment gives every test of a preset its options. With
+  sq_test_environment gave every test of a preset its options. With
   `sanitized`, the program is of the sanitized DuckDB's configuration
   (engine/bazel/sanitize.bzl): its options and its symbolizer, the locked
   LLVM's, are that flavour's.
@@ -73,8 +73,7 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
     fails with `diagnostic`; `:<name>.control` only when the same source,
     with `-Wno-<warning>` added (MSVC's `msvc_off`) and nothing else
     changed, compiles. A case with no `msvc_off` is not built on Windows, as
-    CMake leaves it out under MSVC (engine/tests/CMakeLists.txt, lines
-    10-31).
+    CMake left it out under MSVC.
 
     Args:
         name: The case's name, CTest's must_not_compile.<name>.
@@ -138,7 +137,7 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
         )
 
 # Each sanitizer's canary: its name in engine/tests/canary/, what it reports
-# (engine/tests/CMakeLists.txt, lines 64-99), where the report must say the
+#, where the report must say the
 # fault is (its source's name: a report that found no debug information names
 # an address, main+0x2dc, not the file and line) and the settings of
 # engine/BUILD.bazel under which the flavour carries the sanitizer
@@ -157,8 +156,8 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
 # LeakSanitizer's is built in lsan and in dev wherever its leak check is on
 # (//engine:dev_with_leak_check: the locked LLVM's dev, on macOS under
 # --config=llvm and on Linux always). The sanitized DuckDB's flavour,
-# sanitize, carries all three, as CMake's sqllogic-sanitize preset adds
-# them (engine/sqllogic/CMakeLists.txt, lines 162-168).
+# sanitize, carries all three, as CMake's sqllogic-sanitize preset added
+# them.
 #
 # On a Mac the canary's `where` alone is a weak guard of the .dSYM: Xcode's
 # atos also finds a .dSYM anywhere Spotlight has indexed (~/.cache among
@@ -171,7 +170,7 @@ def sq_must_not_compile(name, src, warning, deps = [], diagnostic = None, same_f
 # //engine:dev_under_clang), and its debug the debug heap's leak check,
 # linked into every test program there (flags.bzl's SQ_TEST_PROGRAM_DEPS):
 # its canary, msvc_leak, a Catch2 program of ours with our warnings, as
-# CMake builds it (engine/tests/CMakeLists.txt, lines 79-92). Its report
+# CMake builds it. Its report
 # lists blocks, not files, so it has no `where`.
 _SANITIZERS = {
     "address": struct(
@@ -393,7 +392,7 @@ def sq_canary(name, src, sanitizer):
     holds the sanitizer's report and the fault's file (expect_finding.sh),
     run through the launcher with the flavour's sanitizer options
     (sq_launched_test). In a flavour without the sanitizer neither is
-    built, as CMake adds a canary to its sanitizer's presets alone; `bazel
+    built, as CMake added a canary to its sanitizer's presets alone; `bazel
     test //engine/...` skips them there. `:<name>_flavours` reads the two's
     constraints, the program's compile options and the flavour's sanitizer
     options in the flavour at hand, for canaries_test.

@@ -1,5 +1,5 @@
 # sqlearn's engine under Bazel (docs/specs/bazel.md), beside the CMake build:
-# the flavour of our sources, as hardening.cmake's SQ_FLAVOR. The flags each
+# the flavour of our sources, CMake's SQ_FLAVOR before Bazel. The flags each
 # flavour gives are engine/bazel/flags.bzl's; .bazelrc has one --config each.
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
@@ -16,24 +16,15 @@ load("//engine/bazel:tier_test.bzl", "sq_tier_test")
 
 package(default_visibility = ["//visibility:public"])
 
-# The pins and the build identity's template, read by the build identity
-# (engine/bazel/identity.bzl) and the pins test (engine/bazel/tests); the pins
-# and the two files of engine/cmake/ beside them that DuckDB's step includes
-# (ccache.cmake's compiler check, tools.cmake's locked tools), its inputs
-# (engine/bazel/duckdb/).
+# The pins, read by the build identity (engine/bazel/identity.bzl) and the
+# pins test (engine/bazel/tests); the pins and the two files of engine/cmake/
+# beside them that DuckDB's step includes (ccache.cmake's compiler check,
+# tools.cmake's locked tools), its inputs (engine/bazel/duckdb/).
 exports_files([
-    "cmake/build_identity.hpp.in",
     "cmake/ccache.cmake",
     "cmake/pins.cmake",
     "cmake/tools.cmake",
 ])
-
-# What the tooling's Python tests read of the engine's sources
-# (tests/validation): the groups CMake declares (the benchmarks' queue).
-exports_files(
-    ["CMakeLists.txt"],
-    visibility = ["//tests/validation:__pkg__"],
-)
 
 # Mull's settings: an input of every compile of ours in mutate
 # (engine/bazel/flags.bzl, SQ_COMPILER_INPUTS), which the plugin reads
@@ -66,22 +57,34 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# The CMake files, which the tests of the docs' commands and of the tools by
-# path read (tests/docs, tests/checks): the commands they name, the tools
-# they take.
+# DuckDB's step's CMake files of engine/cmake/ (the pins, ccache.cmake and
+# tools.cmake), the definitions gersemi formats the step's project by
+# (//:gersemi_settings), and what the tests of the docs' commands and of the
+# tools by path read (tests/docs, tests/checks): the commands they name, the
+# tools they take. CMake builds nothing else of ours
+# (//engine/bazel/tests:cmake_files_test).
 filegroup(
     name = "cmake_definitions",
-    srcs = glob(["cmake/*.cmake"]),
+    srcs = [
+        "cmake/ccache.cmake",
+        "cmake/pins.cmake",
+        "cmake/tools.cmake",
+    ],
     visibility = ["//:__pkg__"],
 )
 
 filegroup(
     name = "cmake_files",
-    srcs = ["CMakeLists.txt"] + glob(["cmake/*.cmake"]),
+    srcs = [
+        "cmake/ccache.cmake",
+        "cmake/pins.cmake",
+        "cmake/tools.cmake",
+        "//engine/bazel/duckdb:CMakeLists.txt",
+    ],
     visibility = ["//tests:__subpackages__"],
 )
 
-# The flavours of CMake's presets (docs/specs/bazel-inventory.md, §1.2;
+# The flavours, once CMake's presets (docs/specs/bazel-inventory.md, §1.2;
 # engine/bazel/flags.bzl's SQ_FLAVORS), each filled in at the places
 # flags.bzl names; any other fails the build.
 #
@@ -134,7 +137,7 @@ filegroup(
 ]
 
 # dev where Clang compiles: its UndefinedBehaviorSanitizer, which MSVC has
-# not (hardening.cmake, lines 81-87), and so its canary.
+# not, and so its canary.
 selects.config_setting_group(
     name = "dev_under_clang",
     match_any = [
@@ -161,8 +164,7 @@ selects.config_setting_group(
 # on Linux always, where the locked Clang is the one compiler. There
 # AddressSanitizer's leak check is on (ASAN_OPTIONS=detect_leaks=1,
 # flags.bzl's SQ_TEST_ENVIRONMENT) and LeakSanitizer's canary is built, as
-# CMake's llvm-dev preset gives both (hardening.cmake, lines 176-184;
-# engine/tests/CMakeLists.txt, lines 75-78). Apple's runtime refuses
+# CMake's llvm-dev preset gave both. Apple's runtime refuses
 # detect_leaks=1 on Apple silicon, so dev under Xcode's clang has neither.
 selects.config_setting_group(
     name = "dev_under_locked_llvm_on_mac",
@@ -211,8 +213,8 @@ sq_mutate_test(
 )
 
 # The coverage gate of our C++ (engine/bazel/coverage.bzl), on the programs
-# CMake's `just test local coverage` runs (every CTest test of its coverage
-# preset that runs a program of ours): each group's tests, the groups found
+# CMake's `just test local coverage` ran (every CTest test of its coverage
+# preset that ran a program of ours): each group's tests, the groups found
 # as the subpackages of src/ but bindings/, and each replay on its kept
 # corpus. The full tier's, in coverage alone, on macOS:
 #   tools/bin/bazel test --config=llvm --config=coverage --test_tag_filters= //engine:coverage_test
@@ -235,7 +237,8 @@ sq_tier_test(
 # The layering's manifest of Bazel's groups (engine/bazel/layering.bzl): each
 # sq_group's entry, its name, folder and group dependencies, named here one
 # by one, and the folders no group may include (CMake's sq_groups.json's
-# shared directories).
+# shared directories). The bench queue holds a script's GROUPS to it
+# (validation/_bench.py), and its tests read it (tests/validation).
 sq_groups_manifest(
     name = "groups",
     groups = [
@@ -249,6 +252,7 @@ sq_groups_manifest(
         "engine/src/bindings",
         "engine/extension",
     ],
+    visibility = ["//tests/validation:__pkg__"],
 )
 
 # The layering check on it: the rules Bazel's layering_check has no twin of
@@ -285,11 +289,7 @@ sq_layering_entry_test(
 
 # Format, lint and spelling, one test a kind a directory of this package's
 # files (engine/bazel/checks.bzl), less what git ignores and a run writes.
-sq_checks(
-    exclude = {
-        ".compiler-stamp": "the compiler's identity, one of uv's cache keys, written by just",
-    },
-)
+sq_checks()
 
 # Every BUILD.bazel and .bzl file under engine/, which
 # //engine/bazel/tests:one_home_test reads (engine/bazel/bazel_files.bzl).

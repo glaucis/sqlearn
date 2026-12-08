@@ -1,7 +1,7 @@
 /// @file
-/// The build identity, from the header engine/CMakeLists.txt writes into
-/// the build directory for this file alone (sq_build_identity), so a new
-/// version recompiles only it.
+/// The build identity, from the header Bazel writes for this file alone
+/// (sq_build_identity, engine/bazel/identity.bzl), so a new version
+/// recompiles only it.
 #include "core/version.hpp"
 
 #include "build_identity.hpp"

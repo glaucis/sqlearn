@@ -1,30 +1,37 @@
-# Bazel's build and tests on one Linux or Windows place (docs/specs/bazel.md,
-# parts 4 and 8 of docs/plans/2026-12-03-bazel.md): the by-change tier under
-# --config=ci, the wheel's tests, the wheel shown by auditwheel and tried in the
-# manylinux image, and, when asked, today's commands on the same runner, to set
-# beside it. Windows builds no wheel (stage 3 of #89): there `wheel` is read as
-# false, and said so. On Windows every run begins with the analysis of //...,
-# which names each target with no Windows answer, and its default patterns are
-# //..., as elsewhere, since part 8b gave Windows its Python (task 10, which
-# widened part 8a's ruling 19). Bazel's disk cache, its downloads and DuckDB's ccache are one
-# Actions cache entry a run (docs/architecture/stores.md), restored as the
-# newest of the place, pruned only after a whole run that passed (the default
-# patterns, and the wheel where the place builds one), saved however the run
-# ended when it added a file. By hand alone, on a branch too (ADR 0086); the
-# caches' cleaning ends every run. With tier full, the tests are the full tier's
-# rows of the place's system (engine/bazel/full.sh --place linux or windows,
-# parts 5 and 8 of the plan): every test of each row run afresh, the patterns
-# given not read; its entry is saved as any run's, and never pruned, since a
-# row reads other configurations' files than the by-change tier's.
+# Bazel's build and tests on one place (docs/specs/bazel.md, parts 4, 7 and 8
+# of docs/plans/2026-12-03-bazel.md), started by `just <task> macos | linux |
+# windows ...` (validation/_remote.py) or by hand, or called by another
+# workflow with the same inputs. `types` names what to test: `//...`, every test, or the
+# types of a command by name (`test:python check:format`), which the runner
+# resolves on its own checkout (`just runner bazel select`, part 7b's ruling
+# 15), never a list of labels. The by-change tier runs under --config=ci,
+# then the wheel's tests, the wheel copied out, on Linux shown by auditwheel
+# and tried in the manylinux image. macOS runs on GitHub's
+# xcode-27 (part 7b's task 11), its Xcode the one tools/expected.toml names
+# for the runner (the prepare action's `just runner tools` sets
+# DEVELOPER_DIR). Windows builds no wheel (stage 3 of #89): there `wheel` is
+# read as false, and said so. On Windows every run begins with the analysis
+# of //..., which names each target with no Windows answer. Bazel's disk
+# cache, its downloads and DuckDB's ccache are one Actions cache entry a run
+# (docs/architecture/stores.md), restored as the newest of the place, pruned
+# only after a whole run that passed (`//...`, and the wheel where the place
+# builds one), saved however the run ended when it added a file. By hand
+# alone, on a branch too (ADR 0086); the caches' cleaning ends every run.
+# With tier full, the tests are the full tier's rows of the place's system
+# (engine/bazel/full.sh --place macos, linux or windows): every test
+# of each row run afresh, `types` not read; its entry is saved as any run's,
+# and never pruned, since a row reads other configurations' files than the
+# by-change tier's. Every run uploads its table, bazel-<place>-tested, a row
+# a type (or of every test, or a row of the full tier), which `just` prints.
 name: Bazel
 
-run-name: bazel ${{ inputs.place }} ${{ inputs.tier }}
+run-name: bazel ${{ inputs.place }} ${{ inputs.tier }} ${{ inputs.types }}
 
 on:
   workflow_dispatch:
     inputs:
       place:
-        description: The place, linux-x64, linux-arm64, windows-x64 or windows-arm64
+        description: The place, macos-arm64, linux-x64, linux-arm64, windows-x64 or windows-arm64
         required: true
         type: string
       tier:
@@ -35,8 +42,8 @@ on:
           - change
           - full
         default: change
-      patterns:
-        description: The target patterns to test, a space between (the change tier alone)
+      types:
+        description: What to test, a space between, the change tier alone; //... (every test) or task:type names, as test:python
         required: false
         type: string
         default: //...
@@ -51,15 +58,63 @@ on:
           - profile
         default: dev
       wheel:
-        description: Test the wheel too (Linux alone)
+        description: Test the wheel too (macOS and Linux alone)
         required: false
         type: boolean
         default: true
-      today:
-        description: Run today's commands on the same kind of runner, to compare
+      cold:
+        description: Restore and save no cache entry, Bazel's disk cache and DuckDB's ccache off (the release's)
         required: false
         type: boolean
         default: false
+      version:
+        description: The version the wheel is stamped with (--//engine:version), as just release version prints it; empty for none
+        required: false
+        type: string
+        default: ""
+      lock:
+        description: Update MODULE.bazel.lock with this place's facts and upload it
+        required: false
+        type: boolean
+        default: false
+
+  # The same inputs, for another workflow (a choice is a string there).
+  workflow_call:
+    inputs:
+      place:
+        description: The place, macos-arm64, linux-x64, linux-arm64, windows-x64 or windows-arm64
+        required: true
+        type: string
+      tier:
+        description: The tier, change (the by-change tests) or full (engine/bazel/full.sh's rows of the place's system)
+        required: false
+        type: string
+        default: change
+      types:
+        description: What to test, a space between, the change tier alone; //... (every test) or task:type names, as test:python
+        required: false
+        type: string
+        default: //...
+      flavor:
+        description: The flavour of the by-change commands (--config=<flavor>); a full run's rows name their own
+        required: false
+        type: string
+        default: dev
+      wheel:
+        description: Test the wheel too (macOS and Linux alone)
+        required: false
+        type: boolean
+        default: true
+      cold:
+        description: Restore and save no cache entry, Bazel's disk cache and DuckDB's ccache off (the release's)
+        required: false
+        type: boolean
+        default: false
+      version:
+        description: The version the wheel is stamped with (--//engine:version), as just release version prints it; empty for none
+        required: false
+        type: string
+        default: ""
       lock:
         description: Update MODULE.bazel.lock with this place's facts and upload it
         required: false
@@ -83,8 +138,10 @@ jobs:
   bazel:
     # validation/_places.py's table: the test holds the two equal. Another
     # place gets a runner, whose first step refuses it.
-    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","windows-x64":"windows-2025","windows-arm64":"windows-11-arm"}')[inputs.place] || 'ubuntu-24.04' }}
-    timeout-minutes: 150
+    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","windows-x64":"windows-2025","windows-arm64":"windows-11-arm"}')[inputs.place] || 'ubuntu-24.04' }}
+    # macOS's full tier is eleven rows, a sanitized DuckDB among them, on a
+    # smaller machine than the Mac's (17 to 20 minutes there).
+    timeout-minutes: ${{ startsWith(inputs.place, 'macos-') && 300 || 150 }}
     permissions:
       contents: read
       actions: read
@@ -92,19 +149,18 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       KEY: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
       # Whether the place builds a wheel, and whether this run tests it:
-      # Windows' wheel is stage 3 of #89 (part 8a's ruling 20).
-      BUILDS_WHEEL: ${{ startsWith(inputs.place, 'linux-') }}
-      WHEEL: ${{ inputs.wheel && startsWith(inputs.place, 'linux-') }}
+      # macOS and Linux do; Windows' wheel is stage 3 of #89 (part 8a's
+      # ruling 20).
+      BUILDS_WHEEL: ${{ !startsWith(inputs.place, 'windows-') }}
+      WHEEL: ${{ inputs.wheel && !startsWith(inputs.place, 'windows-') }}
       # The by-change tests' tag filter: the full tier's tests out, and on
       # Windows the checks too, none of which runs there (part 8a's ruling 9:
       # each is incompatible there, which windows_checks_test holds).
       TAG_FILTERS: ${{ startsWith(inputs.place, 'windows-') && '-full,-check' || '-full' }}
-      # The list of the tests the place skips as incompatible, one a system.
-      SKIPS: engine/bazel/skipped_on_${{ startsWith(inputs.place, 'windows-') && 'windows' || 'linux' }}.txt
     steps:
       - name: The place is one Bazel builds on GitHub
         run: >-
-          case "$PLACE" in linux-x64|linux-arm64|windows-x64|windows-arm64) ;; *) echo "bazel.yml runs on linux-x64, linux-arm64, windows-x64 or windows-arm64, not '$PLACE'."; echo "Fix: start it with -f place=linux-x64 (or linux-arm64, windows-x64, windows-arm64); macOS is built on the Mac"; exit 1 ;; esac;
+          case "$PLACE" in macos-arm64|linux-x64|linux-arm64|windows-x64|windows-arm64) ;; *) echo "bazel.yml runs on macos-arm64, linux-x64, linux-arm64, windows-x64 or windows-arm64, not '$PLACE'."; echo "Fix: start it with -f place=linux-x64 (or macos-arm64, linux-arm64, windows-x64, windows-arm64)"; exit 1 ;; esac;
           case "$TIER-$FLAVOR" in full-dev) ;; full-*) echo "A full run's rows name their own flavours, not '$FLAVOR'."; echo "Fix: start it without -f flavor, or with -f tier=change"; exit 1 ;; esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,6 +192,32 @@ jobs:
           printf '%s\n' 'BAZEL_SH=C:\Program Files\Git\bin\bash.exe' >> "$GITHUB_ENV" &&
           for home in "$HOME" "$(cygpath -u "$USERPROFILE")"; do cat engine/bazel/windows_runner.bazelrc > "$home/.bazelrc" || exit 1; done &&
           bash tools/fetch.sh
+      # A cold run (the release's, part 7b's ruling 19) compiles from source
+      # alone: Bazel's disk cache off in the home's settings, read after the
+      # workspace's .bazelrc, and DuckDB's ccache told to compile through in
+      # each of its stores' own settings, which DuckDB's step's environment
+      # cannot carry (engine/bazel/duckdb/step.sh sets CCACHE_DIR alone); no
+      # entry is restored or saved. A version reaches every build, test and
+      # cquery of the run the same way, refused unless it is one by PEP 440,
+      # as `just release version` holds it, so no input writes a line of
+      # its own. Before any step that starts Bazel.
+      - name: A cold run, or a stamped one, in Bazel's settings of the home
+        if: inputs.cold || inputs.version != ''
+        env:
+          COLD: ${{ inputs.cold }}
+          VERSION: ${{ inputs.version }}
+        run: >-
+          pep440='^[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?$';
+          if [ -n "$VERSION" ] && [[ ! "$VERSION" =~ $pep440 ]]; then printf '%s\n' "The version '$VERSION' is not one by PEP 440."; echo "Fix: start the run with -f version=<what just release version prints>, or with none"; exit 1; fi;
+          homes=("$HOME"); if [ "$RUNNER_OS" = Windows ] && [ "$(cygpath -u "$USERPROFILE")" != "$HOME" ]; then homes+=("$(cygpath -u "$USERPROFILE")"); fi;
+          for home in "${homes[@]}"; do
+          if [ "$COLD" = true ]; then echo 'common --disk_cache=' >> "$home/.bazelrc" || exit 1; fi;
+          if [ -n "$VERSION" ]; then printf 'build --//engine:version=%s\n' "$VERSION" >> "$home/.bazelrc" || exit 1; fi;
+          done;
+          if [ "$COLD" = true ]; then for store in duckdb-ccache duckdb-sanitize-ccache; do mkdir -p "$HOME/.cache/sqlearn/$store" && echo 'disable = true' >> "$HOME/.cache/sqlearn/$store/ccache.conf" || exit 1; done;
+          echo "CCACHE_DISABLE=1" >> "$GITHUB_ENV";
+          echo "A cold run: no cache entry restored or saved, Bazel's disk cache off, DuckDB's ccache disabled." | tee -a "$GITHUB_STEP_SUMMARY"; fi;
+          if [ -n "$VERSION" ]; then echo "Stamped: --//engine:version=$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"; fi
       # What the probe (//engine/bazel/toolchain/probe/windows) holds Bazel
       # to: its own answers, and HOME as a program it starts sees it.
       - name: Where Bazel keeps its files on Windows
@@ -151,6 +233,7 @@ jobs:
       # Its own key is this run's, which nothing has yet: the newest of the
       # place, on this ref else the default branch's, is restored.
       - name: Bazel's caches
+        if: "!inputs.cold"
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -202,53 +285,84 @@ jobs:
       # targets are built first, so the build's own files there are not
       # listed; the tests then build nothing again. A full run builds as it
       # tests, so its listing holds the build's files too.
-      # The given patterns, on every place, read from each step's own
-      # environment: what the two steps below build and test.
-      - name: The tests' targets, built
+      # What the two steps below build and test, one target a line: //...,
+      # or the labels of the types named, by this checkout's own query
+      # (validation/_bazel.py's SELECTIONS), which fails on a type that
+      # names no test. The labels are named explicitly, so a test this
+      # place cannot build is skipped, not an error (the skip check does
+      # not run then).
+      - name: The tests' targets, chosen
         if: inputs.tier != 'full'
         env:
-          PATTERNS: ${{ inputs.patterns }}
-        run: read -ra patterns <<< "$PATTERNS" && tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters="$TAG_FILTERS" -- "${patterns[@]}"
+          TYPES: ${{ inputs.types }}
+        run: >-
+          if [ "$TYPES" = "//..." ]; then printf '%s\n' "//..." > "$RUNNER_TEMP/targets.txt";
+          else read -ra types <<< "$TYPES" && just runner bazel select "$RUNNER_TEMP/targets.txt" "${types[@]}"; fi
+      - name: The tests' targets, built
+        if: inputs.tier != 'full'
+        run: tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters="$TAG_FILTERS" --skip_incompatible_explicit_targets --target_pattern_file="$RUNNER_TEMP/targets.txt"
       - name: The time the tests start, marked
         run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests
-        env:
-          PATTERNS: ${{ inputs.patterns }}
         run: >-
           if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place "${PLACE%%-*}" --events "$RUNNER_TEMP/full" -- --config=ci; else
-          read -ra patterns <<< "$PATTERNS" && tools/bin/bazel test --config=ci --config="$FLAVOR" --test_tag_filters="$TAG_FILTERS" --build_event_json_file="$RUNNER_TEMP/bep.json" -- "${patterns[@]}"; fi
+          tools/bin/bazel test --config=ci --config="$FLAVOR" --test_tag_filters="$TAG_FILTERS" --skip_incompatible_explicit_targets --build_event_json_file="$RUNNER_TEMP/bep.json" --target_pattern_file="$RUNNER_TEMP/targets.txt"; fi
       # A full run's dev row has run these afresh already, and built the
       # wheel the steps after read: run again here they would answer from
       # the cache, so a full run skips them rather than show cached answers.
       - name: The wheel's tests
         if: env.WHEEL == 'true' && inputs.tier != 'full'
         run: tools/bin/bazel test --config=ci --config="$FLAVOR" --build_event_json_file="$RUNNER_TEMP/bep-wheel.json" //engine/wheel:all //tests/validation:test__licences
-      # Bazel's wheel is tagged manylinux_2_28 by its build and never
+      # On Linux Bazel's wheel is tagged manylinux_2_28 by its build and never
       # repaired: auditwheel shows it in the pinned image, which must agree
       # with wheel_test's reads of its ELF and tag, and the image tries it on
       # CPython 3.12, 3.13 and 3.14 (validation/_manylinux.py --tried); the
-      # wheel is left as it is. It and the module's map are kept, to set
-      # beside wheels.yml's.
+      # wheel is left as it is. It and the module's map are kept, on macOS
+      # too, the release's assets (release.yml); by a read loop, as macOS's
+      # bash 3.2 has no mapfile (run 47971239996).
       - name: The wheel and the module's map, copied out
         if: env.WHEEL == 'true'
         run: >-
           mkdir -p "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map" &&
           for pair in "//engine/wheel:wheel wheel" "//engine/module:_duckdb.map map"; do
           read -r target folder <<< "$pair";
-          mapfile -t files < <(tools/bin/bazel cquery --config=ci --config="$FLAVOR" --output=files "$target");
+          files=(); while IFS= read -r file; do files+=("$file"); done < <(tools/bin/bazel cquery --config=ci --config="$FLAVOR" --output=files "$target");
           if [ "${#files[@]}" -ne 1 ]; then echo "$target gives ${#files[@]} files, not one: ${files[*]}"; echo "Fix: read what bazel cquery --output=files gives it"; exit 1; fi;
           cp "${files[0]}" "$RUNNER_TEMP/$folder/" || exit 1;
           done && ls -l "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map"
+      # A stamped wheel says its version in its name and in its METADATA:
+      # one unstamped (0+unknown), or of another configuration than the
+      # version's, fails here, before the release would attach it.
+      - name: The stamped wheel's name and METADATA, read back
+        if: env.WHEEL == 'true' && inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: >-
+          for wheel in "$RUNNER_TEMP"/wheel/*.whl; do
+          if [ ! -f "$wheel" ]; then echo "No wheel was copied out into $RUNNER_TEMP/wheel."; echo "Fix: read the copy step above"; exit 1; fi;
+          name=$(basename "$wheel"); said=$(unzip -p "$wheel" '*.dist-info/METADATA' | sed -n 's/^Version: //p' | tr -d '\r');
+          if [[ "$name" != "sqlearn-$VERSION-"* ]] || [ "$said" != "$VERSION" ]; then printf '%s\n' "$name says Version: ${said:-none}, not the $VERSION this run was given."; echo "Fix: read the step that set --//engine:version and the copy step's cquery: the wheel is of another configuration"; exit 1; fi;
+          echo "$name: Version: $said" | tee -a "$GITHUB_STEP_SUMMARY";
+          done
+      # The crash report's map under the release's name, and the build line
+      # beside it (validation/_wheel.py), made on the wheel's own runner,
+      # whose Python installs it: the release attaches them as they are.
+      - name: The release's map and its build line
+        if: env.WHEEL == 'true' && inputs.version != ''
+        run: just release assets "$RUNNER_TEMP"/wheel/*.whl "$RUNNER_TEMP/map/_duckdb.map" "$RUNNER_TEMP/assets"
       - name: The wheel shown by auditwheel and tried in the manylinux image
         if: runner.os == 'Linux' && env.WHEEL == 'true'
         run: uv run --locked --only-group test python -m validation._manylinux --tried "$RUNNER_TEMP"/wheel/*.whl
       - if: always() && env.WHEEL == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          # A rerun attempt uploads the same name again.
+          overwrite: true
           name: wheel-${{ inputs.place }}-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/wheel
             ${{ runner.temp }}/map
+            ${{ runner.temp }}/assets
           if-no-files-found: warn
           retention-days: 7
       # On Windows the module, _duckdb.pyd, is linked with MSVC's map (part
@@ -256,7 +370,7 @@ jobs:
       # 3 of #89): kept as the run's artifact, as Linux's beside its wheel.
       # The module's size and the map's are printed, each read under Bazel's
       # output path, as the test logs' step reads them (run 47676958474 found
-      # neither through the checkout's bazel-out); a run whose patterns built
+      # neither through the checkout's bazel-out); a run whose types built
       # no module has neither, and says so.
       - name: The module's map, copied out
         if: always() && runner.os == 'Windows'
@@ -267,6 +381,8 @@ jobs:
       - if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          # A rerun attempt uploads the same name again.
+          overwrite: true
           name: wheel-${{ inputs.place }}-${{ github.run_id }}
           path: ${{ runner.temp }}/map
           if-no-files-found: warn
@@ -289,33 +405,59 @@ jobs:
         run: s=0; { echo '```'; just runner bazel tested "$RUNNER_TEMP/bep-wheel.json" || s=$?; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
       # A test skipped as incompatible is a check this place lost: the
       # by-change tier's skips must be the [change] row of the one list of
-      # the place's system, engine/bazel/skipped_on_linux.txt or
-      # skipped_on_windows.txt ($SKIPS), no more and no fewer. Narrowed
-      # patterns name fewer tests, so the check runs on the default ones
-      # alone, and says so otherwise. The full tier checks each row's skips
-      # beside that row's section of the list, every row however another
-      # ended.
+      # the place's system, engine/bazel/skipped_on_<system>.txt, which
+      # validation/_bazel_runs.py chooses by the place, no more and no fewer. Named types
+      # name fewer tests, so the check runs on //... alone, and says so
+      # otherwise. The full tier checks each row's skips beside that row's
+      # section of the list, every row however another ended.
       - name: What was skipped as incompatible, beside the list
         if: always()
         env:
-          PATTERNS: ${{ inputs.patterns }}
+          TYPES: ${{ inputs.types }}
         run: >-
           if [ "$TIER" = full ]; then s=0; for row in $(bash engine/bazel/full.sh --place "${PLACE%%-*}" --rows); do
-          echo "the row $row:" >> "$RUNNER_TEMP/skipped.txt"; just runner bazel skipped "$RUNNER_TEMP/full/$row.json" --expected "$SKIPS" --row "$row" >> "$RUNNER_TEMP/skipped.txt" 2>&1 || s=1; done;
+          echo "the row $row:" >> "$RUNNER_TEMP/skipped.txt"; just runner bazel skipped "$RUNNER_TEMP/full/$row.json" --place "$PLACE" --row "$row" >> "$RUNNER_TEMP/skipped.txt" 2>&1 || s=1; done;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"; fi;
-          if [ "$PATTERNS" != "//..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
+          if [ "$TYPES" != "//..." ]; then echo "The skip check did not run: the types ($TYPES) are not every test (//...)." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           if [ "$FLAVOR" != dev ]; then echo "The skip check did not run: its list's [change] row is dev's, and this run's flavour is $FLAVOR." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
-          s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected "$SKIPS" --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
+          s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --place "$PLACE" --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
-      # Files, not links into the output base, so the artifact holds them;
-      # every configuration's, the release flavour's tests among them. A run
-      # stopped before it built anything has none.
-      - name: The test logs, copied out
+      # The run's table, which `just` prints (validation/_remote.py): a row
+      # a type named, else one of every test, and the wheel's; or a row a
+      # row of the full tier. Written however the run ended: a row whose
+      # tests never ran is a failure.
+      - name: The table of what was tested
         if: always()
-        run: mkdir -p "$RUNNER_TEMP/testlogs" && out=$(tools/bin/bazel info output_path) && if [ ! -d "$out" ]; then echo "no outputs, Bazel built nothing"; exit 0; fi && cd "$out" && find . -path '*/testlogs/*' \( -name test.xml -o -name test.log \) -exec cp -RL --parents {} "$RUNNER_TEMP/testlogs/" \;
+        run: >-
+          out="$RUNNER_TEMP/tested/bazel-$PLACE-tested.json";
+          if [ "$TIER" = full ]; then just runner bazel table "$out" --place "$PLACE" --full "$RUNNER_TEMP/full" $(bash engine/bazel/full.sh --place "${PLACE%%-*}" --rows);
+          else set -- --events "$RUNNER_TEMP/bep.json" --selected "$RUNNER_TEMP/targets.json";
+          if [ "$WHEEL" = true ]; then set -- "$@" --wheel "$RUNNER_TEMP/bep-wheel.json"; fi;
+          just runner bazel table "$out" --place "$PLACE" "$@"; fi
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          # A rerun attempt uploads the same name again.
+          overwrite: true
+          name: bazel-${{ inputs.place }}-tested
+          path: ${{ runner.temp }}/tested
+          if-no-files-found: error
+          retention-days: 7
+      # Files, not links into the output base, so the artifact holds them;
+      # every configuration's, the release flavour's tests among them. A run
+      # stopped before it built anything has none. tar keeps the folders
+      # and follows the links (-h) with GNU's tools and macOS's alike (BSD
+      # cp has no --parents: run 47964469628 copied none).
+      # tar is given no path but `-` (each side cds first): Windows' tar
+      # reads D:\\... as a host's name (runs 48014975927, 48014980667).
+      - name: The test logs, copied out
+        if: always()
+        run: mkdir -p "$RUNNER_TEMP/testlogs" && out=$(tools/bin/bazel info output_path) && if [ ! -d "$out" ]; then echo "no outputs, Bazel built nothing"; exit 0; fi && cd "$out" && find . -path '*/testlogs/*' \( -name test.xml -o -name test.log \) | tar -c -h -f - -T - | (cd "$RUNNER_TEMP/testlogs" && tar -x -f -)
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # A rerun attempt uploads the same name again.
+          overwrite: true
           name: bazel-${{ inputs.place }}-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/bep*.json
@@ -326,15 +468,15 @@ jobs:
           retention-days: 7
       # Bazel refreshes a disk-cache entry's time when it reads it: what is
       # older than the listing was not used. A failed run keeps everything,
-      # and so does a run of fewer targets than the whole (other patterns,
+      # and so does a run of fewer targets than the whole (named types,
       # or no wheel where the place builds one), which would prune every
       # other target's results, and so does a full run, whose rows read
       # other configurations' files, and so does a run of another flavour
       # than dev's, whose files are not the by-change tier's. Windows builds
-      # no wheel: its whole is the default patterns alone (part 8a's ruling
+      # no wheel: its whole is //... alone (part 8a's ruling
       # 13).
       - name: The disk cache, pruned of what this run did not use
-        if: success() && inputs.patterns == '//...' && inputs.flavor == 'dev' && (env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')
+        if: success() && !inputs.cold && inputs.types == '//...' && inputs.flavor == 'dev' && (env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')
         run: >-
           if [ "$TIER" = full ]; then echo "Not pruned: a full run keeps every configuration's files."; exit 0; fi;
           just runner bazel prune "$RUNNER_TEMP/listing.json"
@@ -342,7 +484,7 @@ jobs:
       # why; the answer's line alone goes into the step's outputs.
       - name: Whether the caches gained a file
         id: changed
-        if: always()
+        if: always() && !inputs.cold
         run: just runner bazel changed "$RUNNER_TEMP/listing.json" | tee "$RUNNER_TEMP/changed.txt" && grep '^changed=' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
       # Past 10 GB the repository's caches turn read-only
       # (docs/architecture/stores.md).
@@ -352,7 +494,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '"cache usage: \(.active_caches_size_in_bytes / 1e9 * 100 | floor / 100) GB in \(.active_caches_count) entries"' | tee -a "$GITHUB_STEP_SUMMARY"
       # However the run ended: the disk cache holds no failed action's outputs.
       - name: Bazel's caches, saved
-        if: always() && steps.changed.outputs.changed == 'true'
+        if: always() && !inputs.cold && steps.changed.outputs.changed == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -363,109 +505,12 @@ jobs:
       # A read-only cache drops the save quietly: seen here, not as a cold run.
       # Five tries, 10 s apart, in case GitHub's list lags the save.
       - name: The saved entry is there
-        if: always() && steps.changed.outputs.changed == 'true'
+        if: always() && !inputs.cold && steps.changed.outputs.changed == 'true'
         run: >-
           for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past 10 GB the caches are read-only (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  today:
-    if: inputs.today
-    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","windows-x64":"windows-2025","windows-arm64":"windows-11-arm"}')[inputs.place] || 'ubuntu-24.04' }}
-    timeout-minutes: 150
-    steps:
-      - name: The place is one Bazel builds on GitHub
-        run: >-
-          case "$PLACE" in linux-x64|linux-arm64|windows-x64|windows-arm64) ;; *) echo "bazel.yml runs on linux-x64, linux-arm64, windows-x64 or windows-arm64, not '$PLACE'."; echo "Fix: start it with -f place=linux-x64 (or linux-arm64, windows-x64, windows-arm64); macOS is built on the Mac"; exit 1 ;; esac;
-          case "$TIER-$FLAVOR" in full-dev) ;; full-*) echo "A full run's rows name their own flavours, not '$FLAVOR'."; echo "Fix: start it without -f flavor, or with -f tier=change"; exit 1 ;; esac
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/prepare
-        with:
-          place: ${{ inputs.place }}
-          uv-version: "0.13.13"
-      # main's layers, read alone: this job saves nothing.
-      - if: runner.os == 'Linux'
-        uses: ./.github/actions/cache-restore
-        with:
-          place: ${{ inputs.place }}
-          slot: proof
-          fills: "false"
-      - if: runner.os == 'Linux'
-        run: uv sync --locked
-      - name: Today's Python tests, the files Bazel has targets for
-        if: runner.os == 'Linux'
-        run: just runner bazel today "$RUNNER_TEMP/today"
-      - if: always() && runner.os == 'Linux'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: today-${{ inputs.place }}
-          path: |
-            ${{ runner.temp }}/today
-            build/cpython-312/build.ninja
-            build/cpython-312/compile_commands.json
-            build/cpython-312/_duckdb.map
-            .venv/lib/python3.12/site-packages/_duckdb*.so
-          if-no-files-found: warn
-          retention-days: 7
-      # Windows (part 8a, tasks 4 and 6): today's engine presets as the old
-      # Windows stage configures them, with Ninja and the prepare action's cl:
-      # each preset's compile and link lines, read beside
-      # engine/bazel/flags.bzl's MSVC rows; then today's engine tests of each
-      # preset, `just test local engine` (CMake builds and CTest runs), every
-      # preset whatever another gave, and CTest's JUnit file of each, to set
-      # beside Bazel's twins (each test's output, its cases' count with it).
-      # A failure is written, not fixed: the CMake build is not changed.
-      # Bazel alone is fetched there.
-      - name: Bazel's tools on Windows
-        if: runner.os == 'Windows'
-        run: bash tools/fetch.sh
-      - name: Today's engine presets on Windows, configured
-        if: runner.os == 'Windows'
-        run: >-
-          for preset in release debug dev; do
-          (cd engine && CC=cl CXX=cl cmake --preset "$preset" -G Ninja) || exit 1;
-          done
-      - name: Today's engine tests on Windows, each preset
-        if: runner.os == 'Windows'
-        run: >-
-          mkdir -p "$RUNNER_TEMP/today" && s=0; for preset in release debug dev; do
-          echo "== today's engine tests, preset $preset ==";
-          CC=cl CXX=cl CMAKE_GENERATOR=Ninja just preset="$preset" test local engine || s=1;
-          ctest --test-dir "engine/build/$preset" --output-junit "$RUNNER_TEMP/today/ctest-$preset.xml" > "$RUNNER_TEMP/today/ctest-$preset.log" 2>&1 || s=1;
-          done; exit "$s"
-      # Then today's Python tests on Windows (part 8b's task 10), as on
-      # Linux: the module built by uv's sync with MSVC, Ninja and cl, as the
-      # old Windows stage builds it, then the files Bazel has targets for,
-      # under conftest.py's WINDOWS_SKIPPED, each tier's JUnit file kept. A
-      # failure is written, not fixed: the CMake build is not changed.
-      - name: Today's Python tests on Windows, the files Bazel has targets for
-        if: always() && runner.os == 'Windows'
-        env:
-          CC: cl
-          CXX: cl
-          CMAKE_GENERATOR: Ninja
-        run: uv sync --locked && just runner bazel today "$RUNNER_TEMP/today"
-      - if: always() && runner.os == 'Windows'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: today-${{ inputs.place }}
-          path: |
-            ${{ runner.temp }}/today
-            build/*/*.pyd
-            build/*/*.pdb
-            build/*/*.map
-            engine/build/release/compile_commands.json
-            engine/build/release/build.ninja
-            engine/build/debug/compile_commands.json
-            engine/build/debug/build.ninja
-            engine/build/dev/compile_commands.json
-            engine/build/dev/build.ninja
-          if-no-files-found: warn
-          retention-days: 7
-
   clean:
-    needs: [bazel, today]
+    needs: bazel
     if: always()
     permissions:
       contents: read

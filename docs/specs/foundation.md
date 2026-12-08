@@ -336,6 +336,10 @@ way the library stays at `src/sqlearn/`, so the foundation does not wait on it.
 
 ## 5. Packaging and environments
 
+Replaced at the cut-over (2026-12-07): see
+[`docs/architecture/setup.md`](../architecture/setup.md) (uv installs
+sqlearn by an editable backend of ours; Bazel builds the module and the wheel).
+
 `hatchling` with `hatch-vcs`, so the version comes from the git tag and nothing
 is bumped by hand; `uv` for the environments, the one universal lockfile,
 committed, and the dependency groups, which are never published
@@ -755,6 +759,10 @@ the source tree; `docs/_static/mathjax/` is where `fetch-mathjax` writes
 
 ## 8. The justfile
 
+Replaced at the cut-over (2026-12-07): see
+[`docs/architecture/testing.md`](../architecture/testing.md) (the recipes and
+when each runs) and `just --list`.
+
 Small recipes, one tool each, and composites that stack them: `check` on every
 commit, `verify` at every review, merge and release, with more added as the
 work needs them ([ADR 0008](../adr/0008-just-task-runner.md)). The pre-commit
@@ -831,6 +839,10 @@ The composition of `check` and `verify` is reviewed once the foundation has
 landed and the recipes have real timings.
 
 ## 9. The pre-commit hook
+
+Replaced at the cut-over (2026-12-07), for what `just pre-commit` runs: see
+[`docs/architecture/setup.md`](../architecture/setup.md#the-pre-commit-hook)
+and [`docs/architecture/testing.md`](../architecture/testing.md).
 
 `.githooks/pre-commit` is a bash script, committed executable. `just setup`
 points `core.hooksPath` at `.githooks` in a clone, and nothing else installs
@@ -1217,6 +1229,10 @@ bibtex_bibfiles = ["references.bib"]
 
 ### 11.3 Offline: MathJax and the inventories
 
+Replaced at the cut-over (2026-12-07), for MathJax: see
+[`docs/architecture/writing.md`](../architecture/writing.md) (`@sq_mathjax`,
+fetched by Bazel at its pins; the `fetch-mathjax` recipe is gone).
+
 The site reads offline, its formulas included
 ([ADR 0006](../adr/0006-local-and-offline.md)).
 
@@ -1348,6 +1364,10 @@ The files copied from the Matt Pocock templates in `docs/agents/` are formatted
 like the rest; they are ours now.
 
 ## 14. Changes to CLAUDE.md
+
+Replaced at the cut-over (2026-12-07): see
+[`docs/architecture/testing.md`](../architecture/testing.md#when-each-tier-runs)
+and `CLAUDE.md`'s own "Checks".
 
 Written after the merge, from the `justfile` as it then is, as a new section
 after "Commit conventions":

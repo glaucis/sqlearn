@@ -1,6 +1,6 @@
 """A child pytest, with xdist's workers, keeps its folders in the test's own.
 
-As `test__tests_report` starts `pytest -n 2`: given no `--basetemp`, the
+A test that starts `pytest -n 2`: given no `--basetemp`, the
 child's controller makes its base folder under pytest's temporary root,
 `pytest-of-<user>` in the system's folder by default, shared by every
 target running at once. PYTEST_DEBUG_TEMPROOT, which the main sets, is that

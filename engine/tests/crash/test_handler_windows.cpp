@@ -7,7 +7,7 @@
 /// at once in the child. The scratch directory goes to the child in
 /// SQ_CRASH_DIR. The cases tagged [dies] crash on purpose: under MSVC's
 /// AddressSanitizer, whose runtime takes a fault before any filter, they
-/// are left out (engine/CMakeLists.txt).
+/// are left out.
 #include "core/version.hpp"
 #include "crash/handler.hpp"
 

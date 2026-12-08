@@ -2,8 +2,9 @@
 
 ``plan`` is a pure rule over the list ``gh`` returns; ``run`` lists, deletes
 and checks the storage left (``just clean local caches``). The rule is in
-``docs/specs/archived/github-actions.md`` section 6.5, and the keys are those the
-``cache-restore`` action writes.
+``docs/specs/archived/github-actions.md`` section 6.5, the kinds of keys
+``bazel.yml``'s, and the old workflows' layers, which no workflow writes or
+reads since part 7b's task 13 (#106), kinds it deletes.
 This module imports the standard library only: the cleaning job has no
 environment.
 """
@@ -27,25 +28,28 @@ LIMIT_GB = 8
 _PLACE = r"(?P<place>(?:macos|linux|windows)-(?:arm64|x64))"
 
 OURS = re.compile(rf"^sqlearn-{_PLACE}-(?P<slot>[a-z]+)-\d+-\d+$")
-"""sqlearn's layer: its place and slot, then the run that saved it."""
+"""sqlearn's ccache layer of the old workflows: its place and slot, then the
+run that saved it."""
 
 DUCKDB = re.compile(
     r"^duckdb-(?P<place>(?:macos|linux|windows|manylinux)-(?:arm64|x64))"
     r"-[0-9a-f]{40}$"
 )
-"""DuckDB's layer: its place, then the hash of its compiler and of its sources.
-``manylinux`` is the container's that the Linux wheels once built in."""
+"""DuckDB's ccache layer of the old workflows: its place, then the hash of its
+compiler and of its sources. ``manylinux`` is the container's that the Linux
+wheels once built in."""
 
 LEGACY = re.compile(
     r"^build-(?P<place>(?:macOS|Linux|Windows)-(?:ARM64|X64))-.+-[0-9a-f]{40}"
     r"(?:-partial)?$"
 )
-"""A cache of the workflows before: it goes once its place has a new one."""
+"""A cache of the workflows before those."""
 
-BAZEL = re.compile(r"^bazel-(?P<place>(?:linux|windows)-(?:arm64|x64))-\d+-\d+$")
+BAZEL = re.compile(rf"^bazel-{_PLACE}-\d+-\d+$")
 """``bazel.yml``'s one entry a run: Bazel's disk cache, its downloads and
 DuckDB's ccache, restored as the newest of its place, on this ref else the
-default branch's. Linux's places and Windows' (part 8 of the move to Bazel)."""
+default branch's. Linux's places, Windows' (part 8 of the move to Bazel) and
+macOS's (part 7b's task 11)."""
 
 UNREAD = timedelta(days=7)
 """A Bazel entry not read for this long goes, wherever it is."""
@@ -106,59 +110,50 @@ def plan(
     Returns
     -------
     tuple of (list of Cache, list of Cache)
-        What to delete, and what no rule owns (left alone). On `MAIN`, the
-        newest saved of each place and slot of sqlearn's layer stays, and the
-        last read of each place's DuckDB; a tie goes to the greater id. A
-        cache of the workflows before goes once its place has a layer of
-        sqlearn's, so the old goes only when a newer good one stands. The layer
-        of a place or a machine the places' table does not have goes. A key
-        with a `RETIRED` prefix goes, and every cache of another ref, but
-        Bazel's (`BAZEL`): on each ref the newest saved of each place stays, a
-        place the table does not have goes, and one not read for `UNREAD`
-        goes wherever it is, so a merged branch's does not stay for good.
+        What to delete, and what no rule owns (left alone). Bazel's entries
+        (`BAZEL`): on each ref the newest saved of each place stays, a place
+        the table does not have goes, and one not read for `UNREAD` goes
+        wherever it is, so a merged branch's does not stay for good. A key
+        with a `RETIRED` prefix goes, and every other cache of another ref.
+        The old workflows' layers (`OURS`, `DUCKDB`, `LEGACY`) are kinds it
+        deletes: one of a place the table does not have at once, and on
+        `MAIN` each once `MAIN` holds a Bazel entry of its place (a
+        `bazel-<place>-…` key on `MAIN`, read within `UNREAD`). That alone is
+        checked: not which run saved the entry, nor whether a workflow on
+        `MAIN` still reads the layers.
     """
     now = datetime.now(UTC) if now is None else now
     delete: list[Cache] = []
     unowned: list[Cache] = []
     groups: dict[str, list[Cache]] = {}
-    places: set[str] = set()
-    legacy: list[tuple[str, Cache]] = []
+    on_main: set[str] = set()
+    old: list[tuple[str, Cache]] = []
     for cache in caches:
-        ours, duckdb = OURS.match(cache.key), DUCKDB.match(cache.key)
-        old, bazel = LEGACY.match(cache.key), BAZEL.match(cache.key)
+        bazel = BAZEL.match(cache.key)
+        layer = (
+            OURS.match(cache.key) or DUCKDB.match(cache.key) or LEGACY.match(cache.key)
+        )
         if bazel:
             unread = now - datetime.fromisoformat(cache.accessed) >= UNREAD
             if bazel["place"] not in _places.PLACES or unread:
                 delete.append(cache)
-            else:
-                groups.setdefault(f"bazel {bazel['place']} {cache.ref}", []).append(
-                    cache
-                )
+                continue
+            if cache.ref == MAIN:
+                on_main.add(bazel["place"])
+            groups.setdefault(f"{bazel['place']} {cache.ref}", []).append(cache)
         elif cache.ref != MAIN or cache.key.startswith(RETIRED):
             delete.append(cache)
-        elif ours:
-            place, slot = ours["place"], ours["slot"]
-            machines = _places.PLACES[place].machines if place in _places.PLACES else ()
-            if slot not in (*_places.SLOTS, *(m.name for m in machines)):
-                delete.append(cache)
-                continue
-            places.add(place)
-            group = f"sqlearn {place} {slot}"
-            groups.setdefault(group, []).append(cache)
-        elif duckdb and duckdb["place"] not in _places.PLACES:
+        elif layer and layer["place"].lower() not in _places.PLACES:
             # No job names it any more.
             delete.append(cache)
-        elif duckdb:
-            groups.setdefault(f"duckdb {duckdb['place']}", []).append(cache)
-        elif old:
-            legacy.append((old["place"].lower(), cache))
+        elif layer:
+            old.append((layer["place"].lower(), cache))
         else:
             unowned.append(cache)
-    for group, members in groups.items():
-        when = "accessed" if group.startswith("duckdb") else "created"
-        members.sort(key=lambda c: (getattr(c, when), c.id))
+    for members in groups.values():
+        members.sort(key=lambda c: (c.created, c.id))
         delete += members[:-1]
-    delete += [cache for place, cache in legacy if place in places]
+    delete += [cache for place, cache in old if place in on_main]
     return delete, unowned
 
 

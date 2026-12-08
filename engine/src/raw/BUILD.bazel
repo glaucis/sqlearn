@@ -1,6 +1,6 @@
 # The raw group, the one layer allowed raw memory (ADR 0065), so sq_group
 # gives it SQ_RAW_COPTS, without -Wunsafe-buffer-usage, by its name
-# (engine/CMakeLists.txt, the sq_add_group call for raw). It calls BLAS and
+#. It calls BLAS and
 # LAPACK (blas.cpp, lapack.cpp), and links them through //engine/bazel/blas:
 # Accelerate on macOS, OpenBLAS on Linux; Windows has neither, as CMake's
 # SQ_BLAS and SQ_LAPACK are off there (ruling 10 of part 8a's plan), and
@@ -54,14 +54,12 @@ sq_group(
     # libc++'s hardening modes, macOS's standard library, which no Linux
     # build uses (//engine/bench:hardening_modes).
     macos_tests = ["//engine/tests/raw:test_hardening_modes.cpp"],
-    # What CMake builds where SQ_BLAS and SQ_LAPACK are on (macOS and Linux),
-    # and where Windows' signals are not (engine/CMakeLists.txt, lines
-    # 292-356): BLAS and LAPACK, their tests and //engine/bazel/blas; the
+    # What CMake built where SQ_BLAS and SQ_LAPACK were on (macOS and
+    # Linux), and where Windows' signals are not: BLAS and LAPACK, their tests and //engine/bazel/blas; the
     # benchmark's variants and checks (blas.hpp, lapack.hpp), on the
-    # development copy alone, as CMake gives them to a preset's build where
-    # LAPACK is (:raw_module, which the module takes, never has them; every
-    # test program links :raw, as every preset's program links the raw that
-    # carries them); and the POSIX alternate signal stack.
+    # development copy alone where LAPACK is (:raw_module, which the module
+    # takes, never has them; every test program links :raw, which carries
+    # them); and the POSIX alternate signal stack.
     not_on_windows = {
         "defines": ["SQ_LINALG_VARIANTS"],
         "deps": ["//engine/bazel/blas"],

@@ -9,6 +9,10 @@ related: [docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0064-the-gpu-
 Status: accepted (2026-11-27). Decided by Tomas on 2026-11-27, on the
 agent's proposal in the [Phase 1 spec](../specs/native-engine-phase-1.md)
 (§3.9). Sits beside [ADR 0063](0063-the-engines-compute-libraries.md).
+Amended at part 7 of the move to Bazel (2026-12-07): `SQ_FP_OPTIONS` of
+`engine/cmake/warnings.cmake` is gone with CMake's build of our code;
+contraction off is the row `_FP_OPTIONS` (`-ffp-contract=off`) of
+`engine/bazel/flags.bzl`, and `_MSVC_FP_OPTIONS` (`/fp:precise`) under MSVC.
 
 ## Context
 

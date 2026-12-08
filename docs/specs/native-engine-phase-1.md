@@ -66,10 +66,10 @@ marked "(the agent's call)" stay open to his correction.
 ### 3.1 When a check runs (Tomas, 2026-11-21; per check from 2026-11-22)
 
 **Replaced on 2026-12-03 by
-[ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: the
-checks run in two tiers, by change at every commit and in full only on Tomas's
-word, and Bazel's record of what is up to date replaces the selection by inputs
-at the cut-over ([the Bazel spec](bazel.md), §5). The table of when each runs
+[ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)**: the checks
+run in two tiers, by change at every commit and in full only on Tomas's word,
+and Bazel's record of what is up to date replaces the selection by inputs at the
+cut-over ([the Bazel spec](archived/bazel.md), §5). The table of when each runs
 below was already changed by [the justfile spec](justfile.md) (§7: `just done`
 became `just verify local`); `CLAUDE.md`'s "Checks" has the rule now.
 
@@ -135,8 +135,8 @@ there on 2026-11-21).
 cut-over, Bazel builds sqlearn's C++ in place of CMake with Ninja, ccache and
 presets, and its record of what is up to date replaces the selection by inputs
 and the passed tree. DuckDB stays a CMake build that Bazel starts, and `just`
-stays the one entry point ([the Bazel spec](bazel.md), §6). The tools for the
-C++ and the Python below hold.
+stays the one entry point ([the Bazel spec](archived/bazel.md), §6). The tools
+for the C++ and the Python below hold.
 
 **For the checks**
 
@@ -264,7 +264,7 @@ docstring against its function's signature.
 release tier is the full tier, and its local part runs only on Tomas's word, not
 by hand at any time; an agent asks for it, saying its cost, before a group or a
 phase merges, before a release, and after a change to flags, toolchains or tools
-([the Bazel spec](bazel.md), §5).
+([the Bazel spec](archived/bazel.md), §5).
 
 - **No CI runs automatically before `1.0.0`.** The workflows are written in
   Phase 1 and started only by hand from the Actions tab, as glaucis's are.
@@ -362,12 +362,20 @@ checks); everything on one branch (nothing usable until the end).
   only one accepts.
 - **The agent's editor tools:** clangd as the agent's language server, from
   the `compile_commands.json` that CMake writes (the agent's call).
+  Replaced at the cut-over (2026-12-07): the database is Bazel's, written by
+  `just build local database` (`bazel run //engine/bazel:compile_commands`),
+  and `.clangd` reads it at the root.
   CodeGraph indexes sqlearn's own sources, `engine/` included, never the
   DuckDB submodules (Tomas, 2026-11-21): step 2 adds a `codegraph.json`
   at the root, for this project only, whose `exclude` lists the
   submodules' paths, and maps `.h` to C++ if headers are named so.
 
 ### 3.9 The quality bar (Tomas, 2026-11-22: "agree to all")
+
+Replaced at the cut-over (2026-12-07), for the names: the presets below are
+Bazel's flavours of the same names (`.bazelrc`'s configs, `just flavor=<name>`),
+and when each tier runs is
+[the testing page's table](../architecture/testing.md#when-each-tier-runs).
 
 Each tool must catch something the others do not; the tier says when it
 runs (§3.1: `just done` by what changed, `just verify` in full). Most of it

@@ -193,8 +193,8 @@ def symbol_findings(said: str) -> list[str]:
     for library in re.findall(r"\(NEEDED\)\s+Shared library: \[(.*?)\]", said):
         if not GLIBCS.fullmatch(library):
             found.append(f"it needs {library}, which is not glibc's")
-    # OpenBLAS's symbols stay inside the module (engine/CMakeLists.txt,
-    # --exclude-libs): exported, one could take the place of another module's
+    # OpenBLAS's symbols stay inside the module (--exclude-libs at its link,
+    # engine/bazel/module.bzl): exported, one could take the place of another module's
     # BLAS, or the other way round. A defined symbol alone: an undefined one is
     # not exported.
     for name in re.findall(
@@ -755,7 +755,7 @@ def main(argv: Sequence[str]) -> int:
         print(  # noqa: T201
             "Fix: the wheel must run on glibc "
             f"{FLOOR[0]}.{FLOOR[1]} with no other library, as the locked Clang links "
-            f"it (engine/cmake/toolchain-llvm.cmake); mend what is named, {AGAIN}"
+            f"it; mend what is named, {AGAIN}"
         )
         return 1
     print(f"{repaired.name}: tried on CPython 3.12, 3.13 and 3.14")  # noqa: T201

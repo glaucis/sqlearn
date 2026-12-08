@@ -9,7 +9,6 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {},
     options = {
         # What describes the commands as they are (the test's CURRENT): a
         # file it globs and the copy lacks is not seen, so each is declared.
@@ -26,13 +25,15 @@ sq_pytest_files(
                 "//:justfiles",
                 "//engine:cmake_files",
             ],
+            # `just check local links` (validation/_bazel.py).
+            "tags": ["check_links"],
         },
         # docs/conf.py imports sqlearn and Sphinx; DuckDB's pinned tag is read
         # from the engine's pins (engine/cmake/pins.cmake).
         "test_conf.py": {
             "data": [
                 "//:justfiles",
-                "//:site",
+                "//:site_files",
                 "//engine:cmake/pins.cmake",
             ],
             "deps": sq_on_our_platforms([
@@ -46,13 +47,14 @@ sq_pytest_files(
         # repository's and git's state of the checkout, so it runs every time.
         "test_links.py": {
             "external": True,
+            "tags": ["check_links"],
             "tree": True,
         },
         "test_site.py": {
             "data": [
                 "//:README.md",
                 "//:github_workflows",
-                "//:site",
+                "//:site_files",
             ],
         },
     },

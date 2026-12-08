@@ -6,6 +6,8 @@ name: Weekly
 on:
   schedule:
     - cron: "17 6 * * 1"
+  # By hand too, so a change to it can be tried.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,12 +23,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # uv, just and the locked tools, as every job of ours has them: a
+      # command proves its tools first.
+      - uses: ./.github/actions/prepare
         with:
-          enable-cache: false
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: "1.59.0"
-      # A command proves its tools, so they are fetched first.
-      - run: just runner tools "${{ runner.arch }}"
+          place: linux-x64
       - run: just check local vulnerabilities

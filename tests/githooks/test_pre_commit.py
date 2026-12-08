@@ -293,3 +293,75 @@ def test_the_hook_is_committed_executable():
         text=True,
     )
     assert done.stdout.startswith("100755")
+
+
+MISFORMATTED = 'filegroup(name="a",srcs=["a.txt"])\n'
+"""A Bazel file buildifier would change: its arguments on one line, unspaced."""
+
+FORMATTED = 'filegroup(\n    name = "a",\n    srcs = ["a.txt"],\n)\n'
+"""The same file as buildifier writes it."""
+
+FORMAT_STAND_IN = """#!/usr/bin/env bash
+[ "$1" = pre-commit ] || exit 1
+exec "$REAL_JUST" --justfile "$REAL_JUSTFILE" --working-directory "$PWD" _bazel-format
+"""
+"""A ``just`` that runs, for the hook's ``pre-commit``, the repository's own
+``_bazel-format`` recipe with the real ``just``."""
+
+
+@pytest.mark.skipif(
+    shutil.which("just") is None or not (REPO / "tools/bin/buildifier").exists(),
+    reason="just and the locked buildifier (brew install just; bash tools/fetch.sh)",
+)
+@pytest.mark.parametrize(
+    ("text", "refused"), [(MISFORMATTED, True), (FORMATTED, False)]
+)
+def test_a_bazel_file_buildifier_would_change_refuses_the_commit(
+    scratch, text, refused
+):
+    """The hook meets ``_bazel-format`` (buildifier's formatting, its lint
+    off) on the export: a ``BUILD.bazel`` it would change is refused, naming
+    ``just fmt local bazel``; one as it writes it lands."""
+    repo, env, _ = scratch
+    (repo.parent / "bin" / "just").write_text(FORMAT_STAND_IN)
+    before = head(repo, env)
+    (repo / "pkg").mkdir()
+    (repo / "pkg" / "BUILD.bazel").write_text(text)
+    git(repo, "add", "pkg/BUILD.bazel", env=env)
+    done = git(
+        repo,
+        "commit",
+        "-m",
+        "build: a package",
+        env={
+            **env,
+            "REAL_JUST": str(shutil.which("just")),
+            "REAL_JUSTFILE": str(REPO / "justfile"),
+            "SQ_TOOLS": str(REPO / "tools" / "bin"),
+        },
+        check=False,
+    )
+    assert (done.returncode != 0) == refused, done.stderr
+    assert (head(repo, env) == before) == refused
+    if refused:
+        assert "pkg/BUILD.bazel" in done.stderr
+        assert "Fix: just fmt local bazel" in done.stderr
+
+
+def test_the_hooks_cures_name_the_module_and_buildifier(scratch):
+    """A step that needs the built module is cured by ``just build local
+    module``, buildifier's formatting by ``just fmt local bazel``."""
+    repo, env, _ = scratch
+    (repo / "a.txt").write_text("a-new\n")
+    git(repo, "add", "a.txt", env=env)
+    done = git(
+        repo,
+        "commit",
+        "-m",
+        "chore: edit",
+        env={**env, "FAKE_JUST_EXIT": "1"},
+        check=False,
+    )
+    assert done.returncode != 0
+    assert "just build local module" in done.stderr
+    assert "just fmt local bazel" in done.stderr

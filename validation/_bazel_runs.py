@@ -1,25 +1,28 @@
 """What a run of ``bazel.yml`` reads of itself: its tests, and its cache.
 
-``tested``, ``ran`` and ``skipped`` read a build-event file (Bazel's
+``tested``, ``ran``, ``selected`` and ``skipped`` read a build-event file (Bazel's
 ``--build_event_json_file``, one JSON event a line); ``skipped`` sets the
-tests skipped as incompatible beside one row of
-``engine/bazel/skipped_on_linux.txt``, the one list of them. ``listing``,
+tests skipped as incompatible beside one row of the list of the place's
+system (``skip_list``: ``engine/bazel/skipped_on_<system>.txt``, the one list
+of them on macOS, Linux or Windows), or of a list named. ``listing``,
 ``changed`` and ``prune`` keep the three paths of the run's one Actions cache
 entry (``STORES``, docs/architecture/stores.md): the entry is saved only when
 the run added a file (``changed`` names each store's first it counts), and
 Bazel's disk cache is pruned, after a whole run that passed (bazel.yml's
-default patterns and the wheel), of each entry the run did not read or write,
-since Bazel refreshes an entry's time when it reads it. ``ported`` and
-``today`` run the test files Bazel has targets for as ``just test local
-python`` runs them, to set today's Linux beside Bazel's. Run as ``python -m
-validation._bazel_runs <what> ...`` (``just runner bazel``). It imports the
-standard library only: a runner reads it before it has an environment.
+``//...`` and the wheel), of each entry the run did not read or write, since
+Bazel refreshes an entry's time when it reads it. ``select`` writes the
+labels of the types a command names (``test:python``), resolved by this
+checkout's own query of ``_bazel.SELECTIONS``, for ``--target_pattern_file``;
+``table`` writes the rows ``validation._remote`` prints, from the run's build
+events. Run as ``python -m validation._bazel_runs <what> ...`` (``just
+runner bazel``). It imports the standard library only, as
+``validation._bazel`` (which ``select`` and ``table`` read) does: a runner
+reads it before it has an environment.
 """
 
 import argparse
 import json
 import os
-import subprocess
 import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -34,11 +37,21 @@ STORES = {
 (``.bazelrc``), its downloads (never the unpacked ``contents/``) and DuckDB's
 step's ccache (``engine/bazel/toolchain/repos.bzl``)."""
 
+ROOT = Path(__file__).resolve().parents[1]
+"""The checkout, which holds the skip lists."""
+
+SKIP_LISTS = {
+    "macos": "engine/bazel/skipped_on_macos.txt",
+    "linux": "engine/bazel/skipped_on_linux.txt",
+    "windows": "engine/bazel/skipped_on_windows.txt",
+}
+"""The tests each system skips as incompatible, one list a system."""
+
+PROCESSORS = ("arm64", "x64")
+"""A place's second word, its processor."""
+
 PRUNED = ("ac", "cas")
 """The disk cache's folders of entries; ``gc/`` and ``tmp/`` are Bazel's own."""
-
-TWINS = ("_py313", "_py314", "_slow")
-"""The endings of a test file's other targets: each version's, the slow tier's."""
 
 
 @dataclass(frozen=True)
@@ -197,6 +210,93 @@ def skipped(bep: Path) -> list[str]:
     return found
 
 
+def selected(bep: Path) -> list[str]:
+    """Return the tests the run `bep` chose, in its order.
+
+    Parameters
+    ----------
+    bep : Path
+        A build-event file of ``bazel test``.
+
+    Returns
+    -------
+    list of str
+        Each test target configured (a target with a test size) whose tags
+        pass the command's ``--test_tag_filters``: those skipped as
+        incompatible among them, and those a run with
+        ``--check_tests_up_to_date`` found out of date, which have no
+        result of their own.
+    """
+    filters: list[str] = []
+    for event in _events(bep):
+        given = _tag_filters(event)
+        if given is not None:
+            filters = given
+    tests = _configured_tags(bep)
+    return [label for label, tags in tests.items() if _passes(tags, filters)]
+
+
+UNCACHED = ("external", "no-cache")
+"""The tags of a test whose result Bazel never takes from a cache."""
+
+
+def uncached(bep: Path) -> list[str]:
+    """Return the tests the run `bep` chose that take no cached result, each
+    tagged one of ``UNCACHED``: they run every time, though
+    ``--check_tests_up_to_date`` calls them up to date."""
+    tags = _configured_tags(bep)
+    return [
+        label for label in selected(bep) if set(UNCACHED) & set(tags.get(label, ()))
+    ]
+
+
+def _configured_tags(bep: Path) -> dict[str, list[str]]:
+    """Return each test target configured in the run `bep`, with its tags."""
+    tests: dict[str, list[str]] = {}
+    for event in _events(bep):
+        key = event.get("id", {})
+        configured = event.get("configured")
+        if (
+            isinstance(key, dict)
+            and "targetConfigured" in key
+            and isinstance(configured, dict)
+            and "testSize" in configured
+        ):
+            label = str(key["targetConfigured"]["label"])
+            tests[label] = [str(t) for t in configured.get("tag", [])]
+    return tests
+
+
+def skip_list(place: str) -> Path:
+    """Return the list of the tests `place` skips as incompatible.
+
+    Parameters
+    ----------
+    place : str
+        A place of ``bazel.yml``, as ``macos-arm64``: its system, a dash and
+        its processor.
+
+    Returns
+    -------
+    Path
+        The one list of its system under the checkout (``SKIP_LISTS``).
+
+    Raises
+    ------
+    ValueError
+        When the place is not a known system and processor.
+    """
+    system, _, processor = place.partition("-")
+    if system not in SKIP_LISTS or processor not in PROCESSORS:
+        msg = (
+            f"There is no skip list for the place '{place}': a place is a "
+            f"system ({', '.join(SKIP_LISTS)}), a dash and a processor "
+            f"({', '.join(PROCESSORS)})."
+        )
+        raise ValueError(msg)
+    return ROOT / SKIP_LISTS[system]
+
+
 def expected(path: Path, row: str) -> dict[str, str]:
     """Return the tests `path` lists as skipped in `row`, each with its reason.
 
@@ -346,99 +446,6 @@ def resized(saved: dict[str, dict[str, int]], home: Path) -> dict[str, list[str]
     return found
 
 
-def ported(root: Path) -> list[str]:
-    """Return the test files that have a target under ``//tests/...``.
-
-    Parameters
-    ----------
-    root : Path
-        The checkout, whose ``tools/bin/bazel`` is asked.
-
-    Returns
-    -------
-    list of str
-        Each ``py_test``'s file from `root`, its version's and tier's endings
-        (`TWINS`) taken off, once each, sorted; a target not named
-        ``test_*`` (a check, the coverage gate) names no file.
-
-    Raises
-    ------
-    RuntimeError
-        When Bazel's query fails, or a target's file is not under `root`.
-    """
-    done = subprocess.run(
-        [str(root / "tools/bin/bazel"), "query", "kind(py_test, //tests/...)"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        msg = (
-            f"bazel query of the Python tests failed ({done.returncode}):\n"
-            f"{done.stderr.strip()}\n"
-            "Fix: run `tools/bin/bazel query 'kind(py_test, //tests/...)'` "
-            "here and read why"
-        )
-        raise RuntimeError(msg)
-    found: set[str] = set()
-    for label in done.stdout.split():
-        package, name = label.removeprefix("//").split(":", 1)
-        # The package's checks (format, lint, spelling) and the coverage
-        # gate are py_tests of no test file: each test file is test_*.py.
-        if not name.startswith("test_"):
-            continue
-        for ending in TWINS:
-            name = name.removesuffix(ending)
-        found.add(f"{package}/{name}.py")
-    missing = [path for path in sorted(found) if not (root / path).is_file()]
-    if missing:
-        msg = (
-            "a Python test target names no file here, so today's pytest "
-            f"would run nothing of it: {', '.join(missing)}\n"
-            "Fix: name the target after its file (test_<x> for "
-            "test_<x>.py, the endings of TWINS aside), or add an ending to "
-            "TWINS in validation/_bazel_runs.py"
-        )
-        raise RuntimeError(msg)
-    return sorted(found)
-
-
-TIERS = (
-    ("fast", ("-n", "auto", "-m", "not slow")),
-    ("slow", ("-p", "no:xdist", "-m", "slow")),
-)
-"""The fast tier in parallel, then the slow tier alone, as today."""
-
-NO_TESTS = 5
-"""pytest's exit code when it collects no test: a tier may hold none."""
-
-
-def today(out: Path, root: Path) -> int:
-    """Run the ported files under ``uv run --locked pytest``, each tier's
-    JUnit file into `out`; return 1 when a tier failed, after both ran."""
-    files = ported(root)
-    out.mkdir(parents=True, exist_ok=True)
-    code = 0
-    for name, options in TIERS:
-        command = [
-            "uv",
-            "run",
-            "--locked",
-            "pytest",
-            "-p",
-            "no:cacheprovider",
-            *options,
-            f"--junitxml={out / f'{name}.xml'}",
-            *files,
-        ]
-        print(f"today, the {name} tier: {len(files)} files", flush=True)  # noqa: T201
-        done = subprocess.run(command, cwd=root, check=False)
-        if done.returncode not in (0, NO_TESTS):
-            code = 1
-    return code
-
-
 def _say(text: str, *, err: bool = False) -> None:
     """Print `text` at once."""
     print(text, file=sys.stderr if err else sys.stdout, flush=True)
@@ -521,9 +528,85 @@ def _skipped(bep: Path, listed: Path, row: str) -> int:
     return 0
 
 
+def _select(out: Path, named: Sequence[str]) -> int:
+    """Write the labels of the types `named` (``task:type``) to `out`, one a
+    line for ``--target_pattern_file``, and each type's to `out` with the
+    suffix ``.json``, by one query of this checkout (``_bazel.found``); 2
+    for a type ``_bazel.SELECTIONS`` has not, 1 when a type names no test or
+    the query fails, nothing written then."""
+    # Here alone: _bazel imports this module.
+    from validation import _bazel
+
+    kinds = {}
+    for name in named:
+        task, _, kind = name.partition(":")
+        if (task, kind) not in _bazel.SELECTIONS:
+            known = " ".join(f"{t}:{k}" for t, k in _bazel.SELECTIONS)
+            _say(
+                f"{name} is not a Bazel type: the runner resolves "
+                f"{known}\nFix: name the types as task:type; a full tier's row "
+                "runs with tier=full",
+                err=True,
+            )
+            return 2
+        kinds[name] = (_bazel.SELECTIONS[task, kind],)
+    root = Path(__file__).resolve().parents[1]
+    try:
+        found = _bazel.found(root, kinds)
+    except _bazel.QueryFailed as error:
+        _say(str(error), err=True)
+        return 1
+    empty = [name for name, labels in found.items() if not labels]
+    if empty:
+        for name in empty:
+            _say(str(_bazel.no_tests(name)), err=True)
+        return 1
+    labels = sorted({label for chosen in found.values() for label in chosen})
+    out.with_suffix(".json").write_text(json.dumps(found))
+    out.write_text("".join(f"{label}\n" for label in labels))
+    _say(f"{len(labels)} tests of {' '.join(named)} in {out}")
+    return 0
+
+
+def _table(out: Path, args: argparse.Namespace) -> int:
+    """Write the run's table to `out`, the rows ``validation._remote`` reads:
+    a row a type selected, else one of every test, and the wheel's; or a
+    row a row of the full tier."""
+    from validation import _bazel
+
+    place = args.place
+    named = []
+    if args.full is not None:
+        for name in args.rows:
+            row = _bazel.row(args.full / f"{name}.json", name)
+            named.append((f"{place} row {name}", row.said, row.code))
+    else:
+        present = args.events.is_file() and args.events.stat().st_size > 0
+        if args.selected is not None and args.selected.is_file():
+            kinds = json.loads(args.selected.read_text())
+        else:
+            every = [o.label for o in tested(args.events)] if present else []
+            every += skipped(args.events) if present else []
+            kinds = {"by change": sorted(set(every))}
+        for name, row in zip(kinds, _bazel.rows(args.events, kinds), strict=True):
+            named.append((f"{place} {name.replace(':', ' ')}", row.said, row.code))
+        if args.wheel is not None:
+            row = _bazel.row(args.wheel, "wheel")
+            named.append((f"{place} wheel", row.said, row.code))
+    table = [
+        {"name": name, "said": said, "code": code, "seconds": None}
+        for name, said, code in named
+    ]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(table))
+    for each in table:
+        _say(f"{each['name']}: {each['said']}")
+    return 0
+
+
 def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     """Run one of ``list``, ``changed``, ``prune``, ``tested``, ``ran``,
-    ``skipped`` and ``today``.
+    ``skipped``, ``select`` and ``table``.
 
     Parameters
     ----------
@@ -547,9 +630,21 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     one.add_argument("--only", nargs="*", default=[])
     check = commands.add_parser("skipped")
     check.add_argument("bep", type=Path)
-    check.add_argument("--expected", type=Path, required=True)
+    listed = check.add_mutually_exclusive_group(required=True)
+    listed.add_argument("--expected", type=Path)
+    listed.add_argument("--place")
     check.add_argument("--row", required=True)
-    commands.add_parser("today").add_argument("out", type=Path)
+    chosen = commands.add_parser("select")
+    chosen.add_argument("out", type=Path)
+    chosen.add_argument("types", nargs="+")
+    table = commands.add_parser("table")
+    table.add_argument("out", type=Path)
+    table.add_argument("--place", required=True)
+    table.add_argument("--events", type=Path)
+    table.add_argument("--selected", type=Path)
+    table.add_argument("--wheel", type=Path)
+    table.add_argument("--full", type=Path)
+    table.add_argument("rows", nargs="*")
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:
@@ -580,19 +675,35 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     if args.what == "tested":
         return _tested(args.bep)
     if args.what == "skipped":
-        return _skipped(args.bep, args.expected, args.row)
-    if args.what == "ran":
-        found = ran(args.bep, args.only)
-        for label in found:
-            _say(f"ran, from no cache: {label}", err=True)
-        if found:
+        if args.place is None:
+            return _skipped(args.bep, args.expected, args.row)
+        try:
+            listed = skip_list(args.place)
+        except ValueError as error:
             _say(
-                "Fix: find what moved in each one's inputs (the two runs' build "
-                "events side by side)",
+                f"{error}\nFix: give bazel.yml's place, as macos-arm64 or "
+                "linux-x64, or the list itself with --expected",
                 err=True,
             )
-        return 1 if found else 0
-    return today(args.out, Path(__file__).resolve().parents[1])
+            return 1
+        return _skipped(args.bep, listed, args.row)
+    if args.what == "select":
+        return _select(args.out, args.types)
+    if args.what == "table":
+        if (args.full is None) == (args.events is None):
+            _say("table takes --events or --full, one of them", err=True)
+            return 2
+        return _table(args.out, args)
+    found = ran(args.bep, args.only)
+    for label in found:
+        _say(f"ran, from no cache: {label}", err=True)
+    if found:
+        _say(
+            "Fix: find what moved in each one's inputs (the two runs' build "
+            "events side by side)",
+            err=True,
+        )
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

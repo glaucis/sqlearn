@@ -114,10 +114,11 @@ the building.
   the task runner ([ADR 0008](../adr/0008-just-task-runner.md)), British prose
   with American identifiers
   ([ADR 0010](../adr/0010-british-prose-american-identifiers.md)). The native
-  engine adds CMake and a C++ toolchain, and Xcode's Metal toolchain on the Macs
-  that build its GPU kernels
+  engine adds Bazel, which builds the C++ and runs every check and test, a C++
+  toolchain, and Xcode's Metal toolchain on the Macs that build its GPU kernels
   ([ADR 0060](../adr/0060-a-native-engine-in-cpp-inside-duckdb.md),
   [ADR 0063](../adr/0063-the-engines-compute-libraries.md),
+  [ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md),
   [spec](../specs/native-engine.md) §4, Phase 1).
 
 ## 3. The parts

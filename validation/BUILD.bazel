@@ -1,6 +1,6 @@
 # The checks' and runners' modules (validation/), as the Python tests read
-# them (engine/bazel/pytest.bzl's SQ_SUITE). Never tests.json or
-# environment.json, which the checks write.
+# them (engine/bazel/pytest.bzl's SQ_SUITE). Never environment.json, which
+# the runners write.
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
@@ -43,11 +43,11 @@ sq_validate_test(
 # Copies each area's results and the environment from its runner test's last
 # passed outputs into the tree, the one writer of them under Bazel:
 #   tools/bin/bazel run //validation:results -- gram linalg
-# For inspecting a Bazel run only: until part 7 and Tomas's ruling on numpy,
-# the committed results come from `just validate local <area>`, and these
-# files are not committed (Bazel's numpy is on OpenBLAS, its Python
+# For inspecting a Bazel run only: until Tomas rules on numpy, the
+# committed results come from `just build local results`, in .venv, and
+# these files are not committed (Bazel's numpy is on OpenBLAS, its Python
 # 3.12.16, its version 0, and linalg gives one case fewer;
-# docs/architecture/validation.md, "Under Bazel, until part 7").
+# docs/architecture/validation.md, "Under Bazel").
 py_binary(
     name = "results",
     srcs = ["//engine/bazel:validate_main.py"],

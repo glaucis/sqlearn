@@ -2,12 +2,13 @@
 
 import os
 import re
+import shutil
 import subprocess
 
 import pytest
 
 from tests import _justfile
-from validation import _checks, _command, _words
+from validation import _command, _words
 
 
 def test_every_file_under_just_is_imported():
@@ -27,8 +28,8 @@ def test_no_file_of_recipes_passes_two_hundred_and_twenty_lines():
 
 
 TYPES = {
-    "fmt": ["python", "markdown", "engine"],
-    "fetch": ["mathjax", "inventories", "mull"],
+    "fmt": ["python", "markdown", "engine", "bazel"],
+    "fetch": ["inventories"],
     "check": [
         *("format", "lint", "spelling", "typing", "docstrings", "analysis"),
         *("includes", "headers", "links", "libraries", "lockfile", "secrets"),
@@ -40,7 +41,10 @@ TYPES = {
         *("python", "engine", "sql", "sanitize", "leaks", "fuzz", "mutate"),
         "coverage",
     ],
-    "build": ["engine", "module", "package", "docs", "site", "stubs", "api"],
+    "build": [
+        *("engine", "module", "package", "docs", "site", "stubs", "api"),
+        *("results", "database"),
+    ],
     "validate": ["gram", "linalg"],
     "bench": [
         "bench_buffer",
@@ -70,21 +74,63 @@ def test_the_benchmarks_are_the_programs_there_are():
     assert sorted(TYPES["bench"]) == sorted(names)
 
 
+def test_a_benchmark_is_built_before_the_queue_asks_if_it_is_due():
+    """fast builds what the item measures, in release and, for a program, in
+    profile, before the queue reads its bytes: the bytes of an edit not yet
+    built would match the last record."""
+    text = (_justfile.REPO / "just" / "bench.just").read_text(encoding="utf-8")
+    fast = text[text.index("if [ {{ depth }} = fast ]") :]
+    fast = fast[: fast.index("validation._queue run")]
+    assert "build release" in fast
+    assert re.search(r"bench_\*\).*build profile", fast, re.DOTALL)
+    assert "flavors" not in fast
+
+
 def test_verify_leaves_out_only_what_changes_a_committed_file_or_repeats():
-    """A proof changes none of the user's files."""
+    """A proof changes no committed file: the by-hand types are the ones
+    that write one (stubs, api, results) or a file of the user's (the site,
+    clangd's database), and verify leaves out exactly those."""
     kinds = [k for t in TYPES for k in _command.types(_justfile.REPO, t).values()]
     out = {f"{k.task} {k.name}" for k in kinds if k.by_hand}
-    assert out == {"build stubs", "build api", "build site"}
+    assert out == {
+        *("build stubs", "build api", "build site"),
+        *("build results", "build database"),
+    }
+    proved = [k for t in _command.VERIFIED for k in kinds if k.task == t]
+    verified = _command.verified(_justfile.REPO, _command.VERIFIED)
+    assert {f"{k.task} {k.name}" for k in verified} == {
+        f"{k.task} {k.name}" for k in proved
+    } - out
 
 
-def test_every_type_of_the_selection_says_it_remembers():
-    """The metadata and the memory agree, type by type."""
+def test_verify_runs_the_full_tiers_types_at_deep_alone():
+    """A type whose every target is the full tier's runs at deep alone
+    (ruling 8 of part 7a): full.sh's rows' types and the wheel."""
+    kinds = _command.verified(_justfile.REPO, _command.VERIFIED)
+    deep = {f"{k.task} {k.name}" for k in kinds if k.rows or k.full}
+    assert deep == {
+        *("test sanitize", "test leaks", "test fuzz", "test mutate"),
+        *("test coverage", "build package"),
+    }
+
+
+def test_verify_never_runs_a_benchmark():
+    """No check runs a benchmark (ADR 0072): bench is no task verify runs."""
+    assert "bench" not in _command.VERIFIED
+    assert not [
+        k
+        for k in _command.verified(_justfile.REPO, _command.VERIFIED)
+        if k.task == "bench"
+    ]
+
+
+def test_no_type_of_check_test_or_build_says_it_remembers():
+    """Bazel's caches are the only memory of a check, a test or a build
+    (ruling 5 of part 7a): no type of theirs says it remembers anything of
+    its own; a benchmark's queue alone does (``bench``)."""
     for task in ("check", "test", "build"):
         for kind in _command.types(_justfile.REPO, task).values():
-            known = kind.name in _checks.TASKS or (
-                kind.name in (*("python", "engine", "sanitize"),) and task == "test"
-            )
-            assert kind.memory == known, f"{task} {kind.name}"
+            assert not kind.memory, f"{task} {kind.name}"
 
 
 def test_every_option_and_system_a_type_names_exists():
@@ -114,7 +160,6 @@ def test_each_option_is_a_variable_exported_with_its_default():
 
 
 FETCHED = {
-    "mathjax": ["docs/_static/mathjax/tex-chtml.js"],
     "inventories": ["docs/_inventories/python.inv", "docs/_inventories/duckdb.inv"],
 }
 
@@ -134,12 +179,6 @@ def test_fast_skips_a_download_that_is_there_and_deep_takes_it_again(
     for path in FETCHED[name]:
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text("there\n")
-    pins = [
-        _justfile.dump()["assignments"][v]["value"]
-        for v in ("mathjax_version", "mathjax_integrity", "font_integrity")
-    ]
-    if name == "mathjax":
-        (tmp_path / "docs/_static/mathjax/.pinned").write_text("\n".join(pins) + "\n")
     tools = tmp_path / "bin"
     tools.mkdir()
     (tools / "curl").write_text(CURL)
@@ -256,37 +295,6 @@ def work(tmp_path):
     return run, tmp_path
 
 
-@pytest.mark.parametrize("python", ["", ",", " ", "3.11", "3.12,3.11", "x; touch y"])
-def test_no_python_or_an_unknown_one_is_refused(work, python):
-    """A run of no test is not a pass, and nothing of a list runs before it."""
-    run, root = work
-    done = run("_test-python", "deep", python=python)
-    assert done.returncode == 2, done.stdout + done.stderr
-    assert "Fix: just python=3.13" in done.stderr
-    assert not (root / "calls.log").exists()
-    assert not (root / "y").exists()
-
-
-@pytest.mark.parametrize("seconds", ["0", "", "-1", "1.5", "a", "5; touch y"])
-def test_a_fuzzing_time_that_is_none_is_refused(work, seconds):
-    """0 would be no limit at all."""
-    run, root = work
-    done = run("_fuzz-run", seconds=seconds)
-    assert done.returncode == 2
-    assert "Fix: just seconds=120" in done.stderr
-    assert not (root / "y").exists()
-
-
-@pytest.mark.parametrize("preset", ["", "x; touch y", "a b", "../x"])
-def test_a_preset_that_is_no_name_is_refused(work, preset):
-    """It reaches a shell and a path."""
-    run, root = work
-    done = run("_build-engine", preset=preset)
-    assert done.returncode != 0
-    assert "Fix: just preset=dev" in done.stderr
-    assert not (root / "y").exists()
-
-
 @pytest.mark.parametrize("out", ["", "docs", ".", "..", "/", "just", "sub/../docs"])
 def test_the_site_is_never_laid_over_what_it_did_not_make(work, out):
     """The folder is emptied first, so it must be the site's own."""
@@ -302,20 +310,33 @@ def test_the_site_is_never_laid_over_what_it_did_not_make(work, out):
 
 @pytest.mark.parametrize("out", ["_site", "new", "sub/new"])
 def test_the_site_is_laid_out_in_a_folder_of_its_own(work, out):
-    """And again over itself."""
+    """And again over itself: the redirect at its root, an empty dev/ for
+    //:site's pages, what an earlier run left gone."""
     run, root = work
-    for path in ("docs/_build/html/index.html", "docs/_redirect/index.html"):
-        (root / path).parent.mkdir(parents=True, exist_ok=True)
-        (root / path).write_text(path)
+    (root / "docs/_redirect").mkdir(parents=True)
+    (root / "docs/_redirect/index.html").write_text("redirect")
     for _ in range(2):
         done = run("_site-lay", out=out)
         assert done.returncode == 0, done.stderr
-    assert (root / out / "dev" / "index.html").exists()
-    assert (root / out / "index.html").exists()
+        assert list((root / out / "dev").iterdir()) == []
+        (root / out / "dev" / "index.html").write_text("a page")
+    assert (root / out / "index.html").read_text() == "redirect"
 
 
-@pytest.mark.parametrize("recipe", ["_test-engine", "_test-sanitize"])
-def test_the_cpp_tests_build_no_module(tmp_path, recipe):
+def test_the_site_is_never_laid_outside_the_checkout(work):
+    """/tmp/site: refused as today, nothing made there."""
+    run, root = work
+    done = run("_site-lay", out=str(root.parent / "elsewhere"))
+    assert done.returncode != 0
+    assert "Fix: just out=_site" in done.stderr
+    assert not (root.parent / "elsewhere").exists()
+
+
+@pytest.mark.parametrize(
+    ("recipe", "module"),
+    [("_test-engine", "_bazel"), ("_test-sanitize", "_bazel")],
+)
+def test_the_cpp_tests_build_no_module(tmp_path, recipe, module):
     """They are sqlearn's own C++, with no DuckDB: a `uv run` that installs the
     project would compile it first (928 of 996 seconds, run 46461583835). The
     recipe is run with a stand-in `uv` that keeps its arguments."""
@@ -337,5 +358,92 @@ def test_the_cpp_tests_build_no_module(tmp_path, recipe):
     assert done.returncode == 0, done.stderr
     calls = (tmp_path / "calls").read_text().splitlines()
     assert calls
-    started = "run --no-project python -m validation._ctest "
+    started = f"run --no-project python -m validation.{module} "
     assert all(call.startswith(started) for call in calls)
+
+
+def test_the_hooks_checks_hold_buildifiers_formatting():
+    """A commit of a Bazel file is clean by the hook alone (ruling 12 of part
+    7a): ``pre-commit`` runs ``_bazel-format``."""
+    recipe = _justfile.dump()["recipes"]["pre-commit"]
+    assert "_bazel-format" in [d["recipe"] for d in recipe["dependencies"]]
+
+
+@pytest.mark.skipif(
+    shutil.which("buildifier") is None,
+    reason="the locked buildifier (bash tools/fetch.sh)",
+)
+def test_fmt_bazel_formats_gits_bazel_files_and_no_other(work):
+    """buildifier, its lint off, over the Bazel files git lists or would
+    take: a misformatted ``.bzl`` and ``BUILD.bazel`` are rewritten; an
+    ignored one and a file of another kind are left."""
+    run, root = work
+    misformatted = 'x=struct(a=1,b="two")\n'
+    (root / ".gitignore").write_text("ignored/\n")
+    for path in ("defs.bzl", "pkg/BUILD.bazel", "ignored/BUILD.bazel", "a.txt"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(misformatted)
+    done = run("_fmt-bazel")
+    assert done.returncode == 0, done.stderr
+    # A BUILD file's call takes a line an argument; a .bzl's need not.
+    assert (root / "defs.bzl").read_text() == 'x = struct(a = 1, b = "two")\n'
+    assert (root / "pkg/BUILD.bazel").read_text() == (
+        'x = struct(\n    a = 1,\n    b = "two",\n)\n'
+    )
+    assert (root / "ignored/BUILD.bazel").read_text() == misformatted
+    assert (root / "a.txt").read_text() == misformatted
+
+
+def _recipe_text(recipe):
+    """The recipe as ``just`` prints it."""
+    return subprocess.run(
+        ["just", "--justfile", str(_justfile.REPO / "justfile"), "--show", recipe],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+SETUP_FETCH = (
+    "git submodule update --init\n"
+    "git -C engine/duckdb-python submodule update --init external/duckdb"
+)
+
+
+def test_doctor_names_llvm_by_the_justfile_variable():
+    """``doctor`` finds clang through ``llvm``, not a second literal path."""
+    assert "/opt/homebrew/opt/llvm" not in _recipe_text("doctor")
+
+
+def test_setup_fetches_no_nested_submodule_but_duckdbs():
+    """``setup`` fetches the top-level submodules and DuckDB, nested in
+    duckdb-python; RapidCheck's ``ext/`` stays unfetched."""
+    body = _recipe_text("setup")
+    assert "--recursive" not in body
+    assert SETUP_FETCH in "\n".join(line.strip() for line in body.splitlines())
+
+
+def test_just_names_one_llvm_prefix():
+    """The justfile's LLVM tools come from the same SQ_LLVM_ROOT."""
+    done = subprocess.run(
+        ["just", "--evaluate", "llvm"],
+        cwd=_justfile.REPO,
+        env={**os.environ, "SQ_LLVM_ROOT": "/x"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout == "/x/bin"
+
+
+@pytest.mark.parametrize("recipe", ["_lockfile", "upgrade"])
+def test_a_recipe_that_locks_installs_the_build_tools_first(recipe):
+    """uv reads sqlearn's version from its build backend to lock, and without
+    isolation finds the backend only in the project's environment: a recipe
+    that locks installs the build group first, so it works in an empty one."""
+    recipes = _justfile.dump()["recipes"]
+    assert [d["recipe"] for d in recipes[recipe]["dependencies"]] == ["_tools-build"]
+    body = recipes["_tools-build"]["body"]
+    assert ["".join(str(part) for part in line).strip() for line in body] == [
+        "uv sync --frozen --inexact --only-group build"
+    ]

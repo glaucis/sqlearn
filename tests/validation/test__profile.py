@@ -16,7 +16,8 @@ from typing import Any
 
 import pytest
 
-from validation import _bench, _checks, _load
+from tests.validation import _fake_bazel
+from validation import _bench, _load
 from validation import _profile as pr
 
 DATA = Path(__file__).parent / "data"
@@ -382,19 +383,18 @@ def _samply(monkeypatch, found):
     )
 
 
+@pytest.fixture
+def scratch(tmp_path, monkeypatch):
+    """A scratch checkout with Bazel's stand-in (``SQ_BAZEL``), which builds
+    the program ``bench_thing`` in release and profile."""
+    fake = _fake_bazel.make(tmp_path, monkeypatch)
+    fake.program("release", "bench_thing")
+    return fake
+
+
 def _program(scratch):
-    manifest = scratch.build / "sq_groups.json"
-    text = manifest.read_text().replace('"bench": []', '"bench": ["thing"]', 1)
-    manifest.write_text(text)
-    bench = scratch.root / "engine" / "bench"
-    bench.mkdir(parents=True)
-    (bench / "bench_thing.cpp").write_text("int main() {}\n")
-    binary = scratch.root / "engine" / "build" / "profile" / "bench" / "bench_thing"
-    binary.parent.mkdir(parents=True)
-    binary.write_text("#!/bin/sh\nexit 0\n")
-    binary.chmod(0o755)
-    (binary.parent.parent / "build.ninja").write_text("")
-    return binary
+    """Return the profile's program, as Bazel's stand-in names it."""
+    return scratch.program("profile", "bench_thing")
 
 
 def _fake_sampler(monkeypatch, *, write=True, exit_code=0):
@@ -423,7 +423,7 @@ def _clock(monkeypatch):
 
 
 def _records(scratch):
-    return _checks.load(_checks.record_dir(scratch.root), "profile-bench_thing")
+    return _bench.load_record(_bench.records_dir(scratch.root), "profile-bench_thing")
 
 
 def _dirs(scratch):
@@ -440,7 +440,9 @@ def test_a_profile_writes_its_summary_comparison_and_record(
     _clock(monkeypatch)
     assert pr.run(scratch.root, "bench_thing") == 0
     [(argv, out_file)] = calls
-    assert argv == [str(scratch.root / "engine/build/profile/bench/bench_thing")]
+    assert argv == [
+        str(scratch.execroot / "bazel-out/profile/bin/engine/bench/bench_thing")
+    ]
     [folder] = (scratch.root / "build/profiles/bench_thing").iterdir()
     assert out_file == folder / "profile.json.gz"
     assert (folder / "summary.json").is_file()
@@ -448,7 +450,9 @@ def test_a_profile_writes_its_summary_comparison_and_record(
     summary = pr.Summary.from_json(json.loads((folder / "summary.json").read_text()))
     assert summary.by_self[0].name == BITSET
     [record] = _records(scratch)
-    assert record["digest"] == _bench.profile_identity(scratch.root, "bench_thing")
+    assert record["digest"] == _bench.identity(
+        scratch.root, "bench_thing", profile=True
+    )
     assert record["config"] == "bench_thing"
     assert record["files"] == {}
     assert record["loaded"] is False
@@ -520,18 +524,30 @@ def test_without_samply_nothing_runs_and_the_fix_is_named(scratch, monkeypatch, 
 
 
 def test_a_stale_profile_build_is_refused_with_a_fix(scratch, monkeypatch, capsys):
-    """A program whose profile build is out of date is not profiled."""
-    binary = _program(scratch)
+    """A program Bazel would rebuild in profile is not profiled."""
+    _program(scratch)
     calls = _fake_sampler(monkeypatch)
-    (binary.parent.parent / "stale").write_text("")
+    scratch.stale = ["//engine/bench:bench_thing_in_profile"]
+    scratch.save()
     assert pr.run(scratch.root, "bench_thing") == 1
     out = capsys.readouterr().out
     assert "out of date" in out
     assert "Fix: just profile=yes bench local bench_thing" in out
     assert not calls
     assert _records(scratch) == []
-    (binary.parent.parent / "stale").unlink()
+    scratch.stale = []
+    scratch.save()
     assert pr.run(scratch.root, "bench_thing") == 0
+
+
+def test_a_profile_never_built_is_refused_with_a_fix(scratch, monkeypatch, capsys):
+    """No program in profile's folder: refused, nothing recorded."""
+    calls = _fake_sampler(monkeypatch)
+    scratch.program("profile", "bench_thing").unlink()
+    assert pr.run(scratch.root, "bench_thing") == 1
+    assert "Fix: just profile=yes bench local bench_thing" in capsys.readouterr().out
+    assert not calls
+    assert _records(scratch) == []
 
 
 def test_a_failed_sampler_saves_no_record(scratch, monkeypatch, capsys):

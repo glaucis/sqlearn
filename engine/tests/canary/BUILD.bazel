@@ -1,5 +1,4 @@
-# The canaries (engine/tests/CMakeLists.txt, lines 64-99; sq_add_canary,
-# engine/cmake/hardening.cmake): one program a sanitizer, holding the one
+# The canaries (CMake's sq_add_canary before Bazel): one program a sanitizer, holding the one
 # fault it finds, built with the flavour and not our warnings. Its test
 # passes only when the program failed with the sanitizer's report and the
 # fault's file (expect_finding.sh), run with the flavour's sanitizer options

@@ -8,7 +8,7 @@
 /// exception's memory from. So a thrown object built where a freed object of
 /// another type was is reported as an aliasing violation, which it is not
 /// (#87). This library, loaded by every program of the tysan flavour
-/// (SQ_TYSAN_HOOK, engine/cmake/hardening.cmake), hooks aligned_alloc the way
+/// (flags.bzl's SQ_PROGRAM_DEPS), hooks aligned_alloc the way
 /// the runtime hooks the others. It is no part of sqlearn: no other flavour
 /// and no wheel has it.
 #include <sanitizer/tysan_interface.h>

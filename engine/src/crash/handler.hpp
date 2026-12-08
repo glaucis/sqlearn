@@ -82,7 +82,7 @@ report_directory(std::string_view home, std::string_view xdg_state_home,
 #if defined(SQ_CRASH_TEST_HOOKS)
 namespace detail {
 
-/// Tests only (SQ_CRASH_TEST_HOOKS, which a preset's build sets and the
+/// Tests only (SQ_CRASH_TEST_HOOKS, which the development copy sets and the
 /// wheel's never does): when set, the report calls it before it writes
 /// anything, so a test can fault inside the report.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): a test's hook

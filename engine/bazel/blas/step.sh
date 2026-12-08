@@ -1,6 +1,6 @@
 #!/bin/sh
 # OpenBLAS's step (engine/bazel/blas/step.bzl): configure OpenBLAS's own CMake
-# over its submodule with engine/cmake/blas.cmake's arguments, build its
+# over its submodule with the arguments below, build its
 # static library alone, install it, and copy the archive, the installed
 # headers and CMake's cache to their outputs.
 #
@@ -56,8 +56,8 @@ absolute() {
     esac
 }
 
-# The pin, an argument of its own that OpenBLAS ignores, as blas.cmake gives
-# it: read from engine/cmake/pins.cmake, the one home of the pins.
+# The pin, an argument of its own that OpenBLAS ignores, as CMake's
+# ExternalProject gave it: read from engine/cmake/pins.cmake, the one home of the pins.
 commit=$(sed -n 's/^set(SQ_OPENBLAS_COMMIT "\([0-9a-f]*\)")$/\1/p' "$pins")
 if [ -z "$commit" ]; then
     echo "$pins names no SQ_OPENBLAS_COMMIT." >&2
@@ -75,8 +75,8 @@ prefix=$build/install
 PATH=$(absolute "$(dirname "$ar")"):$PATH
 export PATH
 
-# engine/cmake/blas.cmake's arguments, each as it gives them, but the
-# launcher: OpenBLAS's outputs are cached whole, by Bazel, so it has no
+# The arguments CMake's ExternalProject gave OpenBLAS, each as it gave
+# them, but the launcher: OpenBLAS's outputs are cached whole, by Bazel, so it has no
 # ccache. The compiler's defaults and OpenBLAS's own flags, none of ours.
 "$(absolute "$cmake")" -G Ninja -S "$(absolute "$source")" -B "$build/build" \
     "-DSQ_OPENBLAS_COMMIT=$commit" \

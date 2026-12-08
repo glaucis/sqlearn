@@ -25,9 +25,8 @@ bindings' deprecation define); ccache checks cl by its content
 @sq_build_tools' link, not the lock's.
 `flavour` is the step's, `release` by default, or `sanitize`: the sanitized
 DuckDB (//engine/bazel/duckdb:step_sanitized, macOS alone), whose every
-compile carries dev's sanitizers beside Release's levels, as CMake's
-sqllogic-sanitize preset gives every object (engine/sqllogic/CMakeLists.txt,
-lines 41-58), compiled by the locked LLVM, whose check is its packages'.
+compile carries dev's sanitizers beside Release's levels, compiled by the
+locked LLVM, whose check is its packages'.
 """
 
 import json
@@ -86,7 +85,7 @@ MSVC_NEVER_EXACT = (
     "/DWIN32_LEAN_AND_MEAN",
 )
 """Flags of ours under MSVC (engine/bazel/flags.bzl's _MSVC_* lines, the
-bindings' deprecation define of engine/CMakeLists.txt) that no compile of
+bindings' deprecation define) that no compile of
 the step may carry. NOMINMAX is not among them: DuckDB's re2 defines it
 itself on Windows (run 47662437067)."""
 

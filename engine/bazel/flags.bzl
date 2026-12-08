@@ -1,17 +1,16 @@
 """The one place sqlearn's compile and link flags are written for Bazel
-(docs/specs/bazel.md, §6.3), taken over line by line from
-engine/cmake/warnings.cmake, engine/cmake/hardening.cmake and
-engine/cmake/groups.cmake (docs/specs/bazel-inventory.md, §1.3). The
+(docs/specs/bazel.md, §6.3), taken over line by line from CMake's build of
+our code, which Bazel replaced (docs/specs/bazel-inventory.md, §1.3). The
 toolchains (engine/bazel/toolchain/) add none of these.
 
 A flavour is the output folder's suffix, `--platform_suffix`, read by
 //engine:flavor_<name> (engine/BUILD.bazel) and set by --config=<flavour>
 (.bazelrc; dev the default), or by the transition to release
-(engine/bazel/release.bzl). The ten flavours of CMake's presets are filled
+(engine/bazel/release.bzl). The ten flavours are filled
 in on Apple silicon's macOS; dev, release, debug, profile, tsan and lsan on
 Linux on x86-64 or arm64; dev, debug, release and profile on Windows on
 x86-64 or arm64, MSVC's (part 8a's ruling 8). An eleventh, sanitize, the
-sanitized DuckDB's (CMake's sqllogic-sanitize preset), is macOS's alone and
+sanitized DuckDB's, is macOS's alone and
 has no --config: the transition of engine/bazel/sanitize.bzl alone reaches
 it. Any other flavour, the exec configuration's `exec` among them, or any
 other place, fails the build with _NOT_BUILT; on macOS a flavour of
@@ -37,9 +36,8 @@ A group's test program adds SQ_TEST_PROGRAM_COPTS to its SQ_COPTS and
 links SQ_TEST_PROGRAM_DEPS (engine/bazel/group.bzl).
 
 MSVC's flags on Windows (`_MSVC_*`, below) are read line by line from
-engine/cmake/warnings.cmake (lines 24-49, 85-88), hardening.cmake (lines
-81-147, 317-330) and groups.cmake (lines 20-28, 209-218), and from the lines
-today's presets give on GitHub's two Windows runners (run 47638261902 on
+CMake's build of our code under MSVC, and from the lines that build gave
+on GitHub's two Windows runners (run 47638261902 on
 windows-2025, 47638264887 on windows-11-arm; Visual Studio 18, MSVC
 14.52.37025, CMake's own flags among them): the same on both processors.
 What CMake writes for its own machinery is left out: `/TP` (cl reads a
@@ -54,7 +52,7 @@ the C runtime names those it needs).
 load("@sq_msvc//:defs.bzl", "ASAN_RUNTIME_DIR")
 load(":platforms.bzl", "sq_by_compiler", "sq_by_place", "sq_not_built")
 
-# The language (groups.cmake, lines 11-23): C++23 without extensions, hidden
+# The language: C++23 without extensions, hidden
 # symbols and hidden inline functions (the module exports DuckDB's alone),
 # position-independent code. The include root engine/src is not a flag: each
 # group's headers are given with `strip_include_prefix = "/engine/src"`
@@ -66,10 +64,9 @@ _LANGUAGE = _STANDARD + [
     "-fvisibility-inlines-hidden",
 ]
 
-# warnings.cmake, lines 8-21, then Clang's additions (lines 51-53): both
-# toolchains are Clang.
+# Our warnings, then Clang's additions: both toolchains are Clang.
 #
-# -Wlifetime-safety (lines 54-77) was a probe in CMake: added where a compile
+# -Wlifetime-safety was a probe in CMake: added where a compile
 # with -Werror=unknown-warning-option accepts it. Asked again on 2026-12-03,
 # compiling a one-line file: Apple clang 21.0.0 (clang-2100.4.1.1) accepts it,
 # and the locked LLVM 23.1.6 accepts it (the same LLVM on Linux). So both
@@ -91,19 +88,17 @@ _WARNINGS = [
     "-Wlifetime-safety",
 ]
 
-# Everywhere but engine/src/raw/, the one layer for raw memory (ADR 0065;
-# warnings.cmake, lines 6-7 and 53).
+# Everywhere but engine/src/raw/, the one layer for raw memory (ADR 0065).
 _BUFFER_WARNING = ["-Wunsafe-buffer-usage"]
 
 # Never -ffast-math (ADR 0063). FMA contraction off, so every compiler and
 # platform gives the same bits; a kernel that wants FMA calls std::fma,
 # validated (ADR 0071). Contraction is turned on only for one target or
 # kernel whose benchmark shows a gain and whose validation passes, with the
-# reason and the benchmark written here (warnings.cmake, lines 79-84).
+# reason and the benchmark written here.
 _FP_OPTIONS = ["-ffp-contract=off"]
 
-# The debug flavours (hardening.cmake, line 156), then dev's sanitizers (line
-# 179). A finding fails the program: -fno-sanitize-recover=all.
+# The debug flavours, then dev's sanitizers. A finding fails the program: -fno-sanitize-recover=all.
 _DEBUG_OPTIONS = [
     "-O1",
     "-g",
@@ -115,7 +110,7 @@ _DEV_SANITIZERS = [
     "-fno-sanitize-recover=all",
 ]
 
-# The other sanitizer flavours' (lines 185-220): each its one sanitizer, a
+# The other sanitizer flavours': each its one sanitizer, a
 # finding failing the program. fuzzing takes dev's with libFuzzer's coverage
 # instrumentation on every object (fuzzer-no-link: the fuzz targets alone
 # link libFuzzer's main).
@@ -125,14 +120,14 @@ _LSAN = ["-fsanitize=leak"] + _NO_RECOVER
 _TYSAN = ["-fsanitize=type"] + _NO_RECOVER
 _FUZZING = ["-fsanitize=address,undefined,fuzzer-no-link"] + _NO_RECOVER
 
-# debug (lines 266-268): no optimisation at all, for the debugger.
+# debug: no optimisation at all, for the debugger.
 _DEBUG_LEVELS = [
     "-O0",
     "-g",
     "-ftrivial-auto-var-init=pattern",
 ]
 
-# coverage (lines 221-234): Clang's source-based coverage at -O0, so every
+# coverage: Clang's source-based coverage at -O0, so every
 # line keeps its own counter; a program writes its counts at exit, so the
 # link takes the runtime.
 _COVERAGE_LEVELS = [
@@ -144,7 +139,7 @@ _COVERAGE_LEVELS = [
 ]
 _COVERAGE_LINK = ["-fprofile-instr-generate"]
 
-# mutate (lines 235-265): at -O0, and the command line in the debug
+# mutate: at -O0, and the command line in the debug
 # information, which Mull's junk detection reads. Mull's plugin
 # (-fpass-plugin) is _MULL_PLUGIN, below.
 _MUTATE_LEVELS = [
@@ -154,7 +149,7 @@ _MUTATE_LEVELS = [
     "-ftrivial-auto-var-init=pattern",
 ]
 
-# profile (lines 282-292): the release's, with full debug information and
+# profile: the release's, with full debug information and
 # frame pointers for the profiler's stacks.
 _PROFILE_LEVELS = [
     "-O2",
@@ -163,7 +158,7 @@ _PROFILE_LEVELS = [
     "-ftrivial-auto-var-init=zero",
 ]
 
-# The release's levels (lines 273-280): line tables alone for crash reports'
+# The release's levels: line tables alone for crash reports'
 # file and line (GCC's -g1 is never needed: both toolchains are Clang), and
 # uninitialised locals zeroed. No ThinLTO: no build with it has been measured.
 _RELEASE_LEVELS = [
@@ -172,7 +167,7 @@ _RELEASE_LEVELS = [
     "-ftrivial-auto-var-init=zero",
 ]
 
-# The release hardening of OpenSSF's compiler options guide (lines 46-79):
+# The release hardening of OpenSSF's compiler options guide:
 # _FORTIFY_SOURCE needs optimisation, and is undefined first in case another
 # level was set.
 #
@@ -181,8 +176,8 @@ _RELEASE_LEVELS = [
 # 2026-12-03: on Apple silicon's macOS Apple clang 21.0.0 and the locked LLVM
 # 23.1.6 both refuse it ("argument unused during compilation"), so macOS goes
 # without; on Linux the locked LLVM takes it, as
-# tests/engine/test_presets.py::test_the_stack_clash_probe_asks_each_compiler_its_own_way
-# holds on GitHub's runners (the Mac builds macOS only, ADR 0083).
+# //engine/bazel/tests:release_flavour_ours and :release_flavour_ours_program
+# hold on GitHub's runners (the Mac builds macOS only, ADR 0083).
 #
 # Branch protection signs return addresses on arm64; on macOS it holds the
 # floor at macOS 27 (ADR 0062's amendment).
@@ -194,11 +189,11 @@ _FORTIFY = [
 _BRANCH_PROTECTION = ["-mbranch-protection=standard"]
 _STACK_CLASH = ["-fstack-clash-protection"]
 
-# CPU targets as ADR 0062 (lines 31-36): Apple silicon gets apple-m1;
+# CPU targets as ADR 0062: Apple silicon gets apple-m1;
 # elsewhere the compiler's safe default.
 _APPLE_CPU = ["-mcpu=apple-m1"]
 
-# On Linux each function in its own section, every flavour (lines 411-416):
+# On Linux each function in its own section, every flavour:
 # GNU ld's map names a crash report's frames by them.
 _LINUX_SECTIONS = ["-ffunction-sections"]
 
@@ -212,7 +207,7 @@ _LINUX_SECTIONS = ["-ffunction-sections"]
 # (docs/plans/2026-12-03-bazel.md, the compile lines of part 2).
 _EXTENSION_DATA_SECTIONS = ["-fdata-sections"]
 
-# The hardened standard library (lines 28-29, 301-314), a definition before
+# The hardened standard library, a definition before
 # any header. On macOS libc++: extensive everywhere but release and profile,
 # which take fast. On Linux the locked LLVM compiles against the lock's
 # libstdc++, whose own checks are _GLIBCXX_ASSERTIONS in every flavour
@@ -222,24 +217,23 @@ _LIBCXX_EXTENSIVE = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE"
 _LIBCXX_FAST = "_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"
 _LIBSTDCXX = "_GLIBCXX_ASSERTIONS"
 
-# CMake's build types' defaults, which our presets keep: release is Release
+# CMake's build types' defaults, which our flavours keep: release is Release
 # (`-O3 -DNDEBUG`), profile RelWithDebInfo (`-O2 -g -DNDEBUG`), and every
-# other preset Debug (`-g`, assert on; engine/CMakePresets.json). Ours take
-# the flavour's levels in place of the build type's, keeping -DNDEBUG
-# (sq_flavor_levels_only, lines 383-401); third-party code keeps all of them.
+# other flavour Debug (`-g`, assert on). Ours take the flavour's levels in
+# place of the build type's, keeping -DNDEBUG; third-party code keeps all of
+# them.
 _DEBUG_BUILD_TYPE = ["-g"]
 _RELEASE_BUILD_TYPE = ["-O3", "-DNDEBUG"]
 _RELWITHDEBINFO_BUILD_TYPE = ["-O2", "-g", "-DNDEBUG"]
 
-# MSVC's language (groups.cmake, lines 11-23, as CMake writes it for MSVC
-# 14.52): C++23; visibility and position-independent code mean nothing to
+# MSVC's language (as CMake wrote it for MSVC 14.52): C++23; visibility and position-independent code mean nothing to
 # cl. /EHsc is CMake's own (CMAKE_CXX_FLAGS: `/DWIN32 /D_WINDOWS /EHsc`, its
 # definitions in _MSVC_DEFINES), on every compile, ours and third-party, a
 # canary's too.
 _MSVC_EXCEPTIONS = ["/EHsc"]
 _MSVC_STANDARD = ["-std:c++23"]
 
-# warnings.cmake, lines 24-49: /W4 and the warnings it leaves off raised to
+# MSVC's warnings: /W4 and the warnings it leaves off raised to
 # level 4, the standard's rules, the sources' encoding, the macro's value,
 # all as errors.
 _MSVC_WARNINGS = [
@@ -258,29 +252,26 @@ _MSVC_WARNINGS = [
     "/WX",
 ]
 
-# warnings.cmake, lines 85-88: MSVC contracts only under /fp:fast or
+# MSVC contracts only under /fp:fast or
 # /fp:contract; /fp:precise keeps every operation as written.
 _MSVC_FP_OPTIONS = ["/fp:precise"]
 
 # CMake's own definitions on every MSVC compile (CMAKE_CXX_FLAGS), and
-# windows.h without min and max and its rarely used half, on ours
-# (groups.cmake, lines 25-29).
+# windows.h without min and max and its rarely used half, on ours.
 _MSVC_CMAKE_DEFINES = ["WIN32", "_WINDOWS"]
 _MSVC_WINDOWS_H = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
 
-# The STL's hardened checks (hardening.cmake, line 146), in every flavour.
+# The STL's hardened checks, in every flavour.
 _MSVC_HARDENING = "_MSVC_STL_HARDENING=1"
 
-# The C runtime, static in every build (hardening.cmake, lines 89-92 and
-# 143): the release's, or the debug one; and debug information in each
-# object, /Z7, which ours take in every flavour (groups.cmake, line 22) and
-# third-party code in CMake's Debug and RelWithDebInfo alone
-# (engine/CMakeLists.txt, lines 7-21).
+# The C runtime, static in every build: the release's, or the debug one;
+# and debug information in each object, /Z7, which ours take in every
+# flavour and third-party code in CMake's Debug and RelWithDebInfo alone.
 _MSVC_RUNTIME = ["-MT"]
 _MSVC_DEBUG_RUNTIME = ["-MTd"]
 _MSVC_DEBUG_INFORMATION = ["-Z7"]
 
-# Each flavour's levels (hardening.cmake, lines 97-142): release and profile
+# Each flavour's levels: release and profile
 # optimise with the buffer security check and Control Flow Guard, profile
 # keeping frame pointers; debug at /Od with the run-time checks; dev at /Od
 # with AddressSanitizer, which refuses /RTC1 beside it (no probe: ruling 8;
@@ -291,19 +282,19 @@ _MSVC_DEBUG_LEVELS = ["/Od", "/RTC1"]
 _MSVC_DEV_LEVELS = ["/Od"]
 _MSVC_ASAN = ["/fsanitize=address"]
 
-# The links (hardening.cmake, lines 95-104): release and profile write the
+# The links: release and profile write the
 # program's .pdb (/DEBUG), keep the link as it is without it (/OPT:REF,
 # /OPT:ICF) and guard its control flow. dev and debug take CMake's Debug
 # default, /debug, the .pdb a report's file and line are read from. Every
 # program takes CMake's /subsystem:console, which link.exe cannot infer when
 # main comes from a library (Catch2's: LNK1561, run 47641031067). No
 # sanitizer option: cl names AddressSanitizer's libraries in the objects
-# for link.exe (lines 317-324).
+# for link.exe.
 _MSVC_CONSOLE = ["/subsystem:console"]
 
 # The release flavour's link options but the console's: what CMake gives the
-# module's link on MSVC (engine/CMakeLists.txt, SQ_FLAVOR_LINK_OPTIONS on
-# _duckdb, the wheel being built in release), a DLL, to which CMake gives
+# module's link on MSVC (the wheel being built in release), a DLL, to which
+# CMake gave
 # /subsystem:console no more than to any library (engine/bazel/module.bzl).
 SQ_MSVC_MODULE_LINK = ["/guard:cf", "/DEBUG", "/OPT:REF", "/OPT:ICF"]
 _MSVC_RELEASE_LINK = _MSVC_CONSOLE + SQ_MSVC_MODULE_LINK
@@ -311,10 +302,9 @@ _MSVC_DEBUG_LINK = ["/debug"] + _MSVC_CONSOLE
 
 # CMake's build types' defaults on MSVC, which third-party code keeps (ours
 # take the flavour's levels in their place, sq_flavor_levels_only, keeping
-# /DNDEBUG): Debug's `/Ob0 /Od /RTC1`, without /RTC1 in dev
-# (hardening.cmake, lines 117-126, every target's), Release's `/O2 /Ob2
-# /DNDEBUG`, RelWithDebInfo's `/O2 /Ob1 /DNDEBUG`; CMake's own flags before
-# them.
+# /DNDEBUG): Debug's `/Ob0 /Od /RTC1`, without /RTC1 in dev, Release's
+# `/O2 /Ob2 /DNDEBUG`, RelWithDebInfo's `/O2 /Ob1 /DNDEBUG`; CMake's own
+# flags before them.
 _MSVC_CMAKE_FLAGS = ["/D" + d for d in _MSVC_CMAKE_DEFINES] + _MSVC_EXCEPTIONS
 _MSVC_DEBUG_BUILD_TYPE = ["/Ob0", "/Od", "/RTC1"]
 _MSVC_DEV_BUILD_TYPE = ["/Ob0", "/Od"]
@@ -363,8 +353,8 @@ def _dev(hardening, extra):
     return _debug_like(_DEBUG_OPTIONS, _DEV_SANITIZERS, hardening, extra)
 
 def _release(hardening, extra):
-    # The hardening define reaches third-party code in release too, as every
-    # preset gives it (sq_flavor_everywhere); the wheel's DuckDB is not
+    # The hardening define reaches third-party code in release too, as in
+    # every flavour; the wheel's DuckDB is not
     # compiled with these flags (a later part's step).
     return _flavor(
         copts = _RELEASE_LEVELS + extra,
@@ -402,12 +392,11 @@ def _place(hardening, release_hardening, sections, release_extra):
         "lsan": _debug_like(_DEBUG_OPTIONS, _LSAN, hardening, sections),
     }
 
-# The flavours CMake builds with the locked LLVM alone (lines 160-173):
+# The flavours built with the locked LLVM alone:
 # Apple clang has no LeakSanitizer on Apple silicon, no TypeSanitizer and no
 # libFuzzer runtime; coverage is read by the locked llvm-profdata and
 # llvm-cov, which read their own clang's profiles; Mull's plugin is built for
-# LLVM 23; and the sanitized DuckDB is the sqllogic-sanitize preset's, whose
-# toolchain is the locked LLVM's. On macOS each needs --config=llvm
+# LLVM 23; and the sanitized DuckDB's toolchain is the locked LLVM's. On macOS each needs --config=llvm
 # (sq_flavor_guard); sanitize's transition sets it itself.
 SQ_NEEDS_LLVM = [
     "lsan",
@@ -418,14 +407,13 @@ SQ_NEEDS_LLVM = [
     "sanitize",
 ]
 
-# sanitize, the sanitized DuckDB's (engine/bazel/sanitize.bzl; CMake's
-# sqllogic-sanitize preset, engine/sqllogic/CMakeLists.txt, lines 41-58):
-# dev's options and sanitizers on ours, with the -DNDEBUG of the preset's
-# Release build type (sq_flavor_levels_only keeps it, so DuckDB's headers
+# sanitize, the sanitized DuckDB's (engine/bazel/sanitize.bzl): dev's
+# options and sanitizers on ours, with the -DNDEBUG of its Release build
+# type (sq_flavor_levels_only keeps it, so DuckDB's headers
 # inlined into ours turn their asserts off as in DuckDB's own objects);
 # Release's levels and the sanitizers on third-party code and on every
-# compile of DuckDB's step (`step`), as the preset's add_compile_options
-# gives every object; the sanitizers' runtime at the link.
+# compile of DuckDB's step (`step`), every object; the sanitizers' runtime
+# at the link.
 def _sanitize(hardening):
     return _flavor(
         copts = _DEBUG_OPTIONS + _DEV_SANITIZERS,
@@ -446,7 +434,7 @@ def _msvc(copts, defines, linkopts, third_party):
         hardening = _MSVC_HARDENING,
     )
 
-# MSVC's four flavours (hardening.cmake, sq_msvc_flavor), the same on both
+# MSVC's four flavours, the same on both
 # processors: ours take the runtime, their debug information and the
 # flavour's levels; third-party code CMake's build type, the runtime, its
 # debug information where the build type has it, and dev's
@@ -471,8 +459,7 @@ _MSVC_FLAVORS = {
         third_party = _MSVC_RELEASE_BUILD_TYPE + _MSVC_RUNTIME,
     ),
     # Not configured on the runners (task 4's run read release, debug and
-    # dev): read from hardening.cmake, lines 101-104, and CMake's
-    # RelWithDebInfo defaults.
+    # dev): CMake's RelWithDebInfo defaults, with our levels.
     "profile": _msvc(
         copts = _MSVC_RUNTIME + _MSVC_DEBUG_INFORMATION + _MSVC_PROFILE_LEVELS,
         defines = ["NDEBUG"],
@@ -505,7 +492,7 @@ _FLAVORS = {
     "windows_x86_64": _MSVC_FLAVORS,
 }
 
-# The ten flavours of CMake's presets (hardening.cmake, SQ_FLAVOR), each a
+# The ten flavours, each a
 # --config of .bazelrc and a setting of engine/BUILD.bazel, and sanitize,
 # the sanitized DuckDB's, a setting with no --config: its transition alone
 # reaches it (engine/bazel/sanitize.bzl).
@@ -549,7 +536,7 @@ def _by_flavor(field):
         no_match_error = _NOT_BUILT,
     )
 
-# Mull's frontend plugin, on ours in mutate (hardening.cmake, line 262):
+# Mull's frontend plugin, on ours in mutate:
 # @sq_mull's, led to the locked LLVM (engine/bazel/toolchain/mull.bzl). It
 # compiles every mutant of engine/mull.yml's paths into the object, each off
 # until mull-runner turns it on (validation/_mutate.py). The plugin and
@@ -595,16 +582,15 @@ def _needs_llvm(flavor, why):
         "Fix: {}"
     ).format(flavor, why, _FIX_BY_TRANSITION.get(flavor, "--config=llvm --config=" + flavor))
 
-# What a flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS fails with
-# (hardening.cmake, lines 160-173), read by sq_flavor_guard; empty
-# elsewhere. The keys are engine/BUILD.bazel's <flavour>_under_apple_clang.
+# What a flavour of SQ_NEEDS_LLVM under Xcode's clang on macOS fails with,
+# read by sq_flavor_guard; empty elsewhere. The keys are engine/BUILD.bazel's <flavour>_under_apple_clang.
 _WHY_LLVM = {
     "lsan": "Apple clang has no LeakSanitizer on Apple silicon",
     "tysan": "Apple clang has no TypeSanitizer",
     "fuzzing": "Apple clang has no libFuzzer runtime",
     "coverage": "the locked llvm-profdata and llvm-cov read their own clang's profiles alone",
     "mutate": "Mull's plugin is built for LLVM 23",
-    "sanitize": "the sanitized DuckDB is the sqllogic-sanitize preset's, built by the locked LLVM, whose AddressSanitizer runs its leak check on Apple silicon",
+    "sanitize": "the sanitized DuckDB is built by the locked LLVM, whose AddressSanitizer runs its leak check on Apple silicon",
 }
 
 # One reason a flavour of SQ_NEEDS_LLVM, and no other: a flavour added to one
@@ -619,8 +605,8 @@ _REASONS_DIFFER and fail(
     "Fix: give each flavour of SQ_NEEDS_LLVM its reason in _WHY_LLVM, and no other",
 )
 
-# What a flavour MSVC does not build fails with on Windows (hardening.cmake,
-# lines 136-141): CMake's message, its Fix: line Bazel's.
+# What a flavour MSVC does not build fails with on Windows: CMake's message,
+# its Fix: line Bazel's.
 def _needs_clang(flavor):
     return (
         "The flavour {} needs Clang; MSVC builds dev, debug, release and profile.\n" +
@@ -654,7 +640,7 @@ sq_flavor_guard = rule(
 
 # Our sources' compile options: the language, the warnings, the floating-point
 # rule, then the flavour's own. MSVC has no -Wunsafe-buffer-usage, so the
-# raw layer's are the same there (warnings.cmake, line 22).
+# raw layer's are the same there.
 SQ_COPTS = sq_by_compiler(
     "our compile options",
     apple = _LANGUAGE + _WARNINGS + _BUFFER_WARNING + _FP_OPTIONS,
@@ -670,7 +656,7 @@ SQ_RAW_COPTS = sq_by_compiler(
     msvc = _MSVC_EXCEPTIONS + _MSVC_STANDARD + _MSVC_WARNINGS + _MSVC_FP_OPTIONS,
 ) + _FLAVOR_COPTS
 
-# A canary's (engine/tests/canary; sq_add_canary, hardening.cmake): the
+# A canary's (engine/tests/canary): the
 # language standard and the flavour (its sanitizers, optimisation and debug
 # levels), never our warnings: a canary breaks them on purpose, as it holds
 # the one fault its sanitizer finds. It takes SQ_DEFINES and SQ_LINKOPTS as
@@ -682,7 +668,7 @@ SQ_CANARY_COPTS = sq_by_compiler(
     msvc = _MSVC_EXCEPTIONS + _MSVC_STANDARD,
 ) + _FLAVOR_COPTS
 
-# The extra options of a group's test program (groups.cmake, lines 209-214):
+# The extra options of a group's test program:
 # MSVC's C4702, unreachable code, fires on the line after a Catch2 FAIL or a
 # child's ExitProcess, which other compilers need; nothing elsewhere.
 SQ_TEST_PROGRAM_COPTS = sq_by_compiler(
@@ -692,8 +678,8 @@ SQ_TEST_PROGRAM_COPTS = sq_by_compiler(
     msvc = ["/wd4702"],
 )
 
-# What a group's test program links beside its libraries (groups.cmake,
-# lines 215-219): in MSVC's debug flavour, the debug heap's leak check
+# What a group's test program links beside its libraries: in MSVC's debug
+# flavour, the debug heap's leak check
 # (engine/tests/msvc/leak_check.cpp), which fails a program that leaks;
 # nothing elsewhere. Its canary, //engine/tests/canary:msvc_leak, is built
 # where this holds it (engine/bazel/compile_test.bzl).
@@ -742,7 +728,7 @@ SQ_EXTENSION_COPTS = sq_by_place(
     windows_aarch64 = _MSVC_EXTENSION_DATA_SECTIONS,
 )
 
-# The bindings' own definitions (engine/CMakeLists.txt, sq_bindings): under
+# The bindings' own definitions: under
 # MSVC the one that silences the deprecation of std::atomic_load and
 # atomic_store on shared_ptr, which DuckDB's headers call and MSVC's STL
 # reports from inside <memory> under C++20 (STL4029, C4996), where the
@@ -761,8 +747,7 @@ SQ_DEFINES = _by_flavor("defines")
 # SQ_DEFINES without the hardened standard library's define, for one target
 # alone: engine/bench's hardening modes, three files each of which sets
 # libc++'s mode itself before any header (a second definition would fail it
-# as a redefinition), as engine/bench/CMakeLists.txt takes SQ_HARDENING off
-# sq_hardening_modes. Everything else of ours takes SQ_DEFINES
+# as a redefinition). Everything else of ours takes SQ_DEFINES
 # (//engine/bench:hardening_modes_flags_* hold both).
 SQ_DEFINES_OWN_HARDENING = _by_flavor("own_hardening")
 
@@ -780,7 +765,7 @@ SQ_THIRD_PARTY_COPTS = _by_flavor("third_party")
 SQ_THIRD_PARTY_COPTS_WITHOUT_RUN_TIME_CHECKS = _by_flavor("third_party_without_run_time_checks")
 
 # The sanitizers' options each test program and canary of the flavour runs
-# with (hardening.cmake, SQ_TEST_ENVIRONMENT, lines 176-211): a finding
+# with: a finding
 # stops ThreadSanitizer and TypeSanitizer, which otherwise report and go
 # on; AddressSanitizer's leak check is on in dev wherever the compiler is
 # the locked LLVM (//engine:dev_with_leak_check: macOS under --config=llvm,
@@ -797,9 +782,7 @@ _ASAN_LEAKS = ["ASAN_OPTIONS=detect_leaks=1"]
 # threads hold are reached only from memory in that zone, which the leak
 # check does not scan, so with it on every program that calls LAPACK fails
 # with a leak of libdispatch's (gram's and linalg's tests, 1.4 KB in 22
-# blocks; task 5 of part 5). CMake's presets set nothing: their checks pass
-# where the shell exports MallocNanoZone=0, and fail in a clean one. A
-# variable of the test's own, not an option before the user's.
+# blocks; task 5 of part 5). A variable of the test's own, not an option before the user's.
 _NO_NANO_ZONE = {"MallocNanoZone": "0"}
 
 # On Windows dev's programs load MSVC's AddressSanitizer runtime,
@@ -807,8 +790,7 @@ _NO_NANO_ZONE = {"MallocNanoZone": "0"}
 # holds: its folder (@sq_msvc's ASAN_RUNTIME_DIR, empty when no folder of
 # MSVC's holds it) goes first on the PATH, as Git's bash spells a folder
 # (/c/...), through SQ_PATH_FIRST, which engine/bazel/sanitizer_env.sh reads.
-# CMake's tests find it on the job's PATH, which the prepare action's MSVC
-# environment gives them. A variable of the test's own, not an option.
+# A variable of the test's own, not an option.
 def _posix_folder(folder):
     """Return a Windows folder (C:\\x\\y) as Git's bash spells it (/c/x/y), or empty."""
     if len(folder) < 2 or folder[1] != ":":
@@ -817,9 +799,8 @@ def _posix_folder(folder):
 
 _ASAN_RUNTIME = {"SQ_PATH_FIRST": _posix_folder(ASAN_RUNTIME_DIR)}
 
-# The sanitized DuckDB's tests' (CMake's sqllogic-sanitize preset: dev's
-# leak check under the locked LLVM, sq_test_environment on the sqllogic
-# test), with the nano zone off as every leak check on macOS: a test of the
+# The sanitized DuckDB's tests' (dev's leak check under the locked LLVM),
+# with the nano zone off as every leak check on macOS: a test of the
 # command's own configuration that runs a sanitized program takes it by
 # sq_sanitized_env, since its own flavour is the command's.
 _SANITIZE_ENVIRONMENT = struct(options = _ASAN_LEAKS, variables = _NO_NANO_ZONE)
@@ -879,10 +860,10 @@ def sq_sanitized_env(env = {}):
 # dev's sanitizers in sanitize, the sanitized DuckDB.
 SQ_STEP_FLAGS = _by_flavor("step")
 
-# TypeSanitizer's hook for aligned_alloc on macOS (SQ_TYSAN_HOOK,
-# hardening.cmake, lines 194-211, which says why): a shared library
+# TypeSanitizer's hook for aligned_alloc on macOS (engine/tests/tysan/
+# aligned_alloc_hook.cpp says why): a shared library
 # (//engine/tests/tysan:aligned_alloc_hook) every program of the tysan
-# flavour links, as sq_target_flavor links it into every executable, but the
+# flavour links, but the
 # one program that shows the gap without it
 # (//engine/tests/tysan:tysan_exception_reuse_unhooked). A program's `deps`.
 SQ_PROGRAM_DEPS = select({

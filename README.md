@@ -14,9 +14,13 @@ It needs Python 3.12 or newer; see
 To work on it:
 
 ```sh
-brew install uv just libomp
+brew install uv just
 just setup
 just --list
 ```
+
+`just setup` fetches the locked tools and builds DuckDB with sqlearn's C++ by
+Bazel, minutes the first time; how the work runs is in
+[the development pages](https://glaucis.github.io/sqlearn/dev/architecture/setup.html).
 
 sqlearn is licensed under the Apache License 2.0.

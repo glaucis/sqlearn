@@ -1,9 +1,8 @@
 """The sqlearn package: the bindings alone, until the C++ brings the rest.
 
 Its two refusals (no _duckdb module; one that is not sqlearn's build) are
-also the installed wheel's checks (engine/wheel/installed_checks.py), and
-tests/engine/test_build.py's under CMake until part 7: here they run in
-the package's own process, where the Python coverage gate
+also the installed wheel's checks (engine/wheel/installed_checks.py): here
+they run in the package's own process, where the Python coverage gate
 (//tests:coverage_test) counts their lines.
 """
 

@@ -59,7 +59,7 @@ double solve(Square a, std::span<const double> b, std::size_t rhs, std::span<dou
              Scratch scratch);
 
 #ifdef SQ_LINALG_VARIANTS
-/// The LAPACK drivers the benchmark compares (a preset's build alone, never
+/// The LAPACK drivers the benchmark compares (the development copy, never
 /// the module users get): dgesvx, which solve uses, and numpy's dgesv with
 /// dgecon for the rcond.
 enum class SolveDriver : std::uint8_t {

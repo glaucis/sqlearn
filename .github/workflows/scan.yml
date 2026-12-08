@@ -1,6 +1,14 @@
 # CodeQL reads sqlearn's C++ and reports to GitHub (docs/specs/archived/github-actions.md
-# §7). It must see each compile, so no layer of the cache is restored and ccache
-# is off. By hand, or called by the release.
+# §7). It must see each compile (part 7a's ruling 18): Bazel builds our groups
+# in release with no cache, no Actions entry restored, every action run here,
+# and its server stopped first, so the build runs in batch mode inside
+# CodeQL's traced process tree. On Linux OpenBLAS's step compiles under the
+# trace too, since the groups link it. The scan filters nothing yet: OpenBLAS's
+# alerts (engine/third_party/openblas), cpptrace's and the locked toolchain's
+# headers' (tools/.pixi, inside the checkout) are reported beside ours, and
+# whether to filter or dismiss them is Tomas's (part 7b's task 12). A step
+# fails the scan unless CodeQL read our own sources. By hand, or called by
+# the release.
 name: Scan
 
 on:
@@ -36,6 +44,13 @@ jobs:
           build-mode: manual
           # Each scan would leave 219 MB in the Actions cache.
           trap-caching: false
-      # sqlearn's own C++ groups (SQ_ENGINE_ONLY): ours to scan, not DuckDB's.
-      - run: just preset=release build local engine
+      # sqlearn's own C++ groups: ours to scan, not DuckDB's, which no
+      # target under engine/src builds.
+      - run: tools/bin/bazel shutdown
+      - run: tools/bin/bazel --batch build --config=release --spawn_strategy=local --noremote_accept_cached --disk_cache= --nouse_action_cache //engine/src/...
+      # Our code has no alert, so a scan that read none of it would pass:
+      # CodeQL's source archive must hold engine/src's sources.
+      - name: CodeQL read our sources
+        run: >-
+          n=$(find "$CODEQL_EXTRACTOR_CPP_SOURCE_ARCHIVE_DIR" -path '*/engine/src/*' -name '*.cpp' | wc -l | tr -d ' '); echo "CodeQL's source archive holds $n .cpp files of engine/src"; if [ "$n" -eq 0 ]; then echo "CodeQL read no source of engine/src: the scan would pass on code it never saw."; echo "Fix: read the build step's log for the tracer (LD_PRELOAD) and whether Bazel ran the compiles itself, locally, after its shutdown"; exit 1; fi
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5

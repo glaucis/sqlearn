@@ -1,15 +1,13 @@
-"""The build identity, core/version.cpp's build_identity.hpp: Bazel's form of
-engine/CMakeLists.txt's sq_build_identity, from the same template
-(engine/cmake/build_identity.hpp.in).
+"""The build identity, core/version.cpp's build_identity.hpp, from its
+template (engine/bazel/build_identity.hpp.in).
 
-Each field as a preset's CMake build writes it: sqlearn's version, the
-flag //engine:version's (0+unknown unless the command line gives one, as a
-preset's build has no version from scikit-build-core), DuckDB's version and
-commit read from engine/cmake/pins.cmake when the action runs (one place
-for the pins), the compiler as CMake names it
-(AppleClang <version>.<build>, Clang <version>, or MSVC
-<major>.<minor>.<patch>.<build>) from the C++ toolchain's own compiler, the
-build type of the flavour's preset, and the system and processor built for.
+Each field as CMake's build of our code wrote it, before Bazel replaced it:
+sqlearn's version, the flag //engine:version's (0+unknown unless the
+command line gives one), DuckDB's version and commit read from
+engine/cmake/pins.cmake when the action runs (one place for the pins), the
+compiler as CMake names it (AppleClang <version>.<build>, Clang <version>,
+or MSVC <major>.<minor>.<patch>.<build>) from the C++ toolchain's own
+compiler, the flavour's build type, and the system and processor built for.
 
 - `SQ_VERSION`: the flag's label, an attribute's default for each reader:
   the build identity, the extension's describe file
@@ -33,7 +31,8 @@ load(":platforms.bzl", "sq_by_place", "sq_cc_toolchain")
 # The header's name, as version.cpp includes it.
 _HEADER = "build_identity.hpp"
 
-# CMakePresets.json's CMAKE_BUILD_TYPE of each flavour's preset.
+# The build type each flavour names, CMake's words (Debug, Release,
+# RelWithDebInfo), as CMake's presets gave them before Bazel.
 _BUILD_TYPES = {
     "coverage": "Debug",
     "debug": "Debug",
@@ -43,7 +42,7 @@ _BUILD_TYPES = {
     "mutate": "Debug",
     "profile": "RelWithDebInfo",
     "release": "Release",
-    # CMake's sqllogic-sanitize preset is Release, as its DuckDB.
+    # Release, as the sanitized DuckDB under it is.
     "sanitize": "Release",
     "tsan": "Debug",
     "tysan": "Debug",
@@ -234,7 +233,7 @@ def sq_build_identity(name, visibility = None):
     Give it to the one source that includes it through sq_group's
     `isolated_srcs` (core's {"version.cpp": [":build_identity"]}), so that
     no other source of the group, and nothing depending on the group, sees
-    it (CMake puts it on version.cpp's include path alone).
+    it (on version.cpp's include path alone).
 
     Args:
         name: The library's name.
@@ -248,7 +247,7 @@ def sq_build_identity(name, visibility = None):
         }),
         pins = Label("//engine:cmake/pins.cmake"),
         target = _TARGET,
-        template = Label("//engine:cmake/build_identity.hpp.in"),
+        template = Label("//engine/bazel:build_identity.hpp.in"),
         # Read by //engine/bazel/tests:identity_compiler_test.
         visibility = [Label("//engine/bazel/tests:__pkg__")],
     )

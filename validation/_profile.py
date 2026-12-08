@@ -38,9 +38,9 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
-from validation import _bench, _checks, _groups
+from validation import _bench
 from validation._crash_report import owner_of_image
 
 TOP = 30
@@ -479,9 +479,8 @@ def _stamp() -> str:
 
 def _clean_records(root: Path, name: str) -> list[dict[str, Any]]:
     """Return the clean records whose summary file still exists, oldest first."""
-    records = cast(
-        "list[dict[str, Any]]",
-        _checks.load(_checks.record_dir(root), f"{_bench._PROFILE_KEY}-{name}"),
+    records = _bench.load_record(
+        _bench.records_dir(root), f"{_bench._PROFILE_KEY}-{name}"
     )
     return [
         r
@@ -536,39 +535,41 @@ def run(root: Path, name: str) -> int:
     Parameters
     ----------
     root : Path
-        The repository's working tree, built, with the profile build's
-        program (``just profile=yes bench`` builds it first).
+        The repository's working tree, with the program built in profile
+        (``just profile=yes bench`` builds it first).
     name : str
         A C++ benchmark program, ``bench_<name>``.
 
     Returns
     -------
     int
-        0 when recorded; 1 when refused (no samply, a stale build), the
+        0 when recorded; 1 when refused (no samply, a program Bazel would
+        rebuild or has not built), the
         sampler failed or its profile could not be read (no record is saved); 2
         when `name` is no program.
         The recording is in ``build/profiles/<name>/<YYYYMMDD-HHMMSS>/``
         (``profile.json.gz``, its sidecar, ``summary.json``, ``compare.md``),
         and the ``profile-<name>`` record names the summary.
     """
-    if name not in _bench.programs(root):
+    built = _bench.outputs(root)
+    if name not in _bench.programs_of(root, built):
         print(f"no benchmark program {name}: `just dry=yes bench local all` lists them")  # noqa: T201
         return 2
     if shutil.which("samply") is None:
         print("samply is not installed.\nFix: brew install samply")  # noqa: T201
         return 1
-    stale = _bench._out_of_date(root, name, _bench.PROFILE_BUILD)
+    stale = _bench.stale(root, built, name, "profile")
     if stale is not None:
         print(  # noqa: T201
             f"{name}: not profiled, {stale}.\n"
             f"Fix: just profile=yes bench local {name} (it builds the program first)"
         )
         return 1
-    identity = _bench.profile_identity(root, name)
+    identity = _bench.profile_identity(root, built, name)
     folder = root / PROFILES / name
     run_dir = _new_run_dir(folder)
     out_file = run_dir / "profile.json.gz"
-    program = [str(root / _bench.PROFILE_BINARIES / name)]
+    program = [str(_bench.program(built, name, "profile"))]
     try:
         measured = _bench.measure(SAMPLER(program, out_file), root)
     except OSError as error:
@@ -615,11 +616,8 @@ def run(root: Path, name: str) -> int:
         "uptime_after": after,
         "summary": str(summary_file.relative_to(root)),
     }
-    _checks.save(
-        _checks.record_dir(root),
-        f"{_bench._PROFILE_KEY}-{name}",
-        cast("_checks.Record", record),
-        measured=True,
+    _bench.save_record(
+        _bench.records_dir(root), f"{_bench._PROFILE_KEY}-{name}", record
     )
     newest_clean = _clean_records(root, name)
     _prune(
@@ -640,7 +638,7 @@ def cli(argv: Sequence[str]) -> int:
     if argv[:1] == ["run"] and len(argv) == 2:
         try:
             return run(Path.cwd(), argv[1])
-        except _groups.Unreadable as error:
+        except _bench.Unreadable as error:
             print(f"profile: {error}")  # noqa: T201
             return 1
     print("usage: python -m validation._profile run <name>")  # noqa: T201

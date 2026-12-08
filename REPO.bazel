@@ -20,18 +20,15 @@ ignore_directories([
     # index's setting, not a page.
     ".codegraph",
     ".mdindex",
-    # The site's build, the pages and examples it writes, MathJax's fetch.
+    # The site's build, the pages and examples it writes.
     "docs/_build",
     "docs/examples",
     "docs/reference/generated",
-    "docs/_static/mathjax",
     # The tools' fetch: the programs, the links to the chosen ones, a
     # fetch's work (tools/fetch.sh; tools/.pixi is .bazelignore's).
     "tools/.pixi-bin",
     "tools/bin",
     "tools/.fetch*",
-    # MathJax's fetch's work (just fetch local mathjax), beside its folder.
-    "docs/_static/.mathjax.*",
     # The scratch folders of the checks and the coverage report.
     ".tmp",
     "htmlcov",

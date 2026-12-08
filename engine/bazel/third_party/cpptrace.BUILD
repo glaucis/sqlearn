@@ -1,6 +1,6 @@
 # cpptrace 1.0.4 from engine/third_party/cpptrace, at the commit
 # engine/cmake/pins.cmake names (SQ_CPPTRACE_COMMIT), with the back-ends
-# engine/cmake/cpptrace.cmake chooses: symbols through libdl (dladdr), and
+# our CMake build chose before Bazel: symbols through libdl (dladdr), and
 # unwinding through the system's libunwind on macOS, the one back-end it
 # makes signal-safe, or libgcc's unwinder elsewhere; on Windows symbols
 # through dbghelp and the stack through the Windows API (lines 22-30).
@@ -26,11 +26,11 @@ _CLANG_COPTS = [
     "-Wundef",
 ]
 
-# What its CMakeLists.txt defines for its own compiles, as configured by
-# engine/cmake/cpptrace.cmake and its probes: on macOS read from
-# engine/build/dev's compile_commands.json; on Linux (glibc 2.28: no
+# What its CMakeLists.txt defines for its own compiles, as our CMake build
+# configured it and its probes before Bazel: on macOS read from the dev
+# preset's compile_commands.json; on Linux (glibc 2.28: no
 # _dl_find_object, so dladdr1) from its Autoconfig.cmake, unrun here; on
-# Windows from today's presets' lines on both runners (run 47638261902).
+# Windows from the presets' lines on both runners (run 47638261902).
 _CLANG_DEFINES = [
     "CPPTRACE_DEMANGLE_WITH_CXXABI",
     "CPPTRACE_GET_SYMBOLS_WITH_LIBDL",
@@ -154,7 +154,7 @@ cc_library(
         # inside cpptrace's own string_view (src/utils/string_view.hpp),
         # third-party code and not ours to fix: tysan builds cpptrace without
         # it, after the flavour's -fsanitize=type, and our code, which calls
-        # it, stays instrumented (engine/cmake/cpptrace.cmake, lines 54-59).
+        # it, stays instrumented.
         "@sqlearn//engine:flavor_tysan": ["-fno-sanitize=type"],
         "//conditions:default": [],
     }),

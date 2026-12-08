@@ -13,6 +13,9 @@ ENGINE = Path("/e/engine")
 
 REPO = Path(__file__).resolve().parents[2]
 
+PROGRAMS = (Path("/bin/test_core"), Path("/bin/test_raw"))
+"""Two groups' programs, as //engine:mutate_test gives them."""
+
 
 def _mutant(path: str, line: int, column: int, mutator: str, status: str):
     """Return one mutant as Mull's Elements report writes it."""
@@ -142,16 +145,16 @@ def test_a_mutant_run_gets_ten_seconds_before_it_times_out(tmp_path, monkeypatch
     survive and its mull.yml entry was called stale. Each program's run asks
     for a floor of ten seconds."""
     engine = tmp_path / "engine"
-    (engine / "build" / "mutate").mkdir(parents=True)
+    engine.mkdir()
     (engine / "mull.yml").write_text("survivors: []\n")
     tools = tmp_path / "tools"
     tools.mkdir()
     calls = tmp_path / "calls.txt"
     _tool(tools / "mull-runner", f'echo "$@" >> "{calls}"')
-    report = engine / "build" / "mutate" / "mull" / "engine.json"
-    _reporter(tools / "mull-reporter", engine, report)
+    out = tmp_path / "out"
+    _reporter(tools / "mull-reporter", engine, out / "engine.json")
     monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
-    assert _mutate.run(engine, tools) == 0
+    assert _mutate.run(engine, tools, PROGRAMS, out) == 0
     runs = [line.split() for line in calls.read_text().splitlines()]
     assert [Path(run[-1]).name for run in runs] == ["test_core", "test_raw"]
     for run in runs:
@@ -159,12 +162,14 @@ def test_a_mutant_run_gets_ten_seconds_before_it_times_out(tmp_path, monkeypatch
         assert run[run.index("--minimum-timeout") + 1] == "10000"
 
 
-def test_programs_built_elsewhere_are_run_in_place_of_cmakes(tmp_path, monkeypatch):
+def test_the_programs_given_are_run_with_the_mull_yml_the_runfiles_lead_to(
+    tmp_path, monkeypatch
+):
     """Under Bazel (//engine:mutate_test), the programs are given by path with
     --programs, mull-runner by its own path, and the engine is the one
     engine/mull.yml leads to from the working folder (Bazel's runfiles link
     it to the checkout); the report goes to the test's kept outputs, never
-    into CMake's build."""
+    into the checkout."""
     checkout = tmp_path / "checkout"
     (checkout / "engine").mkdir(parents=True)
     (checkout / "engine" / "mull.yml").write_text("survivors: []\n")
@@ -203,14 +208,14 @@ def test_the_programs_never_see_bazels_test_protocol(tmp_path, monkeypatch):
     called killed at random. mull-runner, and so each program, runs without
     them."""
     engine = tmp_path / "engine"
-    (engine / "build" / "mutate").mkdir(parents=True)
+    engine.mkdir()
     (engine / "mull.yml").write_text("survivors: []\n")
     tools = tmp_path / "tools"
     tools.mkdir()
     seen = tmp_path / "env.txt"
     _tool(tools / "mull-runner", f'env > "{seen}"')
-    report = engine / "build" / "mutate" / "mull" / "engine.json"
-    _reporter(tools / "mull-reporter", engine, report)
+    out = tmp_path / "out"
+    _reporter(tools / "mull-reporter", engine, out / "engine.json")
     protocol = {
         "BAZEL_TEST": "1",
         "TEST_PREMATURE_EXIT_FILE": "/t/exit",
@@ -224,7 +229,7 @@ def test_the_programs_never_see_bazels_test_protocol(tmp_path, monkeypatch):
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("SQ_KEPT", "yes")
     monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
-    assert _mutate.run(engine, tools) == 0
+    assert _mutate.run(engine, tools, PROGRAMS, out) == 0
     names = {line.split("=", 1)[0] for line in seen.read_text().splitlines()}
     assert not names & protocol.keys()
     assert {"SQ_KEPT", "MULL_CONFIG"} <= names
@@ -275,15 +280,16 @@ def test_a_run_that_built_no_mutant_fails(tmp_path, monkeypatch, capsys):
     not find mull.yml, or its paths matched nothing: with no survivors kept,
     that run would otherwise pass. It fails, saying where to look."""
     engine = tmp_path / "engine"
-    (engine / "build" / "mutate").mkdir(parents=True)
+    engine.mkdir()
     (engine / "mull.yml").write_text("survivors: []\n")
     tools = tmp_path / "tools"
     tools.mkdir()
     _tool(tools / "mull-runner", "true")
-    report = engine / "build" / "mutate" / "mull" / "engine.json"
+    out = tmp_path / "out"
+    report = out / "engine.json"
     _tool(tools / "mull-reporter", f'echo \'{{"files": {{}}}}\' > "{report}"')
     monkeypatch.setattr(_mutate._llvm, "root", lambda: tmp_path)
-    assert _mutate.run(engine, tools) == 1
+    assert _mutate.run(engine, tools, PROGRAMS, out) == 1
     err = capsys.readouterr().err
     assert "no mutant" in err
     assert "Fix:" in err
@@ -322,3 +328,23 @@ def test_outside_bazel_the_programs_report_leaves_no_folder(tmp_path, monkeypatc
     folder = Path(run[run.index("--report-dir") + 1])
     assert not folder.exists()
     assert not folder.parent.exists()
+
+
+def test_the_command_needs_the_programs(tmp_path):
+    """There is no default build to take the programs from: they are given
+    with --programs, or the command refuses to run."""
+    with pytest.raises(SystemExit):
+        _mutate.cli([str(tmp_path / "mull-runner")])
+
+
+def test_mull_yml_mutates_our_groups_and_keeps_its_survivors():
+    """Mull's config takes engine/src/ and keeps the list of survivors
+    validation._mutate reads (the bindings left out:
+    test_mull_leaves_out_only_the_bindings)."""
+    text = (REPO / "engine" / "mull.yml").read_text()
+    block = re.search(r"^includePaths:\n((?:  .*\n)+)", text, re.MULTILINE)
+    assert block is not None
+    assert [line.strip() for line in block.group(1).splitlines()] == [
+        '- ".*/engine/src/.*"'
+    ]
+    assert re.search(r"^survivors:", text, re.MULTILINE)

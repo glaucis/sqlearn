@@ -6,11 +6,10 @@ sleeps, runs samply or times anything.
 """
 
 from pathlib import Path
-from typing import cast
 
 import pytest
 
-from validation import _bench, _checks, _load, _profile, _queue
+from validation import _bench, _load, _profile, _queue
 
 
 def _due(name: str, kind: str = "bench") -> _bench.Due:
@@ -44,7 +43,7 @@ class Fakes:
 def fakes(tmp_path, monkeypatch):
     """Replace the benchmark, the profile, the load and samply's lookup."""
     fake = Fakes(tmp_path)
-    monkeypatch.setattr(_checks, "record_dir", lambda root: tmp_path / "records")
+    monkeypatch.setattr(_bench, "records_dir", lambda root: tmp_path / "records")
     monkeypatch.setattr(_queue.shutil, "which", lambda name: "/bin/samply")
     monkeypatch.setattr(_load, "now", lambda: 7.5)
     monkeypatch.setattr(_load, "threshold", lambda cores: 2.0)
@@ -53,21 +52,18 @@ def fakes(tmp_path, monkeypatch):
         fake.calls.append(("bench", name))
         code = fake.codes.get(("bench", name), 0)
         if code == 0:
-            _checks.save(
+            _bench.save_record(
                 tmp_path / "records",
                 f"bench-{name}",
-                cast(
-                    "_checks.Record",
-                    {
-                        "digest": "d",
-                        "config": name,
-                        "files": {},
-                        "seconds": 3.5,
-                        "uptime_before": "1.00",
-                        "uptime_after": "1.10",
-                        "loaded": True,
-                    },
-                ),
+                {
+                    "digest": "d",
+                    "config": name,
+                    "files": {},
+                    "seconds": 3.5,
+                    "uptime_before": "1.00",
+                    "uptime_after": "1.10",
+                    "loaded": True,
+                },
             )
         return code
 
@@ -77,24 +73,19 @@ def fakes(tmp_path, monkeypatch):
         if code == 0:
             run_dir = tmp_path / "build" / "profiles" / name / "20260101-000000"
             run_dir.mkdir(parents=True)
-            _checks.save(
+            _bench.save_record(
                 tmp_path / "records",
                 f"profile-{name}",
-                cast(
-                    "_checks.Record",
-                    {
-                        "digest": "d",
-                        "config": name,
-                        "files": {},
-                        "seconds": 12.5,
-                        "uptime_before": "0.40",
-                        "uptime_after": "0.60",
-                        "loaded": False,
-                        "summary": str(
-                            (run_dir / "summary.json").relative_to(tmp_path)
-                        ),
-                    },
-                ),
+                {
+                    "digest": "d",
+                    "config": name,
+                    "files": {},
+                    "seconds": 12.5,
+                    "uptime_before": "0.40",
+                    "uptime_after": "0.60",
+                    "loaded": False,
+                    "summary": str((run_dir / "summary.json").relative_to(tmp_path)),
+                },
             )
         return code
 
@@ -198,18 +189,31 @@ def test_a_due_profile_without_samply_runs_nothing(fakes, monkeypatch, capsys):
     assert "Fix: brew install samply" in out
 
 
-def test_the_presets_are_what_the_due_items_need(fakes, monkeypatch, capsys):
-    """The presets are release for a program and profile for a profile."""
+def test_the_flavors_are_what_the_due_items_need(fakes, monkeypatch, capsys):
+    """The flavours are release for a program and profile for a profile."""
     _set_due(monkeypatch, [_due("bench_a"), _due("bench_a", "profile")])
-    assert _queue.cli(["presets"], fakes.root) == 0
+    assert _queue.cli(["flavors"], fakes.root) == 0
     assert capsys.readouterr().out.split() == ["release", "profile"]
 
 
-def test_a_page_script_needs_no_preset(fakes, monkeypatch, capsys):
-    """A page script is due without needing a build."""
+def test_a_page_script_needs_its_groups_archives_in_release(fakes, monkeypatch, capsys):
+    """A page script's identity reads its groups' archives in release."""
     _set_due(monkeypatch, [_due("explore_scale")])
-    assert _queue.cli(["presets"], fakes.root) == 0
+    assert _queue.cli(["flavors"], fakes.root) == 0
+    assert capsys.readouterr().out.split() == ["release"]
+
+
+def test_nothing_due_needs_no_flavour(fakes, monkeypatch, capsys):
+    """With nothing due, nothing is built."""
+    _set_due(monkeypatch, [_due("bench_b")])
+    assert _queue.cli(["flavors", "bench_a"], fakes.root) == 0
     assert capsys.readouterr().out == ""
+
+
+def test_the_old_word_presets_is_refused(fakes, monkeypatch):
+    """The CMake presets are gone: only flavors names them."""
+    _set_due(monkeypatch, [_due("bench_a")])
+    assert _queue.cli(["presets"], fakes.root) == 2
 
 
 def test_the_cli_runs_the_queue(fakes, monkeypatch, capsys):
@@ -220,14 +224,14 @@ def test_the_cli_runs_the_queue(fakes, monkeypatch, capsys):
     assert _queue.cli(["bogus"], fakes.root) == 2
 
 
-def test_an_unreadable_manifest_stops_the_presets_on_stderr(fakes, monkeypatch, capsys):
-    """The presets say why on stderr and exit 1, so the recipe stops."""
+def test_an_unreadable_manifest_stops_the_flavors_on_stderr(fakes, monkeypatch, capsys):
+    """The flavours say why on stderr and exit 1, so the recipe stops."""
 
     def broken(root):
-        raise _queue._groups.Unreadable("no manifest")
+        raise _bench.Unreadable("no manifest")
 
     monkeypatch.setattr(_bench, "due", broken)
-    assert _queue.cli(["presets"], fakes.root) == 1
+    assert _queue.cli(["flavors"], fakes.root) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "no manifest" in captured.err
@@ -242,7 +246,7 @@ def test_an_unreadable_item_is_reported_and_the_queue_goes_on(
 
     def broken(root, name):
         if name == "bench_a":
-            raise _queue._groups.Unreadable("no manifest")
+            raise _bench.Unreadable("no manifest")
         return run_a(root, name)
 
     monkeypatch.setattr(_bench, "run", broken)
@@ -254,13 +258,13 @@ def test_an_unreadable_item_is_reported_and_the_queue_goes_on(
     assert ("bench", "bench_b") in fakes.calls
 
 
-def test_the_presets_stop_when_a_profile_is_due_and_samply_is_missing(
+def test_the_flavors_stop_when_a_profile_is_due_and_samply_is_missing(
     fakes, monkeypatch, capsys
 ):
     """No samply with a profile due: exit 1 and the fix, so nothing is built."""
     _set_due(monkeypatch, [_due("bench_a"), _due("bench_a", "profile")])
     monkeypatch.setattr(_queue.shutil, "which", lambda name: None)
-    assert _queue.cli(["presets"], fakes.root) == 1
+    assert _queue.cli(["flavors"], fakes.root) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "samply is not installed." in captured.err

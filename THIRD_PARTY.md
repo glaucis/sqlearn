@@ -2,7 +2,7 @@
 type: note
 tags: [licences, third-party, compliance, build, wheel]
 summary: "Lists the third-party libraries compiled into sqlearn's wheel, with versions, SPDX licences, licence texts, source paths and SHA-256 digests, and the rules the licence check applies."
-related: [docs/adr/0066-permissive-licences-never-copyleft.md, NOTICE, validation/_licences.py, uv.lock, engine/CMakeLists.txt, engine/cmake/cpptrace.cmake, engine/cmake/blas.cmake, engine/duckdb-python/external/duckdb/extension/icu/README.md]
+related: [docs/adr/0066-permissive-licences-never-copyleft.md, NOTICE, validation/_licences.py, uv.lock, engine/duckdb-python/external/duckdb/extension/icu/README.md]
 mdindex: [type=edb465, tags=480fe2]
 ---
 # Third-party code
@@ -23,22 +23,20 @@ searched for one). `NOTICE` holds each one's licence text and notices.
 `just build local package` (`validation/_licences.py`) checks this file against
 the wheel's last build: every source file it compiled and every include
 directory it read lies in a library below, in sqlearn's own code or in the
-system's SDK; every input of `_duckdb`'s link (`build.ninja`) was built in that
+system's SDK; every input of `_duckdb`'s link (`link.txt`) was built in that
 build or is the system's; on Linux, every static library and object the linker
-took from outside the build (its map, `_duckdb.map`) lies in a library
-below; every licence is
-one ADR 0066 allows; every licence text that is a file has the SHA-256 the row's
-last column pins, so a text a submodule bump changed is read again, and the
-row's licence set to what it says, before the row passes (a web page's text has
-none to pin: a dash); and numpy, the one runtime dependency, declares licences
-it allows too (ADR 0066's amendment allows its 0BSD and CC0-1.0 for numpy
-alone). A digest pins the licence file alone: a licence stated only in a
-library's source headers (Redis's sds in HyperLogLog) is not covered by it. The
-paths are those of CMake's compile database
-(`build/<cache tag>/compile_commands.json`) or of Bazel's facts of the module
-(`compiled.txt` and `link.txt`, `engine/bazel/licences.bzl`): `<build>` is that
-build directory, and a path holding `*` is a pattern for a directory outside
-the repository, such as the build environment's `site-packages`.
+took from outside the build (its map, `_duckdb.map`) lies in a library below;
+every licence is one ADR 0066 allows; every licence text that is a file has the
+SHA-256 the row's last column pins, so a text a submodule bump changed is read
+again, and the row's licence set to what it says, before the row passes (a web
+page's text has none to pin: a dash); and numpy, the one runtime dependency,
+declares licences it allows too (ADR 0066's amendment allows its 0BSD and
+CC0-1.0 for numpy alone). A digest pins the licence file alone: a licence stated
+only in a library's source headers (Redis's sds in HyperLogLog) is not covered
+by it. The paths are those of Bazel's facts of the module (`compiled.txt` and
+`link.txt`, `engine/bazel/licences.bzl`): `<build>` is Bazel's output folder,
+and a path holding `*` is a pattern for a directory outside the repository, such
+as the build environment's `site-packages`.
 
 ## Compiled into the wheel
 
@@ -77,8 +75,8 @@ the repository, such as the build environment's `site-packages`.
 | robin-map (nanobind's) | 1.4.0 | MIT | [LICENSE](https://github.com/Tessil/robin-map/blob/v1.4.0/LICENSE) | `*/site-packages/nanobind/ext/robin_map` | — |
 | NumPy's C headers | 2.5.4 | BSD-3-Clause | [LICENSE.txt](https://github.com/numpy/numpy/blob/v2.5.4/LICENSE.txt) | `*/site-packages/numpy` | — |
 | CPython's C API headers | 3.12 (the stable ABI) | PSF-2.0 | [LICENSE](https://docs.python.org/3/license.html) | `*/include/python3.*` `python_3_12_aarch64-apple-darwin/include` `python_3_12_x86_64-unknown-linux-gnu/include` `python_3_12_aarch64-unknown-linux-gnu/include` | — |
-| cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` `<build>/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
-| OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/third_party/openblas` `<build>/engine/bazel/blas/include/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
+| cpptrace, with its libdl symbol back-end | 1.0.4 (`3db8da8`) | MIT | [LICENSE](engine/third_party/cpptrace/LICENSE) | `engine/third_party/cpptrace` | 8ac69cb836d165edd51212074441c1794b1f6712783d59014b773eeed133d4d3 |
+| OpenBLAS | 0.3.34 (`e016600`; Linux alone) | BSD-3-Clause | [LICENSE](engine/third_party/openblas/LICENSE) | `engine/third_party/openblas` `<build>/engine/bazel/blas/include/openblas` | 190b5a9c8d9723fe958ad33916bd7346d96fab3c5ea90832bb02d854f620fcff |
 | Reference LAPACK (OpenBLAS's) | the C translation OpenBLAS 0.3.34's `lapack-netlib` ships, of several versions (3.7.0's for the routines called; its Fortran 3.12.0's); Linux alone | BSD-3-Clause | [LICENSE](engine/third_party/openblas/lapack-netlib/LICENSE) | `engine/third_party/openblas/lapack-netlib` | 978539245c405775bf347b1256c36df4daf8b69a64b099e94b1d53742201621e |
 | libstdc++ | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libstdc++.a` | — |
 | libgcc | 16.2.0 (conda-forge's, which the locked Clang links; Linux alone) | GPL-3.0-or-later WITH GCC-exception-3.1 | [COPYING.RUNTIME](https://gcc.gnu.org/git/?p=gcc.git;a=blob;f=COPYING.RUNTIME;hb=releases/gcc-16.2.0) | `*/libgcc.a`, `*/libgcc_eh.a`, `*/crtbegin*.o`, `*/crtend*.o` | — |
@@ -90,8 +88,7 @@ Notes:
   Bazel builds them. DuckDB's static-extension describe file and loader are
   rendered from DuckDB's templates (`extension/loader/*.c.in`, MIT) into
   `<build>/engine/extension/sqlearn_describe.c` and
-  `<build>/engine/module/registration_loader.c`, where CMake renders them
-  under `<build>/duckdb-python/duckdb`. CPython's headers come from
+  `<build>/engine/module/registration_loader.c`. CPython's headers come from
   rules_python's interpreter, whose include root
   `python_3_12_aarch64-apple-darwin/include` (on Linux
   `python_3_12_x86_64-unknown-linux-gnu/include` and
@@ -108,16 +105,16 @@ Notes:
   Unicode-DFS-2015. ADR 0066's amendment (2026-11-24) counts Unicode's data
   licence as permissive; `validation/_licences.py` allows it for utf8proc's
   row alone.
-- **cpptrace** is built with its symbol back-end set to libdl (the
-  system's `dladdr`) and, on macOS, its unwinding to the system's libunwind
-  (`engine/cmake/cpptrace.cmake`). Its default back-end on macOS and Linux,
-  libdwarf, is LGPL-2.1 and would be fetched at configure time with zstd;
-  neither is configured, fetched or compiled. Of cpptrace's own files, those
-  for libdwarf compile to nothing without it.
+- **cpptrace** is built with its symbol back-end set to libdl (the system's
+  `dladdr`) and, on macOS, its unwinding to the system's libunwind
+  (`engine/bazel/third_party/cpptrace.BUILD`). Its default back-end on macOS and
+  Linux, libdwarf, is LGPL-2.1 and would be fetched at configure time with zstd;
+  neither is configured, fetched or compiled. Of cpptrace's own files, those for
+  libdwarf compile to nothing without it.
 - **OpenBLAS** is compiled into the Linux wheels alone, the BLAS under
   `sqlearn_gram` and the LAPACK under the linear algebra (macOS has Accelerate,
   the system's). Its own CMake builds it from the submodule in a build of its
-  own, `<build>/third_party/openblas` (`engine/cmake/blas.cmake`): a static
+  own (`engine/bazel/blas/step.sh`): a static
   archive of its BLAS, CBLAS and LAPACK in double precision, without Fortran or
   threads of its own, with every processor's kernels. Its objects are therefore
   not in the wheel build's compile database: the check sees its headers'
@@ -155,14 +152,15 @@ Notes:
 
 ## Development only, never shipped
 
-These build or test sqlearn's C++ and are never compiled into the wheel:
-the test programs and the benchmarks link them, in a preset's build alone
-(`engine/CMakeLists.txt`). The Python tools of development (ruff, gersemi
-and the rest) are in `uv.lock`'s development groups, not here.
+These build or test sqlearn's C++ and are never compiled into the wheel: the
+test programs and the benchmarks link them, in Bazel's builds of them alone
+(`engine/bazel/group.bzl`, `engine/bench/BUILD.bazel`). The Python tools of
+development (ruff, gersemi and the rest) are in `uv.lock`'s development groups,
+not here.
 
 | Library | Version | Licence | Licence text |
 | --- | --- | --- | --- |
 | Catch2 | 3.16.1 | BSL-1.0 | [LICENSE.txt](engine/third_party/catch2/LICENSE.txt) |
 | RapidCheck | commit `2c3c436` (no tags) | BSD-2-Clause | [LICENSE.md](engine/third_party/rapidcheck/LICENSE.md) |
 | nanobench | 4.6.0 | MIT | [LICENSE](engine/third_party/nanobench/LICENSE) |
-| Mull (`just fetch local mull`, not a submodule) | 0.39.1 | Apache-2.0 | [LICENSE](https://github.com/mull-project/mull/blob/0.39.1/LICENSE) |
+| Mull (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`, not a submodule) | 0.39.1 | Apache-2.0 | [LICENSE](https://github.com/mull-project/mull/blob/0.39.1/LICENSE) |

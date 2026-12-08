@@ -167,7 +167,7 @@ int getri(std::span<double> a, std::size_t n, std::span<const int> ipiv, std::sp
 [[nodiscard]] double lange_one(std::span<const double> a, std::size_t n);
 
 #ifdef SQ_LINALG_VARIANTS
-// The benchmark's variants: in a preset's build alone (SQ_ENGINE_ONLY), never
+// The benchmark's variants: in the development copy alone, never
 // in the module users get, where no caller could reach them
 // (docs/benchmarks/linalg.md).
 

@@ -3,18 +3,16 @@
 ``THIRD_PARTY.md``'s table "Compiled into the wheel" lists each library the
 wheel's binary is compiled from, with its licence as an SPDX expression and
 the paths its code comes from. :func:`problems` checks that table against
-the wheel's last build, read from its compile database
-(``build/<cache tag>/compile_commands.json``, which every configure
-writes), or from Bazel's facts of the module (a ``build/<name>/`` holding
-``compiled.txt`` and ``link.txt``, engine/bazel/licences.bzl), whose places
-are written as the rows name them:
+Bazel's facts of the module (``//engine/module:licence_facts``,
+engine/bazel/licences.bzl), which the licence check's test places at
+:data:`FACTS` (tests/validation/BUILD.bazel): ``compiled.txt``,
+``link.txt`` and, on Linux, the linker's map, each place written as the
+rows name it. No other build folder is read:
 
-- every source file the build compiled, and every include directory it
-  read, lies in a row's paths, in sqlearn's own code (:data:`OURS`) or in
-  the system's SDK (:data:`SYSTEM`); an include directory of the
-  repository that does not exist is skipped, since nothing can be read
-  from it, while one outside it is kept, since the build environment's
-  ``site-packages`` is gone once the build ends;
+- every source file Bazel compiled, and every include directory it read,
+  lies in a row's paths, in sqlearn's own code (:data:`OURS`) or in the
+  system's SDK (:data:`SYSTEM`); the facts leave out an include folder
+  under which no declared file lies;
 - every row's licence is one ADR 0066 allows (:data:`ALLOWED`): AND needs
   each term allowed, OR one of them, and a licence WITH an exception is a
   term of its own, refused but where :data:`ALLOWED_FOR` names it;
@@ -22,13 +20,11 @@ are written as the rows name them:
   SHA-256 is the row's digest (its last column), so a licence changed by a
   submodule bump is read again before the row passes, and ``NOTICE`` has a
   section (``## <library>``) for every row;
-- every input of ``_duckdb``'s link, read from the build's ``build.ninja``
-  (or the facts' ``link.txt``), was built in the build directory or is the
-  system's (:data:`SYSTEM_LINK`): the compile database lists compiled
-  sources, never a prebuilt archive;
+- every input of ``_duckdb``'s link, read from ``link.txt``, was built by
+  Bazel or is the system's (:data:`SYSTEM_LINK`);
 - on Linux, every static library and object the linker took from outside the
   build, read from its map (:data:`MAP`), lies in a row's paths: the compiler
-  adds its runtime to the link itself, and ``build.ninja`` does not name it;
+  adds its runtime to the link itself, and ``link.txt`` does not name it;
 - numpy's ``License-Expression``, the one runtime dependency's, is allowed
   as a row's is.
 
@@ -38,11 +34,9 @@ as ADR 0066's amendments allow it, printed with the row on every run.
 
 import fnmatch
 import hashlib
-import json
 import re
-import shlex
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
@@ -122,24 +116,29 @@ LINUX_RUNTIME = re.compile(
 never the rest of ``/usr/lib``."""
 
 MAP = "_duckdb.map"
-"""The linker's map in the wheel's build (``engine/CMakeLists.txt``)."""
+"""The linker's map beside the module (``//engine/module:_duckdb.map``)."""
 
 SYSTEM_NAMES = frozenset(
     {"dl", "m", "pthread", "c", "c++", "System", "rt", "stdc++", "gcc_s"}
 )
 """The libraries ``_duckdb`` may link by ``-l`` name: the system's own."""
 
+FACTS = Path("build") / "bazel"
+"""Where the licence check's test places Bazel's facts of the module
+(``//engine/module:licence_facts``), in the repository's copy."""
+
+FACTS_TARGET = "//engine/module:licence_facts"
+"""The Bazel target that writes the facts (engine/bazel/licences.bzl)."""
+
 OURS = (
     "engine/src",
     "engine/extension",
-    "<build>/headers_alone",
-    "<build>/generated",
     "<build>/engine/src/core/build_identity_header/build_identity.hpp",
 )
-"""sqlearn's own code, the headers-alone units the build generates, and the
-headers it writes (the build identity, engine/cmake/build_identity.hpp.in;
-under Bazel, engine/bazel/identity.bzl's one file, and no other file Bazel
-generates under engine/src)."""
+"""sqlearn's own code, and the one header Bazel writes of it (the build
+identity, from engine/bazel/build_identity.hpp.in by
+engine/bazel/identity.bzl: its one file, and no other file Bazel generates
+under engine/src)."""
 
 SYSTEM = re.compile(
     rf"^/Library/Developer/|{XCODE}|^/usr/include/|^/usr/lib/clang/|^/usr/lib/gcc/"
@@ -325,64 +324,20 @@ def allowed_expression(expression: str, extra: frozenset[str] = frozenset()) -> 
     return value
 
 
-def _include_dirs(arguments: Sequence[str]) -> Iterator[str]:
-    """Yield the include directories a compile command names."""
-    flags = ("-I", "-isystem", "-iquote", "-idirafter")
-    it = iter(arguments)
-    for argument in it:
-        if argument in flags:
-            following = next(it, None)
-            if following is not None:
-                yield following
-        elif argument.startswith("-I") and len(argument) > 2:
-            yield argument[2:]
-
-
-def _place(path: Path, repo: Path, build: Path) -> str:
-    """Return `path` as the rows name it: ``<build>/...`` inside the build,
-    repository-relative inside the repository, absolute elsewhere."""
-    if path.is_relative_to(build):
-        return "<build>/" + path.relative_to(build).as_posix()
-    if path.is_relative_to(repo):
-        return path.relative_to(repo).as_posix()
-    return path.as_posix()
-
-
-def compiled(build: Path, repo: Path) -> set[str]:
-    """Return every source file and include directory of a build.
+def compiled(facts: Path) -> set[str]:
+    """Return every source file and include directory Bazel compiled.
 
     Parameters
     ----------
-    build : Path
-        The build directory, holding ``compile_commands.json``, or Bazel's
-        facts folder, holding ``compiled.txt``.
-    repo : Path
-        The repository.
+    facts : Path
+        Bazel's facts of the module, holding ``compiled.txt``.
 
     Returns
     -------
     set of str
-        Each as :func:`_place` gives it; an include directory of the
-        repository that does not exist is left out. From ``compiled.txt``,
-        its lines, placed when Bazel wrote them.
+        Its lines, each placed as Bazel's facts wrote it.
     """
-    facts = build / "compiled.txt"
-    if facts.is_file():
-        return set(facts.read_text(encoding="utf-8").splitlines()) - {""}
-    resolved_repo = repo.resolve()
-    resolved_build = build.resolve()
-    found: set[str] = set()
-    for entry in json.loads((build / "compile_commands.json").read_text()):
-        directory = Path(entry["directory"])
-        arguments = entry.get("arguments") or shlex.split(entry["command"])
-        source = (directory / entry["file"]).resolve()
-        found.add(_place(source, resolved_repo, resolved_build))
-        for include in _include_dirs(arguments):
-            path = (directory / include).resolve()
-            if path.is_relative_to(resolved_repo) and not path.is_dir():
-                continue
-            found.add(_place(path, resolved_repo, resolved_build))
-    return found
+    return set((facts / "compiled.txt").read_text(encoding="utf-8").splitlines()) - {""}
 
 
 def _matches(path: str, pattern: str) -> bool:
@@ -403,18 +358,6 @@ def owner(path: str, table: Sequence[Row]) -> Row | None:
             if _matches(path, pattern) and (best is None or len(pattern) > best[0]):
                 best = (len(pattern), row)
     return best[1] if best else None
-
-
-def _builds(repo: Path) -> list[Path]:
-    """Return the wheel's build directories (``build/<cache tag>``) and
-    Bazel's facts folders (``build/<name>`` holding ``compiled.txt``)."""
-    return sorted(
-        {
-            p.parent
-            for name in ("compile_commands.json", "compiled.txt")
-            for p in (repo / "build").glob(f"*/{name}")
-        }
-    )
 
 
 def _allowed_for(name: str) -> frozenset[str]:
@@ -461,63 +404,24 @@ def _digest_problem(row: Row, text: Path) -> str | None:
     )
 
 
-def _link_statement(build: Path) -> str | None:
-    """Return the text of ``_duckdb``'s link statement in ``build.ninja``,
-    its continued lines joined and its variables after it; None when there
-    is none."""
-    ninja = build / "build.ninja"
-    if not ninja.is_file():
-        return None
-    text = ninja.read_text(encoding="utf-8").replace("$\n", " ")
-    lines = text.splitlines()
-    for at, line in enumerate(lines):
-        head = re.match(r"build ([^:]*?_duckdb[^ :]*\.(?:so|pyd)): (\S+)", line)
-        if not head or head.group(2) == "phony":
-            continue
-        body = [line]
-        for following in lines[at + 1 :]:
-            if not following.startswith("  "):
-                break
-            body.append(following)
-        return "\n".join(body)
-    return None
-
-
-def link_inputs(build: Path) -> list[str] | None:
-    """Return the inputs of ``_duckdb``'s link: its explicit inputs and its
-    LINK_LIBRARIES, as the linker gets them; None when ``build.ninja`` has
-    no such link. A build with no ``build.ninja`` gives the lines of its
-    ``link.txt``, Bazel's facts, when it has one.
+def link_inputs(facts: Path) -> list[str] | None:
+    """Return the inputs of ``_duckdb``'s link, as the linker gets them.
 
     Parameters
     ----------
-    build : Path
-        The build directory.
+    facts : Path
+        Bazel's facts of the module.
 
     Returns
     -------
     list of str or None
-        The objects, archives, libraries and flags.
+        The objects, archives, libraries and flags, the lines of its
+        ``link.txt``; None when it has none.
     """
-    facts = build / "link.txt"
-    if not (build / "build.ninja").is_file() and facts.is_file():
-        return [line for line in facts.read_text(encoding="utf-8").splitlines() if line]
-    statement = _link_statement(build)
-    if statement is None:
+    link = facts / "link.txt"
+    if not link.is_file():
         return None
-    first, *variables = statement.splitlines()
-    # After the rule: the explicit inputs, which reach the linker, until
-    # ninja's | (implicit) and || (order-only) dependencies, which do not.
-    inputs: list[str] = []
-    for token in first.split(":", 1)[1].split()[1:]:
-        if token in ("|", "||"):
-            break
-        inputs.append(token)
-    for variable in variables:
-        name, _, value = variable.strip().partition(" = ")
-        if name == "LINK_LIBRARIES":
-            inputs += shlex.split(value)
-    return inputs
+    return [line for line in link.read_text(encoding="utf-8").splitlines() if line]
 
 
 def _system_link(path: str) -> bool:
@@ -530,13 +434,14 @@ def _system_link(path: str) -> bool:
 
 
 def foreign_links(build: Path) -> list[str]:
-    """Return the link inputs of ``_duckdb`` not built in `build` and not
-    the system's, each as the link names it.
+    """Return the link inputs of ``_duckdb`` not built by Bazel and not the
+    system's, each as the link names it.
 
     Parameters
     ----------
     build : Path
-        The build directory.
+        Bazel's facts of the module: its ``link.txt`` names what Bazel built
+        relative to it.
 
     Returns
     -------
@@ -590,7 +495,7 @@ def static_inputs(build: Path) -> set[str] | None:
     Parameters
     ----------
     build : Path
-        The build directory.
+        Bazel's facts of the module, holding the map on Linux.
 
     Returns
     -------
@@ -617,7 +522,7 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
     Parameters
     ----------
     repo : Path
-        The repository: its THIRD_PARTY.md, NOTICE and ``build/``.
+        The repository: its THIRD_PARTY.md, NOTICE and :data:`FACTS`.
     numpy_expression : str or None
         numpy's ``License-Expression``; None when its metadata has none.
 
@@ -628,14 +533,14 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
     """
     table = rows((repo / "THIRD_PARTY.md").read_text(encoding="utf-8"))
     found: list[str] = []
-    builds = _builds(repo)
-    if not builds:
+    facts = repo / FACTS
+    if not (facts / "compiled.txt").is_file():
         return [
-            "No build of the wheel to check THIRD_PARTY.md against "
-            "(no build/<cache tag>/compile_commands.json, nor Bazel's facts "
-            "folder, build/<name>/compiled.txt).\n"
-            "Fix: uv sync --locked, which builds and installs the wheel; under "
-            "Bazel, place //engine/module:licence_facts in the test's copy"
+            "No facts of the module to check THIRD_PARTY.md against (no "
+            f"{FACTS.as_posix()}/compiled.txt).\n"
+            f"Fix: place {FACTS_TARGET} at {FACTS.as_posix()} in the licence "
+            "check's copy (tests/validation/BUILD.bazel), then run "
+            "just build local package"
         ]
     for row in table:
         problem = _licence_problem(row.name, row.name, row.spdx)
@@ -666,36 +571,34 @@ def problems(repo: Path, numpy_expression: str | None) -> list[str]:
                 f"NOTICE has no section for {row.name}.\n"
                 f"Fix: add '## {row.name}' to NOTICE with its licence text and notices"
             )
-    for build in builds:
-        for path in sorted(compiled(build, repo)):
-            if (
-                any(_matches(path, p) for p in OURS)
-                or SYSTEM.match(path)
-                or path in IGNORED
-                or owner(path, table)
-            ):
-                continue
-            found.append(
-                f"{path} is compiled into the wheel ({build.name}) but lies in no "
-                "library of THIRD_PARTY.md.\n"
-                "Fix: add its library's row (version, licence, licence text, path) "
-                "to THIRD_PARTY.md and its section to NOTICE"
-            )
-        if link_inputs(build) is None:
-            found.append(
-                f"{build.name}/build.ninja has no link of _duckdb, so what it "
-                "links cannot be checked.\nFix: uv sync --locked, which configures "
-                "and builds the wheel"
-            )
-        for link in foreign_links(build):
-            found.append(
-                f"{link} is linked into _duckdb ({build.name}) but was not built "
-                "from the submodules in the build directory, nor is it the "
-                "system's.\nFix: build the library from a submodule, or leave it "
-                "out of the link"
-            )
-        if sys.platform == "linux":
-            found += _static_problems(build, table)
+    for path in sorted(compiled(facts)):
+        if (
+            any(_matches(path, p) for p in OURS)
+            or SYSTEM.match(path)
+            or path in IGNORED
+            or owner(path, table)
+        ):
+            continue
+        found.append(
+            f"{path} is compiled into the wheel ({facts.name}) but lies in no "
+            "library of THIRD_PARTY.md.\n"
+            "Fix: add its library's row (version, licence, licence text, path) "
+            "to THIRD_PARTY.md and its section to NOTICE"
+        )
+    if link_inputs(facts) is None:
+        found.append(
+            f"{FACTS.as_posix()}/link.txt is missing, so what _duckdb links "
+            f"cannot be checked.\nFix: build {FACTS_TARGET}, which writes "
+            "it (engine/bazel/licences.bzl), then run just build local package"
+        )
+    for link in foreign_links(facts):
+        found.append(
+            f"{link} is linked into _duckdb ({facts.name}) but was not built "
+            "by Bazel, nor is it the system's.\nFix: build the library from a "
+            "submodule, or leave it out of the link"
+        )
+    if sys.platform == "linux":
+        found += _static_problems(facts, table)
     if numpy_expression is None:
         found.append(
             "numpy (the runtime dependency) declares no License-Expression in "
@@ -716,8 +619,10 @@ def _static_problems(build: Path, table: Sequence[Row]) -> list[str]:
     taken = static_inputs(build)
     if taken is None:
         return [
-            f"{build.name}/{MAP} is missing, so what the linker took by itself "
-            "cannot be checked.\nFix: uv sync --locked, which links the wheel"
+            f"{FACTS.as_posix()}/{MAP} is missing, so what the linker took by "
+            f"itself cannot be checked.\nFix: build {FACTS_TARGET}, which "
+            "writes it on Linux (engine/bazel/licences.bzl), then run just "
+            "build local package"
         ]
     return [
         f"{path} is linked into _duckdb ({build.name}) by the compiler itself but "

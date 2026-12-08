@@ -2,7 +2,7 @@
 type: spec
 tags: [python-migration, cpp-rewrite, repo-layout, old-python, sqlearn]
 summary: "Implementation plan to move the frozen Python sqlearn library into old_python/ and keep only the C++ engine, bindings and tooling active."
-related: [docs/questions/test-selection.md, engine/src/bindings/module.cpp, tests/public_api.txt, tests/engine/test_package.py, HANDOFF.md, CLAUDE.md]
+related: [docs/questions/archived/test-selection.md, engine/src/bindings/module.cpp, tests/public_api.txt, tests/engine/test_package.py, HANDOFF.md, CLAUDE.md]
 mdindex: [type=d4f02e, tags=a39fc4, summary=28888d, related=6e2e5f]
 ---
 # The old Python moves to `old_python/`: implementation plan
@@ -30,7 +30,7 @@ Sphinx.
 **Spec:** Tomas's decision of 2026-11-27: sqlearn is rebuilt from scratch in
 C++ (Python only where C++ cannot do it); the old Python is kept as
 reference only, never run. Research behind the selection side:
-`docs/questions/test-selection.md`.
+`docs/questions/archived/test-selection.md`.
 
 ## Global Constraints
 
@@ -74,7 +74,7 @@ reference only, never run. Research behind the selection side:
 
 **Files:**
 
-- Add: `docs/questions/test-selection.md` (already written, untracked)
+- Add: `docs/questions/archived/test-selection.md` (already written, untracked)
 - Move (`git mv`), each to `old_python/<same path>`:
   - `src/sqlearn/*` except `__init__.py`, `_native.py`, `_native.pyi`,
     `py.typed`
@@ -91,7 +91,7 @@ reference only, never run. Research behind the selection side:
 
 - Produces: the layout every later task repoints to.
 
-- [ ] **Step 1:** Commit `docs/questions/test-selection.md` alone:
+- [ ] **Step 1:** Commit `docs/questions/archived/test-selection.md` alone:
       `docs: research how to choose the tests a change runs`.
 - [ ] **Step 2:** `git mv` each tree above. Before moving
       `validation/_cases.py`, confirm with `git grep -n "_cases"` that only

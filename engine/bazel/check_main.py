@@ -16,7 +16,7 @@ settings file a tool searches upward for, into a folder of tempfile's, so
 no tool reads the checkout's settings through Bazel's execution root.
 
 Each kind's tools run in order on the files they take, each whatever another
-gave, as `validation/_checks.py`'s `run` does today:
+gave:
 
 - format: `ruff format --check --force-exclude` (Python),
   `rumdl fmt --check` (Markdown), the locked `clang-format --dry-run
@@ -46,9 +46,9 @@ gave, as `validation/_checks.py`'s `run` does today:
   by) and with no shellcheck or pyflakes (no lock holds them), then the
   locked `zizmor --offline` over `.github` at today's level;
 - docs: Sphinx's html builder, then its doctest builder, each `-W
-  --keep-going --fresh-env` from `docs` into a folder of TEST_TMPDIR, as
-  `just/build.just`'s `_site-pages` runs them, on this Python with the
-  test's import path behind the copy's `src/` (imported first, as today's
+  --keep-going --fresh-env` from `docs` into a folder of TEST_TMPDIR (//:site
+  runs the first into the site's folder: site_main.py), on this Python with
+  the test's import path behind the copy's `src/` (imported first, as today's
   editable install) and `--site` (the binary, duckdb, sqlearn's metadata).
   The `{code-cell}` blocks run in a kernel `python3` of this Python, its
   kernelspec written in the test's own Jupyter folder, the first Jupyter
@@ -72,8 +72,8 @@ or above for clang-format; the warnings for buildifier's lint); a tool it
 cannot start, or a program of the lock's packages its import path lacks
 (never one of the same name from elsewhere). Exit 1 when any step failed,
 every tool's output kept, and after each failed step its own `Fix:` line
-(FIXES): `just fmt local all` for a formatter, buildifier's command on the
-files for Bazel's, an edit at the lines named for the others.
+(FIXES): `just fmt local all` for a formatter, `just fmt local bazel` for
+Bazel's files, an edit at the lines named for the others.
 """
 
 import argparse
@@ -285,7 +285,7 @@ def _above(folder: Path) -> list[Path]:
     ]
 
 
-def _removed(folder: Path) -> None:
+def removed(folder: Path) -> None:
     """Remove a folder, read-only files too."""
     for path in [folder, *folder.rglob("*")]:
         if not path.is_symlink():
@@ -302,7 +302,7 @@ def copy_root(copy: Path, scratch: Path) -> tuple[Path, Path | None]:
     if _above(base):
         base = made = Path(tempfile.mkdtemp(prefix="sq-check-"))
         if found := _above(base):
-            _removed(made)
+            removed(made)
             sys.exit(
                 f"Every folder for the copy has a settings file above it: {scratch} "
                 f"and {base} ({', '.join(map(str, found))}).\n"
@@ -505,7 +505,7 @@ def commands(arguments: argparse.Namespace, root: Path) -> list[tuple[str, list[
             *level,
             ".github",
         ],
-        # _site-pages' two builds, each into the test's own folder.
+        # The two builds, each into the test's own folder.
         **{
             f"sphinx {builder}": [
                 *python,
@@ -550,7 +550,7 @@ FIXES = {
     "rumdl fmt": _FORMAT,
     "clang-format": _FORMAT,
     "gersemi": _FORMAT,
-    "buildifier": "Fix: tools/bin/buildifier {files}",
+    "buildifier": "Fix: just fmt local bazel",
     "ruff check": "Fix: edit at each line ruff check named above",
     "rumdl check": "Fix: just fmt local all, then edit at each line still named",
     "buildifier lint": (
@@ -732,7 +732,7 @@ def mathjax_missing(html: Path) -> str | None:
     return (
         f"{MATHJAX} is not in the html build: the pages would load no MathJax.\n"
         "Fix: place MathJax at docs/_static/mathjax (//:docs_test's placed "
-        ":mathjax; by hand, just fetch local mathjax)"
+        ":mathjax, from @sq_mathjax)"
     )
 
 
@@ -760,8 +760,8 @@ def devdata(root: Path, taken: list[str]) -> int:
     return 0
 
 
-def _environment(scratch: Path, root: Path) -> dict[str, str]:
-    """Return the tools' environment.
+def tools_environment(scratch: Path, root: Path) -> dict[str, str]:
+    """Return the tools' environment (site_main.py's too).
 
     Their caches and HOME in the test's folder, no git repository above the
     root, the test's import path.
@@ -798,7 +798,7 @@ def main(argv: list[str]) -> int:
             for problem in found:
                 print(problem, file=sys.stderr)  # noqa: T201
             return 1
-        environment = _environment(scratch, root)
+        environment = tools_environment(scratch, root)
         if arguments.kind == "typing":
             typing_environment(scratch / "typing-environment", Path(arguments.site))
             # ty and mypy read the environment's packages alone, never the
@@ -862,7 +862,7 @@ def main(argv: list[str]) -> int:
         return 0
     finally:
         if made is not None:
-            _removed(made)
+            removed(made)
 
 
 if __name__ == "__main__":

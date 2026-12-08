@@ -1,8 +1,10 @@
 # The checks on each push (docs/specs/archived/github-actions.md §5.2): those that need no
-# build, the second look after the commit hook's. The same locked tools as the
-# hook's, so on macOS. They keep the code tidy and catch slips: a floor, and
-# `verify`, started by hand, is the proof. On main what a
-# push brought is read from the commit before it, and each push is checked; on a
+# build of ours, the second look after the commit hook's. They run on Linux,
+# where Bazel's checks are proven (parts 4 and 6 of docs/plans/2026-12-03-bazel.md;
+# part 7a's ruling 17), by change from a cold Bazel: nothing is restored or
+# saved, so every Bazel check runs once. They keep the code tidy and catch slips:
+# a floor, and `verify`, started by hand, is the proof. On main what a push
+# brought is read from the commit before it, and each push is checked; on a
 # branch every commit main does not have is, so a newer push replaces an older.
 name: Checks
 
@@ -26,22 +28,28 @@ env:
 
 jobs:
   checks:
-    runs-on: xcode-27
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The commits before the push, and the tags the version comes from.
           fetch-depth: 0
-      # The submodules too: the links lead into DuckDB's sources.
+      # The submodules too: the links lead into DuckDB's sources. Bazel comes
+      # with the place's locked tools.
       - uses: ./.github/actions/prepare
         with:
-          place: macos-arm64
+          place: linux-x64
+      # Ubuntu 24.04's AppArmor refuses unprivileged user namespaces, and
+      # .bazelrc asks Linux's sandbox for every action: allowed on this
+      # throwaway runner alone, as bazel.yml does.
+      - name: Linux's sandbox allowed its user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The tools without the project, whose install would build DuckDB; and no
       # `uv run` after it installs it.
       - run: uv sync --locked --only-group lint --only-group docs --only-group test --only-group build
       - run: echo "UV_NO_SYNC=1" >> "$GITHUB_ENV"
       - env:
           SQ_BASE: ${{ github.ref == 'refs/heads/main' && github.event.before || '' }}
-        run: just check local format lint spelling links lockfile secrets devdata docstrings commits attribution workflows leftovers files deep
+        run: just check local format lint spelling links lockfile secrets devdata docstrings commits attribution workflows leftovers files

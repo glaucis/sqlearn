@@ -1,4 +1,4 @@
-# The SQL tests' program (engine/sqllogic/CMakeLists.txt): DuckDB's own
+# The SQL tests' program: DuckDB's own
 # unittest, whose sqllogictest runner runs the extension's SQL tests, linked
 # by Bazel from DuckDB's step's archives with sqlearn's extension and the
 # module's copies of the groups it calls, as the module takes them. The
@@ -30,7 +30,7 @@ _GROUPS = [
     "raw",
 ]
 
-# The extensions the runner registers, as the sqllogic preset links them
+# The extensions the runner registers, as CMake's sqllogic preset linked them
 # (STATICALLY_LINK_EXTENSIONS): core_functions, which DuckDB's SQL needs,
 # then sqlearn. Each name pulls its archive into the link through its
 # describe function.
@@ -87,7 +87,7 @@ cc_binary(
 # sanitize.bzl): linked by the locked LLVM from :step_sanitized's archives
 # (//engine/bazel/duckdb), the extension and the groups' module copies, every
 # object under AddressSanitizer and UndefinedBehaviorSanitizer, as CMake's
-# sqllogic-sanitize preset links it. macOS alone; `manual`, so only the
+# sqllogic-sanitize preset linked it. macOS alone; `manual`, so only the
 # sanitized SQL tests build it (//engine/extension:sql_*_sanitized).
 sq_in_sanitize(
     name = "unittest_sanitized",

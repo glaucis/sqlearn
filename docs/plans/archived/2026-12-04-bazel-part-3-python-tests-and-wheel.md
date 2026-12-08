@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, python-tests, wheel, licences, stubs, macos]
 summary: "Plan of part 3 of the move to Bazel: the tools a Python test starts in the tools' identity, one target a test file run by pytest from a copy of what it declares, the 52 surviving test files under Bazel's own Python, the wheel and its checks, the licence check read from Bazel's graph, the release's version, and Python 3.13 and 3.14 in the full tier, on macOS beside the CMake build."
-related: [docs/plans/2026-12-03-bazel.md, docs/specs/bazel.md, docs/specs/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-04-bazel-part-2-duckdb-and-module.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-04-bazel-part-2-duckdb-and-module.md]
 ---
 # The move to Bazel, part 3: the Python tests, the wheel and its checks
 
@@ -31,13 +31,12 @@ and 3.14, the hub `@sqlearn_pypi` read from `uv.lock`), pytest 9.2.0,
 abi3audit, nanobind's stubgen and ruff from the lock, just and uv from the
 machine.
 
-**Spec:** [the move to Bazel](../../specs/bazel.md), §5, §6.6, §6.7 and §8's
-row 3; [the inventory](../../specs/bazel-inventory.md), §1.5, §2, §4 and §5;
-[the index plan](../2026-12-03-bazel.md), "What each later part must settle",
-part 3,
-and "Found by part 1's review", finding 2. The facts this plan was written
-from were gathered on 2026-12-04 into `.superpowers/sdd/part-3-facts.md`
-(scratch).
+**Spec:** [the move to Bazel](../../specs/archived/bazel.md), §5, §6.6, §6.7 and
+§8's row 3; [the inventory](../../specs/archived/bazel-inventory.md), §1.5, §2,
+§4 and §5; [the index plan](2026-12-03-bazel.md), "What each later part must
+settle", part 3, and "Found by part 1's review", finding 2. The facts this plan
+was written from were gathered on 2026-12-04 into
+`.superpowers/sdd/part-3-facts.md` (scratch).
 
 This plan has nine tasks.
 

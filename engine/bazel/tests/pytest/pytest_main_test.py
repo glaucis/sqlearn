@@ -625,12 +625,36 @@ def test_two_copies_with_different_files_at_one_place_are_refused(
     assert "different files" in run.output and "Fix:" in run.output, run.output
 
 
+def test_this_tests_root_is_its_own_folder(request: pytest.FixtureRequest) -> None:
+    """The pytest running these cases takes their folder for its root."""
+    # Unsandboxed (Windows' actions), a root found above would be the
+    # execroot's, linked to the checkout's pyproject.toml, and the collection
+    # would list the execroot while Bazel's spawn files come and go.
+    root = request.config.rootpath
+    assert root == Path(__file__).absolute().parent, root
+
+
 if __name__ == "__main__":
     # pytest's temporary folders in the test's own, as the main puts them:
     # the shared default root's clean-up races other runs.
     basetemp = Path(os.environ["TEST_TMPDIR"]) / "pytest"
+    # A config and a root of its own, never one found above: unsandboxed, on
+    # Windows, the first config above is the execroot's (run 48120156907).
+    config = Path(os.environ["TEST_TMPDIR"]) / "pytest.ini"
+    config.write_text("[pytest]\n")
     sys.exit(
         pytest.main(
-            [__file__, "-p", "no:cacheprovider", "-q", "--basetemp", str(basetemp)]
+            [
+                __file__,
+                "-c",
+                str(config),
+                "--rootdir",
+                str(Path(__file__).absolute().parent),
+                "-p",
+                "no:cacheprovider",
+                "-q",
+                "--basetemp",
+                str(basetemp),
+            ]
         )
     )

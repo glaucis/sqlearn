@@ -1,6 +1,6 @@
 # nanobench 4.6.0 from engine/third_party/nanobench, at the commit
 # engine/cmake/pins.cmake names (SQ_NANOBENCH_COMMIT): its one header, as
-# engine/bench/CMakeLists.txt's sq_nanobench takes it, a system include
+# CMake's sq_nanobench took it before Bazel, a system include
 # (`includes`, -isystem), so our warnings do not reach it. Header-only: the
 # benchmark that defines ANKERL_NANOBENCH_IMPLEMENT compiles its code
 # with our flags. The benchmarks' alone, never the module's

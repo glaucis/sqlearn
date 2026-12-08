@@ -26,30 +26,43 @@ sqlearn/
                          in git, not on the site
     validation/          the validation pages, 3.8, rendered from data
     benchmarks/          the benchmark pages, 3.9, rendered from data
-  validation/            the checks' tooling, with its committed
-                         records; no validation runner yet (the old
-                         ones are in old_python/, ADR 0073); never
-                         installed
+  validation/            the commands' tooling (validation/_bazel.py
+                         turns a command's types into one Bazel run),
+                         the validation runners of gram and linalg
+                         (validation/sqlearn/) and their committed
+                         results; never installed
   engine/                sqlearn's C++ (ADR 0060) and its DuckDB build
-                         (ADR 0061): one CMake project, its presets
-                         in CMakePresets.json
+                         (ADR 0061), built by Bazel: each folder's
+                         BUILD.bazel, the root's MODULE.bazel
     src/                 our groups: core/, raw/ (the one layer for
                          raw memory, ADR 0065), crash/, gram/,
                          linalg/ (macOS and Linux), and bindings/
-                         (nanobind, built only in the wheel)
+                         (nanobind, built only in the module)
     tests/               each group's Catch2 program, the
                          must-not-compile tests, the canaries
     extension/           the sqlearn DuckDB extension, its SQL tests
                          in test/sql/
     fuzz/  bench/        the fuzz targets with their corpus; the
                          nanobench benchmarks
-    sqllogic/            DuckDB's unittest build, for the SQL tests
-    cmake/               our CMake helpers: pins, warnings, groups
+    sqllogic/            DuckDB's unittest program, for the SQL tests
+    module/  wheel/      the module _duckdb and the wheel, with their
+                         tests
+    backend/             the build backend uv sync installs sqlearn
+                         with: an editable install that compiles
+                         nothing
+    bazel/               our Bazel rules, the toolchains, the flags,
+                         DuckDB's step (duckdb/, a small CMake project
+                         of its own) and full.sh, the full tier
+    cmake/               the pins, ccache's and the tools' settings
+                         DuckDB's step reads
     duckdb-python/       submodule: DuckDB's Python package at v2.0.1,
                          DuckDB itself in external/duckdb; never edited
     third_party/         submodules: Catch2, RapidCheck, nanobench,
-                         cpptrace, each at a tag
-    build/               the presets' builds, ignored by git
+                         cpptrace, each at a tag; OpenBLAS at
+                         v0.3.34, built on Linux alone
+  build/                 module/: the module copied for .venv by
+                         just build local module; profiles/: the
+                         benchmarks' profiles; ignored by git
   src/sqlearn/           the package: today the bindings, version()
                          and errors
   old_python/            the frozen Python library, its tests,
@@ -59,7 +72,10 @@ sqlearn/
   tests/                 mirrors the root, dot folders without their dot
   pyproject.toml         the package, and every tool's configuration
   uv.lock                the lockfile
-  justfile               the recipes
+  justfile  just/        the recipes, one file a task
+  MODULE.bazel           Bazel's dependencies; .bazelrc its flavours
+  tools/                 the locked tools (pixi.lock), fetched into
+                         tools/.pixi, linked from tools/bin
   commitlint.config.mjs  the commit conventions
   .python-version        3.12, the floor
   .editorconfig          for the files no formatter owns
@@ -70,14 +86,15 @@ sqlearn/
   LICENSE                Apache-2.0
   NOTICE                 the notices of the code compiled in (ADR 0066)
   THIRD_PARTY.md         each library compiled in, its version and licence
-  .clangd                clangd reads llvm-dev's compile database
+  .clangd                clangd reads Bazel's compile database at the root
   codegraph.json         CodeGraph leaves the submodules out
   CITATION.cff           how to cite, from the first release
   CLAUDE.md              the agents' instructions
 ```
 
-`.github/workflows/` arrives with the native engine's Phase 1; the
-repository is public (ADR 0062).
+`.github/workflows/` holds the workflows, each started by hand or by a push
+(`bazel.yml` runs Bazel on GitHub's runners); the repository is public (ADR
+0062).
 The validation runners, `benchmarks/` at the root, and the first release's
 files arrive with their parts.
 
@@ -100,8 +117,8 @@ files arrive with their parts.
 Outputs (executed notebooks, the gallery's figures,
 rendered HTML, all made by the build, with lessons stored as text), and the
 built site in the history. `.gitignore` lists what the build writes: the
-package, the site, the generated pages, the matrix environments and the tool
-caches.
+package, the site, the generated pages, the module's copy, Bazel's links and
+the tool caches.
 
 ## Tests mirror the root
 
@@ -112,8 +129,9 @@ loses its dot, since pytest skips hidden folders by default: the tests of
 top of `tests/`, outside the mirror, because it tests the environment as a
 whole, not a file of the tree. Tests need no `__init__.py`, since pytest
 imports them in `importlib` mode. A `conftest.py` holds only shared fixtures:
-`tests/conftest.py` and `tests/validation/conftest.py` build scratch projects
-for the checks' tests.
+`tests/conftest.py` builds scratch projects for the checks' tests. Each test
+file is a Bazel target of its folder's `BUILD.bazel`
+([testing](testing.md)).
 
 ## What arrives later
 
@@ -122,8 +140,6 @@ for the checks' tests.
   ([ADR 0025](../adr/0025-results-stored-as-data-in-mirrored-folders.md)); its
   pages with 3.8. `benchmarks/` with 3.9, mirrored the same way.
 - `CHANGELOG.md` and `CITATION.cff` with the first release.
-- `.github/`: the workflows, started by hand, with the native engine's
-  Phase 1, step 3.
 - In `engine/src/`, a group for each part of the library as the port moves
   it to C++ (ADR 0070), with its tests and benchmarks.
 - `examples/`, the guide, the lessons and the API reference, again, as the

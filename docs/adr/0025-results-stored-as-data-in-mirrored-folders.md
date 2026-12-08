@@ -13,6 +13,11 @@ tests and runners its folders mirror are in `old_python/`, never run,
 imported or checked. Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03):
 `just verify` runs only on Tomas's word (below).
+Amended at part 7 of the move to Bazel (2026-12-07): `validation/tests.json`,
+the selection's record of the tests, is gone with the selection (Bazel's
+caches are the record); the committed results are written by `just build
+local results`, and `just validate local <area>` checks them and writes
+nothing.
 
 ## Context
 
@@ -71,7 +76,7 @@ or a step has no validation runner, and names the missing file.
 
 `just verify`, which runs the validation with the other tasks, runs only on
 Tomas's word now ([ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)).
-[The spec](../specs/bazel.md) (§6.8) makes each runner a target of Bazel that
-runs when its inputs change, with its results copied into the tree by a command.
-A result outside its bound still fails the merge, and the results stay committed
-JSON in folders that mirror the package.
+[The spec](../specs/archived/bazel.md) (§6.8) makes each runner a target of
+Bazel that runs when its inputs change, with its results copied into the tree by
+a command. A result outside its bound still fails the merge, and the results
+stay committed JSON in folders that mirror the package.

@@ -1,0 +1,18 @@
+# sqlearn's build backend, which uv installs sqlearn with (pyproject.toml's
+# [build-system]): an editable install that compiles nothing. Its test is
+# //tests/engine:test_backend.
+
+load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
+load("//engine/bazel:checks.bzl", "sq_checks")
+
+exports_files(
+    ["sqlearn_backend.py"],
+    visibility = ["//tests:__subpackages__"],
+)
+
+# Format, lint and spelling, one test a kind a directory of this package's
+# files (engine/bazel/checks.bzl).
+sq_checks()
+
+# Its Bazel files, for //engine:bazel_files (engine/bazel/bazel_files.bzl).
+sq_bazel_files()

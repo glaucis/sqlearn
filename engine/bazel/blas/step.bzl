@@ -1,7 +1,7 @@
 """sq_openblas_step: OpenBLAS's step, the one action that builds OpenBLAS, Linux's
 BLAS and LAPACK, with its own CMake and the locked Ninja, and hands Bazel its
-static archive and installed headers: Bazel's form of
-engine/cmake/blas.cmake's ExternalProject, with its arguments.
+static archive and installed headers, with the arguments CMake's
+ExternalProject gave it before Bazel (step.sh).
 
 - Its own configuration is `sq_release_transition`, as DuckDB's step's
   (engine/bazel/duckdb/step.bzl): OpenBLAS takes no flavour of ours, so one
@@ -52,7 +52,7 @@ def _one(files, suffix, what):
 
 def _impl(ctx):
     if not ctx.attr.target:
-        fail("OpenBLAS's step was given no TARGET for this place.\nFix: name OpenBLAS's TARGET for it in //engine/bazel/blas:step (engine/cmake/blas.cmake's: PRESCOTT on x86-64, ARMV8 on arm64)")
+        fail("OpenBLAS's step was given no TARGET for this place.\nFix: name OpenBLAS's TARGET for it in //engine/bazel/blas:step (PRESCOTT on x86-64, ARMV8 on arm64)")
     toolchain = sq_cc_toolchain(ctx)
     sources = ctx.files._sources
     cmake = _one(ctx.files._cmake, "/bin/cmake", "CMake")
@@ -126,7 +126,7 @@ sq_openblas_step = rule(
             mandatory = True,
         ),
         "target": attr.string(
-            doc = "OpenBLAS's TARGET, the processor its common code is built for: engine/cmake/blas.cmake's.",
+            doc = "OpenBLAS's TARGET, the processor its common code is built for.",
             mandatory = True,
         ),
         "_binutils": attr.label(default = "@sq_build_tools//:binutils"),

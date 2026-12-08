@@ -1,7 +1,7 @@
 /// @file
 /// Must not compile under sqlearn's warnings: an implicit narrowing from a
 /// 64-bit to a 32-bit integer, which -Wconversion refuses. It compiles
-/// cleanly without that flag (the control target, engine/tests/CMakeLists.txt).
+/// cleanly without that flag (the control target, BUILD.bazel).
 #include <cstdint>
 
 namespace sq::must_not_compile {

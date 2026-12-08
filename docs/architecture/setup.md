@@ -1,8 +1,8 @@
 ---
 type: guide
 tags: [setup, tooling, bazel, hooks, onboarding]
-summary: "How to set up a sqlearn clone: install the tools, run just setup, the just recipes and presets, the git hooks, and the editor tools."
-related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/architecture/testing.md, engine/CMakePresets.json, engine/cmake/ccache.cmake, pyproject.toml, commitlint.config.mjs]
+summary: "How to set up a sqlearn clone: install the tools, run just setup, Bazel, the just recipes and flavours, the git hooks, and the editor tools."
+related: [docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/architecture/testing.md, engine/cmake/ccache.cmake, pyproject.toml, commitlint.config.mjs]
 mdindex: [type=83ca68, tags=33016d]
 ---
 # Setting up
@@ -13,21 +13,28 @@ hooks do.
 ## A new laptop
 
 ```sh
-brew install uv just libomp
+brew install uv just
 just setup
 ```
 
 `just setup` points git's `core.hooksPath` at `.githooks`, fetches the locked
-tools (`bash tools/fetch.sh`, below), runs `just doctor`,
+tools (`bash tools/fetch.sh`, below) and proves them, runs `just doctor`,
 fetches the submodules (`git submodule update --init`, then DuckDB inside
-duckdb-python: RapidCheck's own submodules stay unfetched) and runs
-`uv sync --locked`, which installs the locked environment into `.venv` on the
-Python floor, 3.12. Nothing else installs the hooks, so run it once after every
+duckdb-python: RapidCheck's own submodules stay unfetched), fetches what Bazel
+builds with (`tools/bin/bazel fetch //...`, below), runs `uv sync --locked`,
+which installs the locked environment into `.venv` on the Python floor, 3.12,
+and compiles nothing, and last `just build local module`, which builds the
+module by Bazel and puts it into `.venv` (below): the first time it compiles
+DuckDB, minutes. Nothing else installs the hooks, so run it once after every
 clone. A missing tool is reported and the rest still runs; `just setup` then
 exits 1.
 
-Homebrew gives uv and just alone, which start everything else, and libomp
-(below). The tools are the repository's, not Homebrew's
+After a change to the C++, `just build local module` puts the new module into
+`.venv`; until then a `uv run` there imports the old one. The commands of `just`
+build what they test themselves, so only work done by hand in `.venv` needs it.
+
+Homebrew gives uv and just alone, which start everything else. The tools are the
+repository's, not Homebrew's
 ([ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md)): `tools/pixi.lock` and
 `tools/checksums.txt` name each with its checksum, and `bash tools/fetch.sh`
 puts them in `tools/.pixi`, with links to the chosen ones in `tools/bin`. Every
@@ -37,15 +44,12 @@ each command first proves that they are the locked ones
 (`python -m validation._tools`, a third of a second) and refuses to start when
 they are not, with `Fix: bash tools/fetch.sh deep`; a command typed `deep` or
 `sweep` hashes every file. Never activate pixi's environment: it would put its
-linker before Apple's (the LLVM presets do link with it, by their own clang). A
-build folder goes on with the tools it was made with, or refuses
+linker before Apple's. DuckDB's step, a CMake project of its own
+(`engine/bazel/duckdb/`), goes on with the tools it was made with, or refuses
 (`engine/cmake/tools.cmake`): CMake remembers the Ninja, ccache and archiver it
-first found. So a bare `uv run` or `uv sync` after an engine change, with
-another CMake first on the `PATH`, stops with a `Fix:` line and leaves the
-installed module as it was; through `just` it builds. On Linux the locked Clang
-compiles everything too
-([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)), and a folder made
-with the other compiler refuses. Windows keeps its own tools.
+first found. On Linux the locked Clang compiles everything too
+([ADR 0085](../adr/0085-clang-is-linuxs-only-compiler.md)). Windows keeps its
+own tools.
 
 ### Moving a tool's version
 
@@ -82,8 +86,8 @@ at once:
 5. **Here.** `bash tools/fetch.sh`, then `just doctor`: the proof names whatever
    does not hold. `tests/checks/test_tools_fetch.py` names the versions the lock
    must hold: move them in the same commit. An LLVM of another minor version
-   needs Mull's plugin built for it (`just fetch local mull`, its pinned
-   download in `just/fetch.just`).
+   needs Mull's plugin built for it (`@sq_mull`, its pinned download in
+   `engine/bazel/toolchain/mull.bzl`).
 6. **Everywhere.** The tools' word moves, so every check runs again here, and
    Linux's on GitHub (`just verify everywhere`, on Tomas's word): Linux and its
    wheel are built by the locked Clang alone.
@@ -95,57 +99,65 @@ build reruns every check, as a lock's move does.
 
 `just doctor` prints that proof, then each tool's version. Apple clang, of an
 Xcode whose build `tools/expected.toml` accepts (the proof refuses another, and
-the Command Line Tools alone), builds macOS's wheel and everyday presets; the
-locked
-LLVM, in `tools/.pixi/envs/default`, or where `SQ_LLVM_ROOT` says, runs
-clang-tidy, clang-format, clangd, the sanitizers Apple clang lacks, fuzzing,
-coverage and Mull. gitleaks is the pre-commit hook's secret check. samply, which
+the Command Line Tools alone), builds macOS's wheel and the everyday flavours
+(`dev`, `debug`, `release`, `profile`, `tsan`); the locked LLVM, in
+`tools/.pixi/envs/default`, or where `SQ_LLVM_ROOT` says, runs clang-tidy,
+clang-format, clangd, the sanitizers Apple clang lacks, fuzzing, coverage and
+Mull. gitleaks is the pre-commit hook's secret check. samply, which
 `just profile=yes bench` records with, is optional: it is listed with its
 version, or `samply (optional): missing` and `Fix: brew install samply`, and
 never changes the exit code.
 
-`uv sync` builds the package from source: DuckDB, its Python module and
-sqlearn's C++ in one binary, from the submodules under `engine/`. The first
-build took 3 min 36 s here (2026-11-23), and `just setup` on a fresh clone about
-10 minutes with the submodules' fetch. ccache keeps the compiled objects
-(`engine/cmake/ccache.cmake`). `uv run` builds the module again when a commit or
-a file of the engine changes (`[tool.uv] cache-keys` in `pyproject.toml`).
-sqlearn builds in the project's environment, not in an isolated one
-(`no-build-isolation-package`): an isolated build's environment had a new path
-each time, so every object that reads nanobind's or numpy's headers missed
-ccache, 56 of 68 after each commit (about 24 s). Now only what changed compiles.
-uv installs the `build` group, exactly `[build-system].requires`, before it
-builds sqlearn. Locking reads sqlearn's version from its build backend, so it
-needs that group installed: `just check local lockfile` and `just upgrade` run
-`just _tools-build` first. Before a bare `uv lock` or `uv add` in an empty
-environment, run `just _tools-build`. The wheel `just build local package` makes
-is still built in isolation (`--no-config`). A compiler update rebuilds the
-module too: `just setup` and every task that builds or tests first run
-`just _compiler-stamp`, which writes the compiler's and
-the SDK's versions to `engine/.compiler-stamp` (git-ignored, one of the cache
-keys) when they changed, and only then, since uv keys a file on its modification
-time. A build without the submodules, with one at a commit other than its pin,
-or with one holding local edits fails at configure with the line that fixes it
-(`engine/cmake/pins.cmake`): the submodules are never edited.
+`uv sync` compiles nothing. It installs sqlearn editable through sqlearn's own
+build backend, `engine/backend/sqlearn_backend.py`: a `sqlearn.pth` naming the
+checkout's `src/` then `build/module/`, and sqlearn's metadata, its version
+setuptools-scm's from git. The module, DuckDB with sqlearn's C++ in one binary,
+is Bazel's: `just build local module` builds `//engine/module:site` and copies
+its binary, `duckdb/`, `adbc_driver_duckdb/`, `_duckdb-stubs/` and the module's
+linker map into `build/module/` (`validation/_module.py`), a file only when its
+bytes changed; `just setup` runs it last. A `.venv` whose `build/module/` is
+older than the C++ in hand imports the old binary until that command runs again.
+uv makes the editable install again when the commit, the tags, `pyproject.toml`
+or the backend change (`[tool.uv] cache-keys`), never on the C++. sqlearn builds
+in the project's environment (`no-build-isolation-package`), so locking and
+syncing read the backend's one requirement, setuptools-scm, from `.venv`,
+offline: uv installs the `build` group, exactly `[build-system].requires`,
+before it builds sqlearn. Locking reads sqlearn's version from the backend, so
+it needs that group installed: `just check local lockfile` and `just upgrade`
+run `just _tools-build` first. Before a bare `uv lock` or `uv add` in an empty
+environment, run `just _tools-build`. The backend refuses a wheel or an sdist:
+the wheel is Bazel's (`just build local package`).
 
-### Bazel, beside CMake until the cut-over
+### Bazel
 
-Bazel 9.3.3 is `tools/bin/bazel`, never another on the `PATH`: its own release
-binary, pinned in `tools/checksums.txt` and fetched into `tools/.pixi-bin/` by
-`bash tools/fetch.sh`, as pixi and gitleaks are, and proved before each command
-with them. It embeds its own JDK and runs as a server, as Bazel is meant to.
-conda-forge's package was not taken: it is a wrapper that needs a JDK package,
-runs every command in `--batch` and reports 9.3.2. `.bazelversion` at the root
-names the same version, so a Bazel started some other way (bazelisk, an
-editor's plug-in) asks for it; `tests/checks/test_tools_fetch.py` holds it to
-`tools/checksums.txt`'s three Bazel lines, so a move of Bazel moves both in
-one commit. The move is
-[the spec's](../specs/bazel.md) (ADR 0090); until its part 7 no `just` recipe
-calls Bazel, and the CMake build is the one the checks run. Bazel's own checks
+Bazel builds the C++ and runs every check and test
+([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md),
+[the spec](../specs/archived/bazel.md)); every task of `just` but the plain
+checks runs through it. Bazel 9.3.3 is `tools/bin/bazel`, never another on the
+`PATH`: its own release binary, pinned in `tools/checksums.txt` and fetched into
+`tools/.pixi-bin/` by `bash tools/fetch.sh`, as pixi and gitleaks are, and
+proved before each command with them. It embeds its own JDK and runs as a
+server, as Bazel is meant to. conda-forge's package was not taken: it is a
+wrapper that needs a JDK package, runs every command in `--batch` and reports
+9.3.2. `.bazelversion` at the root names the same version, so a Bazel started
+some other way (bazelisk, an editor's plug-in) asks for it;
+`tests/checks/test_tools_fetch.py` holds it to `tools/checksums.txt`'s Bazel
+lines, so a move of Bazel moves both in one commit. Bazel's own checks
 (`engine/bazel/checks.bzl`, one test a kind a directory) print, after each
 failed step, its own `Fix:` line: `just fmt local all` for a formatter,
-`tools/bin/buildifier` on the files for a Bazel file, an edit at the lines
-named for the others.
+`just fmt local bazel` for a Bazel file, an edit at the lines named for the
+others. `just fmt local bazel` (and `all`) runs buildifier's formatting, its
+lint off, over every Bazel file git lists.
+
+**The Xcode Bazel builds with.** Every Bazel command `just` starts has
+`DEVELOPER_DIR` set to the Xcode `tools/expected.toml` names, as the tools'
+proof finds it, so a bare `xcode-select` to another Xcode changes nothing that
+Bazel builds through `just` (ruling 9 of part 7a's plan); `.bazelrc` passes it
+to the tests (`--test_env=DEVELOPER_DIR`), and the toolchains read it before
+`xcode-select`. A bare `tools/bin/bazel` typed outside `just` takes
+`xcode-select`'s Xcode instead: where the two differ it builds with another SDK
+and shares none of `just`'s cached results. Type it with the proved Xcode, or
+through `just`; `bash engine/bazel/full.sh` exports it by itself.
 
 The workspace is at the root: `MODULE.bazel` names each rule set's version,
 `MODULE.bazel.lock` (committed) holds each one's checksum, and `.bazelrc` gives
@@ -169,32 +181,30 @@ tools/bin/bazel build //... --repository_disable_download
 ```
 
 The first command fetches what the targets need into the repository cache; the
-second builds with downloads refused. `just setup` runs the first from part 7.
-It was run on 2026-12-03 once the groups core, raw and crash had targets,
-with a fresh output base and an empty repository cache: the fetch took 130 MB
-of rule sets, and the build of every target then passed with downloads
-refused (the submodules are local repositories, never downloaded).
-Bazel's own Python joined on 2026-12-04 (`//engine/bazel/python`): rules_python
-(14 MB), its Python 3.12 for this machine alone (120 MB unpacked, the
-repository `python_3_12_aarch64-apple-darwin`; no other platform's is
-fetched), and the wheels `uv.lock` names for nanobind (1.3 MB) and numpy
-(39 MB unpacked), in the hub `sqlearn_pypi`. The repository cache grew from
-162 MB to 328 MB, and a fresh output base then fetched all of it with
-downloads refused. The two wheels' SHA-256 are `uv.lock`'s, not
-`MODULE.bazel.lock`'s: `pip.parse` reads them from it, and a wheel whose
-bytes differ fails its fetch on the checksum (tried 2026-12-04).
-Python 3.13 and 3.14 joined the same day, for the Python tests of the full
-tier (`tools/bin/bazel test --test_tag_filters=full //tests/...`): their
-interpreters (the repositories `python_3_13_aarch64-apple-darwin` and
+second builds with downloads refused. `just setup` runs the first. It was run on
+2026-12-03 once the groups core, raw and crash had targets, with a fresh output
+base and an empty repository cache: the fetch took 130 MB of rule sets, and the
+build of every target then passed with downloads refused (the submodules are
+local repositories, never downloaded). Bazel's own Python joined on 2026-12-04
+(`//engine/bazel/python`): rules_python (14 MB), its Python 3.12 for this
+machine alone (120 MB unpacked, the repository
+`python_3_12_aarch64-apple-darwin`; no other platform's is fetched), and the
+wheels `uv.lock` names for nanobind (1.3 MB) and numpy (39 MB unpacked), in the
+hub `sqlearn_pypi`. The repository cache grew from 162 MB to 328 MB, and a fresh
+output base then fetched all of it with downloads refused. The two wheels'
+SHA-256 are `uv.lock`'s, not `MODULE.bazel.lock`'s: `pip.parse` reads them from
+it, and a wheel whose bytes differ fails its fetch on the checksum (tried
+2026-12-04). Python 3.13 and 3.14 joined the same day, for the Python tests of
+the full tier (`tools/bin/bazel test --test_tag_filters=full //tests/...`):
+their interpreters (the repositories `python_3_13_aarch64-apple-darwin` and
 `python_3_14_aarch64-apple-darwin`, about 120 and 130 MB unpacked) and each
-package's wheel for them in the same hub, pinned as 3.12's are: the
-interpreters by rules_python's own checksums, which `MODULE.bazel.lock`'s
-checksum of rules_python holds, the wheels by `uv.lock`'s. The module is one
-for every version (`cp312-abi3`), built at 3.12 whatever version a test runs
-on (`engine/bazel/release.bzl`). The by-change tier needs them fetched
-too: `//engine/bazel/tests:python_versions_test` and the analysis tests of
-3.13's and 3.14's folders are not tagged `full`.
-`bazel fetch --all` is not the way: it
+package's wheel for them in the same hub, pinned as 3.12's are: the interpreters
+by rules_python's own checksums, which `MODULE.bazel.lock`'s checksum of
+rules_python holds, the wheels by `uv.lock`'s. The module is one for every
+version (`cp312-abi3`), built at 3.12 whatever version a test runs on
+(`engine/bazel/release.bzl`). The by-change tier needs them fetched too:
+`//engine/bazel/tests:python_versions_test` and the analysis tests of 3.13's and
+3.14's folders are not tagged `full`. `bazel fetch --all` is not the way: it
 fetches every repository any rule set names, every platform's JDK among them,
 past 13 GB.
 
@@ -225,13 +235,17 @@ identity), which read Mach-O and ELF alike, never the system's `nm`. Every
 failure of these repositories ends with a `Fix:` line for the system it failed
 on (`//engine/bazel/toolchain/tests:toolchain_failures_test`).
 
-`tools/bin/bazel test //engine/...` runs the engine's tests: 195 targets in
-`dev` (the default), 189 of them not tagged `full` (counted 2026-12-05), and in
-`--config=release` the same but the two canaries, reported as skipped; under
-`--config=llvm` those of DuckDB's step, the extension, the module and the SQL
-tests are skipped, and on macOS the four that run on Linux alone
-(`conda_config_test`, `sandbox_test`, `openblas_records_test`,
-`module_linux_test`; on Linux, macOS's alone are skipped in their turn).
+`just test local engine` runs the engine's tests: each group's program, the
+tests that must fail to compile, the canaries and Bazel's own rules' tests, in
+`dev` (the default) or the flavour `flavor=` names, the checks and the full tier
+left out (`validation/_bazel.py`'s `CXX`). `tools/bin/bazel test //engine/...`
+runs every test under `engine/`: under `--config=llvm` those of DuckDB's step,
+the extension, the module and the SQL tests are skipped, and on macOS the four
+that run on Linux alone (`conda_config_test`, `sandbox_test`,
+`openblas_records_test`, `module_linux_test`; on Linux, macOS's alone are
+skipped in their turn). A bare `tools/bin/bazel build //engine/...` builds the
+sanitized DuckDB too on macOS, minutes cold; `just build local engine` builds
+what `test local engine` tests, and never it.
 DuckDB's step (`//engine/bazel/duckdb:step`) builds DuckDB, its extensions,
 duckdb-python's objects, nanobind and DuckDB's test runner from the submodules
 with the locked CMake, Ninja and ccache, outside Bazel's sandbox (ccache writes
@@ -250,20 +264,21 @@ headers from the submodules: sqlearn's extension
 (`//engine/extension:sqlearn_extension`) and the bindings
 (`//engine/src/bindings:bindings`) with our flags, then the module
 `//engine/module:_duckdb` (`_duckdb.abi3.so`) and the folder
-`//engine/module:site`, which puts it beside `duckdb/` and `sqlearn/` for
-`module_imports_test`, under Bazel's own Python (`//engine/bazel/python`:
-rules_python's Python 3.12, and nanobind and numpy from `uv.lock`). Each SQL
-test file of `engine/extension/test/sql` is a target of its own,
+`//engine/module:site`, which puts it beside `duckdb/` and `sqlearn/`, under
+Bazel's own Python (`//engine/bazel/python`: rules_python's Python 3.12, and
+nanobind and numpy from `uv.lock`); `just build local module` copies that folder
+into `build/module/` for `.venv`. Each SQL test file of
+`engine/extension/test/sql` is a target of its own,
 `//engine/extension:sql_<file>`, run by DuckDB's runner
-`//engine/sqllogic:unittest`. After one changed line of an extension's source,
+`//engine/sqllogic:unittest` (`just test local sql`). After one changed line of
+an extension's source,
 `tools/bin/bazel test //engine/extension:sql_sqlearn_gram` compiles that file,
 relinks the runner and runs the file, in about 9 seconds (2026-12-04, under
-load), DuckDB's step untouched. Until part 7 the module in `.venv` is still the
-CMake build's: Bazel's stays in `bazel-out`.
+load), DuckDB's step untouched.
 
 A flavour is the output folder's
-suffix (`--platform_suffix`, set by `--config=dev` or `--config=release` alone),
-so each flavour builds in a folder of its own,
+suffix (`--platform_suffix`, set by `--config=dev`, `--config=release` and the
+others of `.bazelrc` alone), so each flavour builds in a folder of its own,
 `bazel-out/darwin_arm64-fastbuild-dev` or `…-release`. What must come from the
 release whatever the flavour (DuckDB's step, the module, the site and the SQL
 tests' runner) goes through the transition of `engine/bazel/release.bzl`, which
@@ -271,48 +286,47 @@ lands in that same `…-release` folder. Never pass `--platform_suffix` yourself
 an unknown flavour fails the build with a `Fix:` line. A command that names no
 test fails: a target that does not exist exits 1, as does a pattern matching
 nothing; a pattern matching targets but no test (`//engine/src/core:core`) exits
-4, "No test targets were found". `bash engine/bazel/tests/parity.sh` names each
-CTest test of the `dev` and `release` presets with no Bazel twin, or with one
-Bazel would skip in that flavour, and holds CTest's one SQL test of the
-`sqllogic` preset to the SQL test files' targets; it reads CMake's build
-folders, so it is run by hand until the cut-over.
+4, "No test targets were found".
 
-The Python tests run under Bazel too, beside `just test local python`, which
-stays the judge until the cut-over:
-`tools/bin/bazel test //tests/... --test_tag_filters=-full` runs the by-change
-tier (52 targets, one a test file, on Bazel's Python 3.12), and
-`tools/bin/bazel test //tests/...` adds the full tier (the slow twins,
-`<name>_slow`, and each file on 3.13 and 3.14, `<name>_py313`, `<name>_py314`):
-154 targets. Each runs from a copy of the files it declares, with the network
-off and `HOME` its own; a test that skips without its target allowing it fails
-(the spec's §6.7). After an engine edit only the tests that import sqlearn
-rerun, and those marked `external`, which run every time (six of `//tests/...`;
-with `//...`, `pins_test`, `//:checks_cover_test`, and on Linux
-`sandbox_test`: eight on macOS, nine on Linux).
-`tools/bin/bazel build //engine/wheel:wheel` packs the wheel,
-`sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl` in
-`bazel-out/darwin_arm64-fastbuild-release/bin/engine/wheel/`, from the module's
-site folder; `--//engine:version=<version>` stamps it, rebuilding the few
-actions that read the version and never DuckDB's step.
-`tools/bin/bazel test //engine/wheel:all //tests/validation:test__licences` runs
-its checks: its members, its metadata, an install with our own installer and the
-smoke test (`validation/_wheel.py --site-packages`, without uv), and the licence
-check read from what Bazel compiled and linked. `just build local package` still
-builds the wheel users get, with uv and CMake, until part 7.
+`just test local python` runs the Python tests, one target a test file
+(`engine/bazel/pytest.bzl`), on Bazel's Python 3.12, by change; the full tier
+adds the slow twins, `<name>_slow`, and each file on 3.13 and 3.14,
+`<name>_py313`, `<name>_py314` ([the Python versions](python-versions.md)).
+Each runs from a copy of the files it declares, with the network off and `HOME`
+its own; a test that skips without its target allowing it fails (the spec's
+§6.7). After an engine edit only the tests that import sqlearn rerun, and those
+marked `external`, which run every time (six of `//tests/...`; with `//...`,
+`pins_test`, `//:checks_cover_test`, and on Linux `sandbox_test`: eight on
+macOS, nine on Linux).
+`just build local package` runs the wheel's tests and the licence check
+(`//engine/wheel:all`, `//tests/validation:test__licences`: its members, its
+metadata, an install with our own installer and the smoke test,
+`validation/_wheel.py --site-packages`, without uv; the licence check read from
+what Bazel compiled and linked), then copies the wheel Bazel packed,
+`sqlearn-0+unknown-cp312-abi3-macosx_27_0_arm64.whl`, into `dist/`;
+`--//engine:version=<version>` stamps it, rebuilding the few actions that read
+the version and never DuckDB's step, which only the release does.
 
-On Linux Bazel runs on GitHub alone (ADR 0083), in `bazel.yml`, which starts by
-hand only, one place a run:
-`gh workflow run bazel.yml --ref <branch> -f place=linux-x64` (or
-`linux-arm64`), and the run's id from `gh run list --workflow bazel.yml`, never
-from that command's answer. With its default inputs it runs the by-change tier
-of `//...` under `--config=ci`, then the wheel's tests and
-the licence check, then `validation/_manylinux.py --tried`, which shows the
-wheel to auditwheel in the pinned manylinux image and installs and imports it
-there on CPython 3.12, 3.13 and 3.14, without repairing it;
-`-f patterns='<patterns>'` narrows the tests, `-f wheel=false` leaves the wheel
-out, `-f today=true` runs today's commands on the same kind of runner beside it.
-The runner fetches the locked tools as the Mac does (`bash tools/fetch.sh`),
-allows the user namespaces Linux's sandbox needs
+On GitHub Bazel runs in `bazel.yml`, one place a run, on macOS (`macos-arm64`,
+GitHub's `xcode-27`), Linux (`linux-x64`, `linux-arm64`; Linux is built and
+tested on GitHub alone, ADR 0083) and Windows (`windows-x64`, `windows-arm64`),
+started by `just <task> <where> ...` (one run a place, its table printed here)
+or by hand: `gh workflow run bazel.yml --ref <branch> -f place=linux-x64`, and
+the run's id from `gh run list --workflow bazel.yml`, never from that command's
+answer. With its default inputs it runs the by-change tier of `//...` under
+`--config=ci`, then the wheel's tests and the licence check, then on Linux
+`validation/_manylinux.py --tried`, which shows the wheel to auditwheel in the
+pinned manylinux image and installs and imports it there on CPython 3.12, 3.13
+and 3.14, without repairing it; `-f types='test:python test:engine'` narrows the
+tests to those types, named as `task:type` and resolved on the runner
+(`just runner bazel select`; the default is `//...`), `-f wheel=false` leaves
+the wheel out, `-f tier=full` runs the full tier's rows of the place
+(`engine/bazel/full.sh`) instead, `-f flavor=` another flavour of the by-change
+commands, `-f cold=true -f version=<v>` the release's own configuration (no
+cache, the wheel stamped), and `-f lock=true` updates `MODULE.bazel.lock` with
+the place's facts (`bazel mod deps --lockfile_mode=update`) and uploads it as
+the artifact `lock-<place>`. The runner fetches the locked tools as the Mac does
+(`bash tools/fetch.sh`), allows the user namespaces Linux's sandbox needs
 (`kernel.apparmor_restrict_unprivileged_userns=0`, on that throwaway runner
 alone; `//engine/bazel/tests:sandbox_test` fails a run that falls back to no
 sandbox), and holds uv at 0.13.13, so a new uv does not rerun every Python test.
@@ -326,8 +340,7 @@ lock's sysroot and linker alone
 (`//engine/bazel/toolchain/probe:conda_config_test`); DuckDB's step and
 OpenBLAS's (`//engine/bazel/blas:step`) build outside the sandbox, as on macOS.
 
-`libomp` is for LightGBM, a dev dependency whose macOS wheel needs the
-system's OpenMP library; uv cannot provide it. uv is the only package tool
+uv is the only package tool
 ([ADR 0001](../adr/0001-uv-for-python-packaging.md)); `just` runs the recipes
 ([ADR 0008](../adr/0008-just-task-runner.md)).
 
@@ -340,39 +353,38 @@ under `just/` explains its task, and `just --list` names every command.
 
 | Task | Types |
 |---|---|
-| `check` | `format`, `lint`, `spelling`, `typing`, `docstrings`, `analysis`, `includes`, `headers`, `links`, `lockfile`, `secrets`, `devdata`, `stubs`, `commits`, `attribution`, `workflows`, `leftovers`, `files`, `vulnerabilities` |
+| `check` | `format`, `lint`, `spelling`, `typing`, `docstrings`, `analysis`, `includes`, `headers`, `links`, `libraries`, `lockfile`, `secrets`, `devdata`, `stubs`, `commits`, `attribution`, `workflows`, `leftovers`, `files`, `vulnerabilities` |
 | `test` | `python`, `engine`, `sql`, `sanitize`, `leaks`, `fuzz`, `mutate`, `coverage` |
-| `validate` | the library's areas: none yet |
-| `build` | `engine`, `module`, `package`, `docs`, `site`, `stubs`, `api` |
-| `fmt` | `python`, `markdown`, `engine` |
-| `fetch` | `mathjax`, `inventories`, `mull` |
-| `bench` | the benchmarks' names: `bench_buffer`, `bench_hardening`, `duckdb_builds`, `gram` |
+| `validate` | the library's areas: `gram`, `linalg` |
+| `build` | `engine`, `module`, `package`, `docs`, `site`, `stubs`, `api`, `results`, `database` |
+| `fmt` | `python`, `markdown`, `engine`, `bazel` |
+| `fetch` | `inventories` |
+| `bench` | the benchmarks' names: `bench_buffer`, `bench_hardening`, `duckdb_builds`, `gram`, `linalg`, `bench_linalg` |
 | `clean` | `stale`, `builds`, `caches` |
 
-`verify <where>` is everything: `check`, `test`, `validate` and `build`. The
-plain commands are `setup`, `doctor`, `stores`, `upgrade`, `compilers`,
-`crash-report` and `pre-commit`; `runner` and `release` are the workflows'. A
-name that starts with `_` is a step no one types: a type's own recipe
-(`_test-engine`) or a part of one.
+`verify <where>` is everything: `check`, `test`, `validate` and `build`, but the
+types a hand asks for. The plain commands are `setup`, `doctor`, `stores`,
+`upgrade`, `compilers`, `crash-report` and `pre-commit`; `runner` and `release`
+are the workflows'. A name that starts with `_` is a step no one types: a type's
+own recipe (`_test-engine`) or a part of one. Each type's recipe says in its
+`[metadata]` whether Bazel runs it (`bazel`: a command's Bazel types run in one
+Bazel run, `validation/_bazel.py`, each its own row of the closing table),
+whether it is a row of the full tier's `full.sh` (`rows`), whether it is the
+full tier's alone (`full`) and whether `verify` leaves it out (`by-hand`).
 
-`just preset=<preset> build local engine` configures and builds `engine/` with a
-CMake preset (`engine/CMakePresets.json`: `dev`, `debug`, `release`, `profile`,
-`llvm-dev`, and the sanitizer, fuzzing, coverage, mutation and SQL-test presets)
-into `engine/build/<preset>`, and `just preset=<preset> test local engine` runs
-its C++ tests with CTest. Each preset sets a flavour (`SQ_FLAVOR`,
-`engine/cmake/hardening.cmake`), which gives our sources their optimisation and
-debug levels, hardening and sanitizers; CMake's build-type defaults keep only
-what is not a level there (`-DNDEBUG`, so DuckDB's headers inline into our
-objects as into DuckDB's), and DuckDB's and the third-party libraries' sources
-keep CMake's defaults whole. `just compilers` prints which C++26 features each
-compiler here has; rerun it after an Xcode or compiler update.
-
-A sweep of the Python tests (`just test local python sweep`, or `just verify
-local sweep`) ends with the audit of the C++ groups' claims: it builds the
-coverage wheel (sqlearn's C++ with source-based coverage, DuckDB not) into
-`.venvs/coverage`, measures a bare import, then each Python test set and
-validation runner a group claims, and fails when one ran a group outside its
-declared groups; it is a second DuckDB build, then up to an hour on every core.
+`just flavor=<flavour> test local engine` (and `build local engine`) runs our
+C++ in a flavour of `.bazelrc`: `dev` by default, `debug`, `release`, `profile`,
+`tsan`, `lsan`, `tysan`, `fuzzing`, `coverage` and `mutate`
+(`engine/bazel/flags.bzl` names which each system builds). On macOS `lsan`,
+`tysan`, `fuzzing`, `coverage` and `mutate` build with the locked LLVM alone
+(`SQ_NEEDS_LLVM`), and `just` adds `--config=llvm` before them, as `full.sh`'s
+rows do; by hand, name both (`--config=llvm --config=lsan`). A command's Bazel
+types share its one flavour; `preset=`, the old option, is refused with
+`Fix: just flavor=<value> ...`. The flavour gives our sources their optimisation
+and debug levels, hardening and sanitizers (`engine/bazel/flags.bzl`, the one
+place our flags are written); DuckDB's step keeps CMake's Release defaults and
+DuckDB's own flags, none of ours. `just compilers` prints which C++26 features
+each compiler here has; rerun it after an Xcode or compiler update.
 
 `just dry=yes bench local all` lists the benchmarks out of date and runs none.
 `just bench local <name> deep` runs one and records its time, cores, memory and
@@ -394,18 +406,21 @@ reformats your files.
 `.githooks/pre-commit` exports the files going into the commit, the index git
 hands it, to a temporary directory, and runs `just pre-commit` there against the
 repository's own `.venv`. That is the linting, ty, the spelling, the docstrings'
-signatures, the lockfile and gitleaks (a key, a token or a password in the files
-committed). A failure refuses the commit, and the message names the recipe and
-the cure: `just fmt local all` for formatting, `uv lock` for the lockfile,
-`uv sync` for a missing tool. It checks the files in the commit, not the files
-on disk, so another agent's unfinished file in the same working tree refuses
-nothing. It runs no tests; the tests of what the commit touches are yours to run
-before a commit (`CLAUDE.md`'s "Checks", ADR 0090). A failure HEAD already
-carries refuses every commit on its branch but the one that mends it. Where
-`just` is not found, the commit is refused with the cure,
-`brew install just uv`. A checkout with no `.venv` is refused too, since the
-hook would have nothing to run the checks with; the cure is `just setup` in that
-checkout.
+signatures, the lockfile, buildifier's formatting of the Bazel files
+(`_bazel-format`, its lint off, so a commit of a Bazel file is clean without a
+Bazel run) and gitleaks (a key, a token or a password in the files committed). A
+failure refuses the commit, and the message names the recipe and the cure:
+`just fmt local all` for formatting, `just fmt local bazel` for the Bazel files
+alone, `uv lock` for the lockfile, `uv sync` for a missing tool, and
+`just build local module` for a check that imports the built module. It checks
+the files in the commit, not the files on disk, so another agent's unfinished
+file in the same working tree refuses nothing. It runs no tests; the tests of
+what the commit touches are yours to run before a commit (`CLAUDE.md`'s
+"Checks", ADR 0090). A failure HEAD already carries refuses every commit on its
+branch but the one that mends it. Where `just` is not found, the commit is
+refused with the cure, `brew install just uv`. A checkout with no `.venv` is
+refused too, since the hook would have nothing to run the checks with; the cure
+is `just setup` in that checkout.
 
 A merge that completes without conflicts runs git's `pre-merge-commit` hook
 instead of `pre-commit`. `.githooks/pre-merge-commit` hands over to
@@ -433,31 +448,16 @@ Never skip either hook with `--no-verify`.
 ## The editor tools
 
 clangd, the locked LLVM's, is the language server for the C++. The root
-`.clangd` points it at the `llvm-dev` preset's compile database
-(`engine/build/llvm-dev/compile_commands.json`), which
-`just preset=llvm-dev build local engine` writes. That build lacks the bindings,
-the extension and the benchmarks, so for `engine/src/bindings/`,
-`engine/extension/src/` and `engine/bench/` it reads the database
-`just check local analysis` merges (`engine/build/tidy/`). It does not index or
-check the submodules or the build's outputs, nor the tests that fail on purpose
-(`must_not_compile`, `must_not_pass_tidy`, `canary`). Its index goes in a
-`.cache/` beside the database it reads. Claude Code's `clangd-lsp` plugin starts
-the `clangd` first on the PATH, so link the locked one there once per machine,
-from the checkout
-(`ln -sf "$PWD/tools/.pixi/envs/default/bin/clangd" ~/.local/bin/clangd`),
-leaving the rest of the environment off it: its `bin` holds a linker. A new
-source in one of those three directories has no compile flags until
-`just check local analysis` runs again.
-
-Bazel writes a database of its own beside CMake's until part 7 of
-[the move to Bazel](../specs/bazel.md), when `.clangd` moves to it:
-`tools/bin/bazel run //engine/bazel:compile_commands` writes
-`compile_commands.json` at the checkout's root (git ignores it), one entry a
-unit of the clang-tidy tests: the groups and their tests in the flavour the
-command names (`dev` by default), the benchmarks, the bindings and the extension
-in `release`, as Bazel builds them, so all three directories above have their
-flags in it. Each line is Bazel's own compile line, read as clang-tidy's tests
-read it (`engine/bazel/compile_lines.py`): a group's headers found at their
+`.clangd` points it at Bazel's compile database, `compile_commands.json` at the
+checkout's root (git ignores it), which `just build local database` writes
+(`tools/bin/bazel run //engine/bazel:compile_commands`, part 6 of
+[the move to Bazel](../specs/archived/bazel.md); `.clangd` moved to it in part
+7). It holds one entry a unit of the clang-tidy tests: the groups and their
+tests in the flavour the command names (`dev` by default), the benchmarks, the
+bindings and the extension in `release`, as Bazel builds them, so every
+directory of our C++ has its flags in the one database. Each line is Bazel's own
+compile line, read as clang-tidy's tests read it
+(`engine/bazel/compile_lines.py`): a group's headers found at their
 `engine/src/` paths, never at the links Bazel makes under `bazel-out/`, the
 source and its folders in the checkout, and Bazel's own folders under the
 execution root, which the entry's `directory` names through the checkout's
@@ -467,22 +467,24 @@ execution root, which the entry's `directory` names through the checkout's
 builds only the units' files, so the generated headers under `bazel-out/` and
 the folders under `external/` that the lines name exist only once a build has
 made them, and clangd finds no header there before. Run it again after a new
-source or a changed flag. `.clangd` still names CMake's databases, so clangd
-reads this one only when told to:
-`tools/.pixi/envs/default/bin/clangd --compile-commands-dir=. --check=<file>`
-from the root shows the entry it reads. Its index then goes in a `.cache/` at
-the root.
+source or a changed flag: a new source has no compile flags until then. The
+database is macOS's default toolchain's alone (Xcode's clang, part 6's ruling).
+clangd does not index or check the submodules or the build's outputs, nor the
+tests that fail on purpose (`must_not_compile`, `must_not_pass_tidy`, `canary`).
+Its index goes in a `.cache/` at the root, beside the database. Claude Code's
+`clangd-lsp` plugin starts the `clangd` first on the PATH, so link the locked
+one there once per machine, from the checkout
+(`ln -sf "$PWD/tools/.pixi/envs/default/bin/clangd" ~/.local/bin/clangd`),
+leaving the rest of the environment off it: its `bin` holds a linker.
 
 To check it, once the plugin has started clangd:
 `ps -o args= -p $(pgrep -x clangd)` shows only `clangd --background-index`,
 since the plugin starts it by name, so
 `lsof -p $(pgrep -x clangd) | awk '$4=="txt"{print $9; exit}'` names the binary,
 which must be under the checkout's `tools/.pixi/`, not `/usr/bin/clangd`. After
-a few minutes `ls engine/build/llvm-dev/.cache/clangd/index | wc -l` is
-non-zero, and no `.cache/` exists in `engine/`, nor at the root unless clangd
-was given Bazel's database. The bindings' files join the index only once clangd
-has opened one of them. `clangd --check=<file>` from the root shows which
-database and command a file gets.
+a few minutes `ls .cache/clangd/index | wc -l` is non-zero, and no `.cache/`
+exists in `engine/`. `tools/.pixi/envs/default/bin/clangd --check=<file>` from
+the root shows which database and command a file gets.
 
 CodeGraph indexes sqlearn's own code,
 `engine/` included; the root `codegraph.json` leaves out the submodules
@@ -498,8 +500,9 @@ place other than `local` is started from here, on the branch checked out, once
 it is pushed: `just test linux x64 python`, `just verify everywhere`; it needs
 `gh`, signed in, prints each run's address, waits, and ends with the run's
 table. What a place is and what runs there on which machine is one table,
-`validation/_places.py`. Windows is in it and outside `everywhere` until its
-port resumes.
+`validation/_places.py`: `everywhere` is `macos-arm64`, `linux-x64` and
+`linux-arm64`; Windows is in it and outside `everywhere` (`just verify
+windows` runs its two places) until its port resumes (#89).
 
 Every job's first step after `just` is installed is `just runner check`, given
 GitHub's own names for the runner (`runner.os`, `runner.arch`): it compares them
@@ -508,15 +511,15 @@ another processor served under a runner's name builds nothing, and on macOS it
 refuses a process Rosetta translates. No job is emulated: each platform's wheel
 is built on a runner of that platform. The `prepare` action then installs the
 place's tools (the `just runner tools` recipes: on macOS and Linux the locked
-ones, by `bash tools/fetch.sh`) and writes its environment. On Linux the
-engine's CMake compiles with the locked Clang by itself (ADR 0085), the
-release's wheel too. `just build local package` there needs Docker, which the
-runners have: the wheel is tagged by the manylinux image's auditwheel and tried
-in it on three Pythons, with the network cut (`validation/_manylinux.py`; the
-images, by their digests, are in `tools/images.txt`). `SQ_LLVM_ROOT`, set
-anywhere, moves the LLVM the toolchain, the justfile and the checks use. The
-build cache is two layers ([the stores](stores.md), "The two layers"). There is
-no bootstrap for Claude Code web sessions; the hooks, the reviewer and
+ones, by `bash tools/fetch.sh`) and writes its environment. On Linux Bazel
+compiles with the locked Clang alone (ADR 0085), the release's wheel too.
+`just build local package` there needs Docker, which the runners have: the wheel
+is tagged by the manylinux image's auditwheel and tried in it on three Pythons,
+with the network cut (`validation/_manylinux.py`; the images, by their digests,
+are in `tools/images.txt`). `SQ_LLVM_ROOT`, set anywhere, moves the LLVM the
+toolchain, the justfile and the checks use. Bazel's caches travel between runs
+as one Actions entry a place ([the stores](stores.md)). There is no bootstrap
+for Claude Code web sessions; the hooks, the reviewer and
 `just verify local deep` are the net, and Windows is a known gap until it has
 its own crash handler. See
 [the spec's out-of-scope list](../specs/foundation.md).

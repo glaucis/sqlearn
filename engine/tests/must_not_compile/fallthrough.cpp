@@ -1,8 +1,7 @@
 /// @file
 /// Must not compile under sqlearn's warnings: a switch case falling into the
 /// next without [[fallthrough]], which -Wimplicit-fallthrough refuses. It
-/// compiles cleanly without that flag (the control target,
-/// engine/tests/CMakeLists.txt).
+/// compiles cleanly without that flag (the control target, BUILD.bazel).
 
 namespace sq::must_not_compile {
 

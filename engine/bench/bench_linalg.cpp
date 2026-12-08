@@ -6,7 +6,7 @@
 /// own, so there the threaded variant is skipped, and said so). The core
 /// alone, without DuckDB: what differs between the variants is LAPACK's
 /// work, which the SQL call around it does not change. The variants exist
-/// in a preset's build alone
+/// in the groups' development copies alone
 /// (SQ_LINALG_VARIANTS), never in the module users get. Their answers are
 /// held to the same bounds by the linalg group's tests
 /// (tests/linalg/test_eigh.cpp, test_solve.cpp), and here, before each

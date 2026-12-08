@@ -45,7 +45,7 @@ namespace sq::linalg {
 void eigh(Square a, std::span<double> values, std::span<double> vectors, Scratch scratch);
 
 #ifdef SQ_LINALG_VARIANTS
-/// The LAPACK drivers the benchmark compares (a preset's build alone, never
+/// The LAPACK drivers the benchmark compares (the development copy, never
 /// the module users get): dsyevd, which eigh uses, and MRRR.
 enum class EighDriver : std::uint8_t {
     /// dsyevd, the divide and conquer: numpy's driver, and eigh's.

@@ -84,7 +84,7 @@ if [ "$flavour" = "$expected" ]; then
     echo "ok: the flavour gives \"$flavour\""
 else
     echo "FAIL: the flavour gives SQ_SANITIZER_ENV=\"$flavour\", not \"$expected\"." >&2
-    echo "Fix: the flavour's entries of SQ_TEST_ENVIRONMENT (engine/bazel/flags.bzl) are CMake's SQ_TEST_ENVIRONMENT (engine/cmake/hardening.cmake)" >&2
+    echo "Fix: the flavour's entries of SQ_TEST_ENVIRONMENT (engine/bazel/flags.bzl) are CMake's SQ_TEST_ENVIRONMENT" >&2
     failed=1
 fi
 for entry in $expected; do

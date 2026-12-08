@@ -2,7 +2,7 @@
 /// Must not compile under sqlearn's warnings: a span of a temporary Buffer
 /// kept past the end of the statement, which -Wdangling refuses because
 /// Buffer::span() is [[clang::lifetimebound]]. It compiles cleanly without
-/// that flag (the control target, engine/tests/CMakeLists.txt).
+/// that flag (the control target, BUILD.bazel).
 #include "raw/buffer.hpp"
 
 #include <cstddef>
