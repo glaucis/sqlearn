@@ -143,11 +143,19 @@ else
     echo "line ends: none of Windows' in $script"
 fi
 
-# The longest path so far, the 260-character limit in mind.
+# The longest path so far, the 260-character limit in mind: a report, no
+# check. The walk is bounded, since the output base grows with each row of the
+# full tier: unbounded it took 14 s in dev, 23 s in debug and past the test's
+# 60 s in release (windows-arm64, run 48113505927).
 if [ -n "$base" ] && [ -n "$have_cygpath" ] && [ -d "$(cygpath -u "$base")" ]; then
-    longest=$(find "$(cygpath -u "$base")" 2> /dev/null |
-        awk '{ if (length($0) > n) { n = length($0); p = $0 } } END { print n " " p }')
-    echo "the longest path under the output base so far: ${longest%% *} characters, $(cygpath -m "${longest#* }")"
+    paths=${TEST_TMPDIR:-/tmp}/paths.txt
+    timeout 15 find "$(cygpath -u "$base")" > "$paths" 2> /dev/null
+    if [ $? != 124 ]; then
+        longest=$(awk '{ if (length($0) > n) { n = length($0); p = $0 } } END { print n " " p }' "$paths")
+        echo "the longest path under the output base so far: ${longest%% *} characters, $(cygpath -m "${longest#* }")"
+    else
+        echo "the longest path under the output base: not measured, the walk took over 15 s"
+    fi
 fi
 
 exit "$failed"
