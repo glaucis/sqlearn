@@ -179,19 +179,19 @@ index plan's "Part 7, from part 4" and "from part 8".
   `tests/checks/test_actions.py`, `tests/checks/test_workflows.py`
 - Test: `//tests/checks:test_actions`, `//tests/checks:test_workflows`
 
-- [ ] **Step 1: Write the failing tests**: each of the three workflows' run
+- [x] **Step 1: Write the failing tests**: each of the three workflows' run
   steps names `just` commands that exist (`test_workflows.py`'s reader of
   the justfile); none names `cache-restore`, `cache-save` or `runner msvc`;
   `scan.yml`'s build runs with `--batch` after a shutdown.
-- [ ] **Step 2: Run** → fail; **Step 3: Write** them.
-- [ ] **Step 4: Runs [GitHub]**: `gh workflow run site.yml --ref
+- [x] **Step 2: Run** → fail; **Step 3: Write** them.
+- [x] **Step 4: Runs [GitHub]**: `gh workflow run site.yml --ref
   bazel-part-7` → its build green (its Pages deployment is `main`'s alone:
   read before the run that the deploying job is skipped off `main`, else the
   dispatch waits for the merge); `gh workflow run scan.yml --ref
   bazel-part-7` → CodeQL lists our sources among those it read, its minutes
   written; `bazel.yml` on `windows-x64` and `windows-arm64` by change
   without the MSVC step → green, so the step goes.
-- [ ] **Step 5: Commit**: `ci: the site and the scan on Bazel (#106)`.
+- [x] **Step 5: Commit**: `ci: the site and the scan on Bazel (#106)`.
 
 ### Task 13: The release's wheels by Bazel; the old workflows go
 
