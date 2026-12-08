@@ -1,7 +1,5 @@
 build
-engine/build
 .venv
-.venvs
 tools/.pixi
 old_python
 _site

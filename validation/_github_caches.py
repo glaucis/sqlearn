@@ -117,9 +117,10 @@ def plan(
         with a `RETIRED` prefix goes, and every other cache of another ref.
         The old workflows' layers (`OURS`, `DUCKDB`, `LEGACY`) are kinds it
         deletes: one of a place the table does not have at once, and on
-        `MAIN` each once `MAIN` holds a Bazel entry of its place, saved by a
-        run of the code that reads them no more; until then the old
-        workflows still on `MAIN` read them.
+        `MAIN` each once `MAIN` holds a Bazel entry of its place (a
+        `bazel-<place>-…` key on `MAIN`, read within `UNREAD`). That alone is
+        checked: not which run saved the entry, nor whether a workflow on
+        `MAIN` still reads the layers.
     """
     now = datetime.now(UTC) if now is None else now
     delete: list[Cache] = []

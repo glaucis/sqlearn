@@ -378,9 +378,7 @@ def _would(kind: Type, depth: str, root: Path) -> Done:
             return Done(kind.name, "would be skipped: measured on the same build")
         return Done(kind.name, f"would run: its {', '.join(due)} out of date")
     if (kind.task, kind.name) == ("clean", "stale") and depth == "fast":
-        tag = sys.implementation.cache_tag or ""
-        folders = _stores.stale(root, datetime.date.today(), tag)
-        found = [f.relative_to(root).as_posix() for f in folders]
+        found = [_stores.shown(f, root) for f in _stores.stale(root)]
         found += [str(copy) for copy in _stores.oldest(1)]
         if not found:
             return Done(kind.name, "would be skipped: nothing is stale")
@@ -543,10 +541,8 @@ def _warn(root: Path, *, stores: bool = False) -> None:
     """
     if not stores:
         return
-    today = datetime.date.today()
-    tag = sys.implementation.cache_tag or ""
     with contextlib.suppress(OSError, subprocess.SubprocessError):
-        warning = _stores.warning(root, today, tag)
+        warning = _stores.warning(root)
         if warning:
             _say(f"\n{warning}")
 

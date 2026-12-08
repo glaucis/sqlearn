@@ -21,10 +21,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-STALE_DAYS = 14
-"""A folder of ``engine/build`` or ``.venvs`` unused for more than this is
-stale."""
-
 COPY_PREFIX = "sq-check-"
 """The folders ``engine/bazel/check_main.py``'s ``copy_root`` makes in the
 system's temporary folder, when the test's own lies under a checkout's
@@ -35,9 +31,36 @@ COPY_HOURS = 24
 """A check's copy made more than this many hours ago is stale: no check
 runs for a day (ruling 14 of part 7a)."""
 
-MARKER = ".sq-last-used"
-"""The file the recipes that use a folder touch; ``last_used`` reads it beside
-the folder's other direct children."""
+RETIRED = (
+    ("build", "cpython-*"),
+    ("build", "coverage-*"),
+    ("build", "audit-self"),
+    ("engine", "build"),
+    ("engine", ".compiler-stamp"),
+    (".", ".venvs"),
+    ("docs", "_build"),
+    ("docs/_static", "mathjax"),
+    ("docs/_static", ".mathjax.*"),
+)
+"""What CMake's build, the old selection and the old commands left in the
+checkout, as (folder, pattern): nothing makes any of them since part 7 of
+the move to Bazel (#106), so each is stale whatever its age, and
+``clean local stale`` removes it once. ``build/module/`` and
+``build/profiles/`` are made still, and stay."""
+
+RETIRED_RECORDS = ("sqlearn-passed", "sqlearn-validation")
+"""The old commands' records in git's common directory, beside
+``sqlearn-checks``: the passed trees and the validation runners' records,
+which nothing writes or reads since part 7."""
+
+RECORDS = "sqlearn-checks"
+"""The records' folder in git's common directory."""
+
+KEPT_RECORDS = ("bench-*", "profile-*", "logs")
+"""What of ``RECORDS`` is made still: the benchmarks' and profiles' records
+(``validation/_bench.py``) and the commands' closing tables
+(``validation/_command.py``'s ``logs``). Every other entry is an old check's
+record, stale."""
 
 BAZEL_OUTPUT_ROOT = "~/.cache/sqlearn/bazel"
 """Bazel's output root, as ``.bazelrc``'s ``startup --output_user_root`` gives
@@ -130,13 +153,6 @@ def _uv_cache() -> Path:
     return _tool_path(["uv", "cache", "dir"], Path.home() / ".cache" / "uv")
 
 
-def _ccache() -> Path:
-    """Return ccache's folder, as ``ccache --get-config cache_dir`` names it."""
-    return _tool_path(
-        ["ccache", "--get-config", "cache_dir"], Path.home() / ".cache" / "ccache"
-    )
-
-
 def _pixi_cache() -> Path:
     """Return pixi's cache folder: what its variables name, else its default."""
     for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR"):
@@ -170,7 +186,6 @@ def _wheels(uv_cache: Path) -> Path:
 def stores(
     root: Path,
     uv_cache: Path | None = None,
-    ccache: Path | None = None,
     pixi_cache: Path | None = None,
     bazel_output_base: Path | None = None,
     bazel_disk_cache: Path | None = None,
@@ -187,9 +202,6 @@ def stores(
         The checkout.
     uv_cache : Path, optional
         uv's cache folder; ``uv cache dir`` names it when omitted.
-    ccache : Path, optional
-        ccache's folder; ``ccache --get-config cache_dir`` names it when
-        omitted.
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
     bazel_output_base : Path, optional
@@ -214,7 +226,6 @@ def stores(
         One per row of the page's Mac table.
     """
     pixi = pixi_cache or _pixi_cache()
-    ccache = ccache or _ccache()
     uv = uv_cache or _uv_cache()
     wheels = _wheels(uv)
     git = _git_dir(root)
@@ -228,26 +239,18 @@ def stores(
     sanitized = duckdb_sanitize_ccache or Path(DUCKDB_SANITIZE_CCACHE).expanduser()
     return [
         Store(
-            "build/",
-            root / "build",
-            "uv sync, a sweep's audit",
-            "this Python's two folders and the audit's",
-            "clean local stale (another Python's), clean local builds",
+            "build/module/",
+            root / "build" / "module",
+            "build local module (Bazel's //engine/module:site, copied)",
+            "one, about 80 MB",
+            "clean local builds; build local module deep empties it first",
         ),
         Store(
-            "engine/build/",
-            root / "engine" / "build",
-            "build local engine, the presets, test local sql and sanitize, "
-            "fetch local mull, tidy",
-            "one folder a preset, Mull's download and tidy's database",
-            "clean local stale (14 days), clean local builds",
-        ),
-        Store(
-            ".venvs/",
-            root / ".venvs",
-            "test local python, a sweep's audit",
-            "one a Python, one for coverage",
-            "clean local stale (14 days), clean local builds",
+            "build/profiles/",
+            root / "build" / "profiles",
+            "bench local <program> profile (validation/_profile.py)",
+            "the five newest recordings a program",
+            "the profile, at its sixth; clean local builds",
         ),
         Store(
             ".venv/",
@@ -255,13 +258,6 @@ def stores(
             "uv sync",
             "one",
             "nothing (uv sync remakes it)",
-        ),
-        Store(
-            "ccache",
-            ccache,
-            "every build",
-            "5 GiB",
-            "ccache, at its limit",
         ),
         Store(
             "uv's sqlearn wheels",
@@ -358,12 +354,11 @@ def stores(
             "nothing (by hand: rm -rf)",
         ),
         Store(
-            "the checks' records",
-            git / "sqlearn-checks",
-            "each check",
-            "each keeps its newest few",
-            "the checks",
-            also=(git / "sqlearn-passed", git / "sqlearn-validation"),
+            "the benchmarks' records and the logs",
+            git / RECORDS,
+            "bench local (bench-*, profile-*), every command (logs/)",
+            "each benchmark's newest few, the ten newest logs",
+            "the benchmarks and the commands; clean local stale (the rest)",
         ),
         Store(
             f"{COPY_PREFIX}*",
@@ -426,41 +421,6 @@ def store_size(store: Store) -> int:
     return total - sum(size(p) for p in store.exclude)
 
 
-def mark_used(folder: Path) -> None:
-    """Record that `folder` is in use now.
-
-    Parameters
-    ----------
-    folder : Path
-        A build folder or an environment. Nothing happens when it is absent.
-    """
-    if folder.is_dir() and not folder.is_symlink():
-        (folder / MARKER).touch()
-
-
-def last_used(folder: Path) -> float:
-    """Return when `folder` was last used, as a timestamp.
-
-    Parameters
-    ----------
-    folder : Path
-        A build folder or an environment.
-
-    Returns
-    -------
-    float
-        The newest modification time of the folder's direct children, the
-        marker among them, so a folder used without its marker being touched
-        counts as used; the folder's own time when it is empty.
-    """
-    try:
-        with os.scandir(folder) as entries:
-            times = [entry.stat(follow_symlinks=False).st_mtime for entry in entries]
-        return max(times) if times else folder.lstat().st_mtime
-    except OSError:
-        return 0.0
-
-
 def _children(folder: Path) -> list[Path]:
     """Return the real directories directly under `folder`, sorted."""
     try:
@@ -490,26 +450,45 @@ def _copies(temp: Path, now: float) -> list[Path]:
     return found
 
 
+def _real(path: Path) -> bool:
+    """Return whether `path` is there and no symlink."""
+    return path.exists() and not path.is_symlink()
+
+
+def _retired(root: Path) -> list[Path]:
+    """Return what ``RETIRED``, ``RETIRED_RECORDS`` and ``RECORDS`` beside
+    ``KEPT_RECORDS`` find, files and folders, never a symlink nor anything
+    under one."""
+    found = []
+    for folder, pattern in RETIRED:
+        base = root / folder
+        if base.is_symlink() or not base.is_dir():
+            continue
+        found += [p for p in sorted(base.glob(pattern)) if not p.is_symlink()]
+    git = _git_dir(root)
+    found += [git / name for name in RETIRED_RECORDS if _real(git / name)]
+    records = git / RECORDS
+    if records.is_dir() and not records.is_symlink():
+        found += [
+            p
+            for p in sorted(records.iterdir())
+            if not p.is_symlink() and not any(p.match(kept) for kept in KEPT_RECORDS)
+        ]
+    return found
+
+
 def stale(
     root: Path,
-    today: datetime.date,
-    tag: str,
     *,
     temp: Path | None = None,
     now: float | None = None,
 ) -> list[Path]:
-    """Return the folders of the checkout at `root` that are stale, and the
-    checks' copies.
+    """Return what is stale of the checkout at `root`, and the checks' copies.
 
     Parameters
     ----------
     root : Path
         The checkout.
-    today : datetime.date
-        The day the ages count to.
-    tag : str
-        This Python's ``sys.implementation.cache_tag``, such as
-        ``cpython-312``.
     temp : Path, optional
         The system's temporary folder; ``_temp`` when omitted.
     now : float, optional
@@ -518,60 +497,48 @@ def stale(
     Returns
     -------
     list of Path
-        Under ``build/``, a ``cpython-*`` or ``coverage-cpython-*`` folder of
-        another Python (none when `tag` is empty); under ``engine/build/``
-        and ``.venvs/``, a folder last used more than ``STALE_DAYS`` before
-        `today`; in `temp`, a check's copy (``COPY_PREFIX``) made more than
-        ``COPY_HOURS`` before `now`. Symlinks are never listed.
+        What ``RETIRED`` names in the checkout, and in git's common
+        directory ``RETIRED_RECORDS`` and every entry of ``RECORDS`` but
+        ``KEPT_RECORDS``, files and folders, whatever their age; in `temp`, a
+        check's copy (``COPY_PREFIX``) made more than ``COPY_HOURS`` before
+        `now`. Symlinks are never listed.
     """
-    found = (
-        [
-            folder
-            for folder in _children(root / "build")
-            if folder.name.startswith(("cpython-", "coverage-cpython-"))
-            and folder.name.split("cpython-", 1)[1] != tag.removeprefix("cpython-")
-        ]
-        if tag
-        else []  # without a tag, no folder of build/ can be called another's
-    )
-    cutoff = datetime.datetime.combine(
-        today - datetime.timedelta(days=STALE_DAYS), datetime.time.min
-    ).timestamp()
-    for base in (root / "engine" / "build", root / ".venvs"):
-        found += [f for f in _children(base) if last_used(f) < cutoff]
+    found = _retired(root)
     found += _copies(temp or _temp(), time.time() if now is None else now)
     return found
 
 
-def _removable(folder: Path, root: Path, temp: Path) -> bool:
-    """Return whether `folder` is a real directory directly in a store's
-    base, or a check's copy directly in `temp`."""
-    if folder.is_symlink() or not folder.is_dir():
+def _removable(path: Path, root: Path, temp: Path) -> bool:
+    """Return whether `path` is what ``stale`` may remove: a check's copy
+    directly in `temp`, or a retired file or folder directly in its base,
+    the base no symlink."""
+    if not _real(path):
         return False
-    if folder.parent == temp and folder.name.startswith(COPY_PREFIX):
-        return True
-    for base in (root / "build", root / "engine" / "build", root / ".venvs"):
-        if folder.parent == base and not base.is_symlink():
-            return base.resolve().is_relative_to(root.resolve())
-    return False
+    if path.parent == temp and path.name.startswith(COPY_PREFIX):
+        return path.is_dir()
+    return path in _retired(root)
 
 
-def _shown(folder: Path, root: Path) -> str:
+def shown(folder: Path, root: Path) -> str:
     """Return `folder` as said: from `root` when under it, else whole."""
     return str(folder.relative_to(root) if folder.is_relative_to(root) else folder)
 
 
-def _removed(folder: Path) -> bool:
-    """Remove `folder`, read-only files too: a check's copy is read-only.
+def _removed(path: Path) -> bool:
+    """Remove the file or folder `path`, read-only files too: a check's copy
+    is read-only.
 
     Return whether it went; one that cannot (another user's, on a shared
     temporary folder) is left for the next time, as ``trim`` leaves one.
     """
     try:
-        for path in [folder, *folder.rglob("*")]:
-            if not path.is_symlink():
-                path.chmod(path.lstat().st_mode | stat.S_IWUSR)
-        shutil.rmtree(folder)
+        if not path.is_dir():
+            path.unlink()
+            return True
+        for inner in [path, *path.rglob("*")]:
+            if not inner.is_symlink():
+                inner.chmod(inner.lstat().st_mode | stat.S_IWUSR)
+        shutil.rmtree(path)
     except OSError:
         return False
     return True
@@ -676,8 +643,6 @@ def trim(
 
 def clean_stale(
     root: Path,
-    today: datetime.date,
-    tag: str,
     uv_cache: Path | None = None,
     temp: Path | None = None,
 ) -> list[Path]:
@@ -694,10 +659,6 @@ def clean_stale(
     ----------
     root : Path
         The checkout.
-    today : datetime.date
-        The day the ages count to.
-    tag : str
-        This Python's ``sys.implementation.cache_tag``.
     uv_cache : Path, optional
         uv's cache folder, for the count and size of its sqlearn builds;
         ``uv cache dir`` names it when omitted.
@@ -707,23 +668,23 @@ def clean_stale(
     Returns
     -------
     list of Path
-        The folders removed. Each is printed with its size, then what was
+        The files and folders removed. Each is printed with its size, then what was
         freed, then the folder of uv's cached sqlearn builds with their
         count and size left.
     """
     removed = []
     freed = 0
     temp = temp or _temp()
-    for folder in stale(root, today, tag, temp=temp):
+    for folder in stale(root, temp=temp):
         if not _removable(folder, root, temp):
             continue
         nbytes = size(folder)
         if not _removed(folder):
-            print(f"left {_shown(folder, root)}: it cannot be removed")  # noqa: T201
+            print(f"left {shown(folder, root)}: it cannot be removed")  # noqa: T201
             continue
         removed.append(folder)
         freed += nbytes
-        print(f"removed {_shown(folder, root)}  {_human(nbytes)}")  # noqa: T201
+        print(f"removed {shown(folder, root)}  {_human(nbytes)}")  # noqa: T201
     print(f"freed {_human(freed)}")  # noqa: T201
     copies = trim(1, uv_cache)
     wheels = _wheels(uv_cache or _uv_cache())
@@ -736,28 +697,25 @@ def clean_stale(
     return removed
 
 
-def warning(root: Path, today: datetime.date, tag: str) -> str | None:
-    """Return the warning naming the stale folders, or None when there are none.
+def warning(root: Path) -> str | None:
+    """Return the warning naming what is stale, or None when nothing is.
 
     Parameters
     ----------
     root : Path
         The checkout.
-    today : datetime.date
-        The day the ages count to.
-    tag : str
-        This Python's ``sys.implementation.cache_tag``.
 
     Returns
     -------
     str or None
-        One line a stale folder with its size, then ``Fix: just clean local stale``.
+        One line a stale file or folder with its size, then
+        ``Fix: just clean local stale``.
     """
-    folders = stale(root, today, tag)
+    folders = stale(root)
     if not folders:
         return None
     lines = [
-        f"Stale on this Mac: {_shown(f, root)} ({_human(size(f))})" for f in folders
+        f"Stale on this Mac: {shown(f, root)} ({_human(size(f))})" for f in folders
     ]
     return "\n".join([*lines, "Fix: just clean local stale"])
 
@@ -777,7 +735,6 @@ def report(
     today: datetime.date,
     *,
     uv_cache: Path | None = None,
-    ccache: Path | None = None,
     pixi_cache: Path | None = None,
     bazel_output_base: Path | None = None,
     bazel_disk_cache: Path | None = None,
@@ -796,9 +753,6 @@ def report(
         The day the age counts to.
     uv_cache : Path, optional
         uv's cache folder; ``uv cache dir`` names it when omitted.
-    ccache : Path, optional
-        ccache's folder; ``ccache --get-config cache_dir`` names it when
-        omitted.
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
     bazel_output_base : Path, optional
@@ -827,7 +781,6 @@ def report(
     for store in stores(
         root,
         uv_cache,
-        ccache,
         pixi_cache,
         bazel_output_base,
         bazel_disk_cache,
@@ -859,35 +812,24 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     ----------
     argv : sequence of str
         Nothing for the report; ``--stale`` prints the warning, if any, and
-        returns 0; ``--clean-stale`` removes the stale folders.
+        returns 0; ``--clean-stale`` removes what is stale.
     root : Path, optional
         The checkout; the one holding this file when omitted.
 
     Returns
     -------
     int
-        The exit code: 0; 1 when ``--clean-stale`` finds no cache tag; 2 for
-        an argument not taken.
+        The exit code: 0, or 2 for an argument not taken.
     """
     root = root or Path(__file__).resolve().parents[1]
     today = datetime.date.today()
-    tag = sys.implementation.cache_tag or ""
-    if list(argv) in (["--stale"], ["--clean-stale"]) and not tag:
-        print(
-            "This Python has no cache tag, so no build folder can be called "
-            "another Python's.\nFix: run with CPython (sys.implementation."
-            "cache_tag)",
-            file=sys.stderr if argv == ["--clean-stale"] else sys.stdout,
-            flush=True,
-        )
-        return 1 if argv == ["--clean-stale"] else 0
     if list(argv) == ["--stale"]:
-        text = warning(root, today, tag)
+        text = warning(root)
         if text:
             print(text, flush=True)  # noqa: T201
         return 0
     if list(argv) == ["--clean-stale"]:
-        clean_stale(root, today, tag)
+        clean_stale(root)
         return 0
     if argv:
         print(  # noqa: T201

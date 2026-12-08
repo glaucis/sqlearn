@@ -137,9 +137,9 @@ OURS = (
     "<build>/engine/src/core/build_identity_header/build_identity.hpp",
 )
 """sqlearn's own code, the headers-alone units the build generates, and the
-headers it writes (the build identity, engine/cmake/build_identity.hpp.in;
-under Bazel, engine/bazel/identity.bzl's one file, and no other file Bazel
-generates under engine/src)."""
+headers it writes (the build identity, from engine/bazel/build_identity.hpp.in
+by engine/bazel/identity.bzl: its one file, and no other file Bazel generates
+under engine/src)."""
 
 SYSTEM = re.compile(
     rf"^/Library/Developer/|{XCODE}|^/usr/include/|^/usr/lib/clang/|^/usr/lib/gcc/"

@@ -73,7 +73,7 @@ answer from a cache: six of `//tests/...`, `pins_test`, `//:checks_cover_test`
 and, on Linux, `sandbox_test`. On Windows they are three: the probe's
 `shell_test`, `pins_test` and `test_raw_layer` (the rest are incompatible
 there: `//:checks_cover_test` and `sandbox_test`, the git hooks', checks' and
-docs' files of `WINDOWS_SKIPPED`, and every 3.13 and 3.14 twin).
+docs' files of `SQ_WINDOWS_SKIPPED`, and every 3.13 and 3.14 twin).
 
 **On macOS on GitHub** (part 7b's task 11): `bazel.yml` runs on `xcode-27`
 as `macos-arm64`, in `everywhere` beside Linux's two places, with the Xcode
@@ -101,10 +101,9 @@ program there), `conversion` and its control run in `dev` by change; the
 `[dies]` cases of `crash_test`, which MSVC's `dev` filters out as CMake does,
 run in the full tier's `debug` and `release` rows. The module, `_duckdb.pyd`, is
 linked in release whatever the flavour, and the Python tests run on Bazel's
-Python 3.12 alone, today's scope: the files of `tests/conftest.py`'s
-`WINDOWS_SKIPPED` (the Mac's and Linux's tooling) are incompatible there through
-`SQ_WINDOWS_SKIPPED` in `engine/bazel/pytest.bzl`, held equal to it by
-`windows_skipped_test`, and those whose subject Windows does not build or not
+Python 3.12 alone, today's scope: the files of the Mac's and Linux's tooling are
+incompatible there through `SQ_WINDOWS_SKIPPED` in `engine/bazel/pytest.bzl`,
+the one list of them, and those whose subject Windows does not build or not
 exercise (the crash report on a POSIX signal, `sqlearn_gram`, the linear
 algebra) through `SQ_WINDOWS_NOT_BUILT`, each with its reason; a skip on Windows
 alone is listed under `skips_on["windows"]`. `test_extension` compiles its user

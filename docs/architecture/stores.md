@@ -16,14 +16,20 @@ A new store joins this page in the commit that creates it. `just stores` prints
 the Mac's rows with their sizes and ages, a row's age being its folder's own
 modification time; `just dry=yes clean local stale` prints the folders
 `just clean local stale` would remove, and `just verify local` shows that
-warning. Staleness is another time: a folder of `engine/build/` or `.venvs/` is
-stale when its newest direct child, its `.sq-last-used` marker among them, is
-more than 14 days old. The marker is touched by what builds or uses the folder:
-`build local engine`, `test local fuzz`, `check local headers` (`llvm-dev`),
-`fetch local mull` (`mull`), `test local python` of a version past 3.12, a
-sweep's audit, the C++ test runner
-(`validation/_ctest.py`) and the tidy task (`validation/_tidy.py`: the
-`llvm-dev` and `release` presets it configures, and its own `tidy`).
+warning. Stale are a check's copy left for a day (`sq-check-*`, below), uv's
+older built copies of sqlearn, and, whatever their age, what CMake's build, the
+old selection and the old commands left, which nothing makes since part 7 of
+[the move to Bazel](../specs/bazel.md) (`RETIRED` and `RETIRED_RECORDS` in
+`validation/_stores.py`): in the checkout `build/cpython-*/`,
+`build/coverage-*/` and `build/audit-self/` (the wheel builds, the coverage and
+the audit), `engine/build/` (CMake's presets, `sqllogic/`, `sqllogic-sanitize/`,
+Mull's download `mull/` and tidy's database `tidy/`), `engine/.compiler-stamp`,
+`.venvs/` (the other Pythons' environments), `docs/_build/` (Sphinx's, now
+Bazel's `//:docs_test`'s) and `docs/_static/mathjax/` with its fetch's work
+`docs/_static/.mathjax.*` (now `@sq_mathjax`); in git's common directory
+`sqlearn-passed`, `sqlearn-validation/` and every record of `sqlearn-checks/`
+but the benchmarks' and profiles' and `logs/`. `clean local stale` removes them
+once, and their rows are gone from the table.
 
 ## GitHub
 
@@ -62,20 +68,13 @@ save, and fails when GitHub does not list the entry it saved.
 
 ### OpenBLAS's build
 
-On Linux each build folder holds OpenBLAS's own build, `third_party/openblas/`
-inside it (`engine/cmake/blas.cmake`): its build tree, its headers and its
-static archive, made from the submodule at build time. It is no store of its
-own: one in each build folder, it goes with that folder (a runner's, which no
-run keeps; `engine/build/<preset>/` or `build/<cache tag>/` elsewhere, with
-`clean local builds`). Its objects go through ccache like every other, so they
-are saved with sqlearn's layer. The Mac builds none: its BLAS is Accelerate.
-
-Under Bazel it is no store either: OpenBLAS's step (`//engine/bazel/blas:step`)
-builds in a folder of Bazel's output base made afresh at each run
-(`_sq_openblas_step/`, beside the release configuration's `bin/`) and removes
-it when the step passes. Its outputs, the archive and the headers, are kept by
-Bazel's caches (the output base and the disk cache, rows below), with no ccache
-of their own.
+On Linux OpenBLAS is built from the submodule, and is no store of its own:
+OpenBLAS's step (`//engine/bazel/blas:step`) builds in a folder of Bazel's
+output base made afresh at each run (`_sq_openblas_step/`, beside the release
+configuration's `bin/`) and removes it when the step passes. Its outputs, the
+archive and the headers, are kept by Bazel's caches (the output base and the
+disk cache, rows below), with no ccache of their own. The Mac builds none: its
+BLAS is Accelerate.
 
 ### The two layers
 
@@ -95,12 +94,13 @@ A release's wheels are compiled with no cache (spec §6.6): `release.yml` calls
 cache off in the runner's home `.bazelrc` and tells each of DuckDB's ccache
 stores to compile through (`disable = true` in its `ccache.conf`).
 
-MSVC's objects are cached because the debug information is inside each object
-(`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`
-by its content. ccache is ccache's official zip for the runner's processor,
-pinned by its SHA-256 (`just runner tools`), in the runner's tool cache,
-which the job leaves behind. Sizes on 2026-11-30: `windows-engine` x64 278 MB,
-arm64 271 MB; warm, ccache serves every compile (629 of 629, run 46338377901).
+On Windows, DuckDB's step (`:step_msvc`) compiles through ccache: its objects
+carry no debug information (`CMAKE_MSVC_DEBUG_INFORMATION_FORMAT` empty in the
+step's project, `engine/bazel/duckdb/CMakeLists.txt`), and ccache knows `cl`
+by its content (`CCACHE_COMPILERCHECK=content`). ccache is ccache's official
+zip for the runner's processor, pinned by its SHA-256 (`just runner tools`), in
+the runner's tool cache, which the job leaves behind; its store is DuckDB's
+ccache (the Mac's table, below), saved in Bazel's entry.
 
 ### The two layers, measured
 
@@ -161,11 +161,9 @@ Not solved:
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| `build/` | the checkout | `build local module` (`module/`: Bazel's module, its packages and its map, copied from `//engine/module:site` by `validation/_module.py`, a file only when its bytes changed; `.venv`'s `sqlearn.pth` names it, and the crash report reads its map); before part 7's task 3 `uv sync` and a sweep's audit (`cpython-*/`, `coverage-cpython-*/`, CMake's, left until task 18 removes them) | `module/`: what Bazel's site holds; the others one folder a Python and a flavour | `module/`, about 80 MB, one; the others as they were left | `clean local stale` (another Python's CMake folder), `clean local builds`; `build local module deep` empties `module/` first |
-| `engine/build/` | the checkout | `build local engine`, the presets; `test local sql` and `test local sanitize` (`sqllogic/` and `sqllogic-sanitize/`, DuckDB's tree with the extension, the second under the sanitizers); `fetch local mull` (`mull/`, Mull's pinned download); the tidy task (`tidy/`, its compile database) | one folder a preset | one folder a preset, `mull/` and `tidy/` | `clean local stale` (14 days unused), `clean local builds` |
-| `.venvs/` | the checkout | `test local python`; a sweep's audit made `coverage/` until part 7's task 3 | one a Python, one for coverage | one a Python, one for coverage | `clean local stale` (14 days unused), `clean local builds` |
+| `build/module/` | the checkout | `build local module`: Bazel's module, its packages and its map, copied from `//engine/module:site` by `validation/_module.py`, a file only when its bytes changed; `.venv`'s `sqlearn.pth` names it, and the crash report reads its map | what Bazel's site holds | one, about 80 MB | `clean local builds`; `build local module deep` empties it first |
+| `build/profiles/` | the checkout | `bench local <program> profile` (`validation/_profile.py`): one folder a program, one recording a run, `<YYYYMMDD-HHMMSS>/` | the program and the run's time | the five newest recordings a program (`KEEP`), and the newest clean one | the profile, at each run (`_prune`); `clean local builds` |
 | `.venv/` | the checkout | `uv sync`, which installs sqlearn editable and compiles nothing (`engine/backend/`) | none | one | nothing; `uv sync` remakes it |
-| ccache | shared, `ccache --get-config cache_dir` | every build | the command | 5 GiB | ccache, at its limit |
 | uv's sqlearn wheels | shared, in `uv cache dir` (`sdists-v11/editable/`, the bucket of this uv version: after a uv upgrade this row reads 0 and "the rest" takes it; it counts every project's editable builds) | `uv sync`, one a commit | the commit | ten a checkout, the newest alone after a green `verify` | every command, `verify local` when it passes, `clean local stale` |
 | uv's cache, the rest | shared, `uv cache dir`, less the sqlearn wheels | every project; the DuckDB builds benchmark's official wheel (its `--isolated` environment is a temporary folder uv removes itself) | uv's | none | nothing; Tomas runs `uv cache prune` |
 | `tools/.pixi/` | the checkout | `bash tools/fetch.sh`: the locked tools ([ADR 0084](../adr/0084-the-tools-are-locked-by-pixi.md)), and `tools/bin/`, the links to the chosen ones | `tools/pixi.lock` | one, about 1 GB | nothing (pixi replaces what the lock changed; `bash tools/fetch.sh` remakes it) |
@@ -174,12 +172,12 @@ Not solved:
 | Bazel's output base | shared, under `~/.cache/sqlearn/bazel` (`.bazelrc`'s `startup --output_user_root`): `<MD5 of the checkout's real path>/`, one a checkout; the install base beside it is shared and is the next row, not counted in this one | every command of `tools/bin/bazel` (part 1 of [the move to Bazel](../specs/bazel.md); no `just` recipe calls it yet) | the checkout's path | one a checkout (this one's 5.7 GB on 2026-12-05, after part 5's full tier: every flavour's folder, the sanitized DuckDB's 615 MB among them) | nothing yet: by hand, `tools/bin/bazel clean --expunge`; `just clean local builds` learns it in part 7 |
 | Bazel's install base | shared, `~/.cache/sqlearn/bazel/install/` | the first command of each Bazel version: Bazel unpacks itself there, its embedded JDK included | the Bazel version | one a version, about 180 MB; an old version's stays when the pin moves | nothing; by hand, an old version's folder goes with `rm -rf` (`clean --expunge` keeps it) |
 | Bazel's disk cache | shared, `~/.cache/sqlearn/bazel-disk-cache` (`.bazelrc`'s `--disk_cache`) | every build of `tools/bin/bazel`; in `mutate` our objects name their sources by the checkout's absolute path (Mull's mutant ids), which no action's key holds, so one from another checkout makes `//engine:mutate_test` fail naming that path, never pass (`validation/_mutate.py`; Fix: `--disk_cache=` on that command) | the action | 10 GiB, and 14 days unused (`--experimental_disk_cache_gc_max_size`, `_max_age`); 8.7 GB on 2026-12-05 after part 5's full tier on this Mac, every flavour in it | Bazel itself, when its server has been idle 5 minutes |
-| Bazel's repository cache | shared, `~/.cache/sqlearn/bazel-repository-cache` (`.bazelrc`'s `--repository_cache`): the downloads (`content_addressable/`) and the repo contents cache (`contents/`) | `tools/bin/bazel fetch //...`, and any command that fetches | the download's SHA-256 | none of Bazel's own for the downloads: in practice what `MODULE.bazel.lock` and `uv.lock` name for this machine, the rule sets, rules_python's three interpreters (3.12, 3.13, 3.14) and the wheels of the one hub `sqlearn_pypi` for those three versions, and on macOS Mull 0.39.1's two archives for the flavour `mutate` (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`: the runner's 5.6 MB and the plugin's 5.0 MB, at `just/fetch.just`'s pins, beside `engine/build/mull/`'s copy until part 7; never in `contents/`, as the plugin is led to this checkout's LLVM and its repository is made again in each output base), and MathJax 4.1.3's two npm tarballs for the docs (`@sq_mathjax`, `engine/bazel/toolchain/mathjax.bzl`, for `//:docs_test`: MathJax's 5.3 MB and its font's 13.9 MB, keyed by their sha512 integrities at `just/fetch.just`'s pins, beside `docs/_static/mathjax/`'s copy until part 7; never in `contents/`, its repository, 74 MB unpacked, made again in each output base): about 1,672 MB on 2026-12-04, of which `contents/` 1,329 MB and the downloads 343 MB; `bazel fetch --all`, which filled 13 GB with every platform's repositories, is never run | `contents/`: Bazel, entries unused for 14 days (`--repo_contents_cache_gc_max_age`, its default); the rest nothing yet: by hand, `rm -rf` the folder (`clean --expunge` keeps it), and the next fetch fills it again |
-| DuckDB's ccache | shared, `~/.cache/sqlearn/duckdb-ccache` (`engine/bazel/toolchain/repos.bzl`, `@sq_build_tools`): DuckDB's step's alone, apart from the ccache of the CMake builds; on a Windows runner the same path under the user's profile (`USERPROFILE`, `C:/Users/runneradmin`), which `bazel.yml`'s Actions entry saves as `~` | DuckDB's step under Bazel (`//engine/bazel/duckdb:step`, part 2 of [the move to Bazel](../specs/bazel.md); on Windows `:step_msvc`, part 8b's task 8, through `just runner tools`' ccache): every rerun of the step compiles through it | the compile, with the compiler's `--version` (`engine/cmake/ccache.cmake`); MSVC's `cl` by its content | 2 GiB (`max_size` in the store's own `ccache.conf`, written by `engine/bazel/duckdb/step.sh` at each run); on Windows, measured 2026-12-06 by the step's own `ccache -s` (its "Cache size" line, after DuckDB's 459 compiles, compressed), 0.24 GiB on x64 and 0.26 GiB on arm64, the same cold (runs 47665513653, 47665516459) and warm (47669401026, 47669404400); 0.4 GiB on both (17.5 % and 17.9 % of 2 GiB) as restored on 2026-12-06 by part 8b's task 10 (runs 47693325531, 47693328704; `bazel.yml`'s step "DuckDB's ccache, its size"), the objects of task 9's planted `/W4` beside the right ones | ccache, at its limit; on a Windows runner the runner, thrown away, and the Actions entry's cleaning |
+| Bazel's repository cache | shared, `~/.cache/sqlearn/bazel-repository-cache` (`.bazelrc`'s `--repository_cache`): the downloads (`content_addressable/`) and the repo contents cache (`contents/`) | `tools/bin/bazel fetch //...`, and any command that fetches | the download's SHA-256 | none of Bazel's own for the downloads: in practice what `MODULE.bazel.lock` and `uv.lock` name for this machine, the rule sets, rules_python's three interpreters (3.12, 3.13, 3.14) and the wheels of the one hub `sqlearn_pypi` for those three versions, and on macOS Mull 0.39.1's two archives for the flavour `mutate` (`@sq_mull`, `engine/bazel/toolchain/mull.bzl`: the runner's 5.6 MB and the plugin's 5.0 MB, at the file's pins; never in `contents/`, as the plugin is led to this checkout's LLVM and its repository is made again in each output base), and MathJax 4.1.3's two npm tarballs for the docs (`@sq_mathjax`, `engine/bazel/toolchain/mathjax.bzl`, for `//:docs_test`: MathJax's 5.3 MB and its font's 13.9 MB, keyed by their sha512 integrities at the file's pins; never in `contents/`, its repository, 74 MB unpacked, made again in each output base): about 1,672 MB on 2026-12-04, of which `contents/` 1,329 MB and the downloads 343 MB; `bazel fetch --all`, which filled 13 GB with every platform's repositories, is never run | `contents/`: Bazel, entries unused for 14 days (`--repo_contents_cache_gc_max_age`, its default); the rest nothing yet: by hand, `rm -rf` the folder (`clean --expunge` keeps it), and the next fetch fills it again |
+| DuckDB's ccache | shared, `~/.cache/sqlearn/duckdb-ccache` (`engine/bazel/toolchain/repos.bzl`, `@sq_build_tools`): DuckDB's step's alone, apart from ccache's own folder, which nothing of ours uses; on a Windows runner the same path under the user's profile (`USERPROFILE`, `C:/Users/runneradmin`), which `bazel.yml`'s Actions entry saves as `~` | DuckDB's step under Bazel (`//engine/bazel/duckdb:step`, part 2 of [the move to Bazel](../specs/bazel.md); on Windows `:step_msvc`, part 8b's task 8, through `just runner tools`' ccache): every rerun of the step compiles through it | the compile, with the compiler's `--version` (`engine/cmake/ccache.cmake`); MSVC's `cl` by its content | 2 GiB (`max_size` in the store's own `ccache.conf`, written by `engine/bazel/duckdb/step.sh` at each run); on Windows, measured 2026-12-06 by the step's own `ccache -s` (its "Cache size" line, after DuckDB's 459 compiles, compressed), 0.24 GiB on x64 and 0.26 GiB on arm64, the same cold (runs 47665513653, 47665516459) and warm (47669401026, 47669404400); 0.4 GiB on both (17.5 % and 17.9 % of 2 GiB) as restored on 2026-12-06 by part 8b's task 10 (runs 47693325531, 47693328704; `bazel.yml`'s step "DuckDB's ccache, its size"), the objects of task 9's planted `/W4` beside the right ones | ccache, at its limit; on a Windows runner the runner, thrown away, and the Actions entry's cleaning |
 | the sanitized DuckDB's ccache | shared, `~/.cache/sqlearn/duckdb-sanitize-ccache` (`engine/bazel/toolchain/repos.bzl`, `@sq_build_tools`): the sanitized DuckDB's step's alone, apart from the release's so neither step evicts the other's objects | the sanitized DuckDB's step under Bazel (`//engine/bazel/duckdb:step_sanitized`, macOS alone, part 5 of [the move to Bazel](../specs/bazel.md)), built for the SQL tests' sanitized twins (`//engine/extension:sql_sanitized`, the full tier) | the compile, with the lock's packages of the locked LLVM (`engine/cmake/ccache.cmake`) | 2 GiB (`max_size` in the store's own `ccache.conf`, written by `engine/bazel/duckdb/step.sh` at each run); measured 2026-12-05: 128 MB after its first cold build (compressed), 426 MB after part 5's builds | ccache, at its limit |
 | `compile_commands.json` | the checkout's root (git ignores it) | `just build local database`, by hand (`tools/bin/bazel run //engine/bazel:compile_commands`, part 6 of [the move to Bazel](../specs/bazel.md)): clangd's compile database from Bazel's own compile lines, one entry a unit of the clang-tidy tests, its `directory` the checkout's output base's execution root | the units' lines in the flavour the command names (`dev` by default) | one file, about 160 KB for 53 entries (2026-12-06) | nothing: the next run rewrites it; by hand, `rm`; `.clangd` reads it (`CompilationDatabase: .`, part 7) |
 | `.cache/` | the checkout's root (git ignores it) | clangd, its background index, when it reads the root's `compile_commands.json` (`.cache/clangd/index/`, beside the database it reads) | one shard a file indexed | one shard a file of the database and the headers they read | nothing: clangd replaces a file's shard when it indexes the file again, and leaves a deleted file's; by hand, `rm -rf .cache` |
-| the checks' records | `sqlearn-checks` in git's common directory (`sqlearn-passed` and `sqlearn-validation` sit beside it) | each check | each check's | each keeps its newest few | the checks |
+| the benchmarks' records and the logs | `sqlearn-checks` in git's common directory | `bench local` (`bench-<name>.json`, `profile-<name>.json`, `validation/_bench.py`), and every command's closing table (`logs/`, `validation/_command.py`) | the benchmark's or profile's name; the command's time | each benchmark's and profile's newest records (`KEPT`), the ten newest logs (`LOGS`) | the benchmarks and the commands; `clean local stale`, any other entry (an old check's record) |
 | `sq-check-*` | shared, the system's temporary folder (`tempfile.gettempdir()`, `TMPDIR` on macOS) | a Bazel check (`engine/bazel/check_main.py`'s `copy_root`) whose own scratch folder has a settings file above it (`.git`, `pyproject.toml` and the others of its `UPWARD`): its read-only copy of the files it checks, `sq-check-<random>/root/` | one a check | one a check while it runs; a check stopped before its end leaves its copy | the check, at its end; `clean local stale`, a copy made more than 24 hours ago (its own folder's time: `root`'s is the copied folder's), one it cannot remove left for the next time (`validation/_stores.py`, ruling 14 of part 7a) |
 
 The Mac's table names each store as `stores()` in `validation/_stores.py`

@@ -1,6 +1,6 @@
 """The suite's setup: the locked tools on ``PATH``, the proof's token, and
-the fixtures every test runs under; on Windows, the tooling's tests skipped
-(``WINDOWS_SKIPPED``).
+the fixtures every test runs under. Which test files run on Windows is
+Bazel's to say (``SQ_WINDOWS_SKIPPED`` in engine/bazel/pytest.bzl).
 """
 
 import os
@@ -12,20 +12,6 @@ import pytest
 from validation import _tools
 
 REPO = Path(__file__).resolve().parents[1]
-
-WINDOWS_SKIPPED = (
-    "tests/checks/",
-    "tests/docs/",
-    "tests/githooks/",
-    "tests/validation/",
-)
-"""The tests of the Mac's and Linux's tooling, skipped on Windows
-(docs/specs/windows.md §4.8): the checks, the docs build, the git hooks
-and the runners' machinery, which no Windows job runs. Their tests assume a
-POSIX shell and tools (``/usr/bin``, ``ps``, ``st_blocks``, clang's tokens).
-The recipes the Windows jobs do run are proven by those jobs running them,
-and these tests all run on the Mac and Linux."""
-
 
 # The tools under test are this checkout's, when they are fetched, and a test that
 # fakes one on the PATH is not overruled: they come after whatever it puts first,
@@ -62,18 +48,3 @@ def _no_command_around_the_test(monkeypatch):
         monkeypatch.delenv(f"SQ_{name}", raising=False)
     for name in ("SQ_REPORT", "SQ_PIECE", "SQ_SWEEP"):
         monkeypatch.delenv(name, raising=False)
-
-
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """On Windows, skip the tooling's tests (WINDOWS_SKIPPED), with the
-    reason in each skip."""
-    if sys.platform != "win32":
-        return
-    skip = pytest.mark.skip(
-        reason="the Mac's and Linux's tooling, which no Windows job runs "
-        "(docs/specs/windows.md §4.8)"
-    )
-    for item in items:
-        where = Path(str(item.path)).resolve().relative_to(REPO).as_posix()
-        if where.startswith(WINDOWS_SKIPPED):
-            item.add_marker(skip)

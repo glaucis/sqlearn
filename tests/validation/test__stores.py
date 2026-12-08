@@ -4,7 +4,6 @@ import datetime
 import hashlib
 import os
 import subprocess
-import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -116,15 +115,18 @@ def test_the_report_names_each_store_its_size_and_its_cleaner(
     tmp_path: Path,
 ) -> None:
     """Each line carries a name and a cleaner; a missing store reads absent."""
-    (tmp_path / "build").mkdir()
-    (tmp_path / "build" / "f").write_bytes(b"z" * 8192)
-    today = datetime.date.fromtimestamp((tmp_path / "build").stat().st_mtime)
+    (tmp_path / "build" / "module").mkdir(parents=True)
+    (tmp_path / "build" / "module" / "f").write_bytes(b"z" * 8192)
+    module = tmp_path / "build" / "module"
+    today = datetime.date.fromtimestamp(module.stat().st_mtime)
     report = _stores.report(tmp_path, today, **_caches(tmp_path))
     lines = report.splitlines()
     assert len(lines) == len(_stores.stores(tmp_path, **_caches(tmp_path)))
-    build = next(line for line in lines if line.startswith("build/"))
+    build = next(line for line in lines if line.startswith("build/module/"))
     assert "0 days" in build
-    assert "absent" in next(line for line in lines if line.startswith("engine/build/"))
+    assert "absent" in next(
+        line for line in lines if line.startswith("build/profiles/")
+    )
     for store in _stores.stores(tmp_path, **_caches(tmp_path)):
         assert store.cleaned_by in report
 
@@ -138,20 +140,20 @@ def _store(tmp_path: Path, name: str, **kwargs: Path) -> _stores.Store:
 def test_the_records_row_ignores_the_rest_of_the_git_directory(
     tmp_path: Path,
 ) -> None:
-    """Only ``sqlearn-checks``, ``sqlearn-passed`` and ``sqlearn-validation``."""
-    git = tmp_path / ".git"
-    git.mkdir()
-    (git / "objects").mkdir()
-    (git / "objects" / "pack").write_bytes(b"p" * 200_000)
+    """Only ``sqlearn-checks``: the benchmarks' records and the logs."""
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    git = root / ".git"
+    (git / "objects" / "pack" / "big").write_bytes(b"p" * 200_000)
     records = git / "sqlearn-checks"
-    records.mkdir()
-    (records / "a").write_bytes(b"a" * 8192)
-    (git / "sqlearn-passed").write_bytes(b"b" * 8192)
-    (git / "sqlearn-validation").write_bytes(b"c" * 8192)
-    store = _store(tmp_path, "the checks' records")
+    (records / "logs").mkdir(parents=True)
+    (records / "bench-gram.json").write_bytes(b"a" * 8192)
+    (records / "logs" / "a.log").write_bytes(b"l" * 8192)
+    store = _store(root, "the benchmarks' records and the logs")
     assert store.path == records
-    expected = sum(_stores.size(p) for p in (records, *store.also))
-    assert _stores.store_size(store) == expected
+    assert store.also == ()
+    assert _stores.store_size(store) == _stores.size(records)
     assert _stores.store_size(store) < 100_000
 
 
@@ -204,10 +206,6 @@ def test_the_links_count_with_the_tools(tmp_path: Path) -> None:
     assert _stores.store_size(_store(tmp_path, "tools/.pixi/")) >= 40_960
 
 
-TODAY = datetime.date(2026, 11, 29)
-TAG = "cpython-312"
-
-
 @pytest.fixture(autouse=True)
 def _never_the_real_uv(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fail any test that would run the real ``uv`` (it works on a shared
@@ -247,7 +245,6 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
     """Return stand-in folders for the shared caches, under `tmp_path`."""
     return {
         "uv_cache": tmp_path / "uv-cache",
-        "ccache": tmp_path / "ccache",
         "pixi_cache": tmp_path / "pixi-cache",
         "bazel_output_base": tmp_path / "bazel-output-base",
         "bazel_disk_cache": tmp_path / "bazel-disk-cache",
@@ -258,173 +255,53 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
     }
 
 
-def _days_ago(days: int) -> float:
-    """Return noon `days` days before TODAY, as a timestamp."""
-    return datetime.datetime.combine(
-        TODAY - datetime.timedelta(days=days), datetime.time(12)
-    ).timestamp()
-
-
-def _folder(tmp_path: Path, *parts: str, days: int | None = None) -> Path:
-    """Make a folder under `tmp_path`, marked and written `days` days before
-    TODAY."""
+def _folder(tmp_path: Path, *parts: str) -> Path:
+    """Make a folder under `tmp_path`, with a file in it."""
     folder = tmp_path.joinpath(*parts)
     folder.mkdir(parents=True)
     (folder / "file").write_bytes(b"f" * 4096)
-    if days is not None:
-        marker = folder / _stores.MARKER
-        marker.write_text("")
-        when = _days_ago(days)
-        os.utime(marker, (when, when))
-        os.utime(folder / "file", (when, when))
     return folder
 
 
-def test_a_wheel_build_of_another_python_is_stale(tmp_path: Path) -> None:
-    """Only ``cpython-*`` and ``coverage-cpython-*`` of another tag go."""
-    other = _folder(tmp_path, "build", "cpython-313")
-    other_coverage = _folder(tmp_path, "build", "coverage-cpython-313")
-    _folder(tmp_path, "build", "cpython-312")
-    _folder(tmp_path, "build", "coverage-cpython-312")
-    _folder(tmp_path, "build", "audit")
-    _folder(tmp_path, "build", "profiles")
-    assert sorted(_stores.stale(tmp_path, TODAY, TAG)) == sorted(
-        [other, other_coverage]
-    )
-
-
-def test_a_preset_folder_unused_for_fifteen_days_is_stale(tmp_path: Path) -> None:
-    """An ``engine/build`` folder past the limit is listed."""
-    old = _folder(tmp_path, "engine", "build", "llvm-dev", days=15)
-    assert _stores.stale(tmp_path, TODAY, TAG) == [old]
-
-
-def test_one_used_fourteen_days_ago_is_not(tmp_path: Path) -> None:
-    """The limit is more than 14 days."""
-    _folder(tmp_path, "engine", "build", "dev", days=14)
-    assert _stores.stale(tmp_path, TODAY, TAG) == []
-
-
-def test_a_folder_without_a_marker_is_aged_by_its_newest_child(
-    tmp_path: Path,
-) -> None:
-    """No marker: the newest direct child says when it was last used."""
-    folder = _folder(tmp_path, "engine", "build", "dev")
-    old = datetime.datetime(2026, 11, 1).timestamp()
-    new = datetime.datetime(2026, 11, 28).timestamp()
-    (folder / "second").write_bytes(b"s")
-    os.utime(folder / "file", (old, old))
-    os.utime(folder / "second", (new, new))
-    assert _stores.last_used(folder) == new
-    assert _stores.stale(tmp_path, TODAY, TAG) == []
-    os.utime(folder / "second", (old, old))
-    assert _stores.stale(tmp_path, TODAY, TAG) == [folder]
-
-
-def test_a_child_newer_than_the_marker_says_when_it_was_used(
-    tmp_path: Path,
-) -> None:
-    """A folder used without its marker being touched is aged by its newest
-    child: the later of the two counts."""
-    folder = _folder(tmp_path, "engine", "build", "release", days=30)
-    newer = _days_ago(2)
-    os.utime(folder / "file", (newer, newer))
-    assert _stores.last_used(folder) == newer
-    assert _stores.stale(tmp_path, TODAY, TAG) == []
-
-
-def test_a_fresh_marker_keeps_a_folder_of_old_children(tmp_path: Path) -> None:
-    """A download unpacked with its old dates, then marked, is in use."""
-    folder = _folder(tmp_path, "engine", "build", "mull", days=1)
-    old = _days_ago(40)
-    os.utime(folder / "file", (old, old))
-    assert _stores.stale(tmp_path, TODAY, TAG) == []
-
-
-def test_an_environment_unused_for_fifteen_days_is_stale(tmp_path: Path) -> None:
-    """``.venvs`` follow the same rule as the preset folders."""
-    old = _folder(tmp_path, ".venvs", "py3.13", days=15)
-    _folder(tmp_path, ".venvs", "py3.12", days=1)
-    assert _stores.stale(tmp_path, TODAY, TAG) == [old]
-
-
-def test_mark_used_creates_and_touches_the_marker(tmp_path: Path) -> None:
-    """A marker appears, and an old one is refreshed; an absent folder is left."""
-    folder = _folder(tmp_path, "engine", "build", "dev", days=30)
-    _stores.mark_used(folder)
-    assert time.time() - _stores.last_used(folder) < 60
-    _stores.mark_used(tmp_path / "absent")
-    assert not (tmp_path / "absent").exists()
-
-
 def test_a_symlink_is_never_followed_or_removed(tmp_path: Path) -> None:
-    """A link named like a stale folder is neither listed nor its target cut."""
+    """A link named like a retired folder or record, or a link to a folder
+    that holds one, is neither listed nor its target cut."""
     root = tmp_path / "root"
-    (root / "build").mkdir(parents=True)
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / "build").mkdir()
     outside = _folder(tmp_path, "outside")
-    os.symlink(outside, root / "build" / "cpython-313")
-    assert _stores.stale(root, TODAY, TAG) == []
-    assert _stores.clean_stale(root, TODAY, TAG, uv_cache=tmp_path / "uvc") == []
+    _folder(outside, "cpython-312")
+    links = (
+        root / "build" / "cpython-313",
+        root / ".venvs",
+        root / "engine",
+        root / ".git" / "sqlearn-validation",
+        root / ".git" / "sqlearn-checks",
+    )
+    for link in links:
+        os.symlink(outside, link)
+    os.symlink(outside, root / "docs")
+    assert _stores.stale(root) == []
+    assert _stores.clean_stale(root, uv_cache=tmp_path / "uvc") == []
     assert (outside / "file").exists()
-    assert (root / "build" / "cpython-313").is_symlink()
-
-
-def test_clean_stale_removes_what_stale_lists_and_nothing_else(
-    tmp_path: Path,
-) -> None:
-    """The stale folders go, the rest stays."""
-    gone = _folder(tmp_path, "build", "cpython-313")
-    old = _folder(tmp_path, "engine", "build", "dev", days=20)
-    kept = _folder(tmp_path, "build", "cpython-312")
-    fresh = _folder(tmp_path, ".venvs", "py3.12", days=1)
-    audit = _folder(tmp_path, "build", "audit")
-    listed = _stores.stale(tmp_path, TODAY, TAG)
-    assert sorted(
-        _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc")
-    ) == sorted(listed)
-    assert not gone.exists()
-    assert not old.exists()
-    assert kept.exists()
-    assert fresh.exists()
-    assert audit.exists()
+    assert (outside / "cpython-312" / "file").exists()
+    assert all(link.is_symlink() for link in links)
 
 
 def test_the_warning_names_each_stale_folder_and_its_fix(tmp_path: Path) -> None:
     """One line a folder, then the fix; None when nothing is stale."""
-    assert _stores.warning(tmp_path, TODAY, TAG) is None
-    _folder(tmp_path, "build", "cpython-313")
-    _folder(tmp_path, ".venvs", "py3.13", days=15)
-    text = _stores.warning(tmp_path, TODAY, TAG)
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    assert _stores.warning(root) is None
+    _folder(root, "build", "cpython-313")
+    _folder(root, ".venvs", "py3.13")
+    text = _stores.warning(root)
     assert text is not None
     assert "build/cpython-313" in text
-    assert ".venvs/py3.13" in text
+    assert "Stale on this Mac: .venvs (" in text
     assert text.endswith("Fix: just clean local stale")
-
-
-def test_without_a_tag_this_pythons_own_build_is_not_stale(tmp_path: Path) -> None:
-    """An empty tag lists nothing under ``build/``; the other rules still hold."""
-    _folder(tmp_path, "build", "cpython-312")
-    _folder(tmp_path, "build", "coverage-cpython-312")
-    old = _folder(tmp_path, "engine", "build", "dev", days=20)
-    assert _stores.stale(tmp_path, TODAY, "") == [old]
-
-
-@pytest.mark.parametrize(("flag", "code"), [("--stale", 0), ("--clean-stale", 1)])
-def test_the_command_line_refuses_without_a_cache_tag(
-    flag: str,
-    code: int,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """No cache tag: a ``Fix:`` message, nothing removed; exit 0 for the warning."""
-    own = _folder(tmp_path, "build", "cpython-312")
-    monkeypatch.setattr(sys.implementation, "cache_tag", None)
-    assert _stores.cli([flag], tmp_path) == code
-    out = capsys.readouterr()
-    assert "cache tag" in out.out + out.err
-    assert "Fix:" in out.out + out.err
-    assert own.exists()
 
 
 def _cached_builds(tmp_path: Path) -> Path:
@@ -451,7 +328,6 @@ def test_clean_stale_runs_no_uv_and_names_uvs_cached_builds(
     root = tmp_path / "root"
     gone = _folder(root, "build", "cpython-313")
     cache = _cached_builds(tmp_path)
-    monkeypatch.setattr(sys.implementation, "cache_tag", TAG)
     monkeypatch.setattr(_stores, "_uv_cache", lambda: cache)
     assert _stores.cli(["--clean-stale"], root) == 0
     assert not gone.exists()
@@ -480,7 +356,6 @@ def test_the_cached_builds_line_counts_one_wheel_and_none(
         folder = cache / "sdists-v11" / "editable" / "a" / "k"
         folder.mkdir(parents=True)
         (folder / "sqlearn-1.whl").write_bytes(b"w" * 4096)
-    monkeypatch.setattr(sys.implementation, "cache_tag", TAG)
     monkeypatch.setattr(_stores, "_uv_cache", lambda: cache)
     assert _stores.cli(["--clean-stale"], root) == 0
     assert said in capsys.readouterr().out
@@ -588,7 +463,7 @@ def test_a_checks_copy_of_yesterday_is_stale_and_one_of_this_hour_is_not(
     old = _copy(temp, "sq-check-old", hours=25)
     _copy(temp, "sq-check-new", hours=0.5)
     _copy(temp, "another-old", hours=48)
-    assert _stores.stale(tmp_path, TODAY, TAG) == [old]
+    assert _stores.stale(tmp_path) == [old]
 
 
 def test_clean_stale_removes_a_read_only_copy(tmp_path: Path) -> None:
@@ -596,7 +471,7 @@ def test_clean_stale_removes_a_read_only_copy(tmp_path: Path) -> None:
     temp = tmp_path / "temp"
     old = _copy(temp, "sq-check-old", hours=25)
     new = _copy(temp, "sq-check-new", hours=0.5)
-    assert _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc") == [old]
+    assert _stores.clean_stale(tmp_path, uv_cache=tmp_path / "uvc") == [old]
     assert not old.exists()
     assert new.exists()
 
@@ -606,8 +481,8 @@ def test_a_link_named_like_a_copy_is_never_followed(tmp_path: Path) -> None:
     temp = tmp_path / "temp"
     outside = _copy(tmp_path, "outside", hours=48)
     os.symlink(outside, temp / "sq-check-link")
-    assert _stores.stale(tmp_path, TODAY, TAG) == []
-    assert _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc") == []
+    assert _stores.stale(tmp_path) == []
+    assert _stores.clean_stale(tmp_path, uv_cache=tmp_path / "uvc") == []
     assert (outside / "root" / "sub" / "file").exists()
 
 
@@ -616,7 +491,7 @@ def test_the_warning_names_a_stale_copy_by_its_whole_path(tmp_path: Path) -> Non
     old = _copy(tmp_path / "temp", "sq-check-old", hours=25)
     root = tmp_path / "root"
     root.mkdir()
-    text = _stores.warning(root, TODAY, TAG)
+    text = _stores.warning(root)
     assert text is not None
     assert f"Stale on this Mac: {old} (" in text
 
@@ -639,8 +514,8 @@ def test_a_copy_made_this_hour_of_old_files_is_not_stale(tmp_path: Path) -> None
     copy = _copy(tmp_path / "temp", "sq-check-running", hours=72)
     now = time.time()
     os.utime(copy, (now, now))
-    assert _stores.stale(tmp_path, TODAY, TAG) == []
-    assert _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc") == []
+    assert _stores.stale(tmp_path) == []
+    assert _stores.clean_stale(tmp_path, uv_cache=tmp_path / "uvc") == []
     assert (copy / "root" / "sub" / "file").exists()
 
 
@@ -660,7 +535,88 @@ def test_a_copy_that_cannot_be_removed_stops_nothing_else(
         real(path)
 
     monkeypatch.setattr(_stores.shutil, "rmtree", some)
-    removed = _stores.clean_stale(tmp_path, TODAY, TAG, uv_cache=tmp_path / "uvc")
+    removed = _stores.clean_stale(tmp_path, uv_cache=tmp_path / "uvc")
     assert removed == [ours]
     assert theirs.exists()
     assert not ours.exists()
+
+
+def _retired_checkout(tmp_path: Path) -> tuple[Path, Path]:
+    """Make a checkout, a git repository, holding what CMake's build and the
+    old selection left beside what is still made; return it and git's
+    directory."""
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    git = root / ".git"
+    for parts in (
+        ("build", "cpython-312"),
+        ("build", "coverage-cpython-313"),
+        ("build", "audit-self"),
+        ("build", "module"),
+        ("build", "profiles", "bench_x"),
+        ("engine", "build", "dev"),
+        (".venvs", "py313"),
+        ("docs", "_build", "html"),
+        ("docs", "_static", "mathjax"),
+        ("docs", "_static", ".mathjax.abc123"),
+        (".git", "sqlearn-validation"),
+        (".git", "sqlearn-checks", "logs"),
+    ):
+        _folder(root, *parts)
+    checks = git / "sqlearn-checks"
+    for name in ("bench-gram.json", "profile-gram.json", "docs.json", "ctest-dev.json"):
+        (checks / name).write_text("[]")
+    (git / "sqlearn-passed").write_text("{}")
+    (root / "engine" / ".compiler-stamp").write_text("clang")
+    return root, git
+
+
+def test_stale_lists_what_cmake_and_the_selection_left_and_nothing_made_now(
+    tmp_path: Path,
+) -> None:
+    """Nothing makes CMake's folders, the old Pythons' environments, the
+    selection's records or MathJax's old fetch any more: each is stale,
+    whatever its age; Bazel's module, the profiles, the benchmarks' records
+    and the commands' logs stay."""
+    root, git = _retired_checkout(tmp_path)
+    found = _stores.stale(root)
+    assert sorted(found) == sorted(
+        [
+            root / "build" / "cpython-312",
+            root / "build" / "coverage-cpython-313",
+            root / "build" / "audit-self",
+            root / "engine" / "build",
+            root / "engine" / ".compiler-stamp",
+            root / ".venvs",
+            root / "docs" / "_build",
+            root / "docs" / "_static" / "mathjax",
+            root / "docs" / "_static" / ".mathjax.abc123",
+            git / "sqlearn-passed",
+            git / "sqlearn-validation",
+            git / "sqlearn-checks" / "docs.json",
+            git / "sqlearn-checks" / "ctest-dev.json",
+        ]
+    )
+
+
+def test_clean_stale_removes_the_retired_and_keeps_what_is_made_now(
+    tmp_path: Path,
+) -> None:
+    """The retired folders and records go once; build/module/, the profiles,
+    the benchmarks' and profiles' records, the logs and git's own stay."""
+    root, git = _retired_checkout(tmp_path)
+    listed = _stores.stale(root)
+    removed = _stores.clean_stale(root, uv_cache=tmp_path / "uvc")
+    assert sorted(removed) == sorted(listed)
+    assert not any(p.exists() for p in listed)
+    for kept in (
+        root / "build" / "module",
+        root / "build" / "profiles" / "bench_x",
+        git / "sqlearn-checks" / "bench-gram.json",
+        git / "sqlearn-checks" / "profile-gram.json",
+        git / "sqlearn-checks" / "logs",
+        git / "HEAD",
+    ):
+        assert kept.exists(), kept
+    assert _stores.stale(root) == []
