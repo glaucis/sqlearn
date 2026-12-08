@@ -1483,6 +1483,7 @@ def test_bazels_test_logs_name_no_path_to_tar():
     for one in tars:
         assert "-C" not in one.split()
         assert "$RUNNER_TEMP" not in one
+    assert '(cd "$RUNNER_TEMP/testlogs" && tar -x -f -)' in run
 
 
 def test_bazel_on_macos_fetches_mull_before_the_tests():
@@ -1604,13 +1605,43 @@ def test_the_scan_traces_a_bazel_build_that_runs_every_compile():
     init = uses.index("github/codeql-action/init")
     analyze = uses.index("github/codeql-action/analyze")
     between = [s["run"] for s in steps[init + 1 : analyze]]
-    assert between == [
+    assert between[:2] == [
         "tools/bin/bazel shutdown",
         "tools/bin/bazel --batch build --config=release --spawn_strategy=local"
         " --noremote_accept_cached --disk_cache= --nouse_action_cache"
         " //engine/src/...",
     ]
+    assert len(between) == 3
     assert not [s for s in steps if "actions/cache" in s.get("uses", "")]
+
+
+def test_the_scan_fails_unless_codeql_read_our_sources(tmp_path):
+    """Our code has no alert, so a scan that read none of it would pass: after
+    the build and before analyze, a step fails, with a `Fix:` line, unless
+    CodeQL's source archive holds a .cpp file of engine/src, and says how
+    many it holds."""
+    (job,) = _load(WORKFLOWS / "scan.yml")["jobs"].values()
+    steps = job["steps"]
+    names = [s.get("name") for s in steps]
+    gate = names.index("CodeQL read our sources")
+    uses = [s.get("uses", "").split("@")[0] for s in steps]
+    assert steps[gate - 1]["run"].startswith("tools/bin/bazel --batch build")
+    assert uses[gate + 1] == "github/codeql-action/analyze"
+    run = steps[gate]["run"]
+    archive = tmp_path / "src"
+    other = archive / "home" / "x" / "engine" / "third_party" / "a.cpp"
+    other.parent.mkdir(parents=True)
+    other.write_text("")
+    env = {**os.environ, "CODEQL_EXTRACTOR_CPP_SOURCE_ARCHIVE_DIR": str(archive)}
+    done = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
+    assert done.returncode == 1
+    assert "Fix:" in done.stdout
+    ours = archive / "home" / "x" / "engine" / "src" / "core" / "a.cpp"
+    ours.parent.mkdir(parents=True)
+    ours.write_text("")
+    done = subprocess.run(["bash", "-c", run], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout
+    assert "holds 1 " in done.stdout
 
 
 def test_the_site_is_deployed_from_main_alone():
