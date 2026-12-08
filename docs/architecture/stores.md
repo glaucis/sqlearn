@@ -38,7 +38,7 @@ sweep's audit, the C++ test runner
 | The manylinux image | the runner's Docker | a Linux wheel's job (`validation/_manylinux.py`, pulled by the digest in `tools/images.txt`) | the digest | one | it goes with the runner |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the cleaning |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the cleaning |
-| Artifacts | the run | `run.yml` (its rows, and a failed Windows run's dumps), `wheels.yml` (the wheel, its rows), `bazel.yml` (the build events and test logs, `bazel-<place>-<run>`; the module lock, `lock-<place>`; today's JUnit files, build lines and module, `today-<place>`) | the run | one or two a job | 7 days (`retention-days`) |
+| Artifacts | the run | `run.yml` (its rows, and a failed Windows run's dumps), `wheels.yml` (the wheel, its rows), `bazel.yml` (the build events and test logs, `bazel-<place>-<run>`; the table `just` prints, `bazel-<place>-tested`; the module lock, `lock-<place>`; today's JUnit files, build lines and module, `today-<place>`) | the run | one or two a job | 7 days (`retention-days`) |
 | The site's Pages artifact | the run | `site.yml` (`upload-pages-artifact`) | the run | one a run | that action's or GitHub's retention (`retention-days` not set) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
 

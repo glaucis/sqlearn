@@ -130,6 +130,17 @@ def test_flavor_reaches_the_run():
     assert start.inputs["flavor"] == "debug"
 
 
+def test_a_flavor_bazel_has_not_is_refused_before_github():
+    """GitHub would refuse it at the dispatch (a 422): refused here, with
+    bazel.yml's flavours and a Fix."""
+    with pytest.raises(_words.Refused) as refused:
+        starts("test linux x64 engine", ["flavor=asan"])
+    said = str(refused.value)
+    assert "flavor=asan" in said
+    assert "dev, debug, release, profile" in said
+    assert "Fix:" in said
+
+
 def test_an_option_bazel_takes_not_is_refused():
     """bazel.yml has flavor alone: python= would be lost on the way."""
     with pytest.raises(_words.Refused, match=r"python=3\.13"):

@@ -342,9 +342,8 @@ jobs:
       # the place's system, engine/bazel/skipped_on_linux.txt or
       # skipped_on_windows.txt ($SKIPS), no more and no fewer. Named types
       # name fewer tests, so the check runs on //... alone, and says so
-      # otherwise. The full tier checks each row's skips
-      # beside that row's section of the list, every row however another
-      # ended.
+      # otherwise. The full tier checks each row's skips beside that row's
+      # section of the list, every row however another ended.
       - name: What was skipped as incompatible, beside the list
         if: always()
         env:

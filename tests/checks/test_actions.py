@@ -81,6 +81,13 @@ def test_what_just_sends_is_what_bazel_takes():
         assert start.inputs["flavor"] in dispatched["flavor"]["options"]
 
 
+def test_the_flavours_just_sends_are_bazels_choices():
+    """_remote refuses a flavour before GitHub does: its list is the
+    workflow's, in order."""
+    dispatched = on(bazel())["workflow_dispatch"]["inputs"]
+    assert list(_remote.FLAVORS) == dispatched["flavor"]["options"]
+
+
 def test_bazels_runners_are_the_places_tables():
     """GitHub reads no Python: both jobs' map of runners is _places's, for
     the places bazel.yml has, and its first step refuses any other."""

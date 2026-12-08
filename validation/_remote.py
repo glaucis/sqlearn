@@ -96,6 +96,11 @@ EVERY = "//..."
 FLAVOR = "flavor"
 """The one option ``bazel.yml`` takes, its input of the same name."""
 
+FLAVORS = ("dev", "debug", "release", "profile")
+"""``bazel.yml``'s choices of ``flavor``, in its order
+(``tests/checks/test_actions.py`` holds them equal): any other is refused here,
+not by GitHub's dispatch."""
+
 
 def _left(place: str, task: str, name: str, why: str) -> _command.Done:
     """Return the row of a type left out of `place`."""
@@ -169,6 +174,13 @@ def _flavor(options: Sequence[str], task: str) -> str:
                 else ("bazel.yml takes flavor= alone")
             )
             msg = f"{what}, not {option}.\nFix: run it here: just {option} ..."
+            raise _words.Refused(msg)
+        if value not in FLAVORS:
+            msg = (
+                f"bazel.yml has no flavour flavor={value}: its flavours are "
+                f"{', '.join(FLAVORS)}.\nFix: run it here: just {option} {task} "
+                "local ..., or name one of them"
+            )
             raise _words.Refused(msg)
         flavor = value
     return flavor

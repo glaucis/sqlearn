@@ -298,19 +298,21 @@ smoke test (`validation/_wheel.py --site-packages`, without uv), and the licence
 check read from what Bazel compiled and linked. `just build local package` still
 builds the wheel users get, with uv and CMake, until part 7.
 
-On Linux Bazel runs on GitHub alone (ADR 0083), in `bazel.yml`, which starts by
-hand only, one place a run:
+On Linux Bazel runs on GitHub alone (ADR 0083), in `bazel.yml`, started by
+`just <task> linux ...` (one run a place, its table printed here) or by hand,
+one place a run:
 `gh workflow run bazel.yml --ref <branch> -f place=linux-x64` (or
 `linux-arm64`), and the run's id from `gh run list --workflow bazel.yml`, never
 from that command's answer. With its default inputs it runs the by-change tier
-of `//...` under `--config=ci`, then the wheel's tests and
-the licence check, then `validation/_manylinux.py --tried`, which shows the
-wheel to auditwheel in the pinned manylinux image and installs and imports it
-there on CPython 3.12, 3.13 and 3.14, without repairing it;
-`-f patterns='<patterns>'` narrows the tests, `-f wheel=false` leaves the wheel
-out, `-f today=true` runs today's commands on the same kind of runner beside it.
-The runner fetches the locked tools as the Mac does (`bash tools/fetch.sh`),
-allows the user namespaces Linux's sandbox needs
+of `//...` under `--config=ci`, then the wheel's tests and the licence check,
+then `validation/_manylinux.py --tried`, which shows the wheel to auditwheel in
+the pinned manylinux image and installs and imports it there on CPython 3.12,
+3.13 and 3.14, without repairing it; `-f types='test:python test:engine'`
+narrows the tests to those types, named as `task:type` and resolved on the
+runner (`just runner bazel select`; the default is `//...`), `-f wheel=false`
+leaves the wheel out, `-f today=true` runs today's commands on the same kind of
+runner beside it. The runner fetches the locked tools as the Mac does
+(`bash tools/fetch.sh`), allows the user namespaces Linux's sandbox needs
 (`kernel.apparmor_restrict_unprivileged_userns=0`, on that throwaway runner
 alone; `//engine/bazel/tests:sandbox_test` fails a run that falls back to no
 sandbox), and holds uv at 0.13.13, so a new uv does not rerun every Python test.
