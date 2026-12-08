@@ -147,19 +147,19 @@ index plan's "Part 7, from part 4" and "from part 8".
 - Test: `//tests/checks:test_actions`, `//tests/validation:test__github_caches`,
   `:test__bazel_runs`
 
-- [ ] **Step 1: Write the failing tests**: `test_actions.py`'s places include
+- [x] **Step 1: Write the failing tests**: `test_actions.py`'s places include
   `macos-arm64` on `xcode-27`; `_bazel_runs` reads `skipped_on_macos.txt` for
   `macos-arm64`; `_github_caches.plan` keeps the newest `bazel-macos-arm64-`
   of a ref and deletes one unread 7 days.
-- [ ] **Step 2: Run** → fail; **Step 3: Write** them, the skip list from
+- [x] **Step 2: Run** → fail; **Step 3: Write** them, the skip list from
   `tools/bin/bazel cquery` of the incompatible tests on this Mac.
-- [ ] **Step 4: Runs [GitHub]**: `gh workflow run bazel.yml --ref
+- [x] **Step 4: Runs [GitHub]**: `gh workflow run bazel.yml --ref
   bazel-part-7 -f place=macos-arm64` (cold: DuckDB's step's time written),
   then again (warm); then `-f tier=full`. Green, the skip lists exact, or the
   stop rule: a failure that three fixes do not mend is brought to Tomas with
   ruling 16's alternative (the release's macOS wheel built on this Mac and
   attached by hand), and 7b goes on without the place.
-- [ ] **Step 5: Commit**: `ci: macOS among bazel.yml's places (#106)`.
+- [x] **Step 5: Commit**: `ci: macOS among bazel.yml's places (#106)`.
 
 ### Task 12: `site.yml`, `scan.yml` and `weekly.yml` on Bazel
 
