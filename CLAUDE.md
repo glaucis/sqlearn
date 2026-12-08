@@ -73,8 +73,8 @@ built.
   issue #92. **Next:** the build and the checks move to Bazel (#106, ADR 0090,
   spec `docs/specs/bazel.md`, the index plan `docs/plans/2026-12-03-bazel.md`
   and one plan a part): parts 1 to 6 and 8 (Windows, #89's stages 1 and 2)
-  are done; part 7, the cut-over, stopped at its checkpoint (task 9) on
-  `bazel-part-7`, waiting on Tomas; then Phase 3b (#81), from
+  are done; part 7, the cut-over, continues on `bazel-part-7` (7b, 7c, 7d) after
+  Tomas's ruling of 2026-12-08 on its checkpoint; then Phase 3b (#81), from
   `HANDOFF.md`'s "Next up".
 
 Rules from the ADRs:

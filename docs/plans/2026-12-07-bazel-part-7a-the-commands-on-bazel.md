@@ -20,6 +20,9 @@ Bazel; the docs, the ADRs and `CLAUDE.md` state the new rules. The pass mark:
 `just verify local` under 30 s after one changed line of a C++ test file,
 under 3 minutes after one of a group's source, both measured; every property
 of the inventory's §5 has its test or its line under 'Properties retired'".
+**The 30 s is now 45 s**: Tomas, 2026-12-08, relayed by the coordinating
+session, on task 9's miss (41.2 s median, rerun 40.1 s): "Raise the mark to 45
+s". The checkpoint was measured against 30 s and missed; under 45 s it is met.
 
 Twenty-two tasks are past one plan's size, so part 7 is four plans, run one
 after the other on the one branch `bazel-part-7`, in one nested session, the
@@ -200,17 +203,18 @@ CMake) and 27 (Windows stays outside `everywhere`).
    - *Every property*: the index plan's table "Inventory §5, line by line"
      (task 14), each row a Bazel label `bazel query` finds, or a line under
      "Properties retired".
-2. **One Bazel run a command.** A command's Bazel types (below) become one
-   union of query expressions, one `bazel query` naming the labels, and one
+2. **One Bazel run a command.** A command's Bazel types (below) become one union
+   of query expressions, one `bazel query` naming the labels, and one
    `bazel test` over them (`--target_pattern_file`), in one flavour, with
    `--keep_going` and `--skip_incompatible_explicit_targets`; the full tier's
-   types are `full.sh` rows, one Bazel run a row, as `full.sh` runs them
-   today. A selection that names no test fails, as a build with no test
-   failed (inventory §5; Bazel's exit 4, "no test targets", is a failure).
-   Rests on: spec §6.10; part 6's tags; each Bazel run pays its analysis once
-   (seconds), so one run a type would put most of the 30 s budget into
-   repeated analyses. Costs: a type's rows in the closing table are read back
-   from the events by label (`_bazel.rows`), not by running it alone.
+   types are `full.sh` rows, one Bazel run a row, as `full.sh` runs them today.
+   A selection that names no test fails, as a build with no test failed
+   (inventory §5; Bazel's exit 4, "no test targets", is a failure). Rests on:
+   spec §6.10; part 6's tags; each Bazel run pays its analysis once (seconds),
+   so one run a type would put most of the 30 s budget (then; 45 s since
+   2026-12-08) into repeated analyses. Costs: a type's rows in the closing table
+   are read back from the events by label (`_bazel.rows`), not by running it
+   alone.
 3. **The module reaches `.venv` as an editable install of our own backend.**
    `[build-system]` names `build-backend = "sqlearn_backend"` with
    `backend-path = ["engine/backend"]` and
@@ -1038,7 +1042,10 @@ hook's new step not being part of it).
   `bazel analyze-profile`): the analysis, the critical path, the `external`
   tests', the `build_test`s' and the plain checks' times.
 - [x] **Step 3: The verdict.** Write the table under "Measured". **If either
-  median misses (30 s, 3 minutes), stop** (the stop rule), with where the
+  median misses (30 s, 3 minutes; the 30 s became 45 s on 2026-12-08, Tomas:
+  "Raise the mark to 45 s", with the miss kept in the record and the
+  checkpoint met under 45 s: median 41.2 s, rerun 40.1 s), stop** (the stop
+  rule), with where the
   time went and the ways on: narrowing the six `external` tests of
   `//tests/...` (ruling 21), the validation runners `full` (his open
   question), the benchmark programs' `build_test`s `full`, `vulnerabilities`

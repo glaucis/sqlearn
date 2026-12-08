@@ -3,10 +3,12 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-07 · Branch: `bazel-part-7` (part 7 of the move to Bazel, the
-cut-over, **stopped at task 9's checkpoint**: 7a's tasks 1 to 9 built and
-reviewed, `cf3f34b` to this commit, pushed, not merged; `main` as on 2026-12-07,
-part 8 merged) · Checks on the stop's tree: tasks 1 to 8's
+Updated: 2026-12-08 · Branch: `bazel-part-7` (part 7 of the move to Bazel, the
+cut-over: 7a's tasks 1 to 9 built and reviewed, `cf3f34b` onwards, pushed, not
+merged; task 9's checkpoint missed its 30 s mark and stopped the part on
+2026-12-07, and **Tomas raised the mark to 45 s on 2026-12-08 ("Raise the mark
+to 45 s"), so the checkpoint is met and 7b, 7c and 7d continue**; `main` as on
+2026-12-07, part 8 merged) · Checks on the stop's tree: tasks 1 to 8's
 `just check local all` passed (task 9 was docs alone; task 8's last on
 `b06c4c6`, 20 rows), and the by-change tier on this Mac (1,010 tests, 963 pass,
 47 skipped as incompatible); task 9's `just verify local` runs all passed (the
@@ -29,8 +31,9 @@ Linux x64 and arm64 on GitHub, is merged (2026-12-05), its mark met as changed
 mark met for every kind of proof. Part 6, every check a Bazel test target, is
 merged (2026-12-06), its mark met. Part 8, Windows (#89's stages 1 and 2) under
 Bazel, is merged (2026-12-07), its mark met. Part 7, the cut-over, **stopped on
-2026-12-07 at task 9's checkpoint under the stop rule** (below, and "Waiting on
-the user", the first item); its four plans were written and reviewed that day:
+2026-12-07 at task 9's checkpoint under the stop rule, and continues since his
+ruling of 2026-12-08: "Raise the mark to 45 s"** (below); its four plans were
+written and reviewed that day:
 `docs/plans/2026-12-07-bazel-part-7a-the-commands-on-bazel.md` (tasks 1 to 9,
 ending in a checkpoint that measures the pass mark's two timings before anything
 is deleted), `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md`
@@ -38,8 +41,8 @@ is deleted), `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md`
 14 to 18) and
 `docs/plans/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md` (tasks 19 to
 22, the mark and the merge); its twenty-seven rulings are 7a's "Settled before
-this plan", his to overrule; a nested session built 7a on `bazel-part-7`, as
-his word of 2026-12-05 says (below).** Read, in this order:
+this plan", his to overrule; a nested session built 7a on `bazel-part-7`, as his
+word of 2026-12-05 says (below).** Read, in this order:
 `docs/plans/2026-12-03-bazel.md` (the index: the nine parts, each one's pass
 mark and state, what is measured, what waits on him), `docs/specs/bazel.md` (the
 design, the agent's, on his word "I will approve ... if you can just do it"),
@@ -132,16 +135,19 @@ both compared; the bench queue reads Bazel's identity; buildifier is in `fmt`
 and the hook; clangd reads Bazel's database. Task 9 measured the pass mark's two
 timings: after one changed line of a C++ test file `just verify local` took a
 median 41.2 s against 30 s (missed), after one live line of core's `error.cpp`
-98.6 s against 3 minutes (met). The stop rule fired: 7b (the workflows), 7c (the
-deletions) and 7d (the docs, the mark, the merge) are not built, nothing is
-deleted, nothing merged; the branch is pushed. The CMake build is still in the
-tree beside Bazel. Faults found and fixed on the way: the backend's METADATA in
-CRLF on Windows (`b44a2f9`); the Actions caches over 8 GB failing every clean
-job (the merged `bazel-part-8`'s four entries deleted, 3.66 GB); Bazel 9.3.3's
-`--check_tests_up_to_date` exiting 1 alike for out of date and a broken BUILD
-(`28d200f`); a fresh check copy judged stale (`b06c4c6`). Found and worked
-around, not fixed: the plan's own defect, ruling 1's source line not existing
-and `parse_version.cpp` dead in the module (the timing taken on `error.cpp`).
+98.6 s against 3 minutes (met). The stop rule fired.
+**Tomas then ruled, on 2026-12-08, "Raise the mark to 45 s"**: the 30 s miss
+stays in the record, and under 45 s the checkpoint is met (median 41.2 s, rerun
+40.1 s). 7b (the workflows), 7c (the deletions) and 7d (the docs, the mark, the
+merge) are next, not built, nothing is deleted, nothing merged; the branch is
+pushed. The CMake build is still in the tree beside Bazel. Faults found and
+fixed on the way: the backend's METADATA in CRLF on Windows (`b44a2f9`); the
+Actions caches over 8 GB failing every clean job (the merged `bazel-part-8`'s
+four entries deleted, 3.66 GB); Bazel 9.3.3's `--check_tests_up_to_date` exiting
+1 alike for out of date and a broken BUILD (`28d200f`); a fresh check copy
+judged stale (`b06c4c6`). Found and worked around, not fixed: the plan's own
+defect, ruling 1's source line not existing and `parse_version.cpp` dead in the
+module (the timing taken on `error.cpp`).
 
 **Part 8 in one paragraph** (plans
 `docs/plans/archived/2026-12-06-bazel-part-8a-bazel-and-msvc-the-engines-tests.md`
@@ -290,25 +296,12 @@ everything, the wheel users install included. How a tool's version moves:
 
 ## Waiting on the user
 
-- **Part 7 stopped at its checkpoint: may the agent shorten the by-change
-  tier's slowest tests, then measure again?** After one changed line of a C++
-  test file `just verify local` took 41.2 s (median, load 10 to 11) against
-  the pass mark's 30 s; after one live line of `error.cpp` 98.6 s against 3
-  minutes (met). The C++ change itself spans 15 to 20 s; what holds the
-  command is the `external` tests, run at every `verify` whatever changed,
-  above all `//tests/githooks:test_commit_msg` (21.4 s alone, 25.5 to 30.4 s
-  in the test-file runs), then `test_links`, `test__bazel` (7a's own) and
-  `test_tools_by_path`. The agent recommends splitting or sharding
-  `test_commit_msg` and narrowing the seven `external` tests of `//tests/...`
-  to the files they read, so a C++ change no longer runs them, then taking the
-  timing again before 7b: it cuts the path, and loosens nothing where the
-  declared input lists are true (`sweep` catches a missing input only when it
-  makes a test fail). It costs one or two tasks before 7b, overturns ruling
-  21 (they stay `external`), loosens exactly as far as the lists are wrong
-  (most of all `test__bazel`'s wide one), and meeting 30 s
-  afterwards is an inference, not measured. The other ways (tag them `full`,
-  a loosening; narrow part 4's six alone, borderline; and others) are weighed
-  in the index plan's "Waiting on Tomas", its first item. (since 2026-12-07)
+- **Open follow-up, for later, not part 7's work**: split or shard
+  `//tests/githooks:test_commit_msg`, and narrow the `external` tests of
+  `//tests/...` to their declared inputs (offered to Tomas at the checkpoint;
+  he raised the mark to 45 s instead, "Raise the mark to 45 s", 2026-12-08; the
+  numbers and the ways weighed are in the index plan's "Waiting on Tomas", its
+  first item). (since 2026-12-08)
 - **Part 7's rulings and findings, built, his to overrule** (the index plan,
   "Waiting on Tomas", its second item: the twenty-seven settled rulings, every
   task's rulings, the controller's, the findings, and the deferred minors
@@ -577,12 +570,10 @@ is called done; `just verify local` only on Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **The move to Bazel (#106)**: his answer on part 7's checkpoint (the first
-   item of "Waiting on the user"), then the rest of part 7 on `bazel-part-7`,
-   in a nested session: whatever his answer asks first (on the agent's
-   recommendation, `test_commit_msg` split or sharded and the seven
-   `external` tests of `//tests/...` narrowed, then task 9's timing taken
-   again), then
+1. **The move to Bazel (#106)**: the rest of part 7 on `bazel-part-7`, in a
+   nested session, after his ruling of 2026-12-08 on the checkpoint ("Raise
+   the mark to 45 s": task 9 is met, 41.2 s median and 40.1 s rerun; 7d's
+   task 21 measures against 45 s), by
    `docs/plans/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md` (tasks 10 to
    13: GitHub's commands through `bazel.yml`, macOS among its places, the site,
    scan and release on Bazel, the old workflows gone),

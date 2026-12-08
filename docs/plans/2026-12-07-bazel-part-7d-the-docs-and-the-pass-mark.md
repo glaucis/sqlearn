@@ -159,14 +159,15 @@ counted again, part 1's finding 3).
   mark's timings"; "Part 7, the tooling counted"; "Part 1's finding 3,
   seen"), `docs/architecture/stores.md` (the disk cache's bound as seen)
 
-- [ ] **Step 1: The two timings** on the branch's last code commit, ruling
-  1's protocol: three runs after one line of
-  `engine/tests/core/test_parse_version.cpp`, three after one line of
-  `engine/src/core/parse_version.cpp`, each with its wall time, the load
-  before and after, the tests executed and cached, and from one run of each
-  the Bazel profile's analysis and critical path. The medians beside the
-  marks (30 s, 3 minutes) and beside task 9's checkpoint. A miss is the stop
-  rule's.
+- [ ] **Step 1: The two timings** on the branch's last code commit, ruling 1's
+      protocol: three runs after one line of
+      `engine/tests/core/test_parse_version.cpp`, three after one line of
+      `engine/src/core/parse_version.cpp`, each with its wall time, the load
+      before and after, the tests executed and cached, and from one run of each
+      the Bazel profile's analysis and critical path. The medians beside the
+      marks (45 s, raised from 30 s by Tomas on 2026-12-08, "Raise the mark to
+      45 s"; and 3 minutes) and beside task 9's checkpoint. A miss is the stop
+      rule's.
 - [ ] **Step 2: The tooling counted again** (the index plan's part 7 item;
   `HANDOFF.md`'s waiting question on its size): lines of `validation/`
   (Python, less `validation/sqlearn/` and `benchmarks/`, then with them),
