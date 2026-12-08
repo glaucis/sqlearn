@@ -75,14 +75,14 @@ names a deletion.
 - Test: `//engine/tests/tysan:expect_gap_closed_test`,
   `:expect_gap_without_report_test`
 
-- [ ] **Step 1: The two branches' failing tests**: `expect_gap.sh` run on a
+- [x] **Step 1: The two branches' failing tests**: `expect_gap.sh` run on a
   stand-in program that passes (the gap closed) must fail with "delete the
   hook" in its output; on one that fails without TypeSanitizer's report must
   fail; each wrapped as a test that passes when `expect_gap.sh` fails so (as
   `expect_finding.sh`'s canaries are). Run → the targets do not exist; write
   them; run → pass; break `expect_gap.sh`'s closed-gap branch (exit 0) → the
   first fails; undo.
-- [ ] **Step 2: The table.** For each of the inventory's §5's 40 rows, its
+- [x] **Step 2: The table.** For each of the inventory's §5's 40 rows, its
   home: the rows parts 3 and 5 settled (the index plan's lists) as written
   there; the rest as below, each label confirmed by `tools/bin/bazel query
   <label>` and each family by a query (`attr(name, "no_fast_math_",
@@ -139,11 +139,11 @@ names a deletion.
   A row with no home and a live subject is a test to write in this task
   before the table is done. Each "retired" gets its line under "Properties
   retired" with which and why.
-- [ ] **Step 3: Run** `tools/bin/bazel query` over every label of the table
+- [x] **Step 3: Run** `tools/bin/bazel query` over every label of the table
   (one command, the labels from the table's text) → each found.
-- [ ] **Step 4: Run [GitHub]**: both Linux and both Windows places by change
+- [x] **Step 4: Run [GitHub]**: both Linux and both Windows places by change
   → green, the skip lists exact.
-- [ ] **Step 5: Commit**: `test: every property of the inventory, its home
+- [x] **Step 5: Commit**: `test: every property of the inventory, its home
   under Bazel (#106)`.
 
 ### Task 15: The selection's modules and their tests (fate D)
