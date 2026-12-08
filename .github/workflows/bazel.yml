@@ -258,7 +258,7 @@ jobs:
       - name: "[DEBUG-sdk7] the SDK the locked LLVM reads"
         if: runner.os == 'macOS'
         run: >-
-          set -x; xcode-select -p; xcrun --sdk macosx --show-sdk-path; env -u DEVELOPER_DIR xcrun --sdk macosx --show-sdk-path;
+          set -x; s=$(xcrun --sdk macosx --show-sdk-path); for f in SDKSettings.json usr/include/stdint.h usr/include/sys/wait.h; do ls -la "$s/$f"; python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$s/$f"; done; ls -la "$s" "$s/usr"; xcode-select -p; xcrun --sdk macosx --show-sdk-path; env -u DEVELOPER_DIR xcrun --sdk macosx --show-sdk-path;
           for x in /Applications/Xcode_27.1.app /Applications/Xcode_27.2.app; do ls -la "$x/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/" || true; done;
           ls -la /Applications | grep -i xcode;
           tools/bin/bazel build --config=ci --config=llvm --config=dev --nobuild @rapidcheck//:random || true;

@@ -144,12 +144,20 @@ echo '}'
     rctx.file("module.modulemap", done.stdout)
 
 def _sdk_folders(rctx, sdk):
-    """Return the SDK's folder, as named and as it leads.
+    """Return the SDK's folder, as named and as it leads, and the folder its
+    files lead to.
 
-    A compile records its SDKSettings.json among what it read.
+    A compile records its SDKSettings.json among what it read. On GitHub's
+    xcode-27 one Xcode's SDK holds links to another's files (Xcode 27.2's
+    to 27.1's), and the locked LLVM's clang records each header where the
+    link leads (run 47975340640): that SDK's folder too.
     """
-    real = str(rctx.path(sdk).realpath)
-    return [sdk] if real == sdk else [sdk, real]
+    folders = [sdk]
+    for each in [rctx.path(sdk), rctx.path(sdk).get_child("SDKSettings.json").realpath.dirname]:
+        real = str(each.realpath)
+        if real not in folders:
+            folders.append(real)
+    return folders
 
 def _developer(rctx, fix):
     """Return the developer folder xcrun takes: DEVELOPER_DIR, else xcode-select's."""
