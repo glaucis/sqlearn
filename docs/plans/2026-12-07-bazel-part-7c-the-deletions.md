@@ -243,24 +243,24 @@ names a deletion.
 - Test: every target of `//tests/...` named above;
   `//tests/validation:test__crash_report` with no deselection
 
-- [ ] **Step 1: Write the failing test**: `test__crash_report.py`'s real-crash
+- [x] **Step 1: Write the failing test**: `test__crash_report.py`'s real-crash
   case, its deselection removed from `tests/validation/BUILD.bazel` → run →
   fails on CMake's object paths.
-- [ ] **Step 2: Write** `owner_of_object` on Bazel's paths and the map's
+- [x] **Step 2: Write** `owner_of_object` on Bazel's paths and the map's
   placement → run → pass.
-- [ ] **Step 3: The replacements' proof, on the commit before the
+- [x] **Step 3: The replacements' proof, on the commit before the
   deletions**: each label of task 14's rows for these files → `tools/bin/
   bazel test <labels>` (the `full` ones with `--test_tag_filters=` and their
   row's config) → pass.
-- [ ] **Step 4: Delete and edit**; each deleted file's cases read against the
+- [x] **Step 4: Delete and edit**; each deleted file's cases read against the
   table first (as task 15's step 3).
-- [ ] **Step 5: Run** `tools/bin/bazel test --test_tag_filters=-full //...` →
+- [x] **Step 5: Run** `tools/bin/bazel test --test_tag_filters=-full //...` →
   pass, no deselection left that names part 7 (`git grep -n 'part 7' --
   '*BUILD.bazel' '*.bzl'` → none but history); `just test local python` →
   pass.
-- [ ] **Step 6: Run [GitHub]**: both Linux and both Windows places by change
+- [x] **Step 6: Run [GitHub]**: both Linux and both Windows places by change
   → green, the skip lists exact.
-- [ ] **Step 7: Commit**: `test: the tests of CMake's build go, their
+- [x] **Step 7: Commit**: `test: the tests of CMake's build go, their
   properties held by Bazel's (#106)`.
 
 ### Task 17: The CMake build of our code
