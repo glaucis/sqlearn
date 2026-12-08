@@ -47,11 +47,6 @@ runs:
     - name: The C++ tools
       shell: bash
       run: just runner tools "${{ runner.arch }}"
-    # Before the cache's hash, which reads cl's banner.
-    - name: MSVC's environment (Windows)
-      if: runner.os == 'Windows'
-      shell: bash
-      run: just runner msvc "${{ runner.arch }}"
     - name: The submodules, as just setup fetches them
       shell: bash
       run: git submodule update --init

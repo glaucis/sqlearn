@@ -84,6 +84,13 @@ jobs:
       - uses: ./.github/actions/prepare
         with:
           place: ${{ inputs.place }}
+      # The old Windows builds' MSVC environment, which Bazel's toolchain
+      # does not need (@sq_msvc runs vcvarsall.bat itself): out of the
+      # prepare action, here until this job goes (part 7b's task 13).
+      # Before the cache's hash, which reads cl's banner.
+      - name: MSVC's environment (Windows)
+        if: runner.os == 'Windows'
+        run: just runner msvc "${{ runner.arch }}"
       - id: cache
         uses: ./.github/actions/cache-restore
         with:

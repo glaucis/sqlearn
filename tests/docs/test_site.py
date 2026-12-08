@@ -56,8 +56,9 @@ def test_the_site_root_sends_readers_to_dev():
 
 
 def test_the_site_deploys_from_main_and_runs_no_library_tests():
-    """On a push to main or by hand; it checks the links and builds the site
-    with its doctests, and runs no test suite, runner or C++ test."""
+    """On a push to main or by hand; under Bazel (part 7b's task 12) it
+    builds the docs with their doctests, checks the links and builds the
+    site, and runs no test suite, runner or C++ test."""
     workflow = _site_workflow()
     on = workflow.get("on", workflow.get(True))
     assert on == {"push": {"branches": ["main"]}, "workflow_dispatch": None}
@@ -67,7 +68,12 @@ def test_the_site_deploys_from_main_and_runs_no_library_tests():
         for step in job.get("steps", [])
         if "run" in step
     ]
-    assert runs == ["just check local links", "just build local site"]
+    assert runs == [
+        "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0",
+        "just build local docs",
+        "just check local links",
+        "just build local site",
+    ]
 
 
 def test_the_deploy_job_alone_writes_to_pages():

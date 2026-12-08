@@ -468,6 +468,13 @@ jobs:
         with:
           place: ${{ inputs.place }}
           uv-version: "0.13.13"
+      # The old Windows builds' MSVC environment, which Bazel's toolchain
+      # does not need (@sq_msvc runs vcvarsall.bat itself): out of the
+      # prepare action, here until this job goes (part 7b's task 13).
+      # Before the cache's hash, which reads cl's banner.
+      - name: MSVC's environment (Windows)
+        if: runner.os == 'Windows'
+        run: just runner msvc "${{ runner.arch }}"
       # main's layers, read alone: this job saves nothing.
       - if: runner.os == 'Linux'
         uses: ./.github/actions/cache-restore

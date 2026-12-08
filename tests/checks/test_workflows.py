@@ -909,6 +909,10 @@ def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
     alone, unchanged."""
     steps = _bazel()["jobs"]["today"]["steps"]
     by_name = {step.get("name"): step for step in steps}
+    # Out of the prepare action at part 7b's task 12, here until task 13.
+    msvc = by_name["MSVC's environment (Windows)"]
+    assert msvc["if"] == "runner.os == 'Windows'"
+    assert msvc["run"] == 'just runner msvc "${{ runner.arch }}"'
     fetch = by_name["Bazel's tools on Windows"]
     assert fetch["if"] == "runner.os == 'Windows'"
     assert fetch["run"] == "bash tools/fetch.sh"
@@ -954,7 +958,7 @@ def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
     linux = [
         s
         for s in steps
-        if s not in (fetch, configure, tests, python, windows)
+        if s not in (msvc, fetch, configure, tests, python, windows)
         and s.get("name") != "The place is one Bazel builds on GitHub"
         and not s.get("uses", "").startswith(
             ("actions/checkout@", "./.github/actions/prepare")
@@ -1525,3 +1529,99 @@ def test_bazels_wheel_is_copied_out_by_macoss_bash(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
     assert (tmp_path / "wheel" / "sqlearn.whl").read_text() == "wheel\n"
     assert (tmp_path / "map" / "_duckdb.map").read_text() == "map\n"
+
+
+ON_BAZEL = ("site", "scan", "weekly")
+"""The workflows part 7b's task 12 put on Bazel's commands."""
+
+
+def _just_recipes(words: list[str]) -> list[str]:
+    """The recipes a `just` line runs: `just runner <what>` and `just release
+    <what>` their own, `just [name=value] <task> local <type ...>` one a
+    type."""
+    words = [w for w in words[1:] if "=" not in w]
+    if words[0] in ("runner", "release"):
+        return [f"_{words[0]}-{words[1]}"]
+    task, where, *types = words
+    assert where == "local", words
+    assert types, words
+    return [f"_{task}-{one}" for one in types]
+
+
+def test_the_site_scan_and_weekly_run_just_commands_that_exist():
+    """Each `just` line of the three names recipes the justfile has, the
+    site its docs, links and site, the weekly check its vulnerabilities."""
+    recipes = _justfile.dump()["recipes"]
+    lines: dict[str, list[list[str]]] = {}
+    for name in ON_BAZEL:
+        for step in _steps(_load(WORKFLOWS / f"{name}.yml")):
+            words = step.get("run", "").split()
+            if words and words[0] == "just":
+                lines.setdefault(name, []).append(words)
+                missing = [r for r in _just_recipes(words) if r not in recipes]
+                assert missing == [], (name, words)
+    assert lines["site"] == [
+        ["just", "build", "local", "docs"],
+        ["just", "check", "local", "links"],
+        ["just", "build", "local", "site"],
+    ]
+    assert lines["weekly"] == [["just", "check", "local", "vulnerabilities"]]
+    assert "scan" not in lines
+
+
+def test_no_workflow_on_bazel_restores_the_old_layers_or_msvcs_environment():
+    """The old cache actions and `just runner msvc` go in task 13; the three
+    workflows and the prepare action no longer use them (Bazel's MSVC
+    toolchain runs vcvarsall.bat itself, part 8a)."""
+    documents = [_load(WORKFLOWS / f"{name}.yml") for name in ON_BAZEL]
+    documents.append(_load(ACTIONS / "prepare" / "action.yml"))
+    for document in documents:
+        for step in _steps(document):
+            assert "cache-restore" not in step.get("uses", "")
+            assert "cache-save" not in step.get("uses", "")
+            assert "runner msvc" not in step.get("run", "")
+
+
+def test_the_scan_traces_a_bazel_build_that_runs_every_compile():
+    """Between CodeQL's init and analyze: Bazel's server stopped, then one
+    build in batch mode, so the compiles run in the traced process tree,
+    locally and from no cache (part 7a's ruling 18)."""
+    (job,) = _load(WORKFLOWS / "scan.yml")["jobs"].values()
+    steps = job["steps"]
+    uses = [s.get("uses", "").split("@")[0] for s in steps]
+    init = uses.index("github/codeql-action/init")
+    analyze = uses.index("github/codeql-action/analyze")
+    between = [s["run"] for s in steps[init + 1 : analyze]]
+    assert between == [
+        "tools/bin/bazel shutdown",
+        "tools/bin/bazel --batch build --config=release --spawn_strategy=local"
+        " --noremote_accept_cached --disk_cache= --nouse_action_cache"
+        " //engine/src/...",
+    ]
+    assert not [s for s in steps if "actions/cache" in s.get("uses", "")]
+
+
+def test_the_site_is_deployed_from_main_alone():
+    """A dispatch on a branch builds the site and stops there: the Pages
+    environment takes main alone, and the job is skipped elsewhere."""
+    jobs = _load(WORKFLOWS / "site.yml")["jobs"]
+    assert jobs["deploy"]["if"] == "github.ref == 'refs/heads/main'"
+
+
+def test_the_site_allows_linuxs_sandbox_and_saves_no_cache():
+    """The site's Bazel runs in Linux's sandbox, allowed before its first
+    `just`; it reads bazel.yml's newest Linux x64 entry, the same paths,
+    and saves none."""
+    steps = _load(WORKFLOWS / "site.yml")["jobs"]["build"]["steps"]
+    runs = [s.get("run", "") for s in steps]
+    allowed = runs.index(
+        "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+    )
+    assert allowed < min(i for i, r in enumerate(runs) if r.startswith("just "))
+    (restore,) = [s for s in steps if "actions/cache/restore@" in s.get("uses", "")]
+    bazel = _load(WORKFLOWS / "bazel.yml")["jobs"]["bazel"]["steps"]
+    (theirs,) = [s for s in bazel if "actions/cache/restore@" in s.get("uses", "")]
+    assert restore["uses"] == theirs["uses"]
+    assert restore["with"]["path"] == theirs["with"]["path"]
+    assert restore["with"]["restore-keys"].split() == ["bazel-linux-x64-"]
+    assert not [s for s in steps if "actions/cache/save@" in s.get("uses", "")]
