@@ -12,9 +12,8 @@ Status: accepted (2026-12-03). Decided by Tomas on 2026-12-03. Supersedes
 [#106](https://github.com/glaucis/sqlearn/issues/106).
 Amended at part 7 of the move to Bazel (2026-12-07): the cut-over is built;
 the consequence "until the cut-over the old commands run" closed that day.
-The two tiers run as the table of
-[the testing page](../architecture/testing.md#when-each-tier-runs) says, its
-one wording.
+The two tiers run as the table "When each tier runs" of
+[the testing page](../architecture/testing.md) says, its one wording.
 
 ## Context
 

@@ -20,8 +20,8 @@ Tomas's word (below).
 Amended at part 7 of the move to Bazel (2026-12-07): `just` runs Bazel, its
 grammar kept (`just <task> <where> <what ...> [fast | deep | sweep]`); CMake
 no longer builds sqlearn's own C++; `just verify local` is the by-change tier
-and `just verify local deep` the full one. When each runs is the table of
-[the testing page](../architecture/testing.md#when-each-tier-runs).
+and `just verify local deep` the full one. When each runs is the table "When
+each tier runs" of [the testing page](../architecture/testing.md).
 
 ## Context
 
