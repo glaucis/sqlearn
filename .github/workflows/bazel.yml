@@ -392,9 +392,11 @@ jobs:
       # stopped before it built anything has none. tar keeps the folders
       # and follows the links (-h) with GNU's tools and macOS's alike (BSD
       # cp has no --parents: run 47964469628 copied none).
+      # tar is given no path but `-` (each side cds first): Windows' tar
+      # reads D:\\... as a host's name (runs 48014975927, 48014980667).
       - name: The test logs, copied out
         if: always()
-        run: mkdir -p "$RUNNER_TEMP/testlogs" && out=$(tools/bin/bazel info output_path) && if [ ! -d "$out" ]; then echo "no outputs, Bazel built nothing"; exit 0; fi && cd "$out" && find . -path '*/testlogs/*' \( -name test.xml -o -name test.log \) | tar -c -h -f - -T - | tar -x -f - -C "$RUNNER_TEMP/testlogs"
+        run: mkdir -p "$RUNNER_TEMP/testlogs" && out=$(tools/bin/bazel info output_path) && if [ ! -d "$out" ]; then echo "no outputs, Bazel built nothing"; exit 0; fi && cd "$out" && find . -path '*/testlogs/*' \( -name test.xml -o -name test.log \) | tar -c -h -f - -T - | (cd "$RUNNER_TEMP/testlogs" && tar -x -f -)
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -1473,6 +1473,18 @@ def test_bazels_test_logs_are_copied_out_with_bsd_tools_too(tmp_path):
     assert not (copied / "other.txt").exists()
 
 
+def test_bazels_test_logs_name_no_path_to_tar():
+    """Windows' tar reads a drive letter's colon (D:\\a\\_temp) as a host
+    (runs 48014975927, 48014980667): each tar is given `-` alone, and the
+    folders by cd."""
+    run = _bazel_step("The test logs, copied out")["run"]
+    tars = re.findall(r"\btar\b[^|)]*", run)
+    assert len(tars) == 2
+    for one in tars:
+        assert "-C" not in one.split()
+        assert "$RUNNER_TEMP" not in one
+
+
 def test_bazel_on_macos_fetches_mull_before_the_tests():
     """test_tools_by_path reads Mull's plugin where `just fetch local mull`
     puts it, which a fresh runner lacks: on macOS, Mull's place, it is
