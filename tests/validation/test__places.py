@@ -168,3 +168,24 @@ def test_a_machine_that_is_not_there_is_refused(place, name):
     """A machine that is not there is refused."""
     with pytest.raises(_words.Refused, match=f"{place} has no machine {name}"):
         _places.machine(place, name)
+
+
+def test_bazel_has_linux_and_windows_each_runner_once():
+    """bazel.yml's places (macOS joins at task 11): each a place of the
+    table, and no runner's label serves two of them."""
+    assert _places.BAZEL == ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
+    runners = [_places.PLACES[name].runner for name in _places.BAZEL]
+    assert runners == [
+        "ubuntu-24.04",
+        "ubuntu-24.04-arm",
+        "windows-2025",
+        "windows-11-arm",
+    ]
+
+
+def test_windows_stays_staged():
+    """Outside everywhere until #89's stages 3 and 4 (ruling 27)."""
+    assert [n for n, p in _places.PLACES.items() if p.staged] == [
+        "windows-x64",
+        "windows-arm64",
+    ]

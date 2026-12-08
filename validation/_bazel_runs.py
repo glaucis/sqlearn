@@ -8,12 +8,17 @@ tests skipped as incompatible beside one row of
 entry (``STORES``, docs/architecture/stores.md): the entry is saved only when
 the run added a file (``changed`` names each store's first it counts), and
 Bazel's disk cache is pruned, after a whole run that passed (bazel.yml's
-default patterns and the wheel), of each entry the run did not read or write,
-since Bazel refreshes an entry's time when it reads it. ``ported`` and
-``today`` run the test files Bazel has targets for as ``just test local
-python`` runs them, to set today's Linux beside Bazel's. Run as ``python -m
-validation._bazel_runs <what> ...`` (``just runner bazel``). It imports the
-standard library only: a runner reads it before it has an environment.
+``//...`` and the wheel), of each entry the run did not read or write, since
+Bazel refreshes an entry's time when it reads it. ``select`` writes the
+labels of the types a command names (``test:python``), resolved by this
+checkout's own query of ``_bazel.SELECTIONS``, for ``--target_pattern_file``;
+``table`` writes the rows ``validation._remote`` prints, from the run's build
+events. ``ported`` and ``today`` run the test files Bazel has targets for
+as ``just test local python`` runs them, to set today's Linux beside
+Bazel's. Run as ``python -m validation._bazel_runs <what> ...`` (``just
+runner bazel``). It imports the standard library only, as
+``validation._bazel`` (which ``select`` and ``table`` read) does: a runner
+reads it before it has an environment.
 """
 
 import argparse
@@ -578,9 +583,85 @@ def _skipped(bep: Path, listed: Path, row: str) -> int:
     return 0
 
 
+def _select(out: Path, named: Sequence[str]) -> int:
+    """Write the labels of the types `named` (``task:type``) to `out`, one a
+    line for ``--target_pattern_file``, and each type's to `out` with the
+    suffix ``.json``, by one query of this checkout (``_bazel.found``); 2
+    for a type ``_bazel.SELECTIONS`` has not, 1 when a type names no test or
+    the query fails, nothing written then."""
+    # Here alone: _bazel imports this module.
+    from validation import _bazel
+
+    kinds = {}
+    for name in named:
+        task, _, kind = name.partition(":")
+        if (task, kind) not in _bazel.SELECTIONS:
+            known = " ".join(f"{t}:{k}" for t, k in _bazel.SELECTIONS)
+            _say(
+                f"{name} is not a Bazel type: the runner resolves "
+                f"{known}\nFix: name the types as task:type; a full tier's row "
+                "runs with tier=full",
+                err=True,
+            )
+            return 2
+        kinds[name] = (_bazel.SELECTIONS[task, kind],)
+    root = Path(__file__).resolve().parents[1]
+    try:
+        found = _bazel.found(root, kinds)
+    except _bazel.QueryFailed as error:
+        _say(str(error), err=True)
+        return 1
+    empty = [name for name, labels in found.items() if not labels]
+    if empty:
+        for name in empty:
+            _say(str(_bazel.no_tests(name)), err=True)
+        return 1
+    labels = sorted({label for chosen in found.values() for label in chosen})
+    out.with_suffix(".json").write_text(json.dumps(found))
+    out.write_text("".join(f"{label}\n" for label in labels))
+    _say(f"{len(labels)} tests of {' '.join(named)} in {out}")
+    return 0
+
+
+def _table(out: Path, args: argparse.Namespace) -> int:
+    """Write the run's table to `out`, the rows ``validation._remote`` reads:
+    a row a type selected, else one of every test, and the wheel's; or a
+    row a row of the full tier."""
+    from validation import _bazel
+
+    place = args.place
+    named = []
+    if args.full is not None:
+        for name in args.rows:
+            row = _bazel.row(args.full / f"{name}.json", name)
+            named.append((f"{place} row {name}", row.said, row.code))
+    else:
+        present = args.events.is_file() and args.events.stat().st_size > 0
+        if args.selected is not None and args.selected.is_file():
+            kinds = json.loads(args.selected.read_text())
+        else:
+            every = [o.label for o in tested(args.events)] if present else []
+            every += skipped(args.events) if present else []
+            kinds = {"by change": sorted(set(every))}
+        for name, row in zip(kinds, _bazel.rows(args.events, kinds), strict=True):
+            named.append((f"{place} {name.replace(':', ' ')}", row.said, row.code))
+        if args.wheel is not None:
+            row = _bazel.row(args.wheel, "wheel")
+            named.append((f"{place} wheel", row.said, row.code))
+    table = [
+        {"name": name, "said": said, "code": code, "seconds": None}
+        for name, said, code in named
+    ]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(table))
+    for each in table:
+        _say(f"{each['name']}: {each['said']}")
+    return 0
+
+
 def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     """Run one of ``list``, ``changed``, ``prune``, ``tested``, ``ran``,
-    ``skipped`` and ``today``.
+    ``skipped``, ``select``, ``table`` and ``today``.
 
     Parameters
     ----------
@@ -607,6 +688,17 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     check.add_argument("--expected", type=Path, required=True)
     check.add_argument("--row", required=True)
     commands.add_parser("today").add_argument("out", type=Path)
+    chosen = commands.add_parser("select")
+    chosen.add_argument("out", type=Path)
+    chosen.add_argument("types", nargs="+")
+    table = commands.add_parser("table")
+    table.add_argument("out", type=Path)
+    table.add_argument("--place", required=True)
+    table.add_argument("--events", type=Path)
+    table.add_argument("--selected", type=Path)
+    table.add_argument("--wheel", type=Path)
+    table.add_argument("--full", type=Path)
+    table.add_argument("rows", nargs="*")
     try:
         args = parser.parse_args(argv)
     except SystemExit as stop:
@@ -638,6 +730,13 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
         return _tested(args.bep)
     if args.what == "skipped":
         return _skipped(args.bep, args.expected, args.row)
+    if args.what == "select":
+        return _select(args.out, args.types)
+    if args.what == "table":
+        if (args.full is None) == (args.events is None):
+            _say("table takes --events or --full, one of them", err=True)
+            return 2
+        return _table(args.out, args)
     if args.what == "ran":
         found = ran(args.bep, args.only)
         for label in found:

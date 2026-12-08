@@ -4,6 +4,7 @@ import json
 import os
 import re
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -810,3 +811,160 @@ def test_linuxs_skip_list_names_each_by_change_skip_with_its_reason() -> None:
     ]
     assert all(label.startswith("//engine/bazel/tests:") for label in flavours)
     assert all(found.values())
+
+
+QUERY_STAND_IN = """#!{python}
+import json, pathlib, sys
+here = pathlib.Path(__file__).parent
+with open(here / "calls.jsonl", "a") as log:
+    log.write(json.dumps(sys.argv[1:]) + "\\n")
+for line in (here / "answer").read_text().splitlines():
+    label, tags = (line.split(" ") + [""])[:2]
+    attribute = [{{"name": "tags", "stringListValue": tags.split(",")}}]
+    rule = {{"name": label, "ruleClass": "py_test", "attribute": attribute}}
+    print(json.dumps({{"type": "RULE", "rule": rule}}))
+"""
+
+
+@pytest.fixture
+def query(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A stand-in Bazel answering every query with its file ``answer``: one
+    target a line, its label and its tags."""
+    folder = tmp_path / "bazel"
+    folder.mkdir()
+    program = folder / "bazel"
+    program.write_text(QUERY_STAND_IN.format(python=sys.executable))
+    program.chmod(0o755)
+    (folder / "answer").write_text(
+        "//tests:a_test\n//tests:format check,check_format\n"
+        "//engine/src/raw:raw_test\n//tests:a_test_py313 full\n"
+    )
+    monkeypatch.setenv("SQ_BAZEL", str(program))
+    return folder
+
+
+def test_select_writes_the_labels_of_the_types_named(
+    tmp_path: Path, query: Path
+) -> None:
+    """The runner's own query, once, of the named types' union: one label a
+    line for --target_pattern_file, and each type's labels beside it."""
+    out = tmp_path / "targets.txt"
+    assert br.cli(["select", str(out), "test:python", "check:format"]) == 0
+    assert out.read_text() == "//tests:a_test\n//tests:format\n"
+    assert json.loads(out.with_suffix(".json").read_text()) == {
+        "test:python": ["//tests:a_test"],
+        "check:format": ["//tests:format"],
+    }
+    assert len((query / "calls.jsonl").read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize("named", ["test:nothing", "python", "test:sanitize"])
+def test_select_refuses_a_type_it_does_not_know(
+    tmp_path: Path, query: Path, capsys: pytest.CaptureFixture[str], named: str
+) -> None:
+    """Not a task:type of _bazel.SELECTIONS: refused before any query, with
+    its Fix, and no file written."""
+    out = tmp_path / "targets.txt"
+    assert br.cli(["select", str(out), "test:python", named]) == 2
+    assert f"{named} is not a Bazel type" in capsys.readouterr().err
+    assert not out.exists()
+    assert not (query / "calls.jsonl").exists()
+
+
+def test_select_fails_on_a_type_that_names_no_test(
+    tmp_path: Path, query: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A run would be green for doing nothing: it fails, with its Fix."""
+    (query / "answer").write_text("//tests:a_test\n")
+    out = tmp_path / "targets.txt"
+    assert br.cli(["select", str(out), "test:python", "check:format"]) == 1
+    err = capsys.readouterr().err
+    assert "check:format: Bazel's query names no test" in err
+    assert "Fix:" in err
+    assert not out.exists()
+
+
+def _table(tmp_path: Path, *args: str) -> list[dict[str, object]]:
+    """Run ``table`` and return the rows it wrote."""
+    out = tmp_path / "tested" / "bazel-linux-x64-tested.json"
+    assert br.cli(["table", str(out), "--place", "linux-x64", *args]) == 0
+    rows: list[dict[str, object]] = json.loads(out.read_text())
+    return rows
+
+
+def test_the_table_has_a_row_a_type_selected(tmp_path: Path) -> None:
+    """Each type's labels, read back from the run's events."""
+    one, two = "//tests:a_test", "//engine/src/raw:raw_test"
+    bep = _bep(
+        tmp_path,
+        _attempt(one),
+        _summary(one),
+        _attempt(two, "FAILED"),
+        _summary(two, "FAILED"),
+    )
+    selected = tmp_path / "targets.json"
+    selected.write_text(json.dumps({"test:python": [one], "test:engine": [two]}))
+    rows = _table(tmp_path, "--events", str(bep), "--selected", str(selected))
+    assert rows == [
+        {
+            "name": "linux-x64 test python",
+            "said": "passed: 1 ran, 0 cached",
+            "code": 0,
+            "seconds": None,
+        },
+        {
+            "name": "linux-x64 test engine",
+            "said": "failed: 1 of 1 tests",
+            "code": 1,
+            "seconds": None,
+        },
+    ]
+
+
+def test_the_table_of_every_test_is_one_row(tmp_path: Path) -> None:
+    """//...: no selection, one row of every test the events name, the wheel's
+    beside it when its events are given."""
+    one, two = "//tests:a_test", "//engine/wheel:wheel_test"
+    bep = _bep(tmp_path, _attempt(one, local=True), _summary(one))
+    wheel = tmp_path / "wheel"
+    wheel.mkdir()
+    bep_wheel = _bep(wheel, _attempt(two), _summary(two))
+    rows = _table(tmp_path, "--events", str(bep), "--wheel", str(bep_wheel))
+    assert [(r["name"], r["said"], r["code"]) for r in rows] == [
+        ("linux-x64 by change", "passed: 0 ran, 1 cached", 0),
+        ("linux-x64 wheel", "passed: 1 ran, 0 cached", 0),
+    ]
+
+
+def test_the_table_of_events_never_written_fails(tmp_path: Path) -> None:
+    """Bazel stopped before testing: no row passes."""
+    selected = tmp_path / "targets.json"
+    selected.write_text(json.dumps({"test:python": ["//tests:a_test"]}))
+    rows = _table(
+        tmp_path,
+        "--events",
+        str(tmp_path / "bep.json"),
+        "--selected",
+        str(selected),
+        "--wheel",
+        str(tmp_path / "bep-wheel.json"),
+    )
+    assert [(r["name"], r["code"]) for r in rows] == [
+        ("linux-x64 test python", 1),
+        ("linux-x64 wheel", 1),
+    ]
+
+
+def test_the_table_of_the_full_tier_is_a_row_a_row(tmp_path: Path) -> None:
+    """Each row of full.sh by its events, a row never written failed."""
+    full = tmp_path / "full"
+    full.mkdir()
+    label = "//tests:a_test"
+    (full / "dev.json").write_text(
+        _bep(tmp_path, _attempt(label), _summary(label)).read_text()
+    )
+    rows = _table(tmp_path, "--full", str(full), "dev", "tsan")
+    assert [(r["name"], r["said"], r["code"]) for r in rows] == [
+        ("linux-x64 row dev", "passed: 1 ran, 0 cached", 0),
+        ("linux-x64 row tsan", "failed: no test ran here, 0 skipped (incompatible)", 1),
+    ]

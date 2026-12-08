@@ -170,3 +170,17 @@ def test_preset_is_refused_with_its_new_name():
     with pytest.raises(_words.Refused) as refused:
         _words.options({"SQ_PRESET": "tsan"}, DEFAULTS)
     assert "Fix: just flavor=tsan" in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    ("depth", "tier"), [("fast", "change"), ("deep", "full"), ("sweep", "full")]
+)
+def test_a_depth_on_github_is_a_tier_of_bazel(depth, tier):
+    """fast takes the by-change tier; deep and sweep the full tier, every
+    row afresh (part 7b's ruling 15)."""
+    assert _words.TIERS[depth] == tier
+
+
+def test_every_depth_has_its_tier():
+    """No depth reaches GitHub without one."""
+    assert set(_words.TIERS) == set(_words.DEPTHS)

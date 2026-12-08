@@ -1,5 +1,9 @@
 """GitHub's places: each one's runner, and what runs there on which machine.
 
+``just <task> linux ...`` starts ``bazel.yml`` on the places of ``BAZEL``;
+the machines and their stages are the old ``run.yml``'s, until part 7b's
+task 13 deletes it.
+
 The one table the Mac, the runners, the workflows' tests and the caches' slots
 read (docs/specs/archived/github-actions.md). It imports the standard library only: a
 runner reads it before it has an environment.
@@ -155,6 +159,12 @@ PLACES: dict[str, Place] = {
     )
 }
 """Each place by its name, in the order the words give them."""
+
+BAZEL = ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64")
+"""The places ``bazel.yml`` builds and tests on, each its runner's label once
+(``tests/checks/test_actions.py`` holds its ``runs-on`` to them); macOS joins
+at part 7b's task 11. The stages above are ``run.yml``'s and ``verify.yml``'s
+until task 13 deletes them."""
 
 
 def machine(place: str, name: str) -> Machine:

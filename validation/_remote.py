@@ -1,9 +1,15 @@
 """Start a command's runs on GitHub, wait for them, and print their table.
 
-``just test linux x64 python`` starts ``run.yml`` on the branch checked out,
-with the words as its inputs (docs/specs/archived/github-actions.md §4). Each run writes
-its pieces' rows to an artifact, read back when it ends; a run whose rows
-cannot be read has failed, whatever else is known of it.
+``just test linux x64 python`` starts ``bazel.yml`` on the branch checked
+out, once a place, with the types by name (``test:python``), never a list of
+labels: the runner resolves them on its own checkout (``just runner bazel
+select``, part 7b's ruling 15), so a target only its system has is not lost
+to this machine's query. ``verify`` sends ``//...``, the by-change tier whole.
+``fast`` is the by-change tier; ``deep``, ``sweep`` and a type of the full
+tier's rows (``test sanitize``) are the place's full tier, every row afresh,
+with ``//...``. A type that is a plain recipe, no Bazel selection, is left out
+and said. Each run writes its rows to an artifact, read back when it ends; a
+run whose rows cannot be read has failed, whatever else is known of it.
 """
 
 import contextlib
@@ -51,19 +57,11 @@ class Start:
         Returns
         -------
         list of str
-            One for a piece or a wheel; for ``verify`` one for each machine and
-            each wheel of its places.
+            The place's one: ``bazel.yml`` uploads it as an artifact of that
+            name, a row a type, a row of the full tier, or the by-change
+            tier's row (``just runner bazel table``).
         """
-        if self.workflow == "run.yml":
-            words = [
-                self.inputs[k].replace(" ", "+") for k in ("place", "task", "types")
-            ]
-            return ["-".join(words)]
-        if self.workflow == "wheels.yml":
-            return [f"{self.inputs['place']}-build-package"]
-        places = [_places.PLACES[name] for name in self.inputs["places"].split()]
-        machines = [f"{p.name}-verify-{m.name}" for p in places for m in p.machines]
-        return machines + [f"{p.name}-build-package" for p in places if p.wheel]
+        return [f"bazel-{self.inputs['place']}-tested"]
 
 
 @dataclass(frozen=True)
@@ -89,35 +87,91 @@ def _say(text: str, *, error: bool = False) -> None:
     print(text, file=sys.stderr if error else sys.stdout, flush=True)
 
 
-def _split(
+WORKFLOW = "bazel.yml"
+"""The one workflow that builds and tests on GitHub."""
+
+EVERY = "//..."
+"""``types`` for every test: ``verify``'s, and the full tier's."""
+
+FLAVOR = "flavor"
+"""The one option ``bazel.yml`` takes, its input of the same name."""
+
+
+def _left(place: str, task: str, name: str, why: str) -> _command.Done:
+    """Return the row of a type left out of `place`."""
+    return _command.Done(f"{place}_{task}_{name}", f"left out: {why}")
+
+
+def _here(
     task: str,
     words: _words.Words,
     kinds: Mapping[str, _command.Type],
-    places: Sequence[str],
-) -> tuple[list[tuple[str, list[str]]], list[_command.Done]]:
-    """Return each place with its types that exist there, and those left out."""
+    place: str,
+) -> tuple[list[str], list[_command.Done]]:
+    """Return the types of `words` that run on `place`, and the rows of those
+    left out: not on its system, a plain recipe, or a check on Windows."""
+    system = place.partition("-")[0]
     found, left = [], []
-    for place in places:
-        system = place.partition("-")[0]
-        here = [name for name in words.types if system in kinds[name].systems]
-        left += [
-            _command.Done(
-                f"{place}_{task}_{name}", f"left out: not on {_words.NAMES[system]}"
-            )
-            for name in words.types
-            if name not in here
-        ]
-        if here:
-            found.append((place, here))
-    if not found:
-        system = places[0].partition("-")[0]
-        lines = [
-            f"{task} {name} does not run on {_words.NAMES[system]}: it exists on "
-            f"{' and '.join(_words.NAMES[s] for s in kinds[name].systems)}."
-            for name in words.types
-        ]
-        raise _words.Refused("\n".join(lines))
+    for name in words.types:
+        kind = kinds[name]
+        if system not in kind.systems:
+            left.append(_left(place, task, name, f"not on {_words.NAMES[system]}"))
+        elif not (kind.bazel or kind.rows):
+            why = f"a plain recipe, not a Bazel type: just {task} local {name}"
+            left.append(_left(place, task, name, why))
+        elif task == "check" and system == "windows":
+            why = "no check runs on Windows (part 8a's ruling 9)"
+            left.append(_left(place, task, name, why))
+        else:
+            found.append(name)
     return found, left
+
+
+def _refuse_none(
+    task: str,
+    words: _words.Words,
+    kinds: Mapping[str, _command.Type],
+    place: str,
+) -> _words.Refused:
+    """Return the refusal of a command none of whose types runs anywhere."""
+    system = place.partition("-")[0]
+    lines = []
+    for name in words.types:
+        kind = kinds[name]
+        if system not in kind.systems:
+            lines.append(
+                f"{task} {name} does not run on {_words.NAMES[system]}: it exists on "
+                f"{' and '.join(_words.NAMES[s] for s in kind.systems)}."
+            )
+        elif not (kind.bazel or kind.rows):
+            lines.append(
+                f"{task} {name} is a plain recipe, which bazel.yml does not run.\n"
+                f"Fix: just {task} local {name}"
+            )
+        else:
+            lines.append(
+                f"{task} {name}: no check runs on Windows (part 8a's ruling 9).\n"
+                f"Fix: just {task} linux {name}"
+            )
+    return _words.Refused("\n".join(lines))
+
+
+def _flavor(options: Sequence[str], task: str) -> str:
+    """Return ``flavor=``'s value; refuse any other option, which
+    ``bazel.yml`` has no input for."""
+    flavor = "dev"
+    for option in options:
+        name, _, value = option.partition("=")
+        if name != FLAVOR or task == "verify":
+            what = (
+                "verify's tiers name their own flavours"
+                if task == "verify"
+                else ("bazel.yml takes flavor= alone")
+            )
+            msg = f"{what}, not {option}.\nFix: run it here: just {option} ..."
+            raise _words.Refused(msg)
+        flavor = value
+    return flavor
 
 
 def starts(
@@ -135,19 +189,21 @@ def starts(
     words : Words
         The command's words, read.
     options : sequence of str
-        The options given, each ``name=value``.
+        The options given, each ``name=value``: ``flavor=`` alone.
     kinds : mapping of str to Type
         The task's types.
 
     Returns
     -------
     tuple of (list of Start, list of Done)
-        The runs, and a row for each place or piece left out.
+        One run of ``bazel.yml`` a place, and a row for each place or type
+        left out.
 
     Raises
     ------
     Refused
-        When the command is for this machine alone, or exists in no place named.
+        When the command is for this machine alone, names a place
+        ``bazel.yml`` has not, an option it does not take, or runs nowhere.
     """
     if task not in (*_command.VERIFIED, "verify"):
         msg = f"{task} is local alone: a runner's files and times are thrown away"
@@ -155,28 +211,49 @@ def starts(
     places, staged = _places.chosen(words.places)
     why = "left out: being brought up, it runs by its own name"
     left = [_command.Done(f"{place}_{task}", why) for place in staged]
-    if task == "verify":
-        if options:
-            msg = f"verify takes no option on GitHub: not {' '.join(options)}"
-            raise _words.Refused(msg)
-        inputs = {"places": " ".join(places), "depth": words.depth}
-        return [Start("verify.yml", inputs)], left
-    found, absent = _split(task, words, kinds, places)
+    absent = [p for p in places if p not in _places.BAZEL]
+    if absent and len(absent) == len(places):
+        msg = (
+            f"bazel.yml has no place {' '.join(absent)}: its places are "
+            f"{', '.join(_places.BAZEL)}.\nFix: run it here: just {task} local ..."
+        )
+        raise _words.Refused(msg)
+    why = "left out: not a place of bazel.yml yet"
+    left += [_command.Done(f"{place}_{task}", why) for place in absent]
+    places = [p for p in places if p in _places.BAZEL]
+    flavor = _flavor(options, task)
+    tier = _words.TIERS[words.depth]
     result = []
-    for place, types in found:
-        rest = [name for name in types if (task, name) != ("build", "package")]
-        if rest:
-            inputs = {
-                "place": place,
-                "task": task,
-                "types": " ".join(rest),
-                "depth": words.depth,
-                "options": " ".join(options),
-            }
-            result.append(Start("run.yml", inputs))
-        if len(rest) < len(types):
-            result.append(Start("wheels.yml", {"place": place}))
-    return result, left + absent
+    for place in places:
+        if task == "verify":
+            # The wheel where the place builds one (Windows' is #89's stage 3).
+            types, here = EVERY, tier
+            wheel = "true" if place.startswith("linux-") else "false"
+        else:
+            named, out = _here(task, words, kinds, place)
+            left += out
+            if not named:
+                continue
+            here = "full" if any(kinds[n].rows for n in named) else tier
+            types = EVERY if here == "full" else " ".join(f"{task}:{n}" for n in named)
+            wheel = "false"
+        if here == "full" and flavor != "dev":
+            msg = (
+                f"A full run's rows name their own flavours, not flavor={flavor}.\n"
+                f"Fix: just flavor={flavor} {task} <place> <types> fast"
+            )
+            raise _words.Refused(msg)
+        inputs = {
+            "place": place,
+            "tier": here,
+            "types": types,
+            "flavor": flavor,
+            "wheel": wheel,
+        }
+        result.append(Start(WORKFLOW, inputs))
+    if not result:
+        raise _refuse_none(task, words, kinds, places[0])
+    return result, left
 
 
 def _git(root: Path, *args: str) -> str | None:
@@ -245,7 +322,7 @@ def _start(one: Start, branch: str, gh: Gh) -> _Run:
 def _rows(run: _Run, gh: Gh) -> dict[str, list[_command.Done]]:
     """Return the rows of each table a run wrote, by its name."""
     with tempfile.TemporaryDirectory() as scratch:
-        args = ["run", "download", str(run.id), "--pattern", "table-*"]
+        args = ["run", "download", str(run.id), "--pattern", "bazel-*-tested"]
         # What did not come is missing from what is returned, which is said.
         with contextlib.suppress(_GhError):
             _ask(gh, [*args, "--dir", scratch])
@@ -336,13 +413,14 @@ def run(
         ``STOPPED`` at Control-C, else 0.
     """
     try:
+        # What is pushed first, whatever the command: a runner runs nothing else.
+        branch = "" if dry else _branch(root)
         wanted, rows = starts(task, words, options, kinds)
         if dry:
             for one in wanted:
                 said = " ".join(value for value in one.inputs.values() if value)
                 _say(f"would start {one.workflow}: {said}")
             return 0
-        branch = _branch(root)
     except _words.Refused as refused:
         _say(str(refused), error=True)
         return _command.REFUSED

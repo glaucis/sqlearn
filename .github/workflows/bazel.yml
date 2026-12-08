@@ -1,24 +1,29 @@
-# Bazel's build and tests on one Linux or Windows place (docs/specs/bazel.md,
-# parts 4 and 8 of docs/plans/2026-12-03-bazel.md): the by-change tier under
-# --config=ci, the wheel's tests, the wheel shown by auditwheel and tried in the
-# manylinux image, and, when asked, today's commands on the same runner, to set
-# beside it. Windows builds no wheel (stage 3 of #89): there `wheel` is read as
-# false, and said so. On Windows every run begins with the analysis of //...,
-# which names each target with no Windows answer, and its default patterns are
-# //..., as elsewhere, since part 8b gave Windows its Python (task 10, which
-# widened part 8a's ruling 19). Bazel's disk cache, its downloads and DuckDB's ccache are one
-# Actions cache entry a run (docs/architecture/stores.md), restored as the
-# newest of the place, pruned only after a whole run that passed (the default
-# patterns, and the wheel where the place builds one), saved however the run
-# ended when it added a file. By hand alone, on a branch too (ADR 0086); the
-# caches' cleaning ends every run. With tier full, the tests are the full tier's
-# rows of the place's system (engine/bazel/full.sh --place linux or windows,
-# parts 5 and 8 of the plan): every test of each row run afresh, the patterns
-# given not read; its entry is saved as any run's, and never pruned, since a
-# row reads other configurations' files than the by-change tier's.
+# Bazel's build and tests on one place (docs/specs/bazel.md, parts 4, 7 and 8
+# of docs/plans/2026-12-03-bazel.md), started by `just <task> linux | windows
+# ...` (validation/_remote.py) or by hand, or called by another workflow with
+# the same inputs. `types` names what to test: `//...`, every test, or the
+# types of a command by name (`test:python check:format`), which the runner
+# resolves on its own checkout (`just runner bazel select`, part 7b's ruling
+# 15), never a list of labels. The by-change tier runs under --config=ci,
+# then the wheel's tests, the wheel shown by auditwheel and tried in the
+# manylinux image, and, when asked, today's commands on the same runner, to
+# set beside it. Windows builds no wheel (stage 3 of #89): there `wheel` is
+# read as false, and said so. On Windows every run begins with the analysis
+# of //..., which names each target with no Windows answer. Bazel's disk
+# cache, its downloads and DuckDB's ccache are one Actions cache entry a run
+# (docs/architecture/stores.md), restored as the newest of the place, pruned
+# only after a whole run that passed (`//...`, and the wheel where the place
+# builds one), saved however the run ended when it added a file. By hand
+# alone, on a branch too (ADR 0086); the caches' cleaning ends every run.
+# With tier full, the tests are the full tier's rows of the place's system
+# (engine/bazel/full.sh --place linux or windows, parts 5 and 8): every test
+# of each row run afresh, `types` not read; its entry is saved as any run's,
+# and never pruned, since a row reads other configurations' files than the
+# by-change tier's. Every run uploads its table, bazel-<place>-tested, a row
+# a type (or of every test, or a row of the full tier), which `just` prints.
 name: Bazel
 
-run-name: bazel ${{ inputs.place }} ${{ inputs.tier }}
+run-name: bazel ${{ inputs.place }} ${{ inputs.tier }} ${{ inputs.types }}
 
 on:
   workflow_dispatch:
@@ -35,8 +40,8 @@ on:
           - change
           - full
         default: change
-      patterns:
-        description: The target patterns to test, a space between (the change tier alone)
+      types:
+        description: What to test, a space between, the change tier alone; //... (every test) or task:type names, as test:python
         required: false
         type: string
         default: //...
@@ -49,6 +54,44 @@ on:
           - debug
           - release
           - profile
+        default: dev
+      wheel:
+        description: Test the wheel too (Linux alone)
+        required: false
+        type: boolean
+        default: true
+      today:
+        description: Run today's commands on the same kind of runner, to compare
+        required: false
+        type: boolean
+        default: false
+      lock:
+        description: Update MODULE.bazel.lock with this place's facts and upload it
+        required: false
+        type: boolean
+        default: false
+
+  # The same inputs, for another workflow (a choice is a string there).
+  workflow_call:
+    inputs:
+      place:
+        description: The place, linux-x64, linux-arm64, windows-x64 or windows-arm64
+        required: true
+        type: string
+      tier:
+        description: The tier, change (the by-change tests) or full (engine/bazel/full.sh's rows of the place's system)
+        required: false
+        type: string
+        default: change
+      types:
+        description: What to test, a space between, the change tier alone; //... (every test) or task:type names, as test:python
+        required: false
+        type: string
+        default: //...
+      flavor:
+        description: The flavour of the by-change commands (--config=<flavor>); a full run's rows name their own
+        required: false
+        type: string
         default: dev
       wheel:
         description: Test the wheel too (Linux alone)
@@ -202,21 +245,28 @@ jobs:
       # targets are built first, so the build's own files there are not
       # listed; the tests then build nothing again. A full run builds as it
       # tests, so its listing holds the build's files too.
-      # The given patterns, on every place, read from each step's own
-      # environment: what the two steps below build and test.
-      - name: The tests' targets, built
+      # What the two steps below build and test, one target a line: //...,
+      # or the labels of the types named, by this checkout's own query
+      # (validation/_bazel.py's SELECTIONS), which fails on a type that
+      # names no test. The labels are named explicitly, so a test this
+      # place cannot build is skipped, not an error (the skip check does
+      # not run then).
+      - name: The tests' targets, chosen
         if: inputs.tier != 'full'
         env:
-          PATTERNS: ${{ inputs.patterns }}
-        run: read -ra patterns <<< "$PATTERNS" && tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters="$TAG_FILTERS" -- "${patterns[@]}"
+          TYPES: ${{ inputs.types }}
+        run: >-
+          if [ "$TYPES" = "//..." ]; then printf '%s\n' "//..." > "$RUNNER_TEMP/targets.txt";
+          else read -ra types <<< "$TYPES" && just runner bazel select "$RUNNER_TEMP/targets.txt" "${types[@]}"; fi
+      - name: The tests' targets, built
+        if: inputs.tier != 'full'
+        run: tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters="$TAG_FILTERS" --skip_incompatible_explicit_targets --target_pattern_file="$RUNNER_TEMP/targets.txt"
       - name: The time the tests start, marked
         run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests
-        env:
-          PATTERNS: ${{ inputs.patterns }}
         run: >-
           if [ "$TIER" = full ]; then bash engine/bazel/full.sh --place "${PLACE%%-*}" --events "$RUNNER_TEMP/full" -- --config=ci; else
-          read -ra patterns <<< "$PATTERNS" && tools/bin/bazel test --config=ci --config="$FLAVOR" --test_tag_filters="$TAG_FILTERS" --build_event_json_file="$RUNNER_TEMP/bep.json" -- "${patterns[@]}"; fi
+          tools/bin/bazel test --config=ci --config="$FLAVOR" --test_tag_filters="$TAG_FILTERS" --skip_incompatible_explicit_targets --build_event_json_file="$RUNNER_TEMP/bep.json" --target_pattern_file="$RUNNER_TEMP/targets.txt"; fi
       # A full run's dev row has run these afresh already, and built the
       # wheel the steps after read: run again here they would answer from
       # the cache, so a full run skips them rather than show cached answers.
@@ -256,7 +306,7 @@ jobs:
       # 3 of #89): kept as the run's artifact, as Linux's beside its wheel.
       # The module's size and the map's are printed, each read under Bazel's
       # output path, as the test logs' step reads them (run 47676958474 found
-      # neither through the checkout's bazel-out); a run whose patterns built
+      # neither through the checkout's bazel-out); a run whose types built
       # no module has neither, and says so.
       - name: The module's map, copied out
         if: always() && runner.os == 'Windows'
@@ -290,23 +340,42 @@ jobs:
       # A test skipped as incompatible is a check this place lost: the
       # by-change tier's skips must be the [change] row of the one list of
       # the place's system, engine/bazel/skipped_on_linux.txt or
-      # skipped_on_windows.txt ($SKIPS), no more and no fewer. Narrowed
-      # patterns name fewer tests, so the check runs on the default ones
-      # alone, and says so otherwise. The full tier checks each row's skips
+      # skipped_on_windows.txt ($SKIPS), no more and no fewer. Named types
+      # name fewer tests, so the check runs on //... alone, and says so
+      # otherwise. The full tier checks each row's skips
       # beside that row's section of the list, every row however another
       # ended.
       - name: What was skipped as incompatible, beside the list
         if: always()
         env:
-          PATTERNS: ${{ inputs.patterns }}
+          TYPES: ${{ inputs.types }}
         run: >-
           if [ "$TIER" = full ]; then s=0; for row in $(bash engine/bazel/full.sh --place "${PLACE%%-*}" --rows); do
           echo "the row $row:" >> "$RUNNER_TEMP/skipped.txt"; just runner bazel skipped "$RUNNER_TEMP/full/$row.json" --expected "$SKIPS" --row "$row" >> "$RUNNER_TEMP/skipped.txt" 2>&1 || s=1; done;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"; fi;
-          if [ "$PATTERNS" != "//..." ]; then echo "The skip check did not run: the patterns ($PATTERNS) are not the default ones." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
+          if [ "$TYPES" != "//..." ]; then echo "The skip check did not run: the types ($TYPES) are not every test (//...)." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           if [ "$FLAVOR" != dev ]; then echo "The skip check did not run: its list's [change] row is dev's, and this run's flavour is $FLAVOR." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi;
           s=0; just runner bazel skipped "$RUNNER_TEMP/bep.json" --expected "$SKIPS" --row change > "$RUNNER_TEMP/skipped.txt" 2>&1 || s=$?;
           cat "$RUNNER_TEMP/skipped.txt"; { echo '```'; cat "$RUNNER_TEMP/skipped.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit "$s"
+      # The run's table, which `just` prints (validation/_remote.py): a row
+      # a type named, else one of every test, and the wheel's; or a row a
+      # row of the full tier. Written however the run ended: a row whose
+      # tests never ran is a failure.
+      - name: The table of what was tested
+        if: always()
+        run: >-
+          out="$RUNNER_TEMP/tested/bazel-$PLACE-tested.json";
+          if [ "$TIER" = full ]; then just runner bazel table "$out" --place "$PLACE" --full "$RUNNER_TEMP/full" $(bash engine/bazel/full.sh --place "${PLACE%%-*}" --rows);
+          else set -- --events "$RUNNER_TEMP/bep.json" --selected "$RUNNER_TEMP/targets.json";
+          if [ "$WHEEL" = true ]; then set -- "$@" --wheel "$RUNNER_TEMP/bep-wheel.json"; fi;
+          just runner bazel table "$out" --place "$PLACE" "$@"; fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bazel-${{ inputs.place }}-tested
+          path: ${{ runner.temp }}/tested
+          if-no-files-found: error
+          retention-days: 7
       # Files, not links into the output base, so the artifact holds them;
       # every configuration's, the release flavour's tests among them. A run
       # stopped before it built anything has none.
@@ -326,15 +395,15 @@ jobs:
           retention-days: 7
       # Bazel refreshes a disk-cache entry's time when it reads it: what is
       # older than the listing was not used. A failed run keeps everything,
-      # and so does a run of fewer targets than the whole (other patterns,
+      # and so does a run of fewer targets than the whole (named types,
       # or no wheel where the place builds one), which would prune every
       # other target's results, and so does a full run, whose rows read
       # other configurations' files, and so does a run of another flavour
       # than dev's, whose files are not the by-change tier's. Windows builds
-      # no wheel: its whole is the default patterns alone (part 8a's ruling
+      # no wheel: its whole is //... alone (part 8a's ruling
       # 13).
       - name: The disk cache, pruned of what this run did not use
-        if: success() && inputs.patterns == '//...' && inputs.flavor == 'dev' && (env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')
+        if: success() && inputs.types == '//...' && inputs.flavor == 'dev' && (env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')
         run: >-
           if [ "$TIER" = full ]; then echo "Not pruned: a full run keeps every configuration's files."; exit 0; fi;
           just runner bazel prune "$RUNNER_TEMP/listing.json"

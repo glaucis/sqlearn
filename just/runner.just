@@ -9,7 +9,9 @@
 #   just runner matrix <places>       the machines and wheels of an assembly
 #   just runner row <folder>          write the row of a job that is no command
 #   just runner stores <env|trim|evict>   the build cache's two stores
-#   just runner bazel <list|changed|prune|tested|ran|today> ...   a run of bazel.yml
+#   just runner bazel <list|changed|prune|tested|ran|skipped|select|table|today> ...
+#                                     a run of bazel.yml: `select <file>
+#                                     <task:type ...>` writes the types' labels
 #
 # One word says whose they are and none holds a system: `tools` picks its own by
 # the machine. All but those in just/run.just are shell alone, since the

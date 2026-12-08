@@ -1,7 +1,8 @@
 """Tests of starting a place's runs from here (``validation._remote``).
 
 ``gh`` is a stand-in that keeps its calls; the real one is never started. The
-types are the repository's own.
+types are the repository's own. Every run is one of ``bazel.yml`` a place,
+given type names its runner resolves (part 7b's ruling 15), never labels.
 """
 
 import itertools
@@ -26,81 +27,139 @@ def starts(line, options=()):
 
 
 def brief(found):
-    """Return each start as its workflow and its inputs' values."""
-    return [(s.workflow, *s.inputs.values()) for s in found]
+    """Return each start as its place, tier and types."""
+    assert {s.workflow for s in found} <= {"bazel.yml"}
+    return [(s.inputs["place"], s.inputs["tier"], s.inputs["types"]) for s in found]
 
 
-def test_a_piece_of_one_place_is_one_run():
-    """The words are the inputs, with nothing to translate (§4)."""
+def test_a_type_of_one_place_is_one_run_of_bazel_by_its_name():
+    """The runner resolves the name on its own checkout: no label is sent."""
     (start,), left = starts("test linux x64 python")
-    assert start.workflow == "run.yml"
+    assert start.workflow == "bazel.yml"
     assert start.inputs == {
         "place": "linux-x64",
-        "task": "test",
-        "types": "python",
-        "depth": "fast",
-        "options": "",
+        "tier": "change",
+        "types": "test:python",
+        "flavor": "dev",
+        "wheel": "false",
     }
+    assert not any("//" in value for value in start.inputs.values())
     assert left == []
 
 
 def test_a_system_is_a_run_for_each_of_its_processors():
-    """Places run side by side."""
-    found, _ = starts("test linux engine python deep")
+    """Places run side by side, the types in the task's order."""
+    found, _ = starts("test linux engine python")
     assert brief(found) == [
-        ("run.yml", "linux-x64", "test", "python engine", "deep", ""),
-        ("run.yml", "linux-arm64", "test", "python engine", "deep", ""),
+        ("linux-x64", "change", "test:python test:engine"),
+        ("linux-arm64", "change", "test:python test:engine"),
     ]
 
 
-def test_the_wheel_has_a_run_of_its_own():
-    """Its steps are its own, so the types beside it keep theirs."""
-    found, _ = starts("build macos module package")
-    assert [(s.workflow, dict(s.inputs)) for s in found] == [
-        (
-            "run.yml",
-            {
-                "place": "macos-arm64",
-                "task": "build",
-                "types": "module",
-                "depth": "fast",
-                "options": "",
-            },
-        ),
-        ("wheels.yml", {"place": "macos-arm64"}),
+def test_verify_by_change_sends_every_test_and_the_wheel():
+    """`//...`, the by-change tier whole, as `verify local` runs it."""
+    found, left = starts("verify linux")
+    assert brief(found) == [
+        ("linux-x64", "change", "//..."),
+        ("linux-arm64", "change", "//..."),
+    ]
+    assert {s.inputs["wheel"] for s in found} == {"true"}
+    assert left == []
+
+
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_verify_deep_or_sweep_is_the_full_tier(depth):
+    """The place's full tier, every row afresh."""
+    found, _ = starts(f"verify linux {depth}")
+    assert brief(found) == [
+        ("linux-x64", "full", "//..."),
+        ("linux-arm64", "full", "//..."),
     ]
 
 
-def test_the_wheel_alone_starts_no_other_run():
-    """Nothing is beside it."""
-    found, _ = starts("build linux x64 package")
-    assert brief(found) == [("wheels.yml", "linux-x64")]
+def test_a_type_at_deep_is_the_places_full_tier():
+    """ASSUMPTION (part 7b's ruling 15, read as task 10 built it): a deep
+    type runs the place's full tier whole, whose dev row runs every test
+    afresh, its own among them."""
+    found, _ = starts("test linux x64 python deep")
+    assert brief(found) == [("linux-x64", "full", "//...")]
 
 
-def test_verify_everywhere_is_one_run_of_the_places_that_are_ready():
-    """Windows is being brought up (#89), and is said to be left out."""
-    found, left = starts("verify everywhere deep")
-    assert [(s.workflow, dict(s.inputs)) for s in found] == [
-        ("verify.yml", {"places": "macos-arm64 linux-x64 linux-arm64", "depth": "deep"})
+def test_a_row_type_is_the_full_tier():
+    """test sanitize is rows of full.sh: the full tier runs them."""
+    found, _ = starts("test linux x64 sanitize")
+    assert brief(found) == [("linux-x64", "full", "//...")]
+
+
+def test_everywhere_is_each_place_bazel_has_that_is_not_staged():
+    """macOS is not yet one of bazel.yml's places (task 11); Windows is
+    staged, outside everywhere (ruling 27): each left out, and said."""
+    found, left = starts("verify everywhere")
+    assert brief(found) == [
+        ("linux-x64", "change", "//..."),
+        ("linux-arm64", "change", "//..."),
     ]
     assert [(d.name, d.code) for d in left] == [
         ("windows-x64_verify", 0),
         ("windows-arm64_verify", 0),
+        ("macos-arm64_verify", 0),
     ]
     assert all("left out" in d.said for d in left)
 
 
 def test_verify_of_a_staged_system_runs_it():
-    """By its own name a staged place runs (§3.6)."""
+    """By its own name a staged place runs (ruling 27)."""
     found, left = starts("verify windows")
-    assert found[0].inputs["places"] == "windows-x64 windows-arm64"
+    assert brief(found) == [
+        ("windows-x64", "change", "//..."),
+        ("windows-arm64", "change", "//..."),
+    ]
+    assert {s.inputs["wheel"] for s in found} == {"false"}
     assert left == []
 
 
-def test_an_option_reaches_the_run():
-    """It stands before the task there too."""
-    (start,), _ = starts("test linux x64 engine", ["flavor=tsan"])
-    assert start.inputs["options"] == "flavor=tsan"
+def test_a_place_bazel_has_not_is_refused():
+    """Nothing starts where bazel.yml has no runner."""
+    with pytest.raises(_words.Refused, match=r"bazel\.yml has no place macos-arm64"):
+        starts("test macos python")
+
+
+def test_flavor_reaches_the_run():
+    """It stands before the task there too, as bazel.yml's input."""
+    (start,), _ = starts("test linux x64 engine", ["flavor=debug"])
+    assert start.inputs["flavor"] == "debug"
+
+
+def test_an_option_bazel_takes_not_is_refused():
+    """bazel.yml has flavor alone: python= would be lost on the way."""
+    with pytest.raises(_words.Refused, match=r"python=3\.13"):
+        starts("test linux x64 python", ["python=3.13"])
+
+
+def test_a_flavor_beside_the_full_tier_is_refused():
+    """A full run's rows name their own flavours, as bazel.yml refuses."""
+    with pytest.raises(_words.Refused, match="flavor=debug"):
+        starts("test linux x64 engine deep", ["flavor=debug"])
+
+
+def test_a_plain_type_is_left_out_and_said():
+    """A recipe that is no Bazel selection has no name the runner resolves."""
+    found, left = starts("check linux x64 format lockfile")
+    assert brief(found) == [("linux-x64", "change", "check:format")]
+    assert [(d.name, d.code) for d in left] == [("linux-x64_check_lockfile", 0)]
+    assert "just check local lockfile" in left[0].said
+
+
+def test_plain_types_alone_are_refused():
+    """Nothing would run."""
+    with pytest.raises(_words.Refused, match="check lockfile"):
+        starts("check linux x64 lockfile")
+
+
+def test_no_check_runs_on_windows():
+    """Part 8a's ruling 9: bazel.yml filters the checks out there."""
+    with pytest.raises(_words.Refused, match="no check runs on Windows"):
+        starts("check windows x64 format")
 
 
 def test_a_piece_that_does_not_exist_there_is_refused():
@@ -112,14 +171,9 @@ def test_a_piece_that_does_not_exist_there_is_refused():
 
 def test_a_piece_that_exists_in_one_place_alone_is_left_out_of_the_others():
     """As a local command does with a type that is not on its system."""
-    found, left = starts("test everywhere python leaks")
-    assert [s.inputs["types"] for s in found] == ["python leaks", "python", "python"]
-    assert [d.name for d in left] == [
-        "windows-x64_test",
-        "windows-arm64_test",
-        "linux-x64_test_leaks",
-        "linux-arm64_test_leaks",
-    ]
+    found, left = starts("test windows python sql")
+    assert [s.inputs["types"] for s in found] == ["test:python", "test:python"]
+    assert [d.name for d in left] == ["windows-x64_test_sql", "windows-arm64_test_sql"]
 
 
 @pytest.mark.parametrize(
@@ -141,7 +195,7 @@ def test_a_benchmark_never_starts_elsewhere():
 
 
 def test_verify_takes_no_option_elsewhere():
-    """Its machines' own commands have theirs."""
+    """Its tiers name their own flavours."""
     with pytest.raises(_words.Refused, match="flavor=tsan"):
         starts("verify linux", ["flavor=tsan"])
 
@@ -216,9 +270,10 @@ class Gh:
             if run not in self.rows:
                 return subprocess.CompletedProcess(args, 1, "", "no artifact matches")
             folder = Path(args[args.index("--dir") + 1])
+            # As gh writes a pattern's artifacts: a folder each.
             for name, rows in self.rows[run].items():
-                (folder / f"table-{name}").mkdir()
-                path = folder / f"table-{name}" / f"{name}.json"
+                (folder / name).mkdir()
+                path = folder / name / f"{name}.json"
                 path.write_text(json.dumps(rows))
         return subprocess.CompletedProcess(args, 0, out, "")
 
@@ -236,7 +291,7 @@ def piece(name, said="passed", code=0):
 def gh(repo):
     """A stand-in whose first run passes with one row."""
     made = Gh(repo)
-    made.rows[1] = {"linux-x64-test-python": [piece("linux-x64_test_python")]}
+    made.rows[1] = {"bazel-linux-x64-tested": [piece("linux-x64 test python")]}
     return made
 
 
@@ -253,17 +308,21 @@ def test_a_run_is_started_on_the_branch_with_its_inputs(repo, gh):
     """By GitHub's own call, which answers with the run's id."""
     assert run(repo, gh) == 0
     (call,) = gh.started()
-    assert "repos/{owner}/{repo}/actions/workflows/run.yml/dispatches" in call
+    assert "repos/{owner}/{repo}/actions/workflows/bazel.yml/dispatches" in call
     assert "ref=work" in call
     assert "inputs[place]=linux-x64" in call
-    assert "inputs[types]=python" in call
+    assert "inputs[tier]=change" in call
+    assert "inputs[types]=test:python" in call
+    assert not [word for word in call if "//" in word]
 
 
 def test_the_table_is_the_runs(repo, gh, capsys):
     """A command ends with the same table wherever it ran (§4)."""
     run(repo, gh)
     out = capsys.readouterr().out
-    assert "linux-x64_test_python  passed  1.5 s" in out
+    assert "linux-x64 test python  passed  1.5 s" in out
+    (download,) = [c for c in gh.calls if c[:2] == ["run", "download"]]
+    assert download[download.index("--pattern") + 1] == "bazel-*-tested"
 
 
 def test_the_tables_title_is_the_command(repo, gh, capsys):
@@ -276,9 +335,9 @@ def test_a_failed_row_is_the_commands_code(repo, gh, capsys):
     """The first failure's code, as here."""
     gh.conclusion[1] = "failure"
     gh.rows[1] = {
-        "linux-x64-test-python": [
-            piece("linux-x64_test_python"),
-            piece("linux-x64_test_engine", "failed (exit 7)", 7),
+        "bazel-linux-x64-tested": [
+            piece("linux-x64 test python"),
+            piece("linux-x64 test engine", "failed (exit 7)", 7),
         ]
     }
     assert run(repo, gh) == 7
@@ -315,33 +374,36 @@ def test_a_run_with_no_table_never_passed(repo, gh, capsys, conclusion):
     assert f"no table: the run ended as {conclusion}, https://x/runs/1" in out
 
 
-def test_a_machine_that_was_lost_is_named(repo, gh, capsys):
-    """Another's failure does not hide it: each table a run should write is
-    there, or said not to be, with the address."""
+def test_a_place_that_was_lost_is_named(repo, gh, capsys):
+    """Another's failure does not hide it: each place's table is there, or
+    said not to be, with its run's address."""
     gh.conclusion[1] = "failure"
-    gh.rows[1] = {
-        "macos-arm64-verify-proof": [piece("macos-arm64_test_python", "failed", 7)],
-        "macos-arm64-verify-slow": [piece("macos-arm64_test_fuzz")],
-    }
-    words = _words.Words(("macos-arm64", "linux-x64"), (), "fast")
+    gh.rows[1] = {"bazel-linux-x64-tested": [piece("linux-x64 by change", "f", 7)]}
+    gh.conclusion[2] = "failure"
+    words = _words.Words(("linux-x64", "linux-arm64"), (), "fast")
     assert _remote.run("verify", words, (), {}, repo, gh=gh) == 7
     out = capsys.readouterr().out
-    for name in (
-        "linux-x64-verify-proof",
-        "macos-arm64-build-package",
-        "linux-x64-build-package",
-    ):
-        assert re.search(
-            rf"{name} +no table: the run ended as failure, https://x/runs/1", out
-        )
-    assert "macos-arm64-verify-proof" not in out
+    assert re.search(
+        r"bazel-linux-arm64-tested +no table: the run ended as failure, "
+        r"https://x/runs/2",
+        out,
+    )
+    assert "bazel-linux-x64-tested" not in out
 
 
-def test_the_tables_of_several_types_are_one(repo, gh):
-    """A run's table is named by its words, as the runner names it."""
-    gh.rows[1] = {"linux-x64-test-engine+python": [piece("linux-x64_test_python")]}
+def test_each_type_is_a_row_of_the_one_table(repo, gh, capsys):
+    """A run's table is its place's, a row a type, as the runner writes it."""
+    gh.rows[1] = {
+        "bazel-linux-x64-tested": [
+            piece("linux-x64 test python"),
+            piece("linux-x64 test engine"),
+        ]
+    }
     words = _words.Words(("linux-x64",), ("engine", "python"), "fast")
     assert run(repo, gh, words) == 0
+    out = capsys.readouterr().out
+    assert "linux-x64 test python" in out
+    assert "linux-x64 test engine" in out
 
 
 def test_a_failed_run_whose_rows_passed_still_fails(repo, gh, capsys):
@@ -353,7 +415,7 @@ def test_a_failed_run_whose_rows_passed_still_fails(repo, gh, capsys):
 
 def test_a_table_that_cannot_be_read_never_passed(repo, gh, capsys):
     """Rows of another shape are no answer."""
-    gh.rows[1] = {"linux-x64-test-python": [{"unknown": 1}]}
+    gh.rows[1] = {"bazel-linux-x64-tested": [{"unknown": 1}]}
     assert run(repo, gh) == 1
     assert "no table" in capsys.readouterr().out
 
@@ -421,7 +483,8 @@ def test_dry_starts_nothing(repo, gh, capsys):
     """It says what it would start."""
     assert run(repo, gh, dry=True) == 0
     assert gh.calls == []
-    assert "would start run.yml: linux-x64 test python fast" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "would start bazel.yml: linux-x64 change test:python dev false" in said
 
 
 @pytest.mark.parametrize("state", ["untracked", "unpushed", "no upstream"])

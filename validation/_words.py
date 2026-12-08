@@ -12,6 +12,11 @@ from dataclasses import dataclass
 DEPTHS = ("fast", "deep", "sweep")
 """How far earlier passes are trusted; the first is the default."""
 
+TIERS = {"fast": "change", "deep": "full", "sweep": "full"}
+"""Each depth as a tier of ``bazel.yml`` on GitHub: ``fast`` the by-change
+tier, ``deep`` and ``sweep`` the full tier, every row afresh (part 7b's ruling
+15: a runner keeps no record to compare a sweep with)."""
+
 SYSTEMS = {
     "macos": ("arm64",),
     "linux": ("x64", "arm64"),

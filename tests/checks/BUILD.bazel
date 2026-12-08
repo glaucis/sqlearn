@@ -10,10 +10,6 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 sq_pytest_files(
     files = glob(["test_*.py"]),
     not_ported = {
-        "test_actions.py": (
-            "R: the workflows' shape and their cache layers, rewritten when the " +
-            "workflows run Bazel (part 4, then part 7)"
-        ),
         "test_engine_groups.py": "D: CMake's groups, which Bazel's targets replace",
         "test_pins_check.py": (
             "R: sq_check_pins() by cmake -P, whose Bazel twin is " +
@@ -70,6 +66,14 @@ sq_pytest_files(
                 ),
             }},
             "tree": True,
+        },
+        # bazel.yml's shape, held to validation/_places.py and the commands
+        # that start it; the justfiles, for the types `just` sends.
+        "test_actions.py": {
+            "data": [
+                "//:github_workflows",
+                "//:justfiles",
+            ],
         },
         "test_tools_fetch.py": {"data": ["//:.bazelversion"]},
         "test_workflows.py": {

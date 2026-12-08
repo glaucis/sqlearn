@@ -32,8 +32,9 @@ _runner-row rows:
 _runner-stores what:
     @uv run --no-project python -m validation._build_cache "$1"
 
-# A run of bazel.yml: its tests from the build events, the cache entry's three
-# paths listed, changed or pruned, today's tests (validation/_bazel_runs.py)
+# A run of bazel.yml: the labels of the types it was given (select), its
+# tests and its table from the build events, the cache entry's three paths
+# listed, changed or pruned, today's tests (validation/_bazel_runs.py)
 [private]
 [positional-arguments]
 _runner-bazel *args:

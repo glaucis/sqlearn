@@ -847,50 +847,48 @@ def test_duckdbs_ccache_size_says_why_it_reads_none():
     assert "no DuckDB ccache restored" in run
 
 
-def test_bazels_patterns_follow_the_end_of_options():
-    """Windows' default patterns hold negative ones (-//engine/...), which
-    Bazel takes only after `--`: every step that hands the patterns to
-    Bazel puts them there."""
-    steps = [
-        s
-        for s in _bazel()["jobs"]["bazel"]["steps"]
-        if '"${patterns[@]}"' in s.get("run", "")
-    ]
-    assert [s["name"] for s in steps] == ["The tests' targets, built", "The tests"]
-    for step in steps:
-        assert step["run"].count('"${patterns[@]}"') == 1, step["name"]
-        assert '-- "${patterns[@]}"' in step["run"], step["name"]
-
-
-@pytest.mark.parametrize(
-    "given",
-    ["//...", "//engine/... -//engine/bench/...", "//x:all"],
-)
-@pytest.mark.parametrize("name", ["The tests' targets, built", "The tests"])
-def test_bazels_patterns_are_the_given_ones_on_every_place(tmp_path, name, given):
-    """The given patterns are what Bazel builds and tests, on every place,
-    Windows' default //... too since part 8b gave Windows its Python (task
-    10; before it, ruling 19 kept Windows to the engine's tests): each step
-    reads them from
-    its own environment, never through $GITHUB_ENV, where a newline in the
-    input could set another variable."""
-    assert _bazel_step(name)["env"]["PATTERNS"] == "${{ inputs.patterns }}"
-    called = tmp_path / "called"
-    bazel = tmp_path / "tools" / "bin" / "bazel"
-    bazel.parent.mkdir(parents=True)
-    bazel.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > {called}\n')
-    bazel.chmod(0o755)
-    found, _ = _run_bazel_step(
-        name,
-        tmp_path,
-        PATTERNS=given,
-        TIER="change",
-        FLAVOR="dev",
-        TAG_FILTERS="-full",
+def test_bazel_builds_and_tests_the_chosen_targets_alone():
+    """The tests' build and the tests read the one file of targets the step
+    before wrote, //... or the named types' labels; an explicit label this
+    place cannot build is skipped, as //... skips it, not an error."""
+    for name in ("The tests' targets, built", "The tests"):
+        run = _bazel_step(name)["run"]
+        assert run.count('--target_pattern_file="$RUNNER_TEMP/targets.txt"') == 1
+        assert "--skip_incompatible_explicit_targets" in run, name
+        assert "patterns" not in run, name
+    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
+    assert names.index("The tests' targets, chosen") < names.index(
+        "The tests' targets, built"
     )
+
+
+def test_bazels_every_test_is_one_pattern(tmp_path):
+    """//..., verify's, is written as it is: nothing is asked of the
+    query."""
+    _fake_just(tmp_path / "bin", "", 1)
+    found, _ = _run_bazel_step("The tests' targets, chosen", tmp_path, TYPES="//...")
     assert found == 0
-    words = called.read_text().splitlines()
-    assert words[words.index("--") + 1 :] == given.split()
+    assert (tmp_path / "targets.txt").read_text() == "//...\n"
+    assert not (tmp_path / "bin" / "args").exists()
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_bazels_named_types_are_resolved_on_the_runner(tmp_path, code):
+    """The type names reach `just runner bazel select` one word each, read
+    from the step's own environment, never through $GITHUB_ENV, where a
+    newline in the input could set another variable; its failure (a type
+    that names no test) is the step's."""
+    step = _bazel_step("The tests' targets, chosen")
+    assert step["env"]["TYPES"] == "${{ inputs.types }}"
+    assert step["if"] == "inputs.tier != 'full'"
+    _fake_just(tmp_path / "bin", "", code)
+    found, _ = _run_bazel_step(
+        "The tests' targets, chosen", tmp_path, TYPES="test:python check:format"
+    )
+    assert found == code
+    assert (tmp_path / "bin" / "args").read_text() == (
+        f"runner bazel select {tmp_path}/targets.txt test:python check:format\n"
+    )
 
 
 def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
@@ -961,8 +959,9 @@ def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
 
 
 def test_bazel_is_started_by_hand_alone():
-    """No bot or schedule moves what it reads (ADR 0086)."""
-    assert list(_on(_bazel())) == ["workflow_dispatch"]
+    """By hand or by `just`, or called by a workflow started so: no bot or
+    schedule moves what it reads (ADR 0086)."""
+    assert list(_on(_bazel())) == ["workflow_dispatch", "workflow_call"]
 
 
 def _bazel_step(name: str) -> dict[str, Any]:
@@ -1018,10 +1017,10 @@ def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
     and so would a run of another flavour than dev's, the by-change
     tier's."""
     prune = _bazel_step("The disk cache, pruned of what this run did not use")
-    default = _on(_bazel())["workflow_dispatch"]["inputs"]["patterns"]["default"]
+    default = _on(_bazel())["workflow_dispatch"]["inputs"]["types"]["default"]
     assert default == "//..."
     assert prune["if"] == (
-        f"success() && inputs.patterns == '{default}' && "
+        f"success() && inputs.types == '{default}' && "
         "inputs.flavor == 'dev' && "
         "(env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')"
     )
@@ -1120,7 +1119,7 @@ def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
     found, summary = _run_bazel_step(
         SKIP_CHECK,
         tmp_path,
-        PATTERNS="//...",
+        TYPES="//...",
         FLAVOR="dev",
         SKIPS="engine/bazel/skipped_on_windows.txt",
     )
@@ -1131,10 +1130,10 @@ def test_bazels_skip_check_fails_the_run_as_the_check_does(tmp_path, code):
     assert "--expected engine/bazel/skipped_on_windows.txt --row change" in args
 
 
-def test_bazels_skip_check_says_it_did_not_run_on_narrowed_patterns(tmp_path):
+def test_bazels_skip_check_says_it_did_not_run_on_named_types(tmp_path):
     """Fewer tests named are fewer skipped: no check, said in the summary."""
     _fake_just(tmp_path / "bin", "", 1)
-    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, PATTERNS="//engine/...")
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, TYPES="test:python")
     assert found == 0
     assert "The skip check did not run" in summary
     assert not (tmp_path / "bin" / "args").exists()
@@ -1145,9 +1144,7 @@ def test_bazels_skip_check_says_it_did_not_run_in_another_flavour(tmp_path, flav
     """The list's [change] row is dev's: in another flavour other tests are
     skipped (the canaries), so no check, said in the summary."""
     _fake_just(tmp_path / "bin", "", 1)
-    found, summary = _run_bazel_step(
-        SKIP_CHECK, tmp_path, PATTERNS="//...", FLAVOR=flavor
-    )
+    found, summary = _run_bazel_step(SKIP_CHECK, tmp_path, TYPES="//...", FLAVOR=flavor)
     assert found == 0
     assert f"this run's flavour is {flavor}" in summary
     assert not (tmp_path / "bin" / "args").exists()
