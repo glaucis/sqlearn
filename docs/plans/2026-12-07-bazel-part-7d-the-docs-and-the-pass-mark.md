@@ -137,7 +137,7 @@ counted again, part 1's finding 3).
 - Test: `just check local links spelling`, `//tests/docs:test_commands`,
   `//tests/checks:test_justfile` (if `CLAUDE.md`'s commands are read there)
 
-- [ ] **Step 1: The failing check**: the grep below, one line in the shell →
+- [x] **Step 1: The failing check**: the grep below, one line in the shell →
   the hits to settle, each listed in the report with its fate (edited,
   history, or the step's project):
 
@@ -145,10 +145,10 @@ counted again, part 1's finding 3).
   git grep -nE 'CMake|cmake --|preset|ctest|CTest|scikit-build|uv sync builds' -- CLAUDE.md 'docs/adr/*.md' docs/specs/bazel.md docs/specs/foundation.md
   ```
 
-- [ ] **Step 2: Write** the edits and the moves.
-- [ ] **Step 3: Run** → the grep's every hit is history or the step's; `just
+- [x] **Step 2: Write** the edits and the moves.
+- [x] **Step 3: Run** → the grep's every hit is history or the step's; `just
   check local links spelling` pass; `just fmt local all` changes nothing.
-- [ ] **Step 4: Commit**: `docs: the ADRs, the specs and CLAUDE.md after the
+- [x] **Step 4: Commit**: `docs: the ADRs, the specs and CLAUDE.md after the
   cut-over (#106)`.
 
 ### Task 21: The measurements
