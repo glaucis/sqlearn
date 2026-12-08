@@ -105,7 +105,7 @@ index plan's "Part 7, from part 4" and "from part 8".
   `cold` and `version` (task 13 fills them); `just runner bazel select
   <file> <task:type ...>`.
 
-- [ ] **Step 1: Write the failing tests**: `just test linux x64 python` (a
+- [x] **Step 1: Write the failing tests**: `just test linux x64 python` (a
   stand-in `gh` recording its arguments) dispatches `bazel.yml` with
   `place=linux-x64`, `tier=change` and `types=test:python`, no label in its
   arguments; `verify linux` sends `types=//...`; `verify linux deep` sends
@@ -118,13 +118,13 @@ index plan's "Part 7, from part 4" and "from part 8".
   runners' labels equal to `_places`', every action pinned, "nothing else
   starts by itself": no `schedule` but `weekly.yml`'s, no `push` but
   `checks.yml`'s and `site.yml`'s).
-- [ ] **Step 2: Run** → fail.
-- [ ] **Step 3: Write** them.
-- [ ] **Step 4: Runs [GitHub]**: push; `just test linux python engine` → two
+- [x] **Step 2: Run** → fail.
+- [x] **Step 3: Write** them.
+- [x] **Step 4: Runs [GitHub]**: push; `just test linux python engine` → two
   runs (x64, arm64), green, its table printed with each type's rows; `just
   verify windows` → two Windows runs by change, green. Each run's tests'
   count beside part 6's and part 8's by-change counts.
-- [ ] **Step 5: Commit**: `ci: just's GitHub places start bazel.yml (#106)`.
+- [x] **Step 5: Commit**: `ci: just's GitHub places start bazel.yml (#106)`.
 
 ### Task 11: macOS among `bazel.yml`'s places
 
