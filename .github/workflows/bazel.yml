@@ -255,14 +255,6 @@ jobs:
       # names no test. The labels are named explicitly, so a test this
       # place cannot build is skipped, not an error (the skip check does
       # not run then).
-      - name: "[DEBUG-sdk7] the SDK the locked LLVM reads"
-        if: runner.os == 'macOS'
-        run: >-
-          set -x; o=$(tools/bin/bazel info output_base);
-          tools/bin/bazel build --config=ci --config=llvm --config=dev --disk_cache= --noremote_accept_cached --verbose_failures -s @rapidcheck//:random 2>&1 | grep -v "^  '/App" | tail -80 || true;
-          find "$o/execroot/_main/bazel-out" -path '*rapidcheck/_objs/random/Random.d' -exec sh -c 'echo "== $1"; grep -c Xcode_27.1 "$1"; grep -c Xcode_27.2 "$1"; head -c 1500 "$1"' sh {} \; || true;
-          grep -c Xcode_27.1 "$o/external/+sq_locked_llvm+sq_locked_llvm/module.modulemap" || true; grep -c Xcode_27.2 "$o/external/+sq_locked_llvm+sq_locked_llvm/module.modulemap" || true;
-          cat "$o/external/+sq_locked_llvm+sq_locked_llvm/BUILD.bazel" || true
       - name: The tests' targets, chosen
         if: inputs.tier != 'full'
         env:
