@@ -533,6 +533,14 @@ reopen what he has ruled.
 
 ## Just finished
 
+- **The clean-up after the move** (2026-12-08, on his word): here,
+  `just clean local stale`, `uv cache prune` (20.6 GiB), the Bazel
+  prototype's output base `~/Library/Caches/bazel` (2.8 GB) and the old CMake
+  build's ccache `~/Library/Caches/ccache` (4.4 GB) removed, 94 to 121 GiB
+  free; the stores of the stores page kept. On GitHub, `bazel-part-7`'s five
+  cache entries (3.4 GB) deleted and every merged branch. The part sessions
+  archived, all but part 8's, which still had live work.
+
 - **Merged and cleaned up after the move to Bazel** (2026-12-08):
   `bazel-part-7` merged into `main` (`6e27a64`) and pushed; `bazel.yml` green
   on `main` for every place (macos-arm64 48143281667, linux-x64 48143287787,
