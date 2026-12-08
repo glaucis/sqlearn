@@ -58,6 +58,13 @@ took 365; issue #90). With the organisation's Actions budget at $0, the cache
 turns read-only once storage passes 10 GB: runs still restore, and save nothing.
 GitHub evicts the least recently used caches only past the 50 GB limit.
 
+Right after part 7's merge `main` holds no Bazel entry of any place: `site.yml`,
+which reads Linux x64's and saves none, builds DuckDB's step cold until a
+`bazel.yml` run on `main` saves one, and the old workflows' layers on `main`
+stay until `main` holds a Bazel entry of their place. Windows is staged (#89),
+so its `build-Windows-*` layers on `main` go at the first Windows `bazel.yml`
+run on `main`, or after GitHub's 365 days unused.
+
 Bazel's caches depart from the rule of the two layers below, that a branch
 saves nothing: `bazel.yml` is proven on a branch (part 4 of
 [the move to Bazel](../specs/bazel.md)), so each place's newest entry on each
