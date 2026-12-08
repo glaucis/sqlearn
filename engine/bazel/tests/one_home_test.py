@@ -258,13 +258,17 @@ def skip_scheme(name: str, text: str) -> list[str]:
 
 def second_skip_lists(files: dict[str, str], skips: dict[str, str]) -> list[str]:
     """Return each place a Bazel file writes a label of a skip list."""
+    # Each list's labels and each file's literals read once: read again for
+    # every literal they took over 60 s on Windows' runner (part 7, task 22).
+    labels = {name: set(skip_labels(listed)) for name, listed in skips.items()}
+    strings = {path: list(literals(path, text)) for path, text in files.items()}
     return [
         f"{place}: {value} is listed in {name}, the one list of the tests "
         "skipped on its system"
-        for name, listed in skips.items()
-        for path, text in files.items()
-        for value, place in literals(path, text)
-        if value in set(skip_labels(listed))
+        for name in skips
+        for path in files
+        for value, place in strings[path]
+        if value in labels[name]
     ]
 
 
