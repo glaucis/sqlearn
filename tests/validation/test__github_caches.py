@@ -1,7 +1,6 @@
 """What ``just clean local caches`` decides: which Actions caches go."""
 
 import json
-import re
 import subprocess
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -54,102 +53,103 @@ LEGACY = [
 """The nine keys of 2026-11-30, of the workflows before."""
 
 
-def test_the_newest_of_sqlearns_slot_is_kept() -> None:
-    """A passed run saves its own, and the one it replaces goes (spec §6.5)."""
-    old = _cache(1, f"{OURS}-100-1", created="2026-11-30T10:00:00Z")
-    new = _cache(2, f"{OURS}-200-1", created="2026-11-30T12:00:00Z")
-    for order in ([old, new], [new, old]):
-        assert _ids(gc.plan(order)[0]) == [1]
+LIVE = [
+    "sqlearn-linux-x64-site-47732500773-1",
+    "sqlearn-linux-x64-proof-46779747772-1",
+    "sqlearn-linux-arm64-wheel-46779747772-1",
+    "sqlearn-linux-x64-wheel-46779747772-1",
+    "sqlearn-linux-arm64-proof-46779747772-1",
+    "sqlearn-macos-arm64-wheel-46861386859-1",
+    "duckdb-macos-arm64-d5025de8de74c6da039886f80d8c1e16492ae595",
+    "sqlearn-macos-arm64-slow-46861386859-1",
+    "sqlearn-macos-arm64-proof-46861386859-1",
+    "duckdb-linux-x64-3ed5ab28e5284b91f16524dcd5bf9f7ecf07f5aa",
+    "duckdb-linux-arm64-22668098c81684fe68f02ff1fa3912e543809854",
+    f"build-Windows-ARM64-windows-engine-{H1}",
+    f"build-Windows-X64-windows-engine-{H1}",
+]
+"""main's old layers as GitHub listed them on 2026-12-08 (part 7b's task 13)."""
 
 
-def test_two_runs_that_ended_out_of_order_keep_the_one_saved_last() -> None:
-    """The run started first may end last: what was saved last is the newest,
-    which is what GitHub restores, whatever was read since."""
-    late = _cache(
-        1, f"{OURS}-100-1", created="2026-11-30T12:00:00Z", accessed="2026-11-30T12:00Z"
+def _on_main(place: str, id: int = 900) -> Cache:
+    """A Bazel entry of `place` saved on main, read just now."""
+    return _cache(
+        id,
+        f"bazel-{place}-{id}-1",
+        created="2026-12-04T11:00:00Z",
+        accessed="2026-12-04T11:00:00Z",
     )
-    early = _cache(
-        2, f"{OURS}-200-1", created="2026-11-30T10:00:00Z", accessed="2026-11-30T14:00Z"
+
+
+@pytest.mark.parametrize("key", [*LIVE, *LEGACY])
+def test_an_old_layer_stays_on_main_until_main_has_a_bazel_entry(key: str) -> None:
+    """The old workflows on main still read their layers until the merge:
+    owned, and kept, though a branch's Bazel entry of its place stands."""
+    branch = _bazel(1, "linux-x64")
+    caches = [_cache(1000, key), branch]
+    assert gc.plan(caches, now=NOW) == ([], [])
+
+
+def test_the_old_layers_of_a_place_go_once_main_has_its_bazel_entry() -> None:
+    """That place's, of every kind, and no other's: macOS's three slots,
+    DuckDB's layer and the builds before them, Linux's left."""
+    caches = [_cache(1000 + i, key) for i, key in enumerate([*LIVE, *LEGACY])]
+    delete, unowned = gc.plan([*caches, _on_main("macos-arm64")], now=NOW)
+    gone = sorted(c.key for c in delete)
+    assert gone == sorted(
+        c.key
+        for c in caches
+        if c.key.startswith(("sqlearn-macos-arm64-", "duckdb-macos-arm64-"))
+        or c.key.startswith("build-macOS-ARM64-")
     )
-    assert _ids(gc.plan([late, early])[0]) == [2]
+    assert unowned == []
 
 
-def test_two_saved_at_once_keep_the_greater_id() -> None:
-    """A tie is broken the same way whatever the order listed."""
-    a, b = _cache(1, f"{OURS}-100-1"), _cache(2, f"{OURS}-100-2")
-    for order in ([a, b], [b, a]):
-        assert _ids(gc.plan(order)[0]) == [1]
+def test_every_old_layer_goes_once_main_has_every_places_bazel_entry() -> None:
+    """After the merge (task 22), the runs on main free all of them."""
+    caches = [_cache(1000 + i, key) for i, key in enumerate([*LIVE, *LEGACY])]
+    entries = [_on_main(p, 900 + i) for i, p in enumerate(_places.PLACES)]
+    delete, unowned = gc.plan([*caches, *entries], now=NOW)
+    assert _ids(delete) == _ids(caches)
+    assert unowned == []
 
 
-def test_each_slot_keeps_its_own() -> None:
-    """Another place's, or another slot's, is not an older one of it."""
-    caches = [
-        _cache(1, f"{OURS}-100-1"),
-        _cache(2, "sqlearn-linux-x64-site-200-1"),
-        _cache(3, "sqlearn-linux-arm64-proof-300-1"),
-    ]
-    assert gc.plan(caches) == ([], [])
+def test_an_unread_bazel_entry_on_main_frees_no_old_layer() -> None:
+    """One that goes itself stands for nothing."""
+    unread = _cache(
+        900,
+        "bazel-linux-x64-900-1",
+        created="2026-11-20T00:00:00Z",
+        accessed="2026-11-20T00:00:00Z",
+    )
+    layer = _cache(1, f"{DUCKDB}-{H1}")
+    assert gc.plan([layer, unread], now=NOW) == ([unread], [])
 
 
-def test_the_last_read_of_a_toolchains_duckdb_is_kept() -> None:
-    """A hash goes out of use when a compiler, DuckDB or the settings change;
-    going back to it and forth reads each, so the last read is today's."""
-    old = _cache(2, f"{DUCKDB}-{H1}", accessed="2026-11-20T00:00:00Z")
-    new = _cache(1, f"{DUCKDB}-{H2}", accessed="2026-11-28T00:00:00Z")
-    for order in ([old, new], [new, old]):
-        assert _ids(gc.plan(order)[0]) == [2]
-
-
-def test_duckdbs_layer_of_no_place_is_deleted() -> None:
-    """No job names it, so nothing reads it: the wheels' container's, once."""
+def test_an_old_layer_of_no_place_is_deleted() -> None:
+    """No job names it, so nothing reads it: the wheels' container's, once,
+    and an Intel Mac's."""
     caches = [
         _cache(1, f"{DUCKDB}-{H1}"),
         _cache(2, f"duckdb-manylinux-x64-{H1}"),
         _cache(3, f"duckdb-manylinux-arm64-{H2}"),
         _cache(4, f"duckdb-macos-x64-{H1}"),
-        *(_cache(10 + i, f"duckdb-{p}-{H1}") for i, p in enumerate(_places.PLACES)),
+        _cache(5, "sqlearn-macos-x64-proof-100-1"),
+        _cache(6, f"build-macOS-X64-macos-engine-{H1}"),
     ]
-    caches = [c for c in caches if c.id != 11]
-    delete, unowned = gc.plan(caches)
-    assert _ids(delete) == [2, 3, 4]
+    delete, unowned = gc.plan(caches, now=NOW)
+    assert _ids(delete) == [2, 3, 4, 5, 6]
     assert unowned == []
 
 
-def test_the_old_caches_stay_until_new_ones_stand() -> None:
-    """The old goes only once a newer good one is saved (spec §6.5, §10)."""
-    caches = [_cache(i, key) for i, key in enumerate(LEGACY)]
-    assert gc.plan(caches) == ([], [])
-
-
-def test_duckdbs_layer_alone_frees_no_old_cache() -> None:
-    """It is half of what the old one held."""
-    caches = [_cache(1, LEGACY[-1]), _cache(2, f"{DUCKDB}-{H1}")]
-    assert gc.plan(caches) == ([], [])
-
-
-def test_the_old_caches_of_a_place_go_once_it_has_a_new_one() -> None:
-    """That place's, and no other's."""
-    caches = [_cache(i, key) for i, key in enumerate(LEGACY)]
-    caches.append(_cache(99, f"{OURS}-100-1"))
-    delete, unowned = gc.plan(caches)
-    assert _ids(delete) == [0, 8]
-    assert unowned == []
-
-
-def test_another_refs_new_cache_frees_no_old_one() -> None:
-    """Only main's caches are read by every run."""
+def test_another_refs_old_layer_is_deleted() -> None:
+    """Only main's were read by every run of the old workflows."""
     caches = [
         _cache(1, LEGACY[-1]),
         _cache(2, f"{OURS}-100-1", ref="refs/heads/actions-redesign"),
+        _cache(3, f"{DUCKDB}-{H1}", ref="refs/heads/bazel-part-7"),
     ]
-    assert _ids(gc.plan(caches)[0]) == [2]
-
-
-@pytest.mark.parametrize("slot", ["linux-x64-slow", "macos-arm64-checks"])
-def test_the_cache_of_a_machine_that_is_gone_goes(slot: str) -> None:
-    """The places' table has no such machine there, and neither wheel nor site
-    is its name: no run would ever read it again (#95)."""
-    assert _ids(gc.plan([_cache(1, f"sqlearn-{slot}-100-1")])[0]) == [1]
+    assert _ids(gc.plan(caches, now=NOW)[0]) == [2, 3]
 
 
 @pytest.mark.parametrize(
@@ -165,26 +165,7 @@ def test_the_cache_of_a_machine_that_is_gone_goes(slot: str) -> None:
 def test_a_key_of_no_known_form_is_left_and_reported(key: str) -> None:
     """Nobody owns it, so nobody deletes it."""
     cache = _cache(1, key)
-    assert gc.plan([cache]) == ([], [cache])
-
-
-def test_the_keys_are_those_the_actions_write() -> None:
-    """The cleaning reads what cache-restore and cache-save name."""
-    text = (REPO / ".github/actions/cache-restore/action.yml").read_text()
-    keys = re.findall(r"^ +key: (.*)$", text, re.MULTILINE)
-    assert len(keys) == 2
-    values = {
-        "${{ steps.hash.outputs.hash }}": H1,
-        "${{ inputs.place }}": "macos-arm64",
-        "${{ inputs.slot }}": "slow",
-        "${{ github.run_id }}": "12345",
-        "${{ github.run_attempt }}": "2",
-    }
-    for key in keys:
-        for name, value in values.items():
-            key = key.replace(name, value)
-        assert "${{" not in key
-        assert gc.plan([_cache(1, key)]) == ([], [])
+    assert gc.plan([cache], now=NOW) == ([], [cache])
 
 
 def test_a_retired_kind_is_deleted() -> None:

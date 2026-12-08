@@ -80,8 +80,6 @@ sq_pytest_files(
             ],
         },
         "test__bench.py": {"data": ["_fake_bazel.py"]},
-        # ccache comes from the locked tools' folder on PATH.
-        "test__build_cache.py": {},
         # The cases import duckdb and name the results' environment.
         "test__cases.py": {
             "deps": _SCIKIT_LEARN,
@@ -176,9 +174,6 @@ sq_pytest_files(
         },
         "test__queue.py": {},
         "test__remote.py": {"data": ["//:justfiles"]},
-        # Its recipes start validation._command, which proves the installed
-        # tools (tools/.pixi) before it runs: it reads the checkout's tools.
-        "test__runner.py": {"tree": True},
         # The repository rule that gives DuckDB's step its ccache folder.
         "test__stores.py": {
             "data": [

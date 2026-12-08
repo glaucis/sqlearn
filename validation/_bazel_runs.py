@@ -14,9 +14,7 @@ Bazel refreshes an entry's time when it reads it. ``select`` writes the
 labels of the types a command names (``test:python``), resolved by this
 checkout's own query of ``_bazel.SELECTIONS``, for ``--target_pattern_file``;
 ``table`` writes the rows ``validation._remote`` prints, from the run's build
-events. ``ported`` and ``today`` run the test files Bazel has targets for
-as ``just test local python`` runs them, to set today's Linux beside
-Bazel's. Run as ``python -m validation._bazel_runs <what> ...`` (``just
+events. Run as ``python -m validation._bazel_runs <what> ...`` (``just
 runner bazel``). It imports the standard library only, as
 ``validation._bazel`` (which ``select`` and ``table`` read) does: a runner
 reads it before it has an environment.
@@ -25,7 +23,6 @@ reads it before it has an environment.
 import argparse
 import json
 import os
-import subprocess
 import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -55,9 +52,6 @@ PROCESSORS = ("arm64", "x64")
 
 PRUNED = ("ac", "cas")
 """The disk cache's folders of entries; ``gc/`` and ``tmp/`` are Bazel's own."""
-
-TWINS = ("_py313", "_py314", "_slow")
-"""The endings of a test file's other targets: each version's, the slow tier's."""
 
 
 @dataclass(frozen=True)
@@ -452,99 +446,6 @@ def resized(saved: dict[str, dict[str, int]], home: Path) -> dict[str, list[str]
     return found
 
 
-def ported(root: Path) -> list[str]:
-    """Return the test files that have a target under ``//tests/...``.
-
-    Parameters
-    ----------
-    root : Path
-        The checkout, whose ``tools/bin/bazel`` is asked.
-
-    Returns
-    -------
-    list of str
-        Each ``py_test``'s file from `root`, its version's and tier's endings
-        (`TWINS`) taken off, once each, sorted; a target not named
-        ``test_*`` (a check, the coverage gate) names no file.
-
-    Raises
-    ------
-    RuntimeError
-        When Bazel's query fails, or a target's file is not under `root`.
-    """
-    done = subprocess.run(
-        [str(root / "tools/bin/bazel"), "query", "kind(py_test, //tests/...)"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if done.returncode != 0:
-        msg = (
-            f"bazel query of the Python tests failed ({done.returncode}):\n"
-            f"{done.stderr.strip()}\n"
-            "Fix: run `tools/bin/bazel query 'kind(py_test, //tests/...)'` "
-            "here and read why"
-        )
-        raise RuntimeError(msg)
-    found: set[str] = set()
-    for label in done.stdout.split():
-        package, name = label.removeprefix("//").split(":", 1)
-        # The package's checks (format, lint, spelling) and the coverage
-        # gate are py_tests of no test file: each test file is test_*.py.
-        if not name.startswith("test_"):
-            continue
-        for ending in TWINS:
-            name = name.removesuffix(ending)
-        found.add(f"{package}/{name}.py")
-    missing = [path for path in sorted(found) if not (root / path).is_file()]
-    if missing:
-        msg = (
-            "a Python test target names no file here, so today's pytest "
-            f"would run nothing of it: {', '.join(missing)}\n"
-            "Fix: name the target after its file (test_<x> for "
-            "test_<x>.py, the endings of TWINS aside), or add an ending to "
-            "TWINS in validation/_bazel_runs.py"
-        )
-        raise RuntimeError(msg)
-    return sorted(found)
-
-
-TIERS = (
-    ("fast", ("-n", "auto", "-m", "not slow")),
-    ("slow", ("-p", "no:xdist", "-m", "slow")),
-)
-"""The fast tier in parallel, then the slow tier alone, as today."""
-
-NO_TESTS = 5
-"""pytest's exit code when it collects no test: a tier may hold none."""
-
-
-def today(out: Path, root: Path) -> int:
-    """Run the ported files under ``uv run --locked pytest``, each tier's
-    JUnit file into `out`; return 1 when a tier failed, after both ran."""
-    files = ported(root)
-    out.mkdir(parents=True, exist_ok=True)
-    code = 0
-    for name, options in TIERS:
-        command = [
-            "uv",
-            "run",
-            "--locked",
-            "pytest",
-            "-p",
-            "no:cacheprovider",
-            *options,
-            f"--junitxml={out / f'{name}.xml'}",
-            *files,
-        ]
-        print(f"today, the {name} tier: {len(files)} files", flush=True)  # noqa: T201
-        done = subprocess.run(command, cwd=root, check=False)
-        if done.returncode not in (0, NO_TESTS):
-            code = 1
-    return code
-
-
 def _say(text: str, *, err: bool = False) -> None:
     """Print `text` at once."""
     print(text, file=sys.stderr if err else sys.stdout, flush=True)
@@ -705,7 +606,7 @@ def _table(out: Path, args: argparse.Namespace) -> int:
 
 def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     """Run one of ``list``, ``changed``, ``prune``, ``tested``, ``ran``,
-    ``skipped``, ``select``, ``table`` and ``today``.
+    ``skipped``, ``select`` and ``table``.
 
     Parameters
     ----------
@@ -733,7 +634,6 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     listed.add_argument("--expected", type=Path)
     listed.add_argument("--place")
     check.add_argument("--row", required=True)
-    commands.add_parser("today").add_argument("out", type=Path)
     chosen = commands.add_parser("select")
     chosen.add_argument("out", type=Path)
     chosen.add_argument("types", nargs="+")
@@ -794,18 +694,16 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
             _say("table takes --events or --full, one of them", err=True)
             return 2
         return _table(args.out, args)
-    if args.what == "ran":
-        found = ran(args.bep, args.only)
-        for label in found:
-            _say(f"ran, from no cache: {label}", err=True)
-        if found:
-            _say(
-                "Fix: find what moved in each one's inputs (the two runs' build "
-                "events side by side)",
-                err=True,
-            )
-        return 1 if found else 0
-    return today(args.out, Path(__file__).resolve().parents[1])
+    found = ran(args.bep, args.only)
+    for label in found:
+        _say(f"ran, from no cache: {label}", err=True)
+    if found:
+        _say(
+            "Fix: find what moved in each one's inputs (the two runs' build "
+            "events side by side)",
+            err=True,
+        )
+    return 1 if found else 0
 
 
 if __name__ == "__main__":

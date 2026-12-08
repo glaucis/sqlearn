@@ -280,11 +280,7 @@ sq_layering_entry_test(
 
 # Format, lint and spelling, one test a kind a directory of this package's
 # files (engine/bazel/checks.bzl), less what git ignores and a run writes.
-sq_checks(
-    exclude = {
-        ".compiler-stamp": "the compiler's identity, one of uv's cache keys, written by just",
-    },
-)
+sq_checks()
 
 # Every BUILD.bazel and .bzl file under engine/, which
 # //engine/bazel/tests:one_home_test reads (engine/bazel/bazel_files.bzl).

@@ -56,46 +56,6 @@ doctor:
     fi
     exit "$missing"
 
-# Write engine/.compiler-stamp, the C++ compiler's --version (CXX; else on Linux
-# the locked Clang, which compiles there (ADR 0085); else c++) and
-# the SDK's, when it changed; rewritten only on a change. uv no longer builds
-# the module, so no task needs it: `just runner cache-hash` alone reads it,
-# until part 7's task 13 deletes both
-# Write the compiler's identity, which the runners' cache hash reads
-[private]
-_compiler-stamp:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    stamp=engine/.compiler-stamp
-    mkdir -p engine
-    new=$(mktemp)
-    trap 'rm -f "$new"' EXIT
-    compiler=c++
-    if [ "$(uname -s)" = Linux ] && [ -x "{{ llvm }}/clang++" ]; then compiler="{{ llvm }}/clang++"; fi
-    case "${CXX:-$compiler}" in
-        # MSVC's cl takes no --version: alone, it prints its banner (version
-        # and target) to standard error and exits with an error.
-        cl|cl.exe|*/cl|*/cl.exe|*\\cl.exe)
-            { "${CXX}" 2>&1 >/dev/null || true; } | head -n 1 > "$new"
-            [ -s "$new" ] || echo "no compiler: ${CXX}" > "$new"
-            ;;
-        # CXX may hold a command of several words; the locked Clang's path, a space.
-        "$compiler") "$compiler" --version > "$new" 2>&1 || echo "no compiler: $compiler" > "$new" ;;
-        *) $CXX --version > "$new" 2>&1 || echo "no compiler: $CXX" > "$new" ;;
-    esac
-    if command -v xcrun > /dev/null; then
-        echo "sdk $(xcrun --show-sdk-version 2>/dev/null || echo none)" >> "$new"
-    fi
-    # On Linux the locked Clang compiles the module, and its packages name it: its
-    # --version does not move when one is built again (engine/cmake/ccache.cmake,
-    # which leaves out the same).
-    if [ "$(uname -s)" = Linux ] && [ -d "{{ llvm_root }}/conda-meta" ]; then
-        LC_ALL=C ls "{{ llvm_root }}/conda-meta" | grep '\.json$' | grep -vE '^(actionlint|ccache|cmake|commitlint|include-what-you-use|ninja|nodejs|zizmor)-' >> "$new" || true
-    fi
-    if ! cmp -s "$new" "$stamp"; then
-        mv "$new" "$stamp"
-    fi
-
 # Point git at .githooks, fetch the locked tools (not on Windows), check the
 # toolchain (a missing tool is reported, and the rest still runs), fetch the
 # submodules, then what Bazel builds with (tools/bin/bazel fetch //...: after it

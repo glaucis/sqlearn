@@ -1,11 +1,10 @@
 """The GitHub workflows: each step a `just` recipe, each action pinned to a
-commit, the release's checks, the machine's and the cache's hash."""
+commit, the release's checks, the machine's check, and bazel.yml's steps."""
 
 import json
 import os
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import tomllib
@@ -471,361 +470,22 @@ def test_a_runs_artifacts_are_kept_seven_days():
     )
 
 
-def _scratch_repo(tmp_path: Path) -> Path:
-    """A repository with this justfile, a .gitmodules, a pyproject.toml with
-    build settings, and one submodule, a local repository of one commit."""
-    sub = tmp_path / "sub"
-    sub.mkdir()
-    _git(sub, "init", "-q")
-    for message in ("one", "two"):
-        _git(
-            sub,
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            message,
-        )
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _git(repo, "init", "-q")
-    _justfile.copy(repo)
-    (repo / "pyproject.toml").write_text(
-        '[project]\nname = "x"\nversion = "1"\n\n'
-        '[tool.scikit-build]\nbuild-dir = "build"\n\n'
-        '[tool.scikit-build.cmake.define]\nBUILD_EXTENSIONS = "json"\n\n'
-        "[[tool.scikit-build.overrides]]\n"
-        'if.platform-system = "^darwin$"\n'
-        'cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "27.0"\n\n'
-        "[tool.ruff]\nline-length = 88\n"
-    )
-    (repo / "engine").mkdir()
-    (repo / "engine" / "CMakePresets.json").write_text(
-        '{"configurePresets": [{"name": "sqllogic", "cacheVariables": '
-        '{"CMAKE_BUILD_TYPE": "Release"}}]}\n'
-    )
-    _git(
-        repo,
-        "-c",
-        "protocol.file.allow=always",
-        "submodule",
-        "add",
-        "-q",
-        str(sub),
-        "engine/sub",
-    )
-    return repo
-
-
-def _compiler(tools: Path, name: str, version: str) -> Path:
-    """A fake compiler at `tools/name` whose --version prints `version`."""
-    tools.mkdir(parents=True, exist_ok=True)
-    compiler = tools / name
-    compiler.write_text(f"#!/bin/sh\necho '{version}'\n")
-    compiler.chmod(0o755)
-    return compiler
-
-
-def _run_cache_hash(
-    repo: Path, env: dict[str, str]
-) -> subprocess.CompletedProcess[str]:
-    """`just runner cache-hash` in `repo`, under `env`."""
-    return subprocess.run(
-        [
-            "just",
-            "--justfile",
-            str(repo / "justfile"),
-            "--working-directory",
-            str(repo),
-            "runner",
-            "cache-hash",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        env=env,
-    )
-
-
-def _cache_hash(repo: Path, cxx: Path, llvm: Path, generator: str | None = None) -> str:
-    """`just runner cache-hash` in `repo`, with `cxx` as the compiler, `llvm` as
-    LLVM's prefix and CMAKE_GENERATOR `generator` (unset when None); its
-    output, which must be one line."""
-    env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(llvm)}
-    env.pop("CMAKE_GENERATOR", None)
-    if generator is not None:
-        env["CMAKE_GENERATOR"] = generator
-    done = _run_cache_hash(repo, env)
-    assert done.returncode == 0, done.stdout + done.stderr
-    return done.stdout.strip()
-
-
-def test_a_generator_in_the_environment_changes_the_cache_hash(tmp_path):
-    """A build folder of one CMake generator cannot be built by another (a
-    Visual Studio folder has no build.ninja), so CMAKE_GENERATOR, when set,
-    is in the hash; unset, the hash is what it was without it, so the jobs
-    that set none keep their caches."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "msvc 19.52")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    unset = _cache_hash(repo, cxx, llvm)
-    ninja = _cache_hash(repo, cxx, llvm, "Ninja")
-    assert ninja != unset
-    assert _cache_hash(repo, cxx, llvm, "Visual Studio 18 2026") not in {unset, ninja}
-    assert _cache_hash(repo, cxx, llvm, "") == unset
-
-
-def test_openblas_is_not_in_duckdbs_cache_hash(tmp_path):
-    """DuckDB's layer does not depend on OpenBLAS (Linux's BLAS, sqlearn's
-    alone): its submodule, added or moved, leaves the hash as it was, its
-    section of .gitmodules included; another submodule moved changes it."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    before = _cache_hash(repo, cxx, llvm)
-    sub = tmp_path / "sub"
-    _git(
-        repo,
-        "-c",
-        "protocol.file.allow=always",
-        "submodule",
-        "add",
-        "-q",
-        str(sub),
-        "engine/third_party/openblas",
-    )
-    assert _cache_hash(repo, cxx, llvm) == before
-    openblas = repo / "engine" / "third_party" / "openblas"
-    _git(openblas, "checkout", "-q", "HEAD~1")
-    assert _cache_hash(repo, cxx, llvm) == before
-    _git(repo / "engine" / "sub", "checkout", "-q", "HEAD~1")
-    assert _cache_hash(repo, cxx, llvm) != before
-
-
-def test_every_compiler_in_the_cache_hash_is_the_machines(tmp_path, monkeypatch):
-    """No job compiles with one that it cannot see, so none is named to the hash."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    before = _cache_hash(repo, cxx, llvm)
-    monkeypatch.setenv("SQ_TOOLCHAIN", "one")
-    assert _cache_hash(repo, cxx, llvm) == before
-
-
-def test_an_llvm_that_is_not_there_gives_one_hash(tmp_path):
-    """A runner may name LLVM's folder and have none of it: the
-    shell's message, which holds a scratch folder's name, is not in the hash,
-    or every run would have a hash of its own and find no cache."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14")
-    found = {_cache_hash(repo, cxx, tmp_path / "llvm") for _ in range(2)}
-    assert len(found) == 1
-
-
-def _bare_path(tmp_path: Path) -> str:
-    """A PATH with `just` and `git` and the system's directories alone: no
-    Homebrew, so no `brew`."""
-    tools = tmp_path / "bare"
-    tools.mkdir()
-    for name in ("just", "git"):
-        found = shutil.which(name)
-        assert found, name
-        (tools / name).symlink_to(found)
-    return os.pathsep.join([str(tools), "/usr/bin", "/bin"])
-
-
-def _brew(tools: Path, prefix: Path) -> None:
-    """A fake `brew` in `tools` whose `--prefix llvm` is `prefix`."""
-    tools.mkdir(parents=True, exist_ok=True)
-    brew = tools / "brew"
-    brew.write_text(
-        "#!/bin/sh\n"
-        f'[ "$*" = "--prefix llvm" ] && echo \'{prefix}\' && exit 0\n'
-        "exit 1\n"
-    )
-    brew.chmod(0o755)
-
-
-def test_the_cache_hash_changes_with_the_compiler_and_the_pins(tmp_path):
-    """The hash holds what the build tools cannot see change: the compiler,
-    LLVM, .gitmodules and the submodules' commits (spec §4.3). It is 40 hex,
-    the same twice, and an edit of pyproject.toml outside its build settings
-    leaves it as it was."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    first = _cache_hash(repo, cxx, llvm)
-    assert re.fullmatch(r"[0-9a-f]{40}", first)
-    assert _cache_hash(repo, cxx, llvm) == first
-
-    pyproject = repo / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text().replace("88", "100"))
-    assert _cache_hash(repo, cxx, llvm) == first
-
-    _compiler(tmp_path / "bin", "cxx", "gcc 14.3")
-    second = _cache_hash(repo, cxx, llvm)
-    assert second != first
-
-    _compiler(llvm / "bin", "clang++", "clang 23.2")
-    third = _cache_hash(repo, cxx, llvm)
-    assert third != second
-
-    _git(repo / "engine" / "sub", "checkout", "-q", "HEAD~1")
-    fourth = _cache_hash(repo, cxx, llvm)
-    assert fourth != third
-
-    gitmodules = repo / ".gitmodules"
-    gitmodules.write_text(gitmodules.read_text() + "\tbranch = main\n")
-    assert _cache_hash(repo, cxx, llvm) != fourth
-
-
-def test_the_cache_hash_changes_with_the_build_settings(tmp_path):
-    """A define removed from [tool.scikit-build] stays in CMakeCache.txt, so
-    CMake never sees it go: the build settings' text is in the hash, their
-    comments not (docs/architecture/stores.md)."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    first = _cache_hash(repo, cxx, llvm)
-    pyproject = repo / "pyproject.toml"
-    text = pyproject.read_text()
-    pyproject.write_text(
-        text.replace("[tool.scikit-build]\n", "[tool.scikit-build]\n# A note.\n")
-    )
-    assert _cache_hash(repo, cxx, llvm) == first
-    pyproject.write_text(text.replace('BUILD_EXTENSIONS = "json"\n', ""))
-    assert _cache_hash(repo, cxx, llvm) != first
-
-
-def test_an_edit_of_a_build_settings_override_changes_the_cache_hash(tmp_path):
-    """The [[tool.scikit-build.overrides]] tables are build settings too: the
-    macOS deployment target is one."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    first = _cache_hash(repo, cxx, llvm)
-    pyproject = repo / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text().replace('"27.0"', '"27.1"'))
-    assert _cache_hash(repo, cxx, llvm) != first
-
-
-def test_an_edit_of_the_presets_changes_the_cache_hash(tmp_path):
-    """A full cache is saved once for its key and never refreshed: a preset's
-    new cache variable rebuilds its folder, so the presets are in the key and
-    the rebuilt folder is saved under a new one (run 46295199223 rebuilt
-    DuckDB's test program from a full cache and saved nothing)."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    first = _cache_hash(repo, cxx, llvm)
-    presets = repo / "engine" / "CMakePresets.json"
-    presets.write_text(
-        presets.read_text().replace(
-            '"Release"', '"Release", "CMAKE_OSX_DEPLOYMENT_TARGET": "27.0"'
-        )
-    )
-    assert _cache_hash(repo, cxx, llvm) != first
-
-
-def test_a_tag_in_a_submodule_leaves_the_cache_hash(tmp_path):
-    """git names a submodule's commit by `describe`, which upstream's tags and
-    branches change at clone time: the hash takes the state, the commit and
-    the path alone, so only another commit changes it."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    llvm = tmp_path / "llvm"
-    _compiler(llvm / "bin", "clang++", "clang 23.1")
-    first = _cache_hash(repo, cxx, llvm)
-    _git(repo / "engine" / "sub", "tag", "v9.9.9")
-    assert _cache_hash(repo, cxx, llvm) == first
-    _git(repo / "engine" / "sub", "checkout", "-q", "HEAD~1")
-    assert _cache_hash(repo, cxx, llvm) != first
-
-
-def test_the_locked_llvm_is_in_the_cache_hash_without_its_variable(tmp_path):
-    """With SQ_LLVM_ROOT unset, LLVM is the locked one: its clang++'s version is in
-    the hash, and Homebrew's, on the PATH or not, is asked nothing."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    prefix = tmp_path / "tools" / ".pixi" / "envs" / "default"
-    _brew(tmp_path / "brew", tmp_path / "brew-llvm")
-    _compiler(tmp_path / "brew-llvm" / "bin", "clang++", "clang 22.1")
-    env = {
-        **{k: v for k, v in os.environ.items() if k != "SQ_LLVM_ROOT"},
-        "CXX": str(cxx),
-        "SQ_TOOLS": str(tmp_path / "tools" / "bin"),
-        "PATH": os.pathsep.join([str(tmp_path / "brew"), _bare_path(tmp_path)]),
-    }
-    hashes = []
-    for version in ("clang 22.1", "clang 23.1"):
-        _compiler(prefix / "bin", "clang++", version)
-        done = _run_cache_hash(repo, env)
-        assert done.returncode == 0, done.stdout + done.stderr
-        hashes.append(done.stdout.strip())
-    assert re.fullmatch(r"[0-9a-f]{40}", hashes[0])
-    assert hashes[0] != hashes[1]
-    _compiler(tmp_path / "brew-llvm" / "bin", "clang++", "clang 24.1")
-    assert _run_cache_hash(repo, env).stdout.strip() == hashes[1]
-
-
-def test_no_llvm_is_a_hash_too(tmp_path):
-    """Neither SQ_LLVM_ROOT nor Homebrew: the hash takes the words `no llvm`
-    and the recipe passes."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    env = {
-        **{k: v for k, v in os.environ.items() if k != "SQ_LLVM_ROOT"},
-        "CXX": str(cxx),
-        "PATH": _bare_path(tmp_path),
-    }
-    done = _run_cache_hash(repo, env)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert re.fullmatch(r"[0-9a-f]{40}", done.stdout.strip())
-
-
-@pytest.mark.parametrize(
-    "missing", [".gitmodules", "pyproject.toml", "engine/CMakePresets.json"]
-)
-def test_a_part_of_the_cache_hash_that_fails_prints_no_hash(tmp_path, missing):
-    """A hash of part of its input would key a cache on less than it says:
-    when a part fails, the recipe fails and prints nothing."""
-    repo = _scratch_repo(tmp_path)
-    cxx = _compiler(tmp_path / "bin", "cxx", "gcc 14.2")
-    (repo / missing).unlink()
-    env = {**os.environ, "CXX": str(cxx), "SQ_LLVM_ROOT": str(tmp_path / "llvm")}
-    done = _run_cache_hash(repo, env)
-    assert done.returncode != 0
-    assert done.stdout == ""
-
-
 def _bazel() -> dict[str, Any]:
-    """bazel.yml, Bazel's trial on Linux and Windows beside the old workflows."""
+    """bazel.yml, the one workflow that builds and tests."""
     return _load(WORKFLOWS / "bazel.yml")
 
 
 def test_bazel_runs_on_the_places_tables_runners():
-    """Its two jobs take the runners validation/_places.py names."""
-    for name in ("bazel", "today"):
-        text = _bazel()["jobs"][name]["runs-on"]
-        found = re.fullmatch(
-            r"\$\{\{ fromJSON\('(.*)'\)\[inputs\.place\] \|\| 'ubuntu-24.04' \}\}",
-            text,
-        )
-        assert found, name
-        assert yaml.safe_load(found[1]) == {
-            place: _places.PLACES[place].runner for place in _places.BAZEL
-        }
+    """Its job takes the runners validation/_places.py names."""
+    text = _bazel()["jobs"]["bazel"]["runs-on"]
+    found = re.fullmatch(
+        r"\$\{\{ fromJSON\('(.*)'\)\[inputs\.place\] \|\| 'ubuntu-24.04' \}\}",
+        text,
+    )
+    assert found
+    assert yaml.safe_load(found[1]) == {
+        place: _places.PLACES[place].runner for place in _places.BAZEL
+    }
     assert _places.BAZEL == (
         "macos-arm64",
         "linux-x64",
@@ -950,77 +610,6 @@ def test_bazels_named_types_are_resolved_on_the_runner(tmp_path, code):
     )
 
 
-def test_todays_job_on_windows_configures_and_tests_the_engines_presets():
-    """On Windows today's job fetches Bazel's tools, configures the presets
-    release, debug and dev with Ninja and cl, then runs today's engine
-    tests of each, every preset whatever another gave, with CTest's JUnit
-    file of each, then builds the module with uv's sync under MSVC and runs
-    today's Python tests of the files Bazel has targets for (part 8b's task
-    10), whatever the engine's gave; it keeps each preset's compile and link
-    lines, the JUnit files and the module's files; Linux's steps are Linux's
-    alone, unchanged."""
-    steps = _bazel()["jobs"]["today"]["steps"]
-    by_name = {step.get("name"): step for step in steps}
-    # Out of the prepare action at part 7b's task 12, here until task 13.
-    msvc = by_name["MSVC's environment (Windows)"]
-    assert msvc["if"] == "runner.os == 'Windows'"
-    assert msvc["run"] == 'just runner msvc "${{ runner.arch }}"'
-    fetch = by_name["Bazel's tools on Windows"]
-    assert fetch["if"] == "runner.os == 'Windows'"
-    assert fetch["run"] == "bash tools/fetch.sh"
-    configure = by_name["Today's engine presets on Windows, configured"]
-    assert configure["if"] == "runner.os == 'Windows'"
-    assert "for preset in release debug dev; do" in configure["run"]
-    assert 'CC=cl CXX=cl cmake --preset "$preset" -G Ninja' in configure["run"]
-    assert "--build" not in configure["run"]
-    tests = by_name["Today's engine tests on Windows, each preset"]
-    assert tests["if"] == "runner.os == 'Windows'"
-    assert "for preset in release debug dev; do" in tests["run"]
-    assert (
-        'CC=cl CXX=cl cmake --build "engine/build/$preset" --parallel -- -k 0 || s=1;'
-    ) in tests["run"]
-    assert (
-        'ctest --test-dir "engine/build/$preset" --output-junit '
-        '"$RUNNER_TEMP/today/ctest-$preset.xml"'
-    ) in tests["run"]
-    assert tests["run"].endswith('done; exit "$s"')
-    python = by_name["Today's Python tests on Windows, the files Bazel has targets for"]
-    assert python["if"] == "always() && runner.os == 'Windows'"
-    assert python["env"] == {"CC": "cl", "CXX": "cl", "CMAKE_GENERATOR": "Ninja"}
-    assert python["run"] == (
-        'uv sync --locked && just runner bazel today "$RUNNER_TEMP/today"'
-    )
-    uploads = [
-        s for s in steps if s.get("uses", "").startswith("actions/upload-artifact@")
-    ]
-    assert len(uploads) == 2
-    windows = [s for s in uploads if "runner.os == 'Windows'" in s["if"]]
-    (windows,) = windows
-    assert windows["with"]["name"] == "today-${{ inputs.place }}"
-    assert windows["with"]["path"].splitlines() == [
-        "${{ runner.temp }}/today",
-        "build/*/*.pyd",
-        "build/*/*.pdb",
-        "build/*/*.map",
-    ] + [
-        f"engine/build/{preset}/{file}"
-        for preset in ("release", "debug", "dev")
-        for file in ("compile_commands.json", "build.ninja")
-    ]
-    linux = [
-        s
-        for s in steps
-        if s not in (msvc, fetch, configure, tests, python, windows)
-        and s.get("name") != "The place is one Bazel builds on GitHub"
-        and not s.get("uses", "").startswith(
-            ("actions/checkout@", "./.github/actions/prepare")
-        )
-    ]
-    assert linux
-    for step in linux:
-        assert "runner.os == 'Linux'" in step["if"], step
-
-
 def test_bazel_is_started_by_hand_alone():
     """By hand or by `just`, or called by a workflow started so: no bot or
     schedule moves what it reads (ADR 0086)."""
@@ -1073,7 +662,7 @@ def test_bazels_caches_are_saved_whenever_they_gained_a_file():
     assert [names.index(name) for name in order] == sorted(
         names.index(name) for name in order
     )
-    assert _bazel()["jobs"]["clean"]["needs"] == ["bazel", "today"]
+    assert _bazel()["jobs"]["clean"]["needs"] == "bazel"
 
 
 def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
@@ -1300,28 +889,24 @@ def test_bazel_names_no_test_of_the_skip_list():
     ],
 )
 def test_bazel_refuses_a_place_it_does_not_build(place, tier, code):
-    """Before anything is fetched, with what to do, in both jobs: macOS's,
-    Linux's and Windows' places alone, and a flavour other than dev's in a
-    full run, whose rows name their own. Today's commands have no macOS
-    job: there today's job refuses macOS too."""
+    """Before anything is fetched, with what to do: macOS's, Linux's and
+    Windows' places alone, and a flavour other than dev's in a full run,
+    whose rows name their own."""
     tier, _, flavor = tier.partition("-")
-    for job in ("bazel", "today"):
-        if job == "today" and place.startswith("macos-"):
-            code = 1
-        (step,) = [
-            step
-            for step in _bazel()["jobs"][job]["steps"]
-            if step.get("name") == "The place is one Bazel builds on GitHub"
-        ]
-        done = subprocess.run(
-            ["bash", "-c", step["run"]],
-            env={**os.environ, "PLACE": place, "TIER": tier, "FLAVOR": flavor or "dev"},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == code, job
-        assert ("Fix:" in done.stdout) == bool(code), job
+    (step,) = [
+        step
+        for step in _bazel()["jobs"]["bazel"]["steps"]
+        if step.get("name") == "The place is one Bazel builds on GitHub"
+    ]
+    done = subprocess.run(
+        ["bash", "-c", step["run"]],
+        env={**os.environ, "PLACE": place, "TIER": tier, "FLAVOR": flavor or "dev"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == code
+    assert ("Fix:" in done.stdout) == bool(code)
 
 
 def test_bazels_tier_is_change_by_default_or_full():
@@ -1635,17 +1220,40 @@ def test_the_site_scan_and_weekly_run_just_commands_that_exist():
     assert "scan" not in lines
 
 
-def test_no_workflow_on_bazel_restores_the_old_layers_or_msvcs_environment():
-    """The old cache actions and `just runner msvc` go in task 13; the three
-    workflows and the prepare action no longer use them (Bazel's MSVC
-    toolchain runs vcvarsall.bat itself, part 8a)."""
-    documents = [_load(WORKFLOWS / f"{name}.yml") for name in ON_BAZEL]
-    documents.append(_load(ACTIONS / "prepare" / "action.yml"))
-    for document in documents:
+GONE = ("run.yml", "verify.yml", "wheels.yml")
+"""The old workflows part 7b's task 13 deleted with their replacements proven."""
+
+
+def test_no_workflow_calls_the_old_workflows_or_their_runner_commands():
+    """No workflow or action calls a workflow that is gone, uses the old
+    cache actions, or names a `just runner` command that went with them
+    (rulings 19 and 20): bazel.yml builds and tests, and its cache entry
+    is its own."""
+    gone = re.compile(r"\bjust runner (?:run|matrix|row|cache-hash|stores|msvc)\b")
+    for path, document in _documents():
         for step in _steps(document):
-            assert "cache-restore" not in step.get("uses", "")
-            assert "cache-save" not in step.get("uses", "")
-            assert "runner msvc" not in step.get("run", "")
+            action = step.get("uses", "")
+            assert not action.endswith(GONE), (path.name, action)
+            assert not action.startswith(("./.github/actions/cache-",)), path.name
+            assert not gone.search(step.get("run", "")), (path.name, step["run"])
+        for job in document.get("jobs", {}).values():
+            assert not job.get("uses", "").endswith(GONE), (path.name, job["uses"])
+    assert not any((WORKFLOWS / name).exists() for name in GONE)
+    assert sorted(p.name for p in ACTIONS.iterdir()) == ["prepare"]
+
+
+def test_bazel_has_one_job_that_builds_and_one_uv():
+    """`today`'s job went with the old workflows, and its uv pin with it:
+    one pin, the prepare action's input."""
+    jobs = _bazel()["jobs"]
+    assert list(jobs) == ["bazel", "clean"]
+    pins = [
+        step["with"]["uv-version"]
+        for step in _steps(_bazel())
+        if step.get("uses") == "./.github/actions/prepare"
+    ]
+    assert pins == ["0.13.13"]
+    assert "just runner bazel today" not in (WORKFLOWS / "bazel.yml").read_text()
 
 
 def test_the_scan_traces_a_bazel_build_that_runs_every_compile():

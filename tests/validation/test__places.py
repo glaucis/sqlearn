@@ -14,18 +14,6 @@ LOCKED = REPO / "tools" / ".pixi" / "envs" / "default" / "bin"
 EVERY = [f"{s}-{p}" for s, ps in _words.SYSTEMS.items() for p in ps]
 
 
-def pieces(place):
-    """Each ``task type`` the place's machines run, ``all`` spelled out."""
-    found = set()
-    for machine in _places.PLACES[place].machines:
-        for stage in machine.stages:
-            for one in stage:
-                task, *named = one.words
-                types = list(_command.types(REPO, task)) if "all" in named else named
-                found |= {f"{task} {name}" for name in types}
-    return found
-
-
 def test_the_places_are_the_words_places():
     """The places are the words places."""
     assert list(_places.PLACES) == EVERY
@@ -69,79 +57,6 @@ def test_a_linux_place_names_one_compiler():
     assert {str(Path(program).parent) for program in x64.values()} == {str(LOCKED)}
 
 
-@pytest.mark.parametrize("place", EVERY)
-def test_every_piece_exists_there(place):
-    """A type that does not exist on a system would be left out, silently. The
-    checks on macOS are asked for whole, and macOS has every one of them."""
-    system = place.partition("-")[0]
-    for piece in pieces(place):
-        task, name = piece.split()
-        assert system in _command.types(REPO, task)[name].systems, piece
-
-
-@pytest.mark.parametrize("place", EVERY)
-def test_every_option_is_one_a_command_takes(place):
-    """Every option is one a command takes."""
-    for machine in _places.PLACES[place].machines:
-        for one in (one for stage in machine.stages for one in stage):
-            for option in one.options:
-                assert option.partition("=")[0] in _command.OPTIONS
-
-
-def test_no_machines_name_begins_another():
-    """A cache is found by the beginning of its key (§6.5)."""
-    names = {m.name for p in _places.PLACES.values() for m in p.machines}
-    names |= set(_places.SLOTS)
-    assert not [
-        (a, b) for a in names for b in names if a != b and b.startswith(f"{a}-")
-    ]
-    assert all(name.isalpha() for name in names)
-
-
-def test_macos_proves_everything_verify_runs():
-    """A type added later is in a machine, or this fails. The wheel has its own
-    workflow."""
-    everything = {
-        f"{task} {kind.name}"
-        for task in _command.VERIFIED
-        for kind in _command.types(REPO, task).values()
-        if not kind.by_hand
-    }
-    assert pieces("macos-arm64") == everything - {"build package"}
-
-
-@pytest.mark.parametrize("place", ["linux-x64", "linux-arm64"])
-def test_linux_runs_what_it_ran(place):
-    """Linux runs what it ran."""
-    assert pieces(place) == {
-        "build module",
-        "check lockfile",
-        "test engine",
-        "test sanitize",
-        "test python",
-    }
-
-
-@pytest.mark.parametrize("place", ["windows-x64", "windows-arm64"])
-def test_windows_runs_its_three_builds_and_the_python(place):
-    """Windows runs its three builds and the python."""
-    (machine,) = _places.PLACES[place].machines
-    assert pieces(place) == {"build module", "test engine", "test python"}
-    assert [
-        one.options
-        for stage in machine.stages
-        for one in stage
-        if one.words == ("test", "engine")
-    ] == [("flavor=release",), ("flavor=debug",), ("flavor=dev",)]
-
-
-@pytest.mark.parametrize("place", EVERY)
-def test_the_module_is_built_before_anything(place):
-    """The module is built before anything."""
-    for machine in _places.PLACES[place].machines:
-        assert [one.words for one in machine.stages[0]] == [("build", "module")]
-
-
 def test_everywhere_leaves_out_the_staged_places():
     """Everywhere leaves out the staged places."""
     assert _places.chosen(EVERY) == (
@@ -154,20 +69,6 @@ def test_everywhere_leaves_out_the_staged_places():
 def test_a_staged_place_runs_by_its_own_name(named):
     """A staged place runs by its own name."""
     assert _places.chosen(named) == (named, [])
-
-
-def test_a_machine_is_found_by_its_place_and_name():
-    """A machine is found by its place and name."""
-    assert _places.machine("macos-arm64", "slow").name == "slow"
-
-
-@pytest.mark.parametrize(
-    ("place", "name"), [("linux-x64", "slow"), ("mars-x64", "proof")]
-)
-def test_a_machine_that_is_not_there_is_refused(place, name):
-    """A machine that is not there is refused."""
-    with pytest.raises(_words.Refused, match=f"{place} has no machine {name}"):
-        _places.machine(place, name)
 
 
 def test_bazel_has_macos_linux_and_windows_each_runner_once():
@@ -196,3 +97,21 @@ def test_windows_stays_staged():
         "windows-x64",
         "windows-arm64",
     ]
+
+
+def test_a_places_environment_is_written_for_the_steps_after(tmp_path):
+    """The prepare action's `just runner env`: appended to the job's file,
+    once a name."""
+    out = tmp_path / "github.env"
+    out.write_text("before=1\n")
+    env = {"GITHUB_ENV": str(out)}
+    assert _places.cli(["env", "windows-x64"], env) == 0
+    assert out.read_text() == "before=1\nCC=cl\nCXX=cl\nCMAKE_GENERATOR=Ninja\n"
+
+
+@pytest.mark.parametrize("argv", [["env", "mars-x64"], ["run", "x"], ["env"]])
+def test_words_that_name_no_places_environment_write_nothing(tmp_path, argv):
+    """Refused with the commands' code, and nothing written."""
+    out = tmp_path / "github.env"
+    assert _places.cli(argv, {"GITHUB_ENV": str(out)}) == _command.REFUSED
+    assert not out.exists()

@@ -29,16 +29,16 @@ sweep's audit, the C++ test runner
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
-| Build caches of the workflows before | Actions cache | no longer | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | one hash per platform and job (today's), and its partial cache until the full one exists | the cleaning, once its system and processor have a layer of sqlearn's; every cache of another ref; GitHub, after 365 days unused, and past the 50 GB limit (below) |
-| DuckDB's layer | Actions cache | `cache-save`, by a passed `proof` on `main` that found none | `duckdb-<place>-<hash>` | one a place: the last read | the cleaning (`clean.yml`, `just clean local caches`); one of no place goes, as the wheels' container's (`duckdb-manylinux-*`) |
-| sqlearn's layer | Actions cache | `cache-save`, by each passed run of a whole machine on `main` | `sqlearn-<place>-<slot>-<run>-<attempt>` | one a place and slot: the newest saved | the cleaning; a machine's that the table no longer has goes |
+| Build caches of the workflows before | Actions cache | no longer | `build-<os>-<arch>-<job>-<hash>`, and the same with `-partial` | none: nothing writes them | the cleaning: on `main` once `main` holds a Bazel entry of its place (below), at once of another ref or of a place the table does not have; GitHub, after 365 days unused, and past the 50 GB limit (below) |
+| DuckDB's layer of the old workflows | Actions cache | no longer: a passed `proof` on `main` that found none, until part 7b's task 13 (#106) | `duckdb-<place>-<hash>` | none: nothing writes them | the cleaning (`clean.yml`, `just clean local caches`): on `main` once `main` holds a Bazel entry of its place, at once of another ref or of no place, as the wheels' container's (`duckdb-manylinux-*`) |
+| sqlearn's layer of the old workflows | Actions cache | no longer: each passed run of a whole machine on `main`, until part 7b's task 13 (#106) | `sqlearn-<place>-<slot>-<run>-<attempt>` | none: nothing writes them | the cleaning, as DuckDB's layer |
 | Bazel's caches | Actions cache | `bazel.yml`'s job `bazel`, however the run ended, when it added a file (`just runner bazel changed`, `validation/_bazel_runs.py`) | `bazel-<place>-<run>-<attempt>`, a place macOS's, Linux's or Windows' (`bazel-macos-arm64-…`, part 7b's task 11, on `xcode-27`; `bazel-windows-x64-…`, `bazel-windows-arm64-…`, part 8; on Windows `~` is the user's profile, `USERPROFILE`, for `actions/cache` and Bazel alike, which `//engine/bazel/toolchain/probe/windows:shell_test` holds), restored as the newest that begins `bazel-<place>-`, on this ref, else `main`'s (and by `site.yml`, Linux x64's, read alone: it saves none) (`main`'s first run on each place after the merge is cold, DuckDB's step about 14 min on x64 and 7 on arm64; a branch's entries, about 1.5 GB, go after 7 days unread); its three paths `~/.cache/sqlearn/bazel-disk-cache`, `~/.cache/sqlearn/bazel-repository-cache/content_addressable` (the downloads, never `contents/`) and `~/.cache/sqlearn/duckdb-ccache` | one a place and ref: the newest saved; about 2 GB an entry as GitHub counts it, past which it is brought to Tomas before the next save (measured 2026-12-05 after a whole run: 805 MB on x64, 733 MB on arm64, restored in 7 to 10 s; after a full-tier run, `-f tier=full`: 0.99 GB on x64, 0.91 GB on arm64; on Windows, measured 2026-12-06 by part 8b with DuckDB's step: 0.86 GB on x64 and 0.85 GB on arm64 after a by-change run, 0.97 and 0.96 GB after a full-tier run, measured again on `0b8bdcc`'s full-tier runs, 0.97 and 0.96 GB; DuckDB's step's ccache 0.4 GiB of them; on macOS, measured 2026-12-08 by part 7b's task 11: 0.57 GB after the cold by-change run 47964469628 (DuckDB's step about 15 min cold), 0.57 GB after the warm one 47973620092; 1.19 GB after the full-tier run 47992085150; 0.67 GB after a by-change run that follows a full one, 48003267752); after a whole by-change run that passed (the default patterns `//...`, and the wheel where the place builds one: Windows builds none), the disk cache loses each entry the run did not read or write (`just runner bazel prune`), so a by-change run after a full one drops the full rows' files (0.79 GB on x64, 0.75 GB on arm64, measured 2026-12-05; before Tomas, the index plan's "Waiting on Tomas"); a run of fewer targets, and a full-tier run, prune nothing, as each would drop the other targets' results; `changed` names the files it counts | the cleaning, which `bazel.yml` calls last: the older of a place and ref, one of a place the table does not have, and one not read for 7 days wherever it is |
 | Bazel's output root on a Windows runner | the runner, `C:/sqb` (`startup --output_user_root` of `engine/bazel/windows_runner.bazelrc`, which `bazel.yml` copies to the runner's home `.bazelrc`; short for MSVC's 260-character paths), Bazel's install base among it, as `--output_user_root` puts it there; DuckDB's step's build folder in the output base itself, `_duckdb` (`engine/bazel/duckdb/step.bzl`), made afresh at each run of the step and removed when it passes | every command of `tools/bin/bazel` in `bazel.yml`'s Windows jobs (part 8) | the checkout's path, a folder of it under the root, as on the Mac | one a job | the runner, thrown away when the job ends; a developer's Windows machine (none today) would need the same home file, and would clean it with `tools/bin/bazel clean --expunge` |
 | The locked tools' packages | Actions cache | `prepare`, from `766c670` to its removal on 2026-12-02 | `tools-<place>-<hash>` | none | not created: each job fetches the tools afresh, in 3 to 10 s; unpacking the cache took longer than that (run 46779747772, #92); an old one is deleted by the cleaning |
 | The manylinux image | the runner's Docker | a Linux wheel's job (`validation/_manylinux.py`, pulled by the digest in `tools/images.txt`) | the digest | one | it goes with the runner |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the cleaning |
 | uv's caches | Actions cache | `setup-uv` | `uv.lock` | one per `uv.lock` | not created (`enable-cache: false`); an old one is deleted by the cleaning |
-| Artifacts | the run | `run.yml` (its rows, and a failed Windows run's dumps), `wheels.yml` (the wheel, its rows), `bazel.yml` (the build events and test logs, `bazel-<place>-<run>`; the table `just` prints, `bazel-<place>-tested`; the module lock, `lock-<place>`; today's JUnit files, build lines and module, `today-<place>`) | the run | one or two a job | 7 days (`retention-days`) |
+| Artifacts | the run | `bazel.yml` (the build events and test logs, `bazel-<place>-<run>`; the table `just` prints, `bazel-<place>-tested`; the wheel and the module's map, with a version the release's map and build line, `wheel-<place>-<run>`; the module lock, `lock-<place>`) | the run | three or four a job | 7 days (`retention-days`) |
 | The site's Pages artifact | the run | `site.yml` (`upload-pages-artifact`) | the run | one a run | that action's or GitHub's retention (`retention-days` not set) |
 | Runs and logs | the run | each run | the run | none | GitHub: 90 days |
 
@@ -79,53 +79,21 @@ of their own.
 
 ### The two layers
 
-Both are ccache's, and no build folder is kept
-([the actions' spec](../specs/archived/github-actions.md), §6.5). DuckDB's layer
-is ccache's second store, read-only once restored, and holds both of DuckDB's
-builds, the module's and the SQL tests' program's, which share nothing
-(issue #91). Only a passed `proof` on `main` that found none fills it; the
-wheels read their place's (the site read its own until part 7b's task 12 put it
-on Bazel's entry). sqlearn's layer is restored as the newest of its place and
-slot and saved again by each passed run of a whole machine on `main`; the
-cleaning deletes the one replaced, after. The slots are the machines' names
-(`validation/_places.py`), `wheel`, and `site` until task 12. A failed run saves
-nothing, a branch saves nothing, and neither does a run of one piece.
+The old workflows' ccache layers, DuckDB's (`duckdb-<place>-<hash>`, read-only
+once restored) and sqlearn's (`sqlearn-<place>-<slot>-…`, the newest of a place
+and slot), were saved on `main` alone
+([the actions' spec](../specs/archived/github-actions.md), §6.5). Part 7b's task
+13 (#106) deleted every workflow and action that wrote or read them: Bazel's one
+entry a run (above) holds DuckDB's ccache since. The cleaning deletes them as
+kinds no rule keeps: at once on another ref or of a place the table does not
+have, and on `main` once `main` holds a Bazel entry of their place, which the
+first run of the merged code on `main` saves; until then the old workflows still
+on `main` read them.
 
-Before a layer is saved, what its run did not use is dropped (`just runner
-stores evict`): the restore notes when the run began, and ccache marks what it
-answers with. The wheels compile 51 to 54 files under a path of their own each
-time, which never hit, and which each run would otherwise add for good.
-
-ccache copies each hit of DuckDB's layer into sqlearn's store, under the same
-name, so `just runner stores trim` (`validation/_build_cache.py`) drops the
-copies before that store is saved, but for a manifest that changed since: the
-read-only layer could not take it. Nothing is dropped by a run that restored no
-DuckDB layer, and one that does not fill it is given no second store, so its
-objects are saved in sqlearn's layer that once, and the next trim takes them
-out. ccache's
-statistics print in the save action's step, in the log and the summary, and are
-that run's alone: the restore zeroes the counters, which travel with the store.
-
-DuckDB's hash, `just runner cache-hash`, is `git hash-object` over what ccache's
-answers depend on, and what would leave the layer full of objects no build asks
-for: the compiler stamp (`engine/.compiler-stamp`; on Linux with the packages of
-the locked Clang, built again without a new version), LLVM's `clang++ --version`
-(`SQ_LLVM_ROOT`, else the locked one, else the words `no llvm`), `.gitmodules`,
-each submodule's state, commit and path from `git submodule status --recursive`
-(but OpenBLAS's, which DuckDB never reads: its line and its `.gitmodules`
-section are left out, so adding or moving it keeps DuckDB's layer)
-(not the `describe` name git prints after them, which upstream's tags and
-branches change at clone time), the `[tool.scikit-build]` tables of
-`pyproject.toml` without their comment and blank lines, and
-`engine/CMakePresets.json`. The text is gathered first and hashed only when
-every part succeeded, and the restore's step fails, writing nothing, unless the
-recipe printed 40 hex. Restore and save name the same paths, since
-`actions/cache` versions a cache by its path list.
-
-A release's wheels are compiled with no cache, on every system (spec §6.6). The
-everyday Linux wheels are built on the runner by the locked Clang, as the
-proof's module is, so they take the proof's DuckDB. The Linux wheels' rows below
-are of the container they were built in before; none is measured since.
+A release's wheels are compiled with no cache (spec §6.6): `release.yml` calls
+`bazel.yml` with `cold`, which restores and saves no entry, turns Bazel's disk
+cache off in the runner's home `.bazelrc` and tells each of DuckDB's ccache
+stores to compile through (`disable = true` in its `ccache.conf`).
 
 MSVC's objects are cached because the debug information is inside each object
 (`/Z7`, `CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`), and ccache knows `cl`

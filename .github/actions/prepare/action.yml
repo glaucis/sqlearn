@@ -2,8 +2,9 @@
 # asked for, the place's environment and tools, the submodules. What a place
 # needs of its own is in validation/_places.py and `just runner tools`, so a run
 # of one place installs that place's alone (docs/specs/archived/github-actions.md §3.6).
-# It builds nothing and restores nothing: cache-restore comes after it. The
-# locked tools are fetched afresh in every job: a cache of them took longer.
+# It builds nothing and restores nothing: bazel.yml restores its one cache
+# entry after it. The locked tools are fetched afresh in every job: a cache of
+# them took longer.
 name: Prepare the runner
 description: uv, just, the machine's check, the place's environment and tools, the submodules
 
@@ -14,7 +15,7 @@ inputs:
   # The tests' tools' identity under Bazel holds `uv --version`
   # (@sq_test_tools), so bazel.yml names one: a newer uv between two runs
   # would rerun every Python test. Empty, setup-uv takes the newest release
-  # pyproject.toml's required-version allows, as the old workflows do.
+  # pyproject.toml's required-version allows.
   uv-version:
     description: uv's version, as 0.13.1; empty for the newest allowed
     required: false

@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import stat
 import sys
 import time
 from pathlib import Path
@@ -307,55 +306,6 @@ def test_a_file_that_grew_changed(
     assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
     _file(stores["ccache"] / "stats", 5)
     assert _changed(tmp_path, capsys, marker) == "changed=true"
-
-
-def test_ported_files_from_labels(tmp_path: Path) -> None:
-    """Each target's file, the tiers' and versions' twins one file; the
-    package's checks and the coverage gate, py_tests of no test file, none."""
-    bazel = tmp_path / "tools" / "bin" / "bazel"
-    bazel.parent.mkdir(parents=True)
-    bazel.write_text(
-        "#!/bin/sh\n"
-        '[ "$1 $2" = "query kind(py_test, //tests/...)" ] || exit 3\n'
-        "echo //tests/validation:test__load\n"
-        "echo //tests/engine:test_steady_memory_slow\n"
-        "echo //tests:test_environment_py313\n"
-        "echo //tests/validation:test__load_py314\n"
-        "echo //tests/checks:format\n"
-        "echo //tests:coverage_test\n"
-    )
-    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    files = [
-        "tests/engine/test_steady_memory.py",
-        "tests/test_environment.py",
-        "tests/validation/test__load.py",
-    ]
-    for name in files:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_text("")
-    assert br.ported(tmp_path) == files
-
-
-def test_a_ported_file_that_is_not_there_is_refused(tmp_path: Path) -> None:
-    """A target whose name maps to no file would run nothing under today's
-    pytest: refused, with the file named, never an empty green run."""
-    bazel = tmp_path / "tools" / "bin" / "bazel"
-    bazel.parent.mkdir(parents=True)
-    bazel.write_text("#!/bin/sh\necho //tests/engine:test_gone_slow\n")
-    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    with pytest.raises(RuntimeError, match=r"tests/engine/test_gone\.py") as raised:
-        br.ported(tmp_path)
-    assert "Fix:" in str(raised.value)
-
-
-def test_ported_fails_when_bazel_does(tmp_path: Path) -> None:
-    """No list is no test run, never an empty green one."""
-    bazel = tmp_path / "tools" / "bin" / "bazel"
-    bazel.parent.mkdir(parents=True)
-    bazel.write_text("#!/bin/sh\necho //tests:test_a\nexit 7\n")
-    bazel.chmod(bazel.stat().st_mode | stat.S_IXUSR)
-    with pytest.raises(RuntimeError, match="Fix:"):
-        br.ported(tmp_path)
 
 
 def test_an_unknown_command_is_refused(capsys: pytest.CaptureFixture[str]) -> None:

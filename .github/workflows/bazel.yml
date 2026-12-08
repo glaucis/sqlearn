@@ -6,8 +6,7 @@
 # resolves on its own checkout (`just runner bazel select`, part 7b's ruling
 # 15), never a list of labels. The by-change tier runs under --config=ci,
 # then the wheel's tests, the wheel copied out, on Linux shown by auditwheel
-# and tried in the manylinux image, and, when asked, today's commands on the
-# same runner (Linux and Windows), to set beside it. macOS runs on GitHub's
+# and tried in the manylinux image. macOS runs on GitHub's
 # xcode-27 (part 7b's task 11), its Xcode the one tools/expected.toml names
 # for the runner (the prepare action's `just runner tools` sets
 # DEVELOPER_DIR). Windows builds no wheel (stage 3 of #89): there `wheel` is
@@ -73,11 +72,6 @@ on:
         required: false
         type: string
         default: ""
-      today:
-        description: Run today's commands on the same kind of runner, to compare
-        required: false
-        type: boolean
-        default: false
       lock:
         description: Update MODULE.bazel.lock with this place's facts and upload it
         required: false
@@ -121,11 +115,6 @@ on:
         required: false
         type: string
         default: ""
-      today:
-        description: Run today's commands on the same kind of runner, to compare
-        required: false
-        type: boolean
-        default: false
       lock:
         description: Update MODULE.bazel.lock with this place's facts and upload it
         required: false
@@ -336,8 +325,8 @@ jobs:
       # with wheel_test's reads of its ELF and tag, and the image tries it on
       # CPython 3.12, 3.13 and 3.14 (validation/_manylinux.py --tried); the
       # wheel is left as it is. It and the module's map are kept, on macOS
-      # too, to set beside wheels.yml's; by a read loop, as macOS's bash 3.2
-      # has no mapfile (run 47971239996).
+      # too, the release's assets (release.yml); by a read loop, as macOS's
+      # bash 3.2 has no mapfile (run 47971239996).
       - name: The wheel and the module's map, copied out
         if: env.WHEEL == 'true'
         run: >-
@@ -519,115 +508,8 @@ jobs:
         run: >-
           for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past 10 GB the caches are read-only (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  today:
-    if: inputs.today
-    runs-on: ${{ fromJSON('{"macos-arm64":"xcode-27","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","windows-x64":"windows-2025","windows-arm64":"windows-11-arm"}')[inputs.place] || 'ubuntu-24.04' }}
-    timeout-minutes: 150
-    steps:
-      # Today's commands beside Bazel were Linux's and Windows' alone: the
-      # old macOS workflows go at part 7b's task 13 with this job.
-      - name: The place is one Bazel builds on GitHub
-        run: >-
-          case "$PLACE" in linux-x64|linux-arm64|windows-x64|windows-arm64) ;; *) echo "today's job runs on linux-x64, linux-arm64, windows-x64 or windows-arm64, not '$PLACE'."; echo "Fix: start it with -f today=false on $PLACE, or with -f place=linux-x64 (or linux-arm64, windows-x64, windows-arm64)"; exit 1 ;; esac;
-          case "$TIER-$FLAVOR" in full-dev) ;; full-*) echo "A full run's rows name their own flavours, not '$FLAVOR'."; echo "Fix: start it without -f flavor, or with -f tier=change"; exit 1 ;; esac
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/prepare
-        with:
-          place: ${{ inputs.place }}
-          uv-version: "0.13.13"
-      # The old Windows builds' MSVC environment, which Bazel's toolchain
-      # does not need (@sq_msvc runs vcvarsall.bat itself): out of the
-      # prepare action, here until this job goes (part 7b's task 13).
-      # Before the cache's hash, which reads cl's banner.
-      - name: MSVC's environment (Windows)
-        if: runner.os == 'Windows'
-        run: just runner msvc "${{ runner.arch }}"
-      # main's layers, read alone: this job saves nothing.
-      - if: runner.os == 'Linux'
-        uses: ./.github/actions/cache-restore
-        with:
-          place: ${{ inputs.place }}
-          slot: proof
-          fills: "false"
-      - if: runner.os == 'Linux'
-        run: uv sync --locked
-      - name: Today's Python tests, the files Bazel has targets for
-        if: runner.os == 'Linux'
-        run: just runner bazel today "$RUNNER_TEMP/today"
-      - if: always() && runner.os == 'Linux'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: today-${{ inputs.place }}
-          path: |
-            ${{ runner.temp }}/today
-            build/cpython-312/build.ninja
-            build/cpython-312/compile_commands.json
-            build/cpython-312/_duckdb.map
-            .venv/lib/python3.12/site-packages/_duckdb*.so
-          if-no-files-found: warn
-          retention-days: 7
-      # Windows (part 8a, tasks 4 and 6): today's engine presets as the old
-      # Windows stage configures them, with Ninja and the prepare action's cl:
-      # each preset's compile and link lines, read beside
-      # engine/bazel/flags.bzl's MSVC rows; then today's engine tests of each
-      # preset, as `just test local engine` ran them before part 7 put it on
-      # Bazel (CMake builds, going on past a failed file, and CTest runs),
-      # every preset whatever another gave, and CTest's JUnit file of each,
-      # to set beside Bazel's twins (each test's output, its cases' count).
-      # A failure is written, not fixed: the CMake build is not changed.
-      # Bazel alone is fetched there.
-      - name: Bazel's tools on Windows
-        if: runner.os == 'Windows'
-        run: bash tools/fetch.sh
-      - name: Today's engine presets on Windows, configured
-        if: runner.os == 'Windows'
-        run: >-
-          for preset in release debug dev; do
-          (cd engine && CC=cl CXX=cl cmake --preset "$preset" -G Ninja) || exit 1;
-          done
-      - name: Today's engine tests on Windows, each preset
-        if: runner.os == 'Windows'
-        run: >-
-          mkdir -p "$RUNNER_TEMP/today" && s=0; for preset in release debug dev; do
-          echo "== today's engine tests, preset $preset ==";
-          CC=cl CXX=cl cmake --build "engine/build/$preset" --parallel -- -k 0 || s=1;
-          ctest --test-dir "engine/build/$preset" --output-junit "$RUNNER_TEMP/today/ctest-$preset.xml" > "$RUNNER_TEMP/today/ctest-$preset.log" 2>&1 || s=1;
-          done; exit "$s"
-      # Then today's Python tests on Windows (part 8b's task 10), as on
-      # Linux: the module built by uv's sync with MSVC, Ninja and cl, as the
-      # old Windows stage builds it, then the files Bazel has targets for,
-      # under conftest.py's WINDOWS_SKIPPED, each tier's JUnit file kept. A
-      # failure is written, not fixed: the CMake build is not changed.
-      - name: Today's Python tests on Windows, the files Bazel has targets for
-        if: always() && runner.os == 'Windows'
-        env:
-          CC: cl
-          CXX: cl
-          CMAKE_GENERATOR: Ninja
-        run: uv sync --locked && just runner bazel today "$RUNNER_TEMP/today"
-      - if: always() && runner.os == 'Windows'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: today-${{ inputs.place }}
-          path: |
-            ${{ runner.temp }}/today
-            build/*/*.pyd
-            build/*/*.pdb
-            build/*/*.map
-            engine/build/release/compile_commands.json
-            engine/build/release/build.ninja
-            engine/build/debug/compile_commands.json
-            engine/build/debug/build.ninja
-            engine/build/dev/compile_commands.json
-            engine/build/dev/build.ninja
-          if-no-files-found: warn
-          retention-days: 7
-
   clean:
-    needs: [bazel, today]
+    needs: bazel
     if: always()
     permissions:
       contents: read

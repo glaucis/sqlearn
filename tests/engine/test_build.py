@@ -1,7 +1,6 @@
 """The package's DuckDB is the one built from the submodules, inside sqlearn."""
 
 import importlib.metadata
-import os
 import re
 import shutil
 import subprocess
@@ -142,109 +141,6 @@ def test_only_clangs_module_holds_its_library():
     assert code.count("-static-libstdc++") == 1
 
 
-STAMP = "engine/.compiler-stamp"
-
-
-def _stamp(tmp_path, version):
-    """Run the real compiler-stamp recipe in `tmp_path` with a c++ that prints
-    `version`; return the stamp file."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    (bin_dir / "c++").write_text(f"#!/bin/sh\necho '{version}'\n")
-    (bin_dir / "c++").chmod(0o755)
-    _justfile.copy(tmp_path)
-    env = {
-        **{k: v for k, v in os.environ.items() if k != "CXX"},
-        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-        "SQ_LLVM_ROOT": str(tmp_path / "llvm"),
-    }
-    subprocess.run(
-        ["just", "_compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
-    )
-    return tmp_path / STAMP
-
-
-@pytest.mark.parametrize(
-    ("system", "expected"), [("Linux", "clang 23"), ("Darwin", "the host's")]
-)
-def test_the_stamp_names_the_compiler_that_compiles(tmp_path, system, expected):
-    """On Linux it is the locked Clang (ADR 0085), never the host's c++."""
-    (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "uname").write_text(f"#!/bin/sh\necho {system}\n")
-    (tmp_path / "bin" / "uname").chmod(0o755)
-    (tmp_path / "llvm" / "bin").mkdir(parents=True)
-    (tmp_path / "llvm" / "bin" / "clang++").write_text("#!/bin/sh\necho clang 23\n")
-    (tmp_path / "llvm" / "bin" / "clang++").chmod(0o755)
-    stamp = _stamp(tmp_path, "the host\x27s".replace("'", "'\\''"))
-    assert stamp.read_text().splitlines()[0] == expected
-
-
-@pytest.mark.parametrize(("system", "moves"), [("Linux", True), ("Darwin", False)])
-def test_the_stamp_names_the_locked_clangs_packages(tmp_path, system, moves):
-    """Where it compiles the module, the same version built again is another
-    compiler; a linter is none. The cache's key is of the stamp."""
-    (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "uname").write_text(f"#!/bin/sh\necho {system}\n")
-    (tmp_path / "bin" / "uname").chmod(0o755)
-    meta = tmp_path / "llvm" / "conda-meta"
-    meta.mkdir(parents=True)
-    (meta / "libllvm23-23.1.6-h1_1.json").write_text("{}")
-    first = _stamp(tmp_path, "the same").read_text()
-    (meta / "zizmor-1.33.1-h1_0.json").write_text("{}")
-    assert _stamp(tmp_path, "the same").read_text() == first
-    (meta / "libllvm23-23.1.6-h1_1.json").rename(meta / "libllvm23-23.1.6-h1_2.json")
-    assert (_stamp(tmp_path, "the same").read_text() != first) == moves
-
-
-def test_a_compiler_change_is_a_cache_key_of_the_build(tmp_path):
-    """uv rebuilds the module when the compiler changes: the stamp of its
-    identity is one of pyproject's cache keys, git ignores it, and the recipe
-    rewrites it only when the compiler changed, since uv keys a file on its
-    modification time."""
-    import tomllib
-
-    keys = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["uv"][
-        "cache-keys"
-    ]
-    assert {"file": STAMP} in keys
-    ignored = subprocess.run(
-        ["git", "check-ignore", "-q", STAMP], cwd=REPO, check=False
-    )
-    assert ignored.returncode == 0
-    stamp = _stamp(tmp_path, "clang version 21.0.0")
-    assert "clang version 21.0.0" in stamp.read_text()
-    before = stamp.stat().st_mtime_ns
-    _stamp(tmp_path, "clang version 21.0.0")
-    assert stamp.stat().st_mtime_ns == before
-    _stamp(tmp_path, "clang version 22.0.0")
-    assert "clang version 22.0.0" in stamp.read_text()
-
-
-def test_the_stamp_names_msvc_by_its_banner(tmp_path):
-    """MSVC's cl takes no --version: run alone it prints its banner, the
-    compiler's version and target, to standard error, and exits with an
-    error. The stamp holds that banner, so the cache key changes with MSVC."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    banner = "Microsoft (R) C/C++ Optimizing Compiler Version 19.50.35717 for x64"
-    (bin_dir / "cl").write_text(
-        f"#!/bin/sh\n[ $# -eq 0 ] || exit 3\necho '{banner}' >&2\n"
-        "echo 'usage: cl [ option... ] filename... [ /link linkoption... ]' >&2\n"
-        "exit 2\n"
-    )
-    (bin_dir / "cl").chmod(0o755)
-    _justfile.copy(tmp_path)
-    env = {
-        **os.environ,
-        "CXX": "cl",
-        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-    }
-    subprocess.run(
-        ["just", "_compiler-stamp"], cwd=tmp_path, env=env, check=True, text=True
-    )
-    assert (tmp_path / STAMP).read_text().splitlines()[0] == banner
-
-
 def _recipe(name: str) -> tuple[str, list[str]]:
     """Return a justfile recipe's header line and its body's lines, stripped."""
     justfile = _justfile.text()
@@ -285,18 +181,6 @@ def test_the_wheel_is_built_in_isolation():
     project's: --no-config leaves out [tool.uv], so its
     no-build-isolation-package too."""
     assert "\n    uv build --wheel --no-config\n" in _justfile.text()
-
-
-def test_setup_stamps_the_compiler_before_anything_builds():
-    """So the build it starts sees a compiler change; the tasks that build do
-    it by a dependency (tests/checks/test_tasks.py)."""
-    _, lines = _recipe("setup")
-    skipped = ("#", "set ", "j=(")
-    commands = [x for x in lines if x and not x.startswith(skipped)]
-    at = next(i for i, x in enumerate(commands) if "_compiler-stamp" in x)
-    assert at < commands.index("uv sync --locked")
-    # What it names may be what was just fetched.
-    assert at > commands.index("bash tools/fetch.sh")
 
 
 def test_without_the_module_import_sqlearn_says_why_and_how_to_fix(monkeypatch):

@@ -1,7 +1,6 @@
 """The workflow that builds and tests, ``bazel.yml``: its jobs, its inputs,
 its places, its cache entry, its table, and what starts any workflow (part 7b
-of docs/plans/2026-12-03-bazel.md). ``run.yml``, ``verify.yml`` and
-``wheels.yml`` go at its task 13, untested here."""
+of docs/plans/2026-12-03-bazel.md), and the release that calls it."""
 
 import json
 import re
@@ -43,10 +42,9 @@ def uses(prefix: str) -> list[dict[str, Any]]:
     return [s for s in steps if s.get("uses", "").startswith(prefix)]
 
 
-def test_bazel_is_its_job_todays_and_the_cleaning():
-    """Three jobs: the build and tests, today's commands beside them until
-    task 13, and the caches' cleaning."""
-    assert list(bazel()["jobs"]) == ["bazel", "today", "clean"]
+def test_bazel_is_its_job_and_the_cleaning():
+    """Two jobs: the build and tests, and the caches' cleaning."""
+    assert list(bazel()["jobs"]) == ["bazel", "clean"]
 
 
 def test_bazel_takes_the_same_inputs_dispatched_or_called():
@@ -63,7 +61,6 @@ def test_bazel_takes_the_same_inputs_dispatched_or_called():
         "wheel",
         "cold",
         "version",
-        "today",
         "lock",
     ]
     assert list(dispatched) == list(called) == names
@@ -101,17 +98,16 @@ def test_the_flavours_just_sends_are_bazels_choices():
 
 
 def test_bazels_runners_are_the_places_tables():
-    """GitHub reads no Python: both jobs' map of runners is _places's, for
+    """GitHub reads no Python: the job's map of runners is _places's, for
     the places bazel.yml has, and its first step refuses any other."""
     wanted = {name: _places.PLACES[name].runner for name in _places.BAZEL}
-    for name in ("bazel", "today"):
-        text = bazel()["jobs"][name]["runs-on"]
-        found = re.fullmatch(
-            r"\$\{\{ fromJSON\('(.*)'\)\[inputs\.place\] \|\| 'ubuntu-24.04' \}\}",
-            text,
-        )
-        assert found, name
-        assert json.loads(found[1]) == wanted
+    text = bazel()["jobs"]["bazel"]["runs-on"]
+    found = re.fullmatch(
+        r"\$\{\{ fromJSON\('(.*)'\)\[inputs\.place\] \|\| 'ubuntu-24.04' \}\}",
+        text,
+    )
+    assert found
+    assert json.loads(found[1]) == wanted
     first = bazel()["jobs"]["bazel"]["steps"][0]["run"]
     assert f'case "$PLACE" in {"|".join(_places.BAZEL)}) ;;' in first
 
@@ -131,12 +127,11 @@ def test_bazel_ends_with_the_cleaning_alone_allowed_to_delete():
     Actions caches."""
     clean = bazel()["jobs"]["clean"]
     assert clean["uses"] == "./.github/workflows/clean.yml"
-    assert clean["needs"] == ["bazel", "today"]
+    assert clean["needs"] == "bazel"
     assert clean["if"] == "always()"
     assert clean["permissions"]["actions"] == "write"
-    for name in ("bazel", "today"):
-        rights = bazel()["jobs"][name].get("permissions", {})
-        assert rights.get("actions") != "write", name
+    rights = bazel()["jobs"]["bazel"].get("permissions", {})
+    assert rights.get("actions") != "write"
 
 
 def test_bazels_table_is_the_one_just_reads():

@@ -807,8 +807,7 @@ _NO_NANO_ZONE = {"MallocNanoZone": "0"}
 # holds: its folder (@sq_msvc's ASAN_RUNTIME_DIR, empty when no folder of
 # MSVC's holds it) goes first on the PATH, as Git's bash spells a folder
 # (/c/...), through SQ_PATH_FIRST, which engine/bazel/sanitizer_env.sh reads.
-# CMake's tests find it on the job's PATH, which `just runner msvc` gives the
-# old Windows jobs. A variable of the test's own, not an option.
+# A variable of the test's own, not an option.
 def _posix_folder(folder):
     """Return a Windows folder (C:\\x\\y) as Git's bash spells it (/c/x/y), or empty."""
     if len(folder) < 2 or folder[1] != ":":

@@ -452,8 +452,7 @@ def test_every_cache_key_under_engine_reaches_a_fingerprint():
     rebuilds the module on. Each reaches a fingerprint: a group's directory
     or a shared one (the real manifest), or the CMake files, which reach it
     through the compile entries and the link command. The pins are the
-    shared part's. The compiler stamp is a git-ignored file no digest can
-    see: the tasks name the compiler as a tool instead."""
+    shared part's. The compiler is named as a tool by the tasks."""
     import tomllib
 
     from validation import _groups
@@ -466,7 +465,6 @@ def test_every_cache_key_under_engine_reaches_a_fingerprint():
         for k in keys
         if "file" in k and k["file"].startswith("engine/")
     }
-    paths.discard("engine/.compiler-stamp")
     groups, shared = _groups.load(_groups.installed_build(REPO))
     held = {g.dir for g in groups.values()} | set(shared)
     cmake = {"engine/CMakeLists.txt", "engine/cmake"}
@@ -662,13 +660,6 @@ def test_a_cpp_code_edit_while_a_check_runs_is_not_recorded(
     assert _checks.run("moves", repo) == 0
     assert "moves: not recorded" in capsys.readouterr().out
     assert _checks.load(_checks.record_dir(repo), "moves") == []
-
-
-@pytest.mark.parametrize("recipe", ["check", "test", "build", "verify", "bench"])
-def test_every_task_that_builds_writes_the_compiler_stamp_first(recipe):
-    """Before the first uv run, which rebuilds the module when it changed."""
-    depends = _justfile.dump()["recipes"][recipe]["dependencies"]
-    assert [d["recipe"] for d in depends] == ["_compiler-stamp"]
 
 
 def _recipe_text(recipe):
