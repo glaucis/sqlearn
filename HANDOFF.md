@@ -93,9 +93,10 @@ everything, the wheel users install included. How a tool's version moves:
   by `engine/bazel/duckdb/step_flags_test.py`; only sqlearn's own code has no
   `-march` (ADR 0062's part-7 line). AVX2 floor or the safe CPU build of ADR
   0062: which?; **`release.yml` has never run on GitHub** (its graph unparsed,
-  `bazel.yml` never called by `workflow_call`): his word to dispatch `gh
+  `bazel.yml` never called by `workflow_call`): not now (Tomas, 2026-12-08:
+  "we do not have release yet !"); before the first release, dispatch `gh
   workflow run release.yml --ref <branch> -f tag=v0.0.0`, which fails at
-  `check-ref` and so proves the graph without releasing anything?; **the
+  `check-ref` and so proves the graph without releasing anything; **the
   CodeQL alerts of OpenBLAS (7) and of the locked libstdc++'s `charconv.h`
   under `tools/.pixi` (1)** stay open beside cpptrace's 2, no SARIF filter
   built: filter or dismiss?; **Bazel's numpy is OpenBLAS's wheel** where
