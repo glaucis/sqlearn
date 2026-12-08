@@ -263,7 +263,10 @@ def stores(
         Store(
             "the linters' caches",
             root / ".ruff_cache",
-            "fmt local python and markdown; mypy and coverage run by hand",
+            (
+                "fmt local python and markdown, pre-commit typed in the checkout;"
+                " mypy and coverage run by hand"
+            ),
             "the tools' own",
             "clean local builds",
             also=(
