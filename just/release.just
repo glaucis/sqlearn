@@ -3,13 +3,14 @@
 #   just release check-tag <tag>               refuse a tag that is not a release
 #   just release check-assets <tag> <folder>   refuse wheels that do not match it
 #   just release check-ref <tag> <ref>         refuse a run that is not on the tag
+#   just release version                       the version a build here is stamped with
 #   just release assets <wheel> <map> <out>    the crash report's map, beside a wheel
 #
 # A release is a major or minor version, vX.Y.0. A tag is a workflow's input, so
 # it is passed as an argument and never pasted into a script's text. They
 # remember nothing and read no option.
 
-# What a release needs: check-tag, check-ref, check-assets, assets
+# What a release needs: check-tag, check-ref, check-assets, version, assets
 [group('runner')]
 [positional-arguments]
 release what *args:
@@ -78,9 +79,29 @@ _release-check-assets tag assets:
         exit 1
     fi
 
-# Copy the module's linker map beside a release wheel as
+# Print setuptools-scm's version of this checkout, from the build group of
+# .venv (pyproject.toml's, the one the backend reads), which the release's
+# wheels are stamped with: bazel.yml passes it as --//engine:version (part 7b's
+# ruling 19). Refused unless it is a version by PEP 440, so a stray line of
+# the tool's never reaches a flag.
+# Print the version a build here is stamped with
+[private]
+_release-version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version=$(uv run --locked --only-group build python -m setuptools_scm)
+    pep440='^[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?$'
+    if [[ ! "$version" =~ $pep440 ]]; then
+        printf '%s\n' "setuptools-scm gave '$version', which is not a version by PEP 440."
+        echo "Fix: run uv run --locked --only-group build python -m setuptools_scm and read what it prints"
+        exit 1
+    fi
+    printf '%s\n' "$version"
+
+# Copy Bazel's linker map of the module (//engine/module:_duckdb.map, copied
+# out beside the wheel by bazel.yml) beside a release wheel as
 # sqlearn-<version>-<platform>.map, with its build line in .map.build, for just
-# crash-report --map (validation/_wheel.py)
+# crash-report --map (validation/_wheel.py, which refuses another map)
 # Copy the module's linker map beside a release wheel
 [private]
 [positional-arguments]

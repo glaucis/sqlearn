@@ -316,8 +316,27 @@ def _build_line(wheel: Path) -> str:
     return done.stdout.strip()
 
 
+BAZEL_MAP = "/bin/engine/module/"
+"""What every line naming an object of the module's own package holds in
+Bazel's map of it (``//engine/module:_duckdb.map``), ld64's and GNU ld's
+alike: ``bazel-out/<configuration>/bin/engine/module/libregistration.lo``."""
+
+
 def _assets(wheel: Path, linker_map: Path, out: Path) -> int:
-    """Copy `linker_map` into `out` under its release name, its build line beside it."""
+    """Copy `linker_map` into `out` under its release name, its build line beside it.
+
+    Refused, nothing written, unless the map is Bazel's link of the module:
+    the crash report names objects by the paths Bazel's map gives them.
+    """
+    text = linker_map.read_text(encoding="utf-8", errors="replace")
+    if BAZEL_MAP not in text:
+        print(  # noqa: T201
+            f"{linker_map} is not Bazel's map of the module: no object of "
+            f"its package (*{BAZEL_MAP}*) is named in it.\n"
+            "Fix: pass the map bazel.yml copies out beside the wheel, "
+            "//engine/module:_duckdb.map"
+        )
+        return 1
     stem = asset_stem(wheel.name)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(linker_map, out / f"{stem}.map")

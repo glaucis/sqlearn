@@ -1,7 +1,10 @@
-# A release (docs/specs/archived/github-actions.md §3.4): the tag checked first, vX.Y.0;
-# everything verified everywhere at sweep, its wheels compiled from source alone
-# (§6.6), and the scan; then the wheels and their maps attached to a GitHub
-# Release. Started by hand, on the tag itself.
+# A release (docs/specs/archived/github-actions.md §3.4): the tag checked first,
+# vX.Y.0, and the version setuptools-scm reads of it; then bazel.yml once a
+# place, macOS and Linux's two (part 7b's ruling 19; Windows' wheel is stage
+# 3 of #89, ruling 27), each its full tier, cold, compiled from source alone
+# (§6.6), its wheel stamped with that version and read back, and its map
+# named for the release beside it; and the scan. Then the wheels and their
+# maps attached to a GitHub Release. Started by hand, on the tag itself.
 name: Release
 
 run-name: release ${{ inputs.tag }}
@@ -29,31 +32,52 @@ jobs:
   tag:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       TAG: ${{ inputs.tag }}
+      UV_PYTHON: "3.12"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The version comes from git's history and tags.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: false
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
         with:
           just-version: "1.59.0"
       - run: just release check-tag "$TAG"
       - run: just release check-ref "$TAG" "$GITHUB_REF"
+      # The tag's own version, which every wheel is stamped with: a tag
+      # setuptools-scm does not read as the release's stops here, not at
+      # check-assets hours later.
+      - id: version
+        run: >-
+          version=$(just release version) &&
+          if [ "$version" != "${TAG#v}" ]; then printf '%s\n' "setuptools-scm reads $version here, not the tag's ${TAG#v}."; echo "Fix: start the release workflow on the tag itself (Use workflow from: $TAG)"; exit 1; fi &&
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  verify:
+  # Called once a place, so each place's artifacts keep their own names.
+  bazel:
     needs: tag
-    # What its cleaning asks for, though it is off here: a called workflow is
-    # refused when a job of it asks for more than its caller has.
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [macos-arm64, linux-x64, linux-arm64]
+    # What its cleaning asks for: a called workflow is refused when a job of
+    # it asks for more than its caller has.
     permissions:
       contents: read
       actions: write
-    uses: ./.github/workflows/verify.yml
+    uses: ./.github/workflows/bazel.yml
     with:
-      places: everywhere
-      depth: sweep
+      place: ${{ matrix.place }}
+      tier: full
       cold: true
-      clean: false
+      version: ${{ needs.tag.outputs.version }}
 
   scan:
     needs: tag
@@ -63,7 +87,7 @@ jobs:
     uses: ./.github/workflows/scan.yml
 
   release:
-    needs: [tag, verify, scan]
+    needs: [tag, bazel, scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -80,11 +104,15 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
         with:
           just-version: "1.59.0"
+      # One folder a place, wheel-<place>-<run>: its wheel, the module's
+      # map as Bazel linked it, and the map and build line under the
+      # release's names, written on the place's own runner.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: release-*
-          path: assets
-          merge-multiple: true
+          pattern: wheel-*
+          path: wheels
+      - name: The assets, each place's wheel and its map
+        run: mkdir -p assets && for d in wheels/wheel-*; do cp "$d"/wheel/*.whl "$d"/assets/* assets/ || exit 1; done && ls -l assets
       - run: just release check-assets "$TAG" assets
       - run: gh release create "$TAG" --verify-tag --title "sqlearn $TAG" assets/*
 

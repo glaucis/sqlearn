@@ -121,15 +121,50 @@ def test_release_assets_copy_the_map_and_write_its_build_line(tmp_path, monkeypa
         tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl", GOOD
     )
     linker_map = tmp_path / "_duckdb.map"
-    linker_map.write_text("# Path: _duckdb.abi3.so\n")
+    linker_map.write_text(BAZEL_MAP)
     out = tmp_path / "out"
     monkeypatch.setattr(
         _wheel, "_build_line", lambda path: "sqlearn 1.0.0, DuckDB 2.0.1"
     )
     assert _wheel.main(["--assets", str(wheel), str(linker_map), str(out)]) == 0
     stem = "sqlearn-1.0.0-macosx_27_0_arm64"
-    assert (out / f"{stem}.map").read_text() == "# Path: _duckdb.abi3.so\n"
+    assert (out / f"{stem}.map").read_text() == BAZEL_MAP
     assert (out / f"{stem}.map.build").read_text() == "sqlearn 1.0.0, DuckDB 2.0.1\n"
+
+
+BAZEL_MAP = (
+    "# Path: bazel-out/darwin_arm64-fastbuild-release/bin/engine/module/"
+    "_duckdb.abi3.so\n# Object files:\n"
+    "[  1] bazel-out/darwin_arm64-fastbuild-release/bin/engine/module/"
+    "libregistration.lo(registration_loader.o)\n"
+)
+"""The head of Bazel's map of the module (//engine/module:_duckdb.map)."""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# Path: /w/build/cpython-312/_duckdb.abi3.so\n# Object files:\n"
+        "[  1] CMakeFiles/_duckdb.dir/registration_loader.o\n",
+        "",
+    ],
+    ids=["cmakes", "empty"],
+)
+def test_a_release_map_is_bazels_map_of_the_module(tmp_path, monkeypatch, capsys, text):
+    """A map that is not Bazel's link of the module (CMake's, or none) is
+    refused, nothing written: the crash report reads Bazel's object paths."""
+    wheel = _wheel_file(
+        tmp_path, "sqlearn-1.0.0-cp312-abi3-macosx_27_0_arm64.whl", GOOD
+    )
+    linker_map = tmp_path / "_duckdb.map"
+    linker_map.write_text(text)
+    out = tmp_path / "out"
+    monkeypatch.setattr(_wheel, "_build_line", lambda path: "unused")
+    assert _wheel.main(["--assets", str(wheel), str(linker_map), str(out)]) == 1
+    said = capsys.readouterr().out
+    assert "is not Bazel's map of the module" in said
+    assert "Fix:" in said
+    assert not out.exists()
 
 
 @pytest.mark.parametrize("program", ["abi3audit", "sqlearn"])

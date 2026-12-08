@@ -55,13 +55,25 @@ def test_bazel_takes_the_same_inputs_dispatched_or_called():
     triggers = on(bazel())
     dispatched = triggers["workflow_dispatch"]["inputs"]
     called = triggers["workflow_call"]["inputs"]
-    names = ["place", "tier", "types", "flavor", "wheel", "today", "lock"]
+    names = [
+        "place",
+        "tier",
+        "types",
+        "flavor",
+        "wheel",
+        "cold",
+        "version",
+        "today",
+        "lock",
+    ]
     assert list(dispatched) == list(called) == names
     for name in names:
         assert called[name].get("default") == dispatched[name].get("default"), name
         assert called[name]["required"] == dispatched[name]["required"], name
     assert dispatched["types"]["default"] == "//..."
     assert dispatched["tier"]["default"] == "change"
+    assert dispatched["cold"]["default"] is False
+    assert dispatched["version"]["default"] == ""
     assert {i["type"] for i in called.values()} == {"string", "boolean"}
 
 
@@ -248,3 +260,118 @@ def test_bazels_full_tier_on_macos_has_the_time_of_its_rows():
     longer than Linux's 150 minutes, and no more than GitHub's 360."""
     minutes = bazel()["jobs"]["bazel"]["timeout-minutes"]
     assert minutes == "${{ startsWith(inputs.place, 'macos-') && 300 || 150 }}"
+
+
+COLD = "A cold run, or a stamped one, in Bazel's settings of the home"
+"""bazel.yml's step that turns the caches off, or gives Bazel the version."""
+
+
+def test_a_cold_run_restores_saves_and_prunes_nothing():
+    """`cold` (the release's): no entry restored, the disk cache not pruned,
+    nothing saved, the save's check not run; the settings that turn the
+    caches off come before any step that starts Bazel."""
+    steps = bazel()["jobs"]["bazel"]["steps"]
+    (restore,) = uses("actions/cache/restore@")
+    assert restore["if"] == "!inputs.cold"
+    assert (
+        "!inputs.cold"
+        in step("The disk cache, pruned of what this run did not use")["if"]
+    )
+    assert step("Whether the caches gained a file")["if"] == (
+        "always() && !inputs.cold"
+    )
+    gained = "always() && !inputs.cold && steps.changed.outputs.changed == 'true'"
+    (save,) = uses("actions/cache/save@")
+    assert save["if"] == gained
+    assert step("The saved entry is there")["if"] == gained
+    names = [s.get("name") for s in steps]
+    first = min(
+        i
+        for i, s in enumerate(steps)
+        if "tools/bin/bazel" in s.get("run", "")
+        or "just runner bazel" in s.get("run", "")
+    )
+    assert names.index(COLD) < first
+    assert step(COLD)["if"] == "inputs.cold || inputs.version != ''"
+
+
+def test_a_stamped_wheel_is_read_back_and_its_map_named_for_the_release():
+    """With a version, after the wheel is copied out: its name and METADATA
+    read back, then the map and build line the release attaches written
+    beside it, kept in the place's wheel artifact."""
+    steps = bazel()["jobs"]["bazel"]["steps"]
+    names = [s.get("name") for s in steps]
+    order = [
+        "The wheel and the module's map, copied out",
+        "The stamped wheel's name and METADATA, read back",
+        "The release's map and its build line",
+    ]
+    assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
+    for name in order[1:]:
+        assert step(name)["if"] == "env.WHEEL == 'true' && inputs.version != ''"
+    assert step(order[2])["run"] == (
+        'just release assets "$RUNNER_TEMP"/wheel/*.whl '
+        '"$RUNNER_TEMP/map/_duckdb.map" "$RUNNER_TEMP/assets"'
+    )
+    (kept,) = [
+        s
+        for s in uses("actions/upload-artifact@")
+        if s["with"]["name"] == "wheel-${{ inputs.place }}-${{ github.run_id }}"
+        and s.get("if") == "always() && env.WHEEL == 'true'"
+    ]
+    assert "${{ runner.temp }}/assets" in kept["with"]["path"].splitlines()
+
+
+def release() -> dict[str, Any]:
+    """release.yml."""
+    return load("release")
+
+
+def test_the_release_is_bazels_full_tier_cold_and_stamped_on_three_places():
+    """Ruling 19: the tag checked and its version read first, then
+    bazel.yml once a place (its artifacts' names are the place's), full,
+    cold, stamped with `just release version`'s, on macOS and Linux's two
+    places; Windows not among them (ruling 27)."""
+    jobs = release()["jobs"]
+    assert list(jobs) == ["tag", "bazel", "scan", "release", "clean"]
+    tag = jobs["tag"]
+    assert tag["outputs"]["version"] == "${{ steps.version.outputs.version }}"
+    (version,) = [s for s in tag["steps"] if s.get("id") == "version"]
+    assert "$(just release version)" in version["run"]
+    called = jobs["bazel"]
+    assert called["uses"] == "./.github/workflows/bazel.yml"
+    assert called["needs"] == "tag"
+    assert called["strategy"]["matrix"]["place"] == [
+        "macos-arm64",
+        "linux-x64",
+        "linux-arm64",
+    ]
+    assert called["strategy"]["fail-fast"] is False
+    assert called["with"] == {
+        "place": "${{ matrix.place }}",
+        "tier": "full",
+        "cold": True,
+        "version": "${{ needs.tag.outputs.version }}",
+    }
+    assert called["permissions"] == {"contents": "read", "actions": "write"}
+    assert not any(
+        p.startswith("windows-") for p in called["strategy"]["matrix"]["place"]
+    )
+    assert jobs["release"]["needs"] == ["tag", "bazel", "scan"]
+
+
+def test_the_release_attaches_the_wheels_and_maps_bazel_kept():
+    """The assets are the wheel-<place>-<run> artifacts' wheels and the
+    maps and build lines written beside them, checked against the tag."""
+    steps = release()["jobs"]["release"]["steps"]
+    (download,) = [
+        s for s in steps if s.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    assert download["with"]["pattern"] == "wheel-*"
+    assert "merge-multiple" not in download["with"]
+    runs = [s.get("run", "") for s in steps]
+    gathered = next(i for i, r in enumerate(runs) if '"$d"/assets/*' in r)
+    checked = runs.index('just release check-assets "$TAG" assets')
+    created = next(i for i, r in enumerate(runs) if r.startswith("gh release create"))
+    assert gathered < checked < created
+    assert '"$d"/wheel/*.whl' in runs[gathered]

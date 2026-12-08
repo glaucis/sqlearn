@@ -104,6 +104,58 @@ def test_any_other_tag_is_refused(tag):
     assert "Fix:" in done.stdout + done.stderr
 
 
+def _release_version(tmp_path: Path, prints: str) -> subprocess.CompletedProcess[str]:
+    """`just release version` with a `uv` that records its arguments and
+    prints `prints`, as setuptools-scm would."""
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    uv = tools / "uv"
+    uv.write_text(
+        f"#!/bin/sh\necho \"$@\" > \"{tmp_path}/args\"\nprintf '%s\\n' '{prints}'\n"
+    )
+    uv.chmod(0o755)
+    return subprocess.run(
+        ["just", "--justfile", str(REPO / "justfile"), "release", "version"],
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=REPO,
+        env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"},
+    )
+
+
+@pytest.mark.parametrize(
+    "version", ["1.2.0", "0.1.dev1592+g0a9ea3a45", "0.0.0.dev0", "2.0.0rc1"]
+)
+def test_the_release_version_is_setuptools_scms_of_the_build_group(tmp_path, version):
+    """What .venv's build group's setuptools-scm prints, a version by PEP
+    440, is printed alone: bazel.yml stamps the wheel with it."""
+    done = _release_version(tmp_path, version)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == f"{version}\n"
+    args = (tmp_path / "args").read_text().split()
+    assert args == [
+        "run",
+        "--locked",
+        "--only-group",
+        "build",
+        "python",
+        "-m",
+        "setuptools_scm",
+    ]
+
+
+@pytest.mark.parametrize(
+    "prints", ["", "1.2.0 --//x", "v1.2.0", "warning: no tag", "1.2.0\ncommon --x"]
+)
+def test_a_release_version_that_is_no_version_is_refused(tmp_path, prints):
+    """A stray line never reaches Bazel's flag."""
+    done = _release_version(tmp_path, prints)
+    assert done.returncode != 0
+    assert "not a version by PEP 440" in done.stdout
+    assert "Fix:" in done.stdout
+
+
 def test_every_pytest_run_reports_its_skips():
     """A test skipped for want of a platform's reference build is listed in the
     run's summary beside the failures, never a silent green (spec §3.5)."""
@@ -1001,8 +1053,9 @@ def test_bazels_caches_are_saved_as_they_are_restored():
 
 
 def test_bazels_caches_are_saved_whenever_they_gained_a_file():
-    """However the run ended, and listed after; pruned only after a pass."""
-    gained = "always() && steps.changed.outputs.changed == 'true'"
+    """However the run ended, and listed after; pruned only after a pass;
+    a cold run saves nothing."""
+    gained = "always() && !inputs.cold && steps.changed.outputs.changed == 'true'"
     assert _bazel_step("actions/cache/save@")["if"] == gained
     assert _bazel_step("The saved entry is there")["if"] == gained
     prune = _bazel_step("The disk cache, pruned of what this run did not use")
@@ -1031,7 +1084,7 @@ def test_bazels_disk_cache_is_pruned_after_a_whole_run_alone():
     default = _on(_bazel())["workflow_dispatch"]["inputs"]["types"]["default"]
     assert default == "//..."
     assert prune["if"] == (
-        f"success() && inputs.types == '{default}' && "
+        f"success() && !inputs.cold && inputs.types == '{default}' && "
         "inputs.flavor == 'dev' && "
         "(env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')"
     )
@@ -1668,3 +1721,93 @@ def test_the_site_allows_linuxs_sandbox_and_saves_no_cache():
     assert restore["with"]["path"] == theirs["with"]["path"]
     assert restore["with"]["restore-keys"].split() == ["bazel-linux-x64-"]
     assert not [s for s in steps if "actions/cache/save@" in s.get("uses", "")]
+
+
+COLD = "A cold run, or a stamped one, in Bazel's settings of the home"
+
+
+def _cold_step(tmp_path: Path, cold: str, version: str) -> tuple[int, str, Path]:
+    """Run bazel.yml's cold step with HOME in `tmp_path`; its code, its
+    summary and the home."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (tmp_path / "env").touch()
+    code, summary = _run_bazel_step(
+        COLD,
+        tmp_path,
+        HOME=str(home),
+        COLD=cold,
+        VERSION=version,
+        RUNNER_OS="Linux",
+        GITHUB_ENV=str(tmp_path / "env"),
+    )
+    return code, summary, home
+
+
+def test_a_cold_run_turns_off_bazels_disk_cache_and_duckdbs_ccache(tmp_path):
+    """Read after the workspace's .bazelrc, the home's turns the disk cache
+    off; each of DuckDB's ccache stores is told to compile through, and
+    every later step's environment says CCACHE_DISABLE=1."""
+    code, summary, home = _cold_step(tmp_path, "true", "")
+    assert code == 0
+    assert (home / ".bazelrc").read_text() == "common --disk_cache=\n"
+    for store in ("duckdb-ccache", "duckdb-sanitize-ccache"):
+        conf = home / ".cache/sqlearn" / store / "ccache.conf"
+        assert conf.read_text() == "disable = true\n", store
+    assert (tmp_path / "env").read_text() == "CCACHE_DISABLE=1\n"
+    assert "cold" in summary
+
+
+def test_a_stamped_run_gives_bazel_the_version(tmp_path):
+    """Every build, test and cquery of the run reads the version."""
+    code, summary, home = _cold_step(tmp_path, "false", "0.0.0.dev0")
+    assert code == 0
+    assert (home / ".bazelrc").read_text() == "build --//engine:version=0.0.0.dev0\n"
+    assert not (home / ".cache").exists()
+    assert (tmp_path / "env").read_text() == ""
+    assert "0.0.0.dev0" in summary
+
+
+@pytest.mark.parametrize(
+    "version", ["v1.0.0", "1.0.0 --config=x", "1.0.0\ncommon --x", "0+unknown$(id)"]
+)
+def test_a_version_that_is_no_version_writes_nothing(tmp_path, version):
+    """An input reaches a settings file: a line of its own is refused."""
+    code, _, home = _cold_step(tmp_path, "true", version)
+    assert code != 0
+    assert not (home / ".bazelrc").exists()
+    assert (tmp_path / "env").read_text() == ""
+
+
+READ_BACK = "The stamped wheel's name and METADATA, read back"
+
+
+def _stamped_wheel(folder: Path, name: str, version: str) -> None:
+    """A wheel named `name` whose METADATA says `version`."""
+    import zipfile
+
+    folder.mkdir(parents=True)
+    with zipfile.ZipFile(folder / name, "w") as wheel:
+        wheel.writestr(
+            "sqlearn-x.dist-info/METADATA",
+            f"Metadata-Version: 2.4\nName: sqlearn\nVersion: {version}\n",
+        )
+
+
+@pytest.mark.parametrize(
+    ("name", "said", "code"),
+    [
+        ("sqlearn-0.0.0.dev0-cp312-abi3-manylinux_2_28_x86_64.whl", "0.0.0.dev0", 0),
+        ("sqlearn-0+unknown-cp312-abi3-manylinux_2_28_x86_64.whl", "0.0.0.dev0", 1),
+        ("sqlearn-0.0.0.dev0-cp312-abi3-manylinux_2_28_x86_64.whl", "0+unknown", 1),
+    ],
+)
+def test_a_stamped_wheel_says_its_version_in_its_name_and_metadata(
+    tmp_path, name, said, code
+):
+    """An unstamped wheel, or one stamped by another commit, fails the run."""
+    _stamped_wheel(tmp_path / "wheel", name, said)
+    done, summary = _run_bazel_step(READ_BACK, tmp_path, VERSION="0.0.0.dev0")
+    assert done == code
+    if code == 0:
+        assert f"{name}: Version: 0.0.0.dev0" in summary

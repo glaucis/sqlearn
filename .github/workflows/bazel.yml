@@ -63,6 +63,16 @@ on:
         required: false
         type: boolean
         default: true
+      cold:
+        description: Restore and save no cache entry, Bazel's disk cache and DuckDB's ccache off (the release's)
+        required: false
+        type: boolean
+        default: false
+      version:
+        description: The version the wheel is stamped with (--//engine:version), as just release version prints it; empty for none
+        required: false
+        type: string
+        default: ""
       today:
         description: Run today's commands on the same kind of runner, to compare
         required: false
@@ -101,6 +111,16 @@ on:
         required: false
         type: boolean
         default: true
+      cold:
+        description: Restore and save no cache entry, Bazel's disk cache and DuckDB's ccache off (the release's)
+        required: false
+        type: boolean
+        default: false
+      version:
+        description: The version the wheel is stamped with (--//engine:version), as just release version prints it; empty for none
+        required: false
+        type: string
+        default: ""
       today:
         description: Run today's commands on the same kind of runner, to compare
         required: false
@@ -183,6 +203,32 @@ jobs:
           printf '%s\n' 'BAZEL_SH=C:\Program Files\Git\bin\bash.exe' >> "$GITHUB_ENV" &&
           for home in "$HOME" "$(cygpath -u "$USERPROFILE")"; do cat engine/bazel/windows_runner.bazelrc > "$home/.bazelrc" || exit 1; done &&
           bash tools/fetch.sh
+      # A cold run (the release's, part 7b's ruling 19) compiles from source
+      # alone: Bazel's disk cache off in the home's settings, read after the
+      # workspace's .bazelrc, and DuckDB's ccache told to compile through in
+      # each of its stores' own settings, which DuckDB's step's environment
+      # cannot carry (engine/bazel/duckdb/step.sh sets CCACHE_DIR alone); no
+      # entry is restored or saved. A version reaches every build, test and
+      # cquery of the run the same way, refused unless it is one by PEP 440,
+      # as `just release version` holds it, so no input writes a line of
+      # its own. Before any step that starts Bazel.
+      - name: A cold run, or a stamped one, in Bazel's settings of the home
+        if: inputs.cold || inputs.version != ''
+        env:
+          COLD: ${{ inputs.cold }}
+          VERSION: ${{ inputs.version }}
+        run: >-
+          pep440='^[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?$';
+          if [ -n "$VERSION" ] && [[ ! "$VERSION" =~ $pep440 ]]; then printf '%s\n' "The version '$VERSION' is not one by PEP 440."; echo "Fix: start the run with -f version=<what just release version prints>, or with none"; exit 1; fi;
+          homes=("$HOME"); if [ "$RUNNER_OS" = Windows ] && [ "$(cygpath -u "$USERPROFILE")" != "$HOME" ]; then homes+=("$(cygpath -u "$USERPROFILE")"); fi;
+          for home in "${homes[@]}"; do
+          if [ "$COLD" = true ]; then echo 'common --disk_cache=' >> "$home/.bazelrc" || exit 1; fi;
+          if [ -n "$VERSION" ]; then printf 'build --//engine:version=%s\n' "$VERSION" >> "$home/.bazelrc" || exit 1; fi;
+          done;
+          if [ "$COLD" = true ]; then for store in duckdb-ccache duckdb-sanitize-ccache; do mkdir -p "$HOME/.cache/sqlearn/$store" && echo 'disable = true' >> "$HOME/.cache/sqlearn/$store/ccache.conf" || exit 1; done;
+          echo "CCACHE_DISABLE=1" >> "$GITHUB_ENV";
+          echo "A cold run: no cache entry restored or saved, Bazel's disk cache off, DuckDB's ccache disabled." | tee -a "$GITHUB_STEP_SUMMARY"; fi;
+          if [ -n "$VERSION" ]; then echo "Stamped: --//engine:version=$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"; fi
       # What the probe (//engine/bazel/toolchain/probe/windows) holds Bazel
       # to: its own answers, and HOME as a program it starts sees it.
       - name: Where Bazel keeps its files on Windows
@@ -198,6 +244,7 @@ jobs:
       # Its own key is this run's, which nothing has yet: the newest of the
       # place, on this ref else the default branch's, is restored.
       - name: Bazel's caches
+        if: "!inputs.cold"
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -301,6 +348,26 @@ jobs:
           if [ "${#files[@]}" -ne 1 ]; then echo "$target gives ${#files[@]} files, not one: ${files[*]}"; echo "Fix: read what bazel cquery --output=files gives it"; exit 1; fi;
           cp "${files[0]}" "$RUNNER_TEMP/$folder/" || exit 1;
           done && ls -l "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map"
+      # A stamped wheel says its version in its name and in its METADATA:
+      # one unstamped (0+unknown), or of another configuration than the
+      # version's, fails here, before the release would attach it.
+      - name: The stamped wheel's name and METADATA, read back
+        if: env.WHEEL == 'true' && inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: >-
+          for wheel in "$RUNNER_TEMP"/wheel/*.whl; do
+          if [ ! -f "$wheel" ]; then echo "No wheel was copied out into $RUNNER_TEMP/wheel."; echo "Fix: read the copy step above"; exit 1; fi;
+          name=$(basename "$wheel"); said=$(unzip -p "$wheel" '*.dist-info/METADATA' | sed -n 's/^Version: //p' | tr -d '\r');
+          if [[ "$name" != "sqlearn-$VERSION-"* ]] || [ "$said" != "$VERSION" ]; then printf '%s\n' "$name says Version: ${said:-none}, not the $VERSION this run was given."; echo "Fix: read the step that set --//engine:version and the copy step's cquery: the wheel is of another configuration"; exit 1; fi;
+          echo "$name: Version: $said" | tee -a "$GITHUB_STEP_SUMMARY";
+          done
+      # The crash report's map under the release's name, and the build line
+      # beside it (validation/_wheel.py), made on the wheel's own runner,
+      # whose Python installs it: the release attaches them as they are.
+      - name: The release's map and its build line
+        if: env.WHEEL == 'true' && inputs.version != ''
+        run: just release assets "$RUNNER_TEMP"/wheel/*.whl "$RUNNER_TEMP/map/_duckdb.map" "$RUNNER_TEMP/assets"
       - name: The wheel shown by auditwheel and tried in the manylinux image
         if: runner.os == 'Linux' && env.WHEEL == 'true'
         run: uv run --locked --only-group test python -m validation._manylinux --tried "$RUNNER_TEMP"/wheel/*.whl
@@ -311,6 +378,7 @@ jobs:
           path: |
             ${{ runner.temp }}/wheel
             ${{ runner.temp }}/map
+            ${{ runner.temp }}/assets
           if-no-files-found: warn
           retention-days: 7
       # On Windows the module, _duckdb.pyd, is linked with MSVC's map (part
@@ -418,7 +486,7 @@ jobs:
       # no wheel: its whole is //... alone (part 8a's ruling
       # 13).
       - name: The disk cache, pruned of what this run did not use
-        if: success() && inputs.types == '//...' && inputs.flavor == 'dev' && (env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')
+        if: success() && !inputs.cold && inputs.types == '//...' && inputs.flavor == 'dev' && (env.WHEEL == 'true' || env.BUILDS_WHEEL == 'false')
         run: >-
           if [ "$TIER" = full ]; then echo "Not pruned: a full run keeps every configuration's files."; exit 0; fi;
           just runner bazel prune "$RUNNER_TEMP/listing.json"
@@ -426,7 +494,7 @@ jobs:
       # why; the answer's line alone goes into the step's outputs.
       - name: Whether the caches gained a file
         id: changed
-        if: always()
+        if: always() && !inputs.cold
         run: just runner bazel changed "$RUNNER_TEMP/listing.json" | tee "$RUNNER_TEMP/changed.txt" && grep '^changed=' "$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
       # Past 10 GB the repository's caches turn read-only
       # (docs/architecture/stores.md).
@@ -436,7 +504,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/cache/usage" --jq '"cache usage: \(.active_caches_size_in_bytes / 1e9 * 100 | floor / 100) GB in \(.active_caches_count) entries"' | tee -a "$GITHUB_STEP_SUMMARY"
       # However the run ended: the disk cache holds no failed action's outputs.
       - name: Bazel's caches, saved
-        if: always() && steps.changed.outputs.changed == 'true'
+        if: always() && !inputs.cold && steps.changed.outputs.changed == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -447,7 +515,7 @@ jobs:
       # A read-only cache drops the save quietly: seen here, not as a cold run.
       # Five tries, 10 s apart, in case GitHub's list lags the save.
       - name: The saved entry is there
-        if: always() && steps.changed.outputs.changed == 'true'
+        if: always() && !inputs.cold && steps.changed.outputs.changed == 'true'
         run: >-
           for try in 1 2 3 4 5; do found=$(gh cache list --key "$KEY" --json key,sizeInBytes --jq '.[] | "\(.key) \(.sizeInBytes)"' | awk -v k="$KEY" '$1 == k { print $2 / 1e9 " GB" }'); [ -n "$found" ] && break; echo "try $try: GitHub lists no $KEY yet"; sleep 10; done; if [ -z "$found" ]; then echo "GitHub lists no cache $KEY after its save."; echo "Fix: read the save's log; past 10 GB the caches are read-only (docs/architecture/stores.md)"; exit 1; fi; echo "saved $KEY: $found" | tee -a "$GITHUB_STEP_SUMMARY"
 
