@@ -3,8 +3,10 @@
 # and of their scheme (//engine/bazel/tests:one_home_test). A section a tier
 # and row: [change] for the by-change tier, then one a row of full.sh's macOS
 # rows, every row's header even when it lists none, written from this Mac's
-# analysis of each (part 7b's task 11) and proved by the runs of bazel.yml on
-# GitHub's xcode-27. The tests of Linux and Windows alone (MSVC's toolchain,
+# analysis of each (part 7b's task 11) and from the build events of
+# bazel.yml's runs on GitHub's xcode-27 (47973620092 by change, 47992085150
+# in the full tier, whose events added two lines to [tysan] and two to
+# [mutate] that the analysis had not shown). The tests of Linux and Windows alone (MSVC's toolchain,
 # its probes and flags rows, OpenBLAS's, the ELF module's, conda's, Linux's
 # sandbox) are skipped in every row; a full proof built in a flavour of its
 # own (a sanitizer's canary, fuzzing, Mull, the coverage gate, macOS's leaks)
@@ -414,6 +416,8 @@
 //engine/fuzz:fuzz_parse_version_test the fuzz run, a full proof built in the fuzzing flavour alone: fuzzing is full.sh's row (engine/bazel/fuzz.bzl)
 //engine/src/core:leaks_core macOS's leaks on a release program, built in release alone: release is full.sh's row (engine/bazel/leaks.bzl)
 //engine/src/crash:crash_test the crash group's tests leave the tysan flavour: TypeSanitizer cannot see the kernel's writes of siginfo and ucontext (engine/src/crash/BUILD.bazel)
+//engine/src/crash:test_crash_args_test the crash group's tests leave the tysan flavour: TypeSanitizer cannot see the kernel's writes of siginfo and ucontext (engine/src/crash/BUILD.bazel)
+//engine/src/crash:test_crash_copies_test the crash group's tests leave the tysan flavour: TypeSanitizer cannot see the kernel's writes of siginfo and ucontext (engine/src/crash/BUILD.bazel)
 //engine/src/gram:leaks_gram macOS's leaks on a release program, built in release alone: release is full.sh's row (engine/bazel/leaks.bzl)
 //engine/src/linalg:leaks_linalg macOS's leaks on a release program, built in release alone: release is full.sh's row (engine/bazel/leaks.bzl)
 //engine/src/raw:leaks_raw macOS's leaks on a release program, built in release alone: release is full.sh's row (engine/bazel/leaks.bzl)
@@ -462,6 +466,8 @@
 //engine/bazel/tests:msvc_release_rapidcheck MSVC's release flags on rapidcheck, Windows' alone: MSVC's toolchain builds on Windows alone (engine/bazel/tests/BUILD.bazel)
 //engine/bazel/tests:pdb_of_core_test a program MSVC links declares its .pdb, Windows' alone: MSVC's toolchain builds there (engine/bazel/tests/pdb_test.bzl)
 //engine/bazel/tests:pdb_of_crash_test a program MSVC links declares its .pdb, Windows' alone: MSVC's toolchain builds there (engine/bazel/tests/pdb_test.bzl)
+//engine/bazel/tests:release_folder_py313_test its subject reaches the module (//engine/module:_duckdb), which the locked LLVM's flavours do not build on macOS: Xcode's clang builds it
+//engine/bazel/tests:release_folder_py314_test its subject reaches the module (//engine/module:_duckdb), which the locked LLVM's flavours do not build on macOS: Xcode's clang builds it
 //engine/bazel/tests:report_lines_real_test a dev program's report read at its real path, in dev alone (engine/bazel/tests/BUILD.bazel, _REPORT_LINES_COMPATIBLE)
 //engine/bazel/tests:report_lines_test the dev programs' reports read for main's file and line, in dev alone (engine/bazel/tests/BUILD.bazel, _REPORT_LINES_COMPATIBLE)
 //engine/bazel/tests:sandbox_test Linux's sandbox, a network namespace of its own; macOS's sandbox is no namespace: Linux alone (engine/bazel/tests/BUILD.bazel)
