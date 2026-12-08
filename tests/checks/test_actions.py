@@ -152,6 +152,18 @@ def test_bazels_table_is_the_one_just_reads():
     assert table["with"]["path"] == "${{ runner.temp }}/tested"
 
 
+def test_an_upload_kept_however_the_run_ended_overwrites_its_name():
+    """upload-artifact refuses a name already in the run unless told to
+    overwrite: a "Re-run failed jobs" attempt uploads the first attempt's
+    names again."""
+    kept = [
+        s for s in uses("actions/upload-artifact@") if "always()" in s.get("if", "")
+    ]
+    assert len(kept) == 4
+    for one in kept:
+        assert one["with"].get("overwrite") is True, one["with"]["name"]
+
+
 def test_every_action_bazel_uses_is_pinned_to_a_commit():
     """A tag can be moved; a commit cannot."""
     for job in bazel()["jobs"].values():
@@ -167,7 +179,8 @@ def test_nothing_else_starts_by_itself():
     for path in sorted(WORKFLOWS.glob("*.yml")):
         triggers = set(on(yaml.safe_load(path.read_text())))
         if path.name == "weekly.yml":
-            assert triggers == {"schedule"}
+            # And by hand, so a change to it can be tried.
+            assert triggers == {"schedule", "workflow_dispatch"}
         elif path.name == "checks.yml":
             assert triggers == {"push"}
         elif path.name == "site.yml":

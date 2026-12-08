@@ -6,6 +6,8 @@ name: Weekly
 on:
   schedule:
     - cron: "17 6 * * 1"
+  # By hand too, so a change to it can be tried.
+  workflow_dispatch:
 
 permissions:
   contents: read
