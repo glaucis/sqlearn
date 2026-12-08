@@ -56,11 +56,12 @@ which nothing writes or reads since part 7."""
 RECORDS = "sqlearn-checks"
 """The records' folder in git's common directory."""
 
-KEPT_RECORDS = ("bench-*", "profile-*", "logs")
+KEPT_RECORDS = ("bench-*", "profile-*", "logs", "*.tmp")
 """What of ``RECORDS`` is made still: the benchmarks' and profiles' records
-(``validation/_bench.py``) and the commands' closing tables
-(``validation/_command.py``'s ``logs``). Every other entry is an old check's
-record, stale."""
+(``validation/_bench.py``), a record being written (``save_record``'s
+``tmp*.tmp``, which another worktree's clean must not cut from under it) and
+the commands' closing tables (``validation/_command.py``'s ``logs``). Every
+other entry is an old check's record, stale."""
 
 BAZEL_OUTPUT_ROOT = "~/.cache/sqlearn/bazel"
 """Bazel's output root, as ``.bazelrc``'s ``startup --output_user_root`` gives
@@ -455,6 +456,17 @@ def _real(path: Path) -> bool:
     return path.exists() and not path.is_symlink()
 
 
+def _linked(base: Path, root: Path) -> bool:
+    """Return whether `base`, or any folder between `root` and it, is a
+    symlink, or `base` lies outside `root` once resolved."""
+    if not base.is_relative_to(root):
+        return True
+    parts = base.relative_to(root).parts
+    if any((root.joinpath(*parts[: i + 1])).is_symlink() for i in range(len(parts))):
+        return True
+    return not base.resolve().is_relative_to(root.resolve())
+
+
 def _retired(root: Path) -> list[Path]:
     """Return what ``RETIRED``, ``RETIRED_RECORDS`` and ``RECORDS`` beside
     ``KEPT_RECORDS`` find, files and folders, never a symlink nor anything
@@ -462,7 +474,7 @@ def _retired(root: Path) -> list[Path]:
     found = []
     for folder, pattern in RETIRED:
         base = root / folder
-        if base.is_symlink() or not base.is_dir():
+        if _linked(base, root) or not base.is_dir():
             continue
         found += [p for p in sorted(base.glob(pattern)) if not p.is_symlink()]
     git = _git_dir(root)

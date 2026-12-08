@@ -272,6 +272,7 @@ def test_a_symlink_is_never_followed_or_removed(tmp_path: Path) -> None:
     (root / "build").mkdir()
     outside = _folder(tmp_path, "outside")
     _folder(outside, "cpython-312")
+    _folder(outside, "_static", "mathjax")
     links = (
         root / "build" / "cpython-313",
         root / ".venvs",
@@ -286,6 +287,7 @@ def test_a_symlink_is_never_followed_or_removed(tmp_path: Path) -> None:
     assert _stores.clean_stale(root, uv_cache=tmp_path / "uvc") == []
     assert (outside / "file").exists()
     assert (outside / "cpython-312" / "file").exists()
+    assert (outside / "_static" / "mathjax" / "file").exists()
     assert all(link.is_symlink() for link in links)
 
 
@@ -620,3 +622,19 @@ def test_clean_stale_removes_the_retired_and_keeps_what_is_made_now(
     ):
         assert kept.exists(), kept
     assert _stores.stale(root) == []
+
+
+def test_a_record_being_written_is_never_stale(tmp_path: Path) -> None:
+    """``_bench.save_record`` writes a ``tmp*.tmp`` into the records' folder
+    before it replaces the record: a clean from another worktree meanwhile
+    must leave it."""
+    root = tmp_path / "root"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    records = root / ".git" / "sqlearn-checks"
+    records.mkdir()
+    writing = records / "tmpab12cd.tmp"
+    writing.write_text("[")
+    assert _stores.stale(root) == []
+    assert _stores.clean_stale(root, uv_cache=tmp_path / "uvc") == []
+    assert writing.exists()
