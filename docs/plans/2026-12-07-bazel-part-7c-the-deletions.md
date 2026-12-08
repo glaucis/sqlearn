@@ -186,7 +186,7 @@ names a deletion.
   `:test__mutate`, `:test__fuzz`, `:test__hygiene`, `//engine:layering_test`,
   `//engine:coverage_test`, `//tests/checks:test_justfile`
 
-- [ ] **Step 1: The replacements' proof, on the commit before**: `just
+- [x] **Step 1: The replacements' proof, on the commit before**: `just
   check local all`, `just test local python engine sql`, `just validate
   local gram linalg`; then the two greps below, each one line in the shell →
   nothing a command runs names them (each comment listed, rewritten in this
@@ -197,20 +197,20 @@ names a deletion.
   git grep -nE 'slow\.just|run\.yml|verify\.yml|wheels\.yml|cache-restore|cache-save' -- just justfile .github .githooks engine validation tests
   ```
 
-- [ ] **Step 2: Move** the kept pieces (`_layering`, `_coverage`, `_hygiene`)
+- [x] **Step 2: Move** the kept pieces (`_layering`, `_coverage`, `_hygiene`)
   first; run `//tests/validation:test__layering`, `:test__coverage`,
   `:test__hygiene`, `//engine:layering_test`, `//engine:coverage_test` (the
   last `full`: `--test_tag_filters=` and `--config=llvm --config=coverage`,
   as its row) → pass.
-- [ ] **Step 3: Delete** the files; before each test file goes, its cases
+- [x] **Step 3: Delete** the files; before each test file goes, its cases
   (`grep -n '^def test_'`) read against task 14's table: a case with a live
   subject and no row is a fault of task 14, fixed there first.
-- [ ] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=-full //...`
+- [x] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=-full //...`
   → pass; `just check local all` → pass; `//:checks_cover_test` → pass (no
   file left out unnamed); the two greps of step 1 → only history.
-- [ ] **Step 5: Run [GitHub]**: both Linux and both Windows places by change
+- [x] **Step 5: Run [GitHub]**: both Linux and both Windows places by change
   → green, the skip lists exact.
-- [ ] **Step 6: Commit**: `refactor: the selection's own modules go (#106)`.
+- [x] **Step 6: Commit**: `refactor: the selection's own modules go (#106)`.
 
 ### Task 16: The tests of fate R and the edits of fate E
 
