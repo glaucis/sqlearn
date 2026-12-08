@@ -11,6 +11,10 @@ of [the complete-setup brief](../questions/sqlearn-complete-setup.md)), after
 the research and the trial in
 [how the tools are pinned](../questions/archived/tool-pinning.md). Amended
 on 2026-12-03 for Bazel (below).
+Amended at part 7 of the move to Bazel (2026-12-07): CMake no longer builds
+sqlearn's own C++; the locked CMake, Ninja and ccache stay, for DuckDB's step
+alone (`engine/bazel/duckdb/`, the small CMake project Bazel starts) and
+OpenBLAS's build on Linux.
 
 ## Context
 

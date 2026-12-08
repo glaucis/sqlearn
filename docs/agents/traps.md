@@ -15,9 +15,9 @@ mdindex: [type=edb465, tags=b03d8e, summary=257465]
 > After pulling part 7 into a checkout that built before it, run
 > `just clean local stale` once: CMake's `engine/build/` and `.venvs/` are no
 > longer ignored by git or Bazel, and they, the wheel builds under `build/` and
-> the old records are no longer used; it removes them. A bare `uv run` no longer rebuilds sqlearn with another
-> CMake: `uv sync` compiles nothing, and `just build local module` puts the
-> module into `.venv`.
+> the old records are no longer used; it removes them. A bare `uv run` no
+> longer rebuilds sqlearn with another CMake: `uv sync` compiles nothing, and
+> `just build local module` puts the module into `.venv`.
 
 What earlier sessions tried that failed, what bit, and what to do instead,
 moved here from `HANDOFF.md` on 2026-11-30 so that the handoff stays short

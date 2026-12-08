@@ -7,12 +7,11 @@ mdindex: [type=0ebb42, tags=1b09e6, summary=5784db]
 ---
 # The selection, strengthened: implementation plan
 
-**Status, 2026-12-03:** built, though its boxes were never ticked; the
-justfile's rewrite renamed `just affected` to `just dry=yes verify local` and
-made `just sweep` the depth `sweep`. The move to Bazel
-([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md)) replaces it,
-and part 7 of [the plan](2026-12-03-bazel.md), the cut-over, deletes what it
-built and archives this plan. Until then what it built runs unchanged.
+**Status, 2026-12-07:** archived as superseded: the cut-over (part 7 of
+[the move to Bazel](../2026-12-03-bazel.md), ADR 0090) deleted what it built;
+Bazel's own record of what is up to date replaced it. Built, though its boxes
+were never ticked; the justfile's rewrite had renamed `just affected` to `just
+dry=yes verify local` and made `just sweep` the depth `sweep`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development (recommended) or
@@ -39,16 +38,16 @@ preparation in `HANDOFF.md`.
 `validation/_pytest_sets.py`, `validation/_groups.py`.
 
 **Spec:**
-- [ADR 0080](../adr/archived/0080-the-engine-stays-on-cmake-for-now.md): the
+- [ADR 0080](../../adr/archived/0080-the-engine-stays-on-cmake-for-now.md): the
   decision and the four pieces.
 - Tomas's aim of 2026-11-28, quoted in ADR 0080: never run a check on what
   already passed, never when nothing changed, and always when something it
   uses changed. Accuracy is the criterion, not speed.
 - The evidence: the
-  [Bazel report](../questions/archived/bazel-prototype.md) items 2 and 6,
-  and the research in [test selection](../questions/test-selection.md),
+  [Bazel report](../../questions/archived/bazel-prototype.md) items 2 and 6,
+  and the research in [test selection](../../questions/test-selection.md),
   A §9 and B §7.
-- How selection works today: [testing](../architecture/testing.md).
+- How selection works today: [testing](../../architecture/testing.md).
 
 ## Global Constraints
 

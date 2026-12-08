@@ -28,7 +28,7 @@
 #   macos       GitHub's macOS runner
 #   linux       GitHub's Linux runners
 #   windows     GitHub's Windows runners
-#   everywhere  every system on GitHub
+#   everywhere  every system on GitHub but Windows, until #89 resumes
 #
 # <what>, which pieces: one type of the task, several, or all. With none, the
 # command runs nothing and lists them: just test local.

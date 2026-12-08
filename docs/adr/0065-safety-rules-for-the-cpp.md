@@ -31,6 +31,12 @@ exempted by an ADR of its own, as the rule below says.
 Amended by [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md)
 (2026-12-03): the release proofs run in the full tier, only on Tomas's word
 (below).
+Amended at part 7 of the move to Bazel (2026-12-07): the warnings are the
+rows of `engine/bazel/flags.bzl` (`_WARNINGS`, `_MSVC_WARNINGS`), not
+`engine/cmake/warnings.cmake`, which is gone; the sanitizers, fuzzing and
+the static analysis are Bazel test targets, the sanitizers and fuzzing in the
+full tier (`just verify local deep`, and `bazel.yml`'s `tier=full` started by
+hand).
 
 ## Context
 

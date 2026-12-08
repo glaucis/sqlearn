@@ -2,14 +2,14 @@
 type: question
 tags: [test-selection, ci, build-graph, validation, sqlearn]
 summary: "Open research question on how sqlearn should choose which tests and validation run for a change, comparing large projects' selection methods."
-related: [docs/specs/selection-by-group.md, docs/architecture/testing.md, docs/architecture/overview.md, HANDOFF.md, docs/adr/0043-repeatable-within-rounding.md]
+related: [docs/specs/archived/selection-by-group.md, docs/architecture/testing.md, docs/architecture/overview.md, HANDOFF.md, docs/adr/0043-repeatable-within-rounding.md]
 mdindex: [type=1f5087, tags=1bbbb9, summary=c9c19b]
 ---
 # How should sqlearn choose which tests and validation run for a change?
 
 Open. Research of 2026-11-27: two reports, merged here; no decision taken
 yet. The current design is "selecting by group"
-([spec](../specs/selection-by-group.md),
+([spec](../specs/archived/selection-by-group.md),
 [testing](../architecture/testing.md#selecting-by-group)). The question was
 asked with sqlearn's growth in mind: past scikit-learn's scope, with the
 applications, exploration and possibly its own models
@@ -570,7 +570,7 @@ Note (2026-11-27): since
 library, its tests, the runners and `devdata/` are in `old_python/`, and
 nothing runs them; the baseline below is the state before that move.
 
-What sqlearn has today, from `docs/specs/selection-by-group.md` and
+What sqlearn has today, from `docs/specs/archived/selection-by-group.md` and
 `docs/architecture/testing.md`: three hand-declared C++ groups (`core`, `raw`,
 `crash`) growing with the port; a fingerprint per group of comment-stripped
 sources with line numbers kept, compile entries and the fingerprints of the
@@ -707,7 +707,7 @@ Note (2026-11-27): since
 library, its tests, the runners and `devdata/` are in `old_python/`, and
 nothing runs them; the baseline below is the state before that move.
 
-From `docs/specs/selection-by-group.md`, `docs/architecture/testing.md`
+From `docs/specs/archived/selection-by-group.md`, `docs/architecture/testing.md`
 ("Selecting by group", "The validation runners"), `engine/cmake/groups.cmake`,
 `validation/_groups.py`, `validation/__main__.py`, `validation/_ctest.py`,
 `validation/_audit.py`:

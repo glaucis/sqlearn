@@ -13,6 +13,11 @@ tests and runners its folders mirror are in `old_python/`, never run,
 imported or checked. Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03):
 `just verify` runs only on Tomas's word (below).
+Amended at part 7 of the move to Bazel (2026-12-07): `validation/tests.json`,
+the selection's record of the tests, is gone with the selection (Bazel's
+caches are the record); the committed results are written by `just build
+local results`, and `just validate local <area>` checks them and writes
+nothing.
 
 ## Context
 

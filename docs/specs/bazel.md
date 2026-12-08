@@ -12,7 +12,8 @@ is the agent's, written on his word to go on without waiting ("I will approve
 open to his correction. ADR
 [0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md) records the
 ruling. Issue [#106](https://github.com/glaucis/sqlearn/issues/106). The plans:
-`docs/plans/2026-12-03-bazel.md` and one plan a part.
+`docs/plans/2026-12-03-bazel.md` and one plan a part. Built: parts 1 to 8, the
+cut-over (part 7) on 2026-12-07; what each part built is the index plan's.
 
 ## 1. Why
 
@@ -128,8 +129,8 @@ in `release` belong to the full tier. The module, the SQL tests' program, the
 wheel and DuckDB's step are always built in `release`, whatever flavour the
 command names (§6.3).
 
-An agent asks for a full run, saying its cost, before a group or a phase
-merges, before a release, and after a change to flags, toolchains or tools.
+When each tier runs, the full one included, is one table:
+[the testing page's](../architecture/testing.md#when-each-tier-runs).
 
 **The limits of "by change"**, said once so nothing more is promised:
 
@@ -140,12 +141,9 @@ merges, before a release, and after a change to flags, toolchains or tools.
   changes. On macOS the sandbox does not catch a read by an absolute path. The
   net is the full run, and Linux's sandbox on GitHub.
 
-**Until the cut-over** (part 7) the old commands still run. The rule for those
-weeks, the agent's call: at a commit, the hook and the tests of what the commit
-touches; before work is called done, `just check local all`, the test types the
-work touches, and the validation runner of a group whose numbers it touches
-(`just validate local <runner>`, ADR 0016); `just verify local`, which still
-holds the release proofs, only on Tomas's word.
+**Since the cut-over** (part 7, 2026-12-07) the commands are Bazel's and the
+old ones are gone; the rule for the weeks before it, the old commands under a
+lighter rule, ended then.
 
 ## 6. The design
 
@@ -368,7 +366,8 @@ The version: an unstamped build says a fixed development version, `0+unknown`,
 so a commit changes no input. Only the release wheel is stamped with
 setuptools-scm's version, given on the command line as the string flag
 `//engine:version` (`tools/bin/bazel build --//engine:version=<version>
-//engine/wheel:wheel`); the release recipe passes it at part 7. The build
+//engine/wheel:wheel`); the release passes it through `bazel.yml`'s input
+`version`, which writes it into the runner's `.bazelrc` (part 7). The build
 identity, the extension's describe file and the site's `METADATA` read the
 flag, and the wheel's name takes the site's version. No transition sets it:
 a flag given on the command line keeps the release folder
@@ -377,16 +376,22 @@ actions that read the version (the identity, `version.cpp`, the describe
 file, the module's link, the site, the wheel), never DuckDB's step
 (measured, `docs/plans/2026-12-03-bazel.md`).
 
-**Until the cut-over (part 7) `uv sync` keeps building the module with
-CMake**, and the old commands stay the judge of `main`. Part 3 builds the
-module, the wheel and the Python tests under Bazel beside that, in Bazel's own
-Python (§6.7), not into `.venv`.
+**Until the cut-over (part 7) `uv sync` built the module with CMake**, and
+the old commands were the judge of `main`; parts 3 to 6 built the module, the
+wheel and the Python tests under Bazel beside that, in Bazel's own Python
+(§6.7), not into `.venv`.
 
-**At part 7 uv stops building sqlearn.** `uv sync` installs the dependencies
-and compiles nothing; one command (`just build local module`) builds the
-module with Bazel and puts it into `.venv`, where the hook, the editor and
-`uv run python` find it. How it gets there (an installed wheel, or links into
-the build's output) is part 7's to choose.
+**Since part 7 uv builds nothing of sqlearn.** `uv sync` installs the
+dependencies and sqlearn as an editable install of our own build backend
+(`engine/backend/sqlearn_backend.py`, PEP 517 and 660), whose wheel holds the
+dist-info and `sqlearn.pth`, naming the checkout's `src` and `build/module`;
+it compiles nothing, and refuses `build_wheel` and `build_sdist` with a `Fix:`
+naming `just build local package`. One command, `just build local module`,
+builds Bazel's site (`//engine/module:site`, in `release`) and copies its
+binary, `duckdb/`, `adbc_driver_duckdb/`, `_duckdb-stubs/` and the module's
+map into `build/module/`, never the site's `sqlearn/`; the hook, the editor
+and `uv run python` find it there. Copies, not links, since Bazel's output
+folders move with the last command's configuration.
 
 ### 6.7 The Python tests
 
@@ -617,6 +622,9 @@ stages.
 - The versions of the rule sets, the newest when part 1 starts, pinned.
 - rules_foreign_cc or a rule of our own for DuckDB's step (§6.5).
 - How the module reaches `.venv`, at part 7 (§6.6).
+  Answered by part 7: an editable install of our own backend, whose
+  `sqlearn.pth` names `build/module/`, where `just build local module`
+  copies Bazel's site (§6.6).
 - The grain of the per-file checks, no coarser than a directory (§6.8).
   Answered by part 6: one test a kind a directory, and one a translation
   unit for clang-tidy and include-what-you-use (§6.8).

@@ -2,15 +2,14 @@
 type: plan
 tags: [checks, selection, tests, validation, benchmarks, groups, plan]
 summary: "Plan for selecting by group: a CMake manifest of the C++ groups and what they claim, comment-free per-group fingerprints of the module, per-group records for the validation runners and the Python test sets, the module fingerprint in the other checks, the coverage audit, and the benchmarks' due list."
-related: [docs/specs/selection-by-group.md]
+related: [docs/specs/archived/selection-by-group.md]
 ---
 # Selecting by group Implementation Plan
 
-**Status, 2026-12-03:** built, though its boxes were never ticked. The move to
-Bazel ([ADR 0090](../adr/0090-the-build-and-the-checks-move-to-bazel.md))
-replaces it, and part 7 of [the plan](2026-12-03-bazel.md), the cut-over,
-deletes what it built and archives this plan. Until then what it built runs
-unchanged.
+**Status, 2026-12-07:** archived as superseded: the cut-over (part 7 of
+[the move to Bazel](../2026-12-03-bazel.md), ADR 0090) deleted what it built;
+Bazel's own record of what is up to date replaced it. Built, though its boxes
+were never ticked.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -30,7 +29,8 @@ benchmarks' due list all take their identities from it.
 and Homebrew LLVM (`clang -fpreprocessed`, `llvm-profdata`, `llvm-cov`),
 pytest, `just`.
 
-**Spec:** `docs/specs/selection-by-group.md` (approved by Tomas, 2026-11-27).
+**Spec:** `docs/specs/archived/selection-by-group.md` (approved by Tomas,
+2026-11-27).
 
 ## Global Constraints
 

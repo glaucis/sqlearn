@@ -11,7 +11,15 @@ Status: settled with Tomas on 2026-11-30, point by point; nothing here is
 built. [Issue #92](https://github.com/glaucis/sqlearn/issues/92); the branch is
 `justfile-rewrite`. Each point below is marked **agreed** (Tomas said yes, with
 the date), **proposed** (the agent's, not yet answered) or **open**. A plan in
-`docs/plans/` follows once the open points are closed.
+`docs/plans/` follows once the open points are closed. Built since (#92, the
+plans in `docs/plans/archived/`). Replaced at the cut-over to Bazel (part 7 of
+[the move](bazel.md), 2026-12-07): what each type runs (§6's tables, their
+recipes and "Remembers a pass today"), the memory of a pass behind `fast`
+(§5.3, §7.1, §7.2: Bazel's caches are the only memory now), `verify` (§7,
+replaced on 2026-12-03 by ADR 0090), `preset=` (§5.5, now `flavor=`), and
+`everywhere` (§5.1: Windows stays outside it until #89 resumes). The grammar
+(§5), the files (§4) and the rules for a name (§3) stand. What runs now:
+[the testing page](../architecture/testing.md).
 
 It draws on two proposals, `docs/questions/sqlearn-complete-setup.md` (its Part
 B) and `docs/questions/justfile-restructuring-guide.md`, and departs from them

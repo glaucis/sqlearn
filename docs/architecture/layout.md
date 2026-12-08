@@ -58,7 +58,8 @@ sqlearn/
     duckdb-python/       submodule: DuckDB's Python package at v2.0.1,
                          DuckDB itself in external/duckdb; never edited
     third_party/         submodules: Catch2, RapidCheck, nanobench,
-                         cpptrace, each at a tag
+                         cpptrace, each at a tag; OpenBLAS at
+                         v0.3.34, built on Linux alone
   build/                 module/: the module copied for .venv by
                          just build local module; profiles/: the
                          benchmarks' profiles; ignored by git

@@ -322,8 +322,10 @@ tests to those types, named as `task:type` and resolved on the runner
 (`just runner bazel select`; the default is `//...`), `-f wheel=false` leaves
 the wheel out, `-f tier=full` runs the full tier's rows of the place
 (`engine/bazel/full.sh`) instead, `-f flavor=` another flavour of the by-change
-commands, and `-f cold=true -f version=<v>` the release's own configuration (no
-cache, the wheel stamped). The runner fetches the locked tools as the Mac does
+commands, `-f cold=true -f version=<v>` the release's own configuration (no
+cache, the wheel stamped), and `-f lock=true` updates `MODULE.bazel.lock` with
+the place's facts (`bazel mod deps --lockfile_mode=update`) and uploads it as
+the artifact `lock-<place>`. The runner fetches the locked tools as the Mac does
 (`bash tools/fetch.sh`), allows the user namespaces Linux's sandbox needs
 (`kernel.apparmor_restrict_unprivileged_userns=0`, on that throwaway runner
 alone; `//engine/bazel/tests:sandbox_test` fails a run that falls back to no

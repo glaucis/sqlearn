@@ -12,6 +12,11 @@ last of issue #92. Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03): the
 vulnerability check runs before work is called done, not at every commit
 (below).
+Amended at part 7 of the move to Bazel (2026-12-07): the submodules' lines
+are still `engine/cmake/pins.cmake`'s, held by
+`//engine/bazel/tests:pins_test`; Mull and MathJax are pinned by their
+repository rules (`engine/bazel/toolchain/mull.bzl`, `mathjax.bzl`), not by
+the justfile, whose fetches of them are gone.
 
 ## Context
 

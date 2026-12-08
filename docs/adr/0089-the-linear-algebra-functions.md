@@ -13,6 +13,11 @@ rulings made while it was built are the agent's too, marked below, for his
 review. Issue [#81](https://github.com/glaucis/sqlearn/issues/81). Amends
 [ADR 0057](0057-numpy-is-a-runtime-dependency.md) (a proposal, below) and
 [ADR 0063](0063-the-engines-compute-libraries.md) (32-bit indices).
+Amended at part 7 of the move to Bazel (2026-12-07): the other drivers
+(`SQ_LINALG_VARIANTS`) are in the groups' development copies Bazel builds for
+the tests and for the benchmark programs (`engine/bench/`, built in the
+`release` and `profile` flavours alone), not in CMake's preset builds, which
+are gone; still never in the module or the wheel.
 
 ## Context
 

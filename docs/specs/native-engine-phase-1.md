@@ -362,12 +362,20 @@ checks); everything on one branch (nothing usable until the end).
   only one accepts.
 - **The agent's editor tools:** clangd as the agent's language server, from
   the `compile_commands.json` that CMake writes (the agent's call).
+  Replaced at the cut-over (2026-12-07): the database is Bazel's, written by
+  `just build local database` (`bazel run //engine/bazel:compile_commands`),
+  and `.clangd` reads it at the root.
   CodeGraph indexes sqlearn's own sources, `engine/` included, never the
   DuckDB submodules (Tomas, 2026-11-21): step 2 adds a `codegraph.json`
   at the root, for this project only, whose `exclude` lists the
   submodules' paths, and maps `.h` to C++ if headers are named so.
 
 ### 3.9 The quality bar (Tomas, 2026-11-22: "agree to all")
+
+Replaced at the cut-over (2026-12-07), for the names: the presets below are
+Bazel's flavours of the same names (`.bazelrc`'s configs, `just flavor=<name>`),
+and when each tier runs is
+[the testing page's table](../architecture/testing.md#when-each-tier-runs).
 
 Each tool must catch something the others do not; the tier says when it
 runs (§3.1: `just done` by what changed, `just verify` in full). Most of it
