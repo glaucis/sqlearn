@@ -83,17 +83,17 @@ counted again, part 1's finding 3).
 - Test: `//tests/docs:test_commands`, `:test_links`, `//:docs_test`,
   `just check local links libraries spelling`
 
-- [ ] **Step 1: The failing test**: `just check local links libraries` and
+- [x] **Step 1: The failing test**: `just check local links libraries` and
   `//tests/docs:test_commands` on the tree after 7c → fail, listing each
   command and link the deletions left dangling (the list written in the
   report, with task 17's docs hits).
-- [ ] **Step 2: Write** the pages, each command named run once on this Mac
+- [x] **Step 2: Write** the pages, each command named run once on this Mac
   (by-hand ones too: `just build local database`, `results` into a scratch
   copy) or, for GitHub's, read from `just --list` and the workflows.
-- [ ] **Step 3: Run** → `just check local links libraries spelling` and
+- [x] **Step 3: Run** → `just check local links libraries spelling` and
   `//tests/docs:test_commands` pass; `just build local docs` passes; `just fmt
   local all` changes nothing after it ran.
-- [ ] **Step 4: Commit**: `docs: the architecture pages after the cut-over
+- [x] **Step 4: Commit**: `docs: the architecture pages after the cut-over
   (#106)`.
 
 ### Task 20: The ADRs, the specs, the plans and `CLAUDE.md`
