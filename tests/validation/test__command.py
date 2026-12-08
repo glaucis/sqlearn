@@ -961,3 +961,36 @@ def test_the_flavour_reaches_bazel_when_a_type_reads_it(bazel_repo, monkeypatch)
     _command.run("check", ["local", "format"], bazel_repo)
     (test,) = [c for c in bazel_calls(bazel_repo) if c[0] == "test"]
     assert "--config=dev" in test
+
+
+def _type(task, name, memory=False):
+    """Return a type of `task` named `name`, which Bazel does not run."""
+    return _command.Type(task, name, "", (), (), memory)
+
+
+def test_a_dry_clean_names_the_folders_and_uvs_old_copies(tmp_path, monkeypatch):
+    """``just dry=yes clean local stale`` names everything it would remove:
+    the stale folders and uv's oldest copy; with none, it would be skipped."""
+    from validation import _stores
+
+    monkeypatch.setattr(_stores, "stale", lambda *args: [tmp_path / "build" / "x"])
+    monkeypatch.setattr(_stores, "oldest", lambda keep: [tmp_path / "copy"])
+    done = _command._would(_type("clean", "stale"), "fast", tmp_path)
+    assert done.said == f"would run: build/x, {tmp_path / 'copy'}"
+    monkeypatch.setattr(_stores, "stale", lambda *args: [])
+    monkeypatch.setattr(_stores, "oldest", lambda keep: [])
+    done = _command._would(_type("clean", "stale"), "fast", tmp_path)
+    assert done.said == "would be skipped: nothing is stale"
+
+
+def test_an_unreadable_benchmark_is_a_reason_not_a_traceback(tmp_path, monkeypatch):
+    """A dry run of a benchmark the queue cannot read (no build to ask
+    Bazel about) says why it would run, and raises nothing."""
+    from validation import _bench
+
+    def broken(root):
+        raise _bench.Unreadable("no manifest")
+
+    monkeypatch.setattr(_bench, "due", broken)
+    done = _command._would(_type("bench", "bench_x", memory=True), "fast", tmp_path)
+    assert done.said == "would run: no manifest"
