@@ -7,6 +7,9 @@ mdindex: [type=83ca68, tags=f7d4e2, summary=f93827, related=e212eb]
 ---
 # Restructuring the justfile: verbs, targets, axes, tiers
 
+Archived on 2026-12-08: carried out by the justfile spec (#92), itself archived;
+superseded by the move to Bazel (#106).
+
 How to turn the current `justfile` (87 recipes in one 957-line file) into a
 small set of commands that take arguments, without changing what any recipe
 runs. Do the steps in order. Each step ends with a check and can be its own

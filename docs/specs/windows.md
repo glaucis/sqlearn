@@ -2,7 +2,7 @@
 type: spec
 tags: [windows, msvc, ci, packaging, crash-handler, bazel]
 summary: "Spec for building, testing and packaging sqlearn on Windows with MSVC on GitHub runners, staged, with cache, crash handler and debugging plans."
-related: [docs/adr/0062-apple-silicon-first.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0069-the-crash-handler-hands-the-fault-on.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0063-the-engines-compute-libraries.md, docs/specs/native-engine-phase-1.md]
+related: [docs/adr/0062-apple-silicon-first.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0069-the-crash-handler-hands-the-fault-on.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/adr/0066-permissive-licences-never-copyleft.md, docs/adr/0071-fused-multiply-add-only-on-purpose.md, docs/adr/0063-the-engines-compute-libraries.md, docs/specs/archived/native-engine-phase-1.md]
 mdindex: [type=d4f02e, tags=b0b6f2, summary=43404a]
 ---
 # Windows: sqlearn built, tested and packaged with MSVC on GitHub
@@ -67,9 +67,10 @@ Three were weighed on 2026-11-30:
 
 ### 4.1 The compiler and the images
 
-- **MSVC** (`cl.exe`), as spec §3.8 of `docs/specs/native-engine-phase-1.md`
-  says: Python and DuckDB's official Windows builds use it. clang-cl stays
-  the fallback should MSVC's C++23 gaps block (Tomas chose MSVC, 2026-11-30).
+- **MSVC** (`cl.exe`), as spec §3.8 of
+  `docs/specs/archived/native-engine-phase-1.md` says: Python and DuckDB's
+  official Windows builds use it. clang-cl stays the fallback should MSVC's
+  C++23 gaps block (Tomas chose MSVC, 2026-11-30).
 - **The runners:** `windows-2025` (x64) and `windows-11-arm` (arm64), which
   follow GitHub's newest Windows image. Tomas asked for the Visual Studio
   2027 images if they can be had; none exists yet: run 1 found Visual Studio

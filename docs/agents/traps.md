@@ -433,3 +433,78 @@ past 10 GB; storage is 2.3 GB.
   `test_no_build_folder_here_names_homebrews_tools` fails. Run a script with
   `uv run --no-sync`, or put `tools/bin` first on the `PATH`; to repair,
   remove that folder and run `just build local module`. (2026-12-04)
+
+## Dead ends and traps, from 2026-11-30 to the move to Bazel (moved here 2026-12-08)
+
+Moved from `HANDOFF.md` once the move to Bazel (#106) was merged. Those that
+named only the CMake build are left out: it builds none of our code now.
+
+- **`bazel test --test_tag_filters=-full` still builds a filtered test's
+  data**, and every non-test target the patterns name: it built the sanitized
+  DuckDB in the by-change tier until `.bazelrc` gained `test
+  --build_tests_only`. A target that must still be built under `bazel test`
+  needs a `build_test` (the fuzz objects have one). (2026-12-05)
+- **`start_session` is refused on an automated turn**: the app starts a nested
+  session only on a turn of Tomas's own, not on a turn a nested session's note
+  or a subagent's report began, even within his own coordinating conversation.
+  Ask him in one line, with the plans committed first. (2026-12-04, again
+  2026-12-07)
+- **Two controllers must never run in one checkout**: when part 2 started, the
+  session that started the work and the one it started each ran a task-1
+  implementer, and both wrote the same files. One checkout, one controller: a
+  session that hands work over stops its own first. (2026-12-04)
+- **An analysis test made with skylib's `config_settings` reads its target in
+  a configuration of its own** (`…-ST-<hash>`, "evaluating for analysis
+  test"), not the one that is built. A test that must read the built target
+  reaches it through the transition itself (`engine/bazel/actions.bzl`'s
+  aspect). (2026-12-04)
+- **DuckDB's test runner exits 0 for a file with no assertion, and for one
+  wholly skipped** ("All tests were skipped"): Bazel's SQL tests ask for "All
+  tests passed" with at least one assertion. (2026-12-04)
+- **For a throwaway script use `/usr/bin/python3`, or go through `just`**: a
+  bare `uv run python` once reconfigured the old CMake build with Homebrew's
+  tools. Since part 7 `uv sync` compiles nothing; a stale or missing module in
+  `.venv` is cured by `just build local module`. (2026-12-04)
+- **`just verify macos` (any `<where>` but local) refuses an uncommitted
+  tree, and the docs tagger edits frontmatter in the background**, so the tree
+  can turn dirty between two commands. Commit the tagger's edits first (check
+  every `related:` path exists), or `git stash` just before the command. Never
+  leave a `git stash pop` waiting behind a long command: it pops on whatever
+  branch is out then. (2026-12-02)
+- **The bench queue's idle bound is a quarter of the cores (2.0 here), and the
+  Claude app alone holds the load near 2.1**, so every run in a session is
+  recorded as loaded. Run benchmarks with the app closed, or publish with the
+  load stated. (2026-12-02)
+- **A test that builds a subprocess's environment from scratch drops
+  `DEVELOPER_DIR`**, and on the runner the default Xcode is refused: pass it
+  on (`2edcac4`). (2026-12-02)
+- **A subagent "waiting on its own background work" resends its report**: once
+  its work is committed and reviewed, stop it. (2026-12-02)
+- **A reviewer's `until ! pgrep -f <name>` loop matches itself** and never ends.
+  Look for alive tasks before handing over. (2026-12-02)
+- **A failing command chained with `;` lets the next one run**: join dependent
+  steps with `&&`. (2026-12-01)
+- **A pipeline's `grep` can hide pytest's collection error**: filter for
+  `ERROR` too, or read the exit code. (2026-12-01)
+- **The locked `clang` is a 190 KB starter of a 72 MB library**: its version and
+  bytes need not move when its package is rebuilt; its packages are what names
+  it. (2026-12-01)
+- **ccache gives a program named `clang++` Clang's options**: a test that puts
+  GCC behind that name fails on Linux alone. (2026-12-01)
+- **A version's uncommitted date** (`0.1.dev5+g1234.d20261201`) once moved the
+  module's fingerprint, and the checks write files themselves. (2026-12-01)
+- **conda's clang** reads a settings file on Linux even with
+  `clang-no-conda-cfg`; release links want `-pthread`; an activated environment
+  puts conda's `ld`, `ar` and `ranlib` first: never activate it. (2026-12-01)
+- **`auditwheel repair` needs `patchelf`**, which the lock has not: it runs in
+  the manylinux image (`validation/_manylinux.py`). (2026-12-01)
+- **pixi's record of a link to another package's file holds the SHA-256 of
+  nothing**, and pixi writes the folder's path into files: a copied checkout
+  runs the first one's tools. (2026-12-01)
+- **A mutation run rewrites the files it mutates**: run nothing else on them,
+  and give a reviewer a frozen copy (`git clone --no-hardlinks` into the scratch
+  folder). (2026-12-01)
+- **Background work writes to `tasks/*.output`**: a command that reads "the
+  newest" finds its own output. Name the file. (2026-11-30)
+- **The pre-commit hook needs the built module**: a worktree without it cannot
+  commit; work on a branch of this checkout. (2026-11-30)

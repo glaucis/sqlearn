@@ -2,7 +2,7 @@
 type: architecture
 tags: [libraries, dependencies, review, third-party, tools, licences]
 summary: "One verdict, kept or replaced and why, for each library, submodule, locked tool and Python package sqlearn pulls in, checked against the files that name them."
-related: [THIRD_PARTY.md, tools/pixi.toml, pyproject.toml, .gitmodules, validation/_libraries.py, docs/adr/0066-permissive-licences-never-copyleft.md, docs/specs/native-engine-phase-1.md]
+related: [THIRD_PARTY.md, tools/pixi.toml, pyproject.toml, .gitmodules, validation/_libraries.py, docs/adr/0066-permissive-licences-never-copyleft.md, docs/specs/archived/native-engine-phase-1.md]
 ---
 # Libraries
 

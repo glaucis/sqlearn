@@ -2,7 +2,7 @@
 type: plan
 tags: [exploration, eda, profiling, missing-values, correlations, plan]
 summary: "Implementation plan for sq.explore (overview 3.6, the module): profile, histogram, top, missing and correlations, computed in DuckDB, returned as relations, validated against exact values with pandas and numpy beside sqlearn."
-related: [docs/specs/library-exploration.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0016-validation-method.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+related: [docs/specs/archived/library-exploration.md, docs/adr/0002-sql-on-duckdb-execution-engine.md, docs/adr/0016-validation-method.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
 ---
 # Exploration module (`sq.explore`) Implementation Plan
 

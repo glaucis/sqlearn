@@ -2,7 +2,7 @@
 type: spec
 tags: [github-actions, ci, workflows, justfile, archived]
 summary: "Spec redesigning GitHub Actions into small job pieces named after justfile commands, with build caching and DuckDB compiled apart."
-related: [docs/specs/justfile.md, docs/questions/sqlearn-complete-setup.md, docs/questions/caches-what-works-and-what-fails.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0002-sql-on-duckdb-execution-engine.md]
+related: [docs/specs/archived/justfile.md, docs/questions/archived/sqlearn-complete-setup.md, docs/questions/archived/caches-what-works-and-what-fails.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0002-sql-on-duckdb-execution-engine.md]
 mdindex: [type=d4f02e, tags=eba544]
 ---
 # GitHub Actions: small pieces, named as the commands they run

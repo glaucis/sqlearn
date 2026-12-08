@@ -2,7 +2,7 @@
 type: plan
 tags: [bazel, build-system, cut-over, justfile, checks, tiers, uv]
 summary: "Plan of part 7a of the move to Bazel, the first quarter of the cut-over: every type of just's one grammar run by Bazel (checks by their tags, the tests by change and the full tier's rows), checks.yml on Bazel, verify's three depths and dry= on Bazel's caches, the module put into .venv by one command while uv sync compiles nothing, the bench queue's identity from Bazel, buildifier in fmt and the hook, clangd on Bazel's database, and a last task measuring the pass mark's two timings before anything is deleted. It holds the constraints, rulings and files the four plans of part 7 share."
-related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, docs/plans/archived/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md, docs/specs/justfile.md, docs/adr/0008-just-task-runner.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/architecture/setup.md]
+related: [docs/plans/archived/2026-12-03-bazel.md, docs/specs/archived/bazel.md, docs/specs/archived/bazel-inventory.md, docs/adr/0090-the-build-and-the-checks-move-to-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7b-the-workflows-on-bazel.md, docs/plans/archived/2026-12-07-bazel-part-7c-the-deletions.md, docs/plans/archived/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md, docs/specs/archived/justfile.md, docs/adr/0008-just-task-runner.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/architecture/testing.md, docs/architecture/stores.md, docs/architecture/setup.md]
 ---
 # The move to Bazel, part 7a: the commands on Bazel
 
@@ -74,7 +74,7 @@ clangd.
 that name commands); [the index plan](2026-12-03-bazel.md), "What each later
 part must settle" (every item that names part 7), "Found by part 1's review"
 (finding 3), "Properties retired", "Waiting on Tomas"; the justfile's spec
-[`docs/specs/justfile.md`](../../specs/justfile.md) (the grammar, §5).
+[`docs/specs/justfile.md`](../../specs/archived/justfile.md) (the grammar, §5).
 
 The sections below up to "The files" are shared: 7b, 7c and 7d refer to them
 and do not repeat them.

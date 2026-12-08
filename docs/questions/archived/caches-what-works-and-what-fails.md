@@ -6,10 +6,13 @@ related: [docs/architecture/stores.md, docs/specs/archived/actions-and-caches.md
 ---
 # The caches: what works, what fails, and why
 
+Archived on 2026-12-08: answered: #90, #93 to #96 closed; the old cache layers
+are gone with the move to Bazel (#106), and #91 stays open on its own.
+
 Written on 2026-11-29, at the end of
 [issue #90](https://github.com/glaucis/sqlearn/issues/90), for Tomas to read
 and discuss. It says what was tried, what the runs on GitHub showed, and what
-is left to decide. [The stores page](../architecture/stores.md) is the
+is left to decide. [The stores page](../../architecture/stores.md) is the
 reference for what is stored and who cleans it; this page is the story and
 the open questions.
 
@@ -358,9 +361,9 @@ Each with what I would do, and why.
 ## 9. Where things are
 
 - **What is stored and who cleans it:**
-  [`docs/architecture/stores.md`](../architecture/stores.md).
+  [`docs/architecture/stores.md`](../../architecture/stores.md).
 - **The design and what differs from it:**
-  [`docs/specs/archived/actions-and-caches.md`](../specs/archived/actions-and-caches.md),
+  [`docs/specs/archived/actions-and-caches.md`](../../specs/archived/actions-and-caches.md),
   its status line.
 - **The decisions:** ADR 0082 (every store has an owner and a cleaner),
   ADR 0083 (Linux and Windows on GitHub alone).

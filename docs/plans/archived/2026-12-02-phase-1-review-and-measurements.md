@@ -2,7 +2,7 @@
 type: note
 tags: [phase-1, libraries, benchmarks, duckdb, hardening, review]
 summary: "Implementation plan finishing Phase 1: library review page with check, DuckDB build benchmark, and hardened libc++ cost measurement."
-related: [docs/specs/native-engine-phase-1.md, just/check.just, docs/architecture/index.md, docs/architecture/testing.md]
+related: [docs/specs/archived/native-engine-phase-1.md, just/check.just, docs/architecture/index.md, docs/architecture/testing.md]
 mdindex: [type=edb465, tags=7724c4, summary=17a58f]
 ---
 # Phase 1 step 4: the review and the measurements Implementation Plan

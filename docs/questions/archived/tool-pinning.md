@@ -2,11 +2,11 @@
 type: question
 tags: [tools, pinning, llvm, pixi, supply-chain]
 summary: "How the developer tools are pinned (decision 6 of the complete-setup brief): what five researchers found on 2026-12-01 about pixi, mise, Nix, an own list and LLVM, and what a trial must show."
-related: [docs/questions/sqlearn-complete-setup.md, docs/architecture/setup.md, HANDOFF.md]
+related: [docs/questions/archived/sqlearn-complete-setup.md, docs/architecture/setup.md, HANDOFF.md]
 ---
 # How the developer tools are pinned
 
-Decision 6 of [the complete-setup brief](../sqlearn-complete-setup.md)
+Decision 6 of [the complete-setup brief](sqlearn-complete-setup.md)
 (A4), #92. Ruled by Tomas on 2026-12-01: pixi,
 [ADR 0084](../../adr/0084-the-tools-are-locked-by-pixi.md). Tomas asked for
 "best way not cutting corners" and for the official sources to be read. Five

@@ -7,7 +7,10 @@ mdindex: [type=d4f02e, tags=614dc5, summary=72871f]
 ---
 # Foundation
 
-Part 3.1 of [the overview](../architecture/overview.md): the repository
+Archived on 2026-12-08: built (part 3.1); the skeleton has moved on since, see
+`docs/architecture/`.
+
+Part 3.1 of [the overview](../../architecture/overview.md): the repository
 skeleton every later part is built in.
 
 Status: approved by Tomas on 2026-11-03. Adapted that day from the earlier
@@ -15,12 +18,12 @@ attempt's foundation spec, which Tomas approved section by section on
 2026-10-01. Everything that spec decided carries over unless §19 says
 otherwise; this file is complete on its own, and nothing here depends on the
 earlier repository. Plan:
-[plans/2026-11-03-foundation.md](../plans/archived/2026-11-03-foundation.md).
+[plans/2026-11-03-foundation.md](../../plans/archived/2026-11-03-foundation.md).
 
 How to read it:
 
 - "§N" is a section of this spec. "ADR NNNN" is a record in
-  [`docs/adr/`](../adr/README.md).
+  [`docs/adr/`](../../adr/README.md).
 - **Checked** marks a fact the earlier attempt established by running the named
   tool version on 2026-10-01, on Tomas's laptop (macOS, Apple silicon), in
   scratch folders. Tool versions have moved since (uv 0.13.6 is installed
@@ -42,7 +45,7 @@ product code.
 
 There is no CI and no deploy while the repository is private (§16), and site
 hosting is open (settled since by
-[ADR 0062](../adr/0062-apple-silicon-first.md): the repository is public).
+[ADR 0062](../../adr/0062-apple-silicon-first.md): the repository is public).
 
 ## 2. Done when
 
@@ -193,7 +196,7 @@ The foundation builds on the tree as it is and changes nothing that works.
 
 - **`LICENSE`** is the Apache License 2.0, word for word as
   `https://www.apache.org/licenses/LICENSE-2.0.txt` gives it, with the
-  appendix left as it is ([ADR 0004](../adr/0004-apache-2-licence.md)).
+  appendix left as it is ([ADR 0004](../../adr/0004-apache-2-licence.md)).
 - **`README.md`** is one screen: what sqlearn is, in two or three sentences
   from the overview's purpose; that it is pre-alpha and holds no usable library
   yet; that it needs Python 3.12 or newer, with a link to
@@ -237,7 +240,7 @@ Every page is short; a section's content belongs to the part that owns it.
   and one or two sentences on what the section will hold. No further pages.
 - **`docs/learn/`**: the index holds the `toctree` of the three levels. Each
   level's index says, in a sentence or two from
-  [ADR 0011](../adr/0011-curriculum-levels.md), what it assumes and what the
+  [ADR 0011](../../adr/0011-curriculum-levels.md), what it assumes and what the
   reader will be able to do at its end; the lessons are the curriculum spec's
   (3.5).
 - **`docs/reference/index.md`**: its title, a sentence, and an `autosummary`
@@ -331,19 +334,19 @@ of its own, it becomes a second site under the same domain and theme, built
 from its own repository: a decision for that day.
 
 **Where the applications live** is open
-([questions/applications-home.md](../questions/applications-home.md)); either
+([questions/applications-home.md](../../questions/applications-home.md)); either
 way the library stays at `src/sqlearn/`, so the foundation does not wait on it.
 
 ## 5. Packaging and environments
 
 Replaced at the cut-over (2026-12-07): see
-[`docs/architecture/setup.md`](../architecture/setup.md) (uv installs
+[`docs/architecture/setup.md`](../../architecture/setup.md) (uv installs
 sqlearn by an editable backend of ours; Bazel builds the module and the wheel).
 
 `hatchling` with `hatch-vcs`, so the version comes from the git tag and nothing
 is bumped by hand; `uv` for the environments, the one universal lockfile,
 committed, and the dependency groups, which are never published
-([ADR 0001](../adr/0001-uv-for-python-packaging.md)). uv's own build backend
+([ADR 0001](../../adr/0001-uv-for-python-packaging.md)). uv's own build backend
 was set aside: it builds pure Python only, reads no version from a tag, and has
 no build hook to bundle a built front end later. `pyproject.toml` holds:
 
@@ -413,7 +416,7 @@ only-include = ["src"]
   itself.
 - **The runtime dependency.** `duckdb` is the only one, and the comment beside
   it is its written justification
-  ([ADR 0005](../adr/0005-runtime-dependencies.md)). DuckDB 2.0.0 was due on
+  ([ADR 0005](../../adr/0005-runtime-dependencies.md)). DuckDB 2.0.0 was due on
   2026-10-21; whether the floor moves to 2.x is decided in the plan's first
   task. The range of DuckDB versions the library supports, and how that range
   is tested, are the core spec's.
@@ -433,7 +436,7 @@ only-include = ["src"]
 
 ## 6. Python versions
 
-The floor is 3.12 ([ADR 0007](../adr/0007-python-3-12-floor.md)):
+The floor is 3.12 ([ADR 0007](../../adr/0007-python-3-12-floor.md)):
 `requires-python = ">=3.12"`, and `.python-version` holds `3.12`, so the daily
 environment, `.venv`, runs on the floor and what passes at commit time runs on
 every supported version. The matrix is 3.12, 3.13 and 3.14. It lives in two
@@ -684,7 +687,7 @@ extend-ignore-re = ["(?m)^mdindex: \\[.*\\]$"]
   git's object files and reports noise, which is why `.git/` is listed.
 - The recipe never passes `--write-changes`: typos reports and never rewrites.
 - typos knows misspellings, not words, so identifiers never fire
-  ([ADR 0010](../adr/0010-british-prose-american-identifiers.md)). codespell
+  ([ADR 0010](../../adr/0010-british-prose-american-identifiers.md)). codespell
   joins at `verify` only if typos ever lets real typos through.
 
 ### 7.8 The files that sit at the root
@@ -760,12 +763,12 @@ the source tree; `docs/_static/mathjax/` is where `fetch-mathjax` writes
 ## 8. The justfile
 
 Replaced at the cut-over (2026-12-07): see
-[`docs/architecture/testing.md`](../architecture/testing.md) (the recipes and
+[`docs/architecture/testing.md`](../../architecture/testing.md) (the recipes and
 when each runs) and `just --list`.
 
 Small recipes, one tool each, and composites that stack them: `check` on every
 commit, `verify` at every review, merge and release, with more added as the
-work needs them ([ADR 0008](../adr/0008-just-task-runner.md)). The pre-commit
+work needs them ([ADR 0008](../../adr/0008-just-task-runner.md)). The pre-commit
 hook runs a recipe of its own, `pre-commit`, so what runs on every commit
 changes in the `justfile`, never in the hook (§9). The foundation's set:
 
@@ -841,8 +844,8 @@ landed and the recipes have real timings.
 ## 9. The pre-commit hook
 
 Replaced at the cut-over (2026-12-07), for what `just pre-commit` runs: see
-[`docs/architecture/setup.md`](../architecture/setup.md#the-pre-commit-hook)
-and [`docs/architecture/testing.md`](../architecture/testing.md).
+[`docs/architecture/setup.md`](../../architecture/setup.md#the-pre-commit-hook)
+and [`docs/architecture/testing.md`](../../architecture/testing.md).
 
 `.githooks/pre-commit` is a bash script, committed executable. `just setup`
 points `core.hooksPath` at `.githooks` in a clone, and nothing else installs
@@ -1059,7 +1062,7 @@ sphinx-gallery for executed examples; MyST-Parser and MyST-NB, so that the guide
 and the curriculum are written in Markdown; intersphinx to Python's and DuckDB's
 documentation; the theme's version switcher, over one directory per version;
 and math bundled with the site
-([ADR 0009](../adr/0009-sphinx-documentation-site.md)). It is the stack of
+([ADR 0009](../../adr/0009-sphinx-documentation-site.md)). It is the stack of
 scikit-learn and pandas, the only candidate that met all the requirements, and
 the one whose executed examples link back to the API pages that use them. Its
 costs are time and plumbing: the setup itself, a docs build that imports the
@@ -1082,7 +1085,7 @@ Markdown ends and reStructuredText begins (§11.5).
   version prefix come with the hosting decision and the first release.
 - The builder is Sphinx's `html`. A section's URL is its folder, served by its
   `index.html`, which gives the addresses
-  [ADR 0011](../adr/0011-curriculum-levels.md) fixes, such as
+  [ADR 0011](../../adr/0011-curriculum-levels.md) fixes, such as
   `/learn/beginner/`; any other page ends in `.html`.
 - The Development section's index, `architecture/index.md`, lists its pages
   and then `../adr/index`, so the decision records sit in the section while
@@ -1201,7 +1204,7 @@ bibtex_bibfiles = ["references.bib"]
   is `False`, sphinx-gallery writes two pages of execution times that load
   jQuery, DataTables and Bootstrap from three content delivery networks
   (**checked**), which the offline rule forbids
-  ([ADR 0006](../adr/0006-local-and-offline.md)).
+  ([ADR 0006](../../adr/0006-local-and-offline.md)).
 - **Warnings as errors and nitpicky from the first build.** `nitpicky` is set
   in `conf.py`, so every build is nitpicky. The `build-docs` recipe runs
   `sphinx-build -W --keep-going -b html docs docs/_build/html`, then
@@ -1230,11 +1233,11 @@ bibtex_bibfiles = ["references.bib"]
 ### 11.3 Offline: MathJax and the inventories
 
 Replaced at the cut-over (2026-12-07), for MathJax: see
-[`docs/architecture/writing.md`](../architecture/writing.md) (`@sq_mathjax`,
+[`docs/architecture/writing.md`](../../architecture/writing.md) (`@sq_mathjax`,
 fetched by Bazel at its pins; the `fetch-mathjax` recipe is gone).
 
 The site reads offline, its formulas included
-([ADR 0006](../adr/0006-local-and-offline.md)).
+([ADR 0006](../../adr/0006-local-and-offline.md)).
 
 **MathJax.** Sphinx 9.1.0 loads MathJax 4 from a CDN unless told otherwise
 (**checked** in its source). The `fetch-mathjax` recipe fetches from the npm
@@ -1366,7 +1369,7 @@ like the rest; they are ours now.
 ## 14. Changes to CLAUDE.md
 
 Replaced at the cut-over (2026-12-07): see
-[`docs/architecture/testing.md`](../architecture/testing.md#when-each-tier-runs)
+[`docs/architecture/testing.md`](../../architecture/testing.md#when-each-tier-runs)
 and `CLAUDE.md`'s own "Checks".
 
 Written after the merge, from the `justfile` as it then is, as a new section
@@ -1429,7 +1432,7 @@ sentence on what the section holds, and the `toctree` of `overview`,
 - **What a public repository brings.** No CONTRIBUTING, code of conduct or
   issue templates, and no security scanning: they arrive when the repository is
   public. A CLA arrives before the first outside contribution
-  ([ADR 0004](../adr/0004-apache-2-licence.md)).
+  ([ADR 0004](../../adr/0004-apache-2-licence.md)).
 - **A coverage floor.** Reported, not enforced; the core spec sets it.
 - **Release automation.** No `release` recipe, no tag, no PyPI upload, no
   conda-forge recipe, no `release` skill.
@@ -1511,5 +1514,5 @@ Decided by Tomas on 2026-11-03, or following from this repository's setup:
 | `records/` for findings, and a hook exemption for records-only commits | GitHub Issues and `docs/questions/`; no exemption | the issue tracker in `docs/agents/` |
 | `docs/architecture/decisions/` | `docs/adr/`, on the site at `adr/` | this repository's docs layout |
 | `docs/superpowers/specs/`, `plans/` | `docs/specs/`, `docs/plans/` | this repository's docs layout |
-| Copied superpowers skills, an orchestrator, `opus`/`sonnet` agents, a record-names hook, 162 hook tests, and their move under `tests/claude/` | The installed plugins; hook tests for the two new hooks only, in `tests/githooks/` | start lean; project agents only when [questions/agents-and-skills.md](../questions/agents-and-skills.md) decides |
+| Copied superpowers skills, an orchestrator, `opus`/`sonnet` agents, a record-names hook, 162 hook tests, and their move under `tests/claude/` | The installed plugins; hook tests for the two new hooks only, in `tests/githooks/` | start lean; project agents only when [questions/agents-and-skills.md](../../questions/agents-and-skills.md) decides |
 | `.claude/` exclusions in ruff, ty, rumdl and typos | Removed | there is no copied code under `.claude/` |

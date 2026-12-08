@@ -2,7 +2,7 @@
 type: note
 tags: [benchmarks, performance, duckdb, builds, sqlearn]
 summary: "Compares sqlearn's own DuckDB build with the official DuckDB 2.0.1 package on the SQL sqlearn's steps send, over 10,000,000 rows; the table is empty until the benchmark is run on Tomas's go-ahead."
-related: [docs/benchmarks/index.md, docs/architecture/crash-reports.md, docs/architecture/stores.md, docs/specs/native-engine-phase-1.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
+related: [docs/benchmarks/index.md, docs/architecture/crash-reports.md, docs/architecture/stores.md, docs/specs/archived/native-engine-phase-1.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md]
 ---
 # sqlearn's DuckDB against the official one
 

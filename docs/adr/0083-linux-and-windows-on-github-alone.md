@@ -2,7 +2,7 @@
 type: adr
 tags: [platforms, github-actions, linux, windows, process, architecture-decision]
 summary: "Linux and Windows are developed and proven on GitHub's runners alone; Tomas's Mac builds and tests macOS only. Docker and Parallels are a fallback for a bug that needs a debugger."
-related: [docs/adr/0062-apple-silicon-first.md, docs/specs/native-engine-phase-1.md, docs/specs/archived/actions-and-caches.md, .github/workflows/bazel.yml]
+related: [docs/adr/0062-apple-silicon-first.md, docs/specs/archived/native-engine-phase-1.md, docs/specs/archived/actions-and-caches.md, .github/workflows/bazel.yml]
 ---
 # 0083: Linux and Windows on GitHub alone
 

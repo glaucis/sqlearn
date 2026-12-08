@@ -2,14 +2,14 @@
 type: adr
 tags: [engine, floating-point, fma, reproducibility, gpu, metal, architecture-decision]
 summary: "Records that sqlearn's C++ is compiled with FMA contraction off, that a kernel fuses a multiply and an add only by calling std::fma (fma in Metal), validated, and that contraction may be turned on for one target or kernel when its benchmark shows a gain and the validation passes."
-related: [docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0062-apple-silicon-first.md, docs/specs/native-engine-phase-1.md]
+related: [docs/adr/0063-the-engines-compute-libraries.md, docs/adr/0064-the-gpu-runs-by-itself-only-when-the-answer-is-the-same.md, docs/adr/0043-repeatable-within-rounding.md, docs/adr/0062-apple-silicon-first.md, docs/specs/archived/native-engine-phase-1.md]
 ---
 # 0071: Fused multiply-add only on purpose
 
-Status: accepted (2026-11-27). Decided by Tomas on 2026-11-27, on the
-agent's proposal in the [Phase 1 spec](../specs/native-engine-phase-1.md)
-(§3.9). Sits beside [ADR 0063](0063-the-engines-compute-libraries.md).
-Amended at part 7 of the move to Bazel (2026-12-07): `SQ_FP_OPTIONS` of
+Status: accepted (2026-11-27). Decided by Tomas on 2026-11-27, on the agent's
+proposal in the [Phase 1 spec](../specs/archived/native-engine-phase-1.md)
+(§3.9). Sits beside [ADR 0063](0063-the-engines-compute-libraries.md). Amended
+at part 7 of the move to Bazel (2026-12-07): `SQ_FP_OPTIONS` of
 `engine/cmake/warnings.cmake` is gone with CMake's build of our code;
 contraction off is the row `_FP_OPTIONS` (`-ffp-contract=off`) of
 `engine/bazel/flags.bzl`, and `_MSVC_FP_OPTIONS` (`/fp:precise`) under MSVC.

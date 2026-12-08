@@ -2,7 +2,7 @@
 type: adr
 tags: [engine, crash, signals, macos, linux, safety, architecture-decision]
 summary: "Records that sqlearn's crash handler, after its report, calls the previous handler once with the kernel's own siginfo and context, on macOS and Linux alike, rather than re-raising the signal or returning to let the fault recur."
-related: [docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0006-local-and-offline.md, docs/specs/native-engine-phase-1.md]
+related: [docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0006-local-and-offline.md, docs/specs/archived/native-engine-phase-1.md]
 ---
 # 0069: The crash handler hands the fault on
 

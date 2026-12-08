@@ -8,7 +8,7 @@ related: [docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/ar
 
 What issue #90 found on the way here, what works and what fails and why,
 with every run and its times, is in
-[the caches: what works, what fails, and why](../questions/caches-what-works-and-what-fails.md).
+[the caches: what works, what fails, and why](../questions/archived/caches-what-works-and-what-fails.md).
 
 Every cache and build folder ("store") has an owner, a bound and a rule that
 removes it ([ADR 0082](../adr/0082-every-store-has-an-owner-and-a-cleaner.md)).

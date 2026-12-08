@@ -6,7 +6,10 @@ related: [docs/architecture/overview.md, docs/questions/archived/earlier-attempt
 ---
 # Exploratory data analysis: the module (`sq.explore`)
 
-The first piece of part 3.6 of [the overview](../architecture/overview.md):
+Archived on 2026-12-08: built (#74), then moved with the old Python to
+`old_python/` (ADR 0073); the C++ rewrite brings it back in its own group.
+
+The first piece of part 3.6 of [the overview](../../architecture/overview.md):
 the library module. The application that renders it comes later and is not
 in this spec.
 
@@ -189,8 +192,8 @@ are computed in chunks so memory stays bounded
 *(left to the builder: the chunk size, measured)*. *Ruled during the build: the
 chunks are 20-column blocks of the columns, each statement pairing two blocks
 and so reading only their columns (a chunk of pairs in order read nearly every
-column); see the [benchmark](../benchmarks/explore-correlations.md).* Kendall is
-not in this spec (§8).
+column); see the [benchmark](../../benchmarks/explore-correlations.md).* Kendall
+is not in this spec (§8).
 
 ## 5. Decisions to record
 
@@ -234,8 +237,8 @@ Later pieces, each its own spec or issue: association with a target (eta,
 Cramér's V, a leakage flag); outliers (z-score, IQR, MAD as counts and a SQL
 predicate); normality screens; Kendall's tau; sampling for speed;
 time-series views; the exploration application and its front end
-([application-front-end.md](../questions/application-front-end.md),
-[applications-home.md](../questions/applications-home.md)).
+([application-front-end.md](../../questions/application-front-end.md),
+[applications-home.md](../../questions/applications-home.md)).
 
 ## 9. Left to the builder
 

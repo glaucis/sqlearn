@@ -7,7 +7,7 @@ kernelspec:
 type: guide
 tags: [documentation, markdown, restructuredtext, style, line-length]
 summary: "Explains how documentation and Markdown are written in the repo: RST for docstrings, MyST for pages, British prose, 80-column wrapping, math and notebooks."
-related: [docs/specs/foundation.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0006-local-and-offline.md, pyproject.toml]
+related: [docs/specs/archived/foundation.md, docs/adr/0010-british-prose-american-identifiers.md, docs/adr/0006-local-and-offline.md, pyproject.toml]
 mdindex: [type=83ca68, tags=a0ccca, summary=35d3ac]
 ---
 
@@ -15,7 +15,7 @@ mdindex: [type=83ca68, tags=a0ccca, summary=35d3ac]
 
 This page says how the documentation and the Markdown in this repository are
 written. The full configuration is in [the foundation
-spec](../specs/foundation.md).
+spec](../specs/archived/foundation.md).
 
 ## Markdown and reStructuredText
 

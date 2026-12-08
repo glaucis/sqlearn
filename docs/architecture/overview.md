@@ -136,7 +136,7 @@ passes on it, its docs build, and the conventions are written where every agent
 reads them. CI and the site deploy join when the repository is public.
 
 **Depends on:** nothing. It comes first. Draft spec:
-[specs/foundation.md](../specs/foundation.md).
+[specs/foundation.md](../specs/archived/foundation.md).
 
 ### 3.2 Library core
 
@@ -245,10 +245,10 @@ application, from code and from notebooks.
 
 The module's first spec is built: `sq.explore` (`profile`, `histogram`, `top`,
 `missing`, `correlations`;
-[specs/library-exploration.md](../specs/library-exploration.md); its Python is
-in `old_python/`, to be rebuilt in C++). Left: association with a target,
-outliers, normality screens, Kendall's tau, sampling, time-series views, and the
-application.
+[specs/library-exploration.md](../specs/archived/library-exploration.md); its
+Python is in `old_python/`, to be rebuilt in C++). Left: association with a
+target, outliers, normality screens, Kendall's tau, sampling, time-series views,
+and the application.
 
 **Done when:** for the module, when its spec says so; for the application,
 when a user can open a dataset and explore it without writing code.
@@ -376,6 +376,6 @@ This plan was first written in earlier repositories of the organisation
 `sqlearn-private-old`, `sql_learn_wrong`). Everything this repository uses from
 them has been carried over: the blueprint into this overview, the ADRs and the
 questions, and the foundation spec into
-[specs/foundation.md](../specs/foundation.md). Nothing here depends on them, and
-they are due to be deleted. `sqlearn_000` (SQL-compiled preprocessing) is to be
-read for anything worth keeping before the library core is designed.
+[specs/foundation.md](../specs/archived/foundation.md). Nothing here depends on
+them, and they are due to be deleted. `sqlearn_000` (SQL-compiled preprocessing)
+is to be read for anything worth keeping before the library core is designed.

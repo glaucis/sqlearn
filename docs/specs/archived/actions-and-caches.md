@@ -2,7 +2,7 @@
 type: spec
 tags: [github-actions, caches, ccache, release-tier, cleaning, speed]
 summary: "Spec for issue #90: every cache and build folder gets an owner and a clean-up rule, on GitHub and on the Mac, and the release tier's usual, warm run is made faster at no cost, with the workflow keeping its shape."
-related: [docs/specs/native-engine-phase-1.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/workflow.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, .github/workflows/site.yml, .github/actions/prepare/action.yml, engine/cmake/ccache.cmake, justfile]
+related: [docs/specs/archived/native-engine-phase-1.md, docs/architecture/testing.md, docs/architecture/setup.md, docs/architecture/workflow.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, .github/workflows/site.yml, .github/actions/prepare/action.yml, engine/cmake/ccache.cmake, justfile]
 ---
 # Actions and caches: speed at no cost, and who cleans what
 
@@ -105,7 +105,7 @@ What was measured (2026-11-29, runs 10 and 11, the issue's comments):
 - A cleaning step that removes something a build still needs, or anything
   that is not rebuilt by a recipe.
 - The release tier checking less than spec §3.5 of
-  [the Phase 1 spec](../native-engine-phase-1.md) asks: the whole suite on
+  [the Phase 1 spec](native-engine-phase-1.md) asks: the whole suite on
   Python 3.12, 3.13 and 3.14 on macOS. Every test that runs today still
   runs, the hooks' tests included.
 - The cache storage passing 10 GB by neglect: with the $0 budget that

@@ -2,13 +2,13 @@
 type: architecture
 tags: [repository-layout, directory-structure, project-tree, tests-mirror, docs]
 summary: "Describes the sqlearn repository's directory layout, what each folder holds, the reasons behind it, and what arrives later."
-related: [docs/specs/foundation.md, docs/adr/0025-results-stored-as-data-in-mirrored-folders.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0066-permissive-licences-never-copyleft.md]
+related: [docs/specs/archived/foundation.md, docs/adr/0025-results-stored-as-data-in-mirrored-folders.md, docs/adr/0073-the-old-python-moves-to-old-python.md, docs/adr/0060-a-native-engine-in-cpp-inside-duckdb.md, docs/adr/0061-sqlearn-ships-its-own-duckdb-build.md, docs/adr/0062-apple-silicon-first.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0066-permissive-licences-never-copyleft.md]
 mdindex: [type=4ca303, tags=3e6f49, summary=e21832]
 ---
 # The repository's layout
 
-What is where, and why. [The foundation spec](../specs/foundation.md) holds
-the full tree and the reasons.
+What is where, and why. [The foundation spec](../specs/archived/foundation.md)
+holds the full tree and the reasons.
 
 ## The tree
 

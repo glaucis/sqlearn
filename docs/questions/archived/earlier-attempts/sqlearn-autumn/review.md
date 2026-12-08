@@ -2,7 +2,7 @@
 type: question
 tags: [earlier-attempts, process, agents, validation, foundation]
 summary: "Lessons from the autumn sqlearn (30 September – 4 October 2026), the attempt just before this repository: a foundation spec carried over almost whole, agent rehearsals, and no library code."
-related: [docs/questions/archived/earlier-attempts/README.md, docs/specs/foundation.md, docs/architecture/workflow.md, docs/questions/agents-and-skills.md, docs/questions/validation-method.md]
+related: [docs/questions/archived/earlier-attempts/README.md, docs/specs/archived/foundation.md, docs/architecture/workflow.md, docs/questions/agents-and-skills.md, docs/questions/validation-method.md]
 ---
 # What does the autumn `sqlearn` teach the library core?
 
@@ -25,8 +25,9 @@ files were skimmed; the checklists say which.
   three decided questions (the per-commit gate, Python versions in a web
   session, commitlint), planned and never built here: `pyproject.toml` still
   said it was not a package. This repository carried the spec over nearly whole
-  ([foundation.md](../../../../specs/foundation.md) §18–§19 say so), with the
-  commitlint rules, the commit conventions and the attribution settings.
+  ([foundation.md](../../../../specs/archived/foundation.md) §18–§19 say so),
+  with the commitlint rules, the commit conventions and the attribution
+  settings.
 - **"Rehearsal" tested the agent rules, not the product:** four cases on toy
   code with planted faults, checking stop-and-ask, a bug ladder, pauses and
   resumes, with agents nested up to five deep. Case four alone is a

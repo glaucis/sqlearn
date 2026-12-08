@@ -2,7 +2,7 @@
 type: question
 tags: [cpp, cpp26, gcc, compilers, contracts, reflection]
 summary: "Whether sqlearn moves to C++26, and whether GCC can build it on every platform: how the C++23 rule was written, what was tested on 2026-12-01, and what would change the answer."
-related: [docs/specs/native-engine-phase-1.md, docs/adr/0062-apple-silicon-first.md, docs/questions/archived/tool-pinning.md]
+related: [docs/specs/archived/native-engine-phase-1.md, docs/adr/0062-apple-silicon-first.md, docs/questions/archived/tool-pinning.md]
 ---
 # C++26, and GCC on every platform
 

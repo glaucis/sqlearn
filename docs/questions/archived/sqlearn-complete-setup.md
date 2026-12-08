@@ -7,6 +7,10 @@ mdindex: [type=1f5087, tags=eab25c, summary=5cc836]
 ---
 # sqlearn: the complete setup
 
+Archived on 2026-12-08: every decision ruled or superseded: the tools locked by
+pixi (ADR 0084), no update bot (ADR 0086), one DuckDB (ADR 0061), and Bazel
+adopted (ADR 0090) in place of CMake and the home-made selection.
+
 A brief, an explanation and a guide in one file, written on 2026-11-29. Paste
 all of it into a prompt for an agent working in the sqlearn repository.
 

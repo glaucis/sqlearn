@@ -48,7 +48,7 @@ built.
   `docs/plans/archived/2026-11-20-library-decomposition.md`, ADRs 0057–0058,
   summary in issue #66. Part 3.6's first piece, the exploration module
   (`sq.explore`: `profile`, `histogram`, `top`, `missing`, `correlations`), is
-  built: spec `docs/specs/library-exploration.md`, plan
+  built: spec `docs/specs/archived/library-exploration.md`, plan
   `docs/plans/archived/2026-11-20-library-exploration.md`, ADR 0059, issue #74.
   The native engine (part 3.10: sqlearn as a C++ library embedding DuckDB,
   Python its bindings): spec `docs/specs/native-engine.md`, ADRs 0060–0072, the
@@ -68,17 +68,18 @@ built.
   `docs/plans/archived/2026-11-29-actions-and-caches.md`, ADR 0082, the page
   `docs/architecture/stores.md`, issue #90; Linux and Windows are developed and
   proven on GitHub alone (ADR 0083). The justfile's one grammar and GitHub's
-  actions as its pieces are built: specs `docs/specs/justfile.md` and
+  actions as its pieces are built: specs `docs/specs/archived/justfile.md` and
   `docs/specs/archived/github-actions.md`, plans in `docs/plans/archived/`,
   issue #92. The build and the checks are on Bazel (#106, ADR 0090, spec
   `docs/specs/archived/bazel.md`, the index plan
   `docs/plans/archived/2026-12-03-bazel.md` and one plan a part, all archived):
   parts 1 to 8 are built, the cut-over (part
   7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds
-  none of our code. **Next:** the audit of what still runs twice
-  (`docs/plans/2026-12-04-bazel-audit-by-change.md`), on Tomas's word; the
-  review of the tooling's size; then Phase 3b (#81), from `HANDOFF.md`'s
-  "Next up".
+  none of our code. **Next:** Phase 3b (#81), the distribution
+  functions, recommended on 2026-12-08; the audit of what still runs twice
+  (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
+  tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
+  up".
 
 Rules from the ADRs:
 
@@ -106,11 +107,11 @@ Rules from the ADRs:
 - The C++ is C++23, built by Bazel under `just`: Apple clang for the release and
   everyday builds, the LLVM pixi locks for clang-tidy, clangd, the sanitizers
   Apple clang lacks, fuzzing, coverage and Mull; on Linux, the Clang pixi locks
-  for everything, the release wheel included (0008, 0084,
-  0085, 0090, spec §3.8 of `docs/specs/native-engine-phase-1.md`). Our flags
-  are in one file, `engine/bazel/flags.bzl`; DuckDB is a CMake build that
-  Bazel starts, compiled with its own flags (its `-march=x86-64-v3` on Linux
-  x64, Tomas's open question beside ADR 0062's safe build).
+  for everything, the release wheel included (0008, 0084, 0085, 0090, spec §3.8
+  of `docs/specs/archived/native-engine-phase-1.md`). Our flags are in one file,
+  `engine/bazel/flags.bzl`; DuckDB is a CMake build that Bazel starts, compiled
+  with its own flags (its `-march=x86-64-v3` on Linux x64, Tomas's open question
+  beside ADR 0062's safe build).
 - Runtime code carries only permissive licences approved by the OSI (MIT,
   BSD, Apache-2.0, PSF, Boost, zlib, Unicode, ISC), never copyleft, each
   listed in the third-party file (0004, 0066). Three exceptions, by name:

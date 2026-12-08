@@ -2,7 +2,7 @@
 type: task
 tags: [foundation, repository-skeleton, uv, python-packaging, git-hooks, sphinx]
 summary: "Implementation plan for sqlearn's repository skeleton: installable package, just-based quality gates, git hooks, and a skeleton Sphinx site."
-related: [docs/specs/foundation.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0010-british-prose-american-identifiers.md, CLAUDE.md]
+related: [docs/specs/archived/foundation.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0005-runtime-dependencies.md, docs/adr/0006-local-and-offline.md, docs/adr/0010-british-prose-american-identifiers.md, CLAUDE.md]
 mdindex: [type=0ebb42, tags=99ef2d, summary=6bdeac]
 ---
 # Foundation Implementation Plan
@@ -26,9 +26,9 @@ pytest-cov, numpydoc, rumdl, typos, just, commitlint, bash, Sphinx +
 pydata-sphinx-theme + MyST-NB + sphinx-gallery + sphinxcontrib-bibtex,
 MathJax 4.
 
-**Spec:** [`docs/specs/foundation.md`](../../specs/foundation.md). Every "§N"
-below is a section of it. The spec holds the exact configuration blocks; the
-plan says which task writes them and how each is proven. Read both.
+**Spec:** [`docs/specs/foundation.md`](../../specs/archived/foundation.md).
+Every "§N" below is a section of it. The spec holds the exact configuration
+blocks; the plan says which task writes them and how each is proven. Read both.
 
 ## Global Constraints
 

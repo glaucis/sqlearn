@@ -348,8 +348,9 @@ uv is the only package tool
 
 One grammar, `just [options] <task> <where> <what ...> [fast | deep | sweep]`,
 read by `validation/_words.py` and run by `validation/_command.py`
-([the spec](../specs/justfile.md)). The root `justfile` explains it, each file
-under `just/` explains its task, and `just --list` names every command.
+([the spec](../specs/archived/justfile.md)). The root `justfile` explains it,
+each file under `just/` explains its task, and `just --list` names every
+command.
 
 | Task | Types |
 |---|---|
@@ -522,4 +523,4 @@ as one Actions entry a place ([the stores](stores.md)). There is no bootstrap
 for Claude Code web sessions; the hooks, the reviewer and
 `just verify local deep` are the net, and Windows is a known gap until it has
 its own crash handler. See
-[the spec's out-of-scope list](../specs/foundation.md).
+[the spec's out-of-scope list](../specs/archived/foundation.md).

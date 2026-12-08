@@ -2,7 +2,7 @@
 type: question
 tags: [windows, msvc, ci, cross-platform, decisions]
 summary: "Running log of Windows support for sqlearn: what works, what fails, and open decisions for Tomas, across the stage 1 and stage 2 CI runs."
-related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/native-engine-phase-1.md, engine/cmake/ccache.cmake]
+related: [docs/specs/windows.md, docs/plans/2026-11-30-windows.md, docs/specs/archived/native-engine-phase-1.md, engine/cmake/ccache.cmake]
 mdindex: [type=1f5087, tags=57a05d, summary=d89d0f]
 ---
 # Windows: what works, what fails, and why
@@ -86,9 +86,9 @@ These are gaps against the Clang and GCC builds, written into
 - **Branch protection on arm64** (`-mbranch-protection=standard` elsewhere):
   no MSVC flag was set, as none was found documented for it. To look at.
 - **The leak report of the debug heap** (spec §3.2 of
-  `docs/specs/native-engine-phase-1.md`) is not wired in yet: it needs a
-  `_CrtSetDbgFlag` call in each test program's start. Deferred within stage
-  1, after the build is green.
+  `docs/specs/archived/native-engine-phase-1.md`) is not wired in yet: it needs
+  a `_CrtSetDbgFlag` call in each test program's start. Deferred within stage 1,
+  after the build is green.
 
 ### 3.2 Run 1: the setup works on x64; Git's bash is emulated on arm64
 

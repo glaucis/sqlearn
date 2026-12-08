@@ -2,21 +2,20 @@
 type: adr
 tags: [dependencies, updates, dependabot, renovate, pixi, github-actions, architecture-decision]
 summary: "No bot opens update pull requests: the locked tools, uv.lock, the actions' pins and the submodules are moved by hand, when the work calls for it, with the weekly vulnerability check as the alarm."
-related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/sqlearn-complete-setup.md, docs/architecture/setup.md, docs/plans/archived/2026-12-01-locked-tools.md]
+related: [docs/adr/0084-the-tools-are-locked-by-pixi.md, docs/questions/archived/sqlearn-complete-setup.md, docs/architecture/setup.md, docs/plans/archived/2026-12-01-locked-tools.md]
 ---
 # 0086: No bot opens update pull requests
 
 Status: accepted (2026-12-02). Decided by Tomas on 2026-12-02: decision 7 of
-[the complete-setup brief](../questions/sqlearn-complete-setup.md) (A4), the
-last of issue #92. Amended by
+[the complete-setup brief](../questions/archived/sqlearn-complete-setup.md)
+(A4), the last of issue #92. Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03): the
 vulnerability check runs before work is called done, not at every commit
-(below).
-Amended at part 7 of the move to Bazel (2026-12-07): the submodules' lines
-are still `engine/cmake/pins.cmake`'s, held by
+(below). Amended at part 7 of the move to Bazel (2026-12-07): the submodules'
+lines are still `engine/cmake/pins.cmake`'s, held by
 `//engine/bazel/tests:pins_test`; Mull and MathJax are pinned by their
-repository rules (`engine/bazel/toolchain/mull.bzl`, `mathjax.bzl`), not by
-the justfile, whose fetches of them are gone.
+repository rules (`engine/bazel/toolchain/mull.bzl`, `mathjax.bzl`), not by the
+justfile, whose fetches of them are gone.
 
 ## Context
 

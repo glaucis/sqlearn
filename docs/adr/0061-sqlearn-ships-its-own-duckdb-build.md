@@ -11,10 +11,10 @@ Status: accepted (2026-11-21). Decided by Tomas on 2026-11-21 with the
 [ADR 0005](0005-runtime-dependencies.md),
 [ADR 0006](0006-local-and-offline.md) and
 [ADR 0057](0057-numpy-is-a-runtime-dependency.md). Revised before merging
-(2026-11-21), with the spec's revision: one DuckDB in the process, shared
-with the C++ library. Amended by the
-[Phase 1 spec](../specs/native-engine-phase-1.md) (§3.3, 2026-11-23): one
-package. The wheel `sqlearn` holds `sqlearn/`, `duckdb/` and the `_duckdb`
+(2026-11-21), with the spec's revision: one DuckDB in the process, shared with
+the C++ library. Amended by the
+[Phase 1 spec](../specs/archived/native-engine-phase-1.md) (§3.3, 2026-11-23):
+one package. The wheel `sqlearn` holds `sqlearn/`, `duckdb/` and the `_duckdb`
 binary with sqlearn's C++ inside; the build generates the shipped
 `duckdb/_version.py` from DuckDB's own, with the pinned version. Amended by
 [ADR 0090](0090-the-build-and-the-checks-move-to-bazel.md) (2026-12-03): an
@@ -118,7 +118,7 @@ upgrade or a trial of another version is a branch, as above. A list of pinned
 versions with one default, the one that ships, may come later. The sign to look
 again: `main` has to stay green on two versions for weeks, as in a long move to
 a new DuckDB. The list's outline is section A12 of
-[the complete-setup brief](../questions/sqlearn-complete-setup.md).
+[the complete-setup brief](../questions/archived/sqlearn-complete-setup.md).
 
 ## Consequences
 

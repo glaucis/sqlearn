@@ -2,7 +2,7 @@
 type: note
 tags: [benchmarks, performance, hardening, libcxx, safety, sqlearn]
 summary: "Measures what libc++'s hardening modes none, fast and extensive cost on six small operations over 1,000,000 elements, for Tomas to rule on the hardened standard library (ADR 0065); the table is empty until the benchmark is run on his go-ahead."
-related: [docs/benchmarks/index.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/native-engine-phase-1.md]
+related: [docs/benchmarks/index.md, docs/adr/0065-safety-rules-for-the-cpp.md, docs/adr/0072-benchmarks-run-on-tomass-go-ahead.md, docs/adr/0083-linux-and-windows-on-github-alone.md, docs/specs/archived/native-engine-phase-1.md]
 ---
 # The hardened standard library's cost
 
@@ -39,7 +39,7 @@ its bounds and precondition checks, much as libc++'s fast mode
 
 `release` and `profile` build with **fast**; `dev`, `debug`, the sanitizer
 flavours, `coverage` and `mutate` with **extensive** (spec §3.9 of
-[the Phase 1 spec](../specs/native-engine-phase-1.md),
+[the Phase 1 spec](../specs/archived/native-engine-phase-1.md),
 `engine/cmake/hardening.cmake`). On libstdc++ every flavour takes
 `_GLIBCXX_ASSERTIONS`, and on MSVC `_MSVC_STL_HARDENING`.
 

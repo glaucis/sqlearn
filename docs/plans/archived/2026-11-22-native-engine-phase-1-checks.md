@@ -2,7 +2,7 @@
 type: plan
 tags: [native-engine, phase-1, checks, testmon, xdist, validation, plan]
 summary: "Implementation plan for Phase 1 step 1: affected tests in parallel with testmon and xdist, validation runners recorded by a digest of what they import, the passed-tree record, the done and release tiers, and pydoclint."
-related: [docs/specs/native-engine-phase-1.md, docs/architecture/testing.md, docs/architecture/workflow.md, docs/adr/0008-just-task-runner.md, docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md]
+related: [docs/specs/archived/native-engine-phase-1.md, docs/architecture/testing.md, docs/architecture/workflow.md, docs/adr/0008-just-task-runner.md, docs/adr/0016-validation-method.md, docs/adr/0043-repeatable-within-rounding.md]
 ---
 # Phase 1 step 1: the checks, Implementation Plan
 
