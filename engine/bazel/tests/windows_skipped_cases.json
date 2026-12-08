@@ -1,11 +1,11 @@
 [
   {
     "name": "the lists as today's",
-    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_x.py\",\n)\n",
     "skipped": [
       "tests/checks/",
       "tests/docs/",
-      "tests/engine/test_tidy.py"
+      "tests/engine/test_x.py"
     ],
     "not_built": {
       "tests/engine/test_gram_memory.py": "gram is not built there"
@@ -14,10 +14,10 @@
   },
   {
     "name": "a folder missing",
-    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_x.py\",\n)\n",
     "skipped": [
       "tests/checks/",
-      "tests/engine/test_tidy.py"
+      "tests/engine/test_x.py"
     ],
     "not_built": {
       "tests/engine/test_gram_memory.py": "gram is not built there"
@@ -26,11 +26,11 @@
   },
   {
     "name": "an entry today has not",
-    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_x.py\",\n)\n",
     "skipped": [
       "tests/checks/",
       "tests/docs/",
-      "tests/engine/test_tidy.py",
+      "tests/engine/test_x.py",
       "tests/engine/test_package.py"
     ],
     "not_built": {
@@ -40,11 +40,11 @@
   },
   {
     "name": "a file of the first list among the second's",
-    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_x.py\",\n)\n",
     "skipped": [
       "tests/checks/",
       "tests/docs/",
-      "tests/engine/test_tidy.py"
+      "tests/engine/test_x.py"
     ],
     "not_built": {
       "tests/docs/test_site.py": "the docs"
@@ -53,11 +53,11 @@
   },
   {
     "name": "a file of the second list with no reason",
-    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_tidy.py\",\n)\n",
+    "conftest": "WINDOWS_SKIPPED = (\n    \"tests/checks/\",\n    \"tests/docs/\",\n    \"tests/engine/test_x.py\",\n)\n",
     "skipped": [
       "tests/checks/",
       "tests/docs/",
-      "tests/engine/test_tidy.py"
+      "tests/engine/test_x.py"
     ],
     "not_built": {
       "tests/engine/test_gram_memory.py": " "
@@ -70,7 +70,7 @@
     "skipped": [
       "tests/checks/",
       "tests/docs/",
-      "tests/engine/test_tidy.py"
+      "tests/engine/test_x.py"
     ],
     "not_built": {
       "tests/engine/test_gram_memory.py": "gram is not built there"

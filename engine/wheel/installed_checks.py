@@ -6,11 +6,11 @@ from an empty folder:
 
     python -I installed_checks.py
 
-The rows of tests/engine/test_build.py on the installed package, at home
-here under Bazel (docs/plans/2026-12-04-bazel-part-3-python-tests-and-
-wheel.md, task 6): DuckDB is sqlearn's build and sqlearn's files; the four
-official extensions are compiled in and answer; the wheel's tag is that of
-the platform it runs on (macOS 27's, or manylinux_2_28's); and import
+What the installed package must be (docs/plans/archived/2026-12-04-bazel-
+part-3-python-tests-and-wheel.md, task 6): DuckDB is sqlearn's build and
+sqlearn's files; the four official extensions are compiled in and answer;
+the wheel's tag is that of the platform it runs on (macOS 27's, or
+manylinux_2_28's); and import
 sqlearn says why and how to fix when the module is missing or is not
 sqlearn's build. On Linux DuckDB 2.0.1 holds jemalloc as its allocator
 (src/common/allocator), inside libduckdb_static.a, not as an extension, so

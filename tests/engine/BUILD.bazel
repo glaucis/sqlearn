@@ -1,7 +1,6 @@
 # The engine's Python tests under Bazel (engine/bazel/pytest.bzl): one target
 # a test file, run from a copy of what it declares.
 #   tools/bin/bazel test //tests/engine:all
-# The files of fate R (docs/specs/bazel-inventory.md §4) are not ported.
 # The files of engine/ a target reads are each named in its comment.
 
 load("//engine/bazel:checks.bzl", "sq_checks")
@@ -10,31 +9,7 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {
-        "test_build.py": (
-            "R: the module, the wheel and the build's line under CMake; its rows " +
-            "on the module and the wheel get their Bazel homes in task 6 of part 3"
-        ),
-        "test_coverage.py": (
-            "R: coverage under CMake's presets; part 5 gives each of its " +
-            "properties a Bazel home, and part 7 deletes the file with CMake"
-        ),
-        "test_pins.py": (
-            "R: the pins under CMake, whose Bazel twin is " +
-            "//engine/bazel/tests:pins_test (part 2); rewritten at part 7"
-        ),
-        "test_presets.py": "R: CMake's presets, rewritten as Bazel's configs at part 7",
-        "test_sanitizers.py": (
-            "R: the sanitizers under CMake's presets; part 5 gives each of its " +
-            "properties a Bazel home, and part 7 deletes the file with CMake"
-        ),
-        "test_sqllogic.py": "R: the SQL tests under CTest, run by Bazel since part 2",
-        "test_tidy.py": (
-            "R: clang-tidy over CMake's compile database; part 6 gives each " +
-            "of its properties a Bazel home (//engine/tests/must_not_pass_tidy, " +
-            "and task 5's headers alone), and part 7 deletes the file with CMake"
-        ),
-    },
+    not_ported = {},
     options = {
         # The build backend uv installs sqlearn with, and its METADATA writer;
         # its slow case runs `uv sync --locked` in the checkout, setuptools-scm

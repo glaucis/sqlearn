@@ -76,24 +76,18 @@ sq_pytest_files(
             "tree": True,
         },
         "test__coverage.py": {},
-        # It reads the installed sqlearn's build line. The one test that reads
-        # the module's map is deselected, so the map is not placed
-        # (//engine/module:_duckdb.map at build/cpython-312/_duckdb.map, when
-        # the deselection goes). When it goes, each version's twin needs the
-        # map at its own cache tag (build/cpython-313/, build/cpython-314/):
-        # a copy a version, task 8's deferred {cache_tag} place in sq_pytest
-        # (docs/plans/2026-12-03-bazel.md, "What each later part must
-        # settle").
+        # It reads the installed sqlearn's build line, and the module's map
+        # where `just build local module` places it (build/module/, ruling
+        # 22 of part 7a's plan): one place for every Python, the module
+        # being of the stable ABI.
         "test__crash_report.py": {
-            "deselect": {
-                "test__crash_report.py::test_a_real_crash_is_read_with_sqlearns_frames_named": (
-                    "owner_of_object in validation/_crash_report.py knows only " +
-                    "CMake's object paths; the module is not named by part 3"
-                ),
-            },
             "imports_sqlearn": True,
-            # Its own skipif reason; macOS runs it.
+            "placed": {"//engine/module:_duckdb.map": "build/module/_duckdb.map"},
+            # Their own skipif reasons; macOS runs them.
             "skips_on": {"linux": {
+                "test__crash_report.py::test_a_real_crash_is_read_with_sqlearns_frames_named": (
+                    "atos and ld64's map: macOS"
+                ),
                 "test__crash_report.py::test_no_map_names_the_command_that_places_it": (
                     "the reader runs on macOS"
                 ),

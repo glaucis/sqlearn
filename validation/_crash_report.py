@@ -129,6 +129,20 @@ GNU_SECTION_FUNCTION = re.compile(r"^\.text(?:\.(?:unlikely|hot|startup|exit))?\
 GNU_SYMBOL = re.compile(r"^\s+0x([0-9a-fA-F]+)\s+(\S+)$")
 """A symbol of the input section above it: address, name."""
 
+OURS = re.compile(r"^bazel-out/[^/]+/bin/engine/(?:src/(?P<group>[^/]+)|extension)/")
+"""An object of sqlearn's: a group's (``engine/src/<group>``) or the
+extension's, in Bazel's output folder of any configuration
+(``bazel-out/<cfg>/bin/``), as an archive's member
+(``…/engine/src/core/libcore_module.lo(error.o)``) or an object linked alone
+(``…/engine/src/core/_objs/core_module/error.o``). The group is read as
+``_coverage.VIRTUAL`` reads a header's: the folder after ``engine/src``."""
+
+DUCKDBS = re.compile(r"^bazel-out/[^/]+/bin/engine/(?:bazel/duckdb|module)/")
+"""An object of DuckDB's: the libraries DuckDB's step builds
+(``engine/bazel/duckdb/lib/``, nanobind's among them, owned before this is
+read), and the module's registration of DuckDB's static extensions
+(``engine/module/libregistration.lo``, duckdb-python's loader files)."""
+
 HANDLER = ("sq::crash::", "cpptrace::", "_sigtramp")
 """The crash handler's own frames, and the system's signal trampoline that
 calls it: on every report's stack, never the crash."""
@@ -316,20 +330,20 @@ def owner_of_object(source: str) -> str:
     Parameters
     ----------
     source : str
-        The object's path as the map gives it, relative to the build.
+        The object's path as the map gives it, relative to Bazel's execroot.
 
     Returns
     -------
     str
         ``sqlearn``, ``DuckDB``, ``nanobind``, ``cpptrace`` or ``unknown``.
     """
-    if "CMakeFiles/sq_" in source or "libsqlearn_extension.a" in source:
-        return "sqlearn"
     if "cpptrace" in source:
         return "cpptrace"
     if "nanobind" in source:
         return "nanobind"
-    if source.startswith("duckdb-python/"):
+    if OURS.match(source):
+        return "sqlearn"
+    if DUCKDBS.match(source):
         return "DuckDB"
     return "unknown"
 

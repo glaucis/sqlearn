@@ -40,7 +40,8 @@ chmod +x "$runner"
 
 directory=$TEST_TMPDIR/tests
 mkdir -p "$directory/test/sql"
-: >"$directory/test/sql/probe.test"
+# A file of the extension's tests, as sql_test.sh asks of every one.
+echo "require sqlearn" >"$directory/test/sql/probe.test"
 
 # Relative to the runfiles, as $(rootpath) names it: the script itself is a
 # runnable file there.

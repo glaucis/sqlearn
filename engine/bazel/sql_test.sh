@@ -36,6 +36,14 @@ for variable in ASAN_SYMBOLIZER_PATH LSAN_SYMBOLIZER_PATH UBSAN_SYMBOLIZER_PATH 
     esac
 done
 
+# Each file tests the extension: one without a line `require sqlearn` would
+# not ask the runner for it, and --require would hold it to nothing.
+if ! grep -q -x -F "require sqlearn" "$directory/$file"; then
+    echo "sql_test.sh: $file has no line \"require sqlearn\"." >&2
+    echo "Fix: begin $file with require sqlearn, as every file under $directory/test/sql does" >&2
+    exit 1
+fi
+
 log=$TEST_TMPDIR/unittest.log
 status=0
 "$runner" --test-dir "$PWD/$directory" --temp-dir-root "$TEST_TMPDIR/unittest" \

@@ -16,8 +16,9 @@
 # (validation/_fuzz.py); a failing input is kept there, named, and fails.
 #
 # The merge mode runs the program bare, not through the sanitizers'
-# launcher (engine/bazel/sanitizer_env.sh): the fuzzing flavour puts no sanitizer option of its own in the
-# environment (engine/bazel/flags.bzl's SQ_TEST_ENVIRONMENT).
+# launcher (engine/bazel/sanitizer_env.sh): the fuzzing flavour puts no
+# sanitizer option of its own in the environment (engine/bazel/flags.bzl's
+# SQ_TEST_ENVIRONMENT).
 #
 # Every run passes -max_len=4096, validation/_fuzz.py's MAX_LEN, so no
 # input libFuzzer writes is longer, and -timeout=10 -detect_leaks=0.

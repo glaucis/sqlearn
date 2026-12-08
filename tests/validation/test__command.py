@@ -51,6 +51,17 @@ _test-leaks depth:
 [private]
 _build-engine depth:
     @echo build {{ depth }} >> calls.log
+
+# Remove what is stale
+[private]
+_clean-stale depth:
+    @echo clean {{ depth }} >> calls.log
+
+# A benchmark
+[private]
+[metadata('memory')]
+_bench-bench_x depth:
+    @echo bench {{ depth }} >> calls.log
 """
 
 
@@ -366,25 +377,6 @@ def test_the_command_needs_python_alone():
         check=False,
     )
     assert done.returncode == 0, done.stderr
-
-
-def test_the_command_keeps_no_memory_of_its_own():
-    """Bazel's caches are the memory (ruling 5 of part 7a): the command
-    imports none of the old memory's modules."""
-    code = (
-        "import sys, validation._command; "
-        "print(' '.join(sorted(m for m in sys.modules if m.startswith('validation'))))"
-    )
-    done = subprocess.run(
-        [sys.executable, "-S", "-c", code],
-        cwd=_command.HOME,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    loaded = set(done.stdout.split())
-    old = {f"validation.{m}" for m in ("_memory", "_sweep", "_tree", "_checks")}
-    assert not loaded & old, loaded & old
 
 
 def test_no_task_builds_the_module_to_read_its_words():
@@ -963,27 +955,27 @@ def test_the_flavour_reaches_bazel_when_a_type_reads_it(bazel_repo, monkeypatch)
     assert "--config=dev" in test
 
 
-def _type(task, name, memory=False):
-    """Return a type of `task` named `name`, which Bazel does not run."""
-    return _command.Type(task, name, "", (), (), memory)
-
-
-def test_a_dry_clean_names_the_folders_and_uvs_old_copies(tmp_path, monkeypatch):
+def test_a_dry_clean_names_the_folders_and_uvs_old_copies(repo, capfd, monkeypatch):
     """``just dry=yes clean local stale`` names everything it would remove:
-    the stale folders and uv's oldest copy; with none, it would be skipped."""
+    the stale folders and uv's oldest copy; with none, it would be skipped.
+    Nothing runs."""
     from validation import _stores
 
-    monkeypatch.setattr(_stores, "stale", lambda *args: [tmp_path / "build" / "x"])
-    monkeypatch.setattr(_stores, "oldest", lambda keep: [tmp_path / "copy"])
-    done = _command._would(_type("clean", "stale"), "fast", tmp_path)
-    assert done.said == f"would run: build/x, {tmp_path / 'copy'}"
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.setattr(_stores, "stale", lambda *args: [repo / "build" / "x"])
+    monkeypatch.setattr(_stores, "oldest", lambda keep: [repo / "copy"])
+    assert _command.run("clean", ["local", "stale"], repo) == 0
+    assert f"would run: build/x, {repo / 'copy'}" in row(
+        capfd.readouterr().out, "stale"
+    )
     monkeypatch.setattr(_stores, "stale", lambda *args: [])
     monkeypatch.setattr(_stores, "oldest", lambda keep: [])
-    done = _command._would(_type("clean", "stale"), "fast", tmp_path)
-    assert done.said == "would be skipped: nothing is stale"
+    assert _command.run("clean", ["local", "stale"], repo) == 0
+    assert "would be skipped: nothing is stale" in row(capfd.readouterr().out, "stale")
+    assert calls(repo) == []
 
 
-def test_an_unreadable_benchmark_is_a_reason_not_a_traceback(tmp_path, monkeypatch):
+def test_an_unreadable_benchmark_is_a_reason_not_a_traceback(repo, capfd, monkeypatch):
     """A dry run of a benchmark the queue cannot read (no build to ask
     Bazel about) says why it would run, and raises nothing."""
     from validation import _bench
@@ -991,6 +983,8 @@ def test_an_unreadable_benchmark_is_a_reason_not_a_traceback(tmp_path, monkeypat
     def broken(root):
         raise _bench.Unreadable("no manifest")
 
+    monkeypatch.setenv("SQ_DRY", "yes")
     monkeypatch.setattr(_bench, "due", broken)
-    done = _command._would(_type("bench", "bench_x", memory=True), "fast", tmp_path)
-    assert done.said == "would run: no manifest"
+    assert _command.run("bench", ["local", "bench_x"], repo) == 0
+    assert "would run: no manifest" in row(capfd.readouterr().out, "bench_x")
+    assert calls(repo) == []

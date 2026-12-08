@@ -98,8 +98,8 @@ py_test(
     ]),
 )
 
-# tests/engine/test_build.py's rows on the installed package
-# (installed_checks.py), run by the installed wheel's own Python.
+# What the installed package must be (installed_checks.py), run by the
+# installed wheel's own Python.
 py_test(
     name = "installed_test",
     size = "medium",

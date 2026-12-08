@@ -1,7 +1,6 @@
 # The checks' Python tests under Bazel (engine/bazel/pytest.bzl): one target a
 # test file, run from a copy of what it declares.
 #   tools/bin/bazel test //tests/checks:all
-# The files of fate R (docs/specs/bazel-inventory.md §4) are not ported.
 # The files of engine/ a target reads are each named in its comment.
 
 load("//engine/bazel:checks.bzl", "sq_checks")
@@ -9,12 +8,7 @@ load("//engine/bazel:pytest.bzl", "sq_pytest_files")
 
 sq_pytest_files(
     files = glob(["test_*.py"]),
-    not_ported = {
-        "test_pins_check.py": (
-            "R: sq_check_pins() by cmake -P, whose Bazel twin is " +
-            "//engine/bazel/tests:pins_test (part 2); rewritten at part 7"
-        ),
-    },
+    not_ported = {},
     options = {
         # The benchmarks' C++ programs (engine/bench/bench_*.cpp), which the
         # bench types name one each.
@@ -27,7 +21,8 @@ sq_pytest_files(
         # It proves the checkout's installed tools (tools/bin, tools/.pixi) and
         # copies the root conftest.py beside them; it runs `git grep` over the
         # checkout: its reads are the repository's, so it runs every time. It
-        # reads the engine's CMake files, which take the tools.
+        # reads the engine's CMake files, which take the tools (DuckDB's
+        # step's tools.cmake and ccache.cmake).
         "test_tools_by_path.py": {
             "data": [
                 "//:githooks",
@@ -35,29 +30,14 @@ sq_pytest_files(
                 "//:justfiles",
                 "//engine:cmake_files",
             ],
-            "deselect": {
-                "test_tools_by_path.py::test_no_build_folder_here_names_homebrews_tools": (
-                    "reads CMake's build folders (build/, engine/build/), which go " +
-                    "at part 7"
-                ),
-            },
             "external": True,
             # Each with its own skipif reason; macOS runs them all.
             "skips_on": {"linux": {
-                "test_tools_by_path.py::test_a_folder_with_a_space_in_its_name_links": (
-                    "what only macOS has: the SDK, libc++"
-                ),
                 "test_tools_by_path.py::test_the_plugin_names_the_locked_llvm": (
                     "what only macOS has: the SDK, libc++"
                 ),
                 "test_tools_by_path.py::test_the_proof_takes_the_xcode_the_caller_chose": (
                     "Xcode is macOS's"
-                ),
-                "test_tools_by_path.py::test_the_toolchain_finds_libcxx_in_either_layout[lib/c++]": (
-                    "what only macOS has: the SDK, libc++"
-                ),
-                "test_tools_by_path.py::test_the_toolchain_finds_libcxx_in_either_layout[lib]": (
-                    "what only macOS has: the SDK, libc++"
                 ),
             }},
             "tree": True,

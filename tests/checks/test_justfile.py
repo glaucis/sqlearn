@@ -428,3 +428,29 @@ def test_setup_fetches_no_nested_submodule_but_duckdbs():
     body = _recipe_text("setup")
     assert "--recursive" not in body
     assert SETUP_FETCH in "\n".join(line.strip() for line in body.splitlines())
+
+
+def test_just_names_one_llvm_prefix():
+    """The justfile's LLVM tools come from the same SQ_LLVM_ROOT."""
+    done = subprocess.run(
+        ["just", "--evaluate", "llvm"],
+        cwd=_justfile.REPO,
+        env={**os.environ, "SQ_LLVM_ROOT": "/x"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout == "/x/bin"
+
+
+@pytest.mark.parametrize("recipe", ["_lockfile", "upgrade"])
+def test_a_recipe_that_locks_installs_the_build_tools_first(recipe):
+    """uv reads sqlearn's version from its build backend to lock, and without
+    isolation finds the backend only in the project's environment: a recipe
+    that locks installs the build group first, so it works in an empty one."""
+    recipes = _justfile.dump()["recipes"]
+    assert [d["recipe"] for d in recipes[recipe]["dependencies"]] == ["_tools-build"]
+    body = recipes["_tools-build"]["body"]
+    assert ["".join(str(part) for part in line).strip() for line in body] == [
+        "uv sync --frozen --inexact --only-group build"
+    ]

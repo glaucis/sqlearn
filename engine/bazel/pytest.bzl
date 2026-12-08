@@ -130,11 +130,6 @@ SQ_WINDOWS_SKIPPED = (
     "tests/docs/",
     "tests/githooks/",
     "tests/validation/",
-    "tests/engine/test_coverage.py",
-    "tests/engine/test_presets.py",
-    "tests/engine/test_sanitizers.py",
-    "tests/engine/test_sqllogic.py",
-    "tests/engine/test_tidy.py",
 )
 
 # The test files outside SQ_WINDOWS_SKIPPED whose targets are incompatible

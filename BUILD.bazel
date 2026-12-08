@@ -165,7 +165,7 @@ exports_files(
     visibility = ["//tests:__subpackages__"],
 )
 
-# The types (just check local typing until part 7): ty over src, tests and
+# The types (just check local typing): ty over src, tests and
 # docs ([tool.ty.src]), then mypy strict over src ([tool.mypy] files), in an
 # environment with the module and the stubs, and every package of the lock
 # their Python imports. It declares every Python file of those folders and
@@ -200,14 +200,14 @@ sq_check(
 )
 
 # The development data's name in no module of the package (ADR 0053; just
-# check local devdata until part 7).
+# check local devdata).
 sq_check(
     name = "devdata_test",
     files = glob(["src/sqlearn/**/*.py"]),
     kind = "devdata",
 )
 
-# GitHub's workflow files (just check local workflows until part 7): the
+# GitHub's workflow files (just check local workflows): the
 # locked actionlint, then zizmor offline at today's level, over .github/.
 # actionlint runs without shellcheck (-shellcheck=), since no lock holds
 # one: the run: scripts go unchecked here, where today's just run checks

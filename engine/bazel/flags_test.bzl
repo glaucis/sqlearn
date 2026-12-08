@@ -1,8 +1,9 @@
 """sq_flags_test: an analysis test of the flags a target's actions carry under
-one flavour (docs/specs/bazel.md, §6.3), the home of what
-tests/engine/test_presets.py pins for CMake. It reads each action's arguments
-with the helpers every analysis test shares (engine/bazel/actions.bzl):
-`must` is held on every C++ compile, `must_not` on every compile, archive
+one flavour (docs/specs/bazel.md, §6.3): the flags each flavour must and
+must not give (fast math, FMA contraction, the warnings, the hardening, one
+optimisation level), on our code and on third-party code. It reads each
+action's arguments with the helpers every analysis test shares
+(engine/bazel/actions.bzl): `must` is held on every C++ compile, `must_not` on every compile, archive
 and link, `link_must` on every link, and `once` and `inputs` on every
 compile.
 

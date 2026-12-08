@@ -335,3 +335,16 @@ def test_the_command_needs_the_programs(tmp_path):
     with --programs, or the command refuses to run."""
     with pytest.raises(SystemExit):
         _mutate.cli([str(tmp_path / "mull-runner")])
+
+
+def test_mull_yml_mutates_our_groups_and_keeps_its_survivors():
+    """Mull's config takes engine/src/ and keeps the list of survivors
+    validation._mutate reads (the bindings left out:
+    test_mull_leaves_out_only_the_bindings)."""
+    text = (REPO / "engine" / "mull.yml").read_text()
+    block = re.search(r"^includePaths:\n((?:  .*\n)+)", text, re.MULTILINE)
+    assert block is not None
+    assert [line.strip() for line in block.group(1).splitlines()] == [
+        '- ".*/engine/src/.*"'
+    ]
+    assert re.search(r"^survivors:", text, re.MULTILINE)

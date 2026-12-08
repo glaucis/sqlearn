@@ -2,8 +2,7 @@
 # The module on Linux (//engine/module:module_linux_test): the one binary
 # Bazel links (engine/bazel/module.bzl) holds libstdc++ and libgcc inside
 # it (ADR 0085), so a user's machine needs neither, and keeps them, and
-# OpenBLAS, to itself. tests/engine/test_build.py's two Linux rows, as they
-# are, read by the locked LLVM's readers:
+# OpenBLAS, to itself, read by the locked LLVM's readers:
 #
 # - its dynamic section needs libc.so and no libstdc++, libgcc_s or libc++,
 #   and names no folder of this checkout's tools (tools/.pixi);

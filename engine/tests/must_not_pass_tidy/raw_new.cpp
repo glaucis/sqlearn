@@ -1,7 +1,7 @@
 /// @file
 /// Must not pass clang-tidy: a raw new and delete outside engine/src/raw/,
 /// which cppcoreguidelines-owning-memory refuses (ADR 0065). It breaks no
-/// other check (tests/engine/test_tidy.py).
+/// other check (:cases_tidy_raw_new's own).
 
 namespace sq::must_not_pass_tidy {
 

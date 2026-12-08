@@ -1,6 +1,6 @@
-# The must-not-pass-tidy cases (ADR 0065; tests/engine/test_tidy.py until
-# part 7): each file breaks one of clang-tidy's checks outside
-# engine/src/raw/ and nothing else. Each is a unit of `:cases`, a library
+# The must-not-pass-tidy cases (ADR 0065): each file breaks one of
+# clang-tidy's checks outside engine/src/raw/ and nothing else. Each is a
+# unit of `:cases`, a library
 # with our flags that no build compiles (`manual`: a case is meant to fail
 # clang-tidy, and the pointer arithmetic -Wunsafe-buffer-usage too), whose
 # tidy test (engine/bazel/tidy.bzl) passes only when clang-tidy fails it

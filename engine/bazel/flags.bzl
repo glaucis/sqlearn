@@ -181,8 +181,8 @@ _RELEASE_LEVELS = [
 # 2026-12-03: on Apple silicon's macOS Apple clang 21.0.0 and the locked LLVM
 # 23.1.6 both refuse it ("argument unused during compilation"), so macOS goes
 # without; on Linux the locked LLVM takes it, as
-# tests/engine/test_presets.py::test_the_stack_clash_probe_asks_each_compiler_its_own_way
-# holds on GitHub's runners (the Mac builds macOS only, ADR 0083).
+# //engine/bazel/tests:release_flavour_ours and :release_flavour_ours_program
+# hold on GitHub's runners (the Mac builds macOS only, ADR 0083).
 #
 # Branch protection signs return addresses on arm64; on macOS it holds the
 # floor at macOS 27 (ADR 0062's amendment).

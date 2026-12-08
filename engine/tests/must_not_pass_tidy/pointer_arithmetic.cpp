@@ -1,7 +1,7 @@
 /// @file
 /// Must not pass clang-tidy: pointer arithmetic outside engine/src/raw/,
 /// which cppcoreguidelines-pro-bounds-pointer-arithmetic refuses (ADR 0065).
-/// It breaks no other check (tests/engine/test_tidy.py).
+/// It breaks no other check (:cases_tidy_pointer_arithmetic's own).
 
 namespace sq::must_not_pass_tidy {
 

@@ -18,19 +18,13 @@ WINDOWS_SKIPPED = (
     "tests/docs/",
     "tests/githooks/",
     "tests/validation/",
-    "tests/engine/test_coverage.py",
-    "tests/engine/test_presets.py",
-    "tests/engine/test_sanitizers.py",
-    "tests/engine/test_sqllogic.py",
-    "tests/engine/test_tidy.py",
 )
 """The tests of the Mac's and Linux's tooling, skipped on Windows
-(docs/specs/windows.md §4.8): the checks, the docs build, the git hooks,
-the runners' machinery and the Clang presets, sanitizers, SQL tests and
-clang-tidy, which no Windows job runs. Their tests assume a POSIX shell and
-tools (``/usr/bin``, ``ps``, ``st_blocks``, clang's tokens). The recipes the
-Windows jobs do run are proven by those jobs running them, and these tests
-all run on the Mac and Linux."""
+(docs/specs/windows.md §4.8): the checks, the docs build, the git hooks
+and the runners' machinery, which no Windows job runs. Their tests assume a
+POSIX shell and tools (``/usr/bin``, ``ps``, ``st_blocks``, clang's tokens).
+The recipes the Windows jobs do run are proven by those jobs running them,
+and these tests all run on the Mac and Linux."""
 
 
 # The tools under test are this checkout's, when they are fetched, and a test that
