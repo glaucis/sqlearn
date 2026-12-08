@@ -273,6 +273,8 @@ def stores(
                 root / ".rumdl_cache",
                 root / ".mypy_cache",
                 root / ".coverage",
+                # coverage's parallel files, which the cleaner removes too.
+                *sorted(root.glob(".coverage.*")),
                 root / "htmlcov",
             ),
         ),

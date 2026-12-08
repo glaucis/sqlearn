@@ -157,6 +157,17 @@ def test_the_records_row_ignores_the_rest_of_the_git_directory(
     assert _stores.store_size(store) < 100_000
 
 
+def test_the_linters_caches_count_coverages_parallel_files(tmp_path: Path) -> None:
+    """``clean local builds`` removes ``.coverage.*`` with the rest, so the
+    row counts them too."""
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / ".coverage").write_bytes(b"c" * 8192)
+    (root / ".coverage.host.1.x").write_bytes(b"p" * 40_000)
+    store = _store(root, "the linters' caches")
+    assert _stores.store_size(store) >= 48_192
+
+
 def test_the_two_uv_rows_add_up_to_the_cache(tmp_path: Path) -> None:
     """The wheels are not counted again in the rest of the cache."""
     cache = tmp_path / "uv"
