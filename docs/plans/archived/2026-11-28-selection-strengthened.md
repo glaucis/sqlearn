@@ -2,7 +2,7 @@
 type: task
 tags: [selection, testing, ctest, pytest, layering, cmake]
 summary: "Implementation plan to make sqlearn's checks rerun only what a change affects: static-archive test links, a layering check, just affected, and just sweep."
-related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, HANDOFF.md, docs/questions/archived/bazel-prototype.md, docs/questions/test-selection.md, docs/architecture/testing.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
+related: [docs/adr/archived/0080-the-engine-stays-on-cmake-for-now.md, HANDOFF.md, docs/questions/archived/bazel-prototype.md, docs/questions/archived/test-selection.md, docs/architecture/testing.md, docs/adr/0001-uv-for-python-packaging.md, docs/adr/0008-just-task-runner.md, docs/adr/0046-sqlearn-warns-the-user-chooses.md]
 mdindex: [type=0ebb42, tags=1b09e6, summary=5784db]
 ---
 # The selection, strengthened: implementation plan
@@ -43,10 +43,9 @@ preparation in `HANDOFF.md`.
 - Tomas's aim of 2026-11-28, quoted in ADR 0080: never run a check on what
   already passed, never when nothing changed, and always when something it
   uses changed. Accuracy is the criterion, not speed.
-- The evidence: the
-  [Bazel report](../../questions/archived/bazel-prototype.md) items 2 and 6,
-  and the research in [test selection](../../questions/test-selection.md),
-  A §9 and B §7.
+- The evidence: the [Bazel report](../../questions/archived/bazel-prototype.md)
+  items 2 and 6, and the research in
+  [test selection](../../questions/archived/test-selection.md), A §9 and B §7.
 - How selection works today: [testing](../../architecture/testing.md).
 
 ## Global Constraints

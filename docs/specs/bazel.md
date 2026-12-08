@@ -102,7 +102,7 @@ brought to him at once (§8).
 
 | Tier | When | What |
 |---|---|---|
-| By change | every commit; `just verify local` | every target whose inputs changed, of the kinds below marked "change" |
+| By change | every commit (the tests it touches); `just verify local` when work is done | every target whose inputs changed, of the kinds below marked "change" |
 | Full | on Tomas's word; `just verify local deep` | every target of both kinds; every test and check runs again; compiles and links are taken from the cache |
 
 A target is "full" when a C++ change always touches it and it costs minutes:

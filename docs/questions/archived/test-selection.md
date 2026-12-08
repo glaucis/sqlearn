@@ -7,13 +7,17 @@ mdindex: [type=1f5087, tags=1bbbb9, summary=c9c19b]
 ---
 # How should sqlearn choose which tests and validation run for a change?
 
-Open. Research of 2026-11-27: two reports, merged here; no decision taken
-yet. The current design is "selecting by group"
-([spec](../specs/archived/selection-by-group.md),
-[testing](../architecture/testing.md#selecting-by-group)). The question was
-asked with sqlearn's growth in mind: past scikit-learn's scope, with the
-applications, exploration and possibly its own models
-([overview](../architecture/overview.md)).
+Answered, and archived at the cut-over to Bazel (part 7 of
+[the move](../../specs/bazel.md), 2026-12-08): Bazel's build graph and its
+caches choose what runs, by change at every commit, and the full tier runs
+everything on Tomas's word
+([ADR 0090](../../adr/0090-the-build-and-the-checks-move-to-bazel.md),
+[testing](../../architecture/testing.md)). The design this question weighed,
+"selecting by group" ([spec](../../specs/archived/selection-by-group.md)), is
+gone. Research of 2026-11-27: two reports, merged here. The question was asked
+with sqlearn's growth in mind: past scikit-learn's scope, with the applications,
+exploration and possibly its own models
+([overview](../../architecture/overview.md)).
 
 ## The short answer
 
@@ -566,7 +570,7 @@ I read only its search summary.
 ### 9. What this means for sqlearn
 
 Note (2026-11-27): since
-[ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md), the old Python
+[ADR 0073](../../adr/0073-the-old-python-moves-to-old-python.md), the old Python
 library, its tests, the runners and `devdata/` are in `old_python/`, and
 nothing runs them; the baseline below is the state before that move.
 
@@ -703,7 +707,7 @@ reading `engine/build/dev/Testing/Temporary/CTestCostData.txt`).
 ### 0. What sqlearn does now (the baseline every option is compared with)
 
 Note (2026-11-27): since
-[ADR 0073](../adr/0073-the-old-python-moves-to-old-python.md), the old Python
+[ADR 0073](../../adr/0073-the-old-python-moves-to-old-python.md), the old Python
 library, its tests, the runners and `devdata/` are in `old_python/`, and
 nothing runs them; the baseline below is the state before that move.
 
