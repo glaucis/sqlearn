@@ -1481,3 +1481,47 @@ def test_bazel_on_macos_fetches_mull_before_the_tests():
     assert names.index("Mull, as just fetch local mull fetches it") < names.index(
         "The tests"
     )
+
+
+def test_no_step_of_bazel_needs_a_newer_bash_than_macoss():
+    """xcode-27's /bin/bash is 3.2, which has no mapfile or readarray (run
+    47971239996 copied no wheel): every step runs there."""
+    for job in _bazel()["jobs"].values():
+        for step in job.get("steps", []):
+            for word in ("mapfile", "readarray", "declare -A", "${var,,}"):
+                assert word not in step.get("run", ""), (step.get("name"), word)
+
+
+@pytest.mark.skipif(not Path("/bin/bash").exists(), reason="no /bin/bash here")
+def test_bazels_wheel_is_copied_out_by_macoss_bash(tmp_path):
+    """The step run by /bin/bash, as xcode-27 runs it: each target's one
+    file copied into its folder."""
+    built = tmp_path / "built"
+    built.mkdir()
+    (built / "sqlearn.whl").write_text("wheel\n")
+    (built / "_duckdb.map").write_text("map\n")
+    bazel = tmp_path / "tools" / "bin" / "bazel"
+    bazel.parent.mkdir(parents=True)
+    bazel.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *wheel:wheel*) echo "' + str(built / "sqlearn.whl") + '" ;;\n'
+        '*) echo "' + str(built / "_duckdb.map") + '" ;; esac\n'
+    )
+    bazel.chmod(0o755)
+    done = subprocess.run(
+        [
+            "/bin/bash",
+            "-eo",
+            "pipefail",
+            "-c",
+            _bazel_step("The wheel and the module's map, copied out")["run"],
+        ],
+        env={**os.environ, "RUNNER_TEMP": str(tmp_path), "FLAVOR": "dev"},
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=tmp_path,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (tmp_path / "wheel" / "sqlearn.whl").read_text() == "wheel\n"
+    assert (tmp_path / "map" / "_duckdb.map").read_text() == "map\n"

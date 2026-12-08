@@ -289,14 +289,15 @@ jobs:
       # with wheel_test's reads of its ELF and tag, and the image tries it on
       # CPython 3.12, 3.13 and 3.14 (validation/_manylinux.py --tried); the
       # wheel is left as it is. It and the module's map are kept, on macOS
-      # too, to set beside wheels.yml's.
+      # too, to set beside wheels.yml's; by a read loop, as macOS's bash 3.2
+      # has no mapfile (run 47971239996).
       - name: The wheel and the module's map, copied out
         if: env.WHEEL == 'true'
         run: >-
           mkdir -p "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map" &&
           for pair in "//engine/wheel:wheel wheel" "//engine/module:_duckdb.map map"; do
           read -r target folder <<< "$pair";
-          mapfile -t files < <(tools/bin/bazel cquery --config=ci --config="$FLAVOR" --output=files "$target");
+          files=(); while IFS= read -r file; do files+=("$file"); done < <(tools/bin/bazel cquery --config=ci --config="$FLAVOR" --output=files "$target");
           if [ "${#files[@]}" -ne 1 ]; then echo "$target gives ${#files[@]} files, not one: ${files[*]}"; echo "Fix: read what bazel cquery --output=files gives it"; exit 1; fi;
           cp "${files[0]}" "$RUNNER_TEMP/$folder/" || exit 1;
           done && ls -l "$RUNNER_TEMP/wheel" "$RUNNER_TEMP/map"
