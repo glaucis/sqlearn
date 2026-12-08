@@ -248,9 +248,9 @@ counted again, part 1's finding 3).
   then the review of the tooling's size with task 21's counts, then Phase
   3b; `main`'s old CMake layers to be deleted after the merge; the branches
   `bazel-part-*` merged, their deletion his question). Push.
-- [ ] **Step 7: The merge** into `main` once the review is clean and the mark
+- [x] **Step 7: The merge** into `main` once the review is clean and the mark
   met (the closing commit's checks passing); push `main`.
-- [ ] **Step 8: After the merge [GitHub]**: `just clean local caches` from
+- [x] **Step 8: After the merge [GitHub]**: `just clean local caches` from
   `main` → `main`'s old CMake layers (`build-*`, `ccache-*`, the
   `build-Windows-*` of `windows-engine`) deleted by the rule, each key
   written into `HANDOFF.md`'s "Just finished" in a follow-up commit (`docs:

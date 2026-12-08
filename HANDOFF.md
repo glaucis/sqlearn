@@ -3,9 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions.
 
-Updated: 2026-12-08 · Branch: `bazel-part-7` (part 7 of the move to Bazel,
-the cut-over, done on the branch: every pass mark line met, the whole branch
-reviewed clean, plans and specs archived; the merge into `main` is next) ·
+Updated: 2026-12-08 · Branch: `main` (the move to Bazel merged at `6e27a64`,
+#106 closed; `main`'s old cache layers deleted) ·
 Checks on the branch's final tree: `just verify local` passed on `92501c0`
 (70.5 s, load 3.45 to 13.35), and `just check local all` on this closing
 commit; the fix wave's runs on `92501c0`'s code green on all five places by
@@ -23,22 +22,8 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The move to Bazel's last steps, after the merge (#106, part 7's task 22,
-steps 7 and 8; plan
-`docs/plans/archived/2026-12-07-bazel-part-7d-the-docs-and-the-pass-mark.md`).**
-The branch `bazel-part-7` is closed and pushed. On his word of 2026-12-05
-("merging into main ... just do it") it is merged into `main` and `main`
-pushed (step 7). Then (step 8): a `bazel.yml` run on `main` for each place
-(`main` has no Bazel entry of any place yet, so `site.yml` builds DuckDB's
-step cold until one is saved); `just clean local caches` from `main`, which
-deletes `main`'s old CMake layers (`build-*`, `ccache-*`) once `main` holds a
-Bazel entry of their place, the `build-Windows-*` ones (about 550 MB) only
-after a Windows run on `main` (otherwise GitHub's 365 days); each key deleted
-written into "Just finished" in a follow-up commit (`docs: main's old cache
-layers, deleted (#106)`); a comment on #106 with the pass mark's table and the
-runs, #106 closed with its milestone item; a comment on #89 that stages 1 and
-2 are Bazel's and 3 and 4 stay paused; the branch's GitHub caches left to
-`clean.yml`.
+**The move to Bazel is merged into `main` (`6e27a64`) and #106 closed
+(2026-12-08); nothing is in progress.**
 
 What the move left, in one paragraph: `just` runs on Bazel (one Bazel run a
 command; `fast` Bazel's caches, `deep` every full-tier row afresh, `sweep`
@@ -349,20 +334,14 @@ Tomas's word, ADR 0090). Pushes and
 GitHub runs only on Tomas's word, asked once with what they start and cost
 (the runners are free: the repository is public).
 
-1. **After the merge, `main`'s caches (#106, step 8)**: a `bazel.yml` run on
-   `main` for each place (`macos-arm64`, `linux-x64`, `linux-arm64`, and both
-   Windows places), then `just clean local caches` from `main`, which deletes
-   `main`'s old CMake layers once `main` holds a Bazel entry of their place
-   (the `build-Windows-*` ones only after a Windows run on `main`); the keys
-   deleted into "Just finished"; #106 commented and closed, #89 commented.
-2. **The audit of what still runs twice**
+1. **The audit of what still runs twice**
    (`docs/plans/2026-12-04-bazel-audit-by-change.md`), on his word.
-3. **The review of the tooling's size**, piece by piece, what each saves and
+2. **The review of the tooling's size**, piece by piece, what each saves and
    costs, with task 21's counts: 71,776 lines of tooling against 5,231 of C++
    in `engine/src`, about fourteen times (`validation/` 13,750, was 14,980;
    Python tests 21,834, was 23,681; the archived index plan, "Measured",
    "Part 7, the tooling counted").
-4. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
+3. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
    spec, then the plan), with the first exact references in C++ (#102). Phase
@@ -554,6 +533,27 @@ reopen what he has ruled.
   commit; work on a branch of this checkout. (2026-11-30)
 
 ## Just finished
+
+- **Merged and cleaned up after the move to Bazel** (2026-12-08):
+  `bazel-part-7` merged into `main` (`6e27a64`) and pushed; `bazel.yml` green
+  on `main` for every place (macos-arm64 48143281667, linux-x64 48143287787,
+  linux-arm64 48143295277, windows-x64 48143300463, windows-arm64
+  48143308449), whose cleaning deleted `main`'s 13 old cache layers:
+  `build-Windows-ARM64-windows-engine-99a2e7c3edf337987a0cf30f1d143f4ee67748e5`,
+  `build-Windows-X64-windows-engine-7a6e70fd1697c53b06a3b69899a0d01d321c9420`,
+  `duckdb-linux-arm64-22668098c81684fe68f02ff1fa3912e543809854`,
+  `duckdb-linux-x64-3ed5ab28e5284b91f16524dcd5bf9f7ecf07f5aa`,
+  `duckdb-macos-arm64-d5025de8de74c6da039886f80d8c1e16492ae595`,
+  `sqlearn-linux-arm64-proof-46779747772-1`,
+  `sqlearn-linux-arm64-wheel-46779747772-1`,
+  `sqlearn-linux-x64-proof-46779747772-1`,
+  `sqlearn-linux-x64-site-47732500773-1`,
+  `sqlearn-linux-x64-wheel-46779747772-1`,
+  `sqlearn-macos-arm64-proof-46861386859-1`,
+  `sqlearn-macos-arm64-slow-46861386859-1` and
+  `sqlearn-macos-arm64-wheel-46861386859-1` (6.7 GB of 8 GB left); #106
+  commented and closed. Not done, for him: the comment on #89 (stages 1 and 2
+  on Bazel, 3 and 4 paused), outside what was authorised.
 
 - **The move to Bazel (#106, ADR 0090), done: part 7, the cut-over, closed on
   `bazel-part-7`** (2026-12-07 to 2026-12-08, `23999c2..` this commit; plans
