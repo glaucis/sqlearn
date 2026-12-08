@@ -8,10 +8,12 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:identity.bzl", "SQ_PIN_READER")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_on_our_platforms")
+load("//engine/bazel:site.bzl", "SQ_SITE_COMMAND")
 
 # The per-directory checks (engine/bazel/checks.bzl): the main each runs, the
 # cover test's body (//:checks_cover_test), the warnings buildifier's lint
@@ -78,6 +80,23 @@ write_file(
     content = [SQ_PIN_READER],
     newline = "unix",
     visibility = ["//engine:__subpackages__"],
+)
+
+# The site's command (site.bzl's SQ_SITE_COMMAND), as a file: its refusal of
+# a duckdb/_version.py whose version line is missing or doubled upstream.
+write_file(
+    name = "site_command",
+    out = "site_command.sh",
+    content = [SQ_SITE_COMMAND],
+    newline = "unix",
+)
+
+sh_test(
+    name = "site_version_line_test",
+    size = "small",
+    srcs = ["site_version_line_test.sh"],
+    args = ["$(rootpath :site_command)"],
+    data = [":site_command"],
 )
 
 # The build identity's template (engine/bazel/identity.bzl), which

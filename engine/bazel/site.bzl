@@ -114,6 +114,9 @@ mkdir -p "$site/sqlearn-$version.dist-info"
 cp "$metadata" "$site/sqlearn-$version.dist-info/METADATA"
 """
 
+# The command, as a file its test runs (//engine/bazel:site_version_line_test).
+SQ_SITE_COMMAND = _COMMAND
+
 SqSiteInfo = provider(
     doc = "The site folder's sqlearn version, the name of its dist-info.",
     fields = {"version": "sqlearn's version, as the dist-info folder's name says it."},
