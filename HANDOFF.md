@@ -118,9 +118,17 @@ everything, the wheel users install included. How a tool's version moves:
   on a non-UTF-8 `sqlearn.pth`; `dry=yes` at `deep` or `sweep` no longer
   catching an empty selection; two `bazel.yml` uploads sharing
   `wheel-<place>-<run_id>` if Windows gains the wheel). (since 2026-12-08)
-- **Branches `bazel-part-1` to `bazel-part-8`**: all merged (`bazel-part-7`
-  once step 7 lands); on GitHub and here. Delete them? Their GitHub cache
-  entries go by `clean.yml`'s rule after 7 days unread. (since 2026-12-04)
+- **The four unmerged branches**: every merged branch was deleted here and
+  on GitHub on 2026-12-08 (Tomas: "leave only what we need"), each proved an
+  ancestor of `main` first. Left, not merged: `locked-linux` and `pixi-probe`
+  (here and on GitHub), `tools-in-records` and
+  `claude/bazel-prototype-266e9b` (here only; the prototype is the archived
+  ADR 0080's evidence), all from 2026-11-28 to 2026-12-01. Delete them, or
+  keep the prototype? (since 2026-12-01)
+- **The Actions artifacts**: 924 on GitHub (logs and test tables of past
+  runs), kept until GitHub's 90 days unless he says otherwise; the Actions
+  caches are now `main`'s five `bazel-*` entries alone (3.0 GB). (since
+  2026-12-08)
 
 - **Part 8's rulings and findings, built, his to overrule** (each in the index
   plan, "Waiting on Tomas", its first item). Above all:
@@ -233,9 +241,6 @@ everything, the wheel users install included. How a tool's version moves:
   in `validation/_licences.py`) would need amending to take. (since 2026-12-03)
 - **An idle rerun of the gram benchmark** (`just bench local gram`), the
   Claude app closed: the first run was under load 5 to 9.5. (since 2026-12-03)
-- **Branches `phase-2-gram` and `phase-3a-linalg`**: merged; still on GitHub
-  and here. Delete both?
-  (since 2026-12-03)
 - **Two findings of part 1's compile-line comparison, kept by the agent**:
   Bazel compiles the tests for macOS 27.0, as the wheel does, where CMake's
   test presets build for the SDK's 27.2; and the layering check's three extra
@@ -283,13 +288,6 @@ everything, the wheel users install included. How a tool's version moves:
   part 2, as the index plan said it would unless he said otherwise: keep it?
   (since 2026-12-04)
 
-- **Branches to delete?** Merged into `main` (checked 2026-12-02):
-  `actions-redesign`, `justfile-rewrite` and `main_python` (here and on GitHub),
-  `balanced-scores`, `linux-wheel`, `remove-datasets` and `workflows-and-site`
-  (here only). Not merged: `locked-linux` and `pixi-probe` (here and on GitHub),
-  `tools-in-records` and `claude/bazel-prototype-266e9b` (here only; the
-  prototype is the archived ADR 0080's evidence). `actions-redesign` and
-  `justfile-rewrite` hold `.idea/` in their history. (since 2026-12-01)
 - **`std::mdspan` and `std::flat_map`**: the rule against them came of GCC 14,
   which built the Linux wheels until 2026-12-01. May the C++ use them? Spec §3.8
   of `docs/specs/native-engine-phase-1.md`. (since 2026-12-02)
