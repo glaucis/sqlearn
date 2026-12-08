@@ -139,7 +139,8 @@ no check runs on Windows).
   (`--check_tests_up_to_date`), lists them as "would run", and runs nothing.
   Bazel 9.3.3 answers 1 both for a test out of date and for a broken `BUILD`
   file, so the analysis is proved first (`bazel build --nobuild`); at `deep`
-  every test would run.
+  or `sweep` every test would run afresh, so a test type asks Bazel nothing
+  ("would run: every test of it, afresh"), and a build type is still asked.
 - **`flavor=`** names a config of `.bazelrc` for the command's C++ (`dev` by
   default): `just flavor=tsan test local engine`. A command's Bazel types share
   its one flavour; the module, the SQL tests' program and DuckDB's step are

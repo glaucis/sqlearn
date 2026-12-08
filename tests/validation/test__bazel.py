@@ -848,6 +848,17 @@ def test_a_sweep_of_a_selection_runs_fast_then_deep(stand_in, monkeypatch, capsy
     assert "core_test: a missed rerun" in out.out + out.err
 
 
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_a_dry_deep_selection_asks_bazel_nothing(stand_in, monkeypatch, capsys, depth):
+    """``just dry=yes test local engine deep``: afresh every test would run,
+    so Bazel is asked nothing."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.chdir(HOME)
+    assert _bazel.cli(["test", "engine", depth]) == 0
+    assert calls(stand_in) == []
+    assert "test engine: would run: every test of it, afresh" in capsys.readouterr().out
+
+
 def test_a_type_with_no_row_here_is_refused(stand_in, capsys):
     """``test leaks`` on Linux: no row runs it there."""
     assert _bazel.full_type(HOME, "leaks", place="linux", depth="fast") == 2

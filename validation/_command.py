@@ -19,8 +19,9 @@ Bazel's caches are the only memory (ruling 5 of part 7a): ``fast`` takes a
 test's cached result, ``deep`` runs every test afresh, and ``sweep`` runs
 both and fails on a test cached in the first that fails in the second, a
 missed rerun. ``dry=yes`` asks Bazel which tests are out of date
-(``--check_tests_up_to_date``) and runs nothing; a piece Bazel does not run
-has no cache, so it would run.
+(``--check_tests_up_to_date``) and runs nothing; at ``deep`` or ``sweep``
+every test would run afresh, so a test type asks Bazel nothing. A piece Bazel
+does not run has no cache, so it would run.
 
 A command's Bazel types run in one Bazel run, ahead of the rest, each its own
 row of the closing table, read from the run's build events. Each other piece
@@ -93,6 +94,9 @@ work without them."""
 
 CLOSED = 141
 """The exit code when nothing reads what is printed any more."""
+
+AFRESH = "would run: every test of it, afresh"
+"""A dry run's row of a type Bazel would run afresh, at ``deep`` or ``sweep``."""
 
 STOPPED = 130
 """The exit code of a piece the user stopped (Control-C)."""
@@ -416,6 +420,14 @@ def _bazel_pieces(
         except ValueError as error:
             _say(str(error), error=True)
             done[kind.recipe] = Done(kind.name, "refused: see above", REFUSED)
+    if dry and depth != "fast":
+        # Afresh every test would run: Bazel is asked nothing. A build keeps
+        # no results to rerun, so a build type is still asked.
+        for recipe in [r for r, s in chosen.items() if not s[0].build_only]:
+            del chosen[recipe]
+            done[recipe] = Done(by_recipe[recipe].name, AFRESH)
+        if not chosen:
+            return done, 0
     found = _found(root, chosen, by_recipe, done)
     if not found:
         return done, 1

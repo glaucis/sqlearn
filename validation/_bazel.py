@@ -31,7 +31,8 @@ that passed from a cache in the first and failed in the second, a missed
 rerun (``missed``, read from the two runs' build events). ``dry=yes`` asks
 Bazel which tests are out of date (``--check_tests_up_to_date``, a row's
 through ``full.sh --check``) and runs none; at ``deep`` every test would
-run, so nothing is asked. ``verify``'s by-change tier is ``tier``: every
+run, so nothing is asked (a build type, which keeps no results to rerun,
+is still asked). ``verify``'s by-change tier is ``tier``: every
 test less those tagged ``full``, in one Bazel run in ``dev``.
 
 Every Bazel command ``just`` starts has ``DEVELOPER_DIR`` set to the Xcode
@@ -1333,6 +1334,10 @@ def cli(argv: Sequence[str]) -> int:
         # It reaches Bazel's --config=: refused before anything runs.
         _say(refused, err=True)
         return 2
+    if dry and depth != "fast" and not build_only:
+        # Afresh every test would run: Bazel is asked nothing.
+        _say(f"{task} {kind}: would run: every test of it, afresh")
+        return 0
     start = time.monotonic()
     holes: list[str] = []
     with tempfile.TemporaryDirectory() as scratch:

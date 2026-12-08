@@ -947,6 +947,20 @@ def test_a_dry_run_of_bazel_types_says_what_would_run(bazel_repo, capfd, monkeyp
     assert "would run" in row(out, "lint")
 
 
+@pytest.mark.parametrize("depth", ["deep", "sweep"])
+def test_a_dry_deep_run_of_bazel_types_asks_bazel_nothing(
+    bazel_repo, capfd, monkeypatch, depth
+):
+    """Afresh every test would run, so Bazel is not asked which are out of
+    date, nor queried."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    assert _command.run("check", ["local", "format", "lint", depth], bazel_repo) == 0
+    assert bazel_calls(bazel_repo) == []
+    out = capfd.readouterr().out
+    assert "would run: every test of it, afresh" in row(out, "format")
+    assert "would run: every test of it, afresh" in row(out, "lint")
+
+
 def test_the_flavour_reaches_bazel_when_a_type_reads_it(bazel_repo, monkeypatch):
     """``just flavor=tsan ...``: a type that reads no flavour runs in dev."""
     monkeypatch.setenv("SQ_FLAVOR", "tsan")
