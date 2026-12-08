@@ -265,6 +265,13 @@ jobs:
       - name: The tests' targets, built
         if: inputs.tier != 'full'
         run: tools/bin/bazel build --config=ci --config="$FLAVOR" --build_tests_only --test_tag_filters="$TAG_FILTERS" --skip_incompatible_explicit_targets --target_pattern_file="$RUNNER_TEMP/targets.txt"
+      # test_tools_by_path reads Mull's plugin where `just fetch local mull`
+      # puts it (engine/build/mull), which a fresh runner lacks: macOS, the
+      # place of Mull's proof, fetches it, so the test runs rather than
+      # skips (run 47964469628).
+      - name: Mull, as just fetch local mull fetches it
+        if: runner.os == 'macOS'
+        run: just fetch local mull
       - name: The time the tests start, marked
         run: touch "$RUNNER_TEMP/tests-start"
       - name: The tests
@@ -381,10 +388,12 @@ jobs:
           retention-days: 7
       # Files, not links into the output base, so the artifact holds them;
       # every configuration's, the release flavour's tests among them. A run
-      # stopped before it built anything has none.
+      # stopped before it built anything has none. tar keeps the folders
+      # and follows the links (-h) with GNU's tools and macOS's alike (BSD
+      # cp has no --parents: run 47964469628 copied none).
       - name: The test logs, copied out
         if: always()
-        run: mkdir -p "$RUNNER_TEMP/testlogs" && out=$(tools/bin/bazel info output_path) && if [ ! -d "$out" ]; then echo "no outputs, Bazel built nothing"; exit 0; fi && cd "$out" && find . -path '*/testlogs/*' \( -name test.xml -o -name test.log \) -exec cp -RL --parents {} "$RUNNER_TEMP/testlogs/" \;
+        run: mkdir -p "$RUNNER_TEMP/testlogs" && out=$(tools/bin/bazel info output_path) && if [ ! -d "$out" ]; then echo "no outputs, Bazel built nothing"; exit 0; fi && cd "$out" && find . -path '*/testlogs/*' \( -name test.xml -o -name test.log \) | tar -c -h -f - -T - | tar -x -f - -C "$RUNNER_TEMP/testlogs"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

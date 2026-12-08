@@ -88,9 +88,12 @@ sq_pytest_files(
             "imports_sqlearn": True,
         },
         # Its commands prove the installed tools (tools/.pixi, every file at
-        # deep) before they run: it reads the checkout's tools.
+        # deep) before they run: it reads the checkout's tools. Large: its
+        # 61 commands took 50 s on the Mac, 142 s on GitHub's ubuntu-24.04
+        # and past medium's 300 s on xcode-27 (run 47964469628).
         "test__command.py": {
             "data": ["//:justfiles"],
+            "size": "large",
             "tree": True,
         },
         "test__coverage.py": {},

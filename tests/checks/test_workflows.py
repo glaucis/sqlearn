@@ -1441,3 +1441,43 @@ def test_the_pushs_checks_run_on_linux_by_change():
     recipes = _justfile.dump()["recipes"]
     assert [t for t in PUSH_CHECKS if f"_check-{t}" not in recipes] == []
     assert [s for s in job["steps"] if "actions/cache" in s.get("uses", "")] == []
+
+
+def test_bazels_test_logs_are_copied_out_with_bsd_tools_too(tmp_path):
+    """The test logs keep their folders and are files, not links, with the
+    tools of every runner: macOS's cp has no --parents (run 47964469628
+    copied none), so neither GNU's options nor a link reaches the
+    artifact."""
+    out = tmp_path / "output"
+    logs = out / "darwin_arm64-fastbuild-dev" / "testlogs" / "tests" / "a_test"
+    logs.mkdir(parents=True)
+    (tmp_path / "real.log").write_text("the log\n")
+    (logs / "test.log").symlink_to(tmp_path / "real.log")
+    (logs / "test.xml").write_text("<x/>\n")
+    (logs / "other.txt").write_text("not a log\n")
+    bazel = tmp_path / "tools" / "bin" / "bazel"
+    bazel.parent.mkdir(parents=True)
+    bazel.write_text(f'#!/bin/sh\necho "{out}"\n')
+    bazel.chmod(0o755)
+    found, _ = _run_bazel_step("The test logs, copied out", tmp_path)
+    assert found == 0
+    copied = tmp_path / "testlogs" / "darwin_arm64-fastbuild-dev" / "testlogs"
+    copied = copied / "tests" / "a_test"
+    assert (copied / "test.log").read_text() == "the log\n"
+    assert not (copied / "test.log").is_symlink()
+    assert (copied / "test.xml").is_file()
+    assert not (copied / "other.txt").exists()
+
+
+def test_bazel_on_macos_fetches_mull_before_the_tests():
+    """test_tools_by_path reads Mull's plugin where `just fetch local mull`
+    puts it, which a fresh runner lacks: on macOS, Mull's place, it is
+    fetched before the tests, so the test runs there rather than skips
+    (run 47964469628)."""
+    fetch = _bazel_step("Mull, as just fetch local mull fetches it")
+    assert fetch["if"] == "runner.os == 'macOS'"
+    assert fetch["run"] == "just fetch local mull"
+    names = [step.get("name") for step in _bazel()["jobs"]["bazel"]["steps"]]
+    assert names.index("Mull, as just fetch local mull fetches it") < names.index(
+        "The tests"
+    )
