@@ -192,8 +192,12 @@ and removes none: 630 of them, 8.2 GB, on 2026-11-30 (#93). `trim`
 newest alone, since the builds before it are of no more use; between two green
 runs at most ten stay, the failed ones being those that are being fixed. The
 cache is every project's, so only a real folder that holds a wheel of sqlearn
-goes, and never the one uv's own record (`revision.rev`) names. No `uv cache`
-command is run that changes the cache or waits for its lock: the first real
-cleaning, on 2026-11-29, ran `uv cache clean sqlearn` inside a `uv run`, which
-holds that lock, and failed after 300 seconds; run on its own it did not reach
-the builds. It only asks uv where the cache is (`uv cache dir`).
+goes, and never the one uv's own record (`revision.rev`) names. A command's trim
+takes only its own checkout's copies, known by the wheel: the build backend's
+editable wheel (part 7), a few kilobytes, whose `sqlearn.pth` names the
+checkout's `src` first; before it, scikit-build-core's, about 13 MB, whose
+`_editable` module names `src/sqlearn/`. No `uv cache` command is run that
+changes the cache or waits for its lock: the first real cleaning, on 2026-11-29,
+ran `uv cache clean sqlearn` inside a `uv run`, which holds that lock, and
+failed after 300 seconds; run on its own it did not reach the builds. It only
+asks uv where the cache is (`uv cache dir`).

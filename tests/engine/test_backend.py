@@ -228,3 +228,34 @@ def test_uv_sync_runs_the_backend_and_compiles_nothing(tmp_path):
         str(REPO / "src"),
         str(REPO / "build" / "module"),
     ]
+
+
+def test_uvs_older_copies_of_this_backends_wheel_are_trimmed(backend, tmp_path):
+    """``just``'s trim knows the wheel this backend builds as this checkout's:
+    the editable wheel holds only ``sqlearn.pth``, naming the sources."""
+    from validation import _stores
+
+    project = tmp_path / "uv" / "sdists-v11" / "editable" / "p"
+    for number in range(3):
+        copy = project / f"copy{number}"
+        copy.mkdir(parents=True)
+        backend.build_editable(str(copy))
+        when = 1_700_000_000 + number
+        os.utime(copy, (when, when))
+    removed = _stores.trim(1, tmp_path / "uv", backend.CHECKOUT)
+    assert sorted(p.name for p in removed) == ["copy0", "copy1"]
+    assert [p.name for p in project.iterdir()] == ["copy2"]
+
+
+def test_another_checkouts_copies_are_never_trimmed(backend, tmp_path):
+    """A wheel whose ``sqlearn.pth`` names another checkout's sources stays."""
+    from validation import _stores
+
+    project = tmp_path / "uv" / "sdists-v11" / "editable" / "p"
+    for number in range(2):
+        copy = project / f"copy{number}"
+        copy.mkdir(parents=True)
+        backend.build_editable(str(copy))
+    other = tmp_path / "elsewhere"
+    assert _stores.trim(1, tmp_path / "uv", other) == []
+    assert len(list(project.iterdir())) == 2

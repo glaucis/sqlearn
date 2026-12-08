@@ -592,16 +592,27 @@ def _wheel_count(folder: Path) -> int:
 
 COPIES = 10
 """How many built copies of sqlearn uv may hold between two green runs: a
-failed one stays while it is being fixed, and a copy is about 13 MB."""
+failed one stays while it is being fixed. A copy of the build backend's
+editable wheel is a few kilobytes; one of scikit-build-core's, before the move
+to Bazel, about 13 MB."""
 
 
 def _ours(copy: Path, root: Path) -> bool:
-    """Return whether the built `copy` is of the checkout at `root`: an editable
-    wheel holds a module that names its sources' path."""
+    """Return whether the built `copy` is of the checkout at `root`.
+
+    The build backend's editable wheel holds ``sqlearn.pth``, its first line
+    the checkout's ``src``; scikit-build-core's, before it, an ``_editable``
+    module naming ``src/sqlearn/``.
+    """
     for wheel in copy.glob("sqlearn-*.whl"):
-        with contextlib.suppress(OSError, zipfile.BadZipFile):
+        with contextlib.suppress(OSError, zipfile.BadZipFile, KeyError):
             with zipfile.ZipFile(wheel) as archive:
-                hooks = [n for n in archive.namelist() if n.startswith("_editable")]
+                names = archive.namelist()
+                if "sqlearn.pth" in names:
+                    lines = archive.read("sqlearn.pth").decode().splitlines()
+                    if lines[:1] == [str(root / "src")]:
+                        return True
+                hooks = [n for n in names if n.startswith("_editable")]
                 text = b"".join(archive.read(n) for n in hooks)
             if f"{root}/src/sqlearn/".encode() in text:
                 return True
