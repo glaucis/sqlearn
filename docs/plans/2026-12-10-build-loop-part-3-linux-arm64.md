@@ -154,12 +154,14 @@ cannot be moved by `fetch.sh`); the sandbox's flags; the image's own tools; uid
 **Files:**
 - Create: `tools/linux-vm/Containerfile` (from the pinned digest; git, curl,
   ca-certificates, `python3` and what the probe found missing, from Ubuntu's
-  snapshot service at a pinned date; uv and just at the versions
-  `tools/expected.toml` names, from their GitHub releases, checksums verified; a
-  user `sqlearn` of uid 501; `safe.directory` for the checkout in
-  `/etc/gitconfig`; `~/.bazelrc` of that user holding
-  `common --experimental_convenience_symlinks=ignore`),
-  `tools/linux-vm/image.txt` (the base digest and the snapshot date)
+  snapshot service at a pinned date; uv and just at the versions GitHub's places
+  set up (`bazel.yml`'s `uv-version`, the prepare action's `just-version`;
+  `tools/expected.toml` names neither), from their GitHub releases, checksums
+  verified; a user `sqlearn` of uid 501; `safe.directory '*'` in
+  `/etc/gitconfig` (fix round 1: every worktree trusted); `~/.bazelrc` of that
+  user holding `common --experimental_convenience_symlinks=ignore`),
+  `tools/linux-vm/image.txt` (the base digest, the snapshot date, the runner,
+  and uv's and just's versions with their SHA-256)
 - Create: `validation/_linux_vm.py` (`machine_spec(root: Path) -> MachineSpec`:
   the name `sqlearn-linux`, cpus 6, memory `8g`, the bind mount of the
   checkout at its own path (for a worktree, the main checkout's folder too,

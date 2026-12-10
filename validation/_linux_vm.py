@@ -63,11 +63,15 @@ class Mount:
         The Mac's folder, or the volume's name.
     target : str
         Where the machine sees it.
+    size : str or None
+        A volume's bound, as ``container volume create -s`` reads it
+        (``8g``); None for a shared folder.
     """
 
     kind: Literal["bind", "volume"]
     source: str
     target: str
+    size: str | None = None
 
 
 @dataclass(frozen=True)
@@ -101,8 +105,8 @@ class Image:
     base : str
         Ubuntu 24.04's image, by its digest.
     snapshot : str
-        The date of Ubuntu's snapshot the packages come from, as apt's
-        ``--snapshot`` reads it.
+        The snapshot of Ubuntu's archive the packages come from, as its URL
+        names it (``snapshot.ubuntu.com/ubuntu/<snapshot>``).
     runner : str
         GitHub's runner the machine stands for.
     uv, uv_sha256 : str
@@ -170,10 +174,11 @@ def machine_spec(root: Path) -> MachineSpec:
     binds = [Mount("bind", str(folder), str(folder)) for folder in shared]
     prefix = _volume_prefix(root)
     overlays = [
-        Mount("volume", f"{prefix}-{suffix}", str(root / folder))
-        for suffix, folder, _ in OVERLAYS
+        Mount("volume", f"{prefix}-{suffix}", str(root / folder), bound)
+        for suffix, folder, bound in OVERLAYS
     ]
-    cache = Mount("volume", CACHE_VOLUME, str(_stores.cache_root_of(root)))
+    cache_root = str(_stores.cache_root_of(root))
+    cache = Mount("volume", CACHE_VOLUME, cache_root, CACHE_BOUND)
     return MachineSpec(NAME, 6, "8g", (*binds, *overlays, cache))
 
 
@@ -195,16 +200,23 @@ def create_args(spec: MachineSpec) -> list[str]:
 
 
 def volume_args(spec: MachineSpec) -> list[list[str]]:
-    """Return one ``container volume create`` a volume of `spec`, each with its
-    bound (a volume is a sparse disk image of 512 GB unless bounded)."""
+    """Return one ``container volume create`` a volume of `spec`, each with the
+    bound its mount carries (a volume is a sparse disk image of 512 GB
+    unless bounded).
+
+    Raises
+    ------
+    ValueError
+        When a volume carries no bound, with a ``Fix:`` line.
+    """
     made = []
     for mount in spec.mounts:
         if mount.kind != "volume":
             continue
-        bound = CACHE_BOUND
-        if mount.source != CACHE_VOLUME:
-            bound = next(b for s, _, b in OVERLAYS if mount.source.endswith(f"-{s}"))
-        made.append(["container", "volume", "create", "-s", bound, mount.source])
+        if not mount.size:
+            message = f"The volume {mount.source} has no bound."
+            raise ValueError(f"{message}\nFix: give its Mount a size, as 4g")
+        made.append(["container", "volume", "create", "-s", mount.size, mount.source])
     return made
 
 
@@ -218,26 +230,23 @@ _FIRST_START = (
 
 
 def first_start_args(spec: MachineSpec) -> list[str]:
-    """Return the ``container exec`` arguments of the first-start step.
+    """Return the ``container run`` arguments of the first-start step.
 
-    The one command run as root, once, before any build: each volume (a
-    root-owned ext4 disk) given to uid 501 and its empty ``lost+found``
-    removed. It names the volumes alone: a root lookup in the shared folder
-    shows its files as root's to uid 501 for a moment, and git refuses them.
+    The one command run as root, once, after the volumes are made and before
+    the machine is: a machine of its own, removed when it ends, that mounts
+    the volumes alone, each at ``/v/<name>``, gives each (a root-owned ext4
+    disk) to uid 501 and removes its empty ``lost+found``. It mounts no
+    share and names no path of the checkout: a root lookup in the shared
+    folder shows its files as root's to uid 501 for a moment, and git
+    refuses them.
     """
-    targets = [m.target for m in spec.mounts if m.kind == "volume"]
-    return [
-        "container",
-        "exec",
-        "--user",
-        "0",
-        spec.name,
-        "sh",
-        "-c",
-        _FIRST_START,
-        "sh",
-        *targets,
-    ]
+    volumes = [m.source for m in spec.mounts if m.kind == "volume"]
+    args = ["container", "run", "--rm", "--user", "0"]
+    args += ["--name", f"{spec.name}-first-start"]
+    for volume in volumes:
+        args += ["-v", f"{volume}:/v/{volume}"]
+    args += [image_name(), "sh", "-c", _FIRST_START, "sh"]
+    return [*args, *(f"/v/{volume}" for volume in volumes)]
 
 
 def read_image(path: Path) -> Image:
@@ -276,34 +285,35 @@ def read_image(path: Path) -> Image:
     )
 
 
-def image_name() -> str:
-    """Return the image's name: ``sqlearn-linux`` and a tag from the digest of
-    its Containerfile and pins, so a change to either names a new image."""
-    digest = hashlib.sha256(CONTAINERFILE.read_bytes() + IMAGE_FILE.read_bytes())
-    return f"{NAME}:{digest.hexdigest()[:12]}"
-
-
-def build_args(checkout: Path) -> list[str]:
-    """Return the ``container build`` arguments of the image.
-
-    Parameters
-    ----------
-    checkout : Path
-        The main checkout, which the image's git trusts (``safe.directory``).
-    """
+def _given() -> dict[str, str]:
+    """Return the image's build arguments: every pin of ``image.txt`` and the
+    user's uid."""
     image = read_image(IMAGE_FILE)
-    given = {
+    return {
         "BASE": image.base,
         "SNAPSHOT": image.snapshot,
         "UV": image.uv,
         "UV_SHA256": image.uv_sha256,
         "JUST": image.just,
         "JUST_SHA256": image.just_sha256,
-        "CHECKOUT": str(checkout),
         "UID": str(UID),
     }
+
+
+def image_name() -> str:
+    """Return the image's name: ``sqlearn-linux`` and a tag from the digest of
+    its Containerfile and its build arguments, so a change to either names a
+    new image."""
+    given = "\n".join(f"{key}={value}" for key, value in _given().items())
+    digest = hashlib.sha256(CONTAINERFILE.read_bytes() + given.encode())
+    return f"{NAME}:{digest.hexdigest()[:12]}"
+
+
+def build_args() -> list[str]:
+    """Return the ``container build`` arguments of the image: the same for
+    every checkout, since it names none."""
     args = ["container", "build", "--tag", image_name()]
     args += ["--file", str(CONTAINERFILE)]
-    for key, value in given.items():
+    for key, value in _given().items():
         args += ["--build-arg", f"{key}={value}"]
     return [*args, str(CONTAINERFILE.parent)]

@@ -183,20 +183,45 @@ def test_each_volume_is_created_with_its_bound(spec: _linux_vm.MachineSpec) -> N
     assert by_target[str(root / "build")] == "4g"
 
 
+def test_a_volumes_bound_is_its_mounts() -> None:
+    """The bound is the one its mount carries, whatever the volume's name;
+    a volume with none is refused, with a Fix: line."""
+    mounts = (
+        _linux_vm.Mount("volume", "a-pixi", "/x", size="3g"),
+        _linux_vm.Mount("volume", "b-build-pixi-bin", "/y", size="5g"),
+    )
+    spec = _linux_vm.MachineSpec("m", 1, "1g", mounts)
+    assert [w[4] for w in _linux_vm.volume_args(spec)] == ["3g", "5g"]
+    unbounded = _linux_vm.MachineSpec(
+        "m", 1, "1g", (_linux_vm.Mount("volume", "c", "/z"),)
+    )
+    with pytest.raises(ValueError, match="Fix:"):
+        _linux_vm.volume_args(unbounded)
+
+
 def test_the_first_start_step_touches_the_volumes_alone(
     spec: _linux_vm.MachineSpec,
 ) -> None:
-    """Root once, before any build: each volume given to uid 501 and its
-    ``lost+found`` removed; no path of the shared folder is named, since a
-    root lookup there flips the owners git sees."""
+    """Root once, before the machine is made, in a machine of its own that
+    mounts the volumes alone: each given to uid 501 and its ``lost+found``
+    removed. No share and no path of the checkout, since a root lookup there
+    flips the owners git sees for a moment."""
     args = _linux_vm.first_start_args(spec)
-    assert args[:5] == ["container", "exec", "--user", "0", "sqlearn-linux"]
+    assert args[:6] == ["container", "run", "--rm", "--user", "0", "--name"]
+    assert args[6] != spec.name
+    shares = [args[i + 1] for i, word in enumerate(args) if word == "-v"]
+    volumes = _volumes(spec)
+    assert shares == [f"{m.source}:/v/{m.source}" for m in volumes]
     script_at = args.index("-c") + 1
     script, named = args[script_at], args[script_at + 2 :]
+    assert args[script_at - 3 : script_at - 1] == [_linux_vm.image_name(), "sh"]
     assert "chown 501:501" in script
     assert "lost+found" in script
-    assert named == [m.target for m in _volumes(spec)]
-    assert not {m.target for m in _binds(spec)} & set(named)
+    assert named == [f"/v/{m.source}" for m in volumes]
+    checkout = [m.target for m in _binds(spec)]
+    for word in args:
+        for folder in checkout:
+            assert not word.startswith(folder), word
 
 
 def _workflow_value(path: str, key: str) -> str:
@@ -231,20 +256,40 @@ def test_the_image_takes_uv_and_just_at_githubs_versions() -> None:
 
 def test_the_image_is_built_from_its_pins() -> None:
     """The Containerfile takes every pin of ``image.txt`` as an argument, and
-    the image's tag changes with either file."""
+    names no checkout: the image is the same for every one."""
     image = _linux_vm.read_image(_linux_vm.IMAGE_FILE)
-    args = _linux_vm.build_args(Path("/Users/someone/sqlearn"))
+    args = _linux_vm.build_args()
     given = [args[i + 1] for i, word in enumerate(args) if word == "--build-arg"]
     assert f"BASE={image.base}" in given
     assert f"SNAPSHOT={image.snapshot}" in given
     assert f"UV_SHA256={image.uv_sha256}" in given
     assert f"JUST_SHA256={image.just_sha256}" in given
-    assert "CHECKOUT=/Users/someone/sqlearn" in given
+    assert "UID=501" in given
+    assert not [g for g in given if g.startswith("CHECKOUT=")]
     assert args[args.index("--tag") + 1] == _linux_vm.image_name()
     text = _linux_vm.CONTAINERFILE.read_text()
-    for name in ("BASE", "SNAPSHOT", "UV", "UV_SHA256", "JUST", "JUST_SHA256"):
+    for name in ("BASE", "SNAPSHOT", "UV", "UV_SHA256", "JUST", "JUST_SHA256", "UID"):
         assert re.search(rf"^ARG {name}$", text, re.MULTILINE), name
+    assert "CHECKOUT" not in text
     assert re.fullmatch(r"sqlearn-linux:[0-9a-f]{12}", _linux_vm.image_name())
+
+
+def test_the_image_trusts_every_checkout() -> None:
+    """git in the machine trusts every folder: a worktree's top folder must
+    match an entry exactly in git 2.43, and the machine has one user, whose
+    owners flip only as virtiofs shows them."""
+    text = _linux_vm.CONTAINERFILE.read_text()
+    assert "git config --system --add safe.directory '*'" in text
+
+
+def test_the_images_tag_changes_with_its_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The tag hashes every build argument, not only the two files: another
+    uid builds another image."""
+    before = _linux_vm.image_name()
+    monkeypatch.setattr(_linux_vm, "UID", 502)
+    assert _linux_vm.image_name() != before
 
 
 def test_an_image_file_missing_a_pin_is_refused(tmp_path: Path) -> None:

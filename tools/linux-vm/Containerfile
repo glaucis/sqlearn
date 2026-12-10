@@ -10,24 +10,28 @@ ARG UV
 ARG UV_SHA256
 ARG JUST
 ARG JUST_SHA256
-ARG CHECKOUT
 ARG UID
 
 # Ubuntu's packages as they were on the snapshot's date: git for the checkout,
 # curl and ca-certificates for the downloads, xz-utils for the archives, and
-# python3, which Bazel's Python rules start their stubs with. The snapshot
-# service answers over HTTPS alone, serving arm64 under ubuntu/ (its
-# ubuntu-ports/ refuses), and the image has no certificates: the first
-# install, ca-certificates', checks no server certificate, but apt still
-# checks every index against Ubuntu's signing keys and every package against
-# its index; every later fetch checks both. The service answers 500 to 503 at
-# times, and once left apt waiting on a connection for 25 minutes
-# (2026-12-10): apt retries each fetch, and each apt-get is given 5 minutes,
-# five times over.
+# python3, which Bazel's Python rules start their stubs with. Every index is
+# checked against Ubuntu's archive key (signed-by) and every package against
+# its index. The snapshot service answers over HTTPS alone, serving arm64
+# under ubuntu/ (its ubuntu-ports/ refuses).
+#
+# The base image has no certificates, so the first fetch, of ca-certificates
+# alone, checks no server's certificate (Verify-Peer=false): what it fetches
+# is still checked by the archive's signature, and the copy kept is the
+# second fetch's, reinstalled over checked TLS (ADR 0091 records it).
+#
+# The service answers 500 to 503 at times, and once left apt waiting on a
+# connection for 25 minutes (2026-12-10): apt retries each fetch, and each
+# apt-get is given 5 minutes, five times over.
 RUN set -eu; \
     rm -f /etc/apt/sources.list.d/ubuntu.sources; \
     for suite in noble noble-updates noble-security; do \
-        echo "deb https://snapshot.ubuntu.com/ubuntu/${SNAPSHOT} ${suite} main"; \
+        echo "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg]" \
+            "https://snapshot.ubuntu.com/ubuntu/${SNAPSHOT} ${suite} main"; \
     done > /etc/apt/sources.list; \
     printf '%s\n' 'Acquire::Retries "10";' 'Acquire::https::Timeout "30";' \
         > /etc/apt/apt.conf.d/80-retries; \
@@ -38,14 +42,15 @@ RUN set -eu; \
     chmod 755 /usr/local/sbin/apt-try; \
     export DEBIAN_FRONTEND=noninteractive; \
     apt-try -o Acquire::https::Verify-Peer=false update; \
-    apt-try -o Acquire::https::Verify-Peer=false install -y --no-install-recommends \
-        ca-certificates; \
+    apt-try -o Acquire::https::Verify-Peer=false \
+        install -y --no-install-recommends ca-certificates; \
     rm -rf /var/lib/apt/lists/*
 
 RUN set -eu; \
     export DEBIAN_FRONTEND=noninteractive; \
     apt-try update; \
-    apt-try install -y --no-install-recommends curl git python3 xz-utils; \
+    apt-try install -y --no-install-recommends --reinstall \
+        ca-certificates curl git python3 xz-utils; \
     rm -rf /var/lib/apt/lists/* /usr/local/sbin/apt-try
 
 # uv and just at the versions GitHub's places set up, each archive checked
@@ -63,15 +68,17 @@ RUN set -eu; \
     rm -rf /tmp/*
 
 # The user every command runs as, with the Mac's uid as its uid and gid
-# (useradd warns that it is below UID_MIN, and makes it). git trusts the main checkout whoever looks:
-# virtiofs shows a file as owned by the uid that last looked it up, for a
-# moment. Bazel makes no bazel-* link in the shared checkout: they are the
-# Mac's.
+# (useradd warns that it is below UID_MIN, and makes it). git trusts every
+# folder: the machine has one user, and a shared file shows another owner
+# only for the moment after another uid looked it up (virtiofs); git 2.43
+# matches a worktree's top folder exactly, and a pattern not at all. Bazel
+# makes no bazel-* link in the shared checkout: they are the Mac's.
 RUN set -eu; \
     groupadd -g "${UID}" sqlearn; \
     useradd -m -u "${UID}" -g "${UID}" -s /bin/bash sqlearn; \
-    git config --system --add safe.directory "${CHECKOUT}"; \
-    echo "common --experimental_convenience_symlinks=ignore" > /home/sqlearn/.bazelrc; \
+    git config --system --add safe.directory '*'; \
+    echo "common --experimental_convenience_symlinks=ignore" \
+        > /home/sqlearn/.bazelrc; \
     chown "${UID}:${UID}" /home/sqlearn/.bazelrc
 
 # uv takes its own Python, as on GitHub's places.
