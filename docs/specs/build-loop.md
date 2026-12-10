@@ -94,7 +94,7 @@ them.
 | DuckDB's two ccaches | `~/.cache/sqlearn/duckdb-*ccache/` | gone (decided above) | Bazel's disk cache holds DuckDB file by file |
 | uv's cache | `~/.cache/uv/`, every project's | `sqlearn_cache/uv/` | sqlearn's own; one download more |
 | pixi's cache | `~/Library/Caches/rattler/`, every project's | `sqlearn_cache/pixi/` | the same |
-| the locked tools, `tools/.pixi/`, `tools/.pixi-bin/` | each checkout, 1.1 GB | `sqlearn_cache/tools/` | a worktree no longer fetches 1.1 GB; whether pixi keeps our lock's environment outside the checkout is to be tried |
+| the locked tools, `tools/.pixi/`, `tools/.pixi-bin/` | each checkout, 1.1 GB | stay | pixi 0.85.0 places an environment outside its project only by a `config.toml` setting, which `fetch.sh` refuses, under a folder named by the project's path, so no worktree shares it; and a move would change the compiler's absolute paths and rebuild every C++ action cold (measured under "Measured" in the index plan, 2026-12-10); a worktree fetches 1.1 GB, from pixi's shared cache |
 | `.venv/` | the checkout | stays | it installs this checkout's sources; uv fills it from its cache |
 | the linters' caches | the checkout | stay | they describe this checkout's files; about 60 MB |
 | `.cache/clangd/`, `compile_commands.json` | the checkout | stay | clangd reads them beside the project |
@@ -103,7 +103,7 @@ them.
 | `sq-check-*` | the system's temporary folder | stays | lives only while a check runs |
 
 Five folders in all are left under `sqlearn_cache/`: Bazel's three, uv's
-and pixi's (the tools a sixth if pixi allows). Each tool keeps a subfolder of
+and pixi's. Each tool keeps a subfolder of
 its own: none reads another's format.
 
 - **DuckDB is built by Bazel's own rules, and ccache goes** (Tomas,

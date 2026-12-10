@@ -77,6 +77,22 @@ drives. GitHub last: it waits on the budget's raise.
 
 ## Measured
 
+- **The locked tools outside the checkout (part 1, task 4, 2026-12-10): not
+  possible, so they stay.** pixi 0.85.0's `detached-environments` (docs:
+  prefix-dev/pixi, `reference/pixi_configuration.md`) is a `config.toml`
+  setting, boolean or a path; no variable or flag sets it (the binary's
+  variables are `PIXI_CACHE_*_DIR`, `PIXI_NO_CONFIG`, `PIXI_HOME`, and the
+  `--config-file` flag names a global config file, which would hold the
+  setting). The environment goes to `<path>/NAME-HASH_OF_ORIGINAL_PATH/`, so
+  each checkout and worktree still gets its own copy. Condition (a) fails:
+  `fetch.sh` sets `PIXI_NO_CONFIG` and refuses a `config.toml`, and the
+  setting needs a config file. Condition (b) fails: `llvm_root` and
+  `@sq_locked_llvm` would see the compiler at another absolute path, so every
+  C++ action, DuckDB's step included, would miss the cache and rebuild cold.
+  Sharing is not gained either, the folder being per path. Nothing was
+  installed or downloaded. Pixi's package cache is already shared
+  (`<root>/pixi`), so a worktree's fetch links, not downloads.
+
 Nothing yet. The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
 minutes after a merge, 10 warm (2026-12-08).
