@@ -7,11 +7,11 @@ related: [docs/workflows/README.md, docs/architecture/stores.md, docs/architectu
 
 # The build loop and its caches
 
-Status: every question settled (2026-12-10), a fresh builder's check
-answered; waiting on Tomas's approval of the whole, after which a plan is
-written from it and the work starts. Started 2026-12-08: each question
-settled in the discussion is written in "Decided", the agent's own calls in
-"The agent's calls".
+Status: approved by Tomas (2026-12-10: "Yes, approved"), every question settled
+and a fresh builder's check answered; its plan is the index plan
+[2026-12-10-build-loop.md](../plans/2026-12-10-build-loop.md), seven parts.
+Started 2026-12-08: each question settled in the discussion is written in
+"Decided", the agent's own calls in "The agent's calls".
 
 ## Why
 

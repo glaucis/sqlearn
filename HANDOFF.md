@@ -17,8 +17,10 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: designed with Tomas, waiting on his approval
-of the whole** (2026-12-08 to 2026-12-10). The design is
+**The build loop and its caches: approved by Tomas (2026-12-10), part 1 of
+seven next** (designed 2026-12-08 to 2026-12-10). The index plan:
+`docs/plans/2026-12-10-build-loop.md`; part 1, the cache folder:
+`docs/plans/2026-12-10-build-loop-part-1-the-cache-folder.md`. The design is
 `docs/specs/build-loop.md`: the
 `sqlearn_cache` folder beside the checkout; DuckDB built by Bazel's own rules,
 unity per folder, with DuckDB's own flags, and ccache gone; the 20 `external`
@@ -70,8 +72,6 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
-- **Approve the build-loop design as a whole**
-  (`docs/specs/build-loop.md`). (since 2026-12-10)
 - **Raise the organisation's Actions budget** to about $5 a month in GitHub's
   billing settings: still $0 with further use prevented (read 2026-12-10).
   Only the plan's GitHub part waits on it. (since 2026-12-10)
@@ -160,10 +160,10 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-1. **The build loop and its caches**, once Tomas approves the design
-   (`docs/specs/build-loop.md`): the index plan, then its parts in order (the
-   cache folder, DuckDB in Bazel, the `external` tests and sharding,
-   `just loop` and the hooks, Linux arm64, Windows arm64, GitHub). Before
+1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved),
+   by its index plan `docs/plans/2026-12-10-build-loop.md`: the cache
+   folder, the `external` tests and sharding, Linux arm64, Windows arm64,
+   DuckDB in Bazel, `just loop` and the hooks, GitHub. Before
    Phase 3b, on his word (2026-12-10: "Yes, all three"). It takes in the
    old item 2's "what still runs twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
