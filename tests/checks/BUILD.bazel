@@ -17,19 +17,26 @@ sq_pytest_files(
                 "//engine/bench:programs",
             ],
         },
+        # Every checked file for the variable that once kept GCC, outside docs/ and Markdown: it
+        # reads them from its copy, no git, so it is cached and reruns when a
+        # file is edited, added or removed (it was a `git grep` of
+        # test_tools_by_path.py).
+        "test_no_linux_gcc.py": {
+            "data": ["//:checked_files"],
+        },
         # It proves the checkout's installed tools (tools/bin, tools/.pixi) and
-        # copies the root conftest.py beside them; it runs `git grep` over the
-        # checkout: its reads are the repository's, so it runs every time. It
-        # reads the engine's CMake files, which take the tools (DuckDB's
-        # step's tools.cmake and ccache.cmake).
+        # copies the root conftest.py beside them, so it is `tree`. Everything
+        # else it reads is declared: the hooks, workflows, justfiles,
+        # commitlint.config.mjs and the engine's CMake files, which take the
+        # tools (DuckDB's step's tools.cmake and ccache.cmake).
         "test_tools_by_path.py": {
             "data": [
                 "//:githooks",
                 "//:github_workflows",
                 "//:justfiles",
                 "//engine:cmake_files",
+                "//:commitlint.config.mjs",
             ],
-            "external": True,
             # Each with its own skipif reason; macOS runs them all.
             "skips_on": {"linux": {
                 "test_tools_by_path.py::test_the_proof_takes_the_xcode_the_caller_chose": (

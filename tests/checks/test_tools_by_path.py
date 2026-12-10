@@ -23,10 +23,6 @@ fetched = pytest.mark.skipif(
 )
 
 
-GCC = "SQ_LINUX_" + "GCC"
-"""What once kept GCC for the release, in two parts so that no file holds it."""
-
-
 def _program(folder: Path, name: str, says: str) -> None:
     """Write a program that says who it is."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -421,18 +417,6 @@ def test_libcxx_is_found_in_either_layout(
     (tmp_path / layout).mkdir(parents=True)
     monkeypatch.setenv("SQ_LLVM_ROOT", str(tmp_path))
     assert _llvm.libcxx_dir() == tmp_path / layout
-
-
-def test_nothing_asks_for_gcc() -> None:
-    """Clang alone compiles on Linux (ADR 0085)."""
-    done = subprocess.run(
-        ["git", "grep", "-l", GCC, "--", ":!docs", ":!*.md"],
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert (done.returncode, done.stdout) == (1, "")
 
 
 def test_no_other_builder_is_set_up() -> None:
