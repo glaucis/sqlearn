@@ -37,10 +37,11 @@ refreshed). Left for later: on Windows Bazel links `install` with a junction,
 which the check does not follow (`is_junction()`); the clean does not run on a
 Windows machine of ours yet. The old `~/.cache/sqlearn` is removed on his word,
 and part 1 is merged into `main` (not pushed); its row in the index plan is
-ticked. Next: part 2's plan, written from what part 1 found. Parts 2 to 7 are
-not written or started: the never-cached tests and sharding, Linux arm64,
-Windows arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub (waits on the
-budget). Before Phase 3b (his ruling).
+ticked. Part 2's plan is written
+(`docs/plans/2026-12-10-build-loop-part-2-the-never-cached-tests.md`), waiting
+on his review. Parts 2 to 7 are not written or started: the never-cached tests
+and sharding, Linux arm64, Windows arm64, DuckDB in Bazel, `just loop` and the
+hooks, GitHub (waits on the budget). Before Phase 3b (his ruling).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.
