@@ -90,6 +90,18 @@ tools := tools_wrong + if tools_named == "" { justfile_directory() / "tools" / "
 
 export SQ_TOOLS := tools
 
+# The cache root, one folder a machine (tools/cache_root.sh): SQ_CACHE, else
+# sqlearn_cache beside the main checkout. A relative SQ_CACHE is refused here as
+# SQ_TOOLS is. Where the script cannot run (Windows, or a copy of the files
+# without it or without a git checkout, as the tests make), it is SQ_CACHE alone.
+cache_named := env("SQ_CACHE", "")
+cache_wrong := if os() == "windows" { "" } else if cache_named =~ '^(/|$)' { "" } else { error("SQ_CACHE must be a whole path, and is '" + cache_named + "'." + "\n" + "Fix: unset it, or name the folder from /") }
+cache_script := justfile_directory() / "tools" / "cache_root.sh"
+cache_here := if path_exists(cache_script) == "true" { path_exists(justfile_directory() / ".git") } else { "false" }
+cache := cache_wrong + if os() == "windows" { cache_named } else if cache_here == "true" { `bash tools/cache_root.sh` } else { cache_named }
+
+export SQ_CACHE := cache
+
 export PATH := if os() == "windows" { env("PATH") } else { tools + ":" + env("PATH") }
 
 # LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as Bazel's @sq_locked_llvm finds it

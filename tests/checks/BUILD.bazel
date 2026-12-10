@@ -47,6 +47,8 @@ sq_pytest_files(
                 "//:justfiles",
             ],
         },
+        # tools/cache_root.sh, in //tools:locked; it runs git in scratch folders.
+        "test_cache_root.py": {},
         "test_tools_fetch.py": {"data": ["//:.bazelversion"]},
         "test_workflows.py": {
             "data": [
