@@ -12,14 +12,15 @@
 # - Bazel's output base (bazel info output_base, given as SQ_OUTPUT_BASE) is
 #   under the short root C:/sqb (engine/bazel/windows_runner.bazelrc), for
 #   MSVC's 260-character paths;
-# - the stores bazel.yml saves are where actions/cache's ~ is, the user's
-#   profile (USERPROFILE): the repository cache (bazel info repository_cache,
-#   SQ_REPOSITORY_CACHE), the disk cache (made by Bazel at each command's
-#   start, its ~ read by the same rule as the repository cache's) and
-#   DuckDB's ccache, which engine/bazel/toolchain/repos.bzl puts under HOME
-#   as a program Bazel starts sees it (SQ_NATIVE_HOME): a HOME of Git's
-#   spelling, /c/Users/..., would put it where no native program and no
-#   save finds it, and every run would be cold while green;
+# - the stores bazel.yml saves are in the cache root (SQ_CACHE, which
+#   bazel.yml sets and tools/bazel_cache_rc.sh writes into .bazelrc.cache):
+#   the root is of Windows' spelling, C:/Users/..., since Bazel, ccache
+#   (DuckDB's, which engine/bazel/toolchain/repos.bzl puts in the root) and
+#   actions/cache all read it, where Git's /c/Users/... would put the stores
+#   where no native program and no save finds them, and every run would be
+#   cold while green; the repository cache (bazel info repository_cache,
+#   SQ_REPOSITORY_CACHE) is the root's bazel-repo, and the disk cache, made
+#   by Bazel at each command's start, its bazel-disk;
 # - this script's bytes hold no carriage return (.gitattributes: eol=lf);
 #
 # and it prints the longest path under the output base so far.
@@ -96,39 +97,30 @@ else
     echo "output base: $base"
 fi
 
-# The stores, where actions/cache saves them: under the user's profile.
-profile=${USERPROFILE:-}
-stores=$profile/.cache/sqlearn
-if [ -z "$profile" ]; then
-    fail "USERPROFILE is not set: where actions/cache's ~ is cannot be read" \
-        "run the probe from bazel.yml on a Windows runner"
+# The stores, where actions/cache saves them: in the cache root.
+stores=${SQ_CACHE:-}
+case "$stores" in
+    [A-Za-z]:[\\/]*) ;;
+    *) stores= ;;
+esac
+if [ -z "$stores" ]; then
+    fail "the cache root SQ_CACHE is '${SQ_CACHE:-}', not a path of Windows' spelling, so DuckDB's ccache and the saves would not find the stores" \
+        "let bazel.yml's step 'The cache root, SQ_CACHE' write it from cygpath -m \"\$USERPROFILE\""
 else
-    echo "the stores' folder, where actions/cache's ~ is: $stores"
+    echo "the cache root: $stores"
     repository=${SQ_REPOSITORY_CACHE:-}
-    if [ "$(plain "$repository")" != "$(plain "$stores/bazel-repository-cache")" ]; then
-        fail "the repository cache is '$repository', not $stores/bazel-repository-cache" \
-            "keep ~/.cache/sqlearn/bazel-repository-cache in .bazelrc, and bazel.yml giving bazel info repository_cache as SQ_REPOSITORY_CACHE"
+    if [ "$(plain "$repository")" != "$(plain "$stores/bazel-repo")" ]; then
+        fail "the repository cache is '$repository', not $stores/bazel-repo" \
+            "run bash tools/bazel_cache_rc.sh \"\$PWD\" before Bazel first starts (bazel.yml), and keep bazel.yml giving bazel info repository_cache as SQ_REPOSITORY_CACHE"
     else
         echo "repository cache: $repository"
     fi
-    disk=$stores/bazel-disk-cache
+    disk=$stores/bazel-disk
     if [ -n "$have_cygpath" ] && [ -d "$(cygpath -u "$disk")" ]; then
         echo "disk cache: $disk"
     else
         fail "no disk cache at $disk, which Bazel makes at each command's start" \
-            "keep --disk_cache=~/.cache/sqlearn/bazel-disk-cache in .bazelrc, and Bazel's ~ the user's profile"
-    fi
-    home=${SQ_NATIVE_HOME:-}
-    ccache=$home/.cache/sqlearn/duckdb-ccache
-    case "$home" in
-        [A-Za-z]:[\\/]*) ;;
-        *) home= ;;
-    esac
-    if [ -z "$home" ] || ! under "$ccache" "$stores"; then
-        fail "HOME as Bazel's programs see it is '${SQ_NATIVE_HOME:-}', so DuckDB's ccache would be $ccache, not under $stores" \
-            "give Bazel a HOME of Windows' spelling, the user's profile (bazel.yml)"
-    else
-        echo "DuckDB's ccache: $ccache"
+            "run bash tools/bazel_cache_rc.sh \"\$PWD\" before Bazel first starts (bazel.yml), which writes --disk_cache into .bazelrc.cache"
     fi
 fi
 

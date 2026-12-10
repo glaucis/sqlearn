@@ -22,7 +22,7 @@ from engine.bazel.duckdb.step_records import (
     path_failures,
 )
 
-BASE = "/Users/x/.cache/sqlearn/bazel/0123"
+BASE = "/Users/x/sqlearn_cache/bazel/0123"
 """A made-up output base."""
 
 BUILD = f"{BASE}/execroot/_main/bazel-out/cfg/_sq_duckdb_step/engine/bazel/duckdb/step"

@@ -98,7 +98,9 @@ cache_named := env("SQ_CACHE", "")
 cache_wrong := if os() == "windows" { "" } else if cache_named =~ '^(/|$)' { "" } else { error("SQ_CACHE must be a whole path, and is '" + cache_named + "'." + "\n" + "Fix: unset it, or name the folder from /") }
 cache_script := justfile_directory() / "tools" / "cache_root.sh"
 cache_here := if path_exists(cache_script) == "true" { path_exists(justfile_directory() / ".git") } else { "false" }
-cache := cache_wrong + if os() == "windows" { cache_named } else if cache_here == "true" { `bash tools/cache_root.sh` } else { cache_named }
+# Asked in the justfile's own checkout: a backtick would run in the folder
+# --working-directory names, which may hold no script.
+cache := cache_wrong + if os() == "windows" { cache_named } else if cache_here == "true" { shell('cd "$1" && bash tools/cache_root.sh', justfile_directory()) } else { cache_named }
 
 export SQ_CACHE := cache
 

@@ -63,26 +63,32 @@ KEPT_RECORDS = ("bench-*", "profile-*", "logs", "*.tmp")
 the commands' closing tables (``validation/_command.py``'s ``logs``). Every
 other entry is an old check's record, stale."""
 
-BAZEL_OUTPUT_ROOT = "~/.cache/sqlearn/bazel"
-"""Bazel's output root, as ``.bazelrc``'s ``startup --output_user_root`` gives
-it: its install base, and one output base a checkout."""
+BAZEL_OUTPUT_ROOT = "bazel"
+"""Bazel's output root in the cache root, as ``.bazelrc.cache``'s ``startup
+--output_user_root`` gives it (``tools/bazel_cache_rc.sh``): its install base,
+and one output base a checkout."""
 
-BAZEL_DISK_CACHE = "~/.cache/sqlearn/bazel-disk-cache"
-"""Bazel's disk cache, as ``.bazelrc``'s ``--disk_cache`` gives it, shared by
-every checkout."""
+BAZEL_DISK_CACHE = "bazel-disk"
+"""Bazel's disk cache in the cache root, as ``.bazelrc.cache``'s
+``--disk_cache`` gives it, shared by every checkout."""
 
-BAZEL_REPOSITORY_CACHE = "~/.cache/sqlearn/bazel-repository-cache"
-"""Bazel's repository cache, as ``.bazelrc``'s ``--repository_cache`` gives it:
-the rule sets' downloads, and the repo contents cache under ``contents/``."""
+BAZEL_REPOSITORY_CACHE = "bazel-repo"
+"""Bazel's repository cache in the cache root, as ``.bazelrc.cache``'s
+``--repository_cache`` gives it: the rule sets' downloads, and the repo
+contents cache under ``contents/``."""
 
-DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
-"""The ccache of DuckDB's step under Bazel, as ``engine/bazel/toolchain/repos.bzl``
-gives it (``@sq_build_tools``), used by the step alone."""
+DUCKDB_CCACHE = "duckdb-ccache"
+"""The ccache of DuckDB's step under Bazel in the cache root, as
+``engine/bazel/toolchain/repos.bzl`` gives it (``@sq_build_tools``), used by
+the step alone."""
 
-DUCKDB_SANITIZE_CCACHE = "~/.cache/sqlearn/duckdb-sanitize-ccache"
+DUCKDB_SANITIZE_CCACHE = "duckdb-sanitize-ccache"
 """The ccache of the sanitized DuckDB's step under Bazel
-(``//engine/bazel/duckdb:step_sanitized``), as ``repos.bzl`` gives it, apart
-from the release's so neither evicts the other's objects."""
+(``//engine/bazel/duckdb:step_sanitized``) in the cache root, as ``repos.bzl``
+gives it, apart from the release's so neither evicts the other's objects."""
+
+CACHE_ROOT_SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "cache_root.sh"
+"""The script that names the cache root when ``SQ_CACHE`` does not."""
 
 _BLOCK = 512
 """The unit of ``st_blocks``, whatever the file system's block size."""
@@ -178,6 +184,33 @@ def _temp() -> Path:
     return Path(tempfile.gettempdir())
 
 
+def cache_root_of(root: Path) -> Path:
+    """Return the cache root: ``SQ_CACHE`` when set, else what
+    ``tools/cache_root.sh`` says for the checkout at `root`.
+
+    Raises
+    ------
+    ValueError
+        When the script refuses, with its message and ``Fix:`` line.
+    """
+    if named := os.environ.get("SQ_CACHE"):
+        return Path(named)
+    try:
+        done = subprocess.run(
+            ["bash", str(CACHE_ROOT_SCRIPT)],
+            cwd=root,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError as error:
+        message = f"{CACHE_ROOT_SCRIPT} could not run: {error}"
+        raise ValueError(f"{message}\nFix: run it with bash on the PATH") from error
+    if done.returncode != 0:
+        raise ValueError(done.stderr.strip())
+    return Path(done.stdout.strip())
+
+
 def _bazel_output_base(root: Path, output_root: Path) -> Path:
     """Return the output base Bazel gives the checkout at `root`: the MD5 of its
     real path, under the output root."""
@@ -200,6 +233,7 @@ def stores(
     duckdb_ccache: Path | None = None,
     duckdb_sanitize_ccache: Path | None = None,
     temp: Path | None = None,
+    cache_root: Path | None = None,
 ) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
@@ -212,20 +246,26 @@ def stores(
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
     bazel_output_base : Path, optional
-        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` when
-        omitted.
+        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` of
+        the cache root when omitted.
     bazel_disk_cache : Path, optional
-        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
+        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` of the cache root when
+        omitted.
     bazel_repository_cache : Path, optional
-        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
+        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` of the cache root when
+        omitted.
     duckdb_ccache : Path, optional
-        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` when omitted.
+        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` of the cache root when
+        omitted.
     duckdb_sanitize_ccache : Path, optional
         The ccache of the sanitized DuckDB's step;
-        :data:`DUCKDB_SANITIZE_CCACHE` when omitted.
+        :data:`DUCKDB_SANITIZE_CCACHE` of the cache root when omitted.
     temp : Path, optional
         The system's temporary folder, the checks' copies' place; ``_temp``
         when omitted.
+    cache_root : Path, optional
+        The cache root, which holds Bazel's and DuckDB's stores;
+        :func:`cache_root_of` names it when omitted and one of them is.
 
     Returns
     -------
@@ -236,14 +276,24 @@ def stores(
     uv = uv_cache or _uv_cache()
     wheels = _wheels(uv)
     git = _git_dir(root)
-    output_root = Path(BAZEL_OUTPUT_ROOT).expanduser()
-    output_base = bazel_output_base or _bazel_output_base(root, output_root)
-    disk_cache = bazel_disk_cache or Path(BAZEL_DISK_CACHE).expanduser()
-    repository_cache = (
-        bazel_repository_cache or Path(BAZEL_REPOSITORY_CACHE).expanduser()
+    given = (
+        bazel_output_base,
+        bazel_disk_cache,
+        bazel_repository_cache,
+        duckdb_ccache,
+        duckdb_sanitize_ccache,
     )
-    duckdb = duckdb_ccache or Path(DUCKDB_CCACHE).expanduser()
-    sanitized = duckdb_sanitize_ccache or Path(DUCKDB_SANITIZE_CCACHE).expanduser()
+    if cache_root is None and None in given:
+        cache_root = cache_root_of(root)
+    # With every store given the root is never read.
+    caches = cache_root or Path()
+    output_base = bazel_output_base or _bazel_output_base(
+        root, caches / BAZEL_OUTPUT_ROOT
+    )
+    disk_cache = bazel_disk_cache or caches / BAZEL_DISK_CACHE
+    repository_cache = bazel_repository_cache or caches / BAZEL_REPOSITORY_CACHE
+    duckdb = duckdb_ccache or caches / DUCKDB_CCACHE
+    sanitized = duckdb_sanitize_ccache or caches / DUCKDB_SANITIZE_CCACHE
     return [
         Store(
             "build/module/",
@@ -796,6 +846,7 @@ def report(
     duckdb_ccache: Path | None = None,
     duckdb_sanitize_ccache: Path | None = None,
     temp: Path | None = None,
+    cache_root: Path | None = None,
 ) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
@@ -810,19 +861,24 @@ def report(
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
     bazel_output_base : Path, optional
-        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` when
-        omitted.
+        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` of
+        the cache root when omitted.
     bazel_disk_cache : Path, optional
-        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
+        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` of the cache root when
+        omitted.
     bazel_repository_cache : Path, optional
-        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
+        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` of the cache root when
+        omitted.
     duckdb_ccache : Path, optional
-        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` when omitted.
+        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` of the cache root when
+        omitted.
     duckdb_sanitize_ccache : Path, optional
         The ccache of the sanitized DuckDB's step;
-        :data:`DUCKDB_SANITIZE_CCACHE` when omitted.
+        :data:`DUCKDB_SANITIZE_CCACHE` of the cache root when omitted.
     temp : Path, optional
         The system's temporary folder; ``_temp`` when omitted.
+    cache_root : Path, optional
+        The cache root; :func:`cache_root_of` names it when omitted.
 
     Returns
     -------
@@ -842,6 +898,7 @@ def report(
         duckdb_ccache,
         duckdb_sanitize_ccache,
         temp,
+        cache_root,
     ):
         paths = (
             sorted(store.path.glob(store.pattern)) if store.pattern else [store.path]

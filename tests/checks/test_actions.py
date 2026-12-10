@@ -113,12 +113,16 @@ def test_bazels_runners_are_the_places_tables():
 
 
 def test_bazels_cache_entry_is_its_three_stores():
-    """Restored and saved by one key and the three paths _bazel_runs keeps:
-    the disk cache, the downloads and DuckDB's ccache."""
+    """Restored and saved by one key and the three paths _bazel_runs keeps
+    in the cache root: the disk cache, the downloads and DuckDB's ccache."""
     (restore,) = uses("actions/cache/restore@")
     (save,) = uses("actions/cache/save@")
-    paths = [f"~/{path}" for path in _bazel_runs.STORES.values()]
-    assert restore["with"]["path"].split() == save["with"]["path"].split() == paths
+    paths = [f"${{{{ env.SQ_CACHE }}}}/{path}" for path in _bazel_runs.STORES.values()]
+    assert (
+        restore["with"]["path"].splitlines()
+        == save["with"]["path"].splitlines()
+        == paths
+    )
     assert restore["with"]["key"] == save["with"]["key"]
 
 

@@ -3,7 +3,8 @@
 
 # Bazel's output root, disk cache and repository cache are in the cache root
 # (tools/cache_root.sh, docs/architecture/stores.md): tools/bin/bazel writes
-# .bazelrc.cache, the three paths, before every command (Windows: its jobs run
+# .bazelrc.cache, the three paths and the root as the repository rules'
+# SQ_CACHE, before every command (Windows: its jobs run
 # tools/bazel_cache_rc.sh). Never edit that file by hand.
 try-import %workspace%/.bazelrc.cache
 # The disk cache's own clean-up, run when the server is idle (9.3.3's names).

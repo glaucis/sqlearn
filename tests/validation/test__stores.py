@@ -51,16 +51,68 @@ def test_bazels_folders_are_stores(tmp_path: Path) -> None:
 
 def test_bazels_folders_are_those_the_cache_rc_names() -> None:
     """``.bazelrc`` imports the file the wrapper writes, which names Bazel's
-    three folders in the cache root (``tools/bazel_cache_rc.sh``).
-
-    The rows of the page still measure the old ``~/.cache/sqlearn`` folders
-    until part 1's task 3 moves them to the root.
-    """
+    three folders in the cache root (``tools/bazel_cache_rc.sh``): the
+    folders the rows measure."""
     rc = (REPO / ".bazelrc").read_text().splitlines()
     assert "try-import %workspace%/.bazelrc.cache" in rc
     script = (REPO / "tools" / "bazel_cache_rc.sh").read_text()
-    for folder in ("bazel", "bazel-disk", "bazel-repo"):
+    for folder in (
+        _stores.BAZEL_OUTPUT_ROOT,
+        _stores.BAZEL_DISK_CACHE,
+        _stores.BAZEL_REPOSITORY_CACHE,
+    ):
         assert f'"$root/{folder}"' in script
+
+
+def test_the_stores_of_the_cache_root_are_under_sq_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no folder given, Bazel's and DuckDB's stores are in the cache
+    root ``SQ_CACHE`` names, as ``just`` exports it: the output base is the
+    checkout's folder of ``bazel/``, the install base beside it."""
+    root = tmp_path / "cache root"
+    monkeypatch.setenv("SQ_CACHE", str(root))
+    caches = {
+        **_caches(tmp_path),
+        "bazel_output_base": None,
+        "bazel_disk_cache": None,
+        "bazel_repository_cache": None,
+        "duckdb_ccache": None,
+        "duckdb_sanitize_ccache": None,
+        "cache_root": None,
+    }
+    found = {s.name: s.path for s in _stores.stores(tmp_path, **caches)}
+    digest = hashlib.md5(str(tmp_path.resolve()).encode()).hexdigest()
+    assert found["Bazel's output base"] == root / "bazel" / digest
+    assert found["Bazel's install base"] == root / "bazel" / "install"
+    assert found["Bazel's disk cache"] == root / "bazel-disk"
+    assert found["Bazel's repository cache"] == root / "bazel-repo"
+    assert found["DuckDB's ccache"] == root / "duckdb-ccache"
+    assert found["the sanitized DuckDB's ccache"] == root / "duckdb-sanitize-ccache"
+
+
+def test_without_sq_cache_the_root_is_the_scripts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without ``SQ_CACHE``, the root is what ``tools/cache_root.sh`` says for
+    the checkout: ``sqlearn_cache`` beside the main checkout."""
+    checkout = tmp_path / "work" / "sqlearn"
+    checkout.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+    monkeypatch.delenv("SQ_CACHE", raising=False)
+    assert _stores.cache_root_of(checkout) == (tmp_path / "work").resolve() / (
+        "sqlearn_cache"
+    )
+
+
+def test_no_cache_root_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Outside a checkout and without ``SQ_CACHE``, no root is guessed: the
+    refusal carries the script's Fix: line."""
+    monkeypatch.delenv("SQ_CACHE", raising=False)
+    with pytest.raises(ValueError, match="Fix:"):
+        _stores.cache_root_of(tmp_path)
 
 
 def test_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
@@ -70,9 +122,26 @@ def test_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
     assert store.path == tmp_path / "duckdb-ccache"
     default = _stores.stores(tmp_path, **{**_caches(tmp_path), "duckdb_ccache": None})
     found = next(s for s in default if s.name == "DuckDB's ccache")
-    assert found.path == Path(_stores.DUCKDB_CCACHE).expanduser()
+    assert found.path == tmp_path / "cache-root" / _stores.DUCKDB_CCACHE
     repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
     assert f'"{_stores.DUCKDB_CCACHE}"' in repos
+
+
+def test_duckdbs_ccaches_take_the_root_bazelrc_cache_gives() -> None:
+    """``repos.bzl`` reads the root as ``.bazelrc.cache``'s ``--repo_env``
+    gives it, named in the rule's ``environ`` so a change refetches, and
+    refuses with a Fix: line when it is missing, never guessing the old
+    folder under the home. Bazel itself is not started here: a scratch
+    workspace would fetch every repository afresh."""
+    repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
+    assert 'rctx.getenv("SQ_CACHE", "")' in repos
+    assert 'environ = ["SQ_CACHE"]' in repos
+    assert "SQ_CACHE is not set for Bazel's repository rules" in repos
+    assert '"~/' not in repos
+    assert 'rctx.getenv("HOME"' not in repos
+    script = (REPO / "tools" / "bazel_cache_rc.sh").read_text()
+    line = '\'common --repo_env=SQ_CACHE=%s\\n\' "$(quoted "$root")"'
+    assert line in script
 
 
 def test_the_sanitized_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
@@ -85,7 +154,7 @@ def test_the_sanitized_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
         tmp_path, **{**_caches(tmp_path), "duckdb_sanitize_ccache": None}
     )
     found = next(s for s in default if s.name == "the sanitized DuckDB's ccache")
-    assert found.path == Path(_stores.DUCKDB_SANITIZE_CCACHE).expanduser()
+    assert found.path == tmp_path / "cache-root" / _stores.DUCKDB_SANITIZE_CCACHE
     repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
     assert f'"{_stores.DUCKDB_SANITIZE_CCACHE}"' in repos
 
@@ -292,6 +361,7 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
         "duckdb_ccache": tmp_path / "duckdb-ccache",
         "duckdb_sanitize_ccache": tmp_path / "duckdb-sanitize-ccache",
         "temp": tmp_path / "temp",
+        "cache_root": tmp_path / "cache-root",
     }
 
 

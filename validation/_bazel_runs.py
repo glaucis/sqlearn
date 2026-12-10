@@ -29,13 +29,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 STORES = {
-    "disk": ".cache/sqlearn/bazel-disk-cache",
-    "repository": ".cache/sqlearn/bazel-repository-cache/content_addressable",
-    "ccache": ".cache/sqlearn/duckdb-ccache",
+    "disk": "bazel-disk",
+    "repository": "bazel-repo/content_addressable",
+    "ccache": "duckdb-ccache",
 }
-"""The entry's three paths under the home folder, by name: Bazel's disk cache
-(``.bazelrc``), its downloads (never the unpacked ``contents/``) and DuckDB's
-step's ccache (``engine/bazel/toolchain/repos.bzl``)."""
+"""The entry's three paths in the cache root (``SQ_CACHE``), by name: Bazel's
+disk cache (``tools/bazel_cache_rc.sh``), its downloads (never the unpacked
+``contents/``) and DuckDB's step's ccache
+(``engine/bazel/toolchain/repos.bzl``)."""
 
 ROOT = Path(__file__).resolve().parents[1]
 """The checkout, which holds the skip lists."""
@@ -404,25 +405,25 @@ def prune(store: Path, since: float) -> tuple[int, int]:
     return files, size
 
 
-def _stores(home: Path) -> dict[str, Path]:
-    """Return the entry's paths in `home`."""
-    return {name: home / path for name, path in STORES.items()}
+def _stores(root: Path) -> dict[str, Path]:
+    """Return the entry's paths in the cache root `root`."""
+    return {name: root / path for name, path in STORES.items()}
 
 
 SHOWN = 20
 """How many of a store's files ``changed`` counts it names."""
 
 
-def resized(saved: dict[str, dict[str, int]], home: Path) -> dict[str, list[str]]:
-    """Return, a store, each file of `home`'s stores that `saved` does not
-    hold, or whose size moved, sorted.
+def resized(saved: dict[str, dict[str, int]], root: Path) -> dict[str, list[str]]:
+    """Return, a store, each file of the stores in `root` that `saved` does
+    not hold, or whose size moved, sorted.
 
     Parameters
     ----------
     saved : dict of str to dict of str to int
         A listing, as ``list`` writes it: each store's files and sizes.
-    home : Path
-        The home folder the stores are under.
+    root : Path
+        The cache root the stores are in.
 
     Returns
     -------
@@ -432,7 +433,7 @@ def resized(saved: dict[str, dict[str, int]], home: Path) -> dict[str, list[str]
         ``<store>/<path>: <before> bytes, now <after>``.
     """
     found: dict[str, list[str]] = {}
-    for name, store in sorted(_stores(home).items()):
+    for name, store in sorted(_stores(root).items()):
         before = saved.get(name, {})
         lines = []
         for path, size in listing(store).items():
@@ -604,7 +605,44 @@ def _table(out: Path, args: argparse.Namespace) -> int:
     return 0
 
 
-def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
+def _stores_command(what: str, file: Path, root: Path | None) -> int:
+    """Run ``list``, ``changed`` or ``prune`` on the stores of the cache root
+    `root`, ``SQ_CACHE`` when it is None; 1 when no root is known."""
+    if root is None:
+        named = os.environ.get("SQ_CACHE", "")
+        if not named:
+            _say(
+                "SQ_CACHE is not set, so the cache root's stores are not known."
+                "\nFix: run it through just (just runner bazel ...), which "
+                "exports SQ_CACHE, or set SQ_CACHE to the root",
+                err=True,
+            )
+            return 1
+        root = Path(named)
+    stores = _stores(root)
+    if what == "list":
+        found = {name: listing(store) for name, store in stores.items()}
+        file.write_text(json.dumps(found))
+        files = sum(len(one) for one in found.values())
+        _say(f"listed {files} files of {len(stores)} stores in {file}")
+        return 0
+    if what == "changed":
+        changed = resized(json.loads(file.read_text()), root)
+        if not changed:
+            _say("0 files added or resized")
+        for name, lines in changed.items():
+            first = f", the first {SHOWN}" if len(lines) > SHOWN else ""
+            _say(f"{name}: {len(lines)} files added or resized{first}:")
+            for line in lines[:SHOWN]:
+                _say(f"  {line}")
+        _say(f"changed={'true' if changed else 'false'}")
+        return 0
+    files, size = prune(stores["disk"], file.stat().st_mtime)
+    _say(f"pruned {files} files, {size / 10**9:.2f} GB, of {stores['disk']}")
+    return 0
+
+
+def cli(argv: Sequence[str], *, root: Path | None = None) -> int:
     """Run one of ``list``, ``changed``, ``prune``, ``tested``, ``ran``,
     ``skipped``, ``select`` and ``table``.
 
@@ -612,8 +650,9 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
     ----------
     argv : sequence of str
         The command and its arguments.
-    home : Path, optional
-        The home folder the stores are under; the user's by default.
+    root : Path, optional
+        The cache root the stores are in; ``SQ_CACHE`` by default, as
+        ``just`` exports it and bazel.yml sets it.
 
     Returns
     -------
@@ -649,29 +688,8 @@ def cli(argv: Sequence[str], *, home: Path | None = None) -> int:
         args = parser.parse_args(argv)
     except SystemExit as stop:
         return 2 if stop.code else 0
-    home = Path.home() if home is None else home
-    stores = _stores(home)
-    if args.what == "list":
-        found = {name: listing(store) for name, store in stores.items()}
-        args.file.write_text(json.dumps(found))
-        files = sum(len(one) for one in found.values())
-        _say(f"listed {files} files of {len(stores)} stores in {args.file}")
-        return 0
-    if args.what == "changed":
-        found = resized(json.loads(args.file.read_text()), home)
-        if not found:
-            _say("0 files added or resized")
-        for name, lines in found.items():
-            first = f", the first {SHOWN}" if len(lines) > SHOWN else ""
-            _say(f"{name}: {len(lines)} files added or resized{first}:")
-            for line in lines[:SHOWN]:
-                _say(f"  {line}")
-        _say(f"changed={'true' if found else 'false'}")
-        return 0
-    if args.what == "prune":
-        files, size = prune(stores["disk"], args.file.stat().st_mtime)
-        _say(f"pruned {files} files, {size / 10**9:.2f} GB, of {stores['disk']}")
-        return 0
+    if args.what in ("list", "changed", "prune"):
+        return _stores_command(args.what, args.file, root)
     if args.what == "tested":
         return _tested(args.bep)
     if args.what == "skipped":

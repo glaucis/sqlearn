@@ -117,6 +117,35 @@ def test_a_relative_root_is_refused(checkout: Path) -> None:
     assert not (checkout / "cache").exists()
 
 
+@pytest.mark.parametrize("named", ["C:/Users/r/sqlearn_cache", "D:\\a\\cache"])
+def test_a_drive_path_is_whole_in_gits_bash_on_windows(
+    checkout: Path, tmp_path: Path, named: str
+) -> None:
+    """Under Git for Windows' bash (``uname -s`` says MINGW64_NT-...), a path
+    from a drive is whole: the runners name the root in Windows' spelling,
+    which Bazel, ccache and actions/cache all read."""
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    uname = fake / "uname"
+    uname.write_text("#!/bin/sh\necho MINGW64_NT-10.0-26100\n")
+    uname.chmod(0o755)
+    result = run(
+        checkout,
+        SQ_CACHE=named,
+        PATH=f"{fake}{os.pathsep}{os.environ['PATH']}",
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == f"{named}\n"
+
+
+def test_a_drive_path_is_refused_outside_windows(checkout: Path) -> None:
+    """On macOS and Linux ``C:/...`` is a relative path, refused."""
+    result = run(checkout, SQ_CACHE="C:/Users/r/sqlearn_cache")
+    assert result.returncode == 1
+    assert "Fix:" in result.stderr
+    assert not (checkout / "C:").exists()
+
+
 def test_outside_git_is_refused(tmp_path: Path) -> None:
     """Outside a git checkout, with no SQ_CACHE, it is refused with a Fix: line."""
     bare = tmp_path / "nowhere"

@@ -167,6 +167,16 @@ jobs:
           persist-credentials: false
           # The version comes from git's history and tags.
           fetch-depth: 0
+      # The cache root (tools/cache_root.sh), the home's .cache/sqlearn, for
+      # every later step: Bazel's stores and DuckDB's ccache are in it, and the
+      # Actions cache saves them from it. On Windows in Windows' spelling of
+      # the user's profile (C:/Users/...), which Bazel, ccache and
+      # actions/cache all read; Git's /c/Users/... none of them would. Before
+      # any step that runs just or Bazel.
+      - name: The cache root, SQ_CACHE
+        run: >-
+          if [ "$RUNNER_OS" = Windows ]; then root="$(cygpath -m "$USERPROFILE")/.cache/sqlearn"; else root="$HOME/.cache/sqlearn"; fi;
+          echo "SQ_CACHE=$root" | tee -a "$GITHUB_ENV"
       - uses: ./.github/actions/prepare
         with:
           place: ${{ inputs.place }}
@@ -185,13 +195,17 @@ jobs:
       # and real links, read after the workspace's; tools/fetch.sh fetches
       # Bazel alone there. The prepare action gave the rest of the place's
       # tools. Both homes are written, Git's and Windows' spelling of it,
-      # should they differ.
+      # should they differ. Windows has no wrapper around Bazel, so the
+      # workspace's .bazelrc.cache is written here, before Bazel first
+      # starts: the disk and repository caches in the cache root, and the
+      # root for the repository rules (the output root stays the home
+      # file's C:/sqb).
       - name: Bazel on Windows, its shell and its output root
         if: runner.os == 'Windows'
         run: >-
           printf '%s\n' 'BAZEL_SH=C:\Program Files\Git\bin\bash.exe' >> "$GITHUB_ENV" &&
           for home in "$HOME" "$(cygpath -u "$USERPROFILE")"; do cat engine/bazel/windows_runner.bazelrc > "$home/.bazelrc" || exit 1; done &&
-          bash tools/fetch.sh
+          bash tools/fetch.sh && bash tools/bazel_cache_rc.sh "$PWD"
       # A cold run (the release's, part 7b's ruling 19) compiles from source
       # alone: Bazel's disk cache off in the home's settings, read after the
       # workspace's .bazelrc, and DuckDB's ccache told to compile through in
@@ -214,18 +228,17 @@ jobs:
           if [ "$COLD" = true ]; then echo 'common --disk_cache=' >> "$home/.bazelrc" || exit 1; fi;
           if [ -n "$VERSION" ]; then printf 'build --//engine:version=%s\n' "$VERSION" >> "$home/.bazelrc" || exit 1; fi;
           done;
-          if [ "$COLD" = true ]; then for store in duckdb-ccache duckdb-sanitize-ccache; do mkdir -p "$HOME/.cache/sqlearn/$store" && echo 'disable = true' >> "$HOME/.cache/sqlearn/$store/ccache.conf" || exit 1; done;
+          if [ "$COLD" = true ]; then for store in duckdb-ccache duckdb-sanitize-ccache; do mkdir -p "$SQ_CACHE/$store" && echo 'disable = true' >> "$SQ_CACHE/$store/ccache.conf" || exit 1; done;
           echo "CCACHE_DISABLE=1" >> "$GITHUB_ENV";
           echo "A cold run: no cache entry restored or saved, Bazel's disk cache off, DuckDB's ccache disabled." | tee -a "$GITHUB_STEP_SUMMARY"; fi;
           if [ -n "$VERSION" ]; then echo "Stamped: --//engine:version=$VERSION" | tee -a "$GITHUB_STEP_SUMMARY"; fi
       # What the probe (//engine/bazel/toolchain/probe/windows) holds Bazel
-      # to: its own answers, and HOME as a program it starts sees it.
+      # to: its own answers, beside the cache root.
       - name: Where Bazel keeps its files on Windows
         if: runner.os == 'Windows'
         run: >-
           { echo "SQ_OUTPUT_BASE=$(tools/bin/bazel info output_base)";
-          echo "SQ_REPOSITORY_CACHE=$(tools/bin/bazel info repository_cache)";
-          echo "SQ_NATIVE_HOME=$(cmd //d //c 'echo %HOME%' | tr -d '\r')"; } | tee -a "$GITHUB_ENV"
+          echo "SQ_REPOSITORY_CACHE=$(tools/bin/bazel info repository_cache)"; } | tee -a "$GITHUB_ENV"
       - name: The wheel, not built on Windows
         if: runner.os == 'Windows' && inputs.wheel
         run: >-
@@ -237,9 +250,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cache/sqlearn/bazel-disk-cache
-            ~/.cache/sqlearn/bazel-repository-cache/content_addressable
-            ~/.cache/sqlearn/duckdb-ccache
+            ${{ env.SQ_CACHE }}/bazel-disk
+            ${{ env.SQ_CACHE }}/bazel-repo/content_addressable
+            ${{ env.SQ_CACHE }}/duckdb-ccache
           key: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             bazel-${{ inputs.place }}-
@@ -252,7 +265,7 @@ jobs:
       - name: DuckDB's ccache, its size
         if: runner.os == 'Windows'
         run: >-
-          d="$HOME/.cache/sqlearn/duckdb-ccache";
+          d="$SQ_CACHE/duckdb-ccache";
           if ! command -v ccache > /dev/null; then echo "::warning::ccache is not on PATH: its size is not read";
           elif [ ! -d "$d" ]; then echo "no DuckDB ccache restored ($d is absent)";
           else ccache --dir "$d" -s | grep -E 'Cache size|Files' || echo "ccache -s named no size in $d"; fi
@@ -498,9 +511,9 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cache/sqlearn/bazel-disk-cache
-            ~/.cache/sqlearn/bazel-repository-cache/content_addressable
-            ~/.cache/sqlearn/duckdb-ccache
+            ${{ env.SQ_CACHE }}/bazel-disk
+            ${{ env.SQ_CACHE }}/bazel-repo/content_addressable
+            ${{ env.SQ_CACHE }}/duckdb-ccache
           key: bazel-${{ inputs.place }}-${{ github.run_id }}-${{ github.run_attempt }}
       # A read-only cache drops the save quietly: seen here, not as a cold run.
       # Five tries, 10 s apart, in case GitHub's list lags the save.

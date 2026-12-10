@@ -345,14 +345,18 @@ def allowed(base: str, checkout: Path, xcode: str | None) -> tuple[str, ...]:
 
     Of Bazel's output base, its repositories and its execution root alone,
     never the whole base; of the root, the reader takes only the folders the
-    step declares (step_records.THROUGH_EXECUTION_ROOT). The toolchain's
+    step declares (step_records.THROUGH_EXECUTION_ROOT). The repo contents
+    cache, where the external repositories really are, in the cache root
+    beside the output root (tools/bazel_cache_rc.sh: <root>/bazel holds the
+    output base, <root>/bazel-repo the repository cache). The toolchain's
     Xcode on macOS; on Linux none, the system root being the lock's, under
     tools/.pixi.
     """
+    cache_root = Path(base).parent.parent
     places = (
         f"{base}/external/",
         f"{base}/execroot/",
-        f"{home()}/.cache/sqlearn/bazel-repository-cache/contents/",
+        f"{cache_root}/bazel-repo/contents/",
         f"{checkout}/tools/.pixi/",
     )
     return (*places, f"{xcode}/") if xcode else places

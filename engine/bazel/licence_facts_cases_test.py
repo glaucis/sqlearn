@@ -43,7 +43,7 @@ from engine.bazel.licence_facts import (
     unlisted_files,
 )
 
-ROOT = "/Users/x/.cache/sqlearn/bazel/0123/execroot/_main"
+ROOT = "/Users/x/sqlearn_cache/bazel/0123/execroot/_main"
 """A made-up execution root."""
 
 STEP = "engine/bazel/duckdb/step"

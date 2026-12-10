@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Write <workspace>/.bazelrc.cache, which .bazelrc imports: Bazel's three stores
-# in the cache root (tools/cache_root.sh), one folder a machine.
+# in the cache root (tools/cache_root.sh), one folder a machine, and the root
+# itself as SQ_CACHE for the repository rules (engine/bazel/toolchain/repos.bzl
+# puts DuckDB's ccache stores there), so a bare tools/bin/bazel and a just
+# command give them the same value and nothing is fetched again at a switch.
 #
 #   bash tools/bazel_cache_rc.sh <workspace>
 #
@@ -33,6 +36,7 @@ new=$(
     printf 'startup --output_user_root=%s\n' "$(quoted "$root/bazel")"
     printf 'common --disk_cache=%s\n' "$(quoted "$root/bazel-disk")"
     printf 'common --repository_cache=%s\n' "$(quoted "$root/bazel-repo")"
+    printf 'common --repo_env=SQ_CACHE=%s\n' "$(quoted "$root")"
 )
 
 file=$workspace/.bazelrc.cache
