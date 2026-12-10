@@ -111,16 +111,16 @@ likely first; each has its test in the task named:
 - Modify: `docs/architecture/setup.md` (a section "The Linux machine": the
   steps, each a command or a click)
 
-- [ ] **Step 1: Ask Tomas**, with sizes found on the release page and the
+- [x] **Step 1: Ask Tomas**, with sizes found on the release page and the
   image's manifest: install `container` (the signed package from
   `github.com/apple/container/releases`, a double click and his administrator
   password); `container system start --enable-kernel-install` (downloads the
   default kernel); `container image pull` of Ubuntu 24.04 arm64 by the digest
   `bazel.yml`'s `ubuntu-24.04-arm` runner image matches. Each is his to run
   or approve; the agent runs only what he says.
-- [ ] **Step 2: Record** each version and digest in the section, and the
+- [x] **Step 2: Record** each version and digest in the section, and the
   commands, as he ran them.
-- [ ] **Step 3: Commit**: `docs: the Linux machine's installs`.
+- [x] **Step 3: Commit**: `docs: the Linux machine's installs`.
 
 ### Task 2: The probe
 
@@ -130,91 +130,123 @@ likely first; each has its test in the task named:
 - Modify: `docs/plans/2026-12-10-build-loop.md` ("Measured", part 3), this
   plan's tasks 3 to 6 if an answer changes them
 
-- [ ] **Step 1: Answer questions 1 to 4** with a throwaway machine (8 GB, 6
+- [x] **Step 1: Answer questions 1 to 4** with a throwaway machine (8 GB, 6
   cores, the checkout bind-mounted at its own path, volumes over the five
   folders and at `/opt/sqlearn_cache`), `bash tools/fetch.sh` in it, then
   `just test local engine`. Each answer with the command that showed it.
-- [ ] **Step 2: Time question 5**, the load recorded (index plan's standing
+- [x] **Step 2: Time question 5**, the load recorded (index plan's standing
   go-ahead): cold, then incremental; the shared folder's read speed.
-- [ ] **Step 3: Question 6**, the memory before, during and after.
-- [ ] **Step 4: Decide** `container` or Lima by the spec's rule (Lima if
+- [x] **Step 3: Question 6**, the memory before, during and after.
+- [x] **Step 4: Decide** `container` or Lima by the spec's rule (Lima if
   `container` stumbles: an answer it cannot give, or an incremental build
   more than twice GitHub's `linux-arm64` by change); write the answers and
   the decision under "Measured"; rewrite tasks 3 to 6 if needed.
-- [ ] **Step 5: Remove the throwaway machine and its volumes**; commit the
+- [x] **Step 5: Remove the throwaway machine and its volumes**; commit the
   docs: `docs: the Linux machine's probe`.
 
 ### Task 3: The machine's definition
 
+Rewritten after task 2's probe (2026-12-10): four overlays, not five
+(`tools/bin` is the Mac's, shared: identical by construction, and a volume
+cannot be moved by `fetch.sh`); the sandbox's flags; the image's own tools; uid
+501 throughout.
+
 **Files:**
 - Create: `tools/linux-vm/Containerfile` (from the pinned digest; git, curl,
-  ca-certificates and what the probe showed missing, from Ubuntu's snapshot
-  service at a pinned date; a user `sqlearn` of uid 501),
-  `tools/linux-vm/image.txt` (the digest and the snapshot date)
-- Create: `validation/_linux_vm.py` (`machine_spec(root: Path) ->
-  MachineSpec`: the name `sqlearn-linux`, cpus 6, memory `8g`, the bind
-  mount, the overlay volumes and the cache volume, each by its mount target)
+  ca-certificates, `python3` and what the probe found missing, from Ubuntu's
+  snapshot service at a pinned date; uv and just at the versions
+  `tools/expected.toml` names, from their GitHub releases, checksums verified; a
+  user `sqlearn` of uid 501; `safe.directory` for the checkout in
+  `/etc/gitconfig`; `~/.bazelrc` of that user holding
+  `common --experimental_convenience_symlinks=ignore`),
+  `tools/linux-vm/image.txt` (the base digest and the snapshot date)
+- Create: `validation/_linux_vm.py` (`machine_spec(root: Path) -> MachineSpec`:
+  the name `sqlearn-linux`, cpus 6, memory `8g`, the bind mount of the
+  checkout at its own path (for a worktree, the main checkout's folder too,
+  which holds the `.git` it names), the four overlay volumes (`tools/.pixi`,
+  `tools/.pixi-bin`, `.venv`, `build`), the cache volume mounted at the Mac's
+  cache root path, so the wrapper finds the same root and writes nothing)
 - Test: `tests/validation/test__linux_vm.py`
 
 **Interfaces:**
 - Produces: `MachineSpec` (a frozen dataclass: `name: str`, `cpus: int`,
   `memory: str`, `mounts: tuple[Mount, ...]`), `Mount(kind: Literal["bind",
   "volume"], source: str, target: str)`; `create_args(spec) -> list[str]`,
-  the `container run -d --name ... --init ...` arguments.
+  the `container run -d --init --name ... --cpus 6 --memory 8g --masked-path
+  NONE --read-only-path NONE ...` arguments; `volume_args(spec) ->
+  list[list[str]]`, each volume's `container volume create -s <size>`.
 
 - [ ] **Step 1: Write the failing tests**:
-      `test_the_machine_mounts_the_checkout_at_its_own_path`,
-      `test_the_platform_folders_lie_on_volumes` (the five overlays and
-      `/opt/sqlearn_cache`), `test_the_machine_has_8g_and_6_cores`,
-      `test_the_image_is_pinned_by_digest` (`image.txt` holds a `sha256:` digest
-      and a snapshot date; `bazel.yml`'s Ubuntu runner is named beside it).
+  `test_the_machine_mounts_the_checkout_at_its_own_path`,
+  `test_the_platform_folders_lie_on_volumes` (the four overlays; `tools/bin`
+  not among them), `test_the_cache_volume_sits_at_the_macs_root_path`,
+  `test_the_machine_has_8g_and_6_cores`,
+  `test_the_sandbox_can_mount_proc` (the two `NONE` flags),
+  `test_the_image_is_pinned_by_digest` (`image.txt` holds a `sha256:` digest
+  and a snapshot date; `bazel.yml`'s Ubuntu runner is named beside it).
 - [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write the definition**, from task 2's answers.
-- [ ] **Step 4: Build the image once** (a download: on Tomas's word, asked
-  with its size); run the tests.
+- [ ] **Step 3: Write the definition.**
+- [ ] **Step 4: Build the image once** (its packages and uv's and just's
+  binaries are downloads under the ledger's ruling); in it, the volumes
+  chowned to 501 and their `lost+found` removed by a first-start step; run
+  the tests.
 - [ ] **Step 5: Commit**: `feat: the Linux machine's definition`.
 
-### Task 4: The machine's own Bazel settings
+### Task 4: fetch.sh in the machine leaves the Mac's tools alone
+
+The probe found the wrapper needs no change: with the cache volume at the Mac's
+root path and `SQ_CACHE` passed through only when the Mac sets it, the machine
+writes the same `.bazelrc.cache` bytes, so nothing changes. What does need
+changing: `tools/fetch.sh`'s work folder and lock lie in the shared `tools/`,
+its last step moves a new `bin/` over the shared one, and `deep` would move the
+1.8 GB environment into the shared folder.
 
 **Files:**
-- Modify: as task 2's answer to question 4 decides (`tools/bazel_cache_rc.sh`,
-  the wrapper in `tools/fetch.sh`, `.bazelrc`); test in
-  `tests/checks/test_bazel_wrapper.py`
+- Modify: `tools/fetch.sh`; test in `tests/checks/test_tools_fetch.py`
 
 **Interfaces:**
-- Produces: in the machine, Bazel's three stores under `/opt/sqlearn_cache`
-  and no convenience link in the checkout; on the Mac, nothing changed.
+- Produces: `fetch.sh` leaves `bin/` as it is when what it would place is
+  identical (names, link targets, the wrapper's bytes); its work folder and
+  lock lie inside `tools/.pixi-bin/` (a volume in the machine, a folder on the
+  Mac); `deep` is refused, with a `Fix:` line, where `tools/.pixi` is a mount
+  point (`mountpoint -q` or comparing `stat -c %d` with its parent).
 
 - [ ] **Step 1: Write the failing tests**:
-  `test_the_machine_writes_nothing_the_mac_reads` (with `SQ_CACHE` another
-  root and the machine's flag set, the wrapper leaves the checkout's
-  `.bazelrc.cache` and the Mac's settings byte for byte), and one for the
-  convenience links.
+  `test_fetch_leaves_an_identical_bin_alone` (its inode and mtime kept),
+  `test_fetch_works_inside_pixi_bin` (no work folder or lock left in `tools/`
+  during or after), `test_deep_is_refused_on_a_mounted_environment`.
 - [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement** the answer.
-- [ ] **Step 4: Run** the tests, `just check local all`, `just verify local`.
-- [ ] **Step 5: Commit**: `feat: the Linux machine's Bazel settings`.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** the tests, `bash tools/fetch.sh` on the Mac (nothing
+  changes: `ls -li tools/bin` before and after), `just check local all`,
+  `just verify local`.
+- [ ] **Step 5: Commit**: `feat: fetch.sh leaves a shared tools/bin alone`.
 
 ### Task 5: `just <task> linux-vm <types>`
 
 **Files:**
 - Modify: `validation/_linux_vm.py` (`run(root, task, types, depth) -> int`:
-  start or create the machine, `container exec` as `sqlearn` with the
-  checkout's path as the working folder, `just <task> local <types>
-  [depth]`, stop it, return the exit code), `validation/_command.py` and the
+  create the volumes and the machine if missing, start it if stopped, run
+  `bash tools/fetch.sh` in it when its environment is missing or the lock
+  changed, then `container exec --user 501 --workdir <checkout> sqlearn-linux
+  just <task> local <types> [depth]` with `SQ_CACHE` passed only when the Mac
+  set it, stop it, return the exit code), `validation/_command.py` and the
   justfile's `<where>` parsing (the new `linux-vm`), `just/*.just` where a
   task lists its places
 - Test: `tests/validation/test__linux_vm.py`,
   `tests/validation/test__command.py`
 
 **Interfaces:**
-- Consumes: `MachineSpec`, `create_args` (task 3).
+- Consumes: `MachineSpec`, `create_args`, `volume_args` (task 3).
 - Produces: `just test linux-vm engine python sql` and the same grammar for
   `check`, `build`, `validate`; a lock file in the cache root,
-  `.linux-vm.lock`, held for the run.
+  `.linux-vm.lock`, held for the run. Every command in the machine runs as
+  uid 501, never root (the probe: a root lookup on the shared folder flips
+  its owners for a second and breaks git).
 
 - [ ] **Step 1: Write the failing tests**, with a stand-in `container` on
   PATH that records its calls: `test_linux_vm_runs_the_same_command_inside`,
+  `test_every_command_in_the_machine_runs_as_501`,
   `test_the_machine_is_stopped_after`,
   `test_a_failure_in_the_machine_stops_it_and_fails`,
   `test_linux_vm_without_container_refuses` (and with its service down),
@@ -229,17 +261,24 @@ likely first; each has its test in the task named:
 
 **Files:**
 - Create: `docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md`
-  (amends 0083), listed in `docs/adr/index.md`
-- Modify: `docs/architecture/stores.md` (the machine's volumes, the image,
-  `container`'s own data folder: where, owner, bound, cleaner),
-  `validation/_linux_vm.py` (the daily clean of part 1 runs in the machine
-  too, against its own root; the volumes' size bound at creation)
+  (amends 0083; says why the machine runs with `--masked-path NONE
+  --read-only-path NONE`: Bazel's sandbox mounts `/proc`), listed in
+  `docs/adr/index.md`
+- Modify: `docs/architecture/stores.md` (the five volumes, sparse ext4 images
+  in `~/Library/Application Support/com.apple.container/volumes/`; the image;
+  `container`'s own data folder and kernel; the machine's root file system,
+  kept across stops, holding uv's Python, 90 MB: where, owner, bound,
+  cleaner), `validation/_linux_vm.py` (each volume's size bound at creation;
+  `UV_PYTHON_INSTALL_DIR` under the cache root, so uv's Python lies on a
+  bounded volume)
 - Test: `tests/validation/test__linux_vm.py`
 
-- [ ] **Step 1: Write the failing test**
-  `test_the_cache_volume_is_bounded` (its creation names a size within the
-  spec's 60 GB) and `test_the_machine_cleans_its_own_root` (the run inside
-  passes its own `SQ_CACHE`, so part 1's daily clean takes it).
+- [ ] **Step 1: Write the failing tests**
+  `test_each_volume_is_bounded` (the cache volume within the spec's 60 GB,
+  the others sized to what the probe measured, with room),
+  `test_the_machine_cleans_its_own_root` (the run inside reaches part 1's
+  daily clean against the volume's root), and
+  `test_uvs_python_lies_on_the_cache_volume`.
 - [ ] **Step 2: Run them and see them fail; implement; see them pass.**
 - [ ] **Step 3: Write the ADR and the stores page's rows.**
 - [ ] **Step 4: Commit**: `feat: the Linux machine's stores and its ADR`.
