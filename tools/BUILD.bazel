@@ -8,6 +8,7 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "bazel_cache_rc.sh",
     "cache_root.sh",
     "checksums.txt",
     "commitlint",
@@ -22,6 +23,7 @@ exports_files([
 filegroup(
     name = "locked",
     srcs = [
+        "bazel_cache_rc.sh",
         "cache_root.sh",
         "checksums.txt",
         "commitlint",

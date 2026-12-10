@@ -368,7 +368,25 @@ for tool in cmake ctest ninja ccache actionlint zizmor include-what-you-use iwyu
     ln -s "../.pixi/envs/default/bin/$tool" "$work/bin/$tool"
 done
 ln -s ../.pixi-bin/gitleaks "$work/bin/gitleaks"
-ln -s ../.pixi-bin/bazel "$work/bin/bazel"
+# Bazel is a script, not a link: it writes .bazelrc.cache, Bazel's three stores
+# in the cache root (tools/cache_root.sh, through tools/bazel_cache_rc.sh), then
+# runs the pinned binary with its arguments as given. The workspace is the
+# folder holding MODULE.bazel found upward from the caller's, as Bazel finds it;
+# with none, it writes nothing.
+cat > "$work/bin/bazel" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+workspace=$PWD
+while [ ! -f "$workspace/MODULE.bazel" ] && [ "$workspace" != / ]; do
+    workspace=$(dirname -- "$workspace")
+done
+if [ -f "$workspace/MODULE.bazel" ]; then
+    bash "$here/../bazel_cache_rc.sh" "$workspace" # names cache_root.sh's root
+fi
+exec "$here/../.pixi-bin/bazel" "$@"
+WRAPPER
+chmod 755 "$work/bin/bazel"
 ln -s ../.pixi-bin/buildifier "$work/bin/buildifier"
 ln -s ../commitlint "$work/bin/commitlint"
 

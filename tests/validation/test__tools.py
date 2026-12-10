@@ -93,7 +93,10 @@ class Made:
         for tool in _tools.LINKED:
             self.link(tool, f"../.pixi/envs/default/bin/{tool}")
         self.link("gitleaks", "../.pixi-bin/gitleaks")
-        self.link("bazel", "../.pixi-bin/bazel")
+        self.program(
+            self.tools / "bin" / "bazel",
+            '#!/bin/sh\nsh "$d/../bazel_cache_rc.sh"\nexec "$d/../.pixi-bin/bazel"\n',
+        )
         self.link("buildifier", "../.pixi-bin/buildifier")
         self.link("commitlint", "../commitlint")
         self.lock()
@@ -668,6 +671,10 @@ SPOILED: dict[str, tuple[Callable[[Made], object], str]] = {
             (m.tools / "bin/bazel").unlink(),
             m.link("bazel", "/usr/bin/true"),
         ),
+        "tools/bin/bazel",
+    ),
+    "a bazel script that is not the wrapper": (
+        lambda m: m.program(m.tools / "bin/bazel", "#!/bin/sh\necho planted\n"),
         "tools/bin/bazel",
     ),
     "a replaced buildifier": (

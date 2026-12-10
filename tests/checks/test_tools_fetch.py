@@ -297,6 +297,7 @@ def test_the_tools_are_fetched(scratch: Scratch) -> None:
     assert ran.stdout.startswith("gitleaks 1 ")
     ran = subprocess.run(
         [scratch.tools / "bin" / "bazel", "--version"],
+        cwd=scratch.tools.parent,  # no MODULE.bazel above: no rc is written
         capture_output=True,
         text=True,
         check=True,
@@ -321,12 +322,25 @@ def test_the_links_hold_no_linker(scratch: Scratch) -> None:
 
 def test_bazel_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
     """Bazel is a program beside pixi and gitleaks, its binary pinned as it is
-    served (no archive), and ``tools/bin/bazel`` leads to it, never to another
-    Bazel on the PATH."""
+    served (no archive); ``tools/bin/bazel`` runs that one, never another Bazel
+    on the PATH."""
     assert scratch.run().returncode == 0
-    link = scratch.tools / "bin" / "bazel"
-    assert os.readlink(link) == "../.pixi-bin/bazel"
     assert os.access(scratch.tools / ".pixi-bin" / "bazel", os.X_OK)
+    text = (scratch.tools / "bin" / "bazel").read_text()
+    assert '"$here/../.pixi-bin/bazel"' in text
+
+
+def test_fetch_writes_the_bazel_wrapper(scratch: Scratch) -> None:
+    """``tools/bin/bazel`` is a script that names the cache root's scripts, not
+    a link."""
+    assert scratch.run().returncode == 0
+    wrapper = scratch.tools / "bin" / "bazel"
+    assert not wrapper.is_symlink()
+    assert os.access(wrapper, os.X_OK)
+    text = wrapper.read_text()
+    assert text.startswith("#!/usr/bin/env bash\n")
+    assert "cache_root.sh" in text
+    assert "bazel_cache_rc.sh" in text
 
 
 def test_buildifier_is_its_own_pinned_release_binary(scratch: Scratch) -> None:

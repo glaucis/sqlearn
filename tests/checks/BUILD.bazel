@@ -49,6 +49,9 @@ sq_pytest_files(
         },
         # tools/cache_root.sh, in //tools:locked; it runs git in scratch folders.
         "test_cache_root.py": {},
+        # tools/bazel_cache_rc.sh, and the wrapper text in tools/fetch.sh, both
+        # in //tools:locked; a fake Bazel stands in for the real one.
+        "test_bazel_wrapper.py": {},
         "test_tools_fetch.py": {"data": ["//:.bazelversion"]},
         "test_workflows.py": {
             "data": [

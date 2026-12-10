@@ -859,7 +859,7 @@ def _link_problems(root: Path) -> list[str]:
     if folder.is_symlink() or not folder.is_dir():
         return ["tools/bin is missing, or is a link"]
     wanted = {tool: f"../.pixi/envs/default/bin/{tool}" for tool in LINKED}
-    wanted |= {name: f"../.pixi-bin/{name}" for name in PROGRAMS[1:]}
+    wanted |= {name: f"../.pixi-bin/{name}" for name in PROGRAMS[1:] if name != "bazel"}
     wanted |= {"commitlint": "../commitlint"}
     script = root / "tools" / "commitlint"
     if script.is_symlink() or not script.is_file():
@@ -869,7 +869,7 @@ def _link_problems(root: Path) -> list[str]:
     found = [
         f"tools/bin/{path.name} is not one of the chosen tools"
         for path in sorted(folder.iterdir())
-        if path.name not in wanted and not _finders(path)
+        if path.name not in {*wanted, "bazel"} and not _finders(path)
     ]
     for name, target in wanted.items():
         path = folder / name
@@ -877,7 +877,21 @@ def _link_problems(root: Path) -> list[str]:
             found.append(f"tools/bin/{name} is not the link to {target}")
         elif not os.access(path, os.X_OK) or not path.is_file():
             found.append(f"tools/bin/{name} leads to nothing that can run")
+    found += _wrapper_problems(folder / "bazel")
     return found
+
+
+def _wrapper_problems(path: Path) -> list[str]:
+    """Return what is wrong with ``tools/bin/bazel``, the script that writes
+    Bazel's cache rc and runs the pinned binary (a file, never a link)."""
+    if path.is_symlink() or not path.is_file():
+        return ["tools/bin/bazel is missing, or is a link"]
+    if not os.access(path, os.X_OK):
+        return ["tools/bin/bazel cannot run"]
+    text = _read(path)
+    if "bazel_cache_rc.sh" not in text or ".pixi-bin/bazel" not in text:
+        return ["tools/bin/bazel is not the wrapper tools/fetch.sh writes"]
+    return []
 
 
 def problems(root: Path, *, deep: bool = False) -> list[str]:

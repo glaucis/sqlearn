@@ -49,12 +49,18 @@ def test_bazels_folders_are_stores(tmp_path: Path) -> None:
     } <= set(names)
 
 
-def test_bazels_folders_are_those_bazelrc_names() -> None:
-    """The rows measure the folders ``.bazelrc`` gives every command."""
-    lines = (REPO / ".bazelrc").read_text().splitlines()
-    assert f"startup --output_user_root={_stores.BAZEL_OUTPUT_ROOT}" in lines
-    assert f"common --disk_cache={_stores.BAZEL_DISK_CACHE}" in lines
-    assert f"common --repository_cache={_stores.BAZEL_REPOSITORY_CACHE}" in lines
+def test_bazels_folders_are_those_the_cache_rc_names() -> None:
+    """``.bazelrc`` imports the file the wrapper writes, which names Bazel's
+    three folders in the cache root (``tools/bazel_cache_rc.sh``).
+
+    The rows of the page still measure the old ``~/.cache/sqlearn`` folders
+    until part 1's task 3 moves them to the root.
+    """
+    rc = (REPO / ".bazelrc").read_text().splitlines()
+    assert "try-import %workspace%/.bazelrc.cache" in rc
+    script = (REPO / "tools" / "bazel_cache_rc.sh").read_text()
+    for folder in ("bazel", "bazel-disk", "bazel-repo"):
+        assert f'"$root/{folder}"' in script
 
 
 def test_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
