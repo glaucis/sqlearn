@@ -109,6 +109,20 @@ for variable in $(compgen -e); do
 done
 export PIXI_NO_CONFIG=true
 
+# pixi's packages go to <root>/pixi, the cache root being SQ_CACHE, else
+# tools/cache_root.sh's (this script runs outside just too). A cache the caller
+# named stays; with no root to be found, pixi keeps its own default.
+if [ -z "${PIXI_CACHE_DIR:-}${RATTLER_CACHE_DIR:-}" ]; then
+    root=${SQ_CACHE:-}
+    if [ -z "$root" ] && [ -f "$top/cache_root.sh" ]; then
+        root=$(bash "$top/cache_root.sh" 2> /dev/null) || root=
+    fi
+    if [ -n "$root" ]; then
+        mkdir -p "$root/pixi"
+        export PIXI_CACHE_DIR=$root/pixi RATTLER_CACHE_DIR=$root/pixi
+    fi
+fi
+
 # One fetch at a time. The lock of one that was killed is taken by one alone, when
 # its process is gone, or was killed before it wrote which it was, and when no
 # pixi of its still writes.

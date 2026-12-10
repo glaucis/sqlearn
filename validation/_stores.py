@@ -150,15 +150,21 @@ def _tool_path(command: Sequence[str], fallback: Path) -> Path:
 
 
 def _uv_cache() -> Path:
-    """Return uv's cache folder, as ``uv cache dir`` names it."""
+    """Return uv's cache folder: ``uv`` in the cache root when ``SQ_CACHE`` is
+    set, else as ``uv cache dir`` names it."""
+    if root := os.environ.get("SQ_CACHE"):
+        return Path(root) / "uv"
     return _tool_path(["uv", "cache", "dir"], Path.home() / ".cache" / "uv")
 
 
 def _pixi_cache() -> Path:
-    """Return pixi's cache folder: what its variables name, else its default."""
+    """Return pixi's cache folder: what its variables name, else ``pixi`` in the
+    cache root when ``SQ_CACHE`` is set, else its default."""
     for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR"):
         if named := os.environ.get(name):
             return Path(named)
+    if root := os.environ.get("SQ_CACHE"):
+        return Path(root) / "pixi"
     if sys.platform == "darwin":
         base = Path.home() / "Library" / "Caches"
     else:

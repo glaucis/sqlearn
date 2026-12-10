@@ -102,6 +102,12 @@ cache := cache_wrong + if os() == "windows" { cache_named } else if cache_here =
 
 export SQ_CACHE := cache
 
+# uv's cache in the root. With no root (Windows, or a copy without the script)
+# uv keeps its own place: an empty UV_CACHE_DIR is an error to uv, so the
+# default is named, UV_CACHE_DIR as the user set it first.
+uv_default := if os() == "windows" { cache_directory() / "uv" / "cache" } else { env("XDG_CACHE_HOME", home_directory() / ".cache") / "uv" }
+export UV_CACHE_DIR := if cache != "" { cache / "uv" } else { env("UV_CACHE_DIR", uv_default) }
+
 export PATH := if os() == "windows" { env("PATH") } else { tools + ":" + env("PATH") }
 
 # LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as Bazel's @sq_locked_llvm finds it

@@ -879,6 +879,17 @@ def test_pixis_variables_are_not_inherited(scratch: Scratch) -> None:
     ]
 
 
+def test_fetch_caches_packages_under_the_root(scratch: Scratch, tmp_path: Path) -> None:
+    """pixi's downloads go to ``<root>/pixi``, both variables naming it."""
+    root = tmp_path / "root"
+    done = scratch.run(SQ_CACHE=str(root))
+    assert done.returncode == 0, done.stderr
+    held = scratch.pixi_log.with_name("pixi.log.vars").read_text().split()
+    assert f"PIXI_CACHE_DIR={root}/pixi" in held
+    assert f"RATTLER_CACHE_DIR={root}/pixi" in held
+    assert (root / "pixi").is_dir()
+
+
 def _dead() -> int:
     """The number of a process that has ended."""
     gone = subprocess.Popen(["true"])

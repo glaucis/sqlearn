@@ -206,13 +206,36 @@ def test_pixis_cache_is_where_pixi_keeps_it(
 ) -> None:
     """Its variables first, pixi's own before the other, then the system's
     folder for caches."""
-    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR", "XDG_CACHE_HOME"):
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR", "XDG_CACHE_HOME", "SQ_CACHE"):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(_stores.sys, "platform", platform)
     assert _stores._pixi_cache() == tmp_path / expected
+
+
+def test_stores_finds_uv_and_pixi_in_the_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With ``SQ_CACHE`` set, uv's and pixi's caches are its ``uv`` and ``pixi``."""
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR", "UV_CACHE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SQ_CACHE", str(tmp_path / "root"))
+    assert _stores._uv_cache() == tmp_path / "root" / "uv"
+    assert _stores._pixi_cache() == tmp_path / "root" / "pixi"
+
+
+def test_no_root_leaves_uv_and_pixi_their_own_places(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty ``SQ_CACHE`` names no root, so pixi's default holds."""
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SQ_CACHE", "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(_stores.sys, "platform", "darwin")
+    assert _stores._pixi_cache() == tmp_path / "Library/Caches/rattler/cache"
 
 
 def test_the_links_count_with_the_tools(tmp_path: Path) -> None:
