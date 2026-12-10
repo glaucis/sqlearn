@@ -763,15 +763,61 @@ def _file(path: Path, nbytes: int, age: float) -> Path:
     return path
 
 
+def _unit(path: Path) -> int:
+    """Return `path`'s size as ``trim_root`` measures it."""
+    return _stores.size(path)
+
+
 def test_trim_removes_the_oldest_past_a_bound(tmp_path: Path) -> None:
     """Only the oldest file goes, enough to come under the bound."""
-    old = _file(tmp_path / "uv" / "a", 100, 3 * DAY)
-    mid = _file(tmp_path / "uv" / "b", 100, 2 * DAY)
-    new = _file(tmp_path / "uv" / "c", 100, DAY)
-    removed = _stores.trim_root(tmp_path, NOW, {"uv": 200})
+    old = _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 3 * DAY)
+    mid = _file(tmp_path / "bazel-disk" / "cas" / "b", 100, 2 * DAY)
+    new = _file(tmp_path / "bazel-disk" / "ac" / "c", 100, DAY)
+    bound = _unit(mid) + _unit(new)
+    removed = _stores.trim_root(tmp_path, NOW, {"bazel-disk": bound})
     assert removed == [old]
     assert not old.exists()
     assert mid.exists() and new.exists()
+
+
+def test_trim_leaves_bazels_own_folders_of_the_disk_cache(tmp_path: Path) -> None:
+    """``gc/`` and ``tmp/`` are Bazel's, old as they are."""
+    gc = _file(tmp_path / "bazel-disk" / "gc" / "a", 100, 9 * DAY)
+    tmp = _file(tmp_path / "bazel-disk" / "tmp" / "b", 100, 9 * DAY)
+    _file(tmp_path / "bazel-disk" / "cas" / "c", 100, 9 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"bazel-disk": 0})
+    assert gc.exists() and tmp.exists()
+
+
+def test_trim_removes_a_uv_entry_whole_or_not_at_all(tmp_path: Path) -> None:
+    """An unpacked wheel is judged by its newest file and goes with all of it."""
+    mixed = tmp_path / "uv" / "archive-v0" / "x"
+    _file(mixed / "a", 100, 5 * DAY)
+    _file(mixed / "b", 100, 60)
+    old = tmp_path / "uv" / "archive-v0" / "y"
+    _file(old / "a", 100, 5 * DAY)
+    _file(old / "b", 100, 4 * DAY)
+    tag = _file(tmp_path / "uv" / "CACHEDIR.TAG", 10, 9 * DAY)
+    removed = _stores.trim_root(tmp_path, NOW, {"uv": 0})
+    assert removed == [old]
+    assert not old.exists()
+    assert (mixed / "a").exists() and (mixed / "b").exists()
+    assert tag.exists()
+
+
+def test_trim_removes_a_pixi_package_with_its_lock(tmp_path: Path) -> None:
+    """A package and its ``.lock`` go together; a used one keeps its lock."""
+    gone = tmp_path / "pixi" / "pkgs" / "old-1-0"
+    _file(gone / "f", 100, 5 * DAY)
+    _file(gone.with_name("old-1-0.lock"), 1, 5 * DAY)
+    kept = tmp_path / "pixi" / "pkgs" / "new-1-0"
+    _file(kept / "f", 100, 60)
+    _file(kept.with_name("new-1-0.lock"), 1, 5 * DAY)
+    repodata = _file(tmp_path / "pixi" / "repodata" / "r", 100, 9 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"pixi": 0})
+    assert not gone.exists() and not gone.with_name("old-1-0.lock").exists()
+    assert kept.exists() and kept.with_name("new-1-0.lock").exists()
+    assert repodata.exists()
 
 
 def test_trim_takes_the_repository_caches_content_alone(tmp_path: Path) -> None:
@@ -785,18 +831,20 @@ def test_trim_takes_the_repository_caches_content_alone(tmp_path: Path) -> None:
 
 def test_trim_keeps_what_was_read_within_an_hour(tmp_path: Path) -> None:
     """A file used in the last hour stays past any bound."""
-    fresh = _file(tmp_path / "uv" / "a", 100, 60)
-    read = _file(tmp_path / "uv" / "b", 100, 2 * DAY)
+    fresh = _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 60)
+    read = _file(tmp_path / "bazel-disk" / "cas" / "b", 100, 2 * DAY)
     os.utime(read, (NOW - 60, NOW - 2 * DAY))
-    assert _stores.trim_root(tmp_path, NOW, {"uv": 0}) == []
+    assert _stores.trim_root(tmp_path, NOW, {"bazel-disk": 0}) == []
     assert fresh.exists() and read.exists()
 
 
 def test_trim_leaves_a_folder_it_has_no_bound_for(tmp_path: Path) -> None:
     """A folder not in the bounds is not touched."""
     kept = _file(tmp_path / "duckdb-ccache" / "a", 100, 9 * DAY)
-    _stores.trim_root(tmp_path, NOW, {"uv": 0})
+    _file(tmp_path / "uv" / "archive-v0" / "x" / "a", 100, 9 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"pixi": 0})
     assert kept.exists()
+    assert (tmp_path / "uv" / "archive-v0" / "x" / "a").exists()
 
 
 def _output_base(root: Path, name: str, workspace: Path, age: float) -> Path:
@@ -842,10 +890,12 @@ def test_trim_warns_past_the_total(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Past the total it warns with a Fix line and removes nothing more."""
-    monkeypatch.setattr(_stores, "TOTAL", 150)
-    kept = _file(tmp_path / "uv" / "a", 100, 60)
-    other = _file(tmp_path / "pixi" / "b", 100, 60)
-    assert _stores.trim_root(tmp_path, NOW, {"uv": 100, "pixi": 100}) == []
+    kept = _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 5 * DAY)
+    other = _file(tmp_path / "bazel-repo" / "content_addressable" / "b", 100, 5 * DAY)
+    each = _unit(tmp_path / "bazel-disk") + _unit(tmp_path / "bazel-repo")
+    monkeypatch.setattr(_stores, "TOTAL", each - 1)
+    bounds = {"bazel-disk": 10**9, "bazel-repo": 10**9}
+    assert _stores.trim_root(tmp_path, NOW, bounds) == []
     err = capsys.readouterr().err
     assert "Fix:" in err
     assert kept.exists() and other.exists()

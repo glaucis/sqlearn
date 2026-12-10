@@ -801,37 +801,59 @@ def _tree_use(path: Path) -> float:
     return newest
 
 
-def _files(folder: Path) -> list[tuple[float, int, Path]]:
-    """Return (last use, size, path) of each file under `folder`, links not
-    followed, oldest first."""
+UNITS: dict[str, tuple[str, ...]] = {
+    BAZEL_DISK_CACHE: ("ac", "cas"),
+    BAZEL_REPOSITORY_CACHE: ("content_addressable",),
+    "uv": ("archive-v0", "builds-v0"),
+    "pixi": ("pkgs",),
+}
+"""Where under each bounded folder ``trim_root`` removes. Bazel's two caches
+are content-addressed, so a file is a unit (``gc/`` and ``tmp/`` of the disk
+cache, and ``contents/`` of the repository cache, are Bazel's own). In uv's
+cache an unpacked wheel under ``archive-v0/`` and a build under ``builds-v0/``
+are each one entry, and in pixi's an extracted package under ``pkgs/`` is one,
+beside its ``.lock`` file: a unit goes whole or stays whole, never half, and
+each of uv's and pixi's other folders (their indexes, downloads and
+environments) is left alone."""
+
+_FILE_UNITS = (BAZEL_DISK_CACHE, BAZEL_REPOSITORY_CACHE)
+
+
+def _units(folder: Path, name: str) -> list[tuple[float, int, list[Path]]]:
+    """Return (last use, size, paths) of each unit of the bounded folder
+    `folder` called `name`, oldest first.
+
+    A unit's last use is the newest in its whole tree, and its paths are the
+    unit and, for a pixi package, its ``.lock`` file.
+    """
     found = []
-    for where, _, names in os.walk(folder):
-        for name in names:
-            path = Path(where) / name
-            try:
-                nbytes = path.lstat().st_size
-            except OSError:
-                continue
-            found.append((_last_use(path), nbytes, path))
-    return sorted(found)
+    for part in UNITS.get(name, ()):
+        base = folder / part
+        if name in _FILE_UNITS:
+            paths = [Path(w) / f for w, _, fs in os.walk(base) for f in fs]
+        else:
+            paths = [c for c in _children(base) if not c.is_symlink()]
+        for path in paths:
+            lock = path.with_name(path.name + ".lock")
+            both = [path, lock] if name == "pixi" and lock.is_file() else [path]
+            found.append((_tree_use(path), sum(size(x) for x in both), both))
+    return sorted(found, key=lambda unit: unit[0])
 
 
-def _trim_folder(folder: Path, bound: int, now: float) -> list[Path]:
-    """Remove the oldest files of `folder` until it holds `bound` bytes or
-    less, never one used within ``RECENT`` of `now`; a file that cannot be
-    removed is left for the next day."""
-    files = _files(folder)
-    total = sum(nbytes for _, nbytes, _ in files)
+def _trim_folder(folder: Path, name: str, bound: int, now: float) -> list[Path]:
+    """Remove the oldest units of `folder` until its units hold `bound` bytes
+    or less, never one used within ``RECENT`` of `now`; a unit that cannot be
+    removed whole is left for the next day."""
+    units = _units(folder, name)
+    total = sum(nbytes for _, nbytes, _ in units)
     removed = []
-    for used, nbytes, path in files:
+    for used, nbytes, paths in units:
         if total <= bound or now - used < RECENT:
             break
-        try:
-            path.unlink()
-        except OSError:
+        if not all(_removed(path) for path in paths):
             continue
         total -= nbytes
-        removed.append(path)
+        removed += paths
     return removed
 
 
@@ -899,10 +921,7 @@ def trim_root(root: Path, now: float, bounds: Mapping[str, int] = BOUNDS) -> lis
         if _removed(path):
             removed.append(path)
     for name, bound in bounds.items():
-        folder = root / name
-        if name == BAZEL_REPOSITORY_CACHE:
-            folder = folder / "content_addressable"
-        removed += _trim_folder(folder, bound, now)
+        removed += _trim_folder(root / name, name, bound, now)
     held = sum(size(root / name) for name in bounds)
     if held > TOTAL:
         print(  # noqa: T201
