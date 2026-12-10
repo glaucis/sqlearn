@@ -224,6 +224,13 @@ def test_a_type_of_no_test_is_found_empty(stand_in):
             ["check"],
             False,
         ),
+        (
+            _bazel.SELECTIONS["test", "engine"],
+            "//engine/bazel/tests:pins_test",
+            ["external", "no-cache", "push"],
+            False,
+        ),
+        (_bazel.Selection(tag="external"), "//a:b", ["external", "push"], False),
         (_bazel.SELECTIONS["test", "engine"], "//engine/extension:x", [], False),
         (_bazel.SELECTIONS["test", "engine"], "//engines:x", [], False),
         (_bazel.SELECTIONS["test", "python"], "//tests:t", [], True),
@@ -758,15 +765,18 @@ def test_a_missed_rerun_is_a_test_cached_fast_and_failing_afresh(tmp_path):
     assert _bazel.missed(built, deep) == ["//a:built"]
 
 
-def test_the_by_change_tier_is_every_test_less_the_full_tiers(stand_in, tmp_path):
-    """``verify``'s one run: ``//...`` with ``--test_tag_filters=-full``, in
-    dev, cached at fast, afresh at deep."""
+def test_the_by_change_tier_is_every_test_less_the_full_tiers_and_the_pushs(
+    stand_in, tmp_path
+):
+    """``verify``'s one run: ``//...`` with ``--test_tag_filters=-full,-push``,
+    in dev, cached at fast, afresh at deep: pins_test, tagged ``push``, runs
+    at push time and on GitHub, never in the local by-change tier."""
     for depth in ("fast", "deep"):
         _bazel.tier(HOME, depth=depth, dry=False, events=tmp_path / "e.json")
     fast, deep = calls(stand_in)
     for run in (fast, deep):
         assert run[:2] == ["test", "--config=dev"]
-        assert "--test_tag_filters=-full" in run
+        assert "--test_tag_filters=-full,-push" in run
     assert "--nocache_test_results" not in fast
     assert "--nocache_test_results" in deep
     assert (stand_in / "patterns").read_text().split() == ["//..."]

@@ -1296,12 +1296,14 @@ sh_test(
         "@sq_test_tools//:git",
     ],
     # Its results never enter the disk cache (no-cache), which a test run
-    # every time would grow on every run. It runs at push time instead
-    # (.githooks/pre-push) and in the full tier, not in the by-change tier.
+    # every time would grow on every run. Tagged push: the local by-change
+    # tier leaves it out (validation/_bazel.py's LEFT_OUT), and it runs at
+    # push time instead (.githooks/pre-push), in GitHub's by-change runs,
+    # whose filter leaves out full alone (bazel.yml), and in the full tier.
     tags = [
         "external",
-        "full",
         "no-cache",
+        "push",
     ],
 )
 

@@ -33,7 +33,8 @@ Bazel which tests are out of date (``--check_tests_up_to_date``, a row's
 through ``full.sh --check``) and runs none; at ``deep`` every test would
 run, so nothing is asked (a build type, which keeps no results to rerun,
 is still asked). ``verify``'s by-change tier is ``tier``: every
-test less those tagged ``full``, in one Bazel run in ``dev``.
+test less those tagged ``full`` or ``push`` (``LEFT_OUT``), in one Bazel run
+in ``dev``.
 
 Every Bazel command ``just`` starts has ``DEVELOPER_DIR`` set to the Xcode
 the tools' proof accepts (``environment``). Bazel is ``SQ_BAZEL``, else the
@@ -61,12 +62,21 @@ DEPTHS = ("fast", "deep")
 NO_TESTS = 4
 """Bazel's exit code when no test target was found: a failure here."""
 
+LEFT_OUT = ("full", "push")
+"""The tags the by-change tier and every type here leave out: the full
+tier's, and ``push``, a test run at push time (``.githooks/pre-push``) and by
+GitHub's by-change runs instead, whose filter leaves out ``full`` alone
+(``pins_test``, which reads git's state Bazel does not see)."""
+
+_LEFT_OUT = "|".join(LEFT_OUT)
+
 
 def _tagged(tag: str) -> str:
-    """Return the tests tagged `tag`, the full tier's out (a test's twins)."""
+    """Return the tests tagged `tag`, those tagged ``LEFT_OUT`` out (the
+    full tier's, a test's twins, and the push's)."""
     return (
         f'attr(tags, "\\b{tag}\\b", tests(//...)) '
-        'except attr(tags, "\\bfull\\b", tests(//...))'
+        f'except attr(tags, "\\b({_LEFT_OUT})\\b", tests(//...))'
     )
 
 
@@ -108,10 +118,10 @@ class Selection:
     Attributes
     ----------
     tag : str or None
-        Its tests are those tagged `tag`, the full tier's out.
+        Its tests are those tagged `tag`, those tagged ``LEFT_OUT`` out.
     patterns : tuple of str
         Else the tests of these target patterns (``-p`` leaves ``p`` out),
-        the checks and the full tier's out.
+        the checks and those tagged ``LEFT_OUT`` out.
     name : str or None
         With `patterns`: the tests whose label this regular expression finds
         alone, the full tier's kept (another Python's twins).
@@ -132,7 +142,7 @@ class Selection:
         tests = f"tests({_patterns(self.patterns)})"
         if self.name is not None:
             return f'filter("{self.name}", {tests})'
-        return f'{tests} except attr(tags, "\\b(check|full)\\b", {tests})'
+        return f'{tests} except attr(tags, "\\b(check|{_LEFT_OUT})\\b", {tests})'
 
     def holds(self, label: str, tags: Collection[str]) -> bool:
         """Return whether a test, `label` tagged `tags`, is one of its own.
@@ -141,12 +151,12 @@ class Selection:
         (``found``); ``test__bazel_real`` holds the two equal on the real Bazel.
         """
         if self.tag is not None:
-            return self.tag in tags and "full" not in tags
+            return self.tag in tags and not set(LEFT_OUT) & set(tags)
         if not _within(label, self.patterns):
             return False
         if self.name is not None:
             return re.search(self.name, label) is not None
-        return not {"check", "full"} & set(tags)
+        return not {"check", *LEFT_OUT} & set(tags)
 
 
 CXX = (
@@ -254,8 +264,8 @@ or ``all`` adds to ``test python``: they run by its selection (``python``),
 in the command's one Bazel run and flavour, never by full.sh."""
 
 TIER = "//..."
-"""The by-change tier's pattern: every test, the full tier's out by its tag
-(``tier``)."""
+"""The by-change tier's pattern: every test, those tagged ``LEFT_OUT`` out by
+the tier's tag filter (``tier``)."""
 
 LEAKS = Selection(patterns=("//engine/...",), name=r":leaks_\w+$")
 """``test leaks``: macOS's ``leaks`` on each group's release program, the
@@ -870,8 +880,8 @@ MISSED_FIX = (
 
 
 def tier(root: Path, *, depth: str, dry: bool, events: Path) -> int:
-    """Run the by-change tier: every test, the full tier's out, in one
-    Bazel run in ``dev`` (``verify``'s, ruling 8 of part 7a).
+    """Run the by-change tier: every test, those tagged ``LEFT_OUT`` out, in
+    one Bazel run in ``dev`` (``verify``'s, ruling 8 of part 7a).
 
     Parameters
     ----------
@@ -897,7 +907,7 @@ def tier(root: Path, *, depth: str, dry: bool, events: Path) -> int:
         depth=depth,
         dry=dry,
         events=events,
-        tag_filters="-full",
+        tag_filters=",".join(f"-{tag}" for tag in LEFT_OUT),
     )
 
 

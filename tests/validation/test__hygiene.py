@@ -3,7 +3,6 @@
 import os
 import shutil
 import subprocess
-import time
 
 import pytest
 
@@ -141,18 +140,30 @@ def test_a_revert_of_a_revert_passes(repo, capsys):
     assert _hygiene.commits(repo) == 0, capsys.readouterr().out
 
 
-@pytest.mark.skipif(
-    (os.cpu_count() or 1) < 4, reason="the timing needs 4 CPUs to run 4 calls at once"
-)
 def test_commits_lints_in_parallel_and_reports_in_order(repo, monkeypatch, capsys):
-    """The messages are linted at once, and the refused are named in commit order."""
+    """The messages are linted at once, and the refused are named in commit order.
+
+    Each stand-in call marks itself live, waits (up to 10 s) for another live
+    call, and leaves a mark when it saw one: at least two marks prove two
+    calls ran at the same time, whatever the machine's load, with no clock
+    read. The CPU count is pinned, so a machine of one CPU tests it too.
+    """
+    seen = repo.parent / "seen"
+    seen.mkdir()
     stand_in = repo.parent / "commitlint"
     stand_in.write_text(
-        "#!/bin/sh\nsleep 0.5\nmsg=$(cat)\n"
+        f'#!/bin/sh\nd="{seen}"\ntouch "$d/live.$$"\ni=0\n'
+        'while [ "$i" -lt 200 ]; do\n'
+        '  set -- "$d"/live.*\n'
+        '  if [ "$#" -ge 2 ]; then touch "$d/overlap.$$"; break; fi\n'
+        "  sleep 0.05; i=$((i + 1))\n"
+        "done\n"
+        'msg=$(cat)\nrm -f "$d/live.$$"\n'
         'case "$msg" in *REFUSE*) echo "refused: $msg"; exit 1;; esac\n'
     )
     stand_in.chmod(0o755)
     monkeypatch.setattr(shutil, "which", lambda name: str(stand_in))
+    monkeypatch.setattr(os, "cpu_count", lambda: 4)
     for subject in (
         "feat: one REFUSE",
         "feat: two",
@@ -160,14 +171,13 @@ def test_commits_lints_in_parallel_and_reports_in_order(repo, monkeypatch, capsy
         "feat: four",
     ):
         commit(repo, subject)
-    began = time.monotonic()
     assert _hygiene.commits(repo) == 1
-    elapsed = time.monotonic() - began
     out = capsys.readouterr().out
     assert out.index("three REFUSE") < out.index("one REFUSE")  # git log order
     assert "feat: two" not in out
     assert "feat: four" not in out
-    assert elapsed < 1.5, f"four calls of 0.5 s took {elapsed:.2f} s: not in parallel"
+    overlaps = list(seen.glob("overlap.*"))
+    assert len(overlaps) >= 2, "no two commitlint calls ran at once: not in parallel"
 
 
 def test_no_commitlint_is_a_failure(repo, monkeypatch, capsys):

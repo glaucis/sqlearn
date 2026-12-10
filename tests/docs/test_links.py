@@ -7,8 +7,10 @@ files, and ``checked_paths.txt``, the paths of every file the checks take
 fresh clone.
 
 Known gap: a link into a `SKIPPED` tree (the submodules and `old_python/`,
-which Bazel never lists) is not looked for here; THIRD_PARTY.md's licence links
-into the submodules are held by test__licences.
+which Bazel never lists) is not looked for here. test__licences reads
+THIRD_PARTY.md's "Compiled into the wheel" table alone, so its licence links
+there are held; the test-only rows' links (Catch2, RapidCheck, nanobench) and
+the links into `old_python/` are checked by nothing.
 """
 
 import posixpath

@@ -82,7 +82,7 @@ _TOOLS_BIN = "@sq_test_tools//:tools_bin"
 _IDENTITY = "@sq_test_tools//:identity"
 
 # git among the tests' tools on Windows alone, whose system folders hold
-# none (test_raw_layer and the copy's git reads find it on the PATH there);
+# none (a git read in a test's copy finds it on the PATH there);
 # macOS and Linux keep the system's.
 SQ_TEST_GIT = sq_by_place(
     "the tests' git",

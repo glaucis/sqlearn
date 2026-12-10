@@ -17,10 +17,10 @@ sq_pytest_files(
                 "//engine/bench:programs",
             ],
         },
-        # Every checked file for the variable that once kept GCC, outside docs/ and Markdown: it
-        # reads them from its copy, no git, so it is cached and reruns when a
-        # file is edited, added or removed (it was a `git grep` of
-        # test_tools_by_path.py).
+        # Every checked file, outside docs/ and Markdown, for the variable
+        # that once kept GCC: it reads them from its copy, no git, so it is
+        # cached and reruns when a file is edited, added or removed (it was a
+        # `git grep` of test_tools_by_path.py).
         "test_no_linux_gcc.py": {
             "data": ["//:checked_files"],
         },

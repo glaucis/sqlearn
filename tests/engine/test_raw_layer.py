@@ -49,5 +49,16 @@ def test_a_planted_mention_outside_the_raw_layer_is_found(tmp_path: Path) -> Non
 
 def test_the_raw_allocation_is_named_only_in_the_raw_layer() -> None:
     """allocate_aligned and free_aligned appear in engine/src/raw/ and its tests
-    alone."""
+    alone. The copy must hold the raw layer itself, a file of it naming them,
+    or an empty copy would pass with nothing read."""
+    raw = REPO / "engine" / "src" / "raw"
+    assert raw.is_dir(), (
+        f"{raw} is not in the test's copy, so nothing was read.\n"
+        "Fix: declare //:checked_engine_files in tests/engine/BUILD.bazel"
+    )
+    assert any(
+        RAW.search(path.read_text(encoding="utf-8", errors="replace"))
+        for path in raw.rglob("*")
+        if path.is_file()
+    ), f"no file under {raw} names the raw allocation: the copy is not the engine's"
     assert raw_mentions(REPO) == []

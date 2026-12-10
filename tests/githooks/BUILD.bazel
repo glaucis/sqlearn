@@ -4,11 +4,12 @@
 # They run on Python 3.12 alone, as just/test.just runs them.
 #
 # The four hooks' tests are cached: each reruns when a hook, the justfiles,
-# commitlint's rules or the tools change, all of them declared (test_commit_msg
-# and test_pre_commit run from the checkout, for its tools/bin by path;
-# test_pre_merge_commit from a copy). The executable bit each used to read from git's index
-# (`git ls-files -s .githooks/<hook>`) is checked by //:checks_cover_test,
-# which reads git's listing of the checkout itself.
+# commitlint's rules or the tools change, all of them declared
+# (test_commit_msg and test_pre_commit run from the checkout, for its
+# tools/bin by path; test_pre_merge_commit and test_pre_push from a copy).
+# The executable bit each used to read from git's index (`git ls-files -s
+# .githooks/<hook>`) is checked by //:checks_cover_test, which reads git's
+# listing of the checkout itself.
 # test_pre_commit_secrets reads the hook and the justfile, and takes just and
 # gitleaks from PATH.
 
