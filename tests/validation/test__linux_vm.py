@@ -4,7 +4,9 @@
 import fcntl
 import itertools
 import json
+import os
 import re
+import signal
 import subprocess
 import threading
 import time
@@ -306,15 +308,38 @@ def test_an_image_file_missing_a_pin_is_refused(tmp_path: Path) -> None:
 
 # A stand-in for Apple's ``container``: it records each call, a line of its
 # words split by tabs, and answers from the files of its state folder: a
-# volume or the machine exists when its file does, and ``exec`` gives the
-# exit codes the test wrote.
+# volume or the machine exists when its file does, the machine's state is
+# ``machine-state``'s, and ``exec`` gives the exit codes the test wrote. With
+# ``forbid`` there, every call fails; with ``dies``, the machine stops as it
+# starts; with ``dies-in-just``, it stops under the command.
 STAND_IN = r"""#!/bin/bash
 state="$CONTAINER_STATE"
 (IFS=$'\t'; echo "$*") >> "$state/calls"
+[ -e "$state/forbid" ] && exit 99
+up() {
+    if [ -e "$state/dies" ]; then echo stopped; else echo running; fi \
+        > "$state/machine-state"
+}
 case "$1" in
 system) exit "$(cat "$state/status" 2>/dev/null || echo 0)" ;;
 image) [ -e "$state/image" ]; exit ;;
-inspect) [ -e "$state/machine" ] && cat "$state/machine"; exit ;;
+inspect)
+    if [ -e "$state/inspect-says" ]; then cat "$state/inspect-says"; exit 0; fi
+    [ -e "$state/machine-state" ] || exit 1
+    if [ -e "$state/machine" ]; then
+        sed "s/@STATE@/$(cat "$state/machine-state")/" "$state/machine"
+    else
+        printf '[{"status":{"state":"%s"},"configuration":%s}]\n' \
+            "$(cat "$state/machine-state")" \
+            '{"image":{"reference":"other"},"mounts":[]}'
+    fi
+    exit 0 ;;
+run) [ "$2" = "-d" ] && up ;;
+start) up ;;
+stop)
+    echo stopped > "$state/machine-state"
+    exit "$(cat "$state/stop-fails" 2>/dev/null || echo 0)" ;;
+rm) rm -f "$state/machine" "$state/machine-state" ;;
 volume)
     case "$2" in
     inspect) [ -e "$state/volume-$3" ]; exit ;;
@@ -325,6 +350,7 @@ exec)
     *" test -d "*) exit "$(cat "$state/environment" 2>/dev/null || echo 0)" ;;
     *" just "*)
         echo "the machine's table"
+        [ -e "$state/dies-in-just" ] && echo stopped > "$state/machine-state"
         exit "$(cat "$state/just" 2>/dev/null || echo 0)" ;;
     esac ;;
 esac
@@ -347,6 +373,7 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CONTAINER_STATE", str(state))
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
     monkeypatch.setenv("SQ_CACHE", str(tmp_path / "cache"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (state / "image").touch()
     return state
 
@@ -357,7 +384,8 @@ def _made(state: Path, root: Path) -> None:
     spec = _linux_vm.machine_spec(root)
     for mount in _volumes(spec):
         (state / f"volume-{mount.source}").touch()
-    (state / "machine").write_text(_inspected(spec, "stopped"))
+    (state / "machine").write_text(_inspected(spec, "@STATE@"))
+    (state / "machine-state").write_text("stopped\n")
 
 
 def _inspected(spec: _linux_vm.MachineSpec, status: str) -> str:
@@ -500,6 +528,148 @@ def test_the_first_start_runs_in_order(tmp_path: Path, machine: Path) -> None:
     assert order[-1] == ["stop", "sqlearn-linux"]
 
 
+def test_an_interrupted_first_start_is_repaired(tmp_path: Path, machine: Path) -> None:
+    """Volumes left by a first start that stopped before the machine was
+    made are given to uid 501 again: the one-off step runs whenever the
+    machine is made."""
+    root = _checkout(tmp_path)
+    spec = _linux_vm.machine_spec(root)
+    for mount in _volumes(spec):
+        (machine / f"volume-{mount.source}").touch()
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    words = [["container", *w] for w in _calls(machine)]
+    assert not [w for w in words if w[1:3] == ["volume", "create"]]
+    assert words.index(_linux_vm.first_start_args(spec)) < words.index(
+        _linux_vm.create_args(spec)
+    )
+
+
+def test_a_dry_run_calls_no_container(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """dry=yes makes, starts and runs nothing: it says what the machine would
+    run, and container is never called."""
+    root = _checkout(tmp_path)
+    (machine / "forbid").touch()
+    code = _linux_vm.run(
+        root, "test", ["engine"], "deep", options=["flavor=tsan"], dry=True
+    )
+    assert code == 0
+    assert _calls(machine) == []
+    out = capfd.readouterr().out
+    assert "just flavor=tsan test local engine deep" in out
+    assert "--user 501" in out
+
+
+def test_control_c_stops_the_machine_and_gives_130(
+    tmp_path: Path,
+    machine: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """Ctrl-C during the command stops the machine and gives 130, with no
+    traceback."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    real = _linux_vm._step
+
+    def interrupted(args: list[str]) -> int:
+        if "just" in args:
+            raise KeyboardInterrupt
+        return real(args)
+
+    monkeypatch.setattr(_linux_vm, "_step", interrupted)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 130
+    assert _calls(machine)[-1] == ["stop", "sqlearn-linux"]
+    assert "Traceback" not in capfd.readouterr().err
+
+
+def test_a_command_killed_by_a_signal_gives_128_and_its_number(
+    tmp_path: Path, machine: Path
+) -> None:
+    """A step ended by SIGINT gives 130, as the shell says it, not -2."""
+    assert _linux_vm._step(["bash", "-c", "kill -INT $$"]) == 130
+
+
+def test_sigterm_stops_the_machine(
+    tmp_path: Path, machine: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SIGTERM during the command runs the stop as Ctrl-C does, and the
+    handler it found is put back after."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    real = _linux_vm._step
+
+    def terminated(args: list[str]) -> int:
+        if "just" in args:
+            os.kill(os.getpid(), signal.SIGTERM)
+        return real(args)
+
+    monkeypatch.setattr(_linux_vm, "_step", terminated)
+    before = signal.getsignal(signal.SIGTERM)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 128 + signal.SIGTERM
+    assert _calls(machine)[-1] == ["stop", "sqlearn-linux"]
+    assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_a_machine_that_dies_at_its_start_is_named(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A machine that is not running after its start is said to be down,
+    with its Fix: line and its own exit code; no fetch and no command run."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "dies").touch()
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == _linux_vm.MACHINE_DOWN
+    assert _execs(machine) == []
+    err = capfd.readouterr().err
+    assert "Fix: container logs sqlearn-linux" in err
+    assert "fetching" not in err
+
+
+def test_a_machine_that_dies_under_the_command_is_named(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A failing command whose machine stopped under it is the machine's
+    failure, not the command's: said, with its own exit code."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "dies-in-just").touch()
+    (machine / "just").write_text("1")
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == _linux_vm.MACHINE_DOWN
+    assert "Fix: container logs sqlearn-linux" in capfd.readouterr().err
+    assert _linux_vm.MACHINE_DOWN not in (0, 1, 2, 130)
+
+
+def test_a_stop_that_fails_is_said(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The machine left running is said, with its Fix: line; the command's
+    result stands."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "stop-fails").write_text("1")
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    assert "Fix: container stop sqlearn-linux" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "says", ["[]", "[{}]", '[{"status": {}}, {"status": {}}]', "not json"]
+)
+def test_an_inspect_of_another_shape_is_refused(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str], says: str
+) -> None:
+    """What container inspect says in a shape not 1.7.1's is refused with a
+    Fix: line, no traceback, and the machine stopped."""
+    root = _checkout(tmp_path)
+    (machine / "inspect-says").write_text(says)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 2
+    err = capfd.readouterr().err
+    assert "Fix:" in err and "1.7.1" in err
+    assert "Traceback" not in err
+    assert _calls(machine)[-1] == ["stop", "sqlearn-linux"]
+
+
 def test_a_missing_image_is_built_first(tmp_path: Path, machine: Path) -> None:
     """The image the machine is made from is built when it is not there."""
     root = _checkout(tmp_path)
@@ -537,27 +707,41 @@ def test_linux_vm_without_container_refuses(
 def test_a_second_run_waits(
     tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """While another run holds the lock in the cache root, a run says once
-    that it waits, starts nothing, and goes on when the lock is let go."""
+    """While another run holds the machine's lock, a run says once that it
+    waits, starts nothing, and goes on when the lock is let go."""
     root = _checkout(tmp_path)
     _made(machine, root)
-    lock = tmp_path / "cache" / ".linux-vm.lock"
-    lock.parent.mkdir(parents=True)
+    lock = _linux_vm.lock_path()
+    lock.parent.mkdir(parents=True, exist_ok=True)
     done: list[int] = []
     second = threading.Thread(
         target=lambda: done.append(_linux_vm.run(root, "test", ["engine"], "fast"))
     )
+    said = ""
     with lock.open("w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         second.start()
-        time.sleep(1.0)
+        deadline = time.monotonic() + 30
+        while "this one waits" not in said and time.monotonic() < deadline:
+            said += capfd.readouterr().err
+            time.sleep(0.05)
         waiting = list(done), _calls(machine)
         fcntl.flock(held, fcntl.LOCK_UN)
     second.join(30)
+    assert "this one waits" in said
     assert waiting[0] == []
     assert not [w for w in waiting[1] if w[0] in ("start", "run", "exec")]
     assert done == [0]
-    assert capfd.readouterr().err.count("this one waits") == 1
+    assert (said + capfd.readouterr().err).count("this one waits") == 1
+
+
+def test_the_lock_is_the_machines_for_every_checkout(
+    tmp_path: Path, machine: Path
+) -> None:
+    """One machine for every checkout and cache root, so one lock: in the
+    user's own caches, never in a checkout or a cache root."""
+    lock = _linux_vm.lock_path()
+    assert lock == tmp_path / "home" / "Library" / "Caches" / "sqlearn-linux.lock"
 
 
 def test_a_worktree_is_mounted_with_its_git(tmp_path: Path, machine: Path) -> None:

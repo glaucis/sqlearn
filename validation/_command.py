@@ -905,9 +905,8 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         return REFUSED
     if read.places == ("linux-vm",):
         given = [f"{name}={value}" for name, value in _given()]
-        if os.environ.get("SQ_DRY") == "yes":
-            given.append("dry=yes")
-        return _linux_vm.run(root, task, read.types, read.depth, options=given)
+        dry = os.environ.get("SQ_DRY") == "yes"
+        return _linux_vm.run(root, task, read.types, read.depth, options=given, dry=dry)
     if read.places != ("local",):
         # It needs this module's types and table, so it is imported here.
         from validation import _remote

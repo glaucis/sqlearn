@@ -331,20 +331,24 @@ def test_the_linux_machine_runs_the_command_inside(repo, monkeypatch):
     )
     assert _command.run("test", ["linux-vm", "engine", "python", "deep"], repo) == 5
     assert given == [
-        ((repo, "test", ("python", "engine"), "deep"), {"options": ["flavor=tsan"]})
+        (
+            (repo, "test", ("python", "engine"), "deep"),
+            {"options": ["flavor=tsan"], "dry": False},
+        )
     ]
     assert calls(repo) == []
 
 
 def test_a_dry_run_in_the_linux_machine_is_dry_there(repo, monkeypatch):
-    """dry=yes is passed to the machine's own command."""
+    """dry=yes reaches the machine's run as dry, never as an option of the
+    machine's own command."""
     given = []
     monkeypatch.setenv("SQ_DRY", "yes")
     monkeypatch.setattr(
         _linux_vm, "run", lambda *args, **more: given.append((args, more)) or 0
     )
     assert _command.run("build", ["linux-vm", "engine"], repo) == 0
-    assert given[0][1] == {"options": ["dry=yes"]}
+    assert given[0][1] == {"options": [], "dry": True}
 
 
 @pytest.mark.parametrize("task", ["verify", "clean", "fmt"])

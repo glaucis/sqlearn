@@ -18,13 +18,16 @@ import fcntl
 import hashlib
 import json
 import os
+import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from validation import _stores
 
@@ -331,11 +334,34 @@ REFUSED = 2
 """The exit code of a run refused before the machine did anything, as
 ``validation._command``'s."""
 
-LOCK = ".linux-vm.lock"
-"""The lock in the cache root, held for a run: one machine loop at a time."""
+STOPPED = 130
+"""The exit code of a run stopped by Ctrl-C, as the shell gives it."""
+
+MACHINE_DOWN = 125
+"""The exit code of a run whose machine was not running when it should
+have been: the machine's failure, not the command's (125, as ``docker run``
+gives for its own failures)."""
 
 HOME = "/home/sqlearn"
 """The home folder of the machine's user."""
+
+_SIGNALS = (signal.SIGTERM, signal.SIGHUP)
+"""The signals that stop a run as Ctrl-C does, the machine stopped first."""
+
+
+class _Stopped(Exception):  # noqa: N818
+    """A signal stopped the run; its code is the shell's for it."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def lock_path() -> Path:
+    """Return the lock held for a run: the machine's, so one for every
+    checkout and every cache root (there is one machine, ``NAME``), in this
+    user's own caches, never in a checkout."""
+    return Path.home() / "Library" / "Caches" / f"{NAME}.lock"
 
 
 def _say(text: str) -> None:
@@ -352,8 +378,11 @@ def _container(*words: str) -> subprocess.CompletedProcess[str]:
 
 
 def _step(args: Sequence[str]) -> int:
-    """Run one ``container`` command, its output streamed to the terminal."""
-    return subprocess.run(list(args), check=False).returncode
+    """Run one command, its output streamed to the terminal, and return its
+    exit code; a command ended by a signal gives 128 and its number, as the
+    shell says it."""
+    code = subprocess.run(list(args), check=False).returncode
+    return 128 - code if code < 0 else code
 
 
 def _refused() -> str | None:
@@ -386,38 +415,98 @@ def _held(path: Path) -> Iterator[None]:
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
-def _state(spec: MachineSpec) -> tuple[str, bool] | None:
-    """Return the machine's state (``running``, ``stopped``) and whether it
-    was made from `spec`, its image and its mounts; None when there is no
-    machine."""
+@contextlib.contextmanager
+def _signals_stop() -> Iterator[None]:
+    """Turn SIGTERM and SIGHUP into ``_Stopped`` for the run, so its
+    ``finally`` stops the machine; the handlers found are put back after.
+    Python sets handlers in its main thread alone: elsewhere, none is set."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def stop(number: int, _frame: object) -> None:
+        raise _Stopped(128 + number)
+
+    found = {number: signal.signal(number, stop) for number in _SIGNALS}
+    try:
+        yield
+    finally:
+        for number, handler in found.items():
+            signal.signal(number, handler)
+
+
+def _inspect(spec: MachineSpec) -> dict[str, Any] | None:
+    """Return what ``container inspect`` says of the machine, None when
+    there is none.
+
+    Raises
+    ------
+    ValueError
+        When it says it in a shape not ``container`` 1.7.1's, with a
+        ``Fix:`` line.
+    """
     found = _container("inspect", spec.name)
     if found.returncode != 0:
         return None
-    (machine,) = json.loads(found.stdout)
+    try:
+        (machine,) = json.loads(found.stdout)
+        machine["status"]["state"]
+        machine["configuration"]["image"]["reference"]
+        machine["configuration"]["mounts"]
+    except (ValueError, KeyError, TypeError) as error:
+        message = (
+            f"container inspect {spec.name} answered in a shape this run does "
+            f"not read ({error!r}); it reads container 1.7.1's."
+        )
+        raise ValueError(
+            f"{message}\nFix: install container 1.7.1, or teach "
+            "validation/_linux_vm.py the new shape"
+        ) from error
+    return machine
+
+
+def _running(spec: MachineSpec) -> bool:
+    """Return whether the machine is running."""
+    machine = _inspect(spec)
+    return machine is not None and machine["status"]["state"] == "running"
+
+
+def _same(machine: dict[str, Any], spec: MachineSpec) -> bool:
+    """Return whether `machine` was made from `spec`: its image, and its
+    mounts at the spec's places."""
     configuration = machine["configuration"]
     mounts = {m["destination"] for m in configuration["mounts"]}
     # container names a local image under the registry's full name
     # (docker.io/library/sqlearn-linux:<tag>).
     image = configuration["image"]["reference"]
     ours = image == image_name() or image.endswith(f"/{image_name()}")
-    same = ours and {m.target for m in spec.mounts} <= mounts
-    return machine["status"]["state"], same
+    return ours and {m.target for m in spec.mounts} <= mounts
 
 
 def _made(spec: MachineSpec) -> int:
     """Make the machine of `spec`: each volume not there yet, then the
-    one-off step that gives the new ones to uid 501, then the machine."""
-    new = [
+    one-off step that gives the volumes to uid 501 (every time a machine is
+    made, so a first start stopped half way is mended), then the machine."""
+    missing = [
         args
         for args in volume_args(spec)
         if _container("volume", "inspect", args[-1]).returncode != 0
     ]
-    for args in new:
+    for args in missing:
         if code := _step(args):
             return code
-    if new and (code := _step(first_start_args(spec))):
+    if code := _step(first_start_args(spec)):
         return code
     return _step(create_args(spec))
+
+
+def _stop(spec: MachineSpec) -> None:
+    """Stop the machine, saying so when it is left running."""
+    if _container("stop", spec.name).returncode != 0:
+        _say(
+            f"The machine {spec.name} could not be stopped, and may still run.\n"
+            f"Fix: container stop {spec.name}"
+        )
 
 
 def _ready(spec: MachineSpec) -> int:
@@ -428,19 +517,29 @@ def _ready(spec: MachineSpec) -> int:
         _say(f"Building the machine's image, {image_name()}.")
         if code := _step(build_args()):
             return code
-    state = _state(spec)
-    if state is not None and not state[1]:
+    machine = _inspect(spec)
+    if machine is not None and not _same(machine, spec):
         _say(f"The machine {spec.name} was made for another checkout: made again.")
-        if state[0] == "running":
-            _container("stop", spec.name)
+        if machine["status"]["state"] == "running":
+            _stop(spec)
         if code := _step(["container", "rm", spec.name]):
             return code
-        state = None
-    if state is None:
+        machine = None
+    if machine is None:
         return _made(spec)
-    if state[0] != "running":
+    if machine["status"]["state"] != "running":
         return _step(["container", "start", spec.name])
     return 0
+
+
+def _down(spec: MachineSpec) -> int:
+    """Say that the machine is not running, and return ``MACHINE_DOWN``."""
+    _say(
+        f"The machine {spec.name} is not running: its failure, not the "
+        f"command's.\nFix: container logs {spec.name}; then the same just "
+        "command again"
+    )
+    return MACHINE_DOWN
 
 
 def _exec(root: Path, *words: str) -> list[str]:
@@ -454,6 +553,24 @@ def _exec(root: Path, *words: str) -> list[str]:
     return [*args, NAME, *words]
 
 
+def _in_the_machine(spec: MachineSpec, root: Path, command: Sequence[str]) -> int:
+    """Make the machine ready, fetch its tools where needed and run
+    `command` in the checkout at `root`."""
+    if code := _ready(spec):
+        return code
+    if not _running(spec):
+        return _down(spec)
+    tools = _exec(root, "test", "-d", "tools/.pixi/envs/default")
+    if _container(*tools[1:]).returncode != 0:
+        _say("The machine has no locked tools: fetching them.")
+        if code := _step(_exec(root, "bash", "tools/fetch.sh")):
+            return _down(spec) if not _running(spec) else code
+    code = _step(command)
+    if code not in (0, STOPPED) and not _running(spec):
+        return _down(spec)
+    return code
+
+
 def run(
     root: Path,
     task: str,
@@ -461,6 +578,7 @@ def run(
     depth: str,
     *,
     options: Sequence[str] = (),
+    dry: bool = False,
 ) -> int:
     """Run ``just <options> <task> local <types> <depth>`` in the machine.
 
@@ -468,7 +586,13 @@ def run(
     machine started, its locked tools fetched when it has none (a lock
     changed since is not looked at yet: ``just`` refuses tools that are not
     the lock's), the command run with its output streamed here, and the
-    machine stopped whatever happened, under the cache root's lock.
+    machine stopped whatever happened, Ctrl-C, SIGTERM and SIGHUP included,
+    under the machine's lock (``lock_path``).
+
+    ``SQ_CACHE`` is passed when this environment has it, which under
+    ``just`` is always: the root justfile exports the cache root it found.
+    It is the path the cache volume is mounted at, so the machine finds the
+    same root either way.
 
     Parameters
     ----------
@@ -482,32 +606,47 @@ def run(
         ``fast``, ``deep`` or ``sweep``.
     options : sequence of str
         The options given, each ``name=value``.
+    dry : bool
+        Say what would run, and call no ``container``.
 
     Returns
     -------
     int
         The command's exit code; ``REFUSED`` when ``container`` cannot run,
-        said with a ``Fix:`` line; a failing step's code.
+        said with a ``Fix:`` line; ``MACHINE_DOWN`` when the machine was
+        not running; ``STOPPED`` (or 128 and the signal's number) when a
+        signal stopped the run; a failing step's code.
     """
+    root = root.resolve()
+    command = _exec(root, "just", *options, task, "local", *types, depth)
+    if dry:
+        print(  # noqa: T201
+            f"would make the image, volumes and machine {NAME} where missing, "
+            "start it, fetch its locked tools when it has none, run\n"
+            f"  {shlex.join(command)}\nand stop it",
+            flush=True,
+        )
+        return 0
     if refused := _refused():
         _say(refused)
         return REFUSED
-    root = root.resolve()
     try:
         spec = machine_spec(root)
-        lock = _stores.cache_root_of(root) / LOCK
     except ValueError as error:
         _say(str(error))
         return REFUSED
-    with _held(lock):
-        try:
-            if code := _ready(spec):
-                return code
-            tools = _exec(root, "test", "-d", "tools/.pixi/envs/default")
-            if _container(*tools[1:]).returncode != 0:
-                _say("The machine has no locked tools: fetching them.")
-                if code := _step(_exec(root, "bash", "tools/fetch.sh")):
-                    return code
-            return _step(_exec(root, "just", *options, task, "local", *types, depth))
-        finally:
-            _container("stop", spec.name)
+    try:
+        with _signals_stop(), _held(lock_path()):
+            try:
+                return _in_the_machine(spec, root, command)
+            except ValueError as error:
+                _say(str(error))
+                return REFUSED
+            finally:
+                _stop(spec)
+    except KeyboardInterrupt:
+        _say(f"Stopped; the machine {spec.name} is stopped.")
+        return STOPPED
+    except _Stopped as stopped:
+        _say(f"Stopped by a signal; the machine {spec.name} is stopped.")
+        return stopped.code
