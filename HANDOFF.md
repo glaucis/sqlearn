@@ -28,9 +28,16 @@ and pixi's caches and DuckDB's two ccaches in it, read by every `just` command,
 the workflows and the checks, and a daily clean to its bounds (stores page). The
 tools stay in each checkout. Measured on this Mac: `just verify local` 32.3 s
 against 31.9 s before; a new worktree's `just test local engine` 37 s, no
-compile. Not done: the final review of the branch, the merge, and Tomas's word
-on removing the old caches (below), after which the index plan's part 1 row is
-ticked. Parts 2 to 7 are not written or started: the never-cached tests and
+compile. The final review of the branch is done and its fixes in (`8d40f9b`,
+`dfd3f97`), all but one finding:
+**install bases of another Bazel version are not removed in practice**, though
+the stores page and `setup.md` say they are after 7 days unread; the judgment
+reads `build-label.txt` and lists the folders, which refreshes the very access
+times it tests (its test hides this with a fixed clock). The proposed fix: keep
+a base while any output base's live server uses it (`server/server.pid.txt`),
+not by access time. Not done: that fix, the merge into `main`, and Tomas's word
+on removing `~/.cache/sqlearn` (below), after which the index plan's part 1 row
+is ticked. Parts 2 to 7 are not written or started: the never-cached tests and
 sharding, Linux arm64, Windows arm64, DuckDB in Bazel, `just loop` and the
 hooks, GitHub (waits on the budget). Before Phase 3b (his ruling).
 
