@@ -311,7 +311,8 @@ likely first; each has its test in the task named:
   `just test local engine`, whose Bazel summary must show no compile, only
   disk-cache hits. A median slower than step 1's stops the part (the index
   plan's rule).
-- [ ] **Step 4: Ask Tomas** (waiting: the controller asks) before removing
+- [x] **Step 4: Ask Tomas** (he said yes on 2026-12-10; its server had already
+      exited, and the folder is gone) before removing
       `~/.cache/sqlearn` alone (22 GB by `du`, less freed: APFS clones), its
       old Bazel server shut down first: what, how big, that it cannot be
       undone. Remove it only on his word. `~/.cache/uv` and

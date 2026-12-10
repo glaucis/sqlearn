@@ -216,8 +216,8 @@ The cache root and its folders (the rows from "The cache root" to "the
 sanitized DuckDB's ccache", less `tools/.pixi/` and `tools/.pixi-bin/`, which
 are each checkout's) are built: part 1 of
 [the build loop](../plans/2026-12-10-build-loop.md). The old `~/.cache/sqlearn`
-(the old Bazel stores and ccaches) is no longer read, and waits for Tomas's word
-to be removed; `~/.cache/uv` and `~/Library/Caches/rattler` are every
+(the old Bazel stores and ccaches) was removed on Tomas's word (2026-12-10);
+`~/.cache/uv` and `~/Library/Caches/rattler` are every
 project's, and stay: uv run outside `just` still reads `~/.cache/uv`.
 
 The whole root, every folder of it, is measured after the daily clean; past

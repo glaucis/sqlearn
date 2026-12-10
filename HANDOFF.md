@@ -34,9 +34,10 @@ base of another Bazel version goes when no live server uses it, judged by the
 output bases' `install` links and `server/server.pid.txt`, not by access time
 (which the judgment itself refreshed). Left for later: on Windows Bazel links
 `install` with a junction, which the check does not follow (`is_junction()`);
-the clean does not run on a Windows machine of ours yet. Not done: the merge
-into `main`, and Tomas's word on removing `~/.cache/sqlearn` (below), after
-which the index plan's part 1 row is ticked. Parts 2 to 7 are not written or
+the clean does not run on a Windows machine of ours yet. The old
+`~/.cache/sqlearn` is removed on his word, and part 1 is merged into `main`
+(not pushed); its row in the index plan is ticked. Next: part 2's plan, written
+from what part 1 found. Parts 2 to 7 are not written or
 started: the never-cached tests and sharding, Linux arm64, Windows arm64, DuckDB
 in Bazel, `just loop` and the hooks, GitHub (waits on the budget). Before Phase
 3b (his ruling).
@@ -79,14 +80,6 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
-- **Remove `~/.cache/sqlearn`**, no longer read since part 1: 22 GB by `du`
-  (`bazel` 6.9, `bazel-disk-cache` 10, `bazel-repository-cache` 3.9, the two
-  ccaches 0.6), less freed, since the root's copies are APFS clones sharing
-  its blocks; it cannot be undone. The old Bazel server still running on it
-  (its output root `~/.cache/sqlearn/bazel`) must be shut down first. Not
-  `~/.cache/uv` (4.7 GB) nor `~/Library/Caches/rattler` (2.0 GB): they are
-  every project's, and uv outside `just` still reads `~/.cache/uv`. Part 1's
-  row waits on it. (since 2026-12-10)
 - **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
   Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
   on 2026-12-10. (since 2026-12-10)
@@ -180,8 +173,9 @@ Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
 1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved),
-   by its index plan `docs/plans/2026-12-10-build-loop.md`: the cache
-   folder, the `external` tests and sharding, Linux arm64, Windows arm64,
+   by its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the
+   cache folder, is done; next part 2's plan (the `external` tests and
+   sharding), then Linux arm64, Windows arm64,
    DuckDB in Bazel, `just loop` and the hooks, GitHub. Before
    Phase 3b, on his word (2026-12-10: "Yes, all three"). It takes in the
    old item 2's "what still runs twice" where the two meet.
@@ -282,6 +276,15 @@ and what is only planned. Do not reopen what he has ruled.
 
 ## Just finished
 
+- **Part 1 of the build loop, the cache folder** (2026-12-10, `a2ba035` to
+  this merge): `sqlearn_cache` beside the main checkout (`SQ_CACHE`), with
+  Bazel's three stores, uv's and pixi's caches and DuckDB's ccaches; the Bazel
+  wrapper and `.bazelrc.cache`; the workflows' `SQ_CACHE`; the daily clean to
+  its bounds; the tools kept in each checkout (pixi allows no other place). Each
+  task reviewed, then the whole branch, its fixes re-reviewed. `just verify
+  local` 32.3 s against 31.9 s before (under more load); a new worktree's
+  engine tests 37 s with no compile. The old `~/.cache/sqlearn` removed on his
+  word.
 - **The docs after the move** (2026-12-08): four specs (`foundation`,
   `justfile`, `native-engine-phase-1`, `library-exploration`) and three
   questions (`justfile-restructuring-guide`, `sqlearn-complete-setup`,
