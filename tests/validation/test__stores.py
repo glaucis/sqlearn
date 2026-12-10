@@ -748,3 +748,118 @@ def test_a_record_being_written_is_never_stale(tmp_path: Path) -> None:
     assert _stores.stale(root) == []
     assert _stores.clean_stale(root, uv_cache=tmp_path / "uvc") == []
     assert writing.exists()
+
+
+NOW = 1_800_000_000.0
+HOUR = 3600
+DAY = 24 * HOUR
+
+
+def _file(path: Path, nbytes: int, age: float) -> Path:
+    """Make a file of `nbytes` whose access and modification are `age` old."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * nbytes)
+    os.utime(path, (NOW - age, NOW - age))
+    return path
+
+
+def test_trim_removes_the_oldest_past_a_bound(tmp_path: Path) -> None:
+    """Only the oldest file goes, enough to come under the bound."""
+    old = _file(tmp_path / "uv" / "a", 100, 3 * DAY)
+    mid = _file(tmp_path / "uv" / "b", 100, 2 * DAY)
+    new = _file(tmp_path / "uv" / "c", 100, DAY)
+    removed = _stores.trim_root(tmp_path, NOW, {"uv": 200})
+    assert removed == [old]
+    assert not old.exists()
+    assert mid.exists() and new.exists()
+
+
+def test_trim_takes_the_repository_caches_content_alone(tmp_path: Path) -> None:
+    """Bazel's own ``contents/`` is never trimmed."""
+    mine = _file(tmp_path / "bazel-repo" / "content_addressable" / "a", 100, DAY)
+    theirs = _file(tmp_path / "bazel-repo" / "contents" / "b", 100, 5 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"bazel-repo": 0})
+    assert not mine.exists()
+    assert theirs.exists()
+
+
+def test_trim_keeps_what_was_read_within_an_hour(tmp_path: Path) -> None:
+    """A file used in the last hour stays past any bound."""
+    fresh = _file(tmp_path / "uv" / "a", 100, 60)
+    read = _file(tmp_path / "uv" / "b", 100, 2 * DAY)
+    os.utime(read, (NOW - 60, NOW - 2 * DAY))
+    assert _stores.trim_root(tmp_path, NOW, {"uv": 0}) == []
+    assert fresh.exists() and read.exists()
+
+
+def test_trim_leaves_a_folder_it_has_no_bound_for(tmp_path: Path) -> None:
+    """A folder not in the bounds is not touched."""
+    kept = _file(tmp_path / "duckdb-ccache" / "a", 100, 9 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"uv": 0})
+    assert kept.exists()
+
+
+def _output_base(root: Path, name: str, workspace: Path, age: float) -> Path:
+    """Make an output base of `root` recording `workspace`."""
+    base = root / "bazel" / name
+    _file(base / "DO_NOT_BUILD_HERE", 1, age).write_text(str(workspace))
+    os.utime(base / "DO_NOT_BUILD_HERE", (NOW - age, NOW - age))
+    return base
+
+
+def test_trim_removes_an_orphaned_output_base(tmp_path: Path) -> None:
+    """An output base whose checkout is gone goes; a live or recent one stays."""
+    here = tmp_path / "checkout"
+    here.mkdir()
+    gone = _output_base(tmp_path, "aaa", tmp_path / "deleted", 2 * DAY)
+    live = _output_base(tmp_path, "bbb", here, 2 * DAY)
+    recent = _output_base(tmp_path, "ccc", tmp_path / "deleted", 60)
+    _stores.trim_root(tmp_path, NOW, {})
+    assert not gone.exists()
+    assert live.exists()
+    assert recent.exists()
+
+
+def test_trim_keeps_the_pinned_install_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the pinned Bazel version's install base stays."""
+    pinned = "9.3.3"
+    (tmp_path / "pin").write_text(pinned + "\n")
+    monkeypatch.setattr(_stores, "PINNED_BAZEL", tmp_path / "pin")
+    keep = tmp_path / "bazel" / "install" / "k"
+    drop = tmp_path / "bazel" / "install" / "d"
+    _file(keep / "build-label.txt", 1, 2 * DAY).write_text(pinned)
+    _file(drop / "build-label.txt", 1, 2 * DAY).write_text("0.0.1")
+    os.utime(keep / "build-label.txt", (NOW - 2 * DAY, NOW - 2 * DAY))
+    os.utime(drop / "build-label.txt", (NOW - 2 * DAY, NOW - 2 * DAY))
+    _stores.trim_root(tmp_path, NOW, {})
+    assert keep.exists()
+    assert not drop.exists()
+
+
+def test_trim_warns_past_the_total(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Past the total it warns with a Fix line and removes nothing more."""
+    monkeypatch.setattr(_stores, "TOTAL", 150)
+    kept = _file(tmp_path / "uv" / "a", 100, 60)
+    other = _file(tmp_path / "pixi" / "b", 100, 60)
+    assert _stores.trim_root(tmp_path, NOW, {"uv": 100, "pixi": 100}) == []
+    err = capsys.readouterr().err
+    assert "Fix:" in err
+    assert kept.exists() and other.exists()
+
+
+def test_trim_stamps_the_root(tmp_path: Path) -> None:
+    """The stamp's time is the time of the trim."""
+    _stores.trim_root(tmp_path, NOW, {})
+    assert (tmp_path / ".trimmed").stat().st_mtime == NOW
+
+
+def test_due_once_a_day(tmp_path: Path) -> None:
+    """Due with no stamp, not an hour after, due a day after."""
+    assert _stores.due(tmp_path, NOW)
+    _stores.trim_root(tmp_path, NOW, {})
+    assert not _stores.due(tmp_path, NOW + HOUR)
+    assert _stores.due(tmp_path, NOW + DAY)

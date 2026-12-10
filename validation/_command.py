@@ -566,6 +566,20 @@ def _trim(keep: int, root: Path) -> None:
             _stores.trim(keep, None, HOME)
 
 
+def _trim_root(root: Path) -> None:
+    """Keep the cache root within its bounds, when it is due (once a day).
+
+    It never fails the command: an error is a warning line.
+    """
+    try:
+        cache = _stores.cache_root_of(root)
+        now = time.time()
+        if _stores.due(cache, now):
+            _stores.trim_root(cache, now)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        _say(f"The cache root was not trimmed: {error}\nFix: just clean local stale")
+
+
 def _close(title: str, done: Sequence[Done], root: Path) -> None:
     """Print the closing table and keep it, then the warnings."""
     text = table(title, done)
@@ -577,6 +591,7 @@ def _close(title: str, done: Sequence[Done], root: Path) -> None:
         Path(rows).write_text(given, encoding="utf-8")
     _log(text, root)
     _trim(_stores.COPIES, root)
+    _trim_root(root)
     _warn(root, stores=title.startswith("verify"))
 
 

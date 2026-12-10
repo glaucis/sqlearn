@@ -17,7 +17,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -742,6 +742,181 @@ def trim(
         with contextlib.suppress(OSError):
             shutil.rmtree(copy)
             removed.append(copy)
+    return removed
+
+
+BOUNDS = {
+    BAZEL_DISK_CACHE: 40 * 10**9,
+    BAZEL_REPOSITORY_CACHE: 10 * 10**9,
+    "uv": 10 * 10**9,
+    "pixi": 4 * 10**9,
+}
+"""The bound, in bytes, of each folder of the cache root that ``trim_root``
+keeps: the oldest files past it are removed. ``bazel-repo`` is bounded by its
+``content_addressable/`` alone, ``contents/`` being Bazel's own."""
+
+TOTAL = 60 * 10**9
+"""What the bounded folders may add up to after ``trim_root``; past it
+``trim_root`` warns and removes nothing more."""
+
+STAMP = ".trimmed"
+"""The file in the cache root whose time is the last ``trim_root``."""
+
+DAY = 24 * 3600
+"""How long ``due`` waits between two trims, in seconds."""
+
+RECENT = 3600
+"""Nothing read or written within this many seconds is removed."""
+
+PINNED_BAZEL = Path(__file__).resolve().parents[1] / ".bazelversion"
+"""The file naming the Bazel version the checkout pins."""
+
+
+def due(root: Path, now: float) -> bool:
+    """Return whether the cache root `root` is due a ``trim_root``: its
+    ``.trimmed`` stamp is missing or a day old at `now`. One ``stat``."""
+    try:
+        return now - (root / STAMP).stat().st_mtime >= DAY
+    except OSError:
+        return True
+
+
+def _last_use(path: Path) -> float:
+    """Return when `path` was last read or written: the newer of its access
+    and modification times, macOS updating the access time lazily."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return 0.0
+    return max(info.st_atime, info.st_mtime)
+
+
+def _tree_use(path: Path) -> float:
+    """Return the newest `_last_use` of `path` and everything under it."""
+    newest = _last_use(path)
+    if path.is_dir() and not path.is_symlink():
+        for folder, folders, files in os.walk(path):
+            for name in (*folders, *files):
+                newest = max(newest, _last_use(Path(folder) / name))
+    return newest
+
+
+def _files(folder: Path) -> list[tuple[float, int, Path]]:
+    """Return (last use, size, path) of each file under `folder`, links not
+    followed, oldest first."""
+    found = []
+    for where, _, names in os.walk(folder):
+        for name in names:
+            path = Path(where) / name
+            try:
+                nbytes = path.lstat().st_size
+            except OSError:
+                continue
+            found.append((_last_use(path), nbytes, path))
+    return sorted(found)
+
+
+def _trim_folder(folder: Path, bound: int, now: float) -> list[Path]:
+    """Remove the oldest files of `folder` until it holds `bound` bytes or
+    less, never one used within ``RECENT`` of `now`; a file that cannot be
+    removed is left for the next day."""
+    files = _files(folder)
+    total = sum(nbytes for _, nbytes, _ in files)
+    removed = []
+    for used, nbytes, path in files:
+        if total <= bound or now - used < RECENT:
+            break
+        try:
+            path.unlink()
+        except OSError:
+            continue
+        total -= nbytes
+        removed.append(path)
+    return removed
+
+
+def _file_text(path: Path) -> str | None:
+    """Return the stripped text of `path`, or None when unreadable."""
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _pinned_bazel() -> str | None:
+    """Return the Bazel version the checkout pins, or None when unknown."""
+    return _file_text(PINNED_BAZEL) or None
+
+
+def _stale_bazel(output_root: Path, now: float) -> list[Path]:
+    """Return what of Bazel's output root `output_root` is stale: each output
+    base whose recorded checkout no longer exists, and each install base that
+    is not the pinned version's; nothing used within ``RECENT`` of `now`."""
+    found = []
+    pinned = _pinned_bazel()
+    for base in _children(output_root):
+        if base.name == "install":
+            if pinned is None:
+                continue
+            for install in _children(base):
+                label = _file_text(install / "build-label.txt")
+                if label is not None and label != pinned:
+                    found.append(install)
+            continue
+        recorded = _file_text(base / "DO_NOT_BUILD_HERE")
+        if recorded and not Path(recorded).exists():
+            found.append(base)
+    return [p for p in found if now - _tree_use(p) >= RECENT]
+
+
+def trim_root(root: Path, now: float, bounds: Mapping[str, int] = BOUNDS) -> list[Path]:
+    """Keep the cache root `root` within its bounds, then stamp it.
+
+    Removes, oldest first by last use (the newer of access and modification
+    time), the files past each bound of `bounds` (``bazel-repo`` its
+    ``content_addressable/`` alone), every Bazel output base whose checkout no
+    longer exists, and every Bazel install base but the pinned version's;
+    never anything used within the last hour. Writes ``.trimmed``. Past
+    ``TOTAL`` after trimming it prints a warning with a ``Fix:`` line and
+    removes nothing more.
+
+    Parameters
+    ----------
+    root : Path
+        The cache root.
+    now : float
+        The time, in seconds since the epoch.
+    bounds : mapping of str to int
+        Each folder's bound in bytes; a folder not named is left alone.
+
+    Returns
+    -------
+    list of Path
+        What was removed; one that cannot be is left for the next day.
+    """
+    removed: list[Path] = []
+    for path in _stale_bazel(root / BAZEL_OUTPUT_ROOT, now):
+        if _removed(path):
+            removed.append(path)
+    for name, bound in bounds.items():
+        folder = root / name
+        if name == BAZEL_REPOSITORY_CACHE:
+            folder = folder / "content_addressable"
+        removed += _trim_folder(folder, bound, now)
+    held = sum(size(root / name) for name in bounds)
+    if held > TOTAL:
+        print(  # noqa: T201
+            f"The cache root {root} holds {_human(held)}, past "
+            f"{_human(TOTAL)}, and what remains was used within the last "
+            f"hour or is Bazel's own.\n"
+            f"Fix: run any just command again an hour after the last build, "
+            f"or remove the caches of a checkout you no longer use",
+            file=sys.stderr,
+        )
+    with contextlib.suppress(OSError):
+        stamp = root / STAMP
+        stamp.touch()
+        os.utime(stamp, (now, now))
     return removed
 
 
