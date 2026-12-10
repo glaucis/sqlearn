@@ -46,11 +46,7 @@ What each kind takes, by the file's name (check_main.py's STEPS):
   `placed`, each at its own place), tagged `check`, `check_<kind>` and
   `tags`: //:typing_test,
   //:devdata_test, //:workflows_test, //:docs_test.
-- `sq_paths(name, srcs)`: a file listing the paths of `srcs`' files from
-  the checkout's root, one a line, empty when they have none, for an
-  argument `$(rootpaths)` would refuse on an empty filegroup
-  (//:checks_cover_test's `--excluded-from`: a fresh checkout, the runner's,
-  has nothing to exclude).
+(`sq_paths`, the file of the paths of a set of files, is in paths.bzl.)
 
 The settings a test's copy holds are those of the tools it runs alone, so a
 setting's change reruns the tests that read it: pyproject.toml (ruff, rumdl,
@@ -418,28 +414,6 @@ def sq_before_checks(what, name):
             name,
             native.package_name() or "the root's",
         ))
-
-def _paths_impl(ctx):
-    listing = ctx.actions.declare_file(ctx.label.name + ".txt")
-    ctx.actions.write(
-        listing,
-        "".join([f.short_path + "\n" for f in ctx.files.srcs]),
-    )
-    return [DefaultInfo(
-        files = depset([listing]),
-        runfiles = ctx.runfiles(files = [listing]),
-    )]
-
-sq_paths = rule(
-    implementation = _paths_impl,
-    doc = "A file listing the paths of the files of `srcs`, one a line, empty when they have none.",
-    attrs = {
-        "srcs": attr.label_list(
-            doc = "The files listed.",
-            allow_files = True,
-        ),
-    },
-)
 
 def sq_check(name, kind, files, settings = [], tools = {}, deps = [], size = "small", placed = {}, tags = []):
     """One test of a check of the whole repository, run by check_main.py.

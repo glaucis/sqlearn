@@ -285,7 +285,7 @@ its own: none reads another's format.
      after it stays warm.
   4. The organisation's Actions budget raised to about $5 a month (the whole
      50 GB costs about $2.80): Tomas's step, in GitHub's billing settings.
-  5. The slow tooling tests (`test__command`, `test___main__`, `test__runner`,
+  5. The slow tooling tests (`test__command`, `test___main__`,
      `test__bench`, `test__profile`) are sharded to run in parallel pieces,
      not rewritten a function a file.
   6. No paid remote cache for now; it stays an option for later.
@@ -415,9 +415,13 @@ fetched here is to be found.
   Bazel's model and less reliable.
 - The slow tests are the tooling's, not the library's (each one's last run):
   `test__command` 215 s, `test___main__` 148 s, `test__runner` 75 s,
-  `test__bench` 40 to 67 s, `test__profile` 50 s; the library's C++ tests
-  take seconds. Split a function or class a file, or sharded, they run in
-  parallel on every core, and an edit of one piece reruns that piece.
+  `test__bench` 40 to 67 s, `test__profile` 50 s; the library's C++ tests take
+  seconds. Measured again 2026-12-10 (part 2, task 7, this Mac, load 3 to 6):
+  `test__command` 55 s, `test___main__` 3 s, `test__bench` 24 s, `test__profile`
+  13 s; the four labels took 56.5 s before sharding and 34.0 s after
+  (`test__command` in two shards). `test__runner` no longer exists. Split a
+  function or class a file, or sharded, they run in parallel on every core, and
+  an edit of one piece reruns that piece.
 - How it is split today: Python, 603 targets, one a test file, on Python
   3.12 by change; their 3.13 and 3.14 copies are tagged `full` and run only
   in the full tier (corrected 2026-12-09: an earlier line here said every

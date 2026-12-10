@@ -33,8 +33,11 @@ pytest settings are in `pyproject.toml`.
   an undeclared file fails; a skip or a deselection its target does not list
   fails it; pytest's temporary folders and `HOME` are Bazel's `TEST_TMPDIR`,
   and the network is off. A test that must read the checkout itself (git's
-  state, the installed tools) is a `tree` target, and `external`, so it runs
-  every time.
+  state) is a `tree` and `external` target, so it runs every time; one that
+  needs the checkout only for a tool by path (`tools/bin`, the hooks'
+  commitlint) is `tree` alone and is cached. A target's `shard_count` runs its
+  cases in that many Bazel shards, in parallel (`test__command` has 2); a shard
+  runs the cases whose place in collection order is its index modulo the count.
 - A test marked `slow` is the larger-than-memory tier: its file's target
   deselects it (`-m "not slow"`), and its twin `<name>_slow` runs it in the
   full tier. `--strict-markers` rejects a marker that is not declared. A test
@@ -160,18 +163,23 @@ of git's common directory, the ten newest.
 ### `verify`
 
 `just verify local` is the by-change tier: the lockfile first (a stale one stops
-it there), then one `bazel query` and one `bazel test --config=dev
---test_tag_filters=-full //...`, each type's row read from the events and a row
-"by change, of no type" for the tests no type selects (the module's, DuckDB's
-step's, the SQL runner's, the root's), with the plain checks and `build module`
-in threads beside it. The row types and `build package` are left out, "the full
-tier's". `just verify local deep` runs every `full.sh` row afresh, one table
-line a row, with the plain checks, `build module` and `build package`. `verify`
-takes no type and no option, and never runs `fmt`, `bench` or the types a hand
-asks for (`build site`, `stubs`, `api`, `results`, `database`). Every piece runs
-even when one fails, so one failure hides no other's findings. Nothing is
-remembered but by Bazel: a passed tree's tests come from the cache, so a second
-`verify` after a fast-forward runs only the `external` tests.
+it there), then one `bazel query` and one
+`bazel test --config=dev --test_tag_filters=-full,-push //...`, each type's row
+read from the events and a row "by change, of no type" for the tests no type
+selects (the module's, DuckDB's step's, the SQL runner's, the root's), with the
+plain checks and `build module` in threads beside it. The row types and
+`build package` are left out, "the full tier's". `just verify local deep` runs
+every `full.sh` row afresh, one table line a row, with the plain checks,
+`build module` and `build package`. `verify` takes no type and no option, and
+never runs `fmt`, `bench` or the types a hand asks for (`build site`, `stubs`,
+`api`, `results`, `database`). Every piece runs even when one fails, so one
+failure hides no other's findings. Nothing is remembered but by Bazel: a passed
+tree's tests come from the cache, so a second `verify` after a fast-forward runs
+only the `external` tests, with `check commits` beside them (measured
+2026-12-10: a median 10.6 s at load 8 to 13; after `check commits` linted in
+parallel, `85abcb1`, a median 12.2 s at load 33 to 38, Spotlight's `mds_stores`
+the busiest process; after the review's fixes, `a22b40d`, a median 9.4 s at
+load 19 to 23: the 10 s mark met).
 
 A change to one page under `docs/architecture/` reruns that directory's format,
 lint and spelling tests, `//:docs_test`, the tests that declare the page
@@ -230,11 +238,26 @@ GitHub's macOS runner, 16 to 21 on Linux.
   taken by no check and named by none.
 - **The validation runners**: `//validation:validate_<area>_test`, tagged
   `check`, `check_validate` and `validate`.
-- **The `external` tests** run every time and never enter a cache: six of
-  `//tests/...`, `pins_test`, `//:checks_cover_test` and, on Linux,
-  `sandbox_test` (eight on macOS, nine on Linux); they read git's state of the
-  checkout, or must never answer from a cache. On Windows they are three: the
-  probe's `shell_test`, `pins_test` and `test_raw_layer`.
+- **The `external` tests** run every time and never enter a cache; they read
+  git's state of the checkout or must never answer from a cache. On macOS:
+  `//:checks_cover_test` (which also holds the hooks' executable bit in git's
+  index, for all four files of `.githooks/`) and
+  `//engine/bazel/tests:cmake_files_test`. On Linux, `sandbox_test` too. On
+  Windows: `cmake_files_test` and the probe's `shell_test`. `pins_test` is
+  `external` too but tagged `push`: the local by-change tier leaves out `full`
+  and `push` (`LEFT_OUT` in `validation/_bazel.py`), so a commit does not run
+  it; `.githooks/pre-push` runs it before a push (refusing the push when a pin
+  has moved), GitHub's by-change runs, whose filter leaves out `full` alone,
+  run it on every push, and the full tier runs it. The
+  hooks' tests (`//tests/githooks`), `test_links`, `test_raw_layer`,
+  `test_tools_by_path`, `test_no_linux_gcc` and `test__bazel` are cached: each
+  reads declared files only, and reruns when one of them changes.
+  `test__bazel_real`, the cases that ask the checkout's own Bazel, is cached
+  too (`tree`, `no-sandbox`), declaring every Bazel file and `//:checked_paths`.
+- **`//:checked_paths`** is a file of the checked files' paths, written at
+  analysis (`sq_paths`, `engine/bazel/paths.bzl`). It changes only when a file
+  is added, removed or renamed, never when one is edited, so a test that needs
+  git's listing and not the contents reads it, and stays cached.
 
 **What a bare `bazel build` builds.** `tools/bin/bazel build //engine/...` on
 macOS builds the sanitized DuckDB too (`//engine/bazel/duckdb:step_sanitized`,
@@ -622,13 +645,21 @@ they rerun: [Validation](validation.md).
 
 `tests/githooks/test_pre_commit.py`, `tests/githooks/test_pre_merge_commit.py`
 and `tests/githooks/test_commit_msg.py` make real commits and merges in scratch
-repositories that carry a copy of the hook. The pre-commit and pre-merge-commit
-tests put a stand-in `just` first on `PATH`, which notes its arguments and
-exits as it is told. The commit-message tests run the real commitlint, lent the
-checkout's `tools/bin`. Each of the three reads git's index of the checkout (the
-hook's executable bit), so they are `tree` and `external` targets, run every
-time; `test_pre_commit_secrets.py` runs from a copy, with the real `just` and
-gitleaks. They run on Python 3.12 alone, by change (`just test local python`).
+repositories that carry a copy of the hook; `tests/githooks/test_pre_push.py`
+makes real pushes from one to a scratch remote, with a stand-in
+`tools/bin/bazel` that notes its arguments
+(`test //engine/bazel/tests:pins_test`) and passes or fails as it is told: a
+failure refuses the push with Bazel's output, and a checkout without
+`tools/bin/bazel` is refused with its `Fix:`. The pre-commit and
+pre-merge-commit tests put a stand-in `just` first on `PATH`, which notes its
+arguments and exits as it is told. The commit-message tests run the real
+commitlint, lent the checkout's `tools/bin`. The four are cached targets, rerun
+when a hook, the justfiles, commitlint's rules or the tools change (the
+pre-commit and commit-message tests are `tree` targets, for `tools/bin` by
+path); each hook's executable bit in git's index is checked by
+`//:checks_cover_test`. `test_pre_commit_secrets.py` runs from a copy, with the
+real `just` and gitleaks. They run on Python 3.12 alone, by change
+(`just test local python`).
 
 ## Coverage
 

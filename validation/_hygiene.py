@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 RULES = Path(__file__).resolve().parents[1] / "commitlint.config.mjs"
@@ -169,10 +170,9 @@ def commits(root: Path) -> int:
     tool = _tool("commitlint")
     if messages is None or tool is None:
         return 1
-    code = 0
-    for name, message in messages:
-        subject = _linted(message)
-        done = subprocess.run(
+
+    def lint(entry: tuple[str, str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
             [
                 tool,
                 "--config",
@@ -181,11 +181,18 @@ def commits(root: Path) -> int:
                 "--no-color",
             ],
             cwd=root,
-            input=subject,
+            input=_linted(entry[1]),
             check=False,
             capture_output=True,
             text=True,
         )
+
+    # Each call is a subprocess (Node, about a second), so threads suffice;
+    # map keeps the results in the order of the messages.
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
+        results = list(pool.map(lint, messages))
+    code = 0
+    for (name, _), done in zip(messages, results, strict=True):
         if done.returncode not in ACCEPTED:
             _say(f"{name}\n{done.stdout}{done.stderr}")
             code = 1

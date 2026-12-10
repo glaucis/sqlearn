@@ -630,14 +630,14 @@ def ran(repo):
 def test_verify_is_one_by_change_bazel_run_with_the_plain_pieces_beside_it(
     whole, capfd
 ):
-    """``tests(//...)`` less ``full``, in one ``bazel test`` in dev, every
+    """``tests(//...)`` less ``full`` and ``push``, in one ``bazel test`` in dev, every
     Bazel type's row read from its events; the plain checks and ``build
     module`` each started before Bazel ends; the full tier's types left to
     ``deep``; no recipe of a Bazel type run, no full.sh."""
     stand_in(whole, "wait-for", *PLAIN)
     assert _command.run("verify", ["local"], whole) == 0
     (test,) = bazel_tests(whole)
-    assert "--test_tag_filters=-full" in test
+    assert "--test_tag_filters=-full,-push" in test
     assert "--config=dev" in test
     assert "--nocache_test_results" not in test
     assert len([c for c in bazel_calls(whole) if c[0] == "query"]) == 1
@@ -741,7 +741,7 @@ def test_a_sweep_fails_naming_a_test_cached_fast_and_failing_afresh(whole, capfd
     stand_in(whole, "fails", "//engine/src/core:core_test")
     assert _command.run("verify", ["local", "sweep"], whole) == 1
     fast, *rows_run = bazel_tests(whole)
-    assert "--test_tag_filters=-full" in fast
+    assert "--test_tag_filters=-full,-push" in fast
     assert "--nocache_test_results" not in fast
     assert rows_run == full_runs(whole)
     assert len(rows_run) == 4
@@ -768,7 +768,7 @@ def test_a_dry_verify_asks_bazel_and_lists_what_would_run(whole, capfd, monkeypa
     assert _command.run("verify", ["local"], whole) == 0
     (test,) = bazel_tests(whole)
     assert "--check_tests_up_to_date" in test
-    assert "--test_tag_filters=-full" in test
+    assert "--test_tag_filters=-full,-push" in test
     assert calls(whole) == ["bazel end"]
     out = capfd.readouterr().out
     assert "would run: 1 of 1 tests" in row(out, "test python")

@@ -283,18 +283,6 @@ def test_a_checkout_without_an_environment_is_refused_with_the_cure(scratch):
     assert not log.exists()
 
 
-def test_the_hook_is_committed_executable():
-    """The hook is committed with the executable bit, or git silently skips it."""
-    done = subprocess.run(
-        ["git", "ls-files", "-s", ".githooks/pre-commit"],
-        cwd=REPO,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert done.stdout.startswith("100755")
-
-
 MISFORMATTED = 'filegroup(name="a",srcs=["a.txt"])\n'
 """A Bazel file buildifier would change: its arguments on one line, unspaced."""
 

@@ -5,8 +5,9 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel:checks.bzl", "sq_check", "sq_checks", "sq_paths")
+load("//engine/bazel:checks.bzl", "sq_check", "sq_checks")
 load("//engine/bazel:declares_test.bzl", "sq_declares_test")
+load("//engine/bazel:paths.bzl", "sq_filter_files", "sq_paths")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_check_compatibility", "sq_on_our_platforms")
 load("//engine/bazel:tree.bzl", "sq_folder")
 
@@ -63,11 +64,16 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# What the tooling's Python tests read of the root (tests/validation).
+# What the tooling's Python tests read of the root (tests/validation): among
+# them the root's Bazel files, which test__bazel_real's own Bazel reads.
 exports_files(
     [
+        ".bazelignore",
         ".bazelrc",
         ".clangd",
+        "MODULE.bazel",
+        "MODULE.bazel.lock",
+        "REPO.bazel",
         ".gitmodules",
         "commitlint.config.mjs",
         "docs/benchmarks/gram.md",
@@ -335,11 +341,40 @@ sq_paths(
     srcs = [":excluded_files"],
 )
 
+# The paths of every checked file, sorted, written at analysis: no file's
+# content is an input, so a test that reads it (tests/docs/test_links.py) reruns
+# when a file is added, removed or renamed, never when one is edited. And the
+# Markdown among them, whose content that test reads.
+sq_paths(
+    name = "checked_paths",
+    srcs = [":checked_files"],
+    visibility = [
+        "//engine/bazel/tests:__pkg__",
+        "//tests:__subpackages__",
+    ],
+)
+
+sq_filter_files(
+    name = "checked_markdown",
+    srcs = [":checked_files"],
+    suffix = ".md",
+    visibility = ["//tests:__subpackages__"],
+)
+
+sq_filter_files(
+    name = "checked_engine_files",
+    srcs = [":checked_files"],
+    prefix = "engine/",
+    visibility = ["//tests:__subpackages__"],
+)
+
 # Every file of ours is checked or named as left out (engine/bazel/checks.bzl,
 # engine/bazel/checks_cover.py): the union of each package's checked and
 # excluded files against git's listing of the checkout, both ways. It reads
 # git's state of the checkout itself, so it runs every time and is never
-# cached. The folders Bazel never sees whose files git lists, each with why;
+# cached. Each hook of .githooks/ is in git's index executable (100755), which
+# the hooks' own tests used to read. The folders Bazel never sees whose files
+# git lists, each with why;
 # every .clang-format git lists is one the C++ format checks copy; every
 # Python file of src, tests, docs and validation is one //:typing_test
 # declares; and every C++ source of ours has its clang-tidy test, and its

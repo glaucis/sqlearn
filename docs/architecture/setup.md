@@ -341,10 +341,12 @@ adds the slow twins, `<name>_slow`, and each file on 3.13 and 3.14,
 `<name>_py313`, `<name>_py314` ([the Python versions](python-versions.md)).
 Each runs from a copy of the files it declares, with the network off and `HOME`
 its own; a test that skips without its target allowing it fails (the spec's
-§6.7). After an engine edit only the tests that import sqlearn rerun, and those
-marked `external`, which run every time (six of `//tests/...`; with `//...`,
-`pins_test`, `//:checks_cover_test`, and on Linux `sandbox_test`: eight on
-macOS, nine on Linux).
+§6.7). After an engine edit only the tests that import sqlearn rerun; none of
+`//tests/...` is marked `external` now. With `//...`, the `external` tests run
+every time: `//:checks_cover_test` and `cmake_files_test` on macOS, and
+`sandbox_test` besides on Linux; `pins_test`, `external` and tagged `push`,
+runs at push time instead ([the targets](testing.md), "The `external`
+tests").
 `just build local package` runs the wheel's tests and the licence check
 (`//engine/wheel:all`, `//tests/validation:test__licences`: its members, its
 metadata, an install with our own installer and the smoke test,

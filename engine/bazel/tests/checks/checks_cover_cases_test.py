@@ -96,6 +96,21 @@ def test_every_file_taken_passes(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_a_hook_without_its_executable_bit_fails(tmp_path: Path) -> None:
+    """A hook committed at 100644 is skipped by git without a word."""
+    root = _tree(tmp_path / "t", {".githooks/pre-commit": "#!/bin/sh\n"})
+    done = _run(root, _all(root))
+    assert done.returncode == 1
+    assert ".githooks/pre-commit" in done.stderr, done.stderr
+    assert "Fix: git update-index --chmod=+x .githooks/pre-commit" in done.stderr
+    subprocess.run(
+        [*GIT, "-C", str(root), "update-index", "--chmod=+x", ".githooks/pre-commit"],
+        check=True,
+    )
+    done = _run(root, _all(root))
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
 def test_an_untaken_file_fails_naming_it(tmp_path: Path) -> None:
     """A file git lists that no check takes: a package with no sq_checks()."""
     root = _tree(tmp_path / "t", {"docs/a.md": "a\n", "new/c.py": "c\n"})

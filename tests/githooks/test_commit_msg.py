@@ -427,15 +427,3 @@ def test_empty_rules_are_a_tooling_failure(scratch):
     assert done.returncode != 0
     assert "could not check this message" in done.stderr
     assert REFUSED not in done.stderr
-
-
-def test_the_hook_is_committed_executable():
-    """The hook is committed with the executable bit, or git silently skips it."""
-    done = subprocess.run(
-        ["git", "ls-files", "-s", ".githooks/commit-msg"],
-        cwd=REPO,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert done.stdout.startswith("100755")

@@ -82,7 +82,7 @@ _TOOLS_BIN = "@sq_test_tools//:tools_bin"
 _IDENTITY = "@sq_test_tools//:identity"
 
 # git among the tests' tools on Windows alone, whose system folders hold
-# none (test_raw_layer and the copy's git reads find it on the PATH there);
+# none (a git read in a test's copy finds it on the PATH there);
 # macOS and Linux keep the system's.
 SQ_TEST_GIT = sq_by_place(
     "the tests' git",
@@ -248,6 +248,7 @@ def sq_pytest(
         msvc = False,
         python_versions = SQ_PYTHON_VERSIONS,
         size = None,
+        shard_count = None,
         tags = []):
     """One test file, run by pytest from a copy of what it declares.
 
@@ -294,12 +295,20 @@ def sq_pytest(
         size: Bazel's size of `<name>` and of `<name>_slow`, each test's
             timeout the size's own; None, `<name>` is medium and its slow
             tier large.
+        shard_count: Bazel's shards of `<name>` and of `<name>_slow`, run at
+            once, each the tests whose place in collection order is its
+            index modulo the count (engine/bazel/pytest_main.py); None, one.
+            For a slow file, about one shard per 30 s of its time. The
+            coverage gate still runs the file whole, once.
         tags: Tags of every target of the file, beside those made here: a
             `check_<type>` tag makes it that type of `just check`
             (validation/_bazel.py's SELECTIONS).
     """
     if tree and placed:
         fail("{}: placed is for a copy, and tree = True runs from the checkout.\nFix: drop one".format(name))
+    if shard_count != None and (type(shard_count) != "int" or shard_count < 2):
+        fail(("{}: shard_count is {}; it must be a whole number of 2 or more.\n" +
+              "Fix: give 2 or more, or leave it out for one shard").format(name, shard_count))
     if slow and slow_only:
         fail("{}: slow_only makes the slow tier alone, and slow a twin beside <name>.\nFix: drop one".format(name))
     if tree and writable:
@@ -398,6 +407,7 @@ def sq_pytest(
         # MSVC's environment, empty but on Windows, which the main puts on
         # the test's (SQ_MSVC_PATH first on PATH).
         env = {"SQ_MSVC_" + key: value for key, value in MSVC_ENV.items()} if msvc else {},
+        shard_count = shard_count,
     )
     for version in python_versions:
         # uv runs the test's Python on every version, the default's too:

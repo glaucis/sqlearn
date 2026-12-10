@@ -57,7 +57,15 @@ that fails the run, each with a `Fix:` line, on:
   (pytest ignores an unknown deselection silently);
 - a test the marks deselected, when the target has no slow twin to run it
   (under `slow` with no twin, a slow_only target: a test not marked slow);
-- a run that collected or ran no test (pytest's exit 5 is 1 here).
+- a run that collected or ran no test (pytest's exit 5 is 1 here), unless
+  it is a shard whose part of the file's tests is empty.
+
+Under a target with `shard_count` (engine/bazel/pytest.bzl), Bazel runs it
+once a shard with TEST_SHARD_INDEX and TEST_TOTAL_SHARDS set: the main
+touches TEST_SHARD_STATUS_FILE, as Bazel requires of a test that shards, and
+runs only the tests left after the marks and deselections whose place in that
+order is TEST_SHARD_INDEX modulo TEST_TOTAL_SHARDS. Unset, it runs them all:
+the Python coverage gate, a target of its own, runs each file whole.
 
 An id is pytest's, under the root: `<file>::<test>`, with its parameters.
 """
@@ -120,12 +128,67 @@ MARKS = {
 `slow`: the macro gives `not slow` to `<name>` and `slow` to `<name>_slow`."""
 
 
+class Shard:
+    """The pytest plugin that keeps a shard's part of the tests (TEST_SHARD_*)."""
+
+    def __init__(self, index: int, total: int) -> None:
+        self.index = index
+        self.total = total
+        self.dropped: set[str] = set()
+        self.offered = 0
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_collection_modifyitems(
+        self, config: pytest.Config, items: list[pytest.Item]
+    ) -> None:
+        """Keep every TEST_TOTAL_SHARDS-th test from TEST_SHARD_INDEX on.
+
+        Last, after the marks and the target's deselections, so each shard
+        gets an even part of the tests that run.
+        """
+        self.offered = len(items)
+        kept = [t for n, t in enumerate(items) if n % self.total == self.index]
+        dropped = [t for n, t in enumerate(items) if n % self.total != self.index]
+        self.dropped.update(item.nodeid for item in dropped)
+        items[:] = kept
+        if dropped:
+            config.hook.pytest_deselected(items=dropped)
+
+
+def _shard() -> Shard | None:
+    """Return this run's shard, or None when Bazel does not shard the target.
+
+    Touches TEST_SHARD_STATUS_FILE: Bazel fails a sharded test that does not.
+    """
+    total = os.environ.get("TEST_TOTAL_SHARDS")
+    if not total:
+        return None
+    index = os.environ.get("TEST_SHARD_INDEX", "")
+    if not (total.isdigit() and index.isdigit() and int(index) < int(total)):
+        sys.exit(
+            f"TEST_SHARD_INDEX {index!r} of TEST_TOTAL_SHARDS {total!r} is not "
+            "a shard.\n"
+            "Fix: run the target through Bazel, which sets both "
+            "(shard_count, engine/bazel/pytest.bzl)"
+        )
+    status = os.environ.get("TEST_SHARD_STATUS_FILE")
+    if status:
+        Path(status).touch()
+    return Shard(int(index), int(total))
+
+
 class Guard:
     """The pytest plugin that holds a run to what its target lists."""
 
     def __init__(
-        self, allowed: list[str], deselected: list[str], marks: str, twin: bool
+        self,
+        allowed: list[str],
+        deselected: list[str],
+        marks: str,
+        twin: bool,
+        shard: Shard | None = None,
     ) -> None:
+        self.shard = shard
         self.allowed = set(allowed)
         self.deselected = set(deselected)
         self.marks = marks
@@ -152,6 +215,9 @@ class Guard:
         """
         for item in items:
             if item.nodeid in self.deselected:
+                continue
+            if self.shard is not None and item.nodeid in self.shard.dropped:
+                # Another shard runs it.
                 continue
             slow = item.get_closest_marker("slow") is not None
             if slow == MARKS[self.marks]:
@@ -720,8 +786,13 @@ def _pass(
         options += ["--junitxml", junit]
     for id in deselected:
         options += ["--deselect", id]
-    guard = Guard(allowed, deselected, marks, twin)
-    code = int(pytest.main(options + flags, plugins=[guard]))
+    shard = _shard()
+    guard = Guard(allowed, deselected, marks, twin, shard)
+    plugins: list[object] = [guard] if shard is None else [guard, shard]
+    code = int(pytest.main(options + flags, plugins=plugins))
+    if shard is not None and shard.offered and len(shard.dropped) == shard.offered:
+        # A shard past the file's tests: the other shards run them.
+        return code, guard.problems
     if code == pytest.ExitCode.NO_TESTS_COLLECTED or (code == 0 and not guard.ran):
         named = ", ".join(files)
         guard.problems.append(
