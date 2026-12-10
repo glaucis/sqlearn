@@ -342,8 +342,8 @@ def stores(
             "every command of tools/bin/bazel",
             "one output base a checkout, one install base a Bazel version",
             "the daily clean: a gone checkout's output base, another version's "
-            "install base unread for 7 days; by hand: tools/bin/bazel clean "
-            "--expunge",
+            "install base that no running server uses, created over an hour "
+            "ago; by hand: tools/bin/bazel clean --expunge",
         ),
         Store(
             "bazel-disk/",
@@ -770,10 +770,6 @@ DAY = 24 * 3600
 RECENT = 3600
 """Nothing read or written within this many seconds is removed."""
 
-INSTALL_IDLE = 7 * DAY
-"""An install base of a Bazel version other than the pinned one goes once it
-has not been read for this many seconds: a Bazel server lives three hours at
-most, so none still runs from it."""
 
 PINNED_BAZEL = Path(__file__).resolve().parents[1] / ".bazelversion"
 """The file naming the Bazel version the checkout pins."""
@@ -796,20 +792,6 @@ def _last_use(path: Path) -> float:
     except OSError:
         return 0.0
     return max(info.st_atime, info.st_mtime)
-
-
-def _tree_read(path: Path) -> float:
-    """Return the newest access time of `path` and everything under it.
-
-    For a Bazel install base, whose files Bazel dates ten years ahead, so
-    that their modification times say nothing of their use.
-    """
-    newest = 0.0
-    inside = path.rglob("*") if _real(path) and path.is_dir() else ()
-    for found in (path, *inside):
-        with contextlib.suppress(OSError):
-            newest = max(newest, found.lstat().st_atime)
-    return newest
 
 
 def _tree_use(path: Path) -> float:
@@ -891,24 +873,78 @@ def _pinned_bazel() -> str | None:
     return _file_text(PINNED_BAZEL) or None
 
 
-def _stale_bazel(output_root: Path, now: float) -> list[Path]:
-    """Return what of Bazel's output root `output_root` is stale: each output
-    base whose recorded checkout no longer exists and that was not used within
-    ``RECENT`` of `now`, and each install base that is not the pinned
-    version's and was not read within ``INSTALL_IDLE`` of `now`, judged by
-    its access times alone."""
+def _created(path: Path) -> float:
+    """Return when the folder `path` was created: its birth time where the
+    platform keeps one, else its status-change time; 0 when unreadable."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return 0.0
+    return float(getattr(info, "st_birthtime", info.st_ctime))
+
+
+def _alive(pid_file: Path) -> bool:
+    """Return whether the Bazel server whose pid `pid_file` records is
+    running: a signal 0 reaches it, or it is another user's. On Windows,
+    where no signal 0 exists, every recorded server counts as running."""
+    text = _file_text(pid_file)
+    if text is None or not text.isdigit() or int(text) <= 0:
+        return False
+    if sys.platform == "win32":
+        return True
+    try:
+        os.kill(int(text), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _served(output_root: Path) -> set[Path]:
+    """Return the real paths of the install bases that a running server
+    uses: each output base of `output_root` links its own (``install``), and
+    records its server's pid in ``server/server.pid.txt``."""
+    used = set()
+    for base in _children(output_root):
+        link = base / "install"
+        if base.name == "install" or not link.is_symlink():
+            continue
+        if _alive(base / "server" / "server.pid.txt"):
+            with contextlib.suppress(OSError, RuntimeError):
+                used.add(link.resolve())
+    return used
+
+
+def _stale_bazel(
+    output_root: Path, now: float, created: Callable[[Path], float] = _created
+) -> list[Path]:
+    """Return what of Bazel's output root `output_root` is stale.
+
+    Each output base whose recorded checkout no longer exists and that was
+    not used within ``RECENT`` of `now`; and each install base that is not
+    the pinned version's, that no running server uses (``_served``), and
+    whose folder was not created within ``RECENT`` of `now`, by `created`,
+    so that a client that has just unpacked one keeps it until its server
+    starts. Neither the access nor the modification times of an install base
+    count: judging reads them, and Bazel dates its files ten years ahead.
+    """
     found = []
     pinned = _pinned_bazel()
     for base in _children(output_root):
         if base.name == "install":
             if pinned is None:
                 continue
+            served = _served(output_root)
             for install in _children(base):
                 label = _file_text(install / "build-label.txt")
                 if (
                     label is not None
                     and label != pinned
-                    and now - _tree_read(install) >= INSTALL_IDLE
+                    and install.resolve() not in served
+                    and now - created(install) >= RECENT
                 ):
                     found.append(install)
             continue
@@ -930,6 +966,7 @@ def trim_root(
     bounds: Mapping[str, int] = BOUNDS,
     *,
     say: Callable[[str], None] = _say_out,
+    created: Callable[[Path], float] = _created,
 ) -> list[Path]:
     """Keep the cache root `root` within its bounds, then stamp it.
 
@@ -937,7 +974,8 @@ def trim_root(
     time), the files past each bound of `bounds` (``bazel-repo`` its
     ``content_addressable/`` alone), every Bazel output base whose checkout no
     longer exists, never anything used within the last hour, and every Bazel
-    install base but the pinned version's not read for ``INSTALL_IDLE``.
+    install base but the pinned version's that no running server uses and
+    that was not created within the last hour.
     Writes ``.trimmed``, also when it warns. Past ``TOTAL``, the whole root
     measured after trimming, it says a warning with a ``Fix:`` line and
     removes nothing more.
@@ -953,6 +991,9 @@ def trim_root(
     say : callable, optional
         What the warning is given to; printed to standard output when
         omitted.
+    created : callable, optional
+        When a folder was created, in seconds since the epoch; its birth time
+        (else its status-change time) when omitted.
 
     Returns
     -------
@@ -960,7 +1001,7 @@ def trim_root(
         What was removed; one that cannot be is left for the next day.
     """
     removed: list[Path] = []
-    for path in _stale_bazel(root / BAZEL_OUTPUT_ROOT, now):
+    for path in _stale_bazel(root / BAZEL_OUTPUT_ROOT, now, created):
         if _removed(path):
             removed.append(path)
     for name, bound in bounds.items():

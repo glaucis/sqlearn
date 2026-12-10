@@ -144,7 +144,10 @@ if it is missing.
 A clean runs at the end of a command once a day (`.trimmed`): it keeps each
 bounded folder within its bound (`BOUNDS` in `validation/_stores.py`), removes
 an output base whose checkout is gone and an install base of another Bazel
-version not read for 7 days, then measures the whole root, every folder of it.
+version that no running server uses (an output base's `install` link names it
+and the pid in its `server/server.pid.txt` is running) and whose folder was
+created over an hour ago, never judged by access or modification times, then
+measures the whole root, every folder of it.
 Past 60 GB (`TOTAL`) it prints a warning in the command's output, with a
 `Fix:` line: remove the worktrees you no longer use, whose output bases the
 next daily clean then removes, or lower a bound in `BOUNDS`; the clean checks

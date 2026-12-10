@@ -3,6 +3,7 @@
 import datetime
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -889,34 +890,115 @@ def test_trim_removes_an_orphaned_output_base(tmp_path: Path) -> None:
     assert recent.exists()
 
 
-def _install_base(root: Path, name: str, label: str, read: float) -> Path:
-    """Make an install base of `root` for Bazel `label`, last read `read` ago
-    and modified, as Bazel dates its files, ten years ahead of `NOW`."""
+def _install_base(root: Path, name: str, label: str) -> Path:
+    """Make an install base of `root` for Bazel `label`, read just now and
+    modified, as Bazel dates its files, ten years ahead of now."""
     base = root / "bazel" / "install" / name
-    ahead = NOW + 10 * 365 * DAY
-    for path in (base / "build-label.txt", base / "A-server.jar"):
-        _file(path, 1, 0)
+    now = time.time()
+    ahead = now + 10 * 365 * DAY
+    base.mkdir(parents=True)
     (base / "build-label.txt").write_text(label)
+    (base / "A-server.jar").write_bytes(b"x")
     for path in (base / "build-label.txt", base / "A-server.jar", base):
-        os.utime(path, (NOW - read, ahead))
+        os.utime(path, (now, ahead))
     return base
 
 
-def test_trim_removes_another_versions_install_base_unread_for_a_week(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An install base is judged by its access time alone, Bazel dating its
-    files ten years ahead: another version's unread for 7 days goes; one
-    read within the week, or the pinned version's, stays."""
+def _server(root: Path, name: str, install: Path, pid: int) -> Path:
+    """Make an output base of `root` whose ``install`` link names `install`
+    and whose server records `pid`, its checkout still there."""
+    base = root / "bazel" / name
+    (base / "server").mkdir(parents=True)
+    (base / "DO_NOT_BUILD_HERE").write_text(str(root))
+    (base / "install").symlink_to(install)
+    (base / "server" / "server.pid.txt").write_text(f"{pid}\n")
+    return base
+
+
+def _dead_pid() -> int:
+    """Return the pid of a process that has ended."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
+def _pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin Bazel 9.3.3 for ``trim_root``."""
     (tmp_path / "pin").write_text("9.3.3\n")
     monkeypatch.setattr(_stores, "PINNED_BAZEL", tmp_path / "pin")
-    idle = _install_base(tmp_path, "idle", "9.0.0", 8 * DAY)
-    week = _install_base(tmp_path, "week", "9.0.0", 6 * DAY)
-    pinned = _install_base(tmp_path, "pinned", "9.3.3", 30 * DAY)
-    removed = _stores.trim_root(tmp_path, NOW, {})
-    assert removed == [idle]
-    assert not idle.exists()
-    assert week.exists() and pinned.exists()
+
+
+def _long_ago(_path: Path) -> float:
+    """Say a folder was created a day before now."""
+    return time.time() - DAY
+
+
+def test_trim_removes_another_versions_install_base_no_live_server_uses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another version's install base that no live server uses goes, though
+    it was read just now and Bazel dates its files ten years ahead; the pinned
+    version's stays, with no server either."""
+    _pin(tmp_path, monkeypatch)
+    other = _install_base(tmp_path, "other", "9.0.0")
+    pinned = _install_base(tmp_path, "pinned", "9.3.3")
+    removed = _stores.trim_root(tmp_path, time.time(), {}, created=_long_ago)
+    assert removed == [other]
+    assert not other.exists()
+    assert pinned.exists()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="no symbolic link without privileges, and a server is never "
+    "judged ended on Windows",
+)
+def test_trim_keeps_an_install_base_a_live_server_uses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another version's install base stays while an output base whose
+    server is running links to it."""
+    _pin(tmp_path, monkeypatch)
+    used = _install_base(tmp_path, "used", "9.0.0")
+    _server(tmp_path, "aaa", used, os.getpid())
+    assert _stores.trim_root(tmp_path, time.time(), {}, created=_long_ago) == []
+    assert used.exists()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="no symbolic link without privileges, and a server is never "
+    "judged ended on Windows",
+)
+def test_trim_keeps_an_install_base_a_dead_server_used_only_in_its_first_hour(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A server that has ended keeps no install base: one created a day ago
+    goes, one created within the hour (a client that has just unpacked it)
+    stays."""
+    _pin(tmp_path, monkeypatch)
+    dead = _dead_pid()
+    old = _install_base(tmp_path, "old", "9.0.0")
+    new = _install_base(tmp_path, "new", "9.1.0")
+    _server(tmp_path, "aaa", old, dead)
+    _server(tmp_path, "bbb", new, dead)
+
+    def created(path: Path) -> float:
+        return _long_ago(path) if path == old else time.time()
+
+    assert _stores.trim_root(tmp_path, time.time(), {}, created=created) == [old]
+    assert new.exists()
+
+
+def test_trim_keeps_a_just_unpacked_install_base_by_its_real_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no `created` given, an install base made just now is within its
+    first hour by the folder's own creation time, so it stays."""
+    _pin(tmp_path, monkeypatch)
+    fresh = _install_base(tmp_path, "fresh", "9.0.0")
+    assert _stores.trim_root(tmp_path, time.time(), {}) == []
+    assert fresh.exists()
 
 
 def test_trim_warns_past_the_total(
