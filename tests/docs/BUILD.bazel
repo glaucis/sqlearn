@@ -42,13 +42,16 @@ sq_pytest_files(
             ]),
             "imports_sqlearn": True,
         },
-        # It reads every Markdown file git tracks (git ls-files, git
-        # check-ignore) and every file a link names: its reads are the
-        # repository's and git's state of the checkout, so it runs every time.
+        # It reads the checked Markdown files and the paths of every checked
+        # file (//:checked_paths, written at analysis, no git): it reruns when
+        # a Markdown file is edited, or any file is added, removed or renamed.
+        # A link to a file the checks do not take counts as missing.
         "test_links.py": {
-            "external": True,
+            "data": [
+                "//:checked_markdown",
+                "//:checked_paths",
+            ],
             "tags": ["check_links"],
-            "tree": True,
         },
         "test_site.py": {
             "data": [
