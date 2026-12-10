@@ -56,9 +56,11 @@ by-change tier leaves it out (`-full,-push`) and GitHub's by-change runs
 (`-full`) keep it on every push; the Windows skip list takes
 `test_no_linux_gcc`, `test_cache_root` and `test_bazel_wrapper` (the last two
 missed in part 1); the parallel-lint test proves overlap with no clock and no
-skip. Merged with its pass mark met; `just verify local sweep` (up to an hour on
-every core), the audit of every converted test's declarations, waits on his
-word. The plan:
+skip. Merged with its pass mark met; then `just verify local sweep` on
+`0785c8d`, on his word, 2026-12-10 19:49 to 20:19: passed, 29 minutes (1,761 s)
+at load 3 to 17, every full-tier row green (dev 1,107 tests, release 528,
+llvm-dev 485, the sanitizers, fuzzing, mutation, both coverages), and no missed
+rerun named. The plan:
 `docs/plans/archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md`.
 Parts 3 to 7 are not written or started: Linux arm64, Windows arm64, DuckDB in
 Bazel, `just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b
@@ -197,7 +199,7 @@ and cost (the runners are free: the repository is public).
 1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved), by
    its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
    folder, is done; part 2 (the `external` tests and sharding) is done, its
-   sweep waiting on his word; next part 3's plan; then Linux arm64, Windows
+   sweep passed; next part 3's plan; then Linux arm64, Windows
    arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub. Before Phase 3b,
    on his word (2026-12-10: "Yes, all three"). It takes in the old item 2's
    "what still runs twice" where the two meet.
@@ -220,8 +222,7 @@ and cost (the runners are free: the repository is public).
 
 Later, in no order: #89 Windows (stage 3, then 4, paused; stages 1 and 2 are
 under Bazel since part 8; `docs/plans/2026-11-30-windows.md`; the comment on
-#89 saying so is not written); #91 (a cold run compiles DuckDB twice); a sweep
-(`just verify local sweep`, up to an hour on every core, on his word); the long
+#89 saying so is not written); #91 (a cold run compiles DuckDB twice); the long
 shell bodies into script files; the tools moved out of `validation/` (Tomas,
 2026-11-30, "A then C"); a sandbox around a sweep's checks (the archived ADR
 0080: not to be started until he says so); the first GPU kernel (#84) needs

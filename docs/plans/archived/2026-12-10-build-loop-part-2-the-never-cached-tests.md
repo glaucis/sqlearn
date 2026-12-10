@@ -325,9 +325,12 @@ likely first; each has its test in the task named:
   that touches none of them (`test_links`, the hooks', `test__bazel_real`
   cached). Each result written down. A planted test file needs its entry in
   that package's BUILD options (`sq_pytest_files` refuses an unlisted file).
-- [ ] **Step 3: `just verify local sweep`** once (up to an hour on every core:
-  ask Tomas first, with its cost); its missed-rerun check now covers the
-  converted tests. Waiting on Tomas's word (2026-12-10).
+- [x] **Step 3: `just verify local sweep`** once (up to an hour on every core:
+      ask Tomas first, with its cost); its missed-rerun check now covers the
+      converted tests. `just verify local sweep` on `0785c8d`, on his word,
+      2026-12-10 19:49 to 20:19: passed, 29 minutes (1,761 s) at load 3 to 17,
+      every full-tier row green (dev 1,107 tests, release 528, llvm-dev 485, the
+      sanitizers, fuzzing, mutation, both coverages), and no missed rerun named.
 - [x] **Step 4: The docs** as listed; `just fmt local all`,
   `just check local all`, `just verify local`.
 - [x] **Step 5: Commit**: `docs: the never-cached tests cached`, the index
