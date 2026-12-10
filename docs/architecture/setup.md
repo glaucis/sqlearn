@@ -130,15 +130,32 @@ the wheel is Bazel's (`just build local package`).
 
 ### The cache root
 
-Every cache of the machine is in one folder, the cache root: `sqlearn_cache`,
-beside the main checkout (`SQ_CACHE` names another place; `tools/cache_root.sh`
-finds it). Every checkout and worktree of the machine shares it: `bazel/` (an
-output base each, and the install bases), `bazel-disk/`, `bazel-repo/`, `uv/`
-(`UV_CACHE_DIR`), `pixi/` and DuckDB's two ccaches. Each is a row of
-[the stores](stores.md), with its bound and what cleans it; a clean runs at the
-end of a command once a day, and warns when the root passes 60 GB. On GitHub's
-runners the root is the home's `.cache/sqlearn`. Every `just` command, even
-`just --list`, creates the root if it is missing.
+The caches every checkout and worktree of the machine shares are in one
+folder, the cache root: `sqlearn_cache`, beside the main checkout (`SQ_CACHE`
+names another place, a whole path; `tools/cache_root.sh` finds it and refuses
+any other): `bazel/` (an output base each, and the install bases),
+`bazel-disk/`, `bazel-repo/`, `uv/` (`UV_CACHE_DIR`), `pixi/` and DuckDB's two
+ccaches. What is each checkout's own stays in it: `tools/.pixi/` and
+`tools/.pixi-bin/`, `.venv/`, `build/`, the linters' caches and the others of
+[the stores](stores.md)' Mac table. Each is a row of that table, with its bound
+and what cleans it. Every `just` command, even `just --list`, creates the root
+if it is missing.
+
+A clean runs at the end of a command once a day (`.trimmed`): it keeps each
+bounded folder within its bound (`BOUNDS` in `validation/_stores.py`), removes
+an output base whose checkout is gone and an install base of another Bazel
+version not read for 7 days, then measures the whole root, every folder of it.
+Past 60 GB (`TOTAL`) it prints a warning in the command's output, with a
+`Fix:` line: remove the worktrees you no longer use, whose output bases the
+next daily clean then removes, or lower a bound in `BOUNDS`; the clean checks
+again in a day. The bounds, as the build loop's spec gives them, sum past
+60 GB with the output bases (40 GiB, 10, 10 and 4 GB, and 6 to 7 GB an output
+base), so the warning can come every day until the bounds are tuned.
+
+On GitHub's runners `bazel.yml` and `site.yml` set `SQ_CACHE` to the home's
+`.cache/sqlearn`, the folder their Actions cache saves; every other workflow
+gets the default root, `sqlearn_cache` beside the checkout in the runner's
+workspace.
 
 `tools/bin/bazel` writes `.bazelrc.cache` into the checkout before each
 command, which names the root's three Bazel folders; git ignores it, and it is

@@ -5,11 +5,11 @@ versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-10 · Branch: `build-loop-part-1` (part 1 of the build loop,
 not merged), and `main` ·
-Checks: `just verify local` passed on `92501c0` (70.5 s), the last code
-change; `bazel.yml` green on `main` at the merge `6e27a64` on all five places
-(macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
-windows-x64 48143300463, windows-arm64 48143308449); every commit since is
-docs alone, each passing `just check local links`
+Checks: `just verify local` passed on `build-loop-part-1` at `8d40f9b`
+(about 185 s, load 12), the last code change, with the docs commit after it
+in the tree; on `main`, `bazel.yml` green at the merge `6e27a64` on all five
+places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
+48143295277, windows-x64 48143300463, windows-arm64 48143308449)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -72,11 +72,14 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
-- **Remove the old caches of sqlearn's**, no longer read since part 1:
-  `~/.cache/sqlearn` (the old Bazel stores and ccaches, now copies in the
-  root), `~/.cache/uv` and `~/Library/Caches/rattler` (about 30 GB in all;
-  sizes to be read before asking; it cannot be undone). Part 1's row waits on
-  it. (since 2026-12-10)
+- **Remove `~/.cache/sqlearn`**, no longer read since part 1: 22 GB by `du`
+  (`bazel` 6.9, `bazel-disk-cache` 10, `bazel-repository-cache` 3.9, the two
+  ccaches 0.6), less freed, since the root's copies are APFS clones sharing
+  its blocks; it cannot be undone. The old Bazel server still running on it
+  (its output root `~/.cache/sqlearn/bazel`) must be shut down first. Not
+  `~/.cache/uv` (4.7 GB) nor `~/Library/Caches/rattler` (2.0 GB): they are
+  every project's, and uv outside `just` still reads `~/.cache/uv`. Part 1's
+  row waits on it. (since 2026-12-10)
 - **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
   Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
   on 2026-12-10. (since 2026-12-10)

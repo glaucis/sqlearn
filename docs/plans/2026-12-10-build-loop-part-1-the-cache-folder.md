@@ -312,12 +312,14 @@ likely first; each has its test in the task named:
   disk-cache hits. A median slower than step 1's stops the part (the index
   plan's rule).
 - [ ] **Step 4: Ask Tomas** (waiting: the controller asks) before removing
-      `~/.cache/sqlearn` and the old `~/.cache/uv` and
-      `~/Library/Caches/rattler` copies of sqlearn's: what, how big, that it
-      cannot be undone. Remove them only on his word.
+      `~/.cache/sqlearn` alone (22 GB by `du`, less freed: APFS clones), its
+      old Bazel server shut down first: what, how big, that it cannot be
+      undone. Remove it only on his word. `~/.cache/uv` and
+      `~/Library/Caches/rattler` are every project's, and stay (the final
+      review's ruling).
 - [x] **Step 5: The docs**: the stores page's rows, `setup.md`'s description
   of where the caches are, `HANDOFF.md`, the index plan's part 1 row and
   "Measured"; `just fmt local all`, `just check local all`,
   `just verify local`.
-- [ ] **Step 6: Commit**: `docs: the cache root on the stores page`, the
+- [x] **Step 6: Commit**: `docs: the cache root on the stores page`, the
   index plan's row ticked in it.

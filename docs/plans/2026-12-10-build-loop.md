@@ -67,7 +67,7 @@ drives. GitHub last: it waits on the budget's raise.
 
 | | Part | Plan | Pass mark | State |
 | --- | --- | --- | --- | --- |
-| [ ] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built on `build-loop-part-1`; the old `~/.cache/sqlearn`, `~/.cache/uv` and `~/Library/Caches/rattler` wait on Tomas's word to be removed |
+| [ ] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built on `build-loop-part-1`; the old `~/.cache/sqlearn` waits on Tomas's word to be removed (`~/.cache/uv` and `~/Library/Caches/rattler` are every project's, and stay) |
 | [ ] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | written when part 1 is done | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | not started |
 | [ ] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | written when part 2 is done | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | not started |
 | [ ] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | written when part 3 is done | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | not started |
@@ -123,9 +123,11 @@ minutes after a merge, 10 warm (2026-12-08).
 
 ## Waiting on Tomas
 
-- Removing the old stores of part 1 (step 4 of its task 7): `~/.cache/sqlearn`,
-  `~/.cache/uv` and `~/Library/Caches/rattler`, no longer read; it cannot be
-  undone. Part 1's row is ticked after it.
+- Removing the old store of part 1 (step 4 of its task 7): `~/.cache/sqlearn`
+  alone, no longer read, 22 GB by `du` (less freed: the root's copies are APFS
+  clones sharing its blocks), its old Bazel server shut down first; it cannot
+  be undone. `~/.cache/uv` and `~/Library/Caches/rattler` are every project's
+  and stay. Part 1's row is ticked after it.
 - The Spotlight setting: the cache root added to its Privacy list (System
   Settings), his to set.
 - The organisation's Actions budget raised to about $5 a month (part 7 waits
