@@ -29,17 +29,17 @@ the workflows and the checks, and a daily clean to its bounds (stores page). The
 tools stay in each checkout. Measured on this Mac: `just verify local` 32.3 s
 against 31.9 s before; a new worktree's `just test local engine` 37 s, no
 compile. The final review of the branch is done and its fixes in (`8d40f9b`,
-`dfd3f97`), all but one finding:
-**install bases of another Bazel version are not removed in practice**, though
-the stores page and `setup.md` say they are after 7 days unread; the judgment
-reads `build-label.txt` and lists the folders, which refreshes the very access
-times it tests (its test hides this with a fixed clock). The proposed fix: keep
-a base while any output base's live server uses it (`server/server.pid.txt`),
-not by access time. Not done: that fix, the merge into `main`, and Tomas's word
-on removing `~/.cache/sqlearn` (below), after which the index plan's part 1 row
-is ticked. Parts 2 to 7 are not written or started: the never-cached tests and
-sharding, Linux arm64, Windows arm64, DuckDB in Bazel, `just loop` and the
-hooks, GitHub (waits on the budget). Before Phase 3b (his ruling).
+`dfd3f97`), and the last finding fixed and re-reviewed (`19cfbd0`): an install
+base of another Bazel version goes when no live server uses it, judged by the
+output bases' `install` links and `server/server.pid.txt`, not by access time
+(which the judgment itself refreshed). Left for later: on Windows Bazel links
+`install` with a junction, which the check does not follow (`is_junction()`);
+the clean does not run on a Windows machine of ours yet. Not done: the merge
+into `main`, and Tomas's word on removing `~/.cache/sqlearn` (below), after
+which the index plan's part 1 row is ticked. Parts 2 to 7 are not written or
+started: the never-cached tests and sharding, Linux arm64, Windows arm64, DuckDB
+in Bazel, `just loop` and the hooks, GitHub (waits on the budget). Before Phase
+3b (his ruling).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.
