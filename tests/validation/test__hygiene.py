@@ -1,7 +1,9 @@
 """Tests of the checks of the commits and the files (``validation._hygiene``)."""
 
+import os
 import shutil
 import subprocess
+import time
 
 import pytest
 
@@ -137,6 +139,35 @@ def test_a_revert_of_a_revert_passes(repo, capsys):
     """Git reverts a revert with a subject that nests the first."""
     commit(repo, revert(revert("feat: add a thing").split("\n")[0]))
     assert _hygiene.commits(repo) == 0, capsys.readouterr().out
+
+
+@pytest.mark.skipif(
+    (os.cpu_count() or 1) < 4, reason="the timing needs 4 CPUs to run 4 calls at once"
+)
+def test_commits_lints_in_parallel_and_reports_in_order(repo, monkeypatch, capsys):
+    """The messages are linted at once, and the refused are named in commit order."""
+    stand_in = repo.parent / "commitlint"
+    stand_in.write_text(
+        "#!/bin/sh\nsleep 0.5\nmsg=$(cat)\n"
+        'case "$msg" in *REFUSE*) echo "refused: $msg"; exit 1;; esac\n'
+    )
+    stand_in.chmod(0o755)
+    monkeypatch.setattr(shutil, "which", lambda name: str(stand_in))
+    for subject in (
+        "feat: one REFUSE",
+        "feat: two",
+        "feat: three REFUSE",
+        "feat: four",
+    ):
+        commit(repo, subject)
+    began = time.monotonic()
+    assert _hygiene.commits(repo) == 1
+    elapsed = time.monotonic() - began
+    out = capsys.readouterr().out
+    assert out.index("three REFUSE") < out.index("one REFUSE")  # git log order
+    assert "feat: two" not in out
+    assert "feat: four" not in out
+    assert elapsed < 1.5, f"four calls of 0.5 s took {elapsed:.2f} s: not in parallel"
 
 
 def test_no_commitlint_is_a_failure(repo, monkeypatch, capsys):
