@@ -1,9 +1,9 @@
 """What ``just stores`` says: the Mac's stores, their sizes, ages and cleaners."""
 
 import datetime
-import hashlib
 import os
 import subprocess
+import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -38,23 +38,113 @@ def test_every_store_of_the_page_is_listed(tmp_path: Path) -> None:
     assert names == _page_names()
 
 
-def test_bazels_folders_are_stores(tmp_path: Path) -> None:
-    """Bazel's four folders outside the checkout have their rows."""
+def test_the_cache_roots_folders_are_stores(tmp_path: Path) -> None:
+    """The cache root, its stamp, Bazel's three folders in it and the file
+    that names them have their rows."""
     names = [s.name for s in _stores.stores(tmp_path, **_caches(tmp_path))]
     assert {
-        "Bazel's output base",
-        "Bazel's install base",
-        "Bazel's disk cache",
-        "Bazel's repository cache",
+        "The cache root",
+        ".trimmed",
+        "bazel/",
+        "bazel-disk/",
+        "bazel-repo/",
+        ".bazelrc.cache",
     } <= set(names)
 
 
-def test_bazels_folders_are_those_bazelrc_names() -> None:
-    """The rows measure the folders ``.bazelrc`` gives every command."""
-    lines = (REPO / ".bazelrc").read_text().splitlines()
-    assert f"startup --output_user_root={_stores.BAZEL_OUTPUT_ROOT}" in lines
-    assert f"common --disk_cache={_stores.BAZEL_DISK_CACHE}" in lines
-    assert f"common --repository_cache={_stores.BAZEL_REPOSITORY_CACHE}" in lines
+def test_the_cache_root_row_is_the_whole_root(tmp_path: Path) -> None:
+    """The cache root's row measures every folder of it, as ``TOTAL`` does;
+    its stamp and the checkout's rc file are rows of their own."""
+    found = {s.name: s.path for s in _stores.stores(tmp_path, **_caches(tmp_path))}
+    assert found["The cache root"] == tmp_path / "cache-root"
+    assert found[".trimmed"] == tmp_path / "cache-root" / ".trimmed"
+    assert found[".bazelrc.cache"] == tmp_path / ".bazelrc.cache"
+
+
+def test_the_rows_name_the_bounds_and_cleaners_built(tmp_path: Path) -> None:
+    """No row names a bound or a cleaner of before the daily clean."""
+    found = {s.name: s for s in _stores.stores(tmp_path, **_caches(tmp_path))}
+    assert "40 GiB" in found["bazel-disk/"].bound
+    assert "the daily clean" in found["bazel-disk/"].cleaned_by
+    assert "the daily clean" in found["uv's cache, the rest"].cleaned_by
+    assert "the daily clean" in found["pixi's cache"].cleaned_by
+    assert "the daily clean" in found["bazel/"].cleaned_by
+    assert "30 days" in found["bazel-disk/"].bound
+    for store in found.values():
+        assert "Tomas" not in store.cleaned_by
+
+
+def test_the_disk_caches_bound_is_bazels(tmp_path: Path) -> None:
+    """``BOUNDS`` holds the disk cache to what ``.bazelrc`` gives Bazel, whose
+    ``G`` is 2**30 bytes (its ``ByteSizeConverter``)."""
+    rc = (REPO / ".bazelrc").read_text().splitlines()
+    assert "common --experimental_disk_cache_gc_max_size=40G" in rc
+    assert _stores.BOUNDS[_stores.BAZEL_DISK_CACHE] == 40 * 2**30
+
+
+def test_bazels_folders_are_those_the_cache_rc_names() -> None:
+    """``.bazelrc`` imports the file the wrapper writes, which names Bazel's
+    three folders in the cache root (``tools/bazel_cache_rc.sh``): the
+    folders the rows measure."""
+    rc = (REPO / ".bazelrc").read_text().splitlines()
+    assert "try-import %workspace%/.bazelrc.cache" in rc
+    script = (REPO / "tools" / "bazel_cache_rc.sh").read_text()
+    for folder in (
+        _stores.BAZEL_OUTPUT_ROOT,
+        _stores.BAZEL_DISK_CACHE,
+        _stores.BAZEL_REPOSITORY_CACHE,
+    ):
+        assert f'"$root/{folder}"' in script
+
+
+def test_the_stores_of_the_cache_root_are_under_sq_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no folder given, Bazel's and DuckDB's stores are in the cache
+    root ``SQ_CACHE`` names, as ``just`` exports it: the output base is the
+    output root ``bazel/``, the disk and repository caches beside it."""
+    root = tmp_path / "cache root"
+    monkeypatch.setenv("SQ_CACHE", str(root))
+    caches = {
+        **_caches(tmp_path),
+        "bazel_output_root": None,
+        "bazel_disk_cache": None,
+        "bazel_repository_cache": None,
+        "duckdb_ccache": None,
+        "duckdb_sanitize_ccache": None,
+        "cache_root": None,
+    }
+    found = {s.name: s.path for s in _stores.stores(tmp_path, **caches)}
+    assert found["The cache root"] == root
+    assert found["bazel/"] == root / "bazel"
+    assert found["bazel-disk/"] == root / "bazel-disk"
+    assert found["bazel-repo/"] == root / "bazel-repo"
+    assert found["DuckDB's ccache"] == root / "duckdb-ccache"
+    assert found["the sanitized DuckDB's ccache"] == root / "duckdb-sanitize-ccache"
+
+
+def test_without_sq_cache_the_root_is_the_scripts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without ``SQ_CACHE``, the root is what ``tools/cache_root.sh`` says for
+    the checkout: ``sqlearn_cache`` beside the main checkout."""
+    checkout = tmp_path / "work" / "sqlearn"
+    checkout.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(checkout)], check=True)
+    monkeypatch.delenv("SQ_CACHE", raising=False)
+    assert _stores.cache_root_of(checkout) == (tmp_path / "work").resolve() / (
+        "sqlearn_cache"
+    )
+
+
+def test_no_cache_root_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Outside a checkout and without ``SQ_CACHE``, no root is guessed: the
+    refusal carries the script's Fix: line."""
+    monkeypatch.delenv("SQ_CACHE", raising=False)
+    with pytest.raises(ValueError, match="Fix:"):
+        _stores.cache_root_of(tmp_path)
 
 
 def test_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
@@ -64,9 +154,26 @@ def test_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
     assert store.path == tmp_path / "duckdb-ccache"
     default = _stores.stores(tmp_path, **{**_caches(tmp_path), "duckdb_ccache": None})
     found = next(s for s in default if s.name == "DuckDB's ccache")
-    assert found.path == Path(_stores.DUCKDB_CCACHE).expanduser()
+    assert found.path == tmp_path / "cache-root" / _stores.DUCKDB_CCACHE
     repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
     assert f'"{_stores.DUCKDB_CCACHE}"' in repos
+
+
+def test_duckdbs_ccaches_take_the_root_bazelrc_cache_gives() -> None:
+    """``repos.bzl`` reads the root as ``.bazelrc.cache``'s ``--repo_env``
+    gives it, named in the rule's ``environ`` so a change refetches, and
+    refuses with a Fix: line when it is missing, never guessing the old
+    folder under the home. Bazel itself is not started here: a scratch
+    workspace would fetch every repository afresh."""
+    repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
+    assert 'rctx.getenv("SQ_CACHE", "")' in repos
+    assert 'environ = ["SQ_CACHE"]' in repos
+    assert "SQ_CACHE is not set for Bazel's repository rules" in repos
+    assert '"~/' not in repos
+    assert 'rctx.getenv("HOME"' not in repos
+    script = (REPO / "tools" / "bazel_cache_rc.sh").read_text()
+    line = '\'common --repo_env=SQ_CACHE=%s\\n\' "$(quoted "$root")"'
+    assert line in script
 
 
 def test_the_sanitized_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
@@ -79,19 +186,9 @@ def test_the_sanitized_duckdbs_ccache_is_a_store(tmp_path: Path) -> None:
         tmp_path, **{**_caches(tmp_path), "duckdb_sanitize_ccache": None}
     )
     found = next(s for s in default if s.name == "the sanitized DuckDB's ccache")
-    assert found.path == Path(_stores.DUCKDB_SANITIZE_CCACHE).expanduser()
+    assert found.path == tmp_path / "cache-root" / _stores.DUCKDB_SANITIZE_CCACHE
     repos = (REPO / "engine/bazel/toolchain/repos.bzl").read_text()
     assert f'"{_stores.DUCKDB_SANITIZE_CCACHE}"' in repos
-
-
-def test_bazels_output_base_is_the_checkouts_folder_of_its_root(
-    tmp_path: Path,
-) -> None:
-    """``<output root>/<MD5 of the checkout's real path>``, as ``bazel info
-    output_base`` says."""
-    digest = hashlib.md5(str(tmp_path.resolve()).encode()).hexdigest()
-    root = tmp_path / "root"
-    assert _stores._bazel_output_base(tmp_path, root) == root / digest
 
 
 def test_a_missing_store_has_size_zero(tmp_path: Path) -> None:
@@ -200,13 +297,36 @@ def test_pixis_cache_is_where_pixi_keeps_it(
 ) -> None:
     """Its variables first, pixi's own before the other, then the system's
     folder for caches."""
-    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR", "XDG_CACHE_HOME"):
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR", "XDG_CACHE_HOME", "SQ_CACHE"):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(_stores.sys, "platform", platform)
     assert _stores._pixi_cache() == tmp_path / expected
+
+
+def test_stores_finds_uv_and_pixi_in_the_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With ``SQ_CACHE`` set, uv's and pixi's caches are its ``uv`` and ``pixi``."""
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR", "UV_CACHE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SQ_CACHE", str(tmp_path / "root"))
+    assert _stores._uv_cache() == tmp_path / "root" / "uv"
+    assert _stores._pixi_cache() == tmp_path / "root" / "pixi"
+
+
+def test_no_root_leaves_uv_and_pixi_their_own_places(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An empty ``SQ_CACHE`` names no root, so pixi's default holds."""
+    for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SQ_CACHE", "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(_stores.sys, "platform", "darwin")
+    assert _stores._pixi_cache() == tmp_path / "Library/Caches/rattler/cache"
 
 
 def test_the_links_count_with_the_tools(tmp_path: Path) -> None:
@@ -257,12 +377,13 @@ def _caches(tmp_path: Path) -> dict[str, Path]:
     return {
         "uv_cache": tmp_path / "uv-cache",
         "pixi_cache": tmp_path / "pixi-cache",
-        "bazel_output_base": tmp_path / "bazel-output-base",
+        "bazel_output_root": tmp_path / "bazel-output-root",
         "bazel_disk_cache": tmp_path / "bazel-disk-cache",
         "bazel_repository_cache": tmp_path / "bazel-repository-cache",
         "duckdb_ccache": tmp_path / "duckdb-ccache",
         "duckdb_sanitize_ccache": tmp_path / "duckdb-sanitize-ccache",
         "temp": tmp_path / "temp",
+        "cache_root": tmp_path / "cache-root",
     }
 
 
@@ -649,3 +770,276 @@ def test_a_record_being_written_is_never_stale(tmp_path: Path) -> None:
     assert _stores.stale(root) == []
     assert _stores.clean_stale(root, uv_cache=tmp_path / "uvc") == []
     assert writing.exists()
+
+
+NOW = 1_800_000_000.0
+HOUR = 3600
+DAY = 24 * HOUR
+
+
+def _file(path: Path, nbytes: int, age: float) -> Path:
+    """Make a file of `nbytes` whose access and modification are `age` old."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"x" * nbytes)
+    os.utime(path, (NOW - age, NOW - age))
+    return path
+
+
+def _unit(path: Path) -> int:
+    """Return `path`'s size as ``trim_root`` measures it."""
+    return _stores.size(path)
+
+
+def test_trim_removes_the_oldest_past_a_bound(tmp_path: Path) -> None:
+    """Only the oldest file goes, enough to come under the bound."""
+    old = _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 3 * DAY)
+    mid = _file(tmp_path / "bazel-disk" / "cas" / "b", 100, 2 * DAY)
+    new = _file(tmp_path / "bazel-disk" / "ac" / "c", 100, DAY)
+    bound = _unit(mid) + _unit(new)
+    removed = _stores.trim_root(tmp_path, NOW, {"bazel-disk": bound})
+    assert removed == [old]
+    assert not old.exists()
+    assert mid.exists() and new.exists()
+
+
+def test_trim_leaves_bazels_own_folders_of_the_disk_cache(tmp_path: Path) -> None:
+    """``gc/`` and ``tmp/`` are Bazel's, old as they are."""
+    gc = _file(tmp_path / "bazel-disk" / "gc" / "a", 100, 9 * DAY)
+    tmp = _file(tmp_path / "bazel-disk" / "tmp" / "b", 100, 9 * DAY)
+    _file(tmp_path / "bazel-disk" / "cas" / "c", 100, 9 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"bazel-disk": 0})
+    assert gc.exists() and tmp.exists()
+
+
+def test_trim_removes_a_uv_entry_whole_or_not_at_all(tmp_path: Path) -> None:
+    """An unpacked wheel is judged by its newest file and goes with all of it."""
+    mixed = tmp_path / "uv" / "archive-v0" / "x"
+    _file(mixed / "a", 100, 5 * DAY)
+    _file(mixed / "b", 100, 60)
+    old = tmp_path / "uv" / "archive-v0" / "y"
+    _file(old / "a", 100, 5 * DAY)
+    _file(old / "b", 100, 4 * DAY)
+    tag = _file(tmp_path / "uv" / "CACHEDIR.TAG", 10, 9 * DAY)
+    removed = _stores.trim_root(tmp_path, NOW, {"uv": 0})
+    assert removed == [old]
+    assert not old.exists()
+    assert (mixed / "a").exists() and (mixed / "b").exists()
+    assert tag.exists()
+
+
+def test_trim_removes_a_pixi_package_with_its_lock(tmp_path: Path) -> None:
+    """A package and its ``.lock`` go together; a used one keeps its lock."""
+    gone = tmp_path / "pixi" / "pkgs" / "old-1-0"
+    _file(gone / "f", 100, 5 * DAY)
+    _file(gone.with_name("old-1-0.lock"), 1, 5 * DAY)
+    kept = tmp_path / "pixi" / "pkgs" / "new-1-0"
+    _file(kept / "f", 100, 60)
+    _file(kept.with_name("new-1-0.lock"), 1, 5 * DAY)
+    repodata = _file(tmp_path / "pixi" / "repodata" / "r", 100, 9 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"pixi": 0})
+    assert not gone.exists() and not gone.with_name("old-1-0.lock").exists()
+    assert kept.exists() and kept.with_name("new-1-0.lock").exists()
+    assert repodata.exists()
+
+
+def test_trim_takes_the_repository_caches_content_alone(tmp_path: Path) -> None:
+    """Bazel's own ``contents/`` is never trimmed."""
+    mine = _file(tmp_path / "bazel-repo" / "content_addressable" / "a", 100, DAY)
+    theirs = _file(tmp_path / "bazel-repo" / "contents" / "b", 100, 5 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"bazel-repo": 0})
+    assert not mine.exists()
+    assert theirs.exists()
+
+
+def test_trim_keeps_what_was_read_within_an_hour(tmp_path: Path) -> None:
+    """A file used in the last hour stays past any bound."""
+    fresh = _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 60)
+    read = _file(tmp_path / "bazel-disk" / "cas" / "b", 100, 2 * DAY)
+    os.utime(read, (NOW - 60, NOW - 2 * DAY))
+    assert _stores.trim_root(tmp_path, NOW, {"bazel-disk": 0}) == []
+    assert fresh.exists() and read.exists()
+
+
+def test_trim_leaves_a_folder_it_has_no_bound_for(tmp_path: Path) -> None:
+    """A folder not in the bounds is not touched."""
+    kept = _file(tmp_path / "duckdb-ccache" / "a", 100, 9 * DAY)
+    _file(tmp_path / "uv" / "archive-v0" / "x" / "a", 100, 9 * DAY)
+    _stores.trim_root(tmp_path, NOW, {"pixi": 0})
+    assert kept.exists()
+    assert (tmp_path / "uv" / "archive-v0" / "x" / "a").exists()
+
+
+def _output_base(root: Path, name: str, workspace: Path, age: float) -> Path:
+    """Make an output base of `root` recording `workspace`."""
+    base = root / "bazel" / name
+    _file(base / "DO_NOT_BUILD_HERE", 1, age).write_text(str(workspace))
+    os.utime(base / "DO_NOT_BUILD_HERE", (NOW - age, NOW - age))
+    return base
+
+
+def test_trim_removes_an_orphaned_output_base(tmp_path: Path) -> None:
+    """An output base whose checkout is gone goes; a live or recent one stays."""
+    here = tmp_path / "checkout"
+    here.mkdir()
+    gone = _output_base(tmp_path, "aaa", tmp_path / "deleted", 2 * DAY)
+    live = _output_base(tmp_path, "bbb", here, 2 * DAY)
+    recent = _output_base(tmp_path, "ccc", tmp_path / "deleted", 60)
+    _stores.trim_root(tmp_path, NOW, {})
+    assert not gone.exists()
+    assert live.exists()
+    assert recent.exists()
+
+
+def _install_base(root: Path, name: str, label: str) -> Path:
+    """Make an install base of `root` for Bazel `label`, read just now and
+    modified, as Bazel dates its files, ten years ahead of now."""
+    base = root / "bazel" / "install" / name
+    now = time.time()
+    ahead = now + 10 * 365 * DAY
+    base.mkdir(parents=True)
+    (base / "build-label.txt").write_text(label)
+    (base / "A-server.jar").write_bytes(b"x")
+    for path in (base / "build-label.txt", base / "A-server.jar", base):
+        os.utime(path, (now, ahead))
+    return base
+
+
+def _server(root: Path, name: str, install: Path, pid: int) -> Path:
+    """Make an output base of `root` whose ``install`` link names `install`
+    and whose server records `pid`, its checkout still there."""
+    base = root / "bazel" / name
+    (base / "server").mkdir(parents=True)
+    (base / "DO_NOT_BUILD_HERE").write_text(str(root))
+    (base / "install").symlink_to(install)
+    (base / "server" / "server.pid.txt").write_text(f"{pid}\n")
+    return base
+
+
+def _dead_pid() -> int:
+    """Return the pid of a process that has ended."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    child.wait()
+    return child.pid
+
+
+def _pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin Bazel 9.3.3 for ``trim_root``."""
+    (tmp_path / "pin").write_text("9.3.3\n")
+    monkeypatch.setattr(_stores, "PINNED_BAZEL", tmp_path / "pin")
+
+
+def _long_ago(_path: Path) -> float:
+    """Say a folder was created a day before now."""
+    return time.time() - DAY
+
+
+def test_trim_removes_another_versions_install_base_no_live_server_uses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another version's install base that no live server uses goes, though
+    it was read just now and Bazel dates its files ten years ahead; the pinned
+    version's stays, with no server either."""
+    _pin(tmp_path, monkeypatch)
+    other = _install_base(tmp_path, "other", "9.0.0")
+    pinned = _install_base(tmp_path, "pinned", "9.3.3")
+    removed = _stores.trim_root(tmp_path, time.time(), {}, created=_long_ago)
+    assert removed == [other]
+    assert not other.exists()
+    assert pinned.exists()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="no symbolic link without privileges, and a server is never "
+    "judged ended on Windows",
+)
+def test_trim_keeps_an_install_base_a_live_server_uses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another version's install base stays while an output base whose
+    server is running links to it."""
+    _pin(tmp_path, monkeypatch)
+    used = _install_base(tmp_path, "used", "9.0.0")
+    _server(tmp_path, "aaa", used, os.getpid())
+    assert _stores.trim_root(tmp_path, time.time(), {}, created=_long_ago) == []
+    assert used.exists()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="no symbolic link without privileges, and a server is never "
+    "judged ended on Windows",
+)
+def test_trim_keeps_an_install_base_a_dead_server_used_only_in_its_first_hour(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A server that has ended keeps no install base: one created a day ago
+    goes, one created within the hour (a client that has just unpacked it)
+    stays."""
+    _pin(tmp_path, monkeypatch)
+    dead = _dead_pid()
+    old = _install_base(tmp_path, "old", "9.0.0")
+    new = _install_base(tmp_path, "new", "9.1.0")
+    _server(tmp_path, "aaa", old, dead)
+    _server(tmp_path, "bbb", new, dead)
+
+    def created(path: Path) -> float:
+        return _long_ago(path) if path == old else time.time()
+
+    assert _stores.trim_root(tmp_path, time.time(), {}, created=created) == [old]
+    assert new.exists()
+
+
+def test_trim_keeps_a_just_unpacked_install_base_by_its_real_creation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no `created` given, an install base made just now is within its
+    first hour by the folder's own creation time, so it stays."""
+    _pin(tmp_path, monkeypatch)
+    fresh = _install_base(tmp_path, "fresh", "9.0.0")
+    assert _stores.trim_root(tmp_path, time.time(), {}) == []
+    assert fresh.exists()
+
+
+def test_trim_warns_past_the_total(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Past the total, measured over the whole root, unbounded folders
+    included, it says a warning whose Fix names what a person can do, removes
+    nothing more, and still stamps the root."""
+    kept = _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 5 * DAY)
+    base = _file(tmp_path / "bazel" / "abc" / "big", 100_000, 5 * DAY)
+    monkeypatch.setattr(_stores, "TOTAL", _stores.size(tmp_path / "bazel"))
+    said: list[str] = []
+    assert (
+        _stores.trim_root(tmp_path, NOW, {"bazel-disk": 10**9}, say=said.append) == []
+    )
+    assert len(said) == 1
+    assert "Fix:" in said[0]
+    assert "worktree" in said[0]
+    assert "BOUNDS" in said[0]
+    assert "in a day" in said[0]
+    assert kept.exists() and base.exists()
+    assert (tmp_path / ".trimmed").stat().st_mtime == NOW
+
+
+def test_trim_within_the_total_says_nothing(tmp_path: Path) -> None:
+    """Under the total there is no warning."""
+    _file(tmp_path / "bazel-disk" / "cas" / "a", 100, 5 * DAY)
+    said: list[str] = []
+    _stores.trim_root(tmp_path, NOW, {"bazel-disk": 10**9}, say=said.append)
+    assert said == []
+
+
+def test_trim_stamps_the_root(tmp_path: Path) -> None:
+    """The stamp's time is the time of the trim."""
+    _stores.trim_root(tmp_path, NOW, {})
+    assert (tmp_path / ".trimmed").stat().st_mtime == NOW
+
+
+def test_due_once_a_day(tmp_path: Path) -> None:
+    """Due with no stamp, not an hour after, due a day after."""
+    assert _stores.due(tmp_path, NOW)
+    _stores.trim_root(tmp_path, NOW, {})
+    assert not _stores.due(tmp_path, NOW + HOUR)
+    assert _stores.due(tmp_path, NOW + DAY)

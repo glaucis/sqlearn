@@ -131,7 +131,7 @@ class Scratch:
         self.curl_log = root / "curl.log"
         self.no_network = root / "no-network"
         self.no_install = root / "no-install"
-        for name in ("fetch.sh", "commitlint"):
+        for name in ("fetch.sh", "commitlint", "cache_root.sh"):
             shutil.copy(TOOLS / name, self.tools / name)
         for name in ("pixi.toml", "pixi.lock"):
             (self.tools / name).write_text(f"{name}\n")
@@ -297,6 +297,7 @@ def test_the_tools_are_fetched(scratch: Scratch) -> None:
     assert ran.stdout.startswith("gitleaks 1 ")
     ran = subprocess.run(
         [scratch.tools / "bin" / "bazel", "--version"],
+        cwd=scratch.tools.parent,  # no MODULE.bazel above: no rc is written
         capture_output=True,
         text=True,
         check=True,
@@ -321,12 +322,25 @@ def test_the_links_hold_no_linker(scratch: Scratch) -> None:
 
 def test_bazel_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
     """Bazel is a program beside pixi and gitleaks, its binary pinned as it is
-    served (no archive), and ``tools/bin/bazel`` leads to it, never to another
-    Bazel on the PATH."""
+    served (no archive); ``tools/bin/bazel`` runs that one, never another Bazel
+    on the PATH."""
     assert scratch.run().returncode == 0
-    link = scratch.tools / "bin" / "bazel"
-    assert os.readlink(link) == "../.pixi-bin/bazel"
     assert os.access(scratch.tools / ".pixi-bin" / "bazel", os.X_OK)
+    text = (scratch.tools / "bin" / "bazel").read_text()
+    assert '"$here/../.pixi-bin/bazel"' in text
+
+
+def test_fetch_writes_the_bazel_wrapper(scratch: Scratch) -> None:
+    """``tools/bin/bazel`` is a script that names the cache root's scripts, not
+    a link."""
+    assert scratch.run().returncode == 0
+    wrapper = scratch.tools / "bin" / "bazel"
+    assert not wrapper.is_symlink()
+    assert os.access(wrapper, os.X_OK)
+    text = wrapper.read_text()
+    assert text.startswith("#!/usr/bin/env bash\n")
+    assert "cache_root.sh" in text
+    assert "bazel_cache_rc.sh" in text
 
 
 def test_buildifier_is_its_own_pinned_release_binary(scratch: Scratch) -> None:
@@ -863,6 +877,29 @@ def test_pixis_variables_are_not_inherited(scratch: Scratch) -> None:
         "PIXI_NO_CONFIG=true",
         "RATTLER_CACHE_DIR=/rattler",
     ]
+
+
+def test_fetch_caches_packages_under_the_root(scratch: Scratch, tmp_path: Path) -> None:
+    """pixi's downloads go to ``<root>/pixi``, both variables naming it."""
+    root = tmp_path / "root"
+    done = scratch.run(SQ_CACHE=str(root))
+    assert done.returncode == 0, done.stderr
+    held = scratch.pixi_log.with_name("pixi.log.vars").read_text().split()
+    assert f"PIXI_CACHE_DIR={root}/pixi" in held
+    assert f"RATTLER_CACHE_DIR={root}/pixi" in held
+    assert (root / "pixi").is_dir()
+
+
+def test_a_relative_cache_root_is_refused(scratch: Scratch) -> None:
+    """The root is always ``tools/cache_root.sh``'s, which refuses a
+    ``SQ_CACHE`` that is no whole path: nothing is installed, and no folder
+    is made where the fetch was started."""
+    done = scratch.run(SQ_CACHE="relative")
+    assert done.returncode != 0
+    assert "SQ_CACHE must be a whole path" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.installs() == []
+    assert not (scratch.tools.parent.parent / "relative").exists()
 
 
 def _dead() -> int:

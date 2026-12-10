@@ -583,14 +583,28 @@ _LINUX_BINUTILS = [
 # Of those, what the steps name: the archiver and its index.
 _LINUX_ARCHIVER = ["llvm-ar", "llvm-ranlib"]
 
-# The store of DuckDB's step's ccache (docs/architecture/stores.md), bounded
-# by ccache itself (step.sh); validation/_stores.py's DUCKDB_CCACHE names it.
-_DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
+# The store of DuckDB's step's ccache (docs/architecture/stores.md), a folder
+# of the cache root, bounded by ccache itself (step.sh); validation/_stores.py's
+# DUCKDB_CCACHE names it.
+_DUCKDB_CCACHE = "duckdb-ccache"
 
 # The sanitized DuckDB's (//engine/bazel/duckdb:step_sanitized, macOS alone),
 # a store of its own with its own bound, so neither step's objects evict the
 # other's; validation/_stores.py's DUCKDB_SANITIZE_CCACHE names it.
-_DUCKDB_SANITIZE_CCACHE = "~/.cache/sqlearn/duckdb-sanitize-ccache"
+_DUCKDB_SANITIZE_CCACHE = "duckdb-sanitize-ccache"
+
+def _cache_root(rctx):
+    """Return the cache root, SQ_CACHE as .bazelrc.cache gives it (--repo_env).
+
+    Read from the rc file, never the caller's environment, so a bare
+    tools/bin/bazel and a just command give the same value and nothing is
+    fetched again at a switch; read through getenv, so a change refetches.
+    With none, refused: no guess at the old folder under the home.
+    """
+    root = rctx.getenv("SQ_CACHE", "").replace("\\", "/").rstrip("/")
+    if not root:
+        fail("SQ_CACHE is not set for Bazel's repository rules, so DuckDB's ccache ({}) has no place: .bazelrc.cache, which gives it, is missing or old.\nFix: run Bazel as tools/bin/bazel, which writes it (on Windows: bash tools/bazel_cache_rc.sh \"$PWD\" first)".format(_DUCKDB_CCACHE))
+    return root
 
 # The locked tools of @sq_build_tools, each a label of its own: CMake, Ninja
 # and ccache, which DuckDB's step runs, the tools' identity among each one's
@@ -647,8 +661,8 @@ def _windows_build_tools(rctx):
     elsewhere (bin/<tool>.exe): CMake and Ninja of the Visual Studio vswhere
     finds with the processor's C++ tools, as @sq_msvc's; ccache from the PATH,
     `just runner tools`' pinned zip, refused at any other version. The cores
-    from NUMBER_OF_PROCESSORS, the store under the user's profile, which
-    actions/cache saves as ~ (stores.md), and what the step's shell needs on
+    from NUMBER_OF_PROCESSORS, the store in the cache root (SQ_CACHE, in
+    Windows' spelling), which actions/cache saves (stores.md), and what the step's shell needs on
     its PATH: Git's own tools beside the bash Bazel runs (BAZEL_SH), and the
     system's. The checks' tools are labels with no file: no check runs on
     Windows (part 8a's ruling 9).
@@ -677,7 +691,8 @@ def _windows_build_tools(rctx):
         fail("NUMBER_OF_PROCESSORS is '{}', so this machine's cores are not known.\nFix: run Bazel with the system's NUMBER_OF_PROCESSORS, which Windows sets; {}".format(cores, _msvc_fix(processor.registry)))
     profile = rctx.getenv("USERPROFILE", "").replace("\\", "/")
     if not profile:
-        fail("USERPROFILE is not set, so DuckDB's step's store ({}) has no place.\nFix: run Bazel with the system's USERPROFILE, which Windows sets; {}".format(_DUCKDB_CCACHE, _msvc_fix(processor.registry)))
+        fail("USERPROFILE is not set, without which DuckDB's step's compiler cache refuses to run.\nFix: run Bazel with the system's USERPROFILE, which Windows sets; {}".format(_msvc_fix(processor.registry)))
+    cache_root = _cache_root(rctx)
     shell = rctx.getenv("BAZEL_SH", "").replace("/", "\\")
     if not shell.lower().endswith("\\bin\\bash.exe"):
         fail("BAZEL_SH is {}, not Git for Windows' bin\\bash.exe, beside whose usr\\bin DuckDB's step finds its shell's tools.\nFix: set BAZEL_SH to Git's bash, as bazel.yml does; {}".format(shell, _msvc_fix(processor.registry)))
@@ -695,7 +710,7 @@ CCACHE_SANITIZE_STORE = ""
 STEP_ENV = {env}
 """.format(
         cores = int(cores),
-        store = _DUCKDB_CCACHE.replace("~", profile, 1),
+        store = cache_root + "/" + _DUCKDB_CCACHE,
         env = repr({
             "PATH": ";".join([git_tools, root + "\\System32", root]),
             "PROCESSOR_ARCHITECTURE": processor.registry,
@@ -765,9 +780,7 @@ def _build_tools_impl(rctx):
 
     # The lock names the tools' packages: a moved lock makes this again.
     rctx.watch(rctx.workspace_root.get_child("tools").get_child("pixi.lock"))
-    home = rctx.getenv("HOME", "")
-    if not home:
-        fail("HOME is not set, so DuckDB's ccache ({}) has no place.\nFix: run Bazel with HOME set".format(_DUCKDB_CCACHE))
+    cache_root = _cache_root(rctx)
     done = rctx.execute(["getconf", "_NPROCESSORS_ONLN"], timeout = 60)
     if done.return_code != 0 or not done.stdout.strip().isdigit():
         fail("This machine's cores could not be counted (getconf _NPROCESSORS_ONLN): {}\nFix: run Bazel with a PATH that holds getconf, the system's own (/usr/bin/getconf)".format(done.stderr.strip()))
@@ -782,8 +795,8 @@ CCACHE_SANITIZE_STORE = "{sanitize_store}"
 STEP_ENV = {{}}
 """.format(
         cores = cores,
-        store = _DUCKDB_CCACHE.replace("~", home, 1),
-        sanitize_store = _DUCKDB_SANITIZE_CCACHE.replace("~", home, 1),
+        store = cache_root + "/" + _DUCKDB_CCACHE,
+        sanitize_store = cache_root + "/" + _DUCKDB_SANITIZE_CCACHE,
     ))
     rctx.file("BUILD.bazel", """# Written by engine/bazel/toolchain/repos.bzl: the locked CMake, Ninja and
 # ccache (tools/.pixi/envs/default/bin), for DuckDB's step; include-what-you-use,
@@ -822,7 +835,7 @@ filegroup(
 
 sq_build_tools = repository_rule(
     implementation = _build_tools_impl,
-    environ = ["HOME"],
+    environ = ["SQ_CACHE"],
     local = True,
     doc = "The locked CMake, Ninja and ccache, for DuckDB's step; include-what-you-use, its mappings, actionlint, zizmor and buildifier, for the checks; the cores and ccache's two stores.",
 )

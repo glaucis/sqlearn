@@ -434,6 +434,8 @@ sq_checks(
     exclude = {
         ".coverage": "coverage's data, written by a run of the Python tests",
         ".coverage.*": "coverage's data of one process, written by a run of the Python tests",
+        ".bazelrc.cache": "the machine's cache paths, written by tools/bazel_cache_rc.sh and git-ignored",
+        ".bazelrc.cache.*": "tools/bazel_cache_rc.sh's temporary file for an instant before its rename",
         "compile_commands.json": "clangd's compile database, written by a build",
     },
 )

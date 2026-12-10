@@ -8,7 +8,6 @@ imports the standard library only.
 
 import contextlib
 import datetime
-import hashlib
 import os
 import shutil
 import stat
@@ -17,7 +16,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -63,26 +62,32 @@ KEPT_RECORDS = ("bench-*", "profile-*", "logs", "*.tmp")
 the commands' closing tables (``validation/_command.py``'s ``logs``). Every
 other entry is an old check's record, stale."""
 
-BAZEL_OUTPUT_ROOT = "~/.cache/sqlearn/bazel"
-"""Bazel's output root, as ``.bazelrc``'s ``startup --output_user_root`` gives
-it: its install base, and one output base a checkout."""
+BAZEL_OUTPUT_ROOT = "bazel"
+"""Bazel's output root in the cache root, as ``.bazelrc.cache``'s ``startup
+--output_user_root`` gives it (``tools/bazel_cache_rc.sh``): its install base,
+and one output base a checkout."""
 
-BAZEL_DISK_CACHE = "~/.cache/sqlearn/bazel-disk-cache"
-"""Bazel's disk cache, as ``.bazelrc``'s ``--disk_cache`` gives it, shared by
-every checkout."""
+BAZEL_DISK_CACHE = "bazel-disk"
+"""Bazel's disk cache in the cache root, as ``.bazelrc.cache``'s
+``--disk_cache`` gives it, shared by every checkout."""
 
-BAZEL_REPOSITORY_CACHE = "~/.cache/sqlearn/bazel-repository-cache"
-"""Bazel's repository cache, as ``.bazelrc``'s ``--repository_cache`` gives it:
-the rule sets' downloads, and the repo contents cache under ``contents/``."""
+BAZEL_REPOSITORY_CACHE = "bazel-repo"
+"""Bazel's repository cache in the cache root, as ``.bazelrc.cache``'s
+``--repository_cache`` gives it: the rule sets' downloads, and the repo
+contents cache under ``contents/``."""
 
-DUCKDB_CCACHE = "~/.cache/sqlearn/duckdb-ccache"
-"""The ccache of DuckDB's step under Bazel, as ``engine/bazel/toolchain/repos.bzl``
-gives it (``@sq_build_tools``), used by the step alone."""
+DUCKDB_CCACHE = "duckdb-ccache"
+"""The ccache of DuckDB's step under Bazel in the cache root, as
+``engine/bazel/toolchain/repos.bzl`` gives it (``@sq_build_tools``), used by
+the step alone."""
 
-DUCKDB_SANITIZE_CCACHE = "~/.cache/sqlearn/duckdb-sanitize-ccache"
+DUCKDB_SANITIZE_CCACHE = "duckdb-sanitize-ccache"
 """The ccache of the sanitized DuckDB's step under Bazel
-(``//engine/bazel/duckdb:step_sanitized``), as ``repos.bzl`` gives it, apart
-from the release's so neither evicts the other's objects."""
+(``//engine/bazel/duckdb:step_sanitized``) in the cache root, as ``repos.bzl``
+gives it, apart from the release's so neither evicts the other's objects."""
+
+CACHE_ROOT_SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "cache_root.sh"
+"""The script that names the cache root when ``SQ_CACHE`` does not."""
 
 _BLOCK = 512
 """The unit of ``st_blocks``, whatever the file system's block size."""
@@ -150,15 +155,21 @@ def _tool_path(command: Sequence[str], fallback: Path) -> Path:
 
 
 def _uv_cache() -> Path:
-    """Return uv's cache folder, as ``uv cache dir`` names it."""
+    """Return uv's cache folder: ``uv`` in the cache root when ``SQ_CACHE`` is
+    set, else as ``uv cache dir`` names it."""
+    if root := os.environ.get("SQ_CACHE"):
+        return Path(root) / "uv"
     return _tool_path(["uv", "cache", "dir"], Path.home() / ".cache" / "uv")
 
 
 def _pixi_cache() -> Path:
-    """Return pixi's cache folder: what its variables name, else its default."""
+    """Return pixi's cache folder: what its variables name, else ``pixi`` in the
+    cache root when ``SQ_CACHE`` is set, else its default."""
     for name in ("PIXI_CACHE_DIR", "RATTLER_CACHE_DIR"):
         if named := os.environ.get(name):
             return Path(named)
+    if root := os.environ.get("SQ_CACHE"):
+        return Path(root) / "pixi"
     if sys.platform == "darwin":
         base = Path.home() / "Library" / "Caches"
     else:
@@ -172,11 +183,31 @@ def _temp() -> Path:
     return Path(tempfile.gettempdir())
 
 
-def _bazel_output_base(root: Path, output_root: Path) -> Path:
-    """Return the output base Bazel gives the checkout at `root`: the MD5 of its
-    real path, under the output root."""
-    digest = hashlib.md5(str(root.resolve()).encode()).hexdigest()
-    return output_root / digest
+def cache_root_of(root: Path) -> Path:
+    """Return the cache root: ``SQ_CACHE`` when set, else what
+    ``tools/cache_root.sh`` says for the checkout at `root`.
+
+    Raises
+    ------
+    ValueError
+        When the script refuses, with its message and ``Fix:`` line.
+    """
+    if named := os.environ.get("SQ_CACHE"):
+        return Path(named)
+    try:
+        done = subprocess.run(
+            ["bash", str(CACHE_ROOT_SCRIPT)],
+            cwd=root,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError as error:
+        message = f"{CACHE_ROOT_SCRIPT} could not run: {error}"
+        raise ValueError(f"{message}\nFix: run it with bash on the PATH") from error
+    if done.returncode != 0:
+        raise ValueError(done.stderr.strip())
+    return Path(done.stdout.strip())
 
 
 def _wheels(uv_cache: Path) -> Path:
@@ -188,12 +219,13 @@ def stores(
     root: Path,
     uv_cache: Path | None = None,
     pixi_cache: Path | None = None,
-    bazel_output_base: Path | None = None,
+    bazel_output_root: Path | None = None,
     bazel_disk_cache: Path | None = None,
     bazel_repository_cache: Path | None = None,
     duckdb_ccache: Path | None = None,
     duckdb_sanitize_ccache: Path | None = None,
     temp: Path | None = None,
+    cache_root: Path | None = None,
 ) -> list[Store]:
     """Return the Mac's stores for the checkout at `root`, in the page's order.
 
@@ -205,21 +237,27 @@ def stores(
         uv's cache folder; ``uv cache dir`` names it when omitted.
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
-    bazel_output_base : Path, optional
-        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` when
-        omitted.
+    bazel_output_root : Path, optional
+        Bazel's output root, its output bases and install bases;
+        :data:`BAZEL_OUTPUT_ROOT` of the cache root when omitted.
     bazel_disk_cache : Path, optional
-        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
+        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` of the cache root when
+        omitted.
     bazel_repository_cache : Path, optional
-        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
+        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` of the cache root when
+        omitted.
     duckdb_ccache : Path, optional
-        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` when omitted.
+        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` of the cache root when
+        omitted.
     duckdb_sanitize_ccache : Path, optional
         The ccache of the sanitized DuckDB's step;
-        :data:`DUCKDB_SANITIZE_CCACHE` when omitted.
+        :data:`DUCKDB_SANITIZE_CCACHE` of the cache root when omitted.
     temp : Path, optional
         The system's temporary folder, the checks' copies' place; ``_temp``
         when omitted.
+    cache_root : Path, optional
+        The cache root, a row of its own, which holds Bazel's and DuckDB's
+        stores; :func:`cache_root_of` names it when omitted.
 
     Returns
     -------
@@ -230,14 +268,12 @@ def stores(
     uv = uv_cache or _uv_cache()
     wheels = _wheels(uv)
     git = _git_dir(root)
-    output_root = Path(BAZEL_OUTPUT_ROOT).expanduser()
-    output_base = bazel_output_base or _bazel_output_base(root, output_root)
-    disk_cache = bazel_disk_cache or Path(BAZEL_DISK_CACHE).expanduser()
-    repository_cache = (
-        bazel_repository_cache or Path(BAZEL_REPOSITORY_CACHE).expanduser()
-    )
-    duckdb = duckdb_ccache or Path(DUCKDB_CCACHE).expanduser()
-    sanitized = duckdb_sanitize_ccache or Path(DUCKDB_SANITIZE_CCACHE).expanduser()
+    caches = cache_root or cache_root_of(root)
+    output_root = bazel_output_root or caches / BAZEL_OUTPUT_ROOT
+    disk_cache = bazel_disk_cache or caches / BAZEL_DISK_CACHE
+    repository_cache = bazel_repository_cache or caches / BAZEL_REPOSITORY_CACHE
+    duckdb = duckdb_ccache or caches / DUCKDB_CCACHE
+    sanitized = duckdb_sanitize_ccache or caches / DUCKDB_SANITIZE_CCACHE
     return [
         Store(
             "build/module/",
@@ -286,18 +322,56 @@ def stores(
             "nothing (uv sync remakes it)",
         ),
         Store(
+            "The cache root",
+            caches,
+            "every command of just and of tools/bin/bazel",
+            f"{_human(TOTAL)} in all (TOTAL): past it, a warning with a Fix: line",
+            "the daily clean (trim_root), at a command's end when .trimmed "
+            "is a day old",
+        ),
+        Store(
+            ".trimmed",
+            caches / STAMP,
+            "the daily clean",
+            "one file",
+            "nothing (its time is the last clean)",
+        ),
+        Store(
+            "bazel/",
+            output_root,
+            "every command of tools/bin/bazel",
+            "one output base a checkout, one install base a Bazel version",
+            "the daily clean: a gone checkout's output base, another version's "
+            "install base that no running server uses, created over an hour "
+            "ago; by hand: tools/bin/bazel clean --expunge",
+        ),
+        Store(
+            "bazel-disk/",
+            disk_cache,
+            "every build of tools/bin/bazel",
+            "40 GiB (2**30 bytes), 30 days unused",
+            "Bazel, when its server is idle; the daily clean (ac/, cas/)",
+        ),
+        Store(
+            "bazel-repo/",
+            repository_cache,
+            "tools/bin/bazel fetch, and any command that fetches",
+            "10 GB of content_addressable/; contents/ 14 days unused",
+            "the daily clean (content_addressable/); Bazel (contents/)",
+        ),
+        Store(
             "uv's sqlearn wheels",
             wheels,
             "uv sync, one a commit",
-            "none",
-            "none (#93)",
+            "ten a checkout, the newest alone after a green verify",
+            "every command, verify local when it passes, clean local stale",
         ),
         Store(
             "uv's cache, the rest",
             uv,
-            "every project",
-            "none",
-            "nothing (Tomas: uv cache prune)",
+            "every project run through just",
+            "10 GB (BOUNDS)",
+            "the daily clean, whole entries of archive-v0/ and builds-v0/",
             exclude=(wheels,),
         ),
         Store(
@@ -318,37 +392,9 @@ def stores(
         Store(
             "pixi's cache",
             pixi,
-            "tools/fetch.sh, every project of pixi's",
-            "none",
-            "nothing (Tomas: pixi clean cache)",
-        ),
-        Store(
-            "Bazel's output base",
-            output_base,
-            "every command of tools/bin/bazel",
-            "one a checkout",
-            "nothing (by hand: tools/bin/bazel clean --expunge)",
-        ),
-        Store(
-            "Bazel's install base",
-            output_base.parent / "install",
-            "the first command of each Bazel version",
-            "one a version, about 180 MB",
-            "nothing (by hand, an old version's folder: rm -rf)",
-        ),
-        Store(
-            "Bazel's disk cache",
-            disk_cache,
-            "every build of tools/bin/bazel",
-            "10 GiB, 14 days unused",
-            "Bazel, at its limits, when its server is idle",
-        ),
-        Store(
-            "Bazel's repository cache",
-            repository_cache,
-            "tools/bin/bazel fetch, and any command that fetches",
-            "what MODULE.bazel.lock names (never fetch --all)",
-            "nothing (by hand: rm -rf; contents/ after 14 days unused)",
+            "tools/fetch.sh",
+            "4 GB (BOUNDS)",
+            "the daily clean, whole pkgs/ entries with their .lock file",
         ),
         Store(
             "DuckDB's ccache",
@@ -364,6 +410,13 @@ def stores(
             "(//engine/bazel/duckdb:step_sanitized)",
             "2 GiB",
             "ccache, at its limit",
+        ),
+        Store(
+            ".bazelrc.cache",
+            root / ".bazelrc.cache",
+            "tools/bin/bazel, before every command (tools/bazel_cache_rc.sh)",
+            "one file",
+            "nothing (rewritten when its text changes)",
         ),
         Store(
             "compile_commands.json",
@@ -689,6 +742,289 @@ def trim(
     return removed
 
 
+BOUNDS = {
+    BAZEL_DISK_CACHE: 40 * 2**30,
+    BAZEL_REPOSITORY_CACHE: 10 * 10**9,
+    "uv": 10 * 10**9,
+    "pixi": 4 * 10**9,
+}
+"""The bound, in bytes, of each folder of the cache root that ``trim_root``
+keeps: the oldest files past it are removed. ``bazel-repo`` is bounded by its
+``content_addressable/`` alone, ``contents/`` being Bazel's own. The disk
+cache's is ``.bazelrc``'s ``40G``, Bazel's ``G`` being 2**30 bytes (its
+``ByteSizeConverter``); the others are in GB, 10**9 bytes."""
+
+TOTAL = 60 * 10**9
+"""What the whole cache root may hold after ``trim_root``, every folder of it
+counted (Bazel's output and install bases and the ccaches among them, which
+no bound of ``BOUNDS`` holds); past it ``trim_root`` warns and removes nothing
+more. The bounds of ``BOUNDS`` and the output bases can sum past it, so the
+warning can come daily until the bounds are tuned."""
+
+STAMP = ".trimmed"
+"""The file in the cache root whose time is the last ``trim_root``."""
+
+DAY = 24 * 3600
+"""How long ``due`` waits between two trims, in seconds."""
+
+RECENT = 3600
+"""Nothing read or written within this many seconds is removed."""
+
+
+PINNED_BAZEL = Path(__file__).resolve().parents[1] / ".bazelversion"
+"""The file naming the Bazel version the checkout pins."""
+
+
+def due(root: Path, now: float) -> bool:
+    """Return whether the cache root `root` is due a ``trim_root``: its
+    ``.trimmed`` stamp is missing or a day old at `now`. One ``stat``."""
+    try:
+        return now - (root / STAMP).stat().st_mtime >= DAY
+    except OSError:
+        return True
+
+
+def _last_use(path: Path) -> float:
+    """Return when `path` was last read or written: the newer of its access
+    and modification times, macOS updating the access time lazily."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return 0.0
+    return max(info.st_atime, info.st_mtime)
+
+
+def _tree_use(path: Path) -> float:
+    """Return the newest `_last_use` of `path` and everything under it."""
+    newest = _last_use(path)
+    if path.is_dir() and not path.is_symlink():
+        for folder, folders, files in os.walk(path):
+            for name in (*folders, *files):
+                newest = max(newest, _last_use(Path(folder) / name))
+    return newest
+
+
+UNITS: dict[str, tuple[str, ...]] = {
+    BAZEL_DISK_CACHE: ("ac", "cas"),
+    BAZEL_REPOSITORY_CACHE: ("content_addressable",),
+    "uv": ("archive-v0", "builds-v0"),
+    "pixi": ("pkgs",),
+}
+"""Where under each bounded folder ``trim_root`` removes. Bazel's two caches
+are content-addressed, so a file is a unit (``gc/`` and ``tmp/`` of the disk
+cache, and ``contents/`` of the repository cache, are Bazel's own). In uv's
+cache an unpacked wheel under ``archive-v0/`` and a build under ``builds-v0/``
+are each one entry, and in pixi's an extracted package under ``pkgs/`` is one,
+beside its ``.lock`` file: a unit goes whole or stays whole, never half, and
+each of uv's and pixi's other folders (their indexes, downloads and
+environments) is left alone."""
+
+_FILE_UNITS = (BAZEL_DISK_CACHE, BAZEL_REPOSITORY_CACHE)
+
+
+def _units(folder: Path, name: str) -> list[tuple[float, int, list[Path]]]:
+    """Return (last use, size, paths) of each unit of the bounded folder
+    `folder` called `name`, oldest first.
+
+    A unit's last use is the newest in its whole tree, and its paths are the
+    unit and, for a pixi package, its ``.lock`` file.
+    """
+    found = []
+    for part in UNITS.get(name, ()):
+        base = folder / part
+        if name in _FILE_UNITS:
+            paths = [Path(w) / f for w, _, fs in os.walk(base) for f in fs]
+        else:
+            paths = [c for c in _children(base) if not c.is_symlink()]
+        for path in paths:
+            lock = path.with_name(path.name + ".lock")
+            both = [path, lock] if name == "pixi" and lock.is_file() else [path]
+            found.append((_tree_use(path), sum(size(x) for x in both), both))
+    return sorted(found, key=lambda unit: unit[0])
+
+
+def _trim_folder(folder: Path, name: str, bound: int, now: float) -> list[Path]:
+    """Remove the oldest units of `folder` until its units hold `bound` bytes
+    or less, never one used within ``RECENT`` of `now`; a unit that cannot be
+    removed whole is left for the next day."""
+    units = _units(folder, name)
+    total = sum(nbytes for _, nbytes, _ in units)
+    removed = []
+    for used, nbytes, paths in units:
+        if total <= bound or now - used < RECENT:
+            break
+        if not all(_removed(path) for path in paths):
+            continue
+        total -= nbytes
+        removed += paths
+    return removed
+
+
+def _file_text(path: Path) -> str | None:
+    """Return the stripped text of `path`, or None when unreadable."""
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _pinned_bazel() -> str | None:
+    """Return the Bazel version the checkout pins, or None when unknown."""
+    return _file_text(PINNED_BAZEL) or None
+
+
+def _created(path: Path) -> float:
+    """Return when the folder `path` was created: its birth time where the
+    platform keeps one, else its status-change time; 0 when unreadable."""
+    try:
+        info = path.lstat()
+    except OSError:
+        return 0.0
+    return float(getattr(info, "st_birthtime", info.st_ctime))
+
+
+def _alive(pid_file: Path) -> bool:
+    """Return whether the Bazel server whose pid `pid_file` records is
+    running: a signal 0 reaches it, or it is another user's. On Windows,
+    where no signal 0 exists, every recorded server counts as running."""
+    text = _file_text(pid_file)
+    if text is None or not text.isdigit() or int(text) <= 0:
+        return False
+    if sys.platform == "win32":
+        return True
+    try:
+        os.kill(int(text), 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _served(output_root: Path) -> set[Path]:
+    """Return the real paths of the install bases that a running server
+    uses: each output base of `output_root` links its own (``install``), and
+    records its server's pid in ``server/server.pid.txt``."""
+    used = set()
+    for base in _children(output_root):
+        link = base / "install"
+        if base.name == "install" or not link.is_symlink():
+            continue
+        if _alive(base / "server" / "server.pid.txt"):
+            with contextlib.suppress(OSError, RuntimeError):
+                used.add(link.resolve())
+    return used
+
+
+def _stale_bazel(
+    output_root: Path, now: float, created: Callable[[Path], float] = _created
+) -> list[Path]:
+    """Return what of Bazel's output root `output_root` is stale.
+
+    Each output base whose recorded checkout no longer exists and that was
+    not used within ``RECENT`` of `now`; and each install base that is not
+    the pinned version's, that no running server uses (``_served``), and
+    whose folder was not created within ``RECENT`` of `now`, by `created`,
+    so that a client that has just unpacked one keeps it until its server
+    starts. Neither the access nor the modification times of an install base
+    count: judging reads them, and Bazel dates its files ten years ahead.
+    """
+    found = []
+    pinned = _pinned_bazel()
+    for base in _children(output_root):
+        if base.name == "install":
+            if pinned is None:
+                continue
+            served = _served(output_root)
+            for install in _children(base):
+                label = _file_text(install / "build-label.txt")
+                if (
+                    label is not None
+                    and label != pinned
+                    and install.resolve() not in served
+                    and now - created(install) >= RECENT
+                ):
+                    found.append(install)
+            continue
+        recorded = _file_text(base / "DO_NOT_BUILD_HERE")
+        gone = recorded and not Path(recorded).exists()
+        if gone and now - _tree_use(base) >= RECENT:
+            found.append(base)
+    return found
+
+
+def _say_out(text: str) -> None:
+    """Print `text` to standard output."""
+    print(text, flush=True)  # noqa: T201
+
+
+def trim_root(
+    root: Path,
+    now: float,
+    bounds: Mapping[str, int] = BOUNDS,
+    *,
+    say: Callable[[str], None] = _say_out,
+    created: Callable[[Path], float] = _created,
+) -> list[Path]:
+    """Keep the cache root `root` within its bounds, then stamp it.
+
+    Removes, oldest first by last use (the newer of access and modification
+    time), the files past each bound of `bounds` (``bazel-repo`` its
+    ``content_addressable/`` alone), every Bazel output base whose checkout no
+    longer exists, never anything used within the last hour, and every Bazel
+    install base but the pinned version's that no running server uses and
+    that was not created within the last hour.
+    Writes ``.trimmed``, also when it warns. Past ``TOTAL``, the whole root
+    measured after trimming, it says a warning with a ``Fix:`` line and
+    removes nothing more.
+
+    Parameters
+    ----------
+    root : Path
+        The cache root.
+    now : float
+        The time, in seconds since the epoch.
+    bounds : mapping of str to int
+        Each folder's bound in bytes; a folder not named is left alone.
+    say : callable, optional
+        What the warning is given to; printed to standard output when
+        omitted.
+    created : callable, optional
+        When a folder was created, in seconds since the epoch; its birth time
+        (else its status-change time) when omitted.
+
+    Returns
+    -------
+    list of Path
+        What was removed; one that cannot be is left for the next day.
+    """
+    removed: list[Path] = []
+    for path in _stale_bazel(root / BAZEL_OUTPUT_ROOT, now, created):
+        if _removed(path):
+            removed.append(path)
+    for name, bound in bounds.items():
+        removed += _trim_folder(root / name, name, bound, now)
+    held = size(root)
+    if held > TOTAL:
+        say(
+            f"The cache root {root} holds {_human(held)}, past "
+            f"{_human(TOTAL)}, after its daily clean: what remains is within "
+            f"its bounds, was used within the last hour, or has no bound "
+            f"(Bazel's output bases, the ccaches).\n"
+            f"Fix: remove the worktrees you no longer use (git worktree remove "
+            f"<path>), whose output bases the next daily clean removes, or "
+            f"lower a bound in BOUNDS (validation/_stores.py); the clean "
+            f"checks again in a day"
+        )
+    with contextlib.suppress(OSError):
+        stamp = root / STAMP
+        stamp.touch()
+        os.utime(stamp, (now, now))
+    return removed
+
+
 def clean_stale(
     root: Path,
     uv_cache: Path | None = None,
@@ -784,12 +1120,13 @@ def report(
     *,
     uv_cache: Path | None = None,
     pixi_cache: Path | None = None,
-    bazel_output_base: Path | None = None,
+    bazel_output_root: Path | None = None,
     bazel_disk_cache: Path | None = None,
     bazel_repository_cache: Path | None = None,
     duckdb_ccache: Path | None = None,
     duckdb_sanitize_ccache: Path | None = None,
     temp: Path | None = None,
+    cache_root: Path | None = None,
 ) -> str:
     """Return one line a store: name, size, age in days and cleaner.
 
@@ -803,20 +1140,25 @@ def report(
         uv's cache folder; ``uv cache dir`` names it when omitted.
     pixi_cache : Path, optional
         pixi's cache folder; its variables or its default name it when omitted.
-    bazel_output_base : Path, optional
-        Bazel's output base for `root`; under :data:`BAZEL_OUTPUT_ROOT` when
-        omitted.
+    bazel_output_root : Path, optional
+        Bazel's output root, its output bases and install bases;
+        :data:`BAZEL_OUTPUT_ROOT` of the cache root when omitted.
     bazel_disk_cache : Path, optional
-        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` when omitted.
+        Bazel's disk cache; :data:`BAZEL_DISK_CACHE` of the cache root when
+        omitted.
     bazel_repository_cache : Path, optional
-        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` when omitted.
+        Bazel's repository cache; :data:`BAZEL_REPOSITORY_CACHE` of the cache root when
+        omitted.
     duckdb_ccache : Path, optional
-        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` when omitted.
+        The ccache of DuckDB's step; :data:`DUCKDB_CCACHE` of the cache root when
+        omitted.
     duckdb_sanitize_ccache : Path, optional
         The ccache of the sanitized DuckDB's step;
-        :data:`DUCKDB_SANITIZE_CCACHE` when omitted.
+        :data:`DUCKDB_SANITIZE_CCACHE` of the cache root when omitted.
     temp : Path, optional
         The system's temporary folder; ``_temp`` when omitted.
+    cache_root : Path, optional
+        The cache root; :func:`cache_root_of` names it when omitted.
 
     Returns
     -------
@@ -830,12 +1172,13 @@ def report(
         root,
         uv_cache,
         pixi_cache,
-        bazel_output_base,
+        bazel_output_root,
         bazel_disk_cache,
         bazel_repository_cache,
         duckdb_ccache,
         duckdb_sanitize_ccache,
         temp,
+        cache_root,
     ):
         paths = (
             sorted(store.path.glob(store.pattern)) if store.pattern else [store.path]

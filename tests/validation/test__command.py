@@ -76,6 +76,7 @@ def repo(tmp_path, monkeypatch):
     """A committed scratch repository, pushed to a bare one beside it."""
     for name in [n for n in os.environ if n.startswith(("GIT_", "SQ_"))]:
         monkeypatch.delenv(name)
+    monkeypatch.setenv("SQ_CACHE", str(tmp_path / "cache"))
     root = tmp_path / "repo"
     root.mkdir()
     (root / "justfile").write_text(JUSTFILE)
@@ -1002,3 +1003,50 @@ def test_an_unreadable_benchmark_is_a_reason_not_a_traceback(repo, capfd, monkey
     assert _command.run("bench", ["local", "bench_x"], repo) == 0
     assert "would run: no manifest" in row(capfd.readouterr().out, "bench_x")
     assert calls(repo) == []
+
+
+def test_a_command_trims_when_due(repo, monkeypatch):
+    """The cleaner runs once at the end of a command, and not again that day."""
+    seen = []
+
+    def fake(root, now, **_):
+        """Stand in for the cleaner: record the call, write the stamp."""
+        seen.append(root)
+        root.mkdir(parents=True, exist_ok=True)
+        (root / ".trimmed").touch()
+        return []
+
+    monkeypatch.setattr(_command._stores, "trim_root", fake)
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert seen == [repo.parent / "cache"]
+
+
+def test_a_trim_that_fails_changes_no_result(repo, capfd, monkeypatch):
+    """The pieces passed: a cache that cannot be trimmed is a warning line."""
+
+    def broken(*args, **kwargs):
+        """Fail as an unreadable cache does."""
+        raise PermissionError("no")
+
+    monkeypatch.setattr(_command._stores, "trim_root", broken)
+    assert _command.run("test", ["local", "python"], repo) == 0
+    out = capfd.readouterr().out
+    assert "not trimmed" in out
+    assert "Fix: just clean local stale" not in out
+    assert "Fix:" in out
+
+
+def test_the_cleaners_warning_is_the_commands_own_output(repo, capfd, monkeypatch):
+    """What the cleaner says goes through the command's output, not stderr."""
+
+    def warns(root, now, *, say):
+        """Stand in for a cleaner past its total."""
+        say("past the total\nFix: remove a worktree")
+        return []
+
+    monkeypatch.setattr(_command._stores, "trim_root", warns)
+    assert _command.run("test", ["local", "python"], repo) == 0
+    out, err = capfd.readouterr()
+    assert "past the total\nFix: remove a worktree" in out
+    assert "past the total" not in err

@@ -183,12 +183,12 @@ def test_ran_names_a_test_outside_the_list(
     assert br.cli(["ran", str(bep), "--only", allowed, other]) == 0
 
 
-def _home(tmp_path: Path) -> dict[str, Path]:
-    """Make the three stores of a runner's home under `tmp_path`, empty."""
-    cache = tmp_path / "home" / ".cache" / "sqlearn"
+def _root(tmp_path: Path) -> dict[str, Path]:
+    """Make the three stores of a runner's cache root under `tmp_path`, empty."""
+    cache = tmp_path / "root"
     stores = {
-        "disk": cache / "bazel-disk-cache",
-        "repository": cache / "bazel-repository-cache" / "content_addressable",
+        "disk": cache / "bazel-disk",
+        "repository": cache / "bazel-repo" / "content_addressable",
         "ccache": cache / "duckdb-ccache",
     }
     for store in stores.values():
@@ -208,7 +208,7 @@ def _file(path: Path, size: int, when: float | None = None) -> Path:
 def test_prune_keeps_what_the_run_touched(tmp_path: Path) -> None:
     """Bazel refreshes a disk-cache entry's time when it reads it, so what is
     older than the marker was neither read nor written by the run."""
-    disk = _home(tmp_path)["disk"]
+    disk = _root(tmp_path)["disk"]
     since = time.time() - 100
     old = _file(disk / "cas" / "aa" / "old", 7, since - 50)
     old_ac = _file(disk / "ac" / "bb" / "old", 3, since - 1)
@@ -225,7 +225,7 @@ def test_prune_keeps_what_the_run_touched(tmp_path: Path) -> None:
 
 def test_prune_leaves_bazels_own_files(tmp_path: Path) -> None:
     """Its clean-up's lock and its temporary folder are not entries."""
-    disk = _home(tmp_path)["disk"]
+    disk = _root(tmp_path)["disk"]
     since = time.time()
     lock = _file(disk / "gc" / "lock", 0, since - 1000)
     temporary = _file(disk / "tmp" / "partial", 4, since - 1000)
@@ -237,23 +237,23 @@ def test_prune_leaves_bazels_own_files(tmp_path: Path) -> None:
 def test_prune_never_touches_the_other_stores(tmp_path: Path) -> None:
     """The downloads and DuckDB's ccache are kept whatever their time: only
     Bazel's disk cache refreshes what it reads."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     when = marker.stat().st_mtime - 1000
     kept = [
         _file(stores["repository"] / "sha256" / "ab" / "file", 9, when),
         _file(stores["ccache"] / "0" / "1" / "object", 9, when),
     ]
     gone = _file(stores["disk"] / "cas" / "ab" / "entry", 9, when)
-    assert br.cli(["prune", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["prune", str(marker)], root=tmp_path / "root") == 0
     assert all(path.exists() for path in kept)
     assert not gone.exists()
 
 
 def test_a_listing_is_each_files_path_and_size(tmp_path: Path) -> None:
     """Paths from the store; a store not there is empty."""
-    store = _home(tmp_path)["disk"]
+    store = _root(tmp_path)["disk"]
     _file(store / "cas" / "aa" / "one", 3)
     _file(store / "ac" / "bb" / "two", 0)
     assert br.listing(store) == {"cas/aa/one": 3, "ac/bb/two": 0}
@@ -262,9 +262,9 @@ def test_a_listing_is_each_files_path_and_size(tmp_path: Path) -> None:
 
 def _changed(tmp_path: Path, capsys: pytest.CaptureFixture[str], marker: Path) -> str:
     """Return the answer `changed` prints last for the stores of `tmp_path`'s
-    home."""
+    cache root."""
     capsys.readouterr()
-    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["changed", str(marker)], root=tmp_path / "root") == 0
     return capsys.readouterr().out.splitlines()[-1]
 
 
@@ -272,11 +272,11 @@ def test_a_store_with_a_new_file_changed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """In any of the three stores, so the save holds it."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     marker = tmp_path / "listing.json"
     for name, store in stores.items():
         _file(store / "kept", 1)
-        assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+        assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
         assert _changed(tmp_path, capsys, marker) == "changed=false"
         _file(store / "sub" / "new", 1)
         assert _changed(tmp_path, capsys, marker) == "changed=true", name
@@ -287,11 +287,11 @@ def test_a_store_that_only_lost_files_did_not(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A pruned store saves nothing new: the entry restored still holds it."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     _file(stores["disk"] / "cas" / "aa" / "old", 4)
     _file(stores["ccache"] / "object", 4)
     marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     (stores["disk"] / "cas" / "aa" / "old").unlink()
     assert _changed(tmp_path, capsys, marker) == "changed=false"
 
@@ -300,12 +300,37 @@ def test_a_file_that_grew_changed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """ccache rewrites its statistics and manifests in place."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     _file(stores["ccache"] / "stats", 4)
     marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     _file(stores["ccache"] / "stats", 5)
     assert _changed(tmp_path, capsys, marker) == "changed=true"
+
+
+def test_the_stores_are_in_the_cache_root_sq_cache_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no root given, ``SQ_CACHE`` names it, as ``just`` exports it."""
+    stores = _root(tmp_path)
+    _file(stores["ccache"] / "object", 4)
+    monkeypatch.setenv("SQ_CACHE", str(tmp_path / "root"))
+    marker = tmp_path / "listing.json"
+    assert br.cli(["list", str(marker)]) == 0
+    assert json.loads(marker.read_text())["ccache"] == {"object": 4}
+
+
+def test_no_cache_root_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without ``SQ_CACHE`` the stores are nowhere known: refused with a
+    Fix: line, never read from the old folder under the home."""
+    monkeypatch.delenv("SQ_CACHE", raising=False)
+    assert br.cli(["list", str(tmp_path / "listing.json")]) == 1
+    err = capsys.readouterr().err
+    assert "SQ_CACHE" in err
+    assert "Fix:" in err
+    assert not (tmp_path / "listing.json").exists()
 
 
 def test_an_unknown_command_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
@@ -318,14 +343,14 @@ def test_changed_names_the_files_it_counts(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Before its answer, so a `true` says why: each store's path, and how."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     _file(stores["ccache"] / "stats", 4)
     marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     _file(stores["disk"] / "ac" / "bb" / "new", 11)
     _file(stores["ccache"] / "stats", 5)
     capsys.readouterr()
-    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["changed", str(marker)], root=tmp_path / "root") == 0
     assert capsys.readouterr().out.splitlines() == [
         "ccache: 1 files added or resized:",
         "  ccache/stats: 4 bytes, now 5",
@@ -339,13 +364,13 @@ def test_changed_names_twenty_at_most(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The count is every file's; the names, the first 20 in order."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     for n in range(25):
         _file(stores["disk"] / "cas" / f"{n:02d}", 1)
     capsys.readouterr()
-    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["changed", str(marker)], root=tmp_path / "root") == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "disk: 25 files added or resized, the first 20:"
     assert out[1:21] == [f"  disk/cas/{n:02d}: added, 1 bytes" for n in range(20)]
@@ -357,15 +382,15 @@ def test_changed_names_twenty_a_store(
 ) -> None:
     """ccache's many files never hide the disk cache's few: each store
     has its count and its own first 20."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     for n in range(30):
         _file(stores["ccache"] / f"{n:02d}", 1)
     _file(stores["disk"] / "ac" / "zz", 2)
     _file(stores["repository"] / "sha256" / "ab", 3)
     capsys.readouterr()
-    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["changed", str(marker)], root=tmp_path / "root") == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "ccache: 30 files added or resized, the first 20:"
     assert len([line for line in out if line.startswith("  ccache/")]) == 20
@@ -382,12 +407,12 @@ def test_changed_with_nothing_new_says_none(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A count of none, then the answer."""
-    stores = _home(tmp_path)
+    stores = _root(tmp_path)
     _file(stores["disk"] / "cas" / "aa" / "kept", 3)
     marker = tmp_path / "listing.json"
-    assert br.cli(["list", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["list", str(marker)], root=tmp_path / "root") == 0
     capsys.readouterr()
-    assert br.cli(["changed", str(marker)], home=tmp_path / "home") == 0
+    assert br.cli(["changed", str(marker)], root=tmp_path / "root") == 0
     assert capsys.readouterr().out == "0 files added or resized\nchanged=false\n"
 
 

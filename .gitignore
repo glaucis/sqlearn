@@ -42,3 +42,5 @@ htmlcov/
 
 # draw.io's backup of a diagram open in it
 *.dtmp
+/.bazelrc.cache
+/.bazelrc.cache.*

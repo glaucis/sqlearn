@@ -68,7 +68,9 @@ def test_the_site_deploys_from_main_and_runs_no_library_tests():
         for step in job.get("steps", [])
         if "run" in step
     ]
-    assert runs == [
+    assert runs[0].startswith('if [ "$RUNNER_OS" = Windows ]')
+    assert "SQ_CACHE=" in runs[0]
+    assert runs[1:] == [
         "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0",
         "just build local docs",
         "just check local links",

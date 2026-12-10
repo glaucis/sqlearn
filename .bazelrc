@@ -1,16 +1,15 @@
 # sqlearn's Bazel settings (docs/specs/bazel.md, §6.1). Bazel is tools/bin/bazel,
 # its release binary pinned in tools/checksums.txt.
 
-# Bazel's output root and its disk cache: one named place each, outside the
-# checkout and outside tools/, rows of docs/architecture/stores.md.
-startup --output_user_root=~/.cache/sqlearn/bazel
-common --disk_cache=~/.cache/sqlearn/bazel-disk-cache
-# The repository cache: the rule sets' downloads, and the repo contents cache
-# under it (contents/, cleared of entries unused for 14 days, Bazel's default).
-common --repository_cache=~/.cache/sqlearn/bazel-repository-cache
+# Bazel's output root, disk cache and repository cache are in the cache root
+# (tools/cache_root.sh, docs/architecture/stores.md): tools/bin/bazel writes
+# .bazelrc.cache, the three paths and the root as the repository rules'
+# SQ_CACHE, before every command (Windows: its jobs run
+# tools/bazel_cache_rc.sh). Never edit that file by hand.
+try-import %workspace%/.bazelrc.cache
 # The disk cache's own clean-up, run when the server is idle (9.3.3's names).
-common --experimental_disk_cache_gc_max_size=10G
-common --experimental_disk_cache_gc_max_age=14d
+common --experimental_disk_cache_gc_max_size=40G
+common --experimental_disk_cache_gc_max_age=30d
 
 # Every program's .dSYM, fetched beside it from the disk cache, as the
 # program is: Bazel fetches only what a command asks for, and a test's

@@ -90,6 +90,26 @@ tools := tools_wrong + if tools_named == "" { justfile_directory() / "tools" / "
 
 export SQ_TOOLS := tools
 
+# The cache root, one folder a machine (tools/cache_root.sh): SQ_CACHE, else
+# sqlearn_cache beside the main checkout. A relative SQ_CACHE is refused here as
+# SQ_TOOLS is. Where the script cannot run (Windows, or a copy of the files
+# without it or without a git checkout, as the tests make), it is SQ_CACHE alone.
+cache_named := env("SQ_CACHE", "")
+cache_wrong := if os() == "windows" { "" } else if cache_named =~ '^(/|$)' { "" } else { error("SQ_CACHE must be a whole path, and is '" + cache_named + "'." + "\n" + "Fix: unset it, or name the folder from /") }
+cache_script := justfile_directory() / "tools" / "cache_root.sh"
+cache_here := if path_exists(cache_script) == "true" { path_exists(justfile_directory() / ".git") } else { "false" }
+# Asked in the justfile's own checkout: a backtick would run in the folder
+# --working-directory names, which may hold no script.
+cache := cache_wrong + if os() == "windows" { cache_named } else if cache_here == "true" { shell('cd "$1" && bash tools/cache_root.sh', justfile_directory()) } else { cache_named }
+
+export SQ_CACHE := cache
+
+# uv's cache in the root. With no root (Windows, or a copy without the script)
+# uv keeps its own place: an empty UV_CACHE_DIR is an error to uv, so the
+# default is named, UV_CACHE_DIR as the user set it first.
+uv_default := if os() == "windows" { cache_directory() / "uv" / "cache" } else { env("XDG_CACHE_HOME", home_directory() / ".cache") / "uv" }
+export UV_CACHE_DIR := if cache != "" { cache / "uv" } else { env("UV_CACHE_DIR", uv_default) }
+
 export PATH := if os() == "windows" { env("PATH") } else { tools + ":" + env("PATH") }
 
 # LLVM's tools: SQ_LLVM_ROOT, else the locked ones beside the tools, as Bazel's @sq_locked_llvm finds it
