@@ -39,7 +39,8 @@ The index plan's, and these from the spec, verbatim where they are values:
 
 - The folder: `sqlearn_cache` beside the main checkout, its subfolders
   `bazel/` (the output root), `bazel-disk/`, `bazel-repo/`, `uv/`, `pixi/`,
-  and `tools/` if pixi allows. Never written as one person's path.
+  Never written as one person's path. The locked tools stay in each checkout
+  (task 4: pixi 0.85.0 cannot share them).
 - The variable: `SQ_CACHE`, absolute. On GitHub's runners `~/.cache/sqlearn`,
   as today, so the Actions cache's paths do not change. In the Linux VM
   `/opt/sqlearn_cache` and on Windows `D:\sqlearn_cache` (parts 3 and 4 set
@@ -84,7 +85,7 @@ likely first; each has its test in the task named:
   `SQ_CACHE` is relative or no git checkout is found. The justfile's
   `SQ_CACHE` is exported to every recipe.
 
-- [ ] **Step 1: Write the failing tests** in `tests/checks/test_cache_root.py`,
+- [x] **Step 1: Write the failing tests** in `tests/checks/test_cache_root.py`,
   each in a scratch git repository under `tmp_path`, running the script by
   `subprocess` with a clean environment:
   - `test_sq_cache_names_the_root`: `SQ_CACHE=<tmp>/elsewhere` prints that
@@ -100,18 +101,18 @@ likely first; each has its test in the task named:
     holds `Fix:`, nothing is created.
   - `test_outside_git_is_refused`: run in a folder with no repository, exits
     1 with `Fix:`.
-- [ ] **Step 2: Run them and see each fail** for the script's absence:
+- [x] **Step 2: Run them and see each fail** for the script's absence:
   `uv run --locked pytest tests/checks/test_cache_root.py -q`.
-- [ ] **Step 3: Write `tools/cache_root.sh`**: the main checkout is the
+- [x] **Step 3: Write `tools/cache_root.sh`**: the main checkout is the
   parent of `git rev-parse --path-format=absolute --git-common-dir`; the
   root is its parent plus `/sqlearn_cache`.
-- [ ] **Step 4: Export it from the justfile**:
+- [x] **Step 4: Export it from the justfile**:
   `export SQ_CACHE := env("SQ_CACHE", "") || \`bash tools/cache_root.sh\``
   in just's own form, run once a command.
-- [ ] **Step 5: Run the tests and see them pass**; then
+- [x] **Step 5: Run the tests and see them pass**; then
   `just check local all` and
   `tools/bin/bazel test --test_tag_filters=-full //tests/checks/...`.
-- [ ] **Step 6: Commit**: `feat: one cache root a machine, SQ_CACHE`.
+- [x] **Step 6: Commit**: `feat: one cache root a machine, SQ_CACHE`.
 
 ### Task 2: Bazel's three stores in the root
 
@@ -133,7 +134,7 @@ likely first; each has its test in the task named:
   `common --disk_cache=<root>/bazel-disk`,
   `common --repository_cache=<root>/bazel-repo`.
 
-- [ ] **Step 1: Write the failing tests** in
+- [x] **Step 1: Write the failing tests** in
   `tests/checks/test_bazel_wrapper.py`, the real Bazel replaced by a fake that
   prints its arguments:
   - `test_wrapper_writes_the_three_paths`: the file's three lines, as above.
@@ -145,19 +146,19 @@ likely first; each has its test in the task named:
   - In `tests/checks/test_tools_fetch.py`:
     `test_fetch_writes_the_bazel_wrapper`, `tools/bin/bazel` a script that
     names `cache_root.sh`, not a link.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write the wrapper from `fetch.sh`**; in `.bazelrc` replace
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Write the wrapper from `fetch.sh`**; in `.bazelrc` replace
   the three paths with `try-import %workspace%/.bazelrc.cache`, and the
   disk cache's bounds with `--experimental_disk_cache_gc_max_size=40G` and
   `--experimental_disk_cache_gc_max_age=30d`.
-- [ ] **Step 4: Run the tests and see them pass**; run
+- [x] **Step 4: Run the tests and see them pass**; run
   `bash tools/fetch.sh`, then `tools/bin/bazel info output_base`: it must
   begin with the root's `bazel/`. If an imported rc's `startup` line is not
   honoured, the wrapper passes `--output_user_root` before the command
   instead, and the test of step 1 says so.
-- [ ] **Step 5: Run `just check local all` and
+- [x] **Step 5: Run `just check local all` and
   `tools/bin/bazel test --test_tag_filters=-full //tests/checks/...`.**
-- [ ] **Step 6: Commit**: `feat: Bazel's stores in the cache root`.
+- [x] **Step 6: Commit**: `feat: Bazel's stores in the cache root`.
 
 ### Task 3: uv's and pixi's caches in the root
 
@@ -174,18 +175,18 @@ likely first; each has its test in the task named:
 - Produces: `_stores._uv_cache() -> Path`, `_stores._pixi_cache() -> Path`,
   read from the root.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_fetch_caches_packages_under_the_root` (a fake pixi records the two
   variables: both `<root>/pixi`); `test_stores_finds_uv_and_pixi_in_the_root`
   (`SQ_CACHE` set: the store rows name `<root>/uv` and `<root>/pixi`).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Set the variables** in the justfile and `fetch.sh`; read them
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Set the variables** in the justfile and `fetch.sh`; read them
   in `_stores.py`.
-- [ ] **Step 4: Run the tests and see them pass**; `uv cache dir` under
+- [x] **Step 4: Run the tests and see them pass**; `uv cache dir` under
   `just` prints `<root>/uv`.
-- [ ] **Step 5: Run `just check local all` and the tests of
+- [x] **Step 5: Run `just check local all` and the tests of
   `tests/checks` and `tests/validation`.**
-- [ ] **Step 6: Commit**: `feat: uv's and pixi's caches in the cache root`.
+- [x] **Step 6: Commit**: `feat: uv's and pixi's caches in the cache root`.
 
 ### Task 4: The locked tools outside the checkout, if pixi allows
 
@@ -198,7 +199,7 @@ likely first; each has its test in the task named:
   `tools/.pixi` and `tools/.pixi-bin` hold today, and `tools/bin/` linking
   there, so worktrees share one copy.
 
-- [ ] **Step 1: Find out** whether pixi 0.85.0 installs a lock's environment
+- [x] **Step 1: Find out** whether pixi 0.85.0 installs a lock's environment
   outside the project folder (its detached environments) by a setting
   `fetch.sh` controls without a `config.toml` in `tools/.pixi`, which
   `fetch.sh` refuses (about line 93). Read pixi's docs with context7.
@@ -207,7 +208,7 @@ likely first; each has its test in the task named:
   it was asked to install), then the change, then the test passing, then
   `just doctor` and `just check local all`, then commit
   `feat: the locked tools shared by every checkout`.
-- [ ] **Step 2, if it does not**: write what was found under "Measured" in
+- [x] **Step 2, if it does not**: write what was found under "Measured" in
   the index plan, keep the tools in the checkout, and change the spec's row
   for them to say so, in a commit `docs: the locked tools stay in each
   checkout`.
@@ -231,20 +232,20 @@ likely first; each has its test in the task named:
 **Interfaces:**
 - Consumes: `SQ_CACHE`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `test_every_bazel_job_names_the_cache_root` in
   `tests/checks/test_workflows.py`: each job of `bazel.yml` and `site.yml`
   that runs Bazel sets `SQ_CACHE`, and its `actions/cache` paths lie under
   it.
-- [ ] **Step 2: Run it and see it fail.**
-- [ ] **Step 3: Change the workflows and each reader**; every remaining
+- [x] **Step 2: Run it and see it fail.**
+- [x] **Step 3: Change the workflows and each reader**; every remaining
   `.cache/sqlearn` in the tree is then on the runners alone
   (`git grep -n '\.cache/sqlearn'` names only the workflows, the stores page
   and archived files).
-- [ ] **Step 4: Run the tests and see them pass**; run
+- [x] **Step 4: Run the tests and see them pass**; run
       `tools/bin/bazel test --test_tag_filters=-full //engine/bazel/... //tests/checks/...`
       and `just check local all`.
-- [ ] **Step 5: Commit**: `feat: every reader of the caches takes the root`.
+- [x] **Step 5: Commit**: `feat: every reader of the caches takes the root`.
 
 ### Task 6: The cleaner, once a day
 
@@ -267,7 +268,7 @@ likely first; each has its test in the task named:
   `<root>/.trimmed`. Past `TOTAL` after trimming it warns with a `Fix:` line
   (ADR 0046) and removes nothing more.
 
-- [ ] **Step 1: Write the failing tests**, on folders of small files under
+- [x] **Step 1: Write the failing tests**, on folders of small files under
   `tmp_path`, `now` given:
   - `test_trim_removes_the_oldest_past_a_bound`.
   - `test_trim_keeps_what_was_read_within_an_hour`.
@@ -278,13 +279,13 @@ likely first; each has its test in the task named:
     day after.
   - In `test__command.py`: `test_a_command_trims_when_due` (the cleaner
     called once, and not again the same day).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write `due` and `trim_root`, and the call in
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Write `due` and `trim_root`, and the call in
   `_command.py`**; a removal that fails is left for the next day, as `trim`
   does.
-- [ ] **Step 4: Run the tests and see them pass**, then the tests of
+- [x] **Step 4: Run the tests and see them pass**, then the tests of
   `tests/validation` and `just check local all`.
-- [ ] **Step 5: Commit**: `feat: the cache root kept to its bounds daily`.
+- [x] **Step 5: Commit**: `feat: the cache root kept to its bounds daily`.
 
 ### Task 7: The move on this Mac, timed, and the docs
 
@@ -294,23 +295,27 @@ likely first; each has its test in the task named:
   "Checks" lines that name the stores, if any), `HANDOFF.md`,
   `docs/plans/2026-12-10-build-loop.md` (part 1's row and "Measured")
 
-- [ ] **Step 1: Time before**, on the tree of task 6's commit, before
-  `bash tools/fetch.sh` makes the wrapper: `just verify local` three times
-  with nothing changed, the median and the load (`uptime`) written down.
-- [ ] **Step 2: Fill the root from the old stores**, as copies, so nothing
+- [x] **Step 1: Time before** (run before task 2, not after it: task 2 made the
+      wrapper, so "before" had to be taken first, on `main`'s tree; ruling R1 of
+      the ledger; steps 1 and 2 ran before task 2), on the tree of task 6's
+      commit, before `bash tools/fetch.sh` makes the wrapper:
+      `just verify local` three times with nothing changed, the median and the
+      load (`uptime`) written down.
+- [x] **Step 2: Fill the root from the old stores**, as copies, so nothing
   compiles again: `cp -c -R` (APFS clones) of
   `~/.cache/sqlearn/bazel-disk-cache` to `<root>/bazel-disk` and of
   `~/.cache/sqlearn/bazel-repository-cache` to `<root>/bazel-repo`; then
   `just setup`.
-- [ ] **Step 3: Time after**: `just verify local` three times, nothing
+- [x] **Step 3: Time after**: `just verify local` three times, nothing
   changed, the median and the load; then in a new worktree
   `just test local engine`, whose Bazel summary must show no compile, only
   disk-cache hits. A median slower than step 1's stops the part (the index
   plan's rule).
-- [ ] **Step 4: Ask Tomas** before removing `~/.cache/sqlearn` and the old
-  `~/.cache/uv` and `~/Library/Caches/rattler` copies of sqlearn's: what,
-  how big, that it cannot be undone. Remove them only on his word.
-- [ ] **Step 5: The docs**: the stores page's rows, `setup.md`'s description
+- [ ] **Step 4: Ask Tomas** (waiting: the controller asks) before removing
+      `~/.cache/sqlearn` and the old `~/.cache/uv` and
+      `~/Library/Caches/rattler` copies of sqlearn's: what, how big, that it
+      cannot be undone. Remove them only on his word.
+- [x] **Step 5: The docs**: the stores page's rows, `setup.md`'s description
   of where the caches are, `HANDOFF.md`, the index plan's part 1 row and
   "Measured"; `just fmt local all`, `just check local all`,
   `just verify local`.

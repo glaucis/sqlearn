@@ -128,6 +128,34 @@ run `just _tools-build` first. Before a bare `uv lock` or `uv add` in an empty
 environment, run `just _tools-build`. The backend refuses a wheel or an sdist:
 the wheel is Bazel's (`just build local package`).
 
+### The cache root
+
+Every cache of the machine is in one folder, the cache root: `sqlearn_cache`,
+beside the main checkout (`SQ_CACHE` names another place; `tools/cache_root.sh`
+finds it). Every checkout and worktree of the machine shares it: `bazel/` (an
+output base each, and the install bases), `bazel-disk/`, `bazel-repo/`, `uv/`
+(`UV_CACHE_DIR`), `pixi/` and DuckDB's two ccaches. Each is a row of
+[the stores](stores.md), with its bound and what cleans it; a clean runs at the
+end of a command once a day, and warns when the root passes 60 GB. On GitHub's
+runners the root is the home's `.cache/sqlearn`. Every `just` command, even
+`just --list`, creates the root if it is missing.
+
+`tools/bin/bazel` writes `.bazelrc.cache` into the checkout before each
+command, which names the root's three Bazel folders; git ignores it, and it is
+never edited by hand.
+
+A new worktree gets its tools with `bash tools/fetch.sh`: about 2 seconds, the
+tools unpacked from pixi's cache in the root, nothing downloaded. Everything
+else it shares: the first `just test local engine` in a worktree measured 37
+seconds, with 1,370 disk-cache hits and no compile. The tools stay in each
+checkout (`tools/.pixi` is not shared, as the compiler's paths would change);
+copying a `tools/.pixi` into a worktree is refused by `just`'s guard: run
+`bash tools/fetch.sh` there.
+
+The root is not hidden as `~/.cache` was, so Spotlight indexes it: on 2026-12-10
+the load went to 17 to 31 while it indexed about 32 GB. Fix: add the folder to
+Spotlight's Privacy list (System Settings, Spotlight, Search Privacy).
+
 ### Bazel
 
 Bazel builds the C++ and runs every check and test
@@ -168,10 +196,9 @@ version in `MODULE.bazel`, then
 build folders, the environments, the tools and the submodules (which carry Bazel
 files of their own) out of the workspace.
 
-Bazel's output root is `~/.cache/sqlearn/bazel`, one output base a checkout
-beside the install base; its disk cache `~/.cache/sqlearn/bazel-disk-cache`,
-bounded by Bazel's own clean-up (10 GiB, 14 days unused); and its repository
-cache `~/.cache/sqlearn/bazel-repository-cache`, which holds the rule sets'
+Bazel's output root, disk cache and repository cache are in the cache root
+(above): `bazel/`, `bazel-disk/` (bounded to 40 GB and 30 days unused) and
+`bazel-repo/`, which holds the rule sets'
 downloads. Each is a row of [the stores](stores.md). Once fetched, a build
 needs no network:
 
@@ -254,7 +281,7 @@ command names, with Xcode's clang alone (skipped under `--config=llvm`, so
 DuckDB is never compiled by a second compiler). It hands Bazel DuckDB's archives
 and CMake's own records; it reruns when a pin, a flag it is given, its tools or
 its CMake project change, and never for an edit of ours. Its ccache is a store
-of its own, `~/.cache/sqlearn/duckdb-ccache` (2 GiB): measured on 2026-12-04
+of its own, `duckdb-ccache/` in the cache root (2 GiB): measured on 2026-12-04
 under load, the first build took 3.8 minutes, a rerun after a change to its
 CMake project 8.5 seconds, all from ccache. A fresh clone's first build compiles
 DuckDB once.

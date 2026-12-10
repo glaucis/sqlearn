@@ -3,7 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-10 · Branch: `main`, the only branch (here and on GitHub) ·
+Updated: 2026-12-10 · Branch: `build-loop-part-1` (part 1 of the build loop,
+not merged), and `main` ·
 Checks: `just verify local` passed on `92501c0` (70.5 s), the last code
 change; `bazel.yml` green on `main` at the merge `6e27a64` on all five places
 (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
@@ -17,22 +18,21 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: approved by Tomas (2026-12-10), part 1 of
-seven next** (designed 2026-12-08 to 2026-12-10). The index plan:
+**The build loop and its caches: part 1 of seven built, not merged**
+(2026-12-10, branch `build-loop-part-1`, every task reviewed). The index plan:
 `docs/plans/2026-12-10-build-loop.md`; part 1, the cache folder:
-`docs/plans/2026-12-10-build-loop-part-1-the-cache-folder.md`. The design is
-`docs/specs/build-loop.md`: the
-`sqlearn_cache` folder beside the checkout; DuckDB built by Bazel's own rules,
-unity per folder, with DuckDB's own flags, and ccache gone; the 20 `external`
-tests made cacheable and the slow tooling tests sharded; `just loop`, the
-day-to-day flow on macOS, then Linux arm64 (Apple's `container`, Lima the
-fallback), then Windows arm64 (Parallels, a Dev Drive), the VMs one at a time
-and headless, each check run once per content; commit after macOS's pass, push
-only when all three pass, no override; GitHub on each push, all five places
-by change, the full tier before a release and weekly. Diagrams in
-`docs/workflows/` (16 is the decided flow, 13 and 14 the flow as it is). After
-his approval: an index plan, one plan a part, carried out before Phase 3b (his
-ruling). Committed with the diagrams on 2026-12-10, nothing built yet.
+`docs/plans/2026-12-10-build-loop-part-1-the-cache-folder.md`; the design
+`docs/specs/build-loop.md` (approved 2026-12-10). Built: one `sqlearn_cache`
+beside the main checkout, named by `SQ_CACHE`, with Bazel's three stores, uv's
+and pixi's caches and DuckDB's two ccaches in it, read by every `just` command,
+the workflows and the checks, and a daily clean to its bounds (stores page). The
+tools stay in each checkout. Measured on this Mac: `just verify local` 32.3 s
+against 31.9 s before; a new worktree's `just test local engine` 37 s, no
+compile. Not done: the final review of the branch, the merge, and Tomas's word
+on removing the old caches (below), after which the index plan's part 1 row is
+ticked. Parts 2 to 7 are not written or started: the never-cached tests and
+sharding, Linux arm64, Windows arm64, DuckDB in Bazel, `just loop` and the
+hooks, GitHub (waits on the budget). Before Phase 3b (his ruling).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.
@@ -71,6 +71,15 @@ distributions, is next and not started.
   or failed.
 
 ## Waiting on the user
+
+- **Remove the old caches of sqlearn's**, no longer read since part 1:
+  `~/.cache/sqlearn` (the old Bazel stores and ccaches, now copies in the
+  root), `~/.cache/uv` and `~/Library/Caches/rattler` (about 30 GB in all;
+  sizes to be read before asking; it cannot be undone). Part 1's row waits on
+  it. (since 2026-12-10)
+- **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
+  Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
+  on 2026-12-10. (since 2026-12-10)
 
 - **Raise the organisation's Actions budget** to about $5 a month in GitHub's
   billing settings: still $0 with further use prevented (read 2026-12-10).
@@ -205,6 +214,17 @@ Earlier ones: `docs/agents/traps.md`. How to answer Tomas:
 question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. Do not reopen what he has ruled.
 
+- **`_bazel.py` ignores `SQ_TOOLS`**: it uses `SQ_BAZEL` or the checkout's
+  `tools/bin/bazel`, and crashes with a traceback when that is missing (a
+  worktree before `bash tools/fetch.sh`); ADR 0065 says no crash reaches the
+  user. (2026-12-10)
+- **A loop variable named `path` in zsh overwrites `PATH`**: name it
+  otherwise. (2026-12-10)
+- **A cloned `tools/.pixi` is refused by `just`'s guard** (its paths name the
+  other checkout): run `bash tools/fetch.sh` in the worktree, 2 s from pixi's
+  shared cache. (2026-12-10)
+- **`pins_test` fails on Finder's `.DS_Store` files in a submodule**
+  (`engine/third_party/openblas`, 2026-12-10): remove them.
 - **Another checkout must run `just clean local stale` once after pulling part
   7**: its `engine/build`, `.venvs`, `docs/_static/mathjax` and old records
   otherwise stay, untracked. (2026-12-08)
