@@ -176,6 +176,33 @@ The root is not hidden as `~/.cache` was, so Spotlight indexes it: on 2026-12-10
 the load went to 17 to 31 while it indexed about 32 GB. Fix: add the folder to
 Spotlight's Privacy list (System Settings, Spotlight, Search Privacy).
 
+### The Linux machine
+
+Linux arm64 is built and tested on this Mac in a machine of Apple's
+`container`, a container run as a lightweight VM (part 3 of
+[the build loop](../plans/2026-12-10-build-loop.md)). Its installs, as done on
+2026-12-10:
+
+- **`container` 1.7.1**, from Apple's release on GitHub:
+  `container-1.7.1-installer-signed.pkg`, 169,630,704 bytes, signed by
+  "Developer ID Installer: Apple Inc. - Containerization (UPBK2H6LZM)" and
+  notarised, SHA-256
+  `b6739caf3d47ca53a78f1a7edf32521420a75c7941838c3cefa75f30b80f5a97`. Tomas
+  installed it with his administrator password:
+  `sudo installer -pkg container-1.7.1-installer-signed.pkg -target /`. The
+  command is `/usr/local/bin/container` (CLI 1.7.1, commit `a15b460`).
+- **Its service and kernel**: `container system start --enable-kernel-install`
+  (48.9 s) started the service and installed the default kernel: it fetched
+  `kata-static-4.3.1-arm64.tar.zst` (676,287,269 bytes) and kept its
+  `vmlinux-6.18.56-208-debug` (30.6 MB), in
+  `~/Library/Application Support/com.apple.container/kernels/`, linked there as
+  `default.kernel-arm64`.
+- **The image**: Ubuntu 24.04, pulled by digest for arm64,
+  `container image pull --platform linux/arm64 docker.io/library/ubuntu@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391`
+  (4.4 s; 28,964,379 bytes compressed, 96.2 MB unpacked). A run of it reports
+  Ubuntu 24.04.5 LTS on kernel 6.18.56 aarch64, with 5 CPUs and 1 GB unless
+  `--cpus` and `--memory` say otherwise.
+
 ### Bazel
 
 Bazel builds the C++ and runs every check and test
