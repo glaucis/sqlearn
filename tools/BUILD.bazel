@@ -36,6 +36,16 @@ filegroup(
     ],
 )
 
+# The Linux machine's image (validation/_linux_vm.py): its Containerfile
+# and its pins.
+filegroup(
+    name = "linux_vm",
+    srcs = [
+        "linux-vm/Containerfile",
+        "linux-vm/image.txt",
+    ],
+)
+
 # Format, lint and spelling, one test a kind a directory of this package's
 # files (engine/bazel/checks.bzl).
 sq_checks()

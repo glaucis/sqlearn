@@ -1,0 +1,80 @@
+# The Linux machine's image: Ubuntu 24.04 arm64 with what the locked tools do
+# not bring (validation/_linux_vm.py builds it; every pin comes from
+# tools/linux-vm/image.txt as an argument). The compiler, Python's own
+# libraries and Bazel come from the locks, fetched into the machine's volumes.
+ARG BASE
+FROM ${BASE}
+
+ARG SNAPSHOT
+ARG UV
+ARG UV_SHA256
+ARG JUST
+ARG JUST_SHA256
+ARG CHECKOUT
+ARG UID
+
+# Ubuntu's packages as they were on the snapshot's date: git for the checkout,
+# curl and ca-certificates for the downloads, xz-utils for the archives, and
+# python3, which Bazel's Python rules start their stubs with. The snapshot
+# service answers over HTTPS alone, serving arm64 under ubuntu/ (its
+# ubuntu-ports/ refuses), and the image has no certificates: the first
+# install, ca-certificates', checks no server certificate, but apt still
+# checks every index against Ubuntu's signing keys and every package against
+# its index; every later fetch checks both. The service answers 500 to 503 at
+# times, and once left apt waiting on a connection for 25 minutes
+# (2026-12-10): apt retries each fetch, and each apt-get is given 5 minutes,
+# five times over.
+RUN set -eu; \
+    rm -f /etc/apt/sources.list.d/ubuntu.sources; \
+    for suite in noble noble-updates noble-security; do \
+        echo "deb https://snapshot.ubuntu.com/ubuntu/${SNAPSHOT} ${suite} main"; \
+    done > /etc/apt/sources.list; \
+    printf '%s\n' 'Acquire::Retries "10";' 'Acquire::https::Timeout "30";' \
+        > /etc/apt/apt.conf.d/80-retries; \
+    printf '%s\n' '#!/bin/sh' 'for try in 1 2 3 4 5; do' \
+        '    timeout 300 apt-get -qq "$@" && exit 0' \
+        '    echo "apt-get $*: try $try failed" >&2; sleep 10' \
+        'done' 'exit 1' > /usr/local/sbin/apt-try; \
+    chmod 755 /usr/local/sbin/apt-try; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-try -o Acquire::https::Verify-Peer=false update; \
+    apt-try -o Acquire::https::Verify-Peer=false install -y --no-install-recommends \
+        ca-certificates; \
+    rm -rf /var/lib/apt/lists/*
+
+RUN set -eu; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-try update; \
+    apt-try install -y --no-install-recommends curl git python3 xz-utils; \
+    rm -rf /var/lib/apt/lists/* /usr/local/sbin/apt-try
+
+# uv and just at the versions GitHub's places set up, each archive checked
+# against its release's SHA-256 before it is opened.
+RUN set -eu; \
+    cd /tmp; \
+    curl -fsSLo uv.tar.gz "https://github.com/astral-sh/uv/releases/download/${UV}/uv-aarch64-unknown-linux-gnu.tar.gz"; \
+    echo "${UV_SHA256}  uv.tar.gz" | sha256sum -c -; \
+    tar -xzf uv.tar.gz; \
+    install -m 755 uv-aarch64-unknown-linux-gnu/uv uv-aarch64-unknown-linux-gnu/uvx /usr/local/bin/; \
+    curl -fsSLo just.tar.gz "https://github.com/casey/just/releases/download/${JUST}/just-${JUST}-aarch64-unknown-linux-musl.tar.gz"; \
+    echo "${JUST_SHA256}  just.tar.gz" | sha256sum -c -; \
+    tar -xzf just.tar.gz just; \
+    install -m 755 just /usr/local/bin/; \
+    rm -rf /tmp/*
+
+# The user every command runs as, with the Mac's uid as its uid and gid
+# (useradd warns that it is below UID_MIN, and makes it). git trusts the main checkout whoever looks:
+# virtiofs shows a file as owned by the uid that last looked it up, for a
+# moment. Bazel makes no bazel-* link in the shared checkout: they are the
+# Mac's.
+RUN set -eu; \
+    groupadd -g "${UID}" sqlearn; \
+    useradd -m -u "${UID}" -g "${UID}" -s /bin/bash sqlearn; \
+    git config --system --add safe.directory "${CHECKOUT}"; \
+    echo "common --experimental_convenience_symlinks=ignore" > /home/sqlearn/.bazelrc; \
+    chown "${UID}:${UID}" /home/sqlearn/.bazelrc
+
+# uv takes its own Python, as on GitHub's places.
+ENV UV_PYTHON_PREFERENCE=only-managed
+USER sqlearn
+WORKDIR /home/sqlearn
