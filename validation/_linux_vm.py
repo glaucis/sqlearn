@@ -396,10 +396,11 @@ def _state(spec: MachineSpec) -> tuple[str, bool] | None:
     (machine,) = json.loads(found.stdout)
     configuration = machine["configuration"]
     mounts = {m["destination"] for m in configuration["mounts"]}
-    same = (
-        configuration["image"]["reference"] == image_name()
-        and {m.target for m in spec.mounts} <= mounts
-    )
+    # container names a local image under the registry's full name
+    # (docker.io/library/sqlearn-linux:<tag>).
+    image = configuration["image"]["reference"]
+    ours = image == image_name() or image.endswith(f"/{image_name()}")
+    same = ours and {m.target for m in spec.mounts} <= mounts
     return machine["status"]["state"], same
 
 

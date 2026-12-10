@@ -361,11 +361,13 @@ def _made(state: Path, root: Path) -> None:
 
 
 def _inspected(spec: _linux_vm.MachineSpec, status: str) -> str:
-    """Return what ``container inspect`` says of a machine made from `spec`."""
+    """Return what ``container inspect`` says of a machine made from `spec`:
+    the image under the registry's full name, as ``container`` 1.7.1 gives
+    it."""
     mounts = [{"destination": m.target, "source": m.source} for m in spec.mounts]
     configuration = {
         "id": spec.name,
-        "image": {"reference": _linux_vm.image_name()},
+        "image": {"reference": f"docker.io/library/{_linux_vm.image_name()}"},
         "mounts": mounts,
     }
     return json.dumps(
