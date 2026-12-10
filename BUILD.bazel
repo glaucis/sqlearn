@@ -356,6 +356,13 @@ sq_filter_files(
     visibility = ["//tests:__subpackages__"],
 )
 
+sq_filter_files(
+    name = "checked_engine_files",
+    srcs = [":checked_files"],
+    prefix = "engine/",
+    visibility = ["//tests:__subpackages__"],
+)
+
 # Every file of ours is checked or named as left out (engine/bazel/checks.bzl,
 # engine/bazel/checks_cover.py): the union of each package's checked and
 # excluded files against git's listing of the checkout, both ways. It reads

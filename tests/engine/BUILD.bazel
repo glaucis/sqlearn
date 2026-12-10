@@ -57,12 +57,10 @@ sq_pytest_files(
         "test_gram_memory.py": {"imports_sqlearn": True},
         "test_linalg_memory.py": {"imports_sqlearn": True},
         "test_package.py": {"imports_sqlearn": True},
-        # It asks git for every file of engine/ it knows, tracked or not, and
-        # reads each: git's state of the checkout, which no copy holds, and
-        # reads no narrower than engine/ whole, so it runs every time.
+        # It reads every checked file under engine/ (//:checked_engine_files,
+        # no git): it reruns when one is edited, added or removed.
         "test_raw_layer.py": {
-            "external": True,
-            "tree": True,
+            "data": ["//:checked_engine_files"],
         },
         # Its one test is slow: the slow tier alone, :test_steady_memory_slow.
         "test_steady_memory.py": {

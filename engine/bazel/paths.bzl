@@ -12,8 +12,10 @@ file added, removed or renamed does (engine/bazel/paths_test.bzl holds that).
   //:checked_paths is one over //:checked_files, which //:checks_cover_test
   holds to git's file set; //:excluded_paths is another, for its
   `--excluded-from` (a fresh checkout has nothing to exclude).
-- `sq_filter_files(name, srcs, suffix)`: the files of `srcs` whose name ends
-  in `suffix`, so a test declares the Markdown alone (//:checked_markdown).
+- `sq_filter_files(name, srcs, suffix, prefix)`: the files of `srcs` whose
+  path starts with `prefix` and ends in `suffix` (either may be empty), so a
+  test declares the Markdown alone (//:checked_markdown) or the engine's files
+  alone (//:checked_engine_files).
 """
 
 def _paths_impl(ctx):
@@ -39,7 +41,11 @@ sq_paths = rule(
 )
 
 def _filter_files_impl(ctx):
-    kept = [f for f in ctx.files.srcs if f.short_path.endswith(ctx.attr.suffix)]
+    kept = [
+        f
+        for f in ctx.files.srcs
+        if f.short_path.startswith(ctx.attr.prefix) and f.short_path.endswith(ctx.attr.suffix)
+    ]
     return [DefaultInfo(
         files = depset(kept),
         runfiles = ctx.runfiles(files = kept),
@@ -47,15 +53,17 @@ def _filter_files_impl(ctx):
 
 sq_filter_files = rule(
     implementation = _filter_files_impl,
-    doc = "The files of `srcs` whose path ends in `suffix`.",
+    doc = "The files of `srcs` whose path starts with `prefix` and ends in `suffix`.",
     attrs = {
         "srcs": attr.label_list(
             doc = "The files filtered.",
             allow_files = True,
         ),
+        "prefix": attr.string(
+            doc = "What a kept file's path starts with, from the workspace's root; empty keeps every folder.",
+        ),
         "suffix": attr.string(
-            doc = "What a kept file's path ends in.",
-            mandatory = True,
+            doc = "What a kept file's path ends in; empty keeps every name.",
         ),
     },
 )
