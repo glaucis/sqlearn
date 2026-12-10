@@ -98,6 +98,7 @@ def test_an_option_after_the_task_is_shown_where_it_goes():
 
 PLACES = [["local"], ["macos"], ["macos", "arm64"], ["linux"], ["linux", "x64"]]
 PLACES += [["linux", "arm64"], ["windows"], ["windows", "x64"], ["everywhere"]]
+PLACES += [["linux-vm"]]
 
 
 @given(

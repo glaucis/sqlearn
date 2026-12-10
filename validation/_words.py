@@ -30,8 +30,9 @@ NAMES = {"macos": "macOS", "linux": "Linux", "windows": "Windows"}
 PROCESSORS = ("x64", "arm64")
 """The processors, by our own two words (ADR 0083)."""
 
-PLACES = ("local", *SYSTEMS, "everywhere")
-"""The words a command's place may start with."""
+PLACES = ("local", *SYSTEMS, "everywhere", "linux-vm")
+"""The words a command's place may start with: ``linux-vm`` is the Linux
+machine on this Mac (``validation/_linux_vm.py``)."""
 
 RESERVED = frozenset({*DEPTHS, *PLACES, *PROCESSORS, "all"})
 """The words with a meaning of their own: no type has one as its name."""
@@ -52,7 +53,8 @@ class Words:
     Attributes
     ----------
     places : tuple of str
-        ``("local",)``, or each runner's place, as ``linux-x64``.
+        ``("local",)``, ``("linux-vm",)``, or each runner's place, as
+        ``linux-x64``.
     types : tuple of str
         The types, each once, in the task's own order; none for ``verify``.
     depth : str
@@ -83,8 +85,8 @@ def _place(task: str, words: Sequence[str]) -> tuple[tuple[str, ...], list[str]]
         return tuple(f"{first}-{p}" for p in processors), rest
     if first == "everywhere":
         return tuple(f"{s}-{p}" for s, ps in SYSTEMS.items() for p in ps), rest
-    if first == "local":
-        return ("local",), rest
+    if first in ("local", "linux-vm"):
+        return (first,), rest
     msg = f"{first} is not a place: the first word says where ({known})"
     raise Refused(msg)
 

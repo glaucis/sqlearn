@@ -7,13 +7,21 @@ on another, mounted where the Mac's cache root is, so the Bazel wrapper finds
 the same root and writes nothing. Every command in it runs as uid 501, never
 root, but for the first-start step on the volumes.
 
-This module builds ``container``'s arguments and runs nothing; the image is
+This module builds ``container``'s arguments, and ``run`` runs a command of
+``just`` in the machine (``just test linux-vm engine``); the image is
 ``tools/linux-vm/Containerfile``, its pins ``tools/linux-vm/image.txt``. It
 imports the standard library and ``_stores`` only.
 """
 
+import contextlib
+import fcntl
 import hashlib
+import json
+import os
+import shutil
 import subprocess
+import sys
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -317,3 +325,188 @@ def build_args() -> list[str]:
     for key, value in _given().items():
         args += ["--build-arg", f"{key}={value}"]
     return [*args, str(CONTAINERFILE.parent)]
+
+
+REFUSED = 2
+"""The exit code of a run refused before the machine did anything, as
+``validation._command``'s."""
+
+LOCK = ".linux-vm.lock"
+"""The lock in the cache root, held for a run: one machine loop at a time."""
+
+HOME = "/home/sqlearn"
+"""The home folder of the machine's user."""
+
+
+def _say(text: str) -> None:
+    """Write `text` to standard error, at once."""
+    sys.stderr.write(f"{text}\n")
+    sys.stderr.flush()
+
+
+def _container(*words: str) -> subprocess.CompletedProcess[str]:
+    """Run ``container`` quietly, and return what it said."""
+    return subprocess.run(
+        ["container", *words], check=False, capture_output=True, text=True
+    )
+
+
+def _step(args: Sequence[str]) -> int:
+    """Run one ``container`` command, its output streamed to the terminal."""
+    return subprocess.run(list(args), check=False).returncode
+
+
+def _refused() -> str | None:
+    """Return why ``container`` cannot run a machine, None when it can."""
+    if shutil.which("container") is None:
+        return (
+            "container, Apple's tool the Linux machine runs in, is not installed.\n"
+            "Fix: install Apple's container (docs/architecture/setup.md, "
+            '"The Linux machine")'
+        )
+    if _container("system", "status").returncode != 0:
+        return "container's service is not running.\nFix: container system start"
+    return None
+
+
+@contextlib.contextmanager
+def _held(path: Path) -> Iterator[None]:
+    """Hold the lock at `path`, saying once that the run waits when another
+    holds it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            _say(f"Another run is in the Linux machine: this one waits ({path}).")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def _state(spec: MachineSpec) -> tuple[str, bool] | None:
+    """Return the machine's state (``running``, ``stopped``) and whether it
+    was made from `spec`, its image and its mounts; None when there is no
+    machine."""
+    found = _container("inspect", spec.name)
+    if found.returncode != 0:
+        return None
+    (machine,) = json.loads(found.stdout)
+    configuration = machine["configuration"]
+    mounts = {m["destination"] for m in configuration["mounts"]}
+    same = (
+        configuration["image"]["reference"] == image_name()
+        and {m.target for m in spec.mounts} <= mounts
+    )
+    return machine["status"]["state"], same
+
+
+def _made(spec: MachineSpec) -> int:
+    """Make the machine of `spec`: each volume not there yet, then the
+    one-off step that gives the new ones to uid 501, then the machine."""
+    new = [
+        args
+        for args in volume_args(spec)
+        if _container("volume", "inspect", args[-1]).returncode != 0
+    ]
+    for args in new:
+        if code := _step(args):
+            return code
+    if new and (code := _step(first_start_args(spec))):
+        return code
+    return _step(create_args(spec))
+
+
+def _ready(spec: MachineSpec) -> int:
+    """Make the image and the machine where missing, and start it: a
+    machine made for another checkout or image is made again, its volumes
+    kept."""
+    if _container("image", "inspect", image_name()).returncode != 0:
+        _say(f"Building the machine's image, {image_name()}.")
+        if code := _step(build_args()):
+            return code
+    state = _state(spec)
+    if state is not None and not state[1]:
+        _say(f"The machine {spec.name} was made for another checkout: made again.")
+        if state[0] == "running":
+            _container("stop", spec.name)
+        if code := _step(["container", "rm", spec.name]):
+            return code
+        state = None
+    if state is None:
+        return _made(spec)
+    if state[0] != "running":
+        return _step(["container", "start", spec.name])
+    return 0
+
+
+def _exec(root: Path, *words: str) -> list[str]:
+    """Return ``container exec`` of `words` in the checkout at `root`, as
+    uid 501, never root: a root lookup in the shared folder shows its files
+    as root's to uid 501 for a moment, and git refuses them."""
+    args = ["container", "exec", "--user", str(UID), "--workdir", str(root)]
+    args += ["-e", f"HOME={HOME}"]
+    if named := os.environ.get("SQ_CACHE"):
+        args += ["-e", f"SQ_CACHE={named}"]
+    return [*args, NAME, *words]
+
+
+def run(
+    root: Path,
+    task: str,
+    types: Sequence[str],
+    depth: str,
+    *,
+    options: Sequence[str] = (),
+) -> int:
+    """Run ``just <options> <task> local <types> <depth>`` in the machine.
+
+    The image, the volumes and the machine are made where missing, the
+    machine started, its locked tools fetched when it has none (a lock
+    changed since is not looked at yet: ``just`` refuses tools that are not
+    the lock's), the command run with its output streamed here, and the
+    machine stopped whatever happened, under the cache root's lock.
+
+    Parameters
+    ----------
+    root : Path
+        The checkout, the main one or a worktree.
+    task : str
+        ``check``, ``test``, ``validate`` or ``build``.
+    types : sequence of str
+        The task's types.
+    depth : str
+        ``fast``, ``deep`` or ``sweep``.
+    options : sequence of str
+        The options given, each ``name=value``.
+
+    Returns
+    -------
+    int
+        The command's exit code; ``REFUSED`` when ``container`` cannot run,
+        said with a ``Fix:`` line; a failing step's code.
+    """
+    if refused := _refused():
+        _say(refused)
+        return REFUSED
+    root = root.resolve()
+    try:
+        spec = machine_spec(root)
+        lock = _stores.cache_root_of(root) / LOCK
+    except ValueError as error:
+        _say(str(error))
+        return REFUSED
+    with _held(lock):
+        try:
+            if code := _ready(spec):
+                return code
+            tools = _exec(root, "test", "-d", "tools/.pixi/envs/default")
+            if _container(*tools[1:]).returncode != 0:
+                _say("The machine has no locked tools: fetching them.")
+                if code := _step(_exec(root, "bash", "tools/fetch.sh")):
+                    return code
+            return _step(_exec(root, "just", *options, task, "local", *types, depth))
+        finally:
+            _container("stop", spec.name)

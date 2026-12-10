@@ -1,9 +1,13 @@
 """The Linux machine's definition (``validation._linux_vm``): the arguments
 ``container`` is given, built here and never run, and the image's pins."""
 
+import fcntl
 import itertools
+import json
 import re
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -298,3 +302,277 @@ def test_an_image_file_missing_a_pin_is_refused(tmp_path: Path) -> None:
     broken.write_text("# no pins\nbase docker.io/library/ubuntu@sha256:00\n")
     with pytest.raises(ValueError, match=r"snapshot(.|\n)*Fix:"):
         _linux_vm.read_image(broken)
+
+
+# A stand-in for Apple's ``container``: it records each call, a line of its
+# words split by tabs, and answers from the files of its state folder: a
+# volume or the machine exists when its file does, and ``exec`` gives the
+# exit codes the test wrote.
+STAND_IN = r"""#!/bin/bash
+state="$CONTAINER_STATE"
+(IFS=$'\t'; echo "$*") >> "$state/calls"
+case "$1" in
+system) exit "$(cat "$state/status" 2>/dev/null || echo 0)" ;;
+image) [ -e "$state/image" ]; exit ;;
+inspect) [ -e "$state/machine" ] && cat "$state/machine"; exit ;;
+volume)
+    case "$2" in
+    inspect) [ -e "$state/volume-$3" ]; exit ;;
+    create) touch "$state/volume-${@: -1}" ;;
+    esac ;;
+exec)
+    case "$*" in
+    *" test -d "*) exit "$(cat "$state/environment" 2>/dev/null || echo 0)" ;;
+    *" just "*)
+        echo "the machine's table"
+        exit "$(cat "$state/just" 2>/dev/null || echo 0)" ;;
+    esac ;;
+esac
+exit 0
+"""
+
+
+@pytest.fixture
+def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The stand-in ``container`` first on the PATH, its state folder
+    returned: the image built, the machine made and stopped, its volumes
+    there."""
+    folder = tmp_path / "stand-in"
+    folder.mkdir()
+    script = folder / "container"
+    script.write_text(STAND_IN)
+    script.chmod(0o755)
+    state = tmp_path / "state"
+    state.mkdir()
+    monkeypatch.setenv("CONTAINER_STATE", str(state))
+    monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
+    monkeypatch.setenv("SQ_CACHE", str(tmp_path / "cache"))
+    (state / "image").touch()
+    return state
+
+
+def _made(state: Path, root: Path) -> None:
+    """Write the machine of the checkout at `root` into `state`, stopped,
+    with its volumes."""
+    spec = _linux_vm.machine_spec(root)
+    for mount in _volumes(spec):
+        (state / f"volume-{mount.source}").touch()
+    (state / "machine").write_text(_inspected(spec, "stopped"))
+
+
+def _inspected(spec: _linux_vm.MachineSpec, status: str) -> str:
+    """Return what ``container inspect`` says of a machine made from `spec`."""
+    mounts = [{"destination": m.target, "source": m.source} for m in spec.mounts]
+    configuration = {
+        "id": spec.name,
+        "image": {"reference": _linux_vm.image_name()},
+        "mounts": mounts,
+    }
+    return json.dumps(
+        [{"id": spec.name, "status": {"state": status}, "configuration": configuration}]
+    )
+
+
+def _calls(state: Path) -> list[list[str]]:
+    """Return each call of the stand-in, its words."""
+    path = state / "calls"
+    lines = path.read_text().splitlines() if path.exists() else []
+    return [line.split("\t") for line in lines]
+
+
+def _execs(state: Path) -> list[list[str]]:
+    return [words for words in _calls(state) if words[0] == "exec"]
+
+
+def test_linux_vm_runs_the_same_command_inside(tmp_path: Path, machine: Path) -> None:
+    """The machine runs ``just <task> local <types> <depth>``, the options
+    first, in the checkout at its own path; the cache root is passed when the
+    Mac's environment names one."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    code = _linux_vm.run(
+        root, "test", ["engine", "sql"], "deep", options=["flavor=tsan"]
+    )
+    assert code == 0
+    (just,) = [w for w in _execs(machine) if "just" in w]
+    assert just[just.index("--workdir") + 1] == str(root)
+    assert just[just.index("sqlearn-linux") :] == [
+        "sqlearn-linux",
+        "just",
+        "flavor=tsan",
+        "test",
+        "local",
+        "engine",
+        "sql",
+        "deep",
+    ]
+    assert ("-e", f"SQ_CACHE={tmp_path / 'cache'}") in list(itertools.pairwise(just))
+
+
+def test_the_cache_root_is_passed_only_when_named(
+    tmp_path: Path, machine: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With no ``SQ_CACHE`` on the Mac, the machine finds the same root
+    beside the checkout by itself: none is passed."""
+    root = _checkout(tmp_path)
+    monkeypatch.delenv("SQ_CACHE")
+    _made(machine, root)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    (just,) = [w for w in _execs(machine) if "just" in w]
+    assert not [w for w in just if w.startswith("SQ_CACHE=")]
+
+
+def test_every_command_in_the_machine_runs_as_501(
+    tmp_path: Path, machine: Path
+) -> None:
+    """Each ``exec`` of a run, the environment's check, the fetch and the
+    command, runs as uid 501: a root lookup in the shared folder flips the
+    owners git sees."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "environment").write_text("1")
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    execs = _execs(machine)
+    assert len(execs) == 3
+    assert any("tools/fetch.sh" in w for w in execs)
+    for words in execs:
+        assert words[1:3] == ["--user", "501"], words
+
+
+def test_the_environment_is_fetched_only_when_missing(
+    tmp_path: Path, machine: Path
+) -> None:
+    """When the machine has its locked tools, no fetch runs."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    assert not [w for w in _execs(machine) if "tools/fetch.sh" in w]
+
+
+def test_a_stopped_machine_is_started(tmp_path: Path, machine: Path) -> None:
+    """The machine made before is started, not made again."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    _linux_vm.run(root, "test", ["engine"], "fast")
+    firsts = [w[:2] for w in _calls(machine)]
+    assert ["start", "sqlearn-linux"] in firsts
+    assert ["run", "-d"] not in firsts
+    assert not [w for w in _calls(machine) if w[:2] == ["volume", "create"]]
+
+
+def test_the_machine_is_stopped_after(tmp_path: Path, machine: Path) -> None:
+    """The last call of a run stops the machine."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    assert _calls(machine)[-1] == ["stop", "sqlearn-linux"]
+
+
+def test_a_failure_in_the_machine_stops_it_and_fails(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The command's exit code is the run's, its output reaches the Mac, and
+    the machine is stopped all the same."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "just").write_text("3")
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 3
+    assert "the machine's table" in capfd.readouterr().out
+    assert _calls(machine)[-1] == ["stop", "sqlearn-linux"]
+
+
+def test_the_first_start_runs_in_order(tmp_path: Path, machine: Path) -> None:
+    """With no machine: each volume is created, then the one-off step gives
+    them to uid 501, then the machine is made, in that order; then the
+    command, then the stop."""
+    root = _checkout(tmp_path)
+    spec = _linux_vm.machine_spec(root)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    calls = [w for w in _calls(machine) if w[0] in ("volume", "run", "exec", "stop")]
+    order = [w for w in calls if w[1] != "inspect"]
+    made = len(_linux_vm.volume_args(spec))
+    assert [["container", *w] for w in order[:made]] == _linux_vm.volume_args(spec)
+    assert ["container", *order[made]] == _linux_vm.first_start_args(spec)
+    assert ["container", *order[made + 1]] == _linux_vm.create_args(spec)
+    assert order[made + 2][0] == "exec"
+    assert order[-1] == ["stop", "sqlearn-linux"]
+
+
+def test_a_missing_image_is_built_first(tmp_path: Path, machine: Path) -> None:
+    """The image the machine is made from is built when it is not there."""
+    root = _checkout(tmp_path)
+    (machine / "image").unlink()
+    _linux_vm.run(root, "test", ["engine"], "fast")
+    words = [["container", *w] for w in _calls(machine)]
+    built = words.index(_linux_vm.build_args())
+    assert built < words.index(_linux_vm.create_args(_linux_vm.machine_spec(root)))
+
+
+@pytest.mark.parametrize("why", ["missing", "stopped service"])
+def test_linux_vm_without_container_refuses(
+    tmp_path: Path,
+    machine: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    why: str,
+) -> None:
+    """No ``container``, or its service down: refused with a Fix: line naming
+    the step, nothing else run."""
+    root = _checkout(tmp_path)
+    if why == "missing":
+        monkeypatch.setenv("PATH", "/usr/bin:/bin")
+        fix = "Fix: install Apple's container"
+    else:
+        (machine / "status").write_text("1")
+        fix = "Fix: container system start"
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 2
+    err = capfd.readouterr().err
+    assert fix in err
+    assert "Traceback" not in err
+    assert [w[:2] for w in _calls(machine)] in ([], [["system", "status"]])
+
+
+def test_a_second_run_waits(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """While another run holds the lock in the cache root, a run says once
+    that it waits, starts nothing, and goes on when the lock is let go."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    lock = tmp_path / "cache" / ".linux-vm.lock"
+    lock.parent.mkdir(parents=True)
+    done: list[int] = []
+    second = threading.Thread(
+        target=lambda: done.append(_linux_vm.run(root, "test", ["engine"], "fast"))
+    )
+    with lock.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        second.start()
+        time.sleep(1.0)
+        waiting = list(done), _calls(machine)
+        fcntl.flock(held, fcntl.LOCK_UN)
+    second.join(30)
+    assert waiting[0] == []
+    assert not [w for w in waiting[1] if w[0] in ("start", "run", "exec")]
+    assert done == [0]
+    assert capfd.readouterr().err.count("this one waits") == 1
+
+
+def test_a_worktree_is_mounted_with_its_git(tmp_path: Path, machine: Path) -> None:
+    """From a worktree, the machine shares the worktree and the main
+    checkout that holds the git it names, and the command runs in the
+    worktree; a machine made for another checkout is made again, its volumes
+    kept."""
+    main = _checkout(tmp_path)
+    _made(machine, main)
+    tree = tmp_path / "work" / "tree"
+    _git("-C", str(main), "worktree", "add", "-q", str(tree))
+    tree = tree.resolve()
+    assert _linux_vm.run(tree, "test", ["engine"], "fast") == 0
+    (made,) = [w for w in _calls(machine) if w[:2] == ["run", "-d"]]
+    shares = [made[i + 1] for i, word in enumerate(made) if word == "-v"]
+    assert f"{tree}:{tree}" in shares
+    assert f"{main}:{main}" in shares
+    assert ["rm", "sqlearn-linux"] in _calls(machine)
+    (just,) = [w for w in _execs(machine) if "just" in w]
+    assert just[just.index("--workdir") + 1] == str(tree)

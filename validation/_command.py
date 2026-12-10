@@ -55,7 +55,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from validation import _bazel, _bazel_runs, _stores, _tools, _words
+from validation import _bazel, _bazel_runs, _linux_vm, _stores, _tools, _words
 
 OPTIONS = {
     "dry": "no",
@@ -75,6 +75,9 @@ LOGS = 10
 
 REFUSED = 2
 """The exit code of a command that ran nothing because of how it was typed."""
+
+IN_THE_MACHINE = ("check", "test", "validate", "build")
+"""The tasks ``linux-vm`` runs in the Linux machine on this Mac."""
 
 VERIFIED = ("check", "test", "validate", "build")
 """The tasks ``verify`` runs, in order: never ``bench`` (ADR 0072), nor
@@ -878,6 +881,14 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         The first failing piece's code, 1 when a sweep finds a hole,
         ``REFUSED`` when the command is not one, else 0.
     """
+    if words[:1] == ["linux-vm"] and task not in IN_THE_MACHINE:
+        _say(
+            f"{task} does not run in the Linux machine: "
+            f"{', '.join(IN_THE_MACHINE)} do.\n"
+            f"Fix: just {task} local ..., or one of those in linux-vm",
+            error=True,
+        )
+        return REFUSED
     kinds = {} if task == "verify" else types(root, task)
     try:
         read = _words.read(task, words, None if task == "verify" else tuple(kinds))
@@ -892,6 +903,11 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
     except _words.Refused as refused:
         _say(str(refused), error=True)
         return REFUSED
+    if read.places == ("linux-vm",):
+        given = [f"{name}={value}" for name, value in _given()]
+        if os.environ.get("SQ_DRY") == "yes":
+            given.append("dry=yes")
+        return _linux_vm.run(root, task, read.types, read.depth, options=given)
     if read.places != ("local",):
         # It needs this module's types and table, so it is imported here.
         from validation import _remote

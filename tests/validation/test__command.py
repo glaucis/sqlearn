@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from validation import _command, _remote
+from validation import _command, _linux_vm, _remote
 
 JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -318,6 +318,45 @@ def test_verify_elsewhere_has_no_types(repo, monkeypatch):
     assert _command.run("verify", ["everywhere", "deep"], repo) == 0
     ((task, words, _, kinds, _), more) = given[0]
     assert (task, words.depth, kinds, more) == ("verify", "deep", {}, {"dry": True})
+
+
+def test_the_linux_machine_runs_the_command_inside(repo, monkeypatch):
+    """``linux-vm`` hands the task, its types read, the depth and the options
+    given to the machine, whose exit code is the command's; nothing runs on
+    the Mac."""
+    given = []
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
+    monkeypatch.setattr(
+        _linux_vm, "run", lambda *args, **more: given.append((args, more)) or 5
+    )
+    assert _command.run("test", ["linux-vm", "engine", "python", "deep"], repo) == 5
+    assert given == [
+        ((repo, "test", ("python", "engine"), "deep"), {"options": ["flavor=tsan"]})
+    ]
+    assert calls(repo) == []
+
+
+def test_a_dry_run_in_the_linux_machine_is_dry_there(repo, monkeypatch):
+    """dry=yes is passed to the machine's own command."""
+    given = []
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.setattr(
+        _linux_vm, "run", lambda *args, **more: given.append((args, more)) or 0
+    )
+    assert _command.run("build", ["linux-vm", "engine"], repo) == 0
+    assert given[0][1] == {"options": ["dry=yes"]}
+
+
+@pytest.mark.parametrize("task", ["verify", "clean", "fmt"])
+def test_the_linux_machine_takes_check_test_validate_and_build_alone(
+    repo, monkeypatch, capfd, task
+):
+    """Another task in the machine is refused with a Fix: line, and nothing
+    starts."""
+    monkeypatch.setattr(_linux_vm, "run", lambda *args, **more: pytest.fail("ran"))
+    words = ["linux-vm"] if task == "verify" else ["linux-vm", "stale"]
+    assert _command.run(task, words, repo) == 2
+    assert "Fix:" in capfd.readouterr().err
 
 
 SANITIZE = """
