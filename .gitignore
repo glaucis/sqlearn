@@ -39,3 +39,6 @@ htmlcov/
 
 # Bazel's links to its output folders
 /bazel-*
+
+# draw.io's backup of a diagram open in it
+*.dtmp

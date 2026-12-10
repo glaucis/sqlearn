@@ -176,6 +176,7 @@ def _settings(kind, sorts):
 # ignores there (.git/info/exclude) and no folder of REPO.bazel's holds.
 _EVERYWHERE = {
     "**/.DS_Store": "macOS's Finder writes it, on one machine alone",
+    "**/*.dtmp": "draw.io's backup of a diagram open in it, on one machine alone",
 }
 
 def sq_checks(exclude = {}):
