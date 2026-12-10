@@ -5,9 +5,9 @@ versions; finished work lives in the archived plans and specs it names.
 
 Updated: 2026-12-10 · Branch: `build-loop-part-2` (part 2 of the build loop,
 not merged), and `main` ·
-Checks: `just verify local` passed on `build-loop-part-1` at `8d40f9b`
-(about 185 s, load 12), the last code change, with the docs commit after it
-in the tree; on `main`, `bazel.yml` green at the merge `6e27a64` on all five
+Checks: `just verify local` passed on `build-loop-part-2` with the final
+review's fixes, the last code change (26.4 s, load 15 to 19); on
+`main`, `bazel.yml` green at the merge `6e27a64` on all five
 places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
 48143295277, windows-x64 48143300463, windows-arm64 48143308449)
 
@@ -42,14 +42,22 @@ merged (2026-12-10): the hooks' tests, `test_links`, `test_raw_layer`,
 `test_tools_by_path`, `test_no_linux_gcc` and `test__bazel` (its real-Bazel
 cases in `test__bazel_real`) are cached, `pins_test` runs at push time
 (`.githooks/pre-push`) and in the full tier, and `test__command` runs in 2
-shards. Measured: `just verify local` with nothing changed 10.6, 10.4 and 11.9
-s, median 10.6 s at load 9 to 13, **against the 10 s mark: missed**. What is
-left is 7 s of Bazel's analysis of 31,000 targets and 9.8 s of `check commits`
-beside it, never a test; the two `external` tests run in 1 s. Each planted edit
-reran what it should (the plan's task 8). It waits on the final review and on
-his go-ahead for `just verify local sweep` (up to an hour on every core), which
-the plan's last step still holds; the index plan's part 2 row stays unticked
-until the sweep. The plan:
+shards. Measured: `just verify local` with nothing changed a median 10.6 s at
+load 9 to 13; then `check commits` linted its commits in parallel (`85abcb1`),
+9.8 to 11.3 s down to 5.9 to 6.3 s, and the median was 12.2 s at load 33 to 38,
+Spotlight's `mds_stores` the busiest process. **The 10 s mark is not met under
+that load**: a timing on a quiet machine, with Spotlight kept off the cache
+root, waits on Tomas. What is left is Bazel's analysis of 31,000 targets and
+`check commits` beside it, never a test; the two `external` tests run in 1 s.
+Each planted edit reran what it should (the plan's task 8). The final review is
+done and its ten findings fixed: `pins_test` is tagged `push`, so the local
+by-change tier leaves it out (`-full,-push`) and GitHub's by-change runs
+(`-full`) keep it on every push; the Windows skip list takes
+`test_no_linux_gcc`, `test_cache_root` and `test_bazel_wrapper` (the last two
+missed in part 1); the parallel-lint test proves overlap with no clock and no
+skip. The merge waits on his word on the pass mark and on `just verify local
+sweep` (up to an hour on every core); the index plan's part 2 row is ticked at
+the merge. The plan:
 `docs/plans/2026-12-10-build-loop-part-2-the-never-cached-tests.md`. Parts 3 to
 7 are not written or started: Linux arm64, Windows arm64, DuckDB in Bazel,
 `just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b (his

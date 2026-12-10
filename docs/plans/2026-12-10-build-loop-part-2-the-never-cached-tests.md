@@ -65,7 +65,7 @@ The index plan's, and these:
 | --- | --- | --- |
 | `//:checks_cover_test` | git's listing, untracked included | stays `external` (0.9 s), and takes the hooks' mode check (task 1) |
 | `//engine/bazel/tests:cmake_files_test` | git's tracked listing | stays `external` (0.15 s) |
-| `//engine/bazel/tests:pins_test` | submodules' state, live | the pre-push hook, out of the by-change tier (task 6) |
+| `//engine/bazel/tests:pins_test` | submodules' state, live | the pre-push hook, out of the local by-change tier (task 6; tagged `push` after the final review, so GitHub's by-change runs keep it) |
 | `//engine/bazel/tests:sandbox_test` | how Bazel ran it | stays `external`, Linux alone, as today |
 | `//engine/bazel/toolchain/probe/windows:shell_test` | the runner | stays `external`, Windows alone, as today |
 | `//tests/githooks:test_commit_msg`, `test_pre_commit`, `test_pre_merge_commit` | each hook's mode in git's index; `test_pre_commit` the justfiles | cached (task 1) |
@@ -244,7 +244,9 @@ likely first; each has its test in the task named:
 **Files:**
 - Create: `.githooks/pre-push`
 - Modify: `engine/bazel/tests/BUILD.bazel:1274-1294` (`pins_test` tagged
-  `full`, still `external` and `no-cache`)
+  `full`, still `external` and `no-cache`; the final review's fix wave tagged
+  it `push` instead, which the local by-change tier leaves out and GitHub's
+  by-change filter, `-full`, keeps)
 - Test: `tests/githooks/test_pre_push.py` (new; registered as the other hook
   tests are, cached like them after task 1)
 
@@ -307,8 +309,12 @@ likely first; each has its test in the task named:
 
 - [x] **Step 1: Nothing changed**: `just verify local` three times, the
   median and `uptime` each; the pass mark is a median under 10 s. Missed, the
-  part stops: what takes the time goes to Tomas. Median 10.6 s: missed;
-  see the index plan's "Measured".
+  part stops: what takes the time goes to Tomas. Median 10.6 s: missed, `check
+  commits` 9.8 to 11.3 s of it, one commitlint a commit in turn. After it
+  linted in parallel (`85abcb1`), `check commits` 5.9 to 6.3 s and the median
+  12.2 s at load 33 to 38, Spotlight's `mds_stores` the busiest process: still
+  missed under that load. A timing on a quiet machine, with Spotlight kept off
+  the cache root, waits on Tomas; see the index plan's "Measured".
 - [x] **Step 2: A planted edit each**, then undone: a hook (the three hook
   tests rerun), `commitlint.config.mjs` (`test_commit_msg`,
   `test_tools_by_path`), a Markdown file (`test_links`), a C++ comment
