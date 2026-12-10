@@ -25,10 +25,9 @@ ignore_directories([
     "docs/examples",
     "docs/reference/generated",
     # The tools' fetch: the programs, the links to the chosen ones, a
-    # fetch's work (tools/fetch.sh; tools/.pixi is .bazelignore's).
+    # fetch's work, inside .pixi-bin (tools/fetch.sh; tools/.pixi is .bazelignore's).
     "tools/.pixi-bin",
     "tools/bin",
-    "tools/.fetch*",
     # The scratch folders of the checks and the coverage report.
     ".tmp",
     "htmlcov",

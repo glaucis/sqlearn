@@ -258,7 +258,7 @@ class Scratch:
 
     def left_over(self) -> list[str]:
         """What a fetch makes and takes away again, still there."""
-        return sorted(p.name for p in self.tools.glob(".fetch*"))
+        return sorted(p.name for p in (self.tools / ".pixi-bin").glob(".fetch*"))
 
     def tree(self) -> dict[str, tuple[str, int]]:
         """What `tools/` holds: each file's content or a link's target, and when
@@ -413,8 +413,8 @@ def test_a_fetch_that_stopped_half_way_starts_clean(scratch: Scratch) -> None:
     assert "Fix:" in done.stderr
     assert not (scratch.tools / ".pixi-bin" / "pixi").exists()
     assert scratch.left_over() == []
-    (scratch.tools / ".fetch.killed").mkdir()
-    (scratch.tools / ".fetch.killed" / "pixi").write_text("half")
+    (scratch.tools / ".pixi-bin" / ".fetch.killed").mkdir(parents=True)
+    (scratch.tools / ".pixi-bin" / ".fetch.killed" / "pixi").write_text("half")
     scratch.no_network.unlink()
     assert scratch.run().returncode == 0
     assert scratch.left_over() == []
@@ -698,10 +698,10 @@ def test_curl_reads_no_settings_and_fails_on_an_error_page(scratch: Scratch) -> 
 
 def test_two_fetches_at_once_do_not_meet(scratch: Scratch) -> None:
     """The second says that one is running, and touches nothing of it."""
-    lock = scratch.tools / ".fetch-lock"
-    lock.mkdir()
+    lock = scratch.tools / ".pixi-bin" / ".fetch-lock"
+    lock.mkdir(parents=True)
     (lock / "pid").write_text(f"{os.getpid()}\n")
-    (scratch.tools / ".fetch.live").mkdir()
+    (scratch.tools / ".pixi-bin" / ".fetch.live").mkdir(parents=True)
     done = scratch.run()
     assert done.returncode == 1
     assert str(os.getpid()) in done.stderr
@@ -713,8 +713,8 @@ def test_two_fetches_at_once_do_not_meet(scratch: Scratch) -> None:
 @pytest.mark.parametrize("pid", ["dead", None])
 def test_the_lock_of_a_killed_fetch_is_taken(scratch: Scratch, pid: str | None) -> None:
     """Its process is gone, or it was killed before it wrote who it was."""
-    lock = scratch.tools / ".fetch-lock"
-    lock.mkdir()
+    lock = scratch.tools / ".pixi-bin" / ".fetch-lock"
+    lock.mkdir(parents=True)
     if pid:
         gone = subprocess.Popen(["true"])
         gone.wait()
@@ -814,7 +814,9 @@ def test_deep_installs_the_environment_afresh(scratch: Scratch) -> None:
     assert not (scratch.tools / ".pixi" / "envs" / "default" / "planted").exists()
     assert (scratch.tools / "bin" / "cmake").exists()
     cache = log.read_text().splitlines()[1]
-    assert cache.startswith(f"PIXI_CACHE_DIR={scratch.tools.resolve()}/.fetch.")
+    assert cache.startswith(
+        f"PIXI_CACHE_DIR={scratch.tools.resolve()}/.pixi-bin/.fetch."
+    )
     assert scratch.left_over() == []
 
 
@@ -911,10 +913,10 @@ def _dead() -> int:
 
 def test_a_dead_lock_is_taken_by_one(scratch: Scratch) -> None:
     """While one takes it, another refuses, and touches nothing."""
-    lock = scratch.tools / ".fetch-lock"
-    lock.mkdir()
+    lock = scratch.tools / ".pixi-bin" / ".fetch-lock"
+    lock.mkdir(parents=True)
     (lock / "pid").write_text(f"{_dead()}\n")
-    (scratch.tools / ".fetch-take").mkdir()
+    (scratch.tools / ".pixi-bin" / ".fetch-take").mkdir(parents=True)
     done = scratch.run()
     assert done.returncode == 1
     assert ".fetch-take" in done.stderr
@@ -925,7 +927,7 @@ def test_a_dead_lock_is_taken_by_one(scratch: Scratch) -> None:
 
 def test_a_lock_of_another_fetch_is_left(scratch: Scratch) -> None:
     """A fetch that lost its lock takes away no other's."""
-    lock = scratch.tools / ".fetch-lock"
+    lock = scratch.tools / ".pixi-bin" / ".fetch-lock"
     scratch.reserve("pixi", f'#!/bin/sh\necho 1 > "{lock}/pid"\nexit 1\n')
     assert scratch.run().returncode == 1
     assert (lock / "pid").read_text() == "1\n"
@@ -933,7 +935,8 @@ def test_a_lock_of_another_fetch_is_left(scratch: Scratch) -> None:
 
 def test_a_lock_that_is_a_file_is_named(scratch: Scratch) -> None:
     """Not a bare message of rmdir's."""
-    (scratch.tools / ".fetch-lock").write_text("")
+    (scratch.tools / ".pixi-bin").mkdir()
+    (scratch.tools / ".pixi-bin" / ".fetch-lock").write_text("")
     done = scratch.run()
     assert done.returncode == 1
     assert ".fetch-lock" in done.stderr
@@ -942,8 +945,8 @@ def test_a_lock_that_is_a_file_is_named(scratch: Scratch) -> None:
 
 def test_the_pixi_of_a_killed_fetch_is_waited_for(scratch: Scratch) -> None:
     """The fetch is gone and its pixi still writes: the next one refuses."""
-    lock = scratch.tools / ".fetch-lock"
-    lock.mkdir()
+    lock = scratch.tools / ".pixi-bin" / ".fetch-lock"
+    lock.mkdir(parents=True)
     (lock / "pid").write_text(f"{_dead()}\n")
     (lock / "pixi").write_text(f"{os.getpid()}\n")
     done = scratch.run()
@@ -957,7 +960,7 @@ def test_the_pixi_of_a_killed_fetch_is_waited_for(scratch: Scratch) -> None:
 
 def test_the_lock_names_pixis_process(scratch: Scratch) -> None:
     """So that the next fetch can ask whether it lives."""
-    lock = scratch.tools / ".fetch-lock"
+    lock = scratch.tools / ".pixi-bin" / ".fetch-lock"
     said = scratch.tools.parent / "said"
     scratch.reserve(
         "pixi",
@@ -1001,7 +1004,7 @@ def test_a_fetch_stopped_just_before_pixi_starts_cleans_up(scratch: Scratch) -> 
 def test_two_environments_put_aside_are_not_chosen_between(scratch: Scratch) -> None:
     """Which one is whole is not the script's to say."""
     for name in (".fetch.a", ".fetch.b"):
-        (scratch.tools / name / "environment").mkdir(parents=True)
+        (scratch.tools / ".pixi-bin" / name / "environment").mkdir(parents=True)
     done = scratch.run()
     assert done.returncode == 1
     assert ".fetch.a" in done.stderr
@@ -1012,12 +1015,63 @@ def test_two_environments_put_aside_are_not_chosen_between(scratch: Scratch) -> 
 
 def test_a_leftover_that_cannot_be_written_goes(scratch: Scratch) -> None:
     """A package's folder may be read-only."""
-    left = scratch.tools / ".fetch.x" / "environment2" / "folder"
+    left = scratch.tools / ".pixi-bin" / ".fetch.x" / "environment2" / "folder"
     left.mkdir(parents=True)
     (left / "file").write_text("")
     left.chmod(0o555)
     done = scratch.run()
     assert done.returncode == 0, done.stderr
+    assert scratch.left_over() == []
+
+
+def _placed(scratch: Scratch) -> os.stat_result:
+    return (scratch.tools / "bin").stat()
+
+
+def test_fetch_leaves_an_identical_bin_alone(scratch: Scratch) -> None:
+    """Its folder is not moved: in the Linux machine it is the Mac's, shared."""
+    assert scratch.run().returncode == 0
+    before = _placed(scratch)
+    time.sleep(0.05)
+    assert scratch.run().returncode == 0
+    after = _placed(scratch)
+    assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
+    (scratch.tools / "bin" / "bazel").chmod(0o700)
+    assert scratch.run().returncode == 0
+    assert (scratch.tools / "bin" / "bazel").stat().st_mode & 0o777 == 0o755
+    assert _placed(scratch).st_ino != before.st_ino
+
+
+def test_fetch_works_inside_pixi_bin(scratch: Scratch) -> None:
+    """The work folder and the lock are in the programs' folder, a volume of the
+    Linux machine, and never in the shared tools/."""
+    seen = scratch.tools.parent / "seen"
+    scratch.reserve(
+        "pixi",
+        f'#!/bin/sh\ncd "$(dirname "$0")/.."\nls -a . > "{seen}"\n'
+        f'ls -a .pixi-bin >> "{seen}"\nexit 1\n',
+    )
+    assert scratch.run().returncode == 1
+    top, inside = seen.read_text().split(".pixi-bin\n")[0], seen.read_text()
+    assert ".fetch" not in top
+    assert ".fetch-lock" in inside
+    assert not any(p.name.startswith(".fetch") for p in scratch.tools.iterdir())
+
+
+def test_deep_is_refused_on_a_mounted_environment(scratch: Scratch) -> None:
+    """Its 1.8 GB would be moved out of the machine's volume, into the share."""
+    assert scratch.run().returncode == 0
+    scratch._program("mountpoint", '#!/bin/sh\n[ "$2" = "$MOUNTED" ]\n')
+    asked = scratch.installs()
+    done = scratch.run(
+        str(scratch.tools / "fetch.sh"), "deep", MOUNTED=str(scratch.tools / ".pixi")
+    )
+    assert done.returncode == 1
+    assert "tools/.pixi" in done.stderr
+    assert "Fix:" in done.stderr
+    assert "volume" in done.stderr
+    assert scratch.installs() == asked
+    assert (scratch.tools / ".pixi" / "envs" / "default" / "bin" / "cmake").exists()
     assert scratch.left_over() == []
 
 
@@ -1089,7 +1143,8 @@ def test_a_link_among_the_leftovers_is_not_followed(
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "file").write_text("mine")
-    (scratch.tools / ".fetch.link").symlink_to(outside)
+    (scratch.tools / ".pixi-bin").mkdir(exist_ok=True)
+    (scratch.tools / ".pixi-bin" / ".fetch.link").symlink_to(outside)
     assert scratch.run().returncode == 0
     assert (outside / "file").read_text() == "mine"
 
@@ -1097,11 +1152,11 @@ def test_a_link_among_the_leftovers_is_not_followed(
 def test_a_folder_that_is_not_the_tools_is_refused(scratch: Scratch) -> None:
     """Without the manifest beside it, the script removes and writes nothing."""
     (scratch.tools / "pixi.toml").unlink()
-    (scratch.tools / ".fetch.mine").mkdir()
+    (scratch.tools / ".pixi-bin" / ".fetch.mine").mkdir(parents=True)
     done = scratch.run()
     assert done.returncode == 1
     assert "Fix:" in done.stderr
-    assert (scratch.tools / ".fetch.mine").is_dir()
+    assert (scratch.tools / ".pixi-bin" / ".fetch.mine").is_dir()
 
 
 def test_the_real_checksums_cover_each_place() -> None:
