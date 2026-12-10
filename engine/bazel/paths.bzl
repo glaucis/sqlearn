@@ -6,15 +6,17 @@ is written by `ctx.actions.write` at analysis, so its action has no input
 file and a file's content, edited, changes nothing the test sees; only a
 file added, removed or renamed does (engine/bazel/paths_test.bzl holds that).
 
-- `sq_path_list(name, srcs)`: the file `<name>.txt`, the sorted
-  workspace-relative paths of `srcs`' files, one a line. //:checked_paths is
-  one over //:checked_files, which //:checks_cover_test holds to git's file
-  set.
+- `sq_paths(name, srcs)`: the file `<name>.txt`, the sorted
+  workspace-relative paths of `srcs`' files, one a line, empty when they have
+  none (an argument `$(rootpaths)` would refuse on an empty filegroup).
+  //:checked_paths is one over //:checked_files, which //:checks_cover_test
+  holds to git's file set; //:excluded_paths is another, for its
+  `--excluded-from` (a fresh checkout has nothing to exclude).
 - `sq_filter_files(name, srcs, suffix)`: the files of `srcs` whose name ends
   in `suffix`, so a test declares the Markdown alone (//:checked_markdown).
 """
 
-def _path_list_impl(ctx):
+def _paths_impl(ctx):
     listing = ctx.actions.declare_file(ctx.label.name + ".txt")
     ctx.actions.write(
         listing,
@@ -25,9 +27,9 @@ def _path_list_impl(ctx):
         runfiles = ctx.runfiles(files = [listing]),
     )]
 
-sq_path_list = rule(
-    implementation = _path_list_impl,
-    doc = "A file `<name>.txt` of the sorted paths of the files of `srcs`, one a line, written at analysis.",
+sq_paths = rule(
+    implementation = _paths_impl,
+    doc = "A file `<name>.txt` of the sorted paths of the files of `srcs`, one a line, empty when they have none, written at analysis.",
     attrs = {
         "srcs": attr.label_list(
             doc = "The files listed.",

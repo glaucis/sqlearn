@@ -5,6 +5,10 @@ The test reads what its target declares (tests/docs/BUILD.bazel): the Markdown
 files, and ``checked_paths.txt``, the paths of every file the checks take
 (//:checked_paths). No git: a path outside that list is missing, as it is in a
 fresh clone.
+
+Known gap: a link into a `SKIPPED` tree (the submodules and `old_python/`,
+which Bazel never lists) is not looked for here; THIRD_PARTY.md's licence links
+into the submodules are held by test__licences.
 """
 
 import posixpath
@@ -35,13 +39,9 @@ def markdown(root: Path) -> list[str]:
     """Return the Markdown files under `root`, as paths from it, sorted.
 
     The test's copy holds the checked Markdown files and no other
-    (//tests/docs), so every ``*.md`` of it is one; `SKIPPED` trees are left out.
+    (//tests/docs), so every ``*.md`` of it is one.
     """
-    return sorted(
-        p
-        for p in (m.relative_to(root).as_posix() for m in root.rglob("*.md"))
-        if not p.startswith(SKIPPED)
-    )
+    return sorted(m.relative_to(root).as_posix() for m in root.rglob("*.md"))
 
 
 def _prose(text: str) -> list[tuple[int, str]]:

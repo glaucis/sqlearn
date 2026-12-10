@@ -5,9 +5,9 @@
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//engine/bazel:checks.bzl", "sq_check", "sq_checks", "sq_paths")
+load("//engine/bazel:checks.bzl", "sq_check", "sq_checks")
 load("//engine/bazel:declares_test.bzl", "sq_declares_test")
-load("//engine/bazel:paths.bzl", "sq_filter_files", "sq_path_list")
+load("//engine/bazel:paths.bzl", "sq_filter_files", "sq_paths")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_check_compatibility", "sq_on_our_platforms")
 load("//engine/bazel:tree.bzl", "sq_folder")
 
@@ -340,7 +340,7 @@ sq_paths(
 # content is an input, so a test that reads it (tests/docs/test_links.py) reruns
 # when a file is added, removed or renamed, never when one is edited. And the
 # Markdown among them, whose content that test reads.
-sq_path_list(
+sq_paths(
     name = "checked_paths",
     srcs = [":checked_files"],
     visibility = [

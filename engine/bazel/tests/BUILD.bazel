@@ -22,7 +22,8 @@ load(
     "sq_sanitizer_env",
 )
 load("//engine/bazel:flags_test.bzl", "sq_flags_test", "sq_needs_clang_test", "sq_needs_llvm_test")
-load("//engine/bazel:paths_test.bzl", "sq_path_list_has_no_input_test")
+load("//engine/bazel:paths.bzl", "sq_paths")
+load("//engine/bazel:paths_test.bzl", "sq_paths_has_no_input_test")
 load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_compiler", "sq_by_place", "sq_on_our_platforms")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel:release_test.bzl", "sq_on_python", "sq_release_folder_test", "sq_shared_folder_test")
@@ -1813,28 +1814,43 @@ py_test(
 # (engine/bazel/tidy_test.bzl).
 sq_iwyu_compatible_test(name = "iwyu_compatible_test")
 
-# The checked files' path list (//:checked_paths) names every file of
-# //:checked_files, sorted, and is written at analysis, so its action has no
-# input file: only the set of files, never one's content, changes what the
-# tests that read it see (tests/docs/test_links.py).
+# sq_paths (engine/bazel/paths.bzl) lists a set of files sorted, and is
+# written at analysis, so its action has no input file: only the set of files,
+# never one's content, changes what a test that reads the list sees
+# (tests/docs/test_links.py reads //:checked_paths). paths_test proves the
+# listing on a small set, paths_no_input_test the real list's action.
+filegroup(
+    name = "paths_fixture",
+    srcs = [
+        "main.cpp",
+        "ours.cpp",
+        "ours.hpp",
+    ],
+)
+
+sq_paths(
+    name = "paths_fixture_paths",
+    srcs = [":paths_fixture"],
+)
+
 py_test(
     name = "paths_test",
     size = "small",
     srcs = ["paths_test.py"],
     args = [
-        "$(rootpath //:checked_paths)",
-        "$(rootpaths //:checked_files)",
+        "$(rootpath :paths_fixture_paths)",
+        "$(rootpaths :paths_fixture)",
     ],
     data = [
-        "//:checked_files",
-        "//:checked_paths",
+        ":paths_fixture",
+        ":paths_fixture_paths",
     ],
     # No __init__.py is made: the test imports nothing of this package.
     legacy_create_init = 0,
     main = "paths_test.py",
 )
 
-sq_path_list_has_no_input_test(
+sq_paths_has_no_input_test(
     name = "paths_no_input_test",
     target_under_test = "//:checked_paths",
 )
