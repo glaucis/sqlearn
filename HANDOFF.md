@@ -21,26 +21,26 @@ testing page's table "When each tier runs")
 **The build loop and its caches: part 1 of seven built, not merged**
 (2026-12-10, branch `build-loop-part-1`, every task reviewed). The index plan:
 `docs/plans/2026-12-10-build-loop.md`; part 1, the cache folder:
-`docs/plans/2026-12-10-build-loop-part-1-the-cache-folder.md`; the design
-`docs/specs/build-loop.md` (approved 2026-12-10). Built: one `sqlearn_cache`
-beside the main checkout, named by `SQ_CACHE`, with Bazel's three stores, uv's
-and pixi's caches and DuckDB's two ccaches in it, read by every `just` command,
-the workflows and the checks, and a daily clean to its bounds (stores page). The
-tools stay in each checkout. Measured on this Mac: `just verify local` 32.3 s
-against 31.9 s before; a new worktree's `just test local engine` 37 s, no
-compile. The final review of the branch is done and its fixes in (`8d40f9b`,
-`dfd3f97`), and the last finding fixed and re-reviewed (`19cfbd0`): an install
-base of another Bazel version goes when no live server uses it, judged by the
-output bases' `install` links and `server/server.pid.txt`, not by access time
-(which the judgment itself refreshed). Left for later: on Windows Bazel links
-`install` with a junction, which the check does not follow (`is_junction()`);
-the clean does not run on a Windows machine of ours yet. The old
-`~/.cache/sqlearn` is removed on his word, and part 1 is merged into `main`
-(not pushed); its row in the index plan is ticked. Next: part 2's plan, written
-from what part 1 found. Parts 2 to 7 are not written or
-started: the never-cached tests and sharding, Linux arm64, Windows arm64, DuckDB
-in Bazel, `just loop` and the hooks, GitHub (waits on the budget). Before Phase
-3b (his ruling).
+`docs/plans/archived/2026-12-10-build-loop-part-1-the-cache-folder.md`; the
+design `docs/specs/build-loop.md` (approved 2026-12-10). Built: one
+`sqlearn_cache` beside the main checkout, named by `SQ_CACHE`, with Bazel's
+three stores, uv's and pixi's caches and DuckDB's two ccaches in it, read by
+every `just` command, the workflows and the checks, and a daily clean to its
+bounds (stores page). The tools stay in each checkout. Measured on this Mac:
+`just verify local` 32.3 s against 31.9 s before; a new worktree's
+`just test local engine` 37 s, no compile. The final review of the branch is
+done and its fixes in (`8d40f9b`, `dfd3f97`), and the last finding fixed and
+re-reviewed (`19cfbd0`): an install base of another Bazel version goes when no
+live server uses it, judged by the output bases' `install` links and
+`server/server.pid.txt`, not by access time (which the judgment itself
+refreshed). Left for later: on Windows Bazel links `install` with a junction,
+which the check does not follow (`is_junction()`); the clean does not run on a
+Windows machine of ours yet. The old `~/.cache/sqlearn` is removed on his word,
+and part 1 is merged into `main` (not pushed); its row in the index plan is
+ticked. Next: part 2's plan, written from what part 1 found. Parts 2 to 7 are
+not written or started: the never-cached tests and sharding, Linux arm64,
+Windows arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub (waits on the
+budget). Before Phase 3b (his ruling).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.

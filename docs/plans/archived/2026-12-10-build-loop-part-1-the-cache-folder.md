@@ -28,10 +28,10 @@ runs at the end of a `just` command at most once a day.
 **Tech Stack:** bash (the wrapper, the root, `fetch.sh`), just, Bazel 9.3.3's
 rc files, Python 3.12 under uv (the cleaner, the tests), pytest.
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md): "A local
+**Spec:** [the build loop and its caches](../../specs/build-loop.md): "A local
 cache folder of sqlearn's own", "Where each cache goes", "Six bounds and
 rules" (1), "The agent's calls" (the cache folder's path).
-**Index:** [the index plan](2026-12-10-build-loop.md), part 1.
+**Index:** [the index plan](../2026-12-10-build-loop.md), part 1.
 
 ## Global constraints
 
