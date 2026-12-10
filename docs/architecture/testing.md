@@ -178,8 +178,8 @@ tree's tests come from the cache, so a second `verify` after a fast-forward runs
 only the `external` tests, with `check commits` beside them (measured
 2026-12-10: a median 10.6 s at load 8 to 13; after `check commits` linted in
 parallel, `85abcb1`, a median 12.2 s at load 33 to 38, Spotlight's `mds_stores`
-the busiest process). The 10 s mark is not met under that load; a timing on a
-quiet machine, with Spotlight kept off the cache root, waits on Tomas.
+the busiest process; after the review's fixes, `a22b40d`, a median 9.4 s at
+load 19 to 23: the 10 s mark met).
 
 A change to one page under `docs/architecture/` reruns that directory's format,
 lint and spelling tests, `//:docs_test`, the tests that declare the page

@@ -307,14 +307,16 @@ likely first; each has its test in the task named:
   section, with a line saying so), `docs/plans/2026-12-10-build-loop.md`
   (part 2's row and "Measured"), `HANDOFF.md`
 
-- [x] **Step 1: Nothing changed**: `just verify local` three times, the
-  median and `uptime` each; the pass mark is a median under 10 s. Missed, the
-  part stops: what takes the time goes to Tomas. Median 10.6 s: missed, `check
-  commits` 9.8 to 11.3 s of it, one commitlint a commit in turn. After it
-  linted in parallel (`85abcb1`), `check commits` 5.9 to 6.3 s and the median
-  12.2 s at load 33 to 38, Spotlight's `mds_stores` the busiest process: still
-  missed under that load. A timing on a quiet machine, with Spotlight kept off
-  the cache root, waits on Tomas; see the index plan's "Measured".
+- [x] **Step 1: Nothing changed**: `just verify local` three times, the median
+      and `uptime` each; the pass mark is a median under 10 s. Missed, the part
+      stops: what takes the time goes to Tomas. Median 10.6 s: missed,
+      `check commits` 9.8 to 11.3 s of it, one commitlint a commit in turn.
+      After it linted in parallel (`85abcb1`), `check commits` 5.9 to 6.3 s and
+      the median 12.2 s at load 33 to 38, Spotlight's `mds_stores` the busiest
+      process: still missed under that load. On a22b40d, after the review's
+      fixes, at load 19.7 to 23.5: 9.5, 9.4 and 9.3 s end to end, a median 9.4 s
+      (`check commits` 3.1 to 3.3 s, Bazel's run 5.4 to 6.0 s):
+      **the 10 s mark is met.**
 - [x] **Step 2: A planted edit each**, then undone: a hook (the three hook
   tests rerun), `commitlint.config.mjs` (`test_commit_msg`,
   `test_tools_by_path`), a Markdown file (`test_links`), a C++ comment

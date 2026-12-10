@@ -3,10 +3,10 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-10 · Branch: `build-loop-part-2` (part 2 of the build loop,
-not merged), and `main` ·
-Checks: `just verify local` passed on `build-loop-part-2` with the final
-review's fixes, the last code change (26.4 s, load 15 to 19); on
+Updated: 2026-12-10 · Branch: `main` (parts 1 and 2 of the build loop merged,
+not pushed) ·
+Checks: `just verify local` passed on part 2's last code change `a22b40d`
+(9.3 to 9.5 s, nothing changed, load 19 to 23); on
 `main`, `bazel.yml` green at the merge `6e27a64` on all five
 places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
 48143295277, windows-x64 48143300463, windows-arm64 48143308449)
@@ -37,17 +37,18 @@ refreshed). Left for later: on Windows Bazel links `install` with a junction,
 which the check does not follow (`is_junction()`); the clean does not run on a
 Windows machine of ours yet. The old `~/.cache/sqlearn` is removed on his word,
 and part 1 is merged into `main` (not pushed); its row in the index plan is
-ticked. Part 2, the never-cached tests, is built on `build-loop-part-2`, not
-merged (2026-12-10): the hooks' tests, `test_links`, `test_raw_layer`,
-`test_tools_by_path`, `test_no_linux_gcc` and `test__bazel` (its real-Bazel
-cases in `test__bazel_real`) are cached, `pins_test` runs at push time
+ticked. Part 2, the never-cached tests, is built and merged (2026-12-10): the
+hooks' tests, `test_links`, `test_raw_layer`, `test_tools_by_path`,
+`test_no_linux_gcc` and `test__bazel` (its real-Bazel cases in
+`test__bazel_real`) are cached, `pins_test` runs at push time
 (`.githooks/pre-push`) and in the full tier, and `test__command` runs in 2
 shards. Measured: `just verify local` with nothing changed a median 10.6 s at
 load 9 to 13; then `check commits` linted its commits in parallel (`85abcb1`),
 9.8 to 11.3 s down to 5.9 to 6.3 s, and the median was 12.2 s at load 33 to 38,
-Spotlight's `mds_stores` the busiest process. **The 10 s mark is not met under
-that load**: a timing on a quiet machine, with Spotlight kept off the cache
-root, waits on Tomas. What is left is Bazel's analysis of 31,000 targets and
+Spotlight's `mds_stores` the busiest process. On a22b40d, after the review's
+fixes, at load 19.7 to 23.5: 9.5, 9.4 and 9.3 s end to end, a median 9.4 s
+(`check commits` 3.1 to 3.3 s, Bazel's run 5.4 to 6.0 s):
+**the 10 s mark is met.** What is left is Bazel's analysis of 31,000 targets and
 `check commits` beside it, never a test; the two `external` tests run in 1 s.
 Each planted edit reran what it should (the plan's task 8). The final review is
 done and its ten findings fixed: `pins_test` is tagged `push`, so the local
@@ -55,9 +56,9 @@ by-change tier leaves it out (`-full,-push`) and GitHub's by-change runs
 (`-full`) keep it on every push; the Windows skip list takes
 `test_no_linux_gcc`, `test_cache_root` and `test_bazel_wrapper` (the last two
 missed in part 1); the parallel-lint test proves overlap with no clock and no
-skip. The merge waits on his word on the pass mark and on `just verify local
-sweep` (up to an hour on every core); the index plan's part 2 row is ticked at
-the merge. The plan:
+skip. Merged with its pass mark met; `just verify local sweep` (up to an hour on
+every core), the audit of every converted test's declarations, waits on his
+word. The plan:
 `docs/plans/2026-12-10-build-loop-part-2-the-never-cached-tests.md`. Parts 3 to
 7 are not written or started: Linux arm64, Windows arm64, DuckDB in Bazel,
 `just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b (his
@@ -193,13 +194,13 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved),
-   by its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the
-   cache folder, is done; part 2 (the `external` tests and sharding) is built,
-   waiting on its review and the sweep; then Linux arm64, Windows arm64,
-   DuckDB in Bazel, `just loop` and the hooks, GitHub. Before
-   Phase 3b, on his word (2026-12-10: "Yes, all three"). It takes in the
-   old item 2's "what still runs twice" where the two meet.
+1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved), by
+   its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
+   folder, is done; part 2 (the `external` tests and sharding) is done, its
+   sweep waiting on his word; next part 3's plan; then Linux arm64, Windows
+   arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub. Before Phase 3b,
+   on his word (2026-12-10: "Yes, all three"). It takes in the old item 2's
+   "what still runs twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the

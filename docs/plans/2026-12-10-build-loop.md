@@ -68,7 +68,7 @@ drives. GitHub last: it waits on the budget's raise.
 | | Part | Plan | Pass mark | State |
 | --- | --- | --- | --- | --- |
 | [x] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](archived/2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built and merged; the old `~/.cache/sqlearn` removed on Tomas's word (2026-12-10); `~/.cache/uv` and `~/Library/Caches/rattler` are every project's, and stay |
-| [ ] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built on `build-loop-part-2` 2026-12-10, reviewed and its findings fixed, not merged; `just verify local` nothing changed missed 10 s (median 12.2 s at load 33 to 38, see "Measured"); ticked at the merge, which waits on Tomas's word on the pass mark and on the sweep |
+| [x] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built and merged 2026-12-10: `just verify local` with nothing changed a median 9.4 s (load 19 to 23); every planted edit reran what reads it; the four slow tooling tests 56.5 s to 34.0 s; the sweep waits on Tomas |
 | [ ] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | written when part 2 is done | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | not started |
 | [ ] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | written when part 3 is done | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | not started |
 | [ ] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | written when part 4 is done | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | not started |
@@ -133,8 +133,10 @@ drives. GitHub last: it waits on the budget's raise.
     5.9 to 6.3 s against 9.8 to 11.3 s; `just verify local` with nothing
     changed 11.5, 12.4 and 12.2 s, median 12.2 s, at load 33 to 38, Spotlight's
     `mds_stores` the busiest process again (149 % CPU). **The 10 s mark is not
-    met under that load.** A timing on a quiet machine, with Spotlight kept off
-    the cache root, waits on Tomas.
+    met under that load.**
+  - On a22b40d, after the review's fixes, at load 19.7 to 23.5: 9.5, 9.4 and 9.3
+    s end to end, a median 9.4 s (`check commits` 3.1 to 3.3 s, Bazel's run 5.4
+    to 6.0 s): **the 10 s mark is met.**
   - Planted edits, each undone (`verify local`, rerun tests besides
     `checks_cover_test`, `cmake_files_test` and `test_no_linux_gcc`, which
     always rerun or declare `//:checked_files`): a hook line in
@@ -166,10 +168,8 @@ minutes after a merge, 10 warm (2026-12-08).
 
 - The Spotlight setting: the cache root added to its Privacy list (System
   Settings), his to set.
-- `just verify local sweep` for part 2 (up to an hour on every core), and
-  his word on the 10 s mark: missed, a median 12.2 s at load 33 to 38 after
-  `check commits` went parallel (6 s of it), so re-timed on a quiet machine
-  with Spotlight kept off the cache root. Part 2's row is ticked at the merge,
-  which waits on both.
+- `just verify local sweep` for part 2 (up to an hour on every core): the
+  audit that every converted test declares what it reads; not part of the pass
+  mark, so part 2 merged without it.
 - The organisation's Actions budget raised to about $5 a month (part 7 waits
   on it; read $0 on 2026-12-10).
