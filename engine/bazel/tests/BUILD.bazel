@@ -1296,9 +1296,11 @@ sh_test(
         "@sq_test_tools//:git",
     ],
     # Its results never enter the disk cache (no-cache), which a test run
-    # every time would grow on every run.
+    # every time would grow on every run. It runs at push time instead
+    # (.githooks/pre-push) and in the full tier, not in the by-change tier.
     tags = [
         "external",
+        "full",
         "no-cache",
     ],
 )

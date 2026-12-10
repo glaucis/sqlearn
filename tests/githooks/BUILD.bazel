@@ -3,7 +3,7 @@
 #   tools/bin/bazel test //tests/githooks:all
 # They run on Python 3.12 alone, as just/test.just runs them.
 #
-# The three hooks' tests are cached: each reruns when a hook, the justfiles,
+# The four hooks' tests are cached: each reruns when a hook, the justfiles,
 # commitlint's rules or the tools change, all of them declared (test_commit_msg
 # and test_pre_commit run from the checkout, for its tools/bin by path;
 # test_pre_merge_commit from a copy). The executable bit each used to read from git's index
@@ -46,6 +46,7 @@ sq_pytest_files(
             ],
         },
         "test_pre_merge_commit.py": _ON | {"data": ["//:githooks"]},
+        "test_pre_push.py": _ON | {"data": ["//:githooks"]},
     },
 )
 

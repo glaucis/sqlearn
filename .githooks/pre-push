@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Refuse a push while //engine/bazel/tests:pins_test fails.
+# pins_test reads git's state (every submodule at its pin, no local edit),
+# which Bazel does not see, so it never caches and is out of the by-change
+# tier (tagged `full`); the push is where it runs. It takes about a second with
+# a warm Bazel server, so it runs whenever the hook does, even with nothing to
+# push.
+# Git writes one line a ref on stdin; they are ignored for now. Part 6 of the
+# build loop reads them to write and check the passes' records.
+set -u
+
+root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
+bazel="$root/tools/bin/bazel"
+if [ ! -x "$bazel" ]; then
+  echo "pre-push: $bazel is missing, so pins_test did not run and the push is refused." >&2
+  echo "Fix: just setup" >&2
+  exit 1
+fi
+
+cat > /dev/null
+cd "$root" || exit 1
+out=$("$bazel" test //engine/bazel/tests:pins_test 2>&1)
+status=$?
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' "$out" >&2
+  echo "pre-push: pins_test failed, so the push is refused." >&2
+  echo "Fix: read the output above, then bash tools/fetch.sh or git submodule update --init and push again" >&2
+  exit 1
+fi
