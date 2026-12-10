@@ -1009,7 +1009,7 @@ def test_a_command_trims_when_due(repo, monkeypatch):
     """The cleaner runs once at the end of a command, and not again that day."""
     seen = []
 
-    def fake(root, now):
+    def fake(root, now, **_):
         """Stand in for the cleaner: record the call, write the stamp."""
         seen.append(root)
         root.mkdir(parents=True, exist_ok=True)
@@ -1025,10 +1025,28 @@ def test_a_command_trims_when_due(repo, monkeypatch):
 def test_a_trim_that_fails_changes_no_result(repo, capfd, monkeypatch):
     """The pieces passed: a cache that cannot be trimmed is a warning line."""
 
-    def broken(*args):
+    def broken(*args, **kwargs):
         """Fail as an unreadable cache does."""
         raise PermissionError("no")
 
     monkeypatch.setattr(_command._stores, "trim_root", broken)
     assert _command.run("test", ["local", "python"], repo) == 0
-    assert "not trimmed" in capfd.readouterr().out
+    out = capfd.readouterr().out
+    assert "not trimmed" in out
+    assert "Fix: just clean local stale" not in out
+    assert "Fix:" in out
+
+
+def test_the_cleaners_warning_is_the_commands_own_output(repo, capfd, monkeypatch):
+    """What the cleaner says goes through the command's output, not stderr."""
+
+    def warns(root, now, *, say):
+        """Stand in for a cleaner past its total."""
+        say("past the total\nFix: remove a worktree")
+        return []
+
+    monkeypatch.setattr(_command._stores, "trim_root", warns)
+    assert _command.run("test", ["local", "python"], repo) == 0
+    out, err = capfd.readouterr()
+    assert "past the total\nFix: remove a worktree" in out
+    assert "past the total" not in err

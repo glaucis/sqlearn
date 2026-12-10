@@ -131,7 +131,7 @@ class Scratch:
         self.curl_log = root / "curl.log"
         self.no_network = root / "no-network"
         self.no_install = root / "no-install"
-        for name in ("fetch.sh", "commitlint"):
+        for name in ("fetch.sh", "commitlint", "cache_root.sh"):
             shutil.copy(TOOLS / name, self.tools / name)
         for name in ("pixi.toml", "pixi.lock"):
             (self.tools / name).write_text(f"{name}\n")
@@ -888,6 +888,18 @@ def test_fetch_caches_packages_under_the_root(scratch: Scratch, tmp_path: Path) 
     assert f"PIXI_CACHE_DIR={root}/pixi" in held
     assert f"RATTLER_CACHE_DIR={root}/pixi" in held
     assert (root / "pixi").is_dir()
+
+
+def test_a_relative_cache_root_is_refused(scratch: Scratch) -> None:
+    """The root is always ``tools/cache_root.sh``'s, which refuses a
+    ``SQ_CACHE`` that is no whole path: nothing is installed, and no folder
+    is made where the fetch was started."""
+    done = scratch.run(SQ_CACHE="relative")
+    assert done.returncode != 0
+    assert "SQ_CACHE must be a whole path" in done.stderr
+    assert "Fix:" in done.stderr
+    assert scratch.installs() == []
+    assert not (scratch.tools.parent.parent / "relative").exists()
 
 
 def _dead() -> int:

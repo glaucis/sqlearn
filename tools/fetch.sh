@@ -109,12 +109,14 @@ for variable in $(compgen -e); do
 done
 export PIXI_NO_CONFIG=true
 
-# pixi's packages go to <root>/pixi, the cache root being SQ_CACHE, else
-# tools/cache_root.sh's (this script runs outside just too). A cache the caller
-# named stays; with no root to be found, pixi keeps its own default.
-if [ -z "${PIXI_CACHE_DIR:-}${RATTLER_CACHE_DIR:-}" ]; then
-    root=${SQ_CACHE:-}
-    if [ -z "$root" ] && [ -f "$top/cache_root.sh" ]; then
+# pixi's packages go to <root>/pixi, the cache root always tools/cache_root.sh's
+# (this script runs outside just too), which refuses an SQ_CACHE that is no
+# whole path. A cache the caller named stays; with no SQ_CACHE and no checkout
+# to find a root by, pixi keeps its own default.
+if [ -z "${PIXI_CACHE_DIR:-}${RATTLER_CACHE_DIR:-}" ] && [ -f "$top/cache_root.sh" ]; then
+    if [ -n "${SQ_CACHE:-}" ]; then
+        root=$(bash "$top/cache_root.sh") || exit 1 # its refusal says why, and its Fix:
+    else
         root=$(bash "$top/cache_root.sh" 2> /dev/null) || root=
     fi
     if [ -n "$root" ]; then

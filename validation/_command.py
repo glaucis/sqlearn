@@ -575,9 +575,16 @@ def _trim_root(root: Path) -> None:
         cache = _stores.cache_root_of(root)
         now = time.time()
         if _stores.due(cache, now):
-            _stores.trim_root(cache, now)
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
-        _say(f"The cache root was not trimmed: {error}\nFix: just clean local stale")
+            _stores.trim_root(cache, now, say=_say)
+    except ValueError as error:
+        # cache_root_of's refusal, which carries its own Fix: line.
+        _say(f"The cache root was not trimmed: {error}")
+    except (OSError, subprocess.SubprocessError) as error:
+        _say(
+            f"The cache root was not trimmed: {error}\n"
+            "Fix: make the cache root readable and writable by you; the clean "
+            "runs again at the next command"
+        )
 
 
 def _close(title: str, done: Sequence[Done], root: Path) -> None:
