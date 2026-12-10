@@ -33,8 +33,11 @@ pytest settings are in `pyproject.toml`.
   an undeclared file fails; a skip or a deselection its target does not list
   fails it; pytest's temporary folders and `HOME` are Bazel's `TEST_TMPDIR`,
   and the network is off. A test that must read the checkout itself (git's
-  state, the installed tools) is a `tree` target, and `external`, so it runs
-  every time.
+  state) is a `tree` and `external` target, so it runs every time; one that
+  needs the checkout only for a tool by path (`tools/bin`, the hooks'
+  commitlint) is `tree` alone and is cached. A target's `shard_count` runs its
+  cases in that many Bazel shards, in parallel (`test__command` has 2); a shard
+  runs the cases whose place in collection order is its index modulo the count.
 - A test marked `slow` is the larger-than-memory tier: its file's target
   deselects it (`-m "not slow"`), and its twin `<name>_slow` runs it in the
   full tier. `--strict-markers` rejects a marker that is not declared. A test
@@ -171,7 +174,8 @@ takes no type and no option, and never runs `fmt`, `bench` or the types a hand
 asks for (`build site`, `stubs`, `api`, `results`, `database`). Every piece runs
 even when one fails, so one failure hides no other's findings. Nothing is
 remembered but by Bazel: a passed tree's tests come from the cache, so a second
-`verify` after a fast-forward runs only the `external` tests.
+`verify` after a fast-forward runs only the `external` tests (measured
+2026-12-10: a median 10.6 s, load 8 to 13).
 
 A change to one page under `docs/architecture/` reruns that directory's format,
 lint and spelling tests, `//:docs_test`, the tests that declare the page
@@ -230,11 +234,23 @@ GitHub's macOS runner, 16 to 21 on Linux.
   taken by no check and named by none.
 - **The validation runners**: `//validation:validate_<area>_test`, tagged
   `check`, `check_validate` and `validate`.
-- **The `external` tests** run every time and never enter a cache: six of
-  `//tests/...`, `pins_test`, `//:checks_cover_test` and, on Linux,
-  `sandbox_test` (eight on macOS, nine on Linux); they read git's state of the
-  checkout, or must never answer from a cache. On Windows they are three: the
-  probe's `shell_test`, `pins_test` and `test_raw_layer`.
+- **The `external` tests** run every time and never enter a cache; they read
+  git's state of the checkout or must never answer from a cache. On macOS:
+  `//:checks_cover_test` (which also holds the hooks' executable bit in git's
+  index, for all four files of `.githooks/`) and
+  `//engine/bazel/tests:cmake_files_test`. On Linux, `sandbox_test` too. On
+  Windows: the probe's `shell_test`. `pins_test` is `external` too but tagged
+  `full`: the full tier runs it, and `.githooks/pre-push` runs it before a push
+  (refusing the push when a pin has moved), so a commit does not. The
+  hooks' tests (`//tests/githooks`), `test_links`, `test_raw_layer`,
+  `test_tools_by_path`, `test_no_linux_gcc` and `test__bazel` are cached: each
+  reads declared files only, and reruns when one of them changes.
+  `test__bazel_real`, the cases that ask the checkout's own Bazel, is cached
+  too (`tree`, `no-sandbox`), declaring every Bazel file and `//:checked_paths`.
+- **`//:checked_paths`** is a file of the checked files' paths, written at
+  analysis (`sq_paths`, `engine/bazel/paths.bzl`). It changes only when a file
+  is added, removed or renamed, never when one is edited, so a test that needs
+  git's listing and not the contents reads it, and stays cached.
 
 **What a bare `bazel build` builds.** `tools/bin/bazel build //engine/...` on
 macOS builds the sanitized DuckDB too (`//engine/bazel/duckdb:step_sanitized`,

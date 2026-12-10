@@ -10,7 +10,7 @@ related: [docs/plans/2026-12-10-build-loop.md, docs/specs/build-loop.md, docs/ar
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task by task. Steps use
-> checkbox (`- [ ]`) syntax for tracking.
+> checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** `just verify local` with nothing changed runs under 10 s, because
 the tests tagged `external` declare what they read and are cached, `pins_test`
@@ -111,61 +111,61 @@ likely first; each has its test in the task named:
   `git update-index --chmod=+x <path>`, when a file under `.githooks/` is in
   git's index with a mode other than `100755`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
   `test_a_hook_without_its_executable_bit_fails`: a scratch repository whose
   index holds `.githooks/pre-commit` at `100644` makes the check fail with
   the path and the `Fix:` line; at `100755` it passes.
-- [ ] **Step 2: Run it and see it fail** for the missing check.
-- [ ] **Step 3: Add the check** to `checks_cover.py` beside its `git ls-files
+- [x] **Step 2: Run it and see it fail** for the missing check.
+- [x] **Step 3: Add the check** to `checks_cover.py` beside its `git ls-files
   --stage` read; delete the three hook tests' own index-mode cases.
-- [ ] **Step 4: Make the three targets cacheable**: `_INDEX` loses `external`
+- [x] **Step 4: Make the three targets cacheable**: `_INDEX` loses `external`
   (keep `tree` only where a test needs the checkout's `tools/bin` by path, as
   `test__command` does today); `test_pre_commit`'s data gains `//:justfiles`;
   any file a hook test reads gains its declaration (`//:githooks`,
   `//:commitlint.config.mjs`). Update the comment at
   `tests/githooks/BUILD.bazel:5-17` to say why each is cached now.
-- [ ] **Step 5: Run** `tools/bin/bazel test --test_tag_filters=-full
+- [x] **Step 5: Run** `tools/bin/bazel test --test_tag_filters=-full
   //:checks_cover_test //tests/githooks/...` twice: the second run takes all
   three hook tests from the cache.
-- [ ] **Step 6: Commit**: `feat: the hooks' tests cached, their mode in
+- [x] **Step 6: Commit**: `feat: the hooks' tests cached, their mode in
   checks_cover`.
 
 ### Task 2: The path list, and test_links on declared files
 
 **Files:**
-- Create: `engine/bazel/paths.bzl` (the rule `sq_path_list`)
+- Create: `engine/bazel/paths.bzl` (the rule `sq_paths`, as built)
 - Modify: `BUILD.bazel` (`//:checked_paths`), `tests/docs/BUILD.bazel:43-52`,
   `tests/docs/test_links.py`
 - Test: `engine/bazel/tests/paths_test.py` (new, registered in
   `engine/bazel/tests/BUILD.bazel`), `tests/docs/test_links.py`
 
 **Interfaces:**
-- Produces: `sq_path_list(name, srcs)`: a rule whose one output,
+- Produces: `sq_paths(name, srcs)`: a rule whose one output,
   `<name>.txt`, holds the sorted workspace-relative paths of `srcs`' files,
   one a line, written by `ctx.actions.write` at analysis, so no file's content
-  is an input. `//:checked_paths` is `sq_path_list` over `:checked_files`.
+  is an input. `//:checked_paths` is `sq_paths` over `:checked_files`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_the_path_list_names_every_checked_file` (the list equals the
   rootpaths of `//:checked_files`, given both as data);
   `test_the_path_list_changes_only_with_the_set_of_files` (the rule's action
   has no input file: read through `bazel aquery` in a test of
   `engine/bazel/tests/`, or by the rule's own construction asserted on its
   provider; say which).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write `sq_path_list` and `//:checked_paths`.**
-- [ ] **Step 4: Rewrite `test_links.py` to read declared files**: the
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Write `sq_paths` and `//:checked_paths`.**
+- [x] **Step 4: Rewrite `test_links.py` to read declared files**: the
   Markdown files from its data (a filegroup of the `.md` files of
   `//:checked_files`, made beside `checked_paths` by a `filter` in
   `paths.bzl` or a glob), link targets' existence from `//:checked_paths`, no
   git; a `related:` entry not in the list is missing (as an ignored one is
   today); `SKIPPED` kept. The target loses `external` and `tree`; its four
   cases keep their names.
-- [ ] **Step 5: Run** `tools/bin/bazel test --test_tag_filters=-full
+- [x] **Step 5: Run** `tools/bin/bazel test --test_tag_filters=-full
   //tests/docs/... //engine/bazel/tests:paths_test`; then edit a C++ comment,
   rerun: `test_links` is cached; add an empty Markdown file, rerun: it runs.
   Undo both.
-- [ ] **Step 6: Commit**: `feat: test_links reads the declared files`.
+- [x] **Step 6: Commit**: `feat: test_links reads the declared files`.
 
 ### Task 3: test_raw_layer on the engine's declared files
 
@@ -177,17 +177,17 @@ likely first; each has its test in the task named:
 **Interfaces:**
 - Consumes: `//:checked_files`; task 2's filter if it exists.
 
-- [ ] **Step 1: Write the failing test**: a case that plants a file holding
+- [x] **Step 1: Write the failing test**: a case that plants a file holding
   `allocate_aligned` among the test's declared engine files (a fixture list)
   and sees the check fail, and one outside `engine/src/raw/` and
   `engine/tests/raw/` passing when clean.
-- [ ] **Step 2: Run it and see it fail.**
-- [ ] **Step 3: Read the declared engine files** (every checked file under
+- [x] **Step 2: Run it and see it fail.**
+- [x] **Step 3: Read the declared engine files** (every checked file under
   `engine/` outside the submodules), no git; the target loses `external` and
   `tree`.
-- [ ] **Step 4: Run** the test and its `_py313` copy; edit a C++ comment:
+- [x] **Step 4: Run** the test and its `_py313` copy; edit a C++ comment:
   it reruns (0.1 s, accepted); edit a Markdown file: it is cached.
-- [ ] **Step 5: Commit**: `feat: test_raw_layer reads the declared engine
+- [x] **Step 5: Commit**: `feat: test_raw_layer reads the declared engine
   files`.
 
 ### Task 4: test_tools_by_path cached, its git grep split out
@@ -198,18 +198,18 @@ likely first; each has its test in the task named:
 - Create: `tests/checks/test_no_linux_gcc.py` (the `SQ_LINUX_GCC` check over
   `//:checked_files`, with its own target)
 
-- [ ] **Step 1: Write the failing test** in `test_no_linux_gcc.py`: a file of
+- [x] **Step 1: Write the failing test** in `test_no_linux_gcc.py`: a file of
   its data naming `SQ_LINUX_GCC` outside `docs/` and Markdown fails, with the
   path; none passes. Data: `//:checked_files`.
-- [ ] **Step 2: Run it and see it fail** (no file yet).
-- [ ] **Step 3: Move the check** out of `test_tools_by_path.py`; declare
+- [x] **Step 2: Run it and see it fail** (no file yet).
+- [x] **Step 3: Move the check** out of `test_tools_by_path.py`; declare
   `//:commitlint.config.mjs` in its data; the target loses `external` (keeps
   `tree`, which it needs to prove the installed tools by path); update the
   comment at `tests/checks/BUILD.bazel:17-21`.
-- [ ] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=-full
+- [x] **Step 4: Run** `tools/bin/bazel test --test_tag_filters=-full
   //tests/checks/...` twice: the second takes `test_tools_by_path` from the
   cache.
-- [ ] **Step 5: Commit**: `feat: test_tools_by_path cached`.
+- [x] **Step 5: Commit**: `feat: test_tools_by_path cached`.
 
 ### Task 5: test__bazel split: its stand-in cases cached, its real-Bazel cases declared
 
@@ -222,9 +222,9 @@ likely first; each has its test in the task named:
 **Interfaces:**
 - Consumes: `//:checked_paths` (task 2), `//:checked_bazel_files`.
 
-- [ ] **Step 1: Move the real-Bazel cases** to `test__bazel_real.py`, names
+- [x] **Step 1: Move the real-Bazel cases** to `test__bazel_real.py`, names
   unchanged, with their fixtures; the rest stay.
-- [ ] **Step 2: Declare**: `test__bazel` loses `external`, `tree` and
+- [x] **Step 2: Declare**: `test__bazel` loses `external`, `tree` and
   `no-sandbox` if nothing left needs them (its stand-in cases need none);
   `test__bazel_real` keeps `tree` and `no-sandbox`, loses `external`, and
   declares `//:checked_bazel_files`, `//:checked_paths` (a test file added
@@ -232,10 +232,12 @@ likely first; each has its test in the task named:
   `//engine/bazel:full.sh`, and the root's Bazel files (`MODULE.bazel`,
   `MODULE.bazel.lock`, `REPO.bazel`, `.bazelrc`, `.bazelversion`,
   `.bazelignore`) as data.
-- [ ] **Step 3: Run** both twice: the second run takes both from the cache;
-  add an empty `tests/validation/test_planted.py`, rerun:
+- [x] **Step 3: Run** both twice: the second run takes both from the cache;
+  add an empty `tests/validation/test_planted.py` and its entry in that
+  package's BUILD options (`sq_pytest_files` refuses a file it is not told
+  about), rerun:
   `test__bazel_real` runs and `test__bazel` is cached. Undo.
-- [ ] **Step 4: Commit**: `feat: test__bazel cached, its real Bazel declared`.
+- [x] **Step 4: Commit**: `feat: test__bazel cached, its real Bazel declared`.
 
 ### Task 6: pins_test at push time
 
@@ -252,17 +254,17 @@ likely first; each has its test in the task named:
   refuses the push when it fails; with no `tools/bin/bazel`, it refuses with
   `Fix: just setup`. Part 6 adds the pass records to it.
 
-- [ ] **Step 1: Write the failing tests** in `test_pre_push.py`, on scratch
+- [x] **Step 1: Write the failing tests** in `test_pre_push.py`, on scratch
   repositories with a stand-in Bazel as the other hook tests use:
   `test_pre_push_runs_pins_test` (the stand-in records the label),
   `test_a_failing_pins_test_refuses_the_push`,
   `test_pre_push_without_bazel_refuses` (exit not 0, `Fix:` in its output).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write the hook**, mode `100755` (task 1's check holds it);
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Write the hook**, mode `100755` (task 1's check holds it);
   tag `pins_test` `full`.
-- [ ] **Step 4: Run** the new tests, `//:checks_cover_test`, and
+- [x] **Step 4: Run** the new tests, `//:checks_cover_test`, and
   `just dry=yes verify local`: `pins_test` is no longer in the by-change tier.
-- [ ] **Step 5: Commit**: `feat: pins_test at push time`.
+- [x] **Step 5: Commit**: `feat: pins_test at push time`.
 
 ### Task 7: Sharding the slow tooling tests
 
@@ -278,21 +280,21 @@ likely first; each has its test in the task named:
   collection order is `TEST_SHARD_INDEX` modulo `TEST_TOTAL_SHARDS`; unset,
   every item. `sq_pytest`'s options take `"shard_count": <int>`.
 
-- [ ] **Step 1: Time today's four** (`test__command`, `test___main__`,
+- [x] **Step 1: Time today's four** (`test__command`, `test___main__`,
   `test__bench`, `test__profile`; `test__runner` no longer exists):
   `tools/bin/bazel test --nocache_test_results` of the four, the wall time and
   `uptime` written down.
-- [ ] **Step 2: Write the failing tests**:
+- [x] **Step 2: Write the failing tests**:
   `test_a_shard_runs_its_part_of_the_cases` (three shards of a seven-case
   file run 3, 2 and 2 distinct cases, together all seven, and each touches
   the status file); `test_a_sharded_file_runs_whole_without_shards`.
-- [ ] **Step 3: Run them and see them fail.**
-- [ ] **Step 4: Implement** the option and the selection; give each of the
+- [x] **Step 3: Run them and see them fail.**
+- [x] **Step 4: Implement** the option and the selection; give each of the
   four a `shard_count` from its time (about one shard per 30 s, at most 8,
   the Mac's cores); the coverage gate keeps running whole files.
-- [ ] **Step 5: Time the four again** as in step 1; slower than step 1 stops
+- [x] **Step 5: Time the four again** as in step 1; slower than step 1 stops
   the task and is brought to Tomas (the index plan's rule).
-- [ ] **Step 6: Commit**: `feat: the slow tooling tests run in shards`.
+- [x] **Step 6: Commit**: `feat: the slow tooling tests run in shards`.
 
 ### Task 8: Measured, and the docs
 
@@ -303,20 +305,22 @@ likely first; each has its test in the task named:
   section, with a line saying so), `docs/plans/2026-12-10-build-loop.md`
   (part 2's row and "Measured"), `HANDOFF.md`
 
-- [ ] **Step 1: Nothing changed**: `just verify local` three times, the
+- [x] **Step 1: Nothing changed**: `just verify local` three times, the
   median and `uptime` each; the pass mark is a median under 10 s. Missed, the
-  part stops: what takes the time goes to Tomas.
-- [ ] **Step 2: A planted edit each**, then undone: a hook (the three hook
+  part stops: what takes the time goes to Tomas. Median 10.6 s: missed;
+  see the index plan's "Measured".
+- [x] **Step 2: A planted edit each**, then undone: a hook (the three hook
   tests rerun), `commitlint.config.mjs` (`test_commit_msg`,
   `test_tools_by_path`), a Markdown file (`test_links`), a C++ comment
   (`test_raw_layer` reruns, `test_links` does not), a new empty test file
   (`test__bazel_real`), a BUILD comment (`test__bazel_real`); and one edit
   that touches none of them (`test_links`, the hooks', `test__bazel_real`
-  cached). Each result written down.
+  cached). Each result written down. A planted test file needs its entry in
+  that package's BUILD options (`sq_pytest_files` refuses an unlisted file).
 - [ ] **Step 3: `just verify local sweep`** once (up to an hour on every core:
   ask Tomas first, with its cost); its missed-rerun check now covers the
-  converted tests.
-- [ ] **Step 4: The docs** as listed; `just fmt local all`,
+  converted tests. Waiting on Tomas's word (2026-12-10).
+- [x] **Step 4: The docs** as listed; `just fmt local all`,
   `just check local all`, `just verify local`.
-- [ ] **Step 5: Commit**: `docs: the never-cached tests cached`, the index
+- [x] **Step 5: Commit**: `docs: the never-cached tests cached`, the index
   plan's part 2 row ticked in it.
