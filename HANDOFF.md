@@ -3,7 +3,7 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-08 · Branch: `main`, the only branch (here and on GitHub) ·
+Updated: 2026-12-10 · Branch: `main`, the only branch (here and on GitHub) ·
 Checks: `just verify local` passed on `92501c0` (70.5 s), the last code
 change; `bazel.yml` green on `main` at the merge `6e27a64` on all five places
 (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
@@ -17,9 +17,23 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**Nothing.** The move to Bazel (#106) is merged (`6e27a64`) and closed, the
-caches and branches are cleaned up, and every session of the move is
-archived.
+**The build loop and its caches: designed with Tomas, waiting on his approval
+of the whole** (2026-12-08 to 2026-12-10). The design is
+`docs/specs/build-loop.md`: the
+`sqlearn_cache` folder beside the checkout; DuckDB built by Bazel's own rules,
+unity per folder, with DuckDB's own flags, and ccache gone; the 20 `external`
+tests made cacheable and the slow tooling tests sharded; `just loop`, the
+day-to-day flow on macOS, then Linux arm64 (Apple's `container`, Lima the
+fallback), then Windows arm64 (Parallels, a Dev Drive), the VMs one at a time
+and headless, each check run once per content; commit after macOS's pass, push
+only when all three pass, no override; GitHub on each push, all five places
+by change, the full tier before a release and weekly. Diagrams in
+`docs/workflows/` (16 is the decided flow, 13 and 14 the flow as it is). After
+his approval: an index plan, one plan a part, carried out before Phase 3b (his
+ruling). Committed with the diagrams on 2026-12-10, nothing built yet.
+
+The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
+branches are cleaned up, and every session of the move is archived.
 
 What the move left, in one paragraph: `just` runs on Bazel (one Bazel run a
 command; `fast` Bazel's caches, `deep` every full-tier row afresh, `sweep`
@@ -56,15 +70,16 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
+- **Approve the build-loop design as a whole**
+  (`docs/specs/build-loop.md`). (since 2026-12-10)
+- **Raise the organisation's Actions budget** to about $5 a month in GitHub's
+  billing settings: still $0 with further use prevented (read 2026-12-10).
+  Only the plan's GitHub part waits on it. (since 2026-12-10)
+
 - **The move to Bazel's rulings and findings, built, his to overrule**: every
   part's, one line each, in the archived index plan
   `docs/plans/archived/2026-12-03-bazel.md`, "Waiting on Tomas". The ones that
   most need his word:
-  - **The Linux wheel's AVX2 floor**: it keeps DuckDB's own
-    `-march=x86-64-v3` (`-march=armv8-a` on arm64), held by
-    `engine/bazel/duckdb/step_flags_test.py`; only sqlearn's own code has no
-    `-march`. ADR 0062 says the safe CPU build. Which? (ruling 24's premise
-    was false)
   - **The 45 s mark's floor**: task 21 met it at a median 37.7 s, one run
     49.9 s under load; the floor is `//tests/githooks:test_commit_msg` (27 to
     38 s, always rerun). Split or shard it, and narrow the `external` tests to
@@ -145,20 +160,24 @@ breakages, a fresh reviewer before the commit, and the checks of `CLAUDE.md`.
 Pushes and GitHub runs only on Tomas's word, asked once with what they start
 and cost (the runners are free: the repository is public).
 
-1. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
+1. **The build loop and its caches**, once Tomas approves the design
+   (`docs/specs/build-loop.md`): the index plan, then its parts in order (the
+   cache folder, DuckDB in Bazel, the `external` tests and sharding,
+   `just loop` and the hooks, Linux arm64, Windows arm64, GitHub). Before
+   Phase 3b, on his word (2026-12-10: "Yes, all three"). It takes in the
+   old item 2's "what still runs twice" where the two meet.
+2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
    spec, then the plan), with the first exact references in C++ (#102).
    Follow-ups filed: #104 (the review's later items), #105 (a check that
-   `mull.yml` parses). Recommended next (2026-12-08): the tooling is about
-   fourteen times the engine, and the library has waited on it since
-   2026-12-03.
-2. **The audit of what still runs twice**
+   `mull.yml` parses). Recommended next on 2026-12-08, now after item 1.
+3. **The audit of what still runs twice**
    (`docs/plans/2026-12-04-bazel-audit-by-change.md`), and **the review of the
    tooling's size**, piece by piece, what each saves and costs (71,776 lines of
    tooling against 5,231 of C++ in `engine/src`; the archived index plan,
    "Part 7, the tooling counted"). Between phases, on his word.
-3. **Phase 4 (#82), G1 to G12, one spec each**, in the inventory's order: G3
+4. **Phase 4 (#82), G1 to G12, one spec each**, in the inventory's order: G3
    brings `scale.standard`, `impute` and `encode.onehot` with it (the agent's
    call, left to it by Tomas, 2026-12-03). Before G1's spec, his word on C++26
    and `std::mdspan` (above). The seams for G2's and G3's specs are on #82,

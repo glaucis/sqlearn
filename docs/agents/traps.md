@@ -104,7 +104,8 @@ The workflows before the actions' redesign (#92), which deleted them:
 
 **Tomas's settings on GitHub** (2026-11-29): cache retention 365 days, size
 limit 50 GB, Actions budget $0. With that budget the cache turns read-only
-past 10 GB; storage is 2.3 GB.
+past 10 GB; storage is 2.3 GB. All three re-read 2026-12-08, storage 3.2 GB:
+`docs/architecture/stores.md` has the commands and what each limit means.
 
 ## Dead ends and traps, to 2026-11-30
 

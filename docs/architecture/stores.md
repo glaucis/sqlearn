@@ -51,12 +51,30 @@ once, and their rows are gone from the table.
 The cleaning keeps and deletes as the table says, a tie going to the greater id.
 It prints the storage left and fails when more than 8 GB is left (`LIMIT_GB`,
 `validation/_github_caches.py`). The repository's settings keep a cache 365 days
-unused and allow 50 GB: Tomas set both on 2026-11-29. Whether a public
+unused and allow 50 GB: Tomas set both on 2026-11-29, and the API still gave
+both on 2026-12-08 (`gh api repos/glaucis/sqlearn/actions/cache/storage-limit`,
+`max_cache_size_gb`; `…/retention-limit`, `max_cache_retention_days`). Without
+these settings GitHub's defaults are 10 GB and 7 days unused. Whether a public
 repository's cache outlives 90 days is not established (one of GitHub's pages,
 read that day, gives 90 days as the most a public repository can set; the API
-took 365; issue #90). With the organisation's Actions budget at $0, the cache
-turns read-only once storage passes 10 GB: runs still restore, and save nothing.
-GitHub evicts the least recently used caches only past the 50 GB limit.
+took 365; issue #90).
+
+The cache's own 10 GB is free on every plan; storage past it is charged
+monthly, by the month's peak, which GitHub allows only on a paid plan (the
+organisation is on Team) and within the Actions budget. The organisation's
+Actions budget is $0 with further use prevented (re-read 2026-12-08, `gh api
+organizations/glaucis/settings/billing/budgets`), so the cache turns read-only
+once storage passes 10 GB: runs still restore, and save nothing, until the next
+billing cycle. Under the 50 GB limit GitHub evicts nothing for size; past it, it
+evicts the least recently used caches. Raising the budget would make the 50 GB
+usable, at a cost; nothing here asks for it.
+
+A run restores caches saved on its own ref or on the default branch, `main`; a
+run started by a pull request also its base branch's. Never a sibling's, nor
+the branch a branch was made from: a branch of a branch starts from `main`'s
+entry, and compiles what differs from `main` (GitHub's dependency-caching page,
+"Restrictions for accessing a cache", read 2026-12-08). `bazel.yml` runs by hand
+alone, so the pull request's rule does not reach it.
 
 Right after part 7's merge `main` holds no Bazel entry of any place: `site.yml`,
 which reads Linux x64's and saves none, builds DuckDB's step cold until a
