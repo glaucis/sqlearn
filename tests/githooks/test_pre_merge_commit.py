@@ -116,15 +116,3 @@ def test_a_clean_merge_that_passes_lands(scratch):
     assert done.returncode == 0, done.stderr
     assert git(repo, "rev-parse", "HEAD^1", env=env).stdout.strip() == before
     assert "args=pre-commit" in log.read_text()
-
-
-def test_the_hook_is_committed_executable():
-    """The hook is committed with the executable bit, or git silently skips it."""
-    done = subprocess.run(
-        ["git", "ls-files", "-s", ".githooks/pre-merge-commit"],
-        cwd=REPO,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    assert done.stdout.startswith("100755")

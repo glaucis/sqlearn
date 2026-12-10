@@ -41,6 +41,10 @@ those sources with a clang-tidy test has an include-what-you-use test of the
 same unit (sq_iwyu_test, macOS's alone, but named on every place): one with
 none fails, named.
 
+Each hook under `.githooks/` is in git's index at mode 100755 (the executable
+bit git needs to run it); one at another mode fails, with the `git
+update-index --chmod=+x` fix.
+
 The checkout is the folder `--checkout-of`'s real path lies in, at its
 place: the test reads git's state of the checkout itself, so its target is
 `external` and `no-cache`.
@@ -138,6 +142,25 @@ def untyped(found: set[str], typed: set[str]) -> list[str]:
         f"{len(missing)} Python files //:typing_test does not declare:\n{listed_}"
         "Fix: give them to //:typing_files (BUILD.bazel), through the "
         ":python_files of their package (engine/bazel/checks.bzl)"
+    ]
+
+
+def unexecutable(checkout: Path) -> list[str]:
+    """Return a refusal of each hook of `.githooks/` git's index holds not 100755.
+
+    Git skips a hook without the executable bit and says nothing, so the mode
+    of the committed file is checked here, where git's listing is read.
+    """
+    bad = []
+    for entry in _git(checkout, "ls-files", "--stage", "-z", "--", ".githooks"):
+        mode, _, rest = entry.partition(" ")
+        path = rest.split("\t", 1)[1]
+        if mode != "100755":
+            bad.append((path, mode))
+    return [
+        f"{path} is in git's index at mode {mode}, not 100755: git skips a hook "
+        f"without the executable bit.\nFix: git update-index --chmod=+x {path}"
+        for path, mode in sorted(bad)
     ]
 
 
@@ -355,6 +378,7 @@ def main(argv: list[str]) -> int:
         os.path.normpath(p) for p in arguments.clang_format_settings
     )
     lines = problems(found, taken, excluded, left_out, clang_format)
+    lines += unexecutable(checkout)
     if arguments.typed is not None:
         lines += untyped(found, {os.path.normpath(p) for p in arguments.typed})
     tidied = {os.path.normpath(p) for p in arguments.tidied}

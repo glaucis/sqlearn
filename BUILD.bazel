@@ -339,7 +339,9 @@ sq_paths(
 # engine/bazel/checks_cover.py): the union of each package's checked and
 # excluded files against git's listing of the checkout, both ways. It reads
 # git's state of the checkout itself, so it runs every time and is never
-# cached. The folders Bazel never sees whose files git lists, each with why;
+# cached. Each hook of .githooks/ is in git's index executable (100755), which
+# the hooks' own tests used to read. The folders Bazel never sees whose files
+# git lists, each with why;
 # every .clang-format git lists is one the C++ format checks copy; every
 # Python file of src, tests, docs and validation is one //:typing_test
 # declares; and every C++ source of ours has its clang-tidy test, and its

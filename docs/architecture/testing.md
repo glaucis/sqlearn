@@ -623,12 +623,14 @@ they rerun: [Validation](validation.md).
 `tests/githooks/test_pre_commit.py`, `tests/githooks/test_pre_merge_commit.py`
 and `tests/githooks/test_commit_msg.py` make real commits and merges in scratch
 repositories that carry a copy of the hook. The pre-commit and pre-merge-commit
-tests put a stand-in `just` first on `PATH`, which notes its arguments and
-exits as it is told. The commit-message tests run the real commitlint, lent the
-checkout's `tools/bin`. Each of the three reads git's index of the checkout (the
-hook's executable bit), so they are `tree` and `external` targets, run every
-time; `test_pre_commit_secrets.py` runs from a copy, with the real `just` and
-gitleaks. They run on Python 3.12 alone, by change (`just test local python`).
+tests put a stand-in `just` first on `PATH`, which notes its arguments and exits
+as it is told. The commit-message tests run the real commitlint, lent the
+checkout's `tools/bin`. The three are cached targets, rerun when a hook, the
+justfiles, commitlint's rules or the tools change (the first two are `tree`
+targets, for `tools/bin` by path); each hook's executable bit in git's index is
+checked by `//:checks_cover_test`. `test_pre_commit_secrets.py` runs from a
+copy, with the real `just` and gitleaks. They run on Python 3.12 alone, by
+change (`just test local python`).
 
 ## Coverage
 
