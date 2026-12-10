@@ -64,11 +64,16 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# What the tooling's Python tests read of the root (tests/validation).
+# What the tooling's Python tests read of the root (tests/validation): among
+# them the root's Bazel files, which test__bazel_real's own Bazel reads.
 exports_files(
     [
+        ".bazelignore",
         ".bazelrc",
         ".clangd",
+        "MODULE.bazel",
+        "MODULE.bazel.lock",
+        "REPO.bazel",
         ".gitmodules",
         "commitlint.config.mjs",
         "docs/benchmarks/gram.md",

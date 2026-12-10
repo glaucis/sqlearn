@@ -37,19 +37,40 @@ sq_pytest_files(
             "deps": _SCIKIT_LEARN,
             "imports_sqlearn": True,
         },
-        # Its guards ask the checkout's Bazel (on an output base of their
-        # own) about every package: they read every BUILD file, so it runs
-        # every time. That Bazel locks the repository cache's contents/,
-        # which a sandbox lets no test write, so it runs unsandboxed
-        # (no-sandbox). It reads the justfile's recipes, full.sh's patterns
-        # and flags.bzl's flavours of the locked LLVM.
+        # Its stand-in Bazel's cases read the justfile's recipes, full.sh's
+        # rows and patterns, flags.bzl's flavours of the locked LLVM and
+        # .bazelrc's configs.
         "test__bazel.py": {
             "data": [
+                "//:.bazelrc",
                 "//:justfiles",
                 "//engine/bazel:flags.bzl",
                 "//engine/bazel:full.sh",
             ],
-            "external": True,
+        },
+        # Its guards ask the checkout's Bazel (on an output base of their
+        # own) about every package, so it declares what that Bazel loads:
+        # every Bazel file of ours, the root's, and the paths of every
+        # checked file (a test file added or removed changes the globs and
+        # so tests(//...)). It also reads .bazelrc.cache, the machine's cache
+        # paths, which tools/bin/bazel writes and git ignores: no label can
+        # name it. That Bazel locks the repository cache's contents/, which a
+        # sandbox lets no test write, so it runs unsandboxed (no-sandbox),
+        # from the checkout (tree).
+        "test__bazel_real.py": {
+            "data": [
+                "//:.bazelignore",
+                "//:.bazelrc",
+                "//:.bazelversion",
+                "//:MODULE.bazel",
+                "//:MODULE.bazel.lock",
+                "//:REPO.bazel",
+                "//:checked_bazel_files",
+                "//:checked_paths",
+                "//:justfiles",
+                "//engine/bazel:flags.bzl",
+                "//engine/bazel:full.sh",
+            ],
             "tags": ["no-sandbox"],
             "tree": True,
         },

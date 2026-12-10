@@ -12,11 +12,11 @@ Bazel call pays its analysis once. A type that names no test fails, as
 Bazel's exit 4, "no test targets", does. The closing table's row of each
 type is read back from the run's build events (``rows``), by its labels.
 
-Two guards hold the table whole (``tests/validation/test__bazel.py``): every
-test tagged ``check`` lies in a check type's selection, so a new kind of
-check cannot be left out of ``just check local all``; and ``test python``'s
-selection with the full tier's twins (``TWINS``) is ``tests(//tests/...)``
-less ``PYTHON_EXCLUDED``.
+Two guards hold the table whole (``tests/validation/test__bazel_real.py``):
+every test tagged ``check`` lies in a check type's selection, so a new kind
+of check cannot be left out of ``just check local all``; and the
+selection of ``test python`` with the full tier's twins (``TWINS``) is
+``tests(//tests/...)`` less ``PYTHON_EXCLUDED``.
 
 The full tier's types are rows of ``engine/bazel/full.sh`` (``ROWS``):
 ``test sanitize``, ``mutate``, ``coverage`` and ``fuzz`` run their rows
@@ -138,7 +138,7 @@ class Selection:
         """Return whether a test, `label` tagged `tags`, is one of its own.
 
         The query's own test in Python, for a test of any selection's answer
-        (``found``); ``test__bazel`` holds the two equal on the real Bazel.
+        (``found``); ``test__bazel_real`` holds the two equal on the real Bazel.
         """
         if self.tag is not None:
             return self.tag in tags and "full" not in tags
