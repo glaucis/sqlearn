@@ -207,7 +207,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# What an earlier fetch left when it was killed, and what this one makes.
+# What an earlier fetch left when it was killed, and what this one makes. (Before
+# the work moved into .pixi-bin it lay in tools/ as .fetch.*, git-ignored: such a
+# folder may be removed.)
 aside=
 for old in "$hold"/.fetch.*; do
     if [ -d "$old" ] && ! [ -L "$old" ] && [ -d "$old/environment" ]; then
@@ -350,6 +352,12 @@ listed() { # folder: each link's target, each file's digest and mode
 place_bin() {
     if [ -L "$top/bin" ] || ! [ -d "$top/bin" ] ||
         [ "$(listed "$top/bin")" != "$(listed "$work/bin")" ]; then
+        # Across devices mv copies, and not atomically: in the Linux machine
+        # tools/bin is the Mac's, shared, and is left as it is.
+        if [ "$(device_of "$work")" != "$(device_of "$top")" ]; then
+            fail "tools/bin is shared, and differs from what this fetch would place." \
+                "run bash tools/fetch.sh on the Mac first, then $again"
+        fi
         if [ -e "$top/bin" ] || [ -L "$top/bin" ]; then mv "$top/bin" "$work/old"; fi
         mv "$work/bin" "$top/bin"
     fi

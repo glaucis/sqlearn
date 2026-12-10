@@ -1049,13 +1049,49 @@ def test_fetch_works_inside_pixi_bin(scratch: Scratch) -> None:
     scratch.reserve(
         "pixi",
         f'#!/bin/sh\ncd "$(dirname "$0")/.."\nls -a . > "{seen}"\n'
-        f'ls -a .pixi-bin >> "{seen}"\nexit 1\n',
+        f'echo -- >> "{seen}"\nls -a .pixi-bin >> "{seen}"\nexit 1\n',
     )
     assert scratch.run().returncode == 1
-    top, inside = seen.read_text().split(".pixi-bin\n")[0], seen.read_text()
+    top, inside = seen.read_text().split("\n--\n")
     assert ".fetch" not in top
     assert ".fetch-lock" in inside
     assert not any(p.name.startswith(".fetch") for p in scratch.tools.iterdir())
+
+
+STAT = """#!/bin/sh
+case "$1 $2" in
+    "-c %d") {gnu} ;;
+    "-f %d") case "$3" in *.pixi-bin*) echo 2 ;; *) echo 1 ;; esac; exit 0 ;;
+esac
+exec /usr/bin/stat "$@"
+"""
+"""A stat that puts .pixi-bin on another device than the rest, as GNU's
+(`-c %d`) or BSD's (`-f %d` alone, `-c` refused)."""
+
+
+@pytest.mark.parametrize("flavour", ["gnu", "bsd"])
+def test_a_bin_that_differs_is_not_moved_across_devices(
+    scratch: Scratch, flavour: str
+) -> None:
+    """In the machine the shared tools/bin is the Mac's: it is not copied over."""
+    assert scratch.run().returncode == 0
+    bin_ = scratch.tools / "bin" / "bazel"
+    bin_.chmod(0o700)
+    before = (scratch.tools / "bin").stat().st_ino
+    gnu = (
+        'case "$3" in *.pixi-bin*) echo 2 ;; *) echo 1 ;; esac; exit 0'
+        if flavour == "gnu"
+        else "exit 1"
+    )
+    scratch._program("stat", STAT.format(gnu=gnu))
+    done = scratch.run()
+    assert done.returncode == 1
+    assert "tools/bin" in done.stderr
+    assert "Fix:" in done.stderr
+    assert "on the Mac" in done.stderr
+    assert (scratch.tools / "bin").stat().st_ino == before
+    assert bin_.stat().st_mode & 0o777 == 0o700
+    assert scratch.left_over() == []
 
 
 def test_deep_is_refused_on_a_mounted_environment(scratch: Scratch) -> None:
