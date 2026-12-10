@@ -164,6 +164,72 @@ drives. GitHub last: it waits on the budget's raise.
     `test___main__` 3 s, `test__bench` 24 s, `test__profile` 13 s; the four
     labels 56.5 s before sharding, 34.0 s after.
 
+- **Part 3, the Linux machine's probe (task 2, 2026-12-10, this Mac).** A
+  throwaway machine of `container` 1.7.1, Ubuntu 24.04 by digest, `--cpus 6
+  --memory 8g`, the checkout bind-mounted at its own path, six volumes over
+  `tools/.pixi`, `tools/.pixi-bin`, `tools/bin`, `.venv`, `build` and at
+  `/opt/sqlearn_cache`; every command run as a user of uid 501. Scripts and
+  logs stayed outside the repository; the machine and its volumes are
+  removed. **The decision: `container`, not Lima**: every question has an
+  answer, and one changed line rebuilds and tests in under 10 s, against 5.5
+  to 9.8 minutes for GitHub's `linux-arm64` by change.
+  - Q1, the overlays: yes. `mount` in the machine shows each volume as its own
+    ext4 inside the virtiofs mount. After the whole probe, `ls -la` of the five
+    folders on the Mac, the `bazel-*` links, `.bazelrc.cache`'s SHA-256 and
+    modification time, and `git status --ignored` were the same as before;
+    only `tools/`' own modification time moved (`fetch.sh`'s passing work
+    folder and lock). But `tools/bin` cannot be a volume: `fetch.sh` puts
+    `bin/` in place with `mv`, refused on a mount point ("Device or resource
+    busy"). Its content is the same on both systems (relative links and the
+    wrapper script), so the machine can share the Mac's.
+  - Q2, owners: virtiofs shows each shared file as owned by whoever looks it
+    up, for about a second: after a `stat` as root, a `git` command as uid 501
+    was refused ("detected dubious ownership"); a second later it passed. So
+    every command runs as uid 501, never root, with `safe.directory` for the
+    checkout in the machine's `/etc/gitconfig` as a guard. The volumes come
+    owned by root with a `lost+found`: given to uid 501 at creation, the
+    `lost+found` removed. A file the machine writes in the checkout shows on
+    the Mac as `tomas staff`. `.venv` is ignored only by the `.gitignore` uv
+    writes inside it, which the empty volume hides.
+  - Q3, Bazel's `linux-sandbox`: not by default. `container` masks parts of
+    `/proc`, so a new `/proc` in a user namespace is refused ("mount /proc":
+    Operation not permitted) and Bazel registers no `linux-sandbox`. Created
+    with `--masked-path NONE --read-only-path NONE` (experimental in 1.7.1),
+    `//engine/bazel/tests:sandbox_test` passes (2 `linux-sandbox` processes).
+  - Q4, the machine's own Bazel settings: with `SQ_CACHE=/opt/sqlearn_cache`,
+    the wrapper's `bazel_cache_rc.sh` would rewrite the shared
+    `.bazelrc.cache` with the machine's paths (shown on a copy: 296 bytes
+    became 204, its time moved), which would restart the Mac's server. Both a
+    startup `--bazelrc=<file>` and the machine's home `~/.bazelrc` are read
+    after the workspace's `.bazelrc` and override its cache lines
+    (`--announce_rc`; `bazel info output_base` gave
+    `/opt/sqlearn_cache/bazel/...`), but the wrapper still writes first. What
+    worked with no change of code: the machine's cache root at the Mac's own
+    path, `/Users/tomas/coding/glaucis/sqlearn_cache`, a link to the volume at
+    `/opt/sqlearn_cache`, with `SQ_CACHE` unset, so the wrapper's text is the
+    Mac's byte for byte and it writes nothing; and the home `~/.bazelrc`'s one
+    line, `common --experimental_convenience_symlinks=ignore`, so no
+    `bazel-*` link is made or moved in the checkout.
+  - Q5, the times: a cold `just test local engine` (load 3.6) 138.6 s end to
+    end, Bazel 131.6 s, 2,945 processes, 1,097 of them sandboxed; 23 tests
+    failed for want of `python3` in the image, and with it installed the rerun
+    passed in 26.2 s (346 pass, 173 incompatible). One changed line of
+    `engine/src/core/error.cpp` (load 6.6 to 6.8): 9.3 and 9.5 s, 11 tests
+    ran; nothing changed 1.7 s; the first run after `container stop` and
+    `start` 13.7 s (a new Bazel server; the start itself 0.8 s). Reading 319 MB
+    in 19,879 files (`engine/duckdb-python`, `tar` to a pipe, warm): 2.9 to
+    3.0 s from the shared folder, 0.18 to 0.22 s from the machine's disk.
+  - Q6, memory: the VM's process held 2.7 GB idle, 3.4 to 4.3 GB during the
+    build, 3.8 GB with Bazel's server up after it; the Mac's free memory
+    (`memory_pressure`) went from 52 % to 34 %. After `container stop` the
+    process was gone and free memory 58 % (5.6 GB unused, `top`).
+  - What the image needs beyond Ubuntu's: git, curl, ca-certificates and
+    python3 from apt; uv 0.13.13 and just 1.59.0, the versions `bazel.yml`
+    names, from their GitHub releases with their checksums. The machine's root
+    file system lasts across `stop` and `start` (uv's Python, 90 MB, lay in the
+    home); the cache volume held `bazel` 0.9 GB, `bazel-disk` 1.1 GB,
+    `bazel-repo` 1.4 GB, `pixi` 1.8 GB, and `tools/.pixi` 1.8 GB.
+
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
 minutes after a merge, 10 warm (2026-12-08).
