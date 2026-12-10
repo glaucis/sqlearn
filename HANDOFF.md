@@ -59,10 +59,10 @@ missed in part 1); the parallel-lint test proves overlap with no clock and no
 skip. Merged with its pass mark met; `just verify local sweep` (up to an hour on
 every core), the audit of every converted test's declarations, waits on his
 word. The plan:
-`docs/plans/2026-12-10-build-loop-part-2-the-never-cached-tests.md`. Parts 3 to
-7 are not written or started: Linux arm64, Windows arm64, DuckDB in Bazel,
-`just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b (his
-ruling).
+`docs/plans/archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md`.
+Parts 3 to 7 are not written or started: Linux arm64, Windows arm64, DuckDB in
+Bazel, `just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b
+(his ruling).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.

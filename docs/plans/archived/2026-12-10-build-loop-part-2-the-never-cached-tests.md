@@ -33,11 +33,11 @@ Sharding is Bazel's `shard_count` on `sq_pytest`, honoured by
 `TEST_SHARD_INDEX`, `TEST_TOTAL_SHARDS`, `TEST_SHARD_STATUS_FILE`), Python
 3.12 under uv, pytest, bash for the hook.
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md): "Decided",
+**Spec:** [the build loop and its caches](../../specs/build-loop.md): "Decided",
 step 8 of the day-to-day flow (the `external` tests, `pins_test` to the
 pre-push hook, `sandbox_test` on Linux alone) and step 11 (the pre-push hook),
 the GitHub list's item 5 (sharding), and "How fine Bazel's steps are, and
-where the time goes". **Index:** [the index plan](2026-12-10-build-loop.md),
+where the time goes". **Index:** [the index plan](../2026-12-10-build-loop.md),
 part 2. **Facts:** each target's undeclared reads, gathered 2026-12-10, are
 summarised in the table below; the code's own comments say the rest.
 
