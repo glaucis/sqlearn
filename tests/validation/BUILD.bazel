@@ -89,9 +89,13 @@ sq_pytest_files(
         # Its commands prove the installed tools (tools/.pixi, every file at
         # deep) before they run: it reads the checkout's tools. Large: its
         # 61 commands took 50 s on the Mac, 142 s on GitHub's ubuntu-24.04
-        # and past medium's 300 s on xcode-27 (run 47964469628).
+        # and past medium's 300 s on xcode-27 (run 47964469628). Two shards,
+        # one per 30 s of its 55 s here (2026-12-10): run from the checkout
+        # at once, they share no folder, every write of its tests being
+        # under each shard's own TEST_TMPDIR.
         "test__command.py": {
             "data": ["//:justfiles"],
+            "shard_count": 2,
             "size": "large",
             "tree": True,
         },

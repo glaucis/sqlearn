@@ -93,12 +93,15 @@ def _run(
     test_tmpdir: bool = True,
     scratch: Path | None = None,
     prefix: Path | None = None,
+    shard: tuple[int, int, Path] | None = None,
 ) -> Run:
     """Run the main on the copy's PLACE as a test target does.
 
     Without `test_tmpdir`, TEST_TMPDIR is not set, as outside Bazel;
     `scratch` is the TEST_TMPDIR given, `tmp_path / "test_tmpdir"` unless
     named. With `prefix`, the main runs with that folder as its sys.prefix.
+    With `shard` (its index, the number of shards, the status file), it runs
+    as one shard of a sharded target; without, as a target not sharded.
     """
     junit = tmp_path / "junit.xml"
     scratch = scratch or tmp_path / "test_tmpdir"
@@ -110,6 +113,13 @@ def _run(
         "XML_OUTPUT_FILE": str(junit),
         "SQ_EXPECTED_TOOLS": str(_tools()),
     }
+    for name in ("TEST_SHARD_INDEX", "TEST_TOTAL_SHARDS", "TEST_SHARD_STATUS_FILE"):
+        environment.pop(name, None)
+    if shard is not None:
+        index, total, status = shard
+        environment["TEST_SHARD_INDEX"] = str(index)
+        environment["TEST_TOTAL_SHARDS"] = str(total)
+        environment["TEST_SHARD_STATUS_FILE"] = str(status)
     if not test_tmpdir:
         del environment["TEST_TMPDIR"]
     main = str(_given("SQ_MAIN"))
@@ -196,6 +206,40 @@ def test_a_file_with_no_test_fails(tmp_path: Path) -> None:
     run = _run(tmp_path, _copy(tmp_path, "test_empty.py"))
     assert run.code == 1, run.output
     assert "collected no test" in run.output
+
+
+def test_a_shard_runs_its_part_of_the_cases(tmp_path: Path) -> None:
+    """Three shards of seven cases run 3, 2 and 2, together all seven.
+
+    Each touches Bazel's status file.
+    """
+    root = _copy(tmp_path, "test_seven.py")
+    ran: list[set[str]] = []
+    for index in range(3):
+        status = tmp_path / f"status-{index}"
+        run = _run(tmp_path / f"shard-{index}", root, shard=(index, 3, status))
+        assert run.code == 0, run.output
+        assert status.exists(), run.output
+        outcomes = run.outcomes()
+        assert set(outcomes.values()) == {"passed"}, run.output
+        ran.append(set(outcomes))
+    assert [len(cases) for cases in ran] == [3, 2, 2]
+    assert ran[0] | ran[1] | ran[2] == {f"test_case[{n}]" for n in range(7)}
+
+
+def test_a_shard_past_the_files_cases_passes(tmp_path: Path) -> None:
+    """The eighth of eight shards of seven cases runs none, and passes."""
+    status = tmp_path / "status"
+    run = _run(tmp_path, _copy(tmp_path, "test_seven.py"), shard=(7, 8, status))
+    assert run.code == 0, run.output
+    assert status.exists(), run.output
+
+
+def test_a_sharded_file_runs_whole_without_shards(tmp_path: Path) -> None:
+    """The same file, run with no shard variables, runs all seven cases."""
+    run = _run(tmp_path, _copy(tmp_path, "test_seven.py"))
+    assert run.code == 0, run.output
+    assert run.outcomes() == {f"test_case[{n}]": "passed" for n in range(7)}
 
 
 def test_a_deselected_test_does_not_run(tmp_path: Path) -> None:
