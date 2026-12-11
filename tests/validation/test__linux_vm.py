@@ -332,7 +332,17 @@ image)
     delete) exit "$(cat "$state/delete-fails" 2>/dev/null || echo 0)" ;;
     esac
     [ -e "$state/image" ]; exit ;;
+list)
+    [ -e "$state/list-fails" ] && exit 1
+    if [ -e "$state/machine-state" ]; then
+        echo '[{"configuration":{"id":"sqlearn-linux"}}]'
+    else
+        echo '[]'
+    fi
+    exit 0 ;;
 inspect)
+    [ -e "$state/inspect-hangs" ] && sleep 30
+    [ -e "$state/inspect-fails" ] && exit 1
     if [ -e "$state/inspect-says" ]; then cat "$state/inspect-says"; exit 0; fi
     [ -e "$state/machine-state" ] || exit 1
     if [ -e "$state/machine" ]; then
@@ -1111,3 +1121,64 @@ def test_a_volume_that_cannot_be_removed_is_left(tmp_path: Path, machine: Path) 
     )
     (machine / "delete-fails").write_text("1\n")
     assert _linux_vm.clean(say=lambda _text: None) == []
+
+
+def _two_images(state: Path) -> list[str]:
+    """List this checkout's image, and an old one of another tag; return the
+    old one's name."""
+    registry = "docker.io/library"
+    old = f"{registry}/sqlearn-linux:0123456789ab"
+    (state / "image-list").write_text(
+        json.dumps(
+            [
+                {"configuration": {"name": f"{registry}/{_linux_vm.image_name()}"}},
+                {"configuration": {"name": old}},
+            ]
+        )
+    )
+    return [old]
+
+
+def _image_deletes(state: Path) -> list[list[str]]:
+    return [w for w in _calls(state) if w[:2] == ["image", "delete"]]
+
+
+def test_a_machine_that_cannot_be_inspected_keeps_every_image(
+    machine: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The machine exists but ``inspect`` hangs: its image is not known, so
+    no image is deleted (``container`` would delete it without refusing)."""
+    _two_images(machine)
+    (machine / "machine-state").write_text("stopped\n")
+    (machine / "inspect-hangs").touch()
+    monkeypatch.setattr(_linux_vm, "CLEAN_SECONDS", 0.3)
+    assert _linux_vm.clean(say=lambda _text: None) == []
+    assert _image_deletes(machine) == []
+
+
+def test_a_machine_whose_inspect_fails_keeps_every_image(machine: Path) -> None:
+    """The machine exists but ``inspect`` errors: no image is deleted."""
+    _two_images(machine)
+    (machine / "machine-state").write_text("stopped\n")
+    (machine / "inspect-fails").touch()
+    assert _linux_vm.clean(say=lambda _text: None) == []
+    assert _image_deletes(machine) == []
+
+
+def test_a_list_of_machines_that_fails_keeps_every_image(machine: Path) -> None:
+    """Whether the machine exists is not known: no image is deleted, but a
+    volume of a removed checkout still is."""
+    _two_images(machine)
+    (machine / "list-fails").touch()
+    (machine / "volume-list").write_text(
+        _volume_listing(("sqlearn-linux-aaaa0001-venv", {"checkout": "/gone"}))
+    )
+    assert _linux_vm.clean(say=lambda _text: None) == ["sqlearn-linux-aaaa0001-venv"]
+    assert _image_deletes(machine) == []
+
+
+def test_with_no_machine_the_old_images_go(machine: Path) -> None:
+    """The list answers and names no machine: nothing needs an old image."""
+    old = _two_images(machine)
+    assert _linux_vm.clean(say=lambda _text: None) == old
+    assert _image_deletes(machine) == [["image", "delete", *old]]

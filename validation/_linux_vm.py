@@ -431,25 +431,39 @@ DELETE_SECONDS: float = 60
 """How long one of the clean's deletes may take."""
 
 
-def _machines_image() -> str | None:
-    """Return the image the machine ``NAME`` was made from, None when there
-    is no machine or it answers in another shape."""
+def _machines_image() -> tuple[bool, str | None]:
+    """Return what is known of the image the machine ``NAME`` was made from,
+    as ``(known, image)``: ``(True, None)`` when ``container list --all``
+    answers and names no such machine; ``(True, reference)`` when it names
+    one and ``inspect`` gives its image; ``(False, None)`` for anything else
+    (a timeout, an error, a shape not read, from either call), in which the
+    image is unknown and none may be deleted."""
+    listed = _container("list", "--all", "--format", "json", timeout=CLEAN_SECONDS)
+    if listed.returncode != 0:
+        return False, None
+    try:
+        names = [item["configuration"]["id"] for item in json.loads(listed.stdout)]
+    except (ValueError, KeyError, TypeError):
+        return False, None
+    if NAME not in names:
+        return True, None
     found = _container("inspect", NAME, timeout=CLEAN_SECONDS)
     if found.returncode != 0:
-        return None
+        return False, None
     try:
         (machine,) = json.loads(found.stdout)
         reference = machine["configuration"]["image"]["reference"]
     except (ValueError, KeyError, TypeError):
-        return None
-    return reference if isinstance(reference, str) else None
+        return False, None
+    return (True, reference) if isinstance(reference, str) else (False, None)
 
 
 def clean(*, say: Callable[[str], None] | None = None) -> list[str]:
     """Remove what the machine left behind that no run needs: the overlay
     volumes of a checkout that no longer exists (a worktree removed; not one
     whose disk under ``/Volumes`` is away) and the images of an older tag,
-    one at each build of a new image, but the one the machine was made from.
+    one at each build of a new image, but the one the machine was made from;
+    when that is not known (``container`` times out or errs) no image goes.
     Part of the daily clean of the Mac's cache root; it does nothing where
     ``container`` is not installed or its service not running, and never
     starts it. It takes the machine's lock without waiting and does nothing
@@ -484,11 +498,17 @@ def _clean(say: Callable[[str], None]) -> list[str]:
     """Remove what ``clean`` removes, the lock held."""
     if _container("system", "status", timeout=CLEAN_SECONDS).returncode != 0:
         return []
-    keep = {m for m in [_machines_image()] if m}
+    known, image = _machines_image()
+    # An image not known to be the machine's may be: none is deleted.
+    images = (
+        stale_images(_listed("image", "list"), {image} if image else ())
+        if known
+        else []
+    )
     removed = []
     for kind, names in (
         ("volume", stale_volumes(_listed("volume", "list"))),
-        ("image", stale_images(_listed("image", "list"), keep)),
+        ("image", images),
     ):
         for name in names:
             done = _container(kind, "delete", name, timeout=DELETE_SECONDS)
