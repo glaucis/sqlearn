@@ -174,6 +174,12 @@ its own: none reads another's format.
     5 times the CPU; and these are the units DuckDB itself builds and tests.
     The version-bump check covers the grouping too. Our own C++ stays a
     compile a file.
+  - **What proves it, and where** (Tomas, 2026-12-11, "all recommended"):
+    item 4's proof is the index plan's pass mark (the SQL tests, the Python
+    tests and the validations); DuckDB's own test suite is not run. On
+    Windows arm64 the engine and Python tests alone, as GitHub's Windows runs
+    today; the SQL runner under MSVC stays #89's. ccache leaves the locked
+    tools and the Windows runner's pin too, every C++ action rebuilt once.
 - **Local first** (Tomas, 2026-12-08): the Mac's caches are designed and
   built before GitHub's. The agent's reason: the local caches are where the
   waiting happens most often, they cost no money, and GitHub's entry is the

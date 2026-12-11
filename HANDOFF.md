@@ -20,11 +20,13 @@ testing page's table "When each tier runs")
 
 **The build loop and its caches: parts 1 to 4 of seven built and merged into
 `main` (not pushed); part 4, Windows arm64 in Parallels, merged at `f3edcf0`
-(2026-12-11), its plan archived.** Next is part 5, DuckDB in Bazel (its plan not
-yet written). Measured: `just test windows-vm engine python sql` passes in the
-VM, 29 min 7 s cold (DuckDB's first build there), 53.5 s warm under load 16.6
-and 43 s under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s, cold start
-14 s, about 8.4 GB running and none suspended. The index plan:
+(2026-12-11), its plan archived.** Next is part 5, DuckDB in Bazel: its plan
+`docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md`, nine tasks,
+written 2026-12-11, waiting on his review; his three answers ("all recommended")
+are in it and in the spec. Measured: `just test windows-vm engine python sql`
+passes in the VM, 29 min 7 s cold (DuckDB's first build there), 53.5 s warm
+under load 16.6 and 43 s under load 6.7; one line of `error.cpp` 23 s; resume
+4.1 s, cold start 14 s, about 8.4 GB running and none suspended. The index plan:
 `docs/plans/2026-12-10-build-loop.md` (every part's row, its pass mark and
 "Measured"); the design `docs/specs/build-loop.md` (approved 2026-12-10). Part
 4, Windows arm64 in Parallels:
