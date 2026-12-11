@@ -225,8 +225,9 @@ and cost (the runners are free: the repository is public).
 1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved), by
    its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
    folder, is done; part 2 (the `external` tests and sharding) is done, its
-   sweep passed; part 3 (Linux arm64) is done; next part 4's plan (Windows
-   arm64 in Parallels); then Windows
+   sweep passed; part 3 (Linux arm64) is done; part 4's plan (Windows
+   arm64 in Parallels) written, waiting on his review
+   (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`); then Windows
    arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub. Before Phase 3b,
    on his word (2026-12-10: "Yes, all three"). It takes in the old item 2's
    "what still runs twice" where the two meet.
