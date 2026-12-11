@@ -74,12 +74,18 @@ built.
   `docs/specs/archived/bazel.md`, the index plan
   `docs/plans/archived/2026-12-03-bazel.md` and one plan a part, all archived):
   parts 1 to 8 are built, the cut-over (part
-  7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds
-  none of our code. **Next:** Phase 3b (#81), the distribution
-  functions, recommended on 2026-12-08; the audit of what still runs twice
-  (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
-  tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
-  up".
+  7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds none
+     of our code. The build loop and its caches (spec
+     `docs/specs/build-loop.md`, index plan
+     `docs/plans/2026-12-10-build-loop.md`, ADR 0091): parts 1 to 3 are built
+     (one cache folder, the never-cached tests cached, Linux arm64 on the Mac in
+     Apple's `container`). **Next:** part 4, Windows arm64 in Parallels
+     (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`, waiting on
+     Tomas's review), then parts 5 to 7; then Phase 3b (#81), the distribution
+     functions; the audit of what still runs twice
+     (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
+     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
+     up".
 
 Rules from the ADRs:
 

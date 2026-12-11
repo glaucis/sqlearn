@@ -18,68 +18,33 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: parts 1 and 2 of seven built; part 2 not
-merged** (2026-12-10, part 1 reviewed and merged). The index plan:
-`docs/plans/2026-12-10-build-loop.md`; part 1, the cache folder:
-`docs/plans/archived/2026-12-10-build-loop-part-1-the-cache-folder.md`; the
-design `docs/specs/build-loop.md` (approved 2026-12-10). Built: one
-`sqlearn_cache` beside the main checkout, named by `SQ_CACHE`, with Bazel's
-three stores, uv's and pixi's caches and DuckDB's two ccaches in it, read by
-every `just` command, the workflows and the checks, and a daily clean to its
-bounds (stores page). The tools stay in each checkout. Measured on this Mac:
-`just verify local` 32.3 s against 31.9 s before; a new worktree's
-`just test local engine` 37 s, no compile. The final review of the branch is
-done and its fixes in (`8d40f9b`, `dfd3f97`), and the last finding fixed and
-re-reviewed (`19cfbd0`): an install base of another Bazel version goes when no
-live server uses it, judged by the output bases' `install` links and
-`server/server.pid.txt`, not by access time (which the judgment itself
-refreshed). Left for later: on Windows Bazel links `install` with a junction,
-which the check does not follow (`is_junction()`); the clean does not run on a
-Windows machine of ours yet. The old `~/.cache/sqlearn` is removed on his word,
-and part 1 is merged into `main` (not pushed); its row in the index plan is
-ticked. Part 2, the never-cached tests, is built and merged (2026-12-10): the
-hooks' tests, `test_links`, `test_raw_layer`, `test_tools_by_path`,
-`test_no_linux_gcc` and `test__bazel` (its real-Bazel cases in
-`test__bazel_real`) are cached, `pins_test` runs at push time
-(`.githooks/pre-push`) and in the full tier, and `test__command` runs in 2
-shards. Measured: `just verify local` with nothing changed a median 10.6 s at
-load 9 to 13; then `check commits` linted its commits in parallel (`85abcb1`),
-9.8 to 11.3 s down to 5.9 to 6.3 s, and the median was 12.2 s at load 33 to 38,
-Spotlight's `mds_stores` the busiest process. On a22b40d, after the review's
-fixes, at load 19.7 to 23.5: 9.5, 9.4 and 9.3 s end to end, a median 9.4 s
-(`check commits` 3.1 to 3.3 s, Bazel's run 5.4 to 6.0 s):
-**the 10 s mark is met.** What is left is Bazel's analysis of 31,000 targets and
-`check commits` beside it, never a test; the two `external` tests run in 1 s.
-Each planted edit reran what it should (the plan's task 8). The final review is
-done and its ten findings fixed: `pins_test` is tagged `push`, so the local
-by-change tier leaves it out (`-full,-push`) and GitHub's by-change runs
-(`-full`) keep it on every push; the Windows skip list takes
-`test_no_linux_gcc`, `test_cache_root` and `test_bazel_wrapper` (the last two
-missed in part 1); the parallel-lint test proves overlap with no clock and no
-skip. Merged with its pass mark met; then `just verify local sweep` on
-`0785c8d`, on his word, 2026-12-10 19:49 to 20:19: passed, 29 minutes (1,761 s)
-at load 3 to 17, every full-tier row green (dev 1,107 tests, release 528,
-llvm-dev 485, the sanitizers, fuzzing, mutation, both coverages), and no missed
-rerun named. The plan:
-`docs/plans/archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md`.
-Part 3, Linux arm64 on the Mac, is built on `build-loop-part-3` (2026-12-10 to
-2026-12-11, tasks 1 to 7, each reviewed, then the whole branch, its fixes
-re-reviewed) and merged into `main`: Apple's `container` 1.7.1 (Lima not
-needed), the machine `sqlearn-linux` (Ubuntu 24.04 by digest, 6 cores, 8 GB)
-driven by `just <task> linux-vm <types>`, its stores on the stores page, ADR
-0091. Its pass mark is met: `just test linux-vm engine python sql` passes in the
-machine. Measured 2026-12-11 (the index plan's "Measured"): cold from no
-machine, the cache volume warm, 541 s at load 8 to 11, which failed two Python
-targets for want of `unzip`, `cc` and `cmake`; with `unzip` and
-`build-essential` in the image (built 421 s; `cmake` the locked tools'), 27 s,
-then 19 s warm; one line of `error.cpp` 21 s; the VM 2.8 to 4.4 GB running,
-about 6 GB at the cold peak, none once stopped. Downloaded and installed on his
-word ("can you do all for me?", 2026-12-10): `container` 1.7.1's package (he ran
-the install), its kernel, Ubuntu's image, the image's packages, uv 0.13.13 and
-just 1.59.0, and the locked tools, Bazel and uv's Python 3.12 for linux-aarch64.
-Parts 4 to 7 are not written or started: Windows arm64, DuckDB in Bazel,
-`just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b (his
-ruling).
+**The build loop and its caches: parts 1 to 3 of seven built and merged into
+`main` (not pushed); part 4's plan written, waiting on Tomas's review.** The
+index plan: `docs/plans/2026-12-10-build-loop.md` (every part's row, its pass
+mark and "Measured"); the design `docs/specs/build-loop.md` (approved
+2026-12-10). Part 4, Windows arm64 in Parallels:
+`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md` (`76a5cee`), seven
+tasks, like part 3's: his steps first (the VM to 6 cores and 8 GB, a Dev Drive
+`D:`, a read-only shared folder, Visual Studio Build Tools with arm64 MSVC and
+the SDK, Git for Windows, uv, just: each download and install on his word, with
+its size), then a probe (`prlctl exec` or SSH; how the code crosses by
+`git stash create`; the Dev Drive; times; memory), then the tooling
+(`just <task> windows-vm <types>`), the stores and ADR 0092, the measurement.
+He was asked "subagent-driven, or native?" and has not answered; parts 1 to 3
+ran subagent-driven (a fresh implementer a task, a fresh reviewer a task, then
+the whole branch reviewed and its fixes re-reviewed), and the reviews found real
+faults every part. Start part 4 on a branch `build-loop-part-4` from `main`.
+
+The Windows VM today (read 2026-12-11, `prlctl list -i "Windows 11"`): Parallels
+27.1.0, Windows 11 26H2 arm64, suspended, 4 cores, 6 GB, one 256 GB expanded
+disk, shared networking, no host shared folders, Parallels Tools installed.
+
+The Linux machine (part 3) as left: `sqlearn-linux` stopped, from
+`sqlearn-linux:3d9e6cad13af` (88 MB), its five volumes kept
+(`sqlearn-linux-cache` 60 GB bound, four overlays of this checkout labelled
+`checkout`); `container`'s own builder `buildkit` stopped. Run it with
+`just test linux-vm engine python sql` (about 20 to 27 s warm). The merged
+branches `build-loop-part-1` to `build-loop-part-3` are still here, deletable.
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.
@@ -119,6 +84,10 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
+- **Part 4's plan**
+  (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`): his review, and
+  "subagent-driven or native?"; then its first task is his steps in Parallels
+  and Windows, each asked with its size. (since 2026-12-11)
 - **ADR 0091's choices, the agent's, his to overrule** (part 3): the machine
   runs with `--masked-path NONE --read-only-path NONE` (Bazel's sandbox mounts
   `/proc`); `safe.directory '*'` in it (virtiofs flips owners); the image's
@@ -269,6 +238,19 @@ Earlier ones: `docs/agents/traps.md`. How to answer Tomas:
 question; no lists of options when he needs an answer; say plainly what is built
 and what is only planned. Do not reopen what he has ruled.
 
+- **A root lookup on the shared folder breaks git in the Linux machine** for
+  about a second (virtiofs flips the files' owner): every command there runs as
+  uid 501; root only in the one-off volume step, which mounts no share.
+  (2026-12-11)
+- **Ubuntu's snapshot service is slow** (about 100 kB/s to the machine, 500s
+  and a 25-minute hang seen): an image build can take up to an hour; its apt
+  steps retry. (2026-12-11)
+- **`container image delete` does not refuse the image a machine was made
+  from** (1.7.1; `volume delete` of a mounted volume does): the clean keeps the
+  machine's image itself, and deletes none when it cannot learn it.
+  (2026-12-11)
+- **A subagent's `git stash` touches the stash every session shares**: tell
+  implementers never to use it. (2026-12-11)
 - **`_bazel.py` ignores `SQ_TOOLS`**: it uses `SQ_BAZEL` or the checkout's
   `tools/bin/bazel`, and crashes with a traceback when that is missing (a
   worktree before `bash tools/fetch.sh`); ADR 0065 says no crash reaches the
@@ -327,6 +309,27 @@ and what is only planned. Do not reopen what he has ruled.
 
 ## Just finished
 
+- **Part 3 of the build loop, Linux arm64 on the Mac** (2026-12-10 to
+  2026-12-11, merged at `a463de8`, plan archived `5d708bd`): Apple's `container`
+  1.7.1 (Lima not needed), the machine `sqlearn-linux` (Ubuntu 24.04 by digest,
+  6 cores, 8 GB) sharing the checkout at its own path with four overlay volumes
+  and a cache volume at the Mac's cache root path; `just <task> linux-vm
+  <types>` (the lock `~/Library/Caches/sqlearn-linux.lock`, the machine stopped
+  whatever ends the run, exit 125 for a dead machine, 130 and 128+n for
+  signals, `dry=yes` starts nothing, `fetch.sh` before every command, `build`
+  only for `engine`, `module`, `docs`); the daily clean of its volumes and old
+  images; ADR 0091. Pass mark met: `just test linux-vm engine python sql` 27 s,
+  19 s warm; one line of `error.cpp` 21 s; up to 6 GB while building, none once
+  stopped. Downloaded and installed on his word ("can you do all for me?"):
+  `container`'s package (he ran the install), its kernel, Ubuntu's image, its
+  packages, uv and just, the locked tools for linux-aarch64.
+- **Part 2 of the build loop, the never-cached tests** (2026-12-10, merged at
+  `91c384c`, plan archived): the external tests declare what they read
+  (`//:checked_paths`, the hooks' mode check in `checks_cover_test`,
+  `test__bazel` split), `pins_test` at push time (`.githooks/pre-push`, tag
+  `push`), `test__command` in 2 shards, the commit messages linted in parallel.
+  `just verify local` with nothing changed a median 9.4 s (from 41.6 s); the
+  sweep passed in 29 minutes with no missed rerun (`d61065b`).
 - **Part 1 of the build loop, the cache folder** (2026-12-10, `a2ba035` to
   this merge): `sqlearn_cache` beside the main checkout (`SQ_CACHE`), with
   Bazel's three stores, uv's and pixi's caches and DuckDB's ccaches; the Bazel
