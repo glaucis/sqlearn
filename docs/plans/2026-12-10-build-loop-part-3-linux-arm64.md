@@ -293,11 +293,11 @@ its last step moves a new `bin/` over the shared one, and `deep` would move the
   "Measured"), `HANDOFF.md`, `CLAUDE.md` (its rule from ADR 0083: "The Mac
   builds and tests macOS only" becomes the new ADR's)
 
-- [ ] **Step 1: The pass mark**: `just test linux-vm engine python sql`
+- [x] **Step 1: The pass mark**: `just test linux-vm engine python sql`
   passes on the tree; its time cold (the machine new) and warm, the load
-  recorded. Timed (541 s cold, 24 s warm), not passed: two Python targets fail
-  for want of `unzip`, `cc` and `cmake` in the image (the index plan,
-  "Measured"); waiting on Tomas.
+  recorded. Passed on the image with `unzip` and `build-essential`: 27 s, 19 s
+  warm; the first cold run (541 s) had failed for want of them (the index
+  plan, "Measured").
 - [x] **Step 2: An incremental rebuild**: one line of
   `engine/src/core/error.cpp` changed, `just test linux-vm engine` timed,
   then undone.

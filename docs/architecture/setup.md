@@ -238,18 +238,23 @@ started; without `container` or its service a run is refused with a `Fix:` line.
   end to end at load 8 to 11: the four volumes made, the locked tools fetched
   for linux-aarch64 (Bazel's Linux binary and pixi's environment), uv's Python
   3.12 (28 MiB), then one Bazel run of 519 s, DuckDB's step built afresh in
-  it. With an empty cache too, the probe's cold `just test local engine` alone
-  took 138.6 s, and the image's own build 509 s. Run again warm: 24 s. One
-  changed line of `engine/src/core/error.cpp`, then `just test linux-vm
-  engine`: 21 s, the machine's start and a new Bazel server in it. The machine
-  holds 2.8 to 4.4 GB of the Mac's memory while it runs, about 6 GB at the
-  cold build's peak, and none once stopped.
-- **What it lacks against GitHub's runner** (found 2026-12-11, open): the
-  image has no `unzip`, which `bazel.yml`'s step "The stamped wheel's name and
-  METADATA, read back" calls (`//tests/checks:test_workflows` fails, exit
-  127), and no `cc` or `cmake` on the `PATH`, with which
-  `//tests/engine:test_extension` builds its test extension (it skips, and
-  its target allows no skip). GitHub's `ubuntu-24.04-arm` has all three.
+  it; that run failed two Python targets for want of `unzip`, `cc` and `cmake`
+  in the image. With an empty cache too, the probe's cold `just test local
+  engine` alone took 138.6 s. The image, with `unzip` and `build-essential`
+  added in a step of its own (`cmake` is the locked tools'), built in 421 s
+  over its two cached steps, about 7 minutes of it the snapshot service's 70
+  MB at about 100 kB/s. On it the pass mark passed: 27 s, the machine made
+  again for the new image, its volumes kept; again warm, 19 s. One changed
+  line of `engine/src/core/error.cpp`, then `just test linux-vm engine`: 21 s,
+  the machine's start and a new Bazel server in it. The machine holds 2.8 to
+  4.4 GB of the Mac's memory while it runs, about 6 GB at the cold build's
+  peak, and none once stopped.
+- **The system tools GitHub's runner has** and our tests call, beside the
+  locked ones: `unzip` (a step of `bazel.yml` reads the wheel with it, run by
+  `//tests/checks:test_workflows`) and `cc` from `build-essential`
+  (`//tests/engine:test_extension` builds its test extension with it, as a
+  user would). They came into the image on 2026-12-11, when the first pass
+  mark run found them missing.
 
 ### Bazel
 

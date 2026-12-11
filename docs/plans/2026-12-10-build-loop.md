@@ -69,7 +69,7 @@ drives. GitHub last: it waits on the budget's raise.
 | --- | --- | --- | --- | --- |
 | [x] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](archived/2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built and merged; the old `~/.cache/sqlearn` removed on Tomas's word (2026-12-10); `~/.cache/uv` and `~/Library/Caches/rattler` are every project's, and stay |
 | [x] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built and merged 2026-12-10: `just verify local` with nothing changed a median 9.4 s (load 19 to 23); every planted edit reran what reads it; the four slow tooling tests 56.5 s to 34.0 s; the sweep passed with no missed rerun (2026-12-10) |
-| [ ] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11); the pass mark not met: in the machine `just test linux-vm engine python sql` fails two Python targets the image lacks tools for (`unzip`; `cc` and `cmake`), engine and sql pass; the incremental rebuild timed (21 s) and the memory back after the stop |
+| [x] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11): `just test linux-vm engine python sql` passes in the machine, 27 s on a new image and 19 s warm (the first cold run, 541 s, failed two targets for want of `unzip`, `cc` and `cmake`, since in the image); one line of `error.cpp` 21 s; the VM's 2.8 to 4.4 GB back after each stop |
 | [ ] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | written when part 3 is done | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | not started |
 | [ ] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | written when part 4 is done | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | not started |
 | [ ] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | written when part 5 is done | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | not started |
@@ -253,8 +253,7 @@ drives. GitHub last: it waits on the budget's raise.
     `test_a_stamped_wheel_says_its_version_in_its_name_and_metadata` exit 127,
     `unzip` not found in `bazel.yml`'s step; `//tests/engine:test_extension`,
     two cases skipped "no cc or cmake to build the test extension", which its
-    target does not allow. Left for Tomas: `unzip`, and `cc` and `cmake`
-    (Ubuntu's, or links to the locked ones) into the image.
+    target does not allow. Fixed below.
   - Warm, at once after (load 7.4 to 6.1): 24.2 s end to end, Bazel 21.7 s;
     the same two failures, engine 2 ran, sql all cached.
   - One changed line of `engine/src/core/error.cpp` (line 31's string), then
@@ -268,6 +267,25 @@ drives. GitHub last: it waits on the budget's raise.
     gone; the Mac's free memory (`memory_pressure`) 71 % before the cold run,
     62 % after it, 46 % just after the warm run's stop and 61 % half a minute
     later.
+  - The image's missing tools, on the controller's ruling: `unzip` and
+    `build-essential` (gcc, g++, make, libc6-dev) from the pinned snapshot;
+    `cmake` not added, the locked tools' serving `test_extension`. First in
+    the verified apt step: that build failed after 1,629 s, its five
+    5-minute tries all out of time (load 7.6 to 2.5): the snapshot service
+    gave the build about 100 kB/s (the Mac's own `curl` 433 kB/s), and the
+    packages are about 70 MB. Then in a step of their own after it, the
+    update once and each install try given 15 minutes: built in 421 s on the
+    first try (load 2.9 to 3.0), the two earlier steps cached; image
+    `sqlearn-linux:3d9e6cad13af`.
+  - On it (load 2.9 to 4.2): `just test linux-vm engine python sql` 27.2 s
+    end to end, exit 0, Bazel 23.6 s; the machine made again for the new
+    image ("made for another checkout", the message's words), its volumes
+    kept; python 6 ran, 54 cached, `test_workflows` and `test_extension`
+    passed; engine 2 ran, 344 cached; sql all cached. Warm at once after
+    (load 3.7 to 3.8): 19.2 s, exit 0, Bazel 17.1 s, python and sql all
+    cached. **The pass mark is met.** The VM held 0.9 to 4.0 GB during the
+    first; after the stop its process was gone and free memory 41 % at once,
+    53 % then 61 % within a minute (73 % before).
 
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
@@ -279,7 +297,3 @@ minutes after a merge, 10 warm (2026-12-08).
   Settings), his to set.
 - The organisation's Actions budget raised to about $5 a month (part 7 waits
   on it; read $0 on 2026-12-10).
-- Part 3's pass mark: the Linux machine's image lacks `unzip`, `cc` and
-  `cmake`, which GitHub's runner has, and two Python targets fail for it
-  ("Measured", part 3, task 7). Add them to the image (Ubuntu's packages from
-  the pinned snapshot, or the locked compiler and CMake on the `PATH`)?
