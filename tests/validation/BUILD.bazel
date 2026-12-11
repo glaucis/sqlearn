@@ -181,9 +181,10 @@ sq_pytest_files(
         # It proves the checkout's installed tools, every file of tools/.pixi.
         "test__tools.py": {"tree": True},
         "test__wheel.py": {"data": ["//:justfiles"]},
+        # The runner's home .bazelrc, which the machine's is made from.
+        "test__windows_vm.py": {"data": ["//engine/bazel:windows_runner.bazelrc"]},
         # Hypothesis writes its examples' database, .hypothesis/, under the
         # root.
-        "test__windows_vm.py": {},
         "test__words.py": {"writable": True},
         "test_duckdb_builds.py": {"imports_sqlearn": True},
         # The benchmarks' pages, and Bazel's manifest of the groups

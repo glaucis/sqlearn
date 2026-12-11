@@ -16,6 +16,8 @@ import pytest
 
 from validation import _linux_vm, _windows_vm
 
+REPO = Path(__file__).resolve().parents[2]
+
 SUSPENDED = """\
 ID: {1b4f6c3e-0000-4c5d-9a1e-7d2b8f3c4a55}
 Name: Windows 11
@@ -336,6 +338,9 @@ state="$VM_STATE"
 (IFS=$'\t'; echo "ssh	$*") >> "$state/calls"
 [ -e "$state/forbid" ] && exit 99
 case "${@: -1}" in
+*"taskkill "*) exit "$(cat "$state/kill" 2>/dev/null || echo 128)" ;;
+*'type "%USERPROFILE%\.bazelrc"') cat "$state/home-bazelrc" 2>/dev/null ;;
+*'.bazelrc.new"'*) cat > "$state/home-bazelrc"; echo x >> "$state/home-writes" ;;
 *"tools/fetch.sh"*) exit "$(cat "$state/fetch" 2>/dev/null || echo 0)" ;;
 *" just "*)
     echo "the machine's table"
@@ -375,6 +380,9 @@ def vm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("VM_STATE", str(state))
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    rc = tmp_path / "engine" / "bazel" / "windows_runner.bazelrc"
+    rc.parent.mkdir(parents=True)
+    rc.write_text((REPO / "engine/bazel/windows_runner.bazelrc").read_text())
 
     def snapshot(root: Path) -> str:
         (state / "snapshot-root").write_text(str(root))
@@ -409,8 +417,7 @@ def test_windows_vm_runs_the_same_command_inside(tmp_path: Path, vm: Path) -> No
     """The machine runs ``just <options> <task> local <types> <depth>`` in
     its clone, the cache root its own, after the working files crossed and
     the tools were fetched; over ssh as the user, never prlctl exec."""
-    root = tmp_path / "checkout"
-    root.mkdir()
+    root = tmp_path
     code = _windows_vm.run(
         root, "test", ["engine", "sql"], "deep", options=["flavor=tsan"]
     )
@@ -418,12 +425,18 @@ def test_windows_vm_runs_the_same_command_inside(tmp_path: Path, vm: Path) -> No
     assert (vm / "snapshot-root").read_text() == str(root.resolve())
     fetch, just = remote(vm)
     spec = _windows_vm.vm_spec("10.211.55.5")
-    assert fetch == _windows_vm.remote_command(spec, ["bash", "tools/fetch.sh"])
+    assert fetch == _windows_vm.remote_command(
+        spec, ["bash", "tools/fetch.sh"], ["bash", "tools/bazel_cache_rc.sh", "."]
+    )
+    assert fetch.endswith(" && bash tools/fetch.sh && bash tools/bazel_cache_rc.sh .")
     assert just == _windows_vm.remote_command(
         spec, ["just", "flavor=tsan", "test", "local", "engine", "sql", "deep"]
     )
     assert just.startswith("cd /d D:\\src\\sqlearn && ")
-    assert 'set "SQ_CACHE=D:\\sqlearn_cache"' in just
+    # Forward slashes, as bazel.yml's cygpath -m: Bazel's rc files read a
+    # backslash as an escape.
+    assert 'set "SQ_CACHE=D:/sqlearn_cache"' in just
+    assert 'set "BAZEL_SH=C:\\Program Files\\Git\\bin\\bash.exe"' in just
     assert just.endswith(" && just flavor=tsan test local engine sql deep")
     programs = [words[0] for words in calls(vm)]
     order = [w[0] if w[0] != "ssh" else w[-1] for w in calls(vm)]
@@ -674,3 +687,94 @@ def test_a_failed_carry_names_its_step(
         _windows_vm.carry(
             spec, git(root, "rev-parse", "HEAD"), root=root, url=url, remote=remote
         )
+
+
+def test_bazels_output_root_lies_on_the_dev_drive(tmp_path: Path, vm: Path) -> None:
+    """The machine's home .bazelrc is the runner's file with the output root
+    on D:, written before the fetch, and only when it differs."""
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+    home = (vm / "home-bazelrc").read_text()
+    runner = (REPO / "engine/bazel/windows_runner.bazelrc").read_text()
+    assert home == runner.replace(
+        "--output_user_root=C:/sqb", "--output_user_root=D:/sqb"
+    )
+    assert "C:/sqb" not in home
+    assert "startup --windows_enable_symlinks" in home
+    order = [w[-1] for w in calls(vm) if w[0] == "ssh"]
+    write = next(i for i, line in enumerate(order) if ".bazelrc.new" in line)
+    fetch = next(i for i, line in enumerate(order) if "fetch.sh" in line)
+    assert write < fetch
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+    assert (vm / "home-writes").read_text() == "x\n"
+
+
+def test_a_runner_file_without_the_output_root_refuses(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A windows_runner.bazelrc that names no output root cannot be moved
+    to D:: refused with a Fix: line, nothing run in the machine."""
+    rc = tmp_path / "engine" / "bazel" / "windows_runner.bazelrc"
+    rc.write_text("startup --windows_enable_symlinks\n")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 2
+    err = capfd.readouterr().err
+    assert "Fix:" in err
+    assert "Traceback" not in err
+    assert remote(vm) == []
+
+
+@pytest.mark.parametrize(("code", "ran"), [(0, True), (128, True), (5, False)])
+def test_a_leftover_command_is_ended_before_the_carry(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str], code: int, ran: bool
+) -> None:
+    """A just left running by an earlier run's Ctrl-C is ended, its tree with
+    it, before the carry; none found (128) is no failure, and Bazel's server
+    is left alone. Another failure stops the run with a Fix: line."""
+    (vm / "kill").write_text(str(code))
+    result = _windows_vm.run(tmp_path, "test", ["engine"], "fast")
+    order = [w[0] if w[0] != "ssh" else w[-1] for w in calls(vm)]
+    (kill,) = [line for line in order if "taskkill " in line]
+    assert kill.endswith(" && taskkill /F /T /IM just.exe")
+    assert "bazel" not in kill.split(" && ")[-1]
+    if ran:
+        assert result == 0
+        assert order.index(kill) < order.index("carry")
+    else:
+        assert result == 5
+        assert "carry" not in order
+        assert "Fix:" in capfd.readouterr().err
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+
+
+def test_a_vm_already_running_is_left_running(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A machine this run did not wake is not suspended after it, and the
+    run says so."""
+    (vm / "vm-state").write_text("running\n")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+    prlctl = [w[1] for w in calls(vm) if w[0] == "prlctl"]
+    assert "suspend" not in prlctl
+    assert "resume" not in prlctl
+    assert "left running" in capfd.readouterr().err
+
+
+def test_an_unreadable_state_suspends_nothing(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """When prlctl cannot say the state, nothing was woken: no suspend."""
+    (vm / "forbid").touch()
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 2
+    assert [w[1] for w in calls(vm) if w[0] == "prlctl"] == ["list"]
+    assert "could not be suspended" not in capfd.readouterr().err
+
+
+def test_a_quoted_word_ending_in_a_backslash_is_refused(
+    spec: _windows_vm.VmSpec,
+) -> None:
+    """A quoted word ending in a backslash would escape its closing quote:
+    refused with a Fix: line; a backslash inside is quoted."""
+    line = _windows_vm.remote_command(spec, ["just", "out=a b\\c"])
+    assert line.endswith('&& just "out=a b\\c"')
+    for word in ("out=a b\\", "out=a\\"):
+        with pytest.raises(ValueError, match="Fix:"):
+            _windows_vm.remote_command(spec, ["just", word])

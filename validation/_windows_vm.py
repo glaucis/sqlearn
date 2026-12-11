@@ -53,6 +53,31 @@ RUN_REF = "refs/sqlearn/run"
 """The one ref of the clone's that a run's snapshot is pushed to, forced each
 run: never a branch, so a push never meets the clone's checked-out one."""
 
+BAZEL_SH = "C:\\Program Files\\Git\\bin\\bash.exe"
+"""The bash Bazel's shell actions run in, as ``bazel.yml`` sets it."""
+
+RUNNER_BAZELRC = Path("engine") / "bazel" / "windows_runner.bazelrc"
+"""GitHub's Windows runners' home ``.bazelrc``, in the checkout; the
+machine's is this file with Bazel's output root on the Dev Drive."""
+
+RUNNER_OUTPUT_ROOT = "startup --output_user_root=C:/sqb"
+"""The runner file's output root line, short for Windows' path limit."""
+
+OUTPUT_ROOT = "startup --output_user_root=D:/sqb"
+"""The machine's output root line: as short, on the Dev Drive."""
+
+HOME_BAZELRC = "%USERPROFILE%\\.bazelrc"
+"""The machine's home ``.bazelrc``, which Bazel reads after the
+workspace's, as ``cmd.exe`` names it."""
+
+LEFTOVER = "just.exe"
+"""The program a run starts in the machine: one left running, by a Ctrl-C
+that ended only the Mac's ssh, is ended with its tree before the next carry.
+Bazel's server, detached from it, is left warm."""
+
+NOT_FOUND = 128
+"""``taskkill``'s code when no such process runs."""
+
 GIT_BIN = "C:\\Program Files\\Git\\bin;C:\\Program Files\\Git\\usr\\bin"
 """Git for Windows' bash and its tools, put first on the ``PATH`` of every
 command run in the machine: ``just``'s recipes run in ``bash`` (the root
@@ -457,7 +482,7 @@ def _cmd_word(word: str) -> str:
     ------
     ValueError
         For a word with ``"``, ``%`` or ``!``, which no quoting passes on
-        whole, with a ``Fix:`` line.
+        whole, or a quoted one ending in a backslash, with a ``Fix:`` line.
     """
     if _SAFE_WORD.fullmatch(word):
         return word
@@ -466,27 +491,119 @@ def _cmd_word(word: str) -> str:
             f"{word!r} cannot be passed to the Windows machine's cmd.exe.\n"
             'Fix: leave out the ", % or ! in it'
         )
+    if word.endswith("\\"):
+        # A closing "\" would read as an escaped quote, the word left open.
+        raise ValueError(
+            f"{word!r} ends in a backslash, which would escape its closing "
+            "quote in the Windows machine.\nFix: leave out the last backslash"
+        )
     return f'"{word}"'
 
 
-def remote_command(spec: VmSpec, words: Sequence[str]) -> str:
-    """Return the line the machine runs for `words`: the one place that
-    knows the shell ``sshd`` hands it to, ``cmd.exe`` (Windows' OpenSSH's
-    default; no ``DefaultShell`` is set).
+def remote_command(spec: VmSpec, *steps: Sequence[str]) -> str:
+    """Return the line the machine runs for `steps`, each a command's words:
+    with ``_line``, the one place that knows the shell ``sshd`` hands it to,
+    ``cmd.exe`` (Windows' OpenSSH's default; no ``DefaultShell`` is set).
 
-    It goes into the clone (``cd /d``, which changes the drive too), sets
-    the cache root, puts Git for Windows' bash first on the ``PATH``
-    (``GIT_BIN``), then runs `words`, each step only after the one before
-    passed; its code is `words`' own.
+    Raises
+    ------
+    ValueError
+        For a word ``cmd.exe`` cannot pass on, with a ``Fix:`` line.
     """
+    return _line(spec, *(" ".join(_cmd_word(w) for w in step) for step in steps))
+
+
+def _line(spec: VmSpec, *commands: str) -> str:
+    """Return the line that goes into the clone (``cd /d``, which changes
+    the drive too), sets the cache root with forward slashes (as
+    ``bazel.yml``'s ``cygpath -m``: a ``.bazelrc`` reads a backslash as an
+    escape) and Bazel's shell, puts Git for Windows' bash first on the
+    ``PATH`` (``GIT_BIN``), then runs `commands`, cmd's own text, each only
+    after the one before passed; its code is theirs."""
     return " && ".join(
         [
             f"cd /d {spec.clone}",
-            f'set "SQ_CACHE={spec.cache_root}"',
+            f'set "SQ_CACHE={spec.cache_root.replace(chr(92), "/")}"',
+            f'set "BAZEL_SH={BAZEL_SH}"',
             f'set "PATH={GIT_BIN};%PATH%"',
-            " ".join(_cmd_word(word) for word in words),
+            *commands,
         ]
     )
+
+
+def home_bazelrc(root: Path) -> str:
+    """Return the machine's home ``.bazelrc``: the checkout's
+    ``RUNNER_BAZELRC`` at `root` with its output root on the Dev Drive.
+
+    Raises
+    ------
+    ValueError
+        When the file is missing or names no ``RUNNER_OUTPUT_ROOT`` line,
+        with a ``Fix:`` line.
+    """
+    path = root / RUNNER_BAZELRC
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ValueError(
+            f"{path} could not be read: {error}\n"
+            "Fix: run from a sqlearn checkout, which holds it"
+        ) from None
+    lines = text.splitlines(keepends=True)
+    found = [i for i, line in enumerate(lines) if line.strip() == RUNNER_OUTPUT_ROOT]
+    if len(found) != 1:
+        raise ValueError(
+            f"{path} does not name its output root as {RUNNER_OUTPUT_ROOT!r} "
+            "once, so the Windows machine's cannot be put on D:.\n"
+            "Fix: teach validation/_windows_vm.py the file's new line "
+            "(RUNNER_OUTPUT_ROOT)"
+        )
+    lines[found[0]] = lines[found[0]].replace(RUNNER_OUTPUT_ROOT, OUTPUT_ROOT)
+    return "".join(lines)
+
+
+def _install_bazelrc(spec: VmSpec, text: str) -> int:
+    """Write `text` into the machine's home ``.bazelrc`` when it differs
+    from what is there, so Bazel's server is not restarted for nothing;
+    return the write's code, 0 when nothing was written."""
+    try:
+        found = subprocess.run(
+            exec_args(spec, [f'type "{HOME_BAZELRC}"']),
+            check=False,
+            capture_output=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        found = None
+    if found is not None:
+        if found.returncode == SSH_FAILED:
+            return SSH_FAILED
+        there = found.stdout.decode("utf-8", "replace").replace("\r\n", "\n")
+        if found.returncode == 0 and there == text:
+            return 0
+    new = f"{HOME_BAZELRC}.new"
+    line = _line(spec, f'cat > "{new}"', f'move /y "{new}" "{HOME_BAZELRC}" > nul')
+    try:
+        done = subprocess.run(
+            exec_args(spec, [line]),
+            check=False,
+            input=text.encode("utf-8"),
+            capture_output=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        _say(
+            f"The machine's home .bazelrc could not be written: {error}\n"
+            f"Fix: check that {HOME_BAZELRC} is writable in the machine"
+        )
+        return 1
+    if done.returncode not in (0, SSH_FAILED):
+        _say(
+            "The machine's home .bazelrc could not be written: "
+            f"{done.stderr.decode('utf-8', 'replace').strip()}\n"
+            f"Fix: check that {HOME_BAZELRC} is writable in the machine"
+        )
+    return done.returncode
 
 
 def _say(text: str) -> None:
@@ -549,16 +666,19 @@ def _down(spec: VmSpec, why: str) -> int:
     return MACHINE_DOWN
 
 
-def _woken(base: VmSpec) -> int:
+def _woken(base: VmSpec, woke: dict[str, object]) -> int:
     """Resume the machine, or start it when stopped; return the step's code,
-    or ``MACHINE_DOWN`` when it is in a state neither reaches.
+    or ``MACHINE_DOWN`` when it is in a state neither reaches. `woke` gets
+    the state found (``"found"``), and ``"woke"`` set just before the
+    resume or start runs: only then does the run suspend the machine after;
+    one found running is left running.
 
     Raises
     ------
     ValueError
         When ``prlctl`` cannot say its state, with a ``Fix:`` line.
     """
-    now = state(base)
+    now = woke["found"] = state(base)
     if now == "running":
         return 0
     if now in ("suspended", "paused"):
@@ -567,31 +687,71 @@ def _woken(base: VmSpec) -> int:
         args = start_args(base)
     else:
         return _down(base, f"is {now}, which a run neither resumes nor starts")
+    woke["woke"] = True
     if code := _step(args):
         return _down(base, f"did not resume ({shlex.join(args)} gave {code})")
     return 0
 
 
-def _in_the_machine(base: VmSpec, root: Path, words: Sequence[str]) -> int:
-    """Wake the machine, wait until it answers, carry the working files of
-    the checkout at `root`, bring its tools to the lock and run `words`.
+FETCH = (["bash", "tools/fetch.sh"], ["bash", "tools/bazel_cache_rc.sh", "."])
+"""The steps that bring the machine's tools to the lock and write the
+workspace's ``.bazelrc.cache`` (Bazel's stores in the cache root), as
+``bazel.yml``'s Windows step: Windows has no Bazel wrapper to write it."""
+
+
+def _ended(spec: VmSpec) -> int:
+    """End a ``LEFTOVER`` still running in the machine, with its tree;
+    return 0 when one was ended or none ran, else the code, said with a
+    ``Fix:`` line (``SSH_FAILED`` left to the caller to say)."""
+    kill = ["taskkill", "/F", "/T", "/IM", LEFTOVER]
+    code = _step(exec_args(spec, [remote_command(spec, kill)]))
+    if code in (0, NOT_FOUND):
+        return 0
+    if code != SSH_FAILED:
+        _say(
+            f"A {LEFTOVER} left by an earlier run could not be ended ({code}).\n"
+            f"Fix: end it in the machine (taskkill /F /T /IM {LEFTOVER}); then "
+            "the same just command again"
+        )
+    return code
+
+
+def _lost(spec: VmSpec, what: str) -> int:
+    """Say that ssh's connection failed under `what`; ``MACHINE_DOWN``."""
+    return _down(spec, f"stopped answering over ssh ({what})")
+
+
+def _in_the_machine(
+    base: VmSpec, root: Path, words: Sequence[str], rc: str, woke: dict[str, object]
+) -> int:
+    """Wake the machine, wait until it answers, end what an earlier run left
+    running, carry the working files of the checkout at `root`, write the
+    home ``.bazelrc`` `rc` when it differs, bring its tools to the lock and
+    run `words`.
 
     ``tools/fetch.sh`` runs every time, as in the Linux machine: on Windows
     it fetches Bazel alone, and costs a second when nothing changed."""
-    if code := _woken(base):
+    if code := _woken(base, woke):
         return code
     spec = _reached(base)
     if spec is None:
         return _down(base, f"did not answer over ssh within {READY_SECONDS:g} s")
+    if code := _ended(spec):
+        return _lost(spec, "taskkill") if code == SSH_FAILED else code
     try:
         carry(spec, snapshot(root), root=root)
     except CarryError as error:
         _say(str(error))
         return 1
-    for step in (["bash", "tools/fetch.sh"], list(words)):
-        code = _step(exec_args(spec, [remote_command(spec, step)]))
+    if code := _install_bazelrc(spec, rc):
+        return _lost(spec, "the home .bazelrc") if code == SSH_FAILED else code
+    for what, line in (
+        ("the fetch", remote_command(spec, *FETCH)),
+        (words[0], remote_command(spec, words)),
+    ):
+        code = _step(exec_args(spec, [line]))
         if code == SSH_FAILED:
-            return _down(spec, f"stopped answering over ssh ({step[0]} ...)")
+            return _lost(spec, what)
         if code:
             return code
     return 0
@@ -673,17 +833,19 @@ def run(
     words = ["just", *options, task, "local", *types, depth]
     shown = vm_spec("<its address>")
     try:
-        fetch, command = (
-            remote_command(shown, step) for step in (["bash", "tools/fetch.sh"], words)
-        )
+        fetch = remote_command(shown, *FETCH)
+        command = remote_command(shown, words)
+        rc = home_bazelrc(root)
     except ValueError as error:
         _say(str(error))
         return REFUSED
     if dry:
         print(  # noqa: T201
             "would stop the Linux machine if it runs, resume "
-            f"{VM_NAME!r}, carry the working files into {CLONE}, run over ssh\n"
-            f"  {fetch}\n  {command}\nand suspend it",
+            f"{VM_NAME!r}, end a {LEFTOVER} left running there, carry the "
+            f"working files into {CLONE}, write {HOME_BAZELRC} with "
+            f"{OUTPUT_ROOT!r} where it differs, run over ssh\n"
+            f"  {fetch}\n  {command}\nand suspend it if this run woke it",
             flush=True,
         )
         return 0
@@ -697,30 +859,32 @@ def run(
         )
         return REFUSED
     base = vm_spec("")
-    entered = False
-    woken = False
+    woke: dict[str, object] = {"woke": False, "found": None}
     suspended: bool | None = None
     try:
         with _linux_vm._signals_stop(), _linux_vm._held(_linux_vm.lock_path()):
-            entered = True
             try:
                 if not _linux_vm.stop_if_running():
                     return REFUSED
-                woken = True
-                return _in_the_machine(base, root, words)
+                return _in_the_machine(base, root, words, rc, woke)
             except ValueError as error:
                 _say(str(error))
                 return REFUSED
             finally:
-                if woken:
+                if woke["woke"]:
                     suspended = _suspend(base, _linux_vm)
+                elif woke["found"] == "running":
+                    _say(
+                        f"The machine {VM_NAME!r} was running before this run: "
+                        "it is left running."
+                    )
     except (KeyboardInterrupt, _linux_vm._Stopped) as signalled:
         code = signalled.code if isinstance(signalled, _linux_vm._Stopped) else STOPPED
-    # A signal stopped the run: before the machine was woken, it was never
-    # touched; else it is suspended here, if the signal came before the
+    # A signal stopped the run: a machine this run did not wake is left as
+    # it was; else it is suspended here, if the signal came before the
     # suspend could start, and said suspended only once that succeeded.
-    if not entered or not woken:
-        _say(f"Stopped before the run woke {VM_NAME!r}: it was not touched.")
+    if not woke["woke"]:
+        _say(f"Stopped; this run did not wake {VM_NAME!r}: it is left as it was.")
         return code
     if suspended is None:
         suspended = _suspend(base, _linux_vm)

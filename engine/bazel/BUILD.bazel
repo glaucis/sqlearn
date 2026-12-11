@@ -201,10 +201,14 @@ exports_files(
 )
 
 # A Windows runner's home .bazelrc (part 8, ruling 5), which bazel.yml copies
-# there: for bazel.yml's test, which reads its startup lines.
+# there: for bazel.yml's test, which reads its startup lines, and the Windows
+# machine's, whose home file is this one with the output root on D:.
 exports_files(
     ["windows_runner.bazelrc"],
-    visibility = ["//tests/checks:__pkg__"],
+    visibility = [
+        "//tests/checks:__pkg__",
+        "//tests/validation:__pkg__",
+    ],
 )
 
 exports_files(
