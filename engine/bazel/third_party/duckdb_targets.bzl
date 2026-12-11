@@ -1,0 +1,631 @@
+"""DuckDB built by Bazel's own rules (part 5 of the build loop,
+docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md), loaded by
+engine/bazel/third_party/duckdb_python.BUILD: DuckDB's src/ in unity groups,
+one a folder as its CMake groups them (engine/bazel/duckdb/unity.bzl), and
+its third-party libraries, each with DuckDB's own flags
+(engine/bazel/flags.bzl's `SQ_DUCKDB_*`), never ours.
+
+- `sq_duckdb_core(name)`: `<name>`, one `cc_library` of all of src/, as
+  CMake's duckdb_static (GNU ld reads an archive once, and src/'s folders
+  call each other in cycles), with the third-party libraries it links;
+  `<name>_groups`, its groups (sq_duckdb_groups), for
+  //engine/bazel/duckdb/tests:duckdb_groups_test. Its groups are found by
+  pattern, one a folder of src/ with sources, each the folder's sources by
+  name, so a new or moved file needs no edit here; three folders are split
+  (`_SPLIT`, `_BY_PLACE`), and two groups take their own definitions
+  (`_DEFINES`, `_PREAMBLE`).
+- `sq_duckdb_third_party()`: one `cc_library` a compiled third-party
+  library of DuckDB's (`duckdb_<library>`, CMake's names), each from its
+  CMakeLists.txt's explicit list of sources, never a pattern: a file
+  included as text (utf8proc's `utf8proc_data.cpp`) is never compiled
+  alone. jemalloc is Linux's alone, as DuckDB enables it there alone.
+  Header-only libraries (fast_float, tdigest, pcg, pdqsort, ...) compile
+  nothing: their headers are among `duckdb_compile_includes`'.
+- `sq_duckdb_compile_includes(name)`: DuckDB's include folders, as its
+  CMakeLists.txt's include_directories gives them to every compile of its
+  own, in that order, as `-I` (MSVC's `/I`), never as system folders: a
+  CcInfo, which DuckDB's own libraries take as `implementation_deps`, so no
+  dependent of theirs is compiled with them (ours take
+  @duckdb_python//:duckdb_headers, as system folders).
+- `sq_duckdb_version(name)`: `sq_duckdb_version.hpp`, the version group's
+  definitions (src/function/table/version's CMakeLists.txt):
+  DUCKDB_SOURCE_ID, the pinned commit's first ten characters in lower
+  case, and DUCKDB_VERSION, the pinned tag, read from
+  engine/cmake/pins.cmake by an action when it runs (one place for the
+  pins). A comment edit there reruns the action alone, whose header comes
+  out byte for byte the same, so no compile of DuckDB's reruns.
+
+The version numbers DuckDB's CMake gives every compile
+(DUCKDB_MAJOR_VERSION, DUCKDB_MINOR_VERSION, DUCKDB_PATCH_VERSION) are not
+given: no C or C++ source reads them, only src/version.rc, the Windows
+resource of DuckDB's shared library, which is not built.
+"""
+
+load("@bazel_skylib//lib:paths.bzl", "paths")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+load(
+    "//engine/bazel:flags.bzl",
+    "SQ_DUCKDB_COPTS",
+    "SQ_DUCKDB_C_COPTS",
+    "SQ_DUCKDB_C_DEFINES",
+    "SQ_DUCKDB_DEFINES",
+    "SQ_DUCKDB_HIDDEN",
+    "SQ_DUCKDB_NO_WARNINGS",
+    "SQ_DUCKDB_RE2_COPTS",
+    "SQ_DUCKDB_RE2_DEFINES",
+    "SQ_DUCKDB_THIRD_PARTY_COPTS",
+    "SQ_DUCKDB_THIRD_PARTY_DEFINES",
+)
+load("//engine/bazel:identity.bzl", "SQ_PIN_READER")
+load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_with_the_step")
+load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_groups", "sq_duckdb_unity")
+
+# DuckDB, under duckdb-python's repository.
+_DUCKDB = "external/duckdb/"
+
+# The folder the wrappers' includes are relative to.
+_INCLUDE_ROOT = "external/duckdb"
+
+# What each split folder's group leaves to another target: the dynamic
+# install and load of extensions to the loadable-extension archive, and
+# httplib's client to its own (CMake's duckdb_loadable_extensions and
+# duckdb_httplib, task 3 of part 5).
+_SPLIT = {
+    "src/main/extension": [
+        "extension_install_dynamic.cpp",
+        "extension_load_dynamic.cpp",
+    ],
+    "src/main/http": ["http_client_httplib.cpp"],
+}
+
+# The allocator, chosen by place as src/common/allocator/CMakeLists.txt
+# chooses it: jemalloc's on Linux, where DuckDB enables jemalloc, the
+# standard one elsewhere.
+_JEMALLOC_ALLOCATOR = "allocator_jemalloc.cpp"
+_STANDARD_ALLOCATOR = "allocator_standard.cpp"
+_ALLOCATOR = "src/common/allocator"
+
+# A group's own definitions, as its folder's CMakeLists.txt adds them:
+# main/extension's default extension folder (EXTENSION_DIRECTORIES's
+# default).
+_DEFINES = {
+    "src/main/extension": {"DUCKDB_EXTENSION_DIRECTORIES": "\"~/.duckdb/extensions\""},
+}
+
+# The group whose definitions come from the pins, by sq_duckdb_version's
+# header.
+_VERSION_GROUP = "src/function/table/version"
+
+def _group_name(folder):
+    """Return a folder's group name, as add_library_unity's names go: duckdb_ and the folder under src/."""
+    return "duckdb_" + folder.removeprefix("src/").replace("/", "_")
+
+def sq_duckdb_core(name, version, includes, third_party):
+    """DuckDB's src/ as one library of unity groups, and its groups for their test.
+
+    Args:
+        name: The library's name.
+        version: The sq_duckdb_version target the version group includes.
+        includes: The sq_duckdb_compile_includes target of DuckDB's include folders.
+        third_party: The third-party libraries src/ links.
+    """
+    by_folder = {}
+    for source in native.glob([_DUCKDB + "src/**/*.cpp"]):
+        relative = source.removeprefix(_DUCKDB)
+        by_folder.setdefault(paths.dirname(relative), []).append(paths.basename(relative))
+
+    groups = []
+    for folder in sorted(by_folder):
+        names = sorted(by_folder[folder])
+        left = _SPLIT.get(folder, [])
+        if folder == _ALLOCATOR:
+            left = [_JEMALLOC_ALLOCATOR, _STANDARD_ALLOCATOR]
+        for missing in [n for n in left if n not in names]:
+            fail("sq_duckdb_core: {} has no {}, which its group leaves to another target.\nFix: read the folder's CMakeLists.txt at this DuckDB, and the part 5 plan's version check".format(folder, missing))
+        srcs = [_DUCKDB + folder + "/" + n for n in names if n not in left]
+        if folder == _ALLOCATOR:
+            srcs = srcs + sq_by_place(
+                "DuckDB's allocator",
+                macos_arm64 = [_DUCKDB + folder + "/" + _STANDARD_ALLOCATOR],
+                linux_x86_64 = [_DUCKDB + folder + "/" + _JEMALLOC_ALLOCATOR],
+                linux_aarch64 = [_DUCKDB + folder + "/" + _JEMALLOC_ALLOCATOR],
+                windows_x86_64 = [_DUCKDB + folder + "/" + _STANDARD_ALLOCATOR],
+                windows_aarch64 = [_DUCKDB + folder + "/" + _STANDARD_ALLOCATOR],
+            )
+        group = _group_name(folder)
+        sq_duckdb_unity(
+            name = "{}_{}".format(name, group.removeprefix("duckdb_")),
+            srcs = srcs,
+            defines = _DEFINES.get(folder, {}),
+            group = group,
+            include_root = _INCLUDE_ROOT,
+            preamble = [version] if folder == _VERSION_GROUP else [],
+        )
+        groups.append(":{}_{}".format(name, group.removeprefix("duckdb_")))
+
+    sq_duckdb_groups(
+        name = name + "_groups",
+        groups = groups,
+    )
+
+    cc_library(
+        name = name,
+        srcs = groups,
+        copts = SQ_DUCKDB_COPTS,
+        local_defines = SQ_DUCKDB_DEFINES,
+        implementation_deps = groups + [includes],
+        # Built in release (and sanitize) alone, through a transition: never
+        # by a wildcard in the command's flavour.
+        tags = ["manual"],
+        target_compatible_with = sq_with_the_step("DuckDB's src/", on_windows = True),
+        deps = third_party,
+    )
+
+# Each compiled third-party library of DuckDB's, from its CMakeLists.txt:
+# its sources, listed, its files included as text, whether its warnings are
+# off (disable_target_warnings) and its symbols hidden
+# (CMAKE_CXX_VISIBILITY_PRESET).
+_THIRD_PARTY = {
+    "fastpforlib": struct(
+        folder = "fastpforlib",
+        srcs = ["bitpacking.cpp"],
+        textual = [],
+        quiet = True,
+        hidden = False,
+    ),
+    "fmt": struct(
+        folder = "fmt",
+        srcs = ["format.cc"],
+        textual = [],
+        quiet = True,
+        hidden = False,
+    ),
+    "fsst": struct(
+        folder = "fsst",
+        srcs = ["libfsst.cpp"],
+        textual = [],
+        quiet = True,
+        hidden = True,
+    ),
+    "hyperloglog": struct(
+        folder = "hyperloglog",
+        srcs = [
+            "hyperloglog.cpp",
+            "sds.cpp",
+        ],
+        textual = [],
+        quiet = True,
+        hidden = False,
+    ),
+    "mbedtls": struct(
+        folder = "mbedtls",
+        srcs = [
+            "mbedtls_wrapper.cpp",
+            "library/aes.cpp",
+            "library/asn1parse.cpp",
+            "library/asn1write.cpp",
+            "library/base64.cpp",
+            "library/bignum.cpp",
+            "library/bignum_core.cpp",
+            "library/cipher.cpp",
+            "library/cipher_wrap.cpp",
+            "library/constant_time.cpp",
+            "library/gcm.cpp",
+            "library/md.cpp",
+            "library/oid.cpp",
+            "library/pem.cpp",
+            "library/pk.cpp",
+            "library/pk_wrap.cpp",
+            "library/pkparse.cpp",
+            "library/platform.cpp",
+            "library/platform_util.cpp",
+            "library/rsa.cpp",
+            "library/rsa_alt_helpers.cpp",
+            "library/sha1.cpp",
+            "library/sha256.cpp",
+        ],
+        textual = [],
+        quiet = False,
+        hidden = True,
+    ),
+    "miniz": struct(
+        folder = "miniz",
+        srcs = ["miniz.cpp"],
+        textual = [],
+        quiet = True,
+        hidden = False,
+    ),
+    "re2": struct(
+        folder = "re2",
+        srcs = [
+            "re2/bitmap256.cc",
+            "re2/compile.cc",
+            "re2/bitstate.cc",
+            "re2/dfa.cc",
+            "re2/filtered_re2.cc",
+            "re2/mimics_pcre.cc",
+            "re2/nfa.cc",
+            "re2/onepass.cc",
+            "re2/parse.cc",
+            "re2/perl_groups.cc",
+            "re2/prefilter.cc",
+            "re2/prefilter_tree.cc",
+            "re2/prog.cc",
+            "re2/re2.cc",
+            "re2/regexp.cc",
+            "re2/set.cc",
+            "re2/simplify.cc",
+            "re2/stringpiece.cc",
+            "re2/tostring.cc",
+            "re2/unicode_casefold.cc",
+            "re2/unicode_groups.cc",
+            "util/rune.cc",
+            "util/strutil.cc",
+        ],
+        textual = [],
+        quiet = True,
+        hidden = True,
+    ),
+    "skiplistlib": struct(
+        folder = "skiplist",
+        srcs = ["SkipList.cpp"],
+        textual = [],
+        quiet = True,
+        hidden = False,
+    ),
+    "utf8proc": struct(
+        folder = "utf8proc",
+        srcs = [
+            "utf8proc.cpp",
+            "utf8proc_wrapper.cpp",
+        ],
+        # utf8proc.cpp includes its data as text.
+        textual = ["utf8proc_data.cpp"],
+        quiet = False,
+        hidden = False,
+    ),
+    "yyjson": struct(
+        folder = "yyjson",
+        srcs = ["yyjson.cpp"],
+        textual = [],
+        quiet = True,
+        hidden = False,
+    ),
+    "zstd": struct(
+        folder = "zstd",
+        srcs = [
+            "compress/zstd_compress_superblock.cpp",
+            "compress/zstdmt_compress.cpp",
+            "compress/zstd_double_fast.cpp",
+            "compress/zstd_fast.cpp",
+            "compress/zstd_compress_sequences.cpp",
+            "compress/zstd_ldm.cpp",
+            "compress/hist.cpp",
+            "compress/zstd_compress.cpp",
+            "compress/zstd_lazy.cpp",
+            "compress/zstd_compress_literals.cpp",
+            "compress/huf_compress.cpp",
+            "compress/zstd_opt.cpp",
+            "compress/fse_compress.cpp",
+            "decompress/zstd_ddict.cpp",
+            "decompress/huf_decompress.cpp",
+            "decompress/zstd_decompress.cpp",
+            "decompress/zstd_decompress_block.cpp",
+            "common/entropy_common.cpp",
+            "common/fse_decompress.cpp",
+            "common/debug.cpp",
+            "common/xxhash.cpp",
+            "common/pool.cpp",
+            "common/threading.cpp",
+            "common/zstd_common.cpp",
+            "common/error_private.cpp",
+            "dict/cover.cpp",
+            "dict/divsufsort.cpp",
+            "dict/fastcover.cpp",
+            "dict/zdict.cpp",
+            "deprecated/zbuff_common.cpp",
+            "deprecated/zbuff_decompress.cpp",
+            "deprecated/zbuff_compress.cpp",
+        ],
+        textual = [],
+        quiet = True,
+        hidden = False,
+    ),
+}
+
+# jemalloc's C sources (third_party/jemalloc/CMakeLists.txt's
+# JEMALLOC_C_FILES; its jemalloc_cpp.cpp only with OVERRIDE_NEW_DELETE, off).
+_JEMALLOC = [
+    "jemalloc.c",
+    "arena.c",
+    "background_thread.c",
+    "base.c",
+    "batcher.c",
+    "bin.c",
+    "bin_info.c",
+    "bitmap.c",
+    "buf_writer.c",
+    "cache_bin.c",
+    "ckh.c",
+    "counter.c",
+    "ctl.c",
+    "decay.c",
+    "div.c",
+    "ecache.c",
+    "edata.c",
+    "edata_cache.c",
+    "ehooks.c",
+    "emap.c",
+    "eset.c",
+    "exp_grow.c",
+    "extent.c",
+    "extent_dss.c",
+    "extent_mmap.c",
+    "fxp.c",
+    "san.c",
+    "san_bump.c",
+    "hook.c",
+    "hpa.c",
+    "hpa_hooks.c",
+    "hpdata.c",
+    "inspect.c",
+    "large.c",
+    "log.c",
+    "malloc_io.c",
+    "mutex.c",
+    "nstime.c",
+    "pa.c",
+    "pa_extra.c",
+    "pai.c",
+    "pac.c",
+    "pages.c",
+    "peak_event.c",
+    "prof.c",
+    "prof_data.c",
+    "prof_log.c",
+    "prof_recent.c",
+    "prof_stats.c",
+    "prof_sys.c",
+    "psset.c",
+    "rtree.c",
+    "safety_check.c",
+    "sc.c",
+    "sec.c",
+    "stats.c",
+    "sz.c",
+    "tcache.c",
+    "test_hooks.c",
+    "thread_event.c",
+    "ticker.c",
+    "tsd.c",
+    "util.c",
+    "witness.c",
+    "zone.c",
+]
+
+# Linux's alone: jemalloc is DuckDB's allocator there, and nowhere else.
+_ON_LINUX = sq_by_place(
+    "jemalloc, DuckDB's allocator on Linux",
+    macos_arm64 = ["@platforms//:incompatible"],
+    linux_x86_64 = [],
+    linux_aarch64 = [],
+    windows_x86_64 = ["@platforms//:incompatible"],
+    windows_aarch64 = ["@platforms//:incompatible"],
+)
+
+def sq_duckdb_third_party(includes):
+    """One cc_library a compiled third-party library of DuckDB's, `duckdb_<library>`, and jemalloc's.
+
+    Args:
+        includes: The sq_duckdb_compile_includes target of DuckDB's include folders.
+
+    Returns:
+        The labels of the libraries src/ links, as CMake's DUCKDB_LINK_LIBS
+        lists them, jemalloc's on Linux alone.
+    """
+    libraries = []
+    for library, entry in _THIRD_PARTY.items():
+        folder = _DUCKDB + "third_party/" + entry.folder + "/"
+        copts = SQ_DUCKDB_THIRD_PARTY_COPTS
+        if entry.quiet:
+            copts = copts + SQ_DUCKDB_NO_WARNINGS
+        if entry.hidden:
+            copts = copts + SQ_DUCKDB_HIDDEN
+        defines = SQ_DUCKDB_THIRD_PARTY_DEFINES
+        if library == "re2":
+            copts = copts + SQ_DUCKDB_RE2_COPTS
+            defines = defines + SQ_DUCKDB_RE2_DEFINES
+        cc_library(
+            name = "duckdb_" + library,
+            srcs = [folder + s for s in entry.srcs],
+            textual_hdrs = [folder + t for t in entry.textual],
+            copts = copts,
+            local_defines = defines,
+            implementation_deps = [includes],
+            tags = ["manual"],
+            target_compatible_with = sq_with_the_step("DuckDB's " + library, on_windows = True),
+        )
+        libraries.append(":duckdb_" + library)
+
+    cc_library(
+        name = "duckdb_jemalloc",
+        srcs = [_DUCKDB + "third_party/jemalloc/src/" + s for s in _JEMALLOC],
+        copts = SQ_DUCKDB_C_COPTS,
+        local_defines = SQ_DUCKDB_C_DEFINES,
+        implementation_deps = [includes],
+        tags = ["manual"],
+        target_compatible_with = _ON_LINUX,
+    )
+    return libraries + sq_by_place(
+        "the libraries DuckDB's src/ links",
+        macos_arm64 = [],
+        linux_x86_64 = [":duckdb_jemalloc"],
+        linux_aarch64 = [":duckdb_jemalloc"],
+        windows_x86_64 = [],
+        windows_aarch64 = [],
+    )
+
+# DuckDB's include folders, in its CMakeLists.txt's order: src/include, then
+# each third-party library's; on Linux jemalloc's after them.
+_INCLUDE_FOLDERS = [
+    "src/include",
+    "third_party/fsst",
+    "third_party/fmt/include",
+    "third_party/hyperloglog",
+    "third_party/fastpforlib",
+    "third_party/skiplist",
+    "third_party/ska_sort",
+    "third_party/fast_float",
+    "third_party/re2",
+    "third_party/miniz",
+    "third_party/utf8proc/include",
+    "third_party/concurrentqueue",
+    "third_party/pcg",
+    "third_party/pdqsort",
+    "third_party/tdigest",
+    "third_party/mbedtls/include",
+    "third_party/httplib",
+    "third_party/jaro_winkler",
+    "third_party/vergesort",
+    "third_party/yyjson/include",
+    "third_party/zstd/include",
+]
+
+# The kinds of file the folders' headers are.
+_HEADER_KINDS = [
+    "h",
+    "hh",
+    "hpp",
+    "inc",
+    "ipp",
+]
+
+def _includes_impl(ctx):
+    headers = ctx.files.hdrs
+    if not headers:
+        fail("sq_duckdb_compile_includes(name = \"{}\") was given no header.\nFix: give it DuckDB's headers".format(ctx.label.name))
+    first = headers[0]
+    root = paths.join(first.root.path, first.owner.workspace_root, ctx.attr.root)
+    context = cc_common.create_compilation_context(
+        headers = depset(headers),
+        includes = depset([paths.join(root, folder) for folder in ctx.attr.folders]),
+    )
+    return [CcInfo(compilation_context = context)]
+
+_compile_includes = rule(
+    implementation = _includes_impl,
+    doc = "DuckDB's include folders, as -I, and the headers in them, for DuckDB's own compiles.",
+    attrs = {
+        "folders": attr.string_list(
+            doc = "The include folders, relative to `root`, in order.",
+            mandatory = True,
+        ),
+        "hdrs": attr.label_list(
+            doc = "The headers the folders hold.",
+            allow_files = True,
+            mandatory = True,
+        ),
+        "root": attr.string(
+            doc = "DuckDB's folder in its repository.",
+            mandatory = True,
+        ),
+    },
+    provides = [CcInfo],
+)
+
+def sq_duckdb_compile_includes(name, exclude):
+    """DuckDB's include folders, for its own compiles: src/include's headers and its third-party ones.
+
+    Args:
+        name: The target's name.
+        exclude: Patterns of files that are no header of a compile (git's,
+            Finder's, and the test framework's folders).
+    """
+    _compile_includes(
+        name = name,
+        hdrs = native.glob(
+            [_DUCKDB + folder + "/**/*." + kind for folder in ["src/include", "third_party"] for kind in _HEADER_KINDS],
+            # Not every kind is in each folder.
+            allow_empty = True,
+            exclude = exclude,
+        ),
+        folders = _INCLUDE_FOLDERS + sq_by_place(
+            "jemalloc's include folder",
+            macos_arm64 = [],
+            linux_x86_64 = ["third_party/jemalloc/include"],
+            linux_aarch64 = ["third_party/jemalloc/include"],
+            windows_x86_64 = [],
+            windows_aarch64 = [],
+        ),
+        root = _INCLUDE_ROOT,
+    )
+
+# $1 pins.cmake, $2 the header. The commit and the tag are refused, as
+# DuckDB's CMakeLists.txt and the build identity refuse them, when they are
+# not what a C string literal holds as it is.
+_VERSION = r"""
+set -eu
+pins=$1 out=$2
+""" + SQ_PIN_READER + r"""
+tag=$(pin SQ_DUCKDB_TAG)
+commit=$(pin SQ_DUCKDB_COMMIT)
+if [ -z "$tag" ] || [ -z "$commit" ]; then
+  echo "$pins has no SQ_DUCKDB_TAG or SQ_DUCKDB_COMMIT line of the form set(NAME \"value\")." >&2
+  echo "Fix: keep each pin as one set(NAME \"value\") line" >&2
+  exit 1
+fi
+case "$commit" in
+  *[!0-9a-fA-F]*)
+    echo "SQ_DUCKDB_COMMIT \"$commit\" is not a commit's hexadecimal digits." >&2
+    echo "Fix: give the commit DuckDB's submodule is checked out at" >&2
+    exit 1
+    ;;
+esac
+if [ ${#commit} -lt 10 ] || [ ${#commit} -gt 64 ]; then
+  echo "SQ_DUCKDB_COMMIT \"$commit\" has ${#commit} digits, not 10 to 64." >&2
+  echo "Fix: give the commit DuckDB's submodule is checked out at" >&2
+  exit 1
+fi
+case "$tag" in
+  *'"'* | *'\'*)
+    echo "\"$tag\" is no value a C string literal holds as it is." >&2
+    echo "Fix: give it no quote or backslash" >&2
+    exit 1
+    ;;
+esac
+source_id=$(printf '%s' "$commit" | cut -c1-10 | tr 'ABCDEF' 'abcdef')
+printf '#define DUCKDB_SOURCE_ID "%s"\n#define DUCKDB_VERSION "%s"\n' "$source_id" "$tag" > "$out"
+"""
+
+def _version_impl(ctx):
+    out = ctx.actions.declare_file("sq_duckdb_version.hpp")
+    ctx.actions.run_shell(
+        outputs = [out],
+        inputs = [ctx.file._pins],
+        command = _VERSION,
+        arguments = [ctx.file._pins.path, out.path],
+        mnemonic = "SqDuckdbVersion",
+        progress_message = "Writing DuckDB's version definitions %{output}",
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_version = rule(
+    implementation = _version_impl,
+    doc = "`sq_duckdb_version.hpp`: DUCKDB_SOURCE_ID and DUCKDB_VERSION, from the pins.",
+    attrs = {
+        "_pins": attr.label(
+            allow_single_file = True,
+            default = Label("//engine:cmake/pins.cmake"),
+        ),
+    },
+)
+
+def sq_duckdb_version(name):
+    """`sq_duckdb_version.hpp`, the version group's definitions, read from the pins.
+
+    Args:
+        name: The target's name.
+    """
+    _version(name = name)

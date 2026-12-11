@@ -4,18 +4,27 @@ DuckDB's CMake writes for each `add_library_unity` group,
 `ub_<group>.cpp`, one `#include` a source, so a folder compiles as one
 translation unit, as it does under DuckDB's own build.
 
-- `sq_duckdb_unity(name, group, srcs, defines = {}, include_root)`: writes
-  `ub_<group>.cpp`: each of `defines` as a `#define NAME VALUE` line, by
-  name, then one `#include <path>` a source, in the order `srcs` gives them
-  (CMake's: the order the folder's CMakeLists.txt lists them, which
-  add_library_unity keeps), each path relative to `include_root`, a folder
-  of the sources' repository. It returns the wrapper as its one file, and a
-  `CcInfo` whose compilation context declares the sources as headers
-  (textual ones) and gives the include root as an include folder (`-I`,
-  MSVC's `/I`): a `cc_library` with the target in both its `srcs` and its
-  `deps` compiles the wrapper, the sources it includes among the compile's
-  inputs, so the sandbox holds them and Bazel's check of the included files
-  takes them.
+- `sq_duckdb_unity(name, group, srcs, defines = {}, preamble = [],
+  include_root)`: writes `ub_<group>.cpp`: each of `defines` as a
+  `#define NAME VALUE` line, by name, then one `#include <path>` a header
+  of `preamble` (a generated header of the group's own definitions, whose
+  values an action gives: the version group's, engine/bazel/third_party/
+  duckdb_targets.bzl), then one `#include <path>` a source, in the order
+  `srcs` gives them (DuckDB's groups give them as their glob finds them,
+  by name), each path relative to `include_root`, a folder of the sources'
+  repository; a preamble header's relative to its own repository's output
+  folder. It returns the wrapper as its one file, a `CcInfo` whose
+  compilation context declares the sources and the preamble as headers
+  (textual ones) and gives their roots as include folders (`-I`, MSVC's
+  `/I`), and an `SqDuckdbUnityInfo` naming the group and its sources: a
+  `cc_library` with the target in both its `srcs` and its `deps` (or
+  `implementation_deps`) compiles the wrapper, the files it includes among
+  the compile's inputs, so the sandbox holds them and Bazel's check of the
+  included files takes them.
+- `SqDuckdbUnityInfo`: a group's name and its sources.
+- `sq_duckdb_groups(name, groups)` and `SqDuckdbGroupsInfo`: the groups of a
+  library, each its name and its sources, for the test that they are a
+  folder's each (//engine/bazel/duckdb/tests:duckdb_groups_test).
 
 The includes are `<...>`, never `"..."`, and relative to the include root,
 never absolute: no path of a checkout reaches the wrapper, so its compile is
@@ -27,6 +36,19 @@ CMakeLists.txt, its comment on C1083).
 load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
+
+SqDuckdbUnityInfo = provider(
+    doc = "One unity group: its name and the sources its wrapper includes.",
+    fields = {
+        "group": "The group's name, as add_library_unity names it.",
+        "sources": "The sources its wrapper includes, in its order (Files).",
+    },
+)
+
+SqDuckdbGroupsInfo = provider(
+    doc = "The unity groups of a library.",
+    fields = {"groups": "Each group's SqDuckdbUnityInfo, in the order given."},
+)
 
 def _root_of(source, include_root):
     """Return the include root of a source: its repository's `include_root`, under its output root."""
@@ -44,6 +66,15 @@ def _impl(ctx):
         ))
     root = list(roots)[0]
     lines = ["#define {} {}".format(name, ctx.attr.defines[name]) for name in sorted(ctx.attr.defines)]
+
+    # The preamble's headers, each relative to its own repository's folder
+    # under its output root (a generated header's root is bazel-out's).
+    preamble = ctx.files.preamble
+    preamble_roots = {}
+    for header in preamble:
+        header_root = paths.join(header.root.path, header.owner.workspace_root)
+        preamble_roots[header_root] = True
+        lines.append("#include <{}>".format(header.path.removeprefix(header_root + "/")))
     for source in sources:
         if not source.path.startswith(root + "/"):
             fail("sq_duckdb_unity(name = \"{}\"): {} is not under the include root {}.\nFix: give an include_root that holds every source".format(
@@ -56,14 +87,31 @@ def _impl(ctx):
     wrapper = ctx.actions.declare_file("{}/ub_{}.cpp".format(ctx.label.name, ctx.attr.group))
     ctx.actions.write(wrapper, "\n".join(lines) + "\n")
     context = cc_common.create_compilation_context(
-        headers = depset(sources),
-        direct_textual_headers = sources,
-        includes = depset([root]),
+        headers = depset(sources + preamble),
+        direct_textual_headers = sources + preamble,
+        includes = depset([root] + sorted(preamble_roots)),
     )
     return [
         DefaultInfo(files = depset([wrapper])),
         CcInfo(compilation_context = context),
+        SqDuckdbUnityInfo(group = ctx.attr.group, sources = sources),
     ]
+
+def _groups_impl(ctx):
+    return [SqDuckdbGroupsInfo(groups = [group[SqDuckdbUnityInfo] for group in ctx.attr.groups])]
+
+sq_duckdb_groups = rule(
+    implementation = _groups_impl,
+    doc = "The unity groups of a library, for a test of how its sources are grouped.",
+    attrs = {
+        "groups": attr.label_list(
+            doc = "The library's sq_duckdb_unity targets.",
+            providers = [SqDuckdbUnityInfo],
+            mandatory = True,
+        ),
+    },
+    provides = [SqDuckdbGroupsInfo],
+)
 
 sq_duckdb_unity = rule(
     implementation = _impl,
@@ -80,11 +128,15 @@ sq_duckdb_unity = rule(
             doc = "The folder of the sources' repository the includes are relative to (`external/duckdb`); a compile of the wrapper is given it as an include folder.",
             mandatory = True,
         ),
+        "preamble": attr.label_list(
+            doc = "Headers included after the defines, before the sources: a generated header of the group's own definitions.",
+            allow_files = [".h", ".hpp"],
+        ),
         "srcs": attr.label_list(
-            doc = "The group's sources, in CMake's order.",
-            allow_files = [".c", ".cc", ".cpp"],
+            doc = "The group's sources, in the order its wrapper includes them.",
+            allow_files = [".cc", ".cpp"],
             mandatory = True,
         ),
     },
-    provides = [CcInfo],
+    provides = [CcInfo, SqDuckdbUnityInfo],
 )

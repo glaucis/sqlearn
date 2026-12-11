@@ -35,6 +35,13 @@ our warnings), and a must-not-compile case's control adds
 A group's test program adds SQ_TEST_PROGRAM_COPTS to its SQ_COPTS and
 links SQ_TEST_PROGRAM_DEPS (engine/bazel/group.bzl).
 
+DuckDB's own code, built by Bazel in unity groups (part 5 of the build loop,
+engine/bazel/third_party/duckdb_targets.bzl), takes its own family,
+`SQ_DUCKDB_*`, below: the flags DuckDB's CMake gives it, never ours. It is
+compiled in release alone, and in sanitize on macOS (the sanitized DuckDB):
+any other flavour reaching it fails with `_NOT_DUCKDB`'s Fix: line, so it is
+never compiled a second time.
+
 MSVC's flags on Windows (`_MSVC_*`, below) are read line by line from
 CMake's build of our code under MSVC, and from the lines that build gave
 on GitHub's two Windows runners (run 47638261902 on
@@ -888,3 +895,214 @@ SQ_PROGRAM_DEPS_LINK = select({
     ],
     "//conditions:default": [],
 })
+
+# DuckDB's own flags, as its CMake gives them in Release (part 5 of the build
+# loop; the reference on macOS is the compile database of DuckDB's CMake
+# step, bazel-out/darwin_arm64-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json,
+# read 2026-12-11; Linux's and Windows' are written from DuckDB's
+# CMakeLists.txt and scripts/architecture_flags.cmake, and task 6 of the
+# part proves them there). Never ours: no warning of ours, no -Werror, no
+# C++23, no floating-point rule, no hardening.
+#
+# Release's levels (CMAKE_CXX_FLAGS_RELEASE: `-O3 -DNDEBUG`, and DuckDB's
+# `-ffunction-sections -fdata-sections` beside them, GNU and Clang),
+# position-independent code (CMAKE_POSITION_INDEPENDENT_CODE), and on C++
+# C++17 (CMAKE_CXX_STANDARD, no extensions) and Clang's thread-safety
+# warning (DuckDB's CMakeLists.txt gives every Clang compile of C++ it).
+_DUCKDB_RELEASE = _RELEASE_BUILD_TYPE + [
+    "-ffunction-sections",
+    "-fdata-sections",
+]
+_DUCKDB_PIC = ["-fPIC"]
+_DUCKDB_CXX = [
+    "-std=c++17",
+    "-Wthread-safety",
+]
+
+# C's standard where a target asks for C99 (jemalloc's C_STANDARD 99, CMake's
+# extensions on): gnu99.
+_DUCKDB_C = ["-std=gnu99"]
+
+# DuckDB's architecture profile, CLI (scripts/architecture_flags.cmake): on
+# Apple silicon apple-m1; on Linux arm64 armv8-a and on Linux x86-64
+# x86-64-v3, each tuned generic (Tomas's open question beside ADR 0062's
+# safe build); under MSVC none.
+_DUCKDB_ARCH = {
+    "linux_aarch64": [
+        "-march=armv8-a",
+        "-mtune=generic",
+    ],
+    "linux_x86_64": [
+        "-march=x86-64-v3",
+        "-mtune=generic",
+    ],
+    "macos_arm64": _APPLE_CPU,
+}
+
+# MSVC's: CMake's own flags and Release's levels, DuckDB's sections (`/Gy
+# /Gw`), the static C runtime (CMAKE_MSVC_RUNTIME_LIBRARY), no debug
+# information (DuckDB's step's CMAKE_MSVC_DEBUG_INFORMATION_FORMAT), the
+# warnings DuckDB turns off with its definitions (CMAKE_CXX_WINDOWS_FLAGS),
+# the deprecation define (WIN32's add_definitions) and C++17 as CMake writes
+# it for MSVC.
+_DUCKDB_MSVC = _MSVC_CMAKE_FLAGS + _MSVC_RELEASE_BUILD_TYPE + [
+    "/Gy",
+    "/Gw",
+] + _MSVC_RUNTIME + [
+    "/wd4244",
+    "/wd4267",
+    "/wd4200",
+    "/wd26451",
+    "/wd26495",
+    "/D_CRT_SECURE_NO_WARNINGS",
+    "/utf-8",
+    "/D_SILENCE_ALL_MS_EXT_DEPRECATION_WARNINGS=1",
+    "-std:c++17",
+]
+
+# src/'s own under MSVC: /bigobj (src/CMakeLists.txt and add_library_unity).
+_DUCKDB_MSVC_SRC = ["/bigobj"]
+
+# What DuckDB compiles in fails with in any other flavour: it is built in
+# release, and in sanitize on macOS, through their transitions alone.
+_NOT_DUCKDB = (
+    "DuckDB is compiled in release alone (and in sanitize, the sanitized " +
+    "DuckDB, on macOS), never in this flavour, so it is never compiled a " +
+    "second time.\nFix: reach it through the transition to release " +
+    "(engine/bazel/release.bzl, sq_in_release) or to sanitize " +
+    "(engine/bazel/sanitize.bzl), never directly from a target of the " +
+    "command's flavour"
+)
+
+def _duckdb_flags(macos_arm64, linux_x86_64, linux_aarch64, windows, sanitize = None):
+    """A select of DuckDB's flags in release by place, and in sanitize on macOS.
+
+    `sanitize` is macOS's in sanitize; None, macOS's release flags with dev's
+    sanitizers after them, as DuckDB's step gave every compile of the
+    sanitized DuckDB (SQ_STEP_FLAGS).
+    """
+    return select(
+        {
+            Label("//engine:release_on_macos_arm64"): macos_arm64,
+            Label("//engine:release_on_linux_x86_64"): linux_x86_64,
+            Label("//engine:release_on_linux_aarch64"): linux_aarch64,
+            Label("//engine:release_on_windows_x86_64"): windows,
+            Label("//engine:release_on_windows_aarch64"): windows,
+            Label("//engine:sanitize_on_macos_arm64"): macos_arm64 + _DEV_SANITIZERS if sanitize == None else sanitize,
+        },
+        no_match_error = _NOT_DUCKDB,
+    )
+
+def _duckdb_cxx(place):
+    """DuckDB's C++ flags with Clang at a place: Release's, PIC, C++17, the profile."""
+    return _DUCKDB_RELEASE + _DUCKDB_CXX + _DUCKDB_PIC + _DUCKDB_ARCH[place]
+
+def _duckdb_c(place):
+    """DuckDB's C flags with Clang at a place: Release's, PIC, C99, the profile."""
+    return _DUCKDB_RELEASE + _DUCKDB_C + _DUCKDB_PIC + _DUCKDB_ARCH[place]
+
+# DuckDB's src/ (@duckdb_python//:duckdb_core), for `copts`.
+SQ_DUCKDB_COPTS = _duckdb_flags(
+    macos_arm64 = _duckdb_cxx("macos_arm64"),
+    linux_x86_64 = _duckdb_cxx("linux_x86_64"),
+    linux_aarch64 = _duckdb_cxx("linux_aarch64"),
+    windows = _DUCKDB_MSVC + _DUCKDB_MSVC_SRC,
+)
+
+# DuckDB's third-party C++ libraries (zstd, re2, ...), for `copts`: src/'s
+# but /bigobj; each library adds SQ_DUCKDB_NO_WARNINGS where its
+# CMakeLists.txt turns its warnings off (disable_target_warnings), and
+# SQ_DUCKDB_HIDDEN where it hides its symbols.
+SQ_DUCKDB_THIRD_PARTY_COPTS = _duckdb_flags(
+    macos_arm64 = _duckdb_cxx("macos_arm64"),
+    linux_x86_64 = _duckdb_cxx("linux_x86_64"),
+    linux_aarch64 = _duckdb_cxx("linux_aarch64"),
+    windows = _DUCKDB_MSVC,
+)
+
+# DuckDB's third-party C (jemalloc, Linux's alone), for `copts`: Release's,
+# PIC, C99 and the profile, its warnings off. No Windows branch: no C of
+# DuckDB's is compiled there.
+SQ_DUCKDB_C_COPTS = _duckdb_flags(
+    macos_arm64 = _duckdb_c("macos_arm64") + ["-w"],
+    linux_x86_64 = _duckdb_c("linux_x86_64") + ["-w"],
+    linux_aarch64 = _duckdb_c("linux_aarch64") + ["-w"],
+    windows = [],
+)
+
+# A third-party library's warnings off (disable_target_warnings): -w, MSVC's
+# /W0.
+SQ_DUCKDB_NO_WARNINGS = sq_by_compiler(
+    "DuckDB's third-party warnings off",
+    apple = ["-w"],
+    llvm = ["-w"],
+    msvc = ["/W0"],
+)
+
+# A third-party library's symbols hidden (CMAKE_CXX_VISIBILITY_PRESET
+# hidden: fsst, mbedtls, re2); nothing under MSVC.
+SQ_DUCKDB_HIDDEN = sq_by_compiler(
+    "DuckDB's third-party hidden symbols",
+    apple = ["-fvisibility=hidden"],
+    llvm = ["-fvisibility=hidden"],
+    msvc = [],
+)
+
+# re2's own (third_party/re2/CMakeLists.txt): C++17 again with GNU and
+# Clang; under MSVC its warnings off and UTF-8 sources.
+SQ_DUCKDB_RE2_COPTS = sq_by_compiler(
+    "re2's own compile options",
+    apple = ["-std=c++17"],
+    llvm = ["-std=c++17"],
+    msvc = [
+        "/wd4100",
+        "/wd4201",
+        "/wd4456",
+        "/wd4457",
+        "/wd4702",
+        "/wd4815",
+        "/utf-8",
+    ],
+)
+
+# DuckDB's definitions on Linux: jemalloc, its allocator there alone
+# (DuckDB's CMakeLists.txt adds the define to CMAKE_CXX_FLAGS, every C++
+# compile), nowhere else.
+_DUCKDB_JEMALLOC = sq_by_place(
+    "DuckDB's jemalloc definition",
+    macos_arm64 = [],
+    linux_x86_64 = ["DUCKDB_ENABLE_JEMALLOC"],
+    linux_aarch64 = ["DUCKDB_ENABLE_JEMALLOC"],
+    windows_x86_64 = [],
+    windows_aarch64 = [],
+)
+
+# src/'s definitions, for `local_defines`: DuckDB's src/CMakeLists.txt's and
+# extension_build_tools.cmake's DUCKDB_BUILD_LIBRARY.
+SQ_DUCKDB_DEFINES = [
+    "DUCKDB",
+    "DUCKDB_BUILD_LIBRARY",
+    "DUCKDB_MAIN_LIBRARY",
+] + _DUCKDB_JEMALLOC
+
+# Its third-party C++ libraries', for `local_defines`.
+SQ_DUCKDB_THIRD_PARTY_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + _DUCKDB_JEMALLOC
+
+# Its third-party C's (jemalloc), for `local_defines`: no C++ flag reaches C.
+SQ_DUCKDB_C_DEFINES = ["DUCKDB_BUILD_LIBRARY"]
+
+# re2's own definitions: RE2_ON_VALGRIND everywhere, and on Windows its
+# windows.h and CRT definitions.
+SQ_DUCKDB_RE2_DEFINES = ["RE2_ON_VALGRIND"] + sq_by_compiler(
+    "re2's own definitions",
+    apple = [],
+    llvm = [],
+    msvc = [
+        "UNICODE",
+        "_UNICODE",
+        "STRICT",
+        "NOMINMAX",
+        "_CRT_SECURE_NO_WARNINGS",
+        "_SCL_SECURE_NO_WARNINGS",
+    ],
+)

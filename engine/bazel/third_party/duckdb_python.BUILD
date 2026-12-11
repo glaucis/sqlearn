@@ -5,6 +5,13 @@
 
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@sqlearn//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
+load(
+    "@sqlearn//engine/bazel/third_party:duckdb_targets.bzl",
+    "sq_duckdb_compile_includes",
+    "sq_duckdb_core",
+    "sq_duckdb_third_party",
+    "sq_duckdb_version",
+)
 
 package(default_visibility = ["//visibility:public"])
 
@@ -146,6 +153,30 @@ cc_library(
         "third_party/zstd/include",
     ]],
     deps = [":duckdb_headers"],
+)
+
+# DuckDB built by Bazel (part 5 of the build loop,
+# engine/bazel/third_party/duckdb_targets.bzl): its include folders for its
+# own compiles, its version group's definitions from the pins, its
+# third-party libraries (duckdb_<library>), and all of src/ in unity groups,
+# :duckdb_core. Each is compiled in release alone (sanitize's on macOS),
+# through the transition: never in the command's flavour.
+sq_duckdb_compile_includes(
+    name = "duckdb_compile_includes",
+    # DuckDB's test framework and its IMDB data are no compile's.
+    exclude = _NOT_SOURCES + [
+        _DUCKDB + "third_party/catch/**",
+        _DUCKDB + "third_party/imdb/**",
+    ],
+)
+
+sq_duckdb_version(name = "duckdb_version")
+
+sq_duckdb_core(
+    name = "duckdb_core",
+    includes = ":duckdb_compile_includes",
+    third_party = sq_duckdb_third_party(includes = ":duckdb_compile_includes"),
+    version = ":duckdb_version",
 )
 
 # Every source under DuckDB's src/, which the wrappers of its groups

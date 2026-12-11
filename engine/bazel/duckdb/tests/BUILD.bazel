@@ -1,7 +1,9 @@
 # The tests of DuckDB's unity groups (engine/bazel/duckdb/unity.bzl): the
 # wrapper a group writes, that one group's wrapper compiles under the release
 # flavour with DuckDB's headers, and that no include of a wrapper reaches a
-# path too long for MSVC on Windows. Its tests:
+# path too long for MSVC on Windows; and of DuckDB built by Bazel
+# (engine/bazel/third_party/duckdb_targets.bzl): its src/ groups, and the
+# flags its core and third-party code are compiled with. Its tests:
 #   tools/bin/bazel test //engine/bazel/duckdb/tests:all
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -11,7 +13,9 @@ load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
-load(":unity_test.bzl", "sq_unity_paths_test", "sq_unity_wrapper_test")
+load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED")
+load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+load(":unity_test.bzl", "sq_duckdb_groups_test", "sq_unity_paths_test", "sq_unity_wrapper_test")
 
 # src/common/types's sources in the order its CMakeLists.txt lists them,
 # which is the order CMake's add_library_unity writes them in.
@@ -169,6 +173,130 @@ sq_unity_paths_test(
     size = "small",
     srcs = ["@duckdb_python//:unity_src_sources"],
     output_root = "D:/sqb/" + "0" * 32 + "/execroot/_main/",
+)
+
+# DuckDB's src/ as Bazel groups it (@duckdb_python//:duckdb_core): 141
+# groups, one a folder with sources, found by pattern, each with all its
+# folder's sources but the three split folders': the allocator takes
+# jemalloc's on Linux alone, the standard one elsewhere, as DuckDB's
+# src/common/allocator/CMakeLists.txt chooses; main/extension leaves the
+# dynamic install and load to the loadable-extension archive, and main/http
+# the httplib client to its own (CMake's duckdb_loadable_extensions and
+# duckdb_httplib, task 3 of part 5).
+_SPLIT = {
+    "src/main/extension": [
+        "extension_install_dynamic.cpp",
+        "extension_load_dynamic.cpp",
+    ],
+    "src/main/http": ["http_client_httplib.cpp"],
+}
+
+sq_duckdb_groups_test(
+    name = "duckdb_groups_test",
+    size = "small",
+    count = 141,
+    groups = "@duckdb_python//:duckdb_core_groups",
+    include_root = "external/duckdb",
+    sources = ["@duckdb_python//:unity_src_sources"],
+    split = sq_by_place(
+        "the allocator DuckDB's src/ leaves out",
+        linux_aarch64 = _SPLIT | {"src/common/allocator": ["allocator_standard.cpp"]},
+        linux_x86_64 = _SPLIT | {"src/common/allocator": ["allocator_standard.cpp"]},
+        macos_arm64 = _SPLIT | {"src/common/allocator": ["allocator_jemalloc.cpp"]},
+        windows_aarch64 = _SPLIT | {"src/common/allocator": ["allocator_jemalloc.cpp"]},
+        windows_x86_64 = _SPLIT | {"src/common/allocator": ["allocator_jemalloc.cpp"]},
+    ),
+)
+
+# DuckDB's flags on macOS, written here from the reference, the compile
+# database of DuckDB's CMake step
+# (bazel-out/darwin_arm64-fastbuild-release/bin/engine/bazel/duckdb/report/compile_commands.json),
+# not read from engine/bazel/flags.bzl, which they hold: CMake's Release
+# levels, the sections, C++17, position-independent code, Clang's
+# thread-safety warning (DuckDB's CMakeLists.txt gives it to Clang) and the
+# architecture profile, apple-m1. The version numbers CMake gives every
+# compile (DUCKDB_MAJOR_VERSION and the others) are not among them: no
+# source reads them, only version.rc, the Windows resource of DuckDB's
+# shared library, which is not built.
+_DUCKDB_MACOS = [
+    "-O3",
+    "-DNDEBUG",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-std=c++17",
+    "-fPIC",
+    "-Wthread-safety",
+    "-mcpu=apple-m1",
+]
+
+# DuckDB's own include folders (its CMakeLists.txt's include_directories),
+# each under the repository's folder.
+_DUCKDB_FOLDERS = [
+    "src/include",
+    "third_party/fsst",
+    "third_party/fmt/include",
+    "third_party/re2",
+    "third_party/utf8proc/include",
+    "third_party/zstd/include",
+]
+
+# Each given as -I, as DuckDB's CMake gives them.
+_DUCKDB_INCLUDES = ["-I*/external/duckdb/" + folder for folder in _DUCKDB_FOLDERS]
+
+# What none of DuckDB's compiles carries: sqlearn's warnings, its language
+# and its floating-point rule, and a DuckDB folder as a bare path, the value
+# of -isystem or -iquote (Bazel's own -isystem of the repository's roots,
+# the external_include_paths feature, is not DuckDB's folder).
+_NOT_DUCKDB = [
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-std=c++23",
+    "-ffp-contract=off",
+] + ["external/*/external/duckdb/" + folder for folder in _DUCKDB_FOLDERS]
+
+# The release compile of each of DuckDB's src/ groups carries exactly its
+# flags, none missing and none beyond the toolchain's own; its third-party
+# code the same with its own definitions and -w (zstd's, whose CMakeLists.txt
+# turns its warnings off), never src/'s DUCKDB and DUCKDB_MAIN_LIBRARY. Read
+# in release, the flavour DuckDB is built in. macOS's alone, where the
+# reference is: Linux arm64, Linux x86-64 and Windows have their branches in
+# flags.bzl, written from DuckDB's CMake, and task 6 of part 5 adds and
+# proves their cases where they run (a test that cannot run where it is
+# written asserts nothing).
+sq_args_test(
+    name = "duckdb_flags_test",
+    size = "small",
+    compile = COMPILE_ALLOWED + _DUCKDB_MACOS,
+    defines = [
+        "DUCKDB",
+        "DUCKDB_BUILD_LIBRARY",
+        "DUCKDB_MAIN_LIBRARY",
+    ],
+    in_release = True,
+    must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
+        "-DDUCKDB",
+        "-DDUCKDB_BUILD_LIBRARY",
+        "-DDUCKDB_MAIN_LIBRARY",
+    ],
+    never = _NOT_DUCKDB,
+    target = "@duckdb_python//:duckdb_core",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+sq_args_test(
+    name = "duckdb_third_party_flags_test",
+    size = "small",
+    compile = COMPILE_ALLOWED + _DUCKDB_MACOS + ["-w"],
+    defines = ["DUCKDB_BUILD_LIBRARY"],
+    in_release = True,
+    must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
+        "-w",
+        "-DDUCKDB_BUILD_LIBRARY",
+    ],
+    never = _NOT_DUCKDB,
+    target = "@duckdb_python//:duckdb_zstd",
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's
