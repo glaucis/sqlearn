@@ -323,7 +323,9 @@ up() {
         > "$state/machine-state"
 }
 case "$1" in
-system) exit "$(cat "$state/status" 2>/dev/null || echo 0)" ;;
+system)
+    [ -e "$state/hang" ] && sleep 30
+    exit "$(cat "$state/status" 2>/dev/null || echo 0)" ;;
 image)
     case "$2" in
     list) cat "$state/image-list" 2>/dev/null || echo '[]'; exit 0 ;;
@@ -905,12 +907,13 @@ def test_each_volume_is_bounded(spec: _linux_vm.MachineSpec) -> None:
     assert "`sqlearn-linux-cache`" in page
 
 
-def test_the_machine_cleans_its_own_root(
+def test_the_command_in_the_machine_finds_the_cache_volume_as_its_root(
     tmp_path: Path, machine: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The daily clean runs in the machine as on the Mac, at the end of a
-    ``just`` command: against the root the command finds, which is the
-    cache volume's mount, whether the Mac names the root or not."""
+    """The daily clean is part of every ``just`` command (``_command``), in
+    the machine as on the Mac, against the root the command finds: the exec
+    carries the cache volume's mount as that root, or none is passed and the
+    command finds the same path beside the checkout."""
     root = _checkout(tmp_path)
     _made(machine, root)
     assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
@@ -988,8 +991,8 @@ def test_a_volume_of_a_removed_checkout_is_cleaned(
 
 
 def test_an_old_image_is_cleaned(machine: Path) -> None:
-    """Each tag of ``sqlearn-linux`` but the current one goes; Ubuntu's base
-    and other images stay."""
+    """Each tag of ``sqlearn-linux`` but the current one goes, under the
+    registry's name or without it; Ubuntu's base and other images stay."""
     ours = _linux_vm.image_name()
     registry = "docker.io/library"
     (machine / "image-list").write_text(
@@ -997,13 +1000,99 @@ def test_an_old_image_is_cleaned(machine: Path) -> None:
             [
                 {"configuration": {"name": f"{registry}/{ours}"}},
                 {"configuration": {"name": f"{registry}/sqlearn-linux:0123456789ab"}},
+                {"configuration": {"name": "sqlearn-linux:ba9876543210"}},
                 {"configuration": {"name": f"{registry}/ubuntu:latest"}},
             ]
         )
     )
+    old = [f"{registry}/sqlearn-linux:0123456789ab", "sqlearn-linux:ba9876543210"]
+    assert _linux_vm.clean(say=lambda _text: None) == old
+    deleted = [w for w in _calls(machine) if w[:2] == ["image", "delete"]]
+    assert deleted == [["image", "delete", name] for name in old]
+
+
+def test_the_image_the_machine_was_made_from_is_kept(machine: Path) -> None:
+    """``current`` is this checkout's tag; the machine may have been made
+    from another checkout's image, which ``container`` would delete without
+    refusing: it stays."""
+    registry = "docker.io/library"
+    theirs = f"{registry}/sqlearn-linux:0123456789ab"
+    (machine / "machine-state").write_text("stopped\n")
+    (machine / "machine").write_text(
+        json.dumps(
+            [
+                {
+                    "status": {"state": "@STATE@"},
+                    "configuration": {"image": {"reference": theirs}, "mounts": []},
+                }
+            ]
+        )
+    )
+    (machine / "image-list").write_text(
+        json.dumps(
+            [
+                {"configuration": {"name": theirs}},
+                {"configuration": {"name": f"{registry}/sqlearn-linux:ba9876543210"}},
+            ]
+        )
+    )
     assert _linux_vm.clean(say=lambda _text: None) == [
-        f"{registry}/sqlearn-linux:0123456789ab"
+        f"{registry}/sqlearn-linux:ba9876543210"
     ]
+
+
+def test_the_clean_waits_for_no_run(machine: Path) -> None:
+    """A run holds the machine's lock (a build of the image may be under
+    way): the clean does nothing, and does not wait."""
+    (machine / "volume-list").write_text(
+        _volume_listing(("sqlearn-linux-aaaa0001-venv", {"checkout": "/gone"}))
+    )
+    path = _linux_vm.lock_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert _linux_vm.clean(say=lambda _text: None) == []
+    assert not [w for w in _calls(machine) if w[0] in ("volume", "image")]
+
+
+def test_a_hung_service_does_not_hang_the_clean(
+    machine: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each call is time-bounded: a service that never answers leaves
+    everything for the next day, quickly."""
+    (machine / "hang").touch()
+    monkeypatch.setattr(_linux_vm, "CLEAN_SECONDS", 0.3)
+    started = time.monotonic()
+    assert _linux_vm.clean(say=lambda _text: None) == []
+    assert time.monotonic() - started < 5
+
+
+def test_a_checkout_on_a_disk_that_is_away_keeps_its_volumes() -> None:
+    """A path under ``/Volumes`` whose disk is not mounted is away, not gone;
+    one elsewhere that does not exist is gone."""
+    away = _volume_listing(
+        ("sqlearn-linux-aaaa0001-venv", {"checkout": "/Volumes/NoDisk9/sqlearn"}),
+        ("sqlearn-linux-aaaa0002-venv", {"checkout": "/NoSuchFolder9/sqlearn"}),
+    )
+    assert _linux_vm.stale_volumes(json.loads(away)) == ["sqlearn-linux-aaaa0002-venv"]
+
+
+def test_the_cache_volume_is_kept_by_name() -> None:
+    """Whatever label it carries, the shared cache volume is never stale."""
+    listing = json.loads(
+        _volume_listing((_linux_vm.CACHE_VOLUME, {"checkout": "/gone/for/good"}))
+    )
+    assert _linux_vm.stale_volumes(listing) == []
+
+
+def test_a_listing_of_another_shape_raises_nothing(machine: Path) -> None:
+    """A future ``container`` with a list for labels or a number for a name
+    is a clean that does nothing, not a traceback."""
+    (machine / "volume-list").write_text(
+        json.dumps([{"configuration": {"name": "sqlearn-linux-a-venv", "labels": []}}])
+    )
+    (machine / "image-list").write_text(json.dumps([{"configuration": {"name": 5}}]))
+    assert _linux_vm.clean(say=lambda _text: None) == []
 
 
 def test_the_clean_is_quiet_without_container(

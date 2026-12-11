@@ -24,7 +24,7 @@ import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -347,56 +347,116 @@ def build_args() -> list[str]:
 
 
 def _listed(*words: str) -> list[dict[str, Any]]:
-    """Return what ``container <words> --format json`` lists; an empty list
-    when it fails or answers in another shape."""
-    found = _container(*words, "--format", "json")
+    """Return what ``container <words> --format json`` lists, as far as it
+    has the shape this module reads (each item a ``configuration`` with a
+    string ``name`` and, if any, ``labels`` of strings); an empty list when
+    it fails, times out or answers in another shape."""
+    found = _container(*words, "--format", "json", timeout=CLEAN_SECONDS)
     if found.returncode != 0:
         return []
     try:
-        listed = json.loads(found.stdout)
-        return [item for item in listed if isinstance(item["configuration"], dict)]
-    except (ValueError, KeyError, TypeError):
+        items = []
+        for item in json.loads(found.stdout):
+            configuration = item["configuration"]
+            labels = configuration.get("labels") or {}
+            if isinstance(configuration["name"], str) and isinstance(labels, dict):
+                items.append(item)
+        return items
+    except (ValueError, KeyError, TypeError, AttributeError):
         return []
+
+
+def _away(checkout: str) -> bool:
+    """Return whether `checkout` is gone, not just out of reach: a path under
+    ``/Volumes/<name>`` whose disk is not mounted is not gone."""
+    path = Path(checkout)
+    if path.exists():
+        return False
+    parts = path.parts
+    return not (
+        len(parts) > 2 and parts[1] == "Volumes" and not Path(*parts[:3]).exists()
+    )
 
 
 def stale_volumes(listing: Sequence[dict[str, Any]]) -> list[str]:
     """Return the names of the volumes in `listing` whose checkout is gone:
     an overlay (``sqlearn-linux-<hash>-<folder>``) labelled with a path that
     no longer exists. The cache volume, one with no label (made before the
-    label, its checkout unknown) and any not ours are never named."""
+    label, its checkout unknown), any not ours, and one whose checkout lies
+    on a disk under ``/Volumes`` that is not mounted (away, not gone) are
+    never named."""
     names = []
     for item in listing:
         configuration = item["configuration"]
-        name = configuration.get("name", "")
+        name = configuration["name"]
         checkout = (configuration.get("labels") or {}).get(LABEL)
-        if name.startswith(f"{NAME}-") and checkout and not Path(checkout).exists():
+        if (
+            name.startswith(f"{NAME}-")
+            and name != CACHE_VOLUME
+            and checkout
+            and _away(checkout)
+        ):
             names.append(name)
     return names
 
 
-def stale_images(listing: Sequence[dict[str, Any]]) -> list[str]:
+def stale_images(
+    listing: Sequence[dict[str, Any]], keep: Collection[str] = ()
+) -> list[str]:
     """Return the names of the machine's images in `listing` but the current
-    one: ``container`` names a local image under the registry's full name
-    (``docker.io/library/sqlearn-linux:<tag>``)."""
+    one and those in `keep`: ``container`` names a local image under the
+    registry's full name (``docker.io/library/sqlearn-linux:<tag>``). The
+    current tag is this checkout's (a hash of its Containerfile and pins), so
+    `keep` holds the image the machine was made from, which another
+    checkout's clean would otherwise remove: ``container image delete`` does
+    not refuse an image a machine was made from (container 1.7.1)."""
     current = image_name()
     return [
         name
         for item in listing
-        if (name := item["configuration"].get("name", ""))
+        if (name := item["configuration"]["name"])
         .rsplit("/", 1)[-1]
         .startswith(f"{NAME}:")
         and name.rsplit("/", 1)[-1] != current
+        and name not in keep
+        and name.rsplit("/", 1)[-1] not in keep
     ]
+
+
+CLEAN_SECONDS: float = 10
+"""How long each of the clean's ``container`` calls but a delete may take: a
+hung service must not hang the end of a ``just`` command."""
+
+DELETE_SECONDS: float = 60
+"""How long one of the clean's deletes may take."""
+
+
+def _machines_image() -> str | None:
+    """Return the image the machine ``NAME`` was made from, None when there
+    is no machine or it answers in another shape."""
+    found = _container("inspect", NAME, timeout=CLEAN_SECONDS)
+    if found.returncode != 0:
+        return None
+    try:
+        (machine,) = json.loads(found.stdout)
+        reference = machine["configuration"]["image"]["reference"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return reference if isinstance(reference, str) else None
 
 
 def clean(*, say: Callable[[str], None] | None = None) -> list[str]:
     """Remove what the machine left behind that no run needs: the overlay
-    volumes of a checkout that no longer exists (a worktree removed) and the
-    images of an older tag, one at each build of a new image. Part of the
-    daily clean of the Mac's cache root (``_stores.trim_root``); it does
-    nothing where ``container`` is not installed or its service not running,
-    and never starts it. One that cannot be removed (in use by the machine,
-    which was made from it) is left for the next day.
+    volumes of a checkout that no longer exists (a worktree removed; not one
+    whose disk under ``/Volumes`` is away) and the images of an older tag,
+    one at each build of a new image, but the one the machine was made from.
+    Part of the daily clean of the Mac's cache root; it does nothing where
+    ``container`` is not installed or its service not running, and never
+    starts it. It takes the machine's lock without waiting and does nothing
+    when a run holds it (a build of the image is under way). Each ``container``
+    call is time-bounded (``CLEAN_SECONDS``, ``DELETE_SECONDS``): a call that
+    hangs or fails leaves what it was about for the next day, and nothing
+    raises. A volume a machine mounts is refused by ``container`` itself.
 
     Parameters
     ----------
@@ -411,15 +471,28 @@ def clean(*, say: Callable[[str], None] | None = None) -> list[str]:
     say = say or _say
     if shutil.which("container") is None:
         return []
-    if _container("system", "status").returncode != 0:
+    try:
+        with _try_held(lock_path()) as held:
+            if not held:
+                return []
+            return _clean(say)
+    except OSError:
         return []
+
+
+def _clean(say: Callable[[str], None]) -> list[str]:
+    """Remove what ``clean`` removes, the lock held."""
+    if _container("system", "status", timeout=CLEAN_SECONDS).returncode != 0:
+        return []
+    keep = {m for m in [_machines_image()] if m}
     removed = []
     for kind, names in (
         ("volume", stale_volumes(_listed("volume", "list"))),
-        ("image", stale_images(_listed("image", "list"))),
+        ("image", stale_images(_listed("image", "list"), keep)),
     ):
         for name in names:
-            if _container(kind, "delete", name).returncode == 0:
+            done = _container(kind, "delete", name, timeout=DELETE_SECONDS)
+            if done.returncode == 0:
                 removed.append(name)
                 say(f"removed the Linux machine's {kind} {name}")
     return removed
@@ -470,11 +543,21 @@ def _say(text: str) -> None:
     sys.stderr.flush()
 
 
-def _container(*words: str) -> subprocess.CompletedProcess[str]:
-    """Run ``container`` quietly, and return what it said."""
-    return subprocess.run(
-        ["container", *words], check=False, capture_output=True, text=True
-    )
+def _container(
+    *words: str, timeout: float | None = None
+) -> subprocess.CompletedProcess[str]:
+    """Run ``container`` quietly, and return what it said; with a `timeout`,
+    a call that takes longer is killed and answers 124 (as ``timeout(1)``)."""
+    try:
+        return subprocess.run(
+            ["container", *words],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(["container", *words], 124, "", "")
 
 
 def _step(args: Sequence[str]) -> int:
@@ -511,6 +594,23 @@ def _held(path: Path) -> Iterator[None]:
             fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _try_held(path: Path) -> Iterator[bool]:
+    """Hold the lock at `path` if it is free, without waiting; say whether it
+    is held."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
 

@@ -22,10 +22,10 @@ How sqlearn is built, licensed and checked.
 - [0006: Local and offline](0006-local-and-offline.md)
 - [0007: Python 3.12 as the floor](0007-python-3-12-floor.md)
 - [0008: just as the task runner](0008-just-task-runner.md)
-- [0091: Linux arm64 is built on the Mac too](0091-linux-arm64-is-built-on-the-mac-too.md):
-  Apple's `container`, amending ADR 0083.
 - [0090: The build and the checks move to Bazel](0090-the-build-and-the-checks-move-to-bazel.md):
   the cut-over built on 2026-12-07 (part 7 of the move).
+- [0091: Linux arm64 is built on the Mac too](0091-linux-arm64-is-built-on-the-mac-too.md):
+  Apple's `container`, amending ADR 0083.
 - [0010: British prose, American identifiers](0010-british-prose-american-identifiers.md)
 - [0025: Results stored as data, in folders that mirror the package](0025-results-stored-as-data-in-mirrored-folders.md)
 - [0082: Every store has an owner and a cleaner](0082-every-store-has-an-owner-and-a-cleaner.md)

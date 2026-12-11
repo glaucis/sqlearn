@@ -1075,6 +1075,23 @@ def test_a_command_cleans_the_linux_machine_when_due(repo, monkeypatch):
     assert seen == [1]
 
 
+def test_a_failing_linux_clean_has_its_own_line(repo, capfd, monkeypatch):
+    """The Linux machine's clean failing is no fault of the cache root: its
+    own warning and ``Fix:``, the command's result unchanged."""
+
+    def broken(**_):
+        """Fail as a future ``container`` might."""
+        raise AttributeError("labels")
+
+    monkeypatch.setattr(_command._stores, "trim_root", lambda *a, **k: [])
+    monkeypatch.setattr(_command._linux_vm, "clean", broken)
+    assert _command.run("test", ["local", "python"], repo) == 0
+    out = capfd.readouterr().out
+    assert "The Linux machine was not cleaned" in out
+    assert "Fix: container system status" in out
+    assert "cache root was not trimmed" not in out
+
+
 def test_a_trim_that_fails_changes_no_result(repo, capfd, monkeypatch):
     """The pieces passed: a cache that cannot be trimmed is a warning line."""
 

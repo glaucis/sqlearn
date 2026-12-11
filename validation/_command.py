@@ -569,6 +569,18 @@ def _trim(keep: int, root: Path) -> None:
             _stores.trim(keep, None, HOME)
 
 
+def _clean_linux_machine() -> None:
+    """Remove the Linux machine's leftovers (``_linux_vm.clean``); a failure
+    is a warning line of its own and never the cache root's."""
+    try:
+        _linux_vm.clean(say=_say)
+    except Exception as error:  # noqa: BLE001 - nothing may fail the command
+        _say(
+            f"The Linux machine was not cleaned: {error!r}\n"
+            "Fix: container system status; the clean runs again tomorrow"
+        )
+
+
 def _trim_root(root: Path) -> None:
     """Keep the cache root within its bounds, when it is due (once a day).
 
@@ -579,7 +591,7 @@ def _trim_root(root: Path) -> None:
         now = time.time()
         if _stores.due(cache, now):
             _stores.trim_root(cache, now, say=_say)
-            _linux_vm.clean(say=_say)
+            _clean_linux_machine()
     except ValueError as error:
         # cache_root_of's refusal, which carries its own Fix: line.
         _say(f"The cache root was not trimmed: {error}")
