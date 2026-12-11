@@ -192,7 +192,7 @@ cannot be moved by `fetch.sh`); the sandbox's flags; the image's own tools; uid
   binaries are downloads under the ledger's ruling); in it, the volumes
   chowned to 501 and their `lost+found` removed by a first-start step; run
   the tests.
-- [ ] **Step 5: Commit**: `feat: the Linux machine's definition`.
+- [x] **Step 5: Commit**: `feat: the Linux machine's definition`.
 
 ### Task 4: fetch.sh in the machine leaves the Mac's tools alone
 
@@ -295,13 +295,15 @@ its last step moves a new `bin/` over the shared one, and `deep` would move the
 
 - [ ] **Step 1: The pass mark**: `just test linux-vm engine python sql`
   passes on the tree; its time cold (the machine new) and warm, the load
-  recorded.
-- [ ] **Step 2: An incremental rebuild**: one line of
+  recorded. Timed (541 s cold, 24 s warm), not passed: two Python targets fail
+  for want of `unzip`, `cc` and `cmake` in the image (the index plan,
+  "Measured"); waiting on Tomas.
+- [x] **Step 2: An incremental rebuild**: one line of
   `engine/src/core/error.cpp` changed, `just test linux-vm engine` timed,
   then undone.
-- [ ] **Step 3: The memory**: what the machine held, and after it stopped
+- [x] **Step 3: The memory**: what the machine held, and after it stopped
   (the pass mark: its memory back).
-- [ ] **Step 4: The docs** as listed; `just fmt local all`,
+- [x] **Step 4: The docs** as listed; `just fmt local all`,
   `just check local all`, `just verify local`.
-- [ ] **Step 5: Commit**: `docs: the Linux machine measured`, the index
+- [x] **Step 5: Commit**: `docs: the Linux machine measured`, the index
   plan's part 3 row ticked in it.

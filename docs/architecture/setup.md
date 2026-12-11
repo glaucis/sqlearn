@@ -203,6 +203,54 @@ Linux arm64 is built and tested on this Mac in a machine of Apple's
   Ubuntu 24.04.5 LTS on kernel 6.18.56 aarch64, with 5 CPUs and 1 GB unless
   `--cpus` and `--memory` say otherwise.
 
+**How to use it.** `just <task> linux-vm <types> [fast | deep | sweep]` runs
+`just <task> local <types>` in the machine, on the checkout as it is, pushed or
+not, as `just test linux-vm engine python sql`; `check`, `test`, `validate` and
+`build` run there
+([ADR 0091](../adr/0091-linux-arm64-is-built-on-the-mac-too.md),
+`validation/_linux_vm.py`). Each run makes what is missing (the image
+`sqlearn-linux:<tag>` from `tools/linux-vm/Containerfile` and its pins in
+`tools/linux-vm/image.txt`, the volumes, the machine `sqlearn-linux` with 6
+cores and 8 GB), starts the machine, fetches its locked tools for linux-aarch64
+when it has none (`bash tools/fetch.sh` in it), runs the command with its output
+streamed here, and stops the machine whatever happened. The checkout is shared
+at its own path; `tools/.pixi`, `tools/.pixi-bin`, `.venv` and `build` are the
+machine's own volumes laid over it, and its caches are a volume mounted at the
+Mac's cache root path, so nothing the machine does changes what the Mac's own
+commands see. Each volume and its bound is a row of [the stores](stores.md),
+"The Linux machine". `container system start` must have run since the Mac
+started; without `container` or its service a run is refused with a `Fix:` line.
+
+- **One run at a time.** One machine serves every checkout and worktree; a run
+  holds `~/Library/Caches/sqlearn-linux.lock` and a second waits for it. A
+  machine made for another checkout is made again, its volumes kept.
+- **`dry=yes`** says what would run and calls no `container`:
+  `just dry=yes test linux-vm engine`.
+- **Exit codes**: the command's own; 2 for a run refused before the machine
+  did anything; 125 when the machine was not running when it should have been
+  (its failure, not the command's: `container logs sqlearn-linux`, then the
+  same command again); 130 for Ctrl-C and 128 and the signal's number for
+  SIGTERM and SIGHUP, the machine stopped first. The stop is given 60 s, then
+  given up with a `Fix:` line.
+- **The first run's cost**, measured 2026-12-11 (the build loop's index plan,
+  "Measured"): from no machine, with the image built and the cache volume
+  warm from earlier runs, `just test linux-vm engine python sql` took 541 s
+  end to end at load 8 to 11: the four volumes made, the locked tools fetched
+  for linux-aarch64 (Bazel's Linux binary and pixi's environment), uv's Python
+  3.12 (28 MiB), then one Bazel run of 519 s, DuckDB's step built afresh in
+  it. With an empty cache too, the probe's cold `just test local engine` alone
+  took 138.6 s, and the image's own build 509 s. Run again warm: 24 s. One
+  changed line of `engine/src/core/error.cpp`, then `just test linux-vm
+  engine`: 21 s, the machine's start and a new Bazel server in it. The machine
+  holds 2.8 to 4.4 GB of the Mac's memory while it runs, about 6 GB at the
+  cold build's peak, and none once stopped.
+- **What it lacks against GitHub's runner** (found 2026-12-11, open): the
+  image has no `unzip`, which `bazel.yml`'s step "The stamped wheel's name and
+  METADATA, read back" calls (`//tests/checks:test_workflows` fails, exit
+  127), and no `cc` or `cmake` on the `PATH`, with which
+  `//tests/engine:test_extension` builds its test extension (it skips, and
+  its target allows no skip). GitHub's `ubuntu-24.04-arm` has all three.
+
 ### Bazel
 
 Bazel builds the C++ and runs every check and test

@@ -3,8 +3,8 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-10 · Branch: `main` (parts 1 and 2 of the build loop merged,
-not pushed) ·
+Updated: 2026-12-11 · Branch: `build-loop-part-3` (part 3 of the build loop
+built, not merged; parts 1 and 2 merged into `main`, not pushed) ·
 Checks: `just verify local` passed on part 2's last code change `a22b40d`
 (9.3 to 9.5 s, nothing changed, load 19 to 23); on
 `main`, `bazel.yml` green at the merge `6e27a64` on all five
@@ -62,9 +62,23 @@ at load 3 to 17, every full-tier row green (dev 1,107 tests, release 528,
 llvm-dev 485, the sanitizers, fuzzing, mutation, both coverages), and no missed
 rerun named. The plan:
 `docs/plans/archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md`.
-Parts 3 to 7 are not written or started: Linux arm64, Windows arm64, DuckDB in
-Bazel, `just loop` and the hooks, GitHub (waits on the budget). Before Phase 3b
-(his ruling).
+Part 3, Linux arm64 on the Mac, is built on `build-loop-part-3` (2026-12-10
+to 2026-12-11, tasks 1 to 7, each reviewed), not merged, waiting on the final
+review of the branch: Apple's `container` 1.7.1 (Lima not needed), the
+machine `sqlearn-linux` (Ubuntu 24.04 by digest, 6 cores, 8 GB) driven by
+`just <task> linux-vm <types>`, its stores on the stores page, ADR 0091. Its
+pass mark is not met: `just test linux-vm engine python sql` fails
+`//tests/checks:test_workflows` (no `unzip` in the image) and
+`//tests/engine:test_extension` (no `cc` or `cmake`), engine and sql pass.
+Measured 2026-12-11 (the index plan's "Measured"): cold from no machine, the
+cache volume warm, 541 s at load 8 to 11; warm 24 s; one line of `error.cpp`
+21 s; the VM 2.8 to 4.4 GB running, about 6 GB at the cold peak, none once
+stopped. Downloaded and installed on his word ("can you do all for me?",
+2026-12-10): `container` 1.7.1's package (he ran the install), its kernel,
+Ubuntu's image, the image's packages, uv 0.13.13 and just 1.59.0, and the
+locked tools, Bazel and uv's Python 3.12 for linux-aarch64. Parts 4 to 7 are
+not written or started: Windows arm64, DuckDB in Bazel, `just loop` and the
+hooks, GitHub (waits on the budget). Before Phase 3b (his ruling).
 
 The move to Bazel (#106) is merged (`6e27a64`) and closed, the caches and
 branches are cleaned up, and every session of the move is archived.
@@ -103,6 +117,12 @@ distributions, is next and not started.
   or failed.
 
 ## Waiting on the user
+
+- **The Linux machine's image lacks `unzip`, `cc` and `cmake`**, which GitHub's
+  `ubuntu-24.04-arm` has: two Python targets fail in the machine for it, so
+  part 3's pass mark is not met. Add them to `tools/linux-vm/Containerfile`
+  (Ubuntu's packages from the pinned snapshot; the image rebuilt, about 9
+  minutes)? (since 2026-12-11)
 
 - **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
   Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
@@ -199,9 +219,8 @@ and cost (the runners are free: the repository is public).
 1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved), by
    its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
    folder, is done; part 2 (the `external` tests and sharding) is done, its
-   sweep passed; part 3's plan written
-   (`docs/plans/2026-12-10-build-loop-part-3-linux-arm64.md`), waiting on his
-   review; then Linux arm64, Windows
+   sweep passed; part 3 (Linux arm64) built, not merged, waiting on the
+   final review and on his word on the image's missing tools; then Windows
    arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub. Before Phase 3b,
    on his word (2026-12-10: "Yes, all three"). It takes in the old item 2's
    "what still runs twice" where the two meet.
