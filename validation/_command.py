@@ -55,7 +55,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from validation import _bazel, _bazel_runs, _linux_vm, _stores, _tools, _words
+from validation import _bazel, _bazel_runs, _stores, _tools, _words
 
 OPTIONS = {
     "dry": "no",
@@ -78,6 +78,13 @@ REFUSED = 2
 
 IN_THE_MACHINE = ("check", "test", "validate", "build")
 """The tasks ``linux-vm`` runs in the Linux machine on this Mac."""
+
+BUILT_IN_THE_MACHINE = ("engine", "module", "docs")
+"""The types ``build linux-vm`` builds: what lands in Bazel's output or in
+``build/``, the machine's own volumes. The rest write into the checkout,
+which the machine shares with the Mac (``dist/``, the site, the stubs, the
+API's list, the results, the compile database), so the machine never builds
+them."""
 
 VERIFIED = ("check", "test", "validate", "build")
 """The tasks ``verify`` runs, in order: never ``bench`` (ADR 0072), nor
@@ -571,8 +578,14 @@ def _trim(keep: int, root: Path) -> None:
 
 def _clean_linux_machine() -> None:
     """Remove the Linux machine's leftovers (``_linux_vm.clean``); a failure
-    is a warning line of its own and never the cache root's."""
+    is a warning line of its own and never the cache root's. Windows has no
+    machine, nor the ``fcntl`` and ``SIGHUP`` its module needs: it is left
+    out there, and the module imported here alone."""
+    if system() == "windows":
+        return
     try:
+        from validation import _linux_vm
+
         _linux_vm.clean(say=_say)
     except Exception as error:  # noqa: BLE001 - nothing may fail the command
         _say(
@@ -876,6 +889,23 @@ def _verify_dry_full(
     return done, 0
 
 
+def _written_on_the_mac(task: str, types: Sequence[str]) -> str | None:
+    """Return why ``<task> linux-vm <types>`` is refused, with its ``Fix:``
+    line, when a type would write into the checkout the Mac shares; None
+    when every type stays on the machine's own disks."""
+    if task != "build":
+        return None
+    written = [name for name in types if name not in BUILT_IN_THE_MACHINE]
+    if not written:
+        return None
+    return (
+        f"build {' '.join(written)} would write Linux files into the checkout "
+        f"the Mac shares: the Linux machine builds "
+        f"{', '.join(BUILT_IN_THE_MACHINE)} alone.\n"
+        f"Fix: just build local {' '.join(written)}"
+    )
+
+
 def run(task: str, words: Sequence[str], root: Path) -> int:
     """Run the command ``just <task> <words>``.
 
@@ -917,6 +947,12 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         _say(str(refused), error=True)
         return REFUSED
     if read.places == ("linux-vm",):
+        if refused := _written_on_the_mac(task, read.types):
+            _say(refused, error=True)
+            return REFUSED
+        # Imported here: it needs fcntl and SIGHUP, which Windows lacks.
+        from validation import _linux_vm
+
         given = [f"{name}={value}" for name, value in _given()]
         dry = os.environ.get("SQ_DRY") == "yes"
         return _linux_vm.run(root, task, read.types, read.depth, options=given, dry=dry)

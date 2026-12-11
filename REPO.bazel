@@ -29,6 +29,9 @@ ignore_directories([
     # .bazelignore's).
     "tools/.pixi-bin",
     "tools/bin",
+    # What a fetch of before 2026-12-10 left when killed, its work and lock
+    # in tools/ then: kept out until no checkout holds one (.gitignore too).
+    "tools/.fetch*",
     # The scratch folders of the checks and the coverage report.
     ".tmp",
     "htmlcov",

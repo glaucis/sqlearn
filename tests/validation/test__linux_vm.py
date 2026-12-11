@@ -392,7 +392,8 @@ volume)
     esac ;;
 exec)
     case "$*" in
-    *" test -d "*) exit "$(cat "$state/environment" 2>/dev/null || echo 0)" ;;
+    *" tools/fetch.sh"*)
+        exit "$(cat "$state/fetch" 2>/dev/null || echo 0)" ;;
     *" just "*)
         echo "the machine's table"
         [ -e "$state/dies-in-just" ] && echo stopped > "$state/machine-state"
@@ -500,28 +501,45 @@ def test_the_cache_root_is_passed_only_when_named(
 def test_every_command_in_the_machine_runs_as_501(
     tmp_path: Path, machine: Path
 ) -> None:
-    """Each ``exec`` of a run, the environment's check, the fetch and the
-    command, runs as uid 501: a root lookup in the shared folder flips the
-    owners git sees."""
+    """Each ``exec`` of a run, the fetch and the command, runs as uid 501:
+    a root lookup in the shared folder flips the owners git sees."""
     root = _checkout(tmp_path)
     _made(machine, root)
-    (machine / "environment").write_text("1")
     assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
     execs = _execs(machine)
-    assert len(execs) == 3
+    assert len(execs) == 2
     assert any("tools/fetch.sh" in w for w in execs)
     for words in execs:
         assert words[1:3] == ["--user", "501"], words
 
 
-def test_the_environment_is_fetched_only_when_missing(
+def test_the_tools_are_fetched_before_every_command(
     tmp_path: Path, machine: Path
 ) -> None:
-    """When the machine has its locked tools, no fetch runs."""
+    """``tools/fetch.sh`` runs before each command, not only when the
+    machine has no tools: after a change of ``pixi.lock`` or
+    ``checksums.txt`` it brings the machine's tools to the lock (a second
+    when nothing changed), where ``just`` inside would refuse them and
+    nothing else fetches there."""
     root = _checkout(tmp_path)
     _made(machine, root)
-    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
-    assert not [w for w in _execs(machine) if "tools/fetch.sh" in w]
+    for _ in range(2):
+        assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    words = [w[w.index("sqlearn-linux") + 1 :] for w in _execs(machine)]
+    fetch = ["bash", "tools/fetch.sh"]
+    assert [w[:2] for w in words] == [fetch, ["just", "test"]] * 2
+
+
+def test_a_failed_fetch_runs_no_command(tmp_path: Path, machine: Path) -> None:
+    """A fetch that fails gives its code, said by ``fetch.sh`` with its own
+    Fix: line; the command does not run on tools that are not the lock's,
+    and the machine is stopped."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "fetch").write_text("1")
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 1
+    assert not [w for w in _execs(machine) if "just" in w]
+    assert (machine / "machine-state").read_text().strip() == "stopped"
 
 
 def test_a_stopped_machine_is_started(tmp_path: Path, machine: Path) -> None:
@@ -915,6 +933,40 @@ def test_a_worktree_is_mounted_with_its_git(tmp_path: Path, machine: Path) -> No
     assert ["rm", "sqlearn-linux"] in _calls(machine)
     (just,) = [w for w in _execs(machine) if "just" in w]
     assert just[just.index("--workdir") + 1] == str(tree)
+
+
+def test_a_machine_of_an_old_image_is_made_again_and_said_so(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A machine made from an image the pins no longer name is made again,
+    its volumes kept, and the reason said is the image, not a checkout."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    old = "docker.io/library/sqlearn-linux:000000000000"
+    made = (machine / "machine").read_text()
+    reference = f"docker.io/library/{_linux_vm.image_name()}"
+    (machine / "machine").write_text(made.replace(reference, old))
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    assert ["rm", "sqlearn-linux"] in _calls(machine)
+    assert not [w for w in _calls(machine) if w[:2] == ["volume", "create"]]
+    err = capfd.readouterr().err
+    assert f"made from another image ({old})" in err
+    assert "another checkout" not in err
+
+
+def test_a_machine_of_another_checkout_is_said_so(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A machine of the same image whose mounts are another checkout's is
+    said to be made for another checkout."""
+    main = _checkout(tmp_path)
+    _made(machine, main)
+    tree = tmp_path / "work" / "tree"
+    _git("-C", str(main), "worktree", "add", "-q", str(tree))
+    assert _linux_vm.run(tree.resolve(), "test", ["engine"], "fast") == 0
+    err = capfd.readouterr().err
+    assert "made for another checkout" in err
+    assert "another image" not in err
 
 
 def test_each_volume_is_bounded(spec: _linux_vm.MachineSpec) -> None:

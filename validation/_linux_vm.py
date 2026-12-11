@@ -691,16 +691,19 @@ def _running(spec: MachineSpec) -> bool:
     return machine is not None and machine["status"]["state"] == "running"
 
 
-def _same(machine: dict[str, Any], spec: MachineSpec) -> bool:
-    """Return whether `machine` was made from `spec`: its image, and its
-    mounts at the spec's places."""
+def _unlike(machine: dict[str, Any], spec: MachineSpec) -> str | None:
+    """Return how `machine` differs from `spec`, its image first, then its
+    mounts at the spec's places; None when it was made from `spec`."""
     configuration = machine["configuration"]
-    mounts = {m["destination"] for m in configuration["mounts"]}
     # container names a local image under the registry's full name
     # (docker.io/library/sqlearn-linux:<tag>).
     image = configuration["image"]["reference"]
-    ours = image == image_name() or image.endswith(f"/{image_name()}")
-    return ours and {m.target for m in spec.mounts} <= mounts
+    if not (image == image_name() or image.endswith(f"/{image_name()}")):
+        return f"made from another image ({image})"
+    mounts = {m["destination"] for m in configuration["mounts"]}
+    if not {m.target for m in spec.mounts} <= mounts:
+        return "made for another checkout"
+    return None
 
 
 def _made(spec: MachineSpec) -> int:
@@ -772,8 +775,8 @@ def _ready(spec: MachineSpec) -> int:
         if code := _step(build_args()):
             return code
     machine = _inspect(spec)
-    if machine is not None and not _same(machine, spec):
-        _say(f"The machine {spec.name} was made for another checkout: made again.")
+    if machine is not None and (unlike := _unlike(machine, spec)):
+        _say(f"The machine {spec.name} was {unlike}: made again.")
         if machine["status"]["state"] == "running":
             _stop(spec)
         if code := _step(["container", "rm", spec.name]):
@@ -814,17 +817,19 @@ def _exec(root: Path, *words: str) -> list[str]:
 
 
 def _in_the_machine(spec: MachineSpec, root: Path, command: Sequence[str]) -> int:
-    """Make the machine ready, fetch its tools where needed and run
-    `command` in the checkout at `root`."""
+    """Make the machine ready, bring its tools to the lock and run `command`
+    in the checkout at `root`.
+
+    ``tools/fetch.sh`` runs every time: it costs a second when nothing
+    changed, and after a change of ``pixi.lock`` or ``checksums.txt`` it is
+    the only thing that brings the machine's tools to the lock, which
+    ``just`` inside would otherwise refuse."""
     if code := _ready(spec):
         return code
     if not _running(spec):
         return _down(spec)
-    tools = _exec(root, "test", "-d", "tools/.pixi/envs/default")
-    if _container(*tools[1:]).returncode != 0:
-        _say("The machine has no locked tools: fetching them.")
-        if code := _step(_exec(root, "bash", "tools/fetch.sh")):
-            return _down(spec) if not _running(spec) else code
+    if code := _step(_exec(root, "bash", "tools/fetch.sh")):
+        return _down(spec) if not _running(spec) else code
     code = _step(command)
     if code not in (0, STOPPED) and not _running(spec):
         return _down(spec)
@@ -843,10 +848,10 @@ def run(
     """Run ``just <options> <task> local <types> <depth>`` in the machine.
 
     The image, the volumes and the machine are made where missing, the
-    machine started, its locked tools fetched when it has none (a lock
-    changed since is not looked at yet: ``just`` refuses tools that are not
-    the lock's), the command run with its output streamed here, and the
-    machine stopped whatever happened, Ctrl-C, SIGTERM and SIGHUP included,
+    machine started, its locked tools brought to the lock
+    (``tools/fetch.sh``, a second when nothing changed), the command run
+    with its output streamed here, and the machine stopped whatever
+    happened, Ctrl-C, SIGTERM and SIGHUP included,
     under the machine's lock (``lock_path``). The stop itself is deaf to
     them: a signal while it runs is lost, and the command's code stands.
 
@@ -883,7 +888,7 @@ def run(
     if dry:
         print(  # noqa: T201
             f"would make the image, volumes and machine {NAME} where missing, "
-            "start it, fetch its locked tools when it has none, run\n"
+            "start it, run bash tools/fetch.sh in it, then\n"
             f"  {shlex.join(command)}\nand stop it",
             flush=True,
         )

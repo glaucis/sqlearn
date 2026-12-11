@@ -90,6 +90,14 @@ def repo(tmp_path, monkeypatch):
     return root
 
 
+@pytest.fixture(autouse=True)
+def no_linux_clean(monkeypatch):
+    """The Linux machine's clean stands in: a command's daily trim would
+    otherwise run the real one, safe only while no ``container`` is on the
+    PATH."""
+    monkeypatch.setattr(_linux_vm, "clean", lambda **_: [])
+
+
 def calls(repo):
     """Return the stand-ins that ran, in order, each with its depth."""
     log = repo / "calls.log"
@@ -361,6 +369,80 @@ def test_the_linux_machine_takes_check_test_validate_and_build_alone(
     words = ["linux-vm"] if task == "verify" else ["linux-vm", "stale"]
     assert _command.run(task, words, repo) == 2
     assert "Fix:" in capfd.readouterr().err
+
+
+BUILDS = "".join(
+    f"""
+# Build {name}
+[private]
+_build-{name} depth:
+    @echo build {name} {{{{ depth }}}} >> calls.log
+"""
+    for name in (
+        "module",
+        "package",
+        "docs",
+        "site",
+        "stubs",
+        "api",
+        "results",
+        "database",
+    )
+)
+
+
+@pytest.mark.parametrize("name", ["engine", "module", "docs"])
+def test_the_linux_machine_builds_what_stays_on_its_own_disks(repo, monkeypatch, name):
+    """engine and docs build into Bazel's output, module into ``build/``,
+    the machine's own volumes: each runs there."""
+    with (repo / "justfile").open("a") as justfile:
+        justfile.write(BUILDS)
+    given = []
+    monkeypatch.setattr(_linux_vm, "run", lambda *args, **more: given.append(args) or 0)
+    assert _command.run("build", ["linux-vm", name], repo) == 0
+    assert given == [(repo, "build", (name,), "fast")]
+
+
+@pytest.mark.parametrize(
+    "name", ["package", "site", "stubs", "api", "results", "database"]
+)
+def test_the_linux_machine_builds_nothing_into_the_macs_checkout(
+    repo, monkeypatch, capfd, name
+):
+    """A build type that writes into the shared checkout (dist/, the site,
+    the stubs, the API's list, the results, the compile database) would put
+    Linux files into the Mac's: refused with a Fix: line, nothing started."""
+    with (repo / "justfile").open("a") as justfile:
+        justfile.write(BUILDS)
+    monkeypatch.setattr(_linux_vm, "run", lambda *args, **more: pytest.fail("ran"))
+    assert _command.run("build", ["linux-vm", "engine", name], repo) == 2
+    err = capfd.readouterr().err
+    assert f"Fix: just build local {name}" in err
+    assert calls(repo) == []
+
+
+def test_the_command_imports_and_runs_without_the_machines_modules():
+    """On Windows, which has no fcntl and no SIGHUP, ``_command`` imports,
+    and its daily clean leaves the Linux machine out: the machine's module
+    is never imported there."""
+    script = (
+        "import signal, sys\n"
+        "sys.modules['fcntl'] = None\n"
+        "del signal.SIGHUP\n"
+        "from validation import _command\n"
+        "sys.platform = 'win32'\n"
+        "_command._clean_linux_machine()\n"
+        "assert 'validation._linux_vm' not in sys.modules, 'imported'\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=_command.HOME,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == ""
 
 
 SANITIZE = """
@@ -1070,7 +1152,7 @@ def test_a_command_cleans_the_linux_machine_when_due(repo, monkeypatch):
     checkouts that are gone, old images), once a day."""
     seen = []
     monkeypatch.setattr(_command._stores, "trim_root", lambda *a, **k: [])
-    monkeypatch.setattr(_command._linux_vm, "clean", lambda **k: seen.append(1) or [])
+    monkeypatch.setattr(_linux_vm, "clean", lambda **k: seen.append(1) or [])
     assert _command.run("test", ["local", "python"], repo) == 0
     assert seen == [1]
 
@@ -1084,7 +1166,7 @@ def test_a_failing_linux_clean_has_its_own_line(repo, capfd, monkeypatch):
         raise AttributeError("labels")
 
     monkeypatch.setattr(_command._stores, "trim_root", lambda *a, **k: [])
-    monkeypatch.setattr(_command._linux_vm, "clean", broken)
+    monkeypatch.setattr(_linux_vm, "clean", broken)
     assert _command.run("test", ["local", "python"], repo) == 0
     out = capfd.readouterr().out
     assert "The Linux machine was not cleaned" in out

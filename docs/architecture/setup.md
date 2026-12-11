@@ -211,9 +211,11 @@ not, as `just test linux-vm engine python sql`; `check`, `test`, `validate` and
 `validation/_linux_vm.py`). Each run makes what is missing (the image
 `sqlearn-linux:<tag>` from `tools/linux-vm/Containerfile` and its pins in
 `tools/linux-vm/image.txt`, the volumes, the machine `sqlearn-linux` with 6
-cores and 8 GB), starts the machine, fetches its locked tools for linux-aarch64
-when it has none (`bash tools/fetch.sh` in it), runs the command with its output
-streamed here, and stops the machine whatever happened. The checkout is shared
+cores and 8 GB), starts the machine, brings its locked tools for linux-aarch64
+to the lock (`bash tools/fetch.sh` in it, every run: a second when nothing
+changed, and after a change of `tools/pixi.lock` or `tools/checksums.txt` the
+only thing that updates them there), runs the command with its output streamed
+here, and stops the machine whatever happened. The checkout is shared
 at its own path; `tools/.pixi`, `tools/.pixi-bin`, `.venv` and `build` are the
 machine's own volumes laid over it, and its caches are a volume mounted at the
 Mac's cache root path, so nothing the machine does changes what the Mac's own
@@ -223,7 +225,13 @@ started; without `container` or its service a run is refused with a `Fix:` line.
 
 - **One run at a time.** One machine serves every checkout and worktree; a run
   holds `~/Library/Caches/sqlearn-linux.lock` and a second waits for it. A
-  machine made for another checkout is made again, its volumes kept.
+  machine made for another checkout, or from an image the pins no longer name,
+  is made again, its volumes kept, and the run says which.
+- **`build` builds `engine`, `module` and `docs` alone** there: they land in
+  Bazel's output or `build/`, the machine's own disks. The other types write
+  into the checkout the Mac shares (`dist/`, the site, the stubs, the API's
+  list, the results, `compile_commands.json`) and are refused with
+  `Fix: just build local <type>`.
 - **`dry=yes`** says what would run and calls no `container`:
   `just dry=yes test linux-vm engine`.
 - **Exit codes**: the command's own; 2 for a run refused before the machine
