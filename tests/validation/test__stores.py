@@ -227,6 +227,24 @@ def test_a_size_does_not_follow_a_symlink_out_of_the_store(tmp_path: Path) -> No
     assert _stores.size(store) < 50_000
 
 
+def test_a_size_does_not_follow_a_junction_out_of_the_store(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Windows junction, which ``is_symlink`` does not see, counts as
+    itself, not as the big folder it leads to."""
+    store = tmp_path / "store"
+    store.mkdir()
+    (store / "small").write_bytes(b"y" * 10)
+    junction = store / "junction"
+    junction.mkdir()
+    (junction / "big").write_bytes(b"x" * 100_000)
+    real = Path.is_junction
+    monkeypatch.setattr(
+        Path, "is_junction", lambda path: path == junction or real(path)
+    )
+    assert _stores.size(store) < 50_000
+
+
 def test_the_report_names_each_store_its_size_and_its_cleaner(
     tmp_path: Path,
 ) -> None:

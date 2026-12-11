@@ -457,7 +457,8 @@ def size(path: Path) -> int:
     Parameters
     ----------
     path : Path
-        A file or a folder. Symlinks count as themselves and are not followed.
+        A file or a folder. Symlinks, and Windows' junctions, count as
+        themselves and are not followed.
 
     Returns
     -------
@@ -472,7 +473,7 @@ def size(path: Path) -> int:
     # Windows' stat has no st_blocks: there a file counts its bytes.
     blocks = getattr(info, "st_blocks", None)
     total = info.st_size if blocks is None else blocks * _BLOCK
-    if path.is_symlink() or not path.is_dir():
+    if path.is_symlink() or path.is_junction() or not path.is_dir():
         return total
     try:
         with os.scandir(path) as entries:
