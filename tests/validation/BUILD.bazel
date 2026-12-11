@@ -183,6 +183,7 @@ sq_pytest_files(
         "test__wheel.py": {"data": ["//:justfiles"]},
         # Hypothesis writes its examples' database, .hypothesis/, under the
         # root.
+        "test__windows_vm.py": {},
         "test__words.py": {"writable": True},
         "test_duckdb_builds.py": {"imports_sqlearn": True},
         # The benchmarks' pages, and Bazel's manifest of the groups
