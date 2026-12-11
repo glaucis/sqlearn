@@ -10,11 +10,13 @@
   (Windows' `D:/sqb/<hash>/execroot/_main/`, as Bazel's execroot is there),
   is under MSVC's 260 characters (MAX_PATH; DuckDB's CMakeLists.txt, its
   comment on C1083). It says the longest it measured, passed or failed.
-- `sq_duckdb_groups_test`: a test that DuckDB's src/ groups (an
+- `sq_duckdb_groups_test`: a test that DuckDB's src/ unity groups (an
   sq_duckdb_groups target) are as many as expected, each the sources of
-  one folder found by pattern, every folder with sources a group, and the
-  split folders, whose group leaves sources to another target, leaving out
-  exactly the files named. It says what it found, passed or failed.
+  one folder found by pattern; that the folders DuckDB's CMake compiles
+  file by file are compiled one source a unit; that every folder with
+  sources is taken whole; and that the split folders, which leave sources
+  to another target, leave out exactly the files named. It says what it
+  found, passed or failed.
 """
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
@@ -155,49 +157,72 @@ def _folder(source, include_root):
     return paths.dirname(source.owner.name.removeprefix(include_root + "/"))
 
 def _groups_impl(ctx):
-    groups = ctx.attr.groups[SqDuckdbGroupsInfo].groups
+    info = ctx.attr.groups[SqDuckdbGroupsInfo]
     root = ctx.attr.include_root
+    per_file = ctx.attr.per_file
     problems = []
-    if len(groups) != ctx.attr.count:
-        problems.append("{} groups, not {}".format(len(groups), ctx.attr.count))
+    if len(info.groups) != ctx.attr.count:
+        problems.append("{} unity groups, not {}".format(len(info.groups), ctx.attr.count))
 
     # Every source of the tree, by folder.
     tree = {}
     for source in ctx.files.sources:
         tree.setdefault(_folder(source, root), []).append(source.basename)
 
-    seen = {}
-    for group in groups:
+    # What each folder's units take: a unity group's sources, or one
+    # source a unit in a folder compiled file by file.
+    taken = {}
+    unity = {}
+    for group in info.groups:
         folders = sorted({_folder(source, root): True for source in group.sources})
         if len(folders) != 1:
             problems.append("{} takes the sources of {} folders, not one: {}".format(group.group, len(folders), ", ".join(folders)))
             continue
         folder = folders[0]
-        if folder in seen:
-            problems.append("{} and {} are both of {}".format(seen[folder], group.group, folder))
-        seen[folder] = group.group
-        taken = sorted([source.basename for source in group.sources])
-        left = sorted([name for name in tree.get(folder, []) if name not in taken])
-        strays = [name for name in taken if name not in tree.get(folder, [])]
+        if folder in unity:
+            problems.append("{} and {} are both of {}".format(unity[folder], group.group, folder))
+        if folder in per_file:
+            problems.append("{} is a unity group of {}, which is compiled file by file".format(group.group, folder))
+        unity[folder] = group.group
+        taken.setdefault(folder, []).extend([source.basename for source in group.sources])
+    for unit in info.per_file:
+        if len(unit.sources) != 1:
+            problems.append("{} compiles {} sources, not one".format(unit.group, len(unit.sources)))
+            continue
+        folder = _folder(unit.sources[0], root)
+        if folder not in per_file:
+            problems.append("{} compiles {} of {} alone, which is a unity group's folder".format(unit.group, unit.sources[0].basename, folder))
+        taken.setdefault(folder, []).append(unit.sources[0].basename)
+
+    for folder in sorted(taken):
+        names = taken[folder]
+        counts = {}
+        for n in names:
+            counts[n] = counts.get(n, 0) + 1
+        twice = sorted([n for n, c in counts.items() if c > 1])
+        if twice:
+            problems.append("{} takes {} more than once".format(folder, ", ".join(twice)))
+        strays = [n for n in names if n not in tree.get(folder, [])]
         if strays:
-            problems.append("{} takes {}, not among the tree's sources of {}".format(group.group, ", ".join(strays), folder))
+            problems.append("{} takes {}, not among the tree's sources".format(folder, ", ".join(strays)))
+        left = sorted([n for n in tree.get(folder, []) if n not in names])
         expected = sorted(ctx.attr.split.get(folder, []))
         if left != expected:
-            problems.append("{} leaves out of {} {}, not {}".format(
-                group.group,
-                folder,
-                ", ".join(left) or "nothing",
-                ", ".join(expected) or "nothing",
-            ))
+            problems.append("{} leaves out {}, not {}".format(folder, ", ".join(left) or "nothing", ", ".join(expected) or "nothing"))
     for folder in sorted(tree):
-        if folder not in seen:
-            problems.append("{} has sources and no group".format(folder))
+        if folder not in taken:
+            problems.append("{} has sources and no unit".format(folder))
+    for folder in sorted(per_file):
+        if folder not in taken:
+            problems.append("{}, to be compiled file by file, has no unit".format(folder))
     for folder in sorted(ctx.attr.split):
-        if folder not in seen:
-            problems.append("the split folder {} has no group".format(folder))
+        if folder not in taken:
+            problems.append("the split folder {} has no unit".format(folder))
 
-    said = "{} groups of DuckDB's src/, each a folder's sources ({} split): {}".format(
-        len(groups),
+    said = "{} unity groups of DuckDB's src/, and {} folders file by file ({} units), each a folder's sources ({} split): {}".format(
+        len(info.groups),
+        len(per_file),
+        len(info.per_file),
         len(ctx.attr.split),
         "as expected" if not problems else "\n  " + "\n  ".join(problems),
     )
@@ -213,10 +238,10 @@ def _groups_impl(ctx):
 
 sq_duckdb_groups_test = rule(
     implementation = _groups_impl,
-    doc = "A test that DuckDB's src/ groups are `count`, each the sources of one folder, every folder with sources one group, and `split`'s folders leaving out exactly the files it names.",
+    doc = "A test that DuckDB's src/ unity groups are `count`, each the sources of one folder, `per_file`'s folders compiled one source a unit, every folder with sources taken whole, and `split`'s folders leaving out exactly the files it names.",
     attrs = {
         "count": attr.int(
-            doc = "The number of groups.",
+            doc = "The number of unity groups.",
             mandatory = True,
         ),
         "groups": attr.label(
@@ -227,6 +252,9 @@ sq_duckdb_groups_test = rule(
         "include_root": attr.string(
             doc = "The folder of the sources' repository the groups' folders are relative to.",
             mandatory = True,
+        ),
+        "per_file": attr.string_list(
+            doc = "The folders compiled file by file, as DuckDB's CMake compiles them (add_library, not add_library_unity).",
         ),
         "sources": attr.label_list(
             doc = "Every source of the tree the groups are of.",

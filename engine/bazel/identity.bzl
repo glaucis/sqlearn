@@ -104,6 +104,31 @@ sq_version_file = rule(
 # (engine/bazel/duckdb/static_extensions.bzl) read the pins with it.
 SQ_PIN_READER = r"""pin() { sed -n "s/^set($1 \"\(.*\)\")$/\1/p" "$pins"; }"""
 
+# DuckDB's two pins in an action's shell, read with SQ_PIN_READER into
+# $tag and $commit, each refused, with a Fix: line, when its line is
+# missing or a C or C++ string literal cannot hold it as it is (a quote, a
+# backslash, or the bar and ampersand the actions' sed takes as its own).
+# The build identity and DuckDB's version header
+# (engine/bazel/third_party/duckdb_targets.bzl) read them with it.
+SQ_DUCKDB_PINS = SQ_PIN_READER + r"""
+tag=$(pin SQ_DUCKDB_TAG)
+commit=$(pin SQ_DUCKDB_COMMIT)
+if [ -z "$tag" ] || [ -z "$commit" ]; then
+  echo "$pins has no SQ_DUCKDB_TAG or SQ_DUCKDB_COMMIT line of the form set(NAME \"value\")." >&2
+  echo "Fix: keep each pin as one set(NAME \"value\") line" >&2
+  exit 1
+fi
+for value in "$tag" "$commit"; do
+  case "$value" in
+    *'"'* | *'\'* | *'|'* | *'&'*)
+      echo "\"$value\" is no value a C++ string literal holds as it is." >&2
+      echo "Fix: give it no quote, backslash, bar or ampersand" >&2
+      exit 1
+      ;;
+  esac
+done
+"""
+
 # $1 the compiler, $2 the template, $3 pins.cmake, $4 the header, $5 the
 # build type, $6 the target, $7 sqlearn's version (checked by sq_version),
 # $8 the source MSVC's preprocessor reads (a declared input, _MSC_PROBE).
@@ -145,15 +170,8 @@ case "$cxx" in
   fi
   ;;
 esac
-""" + SQ_PIN_READER + r"""
-tag=$(pin SQ_DUCKDB_TAG)
-commit=$(pin SQ_DUCKDB_COMMIT)
-if [ -z "$tag" ] || [ -z "$commit" ]; then
-  echo "$pins has no SQ_DUCKDB_TAG or SQ_DUCKDB_COMMIT line of the form set(NAME \"value\")." >&2
-  echo "Fix: keep each pin as one set(NAME \"value\") line" >&2
-  exit 1
-fi
-for value in "$compiler" "$tag" "$commit" "$build_type" "$target"; do
+""" + SQ_DUCKDB_PINS + r"""
+for value in "$compiler" "$build_type" "$target"; do
   case "$value" in
     *'"'* | *'\'* | *'|'* | *'&'*)
       echo "\"$value\" is no value a C++ string literal holds as it is." >&2

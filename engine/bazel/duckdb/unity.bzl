@@ -6,17 +6,18 @@ translation unit, as it does under DuckDB's own build.
 
 - `sq_duckdb_unity(name, group, srcs, defines = {}, preamble = [],
   include_root)`: writes `ub_<group>.cpp`: each of `defines` as a
-  `#define NAME VALUE` line, by name, then one `#include <path>` a header
-  of `preamble` (a generated header of the group's own definitions, whose
-  values an action gives: the version group's, engine/bazel/third_party/
-  duckdb_targets.bzl), then one `#include <path>` a source, in the order
-  `srcs` gives them (DuckDB's groups give them as their glob finds them,
-  by name), each path relative to `include_root`, a folder of the sources'
-  repository; a preamble header's relative to its own repository's output
-  folder. It returns the wrapper as its one file, a `CcInfo` whose
-  compilation context declares the sources and the preamble as headers
-  (textual ones) and gives their roots as include folders (`-I`, MSVC's
-  `/I`), and an `SqDuckdbUnityInfo` naming the group and its sources: a
+  `#define NAME VALUE` line, by name, then one `#include "<name>"` a
+  header of `preamble` (a generated header of the group's own
+  definitions, whose values an action gives: the version group's,
+  engine/bazel/third_party/duckdb_targets.bzl), linked beside the wrapper
+  so no include folder of its reaches another compile, then one
+  `#include <path>` a source, in the order `srcs` gives them (DuckDB's
+  groups give them as their glob finds them, by name), each path relative
+  to `include_root`, a folder of the sources' repository. It returns the
+  wrapper as its one file, a `CcInfo` whose compilation context declares
+  the sources and the preamble as headers (textual ones) and gives the
+  include root as an include folder (`-I`, MSVC's `/I`), and an
+  `SqDuckdbUnityInfo` naming the group and its sources: a
   `cc_library` with the target in both its `srcs` and its `deps` (or
   `implementation_deps`) compiles the wrapper, the files it includes among
   the compile's inputs, so the sandbox holds them and Bazel's check of the
@@ -26,7 +27,7 @@ translation unit, as it does under DuckDB's own build.
   library, each its name and its sources, for the test that they are a
   folder's each (//engine/bazel/duckdb/tests:duckdb_groups_test).
 
-The includes are `<...>`, never `"..."`, and relative to the include root,
+A source's include is `<...>`, never `"..."`, and relative to the include root,
 never absolute: no path of a checkout reaches the wrapper, so its compile is
 the same in every checkout, and MSVC does not join the wrapper's own folder
 to the path (it applies MAX_PATH to that joined path: DuckDB's
@@ -40,14 +41,17 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 SqDuckdbUnityInfo = provider(
     doc = "One unity group: its name and the sources its wrapper includes.",
     fields = {
-        "group": "The group's name, as add_library_unity names it.",
+        "group": "The group's name, `ub_<group>.cpp` its wrapper's.",
         "sources": "The sources its wrapper includes, in its order (Files).",
     },
 )
 
 SqDuckdbGroupsInfo = provider(
     doc = "The unity groups of a library.",
-    fields = {"groups": "Each group's SqDuckdbUnityInfo, in the order given."},
+    fields = {
+        "groups": "Each unity group's SqDuckdbUnityInfo, in the order given.",
+        "per_file": "Each one-source unit's SqDuckdbUnityInfo, of the folders compiled file by file.",
+    },
 )
 
 def _root_of(source, include_root):
@@ -67,14 +71,16 @@ def _impl(ctx):
     root = list(roots)[0]
     lines = ["#define {} {}".format(name, ctx.attr.defines[name]) for name in sorted(ctx.attr.defines)]
 
-    # The preamble's headers, each relative to its own repository's folder
-    # under its output root (a generated header's root is bazel-out's).
-    preamble = ctx.files.preamble
-    preamble_roots = {}
-    for header in preamble:
-        header_root = paths.join(header.root.path, header.owner.workspace_root)
-        preamble_roots[header_root] = True
-        lines.append("#include <{}>".format(header.path.removeprefix(header_root + "/")))
+    # The preamble's headers, each linked beside the wrapper and included
+    # as "<name>", found in the wrapper's own folder: no include folder of
+    # theirs reaches the library's other compiles. The path cl joins is the
+    # wrapper's folder and a short name, far under MSVC's limit.
+    preamble = []
+    for header in ctx.files.preamble:
+        beside = ctx.actions.declare_file("{}/{}".format(ctx.label.name, header.basename))
+        ctx.actions.symlink(output = beside, target_file = header)
+        preamble.append(beside)
+        lines.append("#include \"{}\"".format(header.basename))
     for source in sources:
         if not source.path.startswith(root + "/"):
             fail("sq_duckdb_unity(name = \"{}\"): {} is not under the include root {}.\nFix: give an include_root that holds every source".format(
@@ -89,7 +95,7 @@ def _impl(ctx):
     context = cc_common.create_compilation_context(
         headers = depset(sources + preamble),
         direct_textual_headers = sources + preamble,
-        includes = depset([root] + sorted(preamble_roots)),
+        includes = depset([root]),
     )
     return [
         DefaultInfo(files = depset([wrapper])),
@@ -98,7 +104,10 @@ def _impl(ctx):
     ]
 
 def _groups_impl(ctx):
-    return [SqDuckdbGroupsInfo(groups = [group[SqDuckdbUnityInfo] for group in ctx.attr.groups])]
+    return [SqDuckdbGroupsInfo(
+        groups = [group[SqDuckdbUnityInfo] for group in ctx.attr.groups],
+        per_file = [unit[SqDuckdbUnityInfo] for unit in ctx.attr.per_file],
+    )]
 
 sq_duckdb_groups = rule(
     implementation = _groups_impl,
@@ -108,6 +117,10 @@ sq_duckdb_groups = rule(
             doc = "The library's sq_duckdb_unity targets.",
             providers = [SqDuckdbUnityInfo],
             mandatory = True,
+        ),
+        "per_file": attr.label_list(
+            doc = "The library's one-source units, of the folders compiled file by file.",
+            providers = [SqDuckdbUnityInfo],
         ),
     },
     provides = [SqDuckdbGroupsInfo],
@@ -121,7 +134,7 @@ sq_duckdb_unity = rule(
             doc = "The group's own definitions, NAME to VALUE, written as `#define` lines before the includes, by name.",
         ),
         "group": attr.string(
-            doc = "The group's name, as add_library_unity names it (`duckdb_common_types`): the wrapper is `ub_<group>.cpp`.",
+            doc = "The group's name (`duckdb_common_types`): the wrapper is `ub_<group>.cpp`.",
             mandatory = True,
         ),
         "include_root": attr.string(

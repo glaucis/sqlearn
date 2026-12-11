@@ -1,7 +1,9 @@
 """DuckDB built by Bazel's own rules (part 5 of the build loop,
 docs/plans/2026-12-11-build-loop-part-5-duckdb-in-bazel.md), loaded by
 engine/bazel/third_party/duckdb_python.BUILD: DuckDB's src/ in unity groups,
-one a folder as its CMake groups them (engine/bazel/duckdb/unity.bzl), and
+one a folder as its CMake's add_library_unity groups them
+(engine/bazel/duckdb/unity.bzl), the folders it compiles file by file
+compiled file by file, and
 its third-party libraries, each with DuckDB's own flags
 (engine/bazel/flags.bzl's `SQ_DUCKDB_*`), never ours.
 
@@ -11,9 +13,15 @@ its third-party libraries, each with DuckDB's own flags
   `<name>_groups`, its groups (sq_duckdb_groups), for
   //engine/bazel/duckdb/tests:duckdb_groups_test. Its groups are found by
   pattern, one a folder of src/ with sources, each the folder's sources by
-  name, so a new or moved file needs no edit here; three folders are split
-  (`_SPLIT`, `_BY_PLACE`), and two groups take their own definitions
-  (`_DEFINES`, `_PREAMBLE`).
+  name, so a new or moved file needs no edit here; the folders of
+  `_PER_FILE`, which DuckDB's CMake compiles file by file, take one
+  one-source wrapper a source instead; three folders are split (`_SPLIT`,
+  the allocator), and two folders take their own definitions (`_DEFINES`,
+  `_VERSION_GROUP`'s header). A group's name is `duckdb_` and its folder
+  under src/ (`ub_<name>.cpp` its wrapper): near CMake's add_library_unity
+  name, not always the same (src/function/table/version is CMake's
+  duckdb_func_table_version, src/main/http its duckdb_common_http); a
+  one-source unit's is the source's stem, short for Windows' paths.
 - `sq_duckdb_third_party()`: one `cc_library` a compiled third-party
   library of DuckDB's (`duckdb_<library>`, CMake's names), each from its
   CMakeLists.txt's explicit list of sources, never a pattern: a file
@@ -32,7 +40,7 @@ its third-party libraries, each with DuckDB's own flags
   DUCKDB_SOURCE_ID, the pinned commit's first ten characters in lower
   case, and DUCKDB_VERSION, the pinned tag, read from
   engine/cmake/pins.cmake by an action when it runs (one place for the
-  pins). A comment edit there reruns the action alone, whose header comes
+  pins), with the build identity's reader and checks (SQ_DUCKDB_PINS). A comment edit there reruns the action alone, whose header comes
   out byte for byte the same, so no compile of DuckDB's reruns.
 
 The version numbers DuckDB's CMake gives every compile
@@ -58,7 +66,7 @@ load(
     "SQ_DUCKDB_THIRD_PARTY_COPTS",
     "SQ_DUCKDB_THIRD_PARTY_DEFINES",
 )
-load("//engine/bazel:identity.bzl", "SQ_PIN_READER")
+load("//engine/bazel:identity.bzl", "SQ_DUCKDB_PINS")
 load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_groups", "sq_duckdb_unity")
 
@@ -94,12 +102,27 @@ _DEFINES = {
     "src/main/extension": {"DUCKDB_EXTENSION_DIRECTORIES": "\"~/.duckdb/extensions\""},
 }
 
+# The folders DuckDB's CMake compiles file by file: their CMakeLists.txt
+# make a plain add_library(... OBJECT ...), not add_library_unity
+# (src/common/vector_operations/CMakeLists.txt and
+# src/main/extension/CMakeLists.txt at v2.0.1). Each source is compiled
+# alone, through a one-source wrapper, so it stays in the one library of
+# src/ (a second cc_library would be a second archive, which GNU ld's one
+# pass over src/'s cycles cannot take) and main/extension's definition
+# stays a #define before any include, as `-D` is for CMake's compile.
+# Task 7's version check compares add_library and add_library_unity for
+# each folder at a bump, so a folder that changes kind is named.
+_PER_FILE = [
+    "src/common/vector_operations",
+    "src/main/extension",
+]
+
 # The group whose definitions come from the pins, by sq_duckdb_version's
 # header.
 _VERSION_GROUP = "src/function/table/version"
 
 def _group_name(folder):
-    """Return a folder's group name, as add_library_unity's names go: duckdb_ and the folder under src/."""
+    """Return a folder's group name: duckdb_ and the folder under src/, near add_library_unity's, not always the same."""
     return "duckdb_" + folder.removeprefix("src/").replace("/", "_")
 
 def sq_duckdb_core(name, version, includes, third_party):
@@ -117,6 +140,8 @@ def sq_duckdb_core(name, version, includes, third_party):
         by_folder.setdefault(paths.dirname(relative), []).append(paths.basename(relative))
 
     groups = []
+    units = []
+    stems = {}
     for folder in sorted(by_folder):
         names = sorted(by_folder[folder])
         left = _SPLIT.get(folder, [])
@@ -135,6 +160,26 @@ def sq_duckdb_core(name, version, includes, third_party):
                 windows_aarch64 = [_DUCKDB + folder + "/" + _STANDARD_ALLOCATOR],
             )
         group = _group_name(folder)
+        if folder in _PER_FILE:
+            if folder == _ALLOCATOR or folder == _VERSION_GROUP:
+                fail("sq_duckdb_core: {} is both compiled file by file and chosen by place or versioned.\nFix: give it one kind in engine/bazel/third_party/duckdb_targets.bzl".format(folder))
+            for source in srcs:
+                # Named by the source's stem alone, short, for Windows'
+                # 260 characters (the wrapper's path is under its
+                # target's folder).
+                unit = paths.basename(source).removesuffix(".cpp")
+                if unit in stems:
+                    fail("sq_duckdb_core: {} is the stem of sources in {} and {}, both compiled file by file.\nFix: name the one-source units by folder too in engine/bazel/third_party/duckdb_targets.bzl".format(unit, stems[unit], folder))
+                stems[unit] = folder
+                sq_duckdb_unity(
+                    name = "{}_file_{}".format(name, unit),
+                    srcs = [source],
+                    defines = _DEFINES.get(folder, {}),
+                    group = unit,
+                    include_root = _INCLUDE_ROOT,
+                )
+                units.append(":{}_file_{}".format(name, unit))
+            continue
         sq_duckdb_unity(
             name = "{}_{}".format(name, group.removeprefix("duckdb_")),
             srcs = srcs,
@@ -144,18 +189,22 @@ def sq_duckdb_core(name, version, includes, third_party):
             preamble = [version] if folder == _VERSION_GROUP else [],
         )
         groups.append(":{}_{}".format(name, group.removeprefix("duckdb_")))
+    for folder in _PER_FILE:
+        if folder not in by_folder:
+            fail("sq_duckdb_core: {}, compiled file by file, has no source.\nFix: read its CMakeLists.txt at this DuckDB, and _PER_FILE in engine/bazel/third_party/duckdb_targets.bzl".format(folder))
 
     sq_duckdb_groups(
         name = name + "_groups",
         groups = groups,
+        per_file = units,
     )
 
     cc_library(
         name = name,
-        srcs = groups,
+        srcs = groups + units,
         copts = SQ_DUCKDB_COPTS,
         local_defines = SQ_DUCKDB_DEFINES,
-        implementation_deps = groups + [includes],
+        implementation_deps = groups + units + [includes],
         # Built in release (and sanitize) alone, through a transition: never
         # by a wildcard in the command's flavour.
         tags = ["manual"],
@@ -562,20 +611,14 @@ def sq_duckdb_compile_includes(name, exclude):
         root = _INCLUDE_ROOT,
     )
 
-# $1 pins.cmake, $2 the header. The commit and the tag are refused, as
-# DuckDB's CMakeLists.txt and the build identity refuse them, when they are
-# not what a C string literal holds as it is.
+# $1 pins.cmake, $2 the header. The tag and the commit are read, and
+# refused, by SQ_DUCKDB_PINS, as the build identity reads them; the commit
+# is also refused, as DuckDB's CMakeLists.txt refuses it, when it is not
+# 10 to 64 hexadecimal digits.
 _VERSION = r"""
 set -eu
 pins=$1 out=$2
-""" + SQ_PIN_READER + r"""
-tag=$(pin SQ_DUCKDB_TAG)
-commit=$(pin SQ_DUCKDB_COMMIT)
-if [ -z "$tag" ] || [ -z "$commit" ]; then
-  echo "$pins has no SQ_DUCKDB_TAG or SQ_DUCKDB_COMMIT line of the form set(NAME \"value\")." >&2
-  echo "Fix: keep each pin as one set(NAME \"value\") line" >&2
-  exit 1
-fi
+""" + SQ_DUCKDB_PINS + r"""
 case "$commit" in
   *[!0-9a-fA-F]*)
     echo "SQ_DUCKDB_COMMIT \"$commit\" is not a commit's hexadecimal digits." >&2
@@ -588,13 +631,6 @@ if [ ${#commit} -lt 10 ] || [ ${#commit} -gt 64 ]; then
   echo "Fix: give the commit DuckDB's submodule is checked out at" >&2
   exit 1
 fi
-case "$tag" in
-  *'"'* | *'\'*)
-    echo "\"$tag\" is no value a C string literal holds as it is." >&2
-    echo "Fix: give it no quote or backslash" >&2
-    exit 1
-    ;;
-esac
 source_id=$(printf '%s' "$commit" | cut -c1-10 | tr 'ABCDEF' 'abcdef')
 printf '#define DUCKDB_SOURCE_ID "%s"\n#define DUCKDB_VERSION "%s"\n' "$source_id" "$tag" > "$out"
 """

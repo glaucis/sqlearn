@@ -8,6 +8,7 @@
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:platforms.bzl", "sq_by_place")
@@ -175,9 +176,12 @@ sq_unity_paths_test(
     output_root = "D:/sqb/" + "0" * 32 + "/execroot/_main/",
 )
 
-# DuckDB's src/ as Bazel groups it (@duckdb_python//:duckdb_core): 141
-# groups, one a folder with sources, found by pattern, each with all its
-# folder's sources but the three split folders': the allocator takes
+# DuckDB's src/ as Bazel groups it (@duckdb_python//:duckdb_core): 139
+# unity groups, one a folder with sources, found by pattern, as CMake's
+# add_library_unity groups; the two folders DuckDB's CMake compiles file by
+# file (plain add_library: vector_operations, main/extension) compiled one
+# source a unit; each folder taken whole but the three split folders: the
+# allocator takes
 # jemalloc's on Linux alone, the standard one elsewhere, as DuckDB's
 # src/common/allocator/CMakeLists.txt chooses; main/extension leaves the
 # dynamic install and load to the loadable-extension archive, and main/http
@@ -194,9 +198,13 @@ _SPLIT = {
 sq_duckdb_groups_test(
     name = "duckdb_groups_test",
     size = "small",
-    count = 141,
+    count = 139,
     groups = "@duckdb_python//:duckdb_core_groups",
     include_root = "external/duckdb",
+    per_file = [
+        "src/common/vector_operations",
+        "src/main/extension",
+    ],
     sources = ["@duckdb_python//:unity_src_sources"],
     split = sq_by_place(
         "the allocator DuckDB's src/ leaves out",
@@ -244,15 +252,18 @@ _DUCKDB_FOLDERS = [
 _DUCKDB_INCLUDES = ["-I*/external/duckdb/" + folder for folder in _DUCKDB_FOLDERS]
 
 # What none of DuckDB's compiles carries: sqlearn's warnings, its language
-# and its floating-point rule, and a DuckDB folder as a bare path, the value
+# and its floating-point rule, a DuckDB folder as a bare path, the value
 # of -isystem or -iquote (Bazel's own -isystem of the repository's roots,
-# the external_include_paths feature, is not DuckDB's folder).
+# the external_include_paths feature, is not DuckDB's folder), and an
+# output folder as -I (the version group's generated header is beside its
+# wrapper, included as "...": no -I of it reaches the other compiles).
 _NOT_DUCKDB = [
     "-Wall",
     "-Wextra",
     "-Werror",
     "-std=c++23",
     "-ffp-contract=off",
+    "-Ibazel-out/*",
 ] + ["external/*/external/duckdb/" + folder for folder in _DUCKDB_FOLDERS]
 
 # The release compile of each of DuckDB's src/ groups carries exactly its
@@ -297,6 +308,31 @@ sq_args_test(
     never = _NOT_DUCKDB,
     target = "@duckdb_python//:duckdb_zstd",
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+# The version group's header, from the release DuckDB is built in, is the
+# pins' commit and tag, as DuckDB's CMake gives them. On every place:
+# Windows runs it under Git's bash.
+sq_in_release(
+    name = "duckdb_version_release",
+    srcs = ["@duckdb_python//:duckdb_version"],
+    tags = ["manual"],
+)
+
+sh_test(
+    name = "duckdb_version_test",
+    size = "small",
+    srcs = ["version_test.sh"],
+    args = [
+        "$(rootpath :duckdb_version_release)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+        "$(rootpath //engine/bazel:pin_reader)",
+    ],
+    data = [
+        ":duckdb_version_release",
+        "//engine:cmake/pins.cmake",
+        "//engine/bazel:pin_reader",
+    ],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's
