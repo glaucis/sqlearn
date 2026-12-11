@@ -117,6 +117,12 @@ _DEV_SANITIZERS = [
     "-fno-sanitize-recover=all",
 ]
 
+# What every compile of the sanitized DuckDB carries after its Release's
+# flags (sanitize, engine/bazel/sanitize.bzl): dev's sanitizers, as CMake's
+# sqllogic-sanitize preset gave every object (SQ_DUCKDB_SANITIZE_FLAGS, and
+# _duckdb_flags' sanitize branch).
+_DUCKDB_SANITIZERS = _DEV_SANITIZERS
+
 # The other sanitizer flavours': each its one sanitizer, a
 # finding failing the program. fuzzing takes dev's with libFuzzer's coverage
 # instrumentation on every object (fuzzer-no-link: the fuzz targets alone
@@ -318,13 +324,13 @@ _MSVC_DEV_BUILD_TYPE = ["/Ob0", "/Od"]
 _MSVC_RELEASE_BUILD_TYPE = ["/O2", "/Ob2", "/DNDEBUG"]
 _MSVC_RELWITHDEBINFO_BUILD_TYPE = ["/O2", "/Ob1", "/DNDEBUG"]
 
-def _flavor(copts, defines, linkopts, third_party, hardening, step = []):
+def _flavor(copts, defines, linkopts, third_party, hardening, duckdb = []):
     """One flavour at one place: what ours and third-party code get.
 
     `defines` ends with the hardening define, `hardening`; the hardening
     modes' library alone takes them without it (SQ_DEFINES_OWN_HARDENING).
-    `step` is what DuckDB's step gives every compile of its own beyond
-    Release's (SQ_STEP_FLAGS): nothing but in sanitize.
+    `duckdb` is what every compile of DuckDB's carries beyond its
+    Release's flags (SQ_DUCKDB_SANITIZE_FLAGS): nothing but in sanitize.
     """
     return struct(
         copts = copts,
@@ -336,7 +342,7 @@ def _flavor(copts, defines, linkopts, third_party, hardening, step = []):
         # 20-22): its own /O2 on Random.cpp refuses MSVC's run-time checks,
         # which it takes out of its every compile; nothing to take on Clang.
         third_party_without_run_time_checks = [o for o in third_party if not o.startswith("/RTC")],
-        step = step,
+        duckdb = duckdb,
     )
 
 def _debug_like(copts, sanitizers, hardening, extra, linkopts = None):
@@ -419,8 +425,8 @@ SQ_NEEDS_LLVM = [
 # type (sq_flavor_levels_only keeps it, so DuckDB's headers
 # inlined into ours turn their asserts off as in DuckDB's own objects);
 # Release's levels and the sanitizers on third-party code and on every
-# compile of DuckDB's step (`step`), every object; the sanitizers' runtime
-# at the link.
+# compile of DuckDB's (`duckdb`, _DUCKDB_SANITIZERS), every object; the
+# sanitizers' runtime at the link.
 def _sanitize(hardening):
     return _flavor(
         copts = _DEBUG_OPTIONS + _DEV_SANITIZERS,
@@ -428,7 +434,7 @@ def _sanitize(hardening):
         linkopts = _DEV_SANITIZERS,
         third_party = _RELEASE_BUILD_TYPE + _DEV_SANITIZERS + ["-D" + hardening],
         hardening = hardening,
-        step = _DEV_SANITIZERS,
+        duckdb = _DUCKDB_SANITIZERS,
     )
 
 def _msvc(copts, defines, linkopts, third_party):
@@ -861,11 +867,17 @@ def sq_sanitized_env(env = {}):
     """
     return env | _SANITIZE_ENVIRONMENT.variables | {"SQ_SANITIZER_ENV": " ".join(_SANITIZE_ENVIRONMENT.options)}
 
-# What DuckDB's step gives every compile of its own beyond Release's
-# defaults, through CMAKE_C_FLAGS and CMAKE_CXX_FLAGS
-# (engine/bazel/duckdb/step.bzl): nothing in release, the wheel's DuckDB;
-# dev's sanitizers in sanitize, the sanitized DuckDB.
-SQ_STEP_FLAGS = _by_flavor("step")
+# What every compile of DuckDB's carries beyond its Release's flags, by the
+# flavour: nothing in release, the wheel's DuckDB; dev's sanitizers in
+# sanitize, the sanitized DuckDB (_DUCKDB_SANITIZERS). DuckDB's CMake step
+# gives them through CMAKE_C_FLAGS and CMAKE_CXX_FLAGS
+# (engine/bazel/duckdb/step.bzl); the libraries Bazel builds take them from
+# _duckdb_flags' sanitize branch.
+SQ_DUCKDB_SANITIZE_FLAGS = _by_flavor("duckdb")
+
+# SQ_DUCKDB_SANITIZE_FLAGS by the name DuckDB's CMake step reads it under,
+# until task 8 of part 5 of the build loop removes the step.
+SQ_STEP_FLAGS = SQ_DUCKDB_SANITIZE_FLAGS
 
 # TypeSanitizer's hook for aligned_alloc on macOS (engine/tests/tysan/
 # aligned_alloc_hook.cpp says why): a shared library
@@ -978,8 +990,8 @@ def _duckdb_flags(macos_arm64, linux_x86_64, linux_aarch64, windows, sanitize = 
     """A select of DuckDB's flags in release by place, and in sanitize on macOS.
 
     `sanitize` is macOS's in sanitize; None, macOS's release flags with dev's
-    sanitizers after them, as DuckDB's step gave every compile of the
-    sanitized DuckDB (SQ_STEP_FLAGS).
+    sanitizers after them (_DUCKDB_SANITIZERS, SQ_DUCKDB_SANITIZE_FLAGS), as
+    DuckDB's step gave every compile of the sanitized DuckDB.
     """
     return select(
         {
@@ -988,7 +1000,7 @@ def _duckdb_flags(macos_arm64, linux_x86_64, linux_aarch64, windows, sanitize = 
             Label("//engine:release_on_linux_aarch64"): linux_aarch64,
             Label("//engine:release_on_windows_x86_64"): windows,
             Label("//engine:release_on_windows_aarch64"): windows,
-            Label("//engine:sanitize_on_macos_arm64"): macos_arm64 + _DEV_SANITIZERS if sanitize == None else sanitize,
+            Label("//engine:sanitize_on_macos_arm64"): macos_arm64 + _DUCKDB_SANITIZERS if sanitize == None else sanitize,
         },
         no_match_error = _NOT_DUCKDB,
     )
@@ -1135,6 +1147,41 @@ SQ_DUCKDB_RE2_DEFINES = ["RE2_ON_VALGRIND"] + sq_by_compiler(
         "_SCL_SECURE_NO_WARNINGS",
     ],
 )
+
+# DuckDB's SQL test runner (@duckdb_python//:runner_objects and
+# :test_helpers, engine/bazel/third_party/duckdb_targets.bzl): unittest.cpp,
+# test/sqlite's unity group, test/extension/debug_fs and test/helpers, as
+# DuckDB's test/CMakeLists.txt compiles them: third-party code's C++ flags
+# (Release's, the sections, C++17, Clang's thread-safety warning, PIC, the
+# profile), and unittest.cpp, the program's own source, position-independent
+# as a program's (-fPIE: CMake's CMAKE_POSITION_INDEPENDENT_CODE on an
+# executable). The reference on macOS is the compile database above. No
+# Windows branch: no SQL test runs there, and the runner is not built there
+# (decision 1 of part 5's plan).
+SQ_DUCKDB_RUNNER_COPTS = _duckdb_flags(
+    macos_arm64 = _duckdb_cxx("macos_arm64"),
+    linux_x86_64 = _duckdb_cxx("linux_x86_64"),
+    linux_aarch64 = _duckdb_cxx("linux_aarch64"),
+    windows = [],
+)
+
+def _duckdb_program(place):
+    """DuckDB's C++ flags for a program's own source with Clang at a place: PIE, not PIC."""
+    return _DUCKDB_RELEASE + _DUCKDB_CXX + ["-fPIE"] + _DUCKDB_ARCH[place]
+
+SQ_DUCKDB_UNITTEST_COPTS = _duckdb_flags(
+    macos_arm64 = _duckdb_program("macos_arm64"),
+    linux_x86_64 = _duckdb_program("linux_x86_64"),
+    linux_aarch64 = _duckdb_program("linux_aarch64"),
+    windows = [],
+)
+
+# The runner's definitions every compile of it takes: DuckDB's
+# DUCKDB_BUILD_LIBRARY (DuckDB's CMakeLists.txt gives it every target of its
+# tree, the tests' too) and on Linux jemalloc's, which DuckDB adds to
+# CMAKE_CXX_FLAGS, so to every C++ compile; each part adds the folders its
+# CMakeLists.txt defines (duckdb_targets.bzl, sq_duckdb_runner).
+SQ_DUCKDB_RUNNER_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + _DUCKDB_JEMALLOC
 
 # duckdb-python's binding objects (its 41 sources, src/**/CMakeLists.txt's
 # eleven OBJECT libraries, compiled a source a unit, as CMake compiles them:

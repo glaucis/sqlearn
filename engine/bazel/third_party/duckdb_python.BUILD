@@ -11,6 +11,7 @@ load(
     "sq_duckdb_core",
     "sq_duckdb_extensions",
     "sq_duckdb_python",
+    "sq_duckdb_runner",
     "sq_duckdb_third_party",
     "sq_duckdb_version",
 )
@@ -198,6 +199,15 @@ sq_duckdb_python(
     core = ":duckdb_core",
     exclude = _NOT_SOURCES,
     nanobind = "nanobind",
+)
+
+# DuckDB's SQL test runner but for its link (:runner_objects) and its test
+# helpers (:test_helpers), each compiled in release alone (sanitize's on
+# macOS), through the transition; not on Windows.
+sq_duckdb_runner(
+    core = ":duckdb_core",
+    exclude = _NOT_SOURCES,
+    includes = ":duckdb_compile_includes",
 )
 
 # Every source under DuckDB's src/, which the wrappers of its groups

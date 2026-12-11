@@ -1,6 +1,6 @@
 # The SQL tests' program: DuckDB's own unittest, whose sqllogictest runner
 # runs the extension's SQL tests, linked by Bazel from DuckDB's libraries
-# Bazel compiles and the runner's objects DuckDB's step still builds
+# and its runner's objects, all of them Bazel compiles from DuckDB's sources
 # (engine/bazel/duckdb), with sqlearn's extension and the module's copies of
 # the groups it calls, as the module takes them. The
 # tests themselves are //engine/extension:sql (engine/bazel/sql_test.bzl),
@@ -74,7 +74,10 @@ cc_binary(
         "//engine:flavor_sanitize": [],
         "//conditions:default": [":built_in_the_release_flavour_alone"],
     }) + SQ_NOT_ON_WINDOWS,
-    visibility = ["//engine/extension:__pkg__"],
+    visibility = [
+        "//engine/bazel/duckdb/tests:__pkg__",
+        "//engine/extension:__pkg__",
+    ],
     deps = [
         ":registration",
         "//engine/extension:sqlearn_extension",
@@ -85,9 +88,10 @@ cc_binary(
 )
 
 # The runner in the sanitized DuckDB's configuration (engine/bazel/
-# sanitize.bzl): linked by the locked LLVM from :step_sanitized's archives
-# (//engine/bazel/duckdb), the extension and the groups' module copies, every
-# object under AddressSanitizer and UndefinedBehaviorSanitizer, as CMake's
+# sanitize.bzl): compiled and linked by the locked LLVM, DuckDB's libraries
+# and its runner's objects (//engine/bazel/duckdb) in that configuration, the
+# extension and the groups' module copies, every object under
+# AddressSanitizer and UndefinedBehaviorSanitizer, as CMake's
 # sqllogic-sanitize preset linked it. macOS alone; `manual`, so only the
 # sanitized SQL tests build it (//engine/extension:sql_*_sanitized).
 sq_in_sanitize(

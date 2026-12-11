@@ -10,6 +10,7 @@
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
@@ -18,6 +19,7 @@ load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+load(":action_lines.bzl", "sq_action_lines")
 load(":folder_test.bzl", "sq_duckdb_folder_test")
 load(":unity_test.bzl", "sq_duckdb_groups_test", "sq_unity_paths_test", "sq_unity_wrapper_test")
 
@@ -714,6 +716,111 @@ sq_args_test(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
+# DuckDB's SQL test runner (engine/bazel/third_party/duckdb_targets.bzl,
+# sq_duckdb_runner), each compile's flags as the reference gives them on
+# macOS (the compile database above): DuckDB's include folders and then the
+# tests' (Catch's, SQLite's, test/include, debug_fs's), third-party code's
+# flags and DUCKDB_BUILD_LIBRARY; unittest.cpp a program's source (-fPIE,
+# not -fPIC), with tools/cpp's folder, its root folder and its stack traces;
+# test/sqlite's group and the helpers both folders, debug_fs the build
+# folder alone. The folders are "." (relative, never a checkout's path:
+# runner_paths_test, above). Never src/'s DUCKDB and DUCKDB_MAIN_LIBRARY.
+_RUNNER_MACOS = [
+    "-O3",
+    "-DNDEBUG",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-std=c++17",
+    "-Wthread-safety",
+    "-mcpu=apple-m1",
+]
+
+_RUNNER_INCLUDES = _DUCKDB_INCLUDES + ["-I*/external/duckdb/" + folder for folder in [
+    "third_party/catch",
+    "third_party/sqlite/include",
+    "test/include",
+    "test/extension/debug_fs/include",
+]]
+
+_ROOT = "DUCKDB_ROOT_DIRECTORY=\".\""
+
+_BUILD = "DUCKDB_BUILD_DIRECTORY=\".\""
+
+_STACKTRACE = "DUCKDB_UNITTEST_CRASH_STACKTRACE"
+
+[
+    sq_args_test(
+        name = name + "_flags_test",
+        size = "small",
+        compile = COMPILE_ALLOWED + _RUNNER_MACOS + [pic],
+        defines = ["DUCKDB_BUILD_LIBRARY"] + defines,
+        in_release = True,
+        must = _RUNNER_MACOS + _RUNNER_INCLUDES + [pic] + includes + [
+            "-D" + d
+            for d in ["DUCKDB_BUILD_LIBRARY"] + defines
+        ],
+        never = _NOT_EXTENSION + [_HIDDEN] + [
+            "-D" + d
+            for d in [
+                _ROOT,
+                _BUILD,
+                _STACKTRACE,
+            ]
+            if d not in defines
+        ] + [p for p in [
+            "-fPIC",
+            "-fPIE",
+        ] if p != pic],
+        target = "@duckdb_python//:" + name,
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for name, pic, includes, defines in [
+        (
+            "runner_objects",
+            "-fPIE",
+            ["-I*/external/duckdb/tools/cpp"],
+            [
+                _ROOT,
+                _STACKTRACE,
+            ],
+        ),
+        (
+            "runner_sqlite",
+            "-fPIC",
+            [],
+            [
+                _ROOT,
+                _BUILD,
+            ],
+        ),
+        (
+            "runner_debug_fs",
+            "-fPIC",
+            [],
+            [_BUILD],
+        ),
+        (
+            "test_helpers",
+            "-fPIC",
+            [],
+            [
+                _ROOT,
+                _BUILD,
+            ],
+        ),
+    ]
+]
+
+test_suite(
+    name = "runner_flags_test",
+    tests = [":{}_flags_test".format(name) for name in [
+        "runner_objects",
+        "runner_sqlite",
+        "runner_debug_fs",
+        "test_helpers",
+    ]],
+)
+
 # DuckDB as engine/bazel/duckdb hands it to the module and the SQL tests'
 # program, each library under its name there: compiled by Bazel, every
 # object and archive in the release configuration's folder, whatever flavour
@@ -730,6 +837,8 @@ _LIBRARIES = [
     "loadable_extensions",
     "nanobind",
     "parquet",
+    "runner_objects",
+    "test_helpers",
 ]
 
 [
@@ -745,6 +854,52 @@ _LIBRARIES = [
 test_suite(
     name = "duckdb_folder_test",
     tests = [":duckdb_folder_{}_test".format(library) for library in _LIBRARIES],
+)
+
+# The SQL tests' program names no place of the machine: no action under it
+# (DuckDB's compiles and links, its runner's, the wrappers and templates
+# they write) names the checkout or the cache root, and the program holds
+# neither, so its objects are the same in every checkout and worktree and
+# Bazel's caches serve them all. DuckDB's CMake compiled the runner's root
+# and build folders in as absolute paths (DUCKDB_ROOT_DIRECTORY,
+# DUCKDB_BUILD_DIRECTORY); Bazel gives them as relative ones
+# (engine/bazel/third_party/duckdb_targets.bzl, sq_duckdb_runner). In
+# release, where the SQL tests build it. Not the sanitized twin's: the
+# locked LLVM, its compiler, runs from the checkout's tools/.pixi (its
+# clang++ a wrapper that runs it there), so its objects name the checkout
+# through libc++'s headers and its link through the sanitizers' runtime,
+# for our objects as for DuckDB's; Apple clang, the release's, runs from
+# Xcode. Not Windows': no SQL runner is built there.
+sq_in_release(
+    name = "runner_release",
+    srcs = ["//engine/sqllogic:unittest"],
+    tags = ["manual"],
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
+)
+
+sq_action_lines(
+    name = "runner_lines",
+    tags = ["manual"],
+    target = ":runner_release",
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
+)
+
+py_test(
+    name = "runner_paths_test",
+    size = "small",
+    srcs = ["runner_paths_test.py"],
+    args = [
+        "$(rootpath :runner_lines)",
+        "$(rootpath :runner_release)",
+        "$(rootpath //engine:cmake/pins.cmake)",
+    ],
+    data = [
+        ":runner_lines",
+        ":runner_release",
+        "//engine:cmake/pins.cmake",
+    ],
+    legacy_create_init = 0,
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

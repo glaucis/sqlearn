@@ -260,8 +260,9 @@ GitHub's macOS runner, 16 to 21 on Linux.
   git's listing and not the contents reads it, and stays cached.
 
 **What a bare `bazel build` builds.** `tools/bin/bazel build //engine/...` on
-macOS builds the sanitized DuckDB too (`//engine/bazel/duckdb:step_sanitized`,
-minutes cold), since the SQL tests' sanitized twins name it; `just build local
+macOS builds the sanitized DuckDB too (DuckDB's libraries and its test
+runner in the flavour `sanitize`, minutes cold), since the SQL tests' sanitized
+twins name it; `just build local
 engine` builds what `test local engine` tests, and never it. `bazel test`
 builds no non-test target (`.bazelrc`'s `test --build_tests_only`), so a target
 that must still be built under `bazel test` has a `build_test` (the fuzz
@@ -452,10 +453,10 @@ clang-tidy leaves them out.
 each SQL file's twin, `//engine/extension:sql_<file>_sanitized`, on
 `//engine/sqllogic:unittest_sanitized`: the runner of a second DuckDB, every
 object of it under AddressSanitizer, its leak check on, and
-UndefinedBehaviorSanitizer, DuckDB's own too, built by the sanitized DuckDB's
-step (`//engine/bazel/duckdb:step_sanitized`, the flavour `sanitize`, reached by
-the transition of `engine/bazel/sanitize.bzl` alone) with the locked LLVM. Its
-ccache is a store of its own ([the stores](stores.md)). Its canaries are
+UndefinedBehaviorSanitizer, DuckDB's own and its runner's too, compiled by
+Bazel from DuckDB's sources in the flavour `sanitize` (reached by the
+transition of `engine/bazel/sanitize.bzl` alone) with the locked LLVM. Its
+canaries are
 `sql_sanitized_canary_asan`, `_ubsan` and `_lsan`.
 
 **TypeSanitizer's hook on macOS.** TypeSanitizer keeps the type last stored at

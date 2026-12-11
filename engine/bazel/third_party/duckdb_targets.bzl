@@ -72,6 +72,22 @@ its third-party libraries, each with DuckDB's own flags
   wheel (//engine/bazel/python:nanobind_build_sources). The objects link
   `core` and nanobind after them.
 
+- `sq_duckdb_runner(core, includes, exclude)`: DuckDB's SQL test runner
+  but for its link, as DuckDB's test/CMakeLists.txt builds it: `test_helpers`
+  (test/helpers, plain add_library: a source a unit, and
+  extension_test_paths.cpp from its template, with no extension's test
+  folder: no extension is loaded with LOAD_TESTS), and `runner_objects`,
+  one archive whose every object is kept (alwayslink: nothing calls into
+  them by name), of unittest.cpp, test/sqlite's unity group `test_sqlite`
+  (add_library_unity) and test/extension/debug_fs's three sources (plain
+  add_library), each part with its CMakeLists.txt's definitions and its
+  flags (SQ_DUCKDB_RUNNER_*, SQ_DUCKDB_UNITTEST_COPTS). Sources found by
+  pattern, by name. DUCKDB_ROOT_DIRECTORY and DUCKDB_BUILD_DIRECTORY,
+  which CMake gives as the absolute source and build folders, are
+  `_ROOT_DIRECTORY` and `_BUILD_DIRECTORY`, fixed relative values, so no
+  object names a checkout (//engine/bazel/duckdb/tests:runner_paths_test).
+  Not on Windows, where no SQL test runs.
+
 The version numbers DuckDB's CMake gives every compile
 (DUCKDB_MAJOR_VERSION, DUCKDB_MINOR_VERSION, DUCKDB_PATCH_VERSION) are not
 given: no C or C++ source reads them, only src/version.rc, the Windows
@@ -79,6 +95,7 @@ resource of DuckDB's shared library, which is not built.
 """
 
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
@@ -98,11 +115,14 @@ load(
     "SQ_DUCKDB_PYTHON_DEFINES",
     "SQ_DUCKDB_RE2_COPTS",
     "SQ_DUCKDB_RE2_DEFINES",
+    "SQ_DUCKDB_RUNNER_COPTS",
+    "SQ_DUCKDB_RUNNER_DEFINES",
     "SQ_DUCKDB_THIRD_PARTY_COPTS",
     "SQ_DUCKDB_THIRD_PARTY_DEFINES",
+    "SQ_DUCKDB_UNITTEST_COPTS",
 )
 load("//engine/bazel:identity.bzl", "SQ_DUCKDB_PINS")
-load("//engine/bazel:platforms.bzl", "sq_by_place", "sq_with_the_step")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step")
 load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_groups", "sq_duckdb_unity")
 
 # DuckDB, under duckdb-python's repository.
@@ -1139,6 +1159,150 @@ def sq_duckdb_python(name, nanobind, core, exclude):
         deps = [
             core,
             ":" + nanobind,
+        ],
+        # Nothing calls into them by name: a plain archive would give the
+        # link none of them.
+        alwayslink = True,
+    )
+
+# DuckDB's test runner's folders, as its CMake gives them: the source folder
+# (DUCKDB_ROOT_DIRECTORY), the default of --test-dir, which the SQL tests
+# always give (engine/bazel/sql_test.sh), and the build folder
+# (DUCKDB_BUILD_DIRECTORY), where a test's {BUILD_DIRECTORY} and the local
+# extension repository of autoloading lie, which no SQL test of sqlearn's
+# uses. Each the folder the runner works in, ".", relative, never a
+# checkout's path, so the runner's objects are the same in every checkout
+# and Bazel's caches serve them all. Each a C string: its quotes escaped, as
+# Bazel splits a definition as the shell does.
+_ROOT_DIRECTORY = "DUCKDB_ROOT_DIRECTORY=\\\".\\\""
+_BUILD_DIRECTORY = "DUCKDB_BUILD_DIRECTORY=\\\".\\\""
+
+# The include folders test/CMakeLists.txt gives every compile of its tree,
+# after DuckDB's own: Catch's, SQLite's (a folder DuckDB 2.0.1 no longer
+# has, given as CMake gives it), the tests' own headers and debug_fs's.
+_RUNNER_FOLDERS = [
+    "third_party/catch",
+    "third_party/sqlite/include",
+    "test/include",
+    "test/extension/debug_fs/include",
+]
+
+def sq_duckdb_runner(core, includes, exclude):
+    """DuckDB's SQL test runner, `runner_objects`, and its test helpers, `test_helpers`.
+
+    Args:
+        core: The duckdb_core target, which both link after them.
+        includes: The sq_duckdb_compile_includes target of DuckDB's include folders.
+        exclude: Patterns of files that are no source or header.
+    """
+    compatible = sq_with_the_step("DuckDB's test runner", on_windows = True) + SQ_NOT_ON_WINDOWS
+    test = _DUCKDB + "test/"
+    _compile_includes(
+        name = "runner_includes",
+        # The folders' headers, and test/sqlite's and test/'s own, which
+        # their sources include by their own folder ("result_helper.hpp",
+        # "sqlite/catch_test_reporter.hpp").
+        hdrs = native.glob(
+            [_DUCKDB + "third_party/catch/**/*.hpp"] + [
+                test + folder + "/**/*." + kind
+                for folder in ["include", "extension/debug_fs/include", "sqlite"]
+                for kind in _HEADER_KINDS
+            ],
+            allow_empty = True,
+            exclude = exclude,
+        ),
+        folders = _RUNNER_FOLDERS,
+        root = _INCLUDE_ROOT,
+    )
+
+    # unittest's own: tools/cpp, which the C++ API's library it links
+    # (duckdb_cpp_api) gives it, as CMake gives it.
+    _compile_includes(
+        name = "unittest_includes",
+        hdrs = native.glob([_DUCKDB + "tools/cpp/*.hpp"], exclude = exclude),
+        folders = ["tools/cpp"],
+        root = _INCLUDE_ROOT,
+    )
+    implementation = [includes, ":runner_includes"]
+
+    # test/helpers' extension_test_paths.cpp, its template filled as CMake
+    # fills it when no extension is loaded with LOAD_TESTS: no folder.
+    expand_template(
+        name = "extension_test_paths",
+        out = "sq_runner/extension_test_paths.cpp",
+        substitutions = {"@EXT_TEST_PATH_INITIALIZER@": ""},
+        tags = ["manual"],
+        template = test + "helpers/extension_test_paths.cpp.in",
+    )
+    cc_library(
+        name = "test_helpers",
+        srcs = sorted(native.glob([test + "helpers/*.cpp"], exclude = exclude)) + [":extension_test_paths"],
+        copts = SQ_DUCKDB_RUNNER_COPTS,
+        local_defines = SQ_DUCKDB_RUNNER_DEFINES + [_ROOT_DIRECTORY, _BUILD_DIRECTORY],
+        implementation_deps = implementation,
+        # Built in release (and sanitize) alone, through a transition.
+        tags = ["manual"],
+        target_compatible_with = compatible,
+        deps = [core],
+    )
+
+    sq_duckdb_unity(
+        name = "runner_sqlite_group",
+        srcs = sorted(native.glob([test + "sqlite/*.cpp"], exclude = exclude)),
+        group = "test_sqlite",
+        include_root = _INCLUDE_ROOT,
+    )
+
+    # The parts of runner_objects compiled with other definitions than
+    # unittest.cpp, whose objects the archive takes, so the runner is one
+    # archive, as the CMake step's was: test/sqlite's group (its folder's
+    # two directories) and debug_fs (test/extension's build directory).
+    parts = {
+        "runner_sqlite": struct(
+            srcs = [":runner_sqlite_group"],
+            deps = [":runner_sqlite_group"],
+            defines = [_ROOT_DIRECTORY, _BUILD_DIRECTORY],
+        ),
+        "runner_debug_fs": struct(
+            srcs = sorted(native.glob([test + "extension/debug_fs/*.cpp"], exclude = exclude)),
+            deps = [],
+            defines = [_BUILD_DIRECTORY],
+        ),
+    }
+    for part, entry in parts.items():
+        cc_library(
+            name = part,
+            srcs = entry.srcs,
+            copts = SQ_DUCKDB_RUNNER_COPTS,
+            local_defines = SQ_DUCKDB_RUNNER_DEFINES + entry.defines,
+            implementation_deps = entry.deps + implementation,
+            tags = ["manual"],
+            target_compatible_with = compatible,
+        )
+        native.filegroup(
+            name = part + "_compiled",
+            srcs = [":" + part],
+            output_group = "compilation_outputs",
+            tags = ["manual"],
+        )
+
+    cc_library(
+        name = "runner_objects",
+        srcs = [test + "unittest.cpp"] + [":{}_compiled".format(part) for part in parts],
+        copts = SQ_DUCKDB_UNITTEST_COPTS,
+        # unittest's: its root folder, and its stack traces on a fatal
+        # signal, which test/CMakeLists.txt gives on Linux (but musl's) and
+        # macOS, every place the runner is built.
+        local_defines = SQ_DUCKDB_RUNNER_DEFINES + [
+            _ROOT_DIRECTORY,
+            "DUCKDB_UNITTEST_CRASH_STACKTRACE",
+        ],
+        implementation_deps = implementation + [":unittest_includes"],
+        tags = ["manual"],
+        target_compatible_with = compatible,
+        deps = [
+            ":test_helpers",
+            core,
         ],
         # Nothing calls into them by name: a plain archive would give the
         # link none of them.
