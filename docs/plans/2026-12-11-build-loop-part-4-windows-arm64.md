@@ -22,16 +22,19 @@ formatted as a Dev Drive (`D:`, ReFS, Defender on in its performance mode).
 Its checkout is a clone at `D:\src\sqlearn`, never the Mac's folder: Bazel
 does not work on a shared folder (slow, and no junctions). Each run carries the
 Mac's working files across as one git object, `git stash create` (or `HEAD`
-when the tree is clean), fetched by the VM's clone from the Mac's repository
-through a read-only shared folder, then checked out detached: the Mac's branch,
-index and stash are untouched. Its caches are `D:\sqlearn_cache`, the Mac's
+when the tree is clean), pushed by the Mac over SSH into one ref of the VM's
+clone (`git push`, only the missing objects travel), then checked out detached:
+the Mac's branch, index and stash are untouched, and no folder of the Mac is
+shared with the VM. Its caches are `D:\sqlearn_cache`, the Mac's
 layout. A new `<where>` of `just`, `windows-vm`, stops the Linux machine if it
 runs (one VM at a time), resumes Windows, runs `just <task> local <types>` in
-it, and suspends it, under the lock part 3 made. Task 2's probe proves this
+it over SSH (Windows' own OpenSSH server, a key of its own on the Mac), and
+suspends it, under the lock part 3 made. Task 2's probe proves this
 before any of it is built.
 
 **Tech Stack:** Parallels Desktop 27.1 (`prlctl`: `resume`, `suspend`,
-`exec`, `set`), Windows 11 arm64, MSVC (Visual Studio Build Tools with the
+`set`; `exec` only to set the machine up), Windows 11 arm64 with its OpenSSH
+server, MSVC (Visual Studio Build Tools with the
 arm64 compilers and the Windows SDK, the versions GitHub's `windows-11-arm`
 image has), Git for Windows (its bash is Bazel's shell there, as on GitHub),
 uv and just at the versions `bazel.yml` and the prepare action pin, Bazel
@@ -48,10 +51,13 @@ setup). **Index:** [the index plan](2026-12-10-build-loop.md), part 4.
 
 The index plan's, and these from the spec and part 3:
 
-- Every download and every install in Windows is on Tomas's word first, asked
-  when reached, with its size. The Dev Drive's creation and Parallels' settings
-  are his steps or done on his word (the spec: "his steps in their apps, from a
-  written list"); the agent runs only what he approves.
+- Every download and every install in Windows, the Dev Drive and Parallels'
+  settings: Tomas gave his word for all of task 1 on 2026-12-11, while away
+  ("they will have to set it all up"). The agent runs them itself, from
+  official sources only (Microsoft, winget, the tools' own GitHub releases),
+  and records each with its version and size. Formatting touches only the new,
+  empty (RAW) disk, never disk 0. Nothing beyond task 1's list without his
+  word.
 - The VM: 6 cores and 8 GB while it runs (the spec), one VM at a time: the
   Linux machine is stopped before Windows resumes; Windows is suspended after
   each run, its Bazel server kept warm inside.
@@ -59,9 +65,10 @@ The index plan's, and these from the spec and part 3:
   kept: no wheel, the two collection errors, `wrapper_test`'s race,
   `engine/bazel/skipped_on_windows.txt`, the tag filter `-full,-check`
   (`bazel.yml`). Closing them stays #89's work.
-- Nothing the VM does changes what the Mac's commands see: the shared folder is
-  read-only from Windows; the Mac's branch, index, stash and files untouched.
-- Bazel never works on the shared folder: checkout and caches on `D:` alone.
+- Nothing the VM does changes what the Mac's commands see: the Mac reaches the
+  VM by SSH, never the reverse (no shared folder, no key of the Mac's in the
+  VM); the Mac's branch, index, stash and files untouched.
+- Bazel works on `D:` alone: the checkout and the caches.
 - Every store on `docs/architecture/stores.md` with owner, bound and cleaner
   (ADR 0082), in the commit that makes it.
 - A new ADR, 0092, records Windows arm64 on the Mac (amending 0083 again, as
@@ -69,14 +76,18 @@ The index plan's, and these from the spec and part 3:
 
 ## The questions task 2 settles
 
-1. How the Mac drives Windows headless: `prlctl exec "Windows 11"
-   --current-user <cmd>` (no network setup), or OpenSSH in Windows as the spec
-   names; which gives the user's own environment (PATH, MSVC's variables),
-   streams output, passes the exit code back, and survives a suspend.
-2. How the code crosses: a read-only shared folder of the Mac's repository,
-   from which the VM's clone fetches the `git stash create` object (and its
-   submodules' commits); or a `git bundle` written to a shared folder; time each
-   for a one-line change.
+1. SSH drives Windows (Tomas's question, the controller's ruling of
+   2026-12-11: no RAM or build time saved, but exit codes, streamed output and
+   the user's own environment, where `prlctl exec` runs as SYSTEM). The probe
+   confirms: the exit code comes back, output streams, Ctrl-C on the Mac stops
+   the remote command, the connection is back within seconds of a resume, and
+   how the Mac learns the VM's address (`prlctl list -i`'s IP, or a fixed
+   one). If SSH fails one of these, say so and fall back to `prlctl exec
+   --current-user`.
+2. How the code crosses: `git push` over SSH of the `git stash create` object
+   into a ref of the VM's clone; the submodules' commits from their upstreams
+   (or pushed too where the VM cannot reach them); time it for a one-line
+   change.
 3. What Windows needs installed to pass GitHub's Windows selection: MSVC's
    arm64 tools and SDK (which versions GitHub's `windows-11-arm` has), Git for
    Windows, uv, just, anything `just runner tools arm64` and `bazel.yml`'s
@@ -121,9 +132,12 @@ likely first; each has its test in the task named:
   the VM shut down once and set to 6 cores and 8 GB (`prlctl set`); a second
   virtual disk added (`prlctl set --device-add hdd`, its size); in Windows, the
   disk formatted as a Dev Drive `D:` and trusted, Defender's performance mode on
-  for it; a read-only shared folder of the Mac's repository; Visual Studio Build
-  Tools with the arm64 MSVC and the Windows SDK, Git for Windows, uv and just;
-  OpenSSH only if task 2 needs it. Each is his to run or approve.
+  for it; Windows' OpenSSH server, started at boot, with a key made for it on
+  the Mac (`~/.ssh/sqlearn_windows_vm`, ed25519, no passphrase, its public half
+  in the Windows user's authorized keys, password login off); Visual Studio
+  Build Tools with the arm64 MSVC and the Windows SDK, Git for Windows, uv and
+  just. He gave his word for all of it (Global constraints): the agent runs
+  each step itself and records it.
 - [ ] **Step 2: Record** each version, size and command in the section.
 - [ ] **Step 3: Commit**: `docs: the Windows machine's setup`.
 
@@ -147,14 +161,15 @@ likely first; each has its test in the task named:
 
 **Files:**
 - Create: `validation/_windows_vm.py` (`VM_NAME = "Windows 11"`, the clone's
-  path `D:\src\sqlearn`, the cache root `D:\sqlearn_cache`, the shared folder's
-  name, the exec command form task 2 chose)
+  path `D:\src\sqlearn`, the cache root `D:\sqlearn_cache`, the SSH host
+  alias and key, the command form task 2 chose)
 - Test: `tests/validation/test__windows_vm.py` (listed in the Windows skip list
   as its neighbours are)
 
 **Interfaces:**
 - Produces: `VmSpec` (a frozen dataclass: `name`, `clone`, `cache_root`,
-  `share`); `exec_args(spec, command: Sequence[str]) -> list[str]`;
+  `ssh_host`, `ssh_key`); `exec_args(spec, command: Sequence[str]) ->
+  list[str]` (an `ssh` argument list);
   `resume_args`, `suspend_args`, `state(spec) -> str` from `prlctl list -i`.
 
 - [ ] **Step 1: Write the failing tests**:
@@ -169,8 +184,9 @@ likely first; each has its test in the task named:
 **Files:**
 - Modify: `validation/_windows_vm.py` (`snapshot(root: Path) -> str`: `git
   stash create`, or `HEAD` when clean, with untracked files included by a
-  temporary index, never the real one; `carry(spec, commit)`: the VM's clone
-  fetches it from the share and checks it out detached, submodules updated)
+  temporary index, never the real one; `carry(spec, commit)`: the Mac pushes it
+  over SSH into one ref of the VM's clone, which checks it out detached,
+  submodules updated)
 - Test: `tests/validation/test__windows_vm.py`
 
 **Interfaces:**
