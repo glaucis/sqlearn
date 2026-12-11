@@ -80,14 +80,13 @@ built.
      `docs/plans/2026-12-10-build-loop.md`, ADRs 0091 and 0092): parts 1 to 3
      are built and merged (one cache folder, the never-cached tests cached,
      Linux arm64 on the Mac in Apple's `container`); part 4, Windows arm64 in
-     Parallels (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`), is
-     built on the branch `build-loop-part-4`, not merged, its merge on Tomas's
-     word. **Next:** part 5, DuckDB in Bazel, then parts 6 and 7; then Phase
-     3b (#81), the distribution
-     functions; the audit of what still runs twice
-     (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
-     tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
-     up".
+     Parallels
+     (`docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`), is
+     built and merged (2026-12-11). **Next:** part 5, DuckDB in Bazel, then
+     parts 6 and 7; then Phase 3b (#81), the distribution functions; the audit
+     of what still runs twice (`docs/plans/2026-12-04-bazel-audit-by-change.md`)
+     and the review of the tooling's size between phases, on Tomas's word; from
+     `HANDOFF.md`'s "Next up".
 
 Rules from the ADRs:
 

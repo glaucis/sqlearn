@@ -3,15 +3,13 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-11 · Branch: `build-loop-part-4` (part 4 of the build loop
-built, not merged or pushed; `main` holds parts 1 to 3, not pushed) · Checks:
-`just check local all` and `just verify local` passed on the branch after the
-final review's fixes (`4b22d67` and its docs), and `just test windows-vm engine`
-(52.5 s; a second run's tests 16 s) on the host key fix `3b5274c`;
-`just test windows-vm engine python sql` last passed at task 7's measurement,
-before those fixes. On `main`, `bazel.yml` green at the merge `6e27a64` on all
-five places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
-48143295277, windows-x64 48143300463, windows-arm64 48143308449)
+Updated: 2026-12-11 · Branch: `main` (parts 1 to 4 of the build loop merged,
+not pushed; part 4 at `f3edcf0`) · Checks: on part 4's last code `3724b0c`,
+`just check local all`, `just verify local` and `just test windows-vm engine
+python sql` (155 passed, 0 failed, 10 min 8 s with every Python test rerun once)
+passed; on `main`, `bazel.yml` green at the merge `6e27a64` on all five places
+(macos-arm64 48143281667, linux-x64 48143287787, linux-arm64 48143295277,
+windows-x64 48143300463, windows-arm64 48143308449)
 
 Verify with: `just check local all` and the test types the work touches at a
 commit; `just verify local` (the by-change tier, under a minute) before work is
@@ -20,33 +18,29 @@ testing page's table "When each tier runs")
 
 ## In progress
 
-**The build loop and its caches: parts 1 to 3 of seven built and merged into
-`main` (not pushed); part 4 built on `build-loop-part-4` (tasks 1 to 7, then
-the final whole-branch review's fixes: no run, clean or compaction while
-`prl_disk_tool` still compacts, the host key checked by name, the clean ending
-a leftover `just.exe`), not merged or pushed.**
-Measured: `just test windows-vm engine python sql` passes in the VM, 29 min
-7 s cold (DuckDB's first build there), 53.5 s warm under load 16.6 and 43 s
-under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s, cold start 14 s,
-about 8.4 GB running and none suspended. The index plan:
+**The build loop and its caches: parts 1 to 4 of seven built and merged into
+`main` (not pushed); part 4, Windows arm64 in Parallels, merged at `f3edcf0`
+(2026-12-11), its plan archived.** Next is part 5, DuckDB in Bazel (its plan not
+yet written). Measured: `just test windows-vm engine python sql` passes in the
+VM, 29 min 7 s cold (DuckDB's first build there), 53.5 s warm under load 16.6
+and 43 s under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s, cold start
+14 s, about 8.4 GB running and none suspended. The index plan:
 `docs/plans/2026-12-10-build-loop.md` (every part's row, its pass mark and
 "Measured"); the design `docs/specs/build-loop.md` (approved 2026-12-10). Part
 4, Windows arm64 in Parallels:
-`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md` (`76a5cee`), seven
-tasks, like part 3's: his steps first (done: the VM to 6 cores and 8 GB, a Dev
-Drive `D:`, no shared folder, Visual Studio Build Tools with arm64 MSVC and the
-SDK, Git for Windows, uv, just, on his word; `18ac1d0` and `7ba1d49`), then a
-probe over SSH (the remote commands under cmd.exe, the `git push` into
+`docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md` (`76a5cee`),
+seven tasks, like part 3's: his steps first (done: the VM to 6 cores and 8 GB, a
+Dev Drive `D:`, no shared folder, Visual Studio Build Tools with arm64 MSVC and
+the SDK, Git for Windows, uv, just, on his word; `18ac1d0` and `7ba1d49`), then
+a probe over SSH (the remote commands under cmd.exe, the `git push` into
 `refs/sqlearn/run`, the 60 s ready wait; times; memory), then the tooling
 (`just <task> windows-vm <types>`, built: `validation/_windows_vm.py`), the
 stores, `just clean windows-vm` and `just clean linux-vm` and ADR 0092 (built,
 its rulings his to overrule), the measurement. Subagent-driven, on his word
-(2026-12-11); the ledger is
-`.superpowers/sdd/2026-12-11-build-loop-part-4-windows-arm64/progress.md`
-(git-ignored). Parts 1 to 3 also ran subagent-driven (a fresh implementer a
-task, a fresh reviewer a task, then the whole branch reviewed and its fixes
-re-reviewed), and the reviews found real faults every part. Part 4 runs on the
-branch `build-loop-part-4`.
+(2026-12-11), as parts 1 to 3 were (a fresh implementer a task, a fresh reviewer
+a task, then the whole branch reviewed and its fixes re-reviewed); the reviews
+found real faults every part. The merged branches `build-loop-part-1` to
+`build-loop-part-4` are still here, deletable.
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
 suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
@@ -117,8 +111,9 @@ distributions, is next and not started.
   since `9dc675f`. The first Windows run copies DuckDB's extension kit for
   `test_extension` one file a process (about 22 minutes beside DuckDB's
   build): worth a look in part 5? (since 2026-12-11)
-- **Part 4's merge** of `build-loop-part-4` into `main`, and issue #107 (the
-  part's follow-ups): his word. (since 2026-12-11)
+- **Issue #107** (`@sq_msvc` misses a Visual Studio component installed
+  later; part 4's follow-up), filed 2026-12-11, `ready-for-agent`: when to take
+  it. (since 2026-12-11)
 - **ADR 0092's rulings, the agent's, his to overrule** (part 4): SSH and no
   shared folder; the push to the VM skips the pre-push hook; the key in
   `~/.config/sqlearn` (his settings deny `~/.ssh` to agents); Parallels' Shared
@@ -233,11 +228,11 @@ and cost (the runners are free: the repository is public).
    its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
    folder, is done; part 2 (the `external` tests and sharding) is done, its
    sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
-   Parallels, `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`) is
-   built on `build-loop-part-4`, to merge on his word; next part 5, DuckDB in
-   Bazel, then `just loop` and the hooks, GitHub. Before Phase 3b, on his word
-   (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still runs
-   twice" where the two meet.
+   Parallels,
+   `docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md`) is done,
+   merged at `f3edcf0`; next part 5, DuckDB in Bazel, then `just loop` and the
+   hooks, GitHub. Before Phase 3b, on his word (2026-12-10: "Yes, all three").
+   It takes in the old item 2's "what still runs twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
@@ -346,6 +341,16 @@ and what is only planned. Do not reopen what he has ruled.
   work"): turn its Remote Control off first. (2026-12-08)
 
 ## Just finished
+
+- **Part 4 of the build loop, Windows arm64 in Parallels** (2026-12-11, merged
+  at `f3edcf0`, plan archived): `just <task> windows-vm <types>` over SSH (the
+  snapshot pushed into `refs/sqlearn/run`, Bazel on the Dev Drive `D:`, the VM
+  suspended after), `just clean windows-vm` and `just clean linux-vm`, the
+  weekly compaction of a stopped VM, ADR 0092. Pass mark met: `just test
+  windows-vm engine python sql`, 155 passed, 0 failed, 43 s warm. The setup,
+  the probe and the first runs were done partly by a terminal session he ran;
+  audited, its leftovers cleaned on his word. Subagent-driven; every task
+  reviewed, the whole branch reviewed and its fixes re-reviewed.
 
 - **Part 3 of the build loop, Linux arm64 on the Mac** (2026-12-10 to
   2026-12-11, merged at `a463de8`, plan archived `5d708bd`): Apple's `container`

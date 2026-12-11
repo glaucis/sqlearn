@@ -41,11 +41,11 @@ uv and just at the versions `bazel.yml` and the prepare action pin, Bazel
 9.3.3's `bazel.exe` by `tools/fetch.sh`; Python 3.12 under uv for the driver,
 pytest with a stand-in `prlctl`.
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md): "Windows
+**Spec:** [the build loop and its caches](../../specs/build-loop.md): "Windows
 arm64 in Parallels", "Windows arm64 in every loop, after Linux", "Each machine
 keeps its own caches", "Three rules for the plan" (rule 1: Windows held to
 exactly what GitHub's Windows runs today), "The agent's calls" (the VMs'
-setup). **Index:** [the index plan](2026-12-10-build-loop.md), part 4.
+setup). **Index:** [the index plan](../2026-12-10-build-loop.md), part 4.
 
 ## Global constraints
 

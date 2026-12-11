@@ -2,7 +2,7 @@
 type: adr
 tags: [platforms, windows, parallels, build-loop, security, architecture-decision]
 summary: "Windows arm64 is also built and tested on the Mac, in the Parallels VM Windows 11 driven over SSH, its clone and caches on a Dev Drive, the code carried by a push into one ref, one machine at a time; GitHub's runner stays the place that proves it."
-related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/build-loop.md, docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md, docs/architecture/stores.md, docs/architecture/setup.md]
+related: [docs/adr/0083-linux-and-windows-on-github-alone.md, docs/adr/0091-linux-arm64-is-built-on-the-mac-too.md, docs/adr/0082-every-store-has-an-owner-and-a-cleaner.md, docs/specs/build-loop.md, docs/plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md, docs/architecture/stores.md, docs/architecture/setup.md]
 ---
 # 0092: Windows arm64 is built on the Mac too
 
@@ -12,8 +12,8 @@ Status: accepted (2026-12-11). Amends
 by Tomas on 2026-12-10 ("Yes, all three": the build loop's parts, Windows arm64
 in Parallels among them); the design is
 [the build loop's spec](../specs/build-loop.md), part 4, and
-[part 4's plan](../plans/2026-12-11-build-loop-part-4-windows-arm64.md). SSH
-over `prlctl exec` is the controller's ruling on Tomas's question; the other
+[part 4's plan](../plans/archived/2026-12-11-build-loop-part-4-windows-arm64.md).
+SSH over `prlctl exec` is the controller's ruling on Tomas's question; the other
 rulings below are the agent's and the controller's, for his review.
 
 ## Context
