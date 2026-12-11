@@ -277,17 +277,40 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   `D:`. The Windows user is `tomas`, an administrator with a Microsoft account.
   Nobody is signed in after a boot, so `prlctl exec --current-user` fails;
   plain `prlctl exec "Windows 11" ...` runs as SYSTEM and works.
+- **Its settings**, on the Mac: the suspended VM resumed and shut down cleanly,
+  `prlctl resume "Windows 11"` (2 s) then `prlctl stop "Windows 11"` without
+  `--kill` (18 s); then `prlctl set "Windows 11" --cpus 6 --memsize 8192` (from
+  4 cores and 6,144 MB) and the second disk:
+
+  ```sh
+  prlctl set "Windows 11" --device-add hdd --type expand --size 131072 \
+    --iface sata --online-compact on
+  ```
+
+  which made `hdd1` at `sata:2`, the image
+  `~/Parallels/Windows 11.pvm/harddisk1.hdd` (1 MB on the Mac while empty); then
+  `prlctl start "Windows 11"`. At the end `prlctl suspend "Windows 11"`.
+- **Sharing**: host shared folders are off, and no folder of the Mac is shared
+  for our commands, which use SSH alone. Parallels' Shared Profile (the Mac's
+  Desktop, Documents and Downloads) and Shared Applications are on, left as
+  Tomas had them (the controller's ruling of 2026-12-11). Our commands never use
+  them, but through them Windows can read and write those three folders of the
+  Mac. Tomas can turn them off in the VM's Options, Sharing.
 - **The key**: `~/.config/sqlearn/windows_vm_key` (ed25519), its public half
   `windows_vm_key.pub` beside it; the VM's host key is kept in
   `~/.config/sqlearn/known_hosts`. Nothing of it is in `~/.ssh`.
 - **OpenSSH Server**, as SYSTEM through `prlctl exec` (PowerShell, the script
   passed as `-EncodedCommand`):
-  `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0` (no restart
-  needed); `sshd` set to Automatic and started; the firewall rule
+  `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0` (3 min 18 s,
+  no restart needed; its install size 17,379,774 bytes; OpenSSH for Windows
+  9.5p2, LibreSSL 3.8.2); `sshd` set to Automatic and started; the firewall rule
   `OpenSSH-Server-In-TCP` made again for TCP 22 with
   `-RemoteAddress 10.211.55.0/24`, Parallels' shared subnet alone;
   `PasswordAuthentication no` as the first line of
-  `C:\ProgramData\ssh\sshd_config` (its default `Match Group administrators`
+  `C:\ProgramData\ssh\sshd_config`, and later in the setup the file's head
+  made four lines: a comment, `PasswordAuthentication no`,
+  `KbdInteractiveAuthentication no` and `PubkeyAuthentication yes`, `sshd -t`
+  passing (its default `Match Group administrators`
   block, which reads `administrators_authorized_keys`, kept); the public key
   written to `C:\ProgramData\ssh\administrators_authorized_keys` with
   Microsoft's ACL,
@@ -304,7 +327,10 @@ reached over SSH. Its set-up, as done on 2026-12-11:
 
   answered `tomaspecukeaab0\tomas`, the host key added on that first run. A
   login without the key is refused:
-  `Permission denied (publickey,keyboard-interactive)`.
+  `Permission denied (publickey,keyboard-interactive)`, seen while
+  `PasswordAuthentication no` was the only line set; with
+  `KbdInteractiveAuthentication no` it should say `publickey` alone
+  [unverified: to be checked from the VM].
 - **The Dev Drive `D:`**, over SSH (an administrator's session is elevated): the
   disk chosen only if it was the one disk not numbered 0, `RAW`, with no
   partitions, neither boot nor system, and exactly 128 GB (disk 1);
@@ -357,6 +383,18 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   release's `SHA256SUMS`); `just.exe` (5,016,064 bytes) into the same folder,
   which was added to the user's `Path`. A new SSH session finds `git`, `uv` and
   `just`.
+- **Two agents set it up at once**, so some tools were installed twice. The
+  first, as SYSTEM through `prlctl exec`, installed Git for Windows
+  2.56.1.windows.1 (`Git-2.56.1-arm64.exe`, 64,405,736 bytes) into
+  `C:\Program Files\Git`, which the second's 2.56.1.windows.2 then installed
+  over; and uv 0.13.13 and just 1.59.0, from the same archives and checksums as
+  above, into `C:\Program Files\uv` and `C:\Program Files\just`, both on the
+  machine's `Path`, which Windows reads before the user's. Its scripts and
+  downloads, about 90 MB, are in `C:\ProgramData\sqlearn-setup\`. Removing
+  the machine-`Path` copies and that folder is pending [unverified: what is
+  there now, to be checked from the VM]. Git for Windows' arm64 build runs an
+  x64 MSYS2 `bash.exe` (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under
+  emulation.
 
 Afterwards `C:` had 170.8 GB free and `D:` 125.8 GB. The VM is left suspended
 (`prlctl suspend "Windows 11"`); `prlctl start "Windows 11"` resumes it, and
