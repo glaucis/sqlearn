@@ -432,6 +432,13 @@ esac
 exit "$(cat "$state/probe" 2>/dev/null || echo 0)"
 """
 
+# ``ps`` lists what ``ps`` holds: a ``prl_disk_tool compact`` there is one
+# still compacting.
+PS = r"""#!/bin/bash
+cat "$VM_STATE/ps" 2>/dev/null
+exit 0
+"""
+
 CONTAINER = r"""#!/bin/bash
 state="$VM_STATE"
 (IFS=$'\t'; echo "container	$*") >> "$state/calls"
@@ -459,6 +466,7 @@ def vm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ("ssh", SSH),
         ("container", CONTAINER),
         ("prl_disk_tool", PRL_DISK_TOOL),
+        ("ps", PS),
     ):
         (folder / name).write_text(text)
         (folder / name).chmod(0o755)
@@ -1101,18 +1109,40 @@ def test_a_control_c_leaves_the_compaction_to_finish_quietly(
     tmp_path: Path, vm: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The daily compaction says it starts and that it takes minutes; a
-    Ctrl-C during it ends the clean with a line, no traceback, the disk
-    left compacting and the next not started."""
+    Ctrl-C during it ends the clean with a line, the disk left compacting
+    and the next not started, and reaches the command, which gives 130."""
     (vm / "vm-state").write_text("stopped\n")
     child = _Compaction([KeyboardInterrupt()])
     monkeypatch.setattr(_windows_vm.subprocess, "Popen", child)
     said: list[str] = []
-    assert _windows_vm.compact(tmp_path, NOW, say=said.append) == []
+    with pytest.raises(KeyboardInterrupt):
+        _windows_vm.compact(tmp_path, NOW, say=said.append)
     assert child.started == [_windows_vm.compact_args(DISKS[0])]
     assert said[0].startswith("compacting the Windows machine's disks")
     assert "minutes" in said[0]
     assert "Ctrl-C" in said[0]
-    assert "finish" in said[-1]
+    assert "finishes compacting by itself" in said[-1]
+
+
+def test_a_control_c_as_the_compaction_starts_says_it_may_run(
+    tmp_path: Path, vm: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Ctrl-C while prl_disk_tool is being started may come before or
+    after it runs: the line says it may be compacting, not that it is."""
+    (vm / "vm-state").write_text("stopped\n")
+
+    def starting(args: list[str], **more: Any) -> object:
+        if args[0] == "prl_disk_tool":
+            raise KeyboardInterrupt
+        return _POPEN(args, **more)
+
+    monkeypatch.setattr(_windows_vm.subprocess, "Popen", starting)
+    said: list[str] = []
+    with pytest.raises(KeyboardInterrupt):
+        _windows_vm.compact(tmp_path, NOW, say=said.append)
+    assert "finishes compacting by itself" not in said[-1]
+    assert "may be compacting" in said[-1]
+    assert DISKS[0] in said[-1]
 
 
 def test_a_compaction_past_its_time_starts_no_other(
@@ -1257,3 +1287,79 @@ def test_the_probe_holds_the_vms_output_base_to_its_own_root() -> None:
     assert probe_output_base(
         SQ_OUTPUT_BASE="C:/sqb/abc", SQ_BAZEL_OUTPUT_ROOT="D:/sqb"
     ).startswith("FAIL: the output base C:/sqb/abc is not under D:/sqb\n")
+
+
+def still_compacting(state: Path, disk: str) -> None:
+    """Have ``ps`` show a ``prl_disk_tool compact`` of `disk` still running,
+    as one left by a Ctrl-C or a compaction past its time does."""
+    (state / "ps").write_text(
+        f"/sbin/launchd\nprl_disk_tool compact --hdd {disk}\n/usr/bin/true\n"
+    )
+
+
+@pytest.mark.parametrize("found", ["stopped", "suspended"])
+def test_no_run_wakes_a_machine_whose_disk_compacts(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str], found: str
+) -> None:
+    """While a compaction the machines' lock no longer covers still runs on
+    one of its disks, a run is refused with a Fix: line and the machine is
+    neither started nor resumed."""
+    (vm / "vm-state").write_text(f"{found}\n")
+    still_compacting(vm, DISKS[1])
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 2
+    err = capfd.readouterr().err
+    assert "Fix: wait for prl_disk_tool to end" in err
+    assert "Traceback" not in err
+    assert [w[1] for w in calls(vm) if w[0] == "prlctl"] == ["list"]
+    assert (vm / "vm-state").read_text() == f"{found}\n"
+
+
+def test_no_clean_wakes_a_machine_whose_disk_compacts(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """``just clean windows-vm`` is refused the same way, compacting nothing
+    beside the compaction that runs."""
+    (vm / "vm-state").write_text("stopped\n")
+    still_compacting(vm, DISKS[0])
+    assert _windows_vm.clean(tmp_path) == 2
+    assert "Fix: wait for prl_disk_tool to end" in capfd.readouterr().err
+    assert [w[1] for w in calls(vm) if w[0] == "prlctl"] == ["list"]
+    assert compacted(vm) == []
+
+
+def test_no_compaction_starts_beside_one_that_runs(tmp_path: Path, vm: Path) -> None:
+    """The daily compaction finds one still running and starts none beside
+    it, saying so with a Fix: line."""
+    (vm / "vm-state").write_text("stopped\n")
+    still_compacting(vm, DISKS[0])
+    said: list[str] = []
+    assert _windows_vm.compact(tmp_path, NOW, say=said.append) == []
+    assert compacted(vm) == []
+    assert any("Fix: wait for prl_disk_tool to end" in line for line in said)
+
+
+def test_a_compaction_of_another_disk_is_not_the_machines(
+    tmp_path: Path, vm: Path
+) -> None:
+    """A prl_disk_tool compacting some other machine's disk stops nothing."""
+    still_compacting(vm, "/Users/t/Parallels/Other.pvm/harddisk.hdd")
+    assert _windows_vm.run(tmp_path, "test", ["engine"], "fast") == 0
+
+
+@pytest.mark.skipif(not Path("/bin/ps").exists(), reason="no ps here")
+def test_a_compaction_still_running_is_found(tmp_path: Path) -> None:
+    """``compacting`` finds, with the real ``ps``, a ``prl_disk_tool
+    compact`` of one of the disks named, and only of those."""
+    tool = tmp_path / "prl_disk_tool"
+    tool.write_text("#!/bin/bash\nsleep 30 &\nwait $!\n")
+    tool.chmod(0o755)
+    child = subprocess.Popen([str(tool), "compact", "--hdd", DISKS[1]])
+    try:
+        deadline = time.monotonic() + 10
+        while not _windows_vm.compacting(DISKS) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert _windows_vm.compacting(DISKS) == [DISKS[1]]
+    finally:
+        child.kill()
+        child.wait()
+    assert _windows_vm.compacting(DISKS) == []

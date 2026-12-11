@@ -1120,11 +1120,15 @@ def cli(argv: Sequence[str]) -> int:
     Returns
     -------
     int
-        ``run``'s exit code.
+        ``run``'s exit code; ``STOPPED`` for a Ctrl-C no step caught.
     """
     task, *words = argv
     try:
         return run(task, words, _root())
+    except KeyboardInterrupt:
+        # A Ctrl-C no step caught, such as one in the daily clean after the
+        # closing table: the shell's code, never a traceback (ADR 0065).
+        return STOPPED
     except BrokenPipeError:
         # The reader went away (| head). Nothing more can be said, and the
         # interpreter's own last flush must not say it either.

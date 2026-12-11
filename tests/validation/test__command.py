@@ -1219,6 +1219,30 @@ def test_a_command_compacts_the_windows_machine_when_due(repo, monkeypatch):
     assert seen == [repo.parent / "cache"]
 
 
+def test_a_control_c_in_the_daily_compaction_gives_130(repo, monkeypatch, capfd):
+    """A Ctrl-C during the Windows machine's compaction, at the end of a
+    command that passed, ends it with 130, the shell's code, never a
+    traceback, and not with the command's own 0."""
+
+    def stamps(root, now, **_):
+        root.mkdir(parents=True, exist_ok=True)
+        (root / ".trimmed").touch()
+        return []
+
+    def interrupted(root, now, **_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_command._stores, "trim_root", stamps)
+    monkeypatch.setattr(_windows_vm, "compact", interrupted)
+    monkeypatch.chdir(repo)
+    try:
+        code = _command.cli(["test", "local", "python"])
+    except KeyboardInterrupt:
+        pytest.fail("the Ctrl-C left the command as a traceback")
+    assert code == 130
+    assert "Traceback" not in capfd.readouterr().err
+
+
 def test_the_daily_clean_judges_the_output_root_the_machine_names(
     repo, monkeypatch, tmp_path
 ):

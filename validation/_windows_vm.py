@@ -503,11 +503,6 @@ def parse_address(listing: str) -> str:
     )
 
 
-def state(spec: VmSpec) -> str:
-    """Return the machine's state, asking ``prlctl``."""
-    return parse_state(_listing(spec))
-
-
 def address(spec: VmSpec) -> str:
     """Return the machine's IPv4 address, asking ``prlctl``."""
     return parse_address(_listing(spec))
@@ -748,7 +743,10 @@ def _down(spec: VmSpec, why: str) -> int:
 
 def _woken(base: VmSpec, woke: dict[str, object]) -> int:
     """Resume the machine, or start it when stopped; return the step's code,
-    or ``MACHINE_DOWN`` when it is in a state neither reaches. `woke` gets
+    ``MACHINE_DOWN`` when it is in a state neither reaches, or ``REFUSED``,
+    said with a ``Fix:`` line, while ``prl_disk_tool`` still compacts one of
+    its disks (``compacting``): the machines' lock does not outlast a
+    compaction left to finish. `woke` gets
     the state found (``"found"``), and ``"woke"`` set just before the
     resume or start runs: only then does the run suspend the machine after;
     one found running is left running.
@@ -758,7 +756,8 @@ def _woken(base: VmSpec, woke: dict[str, object]) -> int:
     ValueError
         When ``prlctl`` cannot say its state, with a ``Fix:`` line.
     """
-    now = woke["found"] = state(base)
+    listing = _listing(base)
+    now = woke["found"] = parse_state(listing)
     if now == "running":
         return 0
     if now in ("suspended", "paused"):
@@ -767,6 +766,9 @@ def _woken(base: VmSpec, woke: dict[str, object]) -> int:
         args = start_args(base)
     else:
         return _down(base, f"is {now}, which a run neither resumes nor starts")
+    if busy := compacting(disks(listing)):
+        _say(_still_compacting(base, busy))
+        return REFUSED
     woke["woke"] = True
     if code := _step(args):
         return _down(base, f"did not resume ({shlex.join(args)} gave {code})")
@@ -925,7 +927,8 @@ def run(
         The command's exit code; ``REFUSED`` when ``prlctl`` is missing or
         cannot say the machine's state, said with a ``Fix:`` line;
         ``MACHINE_DOWN`` when the machine did not resume, did not answer, or
-        stopped answering; 1 when the carry failed; ``STOPPED`` (or 128 and
+        stopped answering; ``REFUSED`` while ``prl_disk_tool`` still
+        compacts one of its disks; 1 when the carry failed; ``STOPPED`` (or 128 and
         the signal's number) when a signal stopped the run; a failing
         step's code.
     """
@@ -1001,6 +1004,53 @@ def disks(listing: str) -> list[str]:
     return re.findall(r"^\s*hdd\d+\b.*?\bimage='([^']+)'", listing, re.MULTILINE)
 
 
+PS = ["ps", "-A", "-ww", "-o", "command="]
+"""The arguments that list every process's command line, whole."""
+
+
+def compacting(images: Sequence[str]) -> list[str]:
+    """Return those of `images` a ``prl_disk_tool compact`` still compacts,
+    as ``ps`` lists it: one left running by a Ctrl-C or past
+    ``COMPACT_SECONDS``, after the machines' lock was let go, or started by
+    hand.
+
+    Raises
+    ------
+    ValueError
+        When ``ps`` cannot list the processes, with a ``Fix:`` line: the
+        machine is not woken nor compacted unseen.
+    """
+    try:
+        done = subprocess.run(
+            PS, check=False, capture_output=True, text=True, timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        done = None
+        why = str(error)
+    else:
+        why = done.stderr.strip()
+    if done is None or done.returncode != 0:
+        raise ValueError(
+            f"ps could not say whether prl_disk_tool still compacts: {why}\n"
+            f"Fix: check that {shlex.join(PS)} lists the processes"
+        )
+    tools = [
+        line
+        for line in done.stdout.splitlines()
+        if "prl_disk_tool" in line and " compact" in line
+    ]
+    return [image for image in images if any(image in line for line in tools)]
+
+
+def _still_compacting(base: VmSpec, busy: Sequence[str]) -> str:
+    """Return what is said when `busy`, disks of the machine, still compact."""
+    return (
+        f"The machine {base.name!r} is left as it is: prl_disk_tool still "
+        f"compacts {', '.join(busy)}.\nFix: wait for prl_disk_tool to end "
+        "(pgrep -fl prl_disk_tool), then the same just command again"
+    )
+
+
 def compact_args(disk: str) -> list[str]:
     """Return the arguments that compact the disk image `disk` with
     Parallels' own tool: never its ``--force``, which would drop a suspended
@@ -1034,12 +1084,13 @@ def _stamp(cache_root: Path, now: float) -> None:
         pass
 
 
-def _compact_disk(disk: str) -> tuple[int, str]:
+def _compact_disk(disk: str, say: Callable[[str], None]) -> tuple[int, str]:
     """Compact `disk`, waiting at most ``COMPACT_SECONDS``; return the code
     and what the tool said, ``TIMED_OUT`` when it still runs. The tool runs
     in a session of its own, so a Ctrl-C that stops the command does not
-    stop it halfway: it finishes by itself, and the Ctrl-C reaches the
-    caller."""
+    stop it halfway: it finishes by itself, which is said, and the Ctrl-C
+    reaches the caller. One that comes while the tool is being started may
+    come before it runs or after, which is said too."""
     try:
         child = subprocess.Popen(
             compact_args(disk),
@@ -1050,10 +1101,23 @@ def _compact_disk(disk: str) -> tuple[int, str]:
         )
     except OSError as error:
         return 127, str(error)
+    except KeyboardInterrupt:
+        say(
+            f"{disk} may be compacting by itself: the Ctrl-C came as "
+            "prl_disk_tool started. The machine stays stopped until it ends "
+            "(pgrep -fl prl_disk_tool)."
+        )
+        raise
     try:
         _, err = child.communicate(timeout=COMPACT_SECONDS)
     except subprocess.TimeoutExpired:
         return TIMED_OUT, f"still compacting after {COMPACT_SECONDS:g} s"
+    except KeyboardInterrupt:
+        say(
+            f"{disk} finishes compacting by itself; the machine stays stopped "
+            "until it ends."
+        )
+        raise
     return child.returncode, (err or "").strip()
 
 
@@ -1090,18 +1154,14 @@ def _compact(
             "(disks) its Hardware lines if they changed"
         )
         return [], 1
+    if busy := compacting(found):
+        say(_still_compacting(base, busy))
+        return [], 1
     say("compacting the Windows machine's disks (minutes; Ctrl-C leaves it to finish)")
     done: list[str] = []
     failed = 0
     for disk in found:
-        try:
-            code, said = _compact_disk(disk)
-        except KeyboardInterrupt:
-            say(
-                f"{disk} finishes compacting by itself; the machine stays "
-                "stopped until it ends."
-            )
-            raise
+        code, said = _compact_disk(disk, say)
         if code == 0:
             done.append(disk)
             say(f"compacted the Windows machine's disk {disk}")
@@ -1133,9 +1193,12 @@ def compact(
     image is compacted with Parallels' own tool (``compact_args``) when the
     machine is stopped. A suspended or running machine is never woken, shut
     down nor compacted: that is said once, with a ``Fix:`` line, and the
-    stamp written, so it is said once a week, not every day. It does nothing
-    where Parallels is not installed, nor while a run holds the machines'
-    lock (the next day tries again), and never raises.
+    stamp written, so it is said once a week, not every day. Nor is a
+    machine one of whose disks ``prl_disk_tool`` still compacts
+    (``compacting``). It does nothing where Parallels is not installed, nor
+    while a run holds the machines' lock (the next day tries again), and
+    raises nothing but a Ctrl-C's ``KeyboardInterrupt``, once it said that
+    the disk finishes compacting by itself: the command then ends with 130.
 
     Parameters
     ----------
@@ -1164,9 +1227,6 @@ def compact(
                 return []
             try:
                 return _compact(vm_spec(""), cache_root, now, say)[0]
-            except KeyboardInterrupt:
-                # Said by _compact; the command that found it due has ended.
-                return []
             except ValueError as error:
                 _stamp(cache_root, now)
                 say(f"The Windows machine's disks were not compacted: {error}")
@@ -1254,8 +1314,9 @@ def clean(root: Path, *, dry: bool = False) -> int:
     int
         0; the trim's code when it failed; 1 when a compaction failed or the
         machine could not be put back; ``REFUSED`` when ``prlctl`` is
-        missing or cannot say the machine's state; ``MACHINE_DOWN`` when it
-        did not wake or answer; ``STOPPED`` (or 128 and the signal's number)
+        missing or cannot say the machine's state, or while
+        ``prl_disk_tool`` still compacts one of its disks; ``MACHINE_DOWN``
+        when it did not wake or answer; ``STOPPED`` (or 128 and the signal's number)
         when a signal stopped the clean.
     """
     line = remote_command(vm_spec("<its address>"), TRIM)
