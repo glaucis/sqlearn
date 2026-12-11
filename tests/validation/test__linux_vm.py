@@ -311,7 +311,8 @@ def test_an_image_file_missing_a_pin_is_refused(tmp_path: Path) -> None:
 # volume or the machine exists when its file does, the machine's state is
 # ``machine-state``'s, and ``exec`` gives the exit codes the test wrote. With
 # ``forbid`` there, every call fails; with ``dies``, the machine stops as it
-# starts; with ``dies-in-just``, it stops under the command.
+# starts; with ``dies-in-just``, it stops under the command; with
+# ``signal-at-stop``, ``stop`` sends that signal to its caller first.
 STAND_IN = r"""#!/bin/bash
 state="$CONTAINER_STATE"
 (IFS=$'\t'; echo "$*") >> "$state/calls"
@@ -337,7 +338,12 @@ inspect)
 run) [ "$2" = "-d" ] && up ;;
 start) up ;;
 stop)
+    if [ -e "$state/signal-at-stop" ]; then
+        kill "-$(cat "$state/signal-at-stop")" "$PPID"
+        sleep 0.3
+    fi
     echo stopped > "$state/machine-state"
+    echo stopped >> "$state/stops-finished"
     exit "$(cat "$state/stop-fails" 2>/dev/null || echo 0)" ;;
 rm) rm -f "$state/machine" "$state/machine-state" ;;
 volume)
@@ -610,6 +616,93 @@ def test_sigterm_stops_the_machine(
     assert _linux_vm.run(root, "test", ["engine"], "fast") == 128 + signal.SIGTERM
     assert _calls(machine)[-1] == ["stop", "sqlearn-linux"]
     assert signal.getsignal(signal.SIGTERM) == before
+
+
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_a_signal_during_the_stop_lets_it_finish(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str], number: int
+) -> None:
+    """A signal while the machine is being stopped after the command is
+    ignored: the stop finishes, and the command's own code stands."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    (machine / "just").write_text("4")
+    (machine / "signal-at-stop").write_text(str(int(number)))
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 4
+    assert (machine / "stops-finished").read_text() == "stopped\n"
+    assert "Traceback" not in capfd.readouterr().err
+
+
+def test_a_second_signal_during_the_stop_lets_it_finish(
+    tmp_path: Path,
+    machine: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """Ctrl-C during the command, then again while the machine is being
+    stopped: the stop finishes, the run says the machine is stopped, which
+    is true, and gives 130."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    real = _linux_vm._step
+
+    def interrupted(args: list[str]) -> int:
+        if "just" in args:
+            raise KeyboardInterrupt
+        return real(args)
+
+    monkeypatch.setattr(_linux_vm, "_step", interrupted)
+    (machine / "signal-at-stop").write_text(str(int(signal.SIGINT)))
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 130
+    assert (machine / "stops-finished").read_text() == "stopped\n"
+    assert "the machine sqlearn-linux is stopped" in capfd.readouterr().err
+
+
+def test_a_stop_that_fails_after_a_signal_says_it_may_run(
+    tmp_path: Path,
+    machine: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """After Ctrl-C, a stop that fails is said with its Fix: line, never
+    called stopped."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    real = _linux_vm._step
+
+    def interrupted(args: list[str]) -> int:
+        if "just" in args:
+            raise KeyboardInterrupt
+        return real(args)
+
+    monkeypatch.setattr(_linux_vm, "_step", interrupted)
+    (machine / "stop-fails").write_text("1")
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 130
+    err = capfd.readouterr().err
+    assert "Fix: container stop sqlearn-linux" in err
+    assert "is stopped" not in err
+
+
+def test_ctrl_c_while_waiting_for_the_lock_touches_no_machine(
+    tmp_path: Path, machine: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Ctrl-C while another run holds the lock: 130, no call to the
+    machine, and nothing said of it but that this run never started it."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    lock = _linux_vm.lock_path()
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with lock.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        timer = threading.Timer(1.0, os.kill, (os.getpid(), signal.SIGINT))
+        timer.start()
+        code = _linux_vm.run(root, "test", ["engine"], "fast")
+        timer.join()
+    assert code == 130
+    assert not [w for w in _calls(machine) if w[0] in ("start", "stop", "exec")]
+    err = capfd.readouterr().err
+    assert "never started" in err
+    assert "is stopped" not in err
 
 
 def test_a_machine_that_dies_at_its_start_is_named(

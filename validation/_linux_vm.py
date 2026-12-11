@@ -500,13 +500,35 @@ def _made(spec: MachineSpec) -> int:
     return _step(create_args(spec))
 
 
-def _stop(spec: MachineSpec) -> None:
-    """Stop the machine, saying so when it is left running."""
-    if _container("stop", spec.name).returncode != 0:
+@contextlib.contextmanager
+def _deaf() -> Iterator[None]:
+    """Ignore Ctrl-C, SIGTERM and SIGHUP while the block runs, and put the
+    handlers found back after: a signal then would kill the ``container
+    stop`` under way and leave the machine running. A signal that comes
+    meanwhile is lost. In the main thread alone, as Python allows."""
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    numbers = (signal.SIGINT, *_SIGNALS)
+    found = {number: signal.signal(number, signal.SIG_IGN) for number in numbers}
+    try:
+        yield
+    finally:
+        for number, handler in found.items():
+            signal.signal(number, handler)
+
+
+def _stop(spec: MachineSpec) -> bool:
+    """Stop the machine, deaf to signals while it stops, and return whether
+    it did; say so with a ``Fix:`` line when it is left running."""
+    with _deaf():
+        stopped = _container("stop", spec.name).returncode == 0
+    if not stopped:
         _say(
             f"The machine {spec.name} could not be stopped, and may still run.\n"
             f"Fix: container stop {spec.name}"
         )
+    return stopped
 
 
 def _ready(spec: MachineSpec) -> int:
@@ -587,7 +609,8 @@ def run(
     changed since is not looked at yet: ``just`` refuses tools that are not
     the lock's), the command run with its output streamed here, and the
     machine stopped whatever happened, Ctrl-C, SIGTERM and SIGHUP included,
-    under the machine's lock (``lock_path``).
+    under the machine's lock (``lock_path``). The stop itself is deaf to
+    them: a signal while it runs is lost, and the command's code stands.
 
     ``SQ_CACHE`` is passed when this environment has it, which under
     ``just`` is always: the root justfile exports the cache root it found.
@@ -635,18 +658,30 @@ def run(
     except ValueError as error:
         _say(str(error))
         return REFUSED
+    entered = False
+    stopped: bool | None = None
     try:
         with _signals_stop(), _held(lock_path()):
+            entered = True
             try:
                 return _in_the_machine(spec, root, command)
             except ValueError as error:
                 _say(str(error))
                 return REFUSED
             finally:
-                _stop(spec)
-    except KeyboardInterrupt:
+                stopped = _stop(spec)
+    except (KeyboardInterrupt, _Stopped) as signalled:
+        code = signalled.code if isinstance(signalled, _Stopped) else STOPPED
+    # A signal stopped the run: before the lock was held, the machine was
+    # never touched; else it is stopped here, if the signal came before the
+    # stop could start, and said stopped only once the stop succeeded.
+    if not entered:
+        _say(f"Stopped while waiting for the lock: this run never started {NAME}.")
+        return code
+    if stopped is None:
+        stopped = _stop(spec)
+    if stopped:
         _say(f"Stopped; the machine {spec.name} is stopped.")
-        return STOPPED
-    except _Stopped as stopped:
-        _say(f"Stopped by a signal; the machine {spec.name} is stopped.")
-        return stopped.code
+    else:
+        _say("Stopped.")
+    return code
