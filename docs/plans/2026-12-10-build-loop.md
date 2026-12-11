@@ -286,6 +286,109 @@ drives. GitHub last: it waits on the budget's raise.
     cached. **The pass mark is met.** The VM held 0.9 to 4.0 GB during the
     first; after the stop its process was gone and free memory 41 % at once,
     53 % then 61 % within a minute (73 % before).
+- **Part 4, the Windows machine's probe and first runs (task 2 and task 7's
+  steps 1 to 3, 2026-12-11, this Mac).** The VM "Windows 11" as set up
+  (`docs/architecture/setup.md`, "The Windows machine"), driven from a
+  terminal session over SSH: `ssh -i ~/.config/sqlearn/windows_vm_key -o
+  UserKnownHostsFile=~/.config/sqlearn/known_hosts -o IdentitiesOnly=yes
+  tomas@10.211.55.5 "<command>"`. A session of the Claude app could not reach
+  the VM ("No route to host", macOS's Local Network permission); a terminal
+  session can.
+  - Question 1, SSH. **Exit codes come back**: `exit 0`, `exit 3` and
+    `cmd /c exit 42` gave 0, 3 and 42; an unknown program 1, with cmd's message.
+    **Output streams**: four lines a second apart (`for /L ... ping -n 2`)
+    arrived at 0.2, 1.3, 2.3 and 3.3 s. The shell is `cmd.exe`
+    (`C:\WINDOWS\system32\cmd.exe`), in `C:\Users\tomas`.
+    **Ctrl-C on the Mac ends ssh, not the command**: SIGINT to `ssh` (sent from
+    Python; a background job of a script ignores SIGINT, so a first try proved
+    nothing) ended it at once with 255, and `ping -n 120` ran on in Windows; so
+    did a `just` recipe's whole tree (`just.exe`, `bash.exe`, `PING.EXE`).
+    `taskkill /F /T /IM just.exe` ended that tree (four "SUCCESS" lines, code
+    0) and gives 128 when none runs, as `_ended` expects; a program started
+    without `just` is not ended by it. **SSH answers 4.1 s after `prlctl
+    resume`** (the command 3.4 s, port 22 at 3.5 s) and **14.0 s after a cold
+    `prlctl start`** (port 22 at 12.8 s); `prlctl stop` took 4.5 s. The
+    address is `prlctl list -i`'s, `10.211.55.5` throughout. One `ssh` started
+    while the machine resumed hung for 20 minutes (a probe's of this
+    session, given no timeout); `_answers` gives such a probe 30 s.
+  - Question 2, the carry. The clone was made by hand, empty, as
+    `validation/_windows_vm.py` expects: `ssh ... "mkdir D:\src 2>nul & git
+    init --quiet D:\src\sqlearn"`. The first push failed: git names the
+    clone as `git-receive-pack 'D:/src/sqlearn'`, and `cmd.exe` passes the
+    single quotes on as part of the path ("''D:/src/sqlearn'' does not appear
+    to be a git repository"). Fixed in `b97afdd`: the push runs
+    `--receive-pack='"C:/Program Files/Git/bin/bash.exe" -c "eval git
+    receive-pack $0"'`, Git's bash taking the quotes off (`git ls-remote` with
+    the same `--upload-pack` answered 0 first). The first carry sent the whole
+    history and cloned the six submodules from their upstreams (shallow, as
+    `.gitmodules` says); that first run took 353 s to its failure below,
+    with the fetch and uv's Python 3.12.16 (20.4 MiB). Since: the snapshot
+    0.14 to 0.23 s, the carry 4.4 s for one changed line or none (the push
+    and the clone's four ssh commands), timed with the module's own
+    `snapshot` and `carry`.
+  - Question 3, what Windows needs. Task 1's installs were short of three,
+    each found by a run and installed on Tomas's word: Visual Studio's C++
+    CMake tools (`Microsoft.VisualStudio.Component.VC.CMake.Project`, 0.4
+    minutes, 50 MB: cmake 4.3.1-msvc1, Ninja 1.13.2), for DuckDB's step
+    (DuckDB stays a CMake build that Bazel starts until part 5); ccache
+    4.14.3 for arm64 (1,317,256 bytes, the pin of `just/tools.just`, 3.4 MB
+    unpacked, on the user's `Path`); and its AddressSanitizer
+    (`Microsoft.VisualStudio.Component.VC.ASAN`, 0.6 minutes, 999 MB), whose
+    `clang_rt.asan_static_runtime_thunk-aarch64.lib` five dev test programs
+    link. After the last, `@sq_msvc` still named no ASan runtime folder (the
+    programs failed 127): it records the folder when fetched and was fetched
+    before; `tools\bin\bazel fetch --config=dev --force --repo=@sq_msvc` in
+    the clone fixed it. The repository does not watch for the DLL, so a
+    component added later needs that fetch again. `BAZEL_SH`, the home
+    `.bazelrc` with `D:/sqb`, `SQ_CACHE` and Git's bash first on the `PATH`
+    come from the run itself, as built.
+  - Question 4, the Dev Drive: ReFS, 137,371,844,608 bytes, trusted, Defender
+    in its performance mode. Bazel's output root `D:/sqb`, the clone and the
+    caches all fit (2.5 GB after these runs); junctions work there: Bazel's
+    runfiles are a tree of links (`shell_test`'s own check passed).
+  - Question 5, the times, each `just test windows-vm engine` from a
+    suspended machine, resumed and suspended again by the run, the Mac's
+    load before. Cold (load 2.9, the repository cache and Bazel's server
+    left by the first run): 179 s end to end, Bazel 155 s, 1,399 processes;
+    141 passed, 5 failed to link and `shell_test` failed. DuckDB's step is
+    not among what `test engine` builds. After the ASan component (load 5.1):
+    23 s, the five linked and failed 127; after the re-fetch (load 6.8): 45
+    s, Bazel 17.4 s, 146 passed, `shell_test` failed. **Warm** (load 6.6):
+    **18 s** end to end, Bazel 2.3 s, 2 tests ran. **One live line of
+    `engine/src/core/error.cpp`** (line 18's `find_last_of("/\\")` written
+    `"\\/"`), then the run (load 5.9): **23 s** end to end, Bazel 7.6 s,
+    `core_test` and `raw_test` rebuilt and passed, 147 actions from the
+    cache; the line put back, `git status` clean. Each ended with the machine
+    suspended.
+  - Question 6, the memory. Parallels' `prl_vm_app` (`footprint`): 4.3 GB
+    (resident) just after a resume, 8.3 GB just after a cold start, 8.3 to
+    8.4 GB through every run (peak 8,385 MB in the cold one); suspended,
+    no `prl_vm_app` runs, and the suspend image on the Mac is 3.1 GB. The
+    disk images: 34 GB and 4.6 GB.
+  - **The pass mark is not met**:
+    `//engine/bazel/toolchain/probe/windows:shell_test` fails in the machine on
+    two lines, "SQ_OUTPUT_BASE is not set" and "the repository cache is '', not
+    D:/sqlearn_cache/bazel-repo": `bazel.yml` sets `SQ_OUTPUT_BASE` and
+    `SQ_REPOSITORY_CACHE` from `bazel info` before the tests, and a run in the
+    machine sets neither. Setting them would not be enough: the test requires
+    the output base under `C:/sqb`, the runner's, where the machine's is
+    `D:/sqb` by design (ADR 0092). Left for the controller: the run setting both
+    from `bazel info`, and the test taking the root from `SQ_BAZEL_OUTPUT_ROOT`
+    where it is set.
+  - `just clean windows-vm` (load 6.2): 53 s, exit 0; it trimmed nothing
+    and said so in no line; compaction skipped and said why ("it was
+    suspended, and only a stopped machine's are", with its `Fix:` line). Its
+    trim, `uv run --locked python -m validation._stores --trim-root`, runs
+    outside `just`, so it made `D:\src\sqlearn\.venv` (118 packages, 412 MB)
+    with uv's cache at `C:\Users\tomas\AppData\Local\uv\cache` (408 MB, on
+    `C:`, uv warning it could not hardlink), not under `D:\sqlearn_cache`.
+    After it: the clone 1,837 MB, `D:\sqlearn_cache` 1,001 MB (Bazel's disk
+    cache 559 MB, its repository cache 442 MB), `D:\sqb` 656 MB.
+  - Also fixed, the closing clean of every `just` command there:
+    `validation/_stores.py` read `st_blocks`, which Windows' stat lacks
+    (`AttributeError`, a traceback after the first run); a file there now
+    counts its bytes (`442c8c4`). Still printed: taskkill's "ERROR: The
+    process "just.exe" not found." at every run's start, harmless.
 
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24

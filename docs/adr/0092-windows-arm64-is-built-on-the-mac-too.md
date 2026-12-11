@@ -105,11 +105,16 @@ Each with its reason, and what it costs if it is wrong.
 - **The gap kept**: the machine does not compare the tests it skipped with
   `engine/bazel/skipped_on_windows.txt`, as `bazel.yml` does; neither do
   `local` and `linux-vm`. A test newly skipped there shows on GitHub alone.
-- **Unproven until the probe (part 4's task 2) runs**: the remote commands
-  under `cmd.exe`, Windows' OpenSSH's default shell (quoting, `cd /d`, `set
-  "..."`); the git URL's form, `tomas@host:D:/src/sqlearn`; and the 60 s the
-  run waits for SSH to answer after a cold start. Each has its stand-in test;
-  none has run against the machine.
+- **Proven by the probe (part 4's task 2, 2026-12-11)**: the remote commands
+  under `cmd.exe`, Windows' OpenSSH's default shell (`cd /d`, `set "..."`,
+  exit codes and streamed output); the git URL's form,
+  `tomas@host:D:/src/sqlearn`, once the push runs its receive-pack through
+  Git's bash, since `cmd.exe` keeps the single quotes git puts round the path
+  (`b97afdd`); and the wait for SSH, which answers 4.1 s after a resume and
+  14.0 s after a cold start, well inside the 60 s. A Ctrl-C on the Mac ends
+  `ssh` and leaves the command running in Windows, as the ruling on
+  `just.exe` above assumed. The times and the rest: the build loop's index
+  plan, "Measured", part 4.
 
 ## Consequences
 

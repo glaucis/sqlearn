@@ -329,8 +329,8 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   login without the key is refused:
   `Permission denied (publickey,keyboard-interactive)`, seen while
   `PasswordAuthentication no` was the only line set; with
-  `KbdInteractiveAuthentication no` it should say `publickey` alone
-  [unverified: to be checked from the VM].
+  `KbdInteractiveAuthentication no` too it says
+  `Permission denied (publickey)` (checked 2026-12-11).
 - **The Dev Drive `D:`**, over SSH (an administrator's session is elevated): the
   disk chosen only if it was the one disk not numbered 0, `RAW`, with no
   partitions, neither boot nor system, and exactly 128 GB (disk 1);
@@ -390,13 +390,37 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   over; and uv 0.13.13 and just 1.59.0, from the same archives and checksums as
   above, into `C:\Program Files\uv` and `C:\Program Files\just`, both on the
   machine's `Path`, which Windows reads before the user's. Its scripts and
-  downloads, about 90 MB, are in `C:\ProgramData\sqlearn-setup\`. Removing
-  the machine-`Path` copies and that folder is pending [unverified: what is
-  there now, to be checked from the VM]. Git for Windows' arm64 build runs an
-  x64 MSYS2 `bash.exe` (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under
-  emulation.
+  downloads, about 90 MB, are in `C:\ProgramData\sqlearn-setup\`. Removing the
+  machine-`Path` copies and that folder is pending, on Tomas's word: checked
+  2026-12-11, `C:\Program Files\uv` and `C:\Program Files\just` are still there
+  and still first on the machine's `Path` (the same versions), and
+  `C:\ProgramData\sqlearn-setup\` still holds the scripts, `downloads` and
+  `git-install.log` (2.75 MB). Git for Windows' arm64 build runs an x64 MSYS2
+  `bash.exe` (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under emulation.
 
-Afterwards `C:` had 170.8 GB free and `D:` 125.8 GB. The VM is left suspended
+- **Three more, found by the first runs** (2026-12-11, on Tomas's word; part
+  4's probe, the build loop's index plan, "Measured"): Visual Studio's C++
+  CMake tools, for DuckDB's step, which stays a CMake build that Bazel
+  starts until part 5 (`setup.exe modify --installPath <BuildTools>
+  --add Microsoft.VisualStudio.Component.VC.CMake.Project --quiet
+  --norestart --nocache`, 0.4 minutes, 50 MB: cmake 4.3.1-msvc1, Ninja
+  1.13.2); its AddressSanitizer, whose runtime the dev test programs link
+  (`--add Microsoft.VisualStudio.Component.VC.ASAN`, the same way, 0.6
+  minutes, 999 MB, `clang_rt.asan_static_runtime_thunk-aarch64.lib` in
+  `VC\Tools\MSVC\14.52.37025\lib\arm64`); and ccache 4.14.3, the pin of
+  `just/tools.just`, from ccache's release on GitHub:
+  `ccache-4.14.3-windows-aarch64.zip`, 1,317,256 bytes, SHA-256
+  `4c12ee652936c83b7730ff16f93c86e9e905a91aed9549ce1304185f33c8b3e4`,
+  unpacked into `C:\Users\tomas\.local\ccache` (3.4 MB), its folder added to
+  the user's `Path`. A component added after Bazel first fetched `@sq_msvc`
+  is not seen until `tools\bin\bazel fetch --config=dev --force
+  --repo=@sq_msvc` runs in the clone.
+- **The clone**, made by hand once, empty, for the first run's push to fill:
+  `mkdir D:\src` and `git init --quiet D:\src\sqlearn`, over SSH. The
+  push brings the history; the clone's submodules come from their upstreams.
+
+After task 1's installs `C:` had 170.8 GB free and `D:` 125.8 GB; after the
+first runs, 163.4 GB and 122 GB. The VM is left suspended
 (`prlctl suspend "Windows 11"`); `prlctl start "Windows 11"` resumes it, and
 `sshd` answers without anyone signing in.
 

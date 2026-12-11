@@ -20,8 +20,9 @@ testing page's table "When each tier runs")
 
 **The build loop and its caches: parts 1 to 3 of seven built and merged into
 `main` (not pushed); part 4 under way on `build-loop-part-4`: tasks 1, 3, 4, 5
-and 6 done and reviewed (`953263b` to `1442abf`), tasks 2 and 7 and task 5's
-real run waiting on this app reaching the VM.** The index plan:
+and 6 done and reviewed (`953263b` to `1442abf`); task 2, the probe, done from
+a terminal session (`b97afdd`, `442c8c4`, and the probe's docs); task 7's pass
+mark not met: `shell_test` fails in the VM (below).** The index plan:
 `docs/plans/2026-12-10-build-loop.md` (every part's row, its pass mark and
 "Measured"); the design `docs/specs/build-loop.md` (approved 2026-12-10). Part
 4, Windows arm64 in Parallels:
@@ -42,15 +43,18 @@ re-reviewed), and the reviews found real faults every part. Part 4 runs on the
 branch `build-loop-part-4`.
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
-suspended [assumed], 6 cores, 8 GB, shared networking at `10.211.55.5`, no
+suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no
 shared folder (SSH only; Parallels' Shared Profile and app sharing on, as he had
 them). Set up by part 4's first task: OpenSSH with the key
 `~/.config/sqlearn/windows_vm_key` (as
 `tomas`, key only), the Dev Drive `D:` (ReFS, 128 GB, trusted, Defender's
 performance mode), long paths, Visual Studio Build Tools 2026 18.13.0 (MSVC
 14.52 arm64, SDK 10.0.26100), Git for Windows 2.56.1.windows.2, uv 0.13.13,
-just 1.59.0; every step, version and size in `docs/architecture/setup.md`,
-"The Windows machine".
+just 1.59.0, then on his word the C++ CMake tools, AddressSanitizer and ccache
+4.14.3; the clone `D:\src\sqlearn`; every step, version and size in
+`docs/architecture/setup.md`, "The Windows machine". `just test windows-vm
+engine`: 18 s warm, 23 s after one line of `error.cpp`, 146 pass and
+`shell_test` fails; the probe's answers in the index plan, "Measured", part 4.
 
 The Linux machine (part 3) as left: `sqlearn-linux` stopped, from
 `sqlearn-linux:3d9e6cad13af` (88 MB), its five volumes kept
@@ -97,13 +101,16 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
-- **macOS Local Network for the Claude app** (part 4): its task 1 is done
-  (`18ac1d0` and its fix), but a session of the app gets "No route to host" to
-  the VM at `10.211.55.5`, even outside the sandbox, so it cannot reach the VM
-  over SSH (the key `~/.config/sqlearn/windows_vm_key`). Turn on Local Network
-  for the Claude app in System Settings, Privacy & Security, then restart the
-  app; then task 2 (the probe), task 5's real `just test windows-vm engine`
-  and task 7 (the measurements) run. (since 2026-12-11)
+- **Part 4's pass mark, `shell_test` in the VM** (task 7): it fails on
+  "SQ_OUTPUT_BASE is not set" and an empty repository cache: `bazel.yml` sets
+  `SQ_OUTPUT_BASE` and `SQ_REPOSITORY_CACHE` from `bazel info`, a VM run
+  neither, and the test wants the output base under `C:/sqb` where the VM's
+  is `D:/sqb`. Proposed: the run sets both, the test takes the root from
+  `SQ_BAZEL_OUTPUT_ROOT`. Also from the probe: `just clean windows-vm`'s trim
+  makes a full `.venv` in the clone (412 MB) and puts uv's cache on `C:`
+  (408 MB), outside the cache root; `@sq_msvc` does not watch for the ASan
+  DLL; a Claude app session cannot reach the VM ("No route to host", Local
+  Network), a terminal session can. (since 2026-12-11)
 - **ADR 0092's rulings, the agent's, his to overrule** (part 4): SSH and no
   shared folder; the push to the VM skips the pre-push hook; the key in
   `~/.config/sqlearn` (his settings deny `~/.ssh` to agents); Parallels' Shared
@@ -218,8 +225,7 @@ and cost (the runners are free: the repository is public).
    folder, is done; part 2 (the `external` tests and sharding) is done, its
    sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
    Parallels, `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`): task
-   1 and tasks 3 to 6 done; task 2 (the probe), task 5's real run and task 7
-   wait on Local Network for the Claude app (above); then DuckDB in Bazel,
+   1 to 6 done; task 7 waits on `shell_test` (above); then DuckDB in Bazel,
    `just loop` and the hooks, GitHub. Before Phase 3b, on his word (2026-12-10:
    "Yes, all three"). It takes in the old item 2's "what still runs twice" where
    the two meet.

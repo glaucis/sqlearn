@@ -128,7 +128,7 @@ likely first; each has its test in the task named:
 - Modify: `docs/architecture/setup.md` (a section "The Windows machine": each
   step as he ran it or approved it)
 
-- [ ] **Step 1: Ask Tomas** for the written list, each with its size and cost:
+- [x] **Step 1: Ask Tomas** for the written list, each with its size and cost:
       the VM shut down once and set to 6 cores and 8 GB (`prlctl set`); a second
       virtual disk added (`prlctl set --device-add hdd`, its size); in Windows,
       the disk formatted as a Dev Drive `D:` and trusted, Defender's performance
@@ -139,8 +139,8 @@ likely first; each has its test in the task named:
       Visual Studio Build Tools with the arm64 MSVC and the Windows SDK, Git for
       Windows, uv and just. He gave his word for all of it (Global constraints):
       the agent runs each step itself and records it.
-- [ ] **Step 2: Record** each version, size and command in the section.
-- [ ] **Step 3: Commit**: `docs: the Windows machine's setup`.
+- [x] **Step 2: Record** each version, size and command in the section.
+- [x] **Step 3: Commit**: `docs: the Windows machine's setup`.
 
 ### Task 2: The probe
 
@@ -149,13 +149,13 @@ likely first; each has its test in the task named:
   plan's tasks 3 to 6 if an answer changes them; scratch scripts in the
   scratchpad
 
-- [ ] **Step 1: Answer questions 1 to 4**, each with the command that showed it.
-- [ ] **Step 2: Clone to `D:\src\sqlearn`**, `bash tools/fetch.sh`, then
+- [x] **Step 1: Answer questions 1 to 4**, each with the command that showed it.
+- [x] **Step 2: Clone to `D:\src\sqlearn`**, `bash tools/fetch.sh`, then
   `just test local engine` in Windows; time question 5, the load recorded.
-- [ ] **Step 3: Question 6**, the memory.
-- [ ] **Step 4: Write the answers under "Measured"**; if one breaks the design
+- [x] **Step 3: Question 6**, the memory.
+- [x] **Step 4: Write the answers under "Measured"**; if one breaks the design
   of tasks 3 to 6, say what and propose, for the controller to rewrite them.
-- [ ] **Step 5: Leave the VM suspended**; commit the docs:
+- [x] **Step 5: Leave the VM suspended**; commit the docs:
   `docs: the Windows machine's probe`.
 
 ### Task 3: The VM's definition
