@@ -24,7 +24,7 @@ import signal
 import subprocess
 import sys
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -59,6 +59,14 @@ OVERLAYS: tuple[tuple[str, str, str], ...] = (
 )
 CACHE_BOUND = "60g"
 
+LABEL = "checkout"
+"""The label of an overlay volume: the checkout's path, by which the daily
+clean knows the volume of a checkout that no longer exists."""
+
+UV_PYTHON = "uv-python"
+"""uv's Python, in the cache root: on the cache volume, whose bound covers it,
+not on the machine's root file system, which no bound reaches."""
+
 _PINS = ("base", "snapshot", "runner", "uv", "just")
 
 
@@ -77,12 +85,17 @@ class Mount:
     size : str or None
         A volume's bound, as ``container volume create -s`` reads it
         (``8g``); None for a shared folder.
+    checkout : str or None
+        The checkout a volume belongs to, written into it as a label so the
+        daily clean knows the volume of a checkout that is gone; None for a
+        shared folder and for the cache volume, which every checkout shares.
     """
 
     kind: Literal["bind", "volume"]
     source: str
     target: str
     size: str | None = None
+    checkout: str | None = None
 
 
 @dataclass(frozen=True)
@@ -185,7 +198,7 @@ def machine_spec(root: Path) -> MachineSpec:
     binds = [Mount("bind", str(folder), str(folder)) for folder in shared]
     prefix = _volume_prefix(root)
     overlays = [
-        Mount("volume", f"{prefix}-{suffix}", str(root / folder), bound)
+        Mount("volume", f"{prefix}-{suffix}", str(root / folder), bound, str(root))
         for suffix, folder, bound in OVERLAYS
     ]
     cache_root = str(_stores.cache_root_of(root))
@@ -227,7 +240,10 @@ def volume_args(spec: MachineSpec) -> list[list[str]]:
         if not mount.size:
             message = f"The volume {mount.source} has no bound."
             raise ValueError(f"{message}\nFix: give its Mount a size, as 4g")
-        made.append(["container", "volume", "create", "-s", mount.size, mount.source])
+        args = ["container", "volume", "create", "-s", mount.size]
+        if mount.checkout:
+            args += ["--label", f"{LABEL}={mount.checkout}"]
+        made.append([*args, mount.source])
     return made
 
 
@@ -328,6 +344,85 @@ def build_args() -> list[str]:
     for key, value in _given().items():
         args += ["--build-arg", f"{key}={value}"]
     return [*args, str(CONTAINERFILE.parent)]
+
+
+def _listed(*words: str) -> list[dict[str, Any]]:
+    """Return what ``container <words> --format json`` lists; an empty list
+    when it fails or answers in another shape."""
+    found = _container(*words, "--format", "json")
+    if found.returncode != 0:
+        return []
+    try:
+        listed = json.loads(found.stdout)
+        return [item for item in listed if isinstance(item["configuration"], dict)]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def stale_volumes(listing: Sequence[dict[str, Any]]) -> list[str]:
+    """Return the names of the volumes in `listing` whose checkout is gone:
+    an overlay (``sqlearn-linux-<hash>-<folder>``) labelled with a path that
+    no longer exists. The cache volume, one with no label (made before the
+    label, its checkout unknown) and any not ours are never named."""
+    names = []
+    for item in listing:
+        configuration = item["configuration"]
+        name = configuration.get("name", "")
+        checkout = (configuration.get("labels") or {}).get(LABEL)
+        if name.startswith(f"{NAME}-") and checkout and not Path(checkout).exists():
+            names.append(name)
+    return names
+
+
+def stale_images(listing: Sequence[dict[str, Any]]) -> list[str]:
+    """Return the names of the machine's images in `listing` but the current
+    one: ``container`` names a local image under the registry's full name
+    (``docker.io/library/sqlearn-linux:<tag>``)."""
+    current = image_name()
+    return [
+        name
+        for item in listing
+        if (name := item["configuration"].get("name", ""))
+        .rsplit("/", 1)[-1]
+        .startswith(f"{NAME}:")
+        and name.rsplit("/", 1)[-1] != current
+    ]
+
+
+def clean(*, say: Callable[[str], None] | None = None) -> list[str]:
+    """Remove what the machine left behind that no run needs: the overlay
+    volumes of a checkout that no longer exists (a worktree removed) and the
+    images of an older tag, one at each build of a new image. Part of the
+    daily clean of the Mac's cache root (``_stores.trim_root``); it does
+    nothing where ``container`` is not installed or its service not running,
+    and never starts it. One that cannot be removed (in use by the machine,
+    which was made from it) is left for the next day.
+
+    Parameters
+    ----------
+    say : callable, optional
+        What each removal is told to; standard error when omitted.
+
+    Returns
+    -------
+    list of str
+        The names removed.
+    """
+    say = say or _say
+    if shutil.which("container") is None:
+        return []
+    if _container("system", "status").returncode != 0:
+        return []
+    removed = []
+    for kind, names in (
+        ("volume", stale_volumes(_listed("volume", "list"))),
+        ("image", stale_images(_listed("image", "list"))),
+    ):
+        for name in names:
+            if _container(kind, "delete", name).returncode == 0:
+                removed.append(name)
+                say(f"removed the Linux machine's {kind} {name}")
+    return removed
 
 
 REFUSED = 2
@@ -589,6 +684,12 @@ def _exec(root: Path, *words: str) -> list[str]:
     args += ["-e", f"HOME={HOME}"]
     if named := os.environ.get("SQ_CACHE"):
         args += ["-e", f"SQ_CACHE={named}"]
+    try:
+        cache = _stores.cache_root_of(root)
+    except ValueError:
+        pass  # machine_spec refuses with the same message
+    else:
+        args += ["-e", f"UV_PYTHON_INSTALL_DIR={cache / UV_PYTHON}"]
     return [*args, NAME, *words]
 
 

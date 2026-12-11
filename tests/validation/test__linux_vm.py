@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from validation import _linux_vm, _places
+from validation import _linux_vm, _places, _stores
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -324,7 +324,12 @@ up() {
 }
 case "$1" in
 system) exit "$(cat "$state/status" 2>/dev/null || echo 0)" ;;
-image) [ -e "$state/image" ]; exit ;;
+image)
+    case "$2" in
+    list) cat "$state/image-list" 2>/dev/null || echo '[]'; exit 0 ;;
+    delete) exit "$(cat "$state/delete-fails" 2>/dev/null || echo 0)" ;;
+    esac
+    [ -e "$state/image" ]; exit ;;
 inspect)
     if [ -e "$state/inspect-says" ]; then cat "$state/inspect-says"; exit 0; fi
     [ -e "$state/machine-state" ] || exit 1
@@ -352,6 +357,8 @@ volume)
     case "$2" in
     inspect) [ -e "$state/volume-$3" ]; exit ;;
     create) touch "$state/volume-${@: -1}" ;;
+    list) cat "$state/volume-list" 2>/dev/null || echo '[]'; exit 0 ;;
+    delete) exit "$(cat "$state/delete-fails" 2>/dev/null || echo 0)" ;;
     esac ;;
 exec)
     case "$*" in
@@ -878,3 +885,140 @@ def test_a_worktree_is_mounted_with_its_git(tmp_path: Path, machine: Path) -> No
     assert ["rm", "sqlearn-linux"] in _calls(machine)
     (just,) = [w for w in _execs(machine) if "just" in w]
     assert just[just.index("--workdir") + 1] == str(tree)
+
+
+def test_each_volume_is_bounded(spec: _linux_vm.MachineSpec) -> None:
+    """No volume is the 512 GB ``container`` makes by default: the cache's is
+    the spec's 60 GB, each overlay's the probe's size with room (the
+    environment is 1.8 GB), and each is on the stores page with its bound."""
+    sizes = {m.source: m.size for m in _volumes(spec)}
+    assert all(sizes.values())
+    assert sizes[_linux_vm.CACHE_VOLUME] == "60g"
+    page = (REPO / "docs" / "architecture" / "stores.md").read_text()
+    for suffix, _, bound in _linux_vm.OVERLAYS:
+        (volume,) = [n for n in sizes if n.endswith(f"-{suffix}")]
+        assert sizes[volume] == bound
+        assert int(bound.rstrip("g")) <= 8
+        row = [r for r in page.splitlines() if f"`sqlearn-linux-<hash>-{suffix}`" in r]
+        assert row, suffix
+        assert f"{bound.rstrip('g')} GB" in row[0], suffix
+    assert "`sqlearn-linux-cache`" in page
+
+
+def test_the_machine_cleans_its_own_root(
+    tmp_path: Path, machine: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The daily clean runs in the machine as on the Mac, at the end of a
+    ``just`` command: against the root the command finds, which is the
+    cache volume's mount, whether the Mac names the root or not."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    (just,) = [w for w in _execs(machine) if "just" in w]
+    cache = _cache(_linux_vm.machine_spec(root)).target
+    assert ("-e", f"SQ_CACHE={cache}") in list(itertools.pairwise(just))
+    monkeypatch.delenv("SQ_CACHE")
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    (_, unnamed) = [w for w in _execs(machine) if "just" in w]
+    assert not [w for w in unnamed if w.startswith("SQ_CACHE=")]
+    assert (
+        str(_stores.cache_root_of(root)) == _cache(_linux_vm.machine_spec(root)).target
+    )
+
+
+def test_uvs_python_lies_on_the_cache_volume(tmp_path: Path, machine: Path) -> None:
+    """uv's Python is 90 MB and would sit on the machine's root file system,
+    which no bound reaches: every command names a folder under the cache
+    root, the volume's."""
+    root = _checkout(tmp_path)
+    _made(machine, root)
+    assert _linux_vm.run(root, "test", ["engine"], "fast") == 0
+    cache = _cache(_linux_vm.machine_spec(root)).target
+    for words in _execs(machine):
+        assert ("-e", f"UV_PYTHON_INSTALL_DIR={cache}/uv-python") in list(
+            itertools.pairwise(words)
+        ), words
+
+
+def test_an_overlay_volume_is_labelled_with_its_checkout(
+    spec: _linux_vm.MachineSpec,
+) -> None:
+    """The label is how a volume of a removed checkout is known: the
+    overlays carry the checkout's path, the cache volume (shared) none."""
+    root = _binds(spec)[0].target
+    for words in _linux_vm.volume_args(spec):
+        labels = [words[i + 1] for i, w in enumerate(words) if w == "--label"]
+        if words[-1] == _linux_vm.CACHE_VOLUME:
+            assert labels == []
+        else:
+            assert labels == [f"checkout={root}"]
+
+
+def _volume_listing(*volumes: tuple[str, dict[str, str]]) -> str:
+    """Return ``container volume list --format json``'s answer."""
+    return json.dumps(
+        [{"configuration": {"name": n, "labels": labels}} for n, labels in volumes]
+    )
+
+
+def test_a_volume_of_a_removed_checkout_is_cleaned(
+    tmp_path: Path, machine: Path
+) -> None:
+    """The clean removes the overlay volumes whose checkout is gone, and
+    leaves the cache volume, a live checkout's, an unlabelled volume, and
+    what is not ours."""
+    live = tmp_path / "live"
+    live.mkdir()
+    (machine / "volume-list").write_text(
+        _volume_listing(
+            ("sqlearn-linux-aaaa0001-venv", {"checkout": str(tmp_path / "gone")}),
+            ("sqlearn-linux-aaaa0001-build", {"checkout": str(tmp_path / "gone")}),
+            ("sqlearn-linux-bbbb0002-venv", {"checkout": str(live)}),
+            ("sqlearn-linux-cccc0003-venv", {}),
+            ("sqlearn-linux-cache", {}),
+            ("other-venv", {"checkout": str(tmp_path / "gone")}),
+        )
+    )
+    assert _linux_vm.clean(say=lambda _text: None) == [
+        "sqlearn-linux-aaaa0001-venv",
+        "sqlearn-linux-aaaa0001-build",
+    ]
+    deleted = [w[-1] for w in _calls(machine) if w[:2] == ["volume", "delete"]]
+    assert deleted == ["sqlearn-linux-aaaa0001-venv", "sqlearn-linux-aaaa0001-build"]
+
+
+def test_an_old_image_is_cleaned(machine: Path) -> None:
+    """Each tag of ``sqlearn-linux`` but the current one goes; Ubuntu's base
+    and other images stay."""
+    ours = _linux_vm.image_name()
+    registry = "docker.io/library"
+    (machine / "image-list").write_text(
+        json.dumps(
+            [
+                {"configuration": {"name": f"{registry}/{ours}"}},
+                {"configuration": {"name": f"{registry}/sqlearn-linux:0123456789ab"}},
+                {"configuration": {"name": f"{registry}/ubuntu:latest"}},
+            ]
+        )
+    )
+    assert _linux_vm.clean(say=lambda _text: None) == [
+        f"{registry}/sqlearn-linux:0123456789ab"
+    ]
+
+
+def test_the_clean_is_quiet_without_container(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On the machine itself, and on a Mac without ``container``, it does
+    nothing and says nothing."""
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert _linux_vm.clean(say=lambda _text: pytest.fail("said")) == []
+
+
+def test_a_volume_that_cannot_be_removed_is_left(tmp_path: Path, machine: Path) -> None:
+    """A volume in use is left for the next day: no error, not listed."""
+    (machine / "volume-list").write_text(
+        _volume_listing(("sqlearn-linux-aaaa0001-venv", {"checkout": "/gone"}))
+    )
+    (machine / "delete-fails").write_text("1\n")
+    assert _linux_vm.clean(say=lambda _text: None) == []

@@ -141,6 +141,7 @@ sq_pytest_files(
             "data": [
                 "//:github_actions",
                 "//:github_workflows",
+                "//:stores",
                 "//tools:linux_vm",
             ],
         },

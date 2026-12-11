@@ -579,6 +579,7 @@ def _trim_root(root: Path) -> None:
         now = time.time()
         if _stores.due(cache, now):
             _stores.trim_root(cache, now, say=_say)
+            _linux_vm.clean(say=_say)
     except ValueError as error:
         # cache_root_of's refusal, which carries its own Fix: line.
         _say(f"The cache root was not trimmed: {error}")

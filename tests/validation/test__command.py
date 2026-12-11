@@ -1065,6 +1065,16 @@ def test_a_command_trims_when_due(repo, monkeypatch):
     assert seen == [repo.parent / "cache"]
 
 
+def test_a_command_cleans_the_linux_machine_when_due(repo, monkeypatch):
+    """The daily clean also removes the Linux machine's leftovers (volumes of
+    checkouts that are gone, old images), once a day."""
+    seen = []
+    monkeypatch.setattr(_command._stores, "trim_root", lambda *a, **k: [])
+    monkeypatch.setattr(_command._linux_vm, "clean", lambda **k: seen.append(1) or [])
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert seen == [1]
+
+
 def test_a_trim_that_fails_changes_no_result(repo, capfd, monkeypatch):
     """The pieces passed: a cache that cannot be trimmed is a warning line."""
 
