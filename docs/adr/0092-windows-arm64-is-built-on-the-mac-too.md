@@ -120,10 +120,18 @@ Each with its reason, and what it costs if it is wrong.
 
 - A round of Windows arm64 work is minutes on the Mac, and a push to GitHub
   proves it.
-- The machine adds stores to the Mac: its two disk images (32 GB and 69 MB on
-  2026-12-11, bounded at 256 GB and 128 GB) and its suspend image (4.4 GB,
-  the machine's memory at most), each a row on the stores page with its
-  cleaner.
+- The machine adds stores to the Mac: its two disk images (34 GB and 4.7 GB
+  on 2026-12-11, after part 4's first runs, bounded at 256 GB and 128 GB) and
+  its suspend image (3.1 GB, the machine's memory at most), each a row on the
+  stores page with its cleaner.
+- Every command in the machine names uv's cache in its cache root
+  (`UV_CACHE_DIR`), as `just` does, so a command run outside `just` (the
+  trim) keeps it on `D:` too.
+- What `bazel.yml` sets from `bazel info` on GitHub's runners
+  (`SQ_OUTPUT_BASE`, `SQ_REPOSITORY_CACHE`) the machine sets the same way,
+  `just` run under `tools/bazel_info_env.sh` in the same ssh command; the
+  Windows probe holds the output base to `SQ_BAZEL_OUTPUT_ROOT`'s root
+  (`D:/sqb`) there, and to `C:/sqb` on GitHub, which never sets it.
 - Parallels is Tomas's, paid for and installed by him; a release that changes
   `prlctl list -i`'s shape or `prl_disk_tool`'s arguments is met by the tests'
   stand-ins only, not by the real tools, which no test runs.
