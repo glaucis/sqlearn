@@ -390,13 +390,19 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   over; and uv 0.13.13 and just 1.59.0, from the same archives and checksums as
   above, into `C:\Program Files\uv` and `C:\Program Files\just`, both on the
   machine's `Path`, which Windows reads before the user's. Its scripts and
-  downloads, about 90 MB, are in `C:\ProgramData\sqlearn-setup\`. Removing the
-  machine-`Path` copies and that folder is pending, on Tomas's word: checked
-  2026-12-11, `C:\Program Files\uv` and `C:\Program Files\just` are still there
-  and still first on the machine's `Path` (the same versions), and
-  `C:\ProgramData\sqlearn-setup\` still holds the scripts, `downloads` and
-  `git-install.log` (2.75 MB). Git for Windows' arm64 build runs an x64 MSYS2
-  `bash.exe` (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under emulation.
+  downloads, about 90 MB, were in `C:\ProgramData\sqlearn-setup\`. Cleaned up on
+  2026-12-11, on Tomas's word ("feel free to clean up and set all as you need in
+  windows"): `C:\Program Files\uv` and `C:\Program Files\just` were taken off
+  the machine's `Path` and deleted, `C:\ProgramData\sqlearn-setup\` deleted (123
+  MB in all), and the 1,054 `dd_*.log` files Visual Studio's installer left in
+  `%TEMP%` (94 MB) deleted. Now `where uv just` finds only
+  `C:\Users\tomas\.local\bin` (uv 0.13.13, just 1.59.0), the machine's `Path`
+  ends at `C:\Program Files\Git\cmd`, and one Git for Windows is registered
+  (2.56.1.windows.2). The 2026-12-11 check also found about 12 GB of Windows
+  Update's Delivery Optimization cache under
+  `C:\Windows\ServiceProfiles\NetworkService`, which is Windows' own and was
+  left alone. Git for Windows' arm64 build runs an x64 MSYS2 `bash.exe`
+  (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under emulation.
 
 - **Three more, found by the first runs** (2026-12-11, on Tomas's word; part
   4's probe, the build loop's index plan, "Measured"): Visual Studio's C++
