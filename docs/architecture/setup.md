@@ -264,6 +264,104 @@ started; without `container` or its service a run is refused with a `Fix:` line.
   user would). They came into the image on 2026-12-11, when the first pass
   mark run found them missing.
 
+### The Windows machine
+
+Windows arm64 is to be built and tested on this Mac in the Parallels VM
+"Windows 11" (part 4 of [the build loop](../plans/2026-12-10-build-loop.md)),
+reached over SSH. Its set-up, as done on 2026-12-11:
+
+- **The VM**: Parallels 27.1.0, Windows 11 26H2 arm64 (build 10.0.26300.9974),
+  6 cores, 8 GB, shared networking at `10.211.55.5` (read with
+  `prlctl list -i "Windows 11"`), Parallels Tools installed. Its disks: `hdd0`,
+  256 GB expanding, Windows on `C:`; `hdd1`, 128 GB expanding, the Dev Drive
+  `D:`. The Windows user is `tomas`, an administrator with a Microsoft account.
+  Nobody is signed in after a boot, so `prlctl exec --current-user` fails;
+  plain `prlctl exec "Windows 11" ...` runs as SYSTEM and works.
+- **The key**: `~/.config/sqlearn/windows_vm_key` (ed25519), its public half
+  `windows_vm_key.pub` beside it; the VM's host key is kept in
+  `~/.config/sqlearn/known_hosts`. Nothing of it is in `~/.ssh`.
+- **OpenSSH Server**, as SYSTEM through `prlctl exec` (PowerShell, the script
+  passed as `-EncodedCommand`):
+  `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0` (no restart
+  needed); `sshd` set to Automatic and started; the firewall rule
+  `OpenSSH-Server-In-TCP` made again for TCP 22 with
+  `-RemoteAddress 10.211.55.0/24`, Parallels' shared subnet alone;
+  `PasswordAuthentication no` as the first line of
+  `C:\ProgramData\ssh\sshd_config` (its default `Match Group administrators`
+  block, which reads `administrators_authorized_keys`, kept); the public key
+  written to `C:\ProgramData\ssh\administrators_authorized_keys` with
+  Microsoft's ACL,
+  `icacls <file> /inheritance:r /grant Administrators:F /grant SYSTEM:F`, so
+  SYSTEM and Administrators alone; then `Restart-Service sshd`.
+- **The proof**:
+
+  ```sh
+  ssh -i ~/.config/sqlearn/windows_vm_key \
+    -o UserKnownHostsFile=~/.config/sqlearn/known_hosts \
+    -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+    tomas@10.211.55.5 whoami
+  ```
+
+  answered `tomaspecukeaab0\tomas`, the host key added on that first run. A
+  login without the key is refused:
+  `Permission denied (publickey,keyboard-interactive)`.
+- **The Dev Drive `D:`**, over SSH (an administrator's session is elevated): the
+  disk chosen only if it was the one disk not numbered 0, `RAW`, with no
+  partitions, neither boot nor system, and exactly 128 GB (disk 1);
+  `Initialize-Disk -Number 1 -PartitionStyle GPT` (Windows adds its 16 MB
+  reserved partition). `D:` was the empty Parallels virtual DVD drive, so
+  `New-Partition ... -DriveLetter D` was refused ("The requested access path is
+  already in use"); the DVD drive was moved to `Z:` (its `Win32_Volume`'s
+  `DriveLetter`), then
+  `New-Partition -DiskNumber 1 -UseMaximumSize -DriveLetter D` and
+  `Format-Volume -DriveLetter D -DevDrive -FileSystem ReFS -NewFileSystemLabel DevDrive`:
+  ReFS, 137,371,844,608 bytes. `fsutil devdrv trust D:`;
+  `fsutil devdrv query D:` says "a trusted developer volume", Defender's
+  `WdFilter` attached. `Set-MpPreference -PerformanceModeStatus Enabled`:
+  Defender stays on (real-time protection and antivirus enabled) and scans the
+  Dev Drive asynchronously. Long paths: `LongPathsEnabled` = 1 (DWORD) under
+  `HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem`.
+- **Visual Studio Build Tools 2026**, quiet, from Microsoft's bootstrapper
+  `https://aka.ms/vs/18/stable/vs_buildtools.exe` (6,032,448 bytes, its
+  Authenticode signature valid, signed by Microsoft Corporation):
+
+  ```powershell
+  vs_BuildTools.exe --quiet --wait --norestart --nocache `
+    --add Microsoft.VisualStudio.Workload.VCTools `
+    --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 `
+    --add Microsoft.VisualStudio.Component.Windows11SDK.26100
+  ```
+
+  It exited 0 after 7.2 minutes. `vswhere` reports Visual Studio Build Tools
+  2026 18.13.0 (18.13.12503.80) in
+  `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`; MSVC tools
+  14.52.37025, with `bin\Hostarm64\arm64\cl.exe` (after `vcvarsall.bat arm64`,
+  "Compiler Version 19.52.37032 for ARM64"); the Windows SDK 10.0.26100.0.
+  Sizes: the Build Tools folder 4,113 MB, `Windows Kits\10` 1,630 MB, the
+  installer 174 MB, the package cache 42 MB (`--nocache`).
+- **Git for Windows 2.56.1.windows.2**, from its release on GitHub:
+  `Git-2.56.1.2-arm64.exe`, 72,881,112 bytes, SHA-256
+  `5ff5bb442ad5cfead030b4a3e490dc7e7d74b83f3a6b1ed85c8e66529c36cbff` (GitHub's
+  digest, checked in the VM), signed by Johannes Schindelin; installed with
+  `/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /ALLUSERS`, its
+  defaults otherwise (Git on the machine's `Path`). `C:\Program Files\Git`
+  holds 427 MB.
+- **uv 0.13.13** (`f213d1e48`, 2026-12-04), from astral-sh's release on GitHub:
+  `uv-aarch64-pc-windows-msvc.zip`, 15,906,291 bytes, SHA-256
+  `c01879cbb34ff21add63abe9a3ff44ce164eebf630b559b9a0fc3776604a86b9` (the
+  release's `.sha256`); `uv.exe` (31,614,768 bytes), `uvx.exe` and `uvw.exe`
+  into `C:\Users\tomas\.local\bin`, where uv's own installer puts them.
+- **just 1.59.0**, from casey's release on GitHub:
+  `just-1.59.0-aarch64-pc-windows-msvc.zip`, 2,098,112 bytes, SHA-256
+  `a72808bc8f8028c25aaae87cf26405d2bd85d2769a779380b344c69607216971` (the
+  release's `SHA256SUMS`); `just.exe` (5,016,064 bytes) into the same folder,
+  which was added to the user's `Path`. A new SSH session finds `git`, `uv` and
+  `just`.
+
+Afterwards `C:` had 170.8 GB free and `D:` 125.8 GB. The VM is left suspended
+(`prlctl suspend "Windows 11"`); `prlctl start "Windows 11"` resumes it, and
+`sshd` answers without anyone signing in.
+
 ### Bazel
 
 Bazel builds the C++ and runs every check and test

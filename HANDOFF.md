@@ -35,9 +35,15 @@ ran subagent-driven (a fresh implementer a task, a fresh reviewer a task, then
 the whole branch reviewed and its fixes re-reviewed), and the reviews found real
 faults every part. Start part 4 on a branch `build-loop-part-4` from `main`.
 
-The Windows VM today (read 2026-12-11, `prlctl list -i "Windows 11"`): Parallels
-27.1.0, Windows 11 26H2 arm64, suspended, 4 cores, 6 GB, one 256 GB expanded
-disk, shared networking, no host shared folders, Parallels Tools installed.
+The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
+suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no host shared
+folders yet. Set up for part 4's first task, all but the read-only shared
+folder: OpenSSH with the key `~/.config/sqlearn/windows_vm_key` (as
+`tomas`, key only), the Dev Drive `D:` (ReFS, 128 GB, trusted, Defender's
+performance mode), long paths, Visual Studio Build Tools 2026 18.13.0 (MSVC
+14.52 arm64, SDK 10.0.26100), Git for Windows 2.56.1.windows.2, uv 0.13.13,
+just 1.59.0; every step, version and size in `docs/architecture/setup.md`,
+"The Windows machine".
 
 The Linux machine (part 3) as left: `sqlearn-linux` stopped, from
 `sqlearn-linux:3d9e6cad13af` (88 MB), its five volumes kept
