@@ -30,9 +30,15 @@ was the next loop.
 - **Windows arm64 is also built and tested on the Mac**, in the Parallels VM
   "Windows 11", driven by `just test windows-vm ...` (and `check`, `validate`,
   `build`), `validation/_windows_vm.py`. It stands for GitHub's
-  `windows-arm64` place, held to what that place runs today (its skip list,
-  `-full,-check`, no wheel); GitHub stays where Windows is proved, and Windows
-  x64 stays on GitHub alone. The rest of ADR 0083 holds.
+  `windows-arm64` place; GitHub stays where Windows is proved, and Windows
+  x64 stays on GitHub alone. The rest of ADR 0083 holds. It runs
+  `just <task> local <types>` in the machine, so it selects the tests as `just`
+  does on the Mac, not as `bazel.yml` does on Windows: it leaves out the `full`
+  and `push` tags, not `check`, and passes no `--config=ci`, where `bazel.yml`
+  filters `-full,-check`. So `pins_test` (tagged `push`) runs on GitHub alone,
+  and `just check windows-vm` asks for the checks GitHub's Windows run filters
+  out, which are incompatible on Windows (`sq_check_compatibility`) and skip;
+  no wheel is built there, as on GitHub's Windows places.
 - **The machine**: 6 cores and 8 GB, Visual Studio Build Tools 2026 with the
   arm64 MSVC and the Windows SDK 10.0.26100, Git for Windows (its bash is
   Bazel's shell, as on GitHub), uv and just at the versions GitHub's places
@@ -45,7 +51,10 @@ was the next loop.
   commands: Bazel does not work on a shared folder (slow, and no junctions).
 - **One machine at a time**: a run takes the Linux machine's lock, stops the
   Linux machine if it runs, resumes Windows (or starts it when stopped), and
-  suspends it after whatever happened, Ctrl-C and SIGTERM included.
+  suspends it after whatever happened, Ctrl-C and SIGTERM included. It holds
+  in one direction only: a Linux run (`_linux_vm.run`) takes the same lock,
+  so two runs never overlap, but it does not suspend a Windows machine left
+  running (one found running before a Windows run is left so).
 - **Every store has an owner, a bound and a cleaner**,
   [on the stores page](../architecture/stores.md), "The Windows machine"
   ([ADR 0082](0082-every-store-has-an-owner-and-a-cleaner.md)): the cache root
@@ -77,7 +86,9 @@ Each with its reason, and what it costs if it is wrong.
 - **The key lives at `~/.config/sqlearn/windows_vm_key`**, with its known hosts
   beside it, because Tomas's settings deny `~/.ssh` to agents. If wrong: one
   more key outside the usual place, which a backup or a rotation of `~/.ssh`
-  would miss.
+  would miss. The host key is kept and checked under the name
+  `sqlearn-windows-vm` (`HostKeyAlias`), not the address Parallels' DHCP gives
+  the machine, so a new address is no new host accepted unseen.
 - **Parallels' Shared Profile (the Mac's Desktop, Documents and Downloads) and
   its application sharing stay on**, as Tomas had them. Our commands never use
   them. If wrong: Windows can read and write those three folders of the Mac;
@@ -86,9 +97,10 @@ Each with its reason, and what it costs if it is wrong.
   run when its text differs, the runner's file
   (`engine/bazel/windows_runner.bazelrc`) with the output root on `D:/sqb`. If
   wrong: a line Tomas adds there by hand is overwritten by the next run.
-- **A run ends any `just.exe` left in the machine before it carries** (a Ctrl-C
-  that ended only the Mac's ssh leaves one running). If wrong: it also ends a
-  `just` Tomas started there by hand.
+- **A run ends any `just.exe` left in the machine before it carries**, and
+  `just clean windows-vm` before it trims (a Ctrl-C that ended only the Mac's
+  ssh leaves one running). If wrong: it also ends a `just` Tomas started there
+  by hand.
 - **The machine is left running when it was found running**, and suspended only
   when the run or the clean woke it; a clean puts a machine found stopped back
   to stopped, by a shutdown, never a kill.
@@ -101,7 +113,11 @@ Each with its reason, and what it costs if it is wrong.
   with a `Fix:` line. If wrong: a machine always suspended is never compacted
   by the daily clean, and its images keep their largest size until Tomas shuts
   it down and runs `just clean windows-vm` (Parallels also compacts both disks
-  while the machine runs, `online-compact=on`, by how much not measured).
+  while the machine runs, `online-compact=on`, by how much not measured). A
+  compaction left to finish (a Ctrl-C, past its hour) outlives the machines'
+  lock, so no run, clean or compaction wakes or compacts the machine while
+  `ps` shows a `prl_disk_tool compact` of one of its disks: each refuses with
+  a `Fix:` line.
 - **The gap kept**: the machine does not compare the tests it skipped with
   `engine/bazel/skipped_on_windows.txt`, as `bazel.yml` does; neither do
   `local` and `linux-vm`. A test newly skipped there shows on GitHub alone.

@@ -266,7 +266,7 @@ started; without `container` or its service a run is refused with a `Fix:` line.
 
 ### The Windows machine
 
-Windows arm64 is to be built and tested on this Mac in the Parallels VM
+Windows arm64 is built and tested on this Mac in the Parallels VM
 "Windows 11" (part 4 of [the build loop](../plans/2026-12-10-build-loop.md)),
 reached over SSH. Its set-up, as done on 2026-12-11:
 
@@ -440,7 +440,8 @@ first runs, 163.4 GB and 122 GB. The VM is left suspended
 How it runs (measured 2026-12-11; the index plan, "Measured", part 4):
 `just test windows-vm engine python sql` passes (155 passed, 425 skipped as
 incompatible, none failed); the first run builds DuckDB there, 29 min 7 s cold;
-a warm run takes 43 s to 54 s; one changed line of `error.cpp`, 23 s. The VM
+a warm run of it takes 43 s to 54 s; one changed line of `error.cpp`, 23 s
+for `just test windows-vm engine` alone. The VM
 resumes in 4.1 s and cold-starts in 14 s; running it holds about 8.4 GB of the
 Mac's memory, and suspended none, its suspend image 3.1 GB. How to run it and
 clean it: [testing](testing.md), "On the Windows machine".

@@ -330,11 +330,16 @@ Its caches are cleaned inside it, never by waking it for the Mac's daily clean:
   nor compacted: the clean says so once, with a `Fix:` line, and tries again a
   week later. Nothing runs while a run holds the machines' lock, nor where
   Parallels is not installed. It says so as it starts: a compaction may take
-  minutes and holds the end
-  of the command that found it due; it runs in a session of its own, so a
-  Ctrl-C leaves it to finish rather than stopping it halfway, and ends the
-  clean with a line saying so; a disk past its hour is left to finish, and no
-  other disk starts beside it.
+  minutes and holds the end of the command that found it due; it runs in a
+  session of its own, so a Ctrl-C leaves it to finish rather than stopping it
+  halfway, says so, and ends the command with 130; a disk past its hour is left
+  to finish, and no other disk starts beside it.
+- **Nothing wakes or compacts the machine while a compaction still runs**: a
+  compaction left to finish (a Ctrl-C, a disk past its hour, a SIGTERM)
+  outlives the machines' lock, so a run, `just clean windows-vm` and the daily
+  compaction first ask `ps` whether a `prl_disk_tool compact` names one of the
+  machine's disks, and refuse with a `Fix:` line while one does
+  (`_windows_vm.compacting`).
 
 | Store | Where | Created by | Key | Bound | Removed by |
 | --- | --- | --- | --- | --- | --- |
