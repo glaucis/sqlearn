@@ -562,14 +562,18 @@ def _line(spec: VmSpec, *commands: str) -> str:
     """Return the line that goes into the clone (``cd /d``, which changes
     the drive too), sets the cache root with forward slashes (as
     ``bazel.yml``'s ``cygpath -m``: a ``.bazelrc`` reads a backslash as an
-    escape) and Bazel's shell, puts Git for Windows' bash first on the
-    ``PATH`` (``GIT_BIN``), names Bazel's output root
+    escape), uv's cache in it (``UV_CACHE_DIR``, as the justfile sets it,
+    for a command such as ``TRIM`` that runs uv outside ``just``: uv's own
+    place is on C:) and Bazel's shell, puts Git for Windows' bash first on
+    the ``PATH`` (``GIT_BIN``), names Bazel's output root
     (``OUTPUT_ROOT_VARIABLE``), then runs `commands`, cmd's own text, each only
     after the one before passed; its code is theirs."""
+    root = spec.cache_root.replace(chr(92), "/")
     return " && ".join(
         [
             f"cd /d {spec.clone}",
-            f'set "SQ_CACHE={spec.cache_root.replace(chr(92), "/")}"',
+            f'set "SQ_CACHE={root}"',
+            f'set "UV_CACHE_DIR={root}/uv"',
             f'set "{OUTPUT_ROOT_VARIABLE}={OUTPUT_ROOT_PATH}"',
             f'set "BAZEL_SH={BAZEL_SH}"',
             f'set "PATH={GIT_BIN};%PATH%"',

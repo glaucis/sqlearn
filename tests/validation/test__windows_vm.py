@@ -1010,6 +1010,20 @@ def test_every_command_in_the_vm_names_bazels_output_root(
     assert _windows_vm.OUTPUT_ROOT == "startup --output_user_root=D:/sqb"
 
 
+def test_uvs_cache_in_the_vm_lies_in_its_cache_root(
+    spec: _windows_vm.VmSpec,
+) -> None:
+    """The trim runs uv outside just, whose UV_CACHE_DIR would not reach it:
+    every command in the machine names uv's cache in the cache root on D:,
+    as just does, never uv's own place on C:."""
+    line = _windows_vm.remote_command(spec, _windows_vm.TRIM)
+    words = line.split(" && ")
+    assert 'set "UV_CACHE_DIR=D:/sqlearn_cache/uv"' in words
+    assert words.index('set "UV_CACHE_DIR=D:/sqlearn_cache/uv"') < words.index(
+        " ".join(_windows_vm.TRIM)
+    )
+
+
 _POPEN = subprocess.Popen
 
 
