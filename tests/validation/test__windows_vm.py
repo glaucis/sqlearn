@@ -308,6 +308,33 @@ def test_the_push_goes_over_the_machines_ssh(spec: _windows_vm.VmSpec) -> None:
     assert args[-1] == "+abc123:refs/sqlearn/run"
 
 
+def test_the_push_survives_cmds_quotes(
+    spec: _windows_vm.VmSpec, tmp_path: Path
+) -> None:
+    """git names the clone to the machine as ``'D:/src/sqlearn'``, and
+    cmd.exe, Windows' OpenSSH's shell, keeps the single quotes: the push's
+    receive-pack runs in Git for Windows' bash, which takes them off. A push
+    to a path of this Mac's (a test's) runs git's own."""
+    args = _windows_vm.push_args(spec, "abc123")
+    option = next(a for a in args if a.startswith("--receive-pack="))
+    words = shlex.split(option.removeprefix("--receive-pack="))
+    assert words[0] == "C:/Program Files/Git/bin/bash.exe"
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "git").write_text('#!/bin/sh\nprintf "%s|" "$@"\n', encoding="utf-8")
+    (fake / "git").chmod(0o755)
+    done = subprocess.run(
+        ["bash", *words[1:], "'D:/src/sqlearn'"],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "PATH": f"{fake}:{os.environ['PATH']}"},
+    )
+    assert done.stdout == "receive-pack|D:/src/sqlearn|"
+    local = _windows_vm.push_args(spec, "abc123", str(tmp_path / "clone"))
+    assert not any(a.startswith("--receive-pack") for a in local)
+
+
 # A run in the machine (``run``), with stand-ins for ``prlctl``, ``ssh`` and
 # ``container`` first on the PATH: each writes its words, tab-separated, into
 # one ``calls`` file, so their order shows. ``prlctl`` keeps the machine's

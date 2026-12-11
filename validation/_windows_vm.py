@@ -234,6 +234,14 @@ def _ssh(spec: VmSpec) -> list[str]:
     ]
 
 
+RECEIVE_PACK = '"C:/Program Files/Git/bin/bash.exe" -c "eval git receive-pack $0"'
+"""The program a push runs in the machine. git names the clone to it in
+single quotes (``'D:/src/sqlearn'``), which ``cmd.exe``, Windows' OpenSSH's
+shell, passes on as part of the path (``does not appear to be a git
+repository``, seen 2026-12-11); Git for Windows' bash gets them as ``$0`` and
+its ``eval`` takes them off."""
+
+
 def clone_url(spec: VmSpec) -> str:
     """Return the URL ``git push`` gives the clone: scp's form, the Windows
     path with forward slashes (``tomas@host:D:/src/sqlearn``)."""
@@ -247,7 +255,8 @@ def push_args(spec: VmSpec, commit: str, url: str | None = None) -> list[str]:
 
     The push skips the Mac's pre-push hook: it guards pushes to GitHub
     (``pins_test``, which a moved submodule fails), and this push publishes
-    nothing.
+    nothing. A push to the machine runs its receive-pack through
+    ``RECEIVE_PACK``; one to `url`, a path of this Mac's, runs git's own.
     """
     return [
         "git",
@@ -256,6 +265,7 @@ def push_args(spec: VmSpec, commit: str, url: str | None = None) -> list[str]:
         "push",
         "--quiet",
         "--no-verify",
+        *([f"--receive-pack={RECEIVE_PACK}"] if url is None else []),
         url if url is not None else clone_url(spec),
         f"+{commit}:{RUN_REF}",
     ]
