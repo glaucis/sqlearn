@@ -13,13 +13,20 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 
+# The probe's script, which tests/validation/test__windows_vm.py runs on the
+# Mac for its check of the output base.
+exports_files(["shell_test.sh"])
+
 sh_test(
     name = "shell_test",
     size = "small",
     srcs = ["shell_test.sh"],
     # What bazel.yml writes on a Windows runner: Bazel's own answers
-    # (bazel info output_base, repository_cache) and the cache root.
+    # (bazel info output_base, repository_cache) and the cache root; and the
+    # Windows machine's output root, D:/sqb, which no runner sets
+    # (validation/_windows_vm.py).
     env_inherit = [
+        "SQ_BAZEL_OUTPUT_ROOT",
         "SQ_CACHE",
         "SQ_OUTPUT_BASE",
         "SQ_REPOSITORY_CACHE",

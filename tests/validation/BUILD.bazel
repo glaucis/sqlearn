@@ -181,8 +181,14 @@ sq_pytest_files(
         # It proves the checkout's installed tools, every file of tools/.pixi.
         "test__tools.py": {"tree": True},
         "test__wheel.py": {"data": ["//:justfiles"]},
-        # The runner's home .bazelrc, which the machine's is made from.
-        "test__windows_vm.py": {"data": ["//engine/bazel:windows_runner.bazelrc"]},
+        # The runner's home .bazelrc, which the machine's is made from, and
+        # the Windows probe's script, whose output base check it runs.
+        "test__windows_vm.py": {
+            "data": [
+                "//engine/bazel:windows_runner.bazelrc",
+                "//engine/bazel/toolchain/probe/windows:shell_test.sh",
+            ],
+        },
         # Hypothesis writes its examples' database, .hypothesis/, under the
         # root.
         "test__words.py": {"writable": True},

@@ -779,6 +779,14 @@ workspace's ``.bazelrc.cache`` (Bazel's stores in the cache root), as
 ``bazel.yml``'s Windows step: Windows has no Bazel wrapper to write it."""
 
 
+BAZEL_INFO = ["bash", "tools/bazel_info_env.sh"]
+"""What ``just`` runs under in the machine: the script that gives it Bazel's
+own answers (``SQ_OUTPUT_BASE``, ``SQ_REPOSITORY_CACHE``), as ``bazel.yml``'s
+step "Where Bazel keeps its files on Windows" does, in the same ssh command,
+since no variable crosses from one to the next. The Windows probe
+(``//engine/bazel/toolchain/probe/windows:shell_test``) reads them."""
+
+
 def _ended(spec: VmSpec) -> int:
     """End a ``LEFTOVER`` still running in the machine, with its tree;
     return 0 when one was ended or none ran, else the code, said with a
@@ -839,7 +847,7 @@ def _in_the_machine(
         return _lost(spec, "the home .bazelrc") if code == SSH_FAILED else code
     for what, line in (
         ("the fetch", remote_command(spec, *FETCH)),
-        (words[0], remote_command(spec, words)),
+        (words[0], remote_command(spec, [*BAZEL_INFO, *words])),
     ):
         code = _step(exec_args(spec, [line]))
         if code == SSH_FAILED:
@@ -926,7 +934,7 @@ def run(
     shown = vm_spec("<its address>")
     try:
         fetch = remote_command(shown, *FETCH)
-        command = remote_command(shown, words)
+        command = remote_command(shown, [*BAZEL_INFO, *words])
         rc = home_bazelrc(root)
     except ValueError as error:
         _say(str(error))

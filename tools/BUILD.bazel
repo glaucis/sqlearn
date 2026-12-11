@@ -9,6 +9,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "bazel_cache_rc.sh",
+    "bazel_info_env.sh",
     "cache_root.sh",
     "checksums.txt",
     "commitlint",
@@ -24,6 +25,7 @@ filegroup(
     name = "locked",
     srcs = [
         "bazel_cache_rc.sh",
+        "bazel_info_env.sh",
         "cache_root.sh",
         "checksums.txt",
         "commitlint",

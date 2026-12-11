@@ -518,15 +518,25 @@ def test_windows_vm_runs_the_same_command_inside(tmp_path: Path, vm: Path) -> No
         spec, ["bash", "tools/fetch.sh"], ["bash", "tools/bazel_cache_rc.sh", "."]
     )
     assert fetch.endswith(" && bash tools/fetch.sh && bash tools/bazel_cache_rc.sh .")
+    # just runs under the script that gives it Bazel's own answers, as
+    # bazel.yml's step "Where Bazel keeps its files on Windows" does: the
+    # probe's shell_test reads them.
     assert just == _windows_vm.remote_command(
-        spec, ["just", "flavor=tsan", "test", "local", "engine", "sql", "deep"]
+        spec,
+        [
+            "bash",
+            "tools/bazel_info_env.sh",
+            *["just", "flavor=tsan", "test", "local", "engine", "sql", "deep"],
+        ],
     )
     assert just.startswith("cd /d D:\\src\\sqlearn && ")
     # Forward slashes, as bazel.yml's cygpath -m: Bazel's rc files read a
     # backslash as an escape.
     assert 'set "SQ_CACHE=D:/sqlearn_cache"' in just
     assert 'set "BAZEL_SH=C:\\Program Files\\Git\\bin\\bash.exe"' in just
-    assert just.endswith(" && just flavor=tsan test local engine sql deep")
+    assert just.endswith(
+        " && bash tools/bazel_info_env.sh just flavor=tsan test local engine sql deep"
+    )
     programs = [words[0] for words in calls(vm)]
     order = [w[0] if w[0] != "ssh" else w[-1] for w in calls(vm)]
     assert order.index("carry") < order.index(fetch) < order.index(just)
@@ -707,7 +717,9 @@ def test_a_dry_run_calls_no_prlctl(
     assert calls(vm) == []
     out = capfd.readouterr().out
     assert "cd /d D:\\src\\sqlearn" in out
-    assert "&& just flavor=tsan test local engine deep" in out
+    assert (
+        "&& bash tools/bazel_info_env.sh just flavor=tsan test local engine deep" in out
+    )
     assert "&& bash tools/fetch.sh" in out
 
 
@@ -1140,3 +1152,108 @@ def test_a_failed_trim_points_at_the_machines_setup(
     err = capfd.readouterr().err
     assert "just test windows-vm python" in err
     assert 'docs/architecture/setup.md, "The Windows machine"' in err
+
+
+# tools/bazel_info_env.sh, which just runs under in the machine, here with a
+# stand-in Bazel at tools/bin/bazel of a scratch clone.
+FAKE_BAZEL = r"""#!/bin/bash
+[ "$1 $2" = "info output_base" ] && printf '%s\r\n' "${FAKE_BASE-D:/sqb/abc}"
+[ "$1 $2" = "info repository_cache" ] && printf '%s\n' "${FAKE_REPO-D:/c/bazel-repo}"
+exit "${FAKE_CODE:-0}"
+"""
+
+
+def info_env(tmp_path: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    """Run the script in a scratch clone whose Bazel is ``FAKE_BAZEL``, the
+    command it runs printing the two variables."""
+    bin_folder = tmp_path / "tools" / "bin"
+    bin_folder.mkdir(parents=True)
+    (bin_folder / "bazel").write_text(FAKE_BAZEL)
+    (bin_folder / "bazel").chmod(0o755)
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("SQ_")}
+    return subprocess.run(
+        [
+            "bash",
+            str(REPO / "tools" / "bazel_info_env.sh"),
+            "bash",
+            "-c",
+            'printf "%s|%s|%s\\n" "$SQ_OUTPUT_BASE" "$SQ_REPOSITORY_CACHE" "$1"',
+            "it",
+            "an argument",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**clean, **env},
+    )
+
+
+def test_just_in_the_vm_gets_bazels_own_answers(tmp_path: Path) -> None:
+    """The command runs with SQ_OUTPUT_BASE and SQ_REPOSITORY_CACHE from
+    ``bazel info``, Windows' line end taken off, its arguments whole."""
+    done = info_env(tmp_path)
+    assert (done.returncode, done.stdout) == (
+        0,
+        "D:/sqb/abc|D:/c/bazel-repo|an argument\n",
+    )
+
+
+@pytest.mark.parametrize(
+    "env",
+    [{"FAKE_BASE": ""}, {"FAKE_REPO": ""}, {"FAKE_CODE": "37"}],
+    ids=["no output base", "no repository cache", "bazel failed"],
+)
+def test_no_answer_from_bazel_runs_nothing(tmp_path: Path, env: dict[str, str]) -> None:
+    """When bazel info fails or gives an empty answer, the command does not
+    run, and the script fails with a Fix: line."""
+    done = info_env(tmp_path, **env)
+    assert done.returncode == 1
+    assert done.stdout == ""
+    assert "Fix:" in done.stderr
+
+
+# The Windows probe's check of Bazel's output base, run here: its other
+# checks fail off Windows and are not read.
+SHELL_TEST = REPO / "engine/bazel/toolchain/probe/windows/shell_test.sh"
+
+
+def probe_output_base(**env: str) -> str:
+    """Run the probe with `env` and return what it said of the output base."""
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("SQ_")}
+    done = subprocess.run(
+        ["bash", str(SHELL_TEST)],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**clean, **env},
+    )
+    lines = (done.stdout + done.stderr).splitlines()
+    said = [
+        line
+        for i, line in enumerate(lines)
+        if "output base" in line
+        or (i and "output base" in lines[i - 1] and line.startswith("Fix:"))
+    ]
+    return "\n".join(said)
+
+
+def test_the_probe_holds_the_vms_output_base_to_its_own_root() -> None:
+    """In the Windows machine, which names its output root
+    (SQ_BAZEL_OUTPUT_ROOT, D:/sqb), the output base is held under that root;
+    on GitHub's runners, which name none, under C:/sqb, as before."""
+    assert probe_output_base(
+        SQ_OUTPUT_BASE="D:/sqb/abc", SQ_BAZEL_OUTPUT_ROOT="D:/sqb"
+    ) == ("output base: D:/sqb/abc")
+    assert probe_output_base(SQ_OUTPUT_BASE="C:\\sqb\\abc") == (
+        "output base: C:\\sqb\\abc"
+    )
+    assert probe_output_base(SQ_OUTPUT_BASE="D:/sqb/abc") == (
+        "FAIL: the output base D:/sqb/abc is not under C:/sqb\n"
+        "Fix: copy engine/bazel/windows_runner.bazelrc to the runner's home "
+        ".bazelrc (bazel.yml), or, in the Windows machine, check that its "
+        "home .bazelrc names SQ_BAZEL_OUTPUT_ROOT's root"
+    )
+    assert probe_output_base(
+        SQ_OUTPUT_BASE="C:/sqb/abc", SQ_BAZEL_OUTPUT_ROOT="D:/sqb"
+    ).startswith("FAIL: the output base C:/sqb/abc is not under D:/sqb\n")
