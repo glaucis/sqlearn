@@ -749,9 +749,21 @@ workspace's ``.bazelrc.cache`` (Bazel's stores in the cache root), as
 def _ended(spec: VmSpec) -> int:
     """End a ``LEFTOVER`` still running in the machine, with its tree;
     return 0 when one was ended or none ran, else the code, said with a
-    ``Fix:`` line (``SSH_FAILED`` left to the caller to say)."""
+    ``Fix:`` line (``SSH_FAILED`` left to the caller to say). None running
+    is the usual case, and taskkill's complaint of it is not shown."""
     kill = ["taskkill", "/F", "/T", "/IM", LEFTOVER]
-    code = _step(exec_args(spec, [remote_command(spec, kill)]))
+    args = exec_args(spec, [remote_command(spec, kill)])
+    try:
+        done = subprocess.run(args, check=False, capture_output=True, text=True)
+    except OSError as error:
+        _say(f"{args[0]} could not run: {error}")
+        return 127
+    code = 128 - done.returncode if done.returncode < 0 else done.returncode
+    if code != NOT_FOUND:
+        sys.stdout.write(done.stdout)
+        sys.stdout.flush()
+        sys.stderr.write(done.stderr)
+        sys.stderr.flush()
     if code in (0, NOT_FOUND):
         return 0
     if code != SSH_FAILED:

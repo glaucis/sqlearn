@@ -382,7 +382,14 @@ state="$VM_STATE"
 [ -e "$state/forbid" ] && exit 99
 case "${@: -1}" in
 *"--trim-root"*) exit "$(cat "$state/trim" 2>/dev/null || echo 0)" ;;
-*"taskkill "*) exit "$(cat "$state/kill" 2>/dev/null || echo 128)" ;;
+*"taskkill "*)
+    code="$(cat "$state/kill" 2>/dev/null || echo 128)"
+    case "$code" in
+    0) echo 'SUCCESS: The process "just.exe" with PID 7 has been terminated.' ;;
+    128) echo 'ERROR: The process "just.exe" not found.' >&2 ;;
+    *) echo "ERROR: taskkill failed ($code)." >&2 ;;
+    esac
+    exit "$code" ;;
 *'type "%USERPROFILE%\.bazelrc"') cat "$state/home-bazelrc" 2>/dev/null ;;
 *'.bazelrc.new"'*) cat > "$state/home-bazelrc"; echo x >> "$state/home-writes" ;;
 *"tools/fetch.sh"*) exit "$(cat "$state/fetch" 2>/dev/null || echo 0)" ;;
@@ -785,14 +792,21 @@ def test_a_leftover_command_is_ended_before_the_carry(
     (kill,) = [line for line in order if "taskkill " in line]
     assert kill.endswith(" && taskkill /F /T /IM just.exe")
     assert "bazel" not in kill.split(" && ")[-1]
+    output = capfd.readouterr()
     if ran:
         assert result == 0
         assert order.index(kill) < order.index("carry")
     else:
         assert result == 5
         assert "carry" not in order
-        assert "Fix:" in capfd.readouterr().err
+        assert "Fix:" in output.err
     assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+    # None found is the usual case: taskkill's own complaint is not shown.
+    # An ended leftover and a failure are.
+    shown = output.out + output.err
+    assert ('"just.exe" not found' in shown) is False
+    assert ("has been terminated" in shown) is (code == 0)
+    assert ("taskkill failed (5)" in shown) is (code == 5)
 
 
 def test_a_vm_already_running_is_left_running(
