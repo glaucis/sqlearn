@@ -997,8 +997,8 @@ def trims(state: Path) -> list[str]:
 def test_the_vm_cleans_its_own_root(tmp_path: Path, vm: Path) -> None:
     """On demand the machine trims its cache root on D: and Bazel's output
     root ``D:/sqb`` now, in its clone, over ssh as the user; nothing is
-    carried and nothing ended. A suspended machine is suspended again after,
-    its disks not compacted (only a stopped machine's are), and says so."""
+    carried. A suspended machine is suspended again after, its disks not
+    compacted (only a stopped machine's are), and says so."""
     code = _windows_vm.clean(tmp_path)
     assert code == 0
     spec = _windows_vm.vm_spec("10.211.55.5")
@@ -1011,9 +1011,36 @@ def test_the_vm_cleans_its_own_root(tmp_path: Path, vm: Path) -> None:
     assert 'set "SQ_CACHE=D:/sqlearn_cache"' in line
     assert 'set "SQ_BAZEL_OUTPUT_ROOT=D:/sqb"' in line
     assert not [w for w in calls(vm) if w[0] == "carry"]
-    assert not [w for w in calls(vm) if w[0] == "ssh" and "taskkill" in w[-1]]
     assert compacted(vm) == []
     assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+    assert (vm / "vm-state").read_text() == "suspended\n"
+
+
+@pytest.mark.parametrize(("code", "trimmed"), [(0, True), (128, True), (5, False)])
+def test_a_leftover_command_is_ended_before_the_trim(
+    tmp_path: Path,
+    vm: Path,
+    capfd: pytest.CaptureFixture[str],
+    code: int,
+    trimmed: bool,
+) -> None:
+    """A just left running by an earlier run's Ctrl-C is ended before the
+    clean trims, as before a run's carry, so the trim never removes what it
+    still uses; none found (128) is no failure, another stops the clean
+    with a Fix: line, the machine suspended again."""
+    (vm / "kill").write_text(str(code))
+    result = _windows_vm.clean(tmp_path)
+    order = [w[-1] for w in calls(vm) if w[0] == "ssh"]
+    kills = [line for line in order if "taskkill " in line]
+    assert len(kills) == 1
+    assert kills[0].endswith(" && taskkill /F /T /IM just.exe")
+    if trimmed:
+        assert result == 0
+        assert order.index(kills[0]) < order.index(trims(vm)[0])
+    else:
+        assert result == 5
+        assert trims(vm) == []
+        assert "Fix:" in capfd.readouterr().err
     assert (vm / "vm-state").read_text() == "suspended\n"
 
 

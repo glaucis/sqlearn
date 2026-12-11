@@ -313,13 +313,15 @@ Its caches are cleaned inside it, never by waking it for the Mac's daily clean:
   a Windows junction, not a symbolic link: the clean follows it
   (`Path.is_junction`), so an install base a running server uses stays.
 - **On demand, `just clean windows-vm`**: the machine is woken (resumed, or
-  started when stopped), `uv run --locked python -m validation._stores
-  --trim-root` runs in its clone (the same clean, due or not), and it is put
-  back as it was found (suspended, shut down, or left running). It runs the
-  clone's code as last carried: a clone older than the clean lacks
-  `--trim-root`, and the failure's `Fix:` line says to run a command there
-  first. Then a machine that was found stopped, and shut down again, has its
-  disks compacted (below); any other is not, said with a `Fix:` line.
+  started when stopped), a `just.exe` an earlier run left running is ended with
+  its tree, as before a run's carry, then
+  `uv run --locked python -m validation._stores --trim-root` runs in its clone
+  (the same clean, due or not), and it is put back as it was found (suspended,
+  shut down, or left running). It runs the clone's code as last carried: a clone
+  older than the clean lacks `--trim-root`, and the failure's `Fix:` line says
+  to run a command there first. Then a machine that was found stopped, and shut
+  down again, has its disks compacted (below); any other is not, said with a
+  `Fix:` line.
 - **The Mac's daily clean compacts its disks when due**: once a week
   (`.windows-compacted`), and only when the machine is stopped, with
   Parallels' own `prl_disk_tool compact --hdd <disk>` for each disk

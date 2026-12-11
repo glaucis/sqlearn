@@ -1267,13 +1267,17 @@ def _stop_vm(base: VmSpec, linux: "ModuleType") -> bool:
 
 
 def _trimmed_inside(base: VmSpec, woke: dict[str, object]) -> int:
-    """Wake the machine, wait until it answers, and trim its cache root and
-    Bazel's output root (``TRIM``) in its clone; return the trim's code."""
+    """Wake the machine, wait until it answers, end what an earlier run left
+    running (``_ended``), as a run does, so the trim never removes what it
+    still uses, and trim its cache root and Bazel's output root (``TRIM``)
+    in its clone; return the trim's code, or the ending's."""
     if code := _woken(base, woke):
         return code
     spec = _reached(base)
     if spec is None:
         return _down(base, f"did not answer over ssh within {READY_SECONDS:g} s")
+    if code := _ended(spec):
+        return _lost(spec, "taskkill") if code == SSH_FAILED else code
     code = _step(exec_args(spec, [remote_command(spec, TRIM)]))
     if code == SSH_FAILED:
         return _lost(spec, "the trim")
@@ -1301,10 +1305,11 @@ def clean(root: Path, *, dry: bool = False) -> int:
     """Clean the machine now: ``just clean windows-vm``.
 
     Under the machines' one lock, the Linux machine stopped if it runs, the
-    machine is woken (resumed, or started when stopped) and its cache root
+    machine is woken (resumed, or started when stopped), a ``LEFTOVER``
+    an earlier run left running ended, and its cache root
     ``D:\\sqlearn_cache`` and Bazel's output root ``D:/sqb`` trimmed to their
     bounds inside it (``TRIM``, run in its clone as it was last carried:
-    nothing is carried, nothing ended). Then it is put back as it was found:
+    nothing is carried). Then it is put back as it was found:
     suspended, shut down, or left running. A machine found stopped, shut
     down again, has its disk images compacted on the Mac (``compact_args``);
     any other is not, which is said with a ``Fix:`` line.
@@ -1330,7 +1335,8 @@ def clean(root: Path, *, dry: bool = False) -> int:
     if dry:
         print(  # noqa: T201
             "would stop the Linux machine if it runs, wake "
-            f"{VM_NAME!r}, run over ssh\n  {line}\nput it back as it was "
+            f"{VM_NAME!r}, end a {LEFTOVER} left running there, run over "
+            f"ssh\n  {line}\nput it back as it was "
             "found, and, when it was stopped, compact each disk with\n  "
             "prl_disk_tool compact --hdd <disk>",
             flush=True,
