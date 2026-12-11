@@ -10,6 +10,7 @@ load(
     "sq_duckdb_compile_includes",
     "sq_duckdb_core",
     "sq_duckdb_extensions",
+    "sq_duckdb_python",
     "sq_duckdb_third_party",
     "sq_duckdb_version",
 )
@@ -187,6 +188,16 @@ sq_duckdb_extensions(
     core = ":duckdb_core",
     exclude = _NOT_SOURCES,
     includes = ":duckdb_compile_includes",
+)
+
+# duckdb-python's binding objects (:duckdb_python_objects) and the nanobind
+# they link (:nanobind), each compiled in release alone (sanitize's on
+# macOS), through the transition.
+sq_duckdb_python(
+    name = "duckdb_python_objects",
+    core = ":duckdb_core",
+    exclude = _NOT_SOURCES,
+    nanobind = "nanobind",
 )
 
 # Every source under DuckDB's src/, which the wrappers of its groups

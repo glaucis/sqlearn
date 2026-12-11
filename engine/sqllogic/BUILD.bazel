@@ -1,7 +1,8 @@
-# The SQL tests' program: DuckDB's own
-# unittest, whose sqllogictest runner runs the extension's SQL tests, linked
-# by Bazel from DuckDB's step's archives with sqlearn's extension and the
-# module's copies of the groups it calls, as the module takes them. The
+# The SQL tests' program: DuckDB's own unittest, whose sqllogictest runner
+# runs the extension's SQL tests, linked by Bazel from DuckDB's libraries
+# Bazel compiles and the runner's objects DuckDB's step still builds
+# (engine/bazel/duckdb), with sqlearn's extension and the module's copies of
+# the groups it calls, as the module takes them. The
 # tests themselves are //engine/extension:sql (engine/bazel/sql_test.bzl),
 # which build it in the release flavour whatever the command names, so
 # DuckDB under it is compiled once. Its twin, :unittest_sanitized, is the

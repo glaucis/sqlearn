@@ -150,6 +150,11 @@ IGNORED = {
         "duckdb-python's include path names it as the parent of the libraries "
         "listed; no file includes through it"
     ),
+    "engine/duckdb-python/external/duckdb": (
+        "DuckDB's unity wrappers' include root (engine/bazel/duckdb/unity.bzl): "
+        "a wrapper includes each source through it by its path under DuckDB, "
+        "and each source it includes is placed in its own library's row"
+    ),
 }
 """Include directories that are no library of their own, each with why."""
 

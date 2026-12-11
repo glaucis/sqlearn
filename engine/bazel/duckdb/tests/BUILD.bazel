@@ -13,11 +13,12 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
-load("//engine/bazel:platforms.bzl", "sq_by_place")
+load("//engine/bazel:platforms.bzl", "SQ_NOT_ON_WINDOWS", "sq_by_place")
 load("//engine/bazel:release.bzl", "sq_in_release")
 load("//engine/bazel/duckdb:unity.bzl", "sq_duckdb_unity")
 load("//engine/bazel/toolchain/probe:allowed.bzl", "COMPILE_ALLOWED")
 load("//engine/bazel/toolchain/probe:args_test.bzl", "sq_args_test")
+load(":folder_test.bzl", "sq_duckdb_folder_test")
 load(":unity_test.bzl", "sq_duckdb_groups_test", "sq_unity_paths_test", "sq_unity_wrapper_test")
 
 # src/common/types's sources in the order its CMakeLists.txt lists them,
@@ -599,6 +600,151 @@ sh_test(
         "//engine:cmake/pins.cmake",
         "//engine/bazel:pin_reader",
     ],
+)
+
+# duckdb-python's binding objects and the nanobind they link
+# (engine/bazel/third_party/duckdb_targets.bzl, sq_duckdb_python), each
+# compile's flags as the reference gives them on macOS (the compile database
+# above): the objects C++17, PIC, Release's levels and DuckDB's profile,
+# duckdb-python's definitions, its own include folder and DuckDB's seven,
+# nanobind's, and numpy's for src/numpy's seven alone; nanobind its own
+# definitions, its include folder plain and robin_map's a system one, its
+# symbols hidden, type punning, no stack protector. Never DuckDB's own
+# flags (its sections, its thread-safety warning) nor its definitions.
+_PYTHON_MACOS = [
+    "-O3",
+    "-DNDEBUG",
+    "-std=c++17",
+    "-fPIC",
+    "-mcpu=apple-m1",
+]
+
+_PYTHON_DEFINES = [
+    "DUCKDB_STATIC_BUILD",
+    "NB_DOMAIN=duckdb",
+    "Py_LIMITED_API=0x030C0000",
+]
+
+_PYTHON_INCLUDES = [
+    "-I*duckdb_python/src/include",
+    "-I*/site-packages/nanobind/include",
+] + ["-I*duckdb_python/external/duckdb/" + folder for folder in [
+    "src/include",
+    "third_party",
+    "third_party/re2",
+    "third_party/fast_float",
+    "third_party/utf8proc/include",
+    "third_party/libpg_query/include",
+    "third_party/fmt/include",
+]]
+
+_NOT_PYTHON = [
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-std=c++23",
+    "-ffp-contract=off",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-Wthread-safety",
+    "-DDUCKDB",
+    "-DDUCKDB_BUILD_LIBRARY",
+    "-DDUCKDB_MAIN_LIBRARY",
+    "-Ibazel-out/*",
+]
+
+sq_args_test(
+    name = "duckdb_python_flags_test",
+    size = "small",
+    compile = COMPILE_ALLOWED + _PYTHON_MACOS,
+    defines = _PYTHON_DEFINES,
+    in_release = True,
+    must = _PYTHON_MACOS + _PYTHON_INCLUDES + ["-D" + d for d in _PYTHON_DEFINES],
+    never = _NOT_PYTHON + [
+        "-fvisibility=hidden",
+        "-I*/numpy/_core/include",
+    ],
+    target = "@duckdb_python//:duckdb_python_objects",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+sq_args_test(
+    name = "duckdb_python_numpy_flags_test",
+    size = "small",
+    compile = COMPILE_ALLOWED + _PYTHON_MACOS,
+    defines = _PYTHON_DEFINES,
+    in_release = True,
+    must = _PYTHON_MACOS + _PYTHON_INCLUDES + ["-I*/site-packages/numpy/_core/include"] + [
+        "-D" + d
+        for d in _PYTHON_DEFINES
+    ],
+    never = _NOT_PYTHON + ["-fvisibility=hidden"],
+    target = "@duckdb_python//:duckdb_python_objects_numpy",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+_NANOBIND_MACOS = _PYTHON_MACOS + [
+    "-fvisibility=hidden",
+    "-fno-strict-aliasing",
+    "-fno-stack-protector",
+]
+
+_NANOBIND_DEFINES = [
+    "NB_BUILD",
+    "NB_COMPACT_ASSERTIONS",
+    "Py_LIMITED_API=0x030C0000",
+]
+
+sq_args_test(
+    name = "nanobind_flags_test",
+    size = "small",
+    compile = COMPILE_ALLOWED + _NANOBIND_MACOS,
+    defines = _NANOBIND_DEFINES,
+    in_release = True,
+    must = _NANOBIND_MACOS + [
+        "-I*/site-packages/nanobind/include",
+        "*/site-packages/nanobind/ext/robin_map/include",
+    ] + ["-D" + d for d in _NANOBIND_DEFINES],
+    never = _NOT_PYTHON + [
+        "-DNB_DOMAIN=duckdb",
+        "-DDUCKDB_STATIC_BUILD",
+        "-I*/robin_map/include",
+    ],
+    target = "@duckdb_python//:nanobind",
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+# DuckDB as engine/bazel/duckdb hands it to the module and the SQL tests'
+# program, each library under its name there: compiled by Bazel, every
+# object and archive in the release configuration's folder, whatever flavour
+# the command names (dev, fastbuild): never a second DuckDB (review focus 2
+# of part 5's plan). Not Windows' yet: there the names still give DuckDB's
+# CMake step's archives under MSVC (:step_msvc) until task 6 of part 5.
+_LIBRARIES = [
+    "duckdb",
+    "core_functions",
+    "duckdb_python_objects",
+    "httplib",
+    "icu",
+    "json",
+    "loadable_extensions",
+    "nanobind",
+    "parquet",
+]
+
+[
+    sq_duckdb_folder_test(
+        name = "duckdb_folder_{}_test".format(library),
+        size = "small",
+        target_compatible_with = SQ_NOT_ON_WINDOWS,
+        target_under_test = "//engine/bazel/duckdb:" + library,
+    )
+    for library in _LIBRARIES
+]
+
+test_suite(
+    name = "duckdb_folder_test",
+    tests = [":duckdb_folder_{}_test".format(library) for library in _LIBRARIES],
 )
 
 # Format, lint and spelling, one test a kind a directory of this package's

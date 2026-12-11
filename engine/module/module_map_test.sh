@@ -8,7 +8,10 @@
 # test module_copies_test, that only the module copies are linked, is the
 # stronger half). And the map names an object of each group, of the
 # extension and of DuckDB, so the link took all of them: both maps name an
-# archive's member by the archive's path.
+# archive's member by the archive's path. DuckDB is the one Bazel builds
+# (@duckdb_python//:duckdb_core, engine/bazel/third_party/duckdb_targets.bzl),
+# and no archive of DuckDB's CMake step's is in the map: two DuckDBs, or two
+# zstds, would link.
 #
 #   module_map_test.sh <_duckdb.map>
 set -u
@@ -50,12 +53,35 @@ for object in \
     engine/src/linalg/ \
     engine/src/raw/ \
     engine/extension/ \
-    libduckdb_static.a; do
+    duckdb_python/libduckdb_core. \
+    duckdb_python/libduckdb_zstd. \
+    duckdb_python/libduckdb_python_objects.; do
     if grep -qF -- "$object" "$map"; then
         echo "$map names an object of $object."
     else
         fail "$map names no object of $object." \
             "Fix: give the module its library (//engine/module:_duckdb's deps)"
+    fi
+done
+# The step's archives, each one CMake's name (engine/bazel/duckdb/BUILD.bazel,
+# _MODULE): none may reach the module.
+for step in \
+    libduckdb_static.a \
+    libduckdb_zstd.a \
+    libduckdb_httplib.a \
+    libduckdb_loadable_extensions.a \
+    libcore_functions_extension.a \
+    libjson_extension.a \
+    libparquet_extension.a \
+    libicu_extension.a \
+    libnanobind-static-abi3.a \
+    libsq_duckdb_python.a; do
+    if grep -qF -- "engine/bazel/duckdb/lib/$step" "$map"; then
+        fail "$map names $step, an archive of DuckDB's CMake step's:" \
+            "$(grep -F -- "engine/bazel/duckdb/lib/$step" "$map" | head -3 | sed 's/^/  /')" \
+            "Fix: link the DuckDB Bazel builds (engine/bazel/duckdb/BUILD.bazel's libraries, sq_duckdb_library)"
+    else
+        echo "$map names no $step of DuckDB's step."
     fi
 done
 exit $failed

@@ -60,6 +60,18 @@ its third-party libraries, each with DuckDB's own flags
   own STATIC archive, from a .cpp.in) is in neither: no pattern finds it,
   and the module links no such archive.
 
+- `sq_duckdb_python(name, nanobind, core)`: duckdb-python's binding objects,
+  `<name>`, one archive whose every object is kept (alwayslink: nothing
+  calls into them by name), as CMake's eleven OBJECT libraries of
+  src/**/CMakeLists.txt compile them, a source a unit (none is a unity
+  group): its 41 sources found by pattern under src/, the seven of
+  src/numpy with numpy's headers besides (a library of their own, whose
+  objects the archive takes), each with duckdb-python's flags
+  (SQ_DUCKDB_PYTHON_*); and `<nanobind>`, nanobind's static library as
+  nanobind_build_library builds it (SQ_DUCKDB_NANOBIND_*), from the lock's
+  wheel (//engine/bazel/python:nanobind_build_sources). The objects link
+  `core` and nanobind after them.
+
 The version numbers DuckDB's CMake gives every compile
 (DUCKDB_MAJOR_VERSION, DUCKDB_MINOR_VERSION, DUCKDB_PATCH_VERSION) are not
 given: no C or C++ source reads them, only src/version.rc, the Windows
@@ -79,7 +91,11 @@ load(
     "SQ_DUCKDB_DESCRIBE_COPTS",
     "SQ_DUCKDB_EXTENSION_COPTS",
     "SQ_DUCKDB_HIDDEN",
+    "SQ_DUCKDB_NANOBIND_COPTS",
+    "SQ_DUCKDB_NANOBIND_DEFINES",
     "SQ_DUCKDB_NO_WARNINGS",
+    "SQ_DUCKDB_PYTHON_COPTS",
+    "SQ_DUCKDB_PYTHON_DEFINES",
     "SQ_DUCKDB_RE2_COPTS",
     "SQ_DUCKDB_RE2_DEFINES",
     "SQ_DUCKDB_THIRD_PARTY_COPTS",
@@ -1032,3 +1048,99 @@ def sq_duckdb_extensions(core, includes, exclude):
             target_compatible_with = sq_with_the_step("DuckDB's " + name, on_windows = True),
             deps = [core],
         )
+
+# duckdb-python's own include folder, and the seven of DuckDB's its objects
+# are given (cmake/duckdb_loader.cmake), each plain (-I), as its CMake gives
+# them.
+_PYTHON_DUCKDB_FOLDERS = [
+    "src/include",
+    "third_party",
+    "third_party/re2",
+    "third_party/fast_float",
+    "third_party/utf8proc/include",
+    "third_party/libpg_query/include",
+    "third_party/fmt/include",
+]
+
+# The folder of duckdb-python's objects that takes numpy's headers.
+_NUMPY = "src/numpy/"
+
+def sq_duckdb_python(name, nanobind, core, exclude):
+    """duckdb-python's binding objects, `name`, and nanobind's static library, `nanobind`.
+
+    Args:
+        name: The objects' library.
+        nanobind: nanobind's library.
+        core: The duckdb_core target, which the objects link after them.
+        exclude: Patterns of files that are no source or header.
+    """
+    compatible = sq_with_the_step("duckdb-python's objects", on_windows = True)
+    python_headers = Label("//engine/bazel/python:headers")
+
+    _compile_includes(
+        name = nanobind + "_python_includes",
+        hdrs = native.glob(["src/include/**/*.hpp"], exclude = exclude) + native.glob(
+            [_DUCKDB + folder + "/**/*." + kind for folder in _PYTHON_DUCKDB_FOLDERS for kind in _HEADER_KINDS],
+            allow_empty = True,
+            exclude = exclude + [
+                _DUCKDB + "third_party/catch/**",
+                _DUCKDB + "third_party/imdb/**",
+            ],
+        ),
+        folders = ["src/include"] + ["external/duckdb/" + folder for folder in _PYTHON_DUCKDB_FOLDERS],
+        root = "",
+    )
+    cc_library(
+        name = nanobind,
+        srcs = [Label("//engine/bazel/python:nanobind_build_sources")],
+        copts = SQ_DUCKDB_NANOBIND_COPTS,
+        local_defines = SQ_DUCKDB_NANOBIND_DEFINES,
+        implementation_deps = [
+            python_headers,
+            Label("//engine/bazel/python:nanobind_build_headers"),
+        ],
+        # Built in release (and sanitize) alone, through a transition.
+        tags = ["manual"],
+        target_compatible_with = compatible,
+    )
+
+    sources = native.glob(["src/**/*.cpp"], exclude = exclude)
+    numpy = [s for s in sources if s.startswith(_NUMPY)]
+    if not numpy:
+        fail("sq_duckdb_python: duckdb-python has no source under {}, whose objects take numpy's headers.\nFix: read src/numpy/CMakeLists.txt at this duckdb-python".format(_NUMPY))
+    implementation = [
+        ":" + nanobind + "_python_includes",
+        python_headers,
+        Label("//engine/bazel/python:nanobind_plain_headers"),
+    ]
+    cc_library(
+        name = name + "_numpy",
+        srcs = numpy,
+        copts = SQ_DUCKDB_PYTHON_COPTS,
+        local_defines = SQ_DUCKDB_PYTHON_DEFINES,
+        implementation_deps = [Label("//engine/bazel/python:numpy_headers")] + implementation,
+        tags = ["manual"],
+        target_compatible_with = compatible,
+    )
+    native.filegroup(
+        name = name + "_numpy_compiled",
+        srcs = [":" + name + "_numpy"],
+        output_group = "compilation_outputs",
+        tags = ["manual"],
+    )
+    cc_library(
+        name = name,
+        srcs = [s for s in sources if not s.startswith(_NUMPY)] + [":" + name + "_numpy_compiled"],
+        copts = SQ_DUCKDB_PYTHON_COPTS,
+        local_defines = SQ_DUCKDB_PYTHON_DEFINES,
+        implementation_deps = implementation,
+        tags = ["manual"],
+        target_compatible_with = compatible,
+        deps = [
+            core,
+            ":" + nanobind,
+        ],
+        # Nothing calls into them by name: a plain archive would give the
+        # link none of them.
+        alwayslink = True,
+    )

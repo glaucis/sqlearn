@@ -319,6 +319,12 @@ def place_cases(failures: list[str], placer: Placer) -> None:
         failures.append(
             f"kept the srcs of kinds {sorted(kinds)}, not every compiled one"
         )
+    generated = "bazel-out/cfg/bin/external/+new_local_repository+duckdb_python"
+    found = compiled(placer, [f"{generated}/core_x/ub_duckdb_x.cpp"], [], [])
+    if found != {"<build>/engine/duckdb-python/core_x/ub_duckdb_x.cpp"}:
+        failures.append(
+            f"placed a file generated for a local repository as {sorted(found)}"
+        )
     if not refused(lambda: compiled(placer, ["external/+unknown+lib/y.h"], [], [])):
         failures.append("placed a header of an unknown repository")
     interpreter = "external/rules_python++python+python_3_12_x"

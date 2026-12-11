@@ -20,10 +20,11 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//engine/bazel:bazel_files.bzl", "sq_bazel_files")
 load("//engine/bazel:checks.bzl", "sq_checks")
 load("//engine/bazel:flags.bzl", "SQ_STEP_FLAGS")
-load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step")
+load("//engine/bazel:platforms.bzl", "SQ_LIBDL_LINK", "SQ_NOT_ON_WINDOWS", "sq_by_place", "sq_with_the_step", "sq_with_windows")
 load("//engine/bazel:release_test.bzl", "sq_release_folder_test")
 load("//engine/bazel:sanitize.bzl", "sq_sanitize_folder_test", "sq_sanitized_toolchain")
-load(":step.bzl", "sq_duckdb_step", "sq_msvc_archive", "sq_step_archive", "sq_step_archives")
+load(":library.bzl", "sq_duckdb_library")
+load(":step.bzl", "sq_duckdb_step", "sq_msvc_archive", "sq_step_archive")
 load(":step_key_test.bzl", "sq_step_key_test")
 
 package(default_visibility = ["//engine:__subpackages__"])
@@ -52,6 +53,26 @@ _MODULE = [
     "lib/libicu_extension.a",
     "lib/libnanobind-static-abi3.a",
 ]
+
+# DuckDB's core and its zstd, among them: on Windows the step's still.
+_CORE = [
+    "libduckdb_static.a",
+    "libduckdb_zstd.a",
+]
+
+# The step's archives of the other libraries, by the name of the library
+# Bazel builds in their place, @duckdb_python's: each forwarded through
+# sq_duckdb_library, the step's MSVC archive's name on Windows.
+_FORWARDED = {
+    "httplib": "duckdb_httplib",
+    "loadable_extensions": "duckdb_loadable_extensions",
+    "core_functions": "core_functions_extension",
+    "json": "json_extension",
+    "parquet": "parquet_extension",
+    "icu": "icu_extension",
+    "nanobind": "nanobind-static-abi3",
+    "duckdb_python_objects": "sq_duckdb_python",
+}
 
 # Every output of a step, the module's archives first: lib/<archive>.a and
 # report/<record>, the sanitized step's under sanitized/.
@@ -132,22 +153,36 @@ sq_sanitized_toolchain(
     target_compatible_with = ["@platforms//os:macos"],
 )
 
-# One target an archive, so each reaches a link once: an archive given twice,
-# once plainly, loses its alwayslink (the prototype's finding). Each depends
-# on what it calls, so it comes before it on a link.
+# DuckDB's libraries, by the names they had when DuckDB's CMake step built
+# them all, each now the library Bazel builds (@duckdb_python,
+# engine/bazel/third_party/duckdb_targets.bzl), compiled in DuckDB's own
+# configuration whatever flavour the command names (sq_duckdb_library: the
+# release's, or the sanitized DuckDB's): `<name>_bazel`. On Windows each is
+# still the step's archive under MSVC (:step_msvc), `<name>_msvc`, until
+# task 6 of part 5. One target an archive, so each reaches a link once: an
+# archive given twice, once plainly, loses its alwayslink (the prototype's
+# finding). Each depends on what it calls, so it comes before it on a link.
 
-# DuckDB itself, with the zstd it calls, and on Linux the libdl its loader
+# DuckDB itself, with the zstd it calls (duckdb_core links duckdb_zstd and
+# DuckDB's other third-party libraries), and on Linux the libdl its loader
 # of extensions calls (dlopen), as DuckDB's own target passes CMake's
 # CMAKE_DL_LIBS on to whatever links it (the wheel's link: `-ldl` after
 # libduckdb_static.a, read 2026-12-04); on Windows the system's libraries it
 # passes on the same way (DUCKDB_SYSTEM_LIBS of its CMakeLists.txt: ws2_32
 # and rstrtmgr, and bcrypt under MSVC).
+sq_duckdb_library(
+    name = "duckdb_bazel",
+    tags = ["manual"],
+    deps = ["@duckdb_python//:duckdb_core"],
+)
+
 cc_library(
     name = "duckdb",
-    srcs = sq_step_archives([
-        "libduckdb_static.a",
-        "libduckdb_zstd.a",
-    ]),
+    srcs = select(sq_with_windows(
+        {"//conditions:default": []},
+        [":msvc/lib/" + sq_msvc_archive(a) for a in _CORE],
+        [":msvc/lib/" + sq_msvc_archive(a) for a in _CORE],
+    )),
     linkopts = SQ_LIBDL_LINK + sq_by_place(
         "the system's libraries DuckDB links",
         linux_aarch64 = [],
@@ -165,53 +200,81 @@ cc_library(
         ],
     ),
     tags = ["manual"],
+    deps = select(sq_with_windows(
+        {"//conditions:default": [":duckdb_bazel"]},
+        [],
+        [],
+    )),
 )
+
+# DuckDB's two archives of src/ beside its core (httplib's client, the
+# dynamic install and load of extensions), its four built-in extensions,
+# duckdb-python's binding objects (every object kept: nothing calls into
+# them by name, alwayslink in @duckdb_python) and nanobind. The extensions
+# are no alwayslink, as their archives were not: the module's registration
+# (alwayslink) names each one's describe function, which pulls its members
+# in (engine/module/BUILD.bazel).
+[
+    sq_duckdb_library(
+        name = name + "_bazel",
+        tags = ["manual"],
+        deps = ["@duckdb_python//:" + name],
+    )
+    for name in _FORWARDED
+]
 
 [
     cc_import(
-        name = name,
-        static_library = sq_step_archive("lib{}.a".format(archive)),
+        name = name + "_msvc",
+        static_library = ":msvc/lib/" + sq_msvc_archive("lib{}.a".format(archive)),
         tags = ["manual"],
-        # DuckDB's test helpers are built where its unittest is, not on
-        # Windows (step.sh).
-        target_compatible_with = SQ_NOT_ON_WINDOWS if name == "test_helpers" else [],
-        deps = [":duckdb"],
+        target_compatible_with = ["@platforms//os:windows"],
+        # nanobind calls nothing of DuckDB's; the objects call both.
+        deps = {
+            "duckdb_python_objects": [
+                ":duckdb",
+                ":nanobind",
+            ],
+            "nanobind": [],
+        }.get(
+            name,
+            [":duckdb"],
+        ),
+        alwayslink = name == "duckdb_python_objects",
     )
-    for name, archive in [
-        ("httplib", "duckdb_httplib"),
-        ("loadable_extensions", "duckdb_loadable_extensions"),
-        ("core_functions", "core_functions_extension"),
-        ("json", "json_extension"),
-        ("parquet", "parquet_extension"),
-        ("icu", "icu_extension"),
-        ("test_helpers", "test_helpers"),
-    ]
+    for name, archive in _FORWARDED.items()
 ]
 
-cc_import(
-    name = "nanobind",
-    static_library = sq_step_archive("libnanobind-static-abi3.a"),
-    tags = ["manual"],
-)
+[
+    alias(
+        name = name,
+        actual = select(sq_with_windows(
+            {"//conditions:default": ":{}_bazel".format(name)},
+            ":{}_msvc".format(name),
+            ":{}_msvc".format(name),
+        )),
+        tags = ["manual"],
+    )
+    for name in _FORWARDED
+]
 
-# Every object kept: nothing calls into duckdb-python's objects or the
-# runner's by name, so a plain archive would give the link none of them.
+# DuckDB's test runner's objects and its test helpers, still the step's
+# archives (task 5 of part 5 builds them from source), linked against
+# DuckDB's core Bazel builds: no second DuckDB. Every runner object kept:
+# nothing calls into them by name. Not on Windows: the step builds no
+# unittest there.
 cc_import(
-    name = "duckdb_python_objects",
-    static_library = sq_step_archive("libsq_duckdb_python.a"),
+    name = "test_helpers",
+    static_library = sq_step_archive("libtest_helpers.a"),
     tags = ["manual"],
-    deps = [
-        ":duckdb",
-        ":nanobind",
-    ],
-    alwayslink = True,
+    target_compatible_with = SQ_NOT_ON_WINDOWS,
+    deps = [":duckdb"],
 )
 
 cc_import(
     name = "runner_objects",
     static_library = sq_step_archive("libsq_duckdb_runner.a"),
     tags = ["manual"],
-    # DuckDB's test runner is not built on Windows (step.sh).
     target_compatible_with = SQ_NOT_ON_WINDOWS,
     deps = [
         ":duckdb",

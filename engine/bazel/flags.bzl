@@ -1135,3 +1135,80 @@ SQ_DUCKDB_RE2_DEFINES = ["RE2_ON_VALGRIND"] + sq_by_compiler(
         "_SCL_SECURE_NO_WARNINGS",
     ],
 )
+
+# duckdb-python's binding objects (its 41 sources, src/**/CMakeLists.txt's
+# eleven OBJECT libraries, compiled a source a unit, as CMake compiles them:
+# none is a unity group) and the nanobind they link
+# (@duckdb_python//:duckdb_python_objects, :nanobind), each with what its
+# CMake gives it in Release, built where DuckDB is (release, sanitize on
+# macOS). duckdb-python's CMakeLists.txt gives its objects C++17, PIC,
+# Release's levels and DuckDB's architecture profile
+# (DUCKDB_PY_ARCHITECTURE_FLAGS), and nanobind's static library gives them on
+# Linux its sections (a PUBLIC option of nanobind_build_library); nanobind's
+# own add its symbols hidden (nanobind_set_visibility), type punning
+# (-fno-strict-aliasing), no stack protector (nanobind_disable_stack_protector,
+# Release) and on Linux x86-64 the TLSDESC model (-mtls-dialect=gnu2, which
+# its probe finds there alone). macOS's lines are the reference's, the
+# compile database of DuckDB's CMake step (read 2026-12-11); Linux's and
+# Windows' are written from the two CMake files, and task 6 of part 5 proves
+# them where they run.
+_NANOBIND_SECTIONS = [
+    "-ffunction-sections",
+    "-fdata-sections",
+]
+
+def _duckdb_python(place):
+    """duckdb-python's flags with Clang at a place."""
+    return _RELEASE_BUILD_TYPE + ["-std=c++17"] + _DUCKDB_PIC + _DUCKDB_ARCH[place]
+
+def _nanobind(place, linux = [], tls = []):
+    """nanobind's flags with Clang at a place: duckdb-python's, its own after."""
+    return _RELEASE_BUILD_TYPE + ["-std=c++17"] + _DUCKDB_PIC + [
+        "-fvisibility=hidden",
+    ] + linux + ["-fno-strict-aliasing"] + tls + _DUCKDB_ARCH[place] + ["-fno-stack-protector"]
+
+# MSVC's: CMake's own flags, Release's levels, the static C runtime
+# (duckdb-python's CMAKE_MSVC_RUNTIME_LIBRARY) and C++17.
+_DUCKDB_PYTHON_MSVC = _MSVC_CMAKE_FLAGS + _MSVC_RELEASE_BUILD_TYPE + _MSVC_RUNTIME + ["-std:c++17"]
+
+SQ_DUCKDB_PYTHON_COPTS = _duckdb_flags(
+    macos_arm64 = _duckdb_python("macos_arm64"),
+    linux_x86_64 = _duckdb_python("linux_x86_64") + _NANOBIND_SECTIONS,
+    linux_aarch64 = _duckdb_python("linux_aarch64") + _NANOBIND_SECTIONS,
+    # duckdb-python's /bigobj (add_compile_options under MSVC).
+    windows = _DUCKDB_PYTHON_MSVC + ["/bigobj"],
+)
+
+SQ_DUCKDB_NANOBIND_COPTS = _duckdb_flags(
+    macos_arm64 = _nanobind("macos_arm64"),
+    linux_x86_64 = _nanobind("linux_x86_64", linux = _NANOBIND_SECTIONS, tls = ["-mtls-dialect=gnu2"]),
+    linux_aarch64 = _nanobind("linux_aarch64", linux = _NANOBIND_SECTIONS),
+    # nanobind's /GS- (no stack protector) beside duckdb-python's.
+    windows = _DUCKDB_PYTHON_MSVC + ["/bigobj", "/GS-"],
+)
+
+# The Python stable ABI of 3.12, which nanobind's abi3 library gives
+# whatever links it (PUBLIC): the objects and nanobind alike.
+_STABLE_ABI = "Py_LIMITED_API=0x030C0000"
+
+# duckdb-python's objects, for `local_defines`: _duckdb_dependencies'
+# DUCKDB_STATIC_BUILD and NB_DOMAIN, and the stable ABI.
+SQ_DUCKDB_PYTHON_DEFINES = [
+    "DUCKDB_STATIC_BUILD",
+    "NB_DOMAIN=duckdb",
+    _STABLE_ABI,
+]
+
+# nanobind's own, for `local_defines`: NB_BUILD, its short assertions in
+# Release (NB_COMPACT_ASSERTIONS), the stable ABI; under MSVC
+# _CRT_SECURE_NO_WARNINGS too.
+SQ_DUCKDB_NANOBIND_DEFINES = [
+    "NB_BUILD",
+    "NB_COMPACT_ASSERTIONS",
+    _STABLE_ABI,
+] + sq_by_compiler(
+    "nanobind's definitions",
+    apple = [],
+    llvm = [],
+    msvc = ["_CRT_SECURE_NO_WARNINGS"],
+)

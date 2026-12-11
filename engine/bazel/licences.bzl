@@ -4,24 +4,23 @@ and-wheel.md, "Settled before this plan"): every place compiled behind the
 module and every input of its link, written as THIRD_PARTY.md's rows name
 places.
 
-- `sq_licence_facts(name, module, step_report)`: the folder `<name>`, with
+- `sq_licence_facts(name, module)`: the folder `<name>`, with
   `compiled.txt` (every source and include folder of Bazel's compiles under
   `module`, from every C and C++ library's `srcs`, its CcInfo's include
   folders and the include flags of its compiles' command lines, which hold
-  its copts, and of DuckDB's step, from its compile database `step_report`)
-  and `link.txt` (the module's link inputs, its output group `link`,
-  engine/bazel/module.bzl). Of the step's database only the entries whose
-  object the module's link took are read (its output group `map`, the
-  linker's map), and an include folder of the main or a local repository is
-  kept only when a declared file (a library's source or header, a source of
-  the step) lies under it. engine/bazel/licence_facts.py writes both and
+  its copts: DuckDB's among them, which Bazel builds since part 5 of the
+  build loop) and `link.txt` (the module's link inputs, its output group
+  `link`, engine/bazel/module.bzl). An include folder of the main or a
+  local repository is kept only when a declared file (a library's source or
+  header) lies under it; the linker's map (its output group `map`) is read
+  for the files the link took. engine/bazel/licence_facts.py writes both and
   places each path; a path it cannot place fails the build, naming it. On
   Linux the folder holds the linker's map too, `_duckdb.map`, from which
   the check reads what the locked Clang added to the link by itself (the
   lock's sysroot and libstdc++, libgcc), as it reads CMake's map.
 
 Built in the release flavour whatever the command names, as the module and
-the step are (engine/bazel/release.bzl).
+DuckDB are (engine/bazel/release.bzl).
 """
 
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
@@ -36,8 +35,10 @@ load(":tree.bzl", "SQ_LOCAL_REPOSITORIES")
 # The pip hub whose packages' headers a compile reads (MODULE.bazel).
 _HUB = "sqlearn_pypi"
 
-# The rules whose srcs a compile reads.
-_COMPILING = ["cc_library", "cc_binary", "cc_test"]
+# The rules whose srcs a compile reads: C and C++'s, and DuckDB's unity
+# wrapper's (engine/bazel/duckdb/unity.bzl), whose sources the compile of
+# its wrapper includes.
+_COMPILING = ["cc_library", "cc_binary", "cc_test", "sq_duckdb_unity"]
 
 # The rules giving CcInfo whose srcs no compile reads, each with why: their
 # headers reach the facts through CcInfo.
@@ -169,8 +170,12 @@ def _flagged(argv, label):
               "engine/bazel/licences.bzl and licence_facts.py").format(label, ", ".join(unconsumed)))
     return folders, files
 
-# The attributes a C or C++ library reaches the libraries under it through.
-_DEPS = ["deps", "implementation_deps"]
+# The attributes a C or C++ library reaches the libraries under it through:
+# and srcs, where a library takes another's objects through a filegroup of
+# its compilation outputs (DuckDB's extensions' unity groups and describe
+# files, duckdb-python's numpy objects: engine/bazel/third_party/
+# duckdb_targets.bzl), so their compiles are read too.
+_DEPS = ["deps", "implementation_deps", "srcs"]
 
 def _compiled_aspect_impl(target, ctx):
     sources = []
@@ -282,7 +287,6 @@ def _impl(ctx):
     declared.set_param_file_format("multiline")
     declared.add_all(compiled.sources)
     declared.add_all(compiled.headers)
-    declared.add_all(ctx.files._step_sources)
     declared_file = ctx.actions.declare_file(ctx.label.name + ".declared")
     ctx.actions.write(declared_file, declared)
 
@@ -297,7 +301,6 @@ def _impl(ctx):
     arguments.add(ctx.file._mapper)
     arguments.add("--sources", sources)
     arguments.add("--includes", includes_file)
-    arguments.add("--step-report", ctx.file.step_report)
     arguments.add("--link", link[0])
     arguments.add("--map", linker_map[0])
     arguments.add("--declared", declared_file)
@@ -320,7 +323,7 @@ def _impl(ctx):
         executable = ctx.file._python,
         arguments = [arguments],
         inputs = depset(
-            [ctx.file._mapper, sources, includes_file, declared_file, ctx.file.step_report, link[0], linker_map[0]],
+            [ctx.file._mapper, sources, includes_file, declared_file, link[0], linker_map[0]],
             transitive = [python.files, python.default_runfiles.files],
         ),
         outputs = [facts],
@@ -338,11 +341,6 @@ _licence_facts = rule(
             aspects = [_compiled_aspect],
             mandatory = True,
         ),
-        "step_report": attr.label(
-            doc = "DuckDB's step's compile database, report/compile_commands.json.",
-            allow_single_file = [".json"],
-            mandatory = True,
-        ),
         "map_format": attr.string(
             doc = "Who wrote the linker's map: ld64 (macOS) or gnu (GNU ld, Linux).",
             values = ["ld64", "gnu"],
@@ -356,9 +354,6 @@ _licence_facts = rule(
             default = Label("//engine/bazel:licence_facts.py"),
         ),
         # The mapper's Python, Bazel's own, run on the machine that builds.
-        # The sources of DuckDB's step, as the step takes them
-        # (engine/bazel/duckdb/step.bzl): what its compiles may read.
-        "_step_sources": attr.label(default = Label("@duckdb_python//:sources")),
         "_python": attr.label(
             allow_single_file = True,
             cfg = "exec",
@@ -370,20 +365,17 @@ _licence_facts = rule(
     toolchains = use_cc_toolchain(),
 )
 
-def sq_licence_facts(name, module, step_report, **kwargs):
+def sq_licence_facts(name, module, **kwargs):
     """The folder `name`: what `module` compiled and linked, as THIRD_PARTY.md names places.
 
     Args:
         name: The target's name, and its folder's.
         module: The module, sq_module's target (engine/bazel/module.bzl).
-        step_report: DuckDB's step's compile database
-            (//engine/bazel/duckdb:report/compile_commands.json).
         **kwargs: Common attributes.
     """
     _licence_facts(
         name = name,
         module = module,
-        step_report = step_report,
         map_format = sq_by_place(
             "the licence facts' linker map",
             macos_arm64 = "ld64",

@@ -1,10 +1,10 @@
 """Write the licence check's facts (engine/bazel/licences.bzl).
 
 Run by Bazel's own Python with ``-I``, it reads what the module's compiles
-read (the libraries' sources and include folders, one a line, and DuckDB's
-step's compile database), the paths of every file those compiles are
-declared to read, the module's link inputs and its linker's map, and writes
-into ``--out``:
+read (the libraries' sources and include folders, one a line: DuckDB's
+among them, which Bazel compiles since part 5 of the build loop), the paths
+of every file those compiles are declared to read, the module's link inputs
+and its linker's map, and writes into ``--out``:
 
 - ``compiled.txt``: each source, header and include folder, placed as
   THIRD_PARTY.md's rows name places, one a line, sorted; a library's
@@ -37,7 +37,9 @@ A place, by where the path lies:
 - Bazel's output folder ``bazel-out/<configuration>/bin/``: ``<build>/<rest>``,
   and Bazel's ``_virtual_includes/<target>`` its package's folder; what it
   makes for an external repository (``bin/external/<repository>/``), as that
-  repository's own path is placed;
+  repository's own path is placed, but a file it generates for a local
+  repository, which lies in no folder of the checkout:
+  ``<build>/<its place>/<rest>``;
 - DuckDB's step's own CMake build (``bazel-out/<configuration>/_sq_duckdb_step/
   <package>/<name>/``): ``<build>/<rest>``, as CMake's build of the wheel names
   the same files today; but its ``nanobind/``, the copy step.sh makes of the
@@ -48,9 +50,13 @@ A place, by where the path lies:
   any other path of it is refused, since nothing else of it is compiled;
 - the SDK's and the compiler's folders, absolute: as they are.
 
-Of the step's compile database only the entries whose object the module's
-link took are read (``--map``, the linker's map: each archive member it
-loaded): the step also compiles DuckDB's test runner and its demo
+What reads DuckDB's CMake step's compile database (`compiled`'s `report`,
+:func:`linked_entries`, the placing of the step's build) is no longer given
+one by :func:`main`: the module links no archive of the step's. It stays,
+held by its cases, while the step builds the SQL tests' runner, and goes
+with the step. Of the step's compile database only the entries whose
+object the module's link took were read (``--map``, the linker's map:
+each archive member it loaded): the step also compiles DuckDB's test runner and its demo
 extensions, which the module never links. An entry is matched by its
 object's name, so two objects of one name keep both entries: the check may
 read more than is linked, never less. The action fails when the map names
@@ -76,7 +82,6 @@ Any other path fails, naming it, with a ``Fix:`` line.
 """
 
 import argparse
-import json
 import os
 import re
 import shlex
@@ -305,8 +310,14 @@ class Placer:
             if rest.startswith("external/"):
                 # What Bazel makes for an external repository is that
                 # repository's: its generated files, its include folders'
-                # twins, its packages' virtual includes.
+                # twins, its packages' virtual includes. A file Bazel
+                # generates for a local repository (DuckDB's unity wrappers,
+                # describe files and version headers, made in
+                # duckdb-python's) lies in no folder of the checkout: it is
+                # placed in the build, under the repository's place.
                 repository, _, inside = rest.removeprefix("external/").partition("/")
+                if not include and inside and repository in self.local:
+                    return f"<build>/{self.local[repository]}/{inside}"
                 return self._external(repository, inside, include=include, step=step)
             if not rest:
                 if include:
@@ -718,7 +729,6 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sources", type=Path, required=True)
     parser.add_argument("--includes", type=Path, required=True)
-    parser.add_argument("--step-report", type=Path, required=True)
     parser.add_argument("--link", type=Path, required=True)
     parser.add_argument("--map", type=Path, required=True)
     parser.add_argument("--declared", type=Path, required=True)
@@ -731,21 +741,19 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", type=Path, required=True)
     options = parser.parse_args(argv)
 
-    report = json.loads(options.step_report.read_text(encoding="utf-8"))
     local = dict(entry.split("=", 1) for entry in options.local)
-    execroot, step_build = _step_build(report)
     declared = options.declared.read_text(encoding="utf-8").split()
-    placer = Placer(local, options.hub, execroot, step_build, declared)
+    # DuckDB is compiled by Bazel since part 5 of the build loop: its
+    # compiles are the libraries' own, read by the aspect, and no step's
+    # compile database is read. The action runs in the execution root.
+    placer = Placer(local, options.hub, os.getcwd(), "", declared)
     map_text = options.map.read_text(encoding="utf-8", errors="replace")
     gnu = options.map_format == "gnu"
-    members = gnu_members(map_text) if gnu else map_members(map_text)
-    # The step's archives lie in lib/ beside its report/ (step.bzl).
-    step_lib = f"{options.step_report.parent.parent.as_posix()}/lib/"
     found = compiled(
         placer,
         options.sources.read_text(encoding="utf-8").split(),
         options.includes.read_text(encoding="utf-8").split(),
-        linked_entries(report, members, step_lib),
+        [],
     )
     lines = options.link.read_text(encoding="utf-8").splitlines()
     files = gnu_files(map_text) if gnu else map_files(map_text)

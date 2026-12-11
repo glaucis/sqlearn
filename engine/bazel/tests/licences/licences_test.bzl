@@ -57,7 +57,6 @@ def sq_licence_facts_refused_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_stand_in",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -143,7 +142,6 @@ def sq_licence_facts_longer_flag_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -207,7 +205,6 @@ def sq_licence_facts_copts_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -252,7 +249,6 @@ def sq_licence_facts_loose_path_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 
@@ -306,7 +302,6 @@ def sq_licence_facts_bazels_own_test(name):
     sq_licence_facts(
         name = name + "_facts",
         module = ":" + name + "_module",
-        step_report = "report.json",
         tags = ["manual"],
     )
 

@@ -56,7 +56,11 @@ sq_pytest_files(
         },
         "test_gram_memory.py": {"imports_sqlearn": True},
         "test_linalg_memory.py": {"imports_sqlearn": True},
-        "test_package.py": {"imports_sqlearn": True},
+        # Its test of DuckDB's built-in extensions reads the pinned tag.
+        "test_package.py": {
+            "data": ["//engine:cmake/pins.cmake"],
+            "imports_sqlearn": True,
+        },
         # It reads every checked file under engine/ (//:checked_engine_files,
         # no git): it reruns when one is edited, added or removed.
         "test_raw_layer.py": {

@@ -23,6 +23,13 @@ package(default_visibility = [
 alias(
     name = "headers",
     actual = "@rules_python//python/cc:current_py_cc_headers_abi3",
+    # And duckdb-python's objects and nanobind, built by Bazel
+    # (engine/bazel/third_party/duckdb_targets.bzl).
+    visibility = [
+        "//engine:__subpackages__",
+        "//tests:__subpackages__",
+        "@duckdb_python//:__pkg__",
+    ],
 )
 
 # What a module of the stable ABI links of Python: on Windows, python3.lib of
@@ -93,6 +100,66 @@ sq_package_files(
     name = "nanobind_cpython_symbols",
     srcs = sq_on_our_platforms(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
     prefix = "nanobind/cmake/darwin-ld-cpython.sym",
+)
+
+# nanobind's static library as its CMake builds it (nanobind_build_library,
+# nanobind-config.cmake), for @duckdb_python//:nanobind
+# (engine/bazel/third_party/duckdb_targets.bzl): its eleven sources, in its
+# list's order (nb_ft.cpp is a free-threaded build's alone, nb_combined.cpp
+# and nb_backend.cpp are other builds'), with the headers beside them; its
+# include folder plain (-I) and robin_map's a system one, as its CMake gives
+# them to its own compiles and to duckdb-python's.
+_NANOBIND_SOURCES = [
+    "nb_internals.cpp",
+    "nb_func.cpp",
+    "nb_type.cpp",
+    "nb_enum.cpp",
+    "nb_ndarray.cpp",
+    "nb_static_property.cpp",
+    "nb_datetime.cpp",
+    "common.cpp",
+    "error.cpp",
+    "trampoline.cpp",
+    "implicit.cpp",
+]
+
+sq_package_files(
+    name = "nanobind_build_sources",
+    srcs = sq_on_our_platforms(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
+    names = _NANOBIND_SOURCES + [
+        "buffer.h",
+        "hash.h",
+        "nb_ft.h",
+        "nb_internals.h",
+    ],
+    prefix = "nanobind/src/",
+    visibility = ["@duckdb_python//:__pkg__"],
+)
+
+sq_package_headers(
+    name = "nanobind_build_headers",
+    srcs = sq_on_our_platforms(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
+    includes = ["nanobind/ext/robin_map/include"],
+    plain_includes = ["nanobind/include"],
+    visibility = ["@duckdb_python//:__pkg__"],
+)
+
+# nanobind's include folder alone, plain, as duckdb-python's objects are given
+# it (robin_map is nanobind's own, PRIVATE).
+sq_package_headers(
+    name = "nanobind_plain_headers",
+    srcs = sq_on_our_platforms(["@sqlearn_pypi//nanobind:extracted_whl_files"]),
+    plain_includes = ["nanobind/include"],
+    visibility = ["@duckdb_python//:__pkg__"],
+)
+
+# numpy's C headers, plain, for duckdb-python's numpy objects
+# (src/numpy/CMakeLists.txt's Python_NumPy_INCLUDE_DIRS).
+sq_package_headers(
+    name = "numpy_headers",
+    srcs = sq_on_our_platforms(["@sqlearn_pypi//numpy:extracted_whl_files"]),
+    plain_includes = ["numpy/_core/include"],
+    visibility = ["@duckdb_python//:__pkg__"],
 )
 
 # numpy's C headers, for the step's Python_NumPy_INCLUDE_DIR.
