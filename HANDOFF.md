@@ -19,13 +19,12 @@ testing page's table "When each tier runs")
 ## In progress
 
 **The build loop and its caches: parts 1 to 3 of seven built and merged into
-`main` (not pushed); part 4 under way on `build-loop-part-4`: tasks 1, 3, 4, 5
-and 6 done and reviewed (`953263b` to `1442abf`); task 2, the probe, done from
-a terminal session (`b97afdd`, `442c8c4`, and the probe's docs); the review
-of task 2's findings fixed (`62a1e96` to `77f4bb8`); task 7's step 1, the pass
-mark, met: `just test windows-vm engine python sql` passes in the VM, 29
-minutes cold (DuckDB's first build there) and 53.5 s warm under load 16;
-task 7's steps 2 to 5 left.** The index plan:
+`main` (not pushed); part 4 built on `build-loop-part-4` (tasks 1 to 7, the
+last commit `docs: the Windows machine measured`), not merged or pushed.**
+Measured: `just test windows-vm engine python sql` passes in the VM, 29 min
+7 s cold (DuckDB's first build there), 53.5 s warm under load 16.6 and 43 s
+under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s, cold start 14 s,
+about 8.4 GB running and none suspended. The index plan:
 `docs/plans/2026-12-10-build-loop.md` (every part's row, its pass mark and
 "Measured"); the design `docs/specs/build-loop.md` (approved 2026-12-10). Part
 4, Windows arm64 in Parallels:
@@ -46,20 +45,21 @@ re-reviewed), and the reviews found real faults every part. Part 4 runs on the
 branch `build-loop-part-4`.
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
-suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no
-shared folder (SSH only; Parallels' Shared Profile and app sharing on, as he had
-them). Set up by part 4's first task: OpenSSH with the key
-`~/.config/sqlearn/windows_vm_key` (as
-`tomas`, key only), the Dev Drive `D:` (ReFS, 128 GB, trusted, Defender's
+suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
+(SSH only; Parallels' Shared Profile and app sharing on, as he had them). Set up
+by part 4's first task: OpenSSH with the key `~/.config/sqlearn/windows_vm_key`
+(as `tomas`, key only), the Dev Drive `D:` (ReFS, 128 GB, trusted, Defender's
 performance mode), long paths, Visual Studio Build Tools 2026 18.13.0 (MSVC
-14.52 arm64, SDK 10.0.26100), Git for Windows 2.56.1.windows.2, uv 0.13.13,
-just 1.59.0, then on his word the C++ CMake tools, AddressSanitizer and ccache
+14.52 arm64, SDK 10.0.26100), Git for Windows 2.56.1.windows.2, uv 0.13.13, just
+1.59.0, then on his word the C++ CMake tools, AddressSanitizer and ccache
 4.14.3; the clone `D:\src\sqlearn`; every step, version and size in
-`docs/architecture/setup.md`, "The Windows machine". `just test windows-vm
-engine python sql`: 155 pass, 425 skipped as incompatible (the two Python
-collection errors and `wrapper_test` among them), `sql` left out by `just` on
-Windows, as on GitHub; the probe's answers and the pass mark in the index
-plan, "Measured", part 4. A session of the Claude app now reaches the VM.
+`docs/architecture/setup.md`, "The Windows machine".
+`just test windows-vm engine python sql`: 155 pass, 425 skipped as incompatible
+(the targets of the two Python collection errors, `test__tools.py` and
+`test_linalg_benchmark.py`, and `wrapper_test` among them, so the errors never
+happen), `sql` left out by `just` on Windows, as on GitHub; the probe's answers
+and the pass mark in the index plan, "Measured", part 4. A session of the Claude
+app now reaches the VM.
 
 The Linux machine (part 3) as left: `sqlearn-linux` stopped, from
 `sqlearn-linux:3d9e6cad13af` (88 MB), its five volumes kept
@@ -113,6 +113,8 @@ distributions, is next and not started.
   since `9dc675f`. The first Windows run copies DuckDB's extension kit for
   `test_extension` one file a process (about 22 minutes beside DuckDB's
   build): worth a look in part 5? (since 2026-12-11)
+- **Part 4's merge** of `build-loop-part-4` into `main`, and issue #107 (the
+  part's follow-ups): his word. (since 2026-12-11)
 - **ADR 0092's rulings, the agent's, his to overrule** (part 4): SSH and no
   shared folder; the push to the VM skips the pre-push hook; the key in
   `~/.config/sqlearn` (his settings deny `~/.ssh` to agents); Parallels' Shared
@@ -226,12 +228,11 @@ and cost (the runners are free: the repository is public).
    its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
    folder, is done; part 2 (the `external` tests and sharding) is done, its
    sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
-   Parallels, `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`): task
-   1 to 6 done; task 7's pass mark met, its steps 2 to 5 left; then DuckDB in
-   Bazel,
-   `just loop` and the hooks, GitHub. Before Phase 3b, on his word (2026-12-10:
-   "Yes, all three"). It takes in the old item 2's "what still runs twice" where
-   the two meet.
+   Parallels, `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`) is
+   built on `build-loop-part-4`, to merge on his word; next part 5, DuckDB in
+   Bazel, then `just loop` and the hooks, GitHub. Before Phase 3b, on his word
+   (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still runs
+   twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the

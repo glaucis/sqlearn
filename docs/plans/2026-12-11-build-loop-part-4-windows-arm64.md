@@ -173,12 +173,12 @@ likely first; each has its test in the task named:
   list[str]` (an `ssh` argument list);
   `resume_args`, `suspend_args`, `state(spec) -> str` from `prlctl list -i`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
       `test_the_clone_and_caches_lie_on_the_dev_drive`,
       `test_every_command_runs_as_the_user` (per task 2's answer),
       `test_the_state_is_read_from_prlctl`.
-- [ ] **Step 2: Run them and see them fail; implement; see them pass.**
-- [ ] **Step 3: Commit**: `feat: the Windows machine's definition`.
+- [x] **Step 2: Run them and see them fail; implement; see them pass.**
+- [x] **Step 3: Commit**: `feat: the Windows machine's definition`.
 
 ### Task 4: The snapshot crosses
 
@@ -194,12 +194,12 @@ likely first; each has its test in the task named:
 - Produces: `snapshot`, `carry`; the Mac's `.git/index`, `refs/stash` and
   working files byte for byte unchanged.
 
-- [ ] **Step 1: Write the failing tests** on scratch repositories:
+- [x] **Step 1: Write the failing tests** on scratch repositories:
   `test_the_snapshot_holds_staged_unstaged_and_untracked_files`,
   `test_the_snapshot_leaves_the_mac_alone` (index bytes, `git stash list`, the
   files), `test_a_clean_tree_crosses_as_head`, `test_a_moved_submodule_crosses`.
-- [ ] **Step 2: Run them and see them fail; implement; see them pass.**
-- [ ] **Step 3: Commit**: `feat: the Mac's working files cross to Windows`.
+- [x] **Step 2: Run them and see them fail; implement; see them pass.**
+- [x] **Step 3: Commit**: `feat: the Mac's working files cross to Windows`.
 
 ### Task 5: `just <task> windows-vm <types>`
 
@@ -214,17 +214,17 @@ likely first; each has its test in the task named:
 - Test: `tests/validation/test__windows_vm.py`,
   `tests/validation/test__command.py`
 
-- [ ] **Step 1: Write the failing tests**, with a stand-in `prlctl` on PATH:
+- [x] **Step 1: Write the failing tests**, with a stand-in `prlctl` on PATH:
   `test_windows_vm_runs_the_same_command_inside`,
   `test_windows_stops_the_linux_machine_first`,
   `test_the_vm_is_suspended_after`, `test_a_failure_suspends_and_fails`,
   `test_control_c_suspends_and_gives_130`,
   `test_windows_vm_without_parallels_refuses`,
   `test_a_dry_run_calls_no_prlctl`, `test_one_vm_at_a_time` (the shared lock).
-- [ ] **Step 2: Run them and see them fail; implement; see them pass.**
-- [ ] **Step 3: Run** `just check local all`, `just verify local`, and once for
+- [x] **Step 2: Run them and see them fail; implement; see them pass.**
+- [x] **Step 3: Run** `just check local all`, `just verify local`, and once for
   real `just test windows-vm engine` (the Mac's `git status` unchanged after).
-- [ ] **Step 4: Commit**: `feat: just runs in the Windows machine`.
+- [x] **Step 4: Commit**: `feat: just runs in the Windows machine`.
 
 ### Task 6: The stores, the clean, and ADR 0092
 
@@ -241,12 +241,12 @@ likely first; each has its test in the task named:
 - Test: `tests/validation/test__windows_vm.py`,
   `tests/validation/test__stores.py`
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_an_install_base_behind_a_junction_is_served`,
   `test_the_vm_cleans_its_own_root`, `test_the_disks_are_compacted_when_due`.
-- [ ] **Step 2: Run them and see them fail; implement; see them pass.**
-- [ ] **Step 3: Write ADR 0092 and the stores page's rows.**
-- [ ] **Step 4: Commit**: `feat: the Windows machine's stores and its ADR`.
+- [x] **Step 2: Run them and see them fail; implement; see them pass.**
+- [x] **Step 3: Write ADR 0092 and the stores page's rows.**
+- [x] **Step 4: Commit**: `feat: the Windows machine's stores and its ADR`.
 
 ### Task 7: Measured, and the docs
 
@@ -257,14 +257,14 @@ likely first; each has its test in the task named:
   GitHub's runners), `docs/plans/2026-12-10-build-loop.md` (part 4's row and
   "Measured"), `HANDOFF.md`
 
-- [ ] **Step 1: The pass mark**: `just test windows-vm` of GitHub's Windows
+- [x] **Step 1: The pass mark**: `just test windows-vm` of GitHub's Windows
   selection passes, its known gaps as today; cold and warm, the load recorded.
-- [ ] **Step 2: An incremental rebuild**: one line of
+- [x] **Step 2: An incremental rebuild**: one line of
       `engine/src/core/error.cpp` changed on the Mac, carried and rebuilt,
       timed, undone.
-- [ ] **Step 3: Resumed, run and suspended by `just`**: the times of each, and
+- [x] **Step 3: Resumed, run and suspended by `just`**: the times of each, and
   the memory while running and suspended.
-- [ ] **Step 4: The docs** as listed; `just fmt local all`,
+- [x] **Step 4: The docs** as listed; `just fmt local all`,
   `just check local all`, `just verify local`.
-- [ ] **Step 5: Commit**: `docs: the Windows machine measured`, the index
+- [x] **Step 5: Commit**: `docs: the Windows machine measured`, the index
   plan's part 4 row ticked in it.

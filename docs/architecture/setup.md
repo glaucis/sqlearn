@@ -400,9 +400,11 @@ reached over SSH. Its set-up, as done on 2026-12-11:
   ends at `C:\Program Files\Git\cmd`, and one Git for Windows is registered
   (2.56.1.windows.2). The 2026-12-11 check also found about 12 GB of Windows
   Update's Delivery Optimization cache under
-  `C:\Windows\ServiceProfiles\NetworkService`, which is Windows' own and was
-  left alone. Git for Windows' arm64 build runs an x64 MSYS2 `bash.exe`
-  (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under emulation.
+  `C:\Windows\ServiceProfiles\NetworkService`, which is Windows' own; on
+  2026-12-11 it was cleared with `Delete-DeliveryOptimizationCache -Force` (2.5
+  GB freed, `C:` then 155.0 GB free). Git for Windows' arm64 build runs an x64
+  MSYS2 `bash.exe` (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under
+  emulation.
 
 - **Three more, found by the first runs** (2026-12-11, on Tomas's word; part
   4's probe, the build loop's index plan, "Measured"): Visual Studio's C++
@@ -429,6 +431,14 @@ After task 1's installs `C:` had 170.8 GB free and `D:` 125.8 GB; after the
 first runs, 163.4 GB and 122 GB. The VM is left suspended
 (`prlctl suspend "Windows 11"`); `prlctl start "Windows 11"` resumes it, and
 `sshd` answers without anyone signing in.
+
+How it runs (measured 2026-12-11; the index plan, "Measured", part 4):
+`just test windows-vm engine python sql` passes (155 passed, 425 skipped as
+incompatible, none failed); the first run builds DuckDB there, 29 min 7 s cold;
+a warm run takes 43 s to 54 s; one changed line of `error.cpp`, 23 s. The VM
+resumes in 4.1 s and cold-starts in 14 s; running it holds about 8.4 GB of the
+Mac's memory, and suspended none, its suspend image 3.1 GB. How to run it and
+clean it: [testing](testing.md), "On the Windows machine".
 
 Its caches are trimmed inside it at the end of each `just` command there;
 `just clean windows-vm` trims them now and, when the machine was stopped,

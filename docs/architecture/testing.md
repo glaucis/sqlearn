@@ -326,6 +326,30 @@ GitHub stays the clean check: the machine is a fast loop before a push, not
 its stand-in. `bazel.yml`'s `linux-arm64` runs what is pushed, from a clean
 runner, and `linux-x64` and Windows have no machine here.
 
+## On the Windows machine
+
+Windows arm64 is also checked on this Mac, before anything is pushed:
+`windows-vm` is a place of its own, the Parallels VM "Windows 11" reached over
+SSH, standing for GitHub's `windows-arm64` (ADR 0092). `just test windows-vm
+engine python sql` carries the checkout as it is, committed or not, into the
+clone `D:\src\sqlearn`, runs `just test local engine python sql` there, then
+suspends the machine again; `check`, `test`, `validate` and `build` run there,
+`verify` does not. It selects what GitHub's Windows run selects: 155 tests pass
+and 425 are skipped as incompatible, `sql` is left out ("not on Windows"), and
+the targets in `engine/bazel/skipped_on_windows.txt` are skipped, so
+`test__tools.py` and `test_linalg_benchmark.py` raise no collection errors.
+The first run builds DuckDB there (29 min 7 s, cold); a warm run takes about
+a minute (43 s to 54 s), and one changed line of `error.cpp` 23 s. Its
+caches live on the Dev Drive `D:` and are trimmed at the end of each command.
+
+To clean either machine: `just clean windows-vm` trims the Windows machine's
+caches and, when it was stopped, compacts its disk images; `just clean
+linux-vm` does the same for the Linux machine's volumes and old images. What
+each store holds, its bound and its cleaner: [the stores](stores.md). How to
+set the machine up: [setup](setup.md), "The Windows machine".
+
+GitHub stays the clean check, as for the Linux machine.
+
 ## The proofs
 
 **The SQL tests.** Each SQL function of the `sqlearn` extension has its
