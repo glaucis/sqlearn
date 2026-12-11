@@ -9,6 +9,7 @@ load(
     "@sqlearn//engine/bazel/third_party:duckdb_targets.bzl",
     "sq_duckdb_compile_includes",
     "sq_duckdb_core",
+    "sq_duckdb_extensions",
     "sq_duckdb_third_party",
     "sq_duckdb_version",
 )
@@ -158,8 +159,8 @@ cc_library(
 # DuckDB built by Bazel (part 5 of the build loop,
 # engine/bazel/third_party/duckdb_targets.bzl): its include folders for its
 # own compiles, its version group's definitions from the pins, its
-# third-party libraries (duckdb_<library>), and all of src/ in unity groups,
-# :duckdb_core. Each is compiled in release alone (sanitize's on macOS),
+# third-party libraries (duckdb_<library>), all of src/ in unity groups,
+# :duckdb_core, and its extensions. Each is compiled in release alone (sanitize's on macOS),
 # through the transition: never in the command's flavour.
 sq_duckdb_compile_includes(
     name = "duckdb_compile_includes",
@@ -177,6 +178,15 @@ sq_duckdb_core(
     includes = ":duckdb_compile_includes",
     third_party = sq_duckdb_third_party(includes = ":duckdb_compile_includes"),
     version = ":duckdb_version",
+)
+
+# Its four built-in extensions (:core_functions, :icu, :json, :parquet), one
+# archive each, and src/'s two archives beside them (:httplib,
+# :loadable_extensions), each linking :duckdb_core after it.
+sq_duckdb_extensions(
+    core = ":duckdb_core",
+    exclude = _NOT_SOURCES,
+    includes = ":duckdb_compile_includes",
 )
 
 # Every source under DuckDB's src/, which the wrappers of its groups

@@ -42,6 +42,23 @@ its third-party libraries, each with DuckDB's own flags
   engine/cmake/pins.cmake by an action when it runs (one place for the
   pins), with the build identity's reader and checks (SQ_DUCKDB_PINS). A comment edit there reruns the action alone, whose header comes
   out byte for byte the same, so no compile of DuckDB's reruns.
+- `sq_duckdb_extensions(core, includes, exclude)`: DuckDB's four built-in
+  extensions, `core_functions`, `icu`, `json` and `parquet`, one
+  `cc_library` (one archive) each, as CMake's lib<name>_extension.a: its
+  sources found by pattern under extension/<name>/, each folder one unity
+  group where its CMakeLists.txt makes it one (add_library_unity: the
+  subfolders of core_functions and parquet) and otherwise one source a
+  unit, as the archive compiles them; parquet's third-party sources by
+  list; the unity groups (no visibility preset) and the describe file (C)
+  compiled by libraries of their own whose objects the archive takes. The
+  version source takes EXT_VERSION_<NAME> from a header and the describe
+  file its versions from DuckDB's template, both filled from the pins by an
+  action (DuckDB's normalized version), so a comment edit there reruns no
+  compile either. Beside them src/'s own two archives, `httplib` and
+  `loadable_extensions`, the sources sq_duckdb_core leaves out (`_SPLIT`).
+  The generated src/main/extension/local_extension_repository.cpp (CMake's
+  own STATIC archive, from a .cpp.in) is in neither: no pattern finds it,
+  and the module links no such archive.
 
 The version numbers DuckDB's CMake gives every compile
 (DUCKDB_MAJOR_VERSION, DUCKDB_MINOR_VERSION, DUCKDB_PATCH_VERSION) are not
@@ -59,6 +76,8 @@ load(
     "SQ_DUCKDB_C_COPTS",
     "SQ_DUCKDB_C_DEFINES",
     "SQ_DUCKDB_DEFINES",
+    "SQ_DUCKDB_DESCRIBE_COPTS",
+    "SQ_DUCKDB_EXTENSION_COPTS",
     "SQ_DUCKDB_HIDDEN",
     "SQ_DUCKDB_NO_WARNINGS",
     "SQ_DUCKDB_RE2_COPTS",
@@ -611,14 +630,14 @@ def sq_duckdb_compile_includes(name, exclude):
         root = _INCLUDE_ROOT,
     )
 
-# $1 pins.cmake, $2 the header. The tag and the commit are read, and
-# refused, by SQ_DUCKDB_PINS, as the build identity reads them; the commit
-# is also refused, as DuckDB's CMakeLists.txt refuses it, when it is not
-# 10 to 64 hexadecimal digits.
-_VERSION = r"""
-set -eu
-pins=$1 out=$2
-""" + SQ_DUCKDB_PINS + r"""
+# The pins as DuckDB's CMakeLists.txt reads its version: the tag and the
+# commit are read, and refused, by SQ_DUCKDB_PINS, as the build identity
+# reads them; the commit is also refused, as DuckDB's CMakeLists.txt refuses
+# it, when it is not 10 to 64 hexadecimal digits. It sets source_id, the
+# commit's first ten characters in lower case (GIT_COMMIT_HASH), and
+# normalized, DUCKDB_NORMALIZED_VERSION: the tag, or source_id for a
+# -dev<N> tag. Needs `pins` set.
+_PINNED = SQ_DUCKDB_PINS + r"""
 case "$commit" in
   *[!0-9a-fA-F]*)
     echo "SQ_DUCKDB_COMMIT \"$commit\" is not a commit's hexadecimal digits." >&2
@@ -632,6 +651,21 @@ if [ ${#commit} -lt 10 ] || [ ${#commit} -gt 64 ]; then
   exit 1
 fi
 source_id=$(printf '%s' "$commit" | cut -c1-10 | tr 'ABCDEF' 'abcdef')
+normalized=$tag
+case "$tag" in
+  *-dev[0-9]*)
+    if [ -z "$(printf '%s' "${tag##*-dev}" | tr -d '0123456789')" ]; then
+      normalized=$source_id
+    fi
+    ;;
+esac
+"""
+
+# $1 pins.cmake, $2 the header.
+_VERSION = r"""
+set -eu
+pins=$1 out=$2
+""" + _PINNED + r"""
 printf '#define DUCKDB_SOURCE_ID "%s"\n#define DUCKDB_VERSION "%s"\n' "$source_id" "$tag" > "$out"
 """
 
@@ -665,3 +699,336 @@ def sq_duckdb_version(name):
         name: The target's name.
     """
     _version(name = name)
+
+# $1 pins.cmake, $2 the output, $3 the extension, $4 DuckDB's describe
+# template, or nothing for the EXT_VERSION_<NAME> header. Both carry the
+# normalized version, as DuckDB's CMake gives an in-tree extension
+# (register_extension's EXTENSION_VERSION, duckdb_add_extension_describe's
+# API_VERSION).
+_EXTENSION_VERSION = r"""
+set -eu
+pins=$1 out=$2 extension=$3 template=${4:-}
+""" + _PINNED + r"""
+if [ -z "$template" ]; then
+  upper=$(printf '%s' "$extension" | tr 'abcdefghijklmnopqrstuvwxyz' 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+  printf '#define EXT_VERSION_%s "%s"\n' "$upper" "$normalized" > "$out"
+else
+  sed -e "s|@NAME@|$extension|g" \
+      -e "s|@ENTRY_DECLARATION@|void ${extension}_duckdb_cpp_init(void *loader);|" \
+      -e "s|@ENTRY_FIELD@|entry_cpp|" \
+      -e "s|@ENTRY_NAME@|${extension}_duckdb_cpp_init|" \
+      -e "s|@EXTENSION_VERSION@|\"$normalized\"|" \
+      -e "s|@API_VERSION@|\"$normalized\"|" \
+      "$template" > "$out"
+fi
+"""
+
+# An extension's name is part of C identifiers and of its definition's.
+_EXTENSION_NAME = "abcdefghijklmnopqrstuvwxyz0123456789_"
+
+def _extension_version_impl(ctx):
+    extension = ctx.attr.extension
+    if not extension or extension[0].isdigit() or [c for c in extension.elems() if c not in _EXTENSION_NAME]:
+        fail("{}: \"{}\" is no extension name a C identifier holds.\nFix: lower-case letters, digits and underscores, not starting with a digit".format(ctx.label, extension))
+    template = ctx.file.template
+    out = ctx.actions.declare_file(ctx.label.name + (".c" if template else ".hpp"))
+    ctx.actions.run_shell(
+        outputs = [out],
+        inputs = [ctx.file._pins] + ([template] if template else []),
+        command = _EXTENSION_VERSION,
+        arguments = [ctx.file._pins.path, out.path, extension] + ([template.path] if template else []),
+        mnemonic = "SqDuckdbExtensionVersion",
+        progress_message = "Writing the %s extension's version %%{output}" % extension,
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+_extension_version = rule(
+    implementation = _extension_version_impl,
+    doc = "`<name>.hpp`, an extension's EXT_VERSION_<NAME> definition, or with `template` `<name>.c`, its describe file: DuckDB's normalized version, from the pins.",
+    attrs = {
+        "extension": attr.string(
+            doc = "The extension's name.",
+            mandatory = True,
+        ),
+        "template": attr.label(
+            doc = "DuckDB's extension_describe.c.in, for the describe file; none, the header.",
+            allow_single_file = True,
+        ),
+        "_pins": attr.label(
+            allow_single_file = True,
+            default = Label("//engine:cmake/pins.cmake"),
+        ),
+    },
+)
+
+# DuckDB's four built-in extensions, as duckdb-python's
+# cmake/duckdb_loader.cmake lists them, each from its CMakeLists.txt
+# (extension/<name>/): its version source (set_extension_version_sources,
+# the one source CMake gives EXT_VERSION_<NAME>), its include folders
+# (include_directories, under extension/<name>/ or DuckDB's), whether its
+# subfolders are unity groups (add_library_unity) or compiled by the
+# archive itself (json's json_functions is a unity group no archive takes:
+# libjson_extension.a compiles each of its sources itself), its warnings off
+# (NO_WARNINGS), headers of its own beyond DuckDB's kinds, its third-party
+# sources (parquet's, listed as its
+# CMakeLists.txt lists them: snappy-stubs-internal.cc is not among them) and
+# the libraries it links beside DuckDB (target_link_libraries).
+_EXTENSIONS = {
+    "core_functions": struct(
+        version = "core_functions_extension.cpp",
+        folders = ["extension/core_functions/include"],
+        unity = True,
+        quiet = False,
+        third_party = [],
+        headers = [],
+        links = [],
+    ),
+    "icu": struct(
+        version = "icu_extension.cpp",
+        # Its CMakeLists.txt names zstd's include folder too, under the
+        # project's own folder (CMAKE_SOURCE_DIR): DuckDB's step's, where no
+        # such folder is; DuckDB's own is among every compile's.
+        folders = [
+            "extension/icu/include",
+            "extension/icu/collation/include",
+            "extension/icu/datetime/include",
+        ],
+        unity = False,
+        quiet = True,
+        third_party = [],
+        headers = [],
+        links = [":duckdb_zstd"],
+    ),
+    "json": struct(
+        version = "json_extension.cpp",
+        folders = ["extension/json/include"],
+        unity = False,
+        quiet = False,
+        third_party = [],
+        headers = [],
+        links = [],
+    ),
+    "parquet": struct(
+        version = "parquet_extension.cpp",
+        folders = [
+            "extension/parquet/include",
+            "third_party/lz4",
+            "third_party/parquet",
+            "third_party/thrift",
+            "third_party/snappy",
+            "third_party/brotli/include",
+        ],
+        unity = True,
+        quiet = False,
+        third_party = [
+            "parquet/parquet_types.cpp",
+            "thrift/thrift/protocol/TProtocol.cpp",
+            "thrift/thrift/transport/TTransportException.cpp",
+            "thrift/thrift/transport/TBufferTransports.cpp",
+            "snappy/snappy.cc",
+            "snappy/snappy-sinksource.cc",
+            "lz4/lz4.cpp",
+            "brotli/enc/dictionary_hash.cpp",
+            "brotli/enc/backward_references_hq.cpp",
+            "brotli/enc/histogram.cpp",
+            "brotli/enc/memory.cpp",
+            "brotli/enc/entropy_encode.cpp",
+            "brotli/enc/compound_dictionary.cpp",
+            "brotli/enc/compress_fragment_two_pass.cpp",
+            "brotli/enc/block_splitter.cpp",
+            "brotli/enc/command.cpp",
+            "brotli/enc/encode.cpp",
+            "brotli/enc/encoder_dict.cpp",
+            "brotli/enc/cluster.cpp",
+            "brotli/enc/backward_references.cpp",
+            "brotli/enc/utf8_util.cpp",
+            "brotli/enc/compress_fragment.cpp",
+            "brotli/enc/fast_log.cpp",
+            "brotli/enc/brotli_bit_stream.cpp",
+            "brotli/enc/bit_cost.cpp",
+            "brotli/enc/static_dict.cpp",
+            "brotli/enc/literal_cost.cpp",
+            "brotli/enc/metablock.cpp",
+            "brotli/common/dictionary.cpp",
+            "brotli/common/constants.cpp",
+            "brotli/common/transform.cpp",
+            "brotli/common/platform.cpp",
+            "brotli/common/shared_dictionary.cpp",
+            "brotli/common/context.cpp",
+            "brotli/dec/state.cpp",
+            "brotli/dec/decode.cpp",
+            "brotli/dec/huffman.cpp",
+            "brotli/dec/bit_reader.cpp",
+        ],
+        # thrift's template definitions, which its headers include: of a
+        # kind no other compile of DuckDB's reads.
+        headers = ["third_party/thrift/**/*.tcc"],
+        links = [],
+    ),
+}
+
+def _extension(name, entry, core, includes, exclude):
+    """One extension's archive, `<name>`, and what it is made of.
+
+    Args:
+        name: The extension's name, its archive's target.
+        entry: Its _EXTENSIONS entry.
+        core: The duckdb_core target, which it links after it.
+        includes: The sq_duckdb_compile_includes target of DuckDB's include folders.
+        exclude: Patterns of files that are no source or header.
+    """
+    root = _DUCKDB + "extension/" + name + "/"
+    sources = native.glob([root + "**/*.cpp"], exclude = exclude)
+    native.filegroup(
+        name = name + "_sources",
+        srcs = sources,
+    )
+    _compile_includes(
+        name = name + "_includes",
+        hdrs = native.glob(
+            [root + "**/*." + kind for kind in _HEADER_KINDS] + [_DUCKDB + h for h in entry.headers],
+            allow_empty = True,
+            exclude = exclude,
+        ),
+        folders = entry.folders,
+        root = _INCLUDE_ROOT,
+    )
+    _extension_version(
+        name = name + "_ext_version",
+        extension = name,
+    )
+    _extension_version(
+        name = name + "_describe",
+        extension = name,
+        template = ":" + _DUCKDB + "extension/loader/extension_describe.c.in",
+    )
+
+    by_folder = {}
+    for source in sources:
+        relative = source.removeprefix(_DUCKDB)
+        by_folder.setdefault(paths.dirname(relative), []).append(paths.basename(relative))
+    top = "extension/" + name
+    if entry.version not in by_folder.get(top, []):
+        fail("sq_duckdb_extensions: {} has no {}, the source its CMakeLists.txt gives EXT_VERSION_{}.\nFix: read set_extension_version_sources in extension/{}/CMakeLists.txt at this DuckDB".format(top, entry.version, name.upper(), name))
+    groups = []
+    units = []
+    stems = {}
+    for folder in sorted(by_folder):
+        names = sorted(by_folder[folder])
+        srcs = [_DUCKDB + folder + "/" + n for n in names]
+        if entry.unity and folder != top:
+            target = "{}_group_{}".format(name, folder.removeprefix(top + "/").replace("/", "_"))
+            sq_duckdb_unity(
+                name = target,
+                srcs = srcs,
+                group = "duckdb_" + folder.removeprefix("extension/").replace("/", "_"),
+                include_root = _INCLUDE_ROOT,
+            )
+            groups.append(":" + target)
+            continue
+        for source in srcs:
+            unit = paths.basename(source).removesuffix(".cpp")
+            if unit in stems:
+                fail("sq_duckdb_extensions: {} is the stem of sources in {} and {}, both compiled by {}'s archive.\nFix: name its one-source units by folder too in engine/bazel/third_party/duckdb_targets.bzl".format(unit, stems[unit], folder, name))
+            stems[unit] = folder
+            sq_duckdb_unity(
+                name = "{}_file_{}".format(name, unit),
+                srcs = [source],
+                group = unit,
+                include_root = _INCLUDE_ROOT,
+                preamble = [":{}_ext_version".format(name)] if folder == top and paths.basename(source) == entry.version else [],
+            )
+            units.append(":{}_file_{}".format(name, unit))
+    if entry.unity and not groups:
+        fail("sq_duckdb_extensions: {} has no unity group, and its CMakeLists.txt makes its subfolders ones.\nFix: read extension/{}/CMakeLists.txt at this DuckDB".format(top, name))
+
+    sq_duckdb_groups(
+        name = name + "_groups",
+        groups = groups,
+        per_file = units,
+    )
+
+    compatible = sq_with_the_step("DuckDB's " + name + " extension", on_windows = True)
+    quiet = SQ_DUCKDB_NO_WARNINGS if entry.quiet else []
+    implementation = [includes, ":" + name + "_includes"]
+
+    # The parts compiled with other flags than the archive's own sources,
+    # whose objects the archive takes (cc_library's srcs take objects), so
+    # each extension is one archive, as CMake's: its unity groups (OBJECT
+    # libraries: no visibility preset, /bigobj) and its describe file (C).
+    objects = []
+    if groups:
+        cc_library(
+            name = name + "_unity",
+            srcs = groups,
+            copts = SQ_DUCKDB_COPTS,
+            local_defines = SQ_DUCKDB_THIRD_PARTY_DEFINES,
+            implementation_deps = groups + implementation,
+            tags = ["manual"],
+            target_compatible_with = compatible,
+        )
+        objects.append(name + "_unity")
+    cc_library(
+        name = name + "_describe_objects",
+        srcs = [":" + name + "_describe"],
+        copts = SQ_DUCKDB_DESCRIBE_COPTS + quiet,
+        local_defines = SQ_DUCKDB_C_DEFINES,
+        implementation_deps = implementation,
+        tags = ["manual"],
+        target_compatible_with = compatible,
+    )
+    objects.append(name + "_describe_objects")
+    for library in objects:
+        native.filegroup(
+            name = library + "_compiled",
+            srcs = [":" + library],
+            output_group = "compilation_outputs",
+            tags = ["manual"],
+        )
+
+    cc_library(
+        name = name,
+        srcs = units + [_DUCKDB + "third_party/" + s for s in entry.third_party] + [":{}_compiled".format(o) for o in objects],
+        copts = SQ_DUCKDB_EXTENSION_COPTS + quiet,
+        local_defines = SQ_DUCKDB_THIRD_PARTY_DEFINES,
+        implementation_deps = units + implementation,
+        # Built in release (and sanitize) alone, through a transition.
+        tags = ["manual"],
+        target_compatible_with = compatible,
+        deps = entry.links + [core],
+    )
+
+def sq_duckdb_extensions(core, includes, exclude):
+    """DuckDB's four built-in extensions, and src/'s two archives beside them.
+
+    Each extension `<name>` (core_functions, icu, json, parquet) is one
+    archive, as CMake's lib<name>_extension.a: its sources found by pattern
+    under extension/<name>/, each folder either one unity group
+    (add_library_unity) or compiled a source a unit, as its CMakeLists.txt
+    compiles it, its version source through a wrapper that includes
+    `<name>_ext_version.hpp` (EXT_VERSION_<NAME>, from the pins) first, its
+    third-party sources by list, and its describe file `<name>_describe.c`,
+    DuckDB's template filled from the pins. Beside each: `<name>_sources`,
+    `<name>_groups` (for their test) and `<name>_unity`, the groups' library.
+    `httplib` and `loadable_extensions` are src/'s own archives
+    (duckdb_httplib, duckdb_loadable_extensions), the sources sq_duckdb_core
+    leaves out, with src/'s flags. Each links `core` after it.
+
+    Args:
+        core: The duckdb_core target.
+        includes: The sq_duckdb_compile_includes target of DuckDB's include folders.
+        exclude: Patterns of files that are no source or header.
+    """
+    for name, entry in _EXTENSIONS.items():
+        _extension(name, entry, core, includes, exclude)
+    for name, folder in [("httplib", "src/main/http"), ("loadable_extensions", "src/main/extension")]:
+        cc_library(
+            name = name,
+            srcs = [_DUCKDB + folder + "/" + s for s in _SPLIT[folder]],
+            copts = SQ_DUCKDB_COPTS,
+            local_defines = SQ_DUCKDB_DEFINES,
+            implementation_deps = [includes],
+            tags = ["manual"],
+            target_compatible_with = sq_with_the_step("DuckDB's " + name, on_windows = True),
+            deps = [core],
+        )

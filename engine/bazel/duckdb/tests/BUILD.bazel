@@ -2,8 +2,10 @@
 # wrapper a group writes, that one group's wrapper compiles under the release
 # flavour with DuckDB's headers, and that no include of a wrapper reaches a
 # path too long for MSVC on Windows; and of DuckDB built by Bazel
-# (engine/bazel/third_party/duckdb_targets.bzl): its src/ groups, and the
-# flags its core and third-party code are compiled with. Its tests:
+# (engine/bazel/third_party/duckdb_targets.bzl): its src/ groups and its
+# extensions' groups, the flags its core, third-party code, extensions and
+# src/'s two archives of their own are compiled with, and the versions its
+# version group and extensions take from the pins. Its tests:
 #   tools/bin/bazel test //engine/bazel/duckdb/tests:all
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
@@ -308,6 +310,270 @@ sq_args_test(
     never = _NOT_DUCKDB,
     target = "@duckdb_python//:duckdb_zstd",
     target_compatible_with = ["@platforms//os:macos"],
+)
+
+# DuckDB's four built-in extensions and src/'s two archives of their own
+# (engine/bazel/third_party/duckdb_targets.bzl), each compile's flags as the
+# reference gives them on macOS (the compile database above). An extension's
+# own sources, each compiled by its archive (build_extension_library), carry
+# third-party code's definitions, its include folders and its symbols hidden
+# (CXX_VISIBILITY_PRESET hidden), icu's its warnings off too (NO_WARNINGS);
+# its unity groups, OBJECT libraries, the same without the visibility; its
+# describe file, C, Release's levels, PIC and the profile alone. httplib and
+# the loadable-extension objects carry src/'s flags, never hidden. None
+# carries src/'s DUCKDB and DUCKDB_MAIN_LIBRARY but those two. Each
+# extension's EXT_VERSION_<NAME> is no argument: its version source takes it
+# from a header the pins give (extension_version_test, below), as the
+# version group does.
+_HIDDEN = "-fvisibility=hidden"
+
+_EXTENSION_FOLDERS = {
+    "core_functions": ["extension/core_functions/include"],
+    "icu": [
+        "extension/icu/include",
+        "extension/icu/collation/include",
+        "extension/icu/datetime/include",
+    ],
+    "json": ["extension/json/include"],
+    "parquet": [
+        "extension/parquet/include",
+        "third_party/lz4",
+        "third_party/parquet",
+        "third_party/thrift",
+        "third_party/snappy",
+        "third_party/brotli/include",
+    ],
+}
+
+# src/'s own definitions, which no extension compile carries.
+_NOT_EXTENSION = _NOT_DUCKDB + [
+    "-DDUCKDB",
+    "-DDUCKDB_MAIN_LIBRARY",
+]
+
+[
+    sq_args_test(
+        name = extension + "_flags_test",
+        size = "small",
+        compile = COMPILE_ALLOWED + _DUCKDB_MACOS + [_HIDDEN] + (["-w"] if extension == "icu" else []),
+        defines = ["DUCKDB_BUILD_LIBRARY"],
+        in_release = True,
+        must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
+            _HIDDEN,
+            "-DDUCKDB_BUILD_LIBRARY",
+        ] + ["-I*/external/duckdb/" + folder for folder in folders] + (["-w"] if extension == "icu" else []),
+        never = _NOT_EXTENSION,
+        target = "@duckdb_python//:" + extension,
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for extension, folders in _EXTENSION_FOLDERS.items()
+]
+
+# The extensions with unity groups (core_functions' 21, parquet's 5): their
+# OBJECT libraries take no visibility preset.
+[
+    sq_args_test(
+        name = extension + "_groups_flags_test",
+        size = "small",
+        compile = COMPILE_ALLOWED + _DUCKDB_MACOS,
+        defines = ["DUCKDB_BUILD_LIBRARY"],
+        in_release = True,
+        must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + ["-DDUCKDB_BUILD_LIBRARY"] + [
+            "-I*/external/duckdb/" + folder
+            for folder in _EXTENSION_FOLDERS[extension]
+        ],
+        never = _NOT_EXTENSION + [_HIDDEN],
+        target = "@duckdb_python//:{}_unity".format(extension),
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for extension in [
+        "core_functions",
+        "parquet",
+    ]
+]
+
+# The describe files: C, so no C++ standard, no thread-safety warning and
+# no visibility preset; icu's with its warnings off, as its whole archive.
+_DUCKDB_MACOS_C = [
+    "-O3",
+    "-DNDEBUG",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-fPIC",
+    "-mcpu=apple-m1",
+]
+
+[
+    sq_args_test(
+        name = extension + "_describe_flags_test",
+        size = "small",
+        compile = COMPILE_ALLOWED + _DUCKDB_MACOS_C + (["-w"] if extension == "icu" else []),
+        defines = ["DUCKDB_BUILD_LIBRARY"],
+        in_release = True,
+        must = _DUCKDB_MACOS_C + ["-DDUCKDB_BUILD_LIBRARY"] + (["-w"] if extension == "icu" else []),
+        never = _NOT_EXTENSION + [
+            _HIDDEN,
+            "-std=*",
+            "-Wthread-safety",
+        ],
+        target = "@duckdb_python//:{}_describe_objects".format(extension),
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for extension in _EXTENSION_FOLDERS
+]
+
+[
+    sq_args_test(
+        name = archive + "_flags_test",
+        size = "small",
+        compile = COMPILE_ALLOWED + _DUCKDB_MACOS,
+        defines = [
+            "DUCKDB",
+            "DUCKDB_BUILD_LIBRARY",
+            "DUCKDB_MAIN_LIBRARY",
+        ],
+        in_release = True,
+        must = _DUCKDB_MACOS + _DUCKDB_INCLUDES + [
+            "-DDUCKDB",
+            "-DDUCKDB_BUILD_LIBRARY",
+            "-DDUCKDB_MAIN_LIBRARY",
+        ],
+        never = _NOT_DUCKDB + [_HIDDEN],
+        target = "@duckdb_python//:" + archive,
+        target_compatible_with = ["@platforms//os:macos"],
+    )
+    for archive in [
+        "httplib",
+        "loadable_extensions",
+    ]
+]
+
+# Each extension's version source (set_extension_version_sources: CMake
+# defines EXT_VERSION_<NAME> on that one source) is compiled through a
+# one-source wrapper that includes the pins' header before it.
+_VERSION_SOURCES = {
+    "core_functions": "core_functions_extension.cpp",
+    "icu": "icu_extension.cpp",
+    "json": "json_extension.cpp",
+    "parquet": "parquet_extension.cpp",
+}
+
+[
+    sq_unity_wrapper_test(
+        name = extension + "_version_wrapper_test",
+        size = "small",
+        lines = [
+            "#include \"{}_ext_version.hpp\"".format(extension),
+            "#include <extension/{}/{}>".format(extension, source),
+        ],
+        root = "/external/duckdb",
+        sources = ["@duckdb_python//:external/duckdb/extension/{}/{}".format(extension, source)],
+        target_under_test = "@duckdb_python//:{}_file_{}".format(
+            extension,
+            source.removesuffix(".cpp"),
+        ),
+        wrapper = "ub_{}.cpp".format(source.removesuffix(".cpp")),
+    )
+    for extension, source in _VERSION_SOURCES.items()
+]
+
+# Each extension's EXT_VERSION_<NAME> header and describe file, in release,
+# are the pins': DuckDB's normalized version (the tag; the commit's first
+# ten characters for a -dev tag), as its CMake gives both. On every place.
+sq_in_release(
+    name = "extension_versions_release",
+    srcs = ["@duckdb_python//:{}_ext_version".format(e) for e in _VERSION_SOURCES] + [
+        "@duckdb_python//:{}_describe".format(e)
+        for e in _VERSION_SOURCES
+    ],
+    tags = ["manual"],
+)
+
+sh_test(
+    name = "extension_version_test",
+    size = "small",
+    srcs = ["extension_version_test.sh"],
+    args = [
+        "$(rootpath //engine:cmake/pins.cmake)",
+        "$(rootpath //engine/bazel:pin_reader)",
+        "$(rootpaths :extension_versions_release)",
+    ],
+    data = [
+        ":extension_versions_release",
+        "//engine:cmake/pins.cmake",
+        "//engine/bazel:pin_reader",
+    ],
+)
+
+# The extensions' flags and versions, one name.
+test_suite(
+    name = "extension_flags_test",
+    tests = [
+        ":extension_version_test",
+        ":httplib_flags_test",
+        ":loadable_extensions_flags_test",
+    ] + [":{}_flags_test".format(e) for e in _EXTENSION_FOLDERS] + [
+        ":{}_describe_flags_test".format(e)
+        for e in _EXTENSION_FOLDERS
+    ] + [":{}_version_wrapper_test".format(e) for e in _EXTENSION_FOLDERS] + [
+        ":core_functions_groups_flags_test",
+        ":parquet_groups_flags_test",
+    ],
+)
+
+# Each extension's sources as Bazel groups them: its unity groups exactly
+# CMake's add_library_unity groups (core_functions 21, parquet 5), each a
+# folder's sources; every other source compiled one a unit, as its archive
+# compiles it. json's json_functions folder is a unity group in DuckDB's
+# CMake too, duckdb_json_functions, but one no archive takes: libjson_extension.a
+# compiles each of its sources itself, and so does Bazel.
+_EXTENSION_GROUPS = {
+    "core_functions": (
+        21,
+        ["extension/core_functions"],
+    ),
+    "icu": (
+        0,
+        [
+            "extension/icu",
+            "extension/icu/collation",
+            "extension/icu/collation/generated",
+            "extension/icu/datetime",
+            "extension/icu/datetime/generated",
+        ],
+    ),
+    "json": (
+        0,
+        [
+            "extension/json",
+            "extension/json/json_functions",
+        ],
+    ),
+    "parquet": (
+        5,
+        ["extension/parquet"],
+    ),
+}
+
+[
+    sq_duckdb_groups_test(
+        name = extension + "_groups_test",
+        size = "small",
+        count = count,
+        groups = "@duckdb_python//:{}_groups".format(extension),
+        include_root = "external/duckdb",
+        per_file = per_file,
+        sources = ["@duckdb_python//:{}_sources".format(extension)],
+    )
+    for extension, (count, per_file) in _EXTENSION_GROUPS.items()
+]
+
+# The longest path an extension's wrapper include reaches on Windows.
+sq_unity_paths_test(
+    name = "extension_paths_test",
+    size = "small",
+    srcs = ["@duckdb_python//:{}_sources".format(e) for e in _EXTENSION_GROUPS],
+    output_root = "D:/sqb/" + "0" * 32 + "/execroot/_main/",
 )
 
 # The version group's header, from the release DuckDB is built in, is the

@@ -1001,7 +1001,9 @@ def _duckdb_c(place):
     """DuckDB's C flags with Clang at a place: Release's, PIC, C99, the profile."""
     return _DUCKDB_RELEASE + _DUCKDB_C + _DUCKDB_PIC + _DUCKDB_ARCH[place]
 
-# DuckDB's src/ (@duckdb_python//:duckdb_core), for `copts`.
+# DuckDB's src/ (@duckdb_python//:duckdb_core, :httplib and
+# :loadable_extensions, src/'s own archives) and every unity group, its
+# extensions' too (add_library_unity's /bigobj under MSVC), for `copts`.
 SQ_DUCKDB_COPTS = _duckdb_flags(
     macos_arm64 = _duckdb_cxx("macos_arm64"),
     linux_x86_64 = _duckdb_cxx("linux_x86_64"),
@@ -1048,6 +1050,31 @@ SQ_DUCKDB_HIDDEN = sq_by_compiler(
     msvc = [],
 )
 
+# DuckDB's extensions (core_functions, json, parquet, icu), for `copts`:
+# each source an extension's archive compiles itself (build_extension_library
+# in extension/extension_build_tools.cmake), its symbols hidden
+# (CXX_VISIBILITY_PRESET hidden), no /bigobj: third-party code's flags and
+# SQ_DUCKDB_HIDDEN. Its unity groups take SQ_DUCKDB_COPTS (add_library_unity's
+# OBJECT libraries: no visibility preset, /bigobj), and icu adds
+# SQ_DUCKDB_NO_WARNINGS (NO_WARNINGS).
+SQ_DUCKDB_EXTENSION_COPTS = SQ_DUCKDB_THIRD_PARTY_COPTS + SQ_DUCKDB_HIDDEN
+
+# An extension's describe file, C (duckdb_add_extension_describe's
+# codegen/link/<name>_describe.c), for `copts`: Release's levels, PIC and the
+# profile, no C standard (the extension asks for none) and no C++ flag: the
+# visibility preset is C++'s alone. Under MSVC CMake's C flags (no /EHsc),
+# Release's levels with DuckDB's sections (CMAKE_C_FLAGS_RELEASE is its C++
+# one) and the static runtime.
+SQ_DUCKDB_DESCRIBE_COPTS = _duckdb_flags(
+    macos_arm64 = _DUCKDB_RELEASE + _DUCKDB_PIC + _DUCKDB_ARCH["macos_arm64"],
+    linux_x86_64 = _DUCKDB_RELEASE + _DUCKDB_PIC + _DUCKDB_ARCH["linux_x86_64"],
+    linux_aarch64 = _DUCKDB_RELEASE + _DUCKDB_PIC + _DUCKDB_ARCH["linux_aarch64"],
+    windows = ["/D" + d for d in _MSVC_CMAKE_DEFINES] + _MSVC_RELEASE_BUILD_TYPE + [
+        "/Gy",
+        "/Gw",
+    ] + _MSVC_RUNTIME,
+)
+
 # re2's own (third_party/re2/CMakeLists.txt): C++17 again with GNU and
 # Clang; under MSVC its warnings off and UTF-8 sources.
 SQ_DUCKDB_RE2_COPTS = sq_by_compiler(
@@ -1085,10 +1112,12 @@ SQ_DUCKDB_DEFINES = [
     "DUCKDB_MAIN_LIBRARY",
 ] + _DUCKDB_JEMALLOC
 
-# Its third-party C++ libraries', for `local_defines`.
+# Its third-party C++ libraries' and its extensions' C++ (each source of an
+# extension's archive and of its unity groups), for `local_defines`.
 SQ_DUCKDB_THIRD_PARTY_DEFINES = ["DUCKDB_BUILD_LIBRARY"] + _DUCKDB_JEMALLOC
 
-# Its third-party C's (jemalloc), for `local_defines`: no C++ flag reaches C.
+# Its third-party C's (jemalloc) and its extensions' describe files, for
+# `local_defines`: no C++ flag reaches C.
 SQ_DUCKDB_C_DEFINES = ["DUCKDB_BUILD_LIBRARY"]
 
 # re2's own definitions: RE2_ON_VALGRIND everywhere, and on Windows its
