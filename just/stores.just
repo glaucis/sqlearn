@@ -2,6 +2,7 @@
 # its bound, is on docs/architecture/stores.md (ADR 0082).
 #
 #   just [dry=yes] clean local <type ...>
+#   just [dry=yes] clean linux-vm | windows-vm
 #
 #   stale   what CMake's build, the old selection and the old commands left
 #           (engine/build/, build/cpython-*/, .venvs/, the old records; once,
@@ -14,6 +15,13 @@
 # No type remembers anything and the depth makes no difference. dry=yes shows
 # what stale would remove and removes nothing. caches acts on GitHub, for every
 # system; the rest act here. No option else is read.
+#
+# A machine on this Mac takes no type: clean linux-vm removes now what the
+# daily clean removes of the Linux machine (volumes of checkouts that are gone,
+# images of an older tag); clean windows-vm wakes the Windows machine, trims its
+# cache root and Bazel's output root inside it (D:), puts it back as it was, and
+# compacts its disks with prl_disk_tool when it was stopped
+# (docs/architecture/stores.md, "The Windows machine").
 #
 # uv keeps one built copy of sqlearn for every commit built. A `verify` that
 # passes leaves the newest alone; until then at most ten stay, the failed ones

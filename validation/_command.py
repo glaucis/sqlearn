@@ -598,6 +598,55 @@ def _clean_linux_machine() -> None:
         )
 
 
+def _compact_windows_machine(cache: Path, now: float) -> None:
+    """Compact the Windows machine's disks when due (``_windows_vm.compact``,
+    which waits a week between two and never wakes the machine); a failure
+    is a warning line of its own. Left out on Windows, as the Linux
+    machine's clean, and the module imported here alone."""
+    if system() == "windows":
+        return
+    try:
+        from validation import _windows_vm
+
+        _windows_vm.compact(cache, now, say=_say)
+    except Exception as error:  # noqa: BLE001 - nothing may fail the command
+        _say(
+            f"The Windows machine's disks were not compacted: {error!r}\n"
+            "Fix: prlctl list -i 'Windows 11'; the clean tries again tomorrow"
+        )
+
+
+def _clean_machine(machine: str, words: Sequence[str], root: Path) -> int:
+    """Run ``just clean <machine>``: the Linux machine's clean of its
+    leftovers on the Mac (``_linux_vm.clean``), or the Windows machine's
+    clean inside it and the compaction of its disks (``_windows_vm.clean``),
+    now. It takes no type: one is refused with a ``Fix:`` line."""
+    if words:
+        _say(
+            f"clean {machine} takes no type: it cleans all of "
+            f"{MACHINE_NAMES[machine]}, not {words[0]}.\nFix: just clean {machine}",
+            error=True,
+        )
+        return REFUSED
+    dry = os.environ.get("SQ_DRY", "no") == "yes"
+    if machine == "windows-vm":
+        from validation import _windows_vm
+
+        return _windows_vm.clean(root, dry=dry)
+    if dry:
+        print(  # noqa: T201
+            "would remove the Linux machine's volumes of checkouts that are "
+            "gone and its images of an older tag",
+            flush=True,
+        )
+        return 0
+    from validation import _linux_vm
+
+    if not _linux_vm.clean(say=_say):
+        _say("The Linux machine had nothing to remove.", error=True)
+    return 0
+
+
 def _trim_root(root: Path) -> None:
     """Keep the cache root within its bounds, when it is due (once a day).
 
@@ -607,8 +656,9 @@ def _trim_root(root: Path) -> None:
         cache = _stores.cache_root_of(root)
         now = time.time()
         if _stores.due(cache, now):
-            _stores.trim_root(cache, now, say=_say)
+            _stores.trim_root(cache, now, say=_say, output_root=_stores.output_root())
             _clean_linux_machine()
+            _compact_windows_machine(cache, now)
     except ValueError as error:
         # cache_root_of's refusal, which carries its own Fix: line.
         _say(f"The cache root was not trimmed: {error}")
@@ -928,6 +978,8 @@ def run(task: str, words: Sequence[str], root: Path) -> int:
         The first failing piece's code, 1 when a sweep finds a hole,
         ``REFUSED`` when the command is not one, else 0.
     """
+    if task == "clean" and words[:1] and words[0] in MACHINE_NAMES:
+        return _clean_machine(words[0], words[1:], root)
     if words[:1] and words[0] in MACHINE_NAMES and task not in IN_THE_MACHINE:
         _say(
             f"{task} does not run in {MACHINE_NAMES[words[0]]}: "

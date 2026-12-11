@@ -29,7 +29,9 @@
 # test, validate and build do. windows-vm does the same in the Windows arm64
 # machine on this Mac (Parallels, validation/_windows_vm.py), the working files
 # carried into its own clone over SSH, then the machine suspended. One machine
-# runs at a time.
+# runs at a time. clean takes either machine, with no type: just clean linux-vm
+# removes the Linux machine's leftovers now, just clean windows-vm trims the
+# Windows machine's caches inside it and compacts its disks when it was stopped.
 #
 #   local       this machine
 #   linux-vm    the Linux arm64 machine on this Mac

@@ -10,9 +10,12 @@ what ``prlctl list -i`` says. The Mac's working files cross by a snapshot (a
 commit of the working tree made through a temporary index, the Mac's own index,
 stash and refs untouched) pushed over SSH into one ref of the machine's clone,
 which checks it out. ``run`` runs a command of ``just`` in the machine
-(``just test windows-vm engine``). It imports the standard library only, and
-``run`` the Linux machine's module (``validation._linux_vm``), for its lock
-and its stop, inside itself: that module needs ``fcntl``.
+(``just test windows-vm engine``). ``clean`` trims its caches inside it now
+(``just clean windows-vm``), and ``compact`` compacts its disk images on the
+Mac when the daily clean finds it due and the machine stopped. It imports the
+standard library only, and ``run``, ``clean`` and ``compact`` the Linux
+machine's module (``validation._linux_vm``), for its lock and its stop, inside
+themselves: that module needs ``fcntl``.
 """
 
 import os
@@ -63,8 +66,36 @@ machine's is this file with Bazel's output root on the Dev Drive."""
 RUNNER_OUTPUT_ROOT = "startup --output_user_root=C:/sqb"
 """The runner file's output root line, short for Windows' path limit."""
 
-OUTPUT_ROOT = "startup --output_user_root=D:/sqb"
-"""The machine's output root line: as short, on the Dev Drive."""
+OUTPUT_ROOT_PATH = "D:/sqb"
+"""Bazel's output root in the machine: as short as the runner's, on the Dev
+Drive, outside the cache root."""
+
+OUTPUT_ROOT = f"startup --output_user_root={OUTPUT_ROOT_PATH}"
+"""The machine's output root line."""
+
+OUTPUT_ROOT_VARIABLE = "SQ_BAZEL_OUTPUT_ROOT"
+"""The variable every command in the machine gets, naming
+``OUTPUT_ROOT_PATH``, so the daily clean that ends a ``just`` command there
+judges Bazel's output bases where they are (``validation._stores``' own
+``OUTPUT_ROOT_VARIABLE``)."""
+
+TRIM = ["uv", "run", "--locked", "python", "-m", "validation._stores", "--trim-root"]
+"""The command that trims the machine's cache root and Bazel's output root
+now, due or not: the clean on demand inside it."""
+
+COMPACT_STAMP = ".windows-compacted"
+"""The file in the Mac's cache root whose time is the last compaction of the
+machine's disks, or the last day it was due and the machine was not stopped."""
+
+COMPACT_DAYS = 7
+"""How many days the daily clean waits between two compactions."""
+
+COMPACT_SECONDS: float = 3600
+"""How long one disk's compaction may take before the clean stops waiting
+for it; it is left to finish."""
+
+STOP_SECONDS: float = 120
+"""How long ``prlctl stop`` (Windows shut down, never killed) may take."""
 
 HOME_BAZELRC = "%USERPROFILE%\\.bazelrc"
 """The machine's home ``.bazelrc``, which Bazel reads after the
@@ -518,12 +549,14 @@ def _line(spec: VmSpec, *commands: str) -> str:
     the drive too), sets the cache root with forward slashes (as
     ``bazel.yml``'s ``cygpath -m``: a ``.bazelrc`` reads a backslash as an
     escape) and Bazel's shell, puts Git for Windows' bash first on the
-    ``PATH`` (``GIT_BIN``), then runs `commands`, cmd's own text, each only
+    ``PATH`` (``GIT_BIN``), names Bazel's output root
+    (``OUTPUT_ROOT_VARIABLE``), then runs `commands`, cmd's own text, each only
     after the one before passed; its code is theirs."""
     return " && ".join(
         [
             f"cd /d {spec.clone}",
             f'set "SQ_CACHE={spec.cache_root.replace(chr(92), "/")}"',
+            f'set "{OUTPUT_ROOT_VARIABLE}={OUTPUT_ROOT_PATH}"',
             f'set "BAZEL_SH={BAZEL_SH}"',
             f'set "PATH={GIT_BIN};%PATH%"',
             *commands,
@@ -893,3 +926,304 @@ def run(
     else:
         _say("Stopped.")
     return code
+
+
+def disks(listing: str) -> list[str]:
+    """Return the image of each hard disk ``prlctl list -i`` gives the
+    machine (its ``hdd<n>`` lines' ``image='...'``), in its order."""
+    return re.findall(r"^\s*hdd\d+\b.*?\bimage='([^']+)'", listing, re.MULTILINE)
+
+
+def compact_args(disk: str) -> list[str]:
+    """Return the arguments that compact the disk image `disk` with
+    Parallels' own tool: never its ``--force``, which would drop a suspended
+    machine's state."""
+    return ["prl_disk_tool", "compact", "--hdd", disk]
+
+
+def stop_args(spec: VmSpec) -> list[str]:
+    """Return the ``prlctl`` arguments that shut Windows down, never killed."""
+    return ["prlctl", "stop", spec.name]
+
+
+def _compact_due(cache_root: Path, now: float) -> bool:
+    """Return whether the compaction is due at `now`: ``COMPACT_STAMP`` in
+    `cache_root` is missing or ``COMPACT_DAYS`` old."""
+    try:
+        stamp = (cache_root / COMPACT_STAMP).stat().st_mtime
+    except OSError:
+        return True
+    return now - stamp >= COMPACT_DAYS * 24 * 3600
+
+
+def _stamp(cache_root: Path, now: float) -> None:
+    """Set ``COMPACT_STAMP``'s time to `now`; a stamp that cannot be written
+    makes the compaction due again tomorrow, no more."""
+    stamp = cache_root / COMPACT_STAMP
+    try:
+        stamp.touch()
+        os.utime(stamp, (now, now))
+    except OSError:
+        pass
+
+
+def _compact_disk(disk: str) -> tuple[int, str]:
+    """Compact `disk`, waiting at most ``COMPACT_SECONDS``; return the code
+    and what the tool said. The tool runs in a session of its own, so a
+    Ctrl-C that stops the command does not stop it halfway: it is left to
+    finish, and said so."""
+    try:
+        child = subprocess.Popen(
+            compact_args(disk),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        )
+    except OSError as error:
+        return 127, str(error)
+    try:
+        _, err = child.communicate(timeout=COMPACT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return 124, f"still compacting after {COMPACT_SECONDS:g} s, left to finish"
+    except KeyboardInterrupt:
+        _say(f"{disk} goes on compacting by itself until it is done.")
+        raise
+    return child.returncode, (err or "").strip()
+
+
+def _compact(
+    base: VmSpec, cache_root: Path, now: float, say: Callable[[str], None]
+) -> tuple[list[str], int]:
+    """Compact every disk of the machine when it is stopped, the machines'
+    lock held, and stamp `cache_root`; a machine in any other state is left
+    as it is, said with a ``Fix:`` line. Return the disks compacted and the
+    first failure's code, 0 when none failed.
+
+    Raises
+    ------
+    ValueError
+        When ``prlctl`` cannot describe the machine, with a ``Fix:`` line.
+    """
+    listing = _listing(base)
+    now_state = parse_state(listing)
+    _stamp(cache_root, now)
+    if now_state != "stopped":
+        say(
+            f"The Windows machine's disks were not compacted: it is {now_state}, "
+            "and Parallels compacts a stopped machine's alone without dropping "
+            f"its state.\nFix: shut Windows down (prlctl stop "
+            f"{shlex.quote(base.name)}), then just clean windows-vm"
+        )
+        return [], 0
+    done: list[str] = []
+    failed = 0
+    for disk in disks(listing):
+        code, said = _compact_disk(disk)
+        if code == 0:
+            done.append(disk)
+            say(f"compacted the Windows machine's disk {disk}")
+            continue
+        failed = failed or code
+        say(
+            f"The Windows machine's disk {disk} was not compacted ({code}): "
+            f"{said}\nFix: {shlex.join(compact_args(disk))} with the machine "
+            "stopped"
+        )
+    return done, failed
+
+
+def compact(
+    cache_root: Path, now: float, *, say: Callable[[str], None] | None = None
+) -> list[str]:
+    """Compact the machine's disks on the Mac when it is due, part of the
+    daily clean of the Mac's cache root `cache_root`.
+
+    Due once every ``COMPACT_DAYS`` (``COMPACT_STAMP``); then every disk
+    image is compacted with Parallels' own tool (``compact_args``) when the
+    machine is stopped. A suspended or running machine is never woken, shut
+    down nor compacted: that is said once, with a ``Fix:`` line, and the
+    stamp written, so it is said once a week, not every day. It does nothing
+    where Parallels is not installed, nor while a run holds the machines'
+    lock (the next day tries again), and never raises.
+
+    Parameters
+    ----------
+    cache_root : Path
+        The Mac's cache root, which holds the stamp.
+    now : float
+        The time, in seconds since the epoch.
+    say : callable, optional
+        What each line is told to; standard error when omitted.
+
+    Returns
+    -------
+    list of str
+        The disk images compacted.
+    """
+    say = say or _say
+    if shutil.which("prlctl") is None or shutil.which("prl_disk_tool") is None:
+        return []
+    if not _compact_due(cache_root, now):
+        return []
+    from validation import _linux_vm
+
+    try:
+        with _linux_vm._try_held(_linux_vm.lock_path()) as held:
+            if not held:
+                return []
+            try:
+                return _compact(vm_spec(""), cache_root, now, say)[0]
+            except ValueError as error:
+                _stamp(cache_root, now)
+                say(f"The Windows machine's disks were not compacted: {error}")
+                return []
+    except OSError:
+        return []
+
+
+def _stop_vm(base: VmSpec, linux: "ModuleType") -> bool:
+    """Shut Windows down, deaf to signals but for at most ``STOP_SECONDS``,
+    and return whether it stopped; say so with a ``Fix:`` line when not."""
+    args = stop_args(base)
+    with linux._deaf():
+        try:
+            done = subprocess.run(
+                args, check=False, capture_output=True, timeout=STOP_SECONDS
+            )
+        except subprocess.TimeoutExpired:
+            _say(f"{shlex.join(args)} took over {STOP_SECONDS:g} s: given up.")
+            stopped = False
+        except OSError:
+            stopped = False
+        else:
+            stopped = done.returncode == 0
+    if not stopped:
+        _say(
+            f"The machine {base.name!r} could not be shut down, and may still "
+            f"run.\nFix: {shlex.join(args)}"
+        )
+    return stopped
+
+
+def _trimmed_inside(base: VmSpec, woke: dict[str, object]) -> int:
+    """Wake the machine, wait until it answers, and trim its cache root and
+    Bazel's output root (``TRIM``) in its clone; return the trim's code."""
+    if code := _woken(base, woke):
+        return code
+    spec = _reached(base)
+    if spec is None:
+        return _down(base, f"did not answer over ssh within {READY_SECONDS:g} s")
+    code = _step(exec_args(spec, [remote_command(spec, TRIM)]))
+    if code == SSH_FAILED:
+        return _lost(spec, "the trim")
+    if code:
+        _say(
+            f"The trim in the machine failed ({code}).\nFix: read its message "
+            "above; a clone older than this clean lacks --trim-root, so run a "
+            "command there first, which carries the code (just test windows-vm "
+            "python), then just clean windows-vm again"
+        )
+    return code
+
+
+def _put_back(base: VmSpec, woke: dict[str, object], linux: "ModuleType") -> bool:
+    """Put a machine this clean woke back as it was found: shut down when it
+    was stopped, else suspended. Return whether it is."""
+    if woke["found"] == "stopped":
+        return _stop_vm(base, linux)
+    return _suspend(base, linux)
+
+
+def clean(root: Path, *, dry: bool = False) -> int:
+    """Clean the machine now: ``just clean windows-vm``.
+
+    Under the machines' one lock, the Linux machine stopped if it runs, the
+    machine is woken (resumed, or started when stopped) and its cache root
+    ``D:\\sqlearn_cache`` and Bazel's output root ``D:/sqb`` trimmed to their
+    bounds inside it (``TRIM``, run in its clone as it was last carried:
+    nothing is carried, nothing ended). Then it is put back as it was found:
+    suspended, shut down, or left running. A machine found stopped, shut
+    down again, has its disk images compacted on the Mac (``compact_args``);
+    any other is not, which is said with a ``Fix:`` line.
+
+    Parameters
+    ----------
+    root : Path
+        The Mac's checkout, whose cache root keeps ``COMPACT_STAMP``.
+    dry : bool
+        Say what would run, and call no ``prlctl`` and no ``ssh``.
+
+    Returns
+    -------
+    int
+        0; the trim's code when it failed; 1 when a compaction failed or the
+        machine could not be put back; ``REFUSED`` when ``prlctl`` is
+        missing or cannot say the machine's state; ``MACHINE_DOWN`` when it
+        did not wake or answer; ``STOPPED`` (or 128 and the signal's number)
+        when a signal stopped the clean.
+    """
+    line = remote_command(vm_spec("<its address>"), TRIM)
+    if dry:
+        print(  # noqa: T201
+            "would stop the Linux machine if it runs, wake "
+            f"{VM_NAME!r}, run over ssh\n  {line}\nput it back as it was "
+            "found, and, when it was stopped, compact each disk with\n  "
+            "prl_disk_tool compact --hdd <disk>",
+            flush=True,
+        )
+        return 0
+    from validation import _linux_vm, _stores
+
+    if shutil.which("prlctl") is None:
+        _say(
+            "prlctl, Parallels Desktop's tool the Windows machine runs in, is "
+            "not installed.\nFix: install Parallels Desktop "
+            '(docs/architecture/setup.md, "The Windows machine")'
+        )
+        return REFUSED
+    try:
+        cache = _stores.cache_root_of(root)
+    except ValueError as error:
+        _say(str(error))
+        return REFUSED
+    base = vm_spec("")
+    woke: dict[str, object] = {"woke": False, "found": None}
+    back: bool | None = None
+    try:
+        with _linux_vm._signals_stop(), _linux_vm._held(_linux_vm.lock_path()):
+            try:
+                if not _linux_vm.stop_if_running():
+                    return REFUSED
+                code = _trimmed_inside(base, woke)
+            except ValueError as error:
+                _say(str(error))
+                return REFUSED
+            finally:
+                if woke["woke"]:
+                    back = _put_back(base, woke, _linux_vm)
+                elif woke["found"] == "running":
+                    _say(f"The machine {VM_NAME!r} was running: it is left running.")
+            if woke["found"] != "stopped" or not back:
+                if woke["found"] not in (None, "stopped"):
+                    _say(
+                        f"The machine's disks were not compacted: it was "
+                        f"{woke['found']}, and only a stopped machine's are.\n"
+                        f"Fix: shut Windows down (prlctl stop {shlex.quote(VM_NAME)}), "
+                        "then just clean windows-vm"
+                    )
+                return code or (1 if back is False else 0)
+            try:
+                failed = _compact(base, cache, time.time(), _say)[1]
+            except ValueError as error:
+                _say(str(error))
+                return code or REFUSED
+            return code or (1 if failed else 0)
+    except (KeyboardInterrupt, _linux_vm._Stopped) as signalled:
+        stopped = (
+            signalled.code if isinstance(signalled, _linux_vm._Stopped) else STOPPED
+        )
+    if woke["woke"] and back is None:
+        back = _put_back(base, woke, _linux_vm)
+    _say("Stopped." if back is not False else "Stopped; the machine may still run.")
+    return stopped

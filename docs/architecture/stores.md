@@ -39,7 +39,7 @@ once, and their rows are gone from the table.
 | DuckDB's layer of the old workflows | Actions cache | no longer: a passed `proof` on `main` that found none, until part 7b's task 13 (#106) | `duckdb-<place>-<hash>` | none: nothing writes them | the cleaning (`clean.yml`, `just clean local caches`): on `main` once `main` holds a Bazel entry of its place, at once of another ref or of no place, as the wheels' container's (`duckdb-manylinux-*`) |
 | sqlearn's layer of the old workflows | Actions cache | no longer: each passed run of a whole machine on `main`, until part 7b's task 13 (#106) | `sqlearn-<place>-<slot>-<run>-<attempt>` | none: nothing writes them | the cleaning, as DuckDB's layer |
 | Bazel's caches | Actions cache | `bazel.yml`'s job `bazel`, however the run ended, when it added a file (`just runner bazel changed`, `validation/_bazel_runs.py`) | `bazel-<place>-<run>-<attempt>`, a place macOS's, Linux's or Windows' (`bazel-macos-arm64-…`, part 7b's task 11, on `xcode-27`; `bazel-windows-x64-…`, `bazel-windows-arm64-…`, part 8; on Windows the cache root is `SQ_CACHE` in Windows' spelling of the user's profile, `C:/Users/…/.cache/sqlearn`, which Bazel, ccache and `actions/cache` all read, and which `//engine/bazel/toolchain/probe/windows:shell_test` holds), restored as the newest that begins `bazel-<place>-`, on this ref, else `main`'s (and by `site.yml`, Linux x64's, read alone: it saves none) (`main`'s first run on each place after the merge is cold, DuckDB's step about 14 min on x64 and 7 on arm64; a branch's entries, about 1.5 GB, go after 7 days unread); its three paths, in the cache root (below; on a runner the root is the home's `.cache/sqlearn`, `SQ_CACHE` set by a step of `bazel.yml` and `site.yml`; every other workflow gets the default root, `sqlearn_cache` beside the checkout): `bazel-disk`, `bazel-repo/content_addressable` (the downloads, never `contents/`) and `duckdb-ccache` (the names changed with the cache root, so each place's first run after the merge is cold) | one a place and ref: the newest saved; about 2 GB an entry as GitHub counts it, past which it is brought to Tomas before the next save (measured 2026-12-05 after a whole run: 805 MB on x64, 733 MB on arm64, restored in 7 to 10 s; after a full-tier run, `-f tier=full`: 0.99 GB on x64, 0.91 GB on arm64; on Windows, measured 2026-12-06 by part 8b with DuckDB's step: 0.86 GB on x64 and 0.85 GB on arm64 after a by-change run, 0.97 and 0.96 GB after a full-tier run, measured again on `0b8bdcc`'s full-tier runs, 0.97 and 0.96 GB; DuckDB's step's ccache 0.4 GiB of them; on macOS, measured 2026-12-08 by part 7b's task 11: 0.57 GB after the cold by-change run 47964469628 (DuckDB's step about 15 min cold), 0.57 GB after the warm one 47973620092; 1.19 GB after the full-tier run 47992085150; 0.67 GB after a by-change run that follows a full one, 48003267752); after a whole by-change run that passed (the default patterns `//...`, and the wheel where the place builds one: Windows builds none), the disk cache loses each entry the run did not read or write (`just runner bazel prune`), so a by-change run after a full one drops the full rows' files (0.79 GB on x64, 0.75 GB on arm64, measured 2026-12-05; before Tomas, the index plan's "Waiting on Tomas"); a run of fewer targets, and a full-tier run, prune nothing, as each would drop the other targets' results; `changed` names the files it counts | the cleaning, which `bazel.yml` calls last: the older of a place and ref, one of a place the table does not have, and one not read for 7 days wherever it is |
-| Bazel's output root on a Windows runner | the runner, `C:/sqb` (`startup --output_user_root` of `engine/bazel/windows_runner.bazelrc`, which `bazel.yml` copies to the runner's home `.bazelrc`; short for MSVC's 260-character paths), Bazel's install base among it, as `--output_user_root` puts it there; DuckDB's step's build folder in the output base itself, `_duckdb` (`engine/bazel/duckdb/step.bzl`), made afresh at each run of the step and removed when it passes | every command of `tools/bin/bazel` in `bazel.yml`'s Windows jobs (part 8) | the checkout's path, a folder of it under the root, as on the Mac | one a job | the runner, thrown away when the job ends; a developer's Windows machine (none today) would need the same home file, and would clean it with `tools/bin/bazel clean --expunge` |
+| Bazel's output root on a Windows runner | the runner, `C:/sqb` (`startup --output_user_root` of `engine/bazel/windows_runner.bazelrc`, which `bazel.yml` copies to the runner's home `.bazelrc`; short for MSVC's 260-character paths), Bazel's install base among it, as `--output_user_root` puts it there; DuckDB's step's build folder in the output base itself, `_duckdb` (`engine/bazel/duckdb/step.bzl`), made afresh at each run of the step and removed when it passes | every command of `tools/bin/bazel` in `bazel.yml`'s Windows jobs (part 8) | the checkout's path, a folder of it under the root, as on the Mac | one a job | the runner, thrown away when the job ends; the Windows machine on the Mac has the same home file with its root on `D:/sqb`, cleaned as "The Windows machine" below says |
 | The locked tools' packages | Actions cache | `prepare`, from `766c670` to its removal on 2026-12-02 | `tools-<place>-<hash>` | none | not created: each job fetches the tools afresh, in 3 to 10 s; unpacking the cache took longer than that (run 46779747772, #92); an old one is deleted by the cleaning |
 | The manylinux image | the runner's Docker | a Linux wheel's job (`validation/_manylinux.py`, pulled by the digest in `tools/images.txt`) | the digest | one | it goes with the runner |
 | CodeQL's caches | Actions cache | `codeql-action` | the commit | none | not created (`trap-caching: false`); an old one is deleted by the cleaning |
@@ -287,3 +287,64 @@ The machine shares the checkout, so its commands' closing tables go to the same
 `sqlearn-checks/logs/` in git's common directory as the Mac's (the row "the
 benchmarks' records and the logs" above): the ten newest are kept between both,
 not ten each.
+
+`just clean linux-vm` runs the Mac's part of this clean now (`_linux_vm.clean`,
+the volumes and images above), whatever the day; `dry=yes` says what it would
+remove.
+
+## The Windows machine
+
+Windows arm64 is built and tested on this Mac in the Parallels VM "Windows 11"
+([ADR 0092](../adr/0092-windows-arm64-is-built-on-the-mac-too.md), part 4 of
+[the build loop](../plans/2026-12-10-build-loop.md); `just test windows-vm ...`,
+`validation/_windows_vm.py`; its set-up in [setup](setup.md), "The Windows
+machine"). Its stores are on its own disks: nothing of the Mac is shared with
+it, and the working files cross by a push over SSH. The Dev Drive `D:` (ReFS,
+128 GB, `hdd1`) holds the clone, the cache root and Bazel's output root, so
+their sum is bounded by it, whatever each row's own bound.
+
+Its caches are cleaned inside it, never by waking it for the Mac's daily clean:
+
+- **At the end of every `just` command in it**, while it is awake, the daily
+  clean (part 1's `trim_root`, when `.trimmed` is a day old) runs against the
+  cache root the command finds, `D:\sqlearn_cache`, and judges Bazel's output
+  bases in `D:/sqb`, which every command there is told by
+  `SQ_BAZEL_OUTPUT_ROOT` (`_windows_vm._line`). An output base's `install` is
+  a Windows junction, not a symbolic link: the clean follows it
+  (`Path.is_junction`), so an install base a running server uses stays.
+- **On demand, `just clean windows-vm`**: the machine is woken (resumed, or
+  started when stopped), `uv run --locked python -m validation._stores
+  --trim-root` runs in its clone (the same clean, due or not), and it is put
+  back as it was found (suspended, shut down, or left running). It runs the
+  clone's code as last carried: a clone older than the clean lacks
+  `--trim-root`, and the failure's `Fix:` line says to run a command there
+  first. Then a machine that was found stopped, and shut down again, has its
+  disks compacted (below); any other is not, said with a `Fix:` line.
+- **The Mac's daily clean compacts its disks when due**: once a week
+  (`.windows-compacted`), and only when the machine is stopped, with
+  Parallels' own `prl_disk_tool compact --hdd <disk>` for each disk
+  `prlctl list -i` names, never its `--force` (which drops a suspended
+  machine's state). A suspended or running machine is never woken, shut down
+  nor compacted: the clean says so once, with a `Fix:` line, and tries again a
+  week later. Nothing runs while a run holds the machines' lock, nor where
+  Parallels is not installed. A compaction may take minutes and holds the end
+  of the command that found it due; it runs in a session of its own, so a
+  Ctrl-C leaves it to finish rather than stopping it halfway.
+
+| Store | Where | Created by | Key | Bound | Removed by |
+| --- | --- | --- | --- | --- | --- |
+| the disk `hdd0` | `~/Parallels/Windows 11.pvm/harddisk.hdd`, an expanding image: Windows on `C:`, Visual Studio's Build Tools, Git for Windows, uv, just, the user's profile (uv's own Python among it, in uv's default place [unverified: not looked at in the machine]) | Parallels, at the VM's making (before sqlearn) | the VM | 256 GB, the disk's size; 32 GB on the Mac on 2026-12-11 (`du`); the image grows to the most written | the compaction (above), weekly when the machine is stopped, or `just clean windows-vm` run with it stopped; Parallels also compacts it while it runs (`online-compact=on`, as `prlctl list -i` says) [unverified: how much that gives back, not measured] |
+| the disk `hdd1`, the Dev Drive `D:` | `~/Parallels/Windows 11.pvm/harddisk1.hdd`, an expanding image, 69 MB on 2026-12-11 (`du`) | `prlctl set --device-add hdd --type expand --size 131072 --online-compact on` ([setup](setup.md)) | the VM | 128 GB (137,371,844,608 bytes formatted), the disk's size; it holds the three rows below | as `hdd0`'s |
+| `D:\sqlearn_cache` | the machine's cache root (`SQ_CACHE`, set for every command, `_windows_vm.CACHE_ROOT`): Bazel's disk and repository caches, uv's and pixi's caches, DuckDB's ccaches, as the Mac's | every `just` command in the machine | the same as the Mac's rows | the Mac's root's bounds (`BOUNDS`) and `TOTAL`, 60 GB with its warning, as the Linux machine's cache volume (60 GB): with the clone and `D:/sqb` it fits the 128 GB disk | the daily clean inside it at a command's end, and `just clean windows-vm` (above) |
+| `D:/sqb` | Bazel's output root in the machine (`startup --output_user_root`, the home `.bazelrc` below): one output base for the one clone, and `install/`, the install bases, one a Bazel version | every Bazel command in the machine | the clone's path; the Bazel version | one output base (the Mac's measure 5.7 to 7.2 GB) and the pinned version's install base; no byte bound | the daily clean inside it and `just clean windows-vm`: an output base whose workspace is gone, an install base of another version that no running server uses (on Windows a recorded pid always counts as running, so one used by an output base with a server pid recorded stays); by hand, `tools/bin/bazel clean --expunge` in the clone |
+| the clone `D:\src\sqlearn` | the machine's own clone of the repository, its submodules checked out at their pins | Tomas's set-up; each run's carry (`git push` into `refs/sqlearn/run`, then a forced checkout, the submodules updated and `git clean -ffd`) | the commit carried | one clone; each run's snapshot commit replaces the last in the one ref, the older ones unreachable | each carry removes untracked files (not ignored ones: Bazel's links, `.venv`); git's own `gc` prunes unreachable snapshots after its two weeks; by hand, remove and clone again |
+| the home `.bazelrc` | `%USERPROFILE%\.bazelrc` in the machine | each run, replaced whole by `engine/bazel/windows_runner.bazelrc` with `startup --output_user_root=D:/sqb` when its text differs (`_windows_vm.home_bazelrc`): sqlearn owns the file | the runner file's text | one file | nothing; never edited by hand, its next run writes it back |
+| Parallels' suspend image | inside `~/Parallels/Windows 11.pvm/`: `{<uuid>}.mem`, the saved memory of the suspended machine (4.4 GB on 2026-12-11), with its configuration's saved state and `suspended.png` | `prlctl suspend` at the end of every run and clean that woke it | none | the machine's memory, 8 GB | Parallels, at the next resume or start |
+| the snapshots in the Mac's object store | the Mac checkout's git objects: each run's commit of the working tree, through a temporary index, reachable from no ref | `_windows_vm.snapshot`, at a run whose tree differs from `HEAD` | the tree | the changed files' objects a run | git's own `gc`, after its two weeks (`gc.pruneExpire`) |
+| the key and the known hosts | `~/.config/sqlearn/windows_vm_key` (ed25519) and `windows_vm_key.pub`; `~/.config/sqlearn/known_hosts`, the machine's host key; never `~/.ssh` | the set-up (the key), the first ssh to an address (the host key, `StrictHostKeyChecking=accept-new`) | the machine's address | three small files, one host line an address the machine has had | nothing; by hand, a line of `known_hosts` when the machine's host key or address changes |
+| `.windows-compacted` | the Mac's cache root | the Mac's daily clean when the compaction was due, compacted or not; `just clean windows-vm` when it compacted | none | one file | nothing; its time is the last compaction or the last week it was skipped |
+| the set-up's leftovers | `C:\ProgramData\sqlearn-setup\` (scripts and downloads, about 90 MB) and the second copies of uv and just in `C:\Program Files\uv` and `C:\Program Files\just` | the set-up's two agents ([setup](setup.md)) | none | about 140 MB | by hand, pending [unverified: what is there now] |
+
+The machines' lock, `~/Library/Caches/sqlearn-linux.lock`, is the Linux
+machine's row: a Windows run and clean hold the same one.
+

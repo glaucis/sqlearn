@@ -1043,3 +1043,78 @@ def test_due_once_a_day(tmp_path: Path) -> None:
     _stores.trim_root(tmp_path, NOW, {})
     assert not _stores.due(tmp_path, NOW + HOUR)
     assert _stores.due(tmp_path, NOW + DAY)
+
+
+def _junction(link: Path, target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make `link` lead to `target` as a Windows junction does: followed by
+    ``resolve``, no symbolic link to ``is_symlink``, a junction to
+    ``is_junction``. On Windows a real one; elsewhere, which has none, a
+    symbolic link that the two questions see as Windows sees a junction."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))  # type: ignore[attr-defined]
+        return
+    link.symlink_to(target)
+    is_symlink, is_junction = Path.is_symlink, Path.is_junction
+    monkeypatch.setattr(
+        Path, "is_symlink", lambda p: p != link and is_symlink(p), raising=True
+    )
+    monkeypatch.setattr(
+        Path, "is_junction", lambda p: p == link or is_junction(p), raising=True
+    )
+
+
+def test_an_install_base_behind_a_junction_is_served(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Windows an output base's ``install`` is a junction, not a symbolic
+    link: another version's install base it leads to stays while that output
+    base's server runs."""
+    _pin(tmp_path, monkeypatch)
+    used = _install_base(tmp_path, "used", "9.0.0")
+    base = tmp_path / "bazel" / "aaa"
+    (base / "server").mkdir(parents=True)
+    (base / "DO_NOT_BUILD_HERE").write_text(str(tmp_path))
+    (base / "server" / "server.pid.txt").write_text(f"{os.getpid()}\n")
+    _junction(base / "install", used, monkeypatch)
+    assert _stores.trim_root(tmp_path, time.time(), {}, created=_long_ago) == []
+    assert used.exists()
+
+
+def test_the_trim_judges_bazels_output_root_where_it_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bazel's output root outside the cache root (the Windows machine's
+    ``D:/sqb``) is judged there: an orphaned output base in it goes, and
+    the cache root's own ``bazel/`` is not looked at."""
+    root = tmp_path / "cache"
+    outside = tmp_path / "sqb"
+    gone = _output_base(outside, "aaa", tmp_path / "deleted", 2 * DAY)
+    kept = _output_base(root, "bbb", tmp_path / "deleted", 2 * DAY)
+    removed = _stores.trim_root(root, NOW, {}, output_root=outside / "bazel")
+    assert removed == [gone]
+    assert not gone.exists()
+    assert kept.exists()
+
+
+def test_trim_root_on_demand_trims_now_where_the_variables_say(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``--trim-root`` trims the cache root ``SQ_CACHE`` names, though it was
+    trimmed an hour ago, judging Bazel's output bases in
+    ``SQ_BAZEL_OUTPUT_ROOT``; it names what it removed."""
+    root = tmp_path / "cache"
+    outside = tmp_path / "sqb"
+    gone = _output_base(outside, "aaa", tmp_path / "deleted", 2 * DAY)
+    root.mkdir()
+    stamp = root / ".trimmed"
+    stamp.touch()
+    os.utime(stamp, (NOW - HOUR, NOW - HOUR))
+    monkeypatch.setattr(_stores.time, "time", lambda: NOW)
+    monkeypatch.setenv("SQ_CACHE", str(root))
+    monkeypatch.setenv("SQ_BAZEL_OUTPUT_ROOT", str(outside / "bazel"))
+    assert _stores.cli(["--trim-root"], tmp_path) == 0
+    assert not gone.exists()
+    assert stamp.stat().st_mtime == NOW
+    assert f"removed {gone}" in capsys.readouterr().out

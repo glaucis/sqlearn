@@ -400,6 +400,13 @@ Afterwards `C:` had 170.8 GB free and `D:` 125.8 GB. The VM is left suspended
 (`prlctl suspend "Windows 11"`); `prlctl start "Windows 11"` resumes it, and
 `sshd` answers without anyone signing in.
 
+Its caches are trimmed inside it at the end of each `just` command there;
+`just clean windows-vm` trims them now and, when the machine was stopped,
+compacts its disk images on the Mac, which the Mac's daily clean also does once
+a week for a stopped machine. Each store, its bound and its cleaner:
+[the stores](stores.md), "The Windows machine"
+([ADR 0092](../adr/0092-windows-arm64-is-built-on-the-mac-too.md)).
+
 ### Bazel
 
 Bazel builds the C++ and runs every check and test

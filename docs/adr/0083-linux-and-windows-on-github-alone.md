@@ -10,7 +10,10 @@ Status: accepted (2026-11-29). Decided by Tomas on 2026-11-29 ("on mac we
 test all just for mac build... all the rest can be done on actions"). Amended
 by [ADR 0091](0091-linux-arm64-is-built-on-the-mac-too.md) (2026-12-11): Linux
 arm64 is also built and tested on the Mac, in a machine of Apple's
-`container`; GitHub's runner stays the place that proves it.
+`container`; GitHub's runner stays the place that proves it. Amended by
+[ADR 0092](0092-windows-arm64-is-built-on-the-mac-too.md) (2026-12-11): Windows
+arm64 is also built and tested on the Mac, in the Parallels VM "Windows 11"
+driven over SSH; GitHub's runner stays the place that proves it.
 
 ## Context
 

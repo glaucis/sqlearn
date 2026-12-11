@@ -325,12 +325,25 @@ list)
     echo "Name: Windows 11"
     echo "State: $now"
     if [ "$now" = running ]; then ip=10.211.55.5; else ip=-; fi
+    pvm="/Users/t/Parallels/Windows 11.pvm"
+    echo "Boot order: hdd0 cdrom0 usb hdd1 "
+    echo "Hardware:"
+    echo "  hdd0 (+) sata:0 image='$pvm/harddisk.hdd' type='expanded' 262144Mb"
+    echo "  cdrom0 (+) sata:1 real='Default CD/DVD-ROM'"
+    echo "  hdd1 (+) sata:2 image='$pvm/harddisk1.hdd' type='expanded' 131072Mb"
     echo "Network:"
     echo "  IP Addresses: $ip" ;;
 resume|start) echo running > "$state/vm-state" ;;
 suspend) echo suspended > "$state/vm-state" ;;
+stop) echo stopped > "$state/vm-state" ;;
 esac
 exit 0
+"""
+
+PRL_DISK_TOOL = r"""#!/bin/bash
+state="$VM_STATE"
+(IFS=$'\t'; echo "prl_disk_tool	$*") >> "$state/calls"
+exit "$(cat "$state/compact" 2>/dev/null || echo 0)"
 """
 
 SSH = r"""#!/bin/bash
@@ -338,6 +351,7 @@ state="$VM_STATE"
 (IFS=$'\t'; echo "ssh	$*") >> "$state/calls"
 [ -e "$state/forbid" ] && exit 99
 case "${@: -1}" in
+*"--trim-root"*) exit "$(cat "$state/trim" 2>/dev/null || echo 0)" ;;
 *"taskkill "*) exit "$(cat "$state/kill" 2>/dev/null || echo 128)" ;;
 *'type "%USERPROFILE%\.bazelrc"') cat "$state/home-bazelrc" 2>/dev/null ;;
 *'.bazelrc.new"'*) cat > "$state/home-bazelrc"; echo x >> "$state/home-writes" ;;
@@ -371,7 +385,12 @@ def vm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     machine; the state folder returned."""
     folder = tmp_path / "stand-in"
     folder.mkdir()
-    for name, text in (("prlctl", PRLCTL), ("ssh", SSH), ("container", CONTAINER)):
+    for name, text in (
+        ("prlctl", PRLCTL),
+        ("ssh", SSH),
+        ("container", CONTAINER),
+        ("prl_disk_tool", PRL_DISK_TOOL),
+    ):
         (folder / name).write_text(text)
         (folder / name).chmod(0o755)
     state = tmp_path / "state"
@@ -380,6 +399,7 @@ def vm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("VM_STATE", str(state))
     monkeypatch.setenv("PATH", f"{folder}:/usr/bin:/bin")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("SQ_CACHE", str(tmp_path / "cache"))
     rc = tmp_path / "engine" / "bazel" / "windows_runner.bazelrc"
     rc.parent.mkdir(parents=True)
     rc.write_text((REPO / "engine/bazel/windows_runner.bazelrc").read_text())
@@ -778,3 +798,169 @@ def test_a_quoted_word_ending_in_a_backslash_is_refused(
     for word in ("out=a b\\", "out=a\\"):
         with pytest.raises(ValueError, match="Fix:"):
             _windows_vm.remote_command(spec, ["just", word])
+
+
+# The machine's stores: its clean inside (on demand, ``clean``) and the
+# compaction of its disks on the Mac (``compact``, the daily clean's).
+DAY = 24 * 3600
+NOW = 1_800_000_000.0
+DISKS = [
+    "/Users/t/Parallels/Windows 11.pvm/harddisk.hdd",
+    "/Users/t/Parallels/Windows 11.pvm/harddisk1.hdd",
+]
+
+
+def compacted(state: Path) -> list[str]:
+    """The disks ``prl_disk_tool compact --hdd`` was given, in order."""
+    return [
+        words[3]
+        for words in calls(state)
+        if words[:3] == ["prl_disk_tool", "compact", "--hdd"]
+    ]
+
+
+def test_the_disks_are_compacted_when_due(tmp_path: Path, vm: Path) -> None:
+    """The daily clean compacts every disk of a stopped machine, with
+    Parallels' own tool and never its --force, then not again for a week."""
+    (vm / "vm-state").write_text("stopped\n")
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    assert _windows_vm.compact(cache, NOW) == DISKS
+    assert compacted(vm) == DISKS
+    assert all("--force" not in w for w in calls(vm) if w[0] == "prl_disk_tool")
+    assert _windows_vm.compact(cache, NOW + 6 * DAY) == []
+    assert compacted(vm) == DISKS
+    assert _windows_vm.compact(cache, NOW + 7 * DAY) == DISKS
+    assert compacted(vm) == DISKS + DISKS
+    assert (vm / "vm-state").read_text() == "stopped\n"
+
+
+@pytest.mark.parametrize("now", ["suspended", "running"])
+def test_a_machine_not_stopped_is_never_compacted(
+    tmp_path: Path, vm: Path, now: str
+) -> None:
+    """A suspended or running machine is left as it is, its disks not
+    compacted, and the clean says why with a Fix: line; it says so once a
+    week, not every day."""
+    (vm / "vm-state").write_text(f"{now}\n")
+    said: list[str] = []
+    assert _windows_vm.compact(tmp_path, NOW, say=said.append) == []
+    assert compacted(vm) == []
+    assert [w[1] for w in calls(vm) if w[0] == "prlctl"] == ["list"]
+    assert len(said) == 1
+    assert now in said[0]
+    assert "Fix: " in said[0]
+    assert _windows_vm.compact(tmp_path, NOW + DAY, say=said.append) == []
+    assert len(said) == 1
+    assert (vm / "vm-state").read_text() == f"{now}\n"
+
+
+def test_the_daily_compaction_waits_for_a_run(tmp_path: Path, vm: Path) -> None:
+    """While a run holds the machines' lock, nothing is asked of Parallels
+    and nothing is stamped: the next day tries again."""
+    (vm / "vm-state").write_text("stopped\n")
+    lock = _linux_vm.lock_path()
+    lock.parent.mkdir(parents=True)
+    with lock.open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert _windows_vm.compact(tmp_path, NOW) == []
+    assert calls(vm) == []
+    assert _windows_vm.compact(tmp_path, NOW) == DISKS
+
+
+def test_no_parallels_no_compaction(
+    tmp_path: Path, vm: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where Parallels is not installed the daily clean does nothing."""
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    assert _windows_vm.compact(tmp_path, NOW) == []
+    assert calls(vm) == []
+
+
+def trims(state: Path) -> list[str]:
+    """The command lines ssh ran in the machine that trim its root."""
+    return [w[-1] for w in calls(state) if w[0] == "ssh" and "--trim-root" in w[-1]]
+
+
+def test_the_vm_cleans_its_own_root(tmp_path: Path, vm: Path) -> None:
+    """On demand the machine trims its cache root on D: and Bazel's output
+    root ``D:/sqb`` now, in its clone, over ssh as the user; nothing is
+    carried and nothing ended. A suspended machine is suspended again after,
+    its disks not compacted (only a stopped machine's are), and says so."""
+    code = _windows_vm.clean(tmp_path)
+    assert code == 0
+    spec = _windows_vm.vm_spec("10.211.55.5")
+    (line,) = trims(vm)
+    assert line == _windows_vm.remote_command(
+        spec,
+        ["uv", "run", "--locked", "python", "-m", "validation._stores", "--trim-root"],
+    )
+    assert line.startswith("cd /d D:\\src\\sqlearn && ")
+    assert 'set "SQ_CACHE=D:/sqlearn_cache"' in line
+    assert 'set "SQ_BAZEL_OUTPUT_ROOT=D:/sqb"' in line
+    assert not [w for w in calls(vm) if w[0] == "carry"]
+    assert not [w for w in calls(vm) if w[0] == "ssh" and "taskkill" in w[-1]]
+    assert compacted(vm) == []
+    assert calls(vm)[-1] == ["prlctl", "suspend", "Windows 11"]
+    assert (vm / "vm-state").read_text() == "suspended\n"
+
+
+def test_a_stopped_vm_is_cleaned_then_stopped_and_compacted(
+    tmp_path: Path, vm: Path
+) -> None:
+    """A stopped machine is started, trimmed inside, shut down (never
+    killed) and its disks compacted: left stopped, as it was found."""
+    (vm / "vm-state").write_text("stopped\n")
+    assert _windows_vm.clean(tmp_path) == 0
+    order = [w[:2] for w in calls(vm) if w[0] != "ssh" or "--trim-root" in w[-1]]
+    trim = next(i for i, w in enumerate(order) if w[0] == "ssh")
+    assert order.index(["prlctl", "start"]) < trim < order.index(["prlctl", "stop"])
+    assert ["prlctl", "stop", "Windows 11"] in calls(vm)
+    assert not [w for w in calls(vm) if "--kill" in w]
+    assert compacted(vm) == DISKS
+    assert order.index(["prlctl", "stop"]) < order.index(["prl_disk_tool", "compact"])
+    assert (vm / "vm-state").read_text() == "stopped\n"
+
+
+def test_a_running_vm_is_cleaned_and_left_running(tmp_path: Path, vm: Path) -> None:
+    """A machine found running is trimmed and left running, uncompacted."""
+    (vm / "vm-state").write_text("running\n")
+    assert _windows_vm.clean(tmp_path) == 0
+    assert len(trims(vm)) == 1
+    assert [w[1] for w in calls(vm) if w[0] == "prlctl"] == ["list"] * len(
+        [w for w in calls(vm) if w[0] == "prlctl"]
+    )
+    assert compacted(vm) == []
+    assert (vm / "vm-state").read_text() == "running\n"
+
+
+def test_a_failed_trim_is_the_cleans_code(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The trim's failure is the clean's exit code, the machine suspended
+    again, with a Fix: line naming a run that carries the code."""
+    (vm / "trim").write_text("3\n")
+    assert _windows_vm.clean(tmp_path) == 3
+    assert (vm / "vm-state").read_text() == "suspended\n"
+    assert "Fix: " in capfd.readouterr().err
+
+
+def test_a_dry_clean_calls_no_prlctl(
+    tmp_path: Path, vm: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """dry says what the clean would do and asks nothing of the machine."""
+    assert _windows_vm.clean(tmp_path, dry=True) == 0
+    assert calls(vm) == []
+    out = capfd.readouterr().out
+    assert "--trim-root" in out
+    assert "prl_disk_tool compact" in out
+
+
+def test_every_command_in_the_vm_names_bazels_output_root(
+    spec: _windows_vm.VmSpec,
+) -> None:
+    """Every command in the machine names Bazel's output root, so the daily
+    clean that ends a just command there judges ``D:/sqb`` too."""
+    line = _windows_vm.remote_command(spec, ["just", "test", "local", "engine"])
+    assert 'set "SQ_BAZEL_OUTPUT_ROOT=D:/sqb"' in line
+    assert _windows_vm.OUTPUT_ROOT == "startup --output_user_root=D:/sqb"
