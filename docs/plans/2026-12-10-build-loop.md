@@ -70,7 +70,7 @@ drives. GitHub last: it waits on the budget's raise.
 | [x] | 1 The cache folder: `sqlearn_cache` beside the main checkout, `SQ_CACHE`, Bazel, uv and pixi in it, the cleaner | [part 1](archived/2026-12-10-build-loop-part-1-the-cache-folder.md) | every checkout and worktree uses one `sqlearn_cache`; a new worktree's `just test local engine` compiles nothing; `just verify local` warm no slower than before the move; nothing of sqlearn's left in `~/.cache/sqlearn` on the Mac; every folder of it on the stores page with its bound and cleaner | built and merged; the old `~/.cache/sqlearn` removed on Tomas's word (2026-12-10); `~/.cache/uv` and `~/Library/Caches/rattler` are every project's, and stay |
 | [x] | 2 The never-cached tests made cacheable, `pins_test` to push time, `sandbox_test` on Linux alone; the slow tooling tests sharded | [part 2](archived/2026-12-10-build-loop-part-2-the-never-cached-tests.md) | `just verify local` with nothing changed under 10 s, measured; each `external` test reruns when a file it reads changes and not otherwise (a planted edit each); the sharded files' wall time measured against today's | built and merged 2026-12-10: `just verify local` with nothing changed a median 9.4 s (load 19 to 23); every planted edit reran what reads it; the four slow tooling tests 56.5 s to 34.0 s; the sweep passed with no missed rerun (2026-12-10) |
 | [x] | 3 Linux arm64 on the Mac: Apple's `container` tried and timed, Lima if it stumbles; Ubuntu 24.04 pinned; `just` drives it | [part 3](archived/2026-12-10-build-loop-part-3-linux-arm64.md) | `just test linux-vm engine python sql` passes in the VM on the tree; an incremental rebuild in it timed; the machine stopped returns its memory | built, not merged (2026-12-11): `just test linux-vm engine python sql` passes in the machine, 27 s on a new image and 19 s warm (the first cold run, 541 s, failed two targets for want of `unzip`, `cc` and `cmake`, since in the image); one line of `error.cpp` 21 s; the VM's 2.8 to 4.4 GB back after each stop |
-| [ ] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | [part 4](2026-12-11-build-loop-part-4-windows-arm64.md) | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | planned, waiting on Tomas's review |
+| [ ] | 4 Windows arm64 in Parallels: a Dev Drive, headless, SSH, the trimming scripted | [part 4](2026-12-11-build-loop-part-4-windows-arm64.md) | GitHub's Windows selection passes in the VM, its known gaps as today; resumed, run and suspended by `just` | under way on `build-loop-part-4`: `just test windows-vm engine python sql` passes in the machine (2026-12-11), 29 min cold (DuckDB's first build there), 53.5 s warm under load; task 7's steps 2 to 5 left |
 | [ ] | 5 DuckDB built by Bazel: unity per folder, its own flags, ccache gone, the version-bump check | written when part 4 is done | the module passes the SQL tests, the Python tests and the validations on macOS, Linux arm64 and Windows arm64; an edit to a former input of DuckDB's step rebuilds nothing of DuckDB; cold and warm timed against the CMake step; the check fails on a planted difference; no ccache store left | not started |
 | [ ] | 6 `just loop`, the record of passes, the pre-commit hook trusting it, the new pre-push hook | written when part 5 is done | the loop runs the stages of diagram 16 in order and stops at the first failure; a commit of passed content checks nothing again; a push is refused until macOS, Linux arm64 and Windows arm64 passed its content | not started |
 | [ ] | 7 GitHub: `bazel.yml` on each push, five places by change; the full tier, the wheel and manylinux before a release and weekly; the cleaner's new rules; the prune gone | written when part 6 is done; waits on the budget's raise | a push runs the five places by change in parallel; warm, each place's time measured against 2026-12-08's; `main`'s entries kept past 7 days; a full-tier run after a by-change one stays warm | not started |
@@ -372,23 +372,61 @@ drives. GitHub last: it waits on the budget's raise.
     `SQ_REPOSITORY_CACHE` from `bazel info` before the tests, and a run in the
     machine sets neither. Setting them would not be enough: the test requires
     the output base under `C:/sqb`, the runner's, where the machine's is
-    `D:/sqb` by design (ADR 0092). Left for the controller: the run setting both
-    from `bazel info`, and the test taking the root from `SQ_BAZEL_OUTPUT_ROOT`
-    where it is set.
+    `D:/sqb` by design (ADR 0092). Fixed in `77f4bb8` (below): the run sets
+    both from `bazel info`, and the test takes the root from
+    `SQ_BAZEL_OUTPUT_ROOT` where it is set.
   - `just clean windows-vm` (load 6.2): 53 s, exit 0; it trimmed nothing
     and said so in no line; compaction skipped and said why ("it was
     suspended, and only a stopped machine's are", with its `Fix:` line). Its
     trim, `uv run --locked python -m validation._stores --trim-root`, runs
     outside `just`, so it made `D:\src\sqlearn\.venv` (118 packages, 412 MB)
     with uv's cache at `C:\Users\tomas\AppData\Local\uv\cache` (408 MB, on
-    `C:`, uv warning it could not hardlink), not under `D:\sqlearn_cache`.
+    `C:`, uv warning it could not hardlink), not under `D:\sqlearn_cache`
+    (fixed in `9dc675f`, below).
     After it: the clone 1,837 MB, `D:\sqlearn_cache` 1,001 MB (Bazel's disk
     cache 559 MB, its repository cache 442 MB), `D:\sqb` 656 MB.
   - Also fixed, the closing clean of every `just` command there:
     `validation/_stores.py` read `st_blocks`, which Windows' stat lacks
     (`AttributeError`, a traceback after the first run); a file there now
-    counts its bytes (`442c8c4`). Still printed: taskkill's "ERROR: The
-    process "just.exe" not found." at every run's start, harmless.
+    counts its bytes (`442c8c4`). Then printed: taskkill's "ERROR: The
+    process "just.exe" not found." at every run's start, harmless (quiet
+    since `e73697c`).
+- **Part 4, the pass mark, after the review's fixes (task 7's step 1,
+  2026-12-11, this Mac, from a session of the Claude app, which now reaches
+  the VM).** The fixes first: `just` runs in the machine under
+  `tools/bazel_info_env.sh`, which sets `SQ_OUTPUT_BASE` and
+  `SQ_REPOSITORY_CACHE` from `bazel info` in the same ssh command, and
+  `shell_test` holds the output base to `SQ_BAZEL_OUTPUT_ROOT`'s root
+  (`77f4bb8`); uv's cache on `D:` for every command there (`9dc675f`), the
+  stray one on `C:` (427 MB by then) removed by hand; taskkill quiet when
+  nothing ran (`e73697c`); a junction counted as itself by the stores' sizes
+  (`62a1e96`); Git for Windows named once (`bef18bc`).
+  - **`just test windows-vm engine python sql` passes**, from a suspended
+    machine, resumed and suspended again by the run. Cold (the Mac's load
+    6.1 before, 12 to 19 during, Parallels' `prl_vm_app` at about 530 % CPU,
+    Defender's `MsMpEng` the machine's busiest process): **29 min 7 s** end to
+    end, Bazel 1,706 s (critical path 1,503 s), 288 processes; 155 passed,
+    425 skipped as incompatible, none failed. `python` 8 ran, 53 skipped;
+    `engine` 7 ran, 140 cached, 372 skipped; `sql` left out by `just` itself
+    ("not on Windows"), as on GitHub. The cold part is the module's first
+    build here: DuckDB's step (`:step_msvc`) compiled all 459 files with no
+    ccache hit (about 23 minutes, from 19:17:38), and, beside it, the copy of
+    `//tests/engine:test_extension_tree` (DuckDB's extension kit, one `cp` a
+    file in Git's x64 bash under emulation) ran about 22 minutes.
+    **Warm** (load 16.6 before, the cold run's tail): **53.5 s** end to end,
+    Bazel 20.4 s, 2 tests ran (`shell_test` and `cmake_files_test`, both
+    always rerun), 153 cached.
+  - The known gaps, as GitHub has them: `test__tools.py` and
+    `test_linalg_benchmark.py` are among the targets skipped as incompatible
+    on Windows, so their two collection errors do not arise in a by-change run;
+    `//engine/bazel/toolchain/tests:wrapper_test` is skipped as incompatible
+    too; the rest of `engine/bazel/skipped_on_windows.txt` as skipped.
+  - `shell_test` passed: the output base under `D:/sqb`, the repository cache
+    `D:/sqlearn_cache/bazel-repo`, the disk cache there, the runfiles links.
+  - The stores on the Mac re-read after (`du`): the disk images 34 GB and
+    4.7 GB, the suspend image 3.1 GB. In the machine: uv's Python 3.12.16 in
+    `C:\Users\tomas\AppData\Roaming\uv\python` (65 MB), the clone's
+    `.venv` 432 MB, ccache's folder `C:\Users\tomas\.local\ccache` 3.5 MB.
 
 The baseline, from the spec: `just verify local` with nothing
 changed 41.6 s (2026-12-09, warm server); GitHub's Linux x64 by change 24
