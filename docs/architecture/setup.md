@@ -264,6 +264,195 @@ started; without `container` or its service a run is refused with a `Fix:` line.
   user would). They came into the image on 2026-12-11, when the first pass
   mark run found them missing.
 
+### The Windows machine
+
+Windows arm64 is built and tested on this Mac in the Parallels VM
+"Windows 11" (part 4 of [the build loop](../plans/2026-12-10-build-loop.md)),
+reached over SSH. Its set-up, as done on 2026-12-11:
+
+- **The VM**: Parallels 27.1.0, Windows 11 26H2 arm64 (build 10.0.26300.9974),
+  6 cores, 8 GB, shared networking at `10.211.55.5` (read with
+  `prlctl list -i "Windows 11"`), Parallels Tools installed. Its disks: `hdd0`,
+  256 GB expanding, Windows on `C:`; `hdd1`, 128 GB expanding, the Dev Drive
+  `D:`. The Windows user is `tomas`, an administrator with a Microsoft account.
+  Nobody is signed in after a boot, so `prlctl exec --current-user` fails;
+  plain `prlctl exec "Windows 11" ...` runs as SYSTEM and works.
+- **Its settings**, on the Mac: the suspended VM resumed and shut down cleanly,
+  `prlctl resume "Windows 11"` (2 s) then `prlctl stop "Windows 11"` without
+  `--kill` (18 s); then `prlctl set "Windows 11" --cpus 6 --memsize 8192` (from
+  4 cores and 6,144 MB) and the second disk:
+
+  ```sh
+  prlctl set "Windows 11" --device-add hdd --type expand --size 131072 \
+    --iface sata --online-compact on
+  ```
+
+  which made `hdd1` at `sata:2`, the image
+  `~/Parallels/Windows 11.pvm/harddisk1.hdd` (1 MB on the Mac while empty); then
+  `prlctl start "Windows 11"`. At the end `prlctl suspend "Windows 11"`.
+- **Sharing**: host shared folders are off, and no folder of the Mac is shared
+  for our commands, which use SSH alone. Parallels' Shared Profile (the Mac's
+  Desktop, Documents and Downloads) and Shared Applications are on, left as
+  Tomas had them (the controller's ruling of 2026-12-11). Our commands never use
+  them, but through them Windows can read and write those three folders of the
+  Mac. Tomas can turn them off in the VM's Options, Sharing.
+- **The key**: `~/.config/sqlearn/windows_vm_key` (ed25519), its public half
+  `windows_vm_key.pub` beside it; the VM's host key is kept in
+  `~/.config/sqlearn/known_hosts`. Nothing of it is in `~/.ssh`. `just`'s
+  commands give ssh `-o HostKeyAlias=sqlearn-windows-vm`
+  (`_windows_vm.HOST_KEY_ALIAS`), so the host key is kept and checked under
+  that name, whatever address Parallels gives the VM: the first of them
+  records it there (`StrictHostKeyChecking=accept-new`), beside the line of
+  `10.211.55.5` the proof below left, and a later address is no new host.
+- **OpenSSH Server**, as SYSTEM through `prlctl exec` (PowerShell, the script
+  passed as `-EncodedCommand`):
+  `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0` (3 min 18 s,
+  no restart needed; its install size 17,379,774 bytes; OpenSSH for Windows
+  9.5p2, LibreSSL 3.8.2); `sshd` set to Automatic and started; the firewall rule
+  `OpenSSH-Server-In-TCP` made again for TCP 22 with
+  `-RemoteAddress 10.211.55.0/24`, Parallels' shared subnet alone;
+  `PasswordAuthentication no` as the first line of
+  `C:\ProgramData\ssh\sshd_config`, and later in the setup the file's head
+  made four lines: a comment, `PasswordAuthentication no`,
+  `KbdInteractiveAuthentication no` and `PubkeyAuthentication yes`, `sshd -t`
+  passing (its default `Match Group administrators`
+  block, which reads `administrators_authorized_keys`, kept); the public key
+  written to `C:\ProgramData\ssh\administrators_authorized_keys` with
+  Microsoft's ACL,
+  `icacls <file> /inheritance:r /grant Administrators:F /grant SYSTEM:F`, so
+  SYSTEM and Administrators alone; then `Restart-Service sshd`.
+- **The proof**:
+
+  ```sh
+  ssh -i ~/.config/sqlearn/windows_vm_key \
+    -o UserKnownHostsFile=~/.config/sqlearn/known_hosts \
+    -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes \
+    tomas@10.211.55.5 whoami
+  ```
+
+  answered `tomaspecukeaab0\tomas`, the host key added on that first run. A
+  login without the key is refused:
+  `Permission denied (publickey,keyboard-interactive)`, seen while
+  `PasswordAuthentication no` was the only line set; with
+  `KbdInteractiveAuthentication no` too it says
+  `Permission denied (publickey)` (checked 2026-12-11).
+- **The Dev Drive `D:`**, over SSH (an administrator's session is elevated): the
+  disk chosen only if it was the one disk not numbered 0, `RAW`, with no
+  partitions, neither boot nor system, and exactly 128 GB (disk 1);
+  `Initialize-Disk -Number 1 -PartitionStyle GPT` (Windows adds its 16 MB
+  reserved partition). `D:` was the empty Parallels virtual DVD drive, so
+  `New-Partition ... -DriveLetter D` was refused ("The requested access path is
+  already in use"); the DVD drive was moved to `Z:` (its `Win32_Volume`'s
+  `DriveLetter`), then
+  `New-Partition -DiskNumber 1 -UseMaximumSize -DriveLetter D` and
+  `Format-Volume -DriveLetter D -DevDrive -FileSystem ReFS -NewFileSystemLabel DevDrive`:
+  ReFS, 137,371,844,608 bytes. `fsutil devdrv trust D:`;
+  `fsutil devdrv query D:` says "a trusted developer volume", Defender's
+  `WdFilter` attached. `Set-MpPreference -PerformanceModeStatus Enabled`:
+  Defender stays on (real-time protection and antivirus enabled) and scans the
+  Dev Drive asynchronously. Long paths: `LongPathsEnabled` = 1 (DWORD) under
+  `HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem`.
+- **Visual Studio Build Tools 2026**, quiet, from Microsoft's bootstrapper
+  `https://aka.ms/vs/18/stable/vs_buildtools.exe` (6,032,448 bytes, its
+  Authenticode signature valid, signed by Microsoft Corporation):
+
+  ```powershell
+  vs_BuildTools.exe --quiet --wait --norestart --nocache `
+    --add Microsoft.VisualStudio.Workload.VCTools `
+    --add Microsoft.VisualStudio.Component.VC.Tools.ARM64 `
+    --add Microsoft.VisualStudio.Component.Windows11SDK.26100
+  ```
+
+  It exited 0 after 7.2 minutes. `vswhere` reports Visual Studio Build Tools
+  2026 18.13.0 (18.13.12503.80) in
+  `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools`; MSVC tools
+  14.52.37025, with `bin\Hostarm64\arm64\cl.exe` (after `vcvarsall.bat arm64`,
+  "Compiler Version 19.52.37032 for ARM64"); the Windows SDK 10.0.26100.0.
+  Sizes: the Build Tools folder 4,113 MB, `Windows Kits\10` 1,630 MB, the
+  installer 174 MB, the package cache 42 MB (`--nocache`).
+- **Git for Windows 2.56.1.windows.2**, from its release on GitHub:
+  `Git-2.56.1.2-arm64.exe`, 72,881,112 bytes, SHA-256
+  `5ff5bb442ad5cfead030b4a3e490dc7e7d74b83f3a6b1ed85c8e66529c36cbff` (GitHub's
+  digest, checked in the VM), signed by Johannes Schindelin; installed with
+  `/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /ALLUSERS`, its
+  defaults otherwise (Git on the machine's `Path`). `C:\Program Files\Git`
+  holds 427 MB.
+- **uv 0.13.13** (`f213d1e48`, 2026-12-04), from astral-sh's release on GitHub:
+  `uv-aarch64-pc-windows-msvc.zip`, 15,906,291 bytes, SHA-256
+  `c01879cbb34ff21add63abe9a3ff44ce164eebf630b559b9a0fc3776604a86b9` (the
+  release's `.sha256`); `uv.exe` (31,614,768 bytes), `uvx.exe` and `uvw.exe`
+  into `C:\Users\tomas\.local\bin`, where uv's own installer puts them.
+- **just 1.59.0**, from casey's release on GitHub:
+  `just-1.59.0-aarch64-pc-windows-msvc.zip`, 2,098,112 bytes, SHA-256
+  `a72808bc8f8028c25aaae87cf26405d2bd85d2769a779380b344c69607216971` (the
+  release's `SHA256SUMS`); `just.exe` (5,016,064 bytes) into the same folder,
+  which was added to the user's `Path`. A new SSH session finds `git`, `uv` and
+  `just`.
+- **Two agents set it up at once**, so some tools were installed twice. The
+  first, as SYSTEM through `prlctl exec`, installed Git for Windows
+  2.56.1.windows.1 (`Git-2.56.1-arm64.exe`, 64,405,736 bytes) into
+  `C:\Program Files\Git`, which the second's 2.56.1.windows.2 then installed
+  over; and uv 0.13.13 and just 1.59.0, from the same archives and checksums as
+  above, into `C:\Program Files\uv` and `C:\Program Files\just`, both on the
+  machine's `Path`, which Windows reads before the user's. Its scripts and
+  downloads, about 90 MB, were in `C:\ProgramData\sqlearn-setup\`. Cleaned up on
+  2026-12-11, on Tomas's word ("feel free to clean up and set all as you need in
+  windows"): `C:\Program Files\uv` and `C:\Program Files\just` were taken off
+  the machine's `Path` and deleted, `C:\ProgramData\sqlearn-setup\` deleted (123
+  MB in all), and the 1,054 `dd_*.log` files Visual Studio's installer left in
+  `%TEMP%` (94 MB) deleted. Now `where uv just` finds only
+  `C:\Users\tomas\.local\bin` (uv 0.13.13, just 1.59.0), the machine's `Path`
+  ends at `C:\Program Files\Git\cmd`, and one Git for Windows is registered
+  (2.56.1.windows.2). The 2026-12-11 check also found about 12 GB of Windows
+  Update's Delivery Optimization cache under
+  `C:\Windows\ServiceProfiles\NetworkService`, which is Windows' own; on
+  2026-12-11 it was cleared with `Delete-DeliveryOptimizationCache -Force` (2.5
+  GB freed, `C:` then 155.0 GB free). Git for Windows' arm64 build runs an x64
+  MSYS2 `bash.exe` (`x86_64-pc-cygwin`, seen in 2.56.1.windows.1) under
+  emulation.
+
+- **Three more, found by the first runs** (2026-12-11, on Tomas's word; part
+  4's probe, the build loop's index plan, "Measured"): Visual Studio's C++
+  CMake tools, for DuckDB's step, which stays a CMake build that Bazel
+  starts until part 5 (`setup.exe modify --installPath <BuildTools>
+  --add Microsoft.VisualStudio.Component.VC.CMake.Project --quiet
+  --norestart --nocache`, 0.4 minutes, 50 MB: cmake 4.3.1-msvc1, Ninja
+  1.13.2); its AddressSanitizer, whose runtime the dev test programs link
+  (`--add Microsoft.VisualStudio.Component.VC.ASAN`, the same way, 0.6
+  minutes, 999 MB, `clang_rt.asan_static_runtime_thunk-aarch64.lib` in
+  `VC\Tools\MSVC\14.52.37025\lib\arm64`); and ccache 4.14.3, the pin of
+  `just/tools.just`, from ccache's release on GitHub:
+  `ccache-4.14.3-windows-aarch64.zip`, 1,317,256 bytes, SHA-256
+  `4c12ee652936c83b7730ff16f93c86e9e905a91aed9549ce1304185f33c8b3e4`,
+  unpacked into `C:\Users\tomas\.local\ccache` (3.4 MB), its folder added to
+  the user's `Path`. A component added after Bazel first fetched `@sq_msvc`
+  is not seen until `tools\bin\bazel fetch --config=dev --force
+  --repo=@sq_msvc` runs in the clone.
+- **The clone**, made by hand once, empty, for the first run's push to fill:
+  `mkdir D:\src` and `git init --quiet D:\src\sqlearn`, over SSH. The
+  push brings the history; the clone's submodules come from their upstreams.
+
+After task 1's installs `C:` had 170.8 GB free and `D:` 125.8 GB; after the
+first runs, 163.4 GB and 122 GB. The VM is left suspended
+(`prlctl suspend "Windows 11"`); `prlctl start "Windows 11"` resumes it, and
+`sshd` answers without anyone signing in.
+
+How it runs (measured 2026-12-11; the index plan, "Measured", part 4):
+`just test windows-vm engine python sql` passes (155 passed, 425 skipped as
+incompatible, none failed); the first run builds DuckDB there, 29 min 7 s cold;
+a warm run of it takes 43 s to 54 s; one changed line of `error.cpp`, 23 s
+for `just test windows-vm engine` alone. The VM
+resumes in 4.1 s and cold-starts in 14 s; running it holds about 8.4 GB of the
+Mac's memory, and suspended none, its suspend image 3.1 GB. How to run it and
+clean it: [testing](testing.md), "On the Windows machine".
+
+Its caches are trimmed inside it at the end of each `just` command there;
+`just clean windows-vm` trims them now and, when the machine was stopped,
+compacts its disk images on the Mac, which the Mac's daily clean also does once
+a week for a stopped machine. Each store, its bound and its cleaner:
+[the stores](stores.md), "The Windows machine"
+([ADR 0092](../adr/0092-windows-arm64-is-built-on-the-mac-too.md)).
+
 ### Bazel
 
 Bazel builds the C++ and runs every check and test

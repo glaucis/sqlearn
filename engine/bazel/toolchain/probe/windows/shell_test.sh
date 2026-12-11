@@ -11,7 +11,9 @@
 #   .bazelrc), not a manifest alone, nor copies;
 # - Bazel's output base (bazel info output_base, given as SQ_OUTPUT_BASE) is
 #   under the short root C:/sqb (engine/bazel/windows_runner.bazelrc), for
-#   MSVC's 260-character paths;
+#   MSVC's 260-character paths, or under the root SQ_BAZEL_OUTPUT_ROOT names
+#   when set: the Windows machine's D:/sqb (validation/_windows_vm.py), which
+#   GitHub's runners never set;
 # - the stores bazel.yml saves are in the cache root (SQ_CACHE, which
 #   bazel.yml sets and tools/bazel_cache_rc.sh writes into .bazelrc.cache):
 #   the root is of Windows' spelling, C:/Users/..., since Bazel, ccache
@@ -87,12 +89,13 @@ fi
 
 # The output base.
 base=${SQ_OUTPUT_BASE:-}
+root=${SQ_BAZEL_OUTPUT_ROOT:-C:/sqb}
 if [ -z "$base" ]; then
     fail "SQ_OUTPUT_BASE is not set" \
-        "bazel.yml writes it from bazel info output_base before the tests"
-elif ! under "$base" "C:/sqb"; then
-    fail "the output base $base is not under C:/sqb" \
-        "copy engine/bazel/windows_runner.bazelrc to the runner's home .bazelrc (bazel.yml)"
+        "bazel.yml writes it from bazel info output_base before the tests, and the Windows machine's tools/bazel_info_env.sh"
+elif ! under "$base" "$root"; then
+    fail "the output base $base is not under $root" \
+        "copy engine/bazel/windows_runner.bazelrc to the runner's home .bazelrc (bazel.yml), or, in the Windows machine, check that its home .bazelrc names SQ_BAZEL_OUTPUT_ROOT's root"
 else
     echo "output base: $base"
 fi

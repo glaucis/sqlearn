@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from validation import _command, _linux_vm, _remote
+from validation import _command, _linux_vm, _remote, _windows_vm
 
 JUSTFILE = """
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -92,10 +92,11 @@ def repo(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_linux_clean(monkeypatch):
-    """The Linux machine's clean stands in: a command's daily trim would
-    otherwise run the real one, safe only while no ``container`` is on the
-    PATH."""
+    """The machines' daily cleans stand in: a command's daily trim would
+    otherwise run the real ones, the Linux machine's with ``container`` and
+    the Windows machine's compaction with Parallels' tools."""
     monkeypatch.setattr(_linux_vm, "clean", lambda **_: [])
+    monkeypatch.setattr(_windows_vm, "compact", lambda *_, **__: [])
 
 
 def calls(repo):
@@ -359,7 +360,7 @@ def test_a_dry_run_in_the_linux_machine_is_dry_there(repo, monkeypatch):
     assert given[0][1] == {"options": [], "dry": True}
 
 
-@pytest.mark.parametrize("task", ["verify", "clean", "fmt"])
+@pytest.mark.parametrize("task", ["verify", "fmt"])
 def test_the_linux_machine_takes_check_test_validate_and_build_alone(
     repo, monkeypatch, capfd, task
 ):
@@ -369,6 +370,44 @@ def test_the_linux_machine_takes_check_test_validate_and_build_alone(
     words = ["linux-vm"] if task == "verify" else ["linux-vm", "stale"]
     assert _command.run(task, words, repo) == 2
     assert "Fix:" in capfd.readouterr().err
+
+
+def test_the_windows_machine_runs_the_command_inside(repo, monkeypatch):
+    """``windows-vm`` hands the task, its types read, the depth, the options
+    given and dry to the Windows machine, whose exit code is the command's;
+    nothing runs on the Mac, nor in the Linux machine."""
+    given = []
+    monkeypatch.setenv("SQ_FLAVOR", "tsan")
+    monkeypatch.setattr(_linux_vm, "run", lambda *args, **more: pytest.fail("ran"))
+    monkeypatch.setattr(
+        _windows_vm, "run", lambda *args, **more: given.append((args, more)) or 5
+    )
+    assert _command.run("test", ["windows-vm", "engine", "python", "deep"], repo) == 5
+    assert given == [
+        (
+            (repo, "test", ("python", "engine"), "deep"),
+            {"options": ["flavor=tsan"], "dry": False},
+        )
+    ]
+    assert calls(repo) == []
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.delenv("SQ_FLAVOR")
+    assert _command.run("build", ["windows-vm", "engine"], repo) == 5
+    assert given[-1][1] == {"options": [], "dry": True}
+
+
+@pytest.mark.parametrize("task", ["verify", "fmt"])
+def test_the_windows_machine_takes_check_test_validate_and_build_alone(
+    repo, monkeypatch, capfd, task
+):
+    """Another task in the Windows machine is refused with a Fix: line
+    naming it, and nothing starts."""
+    monkeypatch.setattr(_windows_vm, "run", lambda *args, **more: pytest.fail("ran"))
+    words = ["windows-vm"] if task == "verify" else ["windows-vm", "stale"]
+    assert _command.run(task, words, repo) == 2
+    err = capfd.readouterr().err
+    assert "the Windows machine" in err
+    assert "Fix:" in err
 
 
 BUILDS = "".join(
@@ -432,7 +471,9 @@ def test_the_command_imports_and_runs_without_the_machines_modules():
         "from validation import _command\n"
         "sys.platform = 'win32'\n"
         "_command._clean_linux_machine()\n"
+        "_command._compact_windows_machine(_command.HOME, 0.0)\n"
         "assert 'validation._linux_vm' not in sys.modules, 'imported'\n"
+        "assert 'validation._windows_vm' not in sys.modules, 'imported'\n"
     )
     done = subprocess.run(
         [sys.executable, "-c", script],
@@ -1157,6 +1198,107 @@ def test_a_command_cleans_the_linux_machine_when_due(repo, monkeypatch):
     assert seen == [1]
 
 
+def test_a_command_compacts_the_windows_machine_when_due(repo, monkeypatch):
+    """The daily clean also hands the Windows machine's compaction the cache
+    root and the time, once a day; the compaction judges its own week."""
+    seen = []
+
+    def stamps(root, now, **_):
+        """Stand in for the cleaner: write the stamp, remove nothing."""
+        root.mkdir(parents=True, exist_ok=True)
+        (root / ".trimmed").touch()
+        return []
+
+    monkeypatch.setattr(_command._stores, "trim_root", stamps)
+    monkeypatch.setattr(_linux_vm, "clean", lambda **k: [])
+    monkeypatch.setattr(
+        _windows_vm, "compact", lambda root, now, **k: seen.append(root) or []
+    )
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert seen == [repo.parent / "cache"]
+
+
+def test_a_control_c_in_the_daily_compaction_gives_130(repo, monkeypatch, capfd):
+    """A Ctrl-C during the Windows machine's compaction, at the end of a
+    command that passed, ends it with 130, the shell's code, never a
+    traceback, and not with the command's own 0."""
+
+    def stamps(root, now, **_):
+        root.mkdir(parents=True, exist_ok=True)
+        (root / ".trimmed").touch()
+        return []
+
+    def interrupted(root, now, **_):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_command._stores, "trim_root", stamps)
+    monkeypatch.setattr(_windows_vm, "compact", interrupted)
+    monkeypatch.chdir(repo)
+    try:
+        code = _command.cli(["test", "local", "python"])
+    except KeyboardInterrupt:
+        pytest.fail("the Ctrl-C left the command as a traceback")
+    assert code == 130
+    assert "Traceback" not in capfd.readouterr().err
+
+
+def test_the_daily_clean_judges_the_output_root_the_machine_names(
+    repo, monkeypatch, tmp_path
+):
+    """In the Windows machine, whose Bazel output root is outside the cache
+    root, the daily clean judges the one ``SQ_BAZEL_OUTPUT_ROOT`` names."""
+    given = []
+    monkeypatch.setenv("SQ_BAZEL_OUTPUT_ROOT", str(tmp_path / "sqb"))
+    monkeypatch.setattr(
+        _command._stores, "trim_root", lambda *a, **k: given.append(k) or []
+    )
+    assert _command.run("test", ["local", "python"], repo) == 0
+    assert given[0]["output_root"] == tmp_path / "sqb"
+
+
+def test_clean_in_the_linux_machine_runs_its_clean_now(repo, monkeypatch, capfd):
+    """``just clean linux-vm`` removes the Linux machine's leftovers now, as
+    the daily clean does, and says when there were none."""
+    seen = []
+    monkeypatch.setattr(_linux_vm, "run", lambda *a, **k: pytest.fail("ran"))
+    monkeypatch.setattr(_linux_vm, "clean", lambda **k: seen.append(k) or [])
+    assert _command.run("clean", ["linux-vm"], repo) == 0
+    assert len(seen) == 1
+    assert "nothing" in capfd.readouterr().err
+    assert calls(repo) == []
+
+
+def test_a_dry_clean_in_the_linux_machine_removes_nothing(repo, monkeypatch, capfd):
+    """dry=yes says what the clean would remove, and removes nothing."""
+    monkeypatch.setenv("SQ_DRY", "yes")
+    monkeypatch.setattr(_linux_vm, "clean", lambda **k: pytest.fail("cleaned"))
+    assert _command.run("clean", ["linux-vm"], repo) == 0
+    assert "would remove" in capfd.readouterr().out
+
+
+def test_clean_in_the_windows_machine_runs_its_clean(repo, monkeypatch):
+    """``just clean windows-vm`` hands the checkout and dry to the Windows
+    machine's clean, whose code is the command's."""
+    given = []
+    monkeypatch.setattr(_windows_vm, "clean", lambda *a, **k: given.append((a, k)) or 4)
+    assert _command.run("clean", ["windows-vm"], repo) == 4
+    monkeypatch.setenv("SQ_DRY", "yes")
+    assert _command.run("clean", ["windows-vm"], repo) == 4
+    assert given == [((repo,), {"dry": False}), ((repo,), {"dry": True})]
+    assert calls(repo) == []
+
+
+@pytest.mark.parametrize("machine", ["linux-vm", "windows-vm"])
+def test_clean_in_a_machine_takes_no_type(repo, monkeypatch, capfd, machine):
+    """A machine's clean is the whole of it: a type is refused with a Fix:
+    line, and nothing is cleaned."""
+    monkeypatch.setattr(_linux_vm, "clean", lambda **k: pytest.fail("cleaned"))
+    monkeypatch.setattr(_windows_vm, "clean", lambda *a, **k: pytest.fail("cleaned"))
+    assert _command.run("clean", [machine, "stale"], repo) == 2
+    assert f"Fix: just clean {machine}" in capfd.readouterr().err
+
+
 def test_a_failing_linux_clean_has_its_own_line(repo, capfd, monkeypatch):
     """The Linux machine's clean failing is no fault of the cache root: its
     own warning and ``Fix:``, the command's result unchanged."""
@@ -1192,7 +1334,7 @@ def test_a_trim_that_fails_changes_no_result(repo, capfd, monkeypatch):
 def test_the_cleaners_warning_is_the_commands_own_output(repo, capfd, monkeypatch):
     """What the cleaner says goes through the command's output, not stderr."""
 
-    def warns(root, now, *, say):
+    def warns(root, now, *, say, **_):
         """Stand in for a cleaner past its total."""
         say("past the total\nFix: remove a worktree")
         return []

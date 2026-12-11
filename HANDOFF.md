@@ -3,12 +3,14 @@
 Current state of work, maintained by `/handoff`. Git history keeps earlier
 versions; finished work lives in the archived plans and specs it names.
 
-Updated: 2026-12-11 · Branch: `main` (parts 1 to 3 of the build loop merged,
-not pushed) ·
-Checks: `just verify local` and `just test linux-vm engine` (20 s) passed on
-part 3's last code change `f6c0295`; on
-`main`, `bazel.yml` green at the merge `6e27a64` on all five
-places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
+Updated: 2026-12-11 · Branch: `build-loop-part-4` (part 4 of the build loop
+built, not merged or pushed; `main` holds parts 1 to 3, not pushed) · Checks:
+`just check local all` and `just verify local` passed on the branch after the
+final review's fixes (`4b22d67` and its docs), and `just test windows-vm engine`
+(52.5 s; a second run's tests 16 s) on the host key fix `3b5274c`;
+`just test windows-vm engine python sql` last passed at task 7's measurement,
+before those fixes. On `main`, `bazel.yml` green at the merge `6e27a64` on all
+five places (macos-arm64 48143281667, linux-x64 48143287787, linux-arm64
 48143295277, windows-x64 48143300463, windows-arm64 48143308449)
 
 Verify with: `just check local all` and the test types the work touches at a
@@ -19,25 +21,49 @@ testing page's table "When each tier runs")
 ## In progress
 
 **The build loop and its caches: parts 1 to 3 of seven built and merged into
-`main` (not pushed); part 4's plan written, waiting on Tomas's review.** The
-index plan: `docs/plans/2026-12-10-build-loop.md` (every part's row, its pass
-mark and "Measured"); the design `docs/specs/build-loop.md` (approved
-2026-12-10). Part 4, Windows arm64 in Parallels:
+`main` (not pushed); part 4 built on `build-loop-part-4` (tasks 1 to 7, then
+the final whole-branch review's fixes: no run, clean or compaction while
+`prl_disk_tool` still compacts, the host key checked by name, the clean ending
+a leftover `just.exe`), not merged or pushed.**
+Measured: `just test windows-vm engine python sql` passes in the VM, 29 min
+7 s cold (DuckDB's first build there), 53.5 s warm under load 16.6 and 43 s
+under load 6.7; one line of `error.cpp` 23 s; resume 4.1 s, cold start 14 s,
+about 8.4 GB running and none suspended. The index plan:
+`docs/plans/2026-12-10-build-loop.md` (every part's row, its pass mark and
+"Measured"); the design `docs/specs/build-loop.md` (approved 2026-12-10). Part
+4, Windows arm64 in Parallels:
 `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md` (`76a5cee`), seven
-tasks, like part 3's: his steps first (the VM to 6 cores and 8 GB, a Dev Drive
-`D:`, a read-only shared folder, Visual Studio Build Tools with arm64 MSVC and
-the SDK, Git for Windows, uv, just: each download and install on his word, with
-its size), then a probe (`prlctl exec` or SSH; how the code crosses by
-`git stash create`; the Dev Drive; times; memory), then the tooling
-(`just <task> windows-vm <types>`), the stores and ADR 0092, the measurement.
-He was asked "subagent-driven, or native?" and has not answered; parts 1 to 3
-ran subagent-driven (a fresh implementer a task, a fresh reviewer a task, then
-the whole branch reviewed and its fixes re-reviewed), and the reviews found real
-faults every part. Start part 4 on a branch `build-loop-part-4` from `main`.
+tasks, like part 3's: his steps first (done: the VM to 6 cores and 8 GB, a Dev
+Drive `D:`, no shared folder, Visual Studio Build Tools with arm64 MSVC and the
+SDK, Git for Windows, uv, just, on his word; `18ac1d0` and `7ba1d49`), then a
+probe over SSH (the remote commands under cmd.exe, the `git push` into
+`refs/sqlearn/run`, the 60 s ready wait; times; memory), then the tooling
+(`just <task> windows-vm <types>`, built: `validation/_windows_vm.py`), the
+stores, `just clean windows-vm` and `just clean linux-vm` and ADR 0092 (built,
+its rulings his to overrule), the measurement. Subagent-driven, on his word
+(2026-12-11); the ledger is
+`.superpowers/sdd/2026-12-11-build-loop-part-4-windows-arm64/progress.md`
+(git-ignored). Parts 1 to 3 also ran subagent-driven (a fresh implementer a
+task, a fresh reviewer a task, then the whole branch reviewed and its fixes
+re-reviewed), and the reviews found real faults every part. Part 4 runs on the
+branch `build-loop-part-4`.
 
-The Windows VM today (read 2026-12-11, `prlctl list -i "Windows 11"`): Parallels
-27.1.0, Windows 11 26H2 arm64, suspended, 4 cores, 6 GB, one 256 GB expanded
-disk, shared networking, no host shared folders, Parallels Tools installed.
+The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
+suspended, 6 cores, 8 GB, shared networking at `10.211.55.5`, no shared folder
+(SSH only; Parallels' Shared Profile and app sharing on, as he had them). Set up
+by part 4's first task: OpenSSH with the key `~/.config/sqlearn/windows_vm_key`
+(as `tomas`, key only), the Dev Drive `D:` (ReFS, 128 GB, trusted, Defender's
+performance mode), long paths, Visual Studio Build Tools 2026 18.13.0 (MSVC
+14.52 arm64, SDK 10.0.26100), Git for Windows 2.56.1.windows.2, uv 0.13.13, just
+1.59.0, then on his word the C++ CMake tools, AddressSanitizer and ccache
+4.14.3; the clone `D:\src\sqlearn`; every step, version and size in
+`docs/architecture/setup.md`, "The Windows machine".
+`just test windows-vm engine python sql`: 155 pass, 425 skipped as incompatible
+(the targets of the two Python collection errors, `test__tools.py` and
+`test_linalg_benchmark.py`, and `wrapper_test` among them, so the errors never
+happen), `sql` left out by `just` on Windows, as on GitHub; the probe's answers
+and the pass mark in the index plan, "Measured", part 4. A session of the Claude
+app now reaches the VM.
 
 The Linux machine (part 3) as left: `sqlearn-linux` stopped, from
 `sqlearn-linux:3d9e6cad13af` (88 MB), its five volumes kept
@@ -84,10 +110,23 @@ distributions, is next and not started.
 
 ## Waiting on the user
 
-- **Part 4's plan**
-  (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`): his review, and
-  "subagent-driven or native?"; then its first task is his steps in Parallels
-  and Windows, each asked with its size. (since 2026-12-11)
+- **Part 4, from the probe**: `@sq_msvc` does not watch for the ASan DLL (a
+  component added later needs `bazel fetch --force --repo=@sq_msvc`): an
+  issue, or a line in #89? `just clean windows-vm`'s trim makes a full
+  `.venv` in the clone (432 MB), bounded by `uv.lock`; uv's cache is on `D:`
+  since `9dc675f`. The first Windows run copies DuckDB's extension kit for
+  `test_extension` one file a process (about 22 minutes beside DuckDB's
+  build): worth a look in part 5? (since 2026-12-11)
+- **Part 4's merge** of `build-loop-part-4` into `main`, and issue #107 (the
+  part's follow-ups): his word. (since 2026-12-11)
+- **ADR 0092's rulings, the agent's, his to overrule** (part 4): SSH and no
+  shared folder; the push to the VM skips the pre-push hook; the key in
+  `~/.config/sqlearn` (his settings deny `~/.ssh` to agents); Parallels' Shared
+  Profile left on; the VM's home `.bazelrc` owned by sqlearn; a run ends any
+  `just.exe` left in the VM (a run before its carry, a clean before its
+  trim); compaction only when the VM is stopped, never a suspended one; one
+  machine at a time in one direction only (a Linux run does not suspend a
+  Windows VM left running). (since 2026-12-11)
 - **ADR 0091's choices, the agent's, his to overrule** (part 3): the machine
   runs with `--masked-path NONE --read-only-path NONE` (Bazel's sandbox mounts
   `/proc`); `safe.directory '*'` in it (virtiofs flips owners); the image's
@@ -102,11 +141,9 @@ distributions, is next and not started.
 - **Spotlight and the cache root**: add `sqlearn_cache` to System Settings,
   Spotlight, Search Privacy; indexing about 32 GB drove the load to 17 to 31
   on 2026-12-10. (since 2026-12-10)
-
 - **Raise the organisation's Actions budget** to about $5 a month in GitHub's
   billing settings: still $0 with further use prevented (read 2026-12-10).
   Only the plan's GitHub part waits on it. (since 2026-12-10)
-
 - **The move to Bazel's rulings and findings, built, his to overrule**: every
   part's, one line each, in the archived index plan
   `docs/plans/archived/2026-12-03-bazel.md`, "Waiting on Tomas". The ones that
@@ -135,8 +172,9 @@ distributions, is next and not started.
     bound until Bazel's 5 idle minutes; the Windows Bazel checksums come from
     GitHub's digests, not a local `shasum`; no clang-tidy unit for the five
     Windows sources (try the image's?); `wrapper_test`'s TERM race on Windows
-    (47700385230), undiagnosed; Windows' Python tests stop at two collection
-    errors (`test__tools.py`, `test_linalg_benchmark.py`); the docs tagger
+    (47700385230), undiagnosed; Windows' two Python collection errors
+    (`test__tools.py`, `test_linalg_benchmark.py`) no longer happen, their
+    targets skipped as incompatible there (found by part 4); the docs tagger
     flips `docs/architecture/testing.md`'s `type` and wrote into a test
     fixture. (since 2026-12-04 to 2026-12-08)
 - **`sqlearn_eigh` now sorts the eigenpairs LAPACK leaves unsorted**
@@ -194,12 +232,12 @@ and cost (the runners are free: the repository is public).
 1. **The build loop and its caches** (`docs/specs/build-loop.md`, approved), by
    its index plan `docs/plans/2026-12-10-build-loop.md`: part 1, the cache
    folder, is done; part 2 (the `external` tests and sharding) is done, its
-   sweep passed; part 3 (Linux arm64) is done; part 4's plan (Windows
-   arm64 in Parallels) written, waiting on his review
-   (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`); then Windows
-   arm64, DuckDB in Bazel, `just loop` and the hooks, GitHub. Before Phase 3b,
-   on his word (2026-12-10: "Yes, all three"). It takes in the old item 2's
-   "what still runs twice" where the two meet.
+   sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
+   Parallels, `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`) is
+   built on `build-loop-part-4`, to merge on his word; next part 5, DuckDB in
+   Bazel, then `just loop` and the hooks, GitHub. Before Phase 3b, on his word
+   (2026-12-10: "Yes, all three"). It takes in the old item 2's "what still runs
+   twice" where the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the

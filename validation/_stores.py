@@ -457,19 +457,23 @@ def size(path: Path) -> int:
     Parameters
     ----------
     path : Path
-        A file or a folder. Symlinks count as themselves and are not followed.
+        A file or a folder. Symlinks, and Windows' junctions, count as
+        themselves and are not followed.
 
     Returns
     -------
     int
-        The blocks allocated to everything under `path`, in bytes.
+        The blocks allocated to everything under `path`, in bytes; on
+        Windows, whose stat gives no blocks, the files' own sizes.
     """
     try:
         info = path.lstat()
     except OSError:
         return 0
-    total = info.st_blocks * _BLOCK
-    if path.is_symlink() or not path.is_dir():
+    # Windows' stat has no st_blocks: there a file counts its bytes.
+    blocks = getattr(info, "st_blocks", None)
+    total = info.st_size if blocks is None else blocks * _BLOCK
+    if path.is_symlink() or path.is_junction() or not path.is_dir():
         return total
     try:
         with os.scandir(path) as entries:
@@ -906,11 +910,12 @@ def _alive(pid_file: Path) -> bool:
 def _served(output_root: Path) -> set[Path]:
     """Return the real paths of the install bases that a running server
     uses: each output base of `output_root` links its own (``install``), and
-    records its server's pid in ``server/server.pid.txt``."""
+    records its server's pid in ``server/server.pid.txt``. On Windows the
+    link is a junction, which ``is_symlink`` does not see."""
     used = set()
     for base in _children(output_root):
         link = base / "install"
-        if base.name == "install" or not link.is_symlink():
+        if base.name == "install" or not (link.is_symlink() or link.is_junction()):
             continue
         if _alive(base / "server" / "server.pid.txt"):
             with contextlib.suppress(OSError, RuntimeError):
@@ -967,6 +972,7 @@ def trim_root(
     *,
     say: Callable[[str], None] = _say_out,
     created: Callable[[Path], float] = _created,
+    output_root: Path | None = None,
 ) -> list[Path]:
     """Keep the cache root `root` within its bounds, then stamp it.
 
@@ -994,6 +1000,10 @@ def trim_root(
     created : callable, optional
         When a folder was created, in seconds since the epoch; its birth time
         (else its status-change time) when omitted.
+    output_root : Path, optional
+        Bazel's output root, whose output and install bases are judged;
+        :data:`BAZEL_OUTPUT_ROOT` of `root` when omitted. The Windows
+        machine's lies outside its cache root (``D:/sqb``).
 
     Returns
     -------
@@ -1001,7 +1011,8 @@ def trim_root(
         What was removed; one that cannot be is left for the next day.
     """
     removed: list[Path] = []
-    for path in _stale_bazel(root / BAZEL_OUTPUT_ROOT, now, created):
+    bazel = output_root if output_root is not None else root / BAZEL_OUTPUT_ROOT
+    for path in _stale_bazel(bazel, now, created):
         if _removed(path):
             removed.append(path)
     for name, bound in bounds.items():
@@ -1104,6 +1115,19 @@ def warning(root: Path) -> str | None:
     return "\n".join([*lines, "Fix: just clean local stale"])
 
 
+OUTPUT_ROOT_VARIABLE = "SQ_BAZEL_OUTPUT_ROOT"
+"""The variable naming Bazel's output root when it lies outside the cache
+root: the Windows machine sets it to ``D:/sqb`` for every command
+(``validation._windows_vm``), as its home ``.bazelrc`` puts it there."""
+
+
+def output_root() -> Path | None:
+    """Return Bazel's output root as ``OUTPUT_ROOT_VARIABLE`` names it,
+    None when it is not set (the root's own ``bazel/``)."""
+    named = os.environ.get(OUTPUT_ROOT_VARIABLE)
+    return Path(named) if named else None
+
+
 def _human(nbytes: int) -> str:
     """Return `nbytes` as a short size, such as ``1.5 GB``."""
     value = float(nbytes)
@@ -1203,7 +1227,10 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     ----------
     argv : sequence of str
         Nothing for the report; ``--stale`` prints the warning, if any, and
-        returns 0; ``--clean-stale`` removes what is stale.
+        returns 0; ``--clean-stale`` removes what is stale; ``--trim-root``
+        runs the daily clean now, due or not (``trim_root``, Bazel's output
+        root as ``output_root`` says), and names what it removed: the
+        Windows machine's clean on demand.
     root : Path, optional
         The checkout; the one holding this file when omitted.
 
@@ -1222,9 +1249,16 @@ def cli(argv: Sequence[str], root: Path | None = None) -> int:
     if list(argv) == ["--clean-stale"]:
         clean_stale(root)
         return 0
+    if list(argv) == ["--trim-root"]:
+        for path in trim_root(
+            cache_root_of(root), time.time(), output_root=output_root()
+        ):
+            print(f"removed {path}", flush=True)  # noqa: T201
+        return 0
     if argv:
         print(  # noqa: T201
-            "usage: python -m validation._stores [--stale | --clean-stale]",
+            "usage: python -m validation._stores "
+            "[--stale | --clean-stale | --trim-root]",
             file=sys.stderr,
         )
         return 2

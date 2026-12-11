@@ -553,7 +553,8 @@ class _Stopped(Exception):  # noqa: N818
 def lock_path() -> Path:
     """Return the lock held for a run: the machine's, so one for every
     checkout and every cache root (there is one machine, ``NAME``), in this
-    user's own caches, never in a checkout."""
+    user's own caches, never in a checkout. The Windows machine's runs hold
+    it too (``validation._windows_vm``): one machine runs at a time."""
     return Path.home() / "Library" / "Caches" / f"{NAME}.lock"
 
 
@@ -610,7 +611,10 @@ def _held(path: Path) -> Iterator[None]:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            _say(f"Another run is in the Linux machine: this one waits ({path}).")
+            _say(
+                "Another run is in the Linux or the Windows machine: this one "
+                f"waits ({path})."
+            )
             fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             yield
@@ -764,6 +768,28 @@ def _stop(spec: MachineSpec) -> bool:
             f"Fix: container stop {spec.name}"
         )
     return stopped
+
+
+def stop_if_running() -> bool:
+    """Stop the machine if it runs, for the Windows machine's run, which
+    holds the same lock: one machine at a time. Return whether it is left
+    not running; with no ``container``, or its service down, there is none
+    running. A stop that fails is said with a ``Fix:`` line."""
+    if shutil.which("container") is None:
+        return True
+    if _container("system", "status").returncode != 0:
+        return True
+    # Only its name is read, by _inspect and _stop alike.
+    spec = MachineSpec(name=NAME, cpus=0, memory="", mounts=())
+    try:
+        machine = _inspect(spec)
+    except ValueError as error:
+        _say(str(error))
+        return False
+    if machine is None or machine["status"]["state"] != "running":
+        return True
+    _say(f"Stopping the Linux machine {NAME}: one machine runs at a time.")
+    return _stop(spec)
 
 
 def _ready(spec: MachineSpec) -> int:

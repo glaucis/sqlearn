@@ -77,11 +77,13 @@ built.
   7) built 2026-12-07 to 2026-12-08 and merged 2026-12-08, and CMake builds none
      of our code. The build loop and its caches (spec
      `docs/specs/build-loop.md`, index plan
-     `docs/plans/2026-12-10-build-loop.md`, ADR 0091): parts 1 to 3 are built
-     (one cache folder, the never-cached tests cached, Linux arm64 on the Mac in
-     Apple's `container`). **Next:** part 4, Windows arm64 in Parallels
-     (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`, waiting on
-     Tomas's review), then parts 5 to 7; then Phase 3b (#81), the distribution
+     `docs/plans/2026-12-10-build-loop.md`, ADRs 0091 and 0092): parts 1 to 3
+     are built and merged (one cache folder, the never-cached tests cached,
+     Linux arm64 on the Mac in Apple's `container`); part 4, Windows arm64 in
+     Parallels (`docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`), is
+     built on the branch `build-loop-part-4`, not merged, its merge on Tomas's
+     word. **Next:** part 5, DuckDB in Bazel, then parts 6 and 7; then Phase
+     3b (#81), the distribution
      functions; the audit of what still runs twice
      (`docs/plans/2026-12-04-bazel-audit-by-change.md`) and the review of the
      tooling's size between phases, on Tomas's word; from `HANDOFF.md`'s "Next
@@ -164,8 +166,9 @@ Rules from the ADRs:
   that creates it (0082).
 - No bot opens update pull requests: the tools, `uv.lock`, the actions' pins
   and the submodules move by hand, in their own commits (0086).
-- The Mac builds and tests macOS and Linux arm64 (in Apple's container);
-  Windows and Linux x64 on GitHub's runners (0083, 0091).
+- The Mac builds and tests macOS, Linux arm64 (in Apple's container) and
+  Windows arm64 (in Parallels); Linux x64 and Windows x64 on GitHub's runners
+  (0083, 0091, 0092).
 - Python 3.12 is the floor (0007). Every task runs through `just` (0008).
 - British English in prose, American spelling in identifiers (0010).
 - sqlearn ships, generates and fetches no datasets: the user brings their
