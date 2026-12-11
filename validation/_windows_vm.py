@@ -56,7 +56,20 @@ RUN_REF = "refs/sqlearn/run"
 """The one ref of the clone's that a run's snapshot is pushed to, forced each
 run: never a branch, so a push never meets the clone's checked-out one."""
 
-BAZEL_SH = "C:\\Program Files\\Git\\bin\\bash.exe"
+GIT_ROOT = "C:\\Program Files\\Git"
+"""Git for Windows' folder in the machine, its installer's default."""
+
+
+def git_paths() -> tuple[str, str, str]:
+    """Return what the machine runs of Git for Windows, all under
+    ``GIT_ROOT``: Bazel's shell (``BAZEL_SH``), the folders put first on the
+    ``PATH`` (``GIT_BIN``) and the push's receive-pack (``RECEIVE_PACK``)."""
+    bash = f"{GIT_ROOT}\\bin\\bash.exe"
+    receive = f'"{bash.replace(chr(92), "/")}" -c "eval git receive-pack $0"'
+    return bash, f"{GIT_ROOT}\\bin;{GIT_ROOT}\\usr\\bin", receive
+
+
+BAZEL_SH = git_paths()[0]
 """The bash Bazel's shell actions run in, as ``bazel.yml`` sets it."""
 
 RUNNER_BAZELRC = Path("engine") / "bazel" / "windows_runner.bazelrc"
@@ -113,7 +126,7 @@ Bazel's server, detached from it, is left warm."""
 NOT_FOUND = 128
 """``taskkill``'s code when no such process runs."""
 
-GIT_BIN = "C:\\Program Files\\Git\\bin;C:\\Program Files\\Git\\usr\\bin"
+GIT_BIN = git_paths()[1]
 """Git for Windows' bash and its tools, put first on the ``PATH`` of every
 command run in the machine: ``just``'s recipes run in ``bash`` (the root
 justfile's ``shell``), and the installer puts only ``Git\\cmd`` on the
@@ -234,18 +247,34 @@ def _ssh(spec: VmSpec) -> list[str]:
     ]
 
 
-RECEIVE_PACK = '"C:/Program Files/Git/bin/bash.exe" -c "eval git receive-pack $0"'
+RECEIVE_PACK = git_paths()[2]
 """The program a push runs in the machine. git names the clone to it in
 single quotes (``'D:/src/sqlearn'``), which ``cmd.exe``, Windows' OpenSSH's
 shell, passes on as part of the path (``does not appear to be a git
 repository``, seen 2026-12-11); Git for Windows' bash gets them as ``$0`` and
-its ``eval`` takes them off."""
+its ``eval`` takes them off. Seen to work for this path, plain words alone:
+``clone_url`` refuses a clone path with a space or a quote."""
 
 
 def clone_url(spec: VmSpec) -> str:
     """Return the URL ``git push`` gives the clone: scp's form, the Windows
-    path with forward slashes (``tomas@host:D:/src/sqlearn``)."""
-    return f"{spec.user}@{spec.ssh_host}:{spec.clone.replace(chr(92), '/')}"
+    path with forward slashes (``tomas@host:D:/src/sqlearn``).
+
+    Raises
+    ------
+    ValueError
+        For a clone path that is not one plain word (``_SAFE_WORD``), which
+        ``RECEIVE_PACK``'s ``eval`` would split or unquote, with a ``Fix:``
+        line.
+    """
+    path = spec.clone.replace(chr(92), "/")
+    if not _SAFE_WORD.fullmatch(path):
+        raise ValueError(
+            f"The Windows machine's clone path {spec.clone!r} is not one plain "
+            "word, which the push's receive-pack is seen to pass on.\n"
+            "Fix: keep the clone at a path without spaces or quotes (CLONE)"
+        )
+    return f"{spec.user}@{spec.ssh_host}:{path}"
 
 
 def push_args(spec: VmSpec, commit: str, url: str | None = None) -> list[str]:

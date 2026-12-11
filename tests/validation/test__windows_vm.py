@@ -335,6 +335,38 @@ def test_the_push_survives_cmds_quotes(
     assert not any(a.startswith("--receive-pack") for a in local)
 
 
+def test_git_for_windows_is_named_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bazel's shell, the PATH's Git folders and the push's receive-pack all
+    come from one folder of Git for Windows: moving it moves all three."""
+    monkeypatch.setattr(_windows_vm, "GIT_ROOT", "E:\\Git")
+    assert _windows_vm.git_paths() == (
+        "E:\\Git\\bin\\bash.exe",
+        "E:\\Git\\bin;E:\\Git\\usr\\bin",
+        '"E:/Git/bin/bash.exe" -c "eval git receive-pack $0"',
+    )
+    assert (
+        _windows_vm.BAZEL_SH,
+        _windows_vm.GIT_BIN,
+        _windows_vm.RECEIVE_PACK,
+    ) == (
+        "C:\\Program Files\\Git\\bin\\bash.exe",
+        "C:\\Program Files\\Git\\bin;C:\\Program Files\\Git\\usr\\bin",
+        '"C:/Program Files/Git/bin/bash.exe" -c "eval git receive-pack $0"',
+    )
+
+
+@pytest.mark.parametrize("clone", ["D:\\my src\\sqlearn", "D:\\src\\it's"])
+def test_a_clone_path_the_push_cannot_name_is_refused(
+    spec: _windows_vm.VmSpec, clone: str
+) -> None:
+    """The receive-pack's eval is seen to work for a plain path alone: a
+    clone path with a space or a quote is refused with a Fix: line."""
+    odd = dataclasses.replace(spec, clone=clone)
+    with pytest.raises(ValueError, match="Fix:"):
+        _windows_vm.clone_url(odd)
+    assert _windows_vm.clone_url(spec) == "tomas@10.211.55.5:D:/src/sqlearn"
+
+
 # A run in the machine (``run``), with stand-ins for ``prlctl``, ``ssh`` and
 # ``container`` first on the PATH: each writes its words, tab-separated, into
 # one ``calls`` file, so their order shows. ``prlctl`` keeps the machine's
