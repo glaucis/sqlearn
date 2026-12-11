@@ -19,22 +19,27 @@ testing page's table "When each tier runs")
 ## In progress
 
 **The build loop and its caches: parts 1 to 3 of seven built and merged into
-`main` (not pushed); part 4 under way on `build-loop-part-4`, its task 1 (the
-Windows VM's setup) done.** The
-index plan: `docs/plans/2026-12-10-build-loop.md` (every part's row, its pass
-mark and "Measured"); the design `docs/specs/build-loop.md` (approved
-2026-12-10). Part 4, Windows arm64 in Parallels:
+`main` (not pushed); part 4 under way on `build-loop-part-4`: tasks 1, 3, 4, 5
+and 6 done and reviewed (`953263b` to `1442abf`), tasks 2 and 7 and task 5's
+real run waiting on this app reaching the VM.** The index plan:
+`docs/plans/2026-12-10-build-loop.md` (every part's row, its pass mark and
+"Measured"); the design `docs/specs/build-loop.md` (approved 2026-12-10). Part
+4, Windows arm64 in Parallels:
 `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md` (`76a5cee`), seven
 tasks, like part 3's: his steps first (done: the VM to 6 cores and 8 GB, a Dev
 Drive `D:`, no shared folder, Visual Studio Build Tools with arm64 MSVC and the
 SDK, Git for Windows, uv, just, on his word; `18ac1d0` and its fix), then a
-probe over SSH (how the code crosses by `git stash create`; the Dev Drive;
-times; memory), then the tooling
-(`just <task> windows-vm <types>`), the stores and ADR 0092, the measurement.
-He was asked "subagent-driven, or native?" and has not answered; parts 1 to 3
-ran subagent-driven (a fresh implementer a task, a fresh reviewer a task, then
-the whole branch reviewed and its fixes re-reviewed), and the reviews found real
-faults every part. Part 4 runs on the branch `build-loop-part-4`.
+probe over SSH (the remote commands under cmd.exe, the `git push` into
+`refs/sqlearn/run`, the 60 s ready wait; times; memory), then the tooling
+(`just <task> windows-vm <types>`, built: `validation/_windows_vm.py`), the
+stores, `just clean windows-vm` and `just clean linux-vm` and ADR 0092 (built,
+its rulings his to overrule), the measurement. Subagent-driven, on his word
+(2026-12-11); the ledger is
+`.superpowers/sdd/2026-12-11-build-loop-part-4-windows-arm64/progress.md`
+(git-ignored). Parts 1 to 3 also ran subagent-driven (a fresh implementer a
+task, a fresh reviewer a task, then the whole branch reviewed and its fixes
+re-reviewed), and the reviews found real faults every part. Part 4 runs on the
+branch `build-loop-part-4`.
 
 The Windows VM today (2026-12-11): Parallels 27.1.0, Windows 11 26H2 arm64,
 suspended [assumed], 6 cores, 8 GB, shared networking at `10.211.55.5`, no
@@ -97,8 +102,14 @@ distributions, is next and not started.
   the VM at `10.211.55.5`, even outside the sandbox, so it cannot reach the VM
   over SSH (the key `~/.config/sqlearn/windows_vm_key`). Turn on Local Network
   for the Claude app in System Settings, Privacy & Security, then restart the
-  app. Also open: "subagent-driven or native?" for the rest of part 4.
-  (since 2026-12-11)
+  app; then task 2 (the probe), task 5's real `just test windows-vm engine`
+  and task 7 (the measurements) run. (since 2026-12-11)
+- **ADR 0092's rulings, the agent's, his to overrule** (part 4): SSH and no
+  shared folder; the push to the VM skips the pre-push hook; the key in
+  `~/.config/sqlearn` (his settings deny `~/.ssh` to agents); Parallels' Shared
+  Profile left on; the VM's home `.bazelrc` owned by sqlearn; a run ends any
+  `just.exe` left in the VM; compaction only when the VM is stopped, never a
+  suspended one. (since 2026-12-11)
 - **ADR 0091's choices, the agent's, his to overrule** (part 3): the machine
   runs with `--masked-path NONE --read-only-path NONE` (Bazel's sandbox mounts
   `/proc`); `safe.directory '*'` in it (virtiofs flips owners); the image's
@@ -207,10 +218,11 @@ and cost (the runners are free: the repository is public).
    folder, is done; part 2 (the `external` tests and sharding) is done, its
    sweep passed; part 3 (Linux arm64) is done; part 4 (Windows arm64 in
    Parallels, `docs/plans/2026-12-11-build-loop-part-4-windows-arm64.md`): task
-   1, the VM's setup, done; task 2, the probe, waits on Local Network for the
-   Claude app (above); then DuckDB in Bazel, `just loop` and the hooks, GitHub.
-   Before Phase 3b, on his word (2026-12-10: "Yes, all three"). It takes in the
-   old item 2's "what still runs twice" where the two meet.
+   1 and tasks 3 to 6 done; task 2 (the probe), task 5's real run and task 7
+   wait on Local Network for the Claude app (above); then DuckDB in Bazel,
+   `just loop` and the hooks, GitHub. Before Phase 3b, on his word (2026-12-10:
+   "Yes, all three"). It takes in the old item 2's "what still runs twice" where
+   the two meet.
 2. **Phase 3b (#81), the distribution functions**: the normal, t, chi² and F
    distributions, Boost.Math tried first, each validated against mpmath; they
    unlock the p-value selectors. Its own spec first (brainstorming, then the
