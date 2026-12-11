@@ -34,10 +34,11 @@ runs macOS 27.2.1, 16 GB, 8 cores), Ubuntu 24.04 arm64, Bazel 9.3.3 and the
 locked tools as on GitHub's `linux-arm64` place, bash and Python 3.12 under
 uv for the driver, pytest with a stand-in `container` for its tests.
 
-**Spec:** [the build loop and its caches](../specs/build-loop.md): "Linux arm64
-is built and tested on the Mac too", "Each machine keeps its own caches", "The
-agent's calls" (the Linux VM follows GitHub's Linux; the cache folder's path;
-the VMs' setup). **Index:** [the index plan](2026-12-10-build-loop.md), part 3.
+**Spec:** [the build loop and its caches](../../specs/build-loop.md): "Linux
+arm64 is built and tested on the Mac too", "Each machine keeps its own caches",
+"The agent's calls" (the Linux VM follows GitHub's Linux; the cache folder's
+path; the VMs' setup). **Index:** [the index plan](../2026-12-10-build-loop.md),
+part 3.
 
 ## Global constraints
 
