@@ -408,13 +408,22 @@ def carry(
         ),
     )
     for step, command in zip(CLONE_STEPS, clone_commands(spec, commit), strict=True):
+        # The clone fetches each submodule's pin from its upstream: a
+        # submodule at a commit made on the Mac alone is not there.
+        pinned = (
+            "; a submodule at a commit missing from its upstream (made on this "
+            "Mac alone) cannot be fetched there: push that commit to the "
+            "submodule's upstream, or check out one it has"
+            if step == "the clone's submodules' update"
+            else ""
+        )
         _run(
             wrap(command),
             cwd=where,
             step=step,
             fix=(
-                f"Fix: read git's message above; if the clone {spec.clone} is "
-                "broken, clone it again"
+                f"Fix: read git's message above{pinned}; if the clone "
+                f"{spec.clone} is broken, clone it again"
             ),
         )
 

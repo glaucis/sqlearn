@@ -301,6 +301,32 @@ def test_a_moved_submodule_crosses(tmp_path: Path, gitenv: None) -> None:
     assert git(clone / "third_party/up", "rev-parse", "HEAD") == second
 
 
+def test_a_submodule_at_a_commit_of_the_macs_alone_is_named(
+    tmp_path: Path, gitenv: None
+) -> None:
+    """A submodule whose HEAD is a commit made on the Mac and missing from
+    its upstream cannot be fetched by the clone: the carry fails at the
+    submodules' update, and its Fix: line names that case and its cure."""
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    git(upstream, "init", "-q")
+    git(upstream, "commit", "-q", "--allow-empty", "-m", "first")
+    root = mac(tmp_path)
+    git(root, "submodule", "add", "-q", str(upstream), "third_party/up")
+    git(root, "commit", "-q", "-m", "the submodule")
+    spec = clone_of(tmp_path, root)
+    git(root / "third_party/up", "commit", "-q", "--allow-empty", "-m", "local")
+
+    with pytest.raises(_windows_vm.CarryError) as failed:
+        carry_here(spec, root, _windows_vm.snapshot(root))
+    message = str(failed.value)
+    assert message.startswith("the clone's submodules' update ")
+    fix = message.splitlines()[-1]
+    assert fix.startswith("Fix: ")
+    assert "missing from its upstream" in fix
+    assert "push" in fix
+
+
 def test_a_failed_carry_says_how_to_fix(tmp_path: Path, gitenv: None) -> None:
     """A refused push, or a folder that is no repository, gives a message
     with a Fix: line, never a traceback of git's."""
