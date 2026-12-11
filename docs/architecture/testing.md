@@ -310,14 +310,17 @@ resumes (#89).
 ## On the Linux machine
 
 Linux arm64 is also checked on this Mac, before anything is pushed: `linux-vm`
-is a place of its own, a machine of Apple's `container` that stands for
-GitHub's `linux-arm64` (ADR 0091). `just test linux-vm engine python sql` runs
+is a place of its own, a machine of Apple's `container` that stands for GitHub's
+`linux-arm64` (ADR 0091). `just test linux-vm engine python sql` runs
 `just test local engine python sql` in the machine on the checkout as it is,
 committed or not, then stops it; `check`, `test`, `validate` and `build` run
-there, `verify` does not. The machine's Bazel runs the by-change tier of a
-Linux place, with Bazel's `linux-sandbox`, from its own caches; what it does
-changes nothing the Mac's own commands see. How to run it, what the first run
-costs and its exit codes: [setup](setup.md), "The Linux machine".
+there, `verify` does not. The machine's Bazel selects the tests as `just` does
+on the Mac, leaving out the `full` and `push` tags (`LEFT_OUT` of
+`validation/_bazel.py`), with Bazel's `linux-sandbox`, from its own caches; so
+`pins_test`, tagged `push`, runs in GitHub's `linux-arm64` by-change run and not
+in the machine. What it does changes nothing the Mac's own commands see. How to
+run it, what the first run costs and its exit codes: [setup](setup.md), "The
+Linux machine".
 
 GitHub stays the clean check: the machine is a fast loop before a push, not
 its stand-in. `bazel.yml`'s `linux-arm64` runs what is pushed, from a clean

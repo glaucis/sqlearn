@@ -353,7 +353,10 @@ builder; Tomas may overrule any:
   (`RATTLER_CACHE_DIR`). Its default on the Mac is the folder beside the main
   checkout, found from `git rev-parse --git-common-dir`, so every worktree
   gets the same; never written as one person's path. In the Linux VM it lies
-  outside the shared home folder, on the VM's own disk (`/opt/sqlearn_cache`);
+  outside the shared home folder, on the VM's own disk (`/opt/sqlearn_cache`;
+  corrected 2026-12-11: as built in part 3, a volume of the machine mounted at
+  the Mac's cache root path, so the Bazel wrapper writes the same
+  `.bazelrc.cache`);
   on Windows `D:\sqlearn_cache`; on GitHub's runners `~/.cache/sqlearn`, as
   today.
 - **The loop is a command of its own**, `just loop`, which the hooks call;

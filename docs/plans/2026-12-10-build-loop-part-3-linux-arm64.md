@@ -21,8 +21,10 @@ as a lightweight VM, Apache-2.0), from Ubuntu 24.04 arm64 pinned by digest, 8 GB
 and 6 cores. It sees the checkout at the same path as the Mac, bind-mounted
 from the home folder, so nothing is copied; what must differ by platform lies
 on volumes of the machine's own disk, mounted over the checkout's paths
-(`tools/.pixi`, `tools/.pixi-bin`, `tools/bin`, `.venv`, `build/`), and its
-caches in `/opt/sqlearn_cache`, a volume. A new `<where>` of `just`,
+(`tools/.pixi`, `tools/.pixi-bin`, `.venv`, `build/`; `tools/bin` stays shared,
+as task 4 built it), and its caches on a volume mounted at the Mac's cache root
+path, so the Bazel wrapper finds the same root (as built, after task 2's
+probe). A new `<where>` of `just`,
 `linux-vm`, starts the machine, runs the same `just <task> local <types>` in
 it, and stops it, under a lock so one VM loop runs at a time. Task 2's probe
 proves this layout before any of it is built.
@@ -49,10 +51,11 @@ The index plan's, and these from the spec:
   and 6 cores; one VM loop at a time.
 - Compiled natively in the machine, never cross-compiled; the compiler,
   libstdc++, Python and Bazel from the locks, as on GitHub's `linux-arm64`.
-- The machine's caches on its own disk, `/opt/sqlearn_cache`, the Mac's
-  layout (`bazel/`, `bazel-disk/`, `bazel-repo/`, `uv/`, `pixi/`); never on
-  the shared folder. Each on `docs/architecture/stores.md` with its owner,
-  bound and cleaner (ADR 0082) in the commit that makes it.
+- The machine's caches on its own disk, the volume `sqlearn-linux-cache` mounted
+  at the Mac's cache root path (as built, after task 2's probe), the Mac's
+  layout (`bazel/`, `bazel-disk/`, `bazel-repo/`, `uv/`, `pixi/`); never on the
+  shared folder. Each on `docs/architecture/stores.md` with its owner, bound and
+  cleaner (ADR 0082) in the commit that makes it.
 - Nothing the machine writes may change what the Mac's own commands see: no
   file of the checkout rewritten for Linux, no Mac Bazel server restarted.
 - Linux x64 and Windows stay on GitHub; this part touches no workflow but
@@ -178,7 +181,7 @@ cannot be moved by `fetch.sh`); the sandbox's flags; the image's own tools; uid
   NONE --read-only-path NONE ...` arguments; `volume_args(spec) ->
   list[list[str]]`, each volume's `container volume create -s <size>`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_the_machine_mounts_the_checkout_at_its_own_path`,
   `test_the_platform_folders_lie_on_volumes` (the four overlays; `tools/bin`
   not among them), `test_the_cache_volume_sits_at_the_macs_root_path`,
@@ -186,9 +189,9 @@ cannot be moved by `fetch.sh`); the sandbox's flags; the image's own tools; uid
   `test_the_sandbox_can_mount_proc` (the two `NONE` flags),
   `test_the_image_is_pinned_by_digest` (`image.txt` holds a `sha256:` digest
   and a snapshot date; `bazel.yml`'s Ubuntu runner is named beside it).
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Write the definition.**
-- [ ] **Step 4: Build the image once** (its packages and uv's and just's
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Write the definition.**
+- [x] **Step 4: Build the image once** (its packages and uv's and just's
   binaries are downloads under the ledger's ruling); in it, the volumes
   chowned to 501 and their `lost+found` removed by a first-start step; run
   the tests.
@@ -213,24 +216,25 @@ its last step moves a new `bin/` over the shared one, and `deep` would move the
   Mac); `deep` is refused, with a `Fix:` line, where `tools/.pixi` is a mount
   point (`mountpoint -q` or comparing `stat -c %d` with its parent).
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   `test_fetch_leaves_an_identical_bin_alone` (its inode and mtime kept),
   `test_fetch_works_inside_pixi_bin` (no work folder or lock left in `tools/`
   during or after), `test_deep_is_refused_on_a_mounted_environment`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the tests, `bash tools/fetch.sh` on the Mac (nothing
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the tests, `bash tools/fetch.sh` on the Mac (nothing
   changes: `ls -li tools/bin` before and after), `just check local all`,
   `just verify local`.
-- [ ] **Step 5: Commit**: `feat: fetch.sh leaves a shared tools/bin alone`.
+- [x] **Step 5: Commit**: `feat: fetch.sh leaves a shared tools/bin alone`.
 
 ### Task 5: `just <task> linux-vm <types>`
 
 **Files:**
 - Modify: `validation/_linux_vm.py` (`run(root, task, types, depth) -> int`:
   create the volumes and the machine if missing, start it if stopped, run
-  `bash tools/fetch.sh` in it when its environment is missing or the lock
-  changed, then `container exec --user 501 --workdir <checkout> sqlearn-linux
+  `bash tools/fetch.sh` in it before every command (as built after the final
+  review: a second when nothing changed, the lock's tools after a change),
+  then `container exec --user 501 --workdir <checkout> sqlearn-linux
   just <task> local <types> [depth]` with `SQ_CACHE` passed only when the Mac
   set it, stop it, return the exit code), `validation/_command.py` and the
   justfile's `<where>` parsing (the new `linux-vm`), `just/*.just` where a
@@ -241,23 +245,24 @@ its last step moves a new `bin/` over the shared one, and `deep` would move the
 **Interfaces:**
 - Consumes: `MachineSpec`, `create_args`, `volume_args` (task 3).
 - Produces: `just test linux-vm engine python sql` and the same grammar for
-  `check`, `build`, `validate`; a lock file in the cache root,
-  `.linux-vm.lock`, held for the run. Every command in the machine runs as
-  uid 501, never root (the probe: a root lookup on the shared folder flips
-  its owners for a second and breaks git).
+  `check`, `build`, `validate`; a lock file held for the run,
+  `~/Library/Caches/sqlearn-linux.lock` as built (one machine for every checkout
+  and cache root, so not in a cache root). Every command in the machine runs as
+  uid 501, never root (the probe: a root lookup on the shared folder flips its
+  owners for a second and breaks git).
 
-- [ ] **Step 1: Write the failing tests**, with a stand-in `container` on
+- [x] **Step 1: Write the failing tests**, with a stand-in `container` on
   PATH that records its calls: `test_linux_vm_runs_the_same_command_inside`,
   `test_every_command_in_the_machine_runs_as_501`,
   `test_the_machine_is_stopped_after`,
   `test_a_failure_in_the_machine_stops_it_and_fails`,
   `test_linux_vm_without_container_refuses` (and with its service down),
   `test_a_second_run_waits`, `test_a_worktree_is_mounted_with_its_git`.
-- [ ] **Step 2: Run them and see them fail.**
-- [ ] **Step 3: Implement**; `just --list` and the justfile's comment name
+- [x] **Step 2: Run them and see them fail.**
+- [x] **Step 3: Implement**; `just --list` and the justfile's comment name
   the new place.
-- [ ] **Step 4: Run** the tests, `just check local all`, `just verify local`.
-- [ ] **Step 5: Commit**: `feat: just runs in the Linux machine`.
+- [x] **Step 4: Run** the tests, `just check local all`, `just verify local`.
+- [x] **Step 5: Commit**: `feat: just runs in the Linux machine`.
 
 ### Task 6: The stores, the clean, and the ADR
 
@@ -275,15 +280,15 @@ its last step moves a new `bin/` over the shared one, and `deep` would move the
   bounded volume)
 - Test: `tests/validation/test__linux_vm.py`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   `test_each_volume_is_bounded` (the cache volume within the spec's 60 GB,
   the others sized to what the probe measured, with room),
   `test_the_machine_cleans_its_own_root` (the run inside reaches part 1's
   daily clean against the volume's root), and
   `test_uvs_python_lies_on_the_cache_volume`.
-- [ ] **Step 2: Run them and see them fail; implement; see them pass.**
-- [ ] **Step 3: Write the ADR and the stores page's rows.**
-- [ ] **Step 4: Commit**: `feat: the Linux machine's stores and its ADR`.
+- [x] **Step 2: Run them and see them fail; implement; see them pass.**
+- [x] **Step 3: Write the ADR and the stores page's rows.**
+- [x] **Step 4: Commit**: `feat: the Linux machine's stores and its ADR`.
 
 ### Task 7: Measured, and the docs
 

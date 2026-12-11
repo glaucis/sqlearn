@@ -282,3 +282,8 @@ volumes, named by a hash of its path, and carries its path as the label
 
 An earlier version of the machine's code left an empty `.linux-vm.lock` in the
 cache root; it was removed on 2026-12-11, and nothing makes it now.
+
+The machine shares the checkout, so its commands' closing tables go to the same
+`sqlearn-checks/logs/` in git's common directory as the Mac's (the row "the
+benchmarks' records and the logs" above): the ten newest are kept between both,
+not ten each.
